@@ -4,7 +4,7 @@ last_mapped_at: 2026-10-05
 ---
 # Technology Stack
 
-**Analysis Date:** 2026-12-15
+**Analysis Date:** 2026-12-23
 
 ## Languages
 
@@ -35,7 +35,7 @@ last_mapped_at: 2026-10-05
 - `@earendil-works/pi-ai` is a development dependency only. Cucumber uses its faux provider. The extension uses `ctx.modelRegistry.streamSimple(...).result()` through the types in `platform/pi-api.ts`. The `pi-ai-chokepoint` rule in `rule-packs/architecture.json` and `test/architecture/pi-ai-chokepoint.test.ts` prohibit direct imports, including literal dynamic imports.
 - `bridges/hooks/dispatch-prompt.ts` runs after a slot opens in the per-event queue of 12 that it shares with `dispatch-agent.ts`. It selects the model from the live registry and sends the event. Only Stop and active SubagentStop add a bounded conversation preview. The call inherits Pi's cancellation signal when available. Its deadline covers provider retries and defaults to 30 seconds. `pi.appendUsage` records each report in the originating session. Hook notices use `ctx.ui.notify` in terminal and print modes and `pi.appendEntry` in JSON and RPC modes.
 - `pi-subagents` (optional peer dep `>=0.89.2`, D-CPR-01) - soft-dependency companion extension for agent artifact rendering; degrades gracefully when absent; a background child is detected by the `PI_SUBAGENT_CHILD=1` variable its runner sets (`platform/subagent-child.ts`, D-MB-12), and there the load and the agent grants step change no installation state; a `context: fork` skill or command runs on a runtime agent that the extension registers for each fork on pi-subagents' event bus, a waiting fork as a structured delegation whose child loads `fork-child.ts`, and a background fork as an RPC `spawn` with `extensionBindings` (D-RG6-02 to D-RG6-04); an `agent` hook runs as a structured foreground delegation with inspection tools only, nested delegation off, 50 tool calls and a 60-second default (`bridges/hooks/agent-delegation.ts`, D-RG13-01, D-RG13-02), and without pi-subagents the hook is skipped; the integration tests install the declared floor, which `test/integration/optional-peer-suite-versions.json` also names (D-PG1-02), into `node_modules/.cache/optional-peers` through `scripts/install-test-peers.mjs`
-- `pi-mcp-adapter` (optional peer dep `>=7.0.1`, with no upper bound, D-CPR-02) - soft-dependency companion extension that serves MCP servers; never a dependency, devDependency, or lockfile package (PIFL-03); the integration tests install its declared floor into `node_modules/.cache/optional-peers` through `scripts/install-test-peers.mjs`
+- `pi-mcp-adapter` (optional peer dep `>=7.0.1`, with no upper bound, D-CPR-02) - soft-dependency companion extension that serves MCP servers; an `mcp_tool` hook calls its tool through the adapter's event `pi-mcp-adapter:runtime-tool-call:v1` (`platform/mcp-tool-call.ts`, D-RG14-01), `test/integration/mcp-tool-call-conformance.test.ts` checks that call against the installed release, and without the adapter the hook is skipped; never a dependency, devDependency, or lockfile package (PIFL-03); the integration tests install its declared floor into `node_modules/.cache/optional-peers` through `scripts/install-test-peers.mjs`
 - `@quintinshaw/pi-dynamic-workflows` (optional peer dep `>=3.15.0`, with no upper bound, D-CPR-02, `pi.extensions` entry `extensions/workflow.ts`) - soft-dependency workflow engine that runs saved workflow scripts; never a dependency, devDependency, or lockfile package; `scripts/install-test-peers.mjs` installs its declared floor into `node_modules/.cache/optional-peers`
 
 **Testing:**
@@ -124,4 +124,4 @@ The workflow files in `.github/workflows/`:
 
 ---
 
-*Stack analysis: 2026-12-15*
+*Stack analysis: 2026-12-23*

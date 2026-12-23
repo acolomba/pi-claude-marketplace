@@ -6,7 +6,7 @@ Legend: `✓` supported, `✗` not supported, `⚠` partial (see notes).
 
 The upstream column reflects Claude Code and its published hooks reference at [code.claude.com/docs/en/hooks](https://code.claude.com/docs/en/hooks). The Pi column reflects the bridge sources under `extensions/pi-claude-marketplace/bridges/hooks/` and `extensions/pi-claude-marketplace/domain/components/`, and the behavior that the cucumber scenarios under `features/hook/` prove (D-CF5-21). A note names its decision ID, such as `D-CF5-01`. A note that describes a difference from Claude Code also names its reason: a Pi gap (Pi has no matching capability) or a project decision.
 
-For the data an installed plugin can send off your machine and how to restrict it, see [HTTP hooks](#http-hooks). See [Prompt hooks](#prompt-hooks) for model charges and the conversation data that a provider can receive. An [agent hook](#agent-hooks) can make many model calls and send files from outside the project to a provider.
+For the data an installed plugin can send off your machine and how to restrict it, see [HTTP hooks](#http-hooks). See [Prompt hooks](#prompt-hooks) for model charges and the conversation data that a provider can receive. An [agent hook](#agent-hooks) can make many model calls and send files from outside the project to a provider. An [MCP tool hook](#mcp-tool-hooks) can send prompts and tool data to any MCP server that you connected, also a remote one.
 
 ## Current tool contract
 
@@ -60,7 +60,7 @@ The two subagent events and their lanes are in [Subagent hooks](#subagent-hooks)
 
 A child still does the setup that its tool hooks need. It reads the hooks of every installed plugin. It reads the hooks of a project-scope plugin only when Pi trusts the project. It ignores the outcome of a hook that an earlier load started, and it gives the model the `additionalContext` of its tool hooks. An event that does not run in a child never skips this setup (D-PG3-05).
 
-A background child uses its own provider and model preferences for [prompt hooks](#prompt-hooks). Only its three tool events and its own `SubagentStop` can ask for a verdict. The main session makes no prompt request when it only observes a foreground child (D-RG12-04). No child runs an [agent hook](#agent-hooks) (D-RG13-04).
+A background child uses its own provider and model preferences for [prompt hooks](#prompt-hooks). Only its three tool events and its own `SubagentStop` can ask for a verdict. The main session makes no prompt request when it only observes a foreground child (D-RG12-04). No child runs an [agent hook](#agent-hooks) (D-RG13-04). A background child runs [MCP tool hooks](#mcp-tool-hooks) as it runs command hooks (D-RG14-01).
 
 ### Child identity
 
@@ -327,7 +327,7 @@ Command hooks answer as upstream (D-RG3-05):
 - A `systemMessage` shows as `PostModelSwitch:<name> says: <text>`, where `<name>` is Claude Code's name of the new model. A model with no name gives the label `PostModelSwitch`. An exit 2 shows `PostModelSwitch:<name> hook error: [<command>]: <stderr>`, and a hook that fails otherwise shows `PostModelSwitch:<name> hook error: Failed with non-blocking status code: <line>`. You see these, and the model does not.
 - `continue: false` and `decision: "block"` stop nothing. The bridge writes a debug line.
 - Output over 10,000 characters is saved to a file, and the model gets the path and a preview, as for the other events.
-- A hook defaults to 30 seconds. `command` and `http` run, except that a restored model on resume skips HTTP. An explicit selection can send a request before the first turn (D-RG11-01). `mcp_tool` gets `{unsupported hooks}`. A `prompt` or `agent` hook gets `{hook type mismatch}`.
+- A hook defaults to 30 seconds. `command`, `http` and `mcp_tool` run, except that a restored model on resume skips `http` and `mcp_tool`. An explicit selection can send a request before the first turn (D-RG11-01, D-RG14-05). An `mcp_tool` hook needs pi-mcp-adapter (see [MCP tool hooks](#mcp-tool-hooks)). A `prompt` or `agent` hook gets `{hook type mismatch}`.
 
 These behaviors stay different from Claude Code:
 
@@ -433,7 +433,7 @@ In a background child, `SubagentStop` answers as `Stop` does in a main session (
 
 `SubagentStart` in a background child sends `hookSpecificOutput.additionalContext` to the child's first request, as a `SubagentStart hook additional context: <text>` part first in the hidden hook context message after the task. Claude Code sends it as a system message after the task, and Pi gives an extension no way to add one there (the same Pi gap as `SessionStart` context). Plain stdout is not sent. An exit 2 shows `SubagentStart:<agent_type> hook error: [<command>]: <stderr>` and the child runs. A block and `continue: false` change nothing, as upstream, and the bridge writes a debug line.
 
-`SubagentStart` admits `command`, `http`, and `mcp_tool` hooks, and `SubagentStop` admits all five types. Both events run `command` and `http` hooks with a default timeout of 600 seconds (see [Handler types](#handler-types)). An active background child also runs `prompt` on `SubagentStop` with a 30-second default. Only the child receives its feedback. An `agent` hook on `SubagentStop` is unsupported (see [Where agent hooks run](#where-agent-hooks-run)).
+`SubagentStart` admits `command`, `http`, and `mcp_tool` hooks, and `SubagentStop` admits all five types. Both events run these three types with a default timeout of 600 seconds (see [Handler types](#handler-types)). An `mcp_tool` hook needs pi-mcp-adapter. An active background child also runs `prompt` on `SubagentStop` with a 30-second default. Only the child receives its feedback. An `agent` hook on `SubagentStop` is unsupported (see [Where agent hooks run](#where-agent-hooks-run)).
 
 #### Guards that cannot see a child
 
@@ -523,7 +523,7 @@ The matcher selects on `notification_type` by the rules of a tool matcher (D-RG9
 
 A matcher that cannot match `idle_prompt`, such as `permission_prompt`, gives the install row the reason `{hook matcher mismatch}` at severity info (D-RG9-03). The plugin installs without `--partial`, and the hook is staged, but it never runs. A regular expression that does not compile gets the same reason. `plugin info` shows one `note:` line for each such event and matcher: `hook on Notification (matcher "permission_prompt") does not match idle_prompt, the one notification type that Pi raises: it never runs`. For a regular expression that does not compile, the note says `is not a valid regular expression and does not match idle_prompt`. A group with no matcher and a list such as `idle_prompt|permission_prompt` get no reason, because the hook runs for `idle_prompt`. The bridge tests these matchers in the same run as the `PostModelSwitch` matchers of the plugin, within the same 500 ms (see [PostModelSwitch](#postmodelswitch)). The reason reaches the same rows as `{hook type mismatch}` (see [Handler types](#handler-types)).
 
-`command` and `http` hooks run. A `mcp_tool` hook gets `{unsupported hooks}`. A `prompt` or `agent` hook gets `{hook type mismatch}`, because Claude Code does not run those types on `Notification` (D-RG1-02).
+`command` and `http` hooks run. An `mcp_tool` hook runs under pi-mcp-adapter (see [MCP tool hooks](#mcp-tool-hooks)). A `prompt` or `agent` hook gets `{hook type mismatch}`, because Claude Code does not run those types on `Notification` (D-RG1-02).
 
 Claude Code also raises these notification types: `permission_prompt`, `auth_success`, `auth_storage_failure`, `elicitation_dialog`, `elicitation_url_dialog`, `elicitation_complete`, `elicitation_response`, `agent_needs_input`, `agent_completed`, `quota_auto_resume_fired`, `quota_auto_resume_stale`, `quota_auto_resume_disabled`, and `plugin_notification`. Their hooks never run here. Reason: Pi gap. Pi has no source for them: no permission prompt, no elicitation, no event when a sign-in completes, no agent view, no wait for a usage limit, and no mods.
 
@@ -686,18 +686,18 @@ A matcher that fires on a Pi tool does not change the data the hook receives. Th
 
 Claude Code knows five handler types, and each hook event takes some of them. The table follows Claude Code 2.1.346 for 12 of the 15 events that this bridge admits, Claude Code 2.1.347 for `SubagentStart` and `SubagentStop`, and Claude Code 2.1.348 for `Notification`. [`docs/research/claude-hook-handler-types.md`](research/claude-hook-handler-types.md) holds the evidence and the table for each event, except `Notification`, whose evidence is in [`docs/research/claude-idle-notification.md`](research/claude-idle-notification.md).
 
-| Type       | Required field   | Events that take it in Claude Code                                                                                   | Pi  | Notes                                                          |
-| ---------- | ---------------- | -------------------------------------------------------------------------------------------------------------------- | --- | -------------------------------------------------------------- |
-| `command`  | `command`        | every admitted event                                                                                                 | ✓   |                                                                |
-| `http`     | `url`            | every admitted event except `SessionStart`                                                                           | ✓   | See [HTTP hooks](#http-hooks)                                  |
-| `mcp_tool` | `server`, `tool` | every admitted event                                                                                                 | ✗   | not run yet                                                    |
-| `prompt`   | `prompt`         | `UserPromptSubmit`, `UserPromptExpansion`, `PreToolUse`, `PostToolUse`, `PostToolUseFailure`, `Stop`, `SubagentStop` | ✓   | See [Prompt hooks](#prompt-hooks)                              |
-| `agent`    | `prompt`         | `UserPromptSubmit`, `UserPromptExpansion`, `PreToolUse`, `PostToolUse`, `PostToolUseFailure`, `Stop`, `SubagentStop` | ⚠   | Unsupported on `SubagentStop`. See [Agent hooks](#agent-hooks) |
+| Type       | Required field   | Events that take it in Claude Code                                                                                   | Pi  | Notes                                                                 |
+| ---------- | ---------------- | -------------------------------------------------------------------------------------------------------------------- | --- | --------------------------------------------------------------------- |
+| `command`  | `command`        | every admitted event                                                                                                 | ✓   |                                                                       |
+| `http`     | `url`            | every admitted event except `SessionStart`                                                                           | ✓   | See [HTTP hooks](#http-hooks)                                         |
+| `mcp_tool` | `server`, `tool` | every admitted event                                                                                                 | ⚠   | Runs only under pi-mcp-adapter. See [MCP tool hooks](#mcp-tool-hooks) |
+| `prompt`   | `prompt`         | `UserPromptSubmit`, `UserPromptExpansion`, `PreToolUse`, `PostToolUse`, `PostToolUseFailure`, `Stop`, `SubagentStop` | ✓   | See [Prompt hooks](#prompt-hooks)                                     |
+| `agent`    | `prompt`         | `UserPromptSubmit`, `UserPromptExpansion`, `PreToolUse`, `PostToolUse`, `PostToolUseFailure`, `Stop`, `SubagentStop` | ⚠   | Unsupported on `SubagentStop`. See [Agent hooks](#agent-hooks)        |
 
 A handler has one of three results:
 
-1. Claude Code runs the type on the event, and this extension runs the type. The hook runs. This covers `command`, `http`, `prompt` and `agent`. An `agent` hook on `SubagentStop` is the exception: it gets the [second result](#where-agent-hooks-run).
-2. Claude Code runs the type on the event, and this extension does not run the type yet. The bridge drops the handler. The plugin is `(partially-available)` with `{unsupported hooks}`, and it installs only with `--partial`. When it has no supported component, it is `(unavailable)`.
+1. Claude Code runs the type on the event, and this extension runs the type. The hook runs. This covers `command`, `http`, `prompt` and `agent`. An `agent` hook on `SubagentStop` is the exception: it gets the [second result](#where-agent-hooks-run). An `mcp_tool` hook runs under pi-mcp-adapter. Under Pi's built-in MCP it gets the second result, but it stays staged, so it runs once you add the adapter. With no MCP implementation the plugin installs without `--partial`, and the hook is skipped (D-RG14-04).
+2. This extension does not run the type on the event, although Claude Code does. This covers an `agent` hook on `SubagentStop`. The bridge drops the handler. The plugin is `(partially-available)` with `{unsupported hooks}`, and it installs only with `--partial`. When it has no supported component, it is `(unavailable)`.
 3. Claude Code does not run the type on the event, for example a `prompt` hook on `SessionStart`. The hook does not run here either. The plugin installs without `--partial`, and its row carries one `{hook type mismatch}` reason at severity info, however many hooks are affected (D-RG1-02). The staged hooks file leaves the hook out. `info` adds one note for each such hook, such as `hook on SessionStart of type "prompt" will not run: Claude Code does not run prompt hooks on SessionStart`. The debug log gets one line for each such hook when an install, an update, or an enable reads the hooks file.
 
 A handler whose `type` is none of the five gets the second result, `{unsupported hooks}`. A newer Claude Code can run a type that this table does not know, so the plugin must not look fully installed.
@@ -1042,6 +1042,216 @@ If an older `--partial` installation omitted an agent hook, `list`, `info` and `
 
 The scenarios cover [checks and duplicates](../features/hook/agent-hooks.feature), [outcomes](../features/hook/agent-outcomes.feature), [failures](../features/hook/agent-failures.feature), [limits](../features/hook/agent-limits.feature), [isolation](../features/hook/agent-isolation.feature), [charges](../features/hook/agent-usage.feature), [installation and recovery](../features/hook/agent-install.feature) and [offline commands](../features/hook/agent-offline.feature). The [unverified cases](research/claude-agent-hooks.md#not-verified) include the latency of real models.
 
+## MCP tool hooks
+
+An `mcp_tool` hook calls one tool of an MCP server that is already connected. Pi reads the tool's answer as it reads the output of a command hook. Before you install a plugin, read its `mcp_tool` hooks. The server gets what the hook's `input` names, such as your prompts, tool inputs and file contents. The server can be remote. It can also be one of your own servers, because a hook can name any server that pi-mcp-adapter knows. Nothing asks you before the call, unless you set `approveTools` in pi-mcp-adapter.
+
+The hook needs pi-mcp-adapter. Without it, the action goes on unchecked, also with `onFailure: "block"`, and no notice appears. The marker `{requires pi-mcp-adapter}` on the plugin's row is your warning. Under Pi's built-in MCP the hook never runs.
+
+D-RG14-01, D-RG14-02, D-RG14-03, D-RG14-04 and D-RG14-05 await maintainer review. The [Claude Code 2.1.348 and 2.1.357 measurements](research/claude-mcp-tool-hooks.md) separate observed behavior from the extension's decisions.
+
+### Ask a plugin's server before a Bash call
+
+This example sends each Bash command to the server `guard` that the plugin `demo` declares. Put it in the plugin's `hooks/hooks.json`. The plugin's `.mcp.json` declares the server.
+
+```json
+{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "mcp_tool",
+            "server": "plugin:demo:guard",
+            "tool": "check_command",
+            "input": { "command": "${tool_input.command}" },
+            "timeout": 10,
+            "onFailure": "block"
+          }
+        ]
+      }
+    ]
+  }
+}
+```
+
+To deny the call, the tool returns this text:
+
+```json
+{
+  "hookSpecificOutput": {
+    "hookEventName": "PreToolUse",
+    "permissionDecision": "deny",
+    "permissionDecisionReason": "policy denied"
+  }
+}
+```
+
+The command does not run. The model reads `PreToolUse:Bash hook error: policy denied` and can try another action. To let the call go on, the tool returns `{}` or an empty text.
+
+`onFailure: "block"` also refuses the call when the server fails or answers with something else. Without that option, a failed check lets the command run.
+
+### Which server and tool
+
+For a server of an enabled plugin, `server` is `plugin:<plugin>:<server>`, with both names as the plugin declares them. For one of your own servers, it is the server's name in your configuration.
+
+Any other name is not connected. That includes an empty name, the bare name `guard` of a plugin's server, and the name that pi-mcp-adapter itself gives a plugin's server, such as `plugin_demo_guard_`. The hook then calls nothing and fails. After a Bash call, the notice is `PostToolUse:Bash hook error: MCP server 'plugin:demo:ghost' not connected`.
+
+The extension passes the tool name to pi-mcp-adapter as written. A tool that the server does not have is a failed call.
+
+### What `input` can hold
+
+`input` is a JSON object. Without it, the tool gets an empty object. Each string in it, also in a list or a nested object, can refer to a value of the event JSON that a command hook reads on stdin:
+
+- A reference is `${`, a letter or `_`, then letters, digits, `_` or `.`, then `}`. A dot goes one level deeper, as in `${tool_input.command}`.
+- An object or a list becomes its JSON text. A number or a boolean becomes text.
+- A missing value or `null` becomes an empty string. So do `${CLAUDE_PLUGIN_ROOT}` and the other environment variables, because the event JSON does not hold them.
+- Keys and any other text stay as written. A reference inside a filled value is not filled again.
+
+`input` can be 256 levels deep, and `input` itself is level 1. Over that limit the hook makes no call. `PreToolUse` then refuses the tool call, and `UserPromptSubmit` and `UserPromptExpansion` block the prompt, whatever `onFailure` says. The text starts with `Blocked, and retrying will not help.` On other events the action goes on, with one debug line.
+
+### What the answer does
+
+Pi joins the text parts of the answer with line breaks and writes `[image]` for an image. It ignores `structuredContent`. Then it reads the text as a command hook's stdout after exit 0:
+
+- A JSON object applies as the [output fields](#stdin-stdout-exit-codes) of a command hook do. After a Bash call, for example, a block reaches the model as `PostToolUse:Bash hook blocking error from command: "plugin:demo:guard/echo": check this`.
+- Plain text is context for the model on `SessionStart`, `UserPromptSubmit`, `UserPromptExpansion` and `PostModelSwitch`, for example `UserPromptSubmit hook additional context: echo:hello`. Other events ignore it.
+- After `/compact`, each `PostCompact` hook has one line, such as `PostCompact [plugin:demo:guard/echo] completed successfully: echo:manual`.
+
+Context over 10,000 characters goes to a file, and the model gets its path and a preview.
+
+A hook waits 600 seconds by default, and 30 seconds on `UserPromptSubmit` and `PostModelSwitch`. All hooks on `SessionEnd` share 1.5 seconds. MCP tool hooks do not queue. If two hooks have the same `server`, `tool`, `input` and `if`, the tool runs once, and the last hook's `onFailure` counts.
+
+The hook's own call starts no tool hook, so a hook with the matcher `*` does not start itself. An MCP tool hook ignores `async` and still blocks. It honors `once` only in a [skill](#which-hooks-run).
+
+### When a call fails
+
+This table shows which answers count as a failure when the hook sets `onFailure: "block"`:
+
+| Answer                                                                                               | `PreToolUse`, `UserPromptSubmit`, `UserPromptExpansion` | Other events |
+| ---------------------------------------------------------------------------------------------------- | ------------------------------------------------------- | ------------ |
+| An error result, no answer in time, a server that is not connected, or an answer over the size limit | yes                                                     | yes          |
+| Broken JSON, or a hook output field with a wrong value                                               | yes                                                     | yes          |
+| Plain text, or JSON with no hook output field                                                        | yes                                                     | no           |
+| An empty text, `{}`, or a valid hook output                                                          | no                                                      | no           |
+
+Without the option, the first row and broken JSON are failures too. A field with a wrong value then stays unread, and plain text is read as described above.
+
+This table shows what a failure does:
+
+| Event                                     | Without the option                                               | With `onFailure: "block"`                |
+| ----------------------------------------- | ---------------------------------------------------------------- | ---------------------------------------- |
+| `PreToolUse`                              | The call runs, and a notice says that the hook did not check it. | The call is refused.                     |
+| `PostToolUse`, `PostToolUseFailure`       | The result stays.                                                | The model reads the failure as feedback. |
+| `UserPromptSubmit`, `UserPromptExpansion` | The prompt goes on.                                              | The prompt is blocked.                   |
+| `PreCompact`                              | The compaction goes on.                                          | The compaction is blocked.               |
+| `PostCompact`                             | The hook's line after `/compact` names the failure.              | The same, in the words of a block.       |
+| `Stop`, `SubagentStop`                    | The run ends.                                                    | The option is ignored.                   |
+| The other events                          | Nothing stops.                                                   | Nothing stops.                           |
+
+Two cases refuse without the option too. One is an `input` over 256 levels, as described above. The other is an answer over the size limit on `PreToolUse`, because the lost text can hold a denial. pi-mcp-adapter sets that limit at 50 KB or 2,000 lines. The model then reads a text that ends with `refusing rather than skipping that gate`.
+
+Any `onFailure` value other than `"continue"` acts as `"block"` on this hook type, as in Claude Code.
+
+A failed check that lets a tool call run shows this notice:
+
+```text
+PreToolUse:Bash hook error: The MCP tool returned an error.
+A hook of the "demo" plugin gave no usable answer, so it didn't check this action.
+```
+
+The second line shows once per load for each plugin and tool. Later failures show the first line only. After a failed call with `onFailure: "block"`, the model reads this text, on two lines:
+
+```text
+[plugin:demo:guard/echo]: failed; blocking because onFailure is "block" and the hook got no usable answer from its MCP server. The user needs to fix the cause (in a session, /mcp shows the server's state) or ask whoever manages the hook; Claude should not change the hook or work around it.
+The MCP tool returned an error. Details are left out of this message, since the MCP server may have written them. To see the failure code, start Pi with PI_CLAUDE_MARKETPLACE_DEBUG=1 and try again.
+```
+
+After a timeout, the text says `timed out` and has no second line. With `PI_CLAUDE_MARKETPLACE_DEBUG=1`, stderr names the event, the hook and a code:
+
+```text
+[hooks] mcp: PreToolUse plugin:demo:guard/echo: tool_error
+```
+
+The code `unanswered` means that pi-mcp-adapter was not there. Then the hook is skipped, and that is not a failure.
+
+### When a session starts or ends
+
+| What happens                                    | `SessionStart` hook            | `SessionEnd` hook                                   |
+| ----------------------------------------------- | ------------------------------ | --------------------------------------------------- |
+| Pi starts, also with `--continue` or `--resume` | does not run                   | none                                                |
+| `/new`                                          | runs with the source `clear`   | runs with the reason `clear`                        |
+| You resume a session inside Pi                  | runs with the source `resume`  | runs with the reason `resume`                       |
+| You fork a session inside Pi                    | runs with the source `fork`    | runs with the reason `resume`                       |
+| Pi compacts the session                         | runs with the source `compact` | none                                                |
+| `/reload`                                       | does not run                   | does not run                                        |
+| Pi exits                                        | none                           | runs with the reason `prompt_input_exit` or `other` |
+
+`SessionEnd` calls the tool only if the session had a turn. Its order matters too, as described below. When Pi starts, only the debug log says that a `SessionStart` hook did not run: `mcp_tool hooks are not available for the 'SessionStart' hook event (no MCP client context)`.
+
+After `/new`, a resume or a fork, Pi waits at most 10 seconds for the `SessionStart` hooks. Context that arrives later goes with your next prompt.
+
+The order in which Pi loads its extensions changes `SessionEnd`. If Pi loads pi-mcp-adapter before this extension, the adapter ends its session first. The hook then fails as not connected, and only the debug log says so. If Pi loads the adapter last, the call works, also as Pi exits. No scenario covers the exit, the first load order or the `SessionStart` after a compaction.
+
+When a resume restores a saved model, a `PostModelSwitch` hook of this type makes no call.
+
+A pi-subagents background child runs its own MCP tool hooks on the three tool events, `StopFailure`, `SubagentStart` and `SubagentStop`. For a foreground child, the main session makes the calls of `SubagentStart` and `SubagentStop`.
+
+### Installing under each MCP implementation
+
+The extension always stages the hook. The plugin's row depends on the MCP implementation that is active (D-RG14-04):
+
+| Active implementation | Install                     | Row after the install                                                |
+| --------------------- | --------------------------- | -------------------------------------------------------------------- |
+| pi-mcp-adapter        | no `--partial`              | `(installed)`                                                        |
+| Pi's built-in MCP     | refused without `--partial` | `(partially-installed) {unsupported hooks, requires pi-mcp-adapter}` |
+| none                  | no `--partial`              | `(installed) {requires pi-mcp-adapter}`                              |
+
+Under Pi's built-in MCP, `info` adds the note `mcp_tool hooks do not run: Pi's built-in MCP has no call for an extension`. A disabled plugin gets no note.
+
+If you add pi-mcp-adapter and restart Pi, the staged hook runs. You need no plugin command. pi-mcp-adapter turns Pi's built-in MCP off in your settings. If you remove the adapter, turn the built-in MCP on again, or no MCP server runs.
+
+`apply` does not ask again for a hook that the plugin already has. It does ask when a new version adds a hook that Pi cannot run. Under Pi's built-in MCP, the plugin's first `mcp_tool` hook counts as one. The row is then `(partially-upgradable)`, and the plugin stays at its version until you update it with `--partial`.
+
+If an earlier release installed the plugin without this hook, run `/claude:plugin reinstall demo@fixtures` with your plugin and marketplace names, then `/reload`.
+
+A hook without `server` or `tool`, or with an `input` that is not an object, makes the plugin `(unavailable)`. See [Install-time disposition](#install-time-disposition).
+
+### Differences from Claude Code
+
+These come from pi-mcp-adapter:
+
+- When the timeout ends or you stop the action, the server's call goes on, because the adapter takes no cancel signal. A [drafted request](../.planning/upstream/pi-mcp-adapter-call-cancel.md) covers it.
+- A fixed sentence stands in for the server's error text, because the adapter drops that text. A [drafted request](../.planning/upstream/pi-mcp-adapter-tool-error-text.md) covers it.
+- When the adapter starts with no saved tool lists, a call can fail after 30 seconds while another server hangs. A [drafted request](../.planning/upstream/pi-mcp-adapter-calls-during-startup.md) covers it.
+- After a failed connection, the adapter refuses calls to that server for 60 seconds.
+- The adapter also accepts some longer tool names, such as `srv_echo` for `echo`.
+- The size limit of an answer is 50 KB or 2,000 lines. Claude Code allows 16 MiB.
+- If you set `approveTools` for a server, the adapter asks you about a hook's call too. Where nobody can answer, such as in print mode, the call fails. Claude Code skips such rules for hooks.
+- A sign-in to a server starts only if you set `autoAuth`.
+
+None of the three requests is sent.
+
+These come from Pi:
+
+- Under Pi's built-in MCP the hook does not run, because Pi gives an extension no way to call an MCP tool from an event. No request to Pi exists (D-RG-02).
+- When Pi loads the adapter first, `SessionEnd` reads as not connected. When Pi loads it last, the call also runs as Pi exits, where Claude Code makes none.
+
+These are project decisions:
+
+- Without pi-mcp-adapter the hook is skipped, also with `onFailure: "block"` (D-RG14-04).
+- The extension never tries a call again. Claude Code can since 2.1.354 (D-RG14-05).
+- A reference reads only the event's own values, so `${constructor}` is empty (D-RG14-02).
+- Without `onFailure: "block"`, a field with a wrong value gives no error (D-CF5-18).
+- One sentence covers every invalid hook output. Claude Code has another one for an answer that names the wrong event (D-RG14-03).
+- The last sentence of a block names `PI_CLAUDE_MARKETPLACE_DEBUG=1` in place of `--debug` (D-RG14-05).
+- At launch, only the debug log names a skipped `SessionStart` hook. Claude Code's terminal shows it too (D-RG14-05).
+- A failed `SessionEnd` hook with `onFailure: "block"` logs its plain cause, without the words of a block (D-RG14-05).
+- A malformed hook makes the plugin unavailable on every event (D-RG2-02). Claude Code drops the plugin only for `PreToolUse`, `PermissionRequest` and `PreSkillShellCommand`, and elsewhere ignores the one hook.
+
+The scenarios cover [calls and answers](../features/hook/mcp-tool-hooks.feature), [failures](../features/hook/mcp-tool-failures.feature), [sessions and children](../features/hook/mcp-tool-sessions.feature) and [installation and switches](../features/hook/mcp-tool-install.feature). The [unverified cases](research/claude-mcp-tool-hooks.md#not-verified) name what no run measured.
+
 ## Handler fields
 
 | Field                                      | Claude Code | Pi  | Notes                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
@@ -1054,8 +1264,8 @@ The scenarios cover [checks and duplicates](../features/hook/agent-hooks.feature
 | `asyncRewake` (on-exit-2 wake-with-stderr) | ✓           | ⚠   | applies to `command` only. The command runs in the background like `async`, on every event. Exit 2 wakes the model with `rewakeMessage`, else `Stop hook blocking error from command "<label>":`, a space, and the whole stderr, else stdout; the user sees `rewakeSummary`, else `Stop hook feedback`; a woken turn sets `stop_hook_active`. Other exits do nothing. Print and json modes still run it in the background (D-BG-201..204)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | `statusMessage` (spinner)                  | ✓           | ✗   | Pi has no per-handler spinner surface                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 | `if` (permission-rule filter)              | ✓           | ✓   | see the `if` field table above for prefix coverage                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
-| `once`                                     | ✓           | ⚠   | a plugin hook ignores it, as upstream (D-CF5-17). A [skill hook](#skill-hooks) honors it only for `command`, `http` and `agent` (D-RG10-03, D-RG11-04)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
-| `onFailure`                                | ✓           | ⚠   | see [`onFailure`](#onfailure) (D-CF5-18). A `prompt` or `agent` hook ignores `onFailure` (D-RG12-04, D-RG13-03). HTTP rejects a non-boolean `continue` (D-RG11-04). For commands, JSON that parses but does not match the event's output schema is not a failure (HOOKSCHEMAFAIL-01)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| `once`                                     | ✓           | ⚠   | a plugin hook ignores it, as upstream (D-CF5-17). A [skill hook](#skill-hooks) honors it for `command`, `http`, `mcp_tool` and `agent` (D-RG10-03, D-RG11-04, D-RG14-03). A `prompt` hook ignores it                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| `onFailure`                                | ✓           | ⚠   | see [`onFailure`](#onfailure) (D-CF5-18). A `prompt` or `agent` hook ignores `onFailure` (D-RG12-04, D-RG13-03). HTTP rejects a non-boolean `continue` (D-RG11-04). An MCP tool hook with `"block"` checks its output fields (see [When a call fails](#when-a-call-fails), D-RG14-03). For commands, JSON that parses but does not match the event's output schema is not a failure (HOOKSCHEMAFAIL-01)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
 
 ### Placeholders in `command` and `args`
 
@@ -1090,6 +1300,8 @@ With `onFailure: "block"`, a command hook that fails acts as an exit 2 on its ev
 A failed hook that prints a JSON `deny` (or a `decision` of `block`) on stdout is not blocked by `onFailure`. Its own deny applies with its own reason, as upstream, and any other JSON it prints is dropped. A timeout still blocks with the `timed out` reason.
 
 The block reason is `[<command>]: failed; blocking because onFailure is "block"`, then a new line and the hook's stderr. After a timeout, the reason says `timed out` in place of `failed`. When the hook prints no stderr, the reason ends after `"block"`. `<command>` is the declared `command` text, with its placeholders. For a missing script, the block also keeps the stderr as its detail. Claude Code writes the missing-script sentence there instead. On `UserPromptSubmit` and `UserPromptExpansion`, the block notice of such a failure has no `Original prompt:` part, as upstream (D-PG6-20).
+
+An [MCP tool hook](#when-a-call-fails) has its own list of failures and its own block text. There, any value other than `"continue"` blocks. On command and HTTP hooks only `"block"` does. Claude Code refuses a command or HTTP hook with any other value.
 
 The default, `continue`, lets the failure pass. The bridge ignores `onFailure` on `Stop` hooks, a missing script included, and on `async` and `asyncRewake` hooks, as upstream, and writes a debug line. On `SessionStart` and `SessionEnd`, which cannot block, the block shows as the event's hook error (D-CF5-24). On `PostCompact`, the failure shows in the hook's line after `/compact` (D-BG-501).
 
@@ -1318,13 +1530,15 @@ A skill that an agent preloads registers none of its hooks: the agent bridge wri
 
 A project plugin's skill can register hooks only if Pi trusts the project (D-LOC-01). The bridge uses the same events and matchers as for plugin hooks, except that `SessionStart`, `SubagentStart`, `SubagentStop` and `Notification` never run from a skill (D-RG10-03). A skill can run `http` on the other 11 events. HTTP hooks ignore `async` even in a skill, but they honor `once` there (D-RG11-04).
 
+Under pi-mcp-adapter, a skill can run [MCP tool hooks](#mcp-tool-hooks) on the same 11 events (D-RG14-03). With `once: true`, Pi removes the hook after a call that succeeds and lets the action proceed. A failed call or a block keeps it.
+
 A skill can also run [prompt hooks](#prompt-hooks) on both prompt events, all three tool events and `Stop`. These checks can incur charges again on later events, even with `once: true`. A skill cannot register `SubagentStop`.
 
-[Agent hooks](#agent-hooks) run from a skill on the same six events. With `once: true`, Pi removes an agent hook after a check that returns `ok: true`. A denial or a failed check keeps it (`features/hook/agent-install.feature:313`).
+[Agent hooks](#agent-hooks) run from a skill on the same six events. With `once: true`, Pi removes an agent hook after a check that returns `ok: true`. A denial or a failed check keeps it (`features/hook/agent-install.feature:314`).
 
 With `once: true`, a foreground command hook must start, finish in time, exit with 0 and let the action proceed before Pi removes it. A failure, timeout, block (including a JSON block) or `continue: false` keeps it (`features/skill/hooks.feature:275`, `features/skill/hooks.feature:297`, `features/skill/hooks.feature:320`). An HTTP hook with `once: true` must get a 2xx reply that Pi can read and that lets the action proceed. Pi then removes it, so the next tool call sends no request. Any other end keeps it (`features/skill/hooks.feature:807`). Pi removes an `async` or `asyncRewake` command hook as soon as its process starts. Reload keeps a spent hook off. Starting the skill again arms it again (D-RG10-03, `features/skill/hooks.feature:427`, `features/skill/hooks.feature:350`).
 
-If the plugin and its skill declare the same command handler for an event, it runs once with the skill's environment (D-CF5-10, D-RG10-03, `features/skill/hooks.feature:251`). An agent hook that both declare starts one child (`features/hook/agent-install.feature:384`). The bridge sets `CLAUDE_PLUGIN_ROOT` and `CLAUDE_PROJECT_DIR`. It does not supply `CLAUDE_SKILL_DIR` or `CLAUDE_PLUGIN_DATA`. The shell expands variables in shell form. In exec form the bridge fills the root and project placeholders (`features/skill/hooks.feature:201`). If `command` or `args` names `${CLAUDE_PLUGIN_DATA}`, the hook fails before launch with Claude Code's message (D-RG10-03, `features/skill/hooks.feature:226`).
+If the plugin and its skill declare the same command handler for an event, it runs once with the skill's environment (D-CF5-10, D-RG10-03, `features/skill/hooks.feature:251`). An agent hook that both declare starts one child (`features/hook/agent-install.feature:429`). The bridge sets `CLAUDE_PLUGIN_ROOT` and `CLAUDE_PROJECT_DIR`. It does not supply `CLAUDE_SKILL_DIR` or `CLAUDE_PLUGIN_DATA`. The shell expands variables in shell form. In exec form the bridge fills the root and project placeholders (`features/skill/hooks.feature:201`). If `command` or `args` names `${CLAUDE_PLUGIN_DATA}`, the hook fails before launch with Claude Code's message (D-RG10-03, `features/skill/hooks.feature:226`).
 
 > `Hook command references ${CLAUDE_PLUGIN_DATA} but only ${CLAUDE_PLUGIN_ROOT} is available for skill hooks (${CLAUDE_PLUGIN_DATA} is plugin-only).`
 
@@ -1350,7 +1564,7 @@ A skill that an earlier release installed starts no hooks until `/claude:plugin 
 
 The Claude Code runs left these points open.
 
-- `mcp_tool`, `prompt`, and `agent` hook types in a skill; exec-form (`args`) skill hooks.
+- `prompt` and `agent` hook types in a skill; exec-form (`args`) skill hooks.
 - The admitted events not exercised from a skill: `PostToolUseFailure`, `StopFailure`, `PreCompact`, `PostCompact`, `SessionEnd`, `PostModelSwitch`.
 - `--continue`, `/resume` inside a session, plugin disable or uninstall during a session, and a session forked with `--fork-session`.
 - The hook limits, `strictPluginOnlyCustomization`, and the interactive screen or `/hooks` view of skill hooks.
@@ -1361,18 +1575,18 @@ The Claude Code runs left these points open.
 
 ## Async and lifecycle
 
-| Feature                                     | Claude Code | Pi  | Notes                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
-| ------------------------------------------- | ----------- | --- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Long-running handlers                       | ✓           | ⚠   | `/reload`, a new session, and the next start after a crash stop the async hook processes an earlier load left, in both scopes (D-62-05, D-BG-207). Claude Code leaves them running. Each of these stops a live process only on Linux, where it can prove that the process is the hook. So on macOS and Windows, nothing stops a plain `async` hook that never ends: not a `/reload`, not a new session, and not the next start (D-PG5-18)                         |
-| Restart-survival rewake                     | ✗           | ✗   | no hook process reattaches after a restart: Claude Code leaves it running, and the bridge stops it at the next start (D-62-05)                                                                                                                                                                                                                                                                                                                                    |
-| Parallel hooks on same event                | ✓           | ✓   | Matching hooks share the event input (D-CF5-09). At most 12 `prompt` and `agent` hooks together run at once per event across all Edit pairs (D-RG12-01, D-RG13-01).                                                                                                                                                                                                                                                                                               |
-| Merge of parallel results                   | ✓           | ✓   | the results fold in routing order, whatever order the hooks finish in: a `continue: false` wins, then a block or deny, then an `ask`, then an allow. The last input rewrite in routing order wins (D-CF5-09)                                                                                                                                                                                                                                                      |
-| Hook dedupe (identical hooks on same event) | ✓           | ✓   | [HTTP hooks](#http-hooks) use the exact URL and `if` per plugin root. Prompt hooks and agent hooks use the type, rule, model and `if` per plugin root. Commands run once per plugin root, `type`, `shell` (`bash` by default), `command`, `args`, and `if`. The copy keeps the first copy's place and the last copy's other fields. The same hook in two plugins runs once for each (D-CF5-10). A skill's copy runs once with the skill's environment (D-RG10-03) |
-| Disable, enable, uninstall, update          | ✓           | ✓   | disable and uninstall stop the plugin's hooks, enable runs them again, and update replaces them with the new version's hooks (D-CF5-22). Disable, uninstall and update stop skill hooks too (D-RG10-02)                                                                                                                                                                                                                                                           |
+| Feature                                     | Claude Code | Pi  | Notes                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| ------------------------------------------- | ----------- | --- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Long-running handlers                       | ✓           | ⚠   | `/reload`, a new session, and the next start after a crash stop the async hook processes an earlier load left, in both scopes (D-62-05, D-BG-207). Claude Code leaves them running. Each of these stops a live process only on Linux, where it can prove that the process is the hook. So on macOS and Windows, nothing stops a plain `async` hook that never ends: not a `/reload`, not a new session, and not the next start (D-PG5-18)                                                                                                                   |
+| Restart-survival rewake                     | ✗           | ✗   | no hook process reattaches after a restart: Claude Code leaves it running, and the bridge stops it at the next start (D-62-05)                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| Parallel hooks on same event                | ✓           | ✓   | Matching hooks share the event input (D-CF5-09). At most 12 `prompt` and `agent` hooks together run at once per event across all Edit pairs (D-RG12-01, D-RG13-01).                                                                                                                                                                                                                                                                                                                                                                                         |
+| Merge of parallel results                   | ✓           | ✓   | the results fold in routing order, whatever order the hooks finish in: a `continue: false` wins, then a block or deny, then an `ask`, then an allow. The last input rewrite in routing order wins (D-CF5-09)                                                                                                                                                                                                                                                                                                                                                |
+| Hook dedupe (identical hooks on same event) | ✓           | ✓   | [HTTP hooks](#http-hooks) use the exact URL and `if` per plugin root. Prompt hooks and agent hooks use the type, rule, model and `if` per plugin root. [MCP tool hooks](#mcp-tool-hooks) use the server, tool, `input` and `if` per plugin root. Commands run once per plugin root, `type`, `shell` (`bash` by default), `command`, `args`, and `if`. The copy keeps the first copy's place and the last copy's other fields. The same hook in two plugins runs once for each (D-CF5-10). A skill's copy runs once with the skill's environment (D-RG10-03) |
+| Disable, enable, uninstall, update          | ✓           | ✓   | disable and uninstall stop the plugin's hooks, enable runs them again, and update replaces them with the new version's hooks (D-CF5-22). Disable, uninstall and update stop skill hooks too (D-RG10-02)                                                                                                                                                                                                                                                                                                                                                     |
 
 ## Install-time disposition
 
-The bridge picks one of six responses when a plugin declares a hook feature that the bridge does not run, or a matcher that Claude Code would not match:
+The bridge picks one of seven responses when a plugin declares a hook feature that the bridge does not run, or a matcher that Claude Code would not match:
 
 **Partial-partition drop** -- when a `hooks.json` parses and validates cleanly but declares an unsupportable event, matcher group, or handler type, the bridge drops only the offending entries and installs the rest. The plugin resolves `(partially-available)` and, once installed, derives `(partially-installed)`. Every dropped entry rides a SINGLE aggregate `{unsupported hooks}` brace (D-71-04); the per-handler `event(matcher) (unsupported)` breakdown is shown on the `plugin info` surface (D-71-05). When every entry drops and the plugin has no supported component, nothing is left to install, and the plugin resolves `(unavailable)` with the same `{unsupported hooks}` brace (D-NSC-01). The bridge favors partial support over a whole-plugin failure so that a plugin's supported hooks still run. Applies to:
 
@@ -1380,11 +1594,13 @@ The bridge picks one of six responses when a plugin declares a hook feature that
 - tool-event regex matchers with invalid syntax
 - tool-name matchers naming a Claude tool with no Pi analog
 - non-tool matchers outside the per-event closed set (for example, `logon` on `SessionEnd`)
-- a handler type that this extension does not run yet (`mcp_tool`), on an event that takes the type in Claude Code (see [Handler types](#handler-types))
+- an `agent` hook on `SubagentStop` (see [Where agent hooks run](#where-agent-hooks-run))
 - a handler type that is none of Claude Code's five
 - the path or array form of a marketplace entry `hooks` field, which is not read (D-CF5-20, as D-RG2-01 narrows it)
 
-**Structural unavailable** -- a structurally malformed `hooks.json` (invalid JSON, or a schema failure such as a `type: "command"` handler missing its `command`) resolves `(unavailable)` and none of the plugin's hooks install. A handler of a known type without its required field makes the file malformed too: `command` for `command`, `url` for `http`, `server` and `tool` for `mcp_tool`, and `prompt` for `prompt` and `agent`, as Claude Code requires them. A plugin installed before this release with such a hook reads `(unavailable)` the next time `info`, `update`, or `apply` reads its hooks file (D-RG1-02). A hook source in `plugin.json` or in the marketplace entry that fails in the same way, or a hooks path that leaves the plugin root or has a symbolic link in it, makes the plugin `(unavailable)` too (D-RG2-02). See [Hook sources](#hook-sources). This is a distinct arm from the partial-partition drop above: its reason brace is sourced through `narrowResolverNotes`, not the `narrowUnsupportedKinds` path the partial drop uses.
+**Structural unavailable** -- a structurally malformed `hooks.json` (invalid JSON, or a schema failure such as a `type: "command"` handler missing its `command`) resolves `(unavailable)` and none of the plugin's hooks install. A handler of a known type without its required field makes the file malformed too: `command` for `command`, `url` for `http`, `server` and `tool` for `mcp_tool`, and `prompt` for `prompt` and `agent`, as Claude Code requires them. An `mcp_tool` hook whose `input` is not an object does the same (D-RG14-05). A plugin installed before this release with such a hook reads `(unavailable)` the next time `info`, `update`, or `apply` reads its hooks file (D-RG1-02). A hook source in `plugin.json` or in the marketplace entry that fails in the same way, or a hooks path that leaves the plugin root or has a symbolic link in it, makes the plugin `(unavailable)` too (D-RG2-02). See [Hook sources](#hook-sources). This is a distinct arm from the partial-partition drop above: its reason brace is sourced through `narrowResolverNotes`, not the `narrowUnsupportedKinds` path the partial drop uses.
+
+**MCP implementation** -- an `mcp_tool` hook always stays staged, and the active MCP implementation decides its row. pi-mcp-adapter runs the hook. Under Pi's built-in MCP the plugin reports `{unsupported hooks, requires pi-mcp-adapter}` and needs `--partial`. With no implementation it reports `{requires pi-mcp-adapter}` and installs without `--partial`. See [Installing under each MCP implementation](#installing-under-each-mcp-implementation) (D-RG14-04).
 
 **Type mismatch** -- a handler whose type Claude Code does not run on its event never runs here either, whatever the matcher of its group. The plugin installs without `--partial`, and its row carries `{hook type mismatch}`. A group under a matcher that the bridge cannot use is a partial-partition drop only when it also holds a handler of another type. See [Handler types](#handler-types) (D-RG1-02).
 
@@ -1402,7 +1618,7 @@ The bridge picks one of six responses when a plugin declares a hook feature that
 - `terminalSequence` -- no Pi surface to render it
 - `initialUserMessage`, `sessionTitle`, `watchPaths`, `reloadSkills` on `SessionStart`
 - `once` on a plugin hook, as upstream (D-CF5-17)
-- `async` on an HTTP hook, including one from a skill (D-RG11-04)
+- `async` on an HTTP hook or an MCP tool hook, including one from a skill (D-RG11-04, D-RG14-03)
 
 ## Further reading
 

@@ -150,6 +150,8 @@ A skill's command hooks get `CLAUDE_PLUGIN_ROOT` and `CLAUDE_PROJECT_DIR` but no
 
 Inherited parent `CLAUDE_CODE_*` / `ANTHROPIC_*` vars also ride the `...process.env` spread; see "Inherited `CLAUDE_CODE_*` / `ANTHROPIC_*` vars are not scrubbed".
 
+An [MCP tool hook](hooks-compatibility.md#mcp-tool-hooks) starts no process, so it gets none of these variables. Its `input` can refer to values of the event JSON only. `${CLAUDE_PLUGIN_ROOT}` and the other variables in this table give an empty string there (D-RG14-02).
+
 ### HTTP hook headers
 
 An [HTTP hook](hooks-compatibility.md#http-hooks) sends the event input as JSON. It starts no child process. Pi reads variables from its own environment only for references in header values. The hook does not receive the command hook environment.
