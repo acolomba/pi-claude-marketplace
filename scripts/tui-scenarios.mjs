@@ -12,6 +12,7 @@ import { numberedPlugins } from "../features/lib/path-marketplace.ts";
 import {
   isControlRow,
   markedRows,
+  pickerControls,
   pickerKeys,
   pickerPaste,
   pickerText,
@@ -29,6 +30,23 @@ function table(step) {
   return rows.map(({ cells }) =>
     Object.fromEntries(cells.map(({ value }, i) => [header.cells[i].value, value])),
   );
+}
+
+/** Marks an offer that Pi finds unavailable or partly supported in its files. */
+function readStatus(offers, name, text) {
+  const [, partial, source] =
+    /^the published plugin "([^"]+)" of the marketplace "([^"]+)" has an output style$/u.exec(
+      text,
+    ) ?? [];
+  const [, missing] =
+    /^the marketplace "[^"]+" no longer holds the files of the plugin "([^"]+)"$/u.exec(text) ?? [];
+  if (partial) {
+    offers.get(source).find((p) => p.name === partial).partial = true;
+  }
+
+  if (missing) {
+    offers.get(name).find((p) => p.name === missing).blocked = true;
+  }
 }
 
 function readOffer(offers, name, step) {
@@ -58,11 +76,14 @@ function readOffer(offers, name, step) {
 
   if (text.endsWith("publishes this manifest:")) {
     const { plugins } = JSON.parse(step.argument.docString.content);
+    const earlier = offers.get(name);
     offers.set(
       name,
-      plugins.map(({ name, version, description, displayName, defaultEnabled }) => ({
+      plugins.map(({ name, version, description, displayName, defaultEnabled, source }) => ({
         name,
         version,
+        ...(typeof source === "object" && { remote: true }),
+        ...(earlier.some((p) => p.name === name && p.partial) && { partial: true }),
         description: referenceDescription(description ?? ""),
         ...(displayName !== undefined && { displayName }),
         ...(defaultEnabled === false && { defaultEnabled }),
@@ -79,6 +100,7 @@ function readOffer(offers, name, step) {
     app.components = ["Skills", "Agents"].map((kind) => ({ kind, state: "supported" }));
   }
 
+  readStatus(offers, name, text);
   const mcp =
     /the published plugin "([^"]+)" of the marketplace "([^"]+)" has the stub mcp server/.exec(
       text,
@@ -201,7 +223,7 @@ function readEnabledLayers(fixture, step) {
   }
 }
 
-function fixtureFor(steps) {
+function fixtureFor(steps, title) {
   const fixture = {
     markets: [],
     plugins: [],
@@ -226,7 +248,7 @@ function fixtureFor(steps) {
   }
 
   fixture.markets.sort((a, b) => a.scope.localeCompare(b.scope));
-  populatePlugins(fixture, offers);
+  populatePlugins(fixture, offers, entryPerRecord.has(title));
   for (const record of [...fixture.installations]) {
     const offer = fixture.plugins.find((p) => p.name === record.name && p.market === record.market);
     for (const dependency of offer.dependencies ?? []) {
@@ -245,11 +267,15 @@ function fixtureFor(steps) {
   return fixture;
 }
 
-function populatePlugins(fixture, offers) {
+// The pin counts the entries of a name on its marketplace page. So only a
+// scenario that opens no such page can have one entry for each scope record.
+const entryPerRecord = new Set(["A marketplace in both scopes has one checkbox"]);
+
+function populatePlugins(fixture, offers, perRecord) {
   for (const name of new Set(fixture.markets.map((market) => market.name))) {
     for (const plugin of offers.get(name)) {
       const markets = fixture.markets.filter((m) => m.name === name);
-      if (markets.some((m) => m.local) && markets.length > 1) {
+      if (markets.length > 1 && (perRecord || markets.some((m) => m.local))) {
         for (const { scope } of markets) {
           fixture.plugins.push({ ...plugin, market: name, scope });
         }
@@ -285,17 +311,13 @@ function sharedRows(app) {
     .filter((line) => line && !hidden.has(line))
     .map((line) =>
       line
-        .replace(/^❯ {5}● /u, "❯ ● ")
-        .replace(/^(❯ )?\[ \] ○ /u, "$1○ ")
+        .replace(/^❯ {5}(?=[●⊘] )/u, "❯ ")
+        .replace(/^(❯ )?\[ \] (?=[○⊖◌] )/u, "$1")
         .replace(
           /^(❯ )?○ formatter-with-a-long-readable-name {2}@extras {2}\[project\]$/u,
           "$1○ formatter-with-a-long-readable-name (available)  @extras  [project]",
         )
-        .replace("formatter-with-an-identical-…", "formatter-with-an-identical-pref…")
-        .replace(
-          "No plugins to install. Ctrl+F shows installed and unavailable plugins.",
-          "No plugins to install. See Installed.",
-        ),
+        .replace("formatter-with-an-identical-…", "formatter-with-an-identical-pref…"),
     )
     .map((line) => line.replace("Changes applied. Reload now ^R", "Run /reload after closing."));
   if (rows[0] === "❯ Bootstrap ^B") {
@@ -534,7 +556,7 @@ async function replay(Browser, scenario, ansiPalette) {
   assert.ok(first >= 0);
   const setup = steps.slice(0, first);
   const size = initialSize(setup);
-  const fixture = fixtureFor(setup);
+  const fixture = fixtureFor(setup, scenario.name);
   if (scenario.name.startsWith("Without inverse styling")) {
     assert.equal(
       steps[first].text,
@@ -578,6 +600,17 @@ async function replay(Browser, scenario, ansiPalette) {
 // From these steps on, only Pi can run the scenario. The pin has more tabs, a
 // Help page and no typed command.
 const firstOnlyInPi = new Map([
+  // The next key hides the plugin with the marker. Pi then marks the row that
+  // takes its place, and the pin marks the first row.
+  [
+    "A scope change keeps the cursor on its plugin",
+    'the user presses "Ctrl+S" in the plugin browser',
+  ],
+  // The pin forgets the plugin with the marker while the list is empty.
+  [
+    "Clearing a zero-match filter restores the choices and the row",
+    'the user presses "Down Ctrl+F End Up Enter Escape" in the plugin browser',
+  ],
   [
     "A quoted search lists the same plugins in the same order as the search command",
     "the user quits pi after browsing",
@@ -928,6 +961,9 @@ async function checkSearch(app, size, text, argument) {
     assert.equal(await searchField(events), undefined);
   } else if (bar || text === "the plugin browser has no scrollbar") {
     assert.equal(await scrollbar(events), bar?.[1] ?? "");
+  } else if (text === "the plugin browser shows these controls:") {
+    const lines = app.render().map(stripVTControlCharacters);
+    assert.deepEqual(pickerControls(lines), argument.docString.content.split("\n"));
   } else if (text === "the plugin browser shows these hints:") {
     assert.deepEqual(hints(app), argument.docString.content.split("\n"));
   } else {

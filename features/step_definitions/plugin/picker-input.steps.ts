@@ -7,6 +7,7 @@ import { Then, When } from "@cucumber/cucumber";
 import {
   currentPickerScreen,
   markedRows,
+  pickerControls,
   pickerHints,
   pickerPaste,
   pickerText,
@@ -88,6 +89,13 @@ Then("the search field keeps {string}", async function (this: ScenarioWorld, tex
 Then("the plugin browser has no search field", async function (this: ScenarioWorld) {
   const { events } = await this.requireTuiSession().snapshot();
   assert.equal(await searchField(events), undefined);
+});
+
+Then("the plugin browser shows these controls:", function (this: ScenarioWorld, expected: string) {
+  assert.deepStrictEqual(
+    pickerControls(this.requireTuiSession().screenLines()),
+    expected.split("\n"),
+  );
 });
 
 Then("the plugin browser shows these hints:", function (this: ScenarioWorld, expected: string) {

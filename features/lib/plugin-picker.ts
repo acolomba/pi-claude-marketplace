@@ -44,6 +44,7 @@ export const pickerKeys = {
   "Ctrl+E": "\x05",
   "Ctrl+F": "\x06",
   "Ctrl+K": "\x0b",
+  "Ctrl+S": "\x13",
   "Ctrl+U": "\x15",
   "Ctrl+W": "\x17",
   "Ctrl+Y": "\x19",
@@ -202,6 +203,18 @@ function isBrowser(lines: readonly string[]): boolean {
 // fallow-ignore-next-line unused-export -- currentPickerScreen below applies it, and the reference scripts leave out the same rows.
 export function isControlRow(line: string): boolean {
   return /^ {2}(?:❯ | {2})(?:Scope \^S:|Filters (?:\(\d+\) )?\^F|⌕ )/u.test(line);
+}
+
+/**
+ * The controls above the search field, as drawn. The approved design has more
+ * controls on these rows, and a control that Pi does not offer yet is left out.
+ */
+export function pickerControls(lines: readonly string[]): string[] {
+  return lines
+    .filter((line) => isControlRow(line) && !/^ {2}[❯ ] ⌕ /u.test(line))
+    .map((line) =>
+      line.replace(/ {3}(?:Add marketplace \^N|Actions \^A|Bootstrap \^B).*$/u, "").trim(),
+    );
 }
 
 /** The search field as the terminal draws it. */

@@ -30,7 +30,7 @@ Feature: Plugin TUI install scope
     When the user presses "End Enter Escape" in the plugin browser
     Then the plugin browser shows these rows:
       """
-      No plugins to install. See Installed.
+      No plugins to install. Ctrl+F shows installed and unavailable plugins.
       Run /reload after closing.
       """
     When the user presses "Escape" in the plugin browser

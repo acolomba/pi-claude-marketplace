@@ -226,7 +226,7 @@ Feature: Plugin TUI browse
     When the user opens the plugin picker with "/claude:plugin" in pi's terminal, 240 columns wide
     Then the plugin browser shows these rows:
       """
-      No plugins to install. See Installed.
+      No plugins to install. Ctrl+F shows installed and unavailable plugins.
       """
     When the user presses "Right" in the plugin browser
     Then the plugin browser shows these rows:

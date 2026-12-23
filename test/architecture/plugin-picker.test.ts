@@ -7,6 +7,7 @@ import { finishRefresh } from "../../features/lib/picker-inspection.ts";
 import {
   isControlRow,
   openPicker,
+  pickerControls,
   pickerHints,
   pickerPaste,
   type PickerTerminal,
@@ -102,6 +103,28 @@ function createFakeTerminal(
   };
   return terminal satisfies PickerTerminal;
 }
+
+describe("pickerControls", () => {
+  test("lists the controls above the field without the ones that Pi does not offer", () => {
+    // arrange
+    const lines = [
+      "  Plugins  Browse",
+      "    Scope ^S: (x) All  ( ) Project  ( ) User   Add marketplace ^N   Actions ^A",
+      "    Filters (2) ^F   Bootstrap ^B",
+      "  ❯ ⌕ Filters ^F",
+      "    ○ Filters (available)  @tools  [project]",
+    ];
+
+    // act
+    const controls = pickerControls(lines);
+
+    // assert
+    assert.deepStrictEqual(controls, [
+      "Scope ^S: (x) All  ( ) Project  ( ) User",
+      "Filters (2) ^F",
+    ]);
+  });
+});
 
 describe("isControlRow", () => {
   for (const line of [
