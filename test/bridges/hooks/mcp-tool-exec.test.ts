@@ -33,6 +33,13 @@ const EVENT = {
 const DENIAL = JSON.stringify({
   hookSpecificOutput: { permissionDecision: "deny", permissionDecisionReason: "policy denied" },
 });
+const STRICT_DENIAL = JSON.stringify({
+  hookSpecificOutput: {
+    hookEventName: "PreToolUse",
+    permissionDecision: "deny",
+    permissionDecisionReason: "policy denied",
+  },
+});
 
 const DEEP_INPUT = JSON.parse('{"a":'.repeat(256) + "{}" + "}".repeat(256)) as unknown;
 const TOO_DEEP =
@@ -277,21 +284,23 @@ for (const { name, change } of [
     },
   },
 ]) {
-  test(`D-RG14-01: an answer that arrives after ${name} decides nothing`, async (t) => {
-    // arrange
-    const logged = captureDebugLog(t);
-    const { ctx, run, runtime } = setup(() => nextTurn(textAnswer(DENIAL)));
-    runtime.recordProjectTrust("/project", true);
-    const pending = run({ scope: "project" });
+  for (const onFailure of ["continue", "block"]) {
+    test(`D-RG14-01: an answer that arrives after ${name} decides nothing, with onFailure ${onFailure}`, async (t) => {
+      // arrange
+      const logged = captureDebugLog(t);
+      const { ctx, run, runtime } = setup(() => nextTurn(textAnswer(DENIAL)));
+      runtime.recordProjectTrust("/project", true);
+      const pending = run({ scope: "project", fields: { onFailure } });
 
-    // act
-    change({ ctx, runtime });
-    const decision = await pending;
+      // act
+      change({ ctx, runtime });
+      const decision = await pending;
 
-    // assert
-    assert.deepStrictEqual(decision, { kind: "noop" });
-    assert.deepStrictEqual(logged, []);
-  });
+      // assert
+      assert.deepStrictEqual(decision, { kind: "noop" });
+      assert.deepStrictEqual(logged, []);
+    });
+  }
 }
 
 interface Changed {
@@ -347,16 +356,6 @@ for (const { code, answer, fields, error } of [
     answer: () => Promise.resolve(textAnswer('{"secret', "}")),
     fields: {},
     error: "The MCP tool's answer looks like JSON, but is not a valid hook output.",
-  },
-  {
-    code: "no_text",
-    answer: () => {
-      const content = [{ type: "text", text: "secret-token" }];
-      return Promise.resolve({ ok: true, result: { content, details: { outputGuard: {} } } });
-    },
-    fields: {},
-    error:
-      'MCP tool "check" on server "plugin:policy:guard" answered without its text, which happens when a result is too large, so this hook gave no verdict. If this keeps happening, the tool must send a smaller answer.',
   },
   {
     code: "unexpected_error",
@@ -439,6 +438,110 @@ test("D-RG14-03: a denial that arrives after the timeout changes nothing", async
   });
   assert.deepStrictEqual(logged, ["[hooks] mcp: PreToolUse plugin:policy:guard/check: timeout"]);
 });
+
+for (const { name, late } of [
+  { name: "a denial", late: () => textAnswer(STRICT_DENIAL) },
+  { name: "an approval", late: () => textAnswer(STRICT_DENIAL.replace("deny", "allow")) },
+  {
+    name: "a rejection",
+    late: () => {
+      throw new Error("private-detail");
+    },
+  },
+]) {
+  test(`D-RG14-05: ${name} that arrives after a strict guard's timeout changes nothing`, async (t) => {
+    // arrange
+    t.mock.timers.enable({ apis: ["setTimeout"] });
+    const logged = captureDebugLog(t);
+    let answer!: () => void;
+    const call = new Promise<void>((resolve) => {
+      answer = resolve;
+    }).then(late);
+    const { requests, run } = setup(() => call);
+    const pending = run({ fields: { timeout: 1, onFailure: "block" } });
+    t.mock.timers.tick(1000);
+    const decision = await pending;
+
+    // act
+    answer();
+    await nextTurn();
+
+    // assert
+    assert.deepStrictEqual(decision, {
+      kind: "block",
+      reason: `[plugin:policy:guard/check]: timed out; blocking because onFailure is "block"${TAIL}`,
+      suppressOriginalPrompt: true,
+    });
+    assert.deepStrictEqual(logged, ["[hooks] mcp: PreToolUse plugin:policy:guard/check: timeout"]);
+    assert.strictEqual(requests.length, 1);
+  });
+}
+
+const CUT_ANSWER = {
+  ok: true,
+  result: {
+    content: [{ type: "text", text: "private-detail, see /tmp/pi-mcp-adapter/private.txt" }],
+    details: {
+      mcpResult: { omitted: true },
+      outputGuard: { truncated: true, fullOutputPath: "/tmp/pi-mcp-adapter/private.txt" },
+    },
+  },
+};
+const CUT_ANSWER_LINE =
+  'MCP tool "check" on server "plugin:policy:guard" answered without its text, which happens when a result is too large, so this hook gave no verdict. If this keeps happening, the tool must send a smaller answer.';
+
+for (const onFailure of ["continue", "block"]) {
+  test(`D-RG14-05: a guard whose answer the adapter cut refuses and names no file, with onFailure ${onFailure}`, async (t) => {
+    // arrange
+    const logged = captureDebugLog(t);
+    const { run } = setup(() => Promise.resolve(CUT_ANSWER));
+
+    // act
+    const decision = await run({
+      origin: { kind: "skill", skill: "check", start: 1, group: 0, handler: 0 },
+      fields: { onFailure },
+    });
+
+    // assert
+    assert.deepStrictEqual(decision, {
+      kind: "block",
+      reason: `a PreToolUse mcp_tool hook could not run (${CUT_ANSWER_LINE}); refusing rather than skipping that gate`,
+    });
+    assert.deepStrictEqual(logged, ["[hooks] mcp: PreToolUse plugin:policy:guard/check: no_text"]);
+  });
+}
+
+for (const { onFailure, outcome } of [
+  {
+    onFailure: "continue",
+    outcome: { kind: "noop", failure: { kind: "mcp", error: CUT_ANSWER_LINE } },
+  },
+  {
+    onFailure: "block",
+    outcome: {
+      kind: "block",
+      reason: `[plugin:policy:guard/check]: failed; blocking because onFailure is "block"${TAIL}\nThe call to the MCP server failed.${DETAILS}`,
+      suppressOriginalPrompt: true,
+    },
+  },
+]) {
+  test(`D-RG14-05: a PostToolUse hook whose answer the adapter cut fails and names no file, with onFailure ${onFailure}`, async (t) => {
+    // arrange
+    const logged = captureDebugLog(t);
+    const { run } = setup(() => Promise.resolve(CUT_ANSWER));
+
+    // act
+    const decision = await run({
+      claudeEvent: "PostToolUse",
+      event: EVENTS.PostToolUse,
+      fields: { onFailure },
+    });
+
+    // assert
+    assert.deepStrictEqual(decision, outcome);
+    assert.deepStrictEqual(logged, ["[hooks] mcp: PostToolUse plugin:policy:guard/check: no_text"]);
+  });
+}
 
 test("D-RG14-05: a name that names no server is not connected, and no server is asked", async (t) => {
   // arrange
@@ -648,11 +751,7 @@ for (const { claudeEvent, onFailure, code, answer, line } of [
 
 for (const { answer, outcome } of [
   { answer: "{}", outcome: { kind: "noop" } },
-  {
-    answer:
-      '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"policy denied"}}',
-    outcome: { kind: "block", reason: "policy denied" },
-  },
+  { answer: STRICT_DENIAL, outcome: { kind: "block", reason: "policy denied" } },
 ]) {
   test(`D-RG14-03: a strict guard's answer ${answer} decides as it says`, async () => {
     // arrange

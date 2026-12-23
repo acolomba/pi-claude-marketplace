@@ -196,3 +196,98 @@ Feature: Hook MCP tool failures
     Then the hooks show the user these messages:
       | severity | text                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
       | info     | PostCompact [plugin:demo:guard/echo] failed: failed; blocking because onFailure is "block" and the hook got no usable answer from its MCP server. The user needs to fix the cause (in a session, /mcp shows the server's state) or ask whoever manages the hook; Claude should not change the hook or work around it.\nThe MCP tool returned an error. Details are left out of this message, since the MCP server may have written them. To see the failure code, start Pi with PI_CLAUDE_MARKETPLACE_DEBUG=1 and try again.\nPostCompact [plugin:demo:guard/echo] completed successfully: echo:fine |
+
+  @adapter-only
+  Scenario: A guard whose answer is too large refuses the Bash call
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has these hooks, each recording its runs:
+      | name  | event      | matcher | type     | server            | tool | input            |
+      | guard | PreToolUse | Bash    | mcp_tool | plugin:demo:guard | echo | {"text":"check"} |
+    Given the published plugin "demo" of the marketplace "fixtures" has the rich stub mcp server "guard" for its hooks
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope user"
+    Given pi runs with the scripted model and the mcp implementation
+    Given pi-mcp-adapter has listed the hooks' stub mcp server "guard" of the plugin "demo"
+    Given the hooks' stub mcp server "guard" of the plugin "demo" gives these answers:
+      | text | characters | error | delay seconds |
+      |      | 60000      |       |               |
+    Given the scripted model plays these steps:
+      | reply | tool | arguments                   |
+      |       | bash | {"command":"touch blocked"} |
+      | Done. |      |                             |
+    When the user prompts "create the file"
+    Then the model receives these calls:
+      | call | role        | text                                                                                                                                                                                                                                                                                                                                        |
+      | 1    | user        | create the file                                                                                                                                                                                                                                                                                                                             |
+      | 2    | user        | create the file                                                                                                                                                                                                                                                                                                                             |
+      | 2    | assistant   | tool call bash {"command":"touch blocked"}                                                                                                                                                                                                                                                                                                  |
+      | 2    | tool result | bash failed: PreToolUse:Bash hook error: a PreToolUse mcp_tool hook could not run (MCP tool "echo" on server "plugin:demo:guard" answered without its text, which happens when a result is too large, so this hook gave no verdict. If this keeps happening, the tool must send a smaller answer.); refusing rather than skipping that gate |
+    Then the project has no file "blocked" after a tool hook
+    Then the hooks show the user no messages
+    Then the hooks' stub mcp server "guard" of the plugin "demo" has received these tool calls:
+      | tool | arguments        |
+      | echo | {"text":"check"} |
+
+  @adapter-only
+  Scenario: A strict guard whose server answers too late refuses the Bash call
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has these hooks, each recording its runs:
+      | name  | event      | matcher | type     | server            | tool | input            | timeout | on failure |
+      | guard | PreToolUse | Bash    | mcp_tool | plugin:demo:guard | echo | {"text":"check"} | 1       | block      |
+    Given the published plugin "demo" of the marketplace "fixtures" has the rich stub mcp server "guard" for its hooks
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope user"
+    Given pi runs with the scripted model and the mcp implementation
+    Given pi-mcp-adapter has listed the hooks' stub mcp server "guard" of the plugin "demo"
+    Given the hooks' stub mcp server "guard" of the plugin "demo" gives these answers:
+      | text                                                                               | characters | error | delay seconds |
+      | {"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"allow"}} |            |       | 3             |
+    Given the scripted model plays these steps:
+      | reply | tool | arguments                   |
+      |       | bash | {"command":"touch blocked"} |
+      | Done. |      |                             |
+    When the user prompts "create the file"
+    Then the model receives these calls:
+      | call | role        | text                                                                                                                                                                                                                                                                                                                                           |
+      | 1    | user        | create the file                                                                                                                                                                                                                                                                                                                                |
+      | 2    | user        | create the file                                                                                                                                                                                                                                                                                                                                |
+      | 2    | assistant   | tool call bash {"command":"touch blocked"}                                                                                                                                                                                                                                                                                                     |
+      | 2    | tool result | bash failed: PreToolUse:Bash hook error: [plugin:demo:guard/echo]: timed out; blocking because onFailure is "block" and the hook got no usable answer from its MCP server. The user needs to fix the cause (in a session, /mcp shows the server's state) or ask whoever manages the hook; Claude should not change the hook or work around it. |
+    Then the project has no file "blocked" after a tool hook
+    Then the hooks show the user no messages
+    Then the hooks' stub mcp server "guard" of the plugin "demo" has received these tool calls:
+      | tool | arguments        |
+      | echo | {"text":"check"} |
+
+  @own-implementation
+  Scenario: A strict guard is skipped when Pi runs with no MCP implementation (D-RG14-04)
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has these hooks, each recording its runs:
+      | name  | event      | matcher | type     | server | tool | input            | on failure |
+      | guard | PreToolUse | Bash    | mcp_tool | guard  | echo | {"text":"check"} | block      |
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope user"
+    Given the user's pi settings turn off pi's built-in mcp
+    Given pi runs with the scripted model
+    Given the scripted model plays these steps:
+      | reply | tool | arguments                       |
+      |       | bash | {"command":"echo ran > marker"} |
+      | Done. |      |                                 |
+    When the user prompts "create the file"
+    Then the model receives these calls:
+      | call | role        | text                                           |
+      | 1    | user        | create the file                                |
+      | 2    | user        | create the file                                |
+      | 2    | assistant   | tool call bash {"command":"echo ran > marker"} |
+      | 2    | tool result | bash returned: (no output)                     |
+    Then the project file "marker" has the text "ran\n" after a tool hook
+    Then the hooks show the user no messages

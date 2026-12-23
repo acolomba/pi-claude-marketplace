@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { hookOutputForm, mcpAnswerText } from "../../domain/components/hooks/mcp-tool-answer.ts";
 import {
   MCP_INPUT_TOO_DEEP,
+  mcpCutAnswerRefusal,
   mcpFailureText,
   mcpStrictText,
   type McpFailureCause,
@@ -88,6 +89,19 @@ function tooDeep(hook: McpToolHook): HookExecResult {
   return endedResult(hook.entry, failedFacts(MCP_INPUT_TOO_DEEP, false), answer, undefined);
 }
 
+// D-RG14-05: the cut text could hold a denial, so `onFailure` has no say on
+// `PreToolUse`.
+function withoutText(hook: McpToolHook): HookExecResult {
+  if (hook.entry.claudeEvent !== "PreToolUse") {
+    return failed(hook, "no-text", "no_text");
+  }
+
+  logCode(hook, "no_text");
+  const cause = redactShownText(mcpFailureText("no-text", hook.server, hook.tool));
+  const refusal: HookExecResult = { kind: "block", reason: mcpCutAnswerRefusal(cause) };
+  return endedResult(hook.entry, failedFacts(cause, false), refusal, undefined);
+}
+
 // The owner of a call, read before the first wait. Pi invalidates a context at
 // a reload, so a read of it can throw.
 function captureOwner(
@@ -127,7 +141,7 @@ async function decisionOf(
   const { entry } = hook;
   const stdout = mcpAnswerText(answer);
   if (stdout === undefined) {
-    return failed(hook, "no-text", "no_text");
+    return withoutText(hook);
   }
 
   // The reader's debug line would quote broken JSON.

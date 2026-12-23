@@ -62,3 +62,11 @@ export function mcpStrictText(
     detail: cause === "not-connected" ? line : `${line}${STRICT_DETAILS}`,
   };
 }
+
+/**
+ * D-RG14-05: why a guarded call is refused when the guard's answer came back
+ * without its text. `line` is the cause.
+ */
+export function mcpCutAnswerRefusal(line: string): string {
+  return `a PreToolUse mcp_tool hook could not run (${line}); refusing rather than skipping that gate`;
+}
