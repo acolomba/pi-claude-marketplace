@@ -103,3 +103,142 @@ Feature: Hook MCP tool hooks
     Then the hooks' stub mcp server "guard" of the plugin "user" has received these tool calls:
       | tool | arguments                |
       | echo | {"text":"touch blocked"} |
+
+  @adapter-only
+  Scenario: A guard whose server reports an error lets the calls run and says once that it checked nothing
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has these hooks, each recording its runs:
+      | name  | event      | matcher | type     | server            | tool | input                            |
+      | guard | PreToolUse | Bash    | mcp_tool | plugin:demo:guard | echo | {"text":"${tool_input.command}"} |
+    Given the published plugin "demo" of the marketplace "fixtures" has the rich stub mcp server "guard" for its hooks
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope user"
+    Given pi runs with the scripted model and the mcp implementation
+    Given pi-mcp-adapter has listed the hooks' stub mcp server "guard" of the plugin "demo"
+    Given the hooks' stub mcp server "guard" of the plugin "demo" gives these answers:
+      | text    | characters | error | delay seconds |
+      | db down |            | true  |               |
+    Given the scripted model plays these steps:
+      | reply | tool | arguments              |
+      |       | bash | {"command":"echo one"} |
+      |       | bash | {"command":"echo two"} |
+      | Done. |      |                        |
+    When the user prompts "run the commands"
+    Then the model receives these calls:
+      | call | role        | text                                  |
+      | 1    | user        | run the commands                      |
+      | 2    | user        | run the commands                      |
+      | 2    | assistant   | tool call bash {"command":"echo one"} |
+      | 2    | tool result | bash returned: one\n                  |
+      | 3    | user        | run the commands                      |
+      | 3    | assistant   | tool call bash {"command":"echo one"} |
+      | 3    | tool result | bash returned: one\n                  |
+      | 3    | assistant   | tool call bash {"command":"echo two"} |
+      | 3    | tool result | bash returned: two\n                  |
+    Then the hooks show the user these messages:
+      | severity | text                                                                                                                                            |
+      | info     | PreToolUse:Bash hook error: The MCP tool returned an error.\nA hook of the "demo" plugin gave no usable answer, so it didn't check this action. |
+      | info     | PreToolUse:Bash hook error: The MCP tool returned an error.                                                                                     |
+    Then the hooks' stub mcp server "guard" of the plugin "demo" has received these tool calls:
+      | tool | arguments           |
+      | echo | {"text":"echo one"} |
+      | echo | {"text":"echo two"} |
+
+  @adapter-only
+  Scenario Outline: A hook that names no connected server calls nothing and reports it
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the file "hooks/hooks.json" with this text:
+      """
+      {
+        "hooks": {
+          "PostToolUse": [{
+            "matcher": "Bash",
+            "hooks": [{
+              "type": "mcp_tool",
+              "server": "<server>",
+              "tool": "echo",
+              "input": { "text": "check" }
+            }]
+          }]
+        }
+      }
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has the rich stub mcp server "guard" for its hooks
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope user"
+    Given pi runs with the scripted model and the mcp implementation
+    Given pi-mcp-adapter has listed the hooks' stub mcp server "guard" of the plugin "demo"
+    Given the scripted model plays these steps:
+      | reply | tool | arguments               |
+      |       | bash | {"command":"echo done"} |
+      | Done. |      |                         |
+    When the user prompts "run the command"
+    Then the model receives these calls:
+      | call | role        | text                                   |
+      | 1    | user        | run the command                        |
+      | 2    | user        | run the command                        |
+      | 2    | assistant   | tool call bash {"command":"echo done"} |
+      | 2    | tool result | bash returned: done\n                  |
+    Then the hooks show the user these messages:
+      | severity | text                                                             |
+      | info     | PostToolUse:Bash hook error: MCP server '<server>' not connected |
+    Then the hooks' stub mcp server "guard" of the plugin "demo" has received no tool call
+
+    Examples:
+      | server             |
+      | plugin_demo_guard_ |
+      | plugin:demo:ghost  |
+      | guard              |
+      |                    |
+
+  @adapter-only
+  Scenario: A guard whose input is nested too deep refuses the call and asks no server
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has a "PreToolUse" hook that calls the tool "echo" of the mcp server "plugin:demo:guard" with an input of 257 levels
+    Given the published plugin "demo" of the marketplace "fixtures" has the rich stub mcp server "guard" for its hooks
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope user"
+    Given pi runs with the scripted model and the mcp implementation
+    Given pi-mcp-adapter has listed the hooks' stub mcp server "guard" of the plugin "demo"
+    Given the scripted model plays these steps:
+      | reply | tool | arguments                   |
+      |       | bash | {"command":"touch blocked"} |
+      | Done. |      |                             |
+    When the user prompts "create the file"
+    Then the model receives these calls:
+      | call | role        | text                                                                                                                                                                                                                                                       |
+      | 1    | user        | create the file                                                                                                                                                                                                                                            |
+      | 2    | user        | create the file                                                                                                                                                                                                                                            |
+      | 2    | assistant   | tool call bash {"command":"touch blocked"}                                                                                                                                                                                                                 |
+      | 2    | tool result | bash failed: PreToolUse:Bash hook error: Blocked, and retrying will not help. An MCP tool hook can't run because the input in its definition is nested more than 256 levels deep. Fix or remove that hook.\nThis hook comes from the demo@fixtures plugin. |
+    Then the project has no file "blocked" after a tool hook
+    Then the hooks show the user no messages
+    Then the hooks' stub mcp server "guard" of the plugin "demo" has received no tool call
+
+  @adapter-only
+  Scenario: A prompt check whose input is nested too deep blocks the prompt
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has a "UserPromptSubmit" hook that calls the tool "echo" of the mcp server "plugin:demo:guard" with an input of 257 levels
+    Given the published plugin "demo" of the marketplace "fixtures" has the rich stub mcp server "guard" for its hooks
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope user"
+    Given pi runs with the scripted model and the mcp implementation
+    Given pi-mcp-adapter has listed the hooks' stub mcp server "guard" of the plugin "demo"
+    When the user prompts "hello"
+    Then the hooks show the user these messages:
+      | severity | text                                                                                                                                                                                                                                                           |
+      | info     | UserPromptSubmit operation blocked by hook:\nBlocked, and retrying will not help. An MCP tool hook can't run because the input in its definition is nested more than 256 levels deep. Fix or remove that hook.\nThis hook comes from the demo@fixtures plugin. |
+    Then the prompt the hook blocked reaches the model in no call
+    Then the hooks' stub mcp server "guard" of the plugin "demo" has received no tool call

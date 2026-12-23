@@ -1,8 +1,8 @@
 /**
  * @fileoverview Steps about the calls that a hook of the type `mcp_tool` makes
  * to a stub MCP server: the server that a user configured, whose records name
- * the plugin `user`, the answers a server gives, and the tool calls it
- * received.
+ * the plugin `user`, a hook whose input no table can show, the answers a server
+ * gives, and the tool calls it received.
  */
 
 import assert from "node:assert/strict";
@@ -18,6 +18,7 @@ import {
 } from "../../lib/hook-mcp-tool-server.ts";
 import { writeMcpAdapterOverride } from "../../lib/mcp-server-files.ts";
 import { readStubRequests } from "../../lib/mcp-stub-server.ts";
+import { writePublishedPluginFiles } from "../../lib/published-marketplace.ts";
 
 import type { ScenarioWorld } from "../../support/world.ts";
 
@@ -38,6 +39,24 @@ function stubAnswer([text = "", characters = "", error = "", delay = ""]: string
   };
 }
 
+// The tool name and the arguments of each tool call that the server received.
+async function toolCalls(
+  world: ScenarioWorld,
+  plugin: string,
+  server: string,
+): Promise<string[][]> {
+  const requests = await readStubRequests(world.profileHarness());
+  return requests
+    .filter(
+      (request) =>
+        request.plugin === plugin && request.server === server && request.method === "tools/call",
+    )
+    .map(({ params }) => {
+      const { name, arguments: input } = params as { name: string; arguments: unknown };
+      return [name, JSON.stringify(input)];
+    });
+}
+
 Given(
   "the user has configured the hooks' stub mcp server {string} in the mcp-adapter.json file of the {word} scope",
   async function (this: ScenarioWorld, server: string, scope: string) {
@@ -47,6 +66,26 @@ Given(
       args: [HOOK_MCP_TOOL_SERVER, "echo", "user", server],
     });
     assert.strictEqual(await readFile(file, "utf8"), written);
+  },
+);
+
+// The input object is level 1, and each object inside it is one more.
+Given(
+  "the published plugin {string} of the marketplace {string} has a {string} hook that calls the tool {string} of the mcp server {string} with an input of {int} levels",
+  async function (
+    this: ScenarioWorld,
+    plugin: string,
+    name: string,
+    event: string,
+    tool: string,
+    server: string,
+    levels: number,
+  ) {
+    const input: unknown = JSON.parse('{"a":'.repeat(levels - 1) + "{}" + "}".repeat(levels - 1));
+    const hook = { type: "mcp_tool", server, tool, input };
+    await writePublishedPluginFiles(this.requirePublished(name), plugin, {
+      "hooks/hooks.json": `${JSON.stringify({ hooks: { [event]: [{ hooks: [hook] }] } })}\n`,
+    });
   },
 );
 
@@ -62,16 +101,14 @@ Given(
 Then(
   "the hooks' stub mcp server {string} of the plugin {string} has received these tool calls:",
   async function (this: ScenarioWorld, server: string, plugin: string, table: DataTable) {
-    const requests = await readStubRequests(this.profileHarness());
-    const calls = requests
-      .filter(
-        (request) =>
-          request.plugin === plugin && request.server === server && request.method === "tools/call",
-      )
-      .map(({ params }) => {
-        const { name, arguments: input } = params as { name: string; arguments: unknown };
-        return [name, JSON.stringify(input)];
-      });
+    const calls = await toolCalls(this, plugin, server);
     assert.deepStrictEqual([["tool", "arguments"], ...calls], table.raw());
+  },
+);
+
+Then(
+  "the hooks' stub mcp server {string} of the plugin {string} has received no tool call",
+  async function (this: ScenarioWorld, server: string, plugin: string) {
+    assert.deepStrictEqual(await toolCalls(this, plugin, server), []);
   },
 );

@@ -1,31 +1,86 @@
 import { randomUUID } from "node:crypto";
 
 import {
+  MCP_INPUT_TOO_DEEP,
+  mcpFailureText,
+  type McpFailureCause,
+} from "../../domain/components/hooks/mcp-tool-failure.ts";
+import {
   fillMcpToolInput,
   isMcpInputTooDeep,
 } from "../../domain/components/hooks/mcp-tool-input.ts";
 import { locationsFor } from "../../persistence/locations.ts";
 import { callMcpTool, type McpToolAnswer } from "../../platform/mcp-tool-call.ts";
 import { hookDebugLog } from "../../shared/debug-log.ts";
+import { redactShownText } from "../../shared/redact-absolute-paths.ts";
 
 import { withHookDeadline } from "./abort.ts";
 import { capHookContext, type HookContextSource } from "./context-cap.ts";
-import { endedResult } from "./ended-result.ts";
+import { endedResult, requestFailure } from "./ended-result.ts";
 import { hookDisplayName } from "./hook-labels.ts";
 import { saveHookOutput } from "./hook-output-files.ts";
 import { buildPayload } from "./hook-payload.ts";
+import { isBrokenJson } from "./on-failure.ts";
 import { resolveTimeoutSeconds } from "./timeout.ts";
 import { buildTranslationContext, childHookIdentityOf } from "./translation-context.ts";
 import { parseHookStdout } from "./wire-protocol.ts";
 
+import type { BucketAEvent } from "../../domain/components/hook-events.ts";
 import type { ExtensionAPI, ExtensionContext } from "../../platform/pi-api.ts";
 import type { HookExecResult } from "./exec-result.ts";
+import type { HookExitFacts } from "./on-failure.ts";
 import type { RoutingEntry } from "./routing-state.ts";
 import type { HooksRuntime } from "./runtime.ts";
 
-function failed(entry: RoutingEntry, code: string): HookExecResult {
+// A hook and the server and the tool that it declares.
+interface McpToolHook {
+  readonly entry: RoutingEntry;
+  readonly server: string;
+  readonly tool: string;
+}
+
+// The code is the one trace of a failure that nothing else shows (D-RG14-03).
+function logCode({ entry }: McpToolHook, code: string): void {
   hookDebugLog(`mcp: ${entry.claudeEvent} ${hookDisplayName(entry.handlerDecl)}: ${code}`);
-  return { kind: "noop" };
+}
+
+// The facts of a hook that got no usable answer. `cause` stands for the stderr
+// of a command hook.
+function failedFacts(cause: string, timedOut: boolean): HookExitFacts {
+  return { startFailed: true, timedOut, exitCode: null, stdout: "", stderr: cause };
+}
+
+function failed(hook: McpToolHook, cause: McpFailureCause, code: string): HookExecResult {
+  logCode(hook, code);
+  const error = redactShownText(mcpFailureText(cause, hook.server));
+  return requestFailure(hook.entry, failedFacts(error, cause === "timeout"), {
+    kind: "noop",
+    failure: { kind: "mcp", error },
+  });
+}
+
+// D-RG14-05: the events on which a hook that cannot make its call refuses.
+const GATES: ReadonlySet<BucketAEvent> = new Set<BucketAEvent>([
+  "PreToolUse",
+  "UserPromptSubmit",
+  "UserPromptExpansion",
+]);
+
+// D-RG14-05: `onFailure` has no say here. Off the gates, only the notice after
+// `/compact` shows that the hook did not run.
+function tooDeep(hook: McpToolHook): HookExecResult {
+  logCode(hook, "too_deep");
+  const { claudeEvent, origin, pluginId, marketplace } = hook.entry;
+  const plugin = redactShownText(`${pluginId}@${marketplace}`);
+  const owner = origin.kind === "plugin" ? `\nThis hook comes from the ${plugin} plugin.` : "";
+  const answer: HookExecResult = GATES.has(claudeEvent)
+    ? {
+        kind: "block",
+        reason: `Blocked, and retrying will not help. ${MCP_INPUT_TOO_DEEP}${owner}`,
+        suppressOriginalPrompt: true,
+      }
+    : { kind: "noop" };
+  return endedResult(hook.entry, failedFacts(MCP_INPUT_TOO_DEEP, false), answer, undefined);
 }
 
 // The owner of a call, read before the first wait. Pi invalidates a context at
@@ -60,14 +115,20 @@ function captureOwner(
 }
 
 async function decisionOf(
-  entry: RoutingEntry,
+  hook: McpToolHook,
   cwd: string,
   { content }: Extract<McpToolAnswer, { kind: "result" }>,
 ): Promise<HookExecResult> {
+  const { entry } = hook;
   const stdout = content
     .filter(({ type }) => type === "text")
     .map(({ text }) => text)
     .join("\n");
+  // The reader's debug line would quote broken JSON.
+  if (isBrokenJson(stdout)) {
+    return failed(hook, "invalid-json", "invalid_json");
+  }
+
   const facts = { startFailed: false, timedOut: false, exitCode: 0, stdout, stderr: "" };
   const parsed = parseHookStdout(0, stdout, "", entry.claudeEvent);
   const context = parsed.additionalContext;
@@ -86,11 +147,51 @@ async function decisionOf(
   return endedResult(entry, facts, { ...parsed, additionalContext }, undefined);
 }
 
+async function askServer(
+  hook: McpToolHook,
+  owner: ReturnType<typeof captureOwner>,
+  key: string,
+  args: unknown,
+): Promise<HookExecResult> {
+  const { entry, tool } = hook;
+  const seconds = resolveTimeoutSeconds({
+    raw: entry.handlerDecl.timeout,
+    event: entry.claudeEvent,
+    pluginId: entry.pluginId,
+    lane: "blocking",
+    handlerType: "mcp_tool",
+  });
+  const answer = await withHookDeadline(seconds, owner.signal, () =>
+    callMcpTool(owner.bus, { server: key, tool, args }),
+  );
+  if (answer === "cancelled" || !owner.current()) {
+    return { kind: "noop" };
+  }
+
+  if (answer === "timeout") {
+    return failed(hook, "timeout", "timeout");
+  }
+
+  switch (answer.kind) {
+    case "failed":
+      return failed(hook, answer.cause, answer.code);
+    case "unanswered":
+      // D-RG14-04: with no adapter the hook is skipped, whatever `onFailure` says.
+      logCode(hook, "unanswered");
+      return { kind: "noop" };
+    case "result":
+      return decisionOf(hook, owner.cwd, answer);
+  }
+}
+
 /**
  * D-RG14-01: calls the tool that an MCP tool hook names through
  * pi-mcp-adapter and reads the answer as a command hook's output. What a call
  * sent cannot be taken back, so every check stands before it. The session, the
  * generation and the trust are checked again before an answer counts.
+ *
+ * D-RG14-03: a call that failed, or that could not be made, ends as a failure
+ * with a fixed cause. Only a missing adapter skips the hook.
  */
 export async function dispatchMcpToolHook(
   entry: RoutingEntry,
@@ -115,13 +216,14 @@ export async function dispatchMcpToolHook(
     return { kind: "noop" };
   }
 
-  const key = runtime.mcpServerKeyFor(server);
-  if (key === undefined) {
-    return failed(entry, "unknown_server");
+  const hook = { entry, server, tool };
+  if (isMcpInputTooDeep(input)) {
+    return tooDeep(hook);
   }
 
-  if (isMcpInputTooDeep(input)) {
-    return failed(entry, "too_deep");
+  const key = runtime.mcpServerKeyFor(server);
+  if (key === undefined) {
+    return failed(hook, "not-connected", "unknown_server");
   }
 
   let args: unknown;
@@ -130,31 +232,16 @@ export async function dispatchMcpToolHook(
     const payload = buildPayload(entry.claudeEvent, event, buildTranslationContext(ctx, identity));
     args = fillMcpToolInput(input ?? {}, payload);
   } catch {
-    return failed(entry, "no_payload");
+    return failed(hook, "call-failed", "no_payload");
   }
 
-  const seconds = resolveTimeoutSeconds({
-    raw: entry.handlerDecl.timeout,
-    event: entry.claudeEvent,
-    pluginId: entry.pluginId,
-    lane: "blocking",
-    handlerType: "mcp_tool",
-  });
-  const answer = await withHookDeadline(seconds, owner.signal, () =>
-    callMcpTool(owner.bus, { server: key, tool, args }),
-  );
-  if (answer === "cancelled" || !owner.current()) {
-    return { kind: "noop" };
+  let decision: HookExecResult;
+  try {
+    decision = await askServer(hook, owner, key, args);
+  } catch {
+    // The answer is an object of another extension, so a read of it can throw.
+    decision = failed(hook, "call-failed", "unexpected_error");
   }
 
-  if (answer === "timeout") {
-    return failed(entry, answer);
-  }
-
-  if (answer.kind !== "result") {
-    return failed(entry, answer.kind === "failed" ? answer.code : answer.kind);
-  }
-
-  const decision = await decisionOf(entry, owner.cwd, answer);
   return owner.current() ? decision : { kind: "noop" };
 }

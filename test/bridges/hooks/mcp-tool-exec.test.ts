@@ -17,6 +17,7 @@ import { createHermeticEnvironment } from "../../platform/hermetic-environment.t
 import { makeCtx, makeMockPi } from "../../platform/mock-pi.ts";
 
 import type { RoutingEntry } from "../../../extensions/pi-claude-marketplace/bridges/hooks/routing-state.ts";
+import type { BucketAEvent } from "../../../extensions/pi-claude-marketplace/domain/components/hook-events.ts";
 import type { ExtensionContext } from "../../../extensions/pi-claude-marketplace/platform/pi-api.ts";
 
 const CHANNEL = "pi-mcp-adapter:runtime-tool-call:v1";
@@ -29,6 +30,30 @@ const EVENT = {
 const DENIAL = JSON.stringify({
   hookSpecificOutput: { permissionDecision: "deny", permissionDecisionReason: "policy denied" },
 });
+
+const DEEP_INPUT = JSON.parse('{"a":'.repeat(256) + "{}" + "}".repeat(256)) as unknown;
+const TOO_DEEP =
+  "An MCP tool hook can't run because the input in its definition is nested more than 256 levels deep. Fix or remove that hook.";
+
+// One event of each admitted kind, so an event that Pi gains needs a row here.
+const TOOL_RESULT = { ...EVENT, type: "tool_result", content: [] };
+const EVENTS: Readonly<Record<BucketAEvent, object>> = {
+  SessionStart: { source: "clear" },
+  UserPromptSubmit: { text: "hello" },
+  PreToolUse: EVENT,
+  PostToolUse: TOOL_RESULT,
+  PostToolUseFailure: TOOL_RESULT,
+  PreCompact: { reason: "manual" },
+  PostCompact: { reason: "manual", compactionEntry: { summary: "notes" } },
+  SessionEnd: { reason: "clear" },
+  Stop: { last_assistant_message: "Done.", stop_hook_active: false },
+  StopFailure: { error: "server_error" },
+  UserPromptExpansion: { command_name: "demo:hello", command_args: "" },
+  PostModelSwitch: { to_model: "model", source: "command" },
+  SubagentStart: { agent_id: "child", agent_type: "editor" },
+  SubagentStop: { agent_id: "child", agent_type: "editor", stop_hook_active: false },
+  Notification: { message: "waiting", notification_type: "idle_prompt" },
+};
 
 function textAnswer(...texts: string[]) {
   return { ok: true, result: { content: texts.map((text) => ({ type: "text", text })) } };
@@ -281,22 +306,54 @@ test("stops the wait when the user cancels the event", async (t) => {
   assert.deepStrictEqual(logged, []);
 });
 
-for (const { code, answer, fields } of [
-  { code: "timeout", answer: () => new Promise(() => undefined), fields: { timeout: 0.01 } },
-  { code: "unanswered", answer: () => undefined, fields: {} },
+for (const { code, answer, fields, error } of [
+  {
+    code: "timeout",
+    answer: () => new Promise(() => undefined),
+    fields: { timeout: 0.01 },
+    error: "Hook cancelled",
+  },
   {
     code: "tool_error",
     answer: () =>
       Promise.resolve({ ok: false, error: new Error("MCP tool call failed: tool_error") }),
     fields: {},
+    error: "The MCP tool returned an error.",
+  },
+  {
+    code: "server_backoff",
+    answer: () =>
+      Promise.resolve({ ok: false, error: new Error("MCP tool call failed: server_backoff") }),
+    fields: {},
+    error: "MCP server 'plugin:policy:guard' not connected",
   },
   {
     code: "unrecognized_error",
     answer: () => Promise.resolve({ ok: false, error: new Error("secret-token") }),
     fields: {},
+    error: "The call to the MCP server failed.",
+  },
+  {
+    code: "invalid_json",
+    answer: () => Promise.resolve(textAnswer('{"secret', "}")),
+    fields: {},
+    error: "The MCP tool's answer looks like JSON, but is not a valid hook output.",
+  },
+  {
+    code: "unexpected_error",
+    answer: () => {
+      const content = Object.assign([{ type: "text", text: "" }], {
+        filter() {
+          throw new Error("secret-token");
+        },
+      });
+      return Promise.resolve({ ok: true, result: { content } });
+    },
+    fields: {},
+    error: "The call to the MCP server failed.",
   },
 ]) {
-  test(`D-RG14-03: a call that ends with ${code} decides nothing and writes one debug line`, async (t) => {
+  test(`D-RG14-03: a call that ends with ${code} fails with a fixed cause and one debug line`, async (t) => {
     // arrange
     const logged = captureDebugLog(t);
     const { run } = setup(answer);
@@ -305,53 +362,239 @@ for (const { code, answer, fields } of [
     const decision = await run({ fields });
 
     // assert
-    assert.deepStrictEqual(decision, { kind: "noop" });
-    assert.deepStrictEqual(
-      logged.map((line) => line.replace(/^.*mcp: /u, "")),
-      [`PreToolUse plugin:policy:guard/check: ${code}`],
-    );
+    assert.deepStrictEqual(decision, { kind: "noop", failure: { kind: "mcp", error } });
+    assert.deepStrictEqual(logged, [`[hooks] mcp: PreToolUse plugin:policy:guard/check: ${code}`]);
   });
 }
 
-for (const { name, options, line } of [
+test("D-RG14-04: a hook that nobody answers is skipped, also with onFailure block", async (t) => {
+  // arrange
+  const logged = captureDebugLog(t);
+  const { run } = setup(() => undefined);
+
+  // act
+  const decision = await run({ fields: { onFailure: "block" } });
+
+  // assert
+  assert.deepStrictEqual(decision, { kind: "noop" });
+  assert.deepStrictEqual(logged, ["[hooks] mcp: PreToolUse plugin:policy:guard/check: unanswered"]);
+});
+
+test("D-RG14-03: a denial that arrives after the timeout changes nothing", async (t) => {
+  // arrange
+  const logged = captureDebugLog(t);
+  let settle!: (answer: unknown) => void;
+  const call = new Promise((resolve) => {
+    settle = resolve;
+  });
+  const { run } = setup(() => call);
+  const decision = await run({ fields: { timeout: 0.01 } });
+
+  // act
+  settle(textAnswer(DENIAL));
+  await nextTurn();
+
+  // assert
+  assert.deepStrictEqual(decision, {
+    kind: "noop",
+    failure: { kind: "mcp", error: "Hook cancelled" },
+  });
+  assert.deepStrictEqual(logged, ["[hooks] mcp: PreToolUse plugin:policy:guard/check: timeout"]);
+});
+
+test("D-RG14-05: a name that names no server is not connected, and no server is asked", async (t) => {
+  // arrange
+  const logged = captureDebugLog(t);
+  const { requests, run } = setup(() => Promise.resolve(textAnswer(DENIAL)));
+
+  // act
+  const decision = await run({ fields: { server: "plugin:policy:ghost" } });
+
+  // assert
+  assert.deepStrictEqual(decision, {
+    kind: "noop",
+    failure: { kind: "mcp", error: "MCP server 'plugin:policy:ghost' not connected" },
+  });
+  assert.deepStrictEqual(requests, []);
+  assert.deepStrictEqual(logged, [
+    "[hooks] mcp: PreToolUse plugin:policy:ghost/check: unknown_server",
+  ]);
+});
+
+for (const { onFailure, outcome } of [
   {
-    name: "a name that names no server",
-    options: { fields: { server: "plugin:policy:ghost" } },
-    line: "PreToolUse plugin:policy:ghost/check: unknown_server",
+    onFailure: "continue",
+    outcome: {
+      kind: "noop",
+      failure: { kind: "mcp", error: "The call to the MCP server failed." },
+    },
   },
   {
-    name: "an input of 257 levels",
-    options: {
-      fields: { input: JSON.parse('{"a":'.repeat(256) + "{}" + "}".repeat(256)) as unknown },
+    onFailure: "block",
+    outcome: {
+      kind: "block",
+      reason:
+        '[plugin:policy:guard/check]: failed; blocking because onFailure is "block"\nThe call to the MCP server failed.',
+      suppressOriginalPrompt: true,
     },
-    line: "PreToolUse plugin:policy:guard/check: too_deep",
-  },
-  {
-    name: "an event whose value has no JSON text",
-    options: {
-      fields: { input: { text: "${tool_input}" } },
-      event: { ...EVENT, input: { command: 1n } },
-    },
-    line: "PreToolUse plugin:policy:guard/check: no_payload",
   },
 ]) {
-  test(`D-RG14-05: ${name} calls nothing and writes one debug line`, async (t) => {
+  test(`D-RG14-03: an input that cannot be filled fails and asks no server, with onFailure ${onFailure}`, async (t) => {
     // arrange
     const logged = captureDebugLog(t);
     const { requests, run } = setup(() => Promise.resolve(textAnswer(DENIAL)));
 
     // act
-    const decision = await run(options);
+    const decision = await run({
+      fields: { input: { text: "${tool_input}" }, onFailure },
+      event: { ...EVENT, input: { command: 1n } },
+    });
+
+    // assert
+    assert.deepStrictEqual(decision, outcome);
+    assert.deepStrictEqual(requests, []);
+    assert.deepStrictEqual(logged, [
+      "[hooks] mcp: PreToolUse plugin:policy:guard/check: no_payload",
+    ]);
+  });
+}
+
+for (const [claudeEvent, event] of Object.entries(EVENTS) as [BucketAEvent, object][]) {
+  test(`D-RG14-03: a failed ${claudeEvent} hook with no onFailure blocks nothing`, async () => {
+    // arrange
+    const { run } = setup(() =>
+      Promise.resolve({ ok: false, error: new Error("MCP tool call failed: tool_error") }),
+    );
+
+    // act
+    const { postCompactRun: _line, ...decision } = await run({ claudeEvent, event });
+
+    // assert
+    assert.deepStrictEqual(decision, {
+      kind: "noop",
+      failure: { kind: "mcp", error: "The MCP tool returned an error." },
+    });
+  });
+}
+
+for (const claudeEvent of ["PreToolUse", "UserPromptSubmit", "UserPromptExpansion"] as const) {
+  test(`D-RG14-05: a ${claudeEvent} hook with an input of 257 levels blocks and asks no server`, async (t) => {
+    // arrange
+    const logged = captureDebugLog(t);
+    const { requests, run } = setup(() => Promise.resolve(textAnswer("")));
+
+    // act
+    const decision = await run({
+      claudeEvent,
+      event: EVENTS[claudeEvent],
+      fields: { input: DEEP_INPUT, onFailure: "continue" },
+    });
+
+    // assert
+    assert.deepStrictEqual(decision, {
+      kind: "block",
+      reason: `Blocked, and retrying will not help. ${TOO_DEEP}\nThis hook comes from the policy@fixtures plugin.`,
+      suppressOriginalPrompt: true,
+    });
+    assert.deepStrictEqual(requests, []);
+    assert.deepStrictEqual(logged, [
+      `[hooks] mcp: ${claudeEvent} plugin:policy:guard/check: too_deep`,
+    ]);
+  });
+}
+
+for (const claudeEvent of [
+  "SessionStart",
+  "PostToolUse",
+  "PostToolUseFailure",
+  "PreCompact",
+  "SessionEnd",
+  "Stop",
+  "StopFailure",
+  "PostModelSwitch",
+  "SubagentStart",
+  "SubagentStop",
+  "Notification",
+] as const) {
+  test(`D-RG14-05: a ${claudeEvent} hook with an input of 257 levels only writes one debug line`, async (t) => {
+    // arrange
+    const logged = captureDebugLog(t);
+    const { requests, run } = setup(() => Promise.resolve(textAnswer(DENIAL)));
+
+    // act
+    const decision = await run({
+      claudeEvent,
+      event: EVENTS[claudeEvent],
+      fields: { input: DEEP_INPUT, onFailure: "block" },
+    });
 
     // assert
     assert.deepStrictEqual(decision, { kind: "noop" });
     assert.deepStrictEqual(requests, []);
-    assert.deepStrictEqual(
-      logged.map((text) => text.replace(/^.*mcp: /u, "")),
-      [line],
-    );
+    assert.deepStrictEqual(logged, [
+      `[hooks] mcp: ${claudeEvent} plugin:policy:guard/check: too_deep`,
+    ]);
   });
 }
+
+test("D-RG14-05: a PostCompact hook with an input of 257 levels reads as failed after /compact", async () => {
+  // arrange
+  const { requests, run } = setup(() => Promise.resolve(textAnswer("")));
+
+  // act
+  const decision = await run({
+    claudeEvent: "PostCompact",
+    event: EVENTS.PostCompact,
+    fields: { input: DEEP_INPUT, onFailure: "block" },
+  });
+
+  // assert
+  assert.deepStrictEqual(decision, {
+    kind: "noop",
+    postCompactRun: { succeeded: false, output: TOO_DEEP },
+  });
+  assert.deepStrictEqual(requests, []);
+});
+
+test("D-RG14-05: a skill's guard with an input of 257 levels refuses, whatever server it names", async () => {
+  // arrange
+  const { run } = setup(() => Promise.resolve(textAnswer("")));
+
+  // act
+  const decision = await run({
+    origin: { kind: "skill", skill: "check", start: 1, group: 0, handler: 0 },
+    fields: { input: DEEP_INPUT, server: "plugin:policy:ghost" },
+  });
+
+  // assert
+  assert.deepStrictEqual(decision, {
+    kind: "block",
+    reason: `Blocked, and retrying will not help. ${TOO_DEEP}`,
+    suppressOriginalPrompt: true,
+  });
+});
+
+test("shows no credential that a hook's server name holds", async () => {
+  // arrange
+  const { run } = setup(() =>
+    Promise.resolve({ ok: false, error: new Error("MCP tool call failed: server_not_found") }),
+  );
+
+  // act
+  const decision = await run({
+    claudeEvent: "PostCompact",
+    event: EVENTS.PostCompact,
+    fields: { server: "https://user:hunter2@mcp.test/guard" },
+  });
+
+  // assert
+  const error = "MCP server 'https://***@mcp.test/guard' not connected";
+  assert.deepStrictEqual(decision, {
+    kind: "noop",
+    failure: { kind: "mcp", error },
+    postCompactRun: { succeeded: false, output: error },
+  });
+});
 
 for (const { name, source, answer, event } of [
   {
