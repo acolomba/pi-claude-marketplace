@@ -68,6 +68,7 @@ The maintainer asked for an autonomous run. Each decision that a user can see is
 - SAEVT-01, HKMS-01, and HOOKMERGE-01 are closed already. HOOKENV-01, AGTMEM-01, and SKILLMODEL-01 get their final note.
 - `Interrupt` and `PreSkillShellCommand` each get an entry with the contract from the probe and what Pi could give. `PreSkillShellCommand` can block a `!` command of a skill, and this extension runs those commands itself, so the entry says that no Pi gap stands in the way.
 - HOOKSRCLENIENT-01 gets the measured rule for a bad entry: the whole plugin on three events, the one entry on the others. It also gets the unknown `onFailure` word: Claude Code refuses such a command or HTTP hook, and this extension runs it without the block.
+- Stale lines that plan 14-16 found: `docs/research/claude-hook-handler-types.md` says that the extension admits 11 events (it admits 15) and calls the handling of an unknown hook `type` "medium evidence" (`docs/research/claude-mcp-tool-hooks.md` has the measured result). Rows PC-11 and PC-13 of `pi-code.md`, and rows HOOK-19 and SKILL-12 of the PRD, still read as open, although this milestone built both features.
 
 ### A prompt hook with `once` in a skill
 
