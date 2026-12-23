@@ -87,6 +87,13 @@ const TOOL_MAP: ReadonlyMap<string, string> = new Map([
 ]);
 
 /**
+ * D-RG15-01: the tools that Claude Code adds to the tools list of an agent
+ * with memory, which needs them to keep its notes. They are source names, so
+ * `disallowedTools` takes each of them away as it does a listed one.
+ */
+const MEMORY_TOOLS: readonly string[] = ["Write", "Edit", "Read"];
+
+/**
  * ANAME-02 / MGRT-01: one MCP server the rendered form maps. `selector` is the
  * pi-subagents `mcp:` entry for every tool of the server under the form's MCP
  * implementation; `claudePrefix` is the Claude Code tool-name prefix of the
@@ -383,6 +390,7 @@ function mapTools(
   rawTools: string | undefined,
   rawDisallowed: string | undefined,
   grants: readonly McpGrant[],
+  addedTools: readonly string[],
 ): ToolMappingResult {
   const disallowedTokens = splitToolList(rawDisallowed);
   const tokens = splitToolList(rawTools);
@@ -403,7 +411,7 @@ function mapTools(
   // D-PG7-12: the deny applies first, as in Claude Code. Exact names leave
   // the allowlist; a per-tool deny under a kept whole-server grant is
   // written to excludeTools.
-  const { mapped, dropped } = mapToolTokens(tokens, grants);
+  const { mapped, dropped } = mapToolTokens([...tokens, ...addedTools], grants);
   const disallow = explicitDisallow(disallowedTokens, grants);
   const kept = dedupePreservingOrder(mapped.filter((name) => !isDisallowed(name, disallow)));
 
@@ -897,10 +905,12 @@ function convertAgentOrEmpty(input: ConvertAgentInput): AgentConversion {
   }
 
   // 3. Tools mapping
+  const memory = agentMemory(pluginName, discovered);
   const toolsResult = mapTools(
     raw.tools,
     raw.disallowedTools,
     buildMcpGrants(pluginName, mcpServerNames, mcpImplementation),
+    memory === undefined ? [] : MEMORY_TOOLS,
   );
   if (!hasMappedTools(toolsResult)) {
     return { kind: "empty-tools" };
@@ -937,7 +947,6 @@ function convertAgentOrEmpty(input: ConvertAgentInput): AgentConversion {
   warnings.push(...skillsResult.warnings);
 
   // 6. Dropped fields (anything in source frontmatter that isn't supported).
-  const memory = agentMemory(pluginName, discovered);
   const droppedFields = droppedSourceFields(raw, memory);
   warnings.push(...droppedFieldWarnings(droppedFields, declaredName));
 

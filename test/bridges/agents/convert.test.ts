@@ -3394,6 +3394,131 @@ describe("D-RG15-01 agent memory", () => {
     });
   });
 
+  for (const { label, sourceFields, toolsField, inheritSkills, droppedTools } of [
+    {
+      label: "no tools list",
+      sourceFields: {},
+      toolsField: "allowNestedSubagents: true",
+      inheritSkills: true,
+      droppedTools: [],
+    },
+    {
+      label: "tools *",
+      sourceFields: { tools: "*" },
+      toolsField: "allowNestedSubagents: true",
+      inheritSkills: true,
+      droppedTools: [],
+    },
+    {
+      label: "no tools list and disallowedTools Write",
+      sourceFields: { disallowedTools: "Write" },
+      toolsField: "excludeTools: write\nallowNestedSubagents: true",
+      inheritSkills: true,
+      droppedTools: [],
+    },
+    {
+      label: "a blank tools list",
+      sourceFields: { tools: "" },
+      toolsField: "tools: write,edit,read",
+      inheritSkills: false,
+      droppedTools: [],
+    },
+    {
+      label: "tools WebFetch",
+      sourceFields: { tools: "WebFetch" },
+      toolsField: "tools: write,edit,read",
+      inheritSkills: false,
+      droppedTools: ["WebFetch"],
+    },
+    {
+      label: "tools Bash",
+      sourceFields: { tools: "Bash" },
+      toolsField: "tools: bash,write,edit,read",
+      inheritSkills: false,
+      droppedTools: [],
+    },
+    {
+      label: "tools that hold the three already",
+      sourceFields: { tools: "Edit, Read, Bash, Write" },
+      toolsField: "tools: edit,read,bash,write",
+      inheritSkills: false,
+      droppedTools: [],
+    },
+    {
+      label: "tools Skill",
+      sourceFields: { tools: "Skill" },
+      toolsField: "tools: write,edit,read",
+      inheritSkills: true,
+      droppedTools: [],
+    },
+    {
+      label: "tools Bash and disallowedTools Write",
+      sourceFields: { tools: "Bash", disallowedTools: "Write" },
+      toolsField: "tools: bash,edit,read",
+      inheritSkills: false,
+      droppedTools: [],
+    },
+    {
+      label: "tools Bash and disallowedTools Write(/x/**)",
+      sourceFields: { tools: "Bash", disallowedTools: "Write(/x/**)" },
+      toolsField: "tools: bash,edit,read",
+      inheritSkills: false,
+      droppedTools: [],
+    },
+    {
+      label: "tools Bash and disallowedTools Bash",
+      sourceFields: { tools: "Bash", disallowedTools: "Bash" },
+      toolsField: "tools: write,edit,read",
+      inheritSkills: false,
+      droppedTools: [],
+    },
+    {
+      label: "tools Bash and disallowedTools Write, Edit, Read",
+      sourceFields: { tools: "Bash", disallowedTools: "Write, Edit, Read" },
+      toolsField: "tools: bash",
+      inheritSkills: false,
+      droppedTools: [],
+    },
+  ]) {
+    test(`an agent with memory and ${label} writes ${JSON.stringify(toolsField)}`, () => {
+      // arrange
+      const expectedFile = expectedMcpAgentFile({
+        toolsField,
+        inheritSkills,
+        memory: { scope: "project", path: "acme-bot" },
+        droppedTools,
+        warnings: [],
+      });
+
+      // act
+      const agent = convertMcpAgent(
+        { description: "d", ...sourceFields, memory: "project" },
+        undefined,
+      );
+
+      // assert
+      assert.strictEqual(agent.fileContent, expectedFile);
+    });
+  }
+
+  test("AG-11: refuses an agent with memory whose disallowedTools leave it no tool", () => {
+    // arrange
+    const raw = {
+      description: "d",
+      tools: "WebFetch",
+      disallowedTools: "Write, Edit, Read",
+      memory: "project",
+    };
+
+    // act & assert
+    assert.throws(
+      () => convertMcpAgent(raw, undefined),
+      new Error(
+        'Cannot convert agent "bot" in plugin "acme": the mapped tool list is empty (pi-subagents has no safe representation of "no tools"). Source tools: WebFetch; disallowedTools: Write, Edit, Read.',
+      ),
+    );
+  });
+
   test("D-RG15-02: memory: local stays a dropped field", () => {
     // arrange
     const expectedFile = expectedMcpAgentFile({
