@@ -412,3 +412,54 @@ Feature: Agent invocation
       | 4    | user        | Ask the lead to check the README.                                                  |
       | 4    | assistant   | tool call subagent {"agent":"demo:lead","task":"Review the README.","async":false} |
       | 4    | tool result | subagent returned: The README has no problems.                                     |
+
+  Scenario: An agent with project memory saves a note and starts its next run with it
+    Given pi runs with the scripted model and these companions:
+      | companion    |
+      | pi-subagents |
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has these agents:
+      | file      | name   | description            | memory  | body                          |
+      | keeper.md | keeper | Keeps the build notes. | project | Keep notes about the project. |
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply                | tool     | arguments                                                                                       |
+      |                      | subagent | {"agent":"demo:keeper","task":"Save a note.","async":false}                                     |
+      |                      | write    | {"path":"{project dir}/.pi/agent-memory/demo-keeper/MEMORY.md","content":"The build uses npm."} |
+      | The note is saved.   |          |                                                                                                 |
+      |                      | subagent | {"agent":"demo:keeper","task":"Say what you know.","async":false}                               |
+      | The build uses npm.  |          |                                                                                                 |
+      | The keeper answered. |          |                                                                                                 |
+    When the user prompts "Ask the keeper twice."
+    Then the agent's model call 2 names the agent memory file "{project dir}/.pi/agent-memory/demo-keeper/MEMORY.md"
+    Then the agent's model call 5 holds the agent memory file "{project dir}/.pi/agent-memory/demo-keeper/MEMORY.md", which reads "The build uses npm."
+    Then the model receives these calls:
+      | call | role        | text                                                                                                            |
+      | 1    | user        | Ask the keeper twice.                                                                                           |
+      | 2    | user        | task Save a note.                                                                                               |
+      | 3    | user        | task Save a note.                                                                                               |
+      | 3    | assistant   | tool call write {"path":"{project dir}/.pi/agent-memory/demo-keeper/MEMORY.md","content":"The build uses npm."} |
+      | 3    | tool result | write returned: Successfully wrote to {project dir}/.pi/agent-memory/demo-keeper/MEMORY.md                      |
+      | 4    | user        | Ask the keeper twice.                                                                                           |
+      | 4    | assistant   | tool call subagent {"agent":"demo:keeper","task":"Save a note.","async":false}                                  |
+      | 4    | tool result | subagent returned: The note is saved.                                                                           |
+      | 5    | user        | task Say what you know.                                                                                         |
+      | 6    | user        | Ask the keeper twice.                                                                                           |
+      | 6    | assistant   | tool call subagent {"agent":"demo:keeper","task":"Save a note.","async":false}                                  |
+      | 6    | tool result | subagent returned: The note is saved.                                                                           |
+      | 6    | assistant   | tool call subagent {"agent":"demo:keeper","task":"Say what you know.","async":false}                            |
+      | 6    | tool result | subagent returned: The build uses npm.                                                                          |
+    When the user runs "/claude:plugin uninstall demo@fixtures --scope project"
+    Then the result has these fields:
+      | kind         | cascade |
+      | severity     | info    |
+      | needs reload | true    |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id            | name | status      | reasons | scope   | version |
+      | fixtures         | project           | demo@fixtures | demo | uninstalled |         | project | 1.0.0   |
+    Then the project directory holds the file ".pi/agent-memory/demo-keeper/MEMORY.md" with the text "The build uses npm."

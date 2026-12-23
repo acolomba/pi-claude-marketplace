@@ -71,11 +71,19 @@ function asyncLine(launchAsync: true | undefined): string {
   return launchAsync === undefined ? "" : "async: true\n";
 }
 
+function memoryLines(
+  memory: { readonly scope: string; readonly path: string } | undefined,
+): string {
+  return memory === undefined ? "" : `memory:\n  scope: ${memory.scope}\n  path: ${memory.path}\n`;
+}
+
 /** The generated file, with each provenance list item given as the file writes it. */
 function expectedMcpAgentFile(expected: {
   readonly toolsField: string;
   readonly inheritSkills: boolean;
   readonly async?: true | undefined;
+  readonly memory?: { readonly scope: string; readonly path: string };
+  readonly droppedFields?: readonly string[];
   readonly droppedTools: readonly string[];
   readonly warnings: readonly string[];
 }): string {
@@ -88,12 +96,12 @@ systemPromptMode: replace
 inheritProjectContext: true
 inheritSkills: ${expected.inheritSkills}
 advertise: true
-${asyncLine(expected.async)}provenance:
+${asyncLine(expected.async)}${memoryLines(expected.memory)}provenance:
   generatedBy: pi-claude-marketplace
   sourcePlugin: acme
   sourceAgent: bot
   sourcePath: /abs/path/source.md
-  droppedFields: []
+  droppedFields:${yamlList(expected.droppedFields ?? [])}
   droppedTools:${yamlList(expected.droppedTools)}
   warnings:${yamlList(expected.warnings)}
 ---
@@ -3345,6 +3353,64 @@ describe("D-CF4-05 plugin-ignored fields", () => {
       ]);
     });
   }
+});
+
+describe("D-RG15-01 agent memory", () => {
+  for (const scope of ["project", "user"]) {
+    test(`memory: ${scope} writes the memory field and drops nothing`, () => {
+      // arrange
+      const expectedFile = expectedMcpAgentFile({
+        toolsField: "allowNestedSubagents: true",
+        inheritSkills: true,
+        memory: { scope, path: "acme-bot" },
+        droppedTools: [],
+        warnings: [],
+      });
+
+      // act
+      const agent = convertMcpAgent({ description: "d", memory: scope }, undefined);
+
+      // assert
+      assert.strictEqual(agent.fileContent, expectedFile);
+      assert.deepStrictEqual(agent.droppedFields, []);
+      assert.deepStrictEqual(agent.warnings, []);
+    });
+  }
+
+  test("the memory folder of a nested agent holds its folder names", () => {
+    // arrange
+    const input = mcpAgentInput({ description: "d", memory: "project" }, undefined);
+
+    // act
+    const agent = convertAgent({
+      ...input,
+      discovered: { ...input.discovered, sourceName: "security", namespace: ["review"] },
+    });
+
+    // assert
+    assert.deepStrictEqual(parseFrontmatter(agent.fileContent).frontmatter.memory, {
+      scope: "project",
+      path: "acme-review-security",
+    });
+  });
+
+  test("D-RG15-02: memory: local stays a dropped field", () => {
+    // arrange
+    const expectedFile = expectedMcpAgentFile({
+      toolsField: "tools: grep",
+      inheritSkills: false,
+      droppedFields: ["memory"],
+      droppedTools: [],
+      warnings: [],
+    });
+
+    // act
+    const agent = convertMcpAgent({ description: "d", tools: "Grep", memory: "local" }, undefined);
+
+    // assert
+    assert.strictEqual(agent.fileContent, expectedFile);
+    assert.deepStrictEqual(agent.droppedFields, ["memory"]);
+  });
 });
 
 describe("convertAgent tool token edge cases", () => {

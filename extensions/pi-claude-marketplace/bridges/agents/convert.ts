@@ -14,7 +14,7 @@
 
 import { aliasModel, fullModelId } from "../../domain/claude-model.ts";
 import { profileFor } from "../../domain/mcp-implementation.ts";
-import { declaredAgentName, generatedMcpServerKey } from "../../domain/name.ts";
+import { agentMemoryPath, declaredAgentName, generatedMcpServerKey } from "../../domain/name.ts";
 import { effortWord } from "../../domain/run-settings.ts";
 import { resolveSkillReference, rewriteMarkdownReferences } from "../../domain/skill-tokens.ts";
 import { splitToolList, toolNameOf } from "../../domain/tool-list.ts";
@@ -30,7 +30,7 @@ import type {
   SkillReferenceResolution,
 } from "../../domain/skill-tokens.ts";
 import type { ClaudeContentOptions } from "../../shared/vars.ts";
-import type { GeneratedToolsFields } from "./frontmatter.ts";
+import type { GeneratedMemoryField, GeneratedToolsFields } from "./frontmatter.ts";
 import type {
   ConvertedAgent,
   DiscoveredAgent,
@@ -937,13 +937,8 @@ function convertAgentOrEmpty(input: ConvertAgentInput): AgentConversion {
   warnings.push(...skillsResult.warnings);
 
   // 6. Dropped fields (anything in source frontmatter that isn't supported).
-  const droppedFields: string[] = [];
-  for (const key of Object.keys(raw)) {
-    if (!SUPPORTED_SOURCE_FIELDS.has(key)) {
-      droppedFields.push(key);
-    }
-  }
-
+  const memory = agentMemory(pluginName, discovered);
+  const droppedFields = droppedSourceFields(raw, memory);
   warnings.push(...droppedFieldWarnings(droppedFields, declaredName));
 
   // 7. Substitute plugin variables in the body (PI-10).
@@ -982,6 +977,7 @@ function convertAgentOrEmpty(input: ConvertAgentInput): AgentConversion {
       skills: skillsResult.emit,
       inheritSkills: toolsResult.inheritSkills,
       ...((backgroundForMcp || isTrueBackground(raw.background)) && { async: true }),
+      ...(memory !== undefined && { memory }),
     },
     provenance: {
       pluginName,
@@ -1012,6 +1008,37 @@ function convertAgentOrEmpty(input: ConvertAgentInput): AgentConversion {
   };
 
   return { kind: "converted", agent: result };
+}
+
+/**
+ * D-RG15-01 / D-RG15-02: the memory field of an agent whose `memory` is
+ * exactly `project` or `user`. pi-subagents has no `local` scope, and a value
+ * that is not one of the two, in its letter case and spaces too, gives no
+ * field and stays a dropped field.
+ */
+function agentMemory(
+  pluginName: string,
+  discovered: DiscoveredAgent,
+): GeneratedMemoryField | undefined {
+  const scope = discovered.raw.memory;
+  if (scope !== "project" && scope !== "user") {
+    return undefined;
+  }
+
+  return {
+    scope,
+    path: agentMemoryPath(pluginName, discovered.sourceName, discovered.namespace),
+  };
+}
+
+/** The source fields that nothing converts, `memory` only when it gives no field. */
+function droppedSourceFields(
+  raw: RawAgentFrontmatter,
+  memory: GeneratedMemoryField | undefined,
+): string[] {
+  return Object.keys(raw).filter(
+    (key) => !SUPPORTED_SOURCE_FIELDS.has(key) && (key !== "memory" || memory === undefined),
+  );
 }
 
 /**
@@ -1129,9 +1156,10 @@ function excludeToolsField(names: readonly string[]): {
  *
  * D-CF4-05: Claude Code also ignores `initialPrompt`, `observer`,
  * `observerMessage`, and `observeSubagents` for plugin agents, with a
- * warning of its own, so each gets the same guided warning. `memory`,
- * `maxTurns`, `isolation`, `color`, `omitClaudeMd`, `autoCompactWindow`, and
- * `experimental`, which Claude Code applies, stay in the generic line.
+ * warning of its own, so each gets the same guided warning. `maxTurns`,
+ * `isolation`, `color`, `omitClaudeMd`, `autoCompactWindow`, and
+ * `experimental`, which Claude Code applies, stay in the generic line, and so
+ * does a `memory` value that gives no memory field (D-RG15-01, D-RG15-02).
  */
 function pluginIgnoredFieldWarning(field: string): string {
   return `agent-level \`${field}\` is not converted -- dropped (Claude Code ignores it for plugin agents too).`;

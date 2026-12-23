@@ -304,6 +304,16 @@ export type GeneratedToolsFields =
     };
 
 /**
+ * D-RG15-01: pi-subagents' memory field. `path` is relative to the memory
+ * folder of the scope: `.pi/agent-memory/` of the project, or `agent-memory/`
+ * of Pi's agent folder. It comes from `agentMemoryPath`, so it needs no quotes.
+ */
+export interface GeneratedMemoryField {
+  readonly scope: "project" | "user";
+  readonly path: string;
+}
+
+/**
  * Structured frontmatter fields for a generated agent. Identifiers
  * (name, model, tools, thinking, skills) are drawn from validated enums or
  * assertSafeName-checked tokens; only `description` is free text and goes
@@ -324,6 +334,7 @@ export type GeneratedFrontmatterFields = {
    * `false` for a foreground one. Absent leaves pi-subagents' own default.
    */
   readonly async?: boolean;
+  readonly memory?: GeneratedMemoryField;
 } & GeneratedToolsFields;
 
 /**
@@ -369,7 +380,8 @@ export interface GeneratedProvenanceFields {
  * skills, skillPath (only when skills is
  * non-empty), systemPromptMode, inheritProjectContext, inheritSkills,
  * advertise, async (only when set; the converter sets only `true`, D-PG3-01,
- * D-CF6-10), then the `provenance` mapping (generatedBy, sourcePlugin, sourceAgent,
+ * D-CF6-10), memory (only when set, with its scope and path, D-RG15-01), then
+ * the `provenance` mapping (generatedBy, sourcePlugin, sourceAgent,
  * sourcePath, originalModel [only when defined], droppedFields,
  * droppedTools, warnings -- each list field inline `[]` when empty or a
  * `    - item` block when non-empty).
@@ -466,8 +478,16 @@ export function emitGeneratedAgentFrontmatter(input: {
     lines.push(`async: ${frontmatter.async ? "true" : "false"}`);
   }
 
+  if (frontmatter.memory !== undefined) {
+    lines.push(
+      "memory:",
+      `  scope: ${frontmatter.memory.scope}`,
+      `  path: ${frontmatter.memory.path}`,
+    );
+  }
+
   // T-d8i-01: provenance folded under a single `provenance` mapping,
-  // appended after advertise and async, inside the frontmatter -- so pi-subagents'
+  // appended after advertise, async, and memory, inside the frontmatter -- so pi-subagents'
   // parser stores-and-ignores it and the child subagent's system prompt (the
   // body, verbatim) never sees it. The nested keys and list items carry
   // leading whitespace, so pi-subagents' `^([\w-]+):` key regex skips them
