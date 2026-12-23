@@ -175,9 +175,9 @@ The [case inventory](phases/01-persistent-browser-and-first-install/01-CASES.md)
 **Depends on**: Phase 1
 **Requirements**: PBN-03, PBN-04, PBN-05, PBN-06, PBN-07, PBN-08, PBC-02, PBC-03, PBC-04, PBC-07
 **Success Criteria** (what must be TRUE):
-  1. Keyboard and pointer reach Browse, Installed, Marketplaces, Pending, Messages and Settings. Escape clears the query, returns one level or closes the root. Tabs retain independent searches, filters, selections and focus through Back, refresh and resize, or select a predictable neighbor if an item disappears.
-  2. Scope menus that support both scopes start on All, followed by Project and User. A single record keeps its scope. Search and source fields support Unicode editing, cut, restore and paste without submitting.
-  3. Quoted phrases, match fields and ranking agree with plugin-search. Status filters combine with a searchable marketplace checklist that groups duplicate names. Clearing a zero-match filter restores eligible selections. Rows and Info show fresh offline status, version, source, description, components, compatibility, requirements, unset options and explicit unknowns.
+  1. Keyboard and pointer reach every tab that has content: Browse, Installed and Marketplaces in this phase. Under the [staging rule](phases/01-persistent-browser-and-first-install/01-CASES.md#controls-that-span-phases), Messages and Settings join the strip in Phase 3 and Pending in Phase 7. Escape clears the query, returns one level or closes the root. Tabs retain independent searches, filters, selections and focus through Back, refresh and resize, or select a predictable neighbor if an item disappears.
+  2. Scope menus that support both scopes start on All, followed by Project and User. A single record keeps its scope. Search fields support Unicode editing, cut, restore and paste without submitting. The Source field follows with its form in Phase 6.
+  3. Quoted phrases, match fields and ranking agree with plugin-search. Status filters combine with a searchable marketplace checklist that groups duplicate names. Clearing a zero-match filter restores the marketplace choices and the focused row. The install checkboxes follow in Phase 4. Rows and Info show fresh offline status, version, source, description, components, compatibility, requirements, unset options and explicit unknowns.
   4. Keyboard paging, bounds and mouse controls reach the first and last rows of the full sorted or filtered list and show the visible range. With a fixed viewport, navigation formats only visible rows and a bounded margin as catalogs and histories grow.
   5. At 60×20 and above, the logo, glyphs, wrapped controls, focus and hints fit, including in monochrome. Empty lists, canceled clicks, drags, key releases and undersized terminals cannot activate hidden actions. Resizing restores the usable view.
 
@@ -198,9 +198,9 @@ Retire the temporary result view in D-PBT-05. Restore the two-row limit and “S
 **Success Criteria** (what must be TRUE):
   1. Fetch appears only for eligible sources. Single, marketplace and bulk requests refresh the intended details, filters and selection. A failed request preserves usable data.
   2. During slow work, progress remains visible and navigation stays responsive. Repeated input cannot start conflicting work. Late results cannot replace a newer selection or update a closed browser. Users can cancel supported operations. The result distinguishes completed, canceled and unfinished work and reports only actual rollback.
-  3. Temporary feedback clears on input or timeout. Session Messages retains errors, accurate counts, scope filters, details and safe command text. Clear history starts on Cancel.
+  3. Temporary feedback clears on input or timeout. Messages joins the tab strip. Session Messages retains errors, accurate counts, scope filters, details and safe command text. Clear history starts on Cancel.
   4. Open plugin reads current data. Retry keeps the original scope, layer and options, skips resolved work and asks again before destructive changes. Ineligible actions disappear.
-  5. Activation notices remain independent of Pending. Reload now from Settings or the prompt returns control to Pi with the changed artifacts active. A failed reload gives a supported recovery path.
+  5. Activation notices remain independent of Pending. Settings joins the tab strip with its first action. Reload now from Settings or the prompt returns control to Pi with the changed artifacts active. A failed reload gives a supported recovery path.
 
 **Plans**: TBD
 **UI hint**: yes
@@ -240,7 +240,7 @@ Retire the temporary result view in D-PBT-05. Restore the two-row limit and “S
 **Requirements**: PBM-01, PBM-02, PBM-03, PBM-04, PBM-05, PBM-06
 **Success Criteria** (what must be TRUE):
   1. Users can search marketplaces, inspect source, configuration, counts and effective autoupdate, then open the selected scope’s catalog.
-  2. Add accepts supported sources, keeps invalid input editable and reveals the new record in the chosen scope and layer without clearing unrelated filters. Bootstrap adds the official marketplace once in User when absent, even after a stale retry.
+  2. Add accepts supported sources. Its Source field takes the editing commands of the search fields plus its own Delete, Home and End rules (PBN-07). Add keeps invalid input editable and reveals the new record in the chosen scope and layer without clearing unrelated filters. Bootstrap adds the official marketplace once in User when absent, even after a stale retry.
   3. Marketplace Update refreshes one named catalog or the chosen scopes and reports changes and failures separately from plugin updates and source fetches.
   4. Named and bulk Autoupdate show current values and counts. Changing scope or configuration changes the available actions and limits writes to the intended declarations.
   5. Remove previews affected plugins, retained declarations and dependencies with Cancel focused. Confirmation preserves other scopes and clears obsolete rows and retries.
@@ -254,7 +254,7 @@ Retire the temporary result view in D-PBT-05. Restore the two-row limit and “S
 **Depends on**: Phase 6
 **Requirements**: PBS-01, PBS-02, PBS-03, PBS-04
 **Success Criteria** (what must be TRUE):
-  1. Pending shows read-only differences between merged configuration and actual state from the production planner. Browse checkboxes never change this plan. An empty plan explains that nothing is pending and offers no Apply action.
+  1. Pending completes the tab strip. It shows read-only differences between merged configuration and actual state from the production planner. Browse checkboxes never change this plan. An empty plan explains that nothing is pending and offers no Apply action.
   2. For a nonempty plan, Apply sits immediately before the list and starts focused. It runs the full plan for the selected scopes. Refresh shows remaining differences, failures and any need to reload.
   3. The Autoapply matrix shows User and Project rows and Base and Local columns. Each cell shows On, Off or Inherit. The effective value and its source reflect defaults, precedence and project trust.
   4. The matrix and `/claude:plugin autoapply [on|off|inherit] [--scope user|project] [--local]` agree. Inherit removes only the selected key and does nothing if absent. Omitting the value still reads settings. Completion, help and every result mode reflect the same behavior.

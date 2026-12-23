@@ -78,11 +78,11 @@ The production extension must work independently of files in `.planning/`.
 
 - [x] **PBN-01**: In Pi, bare `/claude:plugin` and `/claude:plugin browse` open the same persistent browser, even with no marketplaces. Empty views explain the next available action.
 - [x] **PBN-02**: Browse still rejects arguments and directs noninteractive callers to `list`. Existing print, JSON and RPC contracts remain intact.
-- [ ] **PBN-03**: Users can reach Browse, Installed, Marketplaces, Pending, Messages and Settings by keyboard and pointer. Nested pages retain their own controls. Escape clears a search, returns one level or closes at the root as applicable.
+- [ ] **PBN-03**: Users can reach Browse, Installed, Marketplaces, Pending, Messages and Settings by keyboard and pointer. Each tab appears in the phase that gives it content: Messages and Settings in Phase 3, Pending in Phase 7. Nested pages retain their own controls. Escape clears a search, returns one level or closes at the root as applicable.
 - [ ] **PBN-04**: Returning, refreshing or resizing keeps each view’s search, filters, selection and focus on the same surviving item or a predictable neighbor. An empty list has no hidden action.
 - [ ] **PBN-05**: All, Project and User appear in that order wherever both scopes are valid. New menus start on All. Each tab remembers its own filter. A single record retains its scope. Base and Local stay separate from scope.
 - [ ] **PBN-06**: Long lists and text support keyboard paging, bounds, visible ranges and the prototype’s mouse controls. A canceled click, drag, key release or resize cannot trigger an unintended action.
-- [ ] **PBN-07**: Search and source fields accept the prototype’s caret, paste, cut and restore commands, including Unicode text. Pasted text cannot submit an action.
+- [ ] **PBN-07**: Search and source fields accept the prototype’s caret, paste, cut and restore commands, including Unicode text. Pasted text cannot submit an action. The Source field arrives with its form in Phase 6.
 - [ ] **PBN-08**: At 60×20 and above, focus, controls, text and contextual hints fit the viewport. Compact navigation, wrapped choices, the logo, status glyphs and monochrome cues match the reference. Smaller terminals block hidden actions and recover on resize.
 - [ ] **PBN-09**: Help and the command reference are reachable from the appropriate contexts. They describe the available keys, actual flags and ways back. Each actionable command has a working route.
 
