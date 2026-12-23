@@ -46,6 +46,8 @@ export interface StubAnswer {
   readonly text?: string;
   /** The length of a text of `x` characters that stands in for `text`. */
   readonly characters?: number;
+  /** The whole result of the tool call, in place of one text part. */
+  readonly result?: Readonly<Record<string, unknown>>;
   /** Whether the answer is an error result. */
   readonly error?: boolean;
   /** How long the server waits before it sends this answer. */
@@ -193,6 +195,10 @@ function scriptedAnswer({ harness, plugin, server }: Recording): StubAnswer | un
 }
 
 function answerResult(answer: StubAnswer): Fields {
+  if (answer.result !== undefined) {
+    return answer.result;
+  }
+
   const text = answer.text ?? "x".repeat(answer.characters ?? 0);
   return {
     content: [{ type: "text", text }],

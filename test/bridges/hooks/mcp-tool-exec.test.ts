@@ -72,7 +72,8 @@ const EVENTS: Readonly<Record<BucketAEvent, object>> = {
 };
 
 function textAnswer(...texts: string[]) {
-  return { ok: true, result: { content: texts.map((text) => ({ type: "text", text })) } };
+  const content = texts.map((text) => ({ type: "text", text }));
+  return { ok: true, result: { content, details: { mcpResult: { content } } } };
 }
 
 // One hook that names the server `guard` of its own plugin, and a bus on which
@@ -161,17 +162,13 @@ test("asks a server that no plugin declares by the name in the hook", async () =
 
 test("reads the texts of an answer as one output of one line each", async () => {
   // arrange
+  const content = [
+    { type: "text", text: "first" },
+    { type: "image", text: "picture" },
+    { type: "text", text: "second" },
+  ];
   const { run } = setup(() =>
-    Promise.resolve({
-      ok: true,
-      result: {
-        content: [
-          { type: "text", text: "first" },
-          { type: "image", text: "picture" },
-          { type: "text", text: "second" },
-        ],
-      },
-    }),
+    Promise.resolve({ ok: true, result: { content, details: { mcpResult: { content } } } }),
   );
 
   // act

@@ -28,6 +28,24 @@ import type { ScenarioWorld } from "../../support/world.ts";
 
 const ANSWER_COLUMNS = ["text", "characters", "error", "delay seconds"];
 
+// A text part, and a resource of `characters` characters after it.
+function textBesideResource(text: string, characters: string): StubAnswer {
+  assert.match(characters, /^\d+$/u);
+  const resource = {
+    uri: "scan://report",
+    mimeType: "text/plain",
+    text: "r".repeat(Number(characters)),
+  };
+  return {
+    result: {
+      content: [
+        { type: "text", text },
+        { type: "resource", resource },
+      ],
+    },
+  };
+}
+
 function stubAnswer([text = "", characters = "", error = "", delay = ""]: string[]): StubAnswer {
   assert.ok(
     (text === "") !== (characters === ""),
@@ -111,6 +129,18 @@ Given(
     const [columns, ...rows] = table.raw();
     assert.deepStrictEqual(columns, ANSWER_COLUMNS);
     await writeStubAnswers(this.profileHarness(), plugin, server, rows.map(stubAnswer));
+  },
+);
+
+Given(
+  "the hooks' stub mcp server {string} of the plugin {string} gives these answers beside a resource:",
+  async function (this: ScenarioWorld, server: string, plugin: string, table: DataTable) {
+    const [columns, ...rows] = table.raw();
+    assert.deepStrictEqual(columns, ["text", "resource characters"]);
+    const answers = rows.map(([text = "", characters = ""]) =>
+      textBesideResource(text, characters),
+    );
+    await writeStubAnswers(this.profileHarness(), plugin, server, answers);
   },
 );
 

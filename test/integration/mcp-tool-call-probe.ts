@@ -5,6 +5,7 @@
 // from its command, which takes a JSON list of calls as its argument and
 // appends one custom entry with a row for every call so far.
 
+import { mcpAnswerText } from "../../extensions/pi-claude-marketplace/domain/components/hooks/mcp-tool-answer.ts";
 import { callMcpTool } from "../../extensions/pi-claude-marketplace/platform/mcp-tool-call.ts";
 
 import type { McpToolAnswer } from "../../extensions/pi-claude-marketplace/platform/mcp-tool-call.ts";
@@ -27,6 +28,12 @@ export interface ProbeText {
   readonly start: string;
 }
 
+/** What the adapter's list tells about one part of a large result. */
+export interface ProbeSummary {
+  readonly type: string;
+  readonly bytes?: number;
+}
+
 /** What `callMcpTool` answered to one call. */
 export type ProbeRow =
   | { readonly name: string; readonly kind: "unanswered" }
@@ -44,6 +51,10 @@ export type ProbeRow =
         readonly types: readonly string[];
         readonly texts: readonly ProbeText[];
       } | null;
+      /** The adapter's list of the server's parts, or null when it gave none. */
+      readonly summary: readonly ProbeSummary[] | null;
+      /** The text that a hook reads from the answer, or null for a cut one. */
+      readonly read: ProbeText | null;
       /** The text parts of the content that the adapter made for the model. */
       readonly content: readonly ProbeText[];
       readonly outputGuard: boolean;
@@ -51,10 +62,12 @@ export type ProbeRow =
 
 type Content = Extract<McpToolAnswer, { kind: "result" }>["content"];
 
+function described(text: string): ProbeText {
+  return { length: text.length, start: text.slice(0, 80) };
+}
+
 function textsOf(content: Content): readonly ProbeText[] {
-  return content
-    .filter(({ type }) => type === "text")
-    .map(({ text = "" }) => ({ length: text.length, start: text.slice(0, 80) }));
+  return content.filter(({ type }) => type === "text").map(({ text = "" }) => described(text));
 }
 
 function rowOf(name: string, answer: McpToolAnswer): ProbeRow {
@@ -64,13 +77,25 @@ function rowOf(name: string, answer: McpToolAnswer): ProbeRow {
 
   // The adapter's own shape, which the test compares.
   const details = answer.details as
-    | { readonly mcpResult?: { readonly content?: Content }; readonly outputGuard?: unknown }
+    | {
+        readonly mcpResult?: {
+          readonly content?: Content;
+          readonly contentSummary?: readonly ProbeSummary[];
+        };
+        readonly outputGuard?: unknown;
+      }
     | undefined;
   const raw = details?.mcpResult?.content;
+  const summary = details?.mcpResult?.contentSummary;
+  const text = mcpAnswerText(answer);
   return {
     name,
     kind: "result",
     raw: raw === undefined ? null : { types: raw.map(({ type }) => type), texts: textsOf(raw) },
+    summary:
+      summary?.map(({ type, bytes }) => ({ type, ...(bytes === undefined ? {} : { bytes }) })) ??
+      null,
+    read: text === undefined ? null : described(text),
     content: textsOf(answer.content),
     outputGuard: details?.outputGuard !== undefined,
   };

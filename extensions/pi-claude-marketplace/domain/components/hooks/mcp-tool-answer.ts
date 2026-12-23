@@ -2,9 +2,10 @@
 //
 // D-RG14-03: the text of an MCP tool's answer, read as Claude Code reads it.
 // pi-mcp-adapter keeps the server's own result under `details.mcpResult` while
-// it is small. Beside it, `content` is what the adapter shows the model, where
-// `(empty result)` stands for an empty list and a notice for a large text. Only
-// the server's own words may decide, so the server's result comes first.
+// it is small, and a list of its parts when it is large. Beside it, `content`
+// is what the adapter shows the model, where a resource, a link and a sound are
+// texts too, and `(empty result)` stands for an empty list. Only the server's
+// own words may decide, so a text counts only when the server sent it as one.
 
 import Type from "typebox";
 import { Compile } from "typebox/compile";
@@ -13,16 +14,20 @@ import type { BucketAEvent } from "../hook-events.ts";
 
 interface AnswerPart {
   readonly type: string;
-  readonly text?: string;
+  readonly text?: string | undefined;
+}
+
+// What the adapter tells about one part of a large result. The type `omitted`
+// stands for the parts that it left out of the list.
+interface PartSummary {
+  readonly type: string;
+  readonly bytes?: number;
 }
 
 interface AnswerDetails {
-  readonly mcpResult?: { readonly content?: unknown };
+  readonly mcpResult?: { readonly content?: unknown; readonly contentSummary?: unknown };
   readonly outputGuard?: unknown;
 }
-
-// The part that the adapter adds to `content` for a structured result.
-const ADDED_STRUCTURE = "structuredContent:\n";
 
 function joined(parts: readonly AnswerPart[]): string {
   return parts
@@ -33,26 +38,37 @@ function joined(parts: readonly AnswerPart[]): string {
 
 /**
  * D-RG14-03: the text of an MCP tool's answer: its text parts with a line
- * break between them, and `[image]` for an image. Returns `undefined` for an
- * answer that pi-mcp-adapter cut, because its text is not the server's.
+ * break between them, and `[image]` for an image. Returns `undefined` for a
+ * cut answer: one that pi-mcp-adapter shortened, or one that does not show
+ * which of its texts the server sent.
  */
 export function mcpAnswerText(result: {
   readonly content: readonly { readonly type: string; readonly text?: string }[];
   readonly details?: unknown;
 }): string | undefined {
-  const details = result.details as AnswerDetails | undefined;
-  const raw = details?.mcpResult?.content;
+  const { mcpResult, outputGuard } = (result.details ?? {}) as AnswerDetails;
+  const raw = mcpResult?.content;
   if (Array.isArray(raw)) {
     return joined(raw as readonly AnswerPart[]);
   }
 
-  if (details?.outputGuard !== undefined) {
+  const summary = mcpResult?.contentSummary;
+  if (outputGuard !== undefined || !Array.isArray(summary)) {
     return undefined;
   }
 
-  const { content } = result;
-  const structured = content.at(-1)?.text?.startsWith(ADDED_STRUCTURE) === true;
-  return joined(structured ? content.slice(0, -1) : content);
+  // The adapter makes one part of each part of the server, in the same order.
+  // The size of a text shows that this holds and that the text is unchanged.
+  const parts = (summary as readonly PartSummary[]).map(({ type, bytes }, index) => ({
+    type,
+    bytes,
+    text: result.content[index]?.text,
+  }));
+  const known = parts.every(
+    ({ type, bytes, text = "" }) =>
+      type !== "omitted" && (type !== "text" || Buffer.byteLength(text) === bytes),
+  );
+  return known ? joined(parts) : undefined;
 }
 
 const HOOK_OUTPUT_SCHEMA = Type.Object({

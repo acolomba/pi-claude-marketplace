@@ -165,10 +165,11 @@ describe("routeHookHandler", () => {
     // arrange
     const { ctx, pi } = createPromptRegistry(piModel(false));
     const entry = routingEntry("guard", { type: "mcp_tool", server: "guard", tool: "echo" });
+    const content = [{ type: "text", text: '{"decision":"block","reason":"denied"}' }];
     pi.events.on("pi-mcp-adapter:runtime-tool-call:v1", (request) => {
       (request as { result?: unknown }).result = Promise.resolve({
         ok: true,
-        result: { content: [{ type: "text", text: '{"decision":"block","reason":"denied"}' }] },
+        result: { content, details: { mcpResult: { content } } },
       });
     });
 

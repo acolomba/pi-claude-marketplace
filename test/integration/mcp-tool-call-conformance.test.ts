@@ -36,6 +36,26 @@ const LETTERS = "x".repeat(80);
 
 const STRUCTURED_CONTENT = "structuredContent:\n";
 
+const DENIAL = '{"decision":"block","reason":"policy denied"}';
+
+// Results over the adapter's limit for the raw result, whose parts show only
+// in its list of them.
+const LARGE_RESULTS = [
+  {
+    content: [
+      { type: "text", text: DENIAL },
+      { type: "resource", resource: { uri: "scan://report", text: "r".repeat(20_000) } },
+      { type: "resource_link", uri: "scan://report", name: "report" },
+      { type: "image", data: "aGk=", mimeType: "image/png" },
+      { type: "audio", data: "aGk=", mimeType: "audio/wav" },
+      { type: "text", text: "é".repeat(10) },
+    ],
+    structuredContent: { decision: "approve" },
+  },
+  { content: [], structuredContent: { reason: "x".repeat(17_000) } },
+  { content: Array.from({ length: 21 }, () => ({ type: "text", text: "x".repeat(1_000) })) },
+];
+
 const PROBE_EXTENSION = fileURLToPath(new URL("mcp-tool-call-probe.ts", import.meta.url));
 
 // Starts a Pi that loads the probe before the adapter, with three servers of
@@ -65,6 +85,7 @@ async function startProbePi(t: TestContext): Promise<PiProcess> {
     { characters: 16_000 },
     { characters: 17_000 },
     { characters: 60_000 },
+    ...LARGE_RESULTS.map((result) => ({ result })),
   ]);
   await writeFile(
     path.join(agentDir, "mcp-adapter.json"),
@@ -101,7 +122,8 @@ async function startProbePi(t: TestContext): Promise<PiProcess> {
 }
 
 // Leaves out what the adapter may word as it likes: the notice that stands in
-// for an answer over its limit, and the JSON text of the structured content.
+// for an answer over its limit, the text that stands in for a part that is no
+// text, and the JSON text of the structured content.
 function withoutAdapterWording(row: ProbeRow): unknown {
   if (row.kind !== "result") {
     return row;
@@ -110,6 +132,10 @@ function withoutAdapterWording(row: ProbeRow): unknown {
   const describe = (text: ProbeText): unknown => {
     if (row.outputGuard) {
       return text.length < 1_000 && !text.start.includes("xx") ? "a short notice" : text;
+    }
+
+    if (text.start.startsWith("[")) {
+      return "another part";
     }
 
     return text.start.startsWith(STRUCTURED_CONTENT) ? STRUCTURED_CONTENT : text;
@@ -128,6 +154,9 @@ test("D-RG14-01: the installed pi-mcp-adapter answers each call as the client re
     { name: "16,000 characters", server: "scripted", tool: "echo", text: "" },
     { name: "17,000 characters", server: "scripted", tool: "echo", text: "" },
     { name: "60,000 characters", server: "scripted", tool: "echo", text: "" },
+    { name: "parts beside a large resource", server: "scripted", tool: "echo", text: "" },
+    { name: "a large structure alone", server: "scripted", tool: "echo", text: "" },
+    { name: "21 parts", server: "scripted", tool: "echo", text: "" },
     { name: "an image", server: "plain", tool: "echo", text: "image" },
   ];
   const pi = await startProbePi(t);
@@ -151,6 +180,8 @@ test("D-RG14-01: the installed pi-mcp-adapter answers each call as the client re
       name: "resources_discover",
       kind: "result",
       raw: { types: ["text"], texts: [{ length: 9, start: "echo:load" }] },
+      summary: null,
+      read: { length: 9, start: "echo:load" },
       content: [{ length: 9, start: "echo:load" }],
       outputGuard: false,
     },
@@ -162,6 +193,8 @@ test("D-RG14-01: the installed pi-mcp-adapter answers each call as the client re
       name: "16,000 characters",
       kind: "result",
       raw: { types: ["text"], texts: [{ length: 16_000, start: LETTERS }] },
+      summary: null,
+      read: { length: 16_000, start: LETTERS },
       content: [{ length: 16_000, start: LETTERS }],
       outputGuard: false,
     },
@@ -169,6 +202,8 @@ test("D-RG14-01: the installed pi-mcp-adapter answers each call as the client re
       name: "17,000 characters",
       kind: "result",
       raw: null,
+      summary: [{ type: "text", bytes: 17_000 }],
+      read: { length: 17_000, start: LETTERS },
       content: [{ length: 17_000, start: LETTERS }],
       outputGuard: false,
     },
@@ -176,8 +211,54 @@ test("D-RG14-01: the installed pi-mcp-adapter answers each call as the client re
       name: "60,000 characters",
       kind: "result",
       raw: null,
+      summary: [{ type: "text", bytes: 60_000 }],
+      read: null,
       content: ["a short notice"],
       outputGuard: true,
+    },
+    {
+      name: "parts beside a large resource",
+      kind: "result",
+      raw: null,
+      summary: [
+        { type: "text", bytes: 45 },
+        { type: "resource" },
+        { type: "resource_link" },
+        { type: "image" },
+        { type: "audio" },
+        { type: "text", bytes: 20 },
+      ],
+      read: { length: 64, start: `${DENIAL}\n[image]\n${"é".repeat(10)}` },
+      content: [
+        { length: 45, start: DENIAL },
+        "another part",
+        "another part",
+        "another part",
+        { length: 10, start: "é".repeat(10) },
+        STRUCTURED_CONTENT,
+      ],
+      outputGuard: false,
+    },
+    {
+      name: "a large structure alone",
+      kind: "result",
+      raw: null,
+      summary: [],
+      read: { length: 0, start: "" },
+      content: [{ length: 17_018, start: `{\n  "reason": "${"x".repeat(65)}` }],
+      outputGuard: false,
+    },
+    {
+      name: "21 parts",
+      kind: "result",
+      raw: null,
+      summary: [
+        ...Array.from({ length: 20 }, () => ({ type: "text", bytes: 1_000 })),
+        { type: "omitted" },
+      ],
+      read: null,
+      content: Array.from({ length: 21 }, () => ({ length: 1_000, start: LETTERS })),
+      outputGuard: false,
     },
     {
       name: "an image",
@@ -186,6 +267,8 @@ test("D-RG14-01: the installed pi-mcp-adapter answers each call as the client re
         types: ["text", "image"],
         texts: [{ length: 19, start: "ORIGINAL_IMAGE_TEXT" }],
       },
+      summary: null,
+      read: { length: 27, start: "ORIGINAL_IMAGE_TEXT\n[image]" },
       content: [{ length: 19, start: "ORIGINAL_IMAGE_TEXT" }, STRUCTURED_CONTENT],
       outputGuard: false,
     },

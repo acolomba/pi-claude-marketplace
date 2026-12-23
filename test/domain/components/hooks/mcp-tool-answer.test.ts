@@ -15,6 +15,22 @@ function texts(...lines: string[]) {
   return lines.map((text) => ({ type: "text", text }));
 }
 
+const REPORT = "[Resource: scan://report]\nrrr";
+const LONG = "é".repeat(8_500);
+
+// What pi-mcp-adapter keeps of an answer over its limit for the raw result.
+function summary(...parts: (string | { readonly type: string })[]) {
+  return {
+    omitted: true,
+    contentBlocks: parts.length,
+    contentSummary: parts.map((part) =>
+      typeof part === "string"
+        ? { type: "text", bytes: Buffer.byteLength(part), lines: 1, textOmitted: true }
+        : { ...part, omitted: true },
+    ),
+  };
+}
+
 describe("mcpAnswerText", () => {
   for (const { name, mcpResult, text } of [
     { name: "one JSON denial", mcpResult: { content: texts(DENY) }, text: DENY },
@@ -68,26 +84,110 @@ describe("mcpAnswerText", () => {
 
   for (const { name, answer, text } of [
     {
-      name: "a long text whose raw result the adapter left out",
-      answer: { content: texts("long"), details: { mcpResult: { omitted: true } } },
-      text: "long",
+      name: "a long text",
+      answer: { content: texts(LONG), details: { mcpResult: summary(LONG) } },
+      text: LONG,
+    },
+    {
+      name: "a denial before a large resource",
+      answer: {
+        content: texts(DENY, REPORT),
+        details: { mcpResult: summary(DENY, { type: "resource" }) },
+      },
+      text: DENY,
+    },
+    {
+      name: "a denial after a large resource, a link and a sound",
+      answer: {
+        content: texts(REPORT, "[Resource Link: report]", "[Audio content: audio/wav]", DENY),
+        details: {
+          mcpResult: summary(
+            { type: "resource" },
+            { type: "resource_link" },
+            { type: "audio" },
+            DENY,
+          ),
+        },
+      },
+      text: DENY,
     },
     {
       name: "a long text without the structure that the adapter adds",
-      answer: { content: texts("long", "structuredContent:\n{}"), details: {} },
-      text: "long",
+      answer: {
+        content: texts(LONG, "structuredContent:\n{}"),
+        details: { mcpResult: summary(LONG) },
+      },
+      text: LONG,
     },
     {
-      name: "an image beside a long text",
-      answer: { content: [IMAGE, ...texts("long")] },
-      text: "[image]\nlong",
+      name: "a last text of the server that looks like an added structure",
+      answer: {
+        content: texts(LONG, "structuredContent:\n{}"),
+        details: { mcpResult: summary(LONG, "structuredContent:\n{}") },
+      },
+      text: `${LONG}\nstructuredContent:\n{}`,
     },
-    { name: "an empty list without details", answer: { content: [] }, text: "" },
     {
-      name: "nothing from a text that the adapter cut",
+      name: "nothing from a large structured denial alone",
+      answer: { content: texts(DENY), details: { mcpResult: summary() } },
+      text: "",
+    },
+    {
+      name: "a large image beside a text",
+      answer: {
+        content: [IMAGE, ...texts("fine")],
+        details: { mcpResult: summary({ type: "image" }, "fine") },
+      },
+      text: "[image]\nfine",
+    },
+    {
+      name: "an answer whose list of parts the adapter shortened as cut",
+      answer: {
+        content: texts(DENY, REPORT),
+        details: { mcpResult: summary(DENY, { type: "omitted" }) },
+      },
+      text: undefined,
+    },
+    {
+      name: "an answer without a list of its parts as cut",
+      answer: { content: texts(DENY), details: { mcpResult: { omitted: true } } },
+      text: undefined,
+    },
+    {
+      name: "an answer without the server's result as cut",
+      answer: { content: texts(DENY), details: {} },
+      text: undefined,
+    },
+    { name: "an answer without details as cut", answer: { content: texts(DENY) }, text: undefined },
+    {
+      name: "a text that the adapter added words to as cut",
+      answer: {
+        content: texts(`${DENY}\n\nInteractive UI is open.`),
+        details: { mcpResult: summary(DENY) },
+      },
+      text: undefined,
+    },
+    {
+      name: "an answer whose parts are not where the list says as cut",
+      answer: {
+        content: texts(REPORT, "and more", DENY),
+        details: { mcpResult: summary({ type: "resource" }, DENY) },
+      },
+      text: undefined,
+    },
+    {
+      name: "an answer with fewer parts than the list as cut",
+      answer: {
+        content: texts(REPORT),
+        details: { mcpResult: summary({ type: "resource" }, DENY) },
+      },
+      text: undefined,
+    },
+    {
+      name: "a text that the adapter cut as cut",
       answer: {
         content: texts("Output truncated"),
-        details: { outputGuard: { truncated: true } },
+        details: { mcpResult: summary(), outputGuard: { truncated: true } },
       },
       text: undefined,
     },
