@@ -5380,17 +5380,63 @@ for (const { label, matcher, notification } of [
   });
 }
 
-for (const { source, flags, piSubagentsLoaded } of [
-  { source: "a plugin hook", flags: { agentHook: true }, piSubagentsLoaded: false },
-  { source: "a skill hook", flags: { skillAgentHook: true }, piSubagentsLoaded: false },
+const AGENT_HOOKS = {
+  PreToolUse: [{ matcher: "Bash", hooks: [{ type: "agent", prompt: "Check" }] }],
+};
+const MCP_TOOL_HOOKS = {
+  PreToolUse: [{ matcher: "Bash", hooks: [{ type: "mcp_tool", server: "guard", tool: "check" }] }],
+};
+const NEEDS_AGENTS = { declaresAgents: true, declaresMcp: false } as const;
+const NEEDS_ADAPTER = {
+  declaresAgents: false,
+  declaresMcp: { kind: "mcp", runEvery: "adapter" },
+} as const;
+
+for (const { title, resolved, loaded, needs, marker } of [
   {
-    source: "both agent hook sources",
-    flags: { agentHook: true, skillAgentHook: true },
-    piSubagentsLoaded: false,
+    title: "a plugin's agent hook with pi-subagents unloaded",
+    resolved: { agentHook: true, hooksValue: AGENT_HOOKS },
+    loaded: {},
+    needs: NEEDS_AGENTS,
+    marker: "requires pi-subagents",
   },
-  { source: "a plugin hook", flags: { agentHook: true }, piSubagentsLoaded: true },
+  {
+    title: "a skill's agent hook with pi-subagents unloaded",
+    resolved: { skillAgentHook: true },
+    loaded: {},
+    needs: NEEDS_AGENTS,
+    marker: "requires pi-subagents",
+  },
+  {
+    title: "both agent hook sources with pi-subagents unloaded",
+    resolved: { agentHook: true, skillAgentHook: true, hooksValue: AGENT_HOOKS },
+    loaded: {},
+    needs: NEEDS_AGENTS,
+    marker: "requires pi-subagents",
+  },
+  {
+    title: "a plugin's agent hook with pi-subagents loaded",
+    resolved: { agentHook: true, hooksValue: AGENT_HOOKS },
+    loaded: { piSubagentsLoaded: true },
+    needs: NEEDS_AGENTS,
+    marker: undefined,
+  },
+  {
+    title: "a plugin's MCP tool hook with no MCP implementation",
+    resolved: { mcpToolHook: true, hooksValue: MCP_TOOL_HOOKS },
+    loaded: {},
+    needs: NEEDS_ADAPTER,
+    marker: "requires pi-mcp-adapter",
+  },
+  {
+    title: "a plugin's MCP tool hook with pi-mcp-adapter loaded",
+    resolved: { mcpToolHook: true, hooksValue: MCP_TOOL_HOOKS },
+    loaded: { mcpImplementation: "adapter" },
+    needs: NEEDS_ADAPTER,
+    marker: undefined,
+  },
 ] as const) {
-  test(`reports the install of ${source} with pi-subagents ${piSubagentsLoaded ? "loaded" : "unloaded"}`, async () => {
+  test(`reports the install of ${title}`, async () => {
     await withHermeticHome(async ({ installPlugin, transactionControl, root }) => {
       // arrange
       const cwd = await mkdtemp(path.join(root, "install-agent-hooks-"));
@@ -5404,23 +5450,13 @@ for (const { source, flags, piSubagentsLoaded } of [
       transactionControl.runPhases = <C>(phases: readonly Phase<C>[], context: C) => {
         if (typeof context === "object" && context !== null && "resolved" in context) {
           assert.ok(typeof context.resolved === "object" && context.resolved !== null);
-          Object.assign(
-            context.resolved,
-            flags,
-            "agentHook" in flags
-              ? {
-                  hooksValue: {
-                    PreToolUse: [{ matcher: "Bash", hooks: [{ type: "agent", prompt: "Check" }] }],
-                  },
-                }
-              : {},
-          );
+          Object.assign(context.resolved, resolved);
         }
 
         return runPhases(phases, context);
       };
 
-      const { ctx, run, notifications } = makeCtx({ piSubagentsLoaded });
+      const { ctx, run, notifications } = makeCtx(loaded);
 
       // act
       const outcome = await installPlugin({
@@ -5437,18 +5473,16 @@ for (const { source, flags, piSubagentsLoaded } of [
         status: "installed",
         version: "0.0.1",
         resourcesChanged: true,
-        declaresAgents: true,
-        declaresMcp: false,
+        ...needs,
         declaresWorkflows: false,
       });
       assert.deepStrictEqual(notifications, [
-        piSubagentsLoaded
+        marker === undefined
           ? {
               message: "● mp [project]\n  ● hello v0.0.1 (installed)\n\n/reload to pick up changes",
             }
           : {
-              message:
-                "A plugin operation needs attention.\n\n● mp [project]\n  ● hello v0.0.1 (installed) {requires pi-subagents}\n\n/reload to pick up changes",
+              message: `A plugin operation needs attention.\n\n● mp [project]\n  ● hello v0.0.1 (installed) {${marker}}\n\n/reload to pick up changes`,
               severity: "warning",
             },
       ]);

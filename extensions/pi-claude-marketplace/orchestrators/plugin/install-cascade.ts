@@ -1273,7 +1273,7 @@ function recordMaterializedMember(
       summary.forkCount,
       summary,
     ),
-    declaresMcp: mcpDependencyOf(Object.values(summary.resolved.declaredMcpServers)),
+    declaresMcp: mcpDependencyOf(Object.values(summary.resolved.declaredMcpServers), summary),
     declaresWorkflows: summary.stagedWorkflowNames.length > 0,
     pluginRoot: summary.resolved.pluginRoot,
     hasStagedHooks: summary.resolved.hooksValue !== undefined,

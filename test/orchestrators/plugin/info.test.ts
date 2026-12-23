@@ -96,6 +96,7 @@ import { runWithNothingLoaded, runWithSoftDeps } from "../../shared/notification
 import { whileStateLockHeld } from "../state-lock.ts";
 
 import type { AgentHookFlags } from "../../../extensions/pi-claude-marketplace/domain/components/hooks/pi-subagents-need.ts";
+import type { McpToolHookFlags } from "../../../extensions/pi-claude-marketplace/domain/mcp-implementation.ts";
 import type { ParsedSource } from "../../../extensions/pi-claude-marketplace/domain/source.ts";
 import type {
   CloneTransport,
@@ -4987,7 +4988,7 @@ for (const { label, files, lines } of [
   });
 }
 
-function infoWithResolvedChecks(flags: AgentHookFlags) {
+function infoWithResolvedChecks(flags: AgentHookFlags & McpToolHookFlags) {
   const reader: PluginInfoReader = {
     ...NODE_READER,
     async resolvePlugin(entry, context) {
@@ -5045,6 +5046,13 @@ for (const { label, cached, partial, flags, lines } of [
     partial: true,
     flags: { skillAgentHook: true },
     lines: ["    skills: scan", "    requires: pi-subagents (missing)"],
+  },
+  {
+    label: "a skill with an MCP tool hook and no server",
+    cached: false,
+    partial: false,
+    flags: { skillMcpToolHook: true },
+    lines: ["    skills: scan", "    requires: pi-mcp-adapter (missing)"],
   },
 ] as const) {
   test(`info lists one companion for ${label}`, async () => {

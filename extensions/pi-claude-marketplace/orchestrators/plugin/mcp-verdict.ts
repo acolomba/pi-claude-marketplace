@@ -1,23 +1,35 @@
 // orchestrators/plugin/mcp-verdict.ts
 //
 // D-P3-06 / D-P3-10: a plugin's MCP dependency, computed from its declared or
-// recorded server configs. R is the servers at least one MCP implementation
-// runs; I is the implementations that run every server in R. No dependency
-// exists when R is empty.
+// recorded server configs and its MCP tool hooks. R is the servers at least one
+// MCP implementation runs, and one more part when the plugin has an MCP tool
+// hook. I is the implementations that run every part of R. No dependency exists
+// when R is empty.
+//
+// D-RG14-04: only the adapter runs an MCP tool hook, because an extension
+// cannot call a tool of Pi's built-in MCP.
 //
 // P3-DC-24: a record whose servers cannot be read keeps the stored adapter
-// reading: its staged servers, which only the adapter was asked to run.
+// reading: its staged servers, which only the adapter was asked to run. Its MCP
+// tool hooks need the adapter too, so either one gives that reading.
 //
 // Pure: it does no I/O.
 
-import { profileFor } from "../../domain/mcp-implementation.ts";
+import { hasMcpToolHook, profileFor } from "../../domain/mcp-implementation.ts";
 
-import type { McpImplementationId, RecordedMcpServers } from "../../domain/mcp-implementation.ts";
+import type {
+  McpImplementationId,
+  McpToolHookFlags,
+  RecordedMcpServers,
+} from "../../domain/mcp-implementation.ts";
 import type { ExtensionState, PluginInstallRecord } from "../../persistence/state-io.ts";
 import type { McpDependency, RunEvery } from "../../shared/concerns/soft-dep.ts";
 
 // The order in which the implementation profiles are asked about a server.
 const IMPLEMENTATIONS: readonly McpImplementationId[] = ["adapter", "builtin"];
+
+// The implementations that run an MCP tool hook (D-RG14-04).
+const MCP_TOOL_HOOK_RUNS: readonly McpImplementationId[] = ["adapter"];
 
 function implementationsRunning(config: unknown): readonly McpImplementationId[] {
   return IMPLEMENTATIONS.filter((id) => profileFor(id).classify(config).kind === "supported");
@@ -25,7 +37,7 @@ function implementationsRunning(config: unknown): readonly McpImplementationId[]
 
 /**
  * D-P3-10 / D-MB-07: the `runEvery` state of R, from the implementations that
- * run each server in R.
+ * run each part of R.
  */
 function runEveryOf(runs: readonly (readonly McpImplementationId[])[]): RunEvery {
   const adapterRunsAll = runs.every((ids) => ids.includes("adapter"));
@@ -42,29 +54,43 @@ function runEveryOf(runs: readonly (readonly McpImplementationId[])[]): RunEvery
 }
 
 /**
- * D-P3-06: the MCP dependency of a plugin's server configs. A server both
- * implementations block, or a malformed one, is left out of R; `false` when R
- * is empty.
+ * D-P3-06 / D-RG14-04: the MCP dependency of a plugin's server configs and of
+ * its MCP tool hooks. A server both implementations block, or a malformed one,
+ * is left out of R; `false` when R is empty. `flags` is required, so that no
+ * caller can leave the hooks out unseen.
  */
-export function mcpDependencyOf(configs: readonly unknown[]): McpDependency | false {
+export function mcpDependencyOf(
+  configs: readonly unknown[],
+  flags: McpToolHookFlags,
+): McpDependency | false {
   const runs = configs.map(implementationsRunning).filter((ids) => ids.length > 0);
+  if (hasMcpToolHook(flags)) {
+    runs.push(MCP_TOOL_HOOK_RUNS);
+  }
+
   return runs.length === 0 ? false : { kind: "mcp", runEvery: runEveryOf(runs) };
 }
 
 /**
  * D-P3-10 / P3-DC-24: the MCP dependency of a record from its recorded
- * servers. An unreadable read falls back to the stored adapter reading: the
- * adapter alone when the record staged a server, else no dependency.
+ * servers and its MCP tool hooks. An unreadable read falls back to the stored
+ * adapter reading: the adapter alone when the record staged a server or has an
+ * MCP tool hook (D-RG14-04), else no dependency.
  */
 export function recordMcpDependency(
   recorded: RecordedMcpServers,
-  record: Pick<PluginInstallRecord, "resources">,
+  record: Pick<PluginInstallRecord, "resources" | "mcpToolHook" | "skillMcpToolHook">,
 ): McpDependency | false {
   if (recorded.kind === "unreadable") {
-    return record.resources.mcpServers.length === 0 ? false : { kind: "mcp", runEvery: "adapter" };
+    return record.resources.mcpServers.length > 0 || hasMcpToolHook(record)
+      ? { kind: "mcp", runEvery: "adapter" }
+      : false;
   }
 
-  return mcpDependencyOf(recorded.servers.map((server) => server.config));
+  return mcpDependencyOf(
+    recorded.servers.map((server) => server.config),
+    record,
+  );
 }
 
 /**

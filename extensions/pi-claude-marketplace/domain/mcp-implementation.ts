@@ -181,20 +181,26 @@ export type RecordedMcpServers =
   | { readonly kind: "unreadable" };
 
 /**
+ * D-RG14-04: where a plugin has an MCP tool hook. The plugin's own hooks and
+ * the hooks of its skills commit apart, so each has its own fact.
+ */
+export interface McpToolHookFlags {
+  readonly mcpToolHook?: true;
+  readonly skillMcpToolHook?: true;
+}
+
+/**
  * The structural view of a plugin record that the effective read takes, so a
  * caller passes the record itself. The stored compatibility is the neutral
  * verdict: its `mcpServers` kind stands only for an implementation-independent
  * block, and it never holds `hooks` because of an implementation (D-RG14-04).
  */
-export interface StoredMcpCompatibility {
+export interface StoredMcpCompatibility extends McpToolHookFlags {
   readonly compatibility: {
     readonly installable: boolean;
     readonly notes: readonly string[];
     readonly unsupported: readonly string[];
   };
-  // The plugin's own hooks, and the hooks of its skills, hold an MCP tool hook.
-  readonly mcpToolHook?: true;
-  readonly skillMcpToolHook?: true;
 }
 
 /** A record's compatibility for the active MCP implementation. */
@@ -293,8 +299,9 @@ function recomputedEffective(
   };
 }
 
-function hasMcpToolHook(stored: StoredMcpCompatibility): boolean {
-  return stored.mcpToolHook === true || stored.skillMcpToolHook === true;
+/** D-RG14-04: whether a plugin has an MCP tool hook, its own or one of a skill. */
+export function hasMcpToolHook(flags: McpToolHookFlags): boolean {
+  return flags.mcpToolHook === true || flags.skillMcpToolHook === true;
 }
 
 /** D-RG14-04: the verdict with the MCP tool hooks that Pi's built-in MCP cannot run. */

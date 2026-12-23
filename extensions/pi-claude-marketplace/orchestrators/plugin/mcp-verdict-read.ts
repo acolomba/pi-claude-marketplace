@@ -4,7 +4,8 @@
 // implementation. It joins the record's stored servers, read through
 // `recordedMcpServers`, with `effectiveMcpCompatibility`. When the servers
 // cannot be read, because the record's plugin root is outside its sources,
-// the stored verdict stands (UF-1).
+// they leave the stored verdict as it is (UF-1). The record's MCP tool hooks
+// count in the verdict and in the dependency in both cases (D-RG14-04).
 //
 // The read writes no file and no state, and it reaches no network (NFR-5):
 // it reads only the record. This module stays outside BLOCK F's
@@ -67,8 +68,8 @@ export function recordDegradeBaselineReader(
 /**
  * D-P3-10 / D-MB-07: the MCP dependency of `source`'s record, read offline
  * from its recorded servers with the same UF-1 check as
- * `readRecordMcpVerdict`. An unreadable read keeps the stored adapter reading
- * (P3-DC-24).
+ * `readRecordMcpVerdict`, and from its MCP tool hooks (D-RG14-04). An
+ * unreadable read keeps the stored adapter reading (P3-DC-24).
  */
 export async function readRecordMcpDependency(
   source: RecordedServersSource,

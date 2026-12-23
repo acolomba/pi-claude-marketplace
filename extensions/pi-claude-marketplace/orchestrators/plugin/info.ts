@@ -158,7 +158,7 @@ import {
   resolveDeclaredPluginVersion,
 } from "./shared.ts";
 
-import type { ActiveMcpImplementation } from "../../domain/mcp-implementation.ts";
+import type { ActiveMcpImplementation, McpToolHookFlags } from "../../domain/mcp-implementation.ts";
 import type {
   GitPluginRootResult,
   MaterializablePlugin,
@@ -927,7 +927,7 @@ function parseLenientHooksJson(raw: string): unknown {
 }
 
 /** The hook fields of a resolved plugin, or of an info stand-in for one. */
-interface ResolvedHookFields extends AgentHookFlags {
+interface ResolvedHookFields extends AgentHookFlags, McpToolHookFlags {
   /** HSRC-05: carried by the materializable arms only. */
   readonly hooksValue?: MaterializablePlugin["hooksValue"];
   readonly skillHttpHookHosts?: readonly string[];
@@ -1118,7 +1118,7 @@ async function composeResolvedComponents(
       ...notes,
       ...unsetOptionNotes(resolveOptions(resolved.declaredUserConfig).unsetRequired),
     ],
-    mcpDependency: mcpDependencyOf(Object.values(resolved.declaredMcpServers)),
+    mcpDependency: mcpDependencyOf(Object.values(resolved.declaredMcpServers), resolved),
     forkCount: await forkingFileCount(reader, [...skillFiles.values(), ...commandFiles.values()]),
     agentHookFlags: agentHookFlagsOf(resolved),
   };

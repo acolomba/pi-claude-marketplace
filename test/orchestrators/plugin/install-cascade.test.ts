@@ -516,6 +516,7 @@ const MEMBER_NEED_CASES: readonly {
   readonly label: string;
   readonly needs: Partial<InstallLedgerSummary>;
   readonly needsNot: Partial<InstallLedgerSummary>;
+  readonly declared?: Partial<CascadeMemberOutcome>;
 }[] = [
   {
     label: "HMAT-01: a member whose staged hook guards only the Agent tool needs pi-subagents",
@@ -542,9 +543,21 @@ const MEMBER_NEED_CASES: readonly {
     needs: { agentHook: true, skillAgentHook: true },
     needsNot: {},
   },
+  {
+    label: "D-RG14-04: a plugin's MCP tool hook needs the adapter only on its dependency row",
+    needs: { mcpToolHook: true },
+    needsNot: {},
+    declared: { declaresMcp: { kind: "mcp", runEvery: "adapter" } },
+  },
+  {
+    label: "D-RG14-04: a skill's MCP tool hook needs the adapter only on its dependency row",
+    needs: { skillMcpToolHook: true },
+    needsNot: {},
+    declared: { declaresMcp: { kind: "mcp", runEvery: "adapter" } },
+  },
 ];
 
-for (const { label, needs, needsNot } of MEMBER_NEED_CASES) {
+for (const { label, needs, needsNot, declared = { declaresAgents: true } } of MEMBER_NEED_CASES) {
   test(label, async (t) => {
     // arrange
     const environment = await createHermeticEnvironment(t, "install-cascade-hook-need-");
@@ -585,6 +598,7 @@ for (const { label, needs, needsNot } of MEMBER_NEED_CASES) {
     const common = {
       marketplace: MARKETPLACE,
       version: "0.0.1",
+      declaresAgents: false,
       declaresMcp: false,
       declaresWorkflows: false,
       pluginRoot: path.join(environment.cwd, "unmaterialized"),
@@ -599,14 +613,13 @@ for (const { label, needs, needsNot } of MEMBER_NEED_CASES) {
         key: `bar@${MARKETPLACE}`,
         name: "bar",
         requiredBy: `foo@${MARKETPLACE}`,
-        declaresAgents: true,
+        ...declared,
       },
       {
         ...common,
         key: `foo@${MARKETPLACE}`,
         name: "foo",
         requiredBy: undefined,
-        declaresAgents: false,
       },
     ]);
     assert.strictEqual(cascade.root, fooSummary);

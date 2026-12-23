@@ -197,7 +197,7 @@ import type { ClaudeEnv } from "../../domain/claude-mcp-variables.ts";
 import type { PluginEntry } from "../../domain/components/plugin.ts";
 import type { ManifestBoundary } from "../../domain/manifest-containment.ts";
 import type { MarketplaceManifest } from "../../domain/manifest.ts";
-import type { ActiveMcpImplementation } from "../../domain/mcp-implementation.ts";
+import type { ActiveMcpImplementation, McpToolHookFlags } from "../../domain/mcp-implementation.ts";
 import type { MaterializablePlugin, ResolveContext } from "../../domain/resolver-types.ts";
 import type { ScopedLocations } from "../../persistence/locations.ts";
 import type { ExtensionState, PluginInstallRecord } from "../../persistence/state-io.ts";
@@ -389,7 +389,7 @@ export interface AgentForeignFailureRow {
 }
 
 /** Readonly facts exposed after a completed ledger run. */
-export interface InstallLedgerSummary extends AgentHookFlags {
+export interface InstallLedgerSummary extends AgentHookFlags, McpToolHookFlags {
   readonly locations: ScopedLocations;
   readonly cwd: string;
   readonly marketplace: string;
@@ -502,6 +502,7 @@ interface InstallLedgerContext {
   // Stays empty when the resolver advertises no hooks config (GEN-05).
   hookEntries: readonly HookSummaryEntry[];
   agentHookFlags: AgentHookFlags;
+  mcpToolHookFlags: McpToolHookFlags;
   // D-RG6-07: the fork counts of the skills and commands phases, summed,
   // carried to the state phase for the record's `forkCount`.
   forkCount: number;
@@ -1179,6 +1180,7 @@ function toInstallLedgerSummary(
     stagedWorkflowNames: context.stagedWorkflowNames,
     hookEntries: context.hookEntries,
     ...context.agentHookFlags,
+    ...context.mcpToolHookFlags,
     forkCount: context.forkCount,
     bridgeWarnings: context.bridgeWarnings,
     discoveryWarnings: context.discoveryWarnings,
@@ -1387,6 +1389,7 @@ async function runInstallLedgerBody(
     hooksFileWritten: false,
     hookEntries: [],
     agentHookFlags: {},
+    mcpToolHookFlags: {},
     forkCount: 0,
     stagedSkillNames: [],
     stagedSkillRecords: [],
@@ -1450,6 +1453,10 @@ async function runInstallLedgerBody(
       const leak = await commitPreparedSkills(opts.removalOps, prep);
       if (installCtx.resolved.skillAgentHook === true && installCtx.stagedSkillNames.length > 0) {
         installCtx.agentHookFlags = { ...installCtx.agentHookFlags, skillAgentHook: true };
+      }
+
+      if (installCtx.resolved.skillMcpToolHook === true && installCtx.stagedSkillNames.length > 0) {
+        installCtx.mcpToolHookFlags = { ...installCtx.mcpToolHookFlags, skillMcpToolHook: true };
       }
 
       if (leak !== undefined) {
@@ -1612,6 +1619,10 @@ async function runInstallLedgerBody(
       installCtx.hooksFileWritten = true;
       if (installCtx.resolved.agentHook === true) {
         installCtx.agentHookFlags = { ...installCtx.agentHookFlags, agentHook: true };
+      }
+
+      if (installCtx.resolved.mcpToolHook === true) {
+        installCtx.mcpToolHookFlags = { ...installCtx.mcpToolHookFlags, mcpToolHook: true };
       }
 
       // D-100-01 / D-100-02 / ENBL-11: describe the hooks this install
@@ -1812,6 +1823,7 @@ async function runInstallLedgerBody(
         // the plugin declares no hooks config (GEN-05).
         hookEntries: [...installCtx.hookEntries],
         ...installCtx.agentHookFlags,
+        ...installCtx.mcpToolHookFlags,
         // D-RG6-07: absent when no staged skill or command forks (GEN-01).
         ...(installCtx.forkCount > 0 && { forkCount: installCtx.forkCount }),
         // MREC-01 / D-MB-04: every declared, non-malformed MCP server in its
@@ -1968,7 +1980,7 @@ export function installedPluginOutcome(
       summary.forkCount,
       summary,
     ),
-    declaresMcp: mcpDependencyOf(Object.values(summary.resolved.declaredMcpServers)),
+    declaresMcp: mcpDependencyOf(Object.values(summary.resolved.declaredMcpServers), summary),
     declaresWorkflows: summary.stagedWorkflowNames.length > 0,
     ...(landedDisabled && { landedDisabled: true as const }),
     ...(postCommitWarnings.length > 0 && { postCommitWarnings: [...postCommitWarnings] }),
