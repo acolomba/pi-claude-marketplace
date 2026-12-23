@@ -2,41 +2,41 @@
 gsd_state_version: "1.0"
 milestone: plugin-browser-tui
 milestone_name: Plugin Browser TUI
-current_phase: 01
-current_phase_name: Persistent Browser and First Install
-status: verifying
-stopped_at: Phase 1 passed 33 checks and all 15 independent reviews. Awaiting maintainer acceptance.
-last_updated: "2026-12-23T12:10:58.017Z"
+current_phase: 2
+current_phase_name: Search and Navigation
+status: planning
+stopped_at: Phase 1 accepted. Phase 2 is ready for planning.
+last_updated: "2026-12-23T12:21:46.995Z"
 last_activity: 2026-12-23
-last_activity_desc: Reviewed all 15 constraints and reran both browser profiles
-state_head: 5e09678bd1591185f4c280f1310f5458e0f83ad4
+last_activity_desc: Phase 01 complete, transitioned to Phase 2
+state_head: dd4f79e2209b768339ec594b3c18758f0d552632
 progress:
   total_phases: 8
-  completed_phases: 0
+  completed_phases: 1
   total_plans: 17
   completed_plans: 17
-  percent: 100
+  percent: 13
 ---
 
 # Project State
 
 ## Project Reference
 
-See: .planning/PROJECT.md (updated 2026-12-20 for plugin-browser-tui)
+See: .planning/PROJECT.md (updated 2026-12-23 for plugin-browser-tui)
 
 **Core value:** A Pi user can install a Claude plugin and load each supported
 component as a working Pi artifact.
 
-**Current focus:** Phase 1 — Persistent Browser and First Install
+**Current focus:** Phase 2 — Search and Navigation
 
 ## Current Position
 
-Phase: 01 (Persistent Browser and First Install) — VERIFYING
-Plan: 17 of 17
-Status: All 15 constraints passed independent review. Maintainer acceptance is pending.
-Last activity: 2026-12-23 — Reviewed all 15 constraints and reran both browser profiles
+Phase: 2 — Search and Navigation
+Plan: Not started
+Status: Ready to plan
+Last activity: 2026-12-23 — Phase 01 complete, transitioned to Phase 2
 
-Progress: [██████████] 100% of Phase 1, verification open
+Progress: [█░░░░░░░░░] 13% of the milestone (1 of 8 phases complete)
 
 ## Known Snags for the Next Close
 
@@ -94,7 +94,10 @@ Earlier quick tasks are in [STATE-ARCHIVE.md](STATE-ARCHIVE.md).
 
 ## Operator Next Steps
 
-Record maintainer acceptance of the [15 independent findings](phases/01-persistent-browser-and-first-install/01-UAT.md) with `$gsd-verify-work 01`. A single response can accept all 15 or identify exceptions by number.
+Plan [Phase 2, Search and Navigation](ROADMAP.md#phase-2-search-and-navigation).
+Start with one functional area. Write the scenarios in `features/plugin/tui/`
+and run them against the pinned prototype before implementing them in Pi.
+Keep unfinished controls hidden and record temporary differences.
 
 ## Performance Metrics
 
@@ -114,7 +117,12 @@ Entries of closed milestones are in [STATE-ARCHIVE.md](STATE-ARCHIVE.md).
 
 ## Current Verification Checkpoint
 
-The [phase report](phases/01-persistent-browser-and-first-install/01-VERIFICATION.md) confirms all 33 checks and nine requirements. D-PBT-07 resolves CR-19 and CR-20. The alphabetical summary works on first open, refresh and reentry. At `3e580eccc`, the full check passed, all 17,038 paired transitions matched after approved adjustments, and all 127 production cases caught their assigned faults and passed cleanly. At `5e09678bd`, the 15 independent reviews found no defect. The 127 browser scenarios and 439 focused tests passed again. Only maintainer acceptance remains.
+The maintainer [accepted all 15 findings](phases/01-persistent-browser-and-first-install/01-UAT.md)
+on 2026-12-23. [Phase 1](phases/01-persistent-browser-and-first-install/01-VERIFICATION.md)
+passed all 33 checks and all nine requirements. The combined `npm run check`
+exited 0 at `3e580eccc` on Node v26.15.1. Only planning Markdown changed
+since then. The comparison covered 17,038 transitions. Both browser profiles
+passed all 127 scenarios, and 439 focused tests passed.
 
 ## Accumulated Context
 
@@ -125,6 +133,6 @@ The [phase report](phases/01-persistent-browser-and-first-install/01-VERIFICATIO
 
 ## Session Continuity
 
-Last session: 2026-12-23T12:10:58.017Z
-Stopped at: Phase 1 passed 33 checks and all 15 independent reviews. Awaiting maintainer acceptance.
-Resume file: .planning/phases/01-persistent-browser-and-first-install/01-UAT.md
+Last session: 2026-12-23T12:21:46.995Z
+Stopped at: Phase 1 accepted. Phase 2 is ready for planning.
+Resume file: .planning/ROADMAP.md

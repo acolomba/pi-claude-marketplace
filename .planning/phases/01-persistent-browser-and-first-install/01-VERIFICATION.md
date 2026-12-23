@@ -1,7 +1,7 @@
 ---
 phase: 01-persistent-browser-and-first-install
 verified: 2026-12-23T05:23:27Z
-status: human_needed
+status: passed
 score: 33/33 must-haves verified
 "covered_files": [
     ".agents/skills/cucumber/rules/layout.md",
@@ -191,7 +191,7 @@ Users can install a plugin from a local marketplace in a running Pi session and 
 
 **Verdict**
 
-All 33 observable must-haves were verified, and all nine Phase 1 requirements have implementation and behavior evidence. There are no actionable implementation gaps. GSD status is `human_needed` for the 15 judgment-tier plan prohibitions listed below.
+All 33 observable must-haves were verified, and all nine Phase 1 requirements have implementation and behavior evidence. There are no actionable implementation gaps. The maintainer accepted all 15 findings on 2026-12-23.
 
 **Scope**
 
@@ -340,9 +340,9 @@ The [staged control inventory](01-CASES.md#controls-that-span-phases) covers hid
 
 None.
 
-## Human Verification Required
+## Maintainer acceptance
 
-**unverified-prohibition — human review recommended.** The [independent review](01-UAT.md) found no violation of any of the 15 constraints. It includes a fresh production run, an audit of the recorded comparisons and evidence for each item. The verifier requires explicit human acceptance of the findings. No technical check remains open.
+The [independent review](01-UAT.md) found no violation of any of the 15 constraints. It includes a fresh production run, an audit of the recorded comparisons and evidence for each item. Commit `dd4f79e22` records the maintainer’s acceptance of all 15 findings. No review items remain open.
 
 | Plan and judgment | Review |
 | --- | --- |

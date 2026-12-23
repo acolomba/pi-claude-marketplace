@@ -26,13 +26,20 @@ Use these terms in code, messages, docs, and planning (user decisions 2026-10-17
 **Goal:** Let Pi users discover, install and manage Claude plugins across
 marketplaces in one persistent terminal browser backed by real command results.
 
-**Target features:**
+**Validated in [Phase 1](phases/01-persistent-browser-and-first-install/01-VERIFICATION.md) on 2026-12-23**
 
-- Open the browser from bare `/claude:plugin` or `/claude:plugin browse`,
-  including when no marketplace exists. Keep the current non-TUI responses.
+- Bare `/claude:plugin` and `/claude:plugin browse` open the same persistent
+  browser, including when no marketplace exists. Non-TUI responses are unchanged.
+- Users can inspect a local offer, choose the scope and configuration, install
+  once and continue browsing. The browser distinguishes saved changes from
+  activation and preserves the selected item across refreshes.
+- The paired terminals and production Cucumber scenarios cover the first
+  install. Extend both for each new interaction.
+
+**Remaining features**
 - Reuse plugin-search ranking, filters and status data. Make every result
   reachable and limit row formatting to the visible part of large lists.
-- Expose installation, bulk actions, lifecycle and marketplace management.
+- Complete bulk actions, plugin lifecycle and marketplace management.
   Preview the offered version, compatibility and destructive consequences.
 - Keep Browse selections separate from Pending. Show Apply before a
   nonempty plan. Support Messages, Autoapply, Import, Reset and Reload.
@@ -3294,4 +3301,4 @@ _Last updated: 2026-12-19 after D-NBC-01 gained the refusal of a project reset w
 
 _Last updated: 2026-12-19 after the scope-isolation milestone closed: its section is now a Previous Milestone with a status, Active names no milestone, and Validated gains two entries._
 
-_Last updated: 2026-12-20 when plugin-browser-tui opened on features/tui._
+_Last updated: 2026-12-23 after Phase 1 of plugin-browser-tui passed acceptance._

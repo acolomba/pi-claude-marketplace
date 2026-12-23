@@ -38,7 +38,7 @@ batches, maintenance and recovery. Phase numbering starts again at 1.
 
 ### In progress plugin-browser-tui -- Plugin Browser TUI
 
-- [ ] **Phase 1: Persistent Browser and First Install** - Open an empty or populated browser, install one plugin and see the result in place.
+- [x] **Phase 1: Persistent Browser and First Install** - Open an empty or populated browser, install one plugin and see the result in place. (completed 2026-12-23)
 - [ ] **Phase 2: Search and Navigation** - Search the complete catalog and keep your place across tabs, filters and terminal sizes.
 - [ ] **Phase 3: Fetch, Messages and Reload** - Follow slow operations, recover from failures and activate real changes.
 - [ ] **Phase 4: Compatibility and Batch Installs** - Review the offered version and install selected plugins with explicit choices.
@@ -114,7 +114,7 @@ no cases unmapped at milestone close.
   4. Confirming runs the real command once. The open browser refreshes the affected rows and shows one result, including skips, warnings, failures and no-ops. Closing or interrupting restores normal Pi input without stray output or callbacks.
   5. Each interaction can be replayed against the pinned reference. A changed frame or incorrect installation, including a write to the wrong scope, fails the corresponding comparison or production scenario.
 
-**Plans**: 17/17 plans executed in 16 waves
+**Plans**: 17/17 plans complete in 16 waves
 **UI hint**: yes
 
 Plans:
@@ -283,7 +283,7 @@ the same Inherit choice as the prototype’s Autoapply matrix.
 
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
-| 1. Persistent Browser and First Install | 17/17 | In Progress | - |
+| 1. Persistent Browser and First Install | 17/17 | Complete    | 2026-12-23 |
 | 2. Search and Navigation | 0/TBD | Not started | - |
 | 3. Fetch, Messages and Reload | 0/TBD | Not started | - |
 | 4. Compatibility and Batch Installs | 0/TBD | Not started | - |
