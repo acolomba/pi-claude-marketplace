@@ -2,6 +2,19 @@
 
 ## [Unreleased]
 
+- Plugins now run more of their Claude Code hooks, skill settings, and command settings in Pi. Run `/claude:plugin reinstall` for each plugin you installed earlier, then `/reload`.
+
+  - Hooks in `plugin.json` and in a marketplace entry now run, together with those in `hooks/hooks.json`.
+  - `http` hooks now send the event to their URL and act on the answer. Two settings limit the URLs and the header variables.
+  - `prompt` hooks now ask a model and act on its answer. Each check costs a model call on your account.
+  - `agent` hooks now run through pi-subagents and install without `--partial`. Each check can make several model calls on your account and read files outside the project.
+  - `PostModelSwitch`, `SubagentStart`, `SubagentStop`, and the `idle_prompt` `Notification` hooks now run.
+  - Tool hooks for `Agent` or `Task` now run when pi-subagents starts a subagent.
+  - A skill's own `hooks` now run after the skill starts.
+  - `effort` and `disallowed-tools` now apply while a skill or command runs. `model` applies when you type it.
+  - A skill or command with `context: fork` now runs in a pi-subagents child.
+  - Typing a skill or command with `user-invocable: false` now shows Claude Code's refusal.
+
 - Internal: a weekly CI run now tests the extension against the newest Pi and the newest companion extensions. (#366)
 
 - Internal: two kinds of test no longer hang at random on macOS, and the coverage check now stops a stuck test after 5 minutes and names it. (#364)

@@ -110,4 +110,4 @@ What this extension does: it keeps such a handler dropped, with `{unsupported ho
 
 Claude Code runs a hook once when the same handler appears in more than one settings file. A plugin's copy stays separate. For a `command` hook, the key is the type, the shell, the command, the arguments, and the `if` field, rooted at the plugin's resolved source. A copy keeps the first copy's position and the last copy's fields (D-CF5-10).
 
-No key is known for `http`, `mcp_tool`, `prompt`, or `agent`. The work that adds the executor of a type adds its key from upstream evidence.
+For an `http` hook, the key is the exact URL and the `if` field ([HTTP hooks](claude-http-hooks.md)). For `prompt` and `agent` hooks, this extension uses the type, the prompt, the model, and the `if` field, rooted at the same source (D-RG12-01, D-RG13-01). No key is known for `mcp_tool`. The work that adds its executor adds its key from upstream evidence.

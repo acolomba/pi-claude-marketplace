@@ -1436,6 +1436,22 @@ the 36 json-output requirements in
   the row says `{requires pi-subagents}` and the hook is skipped -- runtime-gaps
   Phase 13 (HTYP-06; D-RG13-01 to D-RG13-04 still wait for the maintainer's
   review, except the two points decided on 2026-12-22)
+- ✓ An installed `prompt` hook asks a model of Pi's registry on seven events,
+  with the event JSON in place of `$ARGUMENTS`, and its answer allows, blocks,
+  or continues as in Claude Code; a missed verdict changes nothing and gives
+  one notice; and each call is recorded once in the session's usage --
+  runtime-gaps Phase 12 (HTYP-05, settled autonomously, pending the
+  maintainer's review)
+- ✓ An installed `http` hook posts the event JSON once to its URL and reads the
+  answer as Claude Code does; URL and header lists limit where it goes and
+  what it carries; private addresses are refused; a refusal names its reason;
+  and one module holds the network exemption -- runtime-gaps Phase 11
+  (HTYP-03..04, settled autonomously, pending the maintainer's review)
+- ✓ The `hooks` of a skill's frontmatter become active when the user or the
+  model starts the skill, stay active until the session ends or is replaced,
+  and survive `/reload`; `once: true` removes a hook after its first successful
+  run -- runtime-gaps Phase 10 (FMRUN-06, settled autonomously, pending the
+  maintainer's review)
 - ✓ A `context: fork` skill or command runs in a pi-subagents child, waiting or
   in the background, and a chain of children stops at a depth limit --
   runtime-gaps Phase 6 (FMRUN-04, HTYP-08)
