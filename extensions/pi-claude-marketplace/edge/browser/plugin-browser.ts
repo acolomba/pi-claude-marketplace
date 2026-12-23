@@ -7,7 +7,7 @@ import { marketplaceDescription } from "../marketplace-counts.ts";
 
 import { createBrowserList, emptyText } from "./browser-list.ts";
 import { clean, cleanLine, cut, plain, proseRows, safeProse } from "./browser-text.ts";
-import { SearchEditor, typedText } from "./text-editor.ts";
+import { CutRing, SearchEditor, typedText } from "./text-editor.ts";
 import { rangeText, scrollGlyph, thumbOf, windowOf } from "./viewport.ts";
 
 import type { RemovalExpectation } from "../../orchestrators/plugin/uninstall.ts";
@@ -281,7 +281,8 @@ export class PluginBrowser {
   private tab = 0;
   /** The search of each tab. */
   private queries = tabs.map(() => "");
-  private readonly editor = new SearchEditor();
+  private readonly ring = new CutRing();
+  private readonly editor = new SearchEditor(this.ring);
   private editing = false;
   private width = 0;
   private height = 0;
@@ -847,8 +848,9 @@ export class PluginBrowser {
       return;
     }
 
-    // Wide characters and combining marks have no key name.
-    if (key === undefined && typedText(data) === undefined) {
+    // Wide characters, combining marks and pastes have no key name. A field also
+    // knows forms of Home and End that have none.
+    if (!this.editing && key === undefined && typedText(data) === undefined) {
       return;
     }
 
@@ -1433,6 +1435,10 @@ export class PluginBrowser {
 
     if (this.page.kind === "remove") {
       help.push("Tab/←→ choose", "Enter select");
+    }
+
+    if (this.editing && this.ring.latest() !== undefined) {
+      help.push("Ctrl+Y paste deleted text");
     }
 
     help.push("Esc " + this.escapeHint(wide));

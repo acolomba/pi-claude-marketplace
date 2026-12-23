@@ -24,7 +24,9 @@ const enter = "\r",
   end = "\x1b[F",
   home = "\x1b[H",
   pageDown = "\x1b[6~",
-  pageUp = "\x1b[5~";
+  pageUp = "\x1b[5~",
+  cutToStart = "\x15",
+  restore = "\x19";
 
 function plugin(overrides: Partial<PluginEntry> = {}): PluginEntry {
   return {
@@ -2219,7 +2221,7 @@ test("TUI-S34: text on a list replaces the search, and Space and a question mark
   const view = setup([names("app", "lint")]);
 
   // act
-  const ignored = [" ", "?", "\x1b[200~app\x1b[201~"].map((input) => fieldRow(view.key(input)));
+  const ignored = [" ", "?", "\x1b[1~"].map((input) => fieldRow(view.key(input)));
   view.key("l");
   const committed = view.key(enter);
   const replaced = view.key("p");
@@ -2236,6 +2238,64 @@ test("TUI-S34: text on a list replaces the search, and Space and a question mark
   assert.equal(focusedRow(slash), "❯ ⌕ Search plugins…");
   assert.match(slash, /1\u20132 of 2/u);
   assert.equal(focusedRow(text), "❯ ⌕ /");
+});
+
+test("TUI-S92: every field of one open browser restores its cuts, and a list does not", () => {
+  // arrange
+  const markets = mixed(["lint"], ["app"]);
+  const view = setup(markets);
+  const other = setup(markets);
+  const hint = (screen: string) => screen.split("\n").at(-1);
+  for (const input of "app") {
+    view.key(input);
+  }
+
+  // act
+  const cut = view.key(cutToStart);
+  const list = view.key("\t");
+  const onList = view.key(restore);
+  const slash = view.key("/");
+  const restored = view.key(restore);
+  other.key("/");
+  const elsewhere = other.key(restore);
+
+  // assert
+  assert.equal(focusedRow(cut), "❯ ⌕ Search plugins…");
+  assert.equal(hint(cut), "Ctrl+Y paste deleted text · Esc results");
+  assert.equal(hint(list), "← → tabs · Esc close");
+  assert.equal(onList, list);
+  assert.equal(focusedRow(slash), "❯ ⌕ Search installed plugins…");
+  assert.equal(focusedRow(restored), "❯ ⌕ app");
+  assert.match(restored, /● app [\s\S]*1\u20131 of 1/u);
+  assert.equal(focusedRow(elsewhere), "❯ ⌕ Search plugins…");
+  assert.equal(hint(elsewhere), "Esc results");
+});
+
+test("TUI-S111: a paste starts a search or joins it at the caret, and submits nothing", () => {
+  // arrange
+  const view = setup([names("app", "lint")]);
+  const paste = (text: string) => view.key("\x1b[200~" + text + "\x1b[201~");
+  view.key("l");
+  const list = view.key(enter);
+
+  // act
+  const refused = ["\r\n", "app\x07", "app\rlint", "\x1b[2J"].map(paste);
+  const started = paste("app\r\n");
+  view.key("\x1b[1~");
+  const joined = paste("li\r\r");
+  const kept = [paste("\r\n"), paste("a\x1b[2J")];
+  const drawn = paste("\u202e\u2028");
+
+  // assert
+  assert.deepStrictEqual(refused, Array(4).fill(list));
+  assert.equal(focusedRow(started), "❯ ⌕ app");
+  assert.match(started, /1\u20131 of 1/u);
+  assert.equal(focusedRow(joined), "❯ ⌕ liapp");
+  assert.match(joined, /No plugins match \u201cliapp\u201d/u);
+  assert.deepStrictEqual(kept, [joined, joined]);
+  assert.equal(focusedRow(drawn), "❯ ⌕ li  app");
+  assert.match(drawn, /No plugins match \u201cli {2}app\u201d/u);
+  assert.deepStrictEqual(view.calls, []);
 });
 
 test("starts a search with a character that has no key name", () => {
