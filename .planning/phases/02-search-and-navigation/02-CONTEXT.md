@@ -59,6 +59,12 @@ D-PBT-01 to D-PBT-07 in PROJECT.md and TUI-S01 to TUI-S119 in sketches/MANIFEST.
 - [Structure] Q: "Where does the new code go?" → Selected: "New modules beside plugin-browser.ts for the text editor, for the filtered and ranked list, and for pointer targets." — Internal file layout.
 - [Scale] Q: "How is bounded formatting proved?" → Selected: "A unit test counts the records that a cursor move reads for display, at two catalog sizes. A script records timings, and no test asserts a time." — Test method only.
 
+### Decided after research
+- [Focus] Q: "Where does the cursor go when a scope change removes the focused row, which the prototype sends to the first row?" → Selected: "To the row that took its place, as decided above. The comparison records one reviewed difference." — One branch and its cases.
+- [Rows] Q: "What does Browse show when a plugin is installed in both scopes?" → Selected: "Each installed record once, with its own scope and status, as on Installed. An offered plugin has one row for each scope record." — The prototype can repeat the User record. The comparison records the difference.
+- [Info] Q: "How does Info word companions, dependencies and reasons?" → Selected: "The prototype's sentence for a missing companion, `Requires X` for a loaded one, then `Dependencies: a, b`. A reason prints as its token, and `options not set` is left out when a note names the options." — Wording only.
+- [Evidence] Q: "Do the 88 existing row tables gain the new control rows?" → Selected: "No. The shared row step leaves those rows out, and new steps assert them. The comparison still checks every cell." — Costly to change later, so the scratchpad lists it.
+
 ### Claude's Discretion
 Implementation details that the decisions above and the prototype leave open. List any that a maintainer may want to revisit in the plan's SUMMARY under "Decisions to revisit".
 
