@@ -256,6 +256,61 @@ test("a mismatched agent beside a supported command adds no companion requiremen
   });
 });
 
+test("D-RG14-04: records an MCP tool hook of the plugin and keeps the plugin whole", async () => {
+  // arrange
+  const resolution = emptyResolution();
+  const hooks = {
+    PreToolUse: [
+      {
+        matcher: "Bash",
+        hooks: [{ type: "mcp_tool", server: "plugin:alpha:guard", tool: "echo" }],
+      },
+    ],
+  };
+
+  // act
+  const dirty = await resolveHooks(
+    { pluginRoot: "/plugins/alpha", entry: ALPHA, manifest: null, resolution },
+    dependencies(JSON.stringify({ hooks })),
+  );
+
+  // assert
+  assert.strictEqual(dirty, false);
+  assert.deepStrictEqual(resolution, {
+    supported: ["hooks"],
+    unsupported: [],
+    notes: [],
+    hooksValue: hooks,
+    mcpToolHookFlags: { mcpToolHook: true },
+  });
+});
+
+test("D-RG14-04: an MCP tool hook on an event that does not run here records no fact", async () => {
+  // arrange
+  const resolution = emptyResolution();
+  const supported = { Stop: [{ hooks: [{ type: "command", command: "true" }] }] };
+  const hooks = {
+    ...supported,
+    PreSkillShellCommand: [{ hooks: [{ type: "mcp_tool", server: "guard", tool: "echo" }] }],
+  };
+
+  // act
+  const dirty = await resolveHooks(
+    { pluginRoot: "/plugins/alpha", entry: ALPHA, manifest: null, resolution },
+    dependencies(JSON.stringify({ hooks })),
+  );
+
+  // assert
+  assert.strictEqual(dirty, false);
+  assert.deepStrictEqual(resolution, {
+    supported: ["hooks"],
+    unsupported: ["hooks"],
+    notes: [],
+    hooksValue: supported,
+    droppedHooks: [{ kind: "event", event: "PreSkillShellCommand" }],
+  });
+});
+
 test("resolves an HTTP-only plugin with every handler field intact", async () => {
   // arrange
   const resolution = emptyResolution();

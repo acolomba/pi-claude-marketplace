@@ -55,6 +55,8 @@ import { runWithNothingLoaded, runWithSoftDeps } from "../../shared/notification
 // through the extracted swap module.
 import { seedCollidingSkills, seedPathMarketplace, withHermeticHome } from "./update-flow.test.ts";
 
+import type { AgentHookFlags } from "../../../extensions/pi-claude-marketplace/domain/components/hooks/pi-subagents-need.ts";
+import type { McpToolHookFlags } from "../../../extensions/pi-claude-marketplace/domain/mcp-implementation.ts";
 import type { MaterializationPolicy } from "../../../extensions/pi-claude-marketplace/orchestrators/plugin/update-preflight.ts";
 import type {
   DirectThreePhaseArgs,
@@ -1093,6 +1095,8 @@ test("GEN-05: an all-success swap to a version that declares nothing saves a rec
     hookEntries: [{ event: "Stop" }],
     agentHook: true,
     skillAgentHook: true,
+    mcpToolHook: true,
+    skillMcpToolHook: true,
     mcpServerConfigs: PREVIOUS_MCP_SERVER_CONFIGS,
     mcpBundle: true,
     userConfig: { mode: MODE_OPTION },
@@ -3309,13 +3313,27 @@ for (const { situation, resources, spec, expectedOutcome } of [
   });
 }
 
-for (const { name, previous, candidate, blocked, expected } of [
+const HOOK_FACTS = ["agentHook", "skillAgentHook", "mcpToolHook", "skillMcpToolHook"] as const;
+const ADAPTER_DEPENDENCY = { kind: "mcp", runEvery: "adapter" } as const;
+
+function pluginHandlerFor(facts: AgentHookFlags & McpToolHookFlags) {
+  if (facts.agentHook === true) {
+    return { type: "agent", prompt: "Check the call." };
+  }
+
+  return facts.mcpToolHook === true
+    ? { type: "mcp_tool", server: "guard", tool: "check" }
+    : { type: "command", command: "echo guard" };
+}
+
+for (const { name, previous, candidate, blocked, expected, declaresMcp } of [
   {
     name: "adds a plugin check without changing the event or matcher",
     previous: {},
     candidate: { agentHook: true },
     blocked: undefined,
     expected: ["agentHook"],
+    declaresMcp: false,
   },
   {
     name: "moves the check from the plugin to a skill",
@@ -3323,6 +3341,7 @@ for (const { name, previous, candidate, blocked, expected } of [
     candidate: { skillAgentHook: true },
     blocked: undefined,
     expected: ["skillAgentHook"],
+    declaresMcp: false,
   },
   {
     name: "removes the final skill check",
@@ -3330,6 +3349,7 @@ for (const { name, previous, candidate, blocked, expected } of [
     candidate: {},
     blocked: undefined,
     expected: [],
+    declaresMcp: false,
   },
   {
     name: "keeps the previous skill check when only the hooks commit succeeds",
@@ -3337,6 +3357,7 @@ for (const { name, previous, candidate, blocked, expected } of [
     candidate: { agentHook: true },
     blocked: "skills",
     expected: ["agentHook", "skillAgentHook"],
+    declaresMcp: false,
   },
   {
     name: "keeps the previous plugin check when only the skills commit succeeds",
@@ -3344,6 +3365,7 @@ for (const { name, previous, candidate, blocked, expected } of [
     candidate: { skillAgentHook: true },
     blocked: "hooks",
     expected: ["agentHook", "skillAgentHook"],
+    declaresMcp: false,
   },
   {
     name: "clears the old plugin check and counts the new skill check when the skills commit fails",
@@ -3351,6 +3373,7 @@ for (const { name, previous, candidate, blocked, expected } of [
     candidate: { skillAgentHook: true },
     blocked: "skills",
     expected: ["skillAgentHook"],
+    declaresMcp: false,
   },
   {
     name: "clears the old skill check without claiming the failed hooks",
@@ -3358,6 +3381,7 @@ for (const { name, previous, candidate, blocked, expected } of [
     candidate: { agentHook: true },
     blocked: "hooks",
     expected: [],
+    declaresMcp: false,
   },
   {
     name: "reports the preflight check when the final save fails",
@@ -3365,6 +3389,71 @@ for (const { name, previous, candidate, blocked, expected } of [
     candidate: {},
     blocked: "state",
     expected: ["agentHook"],
+    declaresMcp: false,
+  },
+  {
+    name: "D-RG14-04: adds an MCP tool hook of the plugin",
+    previous: {},
+    candidate: { mcpToolHook: true },
+    blocked: undefined,
+    expected: ["mcpToolHook"],
+    declaresMcp: ADAPTER_DEPENDENCY,
+  },
+  {
+    name: "D-RG14-04: removes the MCP tool hook of the plugin and keeps its agent hook",
+    previous: { agentHook: true, mcpToolHook: true },
+    candidate: { agentHook: true },
+    blocked: undefined,
+    expected: ["agentHook"],
+    declaresMcp: false,
+  },
+  {
+    name: "D-RG14-04: removes the MCP tool hook of a skill",
+    previous: { skillMcpToolHook: true },
+    candidate: {},
+    blocked: undefined,
+    expected: [],
+    declaresMcp: false,
+  },
+  {
+    name: "D-RG14-04: moves the MCP tool hook from the plugin to a skill",
+    previous: { mcpToolHook: true },
+    candidate: { skillMcpToolHook: true },
+    blocked: undefined,
+    expected: ["skillMcpToolHook"],
+    declaresMcp: ADAPTER_DEPENDENCY,
+  },
+  {
+    name: "D-RG14-04: keeps the MCP tool hook of the plugin when only the skills commit succeeds",
+    previous: { mcpToolHook: true },
+    candidate: { skillMcpToolHook: true },
+    blocked: "hooks",
+    expected: ["mcpToolHook", "skillMcpToolHook"],
+    declaresMcp: false,
+  },
+  {
+    name: "D-RG14-04: clears the MCP tool hook of a skill without claiming the failed hooks",
+    previous: { skillMcpToolHook: true },
+    candidate: { mcpToolHook: true },
+    blocked: "hooks",
+    expected: [],
+    declaresMcp: false,
+  },
+  {
+    name: "D-RG14-04: keeps the MCP tool hook of a skill when only the hooks commit succeeds",
+    previous: { skillMcpToolHook: true },
+    candidate: { mcpToolHook: true },
+    blocked: "skills",
+    expected: ["mcpToolHook", "skillMcpToolHook"],
+    declaresMcp: false,
+  },
+  {
+    name: "D-RG14-04: counts the new MCP tool hook of a skill when the skills commit fails",
+    previous: { mcpToolHook: true },
+    candidate: { skillMcpToolHook: true },
+    blocked: "skills",
+    expected: ["skillMcpToolHook"],
+    declaresMcp: false,
   },
 ] as const) {
   test(`a swap ${name}`, async (t) => {
@@ -3383,14 +3472,10 @@ for (const { name, previous, candidate, blocked, expected } of [
     Object.assign(record, previous, { hookEntries });
     await saveState(locations.extensionRoot, state);
     const preflight = await preflightOf(args);
-    const handler =
-      "agentHook" in candidate
-        ? { type: "agent", prompt: "Check the call." }
-        : { type: "command", command: "echo guard" };
     const installable = {
       ...preflight.installable,
       ...candidate,
-      hooksValue: { PreToolUse: [{ matcher: "Bash", hooks: [handler] }] },
+      hooksValue: { PreToolUse: [{ matcher: "Bash", hooks: [pluginHandlerFor(candidate)] }] },
     };
     if (blocked === "skills") {
       await mkdir(locations.skillsTargetDir, { recursive: true });
@@ -3425,10 +3510,14 @@ for (const { name, previous, candidate, blocked, expected } of [
     assert.deepStrictEqual(saved.hookEntries, hookEntries);
     assert.strictEqual(Object.hasOwn(saved, "forkCount"), false);
     assert.deepStrictEqual(
-      ["agentHook", "skillAgentHook"].filter((key) => Object.hasOwn(saved, key)),
+      HOOK_FACTS.filter((key) => Object.hasOwn(saved, key)),
       expected,
     );
-    assert.strictEqual(outcome.declaresAgents, expected.length > 0);
+    assert.strictEqual(
+      outcome.declaresAgents,
+      expected.some((fact) => fact === "agentHook" || fact === "skillAgentHook"),
+    );
+    assert.deepStrictEqual(outcome.declaresMcp, declaresMcp);
   });
 }
 

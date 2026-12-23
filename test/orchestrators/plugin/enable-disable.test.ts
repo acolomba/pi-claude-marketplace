@@ -5558,6 +5558,10 @@ test("orchestrated mode enable-success returns { status: 'enabled', name, versio
   });
 });
 
+const MCP_TOOL_HOOKS = {
+  PreToolUse: [{ matcher: "Bash", hooks: [{ type: "mcp_tool", server: "guard", tool: "echo" }] }],
+};
+
 function ledgerWithHookFacts(
   plugin: string,
   flags: AgentHookFlags & McpToolHookFlags,
@@ -5661,6 +5665,67 @@ test("D-RG14-04: enabling a plugin with an MCP tool hook and no server needs the
     });
   });
 });
+
+for (const { mcpImplementation, summary, row } of [
+  { mcpImplementation: "adapter", summary: [], row: "● foo v1.2.3 (installed)" },
+  {
+    mcpImplementation: "builtin",
+    summary: ["A plugin operation needs attention.", ""],
+    row: "◉ foo v1.2.3 (partially-installed) {unsupported hooks, requires pi-mcp-adapter}",
+  },
+  {
+    mcpImplementation: "none",
+    summary: ["A plugin operation needs attention.", ""],
+    row: "● foo v1.2.3 (installed) {requires pi-mcp-adapter}",
+  },
+] as const) {
+  test(`D-RG14-04: enabling a plugin with only an MCP tool hook needs no --partial with the MCP implementation ${mcpImplementation}`, async () => {
+    await withHermeticHome(async ({ cwd, home }) => {
+      // arrange
+      const { mpRoot, statePath } = await seedRealDisabledMarketplace(home, {
+        marketplaceName: "mp",
+        pluginName: "foo",
+        version: "1.2.3",
+        hooksJson: MCP_TOOL_HOOKS,
+      });
+      await rm(path.join(mpRoot, "plugins", "foo", "skills"), { recursive: true });
+      const { ctx, notifications } = makeCtx(cwd);
+
+      // act
+      await setPluginEnabled({
+        ctx,
+        run: runWithSoftDeps({
+          piSubagentsLoaded: false,
+          mcpImplementation,
+          workflowEngineLoaded: false,
+        }),
+        cwd,
+        marketplace: "mp",
+        plugin: "foo",
+        enable: true,
+        scope: "user",
+      });
+
+      // assert
+      assert.deepStrictEqual(
+        notifications.map(({ message }) => message),
+        [[...summary, "● mp [user]", `  ${row}`, "", "/reload to pick up changes"].join("\n")],
+      );
+      const state = JSON.parse(await readFile(statePath, "utf8")) as {
+        marketplaces: { mp: { plugins: { foo: Record<string, unknown> } } };
+      };
+      const { enabled, mcpToolHook, compatibility } = state.marketplaces.mp.plugins.foo;
+      assert.deepStrictEqual(
+        { enabled, mcpToolHook, compatibility },
+        {
+          enabled: true,
+          mcpToolHook: true,
+          compatibility: { installable: true, notes: [], supported: ["hooks"], unsupported: [] },
+        },
+      );
+    });
+  });
+}
 
 test("orchestrated enable returns every live degradation and companion signal without writing config", async () => {
   await withHermeticHome(async ({ cwd, home }) => {
@@ -7341,6 +7406,50 @@ test("D-P3-13 / D-MB-06: enabling a plugin under Pi's built-in MCP turns on its 
       path.join(home, "tools-src", "plugins", "formatter", ".mcp.json"),
       JSON.stringify({ mcpServers: { events: { type: "sse", url: "http://127.0.0.1:9/sse" } } }),
     );
+    const { ctx, notifications } = makeCtx(cwd);
+
+    // act
+    await setPluginEnabled({
+      ctx,
+      run: runWithSoftDeps({
+        piSubagentsLoaded: false,
+        mcpImplementation: "builtin",
+        workflowEngineLoaded: false,
+      }),
+      cwd,
+      marketplace: "official",
+      plugin: "helper",
+      enable: true,
+      scope: "user",
+    });
+
+    // assert
+    assert.deepStrictEqual(notifications, [
+      {
+        message: [
+          "● official [user]",
+          "  ● formatter@tools v2.1.0 (installed) {dependency enabled, requires pi-mcp-adapter}",
+          "  ● helper v1.0.0 (installed)",
+          "",
+          "/reload to pick up changes",
+        ].join("\n"),
+      },
+    ]);
+    const state = JSON.parse(await readFile(statePath, "utf8")) as EdepStateShape;
+    assert.equal(state.marketplaces.tools!.plugins.formatter!.enabled, true);
+  });
+});
+
+test("D-RG14-04: enabling a plugin under Pi's built-in MCP turns on its disabled dependency with an MCP tool hook without --partial", async () => {
+  await withHermeticHome(async ({ cwd, home }) => {
+    // arrange
+    const { statePath } = await seedEnableCascadeFixture(home, {
+      declareDependency: true,
+      dependencyEnabled: false,
+    });
+    const hooksDir = path.join(home, "tools-src", "plugins", "formatter", "hooks");
+    await mkdir(hooksDir, { recursive: true });
+    await writeFile(path.join(hooksDir, "hooks.json"), JSON.stringify(MCP_TOOL_HOOKS));
     const { ctx, notifications } = makeCtx(cwd);
 
     // act

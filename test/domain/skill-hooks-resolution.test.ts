@@ -119,6 +119,43 @@ test("excluded and mismatched skill checks leave the plugin requirement intact",
   });
 });
 
+test("D-RG14-04: records the MCP tool hook of a skill beside the fact of the plugin", async (t) => {
+  // arrange
+  const plugin = await guardSkill(t, {
+    PreToolUse: [{ matcher: "Bash", hooks: [{ type: "mcp_tool", server: "guard", tool: "echo" }] }],
+  });
+  plugin.resolution.mcpToolHookFlags = { mcpToolHook: true };
+  const before = structuredClone(plugin.resolution);
+
+  // act
+  const dirty = await resolveSkillHooks(plugin, readers);
+
+  // assert
+  assert.strictEqual(dirty, false);
+  assert.deepStrictEqual(plugin.resolution, {
+    ...before,
+    mcpToolHookFlags: { mcpToolHook: true, skillMcpToolHook: true },
+  });
+});
+
+test("D-RG14-04: a dropped or skipped MCP tool hook of a skill records no fact", async (t) => {
+  // arrange
+  const checks = [{ hooks: [{ type: "mcp_tool", server: "guard", tool: "echo" }] }];
+  const plugin = await guardSkill(t, { PreSkillShellCommand: checks, SessionStart: checks });
+  const before = structuredClone(plugin.resolution);
+
+  // act
+  const dirty = await resolveSkillHooks(plugin, readers);
+
+  // assert
+  assert.strictEqual(dirty, false);
+  assert.deepStrictEqual(plugin.resolution, {
+    ...before,
+    unsupported: ["hooks"],
+    droppedHooks: [{ kind: "event", event: "PreSkillShellCommand" }],
+  });
+});
+
 test("admits a skill prompt while omitting skipped events and reporting a mismatch", async (t) => {
   // arrange
   const prompt = { type: "prompt", prompt: "Check $ARGUMENTS" };

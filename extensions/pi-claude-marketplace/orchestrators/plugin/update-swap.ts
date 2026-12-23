@@ -91,10 +91,7 @@ import {
   refusedListedSkillPathMessages,
   shadowedFolderDiscoveryWarnings,
 } from "../../domain/component-paths.ts";
-import {
-  type AgentHookFlags,
-  needsPiSubagents,
-} from "../../domain/components/hooks/pi-subagents-need.ts";
+import { needsPiSubagents } from "../../domain/components/hooks/pi-subagents-need.ts";
 import { projectHookSummaryEntries } from "../../domain/components/hooks.ts";
 import {
   UPDATE_IN_PROGRESS_NOTE,
@@ -869,19 +866,41 @@ async function markUpdateInProgress(
 /** The persisted per-plugin install record the finalize window mutates. */
 type PluginStateRecord = PluginPreflight["record"];
 
-/** A successful bridge replaces only its own requirement, including on removal. */
-function replaceAgentHook(
+/** The facts that each of the two bridges with hooks owns in the record. */
+const HOOK_FACTS = {
+  hooks: ["agentHook", "mcpToolHook"],
+  skills: ["skillAgentHook", "skillMcpToolHook"],
+} as const;
+
+function addHookFacts(
   record: PluginStateRecord,
-  source: keyof AgentHookFlags,
+  bridge: keyof typeof HOOK_FACTS,
+  installable: MaterializablePlugin,
+): void {
+  for (const fact of HOOK_FACTS[bridge]) {
+    if (installable[fact] === true) {
+      record[fact] = true;
+    }
+  }
+}
+
+/** A successful bridge replaces only its own facts, including on removal. */
+function replaceHookFacts(
+  record: PluginStateRecord,
+  bridge: keyof typeof HOOK_FACTS,
   installable: MaterializablePlugin,
   stagedCount: number,
 ): void {
-  if (installable[source] === true && stagedCount > 0) {
-    record[source] = true;
-  } else if (source === "agentHook") {
+  if (bridge === "hooks") {
     delete record.agentHook;
+    delete record.mcpToolHook;
   } else {
     delete record.skillAgentHook;
+    delete record.skillMcpToolHook;
+  }
+
+  if (stagedCount > 0) {
+    addHookFacts(record, bridge, installable);
   }
 }
 
@@ -932,10 +951,10 @@ function applyPerBridgeResources(
 
   if (!failedPhases.has("skills")) {
     sRecord.resources.skills = handles.skills.result.recorded.map((r) => r.generatedName);
-    replaceAgentHook(sRecord, "skillAgentHook", installable, sRecord.resources.skills.length);
-  } else if (installable.skillAgentHook === true && handles.skills.result.recorded.length > 0) {
+    replaceHookFacts(sRecord, "skills", installable, sRecord.resources.skills.length);
+  } else if (handles.skills.result.recorded.length > 0) {
     // A failed commit can leave new skill files live, as for the fork count below.
-    sRecord.skillAgentHook = true;
+    addHookFacts(sRecord, "skills", installable);
   }
 
   if (!failedPhases.has("commands")) {
@@ -970,7 +989,7 @@ function applyPerBridgeResources(
   if (hookEntries !== undefined) {
     sRecord.resources.hooks = installable.hooksValue === undefined ? [] : [plugin];
     sRecord.hookEntries = [...hookEntries];
-    replaceAgentHook(sRecord, "agentHook", installable, hookEntries.length);
+    replaceHookFacts(sRecord, "hooks", installable, hookEntries.length);
   }
 
   // CR-03: the ONE arm whose failure branch is not a no-op, and the narrow half
@@ -1113,10 +1132,10 @@ async function refreshHooksCacheAfterUpdate(
  *    independent per-bridge gate is the load-bearing structural contract.
  *
  *    Bridge -> schema-field mapping (locked, per TR-03):
- *      skills    -> resources.skills, skillAgentHook
+ *      skills    -> resources.skills, skillAgentHook, skillMcpToolHook
  *      commands  -> resources.prompts   (asymmetric, schema-locked)
  *      agents    -> resources.agents
- *      hooks     -> resources.hooks, hookEntries, agentHook
+ *      hooks     -> resources.hooks, hookEntries, agentHook, mcpToolHook
  *      mcp       -> resources.mcpServers
  *      workflows -> resources.workflows (keyed on the commit's own verdict)
  *

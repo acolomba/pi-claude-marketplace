@@ -188,7 +188,7 @@ function materializableFields(
   partial: PartialResolution,
   metadata: PluginMetadata,
 ): Omit<ResolvedPluginInstallable, "state"> {
-  const { agentHookFlags = {} } = partial;
+  const { agentHookFlags = {}, mcpToolHookFlags = {} } = partial;
   return {
     installable: true,
     name,
@@ -208,6 +208,7 @@ function materializableFields(
     ...(partial.mcpBundle !== undefined && { mcpBundle: partial.mcpBundle }),
     ...(partial.hooksValue !== undefined && { hooksValue: partial.hooksValue }),
     ...agentHookFlags,
+    ...mcpToolHookFlags,
     ...(partial.skillHttpHookHosts !== undefined && {
       skillHttpHookHosts: partial.skillHttpHookHosts,
     }),
