@@ -140,6 +140,35 @@ function setup(
   return { browser, terminal, press, screen, key, calls, exits: () => exits, frames: () => frames };
 }
 
+function countedCatalog(count: number) {
+  const reads = { name: 0, description: 0 };
+  const plugins = Array.from({ length: count }, (_, i) =>
+    plugin({ name: "lib-" + String(i).padStart(4, "0") }),
+  );
+  for (const entry of plugins) {
+    for (const field of ["name", "description"] as const) {
+      const text = entry[field];
+      Object.defineProperty(entry, field, {
+        get() {
+          reads[field]++;
+          return text;
+        },
+      });
+    }
+  }
+
+  const view = setup([market(plugins)]);
+  view.screen();
+  function press(input: string) {
+    Object.assign(reads, { name: 0, description: 0 });
+    view.browser.handleInput(input);
+    const visible = view.screen().match(/○ lib-/gu)?.length ?? 0;
+    return { ...reads, visible };
+  }
+
+  return { press };
+}
+
 test("offers a command to add the first marketplace and returns control on Escape", () => {
   // arrange
   const view = setup([]);
@@ -1327,6 +1356,133 @@ test("waits for a late handler error without drawing over the editor", async () 
   // assert
   await assert.doesNotReject(view.browser.settle());
   assert.equal(view.exits(), 1);
+});
+
+for (const [name, key] of [
+  ["Down", down],
+  ["PgDn", pageDown],
+  ["End", end],
+] as const) {
+  test("PBC-07: " + name + " formats as many plugins in a long list as in a short one", () => {
+    // arrange
+    const short = countedCatalog(100);
+    const long = countedCatalog(2000);
+
+    // act
+    const shortReads = short.press(key);
+    const longReads = long.press(key);
+
+    // assert
+    assert.deepStrictEqual(longReads, shortReads);
+    assert.ok(shortReads.description > 0);
+    assert.ok(shortReads.description <= shortReads.visible + 2, JSON.stringify(shortReads));
+  });
+}
+
+test("PBC-07: a long list runs from the first to the last plugin in name order", () => {
+  // arrange
+  const names = Array.from({ length: 2000 }, (_, i) => "p" + String((i * 7) % 2000));
+  const view = setup([market(names.map((name) => plugin({ name })))]);
+  const order = new Intl.Collator().compare;
+  const sorted = [...names].sort(order);
+
+  // act
+  const first = view.screen();
+  const last = view.key(end);
+
+  // assert
+  assert.ok(first.includes("❯ ○ " + String(sorted[0]) + " (available)"), first);
+  assert.ok(last.includes("❯ ○ " + String(sorted.at(-1)) + " (available)"), last);
+  assert.match(first, /^1\u2013\d+ of 2000$/mu);
+  assert.match(last, /^\d+\u20132000 of 2000$/mu);
+});
+
+test("fills a taller terminal with earlier plugins at the end of a list", () => {
+  // arrange
+  const plugins = Array.from({ length: 12 }, (_, i) =>
+    plugin({ name: "lib-" + String(i + 1).padStart(2, "0") }),
+  );
+  const view = setup([market(plugins)]);
+  view.terminal.rows = 20;
+  const short = view.key(end);
+
+  // act
+  view.terminal.rows = 40;
+  const tall = view.screen();
+
+  // assert
+  assert.doesNotMatch(short, /lib-01/u);
+  assert.match(tall, /^○ lib-01 [\s\S]*^❯ ○ lib-12 [\s\S]*^1\u201312 of 12$/mu);
+});
+
+for (const { title, own, namesake } of [
+  {
+    title: "the other scope",
+    own: market([installed({ scope: "user" })], { scope: "user" }),
+    namesake: market([installed()]),
+  },
+  {
+    title: "another marketplace",
+    own: market([installed()]),
+    namesake: market([installed({ marketplace: "extras" })], { name: "extras" }),
+  },
+]) {
+  const label = "@" + own.name + "  [" + own.scope + "]";
+  const others = market(
+    ["earlier", "later"].map((name) => installed({ name, marketplace: "more" })),
+    { name: "more" },
+  );
+
+  test("PBN-04: a changed plugin keeps the focus beside its namesake in " + title, async () => {
+    // arrange
+    const view = setup([own, namesake], {
+      refresh: () => Promise.resolve([others, namesake, own]),
+    });
+
+    // act
+    const list = await view.press(right, down, enter, enter, escape);
+
+    // assert
+    assert.deepStrictEqual(
+      list.split("\n").filter((line) => line.startsWith("❯")),
+      ["❯ ● fmt (installed)  " + label],
+    );
+  });
+
+  test("PBN-04: a removed plugin leaves no focus to its namesake in " + title, async () => {
+    // arrange
+    const view = setup([own, namesake, others], {
+      refresh: () => Promise.resolve([namesake, others]),
+    });
+
+    // act
+    const list = await view.press(right, down, down, enter, down, enter, enter, right, enter);
+
+    // assert
+    assert.equal(view.calls.at(-1)?.marketplace, own.name);
+    assert.equal(view.calls.at(-1)?.scope, own.scope);
+    assert.deepStrictEqual(
+      list.split("\n").filter((line) => line.startsWith("❯")),
+      ["❯ ● later (installed)  @more  [project]"],
+    );
+  });
+}
+
+test("opens the first plugin of a tab when Enter follows the tab key at once", async () => {
+  // arrange
+  const view = setup([market([installed()])]);
+  view.screen();
+
+  // act
+  view.browser.handleInput(right);
+  view.browser.handleInput(enter);
+  await setImmediate();
+
+  // assert
+  assert.deepStrictEqual(view.calls, [
+    { action: "info", plugin: "fmt", marketplace: "tools", scope: "project" },
+  ]);
+  assert.match(view.screen(), /‹ fmt/u);
 });
 
 test("ignores a secondary mouse report on a narrow page", () => {

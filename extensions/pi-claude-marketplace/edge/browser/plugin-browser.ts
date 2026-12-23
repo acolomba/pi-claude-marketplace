@@ -1,21 +1,20 @@
 /** @fileoverview Pi owns the viewport. Only the current page may accept a completed read. */
 import assert from "node:assert/strict";
 
-import {
-  isKeyRelease,
-  parseKey,
-  truncateToWidth,
-  visibleWidth,
-  wrapTextWithAnsi,
-} from "@earendil-works/pi-tui";
+import { isKeyRelease, parseKey, visibleWidth, wrapTextWithAnsi } from "@earendil-works/pi-tui";
 
-import { compareByNameThenScope, compareNames } from "../../shared/compare-name-scope.ts";
 import { marketplaceDescription } from "../marketplace-counts.ts";
+
+import { createBrowserList } from "./browser-list.ts";
+import { clean, cleanLine, cut, proseRows, safeProse } from "./browser-text.ts";
+import { rangeText, thumbOf, windowOf } from "./viewport.ts";
 
 import type { RemovalExpectation } from "../../orchestrators/plugin/uninstall.ts";
 import type { Theme } from "../../platform/pi-api.ts";
 import type { PluginInfoRow } from "../../shared/notification-types.ts";
 import type { Scope } from "../../shared/types.ts";
+import type { BrowserList, ListEntry, MarketPage } from "./browser-list.ts";
+import type { DocumentLine } from "./browser-text.ts";
 
 export type PickerAction = "install" | "uninstall" | "info" | "enable" | "disable";
 export interface PickerResult {
@@ -104,29 +103,25 @@ type Form = {
   | { readonly kind: "form" }
   | { readonly kind: "remove"; readonly expectedRemoval: RemovalExpectation }
 );
-type DocumentLine = string | { readonly inspection: string };
-interface MarketPage {
-  readonly kind: "market" | "catalog";
-  readonly market: MarketplaceEntry;
-  readonly installed: readonly string[];
-}
 type Page =
   | { kind: "root" }
   | MarketPage
   | Detail
   | Form
   | { kind: "document"; lines: DocumentLine[]; result?: boolean };
+type ListRecord = PluginEntry | MarketPage;
 interface Position {
   readonly page: Page;
   cursor: number;
   offset: number;
+  /** The focused entry of a list, found again in `shown` when the list changes. */
+  id: string | undefined;
+  shown: readonly ListEntry<ListRecord>[];
 }
 interface Item {
   readonly label: string;
   readonly run: () => void;
   readonly choice?: boolean;
-  readonly plugin?: PluginEntry;
-  readonly description?: string;
 }
 const tabs = ["Browse", "Installed", "Marketplaces"];
 const logo = ["⡏⠉⣉⣉⣉⣉⣉⢹", "⡇⠶⢿⡾⢷⡿⠉⢸", "⣇⣀⣘⣃⣘⣃⣀⣸"];
@@ -142,40 +137,6 @@ function at<T>(items: readonly T[], index: number): T {
   const item = items.at(index);
   assert.ok(item !== undefined, "expected a visible entry at index " + String(index));
   return item;
-}
-
-function clean(value: string): string {
-  return value.replace(/[\p{Cc}\p{Bidi_Control}\p{Zl}\p{Zp}]/gu, " ").trim();
-}
-
-function cut(value: string, width: number): string {
-  return truncateToWidth(value, width, "…");
-}
-
-// Only controls and feedback may start a row with these marks.
-function safeProse(line: string): string {
-  // A leading combining mark can attach to the indentation in the terminal.
-  // Wrapping can leave a space attached to that mark on the continuation.
-  return /^[\s\p{Cf}\p{M}\p{Default_Ignorable_Code_Point}]*[❯✓⊘]/u.test(line)
-    ? "│ " + line.trimStart()
-    : line;
-}
-
-function cleanLine(line: DocumentLine): DocumentLine {
-  return typeof line === "string" ? clean(line) : line;
-}
-
-function proseRows(value: DocumentLine, width: number): string[] {
-  const marked = typeof value !== "string";
-  const text = marked ? value.inspection : value;
-  return wrapTextWithAnsi(text, width).flatMap((line, index) => {
-    const quoted = marked && index === 0 ? line : safeProse(line);
-    if (quoted !== line && visibleWidth(quoted) > width) {
-      return wrapTextWithAnsi(line, width - 2).map(safeProse);
-    }
-
-    return [quoted];
-  });
 }
 
 function same(a: PluginEntry, b: PluginEntry): boolean {
@@ -244,14 +205,6 @@ function infoRows(
   ];
 }
 
-function sortedPlugins(a: PluginEntry, b: PluginEntry): number {
-  return compareByNameThenScope(a, b) || compareNames(a.marketplace, b.marketplace);
-}
-
-function offer(p: PluginEntry): boolean {
-  return ["available", "partially-available", "remote"].includes(p.status);
-}
-
 function keyFor(plugin: PluginEntry, action: PickerAction): PickerResult {
   return { action, plugin: plugin.name, marketplace: plugin.marketplace, scope: plugin.scope };
 }
@@ -280,19 +233,6 @@ function removalPreview({ detail, scope, local }: Form): RemovalExpectation {
   };
 }
 
-function currentRows(markets: readonly MarketplaceEntry[], installed: boolean) {
-  const all = markets.flatMap((m) => m.plugins);
-  const records = all.filter((p) => p.installed);
-  if (installed) {
-    return records.sort(sortedPlugins);
-  }
-
-  const taken = new Set(records.map((p) => JSON.stringify([p.name, p.marketplace])));
-  return all
-    .filter((p) => offer(p) && !taken.has(JSON.stringify([p.name, p.marketplace])))
-    .sort(sortedPlugins);
-}
-
 function choice(name: string, selected: boolean): string {
   return (selected ? "(x) " : "( ) ") + name;
 }
@@ -316,36 +256,12 @@ function labelFor(p: PluginEntry, width: number, showMarket: boolean) {
   };
 }
 
-function marketPage(market: MarketplaceEntry): MarketPage {
-  const plugins = [...market.plugins].sort(sortedPlugins);
-  return {
-    kind: "market",
-    market: { ...market, plugins },
-    installed: plugins.filter((p) => p.installed).map((p) => p.name),
-  };
-}
-
-function marketKey(market: MarketplaceEntry) {
-  return market.scope + ":" + market.name;
-}
-
-function marketPages(markets: readonly MarketplaceEntry[]) {
-  return [...markets].sort(compareByNameThenScope).map((market) => marketPage(market));
-}
-
-function restoreSelection<T>(
-  position: Position,
-  rows: readonly T[],
-  matches: (row: T) => boolean,
-): T | undefined {
-  const index = rows.findIndex(matches);
-  position.cursor = index < 0 ? Math.max(0, Math.min(position.cursor, rows.length - 1)) : index;
-  position.offset = Math.min(position.offset, position.cursor);
-  return rows[index];
-}
-
 function newPosition(page: Page, cursor = 0): Position {
-  return { page, cursor, offset: 0 };
+  return { page, cursor, offset: 0, id: undefined, shown: [] };
+}
+
+function isMarket(record: ListRecord): record is MarketPage {
+  return "kind" in record;
 }
 
 /** The control callbacks hold raw scoped records, never labels recovered from cells. */
@@ -353,7 +269,7 @@ export class PluginBrowser {
   readonly capturesViewportInput = true;
   private readonly options: PluginBrowserOptions;
   private markets: readonly MarketplaceEntry[];
-  private pages: readonly MarketPage[];
+  private lists: BrowserList;
   private position = newPosition({ kind: "root" });
   private readonly stack: Position[] = [];
   private tab = 0;
@@ -366,6 +282,7 @@ export class PluginBrowser {
   private pending: Promise<void> | undefined;
   private notice: { readonly lines: string[]; presented: boolean } | undefined;
   private reload = false;
+  // The rows of a page that is not a list.
   private items: Item[] = [];
   private capacity = 1;
   private range = "";
@@ -375,7 +292,7 @@ export class PluginBrowser {
   constructor(options: PluginBrowserOptions) {
     this.options = options;
     this.markets = options.marketplaces;
-    this.pages = marketPages(this.markets);
+    this.lists = createBrowserList(this.markets);
   }
   invalidate(): void {
     // No cached lines. Pi supplies the current dimensions on its next render.
@@ -447,31 +364,51 @@ export class PluginBrowser {
         }
       });
   }
-  private pluginItem(plugin: PluginEntry): Item {
-    return {
-      label: plugin.name,
-      plugin,
-      description: clean((plugin.description ?? "").replace(/ {2,}/gu, " ")),
-      run: () => {
-        this.push({ kind: "document", lines: [] });
-        this.inspect(plugin, (detail) => {
-          this.position = newPosition(detail);
-        });
-      },
-    };
-  }
-  private rootItems(): Item[] {
-    if (this.tab !== 2) {
-      return currentRows(this.markets, this.tab === 1).map((p) => this.pluginItem(p));
+  /** The entries that the current state asks for, even before the next frame. */
+  private entries(): readonly ListEntry<ListRecord>[] {
+    const pos = this.position;
+    const { page } = pos;
+    if (page.kind !== "root" && page.kind !== "catalog") {
+      return [];
     }
 
-    return this.pages.map((page) => ({
-      label: clean(page.market.name) + " [" + page.market.scope + "]",
-      description: clean(marketplaceDescription(page.market)),
-      run: () => {
-        this.push(page);
-      },
-    }));
+    let entries: readonly ListEntry<ListRecord>[];
+    if (page.kind === "catalog") {
+      entries = this.lists.catalog(page);
+    } else if (this.tab === 2) {
+      entries = this.lists.marketplaces();
+    } else {
+      entries = this.lists.plugins({ installed: this.tab === 1 });
+    }
+
+    // TUI-S46: focus follows the item. Its neighbor takes the place of one that is gone.
+    if (entries !== pos.shown) {
+      const index = entries.findIndex(({ id }) => id === pos.id);
+      pos.shown = entries;
+      this.focus(index < 0 ? pos.cursor : index);
+    }
+
+    return entries;
+  }
+  // Either the page is a list and has no items, or it has items and no entries.
+  private count(): number {
+    return this.items.length + this.position.shown.length;
+  }
+  private focus(index: number): void {
+    const pos = this.position;
+    pos.cursor = Math.max(0, Math.min(this.count() - 1, index));
+    pos.id = pos.shown[pos.cursor]?.id;
+  }
+  private open(record: ListRecord): void {
+    if (isMarket(record)) {
+      this.push(record);
+      return;
+    }
+
+    this.push({ kind: "document", lines: [] });
+    this.inspect(record, (detail) => {
+      this.position = newPosition(detail);
+    });
   }
   private marketItems(page: MarketPage): Item[] {
     const { market } = page;
@@ -669,12 +606,10 @@ export class PluginBrowser {
   }
   private actions(page: Page): Item[] {
     switch (page.kind) {
-      case "root":
-        return this.rootItems();
-      case "catalog":
-        return page.market.plugins.map((p) => this.pluginItem(p));
       case "market":
         return this.marketItems(page);
+      case "root":
+      case "catalog":
       case "document":
         return [];
       case "detail":
@@ -767,7 +702,7 @@ export class PluginBrowser {
       }
 
       this.markets = [];
-      this.pages = [];
+      this.lists = createBrowserList(this.markets);
       this.stack.length = 0;
       this.position = newPosition({
         kind: "document",
@@ -777,44 +712,22 @@ export class PluginBrowser {
       this.notice = undefined;
     }
   }
-  private restoreList(
-    root: Position,
-    catalog: Position | undefined,
-    old: readonly MarketplaceEntry[],
-  ): boolean {
+  private restoreList(root: Position, catalog: Position | undefined): boolean {
     if (catalog?.page.kind !== "catalog") {
-      const installed = this.tab === 1;
-      const selected = at(currentRows(old, installed), root.cursor);
-      restoreSelection(
-        root,
-        currentRows(this.markets, installed),
-        (p) => same(p, selected) && p.scope === selected.scope,
-      );
       return true;
     }
 
-    const previous = catalog.page.market;
-    const page = restoreSelection(
-      root,
-      this.pages,
-      ({ market }) => marketKey(market) === marketKey(previous),
-    );
-    if (!page) {
+    const entry = this.lists.marketplaces().find(({ id }) => id === root.id);
+    if (!entry) {
       return false;
     }
 
-    const { market } = page;
-    this.push(page);
-    this.push({ ...page, kind: "catalog" }, catalog.cursor);
+    this.push(entry.record);
+    this.push({ ...entry.record, kind: "catalog" }, catalog.cursor);
     this.position.offset = catalog.offset;
-    const selected = at(previous.plugins, catalog.cursor);
-    return (
-      restoreSelection(
-        this.position,
-        market.plugins,
-        (p) => same(p, selected) && p.scope === selected.scope,
-      ) !== undefined
-    );
+    this.position.id = catalog.id;
+    this.entries();
+    return this.position.id === catalog.id;
   }
   private reconcile(
     markets: readonly MarketplaceEntry[],
@@ -825,13 +738,12 @@ export class PluginBrowser {
     const route = [...this.stack, this.position];
     const previous = route.find(({ page }) => page.kind === "detail");
     const catalog = route.find(({ page }) => page.kind === "catalog");
-    const old = this.markets;
     this.items = [];
     this.markets = markets;
-    this.pages = marketPages(markets);
+    this.lists = createBrowserList(markets);
     this.stack.length = 0;
     this.position = at(route, 0);
-    if (!this.restoreList(this.position, catalog, old) || previous?.page.kind !== "detail") {
+    if (!this.restoreList(this.position, catalog) || previous?.page.kind !== "detail") {
       return;
     }
 
@@ -916,11 +828,14 @@ export class PluginBrowser {
   }
   private select(key: string, horizontal: boolean): void {
     const pos = this.position;
+    const record = this.entries()[pos.cursor]?.record;
     const item = this.items[pos.cursor];
-    if (key === "enter" || ((horizontal || key === "space") && item?.choice)) {
+    if (record && key === "enter") {
+      this.open(record);
+    } else if (key === "enter" || ((horizontal || key === "space") && item?.choice)) {
       item?.run();
-    } else if (key === "space" && this.tab === 1 && pos.page.kind === "root" && item?.plugin) {
-      this.toggle(item.plugin);
+    } else if (key === "space" && this.tab === 1 && record && !isMarket(record)) {
+      this.toggle(record);
     } else {
       this.move(key);
     }
@@ -957,7 +872,7 @@ export class PluginBrowser {
     ) {
       pos.offset = Math.min(this.documentEnd, Math.max(0, pos.offset + delta));
     } else {
-      pos.cursor = Math.max(0, Math.min(this.items.length - 1, pos.cursor + delta));
+      this.focus(pos.cursor + delta);
     }
   }
 
@@ -1075,13 +990,7 @@ export class PluginBrowser {
     const offset = Math.min(this.position.offset, this.documentEnd);
     this.position.offset = offset;
     if (this.documentEnd) {
-      this.range =
-        "Info " +
-        String(offset + 1) +
-        "\u2013" +
-        String(offset + room) +
-        " of " +
-        String(all.length);
+      this.range = "Info " + rangeText(offset, offset + room, all.length);
       this.infoSize = room;
     }
 
@@ -1183,10 +1092,14 @@ export class PluginBrowser {
     }
 
     this.infoSize = room;
-    this.range =
-      String(offset + 1) + "\u2013" + String(offset + room) + " of " + String(rows.length);
-    const size = Math.max(1, Math.floor(((room - 2) * room) / rows.length));
-    const start = 1 + Math.round((offset / this.documentEnd) * (room - 2 - size));
+    this.range = rangeText(offset, offset + room, rows.length);
+    const { start, size } = thumbOf({
+      room,
+      shown: room,
+      total: rows.length,
+      offset,
+      lastOffset: this.documentEnd,
+    });
     return rows.slice(offset, offset + room).map((line, i) => {
       const middle = i === room - 1 ? "↓" : "│";
       const track = i === 0 ? "↑" : middle;
@@ -1259,61 +1172,68 @@ export class PluginBrowser {
         : "No plugins in your marketplaces. See Installed.",
     ];
   }
-  private itemLines(item: Item, selected: boolean): string[] {
+  private entryLines({ record, tall }: ListEntry<ListRecord>, selected: boolean): string[] {
     const prefix = selected ? "  " + this.accent("❯ ") : "    ";
     const focus = (text: string) => (selected ? this.accent(text) : text);
     const lines: string[] = [];
-    if (item.plugin) {
-      const { head, name, suffix } = labelFor(item.plugin, this.width, this.page.kind === "root");
-      lines.push(prefix + head + focus(name) + this.muted(suffix));
+    let description: string;
+    if (isMarket(record)) {
+      const { market } = record;
+      const label = clean(market.name) + " [" + market.scope + "]";
+      lines.push(prefix + focus(cut(label, this.width - 9)));
+      description = marketplaceDescription(market);
     } else {
-      lines.push(prefix + focus(cut(item.label, this.width - 9)));
+      const { head, name, suffix } = labelFor(record, this.width, this.page.kind === "root");
+      lines.push(prefix + head + focus(name) + this.muted(suffix));
+      description = (record.description ?? "").replace(/ {2,}/gu, " ");
     }
 
-    if (item.description) {
-      lines.push("      " + this.muted(cut(safeProse(item.description), this.width - 11)));
+    if (tall) {
+      lines.push("      " + this.muted(cut(safeProse(clean(description)), this.width - 11)));
     }
 
     return lines;
   }
   private list(space: number): string[] {
-    if (!this.items.length) {
+    const entries = this.entries();
+    if (!entries.length) {
       return this.empty().map((line) => "  " + this.muted("  " + line));
     }
 
     const lines = this.height >= 24 ? [""] : [];
-    const room = space - lines.length;
     const pos = this.position;
-    const size = (item: Item) => (item.description ? 2 : 1);
-    pos.offset = Math.min(pos.offset, pos.cursor);
-    let used = size(at(this.items, pos.cursor));
-    for (let index = pos.cursor - 1; index >= pos.offset; index--) {
-      used += size(at(this.items, index));
-      if (used > room) {
-        pos.offset = index + 1;
-        break;
-      }
+    const { offset, end } = windowOf({
+      length: entries.length,
+      heightAt: (index) => (at(entries, index).tall ? 2 : 1),
+      room: space - lines.length,
+      cursor: pos.cursor,
+      offset: pos.offset,
+    });
+    pos.offset = offset;
+    this.capacity = end - offset;
+    this.range = rangeText(offset, end, entries.length);
+    const rows = entries
+      .slice(offset, end)
+      .flatMap((entry, index) => this.entryLines(entry, offset + index === pos.cursor));
+    return [...lines, ...rows];
+  }
+  private toggleHint(record: ListRecord): string {
+    if (this.tab !== 1 || isMarket(record)) {
+      return "";
     }
 
-    let index = pos.offset;
-    for (const item of this.items.slice(index)) {
-      if (lines.length + size(item) > space) {
-        break;
-      }
-
-      lines.push(...this.itemLines(item, index === pos.cursor));
-      index++;
-    }
-
-    this.capacity = index - pos.offset;
-    this.range =
-      String(pos.offset + 1) + "\u2013" + String(index) + " of " + String(this.items.length);
-    return lines;
+    return " · Space " + (record.status === "disabled" ? "enable" : "disable");
   }
   private hint(): string {
     const wide = this.width >= 70;
     const arrows = wide ? "↑ ↓ navigate" : "↑↓ move";
-    const current = this.items[this.position.cursor];
+    const pos = this.position;
+    const record = pos.shown[pos.cursor]?.record;
+    if (record) {
+      return arrows + this.toggleHint(record) + " · Enter " + (wide ? "details" : "open");
+    }
+
+    const current = this.items[pos.cursor];
     if (!current || this.page.kind === "remove") {
       if (!this.infoSize) {
         return "";
@@ -1324,17 +1244,7 @@ export class PluginBrowser {
         : "↑↓ scroll · PgUp/Dn page · Home/End";
     }
 
-    if (current.choice) {
-      return arrows + " · ← → choose · Space/Enter next";
-    }
-
-    if (this.page.kind !== "root" && this.page.kind !== "catalog") {
-      return arrows + " · Enter select";
-    }
-
-    const verb = current.plugin?.status === "disabled" ? "enable" : "disable";
-    const toggle = this.tab === 1 ? " · Space " + verb : "";
-    return arrows + toggle + " · Enter " + (wide ? "details" : "open");
+    return arrows + (current.choice ? " · ← → choose · Space/Enter next" : " · Enter select");
   }
   private footer(notices: string[]): string[] {
     const wide = this.width >= 70;
@@ -1343,7 +1253,7 @@ export class PluginBrowser {
       help.push("PgUp/PgDn info");
     }
 
-    if (this.items.length > this.capacity) {
+    if (this.count() > this.capacity) {
       help.push(wide ? "PgUp/PgDn page" : "PgUp/Dn");
     }
 
@@ -1436,8 +1346,9 @@ export class PluginBrowser {
     this.range = "";
     this.infoSize = 0;
     this.items = this.actions(page);
-    this.capacity = this.items.length;
-    this.position.cursor = Math.min(this.position.cursor, Math.max(0, this.items.length - 1));
+    this.entries();
+    this.capacity = this.count();
+    this.focus(this.position.cursor);
     const bottom = height - notices.length - 3;
     lines.push(...this.body(page, bottom - lines.length));
     while (lines.length < bottom) {
