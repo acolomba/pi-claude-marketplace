@@ -42,7 +42,10 @@ import type {
   HookExecutor,
 } from "../../../extensions/pi-claude-marketplace/bridges/hooks/dispatch.ts";
 import type { HooksRouting } from "../../../extensions/pi-claude-marketplace/bridges/hooks/event-router.ts";
-import type { HookExecResult } from "../../../extensions/pi-claude-marketplace/bridges/hooks/exec-result.ts";
+import type {
+  HookExecResult,
+  HookFailure,
+} from "../../../extensions/pi-claude-marketplace/bridges/hooks/exec-result.ts";
 import type { HookToolView } from "../../../extensions/pi-claude-marketplace/bridges/hooks/mcp-tool-view.ts";
 import type { ClaudeSessionEndEvent } from "../../../extensions/pi-claude-marketplace/bridges/hooks/payloads/session-end.ts";
 import type { ClaudeSessionStartEvent } from "../../../extensions/pi-claude-marketplace/bridges/hooks/payloads/session-start.ts";
@@ -6407,6 +6410,39 @@ function mcpToolEntry(
   };
 }
 
+const GUARD_FAILURE = "PreToolUse:Bash hook error: MCP server 'ghost' not connected";
+const DEMO_UNCHECKED = `A hook of the "demo" plugin gave no usable answer, so it didn't check this action.`;
+
+function guardRuntime(entries: RoutingEntry[]): HooksRuntime {
+  const runtime = createHooksRuntime();
+  runtime.advanceGeneration();
+  runtime.setRoutingBucket("PreToolUse", entries);
+  return runtime;
+}
+
+// Runs the PreToolUse handler of `runtime` for `calls` tool calls and returns
+// the entries of every notice the runs show.
+async function guardNotices(
+  runtime: HooksRuntime,
+  results: Readonly<Record<string, HookExecResult>>,
+  calls: number,
+): Promise<readonly unknown[]> {
+  const host = createNoticeHost("/workspace/unchecked-actions");
+  const handler = compositeHandlerFor(
+    runtime,
+    "PreToolUse",
+    runtime.currentGeneration(),
+    host.pi,
+    createRecordingExecutor(results, []),
+  );
+  for (let call = 0; call < calls; call += 1) {
+    await handler(createToolCallEvent(), host.context);
+  }
+
+  host.capture.assertValid();
+  return host.capture.entries;
+}
+
 describe("MCP tool failure notices (D-RG14-05)", () => {
   test("shows the cause of a failed PostToolUse hook on each call", async () => {
     // arrange
@@ -6432,6 +6468,193 @@ describe("MCP tool failure notices (D-RG14-05)", () => {
     assert.deepStrictEqual(host.capture.entries, [notice, notice]);
     host.capture.assertValid();
   });
+
+  test("adds the line about the unchecked action to a plugin guard's first failure only", async () => {
+    // arrange
+    const runtime = guardRuntime([
+      mcpToolEntry("PreToolUse", { pluginId: "demo", server: "ghost", tool: "echo" }),
+    ]);
+
+    // act
+    const notices = await guardNotices(runtime, { demo: MCP_FAILURE }, 2);
+
+    // assert
+    assert.deepStrictEqual(notices, [
+      hookNoticeEntry(`${GUARD_FAILURE}\n${DEMO_UNCHECKED}`),
+      hookNoticeEntry(GUARD_FAILURE),
+    ]);
+  });
+
+  test("names no plugin in the line about a skill guard's unchecked action", async () => {
+    // arrange
+    const runtime = guardRuntime([
+      {
+        ...mcpToolEntry("PreToolUse", { pluginId: "demo", server: "ghost", tool: "echo" }),
+        origin: { kind: "skill", skill: "review", start: 1, group: 0, handler: 0 },
+      },
+    ]);
+
+    // act
+    const notices = await guardNotices(runtime, { demo: MCP_FAILURE }, 2);
+
+    // assert
+    assert.deepStrictEqual(notices, [
+      hookNoticeEntry(
+        `${GUARD_FAILURE}\nA hook gave no usable answer, so it didn't check this action.`,
+      ),
+      hookNoticeEntry(GUARD_FAILURE),
+    ]);
+  });
+
+  test("adds the line once for each owner, server and tool", async () => {
+    // arrange
+    const guard = mcpToolEntry("PreToolUse", { pluginId: "demo", server: "ghost", tool: "echo" });
+    const guards = [
+      guard,
+      { ...guard, handlerDecl: { ...guard.handlerDecl, input: { strict: true } } },
+      mcpToolEntry("PreToolUse", { pluginId: "demo", server: "ghost", tool: "scan" }),
+      mcpToolEntry("PreToolUse", { pluginId: "demo", server: "other", tool: "echo" }),
+      mcpToolEntry("PreToolUse", { pluginId: "extra", server: "ghost", tool: "echo" }),
+    ];
+    const runtime = guardRuntime([]);
+
+    // act
+    const notices: unknown[] = [];
+    for (const entry of guards) {
+      runtime.setRoutingBucket("PreToolUse", [entry]);
+      notices.push(...(await guardNotices(runtime, { demo: MCP_FAILURE, extra: MCP_FAILURE }, 1)));
+    }
+
+    // assert
+    assert.deepStrictEqual(notices, [
+      hookNoticeEntry(`${GUARD_FAILURE}\n${DEMO_UNCHECKED}`),
+      hookNoticeEntry(GUARD_FAILURE),
+      hookNoticeEntry(`${GUARD_FAILURE}\n${DEMO_UNCHECKED}`),
+      hookNoticeEntry(`${GUARD_FAILURE}\n${DEMO_UNCHECKED}`),
+      hookNoticeEntry(
+        `${GUARD_FAILURE}\nA hook of the "extra" plugin gave no usable answer, so it didn't check this action.`,
+      ),
+    ]);
+  });
+
+  test("adds the line again in a new bridge load", async () => {
+    // arrange
+    const runtime = guardRuntime([
+      mcpToolEntry("PreToolUse", { pluginId: "demo", server: "ghost", tool: "echo" }),
+    ]);
+
+    // act
+    const firstNotices = await guardNotices(runtime, { demo: MCP_FAILURE }, 1);
+    runtime.prepareSettleForRegistration();
+    const secondNotices = await guardNotices(runtime, { demo: MCP_FAILURE }, 1);
+
+    // assert
+    const notice = hookNoticeEntry(`${GUARD_FAILURE}\n${DEMO_UNCHECKED}`);
+    assert.deepStrictEqual([firstNotices, secondNotices], [[notice], [notice]]);
+  });
+
+  test("keeps the line whole after a failure text that is cut", async () => {
+    // arrange
+    const runtime = guardRuntime([
+      mcpToolEntry("PreToolUse", { pluginId: "demo", server: "ghost", tool: "echo" }),
+    ]);
+    const demo = {
+      kind: "noop",
+      failure: { kind: "mcp", error: "x".repeat(250) },
+    } satisfies HookExecResult;
+
+    // act
+    const notices = await guardNotices(runtime, { demo }, 1);
+
+    // assert
+    assert.deepStrictEqual(notices, [
+      hookNoticeEntry(`PreToolUse:Bash hook error: ${"x".repeat(200)}…\n${DEMO_UNCHECKED}`),
+    ]);
+  });
+
+  test("redacts credentials in the plugin name of the line", async () => {
+    // arrange
+    const pluginId = `ghp_${"x".repeat(30)}`;
+    const runtime = guardRuntime([
+      mcpToolEntry("PreToolUse", { pluginId, server: "ghost", tool: "echo" }),
+    ]);
+
+    // act
+    const notices = await guardNotices(runtime, { [pluginId]: MCP_FAILURE }, 1);
+
+    // assert
+    assert.deepStrictEqual(notices, [
+      hookNoticeEntry(
+        `${GUARD_FAILURE}\nA hook of the "***" plugin gave no usable answer, so it didn't check this action.`,
+      ),
+    ]);
+  });
+
+  test("adds the line to the next failure when a notice failed to show", async (t) => {
+    // arrange
+    const runtime = guardRuntime([
+      mcpToolEntry("PreToolUse", { pluginId: "demo", server: "ghost", tool: "echo" }),
+    ]);
+    const host = createNoticeHost("/workspace/unchecked-actions");
+    const appendEntry = t.mock.fn((...entry: Parameters<ExtensionAPI["appendEntry"]>): void => {
+      host.pi.appendEntry(...entry);
+    });
+    appendEntry.mock.mockImplementationOnce(() => {
+      throw new Error("append failed");
+    });
+    const handler = compositeHandlerFor(
+      runtime,
+      "PreToolUse",
+      runtime.currentGeneration(),
+      { ...host.pi, appendEntry },
+      createRecordingExecutor({ demo: MCP_FAILURE }, []),
+    );
+
+    // act
+    await handler(createToolCallEvent(), host.context);
+    await handler(createToolCallEvent(), host.context);
+    await handler(createToolCallEvent(), host.context);
+
+    // assert
+    assert.deepStrictEqual(host.capture.entries, [
+      hookNoticeEntry(`${GUARD_FAILURE}\n${DEMO_UNCHECKED}`),
+      hookNoticeEntry(GUARD_FAILURE),
+    ]);
+    host.capture.assertValid();
+  });
+
+  for (const { name, handlerDecl, failure, text } of [
+    {
+      name: "a command",
+      handlerDecl: { type: "command", command: "guard.sh" },
+      failure: { kind: "exit", stderr: "boom" },
+      text: "Failed with non-blocking status code: boom",
+    },
+    {
+      name: "an HTTP",
+      handlerDecl: { type: "http", url: "https://hooks.example/guard" },
+      failure: { kind: "http", error: "HTTP 500" },
+      text: "HTTP 500",
+    },
+  ] satisfies ReadonlyArray<{
+    readonly name: string;
+    readonly handlerDecl: RoutingEntry["handlerDecl"];
+    readonly failure: HookFailure;
+    readonly text: string;
+  }>) {
+    test(`adds no line to the failure of ${name} guard`, async () => {
+      // arrange
+      const [entry] = preToolUseEntries(["demo"]);
+      assert.ok(entry !== undefined);
+      const runtime = guardRuntime([{ ...entry, handlerDecl }]);
+
+      // act
+      const notices = await guardNotices(runtime, { demo: { kind: "noop", failure } }, 1);
+
+      // assert
+      assert.deepStrictEqual(notices, [hookNoticeEntry(`PreToolUse:Bash hook error: ${text}`)]);
+    });
+  }
 });
 
 describe("start failure notices (D-PG5-12)", () => {
