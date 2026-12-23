@@ -194,11 +194,11 @@ The [project decisions](../../.planning/PROJECT.md#key-decisions) were settled a
 
 D-RG15-01 maps `memory: user` and `memory: project` onto the memory field of pi-subagents. The path is the plugin, the folders and the agent, joined with `-`. Each character outside `[A-Za-z0-9_-]` becomes `-`. When that changed the name, `-` and the first 8 hex digits of the SHA-256 of the joined name follow. So `v1-2` of the plugin `acme` gets `acme-v1-2`, and `v1.2` gets `acme-v1-2-5e6ff6bf`. Without the code, the two agents would share notes. Two agents of one scope never share a folder. Across the user scope and the project scope they can, as in Claude Code. `Write`, `Edit` and `Read` join an explicit `tools` list before `disallowedTools` applies, which is Claude Code's rule. The folders are Pi's, so an agent starts with no notes from Claude Code. Uninstall and reset leave the notes.
 
-D-RG15-02 drops `memory: local`, and every value that is not exactly `user` or `project`. pi-subagents has no such scope. The project's folder is meant to be shared, so private notes do not go there. A local draft asks pi-subagents for the scope.
+D-RG15-02 drops `memory: local`, and every value that is not exactly `user` or `project`. pi-subagents has no such scope. The project's folder is meant to be shared, so private notes do not go there. A [local draft](../../.planning/upstream/pi-subagents-local-agent-memory.md) asks pi-subagents for the scope.
 
 D-RG15-03 drops `maxTurns`. A tool budget does not stand in for it, because it would stop an agent too early and the parent would see a normal result. A [local draft](../../.planning/upstream/pi-subagents-delegation-limits.md) asks for a turn limit.
 
-D-RG15-04 drops `isolation: worktree` by decision, because a way exists: the extension could change the call. But pi-subagents would then refuse a start with uncommitted changes, where Claude Code starts. The agent would return a patch and not a branch, and the children of a workflow would be left out. A local draft asks for a default in the agent file.
+D-RG15-04 drops `isolation: worktree` by decision, because a way exists: the extension could change the call. But pi-subagents would then refuse a start with uncommitted changes, where Claude Code starts. The agent would return a patch and not a branch, and the children of a workflow would be left out. A [local draft](../../.planning/upstream/pi-subagents-agent-worktree-default.md) asks for a default in the agent file.
 
 One small difference stays. The reader of an agent file joins a YAML list to one text (D-PG7-05), so `memory: [project]` works here and does nothing in Claude Code.
 
