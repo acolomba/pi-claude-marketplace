@@ -4,12 +4,12 @@ milestone: plugin-browser-tui
 milestone_name: Plugin Browser TUI
 current_phase: 01
 current_phase_name: Persistent Browser and First Install
-status: executing
-stopped_at: Phase 1 verification found CR-20 in the initial Installed summary.
-last_updated: "2026-12-22T20:31:02.936926+00:00"
-last_activity: 2026-12-22
-last_activity_desc: Verified the review fixes and isolated the fresh browser ordering difference
-state_head: 0adea56d63413f5c9a3d29112301dffa6b13561f
+status: verifying
+stopped_at: Phase 1 passed 33 of 33 checks. Human review is pending.
+last_updated: "2026-12-23T05:24:38.439Z"
+last_activity: 2026-12-23
+last_activity_desc: Verified alphabetical lists and scope isolation on the merged tree
+state_head: 27a99514c0a9e075eac253f20ae399a661ced4b1
 progress:
   total_phases: 8
   completed_phases: 0
@@ -31,10 +31,10 @@ component as a working Pi artifact.
 
 ## Current Position
 
-Phase: 01 (Persistent Browser and First Install) — EXECUTING
+Phase: 01 (Persistent Browser and First Install) — VERIFYING
 Plan: 17 of 17
-Status: Phase 1 verification found one remaining prototype difference
-Last activity: 2026-12-22 — Verified the review fixes and isolated the fresh browser ordering difference
+Status: Automated verification passed. Human review is pending.
+Last activity: 2026-12-23 — Verified alphabetical lists and scope isolation on the merged tree
 
 Progress: [██████████] 100% of Phase 1, verification open
 
@@ -94,11 +94,7 @@ Earlier quick tasks are in [STATE-ARCHIVE.md](STATE-ARCHIVE.md).
 
 ## Operator Next Steps
 
-- Start `/gsd-discuss-phase 1` for Persistent Browser and First Install.
-  Use the [approved design](sketches/MANIFEST.md) and [spike 029](spikes/029-plugin-browser-terminal/README.md).
-- In `/gsd-plan-phase 1`, map the existing picker scenarios and terminal
-  replay to the new routes. Include an empty browser, a real scoped install,
-  cancellation and the return to Pi.
+Run `$gsd-verify-work 01` to review the [15 pending items](phases/01-persistent-browser-and-first-install/01-UAT.md).
 
 ## Performance Metrics
 
@@ -109,7 +105,7 @@ Entries of closed milestones are in [STATE-ARCHIVE.md](STATE-ARCHIVE.md).
 
 ## Decisions
 
-For plugin-browser-tui, see D-PBT-01 through D-PBT-03 in [PROJECT.md](PROJECT.md).
+For plugin-browser-tui, see D-PBT-01 through D-PBT-07 in [PROJECT.md](PROJECT.md).
 Use the approved interactions through TUI-S119, compare each interaction
 with the pinned prototype and prove every branch in production Cucumber.
 Phase 7 includes AAPINHERIT-01 for both the matrix and typed command.
@@ -118,9 +114,7 @@ Entries of closed milestones are in [STATE-ARCHIVE.md](STATE-ARCHIVE.md).
 
 ## Current Verification Checkpoint
 
-The [phase report](phases/01-persistent-browser-and-first-install/01-VERIFICATION.md) confirms 31 of 33 must-haves. All 17 plans and the [review fixes](phases/01-persistent-browser-and-first-install/01-REVIEW-FIX.md) passed the combined check at `a01fe7156`. The 1,771 registered comparisons matched 16,876 transitions. Both production profiles caught all 126 injected faults, then passed cleanly.
-
-CR-20 accounts for both misses. A new browser lists the installed names alphabetically on the marketplace page. The saved Project order and the reference both show lib before app. Reentering the same marketplace in one open browser works. The missing case needs a fresh browser with both plugins already installed. Keep the catalog sorted independently. Run the shared scenario on the pin, reproduce the difference in Pi, then check the visible order and unchanged files.
+The [phase report](phases/01-persistent-browser-and-first-install/01-VERIFICATION.md) confirms all 33 checks and nine requirements. D-PBT-07 resolves CR-19 and CR-20. The alphabetical summary works on first open, refresh and reentry. At `3e580eccc`, the full check passed, all 17,038 paired transitions matched after approved adjustments, and all 127 production cases caught their assigned faults and passed cleanly. GSD requires human review of 15 plan constraints before closing Phase 1.
 
 ## Accumulated Context
 
@@ -131,6 +125,6 @@ CR-20 accounts for both misses. A new browser lists the installed names alphabet
 
 ## Session Continuity
 
-Last session: 2026-12-22T20:31:02.936926+00:00
-Stopped at: Phase 1 verification found CR-20 in the initial Installed summary.
-Resume file: .planning/phases/01-persistent-browser-and-first-install/01-VERIFICATION.md
+Last session: 2026-12-23T05:24:38.439Z
+Stopped at: Phase 1 passed 33 of 33 checks. Human review is pending.
+Resume file: .planning/phases/01-persistent-browser-and-first-install/01-UAT.md

@@ -1,8 +1,8 @@
 ---
 phase: 01-persistent-browser-and-first-install
-verified: 2026-12-22T20:30:13Z
-status: gaps_found
-score: 31/33 must-haves verified
+verified: 2026-12-23T05:23:27Z
+status: human_needed
+score: 33/33 must-haves verified
 "covered_files": [
     ".agents/skills/cucumber/rules/layout.md",
     ".fallowrc.json",
@@ -49,8 +49,12 @@ score: 31/33 must-haves verified
     "extensions/pi-claude-marketplace/edge/handlers/plugin/browse.ts",
     "extensions/pi-claude-marketplace/edge/handlers/plugin/info.ts",
     "extensions/pi-claude-marketplace/edge/handlers/plugin/install.ts",
+    "extensions/pi-claude-marketplace/edge/handlers/plugin/shared.ts",
     "extensions/pi-claude-marketplace/edge/handlers/plugin/uninstall.ts",
     "extensions/pi-claude-marketplace/edge/register.ts",
+    "extensions/pi-claude-marketplace/edge/router.ts",
+    "extensions/pi-claude-marketplace/edge/scope-roots-gate.ts",
+    "extensions/pi-claude-marketplace/edge/state-generation-gate.ts",
     "extensions/pi-claude-marketplace/orchestrators/marketplace/shared.ts",
     "extensions/pi-claude-marketplace/orchestrators/plugin/enable-disable.ts",
     "extensions/pi-claude-marketplace/orchestrators/plugin/info.ts",
@@ -63,6 +67,7 @@ score: 31/33 must-haves verified
     "extensions/pi-claude-marketplace/orchestrators/plugin/uninstall.ts",
     "extensions/pi-claude-marketplace/persistence/state-io.ts",
     "extensions/pi-claude-marketplace/platform/pi-api.ts",
+    "extensions/pi-claude-marketplace/shared/compare-name-scope.ts",
     "extensions/pi-claude-marketplace/shared/notification-dispatch.ts",
     "extensions/pi-claude-marketplace/shared/notification-resolve.ts",
     "extensions/pi-claude-marketplace/shared/redact-credentials.ts",
@@ -72,6 +77,7 @@ score: 31/33 must-haves verified
     "features/lib/pi-tui.ts",
     "features/lib/picker-inspection.ts",
     "features/lib/plugin-picker.ts",
+    "features/plugin/shared-scope-roots.feature",
     "features/plugin/tui/browse.feature",
     "features/plugin/tui/catalog-text.feature",
     "features/plugin/tui/entry.feature",
@@ -100,18 +106,21 @@ score: 31/33 must-haves verified
     "test/edge/browser/marketplace-source.test.ts",
     "test/edge/browser/plugin-browser.test.ts",
     "test/edge/handlers/plugin/browse.test.ts",
+    "test/edge/handlers/plugin/info.test.ts",
     "test/edge/handlers/plugin/uninstall.test.ts",
     "test/edge/handlers/tools.test.ts",
     "test/edge/register.test.ts",
+    "test/edge/scope-roots-gate.test.ts",
     "test/orchestrators/marketplace/shared.test.ts",
     "test/orchestrators/plugin/info.test.ts",
     "test/orchestrators/plugin/shared.test.ts",
     "test/orchestrators/plugin/uninstall.test.ts",
     "test/persistence/state-io.test.ts",
     "test/platform/pi-api.test.ts",
+    "test/shared/compare-name-scope.test.ts",
     "test/shared/notification-dispatch.test.ts"
   ]
-"covered_digest": "v4:sha256:415eb02645ca590ae0714eadda425108c2f8fd03f3d500ff3ef6cfed445ab011"
+"covered_digest": "v4:sha256:24fb79335d1cce3df4fb53d4dbb113386979dc113d608fd2d7a67b30b3d5aeb5"
 behavior_unverified: 0
 overrides_applied: 0
 decision_coverage:
@@ -120,40 +129,61 @@ decision_coverage:
   not_honored: []
 re_verification:
   previous_status: gaps_found
-  previous_score: 27/33
+  previous_score: 31/33
   gaps_closed:
-    - "CR-14 masks complete source credentials on valid stored URLs and preserves private identity checks."
-    - "CR-15 separates invisible-prefixed catalog prose from trusted terminal markers."
-    - "CR-16 preserves short and paged outcomes through ignored input and the first result render."
-    - "CR-17 exposes the selected removal choice with inverse styling disabled under D-PBT-06."
-    - "WR-02 replays an exact restored refusal folder."
-    - "CR-18 keeps rejected hosted and Git sources out of the startup diagnostic."
-    - "CR-19 restores the existing order when returning to the same marketplace inside one browser."
-    - "WR-03 seeds the declared source kind on the paired production side."
-    - "WR-04 identifies the button row when a plugin name contains Cancel."
-  gaps_remaining:
-    - "CR-20 is an independently reproduced PBV-01 mismatch in the initial marketplace summary of a fresh browser."
+    - "CR-20: D-PBT-07 establishes alphabetical order. The existing initial summary was correct and now has a fresh-browser production regression and paired replay."
+    - "CR-19: D-PBT-07 supersedes insertion-order retention. The refresh and reentry paths now use the same order as fresh admission."
+  gaps_remaining: []
   regressions: []
-gaps:
-  - id: CR-20
-    truth: "A fresh browser shows the scoped Installed summary in the same order as the pinned prototype."
-    status: failed
-    category: parity
-    requirements: [PBV-01, PBV-02]
-    reason: "Real Pi and the pin started with Project tools containing lib then app. The stored plugins were lib, app. At 100×32 the pin showed lib, app and Pi showed app, lib. The browser creates its initial summary from sorted catalog rows. The existing reentry scenario only covers a browser instance that already observed the installation."
-    artifacts:
-      - path: extensions/pi-claude-marketplace/edge/handlers/plugin/browse.ts
-        issue: "The scoped snapshot carries sorted plugin rows and a count from the persisted record. It omits the persisted record's installed names in iteration order."
-      - path: extensions/pi-claude-marketplace/edge/browser/plugin-browser.ts
-        issue: "The initial marketPages call lacks any previous order. marketPage takes its names from the alphabetical catalog."
-      - path: features/plugin/tui/navigation.feature
-        issue: "K10-reopen covers reentry inside the same overlay. It does not open a fresh overlay over the saved installs."
-    missing:
-      - "Use the scoped persisted installation order to populate a fresh marketplace summary while retaining the catalog sort and live refresh behavior."
-      - "Add a paired and production case with two nonalphabetical preexisting installs, a fresh browser, and an exact visible summary order assertion. Preserve the saved records and the catalog's independent order."
+human_verification:
+  - test: "01-01 · result accuracy. Review R1 and R11–R14 and compare the committed outcome with the activation reminder."
+    expected: "Warnings, skipped declarations, and dismissal never assert a completed and active install."
+    why_human: "Captured rows and saved effects establish the tested outcomes. Review the wording across the planned cases."
+  - test: "01-02 · independent frames. Review the expected and actual Pi hosts, pin checkout, and replay comparison."
+    expected: "The expected stream always comes from the pinned host, including after a failed comparison."
+    why_human: "The probe and raw host metadata show separate processes. Review the comparator boundary and approved adjustments."
+  - test: "01-03 · empty browser. Review E1 and E2 through entry and exit."
+    expected: "Opening the empty browser leaves configuration unchanged and starts no external work."
+    why_human: "The scenarios inspect the managed files and Git fixture. Review the empty-state guidance and absence of admission side effects."
+  - test: "01-03 · raw identity. Review C2–C7 and the scoped arguments accepted by the handler."
+    expected: "Visually similar labels preserve the selected marketplace, scope, and raw plugin reference."
+    why_human: "The cases cover known encodings and duplicate identities. Review the display and dispatch boundary."
+  - test: "01-04 · configuration layer. Review I6, I8, and R5 against both complete declaration documents."
+    expected: "A Local-only declaration stays Local and retained overrides survive."
+    why_human: "The production proofs compare exact documents. Review the layer decision at the browser and handler."
+  - test: "01-04 · dismissal semantics. Review K6–K8 and the pending-write dismissal test."
+    expected: "The editor returns without implying rollback or activation after dismissal."
+    why_human: "The test drains pending work. Review the meaning of the visible status."
+  - test: "01-05 · production effects. Review the production report streams alongside the paired case list."
+    expected: "Install and absence-of-change claims come from actual effects in production Pi."
+    why_human: "The audit confirms coverage and assertion locations. Review what each recorded proof represents."
+  - test: "01-06 · Cancel authority. Review the M3 arrow and Tab examples, including unstyled prompts."
+    expected: "A visible Cancel choice always preserves both scopes and saved data."
+    why_human: "The cases cover the named key sequences and exact footprints. Review confirmation semantics."
+  - test: "01-07 · removal consent. Review M4 and the locked preview comparison in the uninstall path."
+    expected: "A retained declaration preview cannot authorize full deletion."
+    why_human: "The scoped tests exercise both directions of the stale-preview check. Review the lock boundary."
+  - test: "01-08 · private source identity. Review C8 and the separate public source formatting and private source check."
+    expected: "Identical redacted labels cannot authorize an install after the actual source changes."
+    why_human: "The case exercises a source-only change. Review which source identity reaches the write path."
+  - test: "01-09 · effective layer. Review M5 and M6, then trace selection through typed arguments to the real declaration."
+    expected: "Write authority comes from the chosen record and layer. A Local choice stays Local."
+    why_human: "The scenarios assert scoped bytes. Review the controls and handler argument flow."
+  - test: "01-10 · partial and disabled outcomes. Review R11–R13, including the reload reminder and full-result document."
+    expected: "Companion omissions, disabled installs, and partial progress are described accurately without implying activation."
+    why_human: "The scenarios compare actual effects and the emitted diagnostics. Review the distinction between installation and activation."
+  - test: "01-11 · delayed inspection proof. Review K9 and the ordered release and settlement records."
+    expected: "The superseded read settles after the new one before the proof checks the current page."
+    why_human: "The harness rejects missing boundary events. Review the validity of that proof against Pi's behavior."
+  - test: "01-12 · refresh identity. Review K10 install, remove, refusal, fresh admission and reentry."
+    expected: "The browser restores the same scoped route or its documented surviving neighbor."
+    why_human: "The scenarios observe real navigation. Review the raw identity and position fallback policy."
+  - test: "01-13 · complete file effects. Review both R5 cases and their named production faults."
+    expected: "Complete declaration documents and unchanged files establish the outcome."
+    why_human: "The audit ties the reports to exact file effects. Review whether those observations cover the planned store changes."
 ---
 
-# Phase 1 Verification Report
+# Phase 1 · Persistent Browser and First Install Verification
 
 **Goal**
 
@@ -161,11 +191,11 @@ Users can install a plugin from a local marketplace in a running Pi session and 
 
 **Verdict**
 
-`gaps_found`. The local install and continuation path works. One unapproved reference difference remains. A fresh browser alphabetizes the names in a marketplace's Installed summary even though the saved order and the pinned reference agree.
+All 33 observable must-haves were verified, and all nine Phase 1 requirements have implementation and behavior evidence. There are no actionable implementation gaps. GSD status is `human_needed` for the 15 judgment-tier plan prohibitions listed below.
 
 **Scope**
 
-Second re-verification on `features/tui` at `0adea56d6`, with combined build inputs verified at `a01fe7156`. The prior report's 33 truths remain the score denominator. The 12 closure plans are assessed separately below.
+Re-verification at `27a99514c`. The combined check and full terminal comparison ran on `3e580eccc`, which includes the merge of main `f7506716e` in `1f97216f1`. The diff from `3e580eccc` to the verified head contains only planning documents. The score retains the prior report's 33-truth baseline. The 12 closure plans are checked separately below.
 
 ## Goal Achievement
 
@@ -173,11 +203,11 @@ Second re-verification on `features/tui` at `0adea56d6`, with combined build inp
 
 | Source | Truth | Status | Evidence |
 | --- | --- | --- | --- |
-| Roadmap 1 | Both aliases, empty guidance, argument errors and existing noninteractive behavior | VERIFIED | Register shares the browse handler. Argument validation precedes the mode guard. A1–A6 and E1–E5 exercise the public contract. A7 adds safe startup refusal. |
-| Roadmap 2 | Addable Browse, distinct scoped Installed and inert catalog text | VERIFIED | C2–C7 exercise scoped raw identities and terminal cleanup. C8 and C9 include punctuation and invisible prefixes, with actual terminal columns checked. |
-| Roadmap 3 | Scoped local install with trust warning, independent layer, matching effects and safe install cancellation | VERIFIED | I1–I3, I6–I8 and I10 check real artifacts and scope/layer choices. K1 checks untouched files. R5 checks both complete declaration documents. |
-| Roadmap 4 | One production call, refreshed rows, accurate outcomes and safe exit | VERIFIED | Busy guard, local notification capture, pending-read result retention and scoped refresh. R1, R14, M3 and K6–K8 prove the transitions and effects. |
-| Roadmap 5 | Each interaction is replayable and a changed frame or effect fails its proof | FAILED | All registered runs pass. CR-20 reproduces an unexplained frame difference on a fresh browser with existing installations. |
+| Roadmap 1 | Bare `/claude:plugin` and `/claude:plugin browse` open the same browser. With no marketplace, the browser explains how to start. Arguments still fail, and noninteractive callers still get the `list` guidance in the existing output modes. | VERIFIED | `register.ts` and the router share the browse handler. Argument validation precedes the mode guard. A1–A7 and E1–E5 exercise the entry contracts. |
+| Roadmap 2 | Browse starts with addable plugins. Installed distinguishes records by marketplace and scope, even for identical names. Catalog text cannot issue terminal controls, impersonate actions or change the identifier Pi receives. | VERIFIED | C1–C7 and C9 cover alphabetical addable lists, scoped raw identities and terminal cells. The selection calls the typed handler with the raw row fields. |
+| Roadmap 3 | A user can see the local offer and trust warning, then install into either permitted scope, including a second scope, with Base or Local chosen separately. The declarations, retained overrides and companion artifacts match the typed command. Cancel leaves both scopes unchanged. | VERIFIED | I1–I10 and K1 compare scope, layer, cancellation, companion effects and activation. R5 compares complete declaration files and the unchanged scope. |
+| Roadmap 4 | Confirming runs the real command once. The open browser refreshes the affected rows and shows one result, including skips, warnings, failures and no-ops. Closing or interrupting restores normal Pi input without stray output or callbacks. | VERIFIED | R1, R11–R14 and K6–K8 cover one dispatch, current rows, full captured results, and host cleanup. The named pending-write test passed. |
+| Roadmap 5 | Each interaction can be replayed against the pinned reference. A changed frame or incorrect installation, including a write to the wrong scope, fails the corresponding comparison or production scenario. | VERIFIED | The 1,787 paired runs match all 17,038 shared transitions after scoped adjustments. The 127 assigned faults fail their own public production assertions and pass cleanly. |
 | 01-01 | Adjacent confirms cause one Project/Base write and result | VERIFIED | Busy guard, named regression and R1 persisted install and lock assertion. |
 | 01-01 | Empty or diagnostic-only calls avoid false success and Cancel leaves both scopes intact | VERIFIED | Silent handler tests and K1/K2 footprint checks. |
 | 01-01 | Equal-looking rows and diagnostics retain action-local ordering and reload facts in one result | VERIFIED | Capture retains action ordering. R11–R14 and the named paged-result owner confirm that presentation survives refresh. |
@@ -201,7 +231,7 @@ Second re-verification on `features/tui` at `0adea56d6`, with combined build inp
 | 01-04 | Confirmed choices have independent typed-equivalent effects | VERIFIED | I2/I7/I8/I10 check installations and activation, with R5 exact declaration checks. |
 | 01-04 | Outcomes are accurate and second-scope install keeps the original page at Info | VERIFIED | I7 checks second-scope Info. R14 covers short and long outcomes after ignored Down during the refresh. |
 | 01-04 | Interrupt, disposal and host reload leave no obsolete view or orphaned work | VERIFIED | Epoch invalidation and `settle` drain after disposal. K6–K8 and the named late-dismissal behavior exercise the lifecycle. |
-| 01-05 | Every delivered visual interaction has an independent paired comparison | FAILED | The registered matrix is green. Fresh browser admission over existing, nonalphabetically installed plugins exposes CR-20. |
+| 01-05 | Every delivered visual interaction has an independent paired comparison | VERIFIED | Updated matrix includes K10-fresh and K10-reopen. D-PBT-07 licenses only the recorded alphabetical reference differences. |
 | 01-05 | Similar examples and same-name scope records use distinct assertions | VERIFIED | C2–C4, I7 and independent profile/example ledger keys. |
 | 01-05 | Empty IDs/results fail and both production profiles run | VERIFIED | Inventory rejects missing IDs/results. Both production report streams have independent row and step counts. |
 | 01-05 | Wrong scope, order, missing artifacts, early close and stale reads fail the respective journeys | VERIFIED | K9 requires the old read to settle. R5 checks the exact config and footprint. Replayed Cucumber fault reports bind each assigned failure to its assertion. |
@@ -223,111 +253,117 @@ Second re-verification on `features/tui` at `0adea56d6`, with combined build inp
 | 01-15, CR-16 | VERIFIED | `handleInput` preserves pending feedback through ignored keys and the first result render. R14 proves release order, a single write, the full final warning and refreshed focus. A fresh named paged-result test passed. |
 | 01-16, CR-17 | VERIFIED | The marker appears when Pi's inverse style leaves the label unchanged. M3-plain proves both visible selections and both file outcomes. D-PBT-06 authorizes the single marker cell. |
 | 01-17, WR-02 | VERIFIED | Selector registers the restored folder separately and deduplicates overlap with the parent. A fresh exact replay matched 11 transitions. The full matrix and raw production reports pass for their registered cases. |
-| Review CR-18 | VERIFIED | Invalid stored hosted and URL sources throw a typed error with the raw address omitted. Browse uses the actual scope and constructs a fresh public diagnostic. A7 includes both cases and verifies unchanged files and zero requests. |
-| Review CR-19 | VERIFIED in the reported route | Snapshots are held by scope and marketplace. K10-reopen preserves order across leaving and reentering the marketplace inside the same browser. Fresh owner test passed. CR-20 concerns the initial snapshot of a newly opened browser. |
+| Review CR-18 | VERIFIED | A7 rejects malformed stored sources with the actual scope, unchanged files, and zero requests. |
+| Review CR-19 and CR-20 | SUPERSEDED BY D-PBT-07 | The earlier expected insertion order was incorrect. K10-reopen exercises the corrected refresh. K10-fresh exercises the already alphabetical first summary and detects a future regression. |
 | Review WR-03 | VERIFIED | Fixtures record both source kind and raw value. The audit compares them to Gherkin and Pi reads back the stored entry. The hosted relative path is blocked under D-PL5-32. |
 | Review WR-04 | VERIFIED | Both readers identify rows with the two complete labels. The CancelTools regression frames passed for marker and inverse cues. |
 
 ### Required Artifacts and Key Links
 
-| Plans | Wiring and evidence | Status |
+| Plans | Current wiring | Status |
 | --- | --- | --- |
-| 01-01, 01-03, 01-04 | `register.ts` injects the real handlers into `browse.ts`. The Pi-owned custom component sends raw scoped choices through typed parsing, generation gating and operation-local capture. The public cases send keys to real Pi. | WIRED |
-| 01-02, 01-05, 01-13, 01-17 | `tui-reference.mjs` loads the immutable Git tree into its own home. `pi-tui.ts` records both terminals and `tui-compare.mjs` checks independent frames. Case audits bind Cucumber examples and raw messages to production assertions and faults. | WIRED, with CR-20 outside the current matrix |
-| 01-06, 01-07, 01-09, 01-16 | Browser choices reach typed layer selection or the locked removal expectation. The removal renderer and cell oracle agree with the key used. | WIRED |
-| 01-08, 01-14 | `readScope` passes a structured safe label to marketplace and Source views. Private identity goes to `checkTarget`. The renderer quotes reserved row markers and Cucumber observes terminal cells. | WIRED |
-| 01-10, 01-11, 01-12, 01-15 | Production rows yield ordered notice lines. Inspection and refresh rebind the scoped selection, and `feedback` consumes them as inline or paged results. | WIRED |
-| Review CR-18 and CR-19 | State readers carry typed failure scope to startup notification. `marketPages` retains scope identity and order across reconciliation. The first call seeds the marketplace Installed field from sorted rows. | WIRED, with initial-order mismatch CR-20 |
+| 01-01, 01-03, 01-04 | Both routes reach the same registered handler. Pi's custom component passes the raw scoped choice through typed validation, generation gating, and operation-local capture. The terminal scenarios drive real Pi. | WIRED |
+| 01-02, 01-05, 01-13, 01-17 | `tui-reference.mjs` opens the immutable prototype in a separate Pi home. `pi-tui.ts` records the two terminals, `tui-compare.mjs` compares cell streams, and the case audit joins raw Cucumber messages to the assigned outcomes. | WIRED |
+| 01-06, 01-07, 01-09, 01-16 | The browser sends typed scope and layer together with the exact preview. The uninstall operation compares the preview under its write lock before choosing the mutation. | WIRED |
+| 01-08, 01-14 | `readScope` passes a formatted public source label to the terminal and keeps a separate private source identity for `checkTarget`. The renderer separates reserved row markers from catalog prose. | WIRED |
+| 01-10, 01-11, 01-12, 01-15 | Typed outcomes feed the inline notice or paged result. Refresh reloads persisted data and restores the raw scoped selection. Inspection epochs discard late completions. | WIRED |
+| D-PBT-07 | `sortedPlugins` uses `compareByNameThenScope` followed by marketplace name. `currentRows` sorts both flattened root lists, `marketPage` sorts a copy of the catalog and derives its Installed summary, and initial construction and reconciliation both call `marketPages`. The scoped identity remains the selection key. | WIRED |
+| Main merge | `register.ts` passes the restricted read view to typed Info in argument four. Browser Info supplies no read view and keeps its offer-only flag in argument five. Browser uninstall supplies its preview in argument five. Typed uninstall does not supply a preview. | WIRED |
 
-The GSD artifact and key-link queries covered all 17 plans. The original `features/plugin/browse.feature` path in 01-01, 01-03 and 01-04 moved to active features under `features/plugin/tui/`. The older 01-08 `redactCredentials` pattern moved into the structured `marketplaceSource` formatter. The literal link checker misses relative imports and test-step bindings. The current imports, injected callbacks and executed scenarios establish the links above.
+The GSD queries checked all 17 plans, covering 83 artifact entries and 70 link entries. Three artifact misses refer to the superseded `features/plugin/browse.feature` layout. Its cases now execute under `features/plugin/tui/`. The fourth is the old `redactCredentials` marker in 01-08, which the structured `marketplaceSource` path supersedes. The literal link query flags relative imports, callbacks, and Cucumber step dispatch. The actual imports, registered handlers, browser calls, and executed scenarios establish those paths.
 
 ### Data-Flow Trace
 
-| Surface | Source and consumer | Status |
+| Surface | Data and consumer | Status |
 | --- | --- | --- |
-| Browse and Installed rows | Scoped records, configuration and real list payload → `readScope` → browser lists and raw operation identity | FLOWING |
-| Marketplace Installed summary | Sorted list payload → `MarketplaceEntry.plugins` → initial `marketPages` → Installed field | FLOWING with ordering defect CR-20 |
-| Source display and install authority | Parsed record → public formatter and separate private identity → browser text and fresh target check | FLOWING |
-| Outcome, warnings and refresh | Typed handler presentation → one action capture → browser notice → inline or full result, with current rows from refreshed storage | FLOWING |
-| Visual parity and production outcomes | Independent fixed pin and running extension → terminal cells; real files and host behavior → Cucumber assertions and raw reports | FLOWING |
+| Browse and Installed | Scoped state records, current configuration layers and list payloads reach `readScope`, then the browser rows and raw dispatch identity. | FLOWING |
+| Scoped catalog and Installed summary | `marketPage` derives both from an alphabetical copy of scoped rows, with installation marks read from persisted records. Returning or refreshing derives both from the current snapshot. | FLOWING |
+| Source and offer authority | The public formatter consumes parsed source data. The unchanged snapshot identity from `this.markets` reaches the private recheck after a fresh offer. Sorted page copies never become the authority. | FLOWING |
+| Result and refresh | The real handler's notifications enter one capture. The browser shows the derived result and refreshes rows from real storage. | FLOWING |
+| Proofs | The immutable pin and current Pi supply independent frame streams. Production reports observe actual managed files and the host terminal in separate fixtures. | FLOWING |
 
 ### Requirements Coverage
 
-All nine Phase 1 IDs match `REQUIREMENTS.md` and PLAN frontmatter. No orphaned requirement was found.
+The union of requirements declared by all 17 plans matches the nine IDs assigned by the roadmap and `REQUIREMENTS.md`. No orphaned requirement was found. The plan numbers below omit the shared `01-` prefix.
 
-| Requirement | Status | Evidence |
-| --- | --- | --- |
-| PBN-01 | SATISFIED | A/E cases prove both entry points and the persistent empty browser with guidance. |
-| PBN-02 | SATISFIED | A1–A6 preserve argument precedence and print, JSON and RPC behavior. |
-| PBC-01 | SATISFIED | C2–C4/C6 and I7 show addable Browse and distinct scoped Installed records, even with identical names. |
-| PBC-06 | SATISFIED | C5–C10 and A7 establish inert text, real terminal marker positions, preserved dispatch identity and safe source presentation. |
-| PBO-01 | SATISFIED | R1 and R11–R14 prove one production action, fresh rows and complete outcomes. M3/M4 prove visible and scoped removal choices. |
-| PBO-07 | SATISFIED | K4/K6–K8 and the disposed-epoch and late-rejection checks verify return to usable Pi. |
-| PBL-02 | SATISFIED | I2/I7/I8/I10 and R5 verify both scopes, layers, activation, companion artifacts and exact saved effects. |
-| PBV-01 | BLOCKED | The fresh browser Installed summary diverges from the pinned view with preexisting installs. CR-20. |
-| PBV-02 | BLOCKED ON COVERAGE | K10-reopen proves the within-overlay return branch. An independent production scenario for the fresh-overlay ordering boundary is missing. CR-20. |
+| Requirement | Source plans | Status | Evidence |
+| --- | --- | --- | --- |
+| PBN-01 | 03, 05, 13, 17 | SATISFIED | A and E cases prove both entry points and guidance in the open empty view. |
+| PBN-02 | 01, 05, 13, 17 | SATISFIED | A1–A6 cover argument precedence and print, JSON and RPC behavior. |
+| PBC-01 | 03–05, 08, 09, 12–15, 17 | SATISFIED | C1–C4/C6 and I7 check order and scoped identity. K10-fresh and K10-reopen check alphabetical admission, catalog, summary and refresh under D-PBT-07. |
+| PBC-06 | 03–05, 08, 13, 14, 17 | SATISFIED | C5–C10 and A7 cover inert text, terminal columns, raw identity and public source formatting. |
+| PBO-01 | 01, 04–07, 09–17 | SATISFIED | R1 and R11–R14 prove one production action, updated rows and complete outcomes. M3/M4 verify visible and scoped removal choices. |
+| PBO-07 | 01, 03–05, 11–13, 15–17 | SATISFIED | K4/K6–K8 and the pending-write dismissal test verify return to usable Pi. |
+| PBL-02 | 01, 03–05, 10, 12, 13, 15, 17 | SATISFIED | I2/I7/I8/I10 and R5 verify both scopes, layers, activation, companion artifacts and exact saved effects. |
+| PBV-01 | 02, 03, 05–17 | SATISFIED | 88 pin examples and 1,787 paired runs. Raw K10-fresh and K10-reopen frames preserve the pin's original order and record the approved alphabetical Pi result. |
+| PBV-02 | 01–17 | SATISFIED | 125 Adapter plus two Builtin assigned faults failed at the intended assertions. All corresponding clean cases passed. |
 
 ### Behavioral Spot-Checks and Probe Execution
 
 | Check | Result |
 | --- | --- |
-| Named tests for marketplace reentry, held paged result, rejected hosted startup source, and the CancelTools frame | PASS. `node --import "$PWD/scripts/isolated-pi-home.mjs" --test --test-name-pattern …` ran the browser, browse handler and architecture owners. |
-| `node scripts/tui-browser-cases.mjs --test-audit` | PASS, six tests including the wrong stored kind and independently keyed proofs. |
-| `node scripts/tui-browser-cases.mjs --audit-cases <reports>` on the raw report directory | PASS. The replayed streams contain 124 Adapter and two Builtin assertion failures at their assigned steps. Their clean reruns pass 2,697 and 31 steps. |
-| `node .claude/gsd-core/bin/gsd-tools.cjs run-with-timeout 30 -- node scripts/tui-compare.mjs --case K10-refuse-restored-60x20-dark-color` | PASS. One restored folder, 11 matched transitions. |
-| Fresh 100×32 paired probe with two existing installations | FAIL. Stored keys and the pinned Installed row show `lib, app`. Actual Pi shows `app, lib`. Reading both views leaves the stored plugins map unchanged. |
-| Archived paired and production gates | Verified matrix at `96c43ea61` against `a0b0e3cbfb846f1d7d836abd227ca34d931dd849`. All 1,771 distinct folders and 16,876 planned transitions passed. K10-reopen covers 16 folders and 290 transitions. The archived reference probe and 14 comparator tests passed. |
-| Retained combined `npm run check` at `a01fe7156` | PASS, Node v26.15.1, `TEST_CONCURRENCY=1`. Adapter passed 2,761 scenarios with seven macOS skips. Builtin passed all 251. Direct coverage passed for 409 records. The compared build inputs match the reviewed head. |
+| Named browser test `keeps the marketplace summary and catalog alphabetical after an install` | PASS. The browser derives the new alphabetical summary and restores the catalog after installation. |
+| Named browser test `dismisses a pending write on Escape and drains a late rejection without another notification` | PASS. The Pi-owned component closes, pending work settles and no obsolete output appears. |
+| Named handler tests for Project offer fallback, typed Info with restricted user view, and preview ownership in uninstall | PASS. Each isolated test ran exactly once. The two Info argument roles and the removal argument reach their consumers. |
+| `npm exec --no -- cucumber-js --profile adapter --name '^A fresh browser lists installed plugins alphabetically after installing lib before app$'` | PASS, one production scenario and 25 steps. The first attempt could not bind the isolated loopback fixture. With local loopback access the unchanged scenario passed. |
+| `node scripts/tui-reference.mjs --probe` within the 30-second GSD runner | PASS, three tests. The pin and current extension opened in separate real Pi homes for E1 and I1. |
+| `node scripts/tui-compare.mjs --case K10-fresh-100x32-dark-color` within the 30-second GSD runner | PASS, nine matched transitions. |
+| `node scripts/tui-compare.mjs --self-test` | PASS, 15 tests and 26 control frames. Changed cells, reordered sequences, and missing or truncated evidence are rejected. |
+| `node scripts/tui-browser-cases.mjs --test-audit` and `--audit-cases` on the live report directory | PASS, six audit tests and all four production streams. The candidate ledger matches the committed ledger byte for byte. |
 
-#### Reproduce CR-20
+### Retained Combined-Tree Evidence
 
-Use the existing `withReference` and `withPair` helpers in `scripts/tui-reference.mjs` with `{ columns: 100, rows: 32, theme: "dark" }`. Pass this fixture.
+| Gate | Evidence |
+| --- | --- |
+| Full paired matrix | Raw `matrix.json` and `check23.log` identify pin `a0b0e3cbfb846f1d7d836abd227ca34d931dd849` and production `3e580eccc`. There are 1,771 primary and 16 restored runs, 17,038 matched shared transitions, 3,096 direct matches, and 13,942 matches with recorded adjustments. No case failed. The independent tally includes 34,684 total frames and 3,574 separate homes. |
+| Exact ordering frames | At 100×32, both K10-fresh summary captures and all three K10-reopen summary captures show `lib, app` on the unmodified pin and `app, lib` on Pi. R14-long records the analogous order with an exact clipped value. The approved adjustment changes the installed-name cells only. Across the matrix D-PBT-07 accounts for 32 K10-fresh, 48 K10-reopen and 16 R14-long adjustments. |
+| Production faults and clean reruns | The raw reports identify 125 Adapter and two Builtin failures at their assigned assertions. The clean streams pass 2,719 Adapter and 31 Builtin scenario steps, excluding hooks. K10-fresh rejects insertion order at step 15 and K10-reopen at step 36. |
+| Combined `npm run check` | Verified at `3e580eccc` under Node v26.15.1 and umask 022. Adapter passed 2,889 scenarios with seven platform skips, Builtin passed all 251, and direct coverage passed for 416 records. The previous rollback test failure under umask 077 cleared in both the focused rerun and the complete unchanged rerun. |
 
-```js
-const plugins = ["lib", "app"].map(name => ({ name, market: "tools", version: "1.0.0" }));
-const fixture = {
-  markets: [{ name: "tools", scope: "project" }],
-  plugins,
-  installations: plugins.map(({ name, market }) => ({
-    name, market, scope: "project", enabled: true
-  })),
-  declarations: []
-};
-```
+The raw streams and independent totals are under `tmp/tui-evidence/alphabetical/`. The full check is recorded in `tmp/tui-order-recheck.log`, and the production proof audit is in `tmp/tui-order-gate.log`. See [the case evidence record](01-CASES.md#alphabetical-order-after-the-main-merge).
 
-The production helper installs both through the typed commands, in fixture order. Read the real persisted marketplace with `readMarketplaceRecord(join(actual.sandbox.cwd, ".pi"), "tools")`. Open `/browser-prototype` on the expected side and `/claude:plugin browse` on the actual side. After each browser opens, press Right twice and Enter on `tools [project]`. Compare the Installed rows and read the persisted map again.
+### Test Quality and Anti-Patterns
 
-```text
-Stored: lib, app
-/browser-prototype -> Installed:   lib, app
-/claude:plugin browse -> Installed:   app, lib
-```
+| Area | Assessment |
+| --- | --- |
+| Browser source and affected handlers | The scan found no unresolved debt marker, stub or disabled test that supplied the sole proof of a must-have. Rendering consumes actual records, and callbacks reach the installed handlers. |
+| Frame oracle | The pin's Git tree and separate Pi host supply expected frames. The approved alphabetical transformation is restricted by case, screen, transition context and exact original text. Its self-test verifies the rest of the cells stay intact. |
+| Production oracle | Exact rows, complete declaration documents, scoped file footprints, host input, and the typed-install comparison verify user-visible effects. The negative reports reach the intended assertions with no setup failures counted as proof. |
 
-`orderPluginListBlocks` sorts names for the list at `orchestrators/plugin/list-orphan-fold.ts:50`. `readScope` maps those rows into the browser at `edge/handlers/plugin/browse.ts:102`. `marketPage` takes its initial names from those rows at `edge/browser/plugin-browser.ts:321`. The pin iterates the scoped installation map at `.planning/spikes/029-plugin-browser-terminal/terminal.mjs:3661`. The current K10-reopen regression reaches the marketplace through a browser that already observed the install. The fresh probe supplies independent evidence for this separate boundary.
+### Decision Coverage and Staged Controls
 
-### Anti-Patterns and Evidence Classification
+The GSD context query found no trackable entries in `01-CONTEXT.md`. D-PBT-01, D-PBT-02 and D-PBT-04 are reflected in the paired routes and independent production proofs. D-PBT-03 belongs to Phase 7. D-PBT-05 permits the full overflow result until Phase 3. D-PBT-06 permits the visible removal cue when inverse styling has no effect. D-PBT-07 makes alphabetical order the required behavior. CR-19's previous refresh behavior violated that order. CR-20 found a missing test for an initial summary that already had the correct order.
 
-| Finding | Severity | Impact |
-| --- | --- | --- |
-| CR-20, initial Installed summary | BLOCKER · reference difference | An actual terminal mismatch violates PBV-01. The production case inventory lacks this boundary. Saved installation and install behavior remained correct. |
-| CR-18, CR-19 in the reported route, WR-03 and WR-04 | RESOLVED | Scoped startup error, live reentry order, fixture kind and removal button identification have substantive fixes and public or harness proof. |
-
-The scan found no unresolved debt marker, stub or disabled test that served as a sole source of proof. The comparator obtains expected frames from the pin in a separate Pi process. State and footprint assertions use real production files. The evidence gate permits CR-20 because it is directly reproducible and the gap-closure round changed the affected browser file.
+The [staged control inventory](01-CASES.md#controls-that-span-phases) covers hidden destinations, controls, hints and the temporary Prune path with expiry conditions. The scope-isolation merge refuses browser admission when the roots are shared. The archive records root changes after command admission under the maintainer-accepted risk AR-01-01. [Scope-isolation security record](../../milestones/scope-isolation-phases/01-identical-scope-roots/01-SECURITY.md#accepted-risks-log).
 
 ### Advisory (New Scope, Unevidenced)
 
 None.
 
-### Decision Coverage and Staged Controls
+## Human Verification Required
 
-The GSD context coverage query found no trackable decisions in `01-CONTEXT.md`. D-PBT-01, D-PBT-02 and D-PBT-04 require the documented pin comparison and distinct production effect evidence. D-PBT-03 covers Autoapply Inherit in Phase 7. D-PBT-05 permits the full result document until Phase 3. D-PBT-06 permits a selection marker only when inverse styling has no effect. The [staged control inventory](01-CASES.md#controls-that-span-phases) also records the temporary hidden controls and Prune path, with their expiry. No later phase specifically defers the ordering of the already delivered Installed summary.
+**unverified-prohibition — human review recommended.** All 15 judgment-tier plan prohibitions are provisionally supported by the code and behavioral evidence. Each needs explicit human resolution under the verifier's prohibition rule. No behavior-dependent positive truth awaits a test.
 
-### Prohibition Review
-
-The 15 plan prohibitions use judgment-tier verification. The source and recorded effects support all 15 provisionally. **unverified-prohibition — human review recommended** for those 15 judgments. Drop-only consent is checked under the lock. Typed scope and layer govern authority. Private identity, inert display, offline empty browsing, authentic production evidence, and action-local feedback remain supported by the scoped checks above. Prior CR-17 is closed by the visible cue and both outcome proofs.
+| Plan and judgment | Review |
+| --- | --- |
+| 01-01 · result accuracy | Review R1 and R11–R14 and compare the committed outcome with the activation reminder. Warnings, skipped declarations, and dismissal never assert a completed and active install. |
+| 01-02 · independent frames | Review the expected and actual Pi hosts, pin checkout, and replay comparison. The expected stream always comes from the pinned host, including after a failed comparison. |
+| 01-03 · empty browser | Review E1 and E2 through entry and exit. Opening the empty browser leaves configuration unchanged and starts no external work. |
+| 01-03 · raw identity | Review C2–C7 and the scoped arguments accepted by the handler. Visually similar labels preserve the selected marketplace, scope, and raw plugin reference. |
+| 01-04 · configuration layer | Review I6, I8, and R5 against both complete declaration documents. A Local-only declaration stays Local and retained overrides survive. |
+| 01-04 · dismissal semantics | Review K6–K8 and the pending-write dismissal test. The editor returns without implying rollback or activation after dismissal. |
+| 01-05 · production effects | Review the production report streams alongside the paired case list. Install and absence-of-change claims come from actual effects in production Pi. |
+| 01-06 · Cancel authority | Review the M3 arrow and Tab examples, including unstyled prompts. A visible Cancel choice always preserves both scopes and saved data. |
+| 01-07 · removal consent | Review M4 and the locked preview comparison in the uninstall path. A retained declaration preview cannot authorize full deletion. |
+| 01-08 · private source identity | Review C8 and the separate public source formatting and private source check. Identical redacted labels cannot authorize an install after the actual source changes. |
+| 01-09 · effective layer | Review M5 and M6, then trace selection through typed arguments to the real declaration. Write authority comes from the chosen record and layer. A Local choice stays Local. |
+| 01-10 · partial and disabled outcomes | Review R11–R13, including the reload reminder and full-result document. Companion omissions, disabled installs, and partial progress are described accurately without implying activation. |
+| 01-11 · delayed inspection proof | Review K9 and the ordered release and settlement records. The superseded read settles after the new one before the proof checks the current page. |
+| 01-12 · refresh identity | Review K10 install, remove, refusal, fresh admission and reentry. The browser restores the same scoped route or its documented surviving neighbor. |
+| 01-13 · complete file effects | Review both R5 cases and their named production faults. Complete declaration documents and unchanged files establish the outcome. |
 
 ## Gaps Summary
 
-Carry persisted installed names in scoped order into a fresh marketplace browser snapshot. Preserve the independent catalog sort and the working within-browser return path. Prove the first view against the pin and the real saved state in a new regression scenario.
+The ordering gap is closed by the maintainer's D-PBT-07 decision, the corrected live refresh, and the fresh-browser regression. No implementation or coverage repair is pending.
 
 _Verified by gsd-verifier._

@@ -174,8 +174,8 @@ The production extension must work independently of files in `.planning/`.
 
 | Requirement | Phase | Status |
 |-------------|-------|--------|
-| PBN-01 | Phase 1 | Gaps Found |
-| PBN-02 | Phase 1 | Gaps Found |
+| PBN-01 | Phase 1 | Human review pending |
+| PBN-02 | Phase 1 | Human review pending |
 | PBN-03 | Phase 2 | Pending |
 | PBN-04 | Phase 2 | Pending |
 | PBN-05 | Phase 2 | Pending |
@@ -183,22 +183,22 @@ The production extension must work independently of files in `.planning/`.
 | PBN-07 | Phase 2 | Pending |
 | PBN-08 | Phase 2 | Pending |
 | PBN-09 | Phase 8 | Pending |
-| PBC-01 | Phase 1 | Gaps Found |
+| PBC-01 | Phase 1 | Human review pending |
 | PBC-02 | Phase 2 | Pending |
 | PBC-03 | Phase 2 | Pending |
 | PBC-04 | Phase 2 | Pending |
 | PBC-05 | Phase 3 | Pending |
-| PBC-06 | Phase 1 | Gaps Found |
+| PBC-06 | Phase 1 | Human review pending |
 | PBC-07 | Phase 2 | Pending |
-| PBO-01 | Phase 1 | Gaps Found |
+| PBO-01 | Phase 1 | Human review pending |
 | PBO-02 | Phase 3 | Pending |
 | PBO-03 | Phase 3 | Pending |
 | PBO-04 | Phase 3 | Pending |
 | PBO-05 | Phase 3 | Pending |
 | PBO-06 | Phase 3 | Pending |
-| PBO-07 | Phase 1 | Gaps Found |
+| PBO-07 | Phase 1 | Human review pending |
 | PBL-01 | Phase 4 | Pending |
-| PBL-02 | Phase 1 | Gaps Found |
+| PBL-02 | Phase 1 | Human review pending |
 | PBL-03 | Phase 4 | Pending |
 | PBL-04 | Phase 4 | Pending |
 | PBL-05 | Phase 4 | Pending |
@@ -218,8 +218,8 @@ The production extension must work independently of files in `.planning/`.
 | PBS-04 | Phase 7 | Pending |
 | PBS-05 | Phase 8 | Pending |
 | PBS-06 | Phase 8 | Pending |
-| PBV-01 | Phase 1 | Gaps Found |
-| PBV-02 | Phase 1 | Gaps Found |
+| PBV-01 | Phase 1 | Human review pending |
+| PBV-02 | Phase 1 | Human review pending |
 | PBV-03 | Phase 8 | Pending |
 
 All 47 requirements map to exactly one phase. Phase 1 establishes the
