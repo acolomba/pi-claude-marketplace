@@ -8,6 +8,8 @@ export interface HookHandlerEntry {
   url?: unknown;
   headers?: unknown;
   allowedEnvVars?: unknown;
+  // Only an MCP tool hook requires an object here.
+  input?: unknown;
   readonly if?: string;
   shell?: unknown;
   args?: unknown;
@@ -69,10 +71,21 @@ const HOOK_ENTRY_SCHEMA = Type.Object({
   matcher: Type.Optional(Type.String()),
   hooks: Type.Array(
     Type.Refine(
-      HOOK_HANDLER_SCHEMA,
+      Type.Refine(
+        HOOK_HANDLER_SCHEMA,
+        (handler) =>
+          handler.type !== "http" || (typeof handler.url === "string" && URL.canParse(handler.url)),
+        () => "url must be a valid URL",
+      ),
+      // D-RG14-05: Claude Code refuses the hooks file when the `input` of an
+      // MCP tool hook is not an object.
       (handler) =>
-        handler.type !== "http" || (typeof handler.url === "string" && URL.canParse(handler.url)),
-      () => "url must be a valid URL",
+        handler.type !== "mcp_tool" ||
+        handler.input === undefined ||
+        (typeof handler.input === "object" &&
+          handler.input !== null &&
+          !Array.isArray(handler.input)),
+      () => "input must be an object",
     ),
   ),
   statusMessage: Type.Optional(Type.Unknown()),

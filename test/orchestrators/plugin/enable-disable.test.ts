@@ -5577,9 +5577,7 @@ test("enabling a partial plugin reports its skill agent hook separately from dro
       version: "1.2.3",
       unsupportedKind: "lspServers",
       hooksJson: {
-        PreToolUse: [
-          { matcher: "Bash", hooks: [{ type: "mcp_tool", server: "tools", tool: "check" }] },
-        ],
+        PreToolUse: [{ matcher: "Bash", hooks: [{ type: "future_type" }] }],
       },
       mcpServers: { server: { command: "node" } },
     });

@@ -51,6 +51,21 @@ describe("HOOKS_VALIDATOR", () => {
     );
   });
 
+  test("D-RG14-05: reports the location of an MCP tool handler whose input is not an object", () => {
+    // arrange
+    const handler = { type: "mcp_tool", server: "s", tool: "t", input: "text" };
+    const config = { Stop: [{ hooks: [handler] }] };
+
+    // act
+    const errors = HOOKS_VALIDATOR.Errors(config);
+
+    // assert
+    assert.deepStrictEqual(
+      errors.map(({ instancePath, message }) => ({ instancePath, message })),
+      [{ instancePath: "/Stop/0/hooks/0", message: "input must be an object" }],
+    );
+  });
+
   for (const { role, config } of [
     { role: "an empty configuration", config: {} },
     { role: "an empty event", config: { SessionStart: [] } },
@@ -122,6 +137,18 @@ describe("HOOKS_VALIDATOR", () => {
     {
       role: "an mcp_tool handler with a server and a tool (HTYP-01)",
       config: { PreToolUse: [{ hooks: [{ type: "mcp_tool", server: "s", tool: "t" }] }] },
+    },
+    {
+      role: "an mcp_tool handler with an object as its input (D-RG14-05)",
+      config: {
+        PreToolUse: [
+          { hooks: [{ type: "mcp_tool", server: "s", tool: "t", input: { paths: ["a"] } }] },
+        ],
+      },
+    },
+    {
+      role: "a handler of another type with a list as its input (D-RG14-05)",
+      config: { PreToolUse: [{ hooks: [{ type: "command", command: "true", input: ["a"] }] }] },
     },
     {
       role: "a command handler with extra properties",
@@ -224,6 +251,36 @@ describe("HOOKS_VALIDATOR", () => {
     {
       role: "an mcp_tool handler without a server (HTYP-01)",
       config: { PreToolUse: [{ hooks: [{ type: "mcp_tool", tool: "t" }] }] },
+    },
+    {
+      role: "an mcp_tool handler with a string as its input (D-RG14-05)",
+      config: {
+        PreToolUse: [{ hooks: [{ type: "mcp_tool", server: "s", tool: "t", input: "text" }] }],
+      },
+    },
+    {
+      role: "an mcp_tool handler with a number as its input (D-RG14-05)",
+      config: {
+        PreToolUse: [{ hooks: [{ type: "mcp_tool", server: "s", tool: "t", input: 1 }] }],
+      },
+    },
+    {
+      role: "an mcp_tool handler with a boolean as its input (D-RG14-05)",
+      config: {
+        PreToolUse: [{ hooks: [{ type: "mcp_tool", server: "s", tool: "t", input: true }] }],
+      },
+    },
+    {
+      role: "an mcp_tool handler with null as its input (D-RG14-05)",
+      config: {
+        PreToolUse: [{ hooks: [{ type: "mcp_tool", server: "s", tool: "t", input: null }] }],
+      },
+    },
+    {
+      role: "an mcp_tool handler with a list as its input (D-RG14-05)",
+      config: {
+        PreToolUse: [{ hooks: [{ type: "mcp_tool", server: "s", tool: "t", input: ["a"] }] }],
+      },
     },
     {
       role: "a handler with a non-string if condition",

@@ -71,10 +71,7 @@ test("counts a skill check and its dropped sibling once across duplicate paths",
     PreToolUse: [
       {
         matcher: "Bash",
-        hooks: [
-          { type: "agent", prompt: "Check the call." },
-          { type: "mcp_tool", server: "tools", tool: "check" },
-        ],
+        hooks: [{ type: "agent", prompt: "Check the call." }, { type: "future_type" }],
       },
     ],
   });
@@ -91,7 +88,7 @@ test("counts a skill check and its dropped sibling once across duplicate paths",
     agentHookFlags: { skillAgentHook: true },
     unsupported: ["hooks"],
     droppedHooks: [
-      { kind: "handler", event: "PreToolUse", matcher: "Bash", handlerType: "mcp_tool" },
+      { kind: "handler", event: "PreToolUse", matcher: "Bash", handlerType: "future_type" },
     ],
   });
 });
@@ -186,10 +183,7 @@ test("only the inline skill contributes a dropped event when another skill forks
 test("keeps plugin drops and appends the skill's unsupported handler and invalid matcher", async (t) => {
   // arrange
   const plugin = await guardSkill(t, {
-    PreToolUse: [
-      { hooks: [{ type: "mcp_tool", server: "tools", tool: "check" }] },
-      { matcher: "[", hooks: [command] },
-    ],
+    PreToolUse: [{ hooks: [{ type: "future_type" }] }, { matcher: "[", hooks: [command] }],
   });
   plugin.resolution.unsupported.push("hooks");
   plugin.resolution.droppedHooks = [{ kind: "event", event: "PermissionRequest" }];
@@ -202,7 +196,7 @@ test("keeps plugin drops and appends the skill's unsupported handler and invalid
   assert.deepStrictEqual(plugin.resolution.unsupported, ["hooks"]);
   assert.deepStrictEqual(plugin.resolution.droppedHooks, [
     { kind: "event", event: "PermissionRequest" },
-    { kind: "handler", event: "PreToolUse", matcher: "", handlerType: "mcp_tool" },
+    { kind: "handler", event: "PreToolUse", matcher: "", handlerType: "future_type" },
     { kind: "group", event: "PreToolUse", matcher: "[", cond: "regex" },
   ]);
 });
