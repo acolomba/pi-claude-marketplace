@@ -175,6 +175,25 @@ A refused connection in `wire` gave `ECONNREFUSED`. The `ans` run showed at most
 | SessionEnd       | Exit ran the hook. A 500 logged an error despite the blocking policy. The shared 1.5-second deadline cancelled a three-second delay.          |
 | SessionStart     | The debug log reported that HTTP hooks are unsupported. No request ran.                                                                       |
 
+## Once in a skill and PostCompact
+
+A later run, `once`, measured Claude Code 2.1.357 on 2026-12-23. It ran in its own network namespace with a temporary home, a stub model and a loopback HTTP server.
+
+`[probe]` The stub model requested two Bash calls in one turn. A skill's HTTP hook with `once: true` sent one POST, and the same hook without `once` sent two. A plugin's own HTTP hook with `once: true` ran every time.
+
+`[probe]` After `/compact`, one notice listed each `PostCompact` HTTP hook. Its lines are below, with `<url>` for the address of the hook.
+
+| Reply                                              | Line                                                                                                                     |
+| -------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| 200 with `{"systemMessage":"SM"}`                  | `PostCompact [<url>] completed successfully: {"systemMessage":"SM"}`                                                     |
+| 200 with an empty body                             | `PostCompact [<url>] completed successfully`                                                                             |
+| 200 with `{"decision":"block","reason":"BLOCKED"}` | `PostCompact [<url>] completed successfully: BLOCKED`                                                                    |
+| 500                                                | `PostCompact [<url>] failed: HTTP 500 from <url>`                                                                        |
+| 500 with `onFailure: "block"`                      | `PostCompact [<url>] failed: failed; blocking because onFailure is "block"`, then `HTTP 500 from <url>` on the next line |
+| 200 with plain text                                | `PostCompact [<url>] failed: HTTP hook must return JSON, but got non-JSON response body: plain text`                     |
+
+`[repo]` For plain text, the extension shows `Invalid HTTP hook response` instead, because the body can hold a secret (D-RG11-04).
+
 ## Installation and diagnostics
 
 `[probe]` In `dedupe` and `guard3`, an invalid URL made Claude Code skip the containing settings file. A parseable FTP URL produced `Unsupported protocol ftp:` at run time. In `redact`, the streamed failure included URL credentials and query values. The debug line masked credentials and selected query values but retained the path.
@@ -185,24 +204,24 @@ A refused connection in `wire` gave `ECONNREFUSED`. The `ans` run showed at most
 
 These are extension rules from [Key Decisions](../../.planning/PROJECT.md#key-decisions). All six decisions and rulings R1 through R9 await review. They describe intended behavior separately from the measurements.
 
-| Decision               | Extension rule                                                                                                                                                                                                                                                                                                                                                                  |
-| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| D-RG11-01 (R4)         | After policy checks, allow one POST per matching installed hook in each mode and on permitted child events. Allow explicit URL Basic credentials and permitted headers. Never add ambient credentials, retry or follow redirects. Keep protected commands, loads without `autoapply`, synthetic resume and command-only shutdown offline.                                       |
-| D-RG11-02 (R5, R6, R7) | Add lists from `claude-plugins.json` and `claude-plugins.local.json` for the user and trusted project. A wrong type invalidates the file. Invalid or unreadable participating files block all HTTP hooks. Only absent URL lists use the single allow-all default. An empty effective list denies all. Intersect header permissions. Pi has no managed settings layer (D-RG-02). |
-| D-RG11-03 (R1, R2)     | Only `platform/http-hook-request.ts` gains a `no-network-modules` exemption for HTTP, HTTPS and DNS. Keep `fetch-chokepoint` unchanged. Share IPv6 decoding, check literals and every direct DNS answer, then connect only to checked addresses.                                                                                                                                |
-| D-RG11-04 (R4, R8)     | Apply the response tables and shared JSON reader. Save large context. Honor `if` and ignore `async` and `once`. Deny credential names and patterns. Send no borrowed User-Agent. Show failures each time the event permits. Use `redactShownText` with the URL and show only hosts with ports in `info`. Paths can still reveal secrets.                                        |
-| D-RG11-05 (R3)         | Use Node trust and `proxyEnv`. Keep localhost and loopback direct. Only actual proxy routes skip local address checks. The proxy can resolve a destination that a direct request cannot reach.                                                                                                                                                                                  |
-| D-RG11-06 (R6, R9)     | No installation prompt or partial consent for supported hooks alone. Reject invalid URLs at install. Keep SessionStart a mismatch. Use `update` or `reinstall` after a partial installation omitted HTTP hooks.                                                                                                                                                                 |
+| Decision               | Extension rule                                                                                                                                                                                                                                                                                                                                                                                                         |
+| ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| D-RG11-01 (R4)         | After policy checks, allow one POST per matching installed hook in each mode and on permitted child events. Allow explicit URL Basic credentials and permitted headers. Never add ambient credentials, retry or follow redirects. Keep protected commands, loads without `autoapply`, synthetic resume and command-only shutdown offline.                                                                              |
+| D-RG11-02 (R5, R6, R7) | Add lists from `claude-plugins.json` and `claude-plugins.local.json` for the user and trusted project. A wrong type invalidates the file. Invalid or unreadable participating files block all HTTP hooks. Only absent URL lists use the single allow-all default. An empty effective list denies all. Intersect header permissions. Pi has no managed settings layer (D-RG-02).                                        |
+| D-RG11-03 (R1, R2)     | Only `platform/http-hook-request.ts` gains a `no-network-modules` exemption for HTTP, HTTPS and DNS. Keep `fetch-chokepoint` unchanged. Share IPv6 decoding, check literals and every direct DNS answer, then connect only to checked addresses.                                                                                                                                                                       |
+| D-RG11-04 (R4, R8)     | Apply the response tables and shared JSON reader. Save large context. Honor `if` and ignore `async`. A plugin's own hook ignores `once` (D-CF5-17), and a skill's hook honors it (D-RG10-03). Deny credential names and patterns. Send no borrowed User-Agent. Show failures each time the event permits. Use `redactShownText` with the URL and show only hosts with ports in `info`. Paths can still reveal secrets. |
+| D-RG11-05 (R3)         | Use Node trust and `proxyEnv`. Keep localhost and loopback direct. Only actual proxy routes skip local address checks. The proxy can resolve a destination that a direct request cannot reach.                                                                                                                                                                                                                         |
+| D-RG11-06 (R6, R9)     | No installation prompt or partial consent for supported hooks alone. Reject invalid URLs at install. Keep SessionStart a mismatch. Use `update` or `reinstall` after a partial installation omitted HTTP hooks.                                                                                                                                                                                                        |
 
-The current Pi inventory counts 15 events. The six events in the response tables include SessionStart, the one HTTP mismatch. The other nine appear below. Notification is an observation only for a plugin in an idle main TUI session. Skill hooks exclude Notification, SessionStart, SubagentStart and SubagentStop.
+The current Pi inventory counts 15 events. The six events in the response tables include SessionStart, the one HTTP mismatch. A later run measured PostCompact, and the other eight appear below. Notification is an observation only for a plugin in an idle main TUI session. Skill hooks exclude Notification, SessionStart, SubagentStart and SubagentStop.
 
 The HTTP default is 600 seconds. UserPromptSubmit and PostModelSwitch default to 30 seconds. SessionEnd shares 1.5 seconds and requires a real turn.
 
 ## Not verified
 
-- `[assumed]` The probe did not measure HTTP on PostToolUseFailure, UserPromptExpansion, PreCompact, PostCompact, StopFailure, PostModelSwitch, SubagentStart, SubagentStop or Notification. The earlier probe also listed PermissionRequest, outside this Pi inventory. Command hook behavior on these events supplies no HTTP wire evidence.
+- `[assumed]` The probe did not measure HTTP on PostToolUseFailure, UserPromptExpansion, PreCompact, StopFailure, PostModelSwitch, SubagentStart, SubagentStop or Notification. The earlier probe also listed PermissionRequest, outside this Pi inventory. Command hook behavior on these events supplies no HTTP wire evidence.
 - `[assumed]` Upstream behavior above 12 MiB and with gzip or other compressed replies remains unknown. The Node stream experiment establishes no upstream limit.
 - The probe did not test a private DNS answer or a link-local literal through a proxy. It did not trigger the warning about a process with different proxy, TLS trust or resolver settings.
-- Managed settings, the TUI effect of `statusMessage`, interactive parity with `-p` and HTTP `once` in skill frontmatter lack direct measurements.
+- Managed settings, the TUI effect of `statusMessage`, and interactive parity with `-p` lack direct measurements.
 - The credential probes did not establish whether upstream inspects values of `*_BASE_URL` for embedded credentials.
 - `[assumed]` Node 24.15 behavior rests on documentation alone. The probe did not establish default proxy handling by Node 22 or 24 `fetch` without `NODE_USE_ENV_PROXY`.

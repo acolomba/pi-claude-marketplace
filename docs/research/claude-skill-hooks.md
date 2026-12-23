@@ -105,7 +105,7 @@ Settings hooks logged every event. The `probeplug` fixture logged each skill hoo
 
 ## Not verified
 
-- `http`, `mcp_tool`, `prompt`, and `agent` hook types in a skill; exec-form (`args`) skill hooks.
+- `prompt` and `agent` hook types in a skill; exec-form (`args`) skill hooks. A run of Claude Code 2.1.357 on 2026-12-23 measured `once` in a skill for `http` and `mcp_tool`, and both types honored it. See [once in a skill](claude-http-hooks.md#once-in-a-skill-and-postcompact).
 - The admitted events not exercised from a skill: `PostToolUseFailure`, `StopFailure`, `PreCompact`, `PostCompact`, `SessionEnd`, `PostModelSwitch`.
 - `--continue`, `/resume` inside a session, plugin disable or uninstall during a session, and a session forked with `--fork-session`.
 - The hook limits, `strictPluginOnlyCustomization`, and the interactive screen or `/hooks` view of skill hooks.
