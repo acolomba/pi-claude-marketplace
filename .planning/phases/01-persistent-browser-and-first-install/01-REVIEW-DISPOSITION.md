@@ -105,7 +105,7 @@ recorded: 2026-12-22T18:56:34.479Z
 | Finding | Severity | Disposition | Source |
 |---------|----------|-------------|--------|
 | CR-18 | critical | fixed | 7bc4d5823 |
-| CR-19 | critical | fixed | e3f6d3146 |
+| CR-19 | critical | fixed | 3e580eccc (D-PBT-07 supersedes the order in e3f6d3146) |
 | WR-03 | warning | fixed | d6181022f |
 | WR-04 | warning | fixed | b97b43e5e |
 | CR-14 | critical | fixed | ea4e36781 (not in the current review) |

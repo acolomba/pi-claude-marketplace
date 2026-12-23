@@ -108,3 +108,7 @@ The original fixer labels above record the state at handoff. These follow-up che
 - WR-04. The architecture checks distinguish CancelTools from the actual buttons. The full replay verified both styled choices and all 80 frames requiring the fallback marker.
 
 All four production reports passed the digest checks. The [ledger](01-CASES.md#current-production-proofs) changed only at 87 assertion locations. All case fingerprints, fault targets and step counts matched. A second export reproduced the ledger byte for byte. The [combined check](01-VALIDATION.md#verification-after-the-review-fixes) passed at `a01fe7156`.
+
+## Correction to CR-19 and CR-20
+
+D-PBT-07 supersedes the installation order assumption used in CR-19. The maintainer requires alphabetical order throughout the browser. The fresh summary in CR-20 already had the right order. Commit `3e580eccc` removes insertion order on refresh and checks the same alphabetical order in Browse, Installed, marketplace summaries and catalogs. See [the current replay](01-CASES.md#alphabetical-order-after-the-main-merge).

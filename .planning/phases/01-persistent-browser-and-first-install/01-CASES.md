@@ -32,7 +32,7 @@ Each file groups the scenarios for one part of the browser. Run both profiles ag
 | [entry.feature](../../../features/plugin/tui/entry.feature) | A1, A2, A3, A4, A5, A6 |
 | [browse.feature](../../../features/plugin/tui/browse.feature) | E1, E2, E3, E4, C1, C3 |
 | [catalog-text.feature](../../../features/plugin/tui/catalog-text.feature) | C5, C6, C7 |
-| [navigation.feature](../../../features/plugin/tui/navigation.feature) | K2, K3, K6, K8, K9 |
+| [navigation.feature](../../../features/plugin/tui/navigation.feature) | K2, K3, K6, K8, K9, K10 |
 | [terminal.feature](../../../features/plugin/tui/terminal.feature) | E5, K4, K5 |
 | [install.feature](../../../features/plugin/tui/install.feature) | I1, I10, R1, K1, K7 |
 | [install-scope.feature](../../../features/plugin/tui/install-scope.feature) | I3, I4, I5, I7 |
@@ -59,7 +59,7 @@ The reference has no Pi command parser, generation, print, JSON or RPC contract.
 | ID | Scenario title | Initial facts, keys and observable result |
 | --- | --- | --- |
 | E1 | Both commands keep an empty browser open | Empty home. B → T → Back, then X → T → Back. Read. The empty Browse next step and empty Installed instruction remain visible, Pi accepts another command. |
-| E2 | Both commands show the same local offers | Seed both markets. B → Exit → X. Read. Exact matching ordered offers and first cursor, no download. |
+| E2 | Both commands show the same local offers | Seed both markets. B → Exit → X. Read. User app precedes Project lint. Both entry points focus app. No download. |
 | E3 | An empty marketplace offers no install action | One valid market with no plugins, X → Enter → T. Read. Distinct empty state, no hidden action. |
 | E4 | An unreadable catalog leaves the other offers usable | Extras plus broken JSON and an installed record. B → inspect healthy offer → Back → T. Read. Preserve healthy rows, known record and safe error. For a wholly failed read assert the public failure separately. The spike cannot read a broken file. Compare the healthy transitions. |
 | E5 | The browser uses its requested width when reopened | Add extras in Pi's terminal. Resize to 80×24, open X at 240×24, Exit, reopen X without a width. Read. Assert both 240×24 frames and the same identity. |
@@ -102,13 +102,15 @@ The reference has no Pi command parser, generation, print, JSON or RPC contract.
 | R10 | A no-op never reports a new installation | Bring the selected record to the requested state in a second real session before the pending decision. Assert unchanged bytes, no extra activation and correct refusal versus no-work classification. For a returning handler with no emissions or an unattainable pure no-op use owner tests in addition to the observable declaration-only and stale-target cases. Never manufacture an install success. |
 | K1 | Cancelling at the install form leaves both scopes unchanged | Seed one installation and a second available plugin as in the prior scenario. X → D → F → change configuration → Back → Back → Exit. Cancel. |
 | K2 | Cancelling on the first screen leaves both scopes unchanged | Same seed. B → Escape. Cancel. |
-| K3 | Returning from Info preserves the selected row | X → D(second) → Info → Enter → Back → Back. Cancel. Verify cursor and restored scroll position. |
+| K3 | Returning from Info preserves the selected row | X → Down to lint → Enter → Down to Info → Enter → Back → Back. Cancel. Verify the cursor stays on lint after app. |
 | K4 | A small terminal cannot activate a hidden install | Examples 59×20, 60×19, 59×19. At F resize, Enter and arrow, restore 60×20. Same cursor and choices. Cancel. Also separately close the undersized view with Escape and Ctrl+C and type a real command. |
 | K5 | A released key never confirms installation | X → D → F → raw key-release report and secondary button report. Cancel. No focus change or dispatch. |
 | K6 | Interrupting the browser returns control to Pi | B → D → F → Ctrl+C. Cancel. Type list and reopen in that terminal. No retained keys. |
 | K7 | Closing during installation lets the real command finish once | At Go hold a trusted local operation at a real observable boundary, Ctrl+C, release. Inspect settled effect once and use the editor. No late redraw, false rollback or duplicate notice. |
 | K8 | Reloading Pi after browser exit leaves one usable browser | Open, exit, use Pi's normal reload, then B → T → Back → typed list. Require one response and no old keys. Also drive host disposal while an Info promise is pending in the component pair. |
 | K9 | Returning before inspection finishes cannot replace a newer selection | Delay inspection via a controllable local fixture, open and return, move to a second identifiable row and settle the old result. Check current row and no stray feedback. Pair with deterministic stale success and rejection owner cases. |
+| K10-fresh | A fresh browser lists installed plugins alphabetically after installing lib before app | Install lib then app in Project before opening X. Verify the Installed tab, tools summary and catalog show app before lib. Exit and check both scopes remain unchanged. |
+| K10-reopen | Installing from a marketplace keeps the summary alphabetical after reopening | Start with lib in Project. Install app from tools. Return to the summary and reenter tools. Verify app precedes lib and compare the typed installation and reload. |
 
 R2–R8, R10 and K7–K9 use the shared reference prefix and compare the next representable view where possible. The prototype cannot produce the real lock, failed file reads, host disposal, dependency diagnostics, generation changes or process races. The production claims require real public evidence. Record an unobservable failure as an open gap rather than silently replacing a visible case with a unit assertion.
 
@@ -385,23 +387,28 @@ The [first gap replay](01-13-SUMMARY.md#frozen-replay) matched 14,174 transition
 
 After the [review fixes](01-REVIEW-FIX.md), `96c43ea61` added K10-reopen to the full run. It checks the installed order when reentering the same marketplace. Its 16 runs covered 290 transitions. Only the proof ledger and planning documents changed after this replay.
 
-The pin passed 87 shared examples. Across 110 visual cases, 1,755 primary runs and 16 restored refusal runs covered 16,876 transitions. The independent count found 3,068 direct matches and 13,808 matches after approved adjustments. No transition was missing or unexplained. Reference-only inputs account for 608 extra frames. They do not add to the transition count.
+### Alphabetical order after the main merge
 
-One frame can have several adjustments. Retire the [temporary differences](01-17-SUMMARY.md#adjustments-by-expiry) as each control ships. D-PBT-05 covers 32 long result runs until phase 3. D-PBT-06 applies only while the inverse style leaves the selected label unchanged.
+D-PBT-07 supersedes the inference in CR-19 and CR-20. The pin sorts the Installed tab by name and scope but joins its marketplace summary directly from the installation map. On `3e580eccc`, Pi lists plugin names alphabetically in both places and across the full Browse list. The pin receives alphabetically ordered offers. For the summary, the comparison records both the pin's original row and the expected alphabetical row. See the [replay guide](../../../docs/interactive-tui-harness.md#check-alphabetical-order).
+
+The pin passed 88 shared examples. Across 111 visual cases, 1,771 primary runs and 16 restored refusal runs covered 17,038 transitions. An independent count found 3,096 direct matches and 13,942 matches after approved adjustments. No transition was missing or unexplained. The 608 additional reference-only frames bring the total to 34,684.
+
+One frame can have several adjustments. Retire the [temporary differences](01-17-SUMMARY.md#adjustments-by-expiry) as each control ships. D-PBT-05 covers 32 long result runs until phase 3. D-PBT-06 applies only while inverse styling leaves the selected label unchanged. D-PBT-07 is the intended behavior. The reference adjustment covers 32 K10-fresh frames, 48 K10-reopen frames and 16 R14-long frames.
 
 | Expiry phase or condition | Recorded changes |
 | --- | --- |
-| 2 | 30,424 |
+| 2 | 30,848 |
 | 3 | 2,847 |
-| 4 | 11,102 |
-| 5 | 6,609 |
-| 6 | 6,638 |
-| 8 | 13,808 |
+| 4 | 11,178 |
+| 5 | 6,689 |
+| 6 | 6,864 |
+| 8 | 13,942 |
 | Inverse styling becomes effective | 80 |
+| Reference lists installed names alphabetically | 96 |
 
 ## Current production proofs
 
-The [replay guide](../../../docs/interactive-tui-harness.md#check-production-outcomes) reproduces the four reports. All 124 adapter and two builtin examples failed at the assigned assertion with the injected fault. The clean reruns passed 2,697 and 31 scenario steps respectively. These counts exclude hooks. The [committed ledger](../../../scripts/tui-browser-evidence.json) matches the fresh candidate byte for byte.
+The [replay guide](../../../docs/interactive-tui-harness.md#check-production-outcomes) reproduces the four reports. All 125 adapter and two builtin examples failed at their assigned assertion with the injected fault. The clean runs passed 2,719 and 31 scenario steps respectively. These counts exclude hooks. The [committed ledger](../../../scripts/tui-browser-evidence.json) matches the fresh candidate byte for byte.
 
 | Case | Profile | Injected fault | Failed step | Assertion | Steps passed on rerun |
 | --- | --- | --- | --- | --- | --- |
@@ -427,7 +434,7 @@ The [replay guide](../../../docs/interactive-tui-harness.md#check-production-out
 | C9-join-stop | adapter | forged result | 10 | `plugin/picker.steps.ts:464` | 18 |
 | C10 | adapter | missing components | 9 | `plugin/picker.steps.ts:352` | 15 |
 | C5 | adapter | forged success | 16 | `plugin/picker.steps.ts:494` | 22 |
-| C6 | adapter | missing skill | 22 | `plugin/installation.steps.ts:609` | 23 |
+| C6 | adapter | missing skill | 22 | `plugin/installation.steps.ts:644` | 23 |
 | C7-empty | adapter | wrong description | 13 | `plugin/picker.steps.ts:525` | 19 |
 | C7-controls | adapter | wrong description | 13 | `plugin/picker.steps.ts:525` | 19 |
 | C7-wide | adapter | wrong description | 13 | `plugin/picker.steps.ts:525` | 19 |
@@ -445,16 +452,16 @@ The [replay guide](../../../docs/interactive-tui-harness.md#check-production-out
 | A6-json-bogus | adapter | wrong message | 8 | `plugin/picker.steps.ts:378` | 11 |
 | A6-print-extra | adapter | printed notice | 8 | `plugin/picker.steps.ts:372` | 11 |
 | A6-print-bogus | adapter | printed notice | 8 | `plugin/picker.steps.ts:372` | 11 |
-| I2-user-base | adapter | wrong layer | 15 | `config.steps.ts:154` | 18 |
-| I2-user-local | adapter | wrong layer | 15 | `config.steps.ts:154` | 18 |
-| I2-project-base | adapter | wrong layer | 15 | `config.steps.ts:154` | 18 |
-| I2-project-local | adapter | wrong layer | 15 | `config.steps.ts:154` | 18 |
-| I6 | adapter | wrong layer | 15 | `config.steps.ts:154` | 17 |
-| I6-local | adapter | wrong layer | 11 | `config.steps.ts:154` | 13 |
-| I8-user-base | adapter | lost declaration | 11 | `config.steps.ts:154` | 14 |
-| I8-user-local | adapter | lost declaration | 11 | `config.steps.ts:154` | 14 |
-| I8-project-base | adapter | lost declaration | 11 | `config.steps.ts:154` | 14 |
-| I8-project-local | adapter | lost declaration | 11 | `config.steps.ts:154` | 14 |
+| I2-user-base | adapter | wrong layer | 15 | `config.steps.ts:159` | 18 |
+| I2-user-local | adapter | wrong layer | 15 | `config.steps.ts:159` | 18 |
+| I2-project-base | adapter | wrong layer | 15 | `config.steps.ts:159` | 18 |
+| I2-project-local | adapter | wrong layer | 15 | `config.steps.ts:159` | 18 |
+| I6 | adapter | wrong layer | 15 | `config.steps.ts:159` | 17 |
+| I6-local | adapter | wrong layer | 11 | `config.steps.ts:159` | 13 |
+| I8-user-base | adapter | lost declaration | 11 | `config.steps.ts:159` | 14 |
+| I8-user-local | adapter | lost declaration | 11 | `config.steps.ts:159` | 14 |
+| I8-project-base | adapter | lost declaration | 11 | `config.steps.ts:159` | 14 |
+| I8-project-local | adapter | lost declaration | 11 | `config.steps.ts:159` | 14 |
 | I9-user-base | adapter | missing diagnostic | 9 | `plugin/picker.steps.ts:352` | 16 |
 | I9-user-local | adapter | missing diagnostic | 9 | `plugin/picker.steps.ts:352` | 16 |
 | I9-project-base | adapter | missing diagnostic | 9 | `plugin/picker.steps.ts:352` | 16 |
@@ -462,7 +469,7 @@ The [replay guide](../../../docs/interactive-tui-harness.md#check-production-out
 | R5-local | adapter | lost adopted marketplace | 14 | `plugin/picker.steps.ts:870` | 16 |
 | R5-base | adapter | unexpected enabled field | 15 | `plugin/picker.steps.ts:870` | 17 |
 | R11-agent | adapter | lost result | 14 | `plugin/picker.steps.ts:681` | 21 |
-| R12-disabled | adapter | unchanged enabled | 16 | `plugin/installation.steps.ts:526` | 27 |
+| R12-disabled | adapter | unchanged enabled | 16 | `plugin/installation.steps.ts:561` | 27 |
 | R13-overflow | adapter | lost result | 31 | `plugin/picker.steps.ts:724` | 51 |
 | R2 | adapter | lost result | 10 | `plugin/picker.steps.ts:681` | 14 |
 | R3 | adapter | lost result | 11 | `plugin/picker.steps.ts:681` | 16 |
@@ -475,14 +482,14 @@ The [replay guide](../../../docs/interactive-tui-harness.md#check-production-out
 | R14-control | adapter | lost final warning | 28 | `plugin/picker.steps.ts:352` | 46 |
 | R14-short | adapter | lost final warning | 28 | `plugin/picker.steps.ts:352` | 46 |
 | R14-long | adapter | lost final warning | 45 | `plugin/picker.steps.ts:724` | 77 |
-| I3 | adapter | disabled | 16 | `plugin/installation.steps.ts:526` | 17 |
+| I3 | adapter | disabled | 16 | `plugin/installation.steps.ts:561` | 17 |
 | I4 | adapter | stale offer | 13 | `plugin/picker.steps.ts:352` | 19 |
 | I5 | adapter | wrong scope | 9 | `plugin/picker.steps.ts:352` | 16 |
-| I7-user-base | adapter | wrong layer | 19 | `config.steps.ts:154` | 20 |
-| I7-user-local | adapter | wrong layer | 19 | `config.steps.ts:154` | 20 |
-| I7-project-base | adapter | wrong layer | 19 | `config.steps.ts:154` | 20 |
-| I7-project-local | adapter | wrong layer | 19 | `config.steps.ts:154` | 20 |
-| I1 | adapter | missing skill | 28 | `plugin/installation.steps.ts:609` | 38 |
+| I7-user-base | adapter | wrong layer | 19 | `config.steps.ts:159` | 20 |
+| I7-user-local | adapter | wrong layer | 19 | `config.steps.ts:159` | 20 |
+| I7-project-base | adapter | wrong layer | 19 | `config.steps.ts:159` | 20 |
+| I7-project-local | adapter | wrong layer | 19 | `config.steps.ts:159` | 20 |
+| I1 | adapter | missing skill | 28 | `plugin/installation.steps.ts:644` | 38 |
 | R1 | adapter | double lock | 39 | `plugin/picker.steps.ts:338` | 39 |
 | K1 | adapter | write on cancel | 21 | `plugin/picker.steps.ts:602` | 21 |
 | I10 | adapter | absent server | 16 | `plugin/picker.steps.ts:537` | 17 |
@@ -490,16 +497,17 @@ The [replay guide](../../../docs/interactive-tui-harness.md#check-production-out
 | C2 | adapter | stale offer | 17 | `plugin/picker.steps.ts:352` | 20 |
 | C4 | adapter | stale offer | 16 | `plugin/picker.steps.ts:352` | 21 |
 | M1 | adapter | order | 12 | `plugin/picker.steps.ts:352` | 17 |
-| M2 | adapter | unchanged enabled | 13 | `plugin/installation.steps.ts:526` | 21 |
-| M2-space | adapter | changed sibling | 12 | `plugin/installation.steps.ts:526` | 18 |
+| M2 | adapter | unchanged enabled | 13 | `plugin/installation.steps.ts:561` | 21 |
+| M2-space | adapter | changed sibling | 12 | `plugin/installation.steps.ts:561` | 18 |
 | M5-space-true | adapter | wrong plugin key | 21 | `plugin/picker.steps.ts:668` | 28 |
-| M5-space-false | adapter | disabled | 22 | `plugin/installation.steps.ts:526` | 28 |
+| M5-space-false | adapter | disabled | 22 | `plugin/installation.steps.ts:561` | 28 |
 | M5-space-absent | adapter | wrote other layer | 21 | `plugin/picker.steps.ts:671` | 28 |
 | M5-form-true | adapter | wrong configuration | 18 | `plugin/picker.steps.ts:352` | 31 |
 | M5-form-false | adapter | wrong plugin key | 23 | `plugin/picker.steps.ts:668` | 31 |
 | M5-form-absent | adapter | wrong configuration | 18 | `plugin/picker.steps.ts:352` | 31 |
 | K10-install | adapter | lost focus | 29 | `plugin/picker.steps.ts:352` | 40 |
-| K10-reopen | adapter | sorted installations | 36 | `plugin/picker.steps.ts:352` | 49 |
+| K10-fresh | adapter | installation order | 15 | `plugin/picker.steps.ts:352` | 22 |
+| K10-reopen | adapter | installation order | 36 | `plugin/picker.steps.ts:352` | 49 |
 | K10-remove | adapter | lost focus | 34 | `plugin/picker.steps.ts:352` | 47 |
 | K10-refuse | adapter | lost focus | 30 | `plugin/picker.steps.ts:352` | 39 |
 | K6 | adapter | lingering overlay | 8 | `plugin/picker.steps.ts:392` | 13 |
@@ -515,9 +523,9 @@ The [replay guide](../../../docs/interactive-tui-harness.md#check-production-out
 | K4-60x19-Interrupt | adapter | lingering overlay | 14 | `plugin/picker.steps.ts:392` | 19 |
 | K5 | adapter | lost focus | 13 | `plugin/picker.steps.ts:352` | 21 |
 | R11-dependent | adapter | lost result | 14 | `plugin/picker.steps.ts:681` | 21 |
-| M3 | adapter | write on cancel | 17 | `config.steps.ts:275` | 17 |
-| M3-confirm | adapter | lost sibling | 11 | `plugin/installation.steps.ts:526` | 12 |
-| M3-orphan | adapter | pruned dependency | 16 | `plugin/installation.steps.ts:526` | 22 |
+| M3 | adapter | write on cancel | 17 | `config.steps.ts:280` | 17 |
+| M3-confirm | adapter | lost sibling | 11 | `plugin/installation.steps.ts:561` | 12 |
+| M3-orphan | adapter | pruned dependency | 16 | `plugin/installation.steps.ts:561` | 22 |
 | M3-plain-cancel | adapter | write on cancel | 35 | `plugin/picker.steps.ts:602` | 39 |
 | M3-plain-confirm | adapter | lost sibling | 32 | `plugin/picker.steps.ts:628` | 38 |
 | M3-left | adapter | write on cancel | 21 | `plugin/picker.steps.ts:602` | 22 |

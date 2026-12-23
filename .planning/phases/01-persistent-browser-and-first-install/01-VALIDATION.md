@@ -114,8 +114,8 @@ The examples live in `features/plugin/tui/`. Use that directory for earlier plan
 | PBC-01, PBC-06 | `browse.feature`, `catalog-text.feature` and `installed.feature` check scope, identity, terminal controls and raw targets. |
 | PBO-01, PBO-07 | `install-results.feature`, `terminal.feature`, `navigation.feature` and `uninstall.feature` check refresh, errors, duplicate input, dismissal, recovery and actual removal. |
 | PBL-02 | `install.feature`, `install-configuration.feature` and `install-scope.feature` compare scoped writes, activation and retained declarations with typed installs. |
-| PBV-01 | The pin passed 87 shared examples. All 1,771 runs covered the expected 16,876 transitions. Of those, 3,068 matched directly and 13,808 used only [recorded adjustments](01-CASES.md#current-comparison-after-gap-closure). |
-| PBV-02 | `node scripts/tui-browser-cases.mjs --audit-cases` checks 124 adapter examples including 14 command-only cases, plus two builtin reruns. All 126 injected faults failed at their assigned assertions. Clean runs passed 2,728 scenario steps. |
+| PBV-01 | The pin passed 88 shared examples. All 1,787 runs covered the expected 17,038 transitions. Of those, 3,096 matched directly and 13,942 used only [recorded adjustments](01-CASES.md#current-comparison-after-gap-closure). |
+| PBV-02 | `node scripts/tui-browser-cases.mjs --audit-cases` checks 125 adapter examples including 14 command-only cases, plus two builtin reruns. All 127 injected faults failed at their assigned assertions. Clean runs passed 2,750 scenario steps. |
 
 ## Validation Audit 2026-12-21
 
@@ -204,3 +204,11 @@ The full `npm run check` passed at `a01fe7156` with TEST_CONCURRENCY=1. Cucumber
 | Gaps found | 4 |
 | Resolved | 4 |
 | Escalated | 0 |
+
+## Alphabetical order and scope isolation
+
+The maintainer specified alphabetical order throughout the browser (D-PBT-07). The prototype's summary reflects insertion order. CR-20 therefore identified a missing regression test and an incorrect expectation for a fresh browser. CR-19's earlier fix introduced the wrong order on refresh. The [case record](01-CASES.md#alphabetical-order-after-the-main-merge) distinguishes the approved reference difference from the Pi defects.
+
+After merging main at `1f97216f1`, five current Pi scenarios failed on order or focus before the correction. The fresh browser already passed. With the correction all seven selected scenarios passed. Deliberately reverting the order of the displayed names failed K10-fresh at step 15 and K10-reopen at step 36. Both tests exercise real Project installations. The fresh browser leaves saved files in both scopes unchanged.
+
+Node v26.15.1 ran the complete checks at `3e580eccc`. Three probe tests, 15 comparison tests, six audit tests and both themed journeys passed. The matrix covered 3,574 separate homes. Its independent audit inspected 68,149,878 terminal cells. All four production reports matched the committed ledger. On 2026-12-23 the full `npm run check` passed with 2,889 adapter scenarios, seven platform skips, 251 builtin scenarios and 416 direct coverage records. An earlier invocation inherited umask 077 from the report collector, which gave the rollback fixture the mode it intended to change to. The direct rollback pair and full check passed with the normal umask 022 on unchanged inputs.

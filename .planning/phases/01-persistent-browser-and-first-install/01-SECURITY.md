@@ -20,7 +20,7 @@ created: "2026-12-21"
 
 ## Threat Register
 
-The 17 plans share the dependency check. The table counts it once. The [case ledger](01-CASES.md) and [validation results](01-VALIDATION.md) identify the corresponding automated checks on the merged tree at `a01fe7156`.
+The 17 plans share the dependency check. The table counts it once. The [case ledger](01-CASES.md) and [validation results](01-VALIDATION.md) identify the corresponding automated checks on the merged tree at `3e580eccc`.
 
 | Threat ID | Category | Component | Severity | Disposition | Mitigation | Status |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -78,7 +78,7 @@ The 17 plans share the dependency check. The table counts it once. The [case led
 | T-01-46 | Tampering | Confirmed Project action | high | mitigate | M3-plain compares both saved maps on Cancel and verifies the Project deletion and User sibling on confirmation. Both deliberate file faults failed. | closed |
 | T-01-47 | Repudiation | Unstyled confirmation evidence | medium | mitigate | The plain pair saves the pin with no marker and checks the destination after Enter. Pi also shows the correct label before Enter. The marker allowance applies to 80 frames. | closed |
 | T-01-48 | Tampering | Replay selector | high | mitigate | replaySelector resolves registered folder names in memory. Exact restored names select a single run. Unknown inputs fail and the Set removes overlap with parents. | closed |
-| T-01-49 | Repudiation | Frozen PTY and profile proof | medium | mitigate | The full matrix and four digest-checked streams share the frozen inputs. The audit rejects stale fingerprints, missing examples and incorrect fault targets. All 126 proofs matched. | closed |
+| T-01-49 | Repudiation | Frozen PTY and profile proof | medium | mitigate | The full matrix and four digest-checked streams share the frozen inputs. The audit rejects stale fingerprints, missing examples and incorrect fault targets. All 127 proofs matched. | closed |
 | T-01-50 | Spoofing | Paired terminal judgments | high | mitigate | The comparator checks raw controls and input order before adjustments. The unstyled case changes exactly one space. Deliberate focus, control and missing-frame faults failed. | closed |
 | T-01-51 | Information disclosure | Rejected sources during state loading | high | mitigate | State validation omits rejected URLs. Browse names the scope without forwarding the error chain. Both startup examples check terminal output and unchanged files. The list tool tests cover the shared reader. | closed |
 
@@ -128,3 +128,7 @@ The [second review](01-REVIEW-FOLLOWUP.md) reopened six entries covering four de
 | Threats found | 52 |
 | Closed | 52 |
 | Open | 0 |
+
+## Alphabetical order and scope isolation
+
+The browser sorts copies of plugin lists. Scoped identity still determines the action target. K10-fresh checks that viewing the list leaves both scopes unchanged. K10-reopen checks the actual installation against the typed command. The merge preserves the router's restricted read view for Info and separates it from the browser's offer and removal preview arguments. The focused handler, registration, scope gate and dispatch tests passed. No new write path or network call was introduced.
