@@ -73,6 +73,11 @@ describe("readAgentFrontmatter", () => {
       },
     },
     {
+      description: "D-RG15-01: a memory list of one scope as that scope",
+      agentFile: "---\nmemory: [project]\n---\nBody.\n",
+      expectedAgentFile: { raw: { memory: "project" }, body: "Body." },
+    },
+    {
       description: "D-PG7-05: booleans and numbers as their text, and yes as a string",
       agentFile:
         "---\nbackground: true\nasync: True\nname: 123\neffort: 32000\nmemory: yes\n---\nBody.\n",
@@ -1173,6 +1178,61 @@ Body.
 
       // assert
       assert.strictEqual(agentFile, expectedAgentFile);
+    });
+  }
+
+  for (const scope of ["project", "user"] as const) {
+    test(`D-RG15-01: writes the memory field of the scope ${scope} right after the async line`, () => {
+      // arrange
+      const memory = { scope, path: "acme-bot" };
+      const expectedAgentFile = `---
+name: acme:bot
+description: d
+systemPromptMode: replace
+inheritProjectContext: true
+inheritSkills: false
+advertise: true
+async: true
+memory:
+  scope: ${scope}
+  path: acme-bot
+provenance:
+  generatedBy: pi-claude-marketplace
+  sourcePlugin: acme
+  sourceAgent: bot
+  sourcePath: agents/bot.md
+  droppedFields: []
+  droppedTools: []
+  warnings: []
+---
+
+Body.
+`;
+
+      // act
+      const agentFile = emitGeneratedAgentFile({
+        frontmatter: {
+          name: "acme:bot",
+          description: "d",
+          skills: [],
+          inheritSkills: false,
+          async: true,
+          memory,
+        },
+        provenance: {
+          pluginName: "acme",
+          sourceName: "bot",
+          sourcePath: "agents/bot.md",
+          droppedFields: [],
+          droppedTools: [],
+          warnings: [],
+        },
+        body: "Body.",
+      });
+
+      // assert
+      assert.strictEqual(agentFile, expectedAgentFile);
+      assert.deepStrictEqual(parseFrontmatter(agentFile).frontmatter.memory, memory);
     });
   }
 });

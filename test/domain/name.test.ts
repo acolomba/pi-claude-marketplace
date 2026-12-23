@@ -3,6 +3,7 @@ import { describe, test } from "node:test";
 
 import {
   addedMarketplaceNameRefusal,
+  agentMemoryPath,
   assertRecordedMarketplaceName,
   assertSafeName,
   builtinMcpServerName,
@@ -1536,6 +1537,53 @@ describe("generatedAgentName", () => {
       });
     });
   }
+});
+
+describe("agentMemoryPath", () => {
+  for (const { plugin, source, namespace, expectedPath } of [
+    { plugin: "acme", source: "bot", namespace: [], expectedPath: "acme-bot" },
+    {
+      plugin: "acme",
+      source: "security",
+      namespace: ["review", "deep"],
+      expectedPath: "acme-review-deep-security",
+    },
+    { plugin: "Acme", source: "Bot_v2", namespace: [], expectedPath: "Acme-Bot_v2" },
+    { plugin: "acme", source: "v1-2", namespace: [], expectedPath: "acme-v1-2" },
+    { plugin: "acme", source: "v1.2", namespace: [], expectedPath: "acme-v1-2-5e6ff6bf" },
+  ]) {
+    test(`D-RG15-01: names the memory of ${JSON.stringify(source)} of ${plugin} in the folders ${JSON.stringify(namespace)} ${expectedPath}`, () => {
+      // arrange
+      const folders = namespace;
+
+      // act
+      const memoryPath = agentMemoryPath(plugin, source, folders);
+
+      // assert
+      assert.strictEqual(memoryPath, expectedPath);
+    });
+  }
+
+  test("D-RG15-01: keeps no path or YAML character of a crafted name", () => {
+    // arrange
+    const plugin = "../ac:me";
+    const source = "bot: x\nscope: user";
+    const namespace = ["..", String.raw`a\b`, "c d"];
+
+    // act
+    const memoryPath = agentMemoryPath(plugin, source, namespace);
+
+    // assert
+    assert.match(memoryPath, /^[A-Za-z0-9_-]+$/);
+  });
+
+  test("D-RG15-01: names an agent with no folders after its plugin and itself", () => {
+    // act
+    const memoryPath = agentMemoryPath("acme", "bot");
+
+    // assert
+    assert.strictEqual(memoryPath, "acme-bot");
+  });
 });
 
 describe("declaredAgentName", () => {

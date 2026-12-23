@@ -169,6 +169,7 @@ test("D-RG6-03: a plugin agent copy takes the generated file's fields and leaves
     inheritSkills: true,
     advertise: true,
     async: true,
+    memory: { scope: "project", path: "demo-reviewer" },
     provenance: { generatedBy: "pi-claude-marketplace", sourcePlugin: "demo" },
   };
 

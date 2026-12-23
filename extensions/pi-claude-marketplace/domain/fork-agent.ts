@@ -201,8 +201,10 @@ function skillFields(
 /**
  * D-RG6-03: a runtime copy of a generated plugin agent, from its file's
  * frontmatter and body. The copy leaves out `name` and `aliases`, so it never
- * collides with the original's identity keys, and `advertise`, `async`, and
- * `provenance`, which a runtime definition does not take. A field the file
+ * collides with the original's identity keys, and `advertise`, `async`,
+ * `memory`, and `provenance`, which a runtime definition does not take. So the
+ * copy of an agent with memory has no notes, but it keeps the three tools that
+ * the memory added to the agent's list (D-RG15-01). A field the file
  * leaves out takes pi-subagents' default for a custom agent's file.
  */
 export function pluginAgentCopy(
