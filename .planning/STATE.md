@@ -4,16 +4,16 @@ milestone: plugin-browser-tui
 milestone_name: Plugin Browser TUI
 current_phase: 2
 current_phase_name: Search and Navigation
-status: planning
-stopped_at: Phase 1 accepted. Phase 2 is ready for planning.
-last_updated: "2026-12-23T12:21:46.995Z"
+status: executing
+stopped_at: Phase 2 is planned in eight plans and ready to execute.
+last_updated: "2026-12-23T17:01:00.193Z"
 last_activity: 2026-12-23
-last_activity_desc: Phase 01 complete, transitioned to Phase 2
-state_head: dd4f79e2209b768339ec594b3c18758f0d552632
+last_activity_desc: Phase 2 planned and checked
+state_head: d4de5fdc7ca2182eddce509d65ed0bc687a1bed2
 progress:
   total_phases: 8
   completed_phases: 1
-  total_plans: 17
+  total_plans: 25
   completed_plans: 17
   percent: 13
 ---
@@ -31,10 +31,10 @@ component as a working Pi artifact.
 
 ## Current Position
 
-Phase: 2 — Search and Navigation
+Phase: 02 (Search and Navigation) — READY TO EXECUTE
 Plan: Not started
-Status: Ready to plan
-Last activity: 2026-12-23 — Phase 01 complete, transitioned to Phase 2
+Status: Ready to execute
+Last activity: 2026-12-23 — Phase 2 planned and checked
 
 Progress: [█░░░░░░░░░] 13% of the milestone (1 of 8 phases complete)
 
@@ -94,10 +94,10 @@ Earlier quick tasks are in [STATE-ARCHIVE.md](STATE-ARCHIVE.md).
 
 ## Operator Next Steps
 
-Plan [Phase 2, Search and Navigation](ROADMAP.md#phase-2-search-and-navigation).
-Start with one functional area. Write the scenarios in `features/plugin/tui/`
-and run them against the pinned prototype before implementing them in Pi.
-Keep unfinished controls hidden and record temporary differences.
+Execute [Phase 2, Search and Navigation](ROADMAP.md#phase-2-search-and-navigation),
+one plan at a time: `/gsd-execute-phase 2`. The decision-coverage tool cannot
+read this phase's context file, which has no decision IDs. The table in
+`02-08-PLAN.md` covers the decisions by hand, and the plan checker reviewed it.
 
 ## Performance Metrics
 

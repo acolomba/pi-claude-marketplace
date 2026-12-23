@@ -23,7 +23,7 @@ Set `TMPDIR=/var/tmp/pbt` before a heavy command.
 ## Sampling Rate
 
 - **For each commit:** direct coverage of the changed pairs, and the area's scenarios on the pin and in Pi. The commit hook runs `npm run check:commit`.
-- **For each plan:** the area's comparison cases at 60×20, 80×24 and 100×32, then `npm run check` on the merged tree.
+- **For each plan:** the area's comparison cases at 60×20, 80×24 and 100×32, then `npm run check` on the merged tree. The search code (02-02) reruns only older cases; its own cases and ledger rows are recorded in 02-03.
 - **Phase gate:** `npm run check`, both Cucumber profiles over `features/plugin/tui`, `node scripts/tui-compare.mjs --all` and `--self-test`, `node scripts/tui-browser-cases.mjs --test-audit` and `--audit-cases`, and `npm run test:tui`, all on one tree. No other gate runs the TUI scripts.
 
 ## Coverage by risk

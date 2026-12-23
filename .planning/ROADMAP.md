@@ -181,8 +181,33 @@ The [case inventory](phases/01-persistent-browser-and-first-install/01-CASES.md)
   4. Keyboard paging, bounds and mouse controls reach the first and last rows of the full sorted or filtered list and show the visible range. With a fixed viewport, navigation formats only visible rows and a bounded margin as catalogs and histories grow.
   5. At 60×20 and above, the logo, glyphs, wrapped controls, focus and hints fit, including in monochrome. Empty lists, canceled clicks, drags, key releases and undersized terminals cannot activate hidden actions. Resizing restores the usable view.
 
-**Plans**: TBD
+**Plans**: 8 plans in 8 waves
 **UI hint**: yes
+
+Plans:
+**Wave 1**
+- [ ] 02-01-PLAN.md — Restore the prototype comparison, keep focus by plugin identity and format only visible rows.
+
+**Wave 2** *(blocked on Wave 1 completion)*
+- [ ] 02-02-PLAN.md — Search every list from one editor, with tabs, Escape order and hints.
+
+**Wave 3** *(blocked on Wave 2 completion)*
+- [ ] 02-03-PLAN.md — Compare the search journeys with the prototype and record their evidence.
+
+**Wave 4** *(blocked on Wave 3 completion)*
+- [ ] 02-04-PLAN.md — Edit search text with Unicode input, cut, restore and paste.
+
+**Wave 5** *(blocked on Wave 4 completion)*
+- [ ] 02-05-PLAN.md — Choose the scope and filter by status and marketplace.
+
+**Wave 6** *(blocked on Wave 5 completion)*
+- [ ] 02-06-PLAN.md — Page, scroll, click and drag through long lists.
+
+**Wave 7** *(blocked on Wave 6 completion)*
+- [ ] 02-07-PLAN.md — Show complete plugin facts in rows and Info.
+
+**Wave 8** *(blocked on Wave 7 completion)*
+- [ ] 02-08-PLAN.md — Run the full comparison and production audit on one tree.
 
 For large-list virtualization, measure row formatting and navigation with
 a fixed viewport as data grows. Measure full-set filtering and ranking

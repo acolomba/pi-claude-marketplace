@@ -769,22 +769,22 @@ handleMouse: (event: TuiMouseEvent) => browser.handleMouse(event),
 | A4 | Six plans fit one executor context each. Plan 2 is the largest | Order of work | Medium. Plan 2 can split at the editor |
 | A5 | `handleMouse` exists at every Pi version from the declared floor on | Pi contract | Low. Checked at 1.9.1 and 1.10.0 only. An older host without it ignores the member |
 
-## Open Questions
+## Open Questions (RESOLVED)
 
-1. **Where does the cursor go when a scope change removes the focused row?**
+1. **Where does the cursor go when a scope change removes the focused row?** — RESOLVED: to the row that took its place (02-CONTEXT.md, "Decided after research", [Focus]).
    - What we know: CONTEXT and TUI-S46 say the row that took its place. The pin goes to the first row, in the run above and in `keepRow` (t:487).
    - What is unclear: which of the two the comparison should accept.
    - Recommendation: follow CONTEXT, which is locked, and record one reviewed difference for that case. If the maintainer prefers the pin, it is a one-line change.
 
-2. **What does Browse show under All when a plugin is installed in both scopes and the Installed filter is on?**
+2. **What does Browse show under All when a plugin is installed in both scopes and the Installed filter is on?** — RESOLVED: each installed record once, and an offered plugin once for each scope record (02-CONTEXT.md, "Decided after research", [Rows]).
    - What we know: the pin shows the User record, once per marketplace record, so it can appear twice as the same row (run). That is an effect of its fixture model.
    - Recommendation: show each installed record once, with its own scope and status, as the Installed tab does. Record the difference.
 
-3. **How does Info word companions and dependencies?**
+3. **How does Info word companions and dependencies?** — RESOLVED: the prototype's sentence for a missing companion, `Requires X` for a loaded one, then `Dependencies: a, b` (02-CONTEXT.md, "Decided after research", [Info]).
    - What we know: the prototype has `{requires X} Runtime requirement; installation can proceed.` and no dependencies line. The typed Info prints `requires:` and `dependencies:` lines.
    - Recommendation: show the prototype's sentence only for a missing companion, a plain `Requires X` for a loaded one, and `Dependencies: a, b` after them.
 
-4. **Do reasons keep the token form?**
+4. **Do reasons keep the token form?** — RESOLVED: yes, and `options not set` is left out when a note names the options (02-CONTEXT.md, "Decided after research", [Info]).
    - What we know: `info.reasons` holds short tokens. The prototype shows full sentences. For a partial plugin the tokens are [VERIFIED: extensions/pi-claude-marketplace/shared/probe-classifiers.ts:77-83] `"unsupported hooks"`, `"lsp"`, `"unsupported source"`, `"unsupported component"`, `"unsupported mcp"` and `"options not set"`. An unavailable plugin can add `"malformed mcp"`, `"source missing"`, `"unreadable manifest"` and `"invalid manifest"` (lines 90-95).
    - So a plugin with a required option that has no value is a partial plugin, and its reason and its note say the same thing twice.
    - Recommendation: print each token as `⊘ token`, as the blocked form does today, and leave out `options not set` when the note that names the options is present. Do not invent sentences for the tokens.
