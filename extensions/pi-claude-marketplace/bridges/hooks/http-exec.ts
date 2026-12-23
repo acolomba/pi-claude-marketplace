@@ -11,12 +11,11 @@ import { hookDebugLog } from "../../shared/debug-log.ts";
 
 import { withHookDeadline } from "./abort.ts";
 import { capHookContext } from "./context-cap.ts";
-import { endedResult } from "./ended-result.ts";
+import { endedResult, requestFailure } from "./ended-result.ts";
 import { redactHttpHookText } from "./hook-labels.ts";
 import { saveHookOutput } from "./hook-output-files.ts";
 import { buildPayload } from "./hook-payload.ts";
 import { httpHookHeaders } from "./http-headers.ts";
-import { onFailureBlock } from "./on-failure.ts";
 import { serializeWithTruncation } from "./spawn-helpers.ts";
 import { ceilingBound, collectStreamText } from "./stream-text.ts";
 import { resolveTimeoutSeconds } from "./timeout.ts";
@@ -97,12 +96,7 @@ function responseObject(body: string): object | undefined {
 
 function observeOnly(entry: RoutingEntry): boolean {
   const event = entry.claudeEvent;
-  return (
-    event === "Notification" ||
-    event === "StopFailure" ||
-    event === "SessionEnd" ||
-    event === "PostCompact"
-  );
+  return event === "Notification" || event === "StopFailure" || event === "SessionEnd";
 }
 
 const FAILURE_LIMIT = 200;
@@ -123,14 +117,6 @@ function httpFailure(entry: RoutingEntry, cause: string, timedOut = false): Hook
   const error = redactHttpHookText(cause, entry.handlerDecl.url).slice(0, FAILURE_LIMIT);
   hookDebugLog(`http: ${error}`);
   const failure: HookExecResult = { kind: "noop", failure: { kind: "http", error } };
-  if (
-    observeOnly(entry) ||
-    entry.claudeEvent === "SubagentStart" ||
-    entry.claudeEvent === "PostModelSwitch"
-  ) {
-    return failure;
-  }
-
   const facts = {
     startFailed: true,
     timedOut,
@@ -138,7 +124,7 @@ function httpFailure(entry: RoutingEntry, cause: string, timedOut = false): Hook
     stdout: "",
     stderr: timedOut ? "" : error,
   };
-  return onFailureBlock(entry, facts, failure) ?? failure;
+  return requestFailure(entry, facts, failure);
 }
 
 async function withCappedContext(

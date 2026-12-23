@@ -1,7 +1,10 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import { endedResult } from "../../../extensions/pi-claude-marketplace/bridges/hooks/ended-result.ts";
+import {
+  endedResult,
+  requestFailure,
+} from "../../../extensions/pi-claude-marketplace/bridges/hooks/ended-result.ts";
 import { PLUGIN_HOOK_ORIGIN } from "../../../extensions/pi-claude-marketplace/bridges/hooks/routing-state.ts";
 import { asAbsolutePluginRoot } from "../../../extensions/pi-claude-marketplace/domain/plugin-root.ts";
 import { resolveOptions } from "../../../extensions/pi-claude-marketplace/domain/user-config.ts";
@@ -135,6 +138,83 @@ describe("endedResult", () => {
         succeeded: false,
         output: 'failed; blocking because onFailure is "block"\ndisk full',
       },
+    });
+  });
+});
+
+const FAILED_REQUEST = {
+  startFailed: true,
+  timedOut: false,
+  exitCode: null,
+  stdout: "",
+  stderr: "HTTP 500",
+} satisfies HookExitFacts;
+
+const FAILURE = {
+  kind: "noop",
+  failure: { kind: "http", error: "HTTP 500" },
+} satisfies HookExecResult;
+
+const STRICT = { type: "http", url: "http://local.test/", once: true, onFailure: "block" };
+
+describe("requestFailure", () => {
+  for (const claudeEvent of [
+    "Notification",
+    "StopFailure",
+    "SessionEnd",
+    "SubagentStart",
+    "PostModelSwitch",
+    "SessionStart",
+  ] as const) {
+    test(`never turns a failure on ${claudeEvent} into a block`, () => {
+      // arrange
+      const entry = skillEntry({ claudeEvent, handlerDecl: STRICT });
+
+      // act
+      const outcome = requestFailure(entry, FAILED_REQUEST, FAILURE);
+
+      // assert
+      assert.deepStrictEqual(outcome, FAILURE);
+    });
+  }
+
+  test("blocks another event when the hook sets onFailure block", () => {
+    // arrange
+    const entry = skillEntry({ handlerDecl: STRICT });
+
+    // act
+    const outcome = requestFailure(entry, FAILED_REQUEST, FAILURE);
+
+    // assert
+    assert.deepStrictEqual(outcome, {
+      kind: "block",
+      reason: '[http://local.test/]: failed; blocking because onFailure is "block"\nHTTP 500',
+      suppressOriginalPrompt: true,
+    });
+  });
+
+  test("returns the failure of a hook that lets it pass", () => {
+    // arrange
+    const entry = skillEntry();
+
+    // act
+    const outcome = requestFailure(entry, FAILED_REQUEST, FAILURE);
+
+    // assert
+    assert.deepStrictEqual(outcome, FAILURE);
+  });
+
+  test("adds a PostCompact failure to the notice", () => {
+    // arrange
+    const entry = skillEntry({ claudeEvent: "PostCompact" });
+
+    // act
+    const outcome = requestFailure(entry, FAILED_REQUEST, FAILURE);
+
+    // assert
+    assert.deepStrictEqual(outcome, {
+      ...FAILURE,
+      postCompactRun: { succeeded: false, output: "HTTP 500" },
     });
   });
 });

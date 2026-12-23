@@ -4,8 +4,10 @@
 // spends a skill's `once` hook (D-RG10-03), and the line of a PostCompact hook
 // in the notice after `/compact` (D-BG-503).
 
+import { onFailureBlock } from "./on-failure.ts";
 import { postCompactRunOf } from "./payloads/post-compact.ts";
 
+import type { BucketAEvent } from "../../domain/components/hook-events.ts";
 import type { HookExecResult } from "./exec-result.ts";
 import type { HookExitFacts } from "./on-failure.ts";
 import type { RoutingEntry } from "./routing-state.ts";
@@ -56,4 +58,29 @@ export function endedResult(
   }
 
   return { ...result, postCompactRun: postCompactRunOf(facts, answer, failure !== undefined) };
+}
+
+// A failed request never blocks these events, whatever `onFailure` says.
+const NEVER_BLOCKED: ReadonlySet<BucketAEvent> = new Set<BucketAEvent>([
+  "Notification",
+  "StopFailure",
+  "SessionEnd",
+  "SubagentStart",
+  "PostModelSwitch",
+  "SessionStart",
+]);
+
+/**
+ * The result of a hook whose request failed: `failure`, or the block that
+ * `onFailure: "block"` makes of it on an event that can block (D-CF5-18).
+ */
+export function requestFailure(
+  entry: RoutingEntry,
+  facts: HookExitFacts,
+  failure: HookExecResult,
+): HookExecResult {
+  const block = NEVER_BLOCKED.has(entry.claudeEvent)
+    ? undefined
+    : onFailureBlock(entry, facts, failure);
+  return endedResult(entry, facts, failure, block);
 }
