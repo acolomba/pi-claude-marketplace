@@ -6391,6 +6391,49 @@ describe("HTTP failure notices", () => {
   });
 });
 
+const MCP_FAILURE = {
+  kind: "noop",
+  failure: { kind: "mcp", error: "MCP server 'ghost' not connected" },
+} as const;
+
+function mcpToolEntry(
+  claudeEvent: BucketAEvent,
+  hook: { readonly pluginId: string; readonly server: string; readonly tool: string },
+): RoutingEntry {
+  const { pluginId, server, tool } = hook;
+  return {
+    ...createRoutingEntry({ pluginId, claudeEvent, rawMatcher: "Bash", declarationIndex: 0 }),
+    handlerDecl: { type: "mcp_tool", server, tool },
+  };
+}
+
+describe("MCP tool failure notices (D-RG14-05)", () => {
+  test("shows the cause of a failed PostToolUse hook on each call", async () => {
+    // arrange
+    const runtime = createHooksRuntime();
+    runtime.advanceGeneration();
+    runtime.setRoutingBucket("PostToolUse", [
+      mcpToolEntry("PostToolUse", { pluginId: "demo", server: "ghost", tool: "echo" }),
+    ]);
+    const host = createNoticeHost("/workspace/mcp-failures");
+    const handler = toolResultCompositeHandler(
+      runtime,
+      runtime.currentGeneration(),
+      host.pi,
+      createRecordingExecutor({ demo: MCP_FAILURE }, []),
+    );
+
+    // act
+    await handler(createToolResultEvent(false), host.context);
+    await handler(createToolResultEvent(false), host.context);
+
+    // assert
+    const notice = hookNoticeEntry("PostToolUse:Bash hook error: MCP server 'ghost' not connected");
+    assert.deepStrictEqual(host.capture.entries, [notice, notice]);
+    host.capture.assertValid();
+  });
+});
+
 describe("start failure notices (D-PG5-12)", () => {
   test("shows a hook that cannot start on the first event and not on the second", async () => {
     // arrange

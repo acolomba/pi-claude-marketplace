@@ -95,6 +95,12 @@ void ({ kind: "agent", cause: "delegate", error: "private" } satisfies HookFailu
 void ({ kind: "noop", failure: { kind: "http", error: "HTTP 500" } } satisfies HookExecResult);
 // @ts-expect-error an HTTP failure carries the error text
 void ({ kind: "http" } satisfies HookFailure);
+void ({
+  kind: "noop",
+  failure: { kind: "mcp", error: "MCP server 'ghost' not connected" },
+} satisfies HookExecResult);
+// @ts-expect-error an MCP tool failure carries the error text
+void ({ kind: "mcp" } satisfies HookFailure);
 void ({ kind: "exit", stderr: "" } satisfies HookFailure);
 void ({
   kind: "noop",
