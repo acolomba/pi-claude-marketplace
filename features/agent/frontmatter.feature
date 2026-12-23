@@ -1569,3 +1569,24 @@ Feature: Agent frontmatter
 
       Keep notes about the project.
       """
+
+  Scenario: Applying a config that declares a plugin with a local memory agent reports the memory field as dropped
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has these agents:
+      | file      | name   | description            | memory | body                          |
+      | keeper.md | keeper | Keeps the build notes. | local  | Keep notes about the project. |
+    Given the marketplace "fixtures" is added to the project scope
+    Given a config in scope project and layer base, with these plugins:
+      | marketplace | plugin | enabled |
+      | fixtures    | demo   |         |
+    When the user runs "/claude:plugin apply --scope project"
+    Then the command reports these results:
+      | kind                      | severity | needs reload | tally label | tally failures | tally warnings | tally success count | header                                                   | lines                           |
+      | reconcile-applied-cascade | info     | true         | Reconcile   | 0              | 0              | 1                   |                                                          |                                 |
+      | diagnostic                | warning  | false        |             |                |                |                     | 1 post-install warning surfaced from reconcile installs. | [keeper] dropped fields: memory |
+    Then the results list these marketplaces and plugins:
+      | marketplace name | marketplace scope | id            | name | status    | reasons               | scope   | version |
+      | fixtures         | project           | demo@fixtures | demo | installed | requires pi-subagents | project | 1.0.0   |

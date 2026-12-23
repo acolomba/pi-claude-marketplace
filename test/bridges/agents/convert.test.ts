@@ -3519,23 +3519,35 @@ describe("D-RG15-01 agent memory", () => {
     );
   });
 
-  test("D-RG15-02: memory: local stays a dropped field", () => {
-    // arrange
-    const expectedFile = expectedMcpAgentFile({
-      toolsField: "tools: grep",
-      inheritSkills: false,
-      droppedFields: ["memory"],
-      droppedTools: [],
-      warnings: [],
+  for (const memory of [
+    "local",
+    "true",
+    "Project",
+    "USER",
+    "",
+    "user,project",
+    "team",
+    " project ",
+    "1",
+  ]) {
+    test(`D-RG15-02: memory: ${JSON.stringify(memory)} stays a dropped field and adds no tool`, () => {
+      // arrange
+      const expectedFile = expectedMcpAgentFile({
+        toolsField: "tools: grep",
+        inheritSkills: false,
+        droppedFields: ["memory"],
+        droppedTools: [],
+        warnings: [],
+      });
+
+      // act
+      const agent = convertMcpAgent({ description: "d", tools: "Grep", memory }, undefined);
+
+      // assert
+      assert.strictEqual(agent.fileContent, expectedFile);
+      assert.deepStrictEqual(agent.droppedFields, ["memory"]);
     });
-
-    // act
-    const agent = convertMcpAgent({ description: "d", tools: "Grep", memory: "local" }, undefined);
-
-    // assert
-    assert.strictEqual(agent.fileContent, expectedFile);
-    assert.deepStrictEqual(agent.droppedFields, ["memory"]);
-  });
+  }
 });
 
 describe("convertAgent tool token edge cases", () => {
