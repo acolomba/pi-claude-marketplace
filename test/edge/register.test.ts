@@ -2570,7 +2570,7 @@ describe("registerClaudePluginCommand", () => {
     await command;
 
     // assert
-    assert.equal(offers[4], "  ❯ ○ plain (available)  @facts-mp  [project]");
+    assert.equal(offers[5], "  ❯ ○ plain (available)  @facts-mp  [project]");
     assert.deepStrictEqual(await readdir(cacheFolder), ["facts-mp.json"]);
     verify(ctx);
     verify(ui);
