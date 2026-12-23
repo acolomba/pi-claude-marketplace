@@ -70,6 +70,23 @@ export function thumbOf({ room, shown, total, offset, lastOffset }: ScrollState)
   return { start, size };
 }
 
+/** Draws one row of a scrollbar: an arrow at each end, and the thumb on its track. */
+export function scrollGlyph(
+  row: number,
+  room: number,
+  thumb: { readonly start: number; readonly size: number },
+): string {
+  if (row === 0) {
+    return "↑";
+  }
+
+  if (row === room - 1) {
+    return "↓";
+  }
+
+  return row >= thumb.start && row < thumb.start + thumb.size ? "┃" : "│";
+}
+
 /** Names the visible part, such as entries 1 to 14 of 40. */
 export function rangeText(offset: number, end: number, total: number): string {
   return String(offset + 1) + "\u2013" + String(end) + " of " + String(total);

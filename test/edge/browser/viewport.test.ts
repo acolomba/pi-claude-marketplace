@@ -4,6 +4,7 @@ import { describe, test } from "node:test";
 
 import {
   rangeText,
+  scrollGlyph,
   thumbOf,
   windowOf,
 } from "../../../extensions/pi-claude-marketplace/edge/browser/viewport.ts";
@@ -145,6 +146,19 @@ describe("thumbOf", () => {
     });
   }
 });
+
+for (const { place, start, glyphs } of [
+  { place: "first", start: 1, glyphs: "↑┃┃│││↓" },
+  { place: "last", start: 4, glyphs: "↑│││┃┃↓" },
+]) {
+  test("scrollGlyph draws the arrows around a thumb in the " + place + " place", () => {
+    // act
+    const drawn = Array.from({ length: 7 }, (_, row) => scrollGlyph(row, 7, { start, size: 2 }));
+
+    // assert
+    assert.equal(drawn.join(""), glyphs);
+  });
+}
 
 test("rangeText counts from one", () => {
   // act

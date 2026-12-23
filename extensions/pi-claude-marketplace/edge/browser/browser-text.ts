@@ -4,9 +4,14 @@ import { truncateToWidth, visibleWidth, wrapTextWithAnsi } from "@earendil-works
 /** Only an inspection line of the browser itself may start with a reserved mark. */
 export type DocumentLine = string | { readonly inspection: string };
 
-/** Replaces the control, bidirectional and line-breaking characters of catalog text. */
+/** Replaces each control, bidirectional and line-breaking character by a space. */
+export function plain(value: string): string {
+  return value.replace(/[\p{Cc}\p{Bidi_Control}\p{Zl}\p{Zp}]/gu, " ");
+}
+
+/** Makes catalog text safe to draw, without the spaces around it. */
 export function clean(value: string): string {
-  return value.replace(/[\p{Cc}\p{Bidi_Control}\p{Zl}\p{Zp}]/gu, " ").trim();
+  return plain(value).trim();
 }
 
 /** Shortens text to a number of terminal cells and shows the cut. */

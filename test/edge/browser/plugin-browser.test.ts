@@ -29,6 +29,7 @@ const enter = "\r",
 function plugin(overrides: Partial<PluginEntry> = {}): PluginEntry {
   return {
     name: "fmt",
+    displayName: undefined,
     marketplace: "tools",
     version: "1",
     description: "Code formatter",
@@ -140,7 +141,7 @@ function setup(
   return { browser, terminal, press, screen, key, calls, exits: () => exits, frames: () => frames };
 }
 
-function countedCatalog(count: number) {
+function countedCatalog(count: number, query = "") {
   const reads = { name: 0, description: 0 };
   const plugins = Array.from({ length: count }, (_, i) =>
     plugin({ name: "lib-" + String(i).padStart(4, "0") }),
@@ -159,6 +160,10 @@ function countedCatalog(count: number) {
 
   const view = setup([market(plugins)]);
   view.screen();
+  for (const input of query && [...Array.from(query), enter]) {
+    view.key(input);
+  }
+
   function press(input: string) {
     Object.assign(reads, { name: 0, description: 0 });
     view.browser.handleInput(input);
@@ -267,7 +272,7 @@ test("selects a neighboring row and scrolls complete entries into view", async (
   ]);
   // act
   const last = await view.press(pageDown, end);
-  const first = await view.press(pageUp, home, up);
+  const first = await view.press(pageUp, home);
   // assert
   assert.match(last, /❯ ○ item44 .*[\s\S]*\u201345 of 45/u);
   assert.match(first, /❯ ○ item00 /u);
@@ -761,7 +766,7 @@ test("keeps the scoped offer after a refused install to a missing destination", 
   // assert
   assert.equal(view.calls.find((call) => call.action === "install")?.scope, "project");
   assert.match(refusal, /‹ fmt[\s\S]*❯ Install\nInfo\n⊘ Refused/u);
-  assert.match(catalog, /‹ tools \[user\]\n❯ ○ fmt \(available\) {2}\[user\]/u);
+  assert.match(catalog, /‹ tools \[user\]\n⌕ Search plugins…\n❯ ○ fmt \(available\) {2}\[user\]/u);
   assert.match(marketplace, /❯ Browse plugins \(1\)/u);
   assert.match(root, /❯ tools \[user\]/u);
   assert.equal(view.exits(), 1);
@@ -1363,20 +1368,26 @@ for (const [name, key] of [
   ["PgDn", pageDown],
   ["End", end],
 ] as const) {
-  test("PBC-07: " + name + " formats as many plugins in a long list as in a short one", () => {
-    // arrange
-    const short = countedCatalog(100);
-    const long = countedCatalog(2000);
+  for (const query of ["", "lib"]) {
+    const list = query ? "searched list" : "list";
+    test(
+      "PBC-07: " + name + " formats as many plugins in a long " + list + " as in a short one",
+      () => {
+        // arrange
+        const short = countedCatalog(100, query);
+        const long = countedCatalog(2000, query);
 
-    // act
-    const shortReads = short.press(key);
-    const longReads = long.press(key);
+        // act
+        const shortReads = short.press(key);
+        const longReads = long.press(key);
 
-    // assert
-    assert.deepStrictEqual(longReads, shortReads);
-    assert.ok(shortReads.description > 0);
-    assert.ok(shortReads.description <= shortReads.visible + 2, JSON.stringify(shortReads));
-  });
+        // assert
+        assert.deepStrictEqual(longReads, shortReads);
+        assert.ok(shortReads.description > 0);
+        assert.ok(shortReads.description <= shortReads.visible + 2, JSON.stringify(shortReads));
+      },
+    );
+  }
 }
 
 test("PBC-07: a long list runs from the first to the last plugin in name order", () => {
@@ -1661,7 +1672,7 @@ test("keeps long grapheme clusters intact and leaves the action gutter empty", a
 
   assert.deepStrictEqual(
     rows.filter((line) => line.includes("…")),
-    ["      東京 é 👩‍💻 東京 é 👩‍💻 東京 é 👩‍💻 東京 é 👩‍💻 東京 é …"],
+    ["    ⌕ Search plugins…", "      東京 é 👩‍💻 東京 é 👩‍💻 東京 é 👩‍💻 東京 é 👩‍💻 東京 é …"],
   );
   assert.match(
     detail,
@@ -2156,4 +2167,479 @@ test("wraps a long result without repeating the success mark", async () => {
 
   // assert
   assert.ok(lines.includes("✓ Installed fmt. " + note.replace(" you", "\nyou")));
+});
+
+const tab = "\t";
+const shiftTab = "\x1b[Z";
+const names = (...plugins: string[]) => market(plugins.map((name) => plugin({ name })));
+
+function fieldRow(screen: string): string | undefined {
+  return screen.split("\n").find((line) => /^(?:❯ )?⌕ /u.test(line));
+}
+
+function focusedRow(screen: string): string | undefined {
+  return screen.split("\n").find((line) => line.startsWith("❯ "));
+}
+
+test("TUI-S42: a search and two Enters without a frame between them open the best match", () => {
+  // arrange
+  const view = setup([
+    market([
+      plugin({ name: "aaa", description: "Works with app." }),
+      plugin({ name: "app" }),
+      plugin({ name: "lint" }),
+    ]),
+  ]);
+  view.screen();
+  const frames = view.frames();
+
+  // act
+  for (const input of ["a", "p", "p", enter, enter]) {
+    view.browser.handleInput(input);
+  }
+
+  // assert
+  assert.equal(view.frames(), frames + 5);
+  assert.deepStrictEqual(
+    view.calls.map(({ action, plugin: name }) => [action, name]),
+    [["info", "app"]],
+  );
+});
+
+test("TUI-S34: text on a list replaces the search, and Space and a question mark start none", () => {
+  // arrange
+  const view = setup([names("app", "lint")]);
+
+  // act
+  const ignored = [" ", "?", "\x1b[200~app\x1b[201~"].map((input) => fieldRow(view.key(input)));
+  view.key("l");
+  const committed = view.key(enter);
+  const replaced = view.key("p");
+  view.key(enter);
+  const slash = view.key("/");
+
+  // assert
+  assert.deepStrictEqual(ignored, Array(3).fill("⌕ Search plugins…"));
+  assert.equal(fieldRow(committed), "⌕ l");
+  assert.equal(focusedRow(committed), "❯ ○ lint (available)  @tools  [project]");
+  assert.equal(focusedRow(replaced), "❯ ⌕ p");
+  assert.match(replaced, /1\u20131 of 1/u);
+  assert.equal(focusedRow(slash), "❯ ⌕ Search plugins…");
+  assert.match(slash, /1\u20132 of 2/u);
+});
+
+test("starts a search with a character that has no key name", () => {
+  // arrange
+  const view = setup([market([plugin({ name: "app", description: "東京" }), plugin()])]);
+
+  // act
+  const found = view.key("東");
+
+  // assert
+  assert.equal(focusedRow(found), "❯ ⌕ 東");
+  assert.match(found, /○ app [\s\S]*1\u20131 of 1/u);
+});
+
+test("drops text while a page reads or an operation writes", async () => {
+  // arrange
+  const pending = delayedCommand();
+  const view = setup([names("app", "lint")], { perform: () => pending.promise });
+  view.key(enter);
+  const reading = view.screen();
+
+  // act
+  const typed = view.key("l");
+  pending.resolve(outcome());
+  await setImmediate();
+  const list = view.key(escape);
+
+  // assert
+  assert.equal(typed, reading);
+  assert.equal(fieldRow(list), "⌕ Search plugins…");
+});
+
+test("TUI-S23: Escape clears the text, leaves the field, clears the search and then closes", () => {
+  // arrange
+  const view = setup([names("app", "fmt", "lib", "lint")]);
+  const typed = Array.from("li")
+    .map((input) => view.key(input))
+    .at(-1);
+
+  // act
+  const cleared = view.key(escape);
+  const left = view.key(escape);
+  const [, , , onLint] = ["l", "i", enter, down].map((input) => view.key(input));
+  const unsearched = view.key(escape);
+  const exitsBefore = view.exits();
+  view.key(escape);
+
+  // assert
+  assert.match(String(typed), /1\u20132 of 2/u);
+  assert.equal(focusedRow(cleared), "❯ ⌕ Search plugins…");
+  assert.match(cleared, /1\u20134 of 4/u);
+  assert.equal(focusedRow(left), "❯ ○ app (available)  @tools  [project]");
+  assert.equal(focusedRow(String(onLint)), "❯ ○ lint (available)  @tools  [project]");
+  assert.equal(focusedRow(unsearched), "❯ ○ lint (available)  @tools  [project]");
+  assert.equal(fieldRow(unsearched), "⌕ Search plugins…");
+  assert.equal(exitsBefore, 0);
+  assert.equal(view.exits(), 1);
+});
+
+test("Up from the first row returns to the search text", () => {
+  // arrange
+  const view = setup([names("app", "lint")]);
+  view.key("p");
+  view.key(enter);
+
+  // act
+  const field = view.key(up);
+  const still = view.key(up);
+  const extended = view.key("x");
+
+  // assert
+  assert.equal(focusedRow(field), "❯ ⌕ p");
+  assert.equal(still, field);
+  assert.equal(focusedRow(extended), "❯ ⌕ px");
+});
+
+test("TUI-S47: tab keys switch root tabs from a list and from an empty field only", () => {
+  // arrange
+  const view = setup([market([plugin({ name: "app" }), installed({ name: "lint" })])]);
+  const fields = (...inputs: string[]) => inputs.map((input) => fieldRow(view.key(input)));
+
+  // act
+  const fromList = fields(tab, tab, tab, shiftTab);
+  const fromField = fields("/", right, "/", shiftTab, "/", left);
+  const withText = fields("a", "p", left, tab, shiftTab, right, "p");
+
+  // assert
+  assert.deepStrictEqual(fromList, [
+    "⌕ Search installed plugins…",
+    "⌕ Search marketplaces…",
+    "⌕ Search plugins…",
+    "⌕ Search marketplaces…",
+  ]);
+  assert.deepStrictEqual(fromField, [
+    "❯ ⌕ Search marketplaces…",
+    "⌕ Search plugins…",
+    "❯ ⌕ Search plugins…",
+    "⌕ Search marketplaces…",
+    "❯ ⌕ Search marketplaces…",
+    "⌕ Search installed plugins…",
+  ]);
+  assert.deepStrictEqual(withText, [
+    "❯ ⌕ a",
+    "❯ ⌕ ap",
+    "❯ ⌕ ap",
+    "❯ ⌕ ap",
+    "❯ ⌕ ap",
+    "❯ ⌕ ap",
+    "❯ ⌕ app",
+  ]);
+});
+
+test("the tab keys change nothing in a catalog or its empty field", async () => {
+  // arrange
+  const view = setup([market([installed()])]);
+  await view.press(right, right, enter, enter);
+  const catalog = view.screen();
+
+  // act
+  const unchanged = [tab, shiftTab, left, right].map((input) => view.key(input));
+  view.key("/");
+  const field = view.key(tab);
+
+  // assert
+  assert.deepStrictEqual(unchanged, Array(4).fill(catalog));
+  assert.equal(focusedRow(field), "❯ ⌕ Search plugins…");
+});
+
+const answer = ({ plugin: name }: PickerResult) =>
+  Promise.resolve(
+    outcome({ info: { name, status: "available", componentsResolved: true, components: {} } }),
+  );
+const mixed = (offers: string[], held: string[]) => [
+  market([...offers.map((name) => plugin({ name })), ...held.map((name) => installed({ name }))]),
+];
+
+for (const { title, action, before, after, inputs, keys, focused } of [
+  {
+    title: "a disable marks the changed plugin",
+    action: "disable",
+    before: mixed([], ["lib-a", "lib-b", "lib-c", "zoo"]),
+    after: mixed([], ["aaa", "lib-0", "lib-a", "lib-b", "lib-c"]),
+    inputs: [right],
+    keys: [" "],
+    focused: "● lib-b (installed)  @tools  [project]",
+  },
+  {
+    title: "an uninstall marks the row in its place",
+    action: "uninstall",
+    before: mixed([], ["lib-a", "lib-b", "lib-c", "zoo"]),
+    after: mixed(["lib-b"], ["lib-a", "lib-c", "zoo"]),
+    inputs: [right],
+    keys: [enter, down, enter, enter, right, enter],
+    focused: "● lib-c (installed)  @tools  [project]",
+  },
+  {
+    title: "an install marks the row in its place",
+    action: "install",
+    before: mixed(["lib-a", "lib-b", "lib-c", "zoo"], []),
+    after: mixed(["lib-a", "lib-c", "zoo"], ["lib-b"]),
+    inputs: [],
+    keys: [enter, enter, enter, escape],
+    focused: "○ lib-c (available)  @tools  [project]",
+  },
+  {
+    title: "an install in a catalog marks the changed plugin",
+    action: "install",
+    before: mixed(["lib-a", "lib-b", "lib-c", "zoo"], []),
+    after: mixed(["lib-a", "lib-c", "zoo"], ["lib-b"]),
+    inputs: [right, right, enter, enter],
+    keys: [enter, enter, enter, escape],
+    focused: "● lib-b (installed)  [project]",
+  },
+] as const) {
+  test("with a search, " + title, async () => {
+    // arrange
+    const view = setup(before, { perform: answer, refresh: () => Promise.resolve(after) });
+    await view.press(...inputs, ...Array.from("lib"), enter, down);
+
+    // act
+    const list = await view.press(...keys);
+
+    // assert
+    assert.deepStrictEqual(
+      view.calls.filter((call) => call.action !== "info").map((c) => [c.action, c.plugin]),
+      [[action, "lib-b"]],
+    );
+    assert.equal(fieldRow(list), "⌕ lib");
+    assert.equal(focusedRow(list), "❯ " + focused);
+    assert.doesNotMatch(list, /zoo|aaa/u);
+  });
+}
+
+test("TUI-S113: the search of a tab goes with its last record", async () => {
+  // arrange
+  const states = [mixed(["app"], []), mixed([], ["app"])];
+  const view = setup(mixed([], ["app"]), {
+    perform: answer,
+    refresh: () => Promise.resolve(states.shift() ?? []),
+  });
+  await view.press(right, ...Array.from("app"), enter);
+
+  // act
+  const removed = await view.press(enter, down, enter, enter, right, enter);
+  await view.press(left, enter, enter, enter);
+  const again = await view.press(escape, right);
+
+  // assert
+  assert.equal(fieldRow(removed), undefined);
+  assert.match(removed, /No plugins installed\. Install one from Browse\./u);
+  assert.equal(fieldRow(again), "⌕ Search installed plugins…");
+  assert.equal(focusedRow(again), "❯ ● app (installed)  @tools  [project]");
+});
+
+test("the search of a catalog goes with its last plugin", async () => {
+  // arrange
+  const view = setup(mixed([], ["app"]), {
+    perform: answer,
+    refresh: () => Promise.resolve([market([])]),
+  });
+  await view.press(right, right, enter, down, enter, ...Array.from("app"), enter);
+
+  // act
+  const removed = await view.press(enter, down, enter, enter, right, enter);
+
+  // assert
+  assert.equal(fieldRow(removed), undefined);
+  assert.match(removed, /No plugins in this marketplace\./u);
+});
+
+test("keeps the text, the caret and the row through a frame that is too small", () => {
+  // arrange
+  const view = setup([names("app", "lib", "lint")]);
+  for (const input of ["l", "i", enter, down]) {
+    view.key(input);
+  }
+
+  const committed = view.screen();
+
+  // act
+  view.terminal.columns = 59;
+  view.key("x");
+  view.terminal.columns = 100;
+  const restored = view.screen();
+  view.key(up);
+  view.key(up);
+  view.key(left);
+  view.terminal.rows = 19;
+  view.key("x");
+  view.terminal.rows = 32;
+  const typed = view.key("b");
+
+  // assert
+  assert.equal(restored, committed);
+  assert.equal(fieldRow(typed), "❯ ⌕ lbi");
+});
+
+test("ignores a key release in the field and on a list", () => {
+  // arrange
+  const view = setup([names("app")]);
+  const release = "\x1b[97;1:3u";
+  const list = view.screen();
+
+  // act
+  const onList = view.key(release);
+  const field = view.key("p");
+  const inField = view.key(release);
+
+  // assert
+  assert.equal(onList, list);
+  assert.equal(inField, field);
+});
+
+for (const { columns, hints } of [
+  {
+    columns: 100,
+    hints: [
+      "↑ ↓ navigate · Enter details · type to search | ← → tabs · Esc close",
+      "Type to search · ← → tabs · ↓ / Enter results | Esc results",
+      "Type to search · ← → caret · ↓ / Enter results | Esc clear",
+      "Type to search · ← → caret | Esc clear",
+      "type to search | ← → tabs · Esc clear search",
+    ],
+  },
+  {
+    columns: 60,
+    hints: [
+      "↑↓ move · Enter open · type to search | ←→ tabs · Esc close",
+      "Type to search · ←→ tabs · ↓ / Enter results | Esc results",
+      "Type to search · ← → caret · ↓ / Enter results | Esc clear",
+      "Type to search · ← → caret | Esc clear",
+      "type to search | ←→ tabs · Esc clear",
+    ],
+  },
+]) {
+  test("names the keys of a list and its field at " + String(columns) + " columns", () => {
+    // arrange
+    const view = setup([names("app")]);
+    view.terminal.columns = columns;
+    const hint = (screen: string) => screen.split("\n").slice(-2).join(" | ");
+
+    // act
+    const shown = [view.screen(), ...["/", "a", "z", enter].map((input) => view.key(input))];
+
+    // assert
+    assert.deepStrictEqual(shown.map(hint), hints);
+  });
+}
+
+test("names the keys of a catalog field without the tabs", async () => {
+  // arrange
+  const view = setup([names("app")]);
+  await view.press(right, right, enter, enter);
+  const hint = (screen: string) => screen.split("\n").slice(-2);
+
+  // act
+  const field = view.key("/");
+  view.key("z");
+  const empty = view.key(enter);
+
+  // assert
+  assert.deepStrictEqual(hint(field), ["Type to search · ↓ / Enter results", "Esc results"]);
+  assert.deepStrictEqual(hint(empty), ["type to search", "Esc clear search"]);
+});
+
+test("wraps the sentence of a long search and drops its control characters", () => {
+  // arrange
+  const view = setup([names("app")]);
+  view.terminal.columns = 60;
+  view.terminal.rows = 20;
+  const query = "x".repeat(30) + "\u202e " + "y".repeat(30);
+
+  // act
+  const empty = Array.from(query)
+    .map((input) => view.key(input))
+    .at(-1);
+
+  // assert
+  assert.ok(
+    String(empty).includes(
+      "No plugins match \u201c" +
+        "x".repeat(30) +
+        "\n" +
+        "y".repeat(30) +
+        "\u201d. Esc clears the\nsearch.",
+    ),
+    empty,
+  );
+});
+
+test("draws the scrollbar at one column from the first to the last row", () => {
+  // arrange
+  const view = setup([
+    market(Array.from({ length: 40 }, (_, i) => plugin({ name: "p" + String(i) }))),
+  ]);
+  const bar = () =>
+    view.browser
+      .render(100)
+      .map((line) => line.slice(96, 97))
+      .join("")
+      .replace(/[^↑┃│↓]/gu, "");
+
+  // act
+  const first = bar();
+  view.key(end);
+  const last = bar();
+  view.key("p");
+  view.key("3");
+  view.key("9");
+  const found = bar();
+
+  // assert
+  assert.match(first, /^↑┃+│+↓$/u);
+  assert.match(last, /^↑│+┃+↓$/u);
+  assert.equal(last.length, first.length);
+  assert.equal(first.length % 2, 0);
+  assert.equal(found, "");
+});
+
+test("draws the whole scrollbar when a two-row plugin leaves a row empty", () => {
+  // arrange
+  const short = plugin({ name: "a", description: undefined });
+  const tall = Array.from({ length: 40 }, (_, i) => plugin({ name: "p" + String(i) }));
+  const view = setup([market([short, ...tall])]);
+
+  // act
+  const bars = [31, 32].map((rows) => {
+    view.terminal.rows = rows;
+    return view.browser
+      .render(100)
+      .map((line) => line.slice(96, 97))
+      .join("")
+      .replace(/[^↑┃│↓]/gu, "");
+  });
+
+  // assert
+  assert.deepStrictEqual(
+    bars.map((bar) => /^↑┃+│+↓$/u.test(bar)),
+    [true, true],
+  );
+  assert.equal(Number(bars[1]?.length) - Number(bars[0]?.length), 1);
+});
+
+test("an empty field over a list with nothing to install leads back to the list", () => {
+  // arrange
+  const view = setup([market([installed()])]);
+
+  // act
+  const field = view.key("/");
+  const list = view.key(escape);
+
+  // assert
+  assert.match(field, /❯ ⌕ Search plugins…\nNo plugins to install\. See Installed\./u);
+  assert.match(field, /Type to search · ← → tabs\nEsc back$/u);
+  assert.equal(fieldRow(list), "⌕ Search plugins…");
+  assert.equal(view.exits(), 0);
 });

@@ -79,6 +79,7 @@ async function readScope(
   completionCache: CompletionCache | undefined,
   identities: WeakMap<MarketplaceEntry, string>,
 ): Promise<MarketplaceEntry[]> {
+  const displayNames = new Map<string, string>();
   const [visible, blocks, layers] = await Promise.all([
     loadVisibleMarketplaces({ cwd, scope }),
     loadPluginListPayload({
@@ -87,6 +88,16 @@ async function readScope(
       scope,
       mcpImplementation: run.softDeps.mcpImplementation,
       completionCache,
+      // The rows carry no display name, but each candidate does.
+      select: ({ pluginScope, mpName, candidates }) => {
+        for (const { name, displayName } of candidates) {
+          if (displayName !== undefined) {
+            displayNames.set(JSON.stringify([pluginScope, mpName, name]), displayName);
+          }
+        }
+
+        return Promise.resolve(new Set(candidates.map(({ name }) => name)));
+      },
     }),
     loadTargetLayers({ cwd, scope, local: false }),
   ]);
@@ -116,6 +127,7 @@ async function readScope(
         layer: layer(layers.current.marketplaces, layers.other.marketplaces, name),
         plugins: rows.map((row) => ({
           name: row.name,
+          displayName: displayNames.get(JSON.stringify([scope, name, row.name])),
           marketplace: name,
           scope,
           status: row.status,

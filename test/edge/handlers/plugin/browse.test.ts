@@ -507,9 +507,51 @@ test("TUI mode lists plugin rows as the run's MCP implementation sees them (MREC
 
   // assert
   assert.deepStrictEqual(rows, [
+    "⌕ Search plugins…",
     "❯ ⊖ events-plugin (partially-available)  @official  [project]",
     "1\u20131 of 1",
   ]);
+});
+
+test("D-PS-11: finds a plugin by its display name and tells like names apart by marketplace", async (t) => {
+  // arrange
+  const scope = await createHermeticScope(t, "display-names");
+  for (const [marketplace, displayName] of [
+    ["official", "Code Review"],
+    ["extras", undefined],
+  ] as const) {
+    await seedMarketplace(scope.cwd, marketplace);
+    const root = path.join(scope.cwd, "marketplaces", marketplace);
+    await mkdir(path.join(root, "plugins", "alpha"), { recursive: true });
+    await writeFile(
+      path.join(root, ".claude-plugin", "marketplace.json"),
+      JSON.stringify({
+        name: marketplace,
+        plugins: [{ name: "alpha", displayName, source: "./plugins/alpha", version: "1.0.0" }],
+      }),
+      "utf8",
+    );
+  }
+
+  const browser = await mount(scope.cwd);
+
+  // act
+  const all = browser.screen();
+  const found = browser.press(...Array.from("review"));
+
+  // assert
+  assert.deepStrictEqual(all, [
+    "⌕ Search plugins…",
+    "❯ ○ alpha (available)  @extras  [project]",
+    "○ alpha (available)  @official  [project]",
+    "1\u20132 of 2",
+  ]);
+  assert.deepStrictEqual(found, [
+    "❯ ⌕ review",
+    "○ alpha (available)  @official  [project]",
+    "1\u20131 of 1",
+  ]);
+  await browser.close();
 });
 
 test("SCACHE-01: a plugin row comes from the cache that another handler left after its folder is gone", async (t) => {
@@ -536,6 +578,7 @@ test("SCACHE-01: a plugin row comes from the cache that another handler left aft
   // assert
 
   const expectedRows = [
+    "⌕ Search plugins…",
     "❯ ○ alpha (available)  @official  [project]",
     "○ beta (available)  @official  [project]",
     "1\u20132 of 2",
@@ -577,6 +620,7 @@ for (const [catalog, description] of [
 
     // assert
     assert.deepStrictEqual(rows, [
+      "⌕ Search marketplaces…",
       "❯ official [project]",
       description + path.join(cwd, "marketplaces", "official"),
       "1\u20131 of 1",
@@ -1453,6 +1497,7 @@ for (const [kind, raw, label] of [
 
     // assert
     assert.deepStrictEqual(list, [
+      "⌕ Search marketplaces…",
       "❯ official [project]",
       "1 available -- " + label,
       "1\u20131 of 1",
@@ -1494,6 +1539,7 @@ for (const prefix of ["", "same?"]) {
 
       // assert
       assert.deepStrictEqual(list, [
+        "⌕ Search marketplaces…",
         "❯ official [project]",
         "1 available -- https://***@example.test/m?token=***",
         "1\u20131 of 1",

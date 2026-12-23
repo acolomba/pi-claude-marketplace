@@ -6,6 +6,7 @@ import {
   clean,
   cleanLine,
   cut,
+  plain,
   proseRows,
   safeProse,
 } from "../../../extensions/pi-claude-marketplace/edge/browser/browser-text.ts";
@@ -25,6 +26,14 @@ describe("clean", () => {
       assert.equal(drawn, cleaned);
     });
   }
+});
+
+test("plain keeps the length and the outer spaces of a text", () => {
+  // act
+  const drawn = plain(" a\u001b\u202eb\n ");
+
+  // assert
+  assert.equal(drawn, " a  b  ");
 });
 
 describe("cut", () => {

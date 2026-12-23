@@ -2,19 +2,23 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import { createBrowserList } from "../../../extensions/pi-claude-marketplace/edge/browser/browser-list.ts";
+import {
+  createBrowserList,
+  emptyText,
+} from "../../../extensions/pi-claude-marketplace/edge/browser/browser-list.ts";
 
 import type {
   MarketplaceEntry,
   PluginEntry,
 } from "../../../extensions/pi-claude-marketplace/edge/browser/plugin-browser.ts";
 
-const all = { installed: false };
-const installedOnly = { installed: true };
+const all = { installed: false, query: "" };
+const installedOnly = { installed: true, query: "" };
 
 function plugin(name: string, overrides: Partial<PluginEntry> = {}): PluginEntry {
   return {
     name,
+    displayName: undefined,
     marketplace: "tools",
     version: "1",
     description: undefined,
@@ -141,6 +145,72 @@ describe("plugins", () => {
   });
 });
 
+describe("search", () => {
+  const names = (entries: readonly { readonly record: PluginEntry }[]) =>
+    entries.map(({ record }) => record.name + "@" + record.marketplace + " " + record.scope);
+
+  test("D-PBT-07: ranks matches as the search command does", () => {
+    // arrange
+    const lists = createBrowserList([
+      market([
+        plugin("app", { description: "Runs a code review on every file." }),
+        plugin("lib", { description: "Reviews code by hand." }),
+        plugin("lint", { displayName: "Code Review" }),
+        plugin("other"),
+      ]),
+    ]);
+
+    // act
+    const phrase = lists.plugins({ installed: false, query: '"code review"' });
+    const words = lists.plugins({ installed: false, query: " REVIEW  code " });
+
+    // assert
+    assert.deepStrictEqual(names(phrase), ["lint@tools project", "app@tools project"]);
+    assert.deepStrictEqual(names(words), [
+      "lint@tools project",
+      "app@tools project",
+      "lib@tools project",
+    ]);
+  });
+
+  test("orders equal matches by name, then marketplace, then scope", () => {
+    // arrange
+    const lists = createBrowserList([
+      market([plugin("fmt", { scope: "user" })], { scope: "user" }),
+      market([plugin("fmt", { marketplace: "zoo" })], { name: "zoo" }),
+      market([plugin("fmt"), plugin("App")]),
+    ]);
+
+    // act
+    const matches = lists.plugins({ installed: false, query: "fmt" });
+    const emptyTerm = lists.plugins({ installed: false, query: '""' });
+
+    // assert
+    assert.deepStrictEqual(names(matches), [
+      "fmt@tools project",
+      "fmt@tools user",
+      "fmt@zoo project",
+    ]);
+    assert.deepStrictEqual(names(emptyTerm), ["App@tools project", ...names(matches)]);
+  });
+
+  test("PBC-07: keeps the last result of each list and builds a new query once", () => {
+    // arrange
+    const lists = createBrowserList([market([plugin("app"), plugin("lint")])]);
+    const view = { installed: false, query: "app" };
+
+    // act
+    const found = lists.plugins(view);
+    lists.plugins({ installed: true, query: "lint" });
+    const again = lists.plugins({ ...view });
+    const other = lists.plugins({ ...view, query: "lint" });
+
+    // assert
+    assert.equal(again, found);
+    assert.deepStrictEqual(names(other), ["lint@tools project"]);
+  });
+});
+
 describe("catalog", () => {
   test("keeps every plugin of one marketplace in name order", () => {
     // arrange
@@ -150,12 +220,12 @@ describe("catalog", () => {
       market([lint, app]),
       market([plugin("other", { marketplace: "more" })], { name: "more" }),
     ]);
-    const page = lists.marketplaces()[1]?.record;
+    const page = lists.marketplaces("")[1]?.record;
     assert.ok(page);
 
     // act
-    const entries = lists.catalog(page);
-    const again = lists.catalog({ ...page, kind: "catalog" });
+    const entries = lists.catalog(page, "");
+    const again = lists.catalog({ market: page.market }, "");
 
     // assert
     assert.deepStrictEqual(
@@ -167,6 +237,33 @@ describe("catalog", () => {
 });
 
 describe("marketplaces", () => {
+  for (const { query, found } of [
+    { query: '"team tools"', found: ["extras"] },
+    { query: "team tools", found: ["extras", "tools"] },
+    { query: "TOOLS srv", found: ["extras", "tools"] },
+    { query: "tools/srv", found: [] },
+    { query: "example ***", found: ["hosted"] },
+    { query: '""', found: ["extras", "hosted", "tools"] },
+  ]) {
+    test("TUI-S101: " + query + " finds " + (found.join(" and ") || "nothing"), () => {
+      // arrange
+      const lists = createBrowserList([
+        market([], { name: "tools", source: "/srv/tools/team" }),
+        market([], { name: "extras", source: "/srv/team tools" }),
+        market([], { name: "hosted", source: "https://***@example.test/m?token=***" }),
+      ]);
+
+      // act
+      const entries = lists.marketplaces(query);
+
+      // assert
+      assert.deepStrictEqual(
+        entries.map(({ record }) => record.market.name),
+        found,
+      );
+    });
+  }
+
   test("orders marketplaces by name and scope and names their installed plugins", () => {
     // arrange
     const held = { status: "installed", installed: true } as const;
@@ -176,7 +273,7 @@ describe("marketplaces", () => {
     const lists = createBrowserList([user, tools, extras]);
 
     // act
-    const entries = lists.marketplaces();
+    const entries = lists.marketplaces("");
 
     // assert
     assert.deepStrictEqual(entries, [
@@ -196,6 +293,47 @@ describe("marketplaces", () => {
         tall: true,
       },
     ]);
-    assert.equal(lists.marketplaces(), entries);
+    assert.equal(lists.marketplaces(""), entries);
+  });
+});
+
+describe("emptyText", () => {
+  for (const { place, plain, filtered } of [
+    {
+      place: "browse",
+      plain: "No plugins to install. See Installed.",
+      filtered: "No plugins match \u201cx\u201d. Esc clears the search.",
+    },
+    {
+      place: "installed",
+      plain: "No plugins installed. Install one from Browse.",
+      filtered: "No installed plugins match \u201cx\u201d. Esc clears the search.",
+    },
+    {
+      place: "marketplaces",
+      plain: "No marketplaces. After closing, run\n/claude:plugin marketplace add <source>",
+      filtered: "No marketplaces match \u201cx\u201d. Esc clears the search.",
+    },
+    {
+      place: "catalog",
+      plain: "No plugins in this marketplace.",
+      filtered: "No plugins match \u201cx\u201d. Esc clears the search.",
+    },
+  ] as const) {
+    test("names what is empty in " + place, () => {
+      // act
+      const sentences = [emptyText(place, ""), emptyText(place, "x")];
+
+      // assert
+      assert.deepStrictEqual(sentences, [plain, filtered]);
+    });
+  }
+
+  test("quotes no control or bidirectional mark of the search", () => {
+    // act
+    const sentence = emptyText("browse", "a\u001b[2J\u202eb");
+
+    // assert
+    assert.equal(sentence, "No plugins match \u201ca [2J b\u201d. Esc clears the search.");
   });
 });

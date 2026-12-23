@@ -5,9 +5,10 @@ import { isKeyRelease, parseKey, visibleWidth, wrapTextWithAnsi } from "@earendi
 
 import { marketplaceDescription } from "../marketplace-counts.ts";
 
-import { createBrowserList } from "./browser-list.ts";
-import { clean, cleanLine, cut, proseRows, safeProse } from "./browser-text.ts";
-import { rangeText, thumbOf, windowOf } from "./viewport.ts";
+import { createBrowserList, emptyText } from "./browser-list.ts";
+import { clean, cleanLine, cut, plain, proseRows, safeProse } from "./browser-text.ts";
+import { SearchEditor, typedText } from "./text-editor.ts";
+import { rangeText, scrollGlyph, thumbOf, windowOf } from "./viewport.ts";
 
 import type { RemovalExpectation } from "../../orchestrators/plugin/uninstall.ts";
 import type { Theme } from "../../platform/pi-api.ts";
@@ -40,6 +41,7 @@ const marks = {
 const layerLabels = { none: "", base: "", local: " (Local)", both: " (Base, Local)" };
 export interface PluginEntry {
   readonly name: string;
+  readonly displayName: string | undefined;
   readonly marketplace: string;
   readonly scope: Scope;
   readonly layer: keyof typeof layerLabels;
@@ -106,6 +108,7 @@ type Form = {
 type Page =
   | { kind: "root" }
   | MarketPage
+  | { readonly kind: "catalog"; readonly market: MarketplaceEntry; query: string }
   | Detail
   | Form
   | { kind: "document"; lines: DocumentLine[]; result?: boolean };
@@ -117,6 +120,8 @@ interface Position {
   /** The focused entry of a list, found again in `shown` when the list changes. */
   id: string | undefined;
   shown: readonly ListEntry<ListRecord>[];
+  /** Whether each entry of `shown` takes two rows. */
+  tall: boolean;
 }
 interface Item {
   readonly label: string;
@@ -124,6 +129,7 @@ interface Item {
   readonly choice?: boolean;
 }
 const tabs = ["Browse", "Installed", "Marketplaces"];
+const tabSteps: Record<string, number> = { right: 1, tab: 1, left: -1, "shift+tab": -1 };
 const logo = ["⡏⠉⣉⣉⣉⣉⣉⢹", "⡇⠶⢿⡾⢷⡿⠉⢸", "⣇⣀⣘⣃⣘⣃⣀⣸"];
 const scopeNames = { project: "Project (this repository)", user: "User (all projects)" };
 const past = {
@@ -257,7 +263,7 @@ function labelFor(p: PluginEntry, width: number, showMarket: boolean) {
 }
 
 function newPosition(page: Page, cursor = 0): Position {
-  return { page, cursor, offset: 0, id: undefined, shown: [] };
+  return { page, cursor, offset: 0, id: undefined, shown: [], tall: false };
 }
 
 function isMarket(record: ListRecord): record is MarketPage {
@@ -273,6 +279,10 @@ export class PluginBrowser {
   private position = newPosition({ kind: "root" });
   private readonly stack: Position[] = [];
   private tab = 0;
+  /** The search of each tab. */
+  private queries = tabs.map(() => "");
+  private readonly editor = new SearchEditor();
+  private editing = false;
   private width = 0;
   private height = 0;
   private closed = false;
@@ -374,17 +384,18 @@ export class PluginBrowser {
 
     let entries: readonly ListEntry<ListRecord>[];
     if (page.kind === "catalog") {
-      entries = this.lists.catalog(page);
+      entries = this.lists.catalog(page, page.query);
     } else if (this.tab === 2) {
-      entries = this.lists.marketplaces();
+      entries = this.lists.marketplaces(this.query);
     } else {
-      entries = this.lists.plugins({ installed: this.tab === 1 });
+      entries = this.lists.plugins({ installed: this.tab === 1, query: this.query });
     }
 
     // TUI-S46: focus follows the item. Its neighbor takes the place of one that is gone.
     if (entries !== pos.shown) {
       const index = entries.findIndex(({ id }) => id === pos.id);
       pos.shown = entries;
+      pos.tall = entries.every(({ tall }) => tall);
       this.focus(index < 0 ? pos.cursor : index);
     }
 
@@ -398,6 +409,43 @@ export class PluginBrowser {
     const pos = this.position;
     pos.cursor = Math.max(0, Math.min(this.count() - 1, index));
     pos.id = pos.shown[pos.cursor]?.id;
+  }
+  private hasRecords(tab: number): boolean {
+    return tab === 2
+      ? this.markets.length > 0
+      : this.markets.some(({ plugins }) => plugins.some((p) => tab === 0 || p.installed));
+  }
+  /** TUI-S113: a list has a search field only while it has a record. */
+  private hasField(): boolean {
+    const { page } = this;
+    return page.kind === "catalog"
+      ? page.market.plugins.length > 0
+      : page.kind === "root" && this.hasRecords(this.tab);
+  }
+  /** The search of the current list, or an empty text on every other page. */
+  private get query(): string {
+    const { page } = this;
+    if (page.kind === "catalog") {
+      return page.query;
+    }
+
+    return page.kind === "root" ? at(this.queries, this.tab) : "";
+  }
+  private search(query: string): void {
+    const { page } = this;
+    if (page.kind === "catalog") {
+      page.query = query;
+    } else {
+      this.queries[this.tab] = query;
+    }
+
+    this.position.offset = 0;
+  }
+  /** Shows what the field holds, from the first match on. */
+  private searchTyped(): void {
+    this.search(this.editor.text);
+    this.position.cursor = 0;
+    this.position.id = undefined;
   }
   private open(record: ListRecord): void {
     if (isMarket(record)) {
@@ -419,7 +467,7 @@ export class PluginBrowser {
             ? "Browse plugins"
             : "Browse plugins (" + String(market.pluginCount) + ")",
         run: () => {
-          this.push({ ...page, kind: "catalog" });
+          this.push({ kind: "catalog", market, query: "" });
         },
       },
     ];
@@ -717,13 +765,15 @@ export class PluginBrowser {
       return true;
     }
 
-    const entry = this.lists.marketplaces().find(({ id }) => id === root.id);
+    const entry = this.lists.marketplaces(this.query).find(({ id }) => id === root.id);
     if (!entry) {
       return false;
     }
 
+    const { market } = entry.record;
+    const query = market.plugins.length ? catalog.page.query : "";
     this.push(entry.record);
-    this.push({ ...entry.record, kind: "catalog" }, catalog.cursor);
+    this.push({ kind: "catalog", market, query }, catalog.cursor);
     this.position.offset = catalog.offset;
     this.position.id = catalog.id;
     this.entries();
@@ -741,6 +791,7 @@ export class PluginBrowser {
     this.items = [];
     this.markets = markets;
     this.lists = createBrowserList(markets);
+    this.queries = this.queries.map((query, tab) => (this.hasRecords(tab) ? query : ""));
     this.stack.length = 0;
     this.position = at(route, 0);
     if (!this.restoreList(this.position, catalog) || previous?.page.kind !== "detail") {
@@ -787,7 +838,7 @@ export class PluginBrowser {
       return;
     }
 
-    if (key === undefined || this.undersized() || this.writing) {
+    if (this.undersized() || this.writing) {
       return;
     }
 
@@ -796,32 +847,83 @@ export class PluginBrowser {
       return;
     }
 
+    // Wide characters and combining marks have no key name.
+    if (key === undefined && typedText(data) === undefined) {
+      return;
+    }
+
+    this.act(data, key);
+    if (this.isOpen()) {
+      this.options.tui.requestRender();
+    }
+  }
+  private act(data: string, key: string | undefined): void {
     if (this.notice?.presented) {
       this.notice = undefined;
     }
 
     if (key === "escape") {
-      this.back();
-    } else {
+      this.escape();
+    } else if (this.editing) {
+      this.edit(data, key);
+    } else if (!this.startSearch(data) && key !== undefined) {
       this.navigate(key);
     }
-
-    if (this.isOpen()) {
-      this.options.tui.requestRender();
+  }
+  /** TUI-S23: the text of the field goes first, then the field, the search and the page. */
+  private escape(): void {
+    if (this.editing) {
+      this.editing = this.editor.text !== "";
+      this.editor.clear();
+      this.searchTyped();
+    } else if (this.query) {
+      this.search("");
+    } else {
+      this.back();
     }
+  }
+  private edit(data: string, key: string | undefined): void {
+    const step = tabSteps[key ?? ""];
+    if (key === "enter" || key === "down") {
+      this.editing = false;
+    } else if (step !== undefined && this.page.kind === "root" && !this.editor.text) {
+      this.switchTab(step);
+    } else if (this.editor.handle(data)) {
+      this.searchTyped();
+    }
+  }
+  /** TUI-S34: text typed on a list starts a new search, and a slash starts an empty one. */
+  private startSearch(data: string): boolean {
+    const text = typedText(data);
+    if (text === undefined || text === " " || text === "?" || !this.hasField()) {
+      return false;
+    }
+
+    this.editor.open(text === "/" ? "" : text);
+    this.editing = true;
+    this.searchTyped();
+    return true;
+  }
+  private switchTab(step: number): void {
+    this.items = [];
+    this.editing = false;
+    this.tab = (this.tab + step + tabs.length) % tabs.length;
+    this.position = newPosition({ kind: "root" });
   }
   private navigate(key: string): void {
     const pos = this.position;
     const horizontal = key === "right" || key === "left";
+    const step = tabSteps[key];
 
-    if (horizontal && pos.page.kind === "root") {
-      this.items = [];
-      this.tab = (this.tab + (key === "right" ? 1 : 2)) % 3;
-      this.position = newPosition({ kind: "root" });
+    if (step !== undefined && pos.page.kind === "root") {
+      this.switchTab(step);
     } else if (pos.page.kind === "remove" && horizontal) {
       pos.cursor = key === "left" ? 0 : 1;
-    } else if (pos.page.kind === "remove" && (key === "tab" || key === "shift+tab")) {
+    } else if (pos.page.kind === "remove" && step !== undefined) {
       pos.cursor = 1 - pos.cursor;
+    } else if (key === "up" && pos.cursor === 0 && this.hasField()) {
+      this.editor.open(this.query);
+      this.editing = true;
     } else {
       this.select(key, horizontal);
     }
@@ -1093,18 +1195,29 @@ export class PluginBrowser {
 
     this.infoSize = room;
     this.range = rangeText(offset, offset + room, rows.length);
-    const { start, size } = thumbOf({
+    const thumb = thumbOf({
       room,
       shown: room,
       total: rows.length,
       offset,
       lastOffset: this.documentEnd,
     });
-    return rows.slice(offset, offset + room).map((line, i) => {
-      const middle = i === room - 1 ? "↓" : "│";
-      const track = i === 0 ? "↑" : middle;
-      const bar = i >= start && i < start + size ? "┃" : this.options.theme.fg("dim", track);
-      return "    " + line + " ".repeat(this.width - 8 - visibleWidth(line)) + bar;
+    return this.withScrollbar(
+      rows.slice(offset, offset + room).map((line) => "    " + line),
+      room,
+      thumb,
+    );
+  }
+  private withScrollbar(
+    rows: readonly string[],
+    room: number,
+    thumb: ReturnType<typeof thumbOf>,
+  ): string[] {
+    return Array.from({ length: room }, (_, index) => {
+      const line = rows[index] ?? "";
+      const glyph = scrollGlyph(index, room, thumb);
+      const bar = glyph === "┃" ? glyph : this.options.theme.fg("dim", glyph);
+      return line + " ".repeat(this.width - 4 - visibleWidth(line)) + bar;
     });
   }
   private body(page: Page, space: number): string[] {
@@ -1153,23 +1266,35 @@ export class PluginBrowser {
     }
   }
 
-  private empty(): string[] {
+  private empty(): string {
     if (this.page.kind === "catalog") {
-      return ["No plugins in this marketplace."];
+      return emptyText("catalog", this.query);
     }
 
     if (this.tab === 1) {
-      return ["No plugins installed. Install one from Browse."];
+      return emptyText("installed", this.query);
     }
 
-    if (!this.markets.length) {
-      return ["No marketplaces. After closing, run", "/claude:plugin marketplace add <source>"];
+    if (this.tab === 2 || !this.markets.length) {
+      return emptyText("marketplaces", this.query);
     }
 
+    return this.hasField()
+      ? emptyText("browse", this.query)
+      : "No plugins in your marketplaces. See Installed.";
+  }
+  private field(): string[] {
+    if (!this.hasField()) {
+      return [];
+    }
+
+    const { theme } = this.options;
+    const nouns = ["plugins", "installed plugins", "marketplaces"];
+    const hint = "Search " + (this.page.kind === "root" ? at(nouns, this.tab) : "plugins") + "…";
     return [
-      this.markets.some((m) => m.plugins.length)
-        ? "No plugins to install. See Installed."
-        : "No plugins in your marketplaces. See Installed.",
+      this.editing
+        ? "  " + this.accent("❯ ⌕ ") + this.editor.render(this.width - 7, theme, hint)
+        : "    " + this.muted("⌕ ") + (plain(this.query) || this.muted(hint)),
     ];
   }
   private entryLines({ record, tall }: ListEntry<ListRecord>, selected: boolean): string[] {
@@ -1196,16 +1321,23 @@ export class PluginBrowser {
   }
   private list(space: number): string[] {
     const entries = this.entries();
-    if (!entries.length) {
-      return this.empty().map((line) => "  " + this.muted("  " + line));
+    const lines = this.field();
+    if (lines.length && this.height >= 24) {
+      lines.push("");
     }
 
-    const lines = this.height >= 24 ? [""] : [];
+    if (!entries.length) {
+      const text = proseRows(this.empty(), this.width - 9);
+      return [...lines, ...text.map((line) => "  " + this.muted("  " + line))];
+    }
+
     const pos = this.position;
-    const { offset, end } = windowOf({
+    const free = space - lines.length;
+    const room = pos.tall ? free - (free % 2) : free;
+    const { offset, end, lastOffset } = windowOf({
       length: entries.length,
       heightAt: (index) => (at(entries, index).tall ? 2 : 1),
-      room: space - lines.length,
+      room,
       cursor: pos.cursor,
       offset: pos.offset,
     });
@@ -1214,8 +1346,16 @@ export class PluginBrowser {
     this.range = rangeText(offset, end, entries.length);
     const rows = entries
       .slice(offset, end)
-      .flatMap((entry, index) => this.entryLines(entry, offset + index === pos.cursor));
-    return [...lines, ...rows];
+      .flatMap((entry, index) =>
+        this.entryLines(entry, !this.editing && offset + index === pos.cursor),
+      );
+    if (this.capacity === entries.length) {
+      return [...lines, ...rows];
+    }
+
+    const total = entries.length;
+    const thumb = thumbOf({ room, shown: this.capacity, total, offset, lastOffset });
+    return [...lines, ...this.withScrollbar(rows, room, thumb)];
   }
   private toggleHint(record: ListRecord): string {
     if (this.tab !== 1 || isMarket(record)) {
@@ -1224,19 +1364,38 @@ export class PluginBrowser {
 
     return " · Space " + (record.status === "disabled" ? "enable" : "disable");
   }
+  private fieldHint(tabHint: string): string {
+    const hints = ["Type to search"];
+    if (this.editor.text) {
+      hints.push("← → caret");
+    } else if (this.page.kind === "root") {
+      hints.push(tabHint);
+    }
+
+    if (this.position.shown.length) {
+      hints.push("↓ / Enter results");
+    }
+
+    return hints.join(" · ");
+  }
   private hint(): string {
     const wide = this.width >= 70;
+    if (this.editing) {
+      return this.fieldHint(wide ? "← → tabs" : "←→ tabs");
+    }
+
     const arrows = wide ? "↑ ↓ navigate" : "↑↓ move";
     const pos = this.position;
     const record = pos.shown[pos.cursor]?.record;
     if (record) {
-      return arrows + this.toggleHint(record) + " · Enter " + (wide ? "details" : "open");
+      const open = wide ? "details" : "open";
+      return arrows + this.toggleHint(record) + " · Enter " + open + " · type to search";
     }
 
     const current = this.items[pos.cursor];
     if (!current || this.page.kind === "remove") {
       if (!this.infoSize) {
-        return "";
+        return this.query && "type to search";
       }
 
       return wide
@@ -1246,6 +1405,17 @@ export class PluginBrowser {
 
     return arrows + (current.choice ? " · ← → choose · Space/Enter next" : " · Enter select");
   }
+  private escapeHint(wide: boolean): string {
+    if (this.editing && !this.editor.text) {
+      return this.position.shown.length ? "results" : "back";
+    }
+
+    if (this.query) {
+      return this.editing || !wide ? "clear" : "clear search";
+    }
+
+    return this.page.kind === "root" ? "close" : "back";
+  }
   private footer(notices: string[]): string[] {
     const wide = this.width >= 70;
     const help: string[] = [];
@@ -1253,11 +1423,11 @@ export class PluginBrowser {
       help.push("PgUp/PgDn info");
     }
 
-    if (this.count() > this.capacity) {
+    if (this.count() > this.capacity && !this.editing) {
       help.push(wide ? "PgUp/PgDn page" : "PgUp/Dn");
     }
 
-    if (this.page.kind === "root") {
+    if (this.page.kind === "root" && !this.editing) {
       help.push(wide ? "← → tabs" : "←→ tabs");
     }
 
@@ -1265,7 +1435,7 @@ export class PluginBrowser {
       help.push("Tab/←→ choose", "Enter select");
     }
 
-    help.push(this.page.kind === "root" ? "Esc close" : "Esc back");
+    help.push("Esc " + this.escapeHint(wide));
 
     const gap = this.range ? "   " : "";
     const reload = this.reload ? gap + this.accent("Run /reload after closing.") : "";
