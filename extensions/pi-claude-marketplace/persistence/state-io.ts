@@ -117,6 +117,14 @@ const PLUGIN_INSTALL_RECORD_SCHEMA = Type.Object({
   // whether its staged files contain a runnable agent hook.
   agentHook: Type.Optional(Type.Literal(true)),
   skillAgentHook: Type.Optional(Type.Literal(true)),
+  // D-RG14-04: whether the staged hooks of the plugin, and of its skills, hold
+  // an MCP tool hook. OPTIONAL and additive -- NO schemaVersion bump (GEN-01).
+  // The hook is no part of the stored verdict, which stays neutral. A record of
+  // an earlier release has neither fact. That release left the hook out, so the
+  // stored kinds already hold `hooks`, and a reinstall or an update writes the
+  // fact.
+  mcpToolHook: Type.Optional(Type.Literal(true)),
+  skillMcpToolHook: Type.Optional(Type.Literal(true)),
   // D-100-01 / ENBL-10: the supported hook entries the install materialized.
   // REQUIRED (GEN-05): every install writes it, `[]` for a plugin that
   // declares no supported hook, and a record without it fails validation
