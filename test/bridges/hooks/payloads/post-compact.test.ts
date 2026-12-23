@@ -237,6 +237,49 @@ describe("postCompactRunOf", () => {
       blockedOnFailure: true,
       run: { succeeded: false, output: 'timed out; blocking because onFailure is "block"' },
     },
+    {
+      name: "the texts of a strict hook that is no process (D-RG14-05)",
+      facts: {
+        ...EXITED,
+        startFailed: true,
+        exitCode: null,
+        stderr: "The MCP tool returned an error.",
+        strict: { tail: " and nobody answered.", detail: "Ask the user." },
+      },
+      answer: { kind: "noop" },
+      blockedOnFailure: true,
+      run: { succeeded: false, output: `${BLOCKED} and nobody answered.\nAsk the user.` },
+    },
+    {
+      name: "the first line of a strict hook its timeout stopped (D-RG14-05)",
+      facts: {
+        ...EXITED,
+        startFailed: true,
+        timedOut: true,
+        exitCode: null,
+        stderr: "Hook cancelled",
+        strict: { tail: " and nobody answered.", detail: "" },
+      },
+      answer: { kind: "noop" },
+      blockedOnFailure: true,
+      run: {
+        succeeded: false,
+        output: 'timed out; blocking because onFailure is "block" and nobody answered.',
+      },
+    },
+    {
+      name: "the plain cause of a failed hook that is not strict (D-RG14-05)",
+      facts: {
+        ...EXITED,
+        startFailed: true,
+        exitCode: null,
+        stderr: "The MCP tool returned an error.",
+        strict: { tail: " and nobody answered.", detail: "Ask the user." },
+      },
+      answer: { kind: "noop" },
+      blockedOnFailure: false,
+      run: { succeeded: false, output: "The MCP tool returned an error." },
+    },
   ];
 
   for (const { name, facts, answer, blockedOnFailure, run } of cases) {

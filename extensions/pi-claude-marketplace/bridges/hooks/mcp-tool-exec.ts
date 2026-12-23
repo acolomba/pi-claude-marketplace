@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 
-import { mcpAnswerText } from "../../domain/components/hooks/mcp-tool-answer.ts";
+import { hookOutputForm, mcpAnswerText } from "../../domain/components/hooks/mcp-tool-answer.ts";
 import {
   MCP_INPUT_TOO_DEEP,
   mcpFailureText,
@@ -22,7 +22,7 @@ import { endedResult, requestFailure } from "./ended-result.ts";
 import { hookDisplayName } from "./hook-labels.ts";
 import { saveHookOutput } from "./hook-output-files.ts";
 import { buildPayload } from "./hook-payload.ts";
-import { isBrokenJson } from "./on-failure.ts";
+import { blocksOnFailure, isBrokenJson } from "./on-failure.ts";
 import { resolveTimeoutSeconds } from "./timeout.ts";
 import { buildTranslationContext, childHookIdentityOf } from "./translation-context.ts";
 import { parseHookStdout } from "./wire-protocol.ts";
@@ -63,7 +63,8 @@ function failed(hook: McpToolHook, cause: McpFailureCause, code: string): HookEx
   return requestFailure(hook.entry, facts, { kind: "noop", failure: { kind: "mcp", error } });
 }
 
-// D-RG14-05: the events on which a hook that cannot make its call refuses.
+// D-RG14-03 / D-RG14-05: the events on which a hook refuses when it cannot make
+// its call, and a strict hook when its answer is no hook output.
 const GATES: ReadonlySet<BucketAEvent> = new Set<BucketAEvent>([
   "PreToolUse",
   "UserPromptSubmit",
@@ -132,6 +133,18 @@ async function decisionOf(
   // The reader's debug line would quote broken JSON.
   if (isBrokenJson(stdout)) {
     return failed(hook, "invalid-json", "invalid_json");
+  }
+
+  // D-CF5-18: without `onFailure`, a wrong value stays unread.
+  if (blocksOnFailure(entry.handlerDecl)) {
+    const form = hookOutputForm(stdout, entry.claudeEvent);
+    if (form === "invalid") {
+      return failed(hook, "invalid-json", "invalid_output");
+    }
+
+    if (form === "none" && GATES.has(entry.claudeEvent)) {
+      return failed(hook, "no-output", "no_output");
+    }
   }
 
   const facts = { startFailed: false, timedOut: false, exitCode: 0, stdout, stderr: "" };

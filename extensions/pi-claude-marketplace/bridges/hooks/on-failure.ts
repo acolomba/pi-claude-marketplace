@@ -114,9 +114,12 @@ function ignoredLane(entry: RoutingEntry): string | undefined {
   return background === true || asyncRewake === true ? "an async hook" : undefined;
 }
 
-// D-RG14-05: on an MCP tool hook, Claude Code reads each value but "continue"
-// as "block". On the other types only "block" blocks.
-function blocksOnFailure({ type, onFailure }: HookHandlerEntry): boolean {
+/**
+ * Whether `onFailure` asks for a block. D-RG14-05: on an MCP tool hook, Claude
+ * Code reads each value but `"continue"` as `"block"`. On the other types only
+ * `"block"` blocks.
+ */
+export function blocksOnFailure({ type, onFailure }: HookHandlerEntry): boolean {
   return type === "mcp_tool"
     ? onFailure !== undefined && onFailure !== "continue"
     : onFailure === "block";

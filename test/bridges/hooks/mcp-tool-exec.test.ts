@@ -559,6 +559,148 @@ for (const claudeEvent of BUCKET_A_EVENTS) {
   });
 }
 
+const NO_OUTPUT_BLOCK = {
+  kind: "block",
+  reason: `[plugin:policy:guard/check]: failed; blocking because onFailure is "block"${TAIL}\nThe MCP tool's answer is not a hook's JSON output, {} or empty.${DETAILS}`,
+  suppressOriginalPrompt: true,
+};
+const PLAIN_ANSWER_OUTCOMES: Readonly<Record<BucketAEvent, object>> = {
+  PreToolUse: NO_OUTPUT_BLOCK,
+  UserPromptSubmit: NO_OUTPUT_BLOCK,
+  UserPromptExpansion: NO_OUTPUT_BLOCK,
+  SessionStart: { kind: "mutate", additionalContext: "looks fine" },
+  PostModelSwitch: { kind: "mutate", additionalContext: "looks fine" },
+  PostToolUse: { kind: "noop" },
+  PostToolUseFailure: { kind: "noop" },
+  PreCompact: { kind: "noop" },
+  PostCompact: { kind: "noop", postCompactRun: { succeeded: true, output: "looks fine" } },
+  SessionEnd: { kind: "noop" },
+  Stop: { kind: "noop" },
+  StopFailure: { kind: "noop" },
+  SubagentStart: { kind: "noop" },
+  SubagentStop: { kind: "noop" },
+  Notification: { kind: "noop" },
+};
+
+for (const claudeEvent of BUCKET_A_EVENTS) {
+  test(`D-RG14-03: a plain answer of a strict ${claudeEvent} hook ends as the event reads it`, async () => {
+    // arrange
+    const { run } = setup(() => Promise.resolve(textAnswer("looks fine")));
+
+    // act
+    const decision = await run({
+      claudeEvent,
+      event: EVENTS[claudeEvent],
+      fields: { onFailure: "block" },
+    });
+
+    // assert
+    assert.deepStrictEqual(decision, PLAIN_ANSWER_OUTCOMES[claudeEvent]);
+  });
+}
+
+for (const { claudeEvent, onFailure, code, answer, line } of [
+  {
+    claudeEvent: "PreToolUse",
+    onFailure: "bogus",
+    code: "no_output",
+    answer: "private-detail",
+    line: "The MCP tool's answer is not a hook's JSON output, {} or empty.",
+  },
+  {
+    claudeEvent: "PreToolUse",
+    onFailure: null,
+    code: "invalid_output",
+    answer: '{"decision":"private-detail"}',
+    line: "The MCP tool's answer looks like JSON, but is not a valid hook output.",
+  },
+  {
+    claudeEvent: "PostToolUse",
+    onFailure: "block",
+    code: "invalid_output",
+    answer: '{"systemMessage":"private-detail","continue":"yes"}',
+    line: "The MCP tool's answer looks like JSON, but is not a valid hook output.",
+  },
+] as const) {
+  test(`D-RG14-03: a ${claudeEvent} hook with onFailure ${JSON.stringify(onFailure)} fails with ${code} and no text of the server`, async (t) => {
+    // arrange
+    const logged = captureDebugLog(t);
+    const { run } = setup(() => Promise.resolve(textAnswer(answer)));
+
+    // act
+    const decision = await run({
+      claudeEvent,
+      event: EVENTS[claudeEvent],
+      fields: { onFailure },
+    });
+
+    // assert
+    assert.deepStrictEqual(decision, {
+      kind: "block",
+      reason: `[plugin:policy:guard/check]: failed; blocking because onFailure is "block"${TAIL}\n${line}${DETAILS}`,
+      suppressOriginalPrompt: true,
+    });
+    assert.deepStrictEqual(logged, [
+      `[hooks] mcp: ${claudeEvent} plugin:policy:guard/check: ${code}`,
+    ]);
+  });
+}
+
+for (const { answer, outcome } of [
+  { answer: "{}", outcome: { kind: "noop" } },
+  {
+    answer:
+      '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"policy denied"}}',
+    outcome: { kind: "block", reason: "policy denied" },
+  },
+]) {
+  test(`D-RG14-03: a strict guard's answer ${answer} decides as it says`, async () => {
+    // arrange
+    const { run } = setup(() => Promise.resolve(textAnswer(answer)));
+
+    // act
+    const decision = await run({ fields: { onFailure: "block" } });
+
+    // assert
+    assert.deepStrictEqual(decision, outcome);
+  });
+}
+
+for (const answer of ["looks fine", '{"foo":1}', '{"decision":"maybe"}']) {
+  test(`D-CF5-18: a guard without onFailure lets the answer ${answer} pass`, async () => {
+    // arrange
+    const { run } = setup(() => Promise.resolve(textAnswer(answer)));
+
+    // act
+    const decision = await run({ fields: { onFailure: "continue" } });
+
+    // assert
+    assert.deepStrictEqual(decision, { kind: "noop" });
+  });
+}
+
+for (const claudeEvent of ["Stop", "SubagentStop"] as const) {
+  test(`D-RG14-03: a strict ${claudeEvent} hook whose tool reports an error blocks nothing`, async () => {
+    // arrange
+    const { run } = setup(() =>
+      Promise.resolve({ ok: false, error: new Error("MCP tool call failed: tool_error") }),
+    );
+
+    // act
+    const decision = await run({
+      claudeEvent,
+      event: EVENTS[claudeEvent],
+      fields: { onFailure: "block" },
+    });
+
+    // assert
+    assert.deepStrictEqual(decision, {
+      kind: "noop",
+      failure: { kind: "mcp", error: "The MCP tool returned an error." },
+    });
+  });
+}
+
 for (const claudeEvent of ["PreToolUse", "UserPromptSubmit", "UserPromptExpansion"] as const) {
   test(`D-RG14-05: a ${claudeEvent} hook with an input of 257 levels blocks and asks no server`, async (t) => {
     // arrange
