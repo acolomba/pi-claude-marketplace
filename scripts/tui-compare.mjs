@@ -704,17 +704,29 @@ function extendCut(row, text, columns) {
   return added;
 }
 
+// Reads the description that the fixture gives the plugin of an offer row.
+// Plugins that share a clipped name must share the description too.
+function offerDescription(row, id) {
+  const [, name] = /^ {2}[❯ ] ○ (\S+)/u.exec(rowText(row));
+  const { fixture } = cases.find((c) => c.id === id || c.restored?.id === id);
+  const texts = fixture.plugins
+    .filter((p) => (name.endsWith("…") ? p.name.startsWith(name.slice(0, -1)) : p.name === name))
+    .map((p) => p.description ?? "");
+  assert.equal(new Set(texts).size, 1, "description of " + name + " in " + id);
+  return texts[0];
+}
+
 function shiftDescription(frame, line, context, changes) {
-  const row = frame.rows[line + 1];
-  let inserted;
-  if (context.id.startsWith("C9-") || context.id === "C10") {
-    const plugin = cases.find((c) => c.id === context.id).fixture.plugins[0];
-    const text = referenceDescription(plugin.description, frame.columns).replace(/\s+/gu, " ");
-    inserted = extendCut(row, text, frame.columns);
-  } else if (!row || rowText(row) !== "          東京 e\u0301 👩‍💻") {
+  const text = referenceDescription(
+    offerDescription(frame.rows[line], context.id),
+    frame.columns,
+  ).replace(/\s+/gu, " ");
+  if (!text) {
     return;
   }
 
+  const row = frame.rows[line + 1];
+  const inserted = extendCut(row, text, frame.columns);
   const removed = row.cells.splice(6, 4);
   assert.ok(removed.every((cell) => equal(cell, blank)));
   row.cells.push(blank, blank, blank, blank);
@@ -1518,6 +1530,7 @@ const lengths = {
   "M6-local": 13,
   N13: 13,
   N19: 4,
+  S1: 7,
 };
 for (const [target, install, second, pending] of [
   ["user-base", 7, 9, 10],
@@ -2551,7 +2564,7 @@ if (mode === "--negative") {
     }
   });
   for (const { control, id, line } of [
-    { control: "checkbox", id: "I1", line: "    [ ] ○ app (available)  [project]" },
+    { control: "checkbox", id: "I1", line: "    [ ] ○ lint (available)  [project]" },
     { control: "gutter", id: "C1", line: "        ● app (installed)  [project]" },
   ]) {
     test("a row without its " + control + " keeps each scrollbar cell in its column", async () => {
@@ -2572,6 +2585,31 @@ if (mode === "--negative") {
     });
   }
 
+  test("a description loses the checkbox columns and keeps the text of its own plugin", async () => {
+    const lines = [
+      "\x1b[2;1H  Plugins  Browse",
+      "\x1b[6;1H    [ ] ○ lint (available)  @tools  [project]",
+      "\x1b[7;1H    [ ] ○ app (available)  @tools  [project]",
+      "\x1b[8;1H          Runs a code review on every file.",
+    ];
+    const frame = (rows) =>
+      replay([
+        { kind: "resize", columns: 60, rows: 20 },
+        { kind: "output", text: rows.join("") },
+      ]);
+    const expected = await frame(lines);
+    const context = { id: "S1", phase: 2, step: { exit: true } };
+    const { frame: approved } = staged(expected, context);
+    assert.equal(rowText(approved.rows[6]), "    ○ app (available)  @tools  [project]");
+    assert.equal(rowText(approved.rows[7]), "      Runs a code review on every file.");
+    assert.equal(compareCells(expected, approved, context).failure, undefined);
+    const wrong = structuredClone(approved);
+    wrong.rows[7].cells[6][0] = "r";
+    const { kind, row, column } = compareCells(expected, wrong, context).failure;
+    assert.deepEqual([kind, row, column], ["cell", 8, 7]);
+    const other = await frame(lines.with(3, "\x1b[8;1H          Reviews code by hand."));
+    assert.throws(() => staged(other, context), /Runs a code review/u);
+  });
   test("a sentence below the search row stays on its line without the filter key", async () => {
     const lines = [
       "\x1b[2;1H  Plugins  Browse",
@@ -2734,7 +2772,7 @@ if (mode === "--negative") {
     const routes = groups.flatMap(([group, count]) =>
       Array.from({ length: count }, (_, index) => group + String(index + 1)),
     );
-    for (const route of [...routes, "N13", "N19"]) {
+    for (const route of [...routes, "N13", "N19", "S1"]) {
       const examples = cases.filter(({ id }) => id.split("-")[0] === route);
       assert.ok(examples.length, `missing route ${route}`);
       for (const example of examples) {

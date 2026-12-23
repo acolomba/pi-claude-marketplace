@@ -242,6 +242,15 @@ const overflow = catalog(
   libraries.map((plugin) => held(project, false, plugin)),
 );
 
+const ranked = catalog(
+  [tools(project)],
+  [
+    { ...app, name: "lint", displayName: "Code Review" },
+    { ...app, description: "Runs a code review on every file." },
+    { ...lib, description: "Reviews code by hand." },
+  ],
+);
+
 const half = catalog(offers.markets, offers.plugins, [held(user)]);
 const siblings = catalog([tools(user)], [app, { ...app, name: "lib" }]);
 
@@ -260,15 +269,26 @@ const keys = {
   Inspect: { name: "Inspect missing source", text: "\r" },
 };
 
-function route(id, fixture, sequence, productionOnly) {
-  const events = sequence.split(" ").map((key) => {
+function keyEvents(sequence) {
+  return sequence.split(" ").map((key) => {
     if (!Object.hasOwn(keys, key)) {
       throw new Error("Unknown input: " + key);
     }
 
     return keys[key];
   });
+}
+
+// A route is one key sequence, or a list of key sequences and typed texts.
+function route(id, fixture, parts, productionOnly) {
+  const events = [parts]
+    .flat()
+    .flatMap((part) => (typeof part === "string" ? keyEvents(part) : [part]));
   return { id, fixture, events, productionOnly };
+}
+
+function typed(text) {
+  return { name: "Type " + text, text };
 }
 
 const form = "X Enter Enter";
@@ -647,6 +667,13 @@ cases.push(
   route("M6-local", layeredApp(true), removal + "Right " + confirmed),
   route("N13", numbered, "X Down Down Enter Enter Enter Back End Enter Enter Enter Back Exit"),
   route("N19", numbered, "X End IgnoreDown Exit"),
+  route("S1", ranked, [
+    "X",
+    typed('"code review"'),
+    "Enter",
+    typed("code review"),
+    "Back Back Exit",
+  ]),
 );
 
 const viewports = [

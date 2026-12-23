@@ -423,10 +423,14 @@ async function publishComponents(folder, plugin) {
     );
   }
 
-  if (plugin.defaultEnabled === false) {
+  const { defaultEnabled, displayName } = plugin;
+  if (defaultEnabled === false || displayName) {
     const file = path.join(folder, ".claude-plugin", "marketplace.json");
     const manifest = JSON.parse(await readFile(file, "utf8"));
-    manifest.plugins.find((p) => p.name === plugin.name).defaultEnabled = false;
+    Object.assign(
+      manifest.plugins.find((p) => p.name === plugin.name),
+      { defaultEnabled, displayName },
+    );
     await writeFile(file, JSON.stringify(manifest));
   }
 }
