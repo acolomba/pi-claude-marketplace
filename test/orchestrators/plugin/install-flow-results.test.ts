@@ -897,7 +897,7 @@ describe("promotion", () => {
     );
   });
 
-  for (const { name, resolved, declaresAgents } of [
+  for (const { name, resolved, declaresAgents, declaresMcp = false } of [
     {
       name: "a SubagentStop hook",
       resolved: {
@@ -916,6 +916,19 @@ describe("promotion", () => {
       declaresAgents: true,
     },
     { name: "a removed agent hook", resolved: {}, declaresAgents: false },
+    {
+      name: "an MCP tool hook and no server",
+      resolved: {
+        mcpToolHook: true,
+        hooksValue: {
+          PreToolUse: [
+            { matcher: "Bash", hooks: [{ type: "mcp_tool", server: "guard", tool: "check" }] },
+          ],
+        },
+      },
+      declaresAgents: false,
+      declaresMcp: { kind: "mcp", runEvery: "adapter" },
+    },
   ]) {
     test(`uses the new summary when promoting a disabled dependency with ${name}`, async (t) => {
       // arrange
@@ -968,7 +981,7 @@ describe("promotion", () => {
       assert.deepStrictEqual(promotion, {
         version: "1.2.3",
         declaresAgents,
-        declaresMcp: false,
+        declaresMcp,
         declaresWorkflows: false,
         materialized: [
           {
@@ -976,7 +989,7 @@ describe("promotion", () => {
             name: "app",
             marketplace: "mp",
             pluginRoot: record.resolvedSource,
-            hasStagedHooks: declaresAgents,
+            hasStagedHooks: "hooksValue" in resolved,
             options: resolveOptions(undefined),
           },
         ],

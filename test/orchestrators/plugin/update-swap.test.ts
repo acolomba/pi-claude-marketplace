@@ -3432,6 +3432,38 @@ for (const { name, previous, candidate, blocked, expected } of [
   });
 }
 
+test("D-RG14-04: a swap to a version that keeps its MCP tool hook needs the adapter", async (t) => {
+  // arrange
+  const cwd = await seedResourcesUpdate(
+    t,
+    { ...NO_RESOURCES, hooks: ["hello"] },
+    { version: "2.0.0", hasSkill: false },
+  );
+  const args = cascadeSwapArgs(cwd);
+  const state = await loadState(args.locations.extensionRoot);
+  const record = state.marketplaces.mp?.plugins.hello;
+  assert.ok(record);
+  record.mcpToolHook = true;
+  await saveState(args.locations.extensionRoot, state);
+  const preflight = await preflightOf(args);
+  const installable: typeof preflight.installable = {
+    ...preflight.installable,
+    mcpToolHook: true,
+    hooksValue: {
+      PreToolUse: [
+        { matcher: "Bash", hooks: [{ type: "mcp_tool", server: "guard", tool: "check" }] },
+      ],
+    },
+  };
+
+  // act
+  const outcome = await swapPluginUpdate(args, { ...preflight, installable }, UPDATE_POLICY);
+
+  // assert
+  assert.strictEqual(outcome.partition, "updated");
+  assert.deepStrictEqual(outcome.declaresMcp, { kind: "mcp", runEvery: "adapter" });
+});
+
 for (const { label, previousEntries, hooks, declaresAgents } of [
   {
     label:
