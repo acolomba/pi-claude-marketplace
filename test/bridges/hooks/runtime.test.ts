@@ -1082,6 +1082,32 @@ test("knows no server in a new runtime (D-PG6-07)", () => {
   assert.strictEqual(server, undefined);
 });
 
+test("D-RG14-05: gives the adapter's key of a declared server in either scope", () => {
+  // arrange
+  const runtime = createHooksRuntime();
+  runtime.setMcpServers("user", [mcpServerEntry("alpha")]);
+  runtime.setMcpServers("project", [mcpServerEntry("beta")]);
+
+  // act
+  const keys = ["plugin:alpha:stub", "plugin:beta:stub", "plugin_beta_stub_"].map((server) =>
+    runtime.mcpServerKeyFor(server),
+  );
+
+  // assert
+  assert.deepStrictEqual(keys, ["plugin_alpha_stub_", "plugin_beta_stub_", undefined]);
+});
+
+test("D-RG14-05: a runtime with no servers refuses a plugin's name and keeps a user's", () => {
+  // arrange
+  const runtime = createHooksRuntime();
+
+  // act
+  const keys = ["plugin:alpha:stub", "guard"].map((server) => runtime.mcpServerKeyFor(server));
+
+  // assert
+  assert.deepStrictEqual(keys, [undefined, "guard"]);
+});
+
 test("owns child removal, PID snapshots, and shutdown per runtime", () => {
   // arrange
   const firstRuntime = createHooksRuntime();

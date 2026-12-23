@@ -1,6 +1,7 @@
 // bridges/hooks/mcp-server-table.ts
 //
-// The plugin MCP servers of a scope's installation state, and the server of a tool (D-PG6-07).
+// The plugin MCP servers of a scope's installation state, the server of a tool
+// (D-PG6-07), and the server that a hook names (D-RG14-05).
 
 import {
   MCP_TOOL_PREFIX,
@@ -101,4 +102,30 @@ export function findMcpServer(
   }
 
   return first.server;
+}
+
+/**
+ * D-RG14-05: the name that pi-mcp-adapter knows `server` under, where `server`
+ * is the name that an MCP tool hook gives. The declared name of an entry gives
+ * the entry's key. A user's own server keeps its name as written.
+ *
+ * Nothing for a name that Claude Code finds no server under and that could
+ * still reach one here. The adapter accepts its own key of a plugin's server.
+ * It reads an empty name as no name, and then looks for the tool on every
+ * server. Every other `plugin:` name belongs to no enabled plugin.
+ */
+export function hookMcpServerKey(
+  entries: readonly McpServerEntry[],
+  server: string,
+): string | undefined {
+  const declared = entries.find((entry) => entry.server.name === server);
+  if (declared !== undefined) {
+    return declared.adapterKey;
+  }
+
+  const refused =
+    server === "" ||
+    server.startsWith("plugin:") ||
+    entries.some((entry) => entry.adapterKey === server);
+  return refused ? undefined : server;
 }
