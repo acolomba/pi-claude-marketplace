@@ -607,7 +607,7 @@ Plans:
   2. On each route that the evidence confirms, an `mcp_tool` hook calls the named tool of the named plugin server, and its answer acts as in Claude Code.
   3. Under an MCP implementation with no route (Pi's built-in MCP at 1.9.1), the plugin reports the hook as unsupported, and the named Pi gap states the missing Pi API with no request to Pi (D-RG-02).
   4. Each behavior has a cucumber scenario that fails without the change, under the MCP profile that its outcome needs: the call under the adapter, the unsupported report under the built-in MCP.
-**Plans**: 14/16 plans executed
+**Plans**: 16/16 plans executed
 **Wave 1**
 - [x] 14-01-PLAN.md — Decisions, the network rule, the route report and the adapter requests (wave 1)
 - [x] 14-02-PLAN.md — Fixtures off the type, the check of `input` and the scripted stub server (wave 1)
@@ -631,8 +631,8 @@ Plans:
 - [x] 14-14-PLAN.md — Consent for a real loss, the `info` note and a switch of implementation (wave 4)
 
 **Wave 5** *(blocked on Wave 4 completion)*
-- [ ] 14-15-PLAN.md — Guides, maps, backlog and changelog (wave 5)
-- [ ] 14-16-PLAN.md — Research pages, the PRD and the comparisons (wave 5)
+- [x] 14-15-PLAN.md — Guides, maps, backlog and changelog (wave 5)
+- [x] 14-16-PLAN.md — Research pages, the PRD and the comparisons (wave 5)
 
 #### Phase 15: Agent Memory, Turns, and Isolation
 
@@ -834,7 +834,7 @@ Plans:
 | 11. HTTP Hooks | 16/16 | Complete    | 2026-12-21 |
 | 12. Prompt Hooks | 13/13 | Complete    | 2026-12-22 |
 | 13. Agent Hooks | 17/17 | Complete    | 2026-12-22 |
-| 14. MCP Tool Hooks | 14/16 | In Progress | - |
+| 14. MCP Tool Hooks | 16/16 | In Progress | - |
 | 15. Agent Memory, Turns, and Isolation | 0/2 | Not started | - |
 | 16. Hooks for a Typed Shell Line | 0/1 | Not started | - |
 | 17. Close | 0/0 | Not started | - |

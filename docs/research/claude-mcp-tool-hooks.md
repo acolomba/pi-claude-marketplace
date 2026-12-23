@@ -258,6 +258,8 @@ That second run is the test `test/integration/mcp-tool-call-conformance.test.ts`
 
 `[installed source]` The adapter keeps the raw result up to 16 KiB (`mcp-output-guard.ts:14-16`). It saves a longer text to a temporary file. The user's `outputGuard` settings can move these limits. So the answer must come from `mcpResult` first. Otherwise the words `(empty result)` would reach the model as text that the server never sent.
 
+`[installed source]` Over 16 KiB, `mcpResult` holds a list of the original parts in place of the parts: the type of each one, and the size of each text (`contentSummary`, 20 parts at most). In `content`, a resource, a link and audio are text parts too. So a large answer needs that list to tell the server's texts from the others. The adapter adds a sentence to the last text of a tool that has its own MCP UI, and the size then no longer matches. The extension counts such an answer, and one with more than 20 parts, as cut.
+
 ## `onFailure: "block"`
 
 `[probe]` The option turns a failure into a block. The first line is the same everywhere:

@@ -1113,7 +1113,7 @@ The extension passes the tool name to pi-mcp-adapter as written. A tool that the
 
 ### What the answer does
 
-Pi joins the text parts of the answer with line breaks and writes `[image]` for an image. It ignores `structuredContent`. Then it reads the text as a command hook's stdout after exit 0:
+Pi joins the text parts of the answer with line breaks and writes `[image]` for an image. It ignores `structuredContent`, resources, links and audio. Then it reads the text as a command hook's stdout after exit 0:
 
 - A JSON object applies as the [output fields](#stdin-stdout-exit-codes) of a command hook do. After a Bash call, for example, a block reaches the model as `PostToolUse:Bash hook blocking error from command: "plugin:demo:guard/echo": check this`.
 - Plain text is context for the model on `SessionStart`, `UserPromptSubmit`, `UserPromptExpansion` and `PostModelSwitch`, for example `UserPromptSubmit hook additional context: echo:hello`. Other events ignore it.
@@ -1150,7 +1150,7 @@ This table shows what a failure does:
 | `Stop`, `SubagentStop`                    | The run ends.                                                    | The option is ignored.                   |
 | The other events                          | Nothing stops.                                                   | Nothing stops.                           |
 
-Two cases refuse without the option too. One is an `input` over 256 levels, as described above. The other is an answer over the size limit on `PreToolUse`, because the lost text can hold a denial. pi-mcp-adapter sets that limit at 50 KB or 2,000 lines. The model then reads a text that ends with `refusing rather than skipping that gate`.
+Two cases refuse without the option too. One is an `input` over 256 levels, as described above. The other is an answer over the size limit on `PreToolUse`, because the lost text can hold a denial. pi-mcp-adapter sets that limit at 50 KB or 2,000 lines. An answer of 16 KiB or less is never over it. A larger answer also counts as over the limit if it has more than 20 parts, or if the adapter changed one of its texts. The model then reads a text that ends with `refusing rather than skipping that gate`.
 
 Any `onFailure` value other than `"continue"` acts as `"block"` on this hook type, as in Claude Code.
 
@@ -1227,7 +1227,7 @@ These come from pi-mcp-adapter:
 - When the adapter starts with no saved tool lists, a call can fail after 30 seconds while another server hangs. A [drafted request](../.planning/upstream/pi-mcp-adapter-calls-during-startup.md) covers it.
 - After a failed connection, the adapter refuses calls to that server for 60 seconds.
 - The adapter also accepts some longer tool names, such as `srv_echo` for `echo`.
-- The size limit of an answer is 50 KB or 2,000 lines. Claude Code allows 16 MiB.
+- The size limit of an answer is 50 KB or 2,000 lines, and 20 parts for an answer over 16 KiB. Claude Code allows 16 MiB.
 - If you set `approveTools` for a server, the adapter asks you about a hook's call too. Where nobody can answer, such as in print mode, the call fails. Claude Code skips such rules for hooks.
 - A sign-in to a server starts only if you set `autoAuth`.
 
