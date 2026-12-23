@@ -67,6 +67,7 @@ import {
   errorMessage,
   rethrowInvalidGitHubBaseUrl,
   StateLockHeldError,
+  WorkflowPlacementRefusedError,
 } from "../../shared/errors.ts";
 import { createRemovalOps } from "../../shared/fs-utils.ts";
 import { notifyMcpConfigNotices } from "../../shared/notification-dispatch.ts";
@@ -83,6 +84,7 @@ import {
   foldUnstageNotices,
   mcpConfigNoticesMember,
 } from "../marketplace/shared.ts";
+import { planWorkflowUndo } from "../workflow-claims.ts";
 
 import {
   buildScopeDeclarationIndex,
@@ -145,6 +147,7 @@ import type { withLockedStateTransaction } from "../../transaction/with-state-gu
 import type { GitHubCloneNotes, PluginTransportContext } from "../github-transport.ts";
 import type { cascadeUnstagePlugin } from "../marketplace/shared.ts";
 import type { UnstageOutcome } from "../marketplace/shared.ts";
+import type { otherScopeWorkflowClaims } from "../workflow-claims.ts";
 import type { RecordDeclarations } from "./dependency-index.ts";
 import type {
   InstallFailureCapture,
@@ -220,7 +223,15 @@ export type EnableDisablePluginOutcome =
     } & EnableDisableSubject &
       EnableDegradationSignals &
       McpConfigNoticesCarrier)
-  | ({ readonly status: "disabled"; readonly version?: string } & EnableDisableSubject &
+  | ({
+      readonly status: "disabled";
+      readonly version?: string;
+      /**
+       * D-SI-02 / WISO-04: the disable left a workflow file in place, because
+       * another scope claims it too. Omitted when it kept none (NREG-01).
+       */
+      readonly workflowKept?: true;
+    } & EnableDisableSubject &
       McpConfigNoticesCarrier)
   | ({
       readonly status: "skipped";
@@ -304,6 +315,8 @@ export interface EnableDisablePluginOptions {
    * clones nothing and reads it nowhere.
    */
   readonly transportContext?: PluginTransportContext;
+  /** D-SI-02: reads the other claimants' records, as on `InstallLedgerOptions`. */
+  readonly readWorkflowClaims?: typeof otherScopeWorkflowClaims;
 }
 
 /**
@@ -365,6 +378,11 @@ type SetEnabledOutcome =
        * must have no way to claim it.
        */
       staleWorkflowCommand?: boolean;
+      /**
+       * D-SI-02 / WISO-04: the disable left a workflow file in place, because
+       * another scope claims it too. The enable branch never sets it.
+       */
+      workflowKept?: true;
     } & EnableDegradationSignals)
   | { kind: "invalid-config" }
   /**
@@ -481,6 +499,9 @@ async function materializeEnableRoot(
       env: opts.env,
       // D-SG-19: a clone that is gone re-clones over the command's context.
       transportContext: opts.transportContext,
+      ...(opts.readWorkflowClaims !== undefined && {
+        readWorkflowClaims: opts.readWorkflowClaims,
+      }),
     },
     capture,
   );
@@ -965,11 +986,11 @@ interface EnableCascadeHydratableMember {
  */
 async function unstageBackToDisabled(
   transaction: EnableDisableTransaction,
+  opts: Pick<EnableDisablePluginOptions, "cwd" | "readWorkflowClaims">,
   locations: ScopedLocations,
   state: ExtensionState,
   marketplace: string,
   plugin: string,
-  key: string,
   mcpConfigNotices: McpConfigNotice[],
 ): Promise<void> {
   const marketplaceRecord = ownValue(state.marketplaces, marketplace);
@@ -983,6 +1004,9 @@ async function unstageBackToDisabled(
     marketplace,
     locations,
     installedNow,
+    opts.cwd,
+    planWorkflowUndo,
+    opts.readWorkflowClaims,
   );
   // AFILE-04: kept even when a later slot fails, because the MCP slot already
   // rewrote the file. AVAR-04: the variable notices of the removed servers go.
@@ -994,7 +1018,7 @@ async function unstageBackToDisabled(
   });
   if (!outcome.ok) {
     applyPartialCascadeFold(installedNow, outcome.dropped);
-    throw outcome.cause ?? new Error(`Rollback of "${key}" did not complete.`);
+    throw outcome.cause ?? new Error(`Rollback of "${plugin}@${marketplace}" did not complete.`);
   }
 
   setOwn(
@@ -1076,6 +1100,9 @@ function buildEnableCascadeMemberPhase(
             env: opts.env,
             // D-SG-19: the member shares the root's transport context.
             transportContext: opts.transportContext,
+            ...(opts.readWorkflowClaims !== undefined && {
+              readWorkflowClaims: opts.readWorkflowClaims,
+            }),
           },
           capture,
         );
@@ -1121,11 +1148,11 @@ function buildEnableCascadeMemberPhase(
 
       await unstageBackToDisabled(
         transaction,
+        opts,
         locations,
         state,
         member.marketplace,
         member.name,
-        member.key,
         run.mcpConfigNotices,
       );
     },
@@ -1191,11 +1218,11 @@ function buildEnableRootPhase(
 
       await unstageBackToDisabled(
         transaction,
+        opts,
         locations,
         state,
         opts.marketplace,
         opts.plugin,
-        rootKey,
         run.mcpConfigNotices,
       );
     },
@@ -1835,11 +1862,25 @@ async function runDisableBranch(
     opts.marketplace,
     locations,
     installed,
+    opts.cwd,
+    undefined,
+    opts.readWorkflowClaims,
   );
   // AFILE-04: both arms keep the cascade's notices, because a later slot can
   // fail after the MCP slot rewrote the file.
   const mcpConfigNotices = cascade.mcpConfigNotices ?? [];
   if (isFailedUnstageOutcome(cascade)) {
+    // D-SI-02: a refused removal changed nothing on disk, so the record stays
+    // as it is and nothing is saved.
+    if (cascade.cause instanceof WorkflowPlacementRefusedError) {
+      return {
+        outcome: { kind: "disable-failed", cause: cascade.cause, recordedVersion },
+        saveShrunken: false,
+        removeRoutesAfterSave: false,
+        mcpConfigNotices,
+      };
+    }
+
     // I3: cascade.dropped lists artifacts already unstaged before the throw.
     // Fold them into the record so state.json never claims artifacts gone
     // from disk (NFR-3 fail-clean). Uses the shared applyPartialCascadeFold
@@ -1901,6 +1942,7 @@ async function runDisableBranch(
       // populated across a disable, so its length says what the plugin contains
       // and not what just came off disk.
       ...(cascade.dropped.workflows.length > 0 && { staleWorkflowCommand: true }),
+      ...(cascade.keptWorkflows !== undefined && { workflowKept: true as const }),
     },
     saveShrunken: false,
     removeRoutesAfterSave: true,
@@ -2964,7 +3006,14 @@ function freshOutcomeToTypedResult(
   // decision it is, not as an oversight.
   const version = outcome.version !== undefined && { version: outcome.version };
   if (!enable) {
-    return { status: "disabled", name: plugin, ...version };
+    // D-SI-02: a kept workflow IS forwarded. A reload clears a lingering
+    // command, but it does not change the file that stayed in the shared folder.
+    return {
+      status: "disabled",
+      name: plugin,
+      ...version,
+      ...(outcome.workflowKept === true && { workflowKept: true as const }),
+    };
   }
 
   return {
@@ -3364,6 +3413,21 @@ function enableFailedRow(
   };
 }
 
+/**
+ * The `reasons` member of a realized disable's row: the command that lingers
+ * until a reload (WLIF-06), then the workflow file that the disable left in
+ * place (D-SI-02 / WISO-04). Omitted when neither holds.
+ */
+function disabledReasonsMember(outcome: Extract<SetEnabledOutcome, { kind: "fresh" }>): {
+  readonly reasons?: readonly ContentReason[];
+} {
+  const reasons: readonly ContentReason[] = [
+    ...(outcome.staleWorkflowCommand === true ? (["stale workflow command"] as const) : []),
+    ...(outcome.workflowKept === true ? (["workflow kept"] as const) : []),
+  ];
+  return reasons.length > 0 ? { reasons } : {};
+}
+
 function composeOutcomeRow(args: {
   readonly plugin: string;
   readonly enable: boolean;
@@ -3467,12 +3531,12 @@ function composeOutcomeRow(args: {
             // they registered stay live until a reload. `PluginDisabledMessage`
             // already admits `reasons`; an unaffected disable keeps the key
             // absent and renders the brace-less row it always rendered.
-            ...(outcome.staleWorkflowCommand === true && {
-              reasons: ["stale workflow command"] satisfies readonly ContentReason[],
-            }),
+            ...disabledReasonsMember(outcome),
             // The transition happened, so `info` -- unless a retired command
             // lingers, which is the middle band of the severity model: carried
-            // out, but short of the desired state until the reload.
+            // out, but short of the desired state until the reload. A kept
+            // workflow does not move the channel: the file belongs to the other
+            // scope's record.
             severity: outcome.staleWorkflowCommand === true ? "warning" : "info",
             needsReload: true,
           };

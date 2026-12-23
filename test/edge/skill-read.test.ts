@@ -5,6 +5,7 @@ import { It, mock, verify, when } from "strong-mock";
 
 import { registerSkillReadFill } from "../../extensions/pi-claude-marketplace/edge/skill-read.ts";
 import { captureDebugLog } from "../platform/debug-log-capture.ts";
+import { restoreEnvironmentAfter } from "../platform/process-environment.ts";
 
 import type { SkillReadRequest } from "../../extensions/pi-claude-marketplace/orchestrators/skill-invocation.ts";
 import type {
@@ -133,6 +134,33 @@ for (const { requested, file } of [
 
     // act
     const replaced = await listener(readResult({ path: requested }, "Greet $ARGUMENTS."), ctx);
+
+    // assert
+    assert.deepStrictEqual(replaced, { content: [{ type: "text", text: "Greet ." }] });
+    verify(pi);
+    verify(ctx);
+    verify(fill);
+  });
+}
+
+for (const { relation, agentDir, projectTrusted } of [
+  { relation: "shared", agentDir: "/workspace/.pi", projectTrusted: false },
+  { relation: "distinct", agentDir: "/agent", projectTrusted: true },
+] as const) {
+  test(`ISO-04: a read in a trusted project whose scope roots are ${relation} fills with the project ${projectTrusted ? "loaded" : "unloaded"}`, async (t) => {
+    // arrange
+    restoreEnvironmentAfter(t, ["PI_CODING_AGENT_DIR"]);
+    process.env.PI_CODING_AGENT_DIR = agentDir;
+    const fill = mock<ReadFill>({ exactParams: true, name: "read fill" });
+    when(() => fill(fillRequest({ projectTrusted })))
+      .thenResolve("Greet .")
+      .times(1);
+    const ctx = fillContext();
+    const { pi, listener } = register(fill);
+    armFill(pi);
+
+    // act
+    const replaced = await listener(readResult({ path: SKILL }, "Greet $ARGUMENTS."), ctx);
 
     // assert
     assert.deepStrictEqual(replaced, { content: [{ type: "text", text: "Greet ." }] });

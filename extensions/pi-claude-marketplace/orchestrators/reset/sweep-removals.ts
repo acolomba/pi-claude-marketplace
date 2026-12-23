@@ -37,11 +37,13 @@ const SHARED_DATA_DIRECTORY = "_shared";
 /**
  * WLIF-01: removes the workflow envelope of each recorded name. A workflow
  * carries no marker, so its recorded name is its only ownership claim, and a
- * workflow no record names keeps its bytes.
+ * workflow no record names keeps its bytes. D-SI-02 / WISO-04: a name in
+ * `keep` may be the other scope's in a shared folder, so its file stays.
  */
 export async function removeRecordedWorkflows(
   locations: ScopedLocations,
   names: readonly string[],
+  keep: ReadonlySet<string>,
 ): Promise<RemovalFailure | undefined> {
   const [firstName] = names;
   if (firstName === undefined) {
@@ -49,7 +51,11 @@ export async function removeRecordedWorkflows(
   }
 
   try {
-    const { failed } = await unstagePluginWorkflows({ locations, previousWorkflowNames: names });
+    const { failed } = await unstagePluginWorkflows({
+      locations,
+      previousWorkflowNames: names,
+      keep,
+    });
     return workflowFailure(failed);
   } catch (error: unknown) {
     // NFR-10: the bridge throws only a containment refusal of a recorded name.

@@ -24,7 +24,8 @@
 // `removedNames` and `failed[]` are disjoint: a name is in `removedNames` when
 // its envelope was unlinked, and in `failed[]` when the unlink failed. Callers
 // treat `removedNames` as "gone" (the cascade's `dropped` list) and `failed` as
-// "something is left behind".
+// "something is left behind". A name the caller asks to keep is in neither: it
+// is in `keptNames`, and its file is not touched (D-SI-02).
 
 import { unlink } from "node:fs/promises";
 
@@ -57,20 +58,27 @@ function unlinkIfPresent(target: string): Promise<boolean> {
 }
 
 /**
- * Removes the recorded workflow envelopes by name and reports which names were
- * removed and which failed. Raises the first containment refusal, wrapped with the
- * names already removed, after the loop has run to completion.
+ * Removes the recorded workflow envelopes by name, except the names in `keep`,
+ * and reports which names were removed, kept, and failed. Raises the first
+ * containment refusal, wrapped with the names already removed, after the loop
+ * has run to completion.
  */
 export async function unstagePluginWorkflows(
   input: UnstageWorkflowsInput,
 ): Promise<UnstageWorkflowsResult> {
   const removed: string[] = [];
+  const kept: string[] = [];
   const failed: UnstageWorkflowFailure[] = [];
   // PI-14: raised after the loop rather than at the point of refusal -- see the
   // catch below for why it is neither thrown there nor recorded in `failed[]`.
   let refusal: PathContainmentError | undefined;
 
   for (const name of input.previousWorkflowNames) {
+    if (input.keep?.has(name) === true) {
+      kept.push(name);
+      continue;
+    }
+
     try {
       // The bundle's composer runs assertSafeName + assertPathInside itself, so
       // there is no second containment check at this call site. It sits inside
@@ -122,6 +130,7 @@ export async function unstagePluginWorkflows(
 
   return {
     removedNames: Object.freeze(removed),
+    keptNames: Object.freeze(kept),
     warnings: Object.freeze<string[]>([]),
     failed: Object.freeze(failed),
   };

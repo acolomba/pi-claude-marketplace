@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { chmod, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, test } from "node:test";
@@ -563,6 +563,61 @@ test("UPD-DEP-D1: installing refuses a plugin pi supports only in part before it
         ],
       ],
     );
+    assert.deepStrictEqual(await recordedVersions(cwd), { lib: ["1.2.0", true] });
+  });
+});
+
+test("WISO-01: an install refuses a dependency whose workflow folder is shared before it installs or moves any other plugin", async () => {
+  await withHermeticHome(async (owner) => {
+    // arrange
+    const { cwd, marketplaceRoot } = await seedCatalogScope(owner.root, {
+      lib: { version: "1.2.0" },
+    });
+    await installed(owner, cwd, "lib");
+    await publishCatalog(marketplaceRoot, {
+      app: { version: "1.0.0", dependencies: ["lib@^2.0.0", "flow"] },
+      lib: { version: "2.0.0", dependencies: ["aaa"] },
+      aaa: { version: "1.0.0" },
+      flow: { version: "1.0.0" },
+    });
+    const flowSources = path.join(marketplaceRoot, "plugins", "flow", "workflows");
+    await mkdir(flowSources);
+    await writeFile(
+      path.join(flowSources, "greet.js"),
+      'export const meta = { name: "greet", description: "Greets." };\n\nreturn "Hello.";\n',
+    );
+    const projectWorkflows = path.dirname(locationsFor("project", cwd).workflowsSavedDir);
+    const userWorkflows = path.dirname(locationsFor("user", cwd).workflowsSavedDir);
+    await mkdir(projectWorkflows, { recursive: true });
+    await mkdir(path.dirname(userWorkflows), { recursive: true });
+    await symlink(projectWorkflows, userWorkflows);
+    const { ctx, run, notifications } = makeCtx();
+
+    // act
+    const outcome = await owner.installPlugin({
+      ctx,
+      run,
+      scope: "project",
+      cwd,
+      marketplace: "mp",
+      plugin: "app",
+    });
+
+    // assert
+    assert.strictEqual(outcome.status, "failed");
+    assert.deepStrictEqual(notifications, [
+      {
+        message: [
+          "Some plugin operations have failed.",
+          "",
+          "● mp [project]",
+          "  ⊘ app (failed) {dependency failed}",
+          "  ⊘ flow@mp (failed) {workflow folder shared}",
+          "    cause: flow@mp has workflows, and this project's .pi/workflows folder is your user workflow folder, so they would show in every project. Install it with --scope user, or start Pi from the project's own folder.",
+        ].join("\n"),
+        severity: "error",
+      },
+    ]);
     assert.deepStrictEqual(await recordedVersions(cwd), { lib: ["1.2.0", true] });
   });
 });

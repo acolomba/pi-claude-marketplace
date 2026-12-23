@@ -42,7 +42,7 @@ export function makeUninstallHandler(
   completionCache: CompletionCache,
 ): UninstallHandler {
   const uninstallPlugin = createUninstallOperation(hooksRouting, completionCache);
-  return async (args, ctx, run, expectedRemoval): Promise<void> => {
+  return async (args, ctx, run, _view, expectedRemoval): Promise<void> => {
     // Shared scanner; see edge/handlers/shared.ts.
     const localFlag = extractLocalFlag(args, { ctx, run, usage: USAGE }, CONSUMED_FLAGS);
     if (localFlag === undefined) {

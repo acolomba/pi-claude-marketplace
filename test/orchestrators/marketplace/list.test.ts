@@ -390,6 +390,30 @@ test("explicit user list renders only the user scope", async () => {
   });
 });
 
+test("ISO-01: a record lists under the scope it was read from, not the scope it stores", async () => {
+  await withHermeticHome(async ({ cwd }) => {
+    // arrange
+    await seedMarketplaces(locationsFor("user", cwd), [pathRecord(cwd, "shared", "project")]);
+    const boundary = notificationBoundary("user list", true);
+    const options = {
+      ctx: boundary.ctx,
+      cwd,
+      run: runWithNothingLoaded(),
+      scope: "user",
+    } satisfies ListMarketplacesOptions;
+
+    // act
+    await listMarketplaces(options);
+
+    // assert
+    assert.deepStrictEqual(boundary.notifications, [
+      { message: "● shared [user]\n\nMarketplace list: 1 success" },
+    ]);
+    verify(boundary.ctx);
+    verify(boundary.ui);
+  });
+});
+
 test("bare list emits the exact many-row notification in project-then-user insertion order", async () => {
   await withHermeticHome(async ({ cwd, home }) => {
     // arrange

@@ -22,6 +22,7 @@
 import Type from "typebox";
 
 import { expandStagedCommand, listModelCommands } from "../orchestrators/command-invocation.ts";
+import { projectScopeLoads } from "../orchestrators/scope-roots.ts";
 import { hookDebugLog } from "../shared/debug-log.ts";
 import { errorMessage } from "../shared/errors.ts";
 import { reloadCommandFor } from "../shared/session-host.ts";
@@ -109,19 +110,25 @@ export function registerCommandTool(
     ctx: ExtensionContext,
   ): Promise<CommandToolResult> => {
     const command = params.command.trim().replace(/^\//, "");
-    const request: CommandInvocationRequest = {
+    const piTrusts = ctx.isProjectTrusted();
+    const request: Omit<CommandInvocationRequest, "projectTrusted"> = {
       commands: pi.getCommands(),
       name: command,
       typed: `/${command}`,
       args: (params.args ?? "").trim(),
       cwd: ctx.cwd,
-      projectTrusted: ctx.isProjectTrusted(),
       sessionId: ctx.sessionManager.getSessionId(),
       thinkingLevel: pi.getThinkingLevel(),
       reloadCommand: reloadCommandFor(ctx.mode, ctx),
     };
     try {
-      return callResult(command, await ports.expand(request, RUN_PLUGIN_COMMAND_TOOL));
+      // ISO-04: a project of a shared store is not loaded, so its commands
+      // read as the user scope's.
+      const projectTrusted = await projectScopeLoads(request.cwd, piTrusts);
+      return callResult(
+        command,
+        await ports.expand({ ...request, projectTrusted }, RUN_PLUGIN_COMMAND_TOOL),
+      );
     } catch (error) {
       return callResult(command, { kind: "refuse", message: errorMessage(error) });
     }
@@ -129,10 +136,11 @@ export function registerCommandTool(
 
   let listed: Promise<void> | undefined;
   const register = async (ctx: ExtensionContext): Promise<void> => {
+    const cwd = ctx.cwd;
     const commands = await ports.list({
       commands: pi.getCommands(),
-      cwd: ctx.cwd,
-      projectTrusted: ctx.isProjectTrusted(),
+      cwd,
+      projectTrusted: await projectScopeLoads(cwd, ctx.isProjectTrusted()),
     });
     if (commands.length === 0) {
       return;

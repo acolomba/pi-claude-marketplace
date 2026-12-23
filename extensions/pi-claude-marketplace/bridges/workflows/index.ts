@@ -12,7 +12,12 @@
 // (`orchestrators/marketplace/shared.ts`) already imports them.
 
 export { discoverPluginWorkflows } from "./discover.ts";
-export { abortPreparedWorkflows, commitPreparedWorkflows, prepareStageWorkflows } from "./stage.ts";
+export {
+  abortPreparedWorkflows,
+  commitPreparedWorkflows,
+  prepareStageWorkflows,
+  unownedWorkflowNames,
+} from "./stage.ts";
 export { unstagePluginWorkflows } from "./unstage.ts";
 
 export type { PreparedWorkflowsStaging } from "./types.ts";

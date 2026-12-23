@@ -14,7 +14,8 @@
  * nothing else. `holds this text` compares the raw text of a
  * config, while the byte snapshot steps prove a no-op leaves both the base
  * config and installation record untouched, or the installation record alone
- * when the command writes the base config. The config byte steps remember both
+ * when the command writes the base config, also of the home folder's project
+ * while Pi runs in another project. The config byte steps remember both
  * configs of a scope, a missing file as missing, and prove that a command
  * which rewrites the installation record, such as reset, leaves both configs
  * as they were, and creates neither (RST-07).
@@ -57,7 +58,11 @@ const CONFIG_FILES: ReadonlySet<string> = new Set([
 ]);
 
 function recordBytes(world: ScenarioWorld, scope: string): Promise<Buffer> {
-  return readFile(path.join(world.scopeRoot(scope), "pi-claude-marketplace", "state.json"));
+  return recordBytesUnder(world.scopeRoot(scope));
+}
+
+function recordBytesUnder(scopeRoot: string): Promise<Buffer> {
+  return readFile(path.join(scopeRoot, "pi-claude-marketplace", "state.json"));
 }
 
 async function scopeBytes(world: ScenarioWorld, scope: string): Promise<ScopeBytes> {
@@ -282,6 +287,19 @@ Then(
     const remembered = this.rememberedRecordBytes.get(scope);
     assert.ok(remembered !== undefined, `the ${scope} record bytes were not remembered`);
     assert.deepStrictEqual(await recordBytes(this, scope), remembered);
+  },
+);
+
+// WISO-03: the record was remembered as the project scope's while Pi ran in the
+// home folder, and Pi runs in another project now.
+Then(
+  "the installation record bytes of the project in the home folder are unchanged",
+  async function (this: ScenarioWorld) {
+    const remembered = this.rememberedRecordBytes.get("project");
+    assert.ok(remembered !== undefined, "the project record bytes were not remembered");
+    const homeProjectRoot = path.join(this.tokens.home, ".pi");
+    assert.notStrictEqual(this.scopeRoot("project"), homeProjectRoot);
+    assert.deepStrictEqual(await recordBytesUnder(homeProjectRoot), remembered);
   },
 );
 

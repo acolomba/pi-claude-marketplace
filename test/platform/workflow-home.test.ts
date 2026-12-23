@@ -4,7 +4,10 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { test, type TestContext } from "node:test";
 
-import { workflowHomeDir } from "../../extensions/pi-claude-marketplace/platform/workflow-home.ts";
+import {
+  defaultWorkflowHomeDir,
+  workflowHomeDir,
+} from "../../extensions/pi-claude-marketplace/platform/workflow-home.ts";
 
 /**
  * Relocate the home directory `os.homedir()` reads, clear `PI_CODING_AGENT_DIR`,
@@ -149,6 +152,18 @@ test("WPTH-04 takes the home default when PI_CODING_AGENT_DIR is empty", async (
 
   // act
   const workflowHome = workflowHomeDir();
+
+  // assert
+  assert.strictEqual(workflowHome, path.join(home, ".pi", "workflows"));
+});
+
+test("D-SI-02 gives the home default as the default root while PI_CODING_AGENT_DIR is set", async (t) => {
+  // arrange
+  const home = await hermeticHome(t, "default-root");
+  process.env.PI_CODING_AGENT_DIR = path.join(home, "profile");
+
+  // act
+  const workflowHome = defaultWorkflowHomeDir();
 
   // assert
   assert.strictEqual(workflowHome, path.join(home, ".pi", "workflows"));

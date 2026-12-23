@@ -296,6 +296,39 @@ describe("builtinRegistrationStep", () => {
     verify(ctx);
   });
 
+  test("ISO-04: while this project's .pi folder is the Pi agent folder, a trusted project's shared record registers once, owned by the user scope", async (t) => {
+    // arrange
+    const fixture = await session(t);
+    process.env.PI_CODING_AGENT_DIR = path.join(fixture.environment.cwd, ".pi");
+    const shared = { ...fixture, roots: { ...fixture.roots, user: fixture.roots.project } };
+    await writeState(shared, "user", { demo: installRecord(fixture.pluginRoot) });
+    const debugLines = captureDebugLog(t);
+    const ctx = sessionContext(fixture, true);
+    const pi = emptyRegistry();
+    when(() => {
+      pi.registerMcpServer("plugin_demo_stub", stubConfig(shared, "user", fixture.pluginRoot));
+    }).thenReturn(undefined);
+    t.after(() => {
+      noteBuiltinServerOwners(new Map());
+    });
+
+    // act
+    await builtinRegistrationStep({ pi, ctx, snapshot: runOf("builtin") });
+
+    // assert
+    assert.deepStrictEqual(builtinServerOwner("plugin_demo_stub"), {
+      scope: "user",
+      marketplace: "mp",
+      plugin: "demo",
+      server: "stub",
+    });
+    // The project scope is not read, so its label's refusal of the user's
+    // record is never logged.
+    assert.deepStrictEqual(debugLines, []);
+    verify(pi);
+    verify(ctx);
+  });
+
   test("D-MB-09: trust is asked on every call, so a project trusted later registers then", async (t) => {
     // arrange
     const fixture = await session(t);

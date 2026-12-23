@@ -1326,7 +1326,7 @@ function layerGapRow(
 }
 
 /**
- * D-05-16 / RESV-06 / MIM-03: the cause a REFUSED uninstall, a
+ * D-05-16 / RESV-06 / MIM-03: the cause a REFUSED uninstall or disable, a
  * dependency-cascade install failure, or an install that left rollback
  * partials carries onto its reconcile row, so a config-driven failure
  * renders the same cause line the standalone command / single-plugin install
@@ -1334,12 +1334,11 @@ function layerGapRow(
  * empty object and keeps the bare row.
  */
 function failedRowCause(outcome: PerEntryOutcome): { cause?: Error } {
-  if (outcome.kind === "plugin-uninstall-failed" && outcome.cause !== undefined) {
-    return { cause: outcome.cause };
-  }
-
   if (
-    (outcome.kind === "plugin-install-failed" || outcome.kind === "plugin-enable-failed") &&
+    (outcome.kind === "plugin-install-failed" ||
+      outcome.kind === "plugin-uninstall-failed" ||
+      outcome.kind === "plugin-enable-failed" ||
+      outcome.kind === "plugin-disable-failed") &&
     outcome.cause !== undefined
   ) {
     return { cause: outcome.cause };
@@ -1402,9 +1401,10 @@ export function failedRowFromOutcome(
     name: outcome.plugin,
     ...failedRowClone(outcome),
     reasons: failedRowReasons(outcome),
-    // D-05-16 / RESV-06 / MIM-03: a refused uninstall, a dependency-cascade
-    // install failure, and an install or enable that left rollback partials carry a
-    // cause onto this row; the last also carries its phases.
+    // D-05-16 / D-SI-02 / RESV-06 / MIM-03: a refused uninstall or disable, a
+    // dependency-cascade install failure, and an install or enable that left
+    // rollback partials carry a cause onto this row; the last also carries its
+    // phases.
     ...failedRowCause(outcome),
     ...failedRowRollback(outcome),
     // D-03/D-06: a failed reconcile apply row -> error, no reload.
@@ -1586,13 +1586,22 @@ function withDataKept(row: ReconcileAppliedMsg): ReconcileAppliedMsg {
   return { ...row, reasons: [...(row.reasons ?? []), "data kept"] };
 }
 
+/**
+ * D-SI-02 / WISO-04: the row with `workflow kept` last, the order of
+ * uninstall's `{data kept, workflow kept}`.
+ */
+function withWorkflowKept(row: ReconcileAppliedMsg): ReconcileAppliedMsg {
+  return { ...row, reasons: [...(row.reasons ?? []), "workflow kept"] };
+}
+
 /** Apply a PLUGIN-subject outcome: one row pushed onto the block's children. */
 function applyPluginOutcomeToBlock(
   block: MarketplaceBlock<ReconcileAppliedMsg>,
   outcome: PluginSubjectOutcome,
 ): MarketplaceBlock<ReconcileAppliedMsg> {
-  const row = pluginRowFromOutcome(outcome);
-  block.plugins.push(outcome.dataKept === true ? withDataKept(row) : row);
+  const ownRow = pluginRowFromOutcome(outcome);
+  const row = outcome.dataKept === true ? withDataKept(ownRow) : ownRow;
+  block.plugins.push(outcome.workflowKept === true ? withWorkflowKept(row) : row);
   return block;
 }
 

@@ -139,10 +139,14 @@ function findBridgedSkill(
     return undefined;
   }
 
+  // ISO-01 / D-SI-01: the user root is tested first. The two staged paths are
+  // equal only when the scope roots are one folder spelled the same way, and
+  // a shared store is the user scope's; distinct roots never match both.
   const loaded = path.resolve(command.sourceInfo.path);
+  const userScope = loaded === stagedSkillPath(agentDir, request.generatedName);
   const projectScope =
-    loaded === stagedSkillPath(path.join(request.cwd, ".pi"), request.generatedName);
-  if (!projectScope && loaded !== stagedSkillPath(agentDir, request.generatedName)) {
+    !userScope && loaded === stagedSkillPath(path.join(request.cwd, ".pi"), request.generatedName);
+  if (!userScope && !projectScope) {
     return undefined;
   }
 

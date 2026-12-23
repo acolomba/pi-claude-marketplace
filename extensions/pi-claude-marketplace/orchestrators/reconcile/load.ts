@@ -69,6 +69,28 @@
 // apply step runs. A failed warning is debug-logged and the load goes on
 // (NFR-2).
 //
+// ISO-04 / D-SI-01: when this project's `.pi` folder is, or may be, the Pi
+// agent folder (`scopeRoots` is not `distinct`), the two scopes share one
+// store. Before anything else the load sends one `scope-roots-shared` warning,
+// then reads that store once, as the user scope, and skips the project scope,
+// in a project Pi trusts or not. It probes the generation of the user scope
+// only, runs the read-only pass over it with no MCP load step, and never runs
+// the apply step, even with autoapply on, so it writes nothing to the shared
+// store. The pending block still reports what apply would change. A failed
+// warning is debug-logged and the pass still runs (NFR-2).
+//
+// WISO-05 / D-SI-02: the project's and the user's saved workflow folders can be
+// one folder while the scope roots stay distinct, as when Pi runs in the home
+// folder. The project's workflows there show in every project. When
+// `workflowDirs` is not `distinct`, the load sends one
+// `workflow-folder-shared` warning that names the enabled project plugins with
+// workflows, after the generation warnings and before the apply step and the
+// read-only pass. It reads the project's records only when it loads the
+// project scope: Pi trusts the project, the scope roots are distinct, and the
+// project is of this generation. A pi-subagents child sends none, because its
+// parent's load does. No such plugin, or records that cannot be read, sends
+// none. A failed warning is debug-logged and the load goes on (NFR-2).
+//
 // NFR-5: this module is outside `NETWORK_SEAMS` in eslint.config.js. It names
 // no git surface. Its read-only pass calls no operation that clones; only the
 // injected apply step, run when autoapply is on, may reach the network
@@ -82,19 +104,25 @@ import { errorMessage } from "../../shared/errors.ts";
 import {
   notifyMcpConfigNotices,
   notifyReconcileAborted,
+  notifyScopeRootsShared,
   notifyStateGenerationSkipped,
+  notifyWorkflowFolderShared,
 } from "../../shared/notification-dispatch.ts";
 import { otherGenerationScopes } from "../state-generation.ts";
+import { otherScopePlacingPlugins } from "../workflow-claims.ts";
 
 import { composePendingReport, notifyPendingReport } from "./pending.ts";
 import { closeScopePass, notifyScopeOutcomes, openScopePass } from "./read-pass.ts";
 
+import type { DirectoryRelation } from "../../platform/directory-identity.ts";
 import type { NotificationContext } from "../../platform/pi-api.ts";
 import type { SubagentChildEnv } from "../../platform/subagent-child.ts";
 import type { CompletionCache } from "../../shared/completion-cache.ts";
 import type { NotificationRun } from "../../shared/notification-run.ts";
+import type { ScopeRootsOverlap } from "../../shared/notification-types.ts";
 import type { Scope } from "../../shared/types.ts";
 import type { InstallHooksRouting } from "../plugin/install-disable-cascade.ts";
+import type { ScopeRootsRelation } from "../scope-roots.ts";
 import type { PerEntryOutcome } from "./apply-outcomes.ts";
 import type { ReconcileStateReader, ScopePassAccumulators } from "./read-pass.ts";
 import type { ApplyReconcileOptions, McpLoadStep } from "./types.ts";
@@ -107,6 +135,18 @@ export interface LoadReconcileOptions {
   readonly cwd: string;
   /** D-LOC-01: whether Pi trusts the project at `cwd` (`ctx.isProjectTrusted()`). */
   readonly projectTrusted: boolean;
+  /**
+   * ISO-04 / D-SI-01: the relation of the two scope roots of `cwd`, computed
+   * once for this load. Unless it is `distinct`, the load reads the shared
+   * store once, as the user scope, and writes nothing.
+   */
+  readonly scopeRoots: ScopeRootsRelation;
+  /**
+   * WISO-05 / D-SI-02: the relation of the project's and the user's saved
+   * workflow folders, computed once for this load. Unless it is `distinct`,
+   * the load names the project plugins that keep workflows there.
+   */
+  readonly workflowDirs: DirectoryRelation;
   /** Lifecycle-owned route effects shared with registered hook callbacks. */
   readonly hooksRouting: InstallHooksRouting;
   /** AAP-02: the completion cache an autoapply load hands the apply step. */
@@ -121,21 +161,25 @@ export interface LoadReconcileOptions {
 
 const SCOPES: readonly Scope[] = ["project", "user"];
 
+/** ISO-04: the one scope a load reads while the two scope roots share one store. */
+const USER_ONLY: readonly Scope[] = ["user"];
+
 /** GEN-02: `scopes` without the `skipped` ones, in their order. */
 function without(scopes: readonly Scope[], skipped: readonly Scope[]): readonly Scope[] {
   return scopes.filter((scope) => !skipped.includes(scope));
 }
 
 /**
- * GEN-02: warns once for each scope of another generation, project first, and
- * returns those scopes. A refused warning is debug-logged, so the load goes on
- * (NFR-2).
+ * GEN-02: warns once for each of `scopes` of another generation, project
+ * first, and returns those scopes. A refused warning is debug-logged, so the
+ * load goes on (NFR-2).
  */
 async function warnOtherGenerations(
   reader: ReconcileStateReader,
   opts: LoadReconcileOptions,
+  scopes: readonly Scope[],
 ): Promise<readonly Scope[]> {
-  const others = await otherGenerationScopes(opts.cwd, { read: reader.loadState });
+  const others = await otherGenerationScopes(opts.cwd, { scopes, read: reader.loadState });
   for (const other of others) {
     try {
       notifyStateGenerationSkipped(opts.ctx, opts.run, other);
@@ -147,7 +191,10 @@ async function warnOtherGenerations(
   return others.map(({ scope }) => scope);
 }
 
-/** MGRT-02 / D-MB-12: the MCP load step of a pi-subagents background child, which writes nothing. */
+/**
+ * MGRT-02 / D-MB-12 / ISO-04: the MCP load step of a pi-subagents background
+ * child and of a load over a shared store, which writes nothing.
+ */
 const NO_MCP_LOAD_STEP: McpLoadStep = () => Promise.resolve();
 
 /**
@@ -281,6 +328,64 @@ async function readOnlyPass(
 }
 
 /**
+ * ISO-04: the one warning that the project scope is read as the user scope,
+ * or skipped. A refused warning is debug-logged, so the load goes on (NFR-2).
+ */
+function warnScopeRootsShared(opts: LoadReconcileOptions, relation: ScopeRootsOverlap): void {
+  try {
+    notifyScopeRootsShared(opts.ctx, opts.run, relation);
+  } catch (notifyErr) {
+    hookDebugLog(`scope-roots notify failed: ${errorMessage(notifyErr)}`, "env");
+  }
+}
+
+/**
+ * WISO-05 / D-SI-02: the one warning that names the project plugins whose
+ * workflows are, or may be, in the user's workflow folder. Sends nothing while
+ * the folders are distinct, when the load does not read the project scope, and
+ * when there is no such plugin or the records cannot be read. A refused
+ * warning is debug-logged, so the load goes on (NFR-2).
+ */
+async function warnWorkflowFolderShared(
+  opts: LoadReconcileOptions,
+  skipped: readonly Scope[],
+  readPlacing: typeof otherScopePlacingPlugins,
+): Promise<void> {
+  const { workflowDirs } = opts;
+  if (workflowDirs.kind === "distinct" || !opts.projectTrusted || skipped.includes("project")) {
+    return;
+  }
+
+  const placing = await readPlacing(opts.cwd, "user");
+  if (placing.kind === "unreadable" || placing.plugins.length === 0) {
+    return;
+  }
+
+  try {
+    notifyWorkflowFolderShared(opts.ctx, opts.run, workflowDirs.kind, placing.plugins);
+  } catch (notifyErr) {
+    hookDebugLog(`workflow-folder notify failed: ${errorMessage(notifyErr)}`, "env");
+  }
+}
+
+/**
+ * GEN-02 / MGRT-02 / ISO-04: the generation warnings for `scopes`, then the
+ * read-only pass over the ones of this generation with no MCP load step, so
+ * the load writes nothing.
+ */
+async function readOnlyLoad(
+  reader: ReconcileStateReader,
+  opts: LoadReconcileOptions,
+  scopes: readonly Scope[],
+): Promise<void> {
+  const skipped = await warnOtherGenerations(reader, opts, scopes);
+  await readOnlyPass(reader, without(scopes, skipped), {
+    ...opts,
+    mcpLoadStep: NO_MCP_LOAD_STEP,
+  });
+}
+
+/**
  * Creates the load's reconcile step with one required selected-state reader
  * and the apply step an autoapply load runs (AAP-02). The single production
  * composition lives in the extension entry point, which binds `loadState` and
@@ -289,22 +394,29 @@ async function readOnlyPass(
  *
  * MGRT-02: `env` is read on every load, never copied, so a child marker set
  * after this call still makes the next load a child load.
+ *
+ * WISO-05: `readPlacing` reads which project plugins keep workflows.
  */
 export function createLoadReconcile(
   reader: ReconcileStateReader,
   applyReconcile: (opts: ApplyReconcileOptions) => Promise<void>,
   env: SubagentChildEnv = process.env,
+  readPlacing: typeof otherScopePlacingPlugins = otherScopePlacingPlugins,
 ): (opts: LoadReconcileOptions) => Promise<void> {
   return async function loadReconcile(opts: LoadReconcileOptions): Promise<void> {
-    const skipped = await warnOtherGenerations(reader, opts);
-    if (isSubagentChild(env)) {
-      await readOnlyPass(reader, without(SCOPES, skipped), {
-        ...opts,
-        mcpLoadStep: NO_MCP_LOAD_STEP,
-      });
+    if (opts.scopeRoots.kind !== "distinct") {
+      warnScopeRootsShared(opts, opts.scopeRoots.kind);
+      await readOnlyLoad(reader, opts, USER_ONLY);
       return;
     }
 
+    if (isSubagentChild(env)) {
+      await readOnlyLoad(reader, opts, SCOPES);
+      return;
+    }
+
+    const skipped = await warnOtherGenerations(reader, opts, SCOPES);
+    await warnWorkflowFolderShared(opts, skipped, readPlacing);
     await loadReconcileWithReader(reader, applyReconcile, opts, skipped);
   };
 }

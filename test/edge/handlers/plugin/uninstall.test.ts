@@ -795,7 +795,7 @@ test("a browser uninstall preview guards only its own invocation", async (t) => 
   const args = "demo@alpha --scope project --local";
 
   // act
-  await uninstall(args, ctx, runWithNothingLoaded(), {
+  await uninstall(args, ctx, runWithNothingLoaded(), undefined, {
     marketplace: "alpha",
     plugin: "demo",
     scope: "project",

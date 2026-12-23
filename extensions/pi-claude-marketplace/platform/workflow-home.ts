@@ -27,6 +27,11 @@ import path from "node:path";
 
 import { getAgentDir } from "./pi-api.ts";
 
+/** The host engine's storage root while `PI_CODING_AGENT_DIR` is empty or unset. */
+export function defaultWorkflowHomeDir(): string {
+  return path.join(os.homedir(), ".pi", "workflows");
+}
+
 /**
  * The host engine's storage root: `<agent dir>/workflows` when
  * `PI_CODING_AGENT_DIR` is non-empty, else `<homedir>/.pi/workflows`.
@@ -38,5 +43,5 @@ export function workflowHomeDir(): string {
     return path.join(getAgentDir(), "workflows");
   }
 
-  return path.join(os.homedir(), ".pi", "workflows");
+  return defaultWorkflowHomeDir();
 }

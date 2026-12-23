@@ -840,7 +840,7 @@ for (const layer of ["neither", "base", "local", "both"] as const) {
     const removals: unknown[] = [];
     const browser = await mount(cwd, {
       pluginInfo: inspect,
-      uninstall: (args, _ctx, _run, expectedRemoval) => {
+      uninstall: (args, _ctx, _run, _view, expectedRemoval) => {
         removals.push({ args, expectedRemoval });
         return Promise.resolve();
       },

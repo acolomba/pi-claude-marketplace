@@ -882,3 +882,95 @@ describe("pluginRows", () => {
     });
   }
 });
+
+type Relate = NonNullable<Parameters<typeof makeLocationsResolver>[2]>;
+
+/** A relation that answers each call with the next of `kinds`, counting the calls. */
+function relationsInTurn(...kinds: readonly ("distinct" | "shared")[]): {
+  readonly relate: Relate;
+  calls(): number;
+} {
+  let calls = 0;
+  return {
+    relate: () => {
+      const kind = kinds[calls];
+      calls += 1;
+      if (kind === undefined) {
+        throw new Error("the relation was asked more often than the case expected");
+      }
+
+      return Promise.resolve({ kind });
+    },
+    calls: () => calls,
+  };
+}
+
+describe("ISO-01: completion reads the project scope as empty while the scope roots are not two folders", () => {
+  for (const { relation, relate } of [
+    { relation: "shared", relate: (): Relate => relationsInTurn("shared").relate },
+    {
+      relation: "uncertain",
+      relate: (): Relate => () => Promise.reject(new Error("relation failed")),
+    },
+  ]) {
+    test(`reads no project marketplace and no project row while the roots are ${relation}`, async (t) => {
+      // arrange
+      const scope = await createHermeticScope(t, `roots-${relation}`);
+      await layoutMarketplace(scope.cwd, "team-mp", [
+        { name: "plug", manifestVersion: "1.0.0", installed: { version: "1.0.0" } },
+      ]);
+      const resolver = makeLocationsResolver(scope.cwd, "adapter", relate());
+
+      // act
+      const scopeState = await resolver.loadStateForScope("project");
+      const pluginRows = await resolver.pluginRows("project", "team-mp", createCompletionCache());
+
+      // assert
+      assert.deepStrictEqual(scopeState, { marketplaces: {} });
+      assert.deepStrictEqual(pluginRows, []);
+    });
+  }
+
+  test("asks the relation once per resolver, and never for the user scope", async (t) => {
+    // arrange
+    const scope = await createHermeticScope(t, "roots-once");
+    await layoutMarketplace(scope.cwd, "team-mp", [
+      { name: "plug", manifestVersion: "1.0.0", installed: { version: "1.0.0" } },
+    ]);
+    const relation = relationsInTurn("distinct");
+    const resolver = makeLocationsResolver(scope.cwd, "adapter", relation.relate);
+
+    // act
+    const userState = await resolver.loadStateForScope("user");
+    const userRows = await resolver.pluginRows("user", "team-mp", createCompletionCache());
+    const projectState = await resolver.loadStateForScope("project");
+    const projectRows = await resolver.pluginRows("project", "team-mp", createCompletionCache());
+
+    // assert
+    assert.deepStrictEqual(userState, { marketplaces: {} });
+    assert.deepStrictEqual(userRows, []);
+    assert.deepStrictEqual(Object.keys(projectState.marketplaces), ["team-mp"]);
+    assert.deepStrictEqual(projectRows, [{ name: "plug", status: "installed" }]);
+    assert.strictEqual(relation.calls(), 1);
+  });
+
+  test("gives each resolver its own relation, so the next lookup sees a change of the roots", async (t) => {
+    // arrange
+    const scope = await createHermeticScope(t, "roots-per-lookup");
+    await layoutMarketplace(scope.cwd, "team-mp", [
+      { name: "plug", manifestVersion: "1.0.0", installed: { version: "1.0.0" } },
+    ]);
+    const relation = relationsInTurn("shared", "distinct");
+    const shared = makeLocationsResolver(scope.cwd, "adapter", relation.relate);
+    const distinct = makeLocationsResolver(scope.cwd, "adapter", relation.relate);
+
+    // act
+    const sharedRows = await shared.pluginRows("project", "team-mp", createCompletionCache());
+    const distinctRows = await distinct.pluginRows("project", "team-mp", createCompletionCache());
+
+    // assert
+    assert.deepStrictEqual(sharedRows, []);
+    assert.deepStrictEqual(distinctRows, [{ name: "plug", status: "installed" }]);
+    assert.strictEqual(relation.calls(), 2);
+  });
+});

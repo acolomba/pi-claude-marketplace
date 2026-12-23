@@ -21,8 +21,12 @@ import type { SubcommandHandler } from "../../router.ts";
 
 const USAGE = marketplaceUsage("list");
 
+/**
+ * Builds the `marketplace list` handler. Under the router's read view, the
+ * list reads the user scope only (ISO-01).
+ */
 export function makeMarketplaceListHandler(): SubcommandHandler {
-  return async (args, ctx, run): Promise<void> => {
+  return async (args, ctx, run, view): Promise<void> => {
     const parsed = parseCommandArgs(
       args,
       {
@@ -37,11 +41,12 @@ export function makeMarketplaceListHandler(): SubcommandHandler {
       return;
     }
 
+    const scope = view?.scope ?? parsed.scope;
     await listMarketplaces({
       ctx,
       run,
       cwd: ctx.cwd,
-      ...(parsed.scope !== undefined && { scope: parsed.scope }),
+      ...(scope !== undefined && { scope }),
     });
   };
 }

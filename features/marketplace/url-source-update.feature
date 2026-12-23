@@ -22,6 +22,9 @@ Feature: Marketplace url source update
       | method | path                                              | status   |
       | GET    | /acme/tools.git/info/refs?service=git-upload-pack | <status> |
       | GET    | /acme/tools.git/info/refs?service=git-upload-pack | <status> |
+    Then the "claude-plugins.json" file of the project scope declares these marketplaces:
+      | name  | source                            |
+      | tools | https://{git host}/acme/tools.git |
 
     Examples:
       | status | kind                 | git output                                                                                          |
@@ -45,6 +48,10 @@ Feature: Marketplace url source update
       | marketplace name | marketplace scope | marketplace status | marketplace reasons | id    | name  | status | reasons             | scope   | leaks | rollback partial | cause chain                                                                                                                                                                                | cause truncated |
       | tools            | project           | failed             |                     | tools | tools | failed | network unreachable | project |       |                  | Failed to update marketplace "tools"., git ls-remote failed: network, exit code 128, git printed: {git output} | false           |
       | extras           | project           | skipped            | up-to-date          |       |       |        |                     |         |       |                  |                                                                                                                                                                                            |                 |
+    Then the "claude-plugins.json" file of the project scope declares these marketplaces:
+      | name   | source                             |
+      | tools  | https://{git host}/acme/tools.git  |
+      | extras | https://{git host}/acme/extras.git |
 
   Scenario: Updating a url marketplace whose git host is unreachable keeps its checkout when CLAUDE_CODE_PLUGIN_KEEP_MARKETPLACE_ON_FAILURE is set
     Given pi runs with the environment variable "CLAUDE_CODE_PLUGIN_KEEP_MARKETPLACE_ON_FAILURE" set to "1"

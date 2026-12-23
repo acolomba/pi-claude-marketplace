@@ -32,7 +32,7 @@ suite and local launcher now select 0.88.1. The optional peer floor remains
 `>=0.87.0`: this adoption uses no new companion API. The installed release
 passes six launch checks and all three actual detached-child controls; the
 positive ambient checks fail only their two intended cases on 0.88.0. See the
-[quick-task summary](../quick/261113-8yn-adopt-pi-subagents-0-88-1-ambient-mcp-fi/261113-8yn-SUMMARY.md)
+[quick-task summary](../milestones/scope-isolation-quick/261113-8yn-adopt-pi-subagents-0-88-1-ambient-mcp-fi/261113-8yn-SUMMARY.md)
 for the package identity, commands, and evidence.
 
 The release trigger is retired and PG-MCP-02 is complete. `npm run check` passed (exit 0) at `2db3b81a9cc97098bee6bc744d451aeab4fe9fad`, Node v26.13.0; log: `/tmp/subagents0881-root-check.log`.
@@ -65,7 +65,7 @@ The release trigger is retired and PG-MCP-02 is complete. `npm run check` passed
 - BACKLOG.md — AGTAMBIENT-01; AGTLONGNAME-01 is a separate explicit-grant bug.
 - phases/01-companion-floors-and-mcp-defaults/01-VERIFICATION.md — accepted deferral.
 - phases/01-companion-floors-and-mcp-defaults/01-UAT.md — original installed-peer evidence.
-- quick/261112-jzs-add-installed-companion-characterization/ — tests and red/green proof.
+- milestones/scope-isolation-quick/261112-jzs-add-installed-companion-characterization/ — tests and red/green proof.
 - `test/integration/pi-subagents-child-launch-conformance.test.ts` — six permanent checks.
 - debug/artifacts/real-child-mcp-automation/README.md — runnable positive acceptance and retained logs.
 - `test/integration/optional-peer-suite-versions.json` — shared suite pin.

@@ -82,7 +82,11 @@ import { when } from "strong-mock";
 import { parseFlagNames } from "../../../../extensions/pi-claude-marketplace/edge/flag-catalog.ts";
 import { makePluginInfoHandler } from "../../../../extensions/pi-claude-marketplace/edge/handlers/plugin/info.ts";
 import { createHermeticEnvironment } from "../../../platform/hermetic-environment.ts";
-import { noStatusReaders } from "../../../platform/mcp-status-seed.ts";
+import {
+  noStatusReaders,
+  statusReaders,
+  statusSnapshot,
+} from "../../../platform/mcp-status-seed.ts";
 import { runWithNothingLoaded, runWithSoftDeps } from "../../../shared/notification-run-seeds.ts";
 import {
   createMachineNotificationBoundary,
@@ -219,6 +223,103 @@ for (const { args, expectedMessage, label, summary } of [
 
     // assert
     assert.deepStrictEqual(notifications, [{ message: expectedMessage }]);
+    verifyBoundary();
+  });
+}
+
+for (const args of ["alpha@mp", "alpha@mp --scope project"]) {
+  test(`narrows ${JSON.stringify(args)} to the user scope under the read view (ISO-01)`, async (t) => {
+    // arrange
+    const workspace = await createHermeticWorkspace(t, "scope-view");
+    await seedBothScopes(workspace);
+    const { ctx, notifications, verifyBoundary } = createNotificationBoundary(1, {
+      value: workspace.cwd,
+      reads: 1,
+    });
+    when(() => ctx.isProjectTrusted())
+      .thenReturn(true)
+      .times(1);
+    const infoHandler = makePluginInfoHandler(noStatusReaders());
+
+    // act
+    await infoHandler(args, ctx, runWithNothingLoaded(), { scope: "user" });
+
+    // assert
+    assert.deepStrictEqual(notifications, [
+      { message: "● mp [user] <no autoupdate>\n  ○ alpha v2.0.0 (available)" },
+    ]);
+    verifyBoundary();
+  });
+}
+
+/** Seeds an installed `alpha` with the MCP server `api` into `scope`. */
+async function seedAlphaWithServer(
+  workspace: HermeticWorkspace,
+  scope: Scope,
+  scopeRoot: string,
+): Promise<void> {
+  const pluginRoot = path.join(workspace.cwd, `mp-src-${scope}`, "alpha");
+  await seedScope(workspace, scope, scopeRoot, "1.0.0", {
+    alpha: buildInstalledPluginRecord(
+      {
+        version: "1.0.0",
+        resolvedSource: pluginRoot,
+        mcpServerConfigs: [{ name: "api", config: { command: "node" } }],
+      },
+      { skills: [], prompts: [], agents: [], mcpServers: ["api"], hooks: [], workflows: [] },
+    ),
+  });
+  await writeFile(
+    path.join(pluginRoot, ".mcp.json"),
+    JSON.stringify({ mcpServers: { api: { command: "node" } } }),
+    "utf8",
+  );
+}
+
+for (const { summary, view, status } of [
+  {
+    summary: "reads the project record under --scope user",
+    view: undefined,
+    status: "overridden by project scope",
+  },
+  {
+    summary: "reads no project record under the read view (ISO-01)",
+    view: { scope: "user" } as const,
+    status: "connected",
+  },
+]) {
+  test(`${summary}, which decides whether a user server reads overridden`, async (t) => {
+    // arrange
+    const workspace = await createHermeticWorkspace(t, "project-record");
+    await seedAlphaWithServer(workspace, "project", workspace.projectRoot);
+    await seedAlphaWithServer(workspace, "user", workspace.userRoot);
+    const { ctx, notifications, verifyBoundary } = createNotificationBoundary(1, {
+      value: workspace.cwd,
+      reads: 1,
+    });
+    when(() => ctx.isProjectTrusted())
+      .thenReturn(true)
+      .times(1);
+    const infoHandler = makePluginInfoHandler(
+      statusReaders({
+        adapter: statusSnapshot([{ name: "plugin_alpha_api_", status: "connected" }]),
+      }),
+    );
+    const run = runWithSoftDeps({
+      piSubagentsLoaded: false,
+      mcpImplementation: "adapter",
+      workflowEngineLoaded: false,
+    });
+
+    // act
+    await infoHandler("alpha@mp --scope user", ctx, run, view);
+
+    // assert
+    assert.deepStrictEqual(notifications, [
+      {
+        message: `● mp [user] <no autoupdate>\n  ● alpha v1.0.0 (installed)\n    mcp: plugin_alpha_api_ (${status})\n    requires: mcp`,
+      },
+    ]);
     verifyBoundary();
   });
 }

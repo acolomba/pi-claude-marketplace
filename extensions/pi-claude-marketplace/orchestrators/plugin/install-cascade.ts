@@ -112,6 +112,7 @@ import { DependencyCascadeError } from "../../shared/errors.ts";
 import { ownValue, setOwn } from "../../shared/own-key.ts";
 import { runPhases } from "../../transaction/phase-ledger.ts";
 import { cascadeUnstagePlugin, foldUnstageNotices } from "../marketplace/shared.ts";
+import { planWorkflowUndo } from "../workflow-claims.ts";
 
 import { probeDependencyTags } from "./dependency-tag-probe.ts";
 import { ledgerDegradationSignals, runInstallLedger } from "./install-outcome.ts";
@@ -1358,7 +1359,7 @@ async function unstageMaterializedMember(
   options: InstallCascadeOptions,
   seam: InstallCascadeLedgerSeam,
   run: CascadeRun,
-  member: Pick<ClosureMember, "key" | "name" | "marketplace">,
+  member: ResolvedCascadeMember,
 ): Promise<
   | {
       readonly marketplaceRecord: ExtensionState["marketplaces"][string];
@@ -1376,11 +1377,15 @@ async function unstageMaterializedMember(
     return undefined;
   }
 
+  const { cwd, readWorkflowClaims } = options.ledgerOptionsFor(member);
   const outcome = await seam.cascadeUnstagePlugin(
     member.name,
     member.marketplace,
     options.locations,
     installed,
+    cwd,
+    planWorkflowUndo,
+    readWorkflowClaims,
   );
   foldUnstageNotices(run.mcpConfigNotices, {
     scope: options.locations.scope,

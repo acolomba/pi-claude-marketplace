@@ -14,6 +14,9 @@
  *   state (MGRT-02, D-MB-12).
  * - It handles the user scope, then the project scope only while Pi trusts
  *   the project (D-LOC-01).
+ * - While this project's `.pi` folder is, or may be, the Pi agent folder, the
+ *   two scopes share one store, and it rewrites no agent file in either scope
+ *   (ISO-04, D-SI-01).
  * - Per scope, an unlocked read of the agents index decides whether any row
  *   needs a rewrite; only then does it ask the generation probe, and a scope
  *   whose `state.json` is of another generation keeps every file (GEN-02).
@@ -28,11 +31,13 @@
 
 import { needsAgentGrantRewrite, rewriteAgentGrantForms } from "../../bridges/agents/index.ts";
 import { locationsFor } from "../../persistence/locations.ts";
+import { scopeRootsRelation } from "../../persistence/scope-roots.ts";
 import { isSubagentChild } from "../../platform/subagent-child.ts";
 import { hookDebugLog } from "../../shared/debug-log.ts";
 import { errorMessage, StateLockHeldError } from "../../shared/errors.ts";
 import { createRemovalOps } from "../../shared/fs-utils.ts";
 import { withExistingScopeLock } from "../../transaction/with-state-guard.ts";
+import { scopeRootsDistinct } from "../scope-roots.ts";
 import { otherGenerationScopes } from "../state-generation.ts";
 
 import type { McpImplementationId } from "../../domain/mcp-implementation.ts";
@@ -83,11 +88,13 @@ async function rewriteScope(scope: Scope, cwd: string, active: McpImplementation
 /**
  * MGRT-01 / D-MB-03: brings the generated agent files' MCP grants in line with
  * the active implementation. `env` is where the pi-subagents child marker is
- * read (MGRT-02).
+ * read (MGRT-02). `relate` tells whether the two scope roots are one folder
+ * (ISO-04).
  */
 export async function agentGrantsStep(
   input: AgentGrantsStepInput,
   env: SubagentChildEnv,
+  relate: typeof scopeRootsRelation = scopeRootsRelation,
 ): Promise<void> {
   const active = input.snapshot.softDeps.mcpImplementation;
   if (isSubagentChild(env) || active === "none") {
@@ -96,6 +103,14 @@ export async function agentGrantsStep(
 
   try {
     const cwd = input.ctx.cwd;
+    if (!(await scopeRootsDistinct(cwd, relate))) {
+      hookDebugLog(
+        "agent grants skipped: this project's .pi folder is, or may be, the Pi agent folder",
+        "mcp",
+      );
+      return;
+    }
+
     await rewriteScope("user", cwd, active);
     if (input.ctx.isProjectTrusted()) {
       await rewriteScope("project", cwd, active);

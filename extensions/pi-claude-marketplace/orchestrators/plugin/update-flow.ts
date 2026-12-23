@@ -87,6 +87,7 @@ import {
   rethrowInvalidGitHubBaseUrl,
   StateLockCompromisedError,
   StateLockHeldError,
+  WorkflowPlacementRefusedError,
 } from "../../shared/errors.ts";
 import { createRemovalOps } from "../../shared/fs-utils.ts";
 import { classifyGitFailure } from "../../shared/git-failure-classifiers.ts";
@@ -451,7 +452,7 @@ function buildDirectThreePhaseArgs(
     constraintMarketplaceTagMemo: runScoped.constraintMarketplaceTagMemo,
     cleanupClones: collectPluginClonesLocked,
     ...recordCandidate(report),
-    notifyPhaseFailure: (error, failures) => {
+    notifyPhaseFailure: (error, reason, failures) => {
       notifyDirectFailure({
         ctx: opts.ctx,
         run: opts.run,
@@ -460,7 +461,7 @@ function buildDirectThreePhaseArgs(
         scope: target.scope,
         pluginName: target.plugin,
         err: error,
-        reasonOverride: "rollback partial",
+        reasonOverride: reason,
         rollbackPartial: failures,
         report,
         clones: runScoped.clones,
@@ -1048,6 +1049,9 @@ function convergePluginWith(
     mcpImplementation: target.mcpImplementation,
     cleanupClones: target.cleanupClones ?? collectPluginClonesLocked,
     transportContext: target.transportContext ?? newTransportContext(),
+    ...(target.readWorkflowClaims !== undefined && {
+      readWorkflowClaims: target.readWorkflowClaims,
+    }),
   });
 }
 
@@ -1112,9 +1116,11 @@ function cascadeFailureOutcome(
     }),
     // FLR-02: a held or lost state lock renders its cause chain, as on the
     // direct path; D-18-17: so does an unreadable dependency walk, whose
-    // message names the record it could not read.
+    // message names the record it could not read. WISO-01: a refused workflow
+    // folder's message says how to get past it.
     ...((err instanceof StateLockHeldError ||
       err instanceof StateLockCompromisedError ||
+      err instanceof WorkflowPlacementRefusedError ||
       err instanceof DependencyDeclarationsUnreadableError) && { cause: err }),
     // CMC-13: required booleans on every
     // PluginUpdateOutcome partition. `(failed)` rows do NOT render
@@ -1219,6 +1225,11 @@ function errnoFailReason(code: string | undefined): ContentReason {
  * same, as `fetch` reports it.
  */
 function typedUpdateFailReason(primary: unknown): ContentReason | undefined {
+  // D-SI-02: each refused placement carries its own reason.
+  if (primary instanceof WorkflowPlacementRefusedError) {
+    return primary.reason;
+  }
+
   if (primary instanceof StateLockHeldError || primary instanceof StateLockCompromisedError) {
     return "lock held";
   }
@@ -1280,10 +1291,10 @@ interface NotifyDirectFailureArgs {
   readonly unknownGitFailure?: boolean;
   /**
    * Optional override that pins the closed-set Reason on the synthetic
-   * PluginFailedMessage. Used by the phase-3 aggregate path where the
-   * `"rollback partial"` reason is the catalog form (510-522). Omitted
-   * for direct-path enumerate / syncClone / phase-2 failures, which
-   * take their Reason from the shared `classifyUpdateFailure` ladder.
+   * PluginFailedMessage. Used by the phase-3 aggregate path, whose reason
+   * the swap chose from the failed phases. Omitted for direct-path
+   * enumerate / syncClone / phase-2 failures, which take their Reason from
+   * the shared `classifyUpdateFailure` ladder.
    */
   readonly reasonOverride?: ContentReason;
   /**

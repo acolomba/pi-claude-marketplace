@@ -36,7 +36,8 @@ jq -c -e -s --arg invocation "$invocation_id" '
        "plugin-info-cascade", "marketplace-not-added", "reconcile-pending-empty",
        "reconcile-applied-cascade", "prune-empty", "prune-committed-warning",
        "plugin-search", "usage-error", "usage-info", "autoapply-status",
-       "reload-started", "state-generation-refused", "internal-error"]
+       "reload-started", "state-generation-refused", "scope-roots-refused",
+       "internal-error"]
     | index($kind) != null;
   [.[] | select(.type == "entry_appended")
    | .entry | select(.type == "custom" and .customType == "claude-plugin")
@@ -85,7 +86,8 @@ command_entries=$(jq -c -s --arg invocation "$invocation_id" '
        "plugin-info-cascade", "marketplace-not-added", "reconcile-pending-empty",
        "reconcile-applied-cascade", "prune-empty", "prune-committed-warning",
        "plugin-search", "usage-error", "usage-info", "autoapply-status",
-       "reload-started", "state-generation-refused", "internal-error"]
+       "reload-started", "state-generation-refused", "scope-roots-refused",
+       "internal-error"]
     | index($kind) != null;
   [.[] | select(.type == "entry_appended")
    | .entry | select(.type == "custom" and .customType == "claude-plugin")
@@ -102,7 +104,7 @@ command_entries=$(jq -c -s --arg invocation "$invocation_id" '
 ' "$input_file") || exit $?
 ```
 
-An outcome reports a command result. The seventeen kinds in `outcome` above match the extension's command-outcome classifier. An empty `cascade` counts as an outcome. `diagnostic` and lifecycle-only kinds do not. Silence, unrelated events, or only diagnostics fail with exactly `No command outcome received`.
+An outcome reports a command result. The eighteen kinds in `outcome` above match the extension's command-outcome classifier. An empty `cascade` counts as an outcome. `diagnostic` and lifecycle-only kinds do not. Silence, unrelated events, or only diagnostics fail with exactly `No command outcome received`.
 
 Unknown kinds remain in the selected data but cannot establish an outcome. Additional fields are preserved. An unfamiliar severity, a nonboolean `needsReload`, or an unsupported schema version fails with `Unsupported command envelope`. These checks cover the fields used here. They do not replace validation of the full payload against the schema.
 
@@ -180,7 +182,7 @@ Every kind includes these fields. The `internal-error` kind narrows origin and s
 | Field path      | Type              | Presence | Meaning                                                                                                                                           |
 | --------------- | ----------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `schemaVersion` | integer `1`       | required | Payload compatibility version.                                                                                                                    |
-| `kind`          | string            | required | Payload kind from the twenty-six kind sections below.                                                                                             |
+| `kind`          | string            | required | Payload kind from the twenty-nine kind sections below.                                                                                            |
 | `origin`        | [Origin](#origin) | required | Source of this notification.                                                                                                                      |
 | `severity`      | string            | required | `info`, `warning`, or `error`, in increasing order.                                                                                               |
 | `needsReload`   | boolean           | required | Whether completed changes need a reload: `/reload` in Pi's terminal, `/claude:plugin reload` over RPC. A one-shot run loads them at its next run. |
@@ -557,6 +559,35 @@ A load skipped one scope, because this release does not read that scope's `state
 
 <!-- /fields -->
 
+#### scope-roots-shared
+
+A read-only command or the load read the project scope as the user scope, or skipped it, because this project's `.pi` folder is the Pi agent folder, or may be. The text names `PI_CODING_AGENT_DIR` and this project's `.pi` folder, never a path, says that commands that change plugins are refused, and says to point the variable at a folder outside this project's `.pi` folder or to start Pi from another folder. Its origin is `command` for a read-only command and `load` for the load. Severity is always `warning`, and `needsReload` is always `false`. It is never a command's outcome: a command sends it before its own outcome.
+
+<!-- fields: kind:scope-roots-shared -->
+
+<!-- use: common-fields -->
+
+| Field path | Type   | Presence | Meaning                                                                                                                                                                                           |
+| ---------- | ------ | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `relation` | string | required | `shared` when this project's `.pi` folder is the Pi agent folder, so the project scope is read as the user scope; `uncertain` when the extension could not tell, so it skipped the project scope. |
+
+<!-- /fields -->
+
+#### workflow-folder-shared
+
+The load found that this project's `.pi/workflows` folder is your user workflow folder, or may be, and that project plugins already keep workflows there, so those workflows show in every project. The text names the plugins and the folders in words, never a path, and says to uninstall the plugins at project scope and install them at user scope. It does not name `PI_CODING_AGENT_DIR`. Each load sends it at most once, and only when Pi trusts the project and the project's and the user's scope folders are distinct. Its origin is `load`, severity is always `warning`, and `needsReload` is always `false`. It is never a command's outcome.
+
+<!-- fields: kind:workflow-folder-shared -->
+
+<!-- use: common-fields -->
+
+| Field path | Type     | Presence | Meaning                                                                                                                          |
+| ---------- | -------- | -------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| `relation` | string   | required | `shared` when this project's `.pi/workflows` folder is your user workflow folder; `uncertain` when the extension could not tell. |
+| `plugins`  | string[] | required | The enabled project plugins, as `<plugin>@<marketplace>`, that have workflows there.                                             |
+
+<!-- /fields -->
+
 #### mcp-config-notices
 
 One section of facts about the MCP config files that a command or the load pass rewrote or left unchanged. Severity is always `warning`, and `needsReload` is always `false`. One operation emits one entry for each section that has a notice, in this order: `comments-dropped`, `left-unchanged`, `override-kept`, `variables-missing`, `credentials-blanked`, `tool-rules-unenforced`, `ca-file-removed`, `option-blocked`.
@@ -622,6 +653,20 @@ A command refused because this release does not read one scope's `state.json`. T
 | ---------- | ------ | -------- | ------------------------------------------------------------------------------------------------------------------------------------ |
 | `scope`    | Scope  | required | Scope whose `state.json` this release does not read.                                                                                 |
 | `found`    | string | required | The `schemaVersion` the file holds, as decimal text: `none` when the file has no `schemaVersion`, `unknown` when it is not a number. |
+
+<!-- /fields -->
+
+#### scope-roots-refused
+
+A command refused because this project's `.pi` folder is the Pi agent folder, or may be, so the project scope and the user scope would share one store. The command changed nothing. The text names `PI_CODING_AGENT_DIR` and this project's `.pi` folder, never a path, and says to point the variable at a folder outside this project's `.pi` folder or to start Pi from another folder, then retry. Its origin is always `command`, severity is always `error`, and `needsReload` is always `false`. It is the command's outcome.
+
+<!-- fields: kind:scope-roots-refused -->
+
+<!-- use: common-fields -->
+
+| Field path | Type   | Presence | Meaning                                                                                                                   |
+| ---------- | ------ | -------- | ------------------------------------------------------------------------------------------------------------------------- |
+| `relation` | string | required | `shared` when this project's `.pi` folder is the Pi agent folder, `uncertain` when the extension could not tell if it is. |
 
 <!-- /fields -->
 
@@ -992,7 +1037,7 @@ These are native wire values, including spaces and hyphens. They are not the lab
 
 `CloneNoteKind`: `via-ssh` (`Cloning via SSH`), `via-https` (`Cloning via HTTPS`), `via-http` (`Cloning via HTTP`), `ssh-not-configured` (`SSH not configured, cloning via HTTPS`).
 
-`Reason`: `up-to-date`, `not found`, `already installed`, `already added`, `not installed`, `not in manifest`, `invalid manifest`, `no longer installable`, `unsupported source`, `unsupported component`, `unsupported hooks`, `lsp`, `requires pi-subagents`, `requires pi-mcp-adapter`, `rollback partial`, `unreadable`, `unparseable`, `unreadable manifest`, `source mismatch`, `plugins remain`, `concurrently uninstalled`, `concurrently updated`, `stale clone`, `duplicate name`, `lock held`, `already autoupdate`, `already no autoupdate`, `already enabled`, `already disabled`, `permission denied`, `source missing`, `network unreachable`, `marketplace not added`, `marketplace not added to user scope`, `marketplace not added to project scope`, `orphan rewake`, `authentication required`, `dangling reference`, `malformed mcp`, `malformed skill`, `malformed command`, `installs disabled`, `marketplace in user scope`, `marketplace in project scope`, `data kept`, `no matching version`, `version conflict`, `constraint too complex`, `invalid version constraint`, `dependency marketplace not added`, `dependency cycle`, `dependency failed`, `dependency promoted`, `dependency pruned`, `dependency unsatisfied`, `dependency version unsatisfied`, `dependents unsatisfied`, `dependency current copy`, `dependency enabled`, `dependents remain`, `dependency installed`, `dependents constrain`, `cross-marketplace`, `stale workflow command`, `requires pi-dynamic-workflows`, `components now supported`, `unsupported mcp`, `marketplace in local layer only`, `marketplace in base layer only`, `plugin in local layer only`, `plugin in base layer only`, `already installed in base layer`, `already installed in local layer`, `still installed in base layer`, `still installed in local layer`, `disabled in local layer`, `enabled in local layer`, `network error`, `requires mcp`, `requires builtin mcp`, `options not set`, `git missing`.
+`Reason`: `up-to-date`, `not found`, `already installed`, `already added`, `not installed`, `not in manifest`, `invalid manifest`, `no longer installable`, `unsupported source`, `unsupported component`, `unsupported hooks`, `lsp`, `requires pi-subagents`, `requires pi-mcp-adapter`, `rollback partial`, `unreadable`, `unparseable`, `unreadable manifest`, `source mismatch`, `plugins remain`, `concurrently uninstalled`, `concurrently updated`, `stale clone`, `duplicate name`, `lock held`, `already autoupdate`, `already no autoupdate`, `already enabled`, `already disabled`, `permission denied`, `source missing`, `network unreachable`, `marketplace not added`, `marketplace not added to user scope`, `marketplace not added to project scope`, `orphan rewake`, `authentication required`, `dangling reference`, `malformed mcp`, `malformed skill`, `malformed command`, `installs disabled`, `marketplace in user scope`, `marketplace in project scope`, `data kept`, `no matching version`, `version conflict`, `constraint too complex`, `invalid version constraint`, `dependency marketplace not added`, `dependency cycle`, `dependency failed`, `dependency promoted`, `dependency pruned`, `dependency unsatisfied`, `dependency version unsatisfied`, `dependents unsatisfied`, `dependency current copy`, `dependency enabled`, `dependents remain`, `dependency installed`, `dependents constrain`, `cross-marketplace`, `stale workflow command`, `requires pi-dynamic-workflows`, `components now supported`, `unsupported mcp`, `marketplace in local layer only`, `marketplace in base layer only`, `plugin in local layer only`, `plugin in base layer only`, `already installed in base layer`, `already installed in local layer`, `still installed in base layer`, `still installed in local layer`, `disabled in local layer`, `enabled in local layer`, `network error`, `requires mcp`, `requires builtin mcp`, `options not set`, `git missing`, `workflow folder shared`, `workflow name taken`, `workflow kept`.
 
 `McpServerStatus`: `connected`, `cached, connects on first use`, `needs authentication`, `pending approval`, `disabled`, `not connected`, `failed`, `status unknown`, `not loaded`, `overridden by project scope`, `overridden by mcp.json`, `project not trusted`.
 

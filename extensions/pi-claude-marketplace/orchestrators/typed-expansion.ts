@@ -20,6 +20,8 @@
 import { hookDebugLog } from "../shared/debug-log.ts";
 import { errorMessage } from "../shared/errors.ts";
 
+import { projectScopeLoads } from "./scope-roots.ts";
+
 import type { TypedExpansion, TypedExpansionResolver } from "../bridges/hooks/index.ts";
 import type { ExtensionAPI, ExtensionContext } from "../platform/pi-api.ts";
 import type { PluginNames, PluginNamesCache } from "./skill-alias-state.ts";
@@ -97,13 +99,18 @@ function aliasExpansion(
     : expansion(target.name, args, "plugin");
 }
 
-/** D-PG6-18 / T-06-28: the table of the context, or nothing when it cannot be loaded. */
+/**
+ * D-PG6-18 / T-06-28: the table of the context, or nothing when it cannot be
+ * loaded. ISO-04: a project of a shared store is not loaded, so the table
+ * holds the store once, as the user scope's.
+ */
 async function loadNames(
   names: PluginNamesCache,
   ctx: ExtensionContext,
 ): Promise<PluginNames | undefined> {
   try {
-    return await names.get(ctx.cwd, ctx.isProjectTrusted());
+    const cwd = ctx.cwd;
+    return await names.get(cwd, await projectScopeLoads(cwd, ctx.isProjectTrusted()));
   } catch (err) {
     hookDebugLog(`typed expansion without the plugin names: ${errorMessage(err)}`, "skills");
     return undefined;

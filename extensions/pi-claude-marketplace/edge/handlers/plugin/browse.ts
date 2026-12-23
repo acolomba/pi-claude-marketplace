@@ -160,13 +160,14 @@ function selectedHandler(
   offerOnly: boolean,
 ): SubcommandHandler {
   if (selection.action === "info") {
-    return (input, context, capture) => handlers.pluginInfo(input, context, capture, offerOnly);
+    return (input, context, capture) =>
+      handlers.pluginInfo(input, context, capture, undefined, offerOnly);
   }
 
   if (selection.action === "uninstall") {
     return (input, context, capture) => {
       assert(selection.expectedRemoval);
-      return handlers.uninstall(input, context, capture, selection.expectedRemoval);
+      return handlers.uninstall(input, context, capture, undefined, selection.expectedRemoval);
     };
   }
 

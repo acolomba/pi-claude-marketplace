@@ -41,9 +41,13 @@ import type {
   PruneEmptyMessage,
   Reason,
   ReconcilePendingEmptyMessage,
+  ScopeRootsOverlap,
+  ScopeRootsRefusedSurface,
+  ScopeRootsSharedSurface,
   Severity,
   StateGenerationFinding,
   VersionCommits,
+  WorkflowFolderSharedSurface,
 } from "./notification-types.ts";
 import type { ReloadCommand } from "./session-host.ts";
 import type { Scope } from "./types.ts";
@@ -1503,6 +1507,66 @@ export function stateGenerationRefusalText(finding: StateGenerationFinding): str
   return `${finding.scope} scope refused: this release does not read its state.json (schema version ${finding.found}), so nothing was changed. ${findingRemedy(finding)}`;
 }
 
+// ISO-01 / ISO-03: the way out of a shared store. It names the variable and
+// "this project's .pi folder", never a path or the variable's value (D-SI-01).
+const SCOPE_ROOTS_WAY_OUT =
+  "Point PI_CODING_AGENT_DIR at a folder outside this project's .pi folder, or start Pi from another folder";
+
+/**
+ * ISO-01: the one text of the warning that the project scope is read as the
+ * user scope, or skipped, so the commands, the load, and the LLM tools say the
+ * same words.
+ */
+export function scopeRootsSharedText(relation: ScopeRootsOverlap): string {
+  const finding =
+    relation === "shared"
+      ? "project scope read as the user scope: this project's .pi folder is also the Pi agent folder, so its plugins show once, under the user scope"
+      : "project scope skipped: it is not clear whether this project's .pi folder is also the Pi agent folder, so only the user scope is read";
+  return `${finding}, and commands that change plugins are refused. ${SCOPE_ROOTS_WAY_OUT}.`;
+}
+
+/** ISO-03 / D-SI-01: the text of a command refused over a shared or uncertain store. */
+function scopeRootsRefusalText(relation: ScopeRootsOverlap): string {
+  const finding =
+    relation === "shared"
+      ? "this project's .pi folder is also the Pi agent folder, so both scopes share one store, and nothing was changed"
+      : "it is not clear whether this project's .pi folder is also the Pi agent folder, so nothing was changed";
+  return `project and user scopes refused: ${finding}. ${SCOPE_ROOTS_WAY_OUT}, then retry.`;
+}
+
+// WISO-05 / D-SI-02: the way out of project workflows in a shared workflow
+// folder. It never names PI_CODING_AGENT_DIR: set to the default agent folder,
+// it moves the engine's user workflow folder and hides the user's workflows.
+const WORKFLOW_FOLDER_WAY_OUT =
+  "To fix it, uninstall them at project scope and install them at user scope";
+
+/**
+ * WISO-05 / D-SI-02: the text of the load warning that project plugins keep
+ * workflows in a workflow folder that is, or may be, the user's. It names the
+ * folders in words, never a path.
+ */
+function workflowFolderSharedText(relation: ScopeRootsOverlap, plugins: readonly string[]): string {
+  const finding =
+    relation === "shared"
+      ? "project workflows show in every project: this project's .pi/workflows folder is your user workflow folder"
+      : "project workflows may show in every project: it is not clear whether this project's .pi/workflows folder is your user workflow folder";
+  return `${finding}, and these project plugins keep workflows there: ${plugins.join(", ")}. ${WORKFLOW_FOLDER_WAY_OUT}.`;
+}
+
+/** ISO-01 / ISO-03 / WISO-05: the text of a raw kind that carries a relation. */
+function scopeRootsSurfaceText(
+  surface: ScopeRootsSharedSurface | ScopeRootsRefusedSurface | WorkflowFolderSharedSurface,
+): string {
+  switch (surface.kind) {
+    case "scope-roots-shared":
+      return scopeRootsSharedText(surface.relation);
+    case "scope-roots-refused":
+      return scopeRootsRefusalText(surface.relation);
+    case "workflow-folder-shared":
+      return workflowFolderSharedText(surface.relation, surface.plugins);
+  }
+}
+
 /**
  * D-15: formats one resolved raw surface as its notify arguments. Every raw kind
  * passes its severity explicitly, read from `RAW_SURFACE_SEVERITY` (PMOD-01),
@@ -1519,6 +1583,12 @@ export function formatRawSurface(
   surface: ResolvedRawSurface,
   reload: ReloadCommand | undefined,
 ): NotifyArguments | undefined {
+  // ISO-01 / ISO-03 / WISO-05: only the scope-roots and workflow folder kinds
+  // carry a relation.
+  if ("relation" in surface) {
+    return [scopeRootsSurfaceText(surface), RAW_SURFACE_SEVERITY[surface.kind]];
+  }
+
   switch (surface.kind) {
     case "usage-error":
       // SNM-13 / D-06: one blank line separates the message from nonempty usage.

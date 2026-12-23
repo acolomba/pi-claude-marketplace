@@ -217,6 +217,21 @@ describe("invokeBridgedSkill", () => {
     });
   });
 
+  test("ISO-01: frames a skill of a shared store as the user's in an untrusted project", async () => {
+    // arrange
+    const files = { [PROJECT_SKILL]: skillFile("Greet $ARGUMENTS.") };
+    const shared = { ...dependencies(files), getAgentDir: () => "/work/.pi" };
+
+    // act
+    const outcome = await invokeBridgedSkill(request({ projectTrusted: false }), shared);
+
+    // assert
+    assert.deepStrictEqual(outcome, {
+      kind: "ok",
+      text: block(PROJECT_SKILL, PROJECT_SKILL_DIR, "Greet Ada."),
+    });
+  });
+
   test("D-CF2-06: frames the skill with the directory of its file, not the discovering extension's", async () => {
     // arrange
     const files = { [PROJECT_SKILL]: skillFile("Greet $ARGUMENTS.") };

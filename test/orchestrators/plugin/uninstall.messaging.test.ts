@@ -121,7 +121,12 @@ test("D-05-11: composePrunedRow is an info uninstalled row carrying the prune re
   };
 
   // act
-  const prunedRow = composePrunedRow({ plugin: "shared-lib", version: "2.0.0", keepData: false });
+  const prunedRow = composePrunedRow({
+    plugin: "shared-lib",
+    version: "2.0.0",
+    keepData: false,
+    workflowKept: false,
+  });
 
   // assert
   assert.deepStrictEqual(prunedRow, expectedRow);
@@ -139,11 +144,44 @@ test("D-05-09: composePrunedRow under keepData says why the plugin went before w
   };
 
   // act
-  const prunedRow = composePrunedRow({ plugin: "shared-lib", version: "2.0.0", keepData: true });
+  const prunedRow = composePrunedRow({
+    plugin: "shared-lib",
+    version: "2.0.0",
+    keepData: true,
+    workflowKept: false,
+  });
 
   // assert
   assert.deepStrictEqual(prunedRow, expectedRow);
 });
+
+for (const { keepData, reasons } of [
+  { keepData: false, reasons: ["dependency pruned", "workflow kept"] },
+  { keepData: true, reasons: ["dependency pruned", "data kept", "workflow kept"] },
+] as const) {
+  test(`WISO-04: composePrunedRow with keepData ${String(keepData)} names a kept workflow last and stays info`, () => {
+    // arrange
+    const expectedRow: PluginUninstalledMessage = {
+      status: "uninstalled",
+      name: "shared-lib",
+      version: "2.0.0",
+      reasons,
+      severity: "info",
+      needsReload: true,
+    };
+
+    // act
+    const prunedRow = composePrunedRow({
+      plugin: "shared-lib",
+      version: "2.0.0",
+      keepData,
+      workflowKept: true,
+    });
+
+    // assert
+    assert.deepStrictEqual(prunedRow, expectedRow);
+  });
+}
 
 test("D-05-11: a pruned row renders through the uninstalled arm with its brace and no soft-dep marker", () => {
   // arrange
@@ -181,6 +219,7 @@ test("D-02-01: composeUninstalledRow with no dependents and no kept data is the 
   // act
   const row = composeUninstalledRow({
     staleWorkflowCommand: false,
+    workflowKept: false,
     plugin: "helper",
     version: "1.0.0",
     keepData: false,
@@ -207,6 +246,7 @@ test("WR-06: composeUninstalledRow keeps the data disposition as the only brace 
   // act
   const row = composeUninstalledRow({
     staleWorkflowCommand: false,
+    workflowKept: false,
     plugin: "helper",
     version: "1.0.0",
     keepData: true,
@@ -231,6 +271,7 @@ test("WLIF-06: composeUninstalledRow names a retired command as the only brace a
   // act
   const row = composeUninstalledRow({
     staleWorkflowCommand: true,
+    workflowKept: false,
     plugin: "helper",
     version: "1.0.0",
     keepData: false,
@@ -256,6 +297,7 @@ test("WLIF-06: the stale-command token sits last when the data disposition alrea
   // act
   const row = composeUninstalledRow({
     staleWorkflowCommand: true,
+    workflowKept: false,
     plugin: "helper",
     version: "1.0.0",
     keepData: true,
@@ -266,10 +308,67 @@ test("WLIF-06: the stale-command token sits last when the data disposition alrea
   assert.deepStrictEqual(row, expectedRow);
 });
 
+for (const { title, keepData, staleWorkflowCommand, reasons, severity } of [
+  {
+    title: "alone, and the row stays info",
+    keepData: false,
+    staleWorkflowCommand: false,
+    reasons: ["workflow kept"],
+    severity: "info",
+  },
+  {
+    title: "after the kept data, and the row stays info",
+    keepData: true,
+    staleWorkflowCommand: false,
+    reasons: ["data kept", "workflow kept"],
+    severity: "info",
+  },
+  {
+    title: "after the stale command, whose warning stays",
+    keepData: false,
+    staleWorkflowCommand: true,
+    reasons: ["stale workflow command", "workflow kept"],
+    severity: "warning",
+  },
+  {
+    title: "after the kept data and the stale command, whose warning stays",
+    keepData: true,
+    staleWorkflowCommand: true,
+    reasons: ["data kept", "stale workflow command", "workflow kept"],
+    severity: "warning",
+  },
+] as const) {
+  test(`WISO-04: composeUninstalledRow names a kept workflow ${title}`, () => {
+    // arrange
+    const expectedRow: PluginUninstalledMessage = {
+      status: "uninstalled",
+      name: "helper",
+      version: "1.0.0",
+      reasons,
+      severity,
+      needsReload: true,
+    };
+
+    // act
+    const row = composeUninstalledRow({
+      staleWorkflowCommand,
+      workflowKept: true,
+      plugin: "helper",
+      version: "1.0.0",
+      keepData,
+      dependents: [],
+    });
+
+    // assert
+    assert.deepStrictEqual(row, expectedRow);
+  });
+}
+
 test("LOAD-03: composeUninstalledRow names the dependents on the cause line and stays an info reload row", () => {
   // act
   const row = composeUninstalledRow({
     staleWorkflowCommand: false,
+    workflowKept: false,
     plugin: "helper",
     version: "1.0.0",
     keepData: false,
@@ -288,6 +387,7 @@ test("T-06-02: composeUninstalledRow counts the dependents when one key could cl
   // act
   const row = composeUninstalledRow({
     staleWorkflowCommand: false,
+    workflowKept: false,
     plugin: "helper",
     version: "1.0.0",
     keepData: false,
@@ -304,6 +404,7 @@ test("T-06-02: composeUninstalledRow counts a single unrenderable dependent in t
   // act
   const row = composeUninstalledRow({
     staleWorkflowCommand: false,
+    workflowKept: false,
     plugin: "helper",
     version: "1.0.0",
     keepData: false,
@@ -318,6 +419,7 @@ test("LOAD-03 / D-05-09: composeUninstalledRow says what the removal means for o
   // act
   const row = composeUninstalledRow({
     staleWorkflowCommand: false,
+    workflowKept: false,
     plugin: "helper",
     version: "1.0.0",
     keepData: true,
@@ -333,6 +435,7 @@ test("LOAD-03: a dependents row renders its brace and its 4-space cause trailer 
   // arrange
   const row = composeUninstalledRow({
     staleWorkflowCommand: false,
+    workflowKept: false,
     plugin: "helper",
     version: "1.0.0",
     keepData: true,
@@ -355,6 +458,7 @@ test("LOAD-03: composeUninstalledRow omits the version slot when the removed rec
   // act
   const row = composeUninstalledRow({
     staleWorkflowCommand: false,
+    workflowKept: false,
     plugin: "helper",
     keepData: false,
     dependents: ["alpha@official"],

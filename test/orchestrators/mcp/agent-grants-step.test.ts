@@ -24,6 +24,7 @@ import { createHermeticEnvironment } from "../../platform/hermetic-environment.t
 import { runWithSoftDeps } from "../../shared/notification-run-seeds.ts";
 
 import type { McpImplementationId } from "../../../extensions/pi-claude-marketplace/domain/mcp-implementation.ts";
+import type { ScopeRootsRelation } from "../../../extensions/pi-claude-marketplace/orchestrators/scope-roots.ts";
 import type { AgentsIndexEntry } from "../../../extensions/pi-claude-marketplace/persistence/agents-index-schema.ts";
 import type { ScopedLocations } from "../../../extensions/pi-claude-marketplace/persistence/locations.ts";
 import type {
@@ -220,6 +221,73 @@ test("D-LOC-01: in a project Pi does not trust, rewrites only the user scope", a
   assert.strictEqual(await readFile(indexPath(project), "utf8"), projectIndexBefore);
   verify(pi);
   verify(ctx);
+});
+
+for (const relation of [
+  { kind: "shared" },
+  { kind: "uncertain", reason: "project scope root: ELOOP" },
+] satisfies ScopeRootsRelation[]) {
+  test(`ISO-04 / D-MB-03: while the scope roots are ${relation.kind}, rewrites no agent file in either scope of a trusted project`, async (t) => {
+    // arrange
+    const { cwd, user, project } = await scopes(t);
+    await seedAgent(user, "adapter");
+    await seedAgent(project, "adapter");
+    const before = await Promise.all([
+      readFile(indexPath(user), "utf8"),
+      readFile(indexPath(project), "utf8"),
+    ]);
+    const debugLines = captureDebugLog(t);
+    const pi = inventory();
+    const ctx = mock<ExtensionContext>({ exactParams: true, name: "extension context" });
+    when(() => ctx.cwd).thenReturn(cwd);
+    const relate = mock<(cwd: string) => Promise<ScopeRootsRelation>>({
+      exactParams: true,
+      name: "relate",
+    });
+    when(() => relate(cwd)).thenResolve(relation);
+
+    // act
+    await agentGrantsStep({ pi, ctx, snapshot: runFor("builtin") }, NOT_A_CHILD, relate);
+
+    // assert
+    assert.strictEqual(await readFile(agentPath(user), "utf8"), adapterBlock() + BODY);
+    assert.strictEqual(await readFile(agentPath(project), "utf8"), adapterBlock() + BODY);
+    assert.deepStrictEqual(
+      await Promise.all([readFile(indexPath(user), "utf8"), readFile(indexPath(project), "utf8")]),
+      before,
+    );
+    assert.deepStrictEqual(
+      debugLines.filter((line) => line.startsWith("[mcp]")),
+      ["[mcp] agent grants skipped: this project's .pi folder is, or may be, the Pi agent folder"],
+    );
+    verify(pi);
+    verify(ctx);
+    verify(relate);
+  });
+}
+
+test("ISO-04: while the scope roots are distinct, rewrites both scopes of a trusted project as before", async (t) => {
+  // arrange
+  const { cwd, user, project } = await scopes(t);
+  const userRow = await seedAgent(user, "adapter");
+  const projectRow = await seedAgent(project, "adapter");
+  const pi = inventory();
+  const ctx = contextFor(cwd, true);
+  const relate = mock<(cwd: string) => Promise<ScopeRootsRelation>>({
+    exactParams: true,
+    name: "relate",
+  });
+  when(() => relate(cwd)).thenResolve({ kind: "distinct" });
+
+  // act
+  await agentGrantsStep({ pi, ctx, snapshot: runFor("builtin") }, NOT_A_CHILD, relate);
+
+  // assert
+  assert.deepStrictEqual(await readIndexRows(user), [swappedRow(userRow, "builtin")]);
+  assert.deepStrictEqual(await readIndexRows(project), [swappedRow(projectRow, "builtin")]);
+  verify(pi);
+  verify(ctx);
+  verify(relate);
 });
 
 test("NFR-2: a held user-scope lock skips the user scope and still rewrites the trusted project scope", async (t) => {

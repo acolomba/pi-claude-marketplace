@@ -498,6 +498,18 @@ describe("invokeStagedCommand", () => {
     assert.deepStrictEqual(outcome, { kind: "send", text: "Greet Ada." });
   });
 
+  test("ISO-01: sends a command of a shared store as the user's although pi does not trust the project", async () => {
+    // arrange
+    const files = { [PROJECT_COMMAND]: commandFile("Greet $0.") };
+    const shared = { ...dependencies(files), getAgentDir: () => "/work/.pi" };
+
+    // act
+    const outcome = await invokeStagedCommand(request({ projectTrusted: false }), shared);
+
+    // assert
+    assert.deepStrictEqual(outcome, { kind: "send", text: "Greet Ada." });
+  });
+
   test("D-CF3-06: refuses a staged command whose file cannot be read", async () => {
     // arrange
     const files = {};
@@ -1019,6 +1031,25 @@ describe("listModelCommands", () => {
       assert.deepStrictEqual(reads, projectTrusted ? [PROJECT_COMMAND, other] : []);
     });
   }
+
+  test("ISO-01: lists a command of a shared store as the user's although pi does not trust the project", async () => {
+    // arrange
+    const files = { [PROJECT_COMMAND]: commandFile("Greet.") };
+    const shared = { ...dependencies(files), getAgentDir: () => "/work/.pi" };
+
+    // act
+    const listed = await listModelCommands(
+      {
+        commands: [piCommand("demo:greet", "prompt", PROJECT_COMMAND)],
+        cwd: CWD,
+        projectTrusted: false,
+      },
+      shared,
+    );
+
+    // assert
+    assert.deepStrictEqual(listed, [{ name: "demo:greet", text: "Greets." }]);
+  });
 
   test("D-CF3-01: logs the staged command file that cannot be read", async (t) => {
     // arrange

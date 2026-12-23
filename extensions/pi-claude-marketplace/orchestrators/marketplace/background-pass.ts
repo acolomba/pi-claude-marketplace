@@ -7,6 +7,11 @@
 // the project (`ctx.isProjectTrusted()`), as Claude Code loads no
 // project-scope plugin before the workspace is trusted.
 //
+// ISO-04 / D-SI-01: while this project's `.pi` folder is, or may be, the Pi
+// agent folder, the pass does nothing. It computes the relation of its own
+// working folder when it starts and returns before it takes a gate step or
+// a lock, so it never updates the shared store.
+//
 // D-PL8-06 / D-PL8-12: the pass reports through a print-mode context whose
 // text goes to the debug log, and through a load-origin run whose entry sink
 // drops entries. Nothing reaches the session, and git gets stored
@@ -37,12 +42,14 @@
 import { effectiveMarketplaceAutoupdate } from "../../domain/official-marketplaces.ts";
 import { hasInvalidConfigLayer, loadMergedScopeConfig } from "../../persistence/config-merge.ts";
 import { locationsFor } from "../../persistence/locations.ts";
+import { scopeRootsRelation } from "../../persistence/scope-roots.ts";
 import { loadState } from "../../persistence/state-io.ts";
 import { hookDebugLog } from "../../shared/debug-log.ts";
 import { errorMessage, rethrowInvalidGitHubBaseUrl } from "../../shared/errors.ts";
 import { notifyBackgroundUpdate } from "../../shared/notification-dispatch.ts";
 import { openNotificationRun, openNotificationSnapshot } from "../../shared/notification-run.ts";
 import { ownValue } from "../../shared/own-key.ts";
+import { scopeRootsDistinct } from "../scope-roots.ts";
 
 import { defaultPluginTransportContext } from "./shared.ts";
 
@@ -403,10 +410,24 @@ async function updateEveryScope(step: PassStep, scopes: readonly Scope[]): Promi
   }
 }
 
-/** Creates the pass; constructing it reads nothing. */
-export function createBackgroundPass(deps: BackgroundPassDeps): BackgroundPass {
+/**
+ * Creates the pass; constructing it reads nothing. `relate` tells whether the
+ * two scope roots are one folder (ISO-04).
+ */
+export function createBackgroundPass(
+  deps: BackgroundPassDeps,
+  relate: typeof scopeRootsRelation = scopeRootsRelation,
+): BackgroundPass {
   return async ({ ctx, isStopped }) => {
     const cwd = ctx.cwd;
+    if (!(await scopeRootsDistinct(cwd, relate))) {
+      hookDebugLog(
+        "background update skipped: this project's .pi folder is, or may be, the Pi agent folder",
+        DEBUG_TAG,
+      );
+      return;
+    }
+
     const run: NotificationRun = {
       ...openNotificationSnapshot(deps.pi),
       origin: { kind: "load" },

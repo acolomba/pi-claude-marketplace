@@ -119,7 +119,9 @@ export async function loadMarketplaceListEntries(
         record,
         block: {
           name: record.name,
-          scope: record.scope,
+          // ISO-01: the scope the record was read from, which a store that
+          // both scopes share can hold under the other scope's name.
+          scope,
           severity: "info",
           ...(autoupdate || record.lastUpdatedAt !== undefined
             ? {

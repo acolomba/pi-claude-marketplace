@@ -57,6 +57,7 @@ import {
   toDisabledRecord,
 } from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
 import { createCompletionCache } from "../../../extensions/pi-claude-marketplace/shared/completion-cache.ts";
+import { WorkflowTargetOccupiedError } from "../../../extensions/pi-claude-marketplace/shared/errors-bridges.ts";
 import {
   ConcurrentInstallError,
   DependencyCascadeError,
@@ -2556,6 +2557,48 @@ test("names the reason install gives an unclassified install failure and keeps i
         "  ⊘ unlisted (failed) {source missing}\n" +
         "    cause: mp is gone\n\n" +
         "Import: 3 failures, 1 success",
+      severity: "error",
+    },
+  ]);
+  verifyBoundary();
+});
+
+test("D-SI-02: names the reason of a refused workflow placement and keeps its cause", async (t) => {
+  // arrange
+  const { cwd } = await createHermeticScopes(t, "install-workflow-taken");
+  const { ctx, notifications, verifyBoundary } = createNotificationBoundary(1);
+  const refusal = new WorkflowTargetOccupiedError("target:greet", "project");
+
+  // act
+  const importResult = await importClaudeSettings({
+    ctx,
+    run: runWithNothingLoaded(),
+    cwd,
+    deps: collaborators({
+      addMarketplace: () => Promise.resolve(addedOutcome("mp")),
+      installPlugin: () => Promise.resolve(failedInstallOutcome(refusal, refusal.message)),
+      loadSettings: () => Promise.resolve(settingsForMp("target")),
+      loadState: () => Promise.resolve(recordedState([])),
+    }),
+    hooksRouting: createHooksRouting(createHooksRuntime(), { readHooksJson }),
+    selectedScopes: ["user"],
+  });
+
+  // assert
+  assert.deepStrictEqual(importResult.unexpectedPluginFailures, [
+    {
+      ...failedUnexpectedly("target", "mp", "user", refusal.message),
+      runtimeReason: "workflow name taken",
+    },
+  ]);
+  assert.deepStrictEqual(notifications, [
+    {
+      message:
+        "A plugin operation has failed.\n\n" +
+        "● mp [user] (added)\n" +
+        "  ⊘ target (failed) {workflow name taken}\n" +
+        `    cause: ${refusal.message}\n\n` +
+        "Import: 1 failure, 1 success",
       severity: "error",
     },
   ]);

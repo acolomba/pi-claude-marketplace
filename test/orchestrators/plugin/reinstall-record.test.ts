@@ -7,6 +7,7 @@ import {
   reinstallReasonsFromError,
 } from "../../../extensions/pi-claude-marketplace/orchestrators/plugin/reinstall-record.ts";
 import { STATE_SCHEMA_VERSION } from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
+import { WorkflowTargetOccupiedError } from "../../../extensions/pi-claude-marketplace/shared/errors-bridges.ts";
 import {
   CleanupContextError,
   DependencyDeclarationsUnreadableError,
@@ -17,7 +18,10 @@ import {
   PluginInLocalLayerOnlyError,
   PluginShapeError,
   PluginUpdateConcurrencyError,
+  PluginUpdatePhase3Error,
   StateLockHeldError,
+  WorkflowClaimsUnreadableError,
+  WorkflowFolderSharedError,
 } from "../../../extensions/pi-claude-marketplace/shared/errors.ts";
 
 import type { UpdateRunOutcome } from "../../../extensions/pi-claude-marketplace/orchestrators/plugin/update-swap.ts";
@@ -362,6 +366,47 @@ test("FLR-01: a held state lock wrapped with cleanup failures carries lock held 
   });
   assert.strictEqual(outcome.cause, lock);
 });
+
+for (const { title, error, reason } of [
+  {
+    title: "WISO-01: a refused workflow folder",
+    error: new WorkflowFolderSharedError("hello@mp", "shared"),
+    reason: "workflow folder shared",
+  },
+  {
+    title: "WISO-04: a workflow the project claims too",
+    error: new WorkflowTargetOccupiedError("hello:greet", "project"),
+    reason: "workflow name taken",
+  },
+  {
+    title: "WISO-04: an unreadable project record",
+    error: new WorkflowClaimsUnreadableError("project"),
+    reason: "unreadable",
+  },
+] as const) {
+  test(`${title} carries its own reason and the refusal as its cause`, () => {
+    // act
+    const outcome = recordReinstallOutcome({
+      partition: "failed",
+      name: "hello",
+      marketplace: "mp",
+      scope: "project",
+      error,
+    });
+
+    // assert
+    assert.deepStrictEqual(outcome, {
+      partition: "failed",
+      name: "hello",
+      marketplace: "mp",
+      scope: "project",
+      notes: [`${error.message}\n\ncause: ${error.message}`],
+      reasons: [reason],
+      cause: error,
+    });
+    assert.strictEqual(outcome.cause, error);
+  });
+}
 
 for (const { kind, reason } of [
   { kind: "plugin-updated", reason: "concurrently updated" },
@@ -912,6 +957,48 @@ describe("reinstallOutcomeFromRun", () => {
       cause: aggregate,
       rollbackPartial: [{ phase: "mcp", cause: finalizeCause }],
       mcpConfigNotices: [{ kind: "comments-dropped", scope: "project", file: "mcp-adapter.json" }],
+    });
+  });
+
+  test("D-SI-02: a taken workflow name whose commit restored everything keeps its reason and lists no rollback child", () => {
+    // arrange
+    const refusal = new WorkflowTargetOccupiedError("hello:wave", "project");
+    const aggregate = new PluginUpdatePhase3Error(
+      "replace failed",
+      [{ phase: "workflows", msg: refusal.message }],
+      { cause: refusal },
+    );
+
+    // act
+    const outcome = reinstallOutcomeFromRun(
+      RUN_TARGET,
+      {
+        partition: "failed",
+        name: "hello",
+        fromVersion: "1.0.0",
+        toVersion: "2.0.0",
+        notes: ["replace failed", `workflows: ${refusal.message}`],
+        reasons: ["workflow name taken"],
+        cause: aggregate,
+        phaseFailures: [{ phase: "workflows", msg: refusal.message }],
+        declaresAgents: false,
+        declaresMcp: false,
+        declaresWorkflows: false,
+      },
+      { error: aggregate, failures: [] },
+    );
+
+    // assert
+    assert.deepStrictEqual(outcome, {
+      partition: "failed",
+      name: "hello",
+      marketplace: "mp",
+      scope: "project",
+      fromVersion: "1.0.0",
+      toVersion: "2.0.0",
+      notes: ["replace failed", `workflows: ${refusal.message}`],
+      reasons: ["workflow name taken"],
+      cause: aggregate,
     });
   });
 });

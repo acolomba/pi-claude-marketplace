@@ -23,6 +23,7 @@ import {
   DependencyCascadeError,
   GitCommandError,
   serializeCauseChain,
+  WorkflowClaimsUnreadableError,
 } from "../../../extensions/pi-claude-marketplace/shared/errors.ts";
 import {
   discoveryWarning,
@@ -638,6 +639,39 @@ describe("buildReconcileAppliedCascade", () => {
       );
     });
   }
+
+  for (const cell of Object.values(appliedOutcomeRows()).filter(isPluginCell)) {
+    test(`WISO-04: a ${cell.outcome.kind} outcome marked workflow kept ends its row's reasons with workflow kept`, () => {
+      // arrange
+      const outcomes: readonly PerEntryOutcome[] = [{ ...cell.outcome, workflowKept: true }];
+
+      // act
+      const cascade = buildReconcileAppliedCascade(outcomes);
+
+      // assert
+      assert.deepStrictEqual(
+        cascade,
+        withRowReasons(cell.expected, (own) => [...own, "workflow kept"]),
+      );
+    });
+  }
+
+  test("WISO-04 / DATA-01: an outcome marked both ways says data kept, then workflow kept", () => {
+    // arrange
+    const { outcome, expected } = appliedOutcomeRows()["plugin-uninstalled"];
+    const outcomes: readonly PerEntryOutcome[] = [
+      { ...outcome, workflowKept: true, dataKept: true },
+    ];
+
+    // act
+    const cascade = buildReconcileAppliedCascade(outcomes);
+
+    // assert
+    assert.deepStrictEqual(
+      cascade,
+      withRowReasons(expected, () => ["data kept", "workflow kept"]),
+    );
+  });
 
   test("DATA-01: a dependency install marked data kept says dependency installed, then data kept", () => {
     // arrange
@@ -1717,6 +1751,47 @@ describe("buildReconcileAppliedCascade", () => {
       ],
     });
   });
+
+  for (const kind of ["plugin-uninstall-failed", "plugin-disable-failed"] as const) {
+    test(`D-SI-02: carries the refused workflow removal as the cause of a ${kind} row`, () => {
+      // arrange
+      const cause = new WorkflowClaimsUnreadableError("project");
+      const outcomes: readonly PerEntryOutcome[] = [
+        {
+          kind,
+          scope: "user",
+          marketplace: "mp",
+          plugin: "demo",
+          reason: "unreadable",
+          cause,
+        },
+      ];
+
+      // act
+      const cascade = buildReconcileAppliedCascade(outcomes);
+
+      // assert
+      assert.deepStrictEqual(cascade, {
+        kind: "reconcile-applied-cascade",
+        marketplaces: [
+          {
+            name: "mp",
+            scope: "user",
+            plugins: [
+              {
+                status: "failed",
+                name: "demo",
+                reasons: ["unreadable"],
+                cause,
+                severity: "error",
+                needsReload: false,
+              },
+            ],
+          },
+        ],
+      });
+    });
+  }
 
   test("D-05-16: renders no cause child on a plugin-install-failed row", () => {
     // arrange

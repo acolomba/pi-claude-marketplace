@@ -51,6 +51,7 @@ import {
   PluginShapeError,
   serializeCauseChain,
   StateLockHeldError,
+  WorkflowFolderSharedError,
 } from "../../../extensions/pi-claude-marketplace/shared/errors.ts";
 import {
   discoveryWarning,
@@ -416,8 +417,8 @@ void ({
   marketplace: "official",
   plugin: "formatter",
   reason: "unreadable",
-  // @ts-expect-error uninstall failure causes are UninstallRefusedError, not a bare Error
-  cause: new Error("boom"), // eslint-disable-line @typescript-eslint/no-unsafe-class-instance-assignment -- the bare Error is the rejected value this type test proves
+  // @ts-expect-error uninstall failure causes must be refusal errors
+  cause: new Error("boom"),
 } satisfies PluginUninstallFailedOutcome);
 void ({
   kind: "plugin-enabled",
@@ -794,6 +795,17 @@ describe("classifyOrchestratorThrow", () => {
 
     // assert
     assert.strictEqual(reason, "version conflict");
+  });
+
+  test("WISO-01: classifies a refused workflow folder as its own reason", () => {
+    // arrange
+    const error = new WorkflowFolderSharedError("formatter@official", "shared");
+
+    // act
+    const reason = classifyOrchestratorThrow(error);
+
+    // assert
+    assert.strictEqual(reason, "workflow folder shared");
   });
 
   test("classifies an already-installed plugin shape", () => {
@@ -1627,6 +1639,24 @@ describe("installFailedOutcomes", () => {
       ["other@mp"],
     );
     assert.deepStrictEqual(requested.mcpConfigNotices, failedInstall.mcpConfigNotices);
+  });
+
+  test("WISO-01: a refused workflow folder is one row with the refusal as its cause", () => {
+    // arrange
+    const refusal = new WorkflowFolderSharedError("app@mp", "shared");
+
+    // act
+    const rows = installFailedOutcomes(op, { error: refusal }, [], notesOf({}));
+
+    // assert
+    assert.deepStrictEqual(rows, [
+      {
+        kind: "plugin-install-failed",
+        ...op,
+        reason: "workflow folder shared",
+        cause: refusal,
+      },
+    ]);
   });
 
   test("RESV-06: a failure with no unfinished undo is one row, with the cause a cascade or a pin carries", () => {

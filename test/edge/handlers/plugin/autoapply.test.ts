@@ -6,7 +6,8 @@
 // themselves are proved in test/orchestrators/reconcile/autoapply-setting.test.ts.
 
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
+import path from "node:path";
 import { test } from "node:test";
 
 import { when } from "strong-mock";
@@ -66,6 +67,35 @@ test("AAP-04: a scope and layer filter narrow the bare form", async (t) => {
   assert.deepStrictEqual(notifications, [
     {
       message: "Autoapply: off (default)\n\nclaude-plugins.local.json [project]: not set",
+      severity: "info",
+    },
+  ]);
+  verifyBoundary();
+});
+
+test("ISO-01: under the read view the bare form shows the user scope's files and takes its value from them alone", async (t) => {
+  // arrange
+  const { cwd } = await createHermeticEnvironment(t, "autoapply-handler-view-");
+  const projectConfig = locationsFor("project", cwd).baseConfigJsonPath;
+  await mkdir(path.dirname(projectConfig), { recursive: true });
+  await writeFile(projectConfig, JSON.stringify({ schemaVersion: 1, autoapply: true }), "utf8");
+  const { ctx, notifications, verifyBoundary } = createNotificationBoundary(1, {
+    value: cwd,
+    reads: 1,
+  });
+
+  // act
+  await makeAutoapplyHandler()("--scope project", ctx, runWithNothingLoaded(), {
+    scope: "user",
+  });
+
+  // assert
+  assert.deepStrictEqual(notifications, [
+    {
+      message:
+        "Autoapply: off (default)\n\n" +
+        "claude-plugins.json [user]: not set\n" +
+        "claude-plugins.local.json [user]: not set",
       severity: "info",
     },
   ]);

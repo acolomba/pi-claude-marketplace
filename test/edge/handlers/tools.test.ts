@@ -33,6 +33,7 @@ import {
   registerListMarketplacesTool,
   registerListPluginsTool,
 } from "../../../extensions/pi-claude-marketplace/edge/handlers/tools.ts";
+import { otherGenerationScopes } from "../../../extensions/pi-claude-marketplace/orchestrators/state-generation.ts";
 import { locationsFor } from "../../../extensions/pi-claude-marketplace/persistence/locations.ts";
 import {
   saveState,
@@ -44,7 +45,7 @@ import { createHermeticEnvironment } from "../../platform/hermetic-environment.t
 import { adapterCommand, builtinMcpCommand } from "../../platform/pi-inventory-seed.ts";
 import { expectSoftDepProbes } from "../notification-boundary.ts";
 
-import type { otherGenerationScopes } from "../../../extensions/pi-claude-marketplace/orchestrators/state-generation.ts";
+import type { scopeRootsProbe } from "../../../extensions/pi-claude-marketplace/orchestrators/scope-roots.ts";
 import type { ExtensionState } from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
 import type {
   CommandInventoryItem,
@@ -2223,6 +2224,172 @@ describe("GEN-03: the tools refuse while a scope is of another generation", () =
       // assert
       assert.deepStrictEqual(listed, expectedResult);
       assert.strictEqual(scope.gitProcessRuns(), 0);
+      verifyBoundary();
+    });
+  }
+});
+
+// ISO-01: the warning line each tool call opens with while the scope roots
+// are not two folders, word for word as the commands send it.
+const SCOPE_ROOTS_WAY_OUT =
+  "Point PI_CODING_AGENT_DIR at a folder outside this project's .pi folder, or start Pi from another folder.";
+const SHARED_LINE = `project scope read as the user scope: this project's .pi folder is also the Pi agent folder, so its plugins show once, under the user scope, and commands that change plugins are refused. ${SCOPE_ROOTS_WAY_OUT}`;
+const UNCERTAIN_LINE = `project scope skipped: it is not clear whether this project's .pi folder is also the Pi agent folder, so only the user scope is read, and commands that change plugins are refused. ${SCOPE_ROOTS_WAY_OUT}`;
+
+type RootsProbe = typeof scopeRootsProbe;
+
+/** A scope-roots probe that answers each call with the next relation of `kinds`. */
+function relationsInTurn(...kinds: readonly ("distinct" | "shared")[]): RootsProbe {
+  const answers = [...kinds];
+  return () => {
+    const kind = answers.shift();
+    if (kind === undefined) {
+      throw new Error("the scope-roots probe ran more often than the case expected");
+    }
+
+    return Promise.resolve({ kind });
+  };
+}
+
+const failingRootsProbe: RootsProbe = () => Promise.reject(new Error("roots probe failed"));
+
+/** Seeds `proj-mp` in the project scope and `user-mp` in the user scope, neither with a plugin. */
+async function seedOneMarketplacePerScope(cwd: string): Promise<void> {
+  await seedScope(cwd, "project", [{ name: "proj-mp", plugins: [] }]);
+  await seedScope(cwd, "user", [{ name: "user-mp", plugins: [] }]);
+}
+
+describe("ISO-01: the tools read a shared store once, as the user scope", () => {
+  for (const { tool, register, userText } of [
+    {
+      tool: "pi_claude_marketplace_list",
+      register: (
+        pi: ExtensionAPI,
+        probe: typeof otherGenerationScopes,
+        rootsProbe: RootsProbe,
+      ): void => {
+        registerListMarketplacesTool(pi, probe, rootsProbe);
+      },
+      userText: (cwd: string): string =>
+        `[user] user-mp -- 0 available -- ${marketplaceRootIn(cwd, "user-mp")}`,
+    },
+    {
+      tool: "pi_claude_marketplace_plugin_list",
+      register: (
+        pi: ExtensionAPI,
+        probe: typeof otherGenerationScopes,
+        rootsProbe: RootsProbe,
+      ): void => {
+        registerListPluginsTool(pi, undefined, probe, rootsProbe);
+      },
+      userText: (): string => "Marketplace user-mp (user)\n  (no plugins)",
+    },
+  ]) {
+    for (const { relation, rootsProbe, line } of [
+      { relation: "shared", rootsProbe: relationsInTurn("shared"), line: SHARED_LINE },
+      { relation: "uncertain", rootsProbe: failingRootsProbe, line: UNCERTAIN_LINE },
+    ]) {
+      test(`${tool} reads the user scope alone and opens with the ${relation} line when asked for the project scope`, async (t) => {
+        // arrange
+        const scope = await createHermeticScope(t, `roots-${relation}`);
+        await seedOneMarketplacePerScope(scope.cwd);
+        const { ctx, registration, verifyBoundary } = registerToolUnderTest(
+          (pi) => {
+            register(pi, otherGenerationScopes, rootsProbe);
+          },
+          { value: scope.cwd, reads: 2 },
+          1,
+        );
+
+        // act
+        const listed = await registration.execute(
+          "call-1",
+          { scope: "project" },
+          undefined,
+          undefined,
+          ctx,
+        );
+
+        // assert
+        assert.deepStrictEqual(listed, {
+          content: [
+            { type: "text", text: line },
+            { type: "text", text: userText(scope.cwd) },
+          ],
+          details: { marketplaces: [{ name: "user-mp", scope: "user", plugins: [] }] },
+        });
+        assert.strictEqual(scope.gitProcessRuns(), 0);
+        verifyBoundary();
+      });
+    }
+
+    test(`${tool} refuses only for the user scope's generation while the roots are shared, after the shared line (GEN-03)`, async (t) => {
+      // arrange
+      const scope = await createHermeticScope(t, "roots-generation");
+      await writeOtherGeneration(scope.cwd, "project");
+      await writeOtherGeneration(scope.cwd, "user");
+      const { ctx, registration, verifyBoundary } = registerToolUnderTest(
+        (pi) => {
+          register(pi, otherGenerationScopes, relationsInTurn("shared"));
+        },
+        { value: scope.cwd, reads: 1 },
+      );
+
+      // act
+      const listed = await registration.execute("call-1", {}, undefined, undefined, ctx);
+
+      // assert
+      assert.deepStrictEqual(listed, {
+        content: [
+          { type: "text", text: SHARED_LINE },
+          {
+            type: "text",
+            text: refusalLine({
+              scope: "user",
+              reset: "/claude:plugin reset --scope user --keep-data",
+            }),
+          },
+        ],
+        isError: true,
+        details: { marketplaces: [] },
+      });
+      verifyBoundary();
+    });
+
+    test(`${tool} follows each call's own relation, so the next call sees a change of the roots`, async (t) => {
+      // arrange
+      const scope = await createHermeticScope(t, "roots-per-call");
+      await seedOneMarketplacePerScope(scope.cwd);
+      const { ctx, registration, verifyBoundary } = registerToolUnderTest(
+        (pi) => {
+          register(pi, otherGenerationScopes, relationsInTurn("shared", "distinct"));
+        },
+        { value: scope.cwd, reads: 4 },
+        2,
+      );
+
+      // act
+      const shared = await registration.execute("call-1", {}, undefined, undefined, ctx);
+      const distinct = await registration.execute(
+        "call-2",
+        { scope: "user" },
+        undefined,
+        undefined,
+        ctx,
+      );
+
+      // assert
+      assert.deepStrictEqual(shared, {
+        content: [
+          { type: "text", text: SHARED_LINE },
+          { type: "text", text: userText(scope.cwd) },
+        ],
+        details: { marketplaces: [{ name: "user-mp", scope: "user", plugins: [] }] },
+      });
+      assert.deepStrictEqual(distinct, {
+        content: [{ type: "text", text: userText(scope.cwd) }],
+        details: { marketplaces: [{ name: "user-mp", scope: "user", plugins: [] }] },
+      });
       verifyBoundary();
     });
   }

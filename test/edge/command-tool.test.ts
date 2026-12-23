@@ -5,6 +5,7 @@ import { It, mock, verify, when } from "strong-mock";
 
 import { registerCommandTool } from "../../extensions/pi-claude-marketplace/edge/command-tool.ts";
 import { captureDebugLog } from "../platform/debug-log-capture.ts";
+import { restoreEnvironmentAfter } from "../platform/process-environment.ts";
 
 import type { CommandToolPorts } from "../../extensions/pi-claude-marketplace/edge/command-tool.ts";
 import type {
@@ -112,7 +113,10 @@ function listContext(times: number): ExtensionContext {
 }
 
 /** A context a call reads its directory, trust, session id, and mode from once. */
-function callContext(mode: "tui" | "rpc" | "json" = "tui"): ExtensionContext {
+function callContext(
+  mode: "tui" | "rpc" | "json" = "tui",
+  projectTrusted = false,
+): ExtensionContext {
   const ctx = mock<ExtensionContext>({ exactParams: true, name: "call context" });
   const sessionManager = mock<ExtensionContext["sessionManager"]>({
     exactParams: true,
@@ -122,7 +126,7 @@ function callContext(mode: "tui" | "rpc" | "json" = "tui"): ExtensionContext {
     .thenReturn("/workspace")
     .times(1);
   when(() => ctx.isProjectTrusted())
-    .thenReturn(false)
+    .thenReturn(projectTrusted)
     .times(1);
   when(() => ctx.sessionManager)
     .thenReturn(sessionManager)
@@ -276,6 +280,57 @@ test("D-CF3-01: lists the commands again in a new session", async () => {
   assert.deepStrictEqual(lists, [LIST_REQUEST, LIST_REQUEST]);
   verify(pi);
 });
+
+for (const { relation, agentDir, projectTrusted } of [
+  { relation: "shared", agentDir: "/workspace/.pi", projectTrusted: false },
+  { relation: "distinct", agentDir: "/agent", projectTrusted: true },
+] as const) {
+  test(`ISO-04: lists and runs the commands of a trusted project whose scope roots are ${relation} with the project ${projectTrusted ? "loaded" : "unloaded"}`, async (t) => {
+    // arrange
+    restoreEnvironmentAfter(t, ["PI_CODING_AGENT_DIR"]);
+    process.env.PI_CODING_AGENT_DIR = agentDir;
+    const list = mock<CommandToolPorts["list"]>({ exactParams: true, name: "list" });
+    when(() => list({ ...LIST_REQUEST, projectTrusted }))
+      .thenResolve(LISTED)
+      .times(1);
+    const expand = mock<CommandToolPorts["expand"]>({ exactParams: true, name: "expand" });
+    when(() => expand(callRequest({ projectTrusted }), "run_plugin_command"))
+      .thenResolve({ kind: "send", text: "Deploy now." })
+      .times(1);
+    const definition = It.willCapture<ToolDefinition>("tool");
+    const { pi, start } = register({ list, expand });
+    when(() => pi.getCommands())
+      .thenReturn([DEPLOY])
+      .times(1);
+    when(() => {
+      pi.registerTool(definition);
+    })
+      .thenReturn()
+      .times(1);
+    await start(listContext(1));
+    armCall(pi);
+    const ctx = callContext("tui", true);
+
+    // act
+    const outcome = await definition.value?.execute(
+      "call-1",
+      { command: "demo:deploy" },
+      undefined,
+      undefined,
+      ctx as Parameters<ToolDefinition["execute"]>[4],
+    );
+
+    // assert
+    assert.deepStrictEqual(outcome, {
+      content: [{ type: "text", text: "Deploy now." }],
+      details: { command: "demo:deploy" },
+    });
+    verify(pi);
+    verify(ctx);
+    verify(list);
+    verify(expand);
+  });
+}
 
 for (const { title, list } of [
   { title: "no command is listed", list: () => Promise.resolve([]) },

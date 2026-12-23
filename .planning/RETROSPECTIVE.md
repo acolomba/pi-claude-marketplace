@@ -2,6 +2,33 @@
 
 *A living document updated after each milestone. Lessons feed forward into future planning.*
 
+## Milestone: scope-isolation -- Scope Isolation
+
+**Completed:** 2026-12-19 on `features/scope-isolation` (PR [#380](https://github.com/acolomba/pi-claude-marketplace/pull/380))
+**Phases:** 2 | **Plans:** 24 | **Requirements:** 12/12 | **Audit:** `tech_debt`, no blockers (integration 7/7, flows 8/8)
+
+### What Was Built
+
+- One folder comparison by device and inode, which decides whether the two scopes share their root or their workflow folder.
+- Refusals for every write to a shared store, and ownership rules for a shared workflow folder.
+
+### What Worked
+
+- **Races with real processes.** Two processes that compete for one folder found a bug in the folder check that no unit test showed.
+- **Repeated review.** The first review of Phase 2 found one critical problem: the home project also matters when Pi runs in another folder.
+- **Stop at the policy question.** The run closed nothing until the maintainer confirmed the two changed rules.
+
+### What Was Inefficient
+
+- **Keep the file and go on was the wrong first rule.** It left workflows that no command could remove, and the change to a refusal took two fix rounds.
+- **The full check ran in parallel parts and overloaded the machine.** Two timeouts cost a second run of both suites.
+
+### Key Lessons
+
+- While another record cannot be read, refuse before the first change. Do not keep some files and continue.
+- A command that deletes and then rebuilds must first check everything that the rebuild will read.
+- Run the integration and cucumber suites alone, because their deadlines assume free CPUs.
+
 ## Milestone: plugin-search -- Plugin Search
 
 **Completed:** 2026-12-16 on `features/plugin-search` (first closed 2026-12-15, then reopened; PR [#374](https://github.com/acolomba/pi-claude-marketplace/pull/374), merged to main 2026-12-16 as squash `7d82fec3`)
@@ -1423,6 +1450,7 @@ Result: 8/8 INFO requirements satisfied, 1459/1459 tests GREEN, full catalog UAT
 | parity-gaps | 11 | A PRD as the requirement source with its open decisions answered per phase; two child branches for disjoint code areas; a maintainer decision review before the audit; the cucumber suite in place of the manual runtime UAT |
 | integration-rescope | 9 | Integration cases moved to cucumber only after a reverted break fails the replacement; a written test charter; a parity gap found by a moved case fixed in an inserted phase with upstream evidence |
 | plugin-search | 6 | One status cache that checks itself on every read, in place of drops after each command; an index built, measured, and removed; one unattended run with a log of unsure choices |
+| scope-isolation | 2 | Folder identity in place of path text; refusal in place of best effort while a record cannot be read; one unattended run that stopped at the policy question |
 
 ### Cumulative Quality
 

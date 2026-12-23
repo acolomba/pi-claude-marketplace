@@ -532,6 +532,9 @@ async function materializePromotedRecord(
       consentView: "none",
       removalOps: args.removalOps,
       env: args.env,
+      ...(opts.readWorkflowClaims !== undefined && {
+        readWorkflowClaims: opts.readWorkflowClaims,
+      }),
     },
     args.capture,
     args.transaction,

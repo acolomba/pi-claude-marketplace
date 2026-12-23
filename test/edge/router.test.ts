@@ -94,6 +94,43 @@ test("executes a selected list route without selecting its handler again", async
   verify(handlers);
 });
 
+// ISO-01: the handler mocks take exact parameters, so a fourth argument that
+// is present but undefined fails the case with no view.
+test("ISO-01: passes the view of a read-only command to the handler as its fourth argument", async () => {
+  // arrange
+  const { ctx, notifications, verifyBoundary } = createNotificationBoundary(0);
+  const run = runWithNothingLoaded();
+  const view = { scope: "user" } as const;
+  const handlers = mock<SubcommandHandlers>({ exactParams: true, name: "subcommand handlers" });
+  when(() => handlers.list("--scope project", ctx, run, view)).thenResolve(undefined);
+  const route = selectClaudePluginRoute("list --scope project", handlers, ctx);
+
+  // act
+  await routeClaudePlugin(route, handlers, ctx, run, view);
+
+  // assert
+  assert.deepStrictEqual(notifications, []);
+  verifyBoundary();
+  verify(handlers);
+});
+
+test("ISO-01: passes no fourth argument to the handler when the command has no view", async () => {
+  // arrange
+  const { ctx, notifications, verifyBoundary } = createNotificationBoundary(0);
+  const run = runWithNothingLoaded();
+  const handlers = mock<SubcommandHandlers>({ exactParams: true, name: "subcommand handlers" });
+  when(() => handlers.list("--scope project", ctx, run)).thenResolve(undefined);
+  const route = selectClaudePluginRoute("list --scope project", handlers, ctx);
+
+  // act
+  await routeClaudePlugin(route, handlers, ctx, run);
+
+  // assert
+  assert.deepStrictEqual(notifications, []);
+  verifyBoundary();
+  verify(handlers);
+});
+
 // RELOADCMD-D1: the usage of a host that takes later commands lists reload.
 const EXPECTED_SESSIONFUL_USAGE =
   "Usage: /claude:plugin <bootstrap|install|uninstall|prune|update|fetch|reinstall|list|ls|info|search|pending|apply|reset|autoapply|enable|disable|import|browse|reload|marketplace|market|help> ...\n" +

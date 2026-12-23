@@ -139,14 +139,16 @@ export const DEPENDENCY_VERSION_UNSATISFIED_ROW_REASONS = [
  * human operation name `"Reconcile"`. The `rowPolicies` map is total over
  * `ReconcileAppliedStatus` (D-10). Both reconcile contexts reuse the shared
  * closed reason set (`notify-reasons.ts`); the one reason reconcile owns is the
- * load-time `dependency unsatisfied` brace declared above.
+ * load-time `dependency unsatisfied` brace declared above. An `(uninstalled)`
+ * row shows its reasons, because a removal that left a workflow file in place
+ * says `{workflow kept}` (D-SI-02 / WISO-04).
  */
 export const RECONCILE_APPLIED_CONTEXT = {
   Messaging: { label: "Reconcile" },
   rowPolicies: {
     installed: { markers: true, contentReasons: true },
     "partially-installed": { markers: true, contentReasons: true },
-    uninstalled: { markers: false, contentReasons: false },
+    uninstalled: { markers: false, contentReasons: true },
     disabled: { markers: false, contentReasons: true },
     failed: { markers: false, contentReasons: true },
     updated: { markers: true, contentReasons: true },

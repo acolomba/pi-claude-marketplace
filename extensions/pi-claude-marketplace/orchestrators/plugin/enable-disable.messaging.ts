@@ -1,6 +1,10 @@
 import { renderDependentKeys } from "../../domain/dependencies.ts";
 import { compareByNameThenScope } from "../../shared/compare-name-scope.ts";
-import { isErrnoException, PluginShapeError } from "../../shared/errors.ts";
+import {
+  isErrnoException,
+  PluginShapeError,
+  WorkflowPlacementRefusedError,
+} from "../../shared/errors.ts";
 import { classifyGitHostFailure } from "../../shared/git-failure-classifiers.ts";
 import {
   type PluginDisabledMessage,
@@ -241,6 +245,8 @@ export function staleGateDropped(cause: Error): readonly ContentReason[] | undef
  * error, an ENOENT, as its cause, and the nested-ENOENT rung below would read
  * it as `source missing` where install reads `git missing` (D-SG-07).
  *
+ * D-SI-02: a refused workflow placement carries its own reason.
+ *
  * An ENOENT on the error or on its cause, and a clone directory the resolver
  * found missing, give `source missing` (ENBL-03). Anything else gives an empty
  * array: the direct row stays brace-less and shows its cause, and
@@ -251,6 +257,10 @@ function narrowEnableFailure(cause: Error): readonly ContentReason[] {
   const gitReason = classifyGitHostFailure(cause);
   if (gitReason !== undefined) {
     return [gitReason];
+  }
+
+  if (cause instanceof WorkflowPlacementRefusedError) {
+    return [cause.reason];
   }
 
   if (isErrnoException(cause) && cause.code === "ENOENT") {

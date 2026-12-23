@@ -35,10 +35,11 @@ const BOOLEAN_FLAGS = parseFlagNames("list");
  * Factory: returns the async handler, which forwards the router's command run
  * to `listPlugins` (D-05). The run's soft-dependency snapshot feeds the per-row
  * markers of CMC-13 / MSG-SD-1..3. With a cache, the rows come from the facts
- * that it holds (SCACHE-01).
+ * that it holds (SCACHE-01). Under the router's read view, the list reads the
+ * user scope only, whatever `--scope` the user typed (ISO-01).
  */
 export function makeListHandler(completionCache?: CompletionCache): SubcommandHandler {
-  return withParsedArgs(parseArgs, USAGE, async (parsed, ctx, run): Promise<void> => {
+  return withParsedArgs(parseArgs, USAGE, async (parsed, ctx, run, view): Promise<void> => {
     // Data-driven scan: a token in BOOLEAN_FLAGS is a recognized filter flag;
     // any other `--` token is an unknown long flag; everything else is a
     // positional. Driving the recognized set from BOOLEAN_FLAGS keeps each new
@@ -71,13 +72,14 @@ export function makeListHandler(completionCache?: CompletionCache): SubcommandHa
       return;
     }
 
+    const scope = view?.scope ?? parsed.scope;
     await listPlugins({
       ctx,
       run,
       cwd: ctx.cwd,
       completionCache,
       ...(nonFlagPositionals[0] !== undefined && { marketplace: nonFlagPositionals[0] }),
-      ...(parsed.scope !== undefined && { scope: parsed.scope }),
+      ...(scope !== undefined && { scope }),
       ...statusFilterOptions(filterFlags),
     });
   });

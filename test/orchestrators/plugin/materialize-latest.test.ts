@@ -22,6 +22,7 @@ import {
   STATE_SCHEMA_VERSION,
 } from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
 import { createCompletionCache } from "../../../extensions/pi-claude-marketplace/shared/completion-cache.ts";
+import { WorkflowTargetOccupiedError } from "../../../extensions/pi-claude-marketplace/shared/errors-bridges.ts";
 import { discoveryWarning } from "../../../extensions/pi-claude-marketplace/shared/staging-warnings.ts";
 import { createHermeticEnvironment } from "../../platform/hermetic-environment.ts";
 import { runWithNothingLoaded } from "../../shared/notification-run-seeds.ts";
@@ -534,6 +535,36 @@ test("UPD-DEP-D1: a swap that fails after the settle changed the scope reports t
   assert.deepStrictEqual(
     outcome.partition === "failed" && [outcome.fromVersion, outcome.cause, outcome.dependencyRows],
     ["1.0.0", diskFull, [ZCORE_ROW]],
+  );
+  const state = await loadState(base.locations.extensionRoot);
+  assert.deepStrictEqual(state.marketplaces.mp?.plugins.hello, recordedPlugin("1.0.0", pluginRoot));
+});
+
+test("D-SI-02: a swap that refuses a workflow name taken during the settle gives the reason on its failed row", async (t) => {
+  // arrange: the settle of the dependencies takes the new version's workflow name
+  const { base, pluginRoot } = await seedRecordedPlugin(t, { recorded: "1.0.0", offered: "1.1.0" });
+  await mkdir(path.join(pluginRoot, "workflows"), { recursive: true });
+  await writeFile(
+    path.join(pluginRoot, "workflows", "wave.js"),
+    'export const meta = { name: "wave", description: "waves" };\n',
+  );
+  const settleDependencies: UpdateDependencySettler = async ({ locations }) => {
+    await mkdir(locations.workflowsSavedDir, { recursive: true });
+    await writeFile(path.join(locations.workflowsSavedDir, "hello:wave.json"), "taken");
+    return { kind: "settled", rows: [ZCORE_ROW] };
+  };
+
+  // act
+  const outcome = await materializeLatestVersion(
+    { ...base, cascade: true, settleDependencies },
+    UPDATE_POLICY,
+  );
+
+  // assert
+  const refusal = new WorkflowTargetOccupiedError("hello:wave", "unknown");
+  assert.deepStrictEqual(
+    outcome.partition === "failed" && [outcome.reasons, outcome.cause, outcome.dependencyRows],
+    [["workflow name taken"], refusal, [ZCORE_ROW]],
   );
   const state = await loadState(base.locations.extensionRoot);
   assert.deepStrictEqual(state.marketplaces.mp?.plugins.hello, recordedPlugin("1.0.0", pluginRoot));

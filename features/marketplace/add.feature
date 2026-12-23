@@ -412,6 +412,28 @@ Feature: Marketplace add
       | source kind | source                            | second source                          |
       | url         | https://{git host}/acme/tools.git | https://{git host}/acme/tools-copy.git |
 
+  Scenario Outline: Adding a github marketplace whose name the scope already holds fails as a duplicate name and names its clone transport
+    Given the marketplace "tools" is published as a <source kind> source
+    Given the marketplace "tools" is added to the project scope
+    Given a second marketplace declaring the name "tools" is ready to add from "tools-copy"
+    When the user runs "/claude:plugin marketplace add <second source> --scope project"
+    Then the result has these fields:
+      | kind         | cascade                             |
+      | severity     | error                               |
+      | needs reload | false                               |
+      | summary      | A marketplace operation has failed. |
+    Then the result lists these marketplaces:
+      | name  | scope   | status | reasons        | clone note | clone url                              |
+      | tools | project | failed | duplicate name | via-https  | https://github.com/acme/tools-copy.git |
+    Then the "claude-plugins.json" file of the project scope declares these marketplaces:
+      | name  | source   |
+      | tools | <source> |
+
+    @github
+    Examples:
+      | source kind | source     | second source   |
+      | github      | acme/tools | acme/tools-copy |
+
   Scenario: Adding again a hosted marketplace from the source it was added from changes nothing
     Given the marketplace "tools" is published as a hosted source
     Given the marketplace "tools" is added to the project scope
@@ -570,6 +592,26 @@ Feature: Marketplace add
       | manifest problem           | source kind | source                            | reason           |
       | is not valid json          | url         | https://{git host}/acme/tools.git | unparseable      |
       | breaks the manifest schema | url         | https://{git host}/acme/tools.git | invalid manifest |
+
+  Scenario Outline: Adding a github marketplace with a malformed or schema-invalid manifest fails as unparseable or invalid manifest and names its clone transport
+    Given the marketplace "tools" is published as a <source kind> source
+    Given the manifest of the marketplace "tools" to add <manifest problem>
+    When the user runs "/claude:plugin marketplace add <source> --scope project"
+    Then the result has these fields:
+      | kind         | cascade                             |
+      | severity     | error                               |
+      | needs reload | false                               |
+      | summary      | A marketplace operation has failed. |
+    Then the result lists these marketplaces:
+      | name     | scope   | status | reasons  | clone note | clone url                         |
+      | <source> | project | failed | <reason> | via-https  | https://github.com/acme/tools.git |
+    Then the "claude-plugins.json" file of the project scope does not exist
+
+    @github
+    Examples:
+      | manifest problem           | source kind | source     | reason           |
+      | is not valid json          | github      | acme/tools | unparseable      |
+      | breaks the manifest schema | github      | acme/tools | invalid manifest |
 
   Scenario: Adding a marketplace whose manifest names one plugin twice fails as invalid manifest
     Given the marketplace "tools" is published as a dir source

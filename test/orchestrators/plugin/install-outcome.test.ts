@@ -24,6 +24,7 @@ import {
   AgentTargetOccupiedError,
   McpConfigFileError,
   McpServerKeyCollisionError,
+  WorkflowTargetOccupiedError,
 } from "../../../extensions/pi-claude-marketplace/shared/errors-bridges.ts";
 import {
   CrossPluginConflictError,
@@ -37,6 +38,8 @@ import {
   serializeCauseChain,
   StaleSourceCloneError,
   UnsupportedSourceError,
+  WorkflowClaimsUnreadableError,
+  WorkflowFolderSharedError,
 } from "../../../extensions/pi-claude-marketplace/shared/errors.ts";
 import { createRemovalOps } from "../../../extensions/pi-claude-marketplace/shared/fs-utils.ts";
 import {
@@ -67,6 +70,7 @@ import type {
   ExtensionState,
   PluginInstallRecord,
 } from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
+import type { DirectoryRelation } from "../../../extensions/pi-claude-marketplace/platform/directory-identity.ts";
 import type { NotificationContext } from "../../../extensions/pi-claude-marketplace/platform/pi-api.ts";
 import type { NotificationRun } from "../../../extensions/pi-claude-marketplace/shared/notification-run.ts";
 import type { Phase } from "../../../extensions/pi-claude-marketplace/transaction/phase-ledger.ts";
@@ -2182,6 +2186,301 @@ test("a workflows prepare that refuses leaves the workflows phase with nothing t
   });
 });
 
+for (const relation of [
+  { kind: "shared" },
+  { kind: "uncertain", reason: "project workflow folder: ELOOP" },
+] as const) {
+  test(`WISO-01: a project install of a plugin with a workflow is refused while the workflow folders are ${relation.kind}, and writes nothing`, async (t) => {
+    // arrange
+    const environment = await createHermeticEnvironment(t, "install-outcome-workflow-folder-");
+    const seeded = await seedPlugin(environment.cwd, {
+      components: {
+        skills: ["alpha"],
+        commands: ["beta"],
+        agents: ["gamma"],
+        workflows: ["delta"],
+      },
+    });
+    const locations = locationsFor("project", environment.cwd);
+    const expectedState = structuredClone(seeded.state);
+    const expectedFiles = await readdir(environment.root, { recursive: true });
+    const capture: InstallFailureCapture = { rollbackPartials: [], version: undefined };
+
+    // act
+    const operation = runInstallLedger(
+      seeded.state,
+      locations,
+      {
+        ...projectInstallOptions(environment.cwd),
+        relateWorkflowDirs: () => Promise.resolve(relation),
+      },
+      capture,
+    );
+
+    // assert
+    await assert.rejects(operation, (error: unknown) => {
+      assert.ok(error instanceof WorkflowFolderSharedError);
+      assert.strictEqual(error.plugin, "empty@marketplace");
+      assert.strictEqual(error.relation, relation.kind);
+      return true;
+    });
+    assert.deepStrictEqual(await readdir(environment.root, { recursive: true }), expectedFiles);
+    assert.deepStrictEqual(seeded.state, expectedState);
+    assert.deepStrictEqual(capture.rollbackPartials, []);
+  });
+}
+
+// WISO-02: the check before the first write reads the claims once, and the
+// refusal reads them again unless the user scope's own records name the holder.
+for (const { claim, claimed, otherRecord, holder, readCount } of [
+  {
+    claim: "the project scope claims",
+    claimed: ["empty:delta"],
+    otherRecord: ["neighbor:hello"],
+    holder: "project",
+    readCount: 2,
+  },
+  {
+    claim: "another plugin of the user scope claims",
+    claimed: [],
+    otherRecord: ["empty:delta"],
+    holder: "user",
+    readCount: 1,
+  },
+  {
+    claim: "no scope claims",
+    claimed: [],
+    otherRecord: ["neighbor:hello"],
+    holder: "unknown",
+    readCount: 2,
+  },
+] as const) {
+  test(`WISO-02: a user install whose workflow name is occupied by a file ${claim} is refused with the holder ${holder}`, async (t) => {
+    // arrange
+    const environment = await createHermeticEnvironment(t, "install-outcome-workflow-holder-");
+    const seeded = await seedPlugin(environment.cwd, {
+      preinstalled: true,
+      components: { workflows: ["delta"] },
+    });
+    const marketplace = seeded.state.marketplaces.marketplace;
+    const recorded = marketplace?.plugins.empty;
+    assert.ok(marketplace !== undefined && recorded !== undefined);
+    marketplace.plugins = {
+      neighbor: {
+        ...recorded,
+        enabled: true,
+        resources: { ...recorded.resources, workflows: [...otherRecord] },
+      },
+    };
+    const locations = locationsFor("user", environment.cwd);
+    const occupied = await locations.workflowArtifactPath("empty:delta");
+    await mkdir(locations.workflowsSavedDir, { recursive: true });
+    await writeFile(occupied, "OCCUPIED\n");
+    const readRequests: unknown[] = [];
+
+    // act
+    const operation = runInstallLedger(seeded.state, locations, {
+      ...projectInstallOptions(environment.cwd),
+      scope: "user",
+      relateWorkflowDirs: () => Promise.resolve({ kind: "shared" }),
+      readWorkflowClaims: (cwd, scope) => {
+        readRequests.push({ cwd, scope });
+        return Promise.resolve({ kind: "read", names: new Set(claimed) });
+      },
+    });
+
+    // assert
+    await assert.rejects(operation, (error: unknown) => {
+      assert.ok(error instanceof WorkflowTargetOccupiedError);
+      assert.deepStrictEqual(
+        { workflow: error.workflow, holder: error.holder },
+        { workflow: "empty:delta", holder },
+      );
+      return true;
+    });
+    assert.deepStrictEqual(
+      readRequests,
+      Array.from({ length: readCount }, () => ({ cwd: environment.cwd, scope: "user" })),
+    );
+    assert.strictEqual(await readFile(occupied, "utf8"), "OCCUPIED\n");
+    assert.deepStrictEqual(Object.keys(marketplace.plugins), ["neighbor"]);
+  });
+}
+
+/** The saved text of the workflow `delta` that `seedPlugin` writes for the plugin `empty`. */
+const DELTA_WORKFLOW_TEXT = `{
+  "name": "empty:delta",
+  "description": "delta workflow",
+  "script": "export const meta = { name: \\"delta\\", description: \\"delta workflow\\" };\\n"
+}
+`;
+
+/**
+ * A disabled user record of the plugin that keeps `recorded` (ENBL-18), the
+ * plugin offering the workflow `delta`, and a file at the saved path of each
+ * recorded name.
+ */
+async function seedWorkflowReenable(cwd: string, recorded: readonly string[]) {
+  const { state } = await seedPlugin(cwd, {
+    preinstalled: true,
+    components: { workflows: ["delta"] },
+  });
+  const record = state.marketplaces.marketplace?.plugins.empty;
+  assert.ok(record !== undefined);
+  record.resources.workflows = [...recorded];
+  const locations = locationsFor("user", cwd);
+  await mkdir(locations.workflowsSavedDir, { recursive: true });
+  for (const name of recorded) {
+    await writeFile(await locations.workflowArtifactPath(name), `SAVED ${name}\n`);
+  }
+
+  return { locations, state };
+}
+
+test("WISO-03: an enable whose recorded workflow name the project scope claims is refused, and no file moves", async (t) => {
+  // arrange
+  const environment = await createHermeticEnvironment(t, "install-outcome-workflow-reenable-");
+  const { locations, state } = await seedWorkflowReenable(environment.cwd, ["empty:delta"]);
+  const expectedState = structuredClone(state);
+
+  // act
+  const operation = runInstallLedger(state, locations, {
+    ...projectInstallOptions(environment.cwd),
+    scope: "user",
+    allowExistingRecord: true,
+    relateWorkflowDirs: () => Promise.resolve({ kind: "shared" }),
+    readWorkflowClaims: () => Promise.resolve({ kind: "read", names: new Set(["empty:delta"]) }),
+  });
+
+  // assert
+  await assert.rejects(operation, (error: unknown) => {
+    assert.ok(error instanceof WorkflowTargetOccupiedError);
+    assert.deepStrictEqual(
+      { workflow: error.workflow, holder: error.holder },
+      { workflow: "empty:delta", holder: "project" },
+    );
+    return true;
+  });
+  assert.strictEqual(
+    await readFile(await locations.workflowArtifactPath("empty:delta"), "utf8"),
+    "SAVED empty:delta\n",
+  );
+  assert.deepStrictEqual(state, expectedState);
+});
+
+test("WISO-03: an enable replaces the plugin's own file and leaves a recorded name the project scope claims alone", async (t) => {
+  // arrange
+  const environment = await createHermeticEnvironment(t, "install-outcome-workflow-own-");
+  const { locations, state } = await seedWorkflowReenable(environment.cwd, [
+    "empty:delta",
+    "empty:gone",
+  ]);
+
+  // act
+  const ledgerOutcome = await runInstallLedger(state, locations, {
+    ...projectInstallOptions(environment.cwd),
+    scope: "user",
+    allowExistingRecord: true,
+    relateWorkflowDirs: () => Promise.resolve({ kind: "shared" }),
+    readWorkflowClaims: () => Promise.resolve({ kind: "read", names: new Set(["empty:gone"]) }),
+  });
+
+  // assert
+  assert.strictEqual(ledgerOutcome.kind, "installed");
+  assert.strictEqual(
+    await readFile(await locations.workflowArtifactPath("empty:delta"), "utf8"),
+    DELTA_WORKFLOW_TEXT,
+  );
+  assert.strictEqual(
+    await readFile(await locations.workflowArtifactPath("empty:gone"), "utf8"),
+    "SAVED empty:gone\n",
+  );
+});
+
+test("WISO-06: an enable replaces a recorded workflow's file when the folders are distinct, and never reads what the other scope claims", async (t) => {
+  // arrange
+  const environment = await createHermeticEnvironment(t, "install-outcome-workflow-distinct-");
+  const { locations, state } = await seedWorkflowReenable(environment.cwd, ["empty:delta"]);
+  const readRequests: unknown[] = [];
+
+  // act
+  const ledgerOutcome = await runInstallLedger(state, locations, {
+    ...projectInstallOptions(environment.cwd),
+    scope: "user",
+    allowExistingRecord: true,
+    relateWorkflowDirs: () => Promise.resolve({ kind: "distinct" }),
+    readWorkflowClaims: (cwd, scope) => {
+      readRequests.push({ cwd, scope });
+      return Promise.resolve({ kind: "read", names: new Set(["empty:delta"]) });
+    },
+  });
+
+  // assert
+  assert.strictEqual(ledgerOutcome.kind, "installed");
+  assert.strictEqual(
+    await readFile(await locations.workflowArtifactPath("empty:delta"), "utf8"),
+    DELTA_WORKFLOW_TEXT,
+  );
+  assert.deepStrictEqual(readRequests, []);
+});
+
+for (const { caller, run } of [
+  { caller: "a user install", run: runInstallLedger },
+  { caller: "previewInstall", run: previewInstall },
+] as const) {
+  test(`WISO-02: ${caller} refuses a plugin with a workflow while the workflow folders are shared and the project's claims are unreadable, and writes nothing`, async (t) => {
+    // arrange
+    const environment = await createHermeticEnvironment(t, "install-outcome-workflow-claims-");
+    const seeded = await seedPlugin(environment.cwd, {
+      components: { skills: ["alpha"], workflows: ["delta"] },
+    });
+    const expectedState = structuredClone(seeded.state);
+    const expectedFiles = await readdir(environment.root, { recursive: true });
+    const readRequests: unknown[] = [];
+
+    // act
+    const operation = run(seeded.state, locationsFor("user", environment.cwd), {
+      ...projectInstallOptions(environment.cwd),
+      scope: "user",
+      relateWorkflowDirs: () => Promise.resolve({ kind: "shared" }),
+      readWorkflowClaims: (cwd, scope) => {
+        readRequests.push({ cwd, scope });
+        return Promise.resolve({ kind: "unreadable" });
+      },
+    });
+
+    // assert
+    await assert.rejects(operation, (error: unknown) => {
+      assert.ok(error instanceof WorkflowClaimsUnreadableError);
+      assert.strictEqual(error.claimant, "project");
+      return true;
+    });
+    assert.deepStrictEqual(readRequests, [{ cwd: environment.cwd, scope: "user" }]);
+    assert.deepStrictEqual(await readdir(environment.root, { recursive: true }), expectedFiles);
+    assert.deepStrictEqual(seeded.state, expectedState);
+  });
+}
+
+test("WISO-01: a project install of a plugin with no workflows lands while the workflow folders are shared", async (t) => {
+  // arrange
+  const environment = await createHermeticEnvironment(t, "install-outcome-no-workflow-");
+  const seeded = await seedPlugin(environment.cwd, { components: { skills: ["alpha"] } });
+  const locations = locationsFor("project", environment.cwd);
+
+  // act
+  const ledgerOutcome = await runInstallLedger(seeded.state, locations, {
+    ...projectInstallOptions(environment.cwd),
+    relateWorkflowDirs: () => Promise.resolve({ kind: "shared" }),
+  });
+
+  // assert
+  assert.strictEqual(ledgerOutcome.kind, "installed");
+  assert.deepStrictEqual(await readdir(locations.skillsTargetDir), ["empty-alpha"]);
+  assert.deepStrictEqual(seeded.state.marketplaces.marketplace?.plugins.empty?.resources.skills, [
+    "empty-alpha",
+  ]);
+});
+
 test("stages the declared mcp servers and records their generated names", async (t) => {
   // arrange
   const environment = await createHermeticEnvironment(t, "install-outcome-mcp-");
@@ -4282,6 +4581,122 @@ test("D-PL4-04: previewInstall refuses an agent target a user's file holds and w
   assert.strictEqual(await readFile(target, "utf8"), "User's own agent.\n");
   await assert.rejects(readFile(locations.agentsIndexPath), { code: "ENOENT" });
   assert.deepStrictEqual(seeded.state, stateBefore);
+});
+
+for (const relation of [
+  { kind: "shared" },
+  { kind: "uncertain", reason: "project workflow folder: ELOOP" },
+] satisfies DirectoryRelation[]) {
+  test(`WISO-01: previewInstall refuses a project plugin with a workflow while the workflow folders are ${relation.kind}, and writes nothing`, async (t) => {
+    // arrange
+    const environment = await createHermeticEnvironment(t, "install-outcome-preview-workflow-");
+    const seeded = await seedPlugin(environment.cwd, { components: { workflows: ["delta"] } });
+    const filesBefore = await readdir(environment.root, { recursive: true });
+
+    // act
+    const preview = previewInstall(seeded.state, locationsFor("project", environment.cwd), {
+      ...projectInstallOptions(environment.cwd),
+      relateWorkflowDirs: () => Promise.resolve(relation),
+    });
+
+    // assert
+    await assert.rejects(preview, (error: unknown) => {
+      assert.ok(error instanceof WorkflowFolderSharedError);
+      assert.strictEqual(error.plugin, "empty@marketplace");
+      assert.strictEqual(error.relation, relation.kind);
+      return true;
+    });
+    assert.deepStrictEqual(await readdir(environment.root, { recursive: true }), filesBefore);
+  });
+}
+
+test("WISO-01: previewInstall admits a project plugin with no workflows while the workflow folders are shared", async (t) => {
+  // arrange
+  const environment = await createHermeticEnvironment(t, "install-outcome-preview-no-workflow-");
+  const seeded = await seedPlugin(environment.cwd, { components: { skills: ["alpha"] } });
+
+  // act & assert
+  await assert.doesNotReject(
+    previewInstall(seeded.state, locationsFor("project", environment.cwd), {
+      ...projectInstallOptions(environment.cwd),
+      relateWorkflowDirs: () => Promise.resolve({ kind: "shared" }),
+    }),
+  );
+});
+
+test("WISO-02: previewInstall refuses a workflow name whose file the project scope claims, and writes nothing", async (t) => {
+  // arrange
+  const environment = await createHermeticEnvironment(t, "install-outcome-preview-taken-");
+  const seeded = await seedPlugin(environment.cwd, { components: { workflows: ["delta"] } });
+  const locations = locationsFor("user", environment.cwd);
+  const occupied = await locations.workflowArtifactPath("empty:delta");
+  await mkdir(locations.workflowsSavedDir, { recursive: true });
+  await writeFile(occupied, "OCCUPIED\n");
+  const stateBefore = structuredClone(seeded.state);
+  const filesBefore = await readdir(environment.root, { recursive: true });
+
+  // act
+  const preview = previewInstall(seeded.state, locations, {
+    ...projectInstallOptions(environment.cwd),
+    scope: "user",
+    relateWorkflowDirs: () => Promise.resolve({ kind: "shared" }),
+    readWorkflowClaims: () => Promise.resolve({ kind: "read", names: new Set(["empty:delta"]) }),
+  });
+
+  // assert
+  await assert.rejects(preview, (error: unknown) => {
+    assert.ok(error instanceof WorkflowTargetOccupiedError);
+    assert.deepStrictEqual(
+      { workflow: error.workflow, holder: error.holder },
+      { workflow: "empty:delta", holder: "project" },
+    );
+    return true;
+  });
+  assert.deepStrictEqual(await readdir(environment.root, { recursive: true }), filesBefore);
+  assert.strictEqual(await readFile(occupied, "utf8"), "OCCUPIED\n");
+  assert.deepStrictEqual(seeded.state, stateBefore);
+});
+
+test("WISO-03: previewInstall admits a disabled record's own workflow file", async (t) => {
+  // arrange
+  const environment = await createHermeticEnvironment(t, "install-outcome-preview-own-");
+  const { locations, state } = await seedWorkflowReenable(environment.cwd, ["empty:delta"]);
+
+  // act & assert
+  await assert.doesNotReject(
+    previewInstall(state, locations, {
+      ...projectInstallOptions(environment.cwd),
+      scope: "user",
+      allowExistingRecord: true,
+      relateWorkflowDirs: () => Promise.resolve({ kind: "shared" }),
+      readWorkflowClaims: () => Promise.resolve({ kind: "read", names: new Set(["empty:gone"]) }),
+    }),
+  );
+});
+
+test("WISO-03: previewInstall refuses a disabled record's workflow name that the project scope claims", async (t) => {
+  // arrange
+  const environment = await createHermeticEnvironment(t, "install-outcome-preview-kept-");
+  const { locations, state } = await seedWorkflowReenable(environment.cwd, ["empty:delta"]);
+
+  // act
+  const preview = previewInstall(state, locations, {
+    ...projectInstallOptions(environment.cwd),
+    scope: "user",
+    allowExistingRecord: true,
+    relateWorkflowDirs: () => Promise.resolve({ kind: "shared" }),
+    readWorkflowClaims: () => Promise.resolve({ kind: "read", names: new Set(["empty:delta"]) }),
+  });
+
+  // assert
+  await assert.rejects(preview, (error: unknown) => {
+    assert.ok(error instanceof WorkflowTargetOccupiedError);
+    assert.deepStrictEqual(
+      { workflow: error.workflow, holder: error.holder },
+      { workflow: "empty:delta", holder: "project" },
+    );
+    return true;
+  });
 });
 
 test("UPD-DEP-D1: previewInstall throws the PI-6 conflict with a name another plugin owns", async (t) => {

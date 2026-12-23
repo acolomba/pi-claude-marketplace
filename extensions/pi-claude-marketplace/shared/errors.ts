@@ -1828,3 +1828,127 @@ export class UnsafeGeneratedNameError extends Error {
     this.attemptedName = attemptedName;
   }
 }
+
+/**
+ * ISO-05 / D-SI-01: a reset sweep checked the scope roots again under the
+ * scope lock and found them one folder, or could not tell. The command gate
+ * checked them before the command ran, so the roots changed in between. The
+ * sweep refuses the scope and changes nothing. The message names no path.
+ */
+export class ScopeRootsChangedError extends Error {
+  readonly relation: "shared" | "uncertain";
+  constructor(relation: "shared" | "uncertain") {
+    super(
+      "the project and user scopes became one store while the reset ran, so nothing was changed",
+    );
+    this.name = "ScopeRootsChangedError";
+    this.relation = relation;
+  }
+}
+
+/**
+ * D-SI-02: an operation that would save or remove a workflow was refused
+ * before it changed anything. Only its subclasses are built, one per refusal.
+ * Each message is the whole cause and names no path, and `reason` is the reason
+ * of the failed row.
+ */
+export abstract class WorkflowPlacementRefusedError extends Error {
+  abstract readonly reason: "workflow folder shared" | "workflow name taken" | "unreadable";
+  constructor(message: string) {
+    super(message);
+    this.name = "WorkflowPlacementRefusedError";
+  }
+}
+
+/**
+ * WISO-01 / D-SI-02: a project operation would save the workflows of `plugin`,
+ * a `<plugin>@<marketplace>` id, in a folder that is the user's workflow folder
+ * too, or that may be. The workflow engine reads that folder in every project.
+ * An `installed` plugin must leave the project scope first, because its enabled
+ * record holds the workflow names that a user install needs (WISO-02).
+ */
+export class WorkflowFolderSharedError extends WorkflowPlacementRefusedError {
+  readonly reason = "workflow folder shared";
+  readonly plugin: string;
+  readonly relation: "shared" | "uncertain";
+  constructor(
+    plugin: string,
+    relation: "shared" | "uncertain",
+    state: "new" | "installed" = "new",
+  ) {
+    const advice =
+      state === "new"
+        ? "Install it with --scope user, or start Pi from the project's own folder."
+        : "Uninstall it at project scope, then install it at user scope.";
+    super(`${plugin} has workflows, and ${sharedFolderFact(relation)}. ${advice}`);
+    this.name = "WorkflowFolderSharedError";
+    this.plugin = plugin;
+    this.relation = relation;
+  }
+}
+
+/**
+ * D-SI-02: whose enabled records can claim a workflow name: a scope of the
+ * working folder, or, for the user scope in another project, the project in the
+ * home folder, whose workflow folder is the user's.
+ */
+export type WorkflowClaimant = "user" | "project" | "home project";
+
+/** Names a claimant in a message, with no path. */
+export function workflowClaimantWords(claimant: WorkflowClaimant): string {
+  return claimant === "home project" ? "the project in your home folder" : `the ${claimant} scope`;
+}
+
+/**
+ * WISO-02 / D-SI-02: an operation would save or remove workflows in a folder
+ * that `claimant` uses too, or may use, and the installation record of
+ * `claimant` cannot be read. Without it nobody can tell which names it claims,
+ * so the operation is refused. A reset reads a record of an earlier release and
+ * rebuilds it, and for one it cannot read it names the next step. `unchanged`
+ * is what the refusal left alone: one plugin, or the whole scope of a reset,
+ * which the user then resets again.
+ */
+export class WorkflowClaimsUnreadableError extends WorkflowPlacementRefusedError {
+  readonly reason = "unreadable";
+  readonly claimant: WorkflowClaimant;
+  constructor(claimant: WorkflowClaimant, unchanged: "plugin" | "scope" = "plugin") {
+    const again = unchanged === "scope" ? " Then reset this scope again." : "";
+    super(
+      `the state.json of ${workflowClaimantWords(claimant)} cannot be read, so it is not clear which workflows it installed, and this ${unchanged} was not changed. ${claimantResetAdvice(claimant)}, which repairs it or says what stops it.${again}`,
+    );
+    this.name = "WorkflowClaimsUnreadableError";
+    this.claimant = claimant;
+  }
+}
+
+/**
+ * D-NBC-01: a project reset was refused before it changed anything, because its
+ * rebuild looks up marketplaces in the user scope's records and this release
+ * cannot read them: its sweep would remove every plugin, and the rebuild could
+ * install none of them again. The message is the whole cause and names no path.
+ */
+export class UserRecordUnreadableError extends Error {
+  constructor() {
+    super(
+      `the state.json of the user scope cannot be read, and a project reset needs the marketplaces it records, so this scope was not changed. ${claimantResetAdvice("user")}, which repairs it or says what stops it. Then reset this scope again.`,
+    );
+    this.name = "UserRecordUnreadableError";
+  }
+}
+
+// D-NBC-02: a reset without `--keep-data` deletes the data of every plugin in
+// the claimant's scope, so the advice names the flag.
+function claimantResetAdvice(claimant: WorkflowClaimant): string {
+  return claimant === "home project"
+    ? "In your home folder, run /claude:plugin reset --scope project --keep-data"
+    : `Run /claude:plugin reset --scope ${claimant} --keep-data`;
+}
+
+function sharedFolderFact(relation: "shared" | "uncertain"): string {
+  switch (relation) {
+    case "shared":
+      return "this project's .pi/workflows folder is your user workflow folder, so they would show in every project";
+    case "uncertain":
+      return "it is not clear whether this project's .pi/workflows folder is your user workflow folder, so they could show in every project";
+  }
+}

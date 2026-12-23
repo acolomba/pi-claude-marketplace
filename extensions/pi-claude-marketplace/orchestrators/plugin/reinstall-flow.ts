@@ -439,7 +439,7 @@ async function runReinstall(
       cleanupClones: collectPluginClonesLocked,
       // D-18-10: the commit or finalize failure is reinstall's own outcome to
       // render, so the callback only captures it.
-      notifyPhaseFailure: (error, failures) => {
+      notifyPhaseFailure: (error, _reason, failures) => {
         phaseFailure = { error, failures };
       },
       ...recordCandidate(candidate),

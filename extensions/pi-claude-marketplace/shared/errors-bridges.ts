@@ -5,9 +5,11 @@
 // refusal categories via instanceof and so user-visible error messages are
 // uniform.
 
+import { workflowClaimantWords, WorkflowPlacementRefusedError } from "./errors.ts";
 import { printable } from "./notification-mcp.ts";
 import { redactAbsolutePaths } from "./redact-absolute-paths.ts";
 
+import type { WorkflowClaimant } from "./errors.ts";
 import type { PathContainmentError } from "./path-containment.ts";
 
 /**
@@ -244,21 +246,35 @@ export class CommandNameError extends Error {
 }
 
 /**
- * WR-06: a workflow commit found content at a target path this plugin does not
- * own. The engine's saved directory is shared with the user's own hand-saved
- * workflows and with every other plugin, and the `<plugin>:` prefix namespaces
- * a name without granting ownership of it.
- *
- * Typed rather than a bare `Error` because the refusal names a path the
- * operator must inspect: the commit raises it BEFORE its first rename, and the
- * file at that path belongs to somebody else.
+ * D-SI-02: who holds a saved workflow name: the scope or the project whose
+ * enabled record claims it, or `unknown` when no record that can be read does.
  */
-export class WorkflowTargetOccupiedError extends Error {
-  readonly targetPath: string;
-  constructor(targetPath: string) {
-    super(`Cannot replace workflow target with non-previous content at ${targetPath}`);
+export type WorkflowHolder = WorkflowClaimant | "unknown";
+
+/**
+ * WR-06 / D-SI-02: a workflow commit found content under a generated name this
+ * plugin does not own. The engine's saved directory holds the user's own
+ * hand-saved workflows and those of every other plugin, and it can be one
+ * folder for both scopes. The `<plugin>:` prefix namespaces a name without
+ * granting ownership of it.
+ *
+ * The commit never replaces that content, and it takes back the names it
+ * already placed. The message names the workflow and its holder, never the path
+ * of the file.
+ */
+export class WorkflowTargetOccupiedError extends WorkflowPlacementRefusedError {
+  readonly reason = "workflow name taken";
+  readonly workflow: string;
+  readonly holder: WorkflowHolder;
+  constructor(workflow: string, holder: WorkflowHolder) {
+    super(
+      holder === "unknown"
+        ? `workflow "${workflow}" already exists, and no installation record this command could read claims it`
+        : `workflow "${workflow}" is already installed by ${workflowClaimantWords(holder)}`,
+    );
     this.name = "WorkflowTargetOccupiedError";
-    this.targetPath = targetPath;
+    this.workflow = workflow;
+    this.holder = holder;
   }
 }
 

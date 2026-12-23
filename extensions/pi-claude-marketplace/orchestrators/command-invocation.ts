@@ -147,10 +147,13 @@ function locateStagedCommand(
     return undefined;
   }
 
+  // ISO-01 / D-SI-01: the user root is tried first. The two staged paths are
+  // equal only when the scope roots are one folder spelled the same way, and
+  // a shared store is the user scope's; distinct roots never match both.
   const file = path.resolve(listed.sourceInfo.path);
   const scopeRoots: ReadonlyArray<readonly [StagingScope, string]> = [
-    ["project", path.join(request.cwd, ".pi")],
     ["user", agentDir],
+    ["project", path.join(request.cwd, ".pi")],
   ];
   const staged = scopeRoots.find(
     ([, root]) =>

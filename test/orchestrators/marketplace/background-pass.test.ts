@@ -18,6 +18,8 @@ import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import test, { type TestContext } from "node:test";
 
+import { mock, verify, when } from "strong-mock";
+
 import {
   githubSource,
   pathSource,
@@ -51,6 +53,7 @@ import type {
 } from "../../../extensions/pi-claude-marketplace/orchestrators/marketplace/background-pass.ts";
 import type { GitOps } from "../../../extensions/pi-claude-marketplace/orchestrators/marketplace/shared.ts";
 import type { UpdateMarketplaceOptions } from "../../../extensions/pi-claude-marketplace/orchestrators/marketplace/update.ts";
+import type { ScopeRootsRelation } from "../../../extensions/pi-claude-marketplace/orchestrators/scope-roots.ts";
 import type {
   PluginUpdateFailedOutcome,
   PluginUpdateFn,
@@ -448,6 +451,66 @@ test("D-LOC-01: leaves the project scope alone in a project Pi does not trust", 
 
   // assert
   assert.deepStrictEqual(updatedTargets(calls), ["gamma [user]"]);
+});
+
+for (const relation of [
+  { kind: "shared" },
+  { kind: "uncertain", reason: "project scope root: ELOOP" },
+] satisfies ScopeRootsRelation[]) {
+  test(`ISO-04 / D-PL8-01: a pass whose scope roots are ${relation.kind} takes no gate step, updates nothing, and sends nothing`, async (t) => {
+    // arrange
+    const { cwd } = await createHermeticEnvironment(t, `background-pass-${relation.kind}-`);
+    await seedMarketplace(cwd, "project", "alpha", true);
+    await seedMarketplace(cwd, "user", "gamma", true);
+    const begun: AbortSignal[] = [];
+    const { calls, notifications, capture, deps } = createPassUnderTest({
+      gate: recordingGate(begun),
+    });
+    const lines = observeDebugLog(t);
+    const relate = mock<(cwd: string) => Promise<ScopeRootsRelation>>({
+      exactParams: true,
+      name: "relate",
+    });
+    when(() => relate(cwd)).thenResolve(relation);
+    const pass = createBackgroundPass(deps, relate);
+
+    // act
+    await pass({ ctx: sessionContext(cwd), isStopped: () => false });
+
+    // assert
+    assert.deepStrictEqual(begun, []);
+    assert.deepStrictEqual(calls, []);
+    assert.deepStrictEqual(notifications, []);
+    assert.deepStrictEqual(capture.entries, []);
+    assert.deepStrictEqual(
+      lines.filter((line) => line.startsWith("[autoupdate]")),
+      [
+        "[autoupdate] background update skipped: this project's .pi folder is, or may be, the Pi agent folder",
+      ],
+    );
+    verify(relate);
+  });
+}
+
+test("ISO-04: a pass whose scope roots are distinct updates as before", async (t) => {
+  // arrange
+  const { cwd } = await createHermeticEnvironment(t, "background-pass-distinct-");
+  await seedMarketplace(cwd, "project", "alpha", true);
+  await seedMarketplace(cwd, "user", "gamma", true);
+  const { calls, deps } = createPassUnderTest({});
+  const relate = mock<(cwd: string) => Promise<ScopeRootsRelation>>({
+    exactParams: true,
+    name: "relate",
+  });
+  when(() => relate(cwd)).thenResolve({ kind: "distinct" });
+  const pass = createBackgroundPass(deps, relate);
+
+  // act
+  await pass({ ctx: sessionContext(cwd), isStopped: () => false });
+
+  // assert
+  assert.deepStrictEqual(updatedTargets(calls), ["alpha [project]", "gamma [user]"]);
+  verify(relate);
 });
 
 test("D-PL2-10: hands each autoupdate cascade a missing-dependency step", async (t) => {

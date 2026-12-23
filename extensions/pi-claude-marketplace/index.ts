@@ -42,10 +42,12 @@ import { createLoadReconcile } from "./orchestrators/reconcile/load.ts";
 import { withholdUserOptionServersAtStartup } from "./orchestrators/reconcile/option-withhold.ts";
 import { createResetScopes } from "./orchestrators/reset/reset.ts";
 import { sweepScope } from "./orchestrators/reset/sweep.ts";
+import { scopeRootsProbe } from "./orchestrators/scope-roots.ts";
 import { createPluginNamesCache, loadPluginNames } from "./orchestrators/skill-alias-state.ts";
 import { createTypedExpansionResolver } from "./orchestrators/typed-expansion.ts";
 import { locationsFor } from "./persistence/locations.ts";
 import { loadState } from "./persistence/state-io.ts";
+import { workflowDirsRelation } from "./persistence/workflow-dirs.ts";
 import { createBuiltinMcpStatusReader } from "./platform/mcp-builtin-status.ts";
 import { createMcpStatusTracker } from "./platform/mcp-status.ts";
 import { createCompletionCache } from "./shared/completion-cache.ts";
@@ -55,6 +57,8 @@ import { notifyPluginPathSkipped, notifyReconcileAborted } from "./shared/notifi
 import { openNotificationRun, requireNotificationMode } from "./shared/notification-run.ts";
 import { applyMcpAdapterEnv, applySessionEnv } from "./shared/session-env.ts";
 
+import type { ScopeRootsRelation } from "./orchestrators/scope-roots.ts";
+import type { DirectoryRelation } from "./platform/directory-identity.ts";
 import type {
   ExtensionAPI,
   ExtensionContext,
@@ -88,6 +92,33 @@ async function applyOptionVariablesWith(apply: () => Promise<void>): Promise<voi
     await apply();
   } catch (err) {
     hookDebugLog(`plugin option variables skipped: ${errorMessage(err)}`, "env");
+  }
+}
+
+/**
+ * ISO-04 / D-SI-01: the relation of the two scope roots of the event's working
+ * folder, computed once per `resources_discover`. A read that throws is an
+ * `uncertain` relation, so the load reads the store once and writes nothing
+ * (fail closed, NFR-2).
+ */
+async function loadScopeRoots(event: ResourcesDiscoverEvent): Promise<ScopeRootsRelation> {
+  try {
+    return await scopeRootsProbe(event.cwd);
+  } catch (err) {
+    return { kind: "uncertain", reason: errorMessage(err) };
+  }
+}
+
+/**
+ * WISO-05 / D-SI-02: the relation of the project's and the user's saved
+ * workflow folders, for the event's working folder. A read that throws is an
+ * `uncertain` relation, so the load still warns (NFR-2).
+ */
+async function loadWorkflowDirs(event: ResourcesDiscoverEvent): Promise<DirectoryRelation> {
+  try {
+    return await workflowDirsRelation(event.cwd);
+  } catch (err) {
+    return { kind: "uncertain", reason: errorMessage(err) };
   }
 }
 
@@ -216,19 +247,24 @@ export default async function claudeMarketplaceExtension(pi: ExtensionAPI): Prom
   async function prepareResources(
     event: ResourcesDiscoverEvent,
     ctx: ExtensionContext,
+    scopeRoots: ScopeRootsRelation,
   ): Promise<void> {
     requireNotificationMode(ctx.mode);
     const run = openNotificationRun(pi, { kind: "load" });
     // D-LOC-01: an untrusted project's hooks are not routed, a load with
     // autoapply on does not apply its scope, its plugins' bin folders stay
     // off PATH (D-PG10-02), and its option variables are not set (D-PG10-23).
+    // ISO-04: nor are a trusted project's while its `.pi` folder is, or may
+    // be, the Pi agent folder, because the user scope already reads that store.
     const projectTrusted = ctx.isProjectTrusted();
+    const projectLoads = projectTrusted && scopeRoots.kind === "distinct";
     try {
-      await hooksHydration.hydrateProjectScopeForCwd(event.cwd, projectTrusted);
+      await hooksHydration.hydrateProjectScopeForCwd(event.cwd, projectLoads);
     } catch (err) {
       hookDebugLog(`project-scope hydrate threw unexpectedly: ${errorMessage(err)}`, "hydrate");
     }
 
+    const workflowDirs = await loadWorkflowDirs(event);
     requireNotificationMode(ctx.mode);
     try {
       await loadReconcile({
@@ -236,6 +272,8 @@ export default async function claudeMarketplaceExtension(pi: ExtensionAPI): Prom
         run,
         cwd: event.cwd,
         projectTrusted,
+        scopeRoots,
+        workflowDirs,
         hooksRouting,
         completionCache,
       });
@@ -251,7 +289,7 @@ export default async function claudeMarketplaceExtension(pi: ExtensionAPI): Prom
     // MCP servers to the hooks in this session. NFR-2: a failure here skips
     // only this stage.
     try {
-      await hooksHydration.refreshMcpServers(event.cwd, projectTrusted);
+      await hooksHydration.refreshMcpServers(event.cwd, projectLoads);
     } catch (err) {
       hookDebugLog(`MCP server refresh skipped: ${errorMessage(err)}`, "hydrate");
     }
@@ -267,7 +305,7 @@ export default async function claudeMarketplaceExtension(pi: ExtensionAPI): Prom
 
     requireNotificationMode(ctx.mode);
     try {
-      const pathResult = await recomputePluginPath(event.cwd, projectTrusted);
+      const pathResult = await recomputePluginPath(event.cwd, projectLoads);
       for (const skip of pathResult.skipped) {
         try {
           notifyPluginPathSkipped(ctx, run, skip.scope, skip.reason);
@@ -280,8 +318,9 @@ export default async function claudeMarketplaceExtension(pi: ExtensionAPI): Prom
     }
 
     // D-PG10-23: the project scope's option variables follow the load's trust
-    // answer; the constant above is the only trust read.
-    await applyOptionVariablesWith(() => optionVariables.applyForLoad(event.cwd, projectTrusted));
+    // answer and its scope-roots relation (ISO-04); the constant above is the
+    // only trust read.
+    await applyOptionVariablesWith(() => optionVariables.applyForLoad(event.cwd, projectLoads));
 
     // HOOKLATESS-D1: the plugins that this load's autoapply activated run their
     // SessionStart hooks in print, json, and rpc mode, as Claude Code's headless
@@ -303,9 +342,11 @@ export default async function claudeMarketplaceExtension(pi: ExtensionAPI): Prom
       event: ResourcesDiscoverEvent,
       ctx: ExtensionContext,
     ): Promise<ResourcesDiscoverResult> => {
+      // ISO-04: one scope-roots relation per load, for the load and discovery.
+      const scopeRoots = await loadScopeRoots(event);
       // D-05-01/02: initialization and live mode guards cannot block read-only discovery.
       try {
-        await prepareResources(event, ctx);
+        await prepareResources(event, ctx, scopeRoots);
       } catch (err) {
         hookDebugLog(`load preparation skipped: ${errorMessage(err)}`, "resources");
       }
@@ -315,10 +356,14 @@ export default async function claudeMarketplaceExtension(pi: ExtensionAPI): Prom
         // `.pi/prompts`, and Claude Code loads no project-scope plugin
         // component before trust, so an untrusted project's staged skills and
         // prompts are not discovered at all. Pi resolves trust before it
-        // emits this event.
+        // emits this event. ISO-04: while this project's `.pi` folder is, or
+        // may be, the Pi agent folder, the user scope's discovery already
+        // covers that store, so the project scope is not discovered twice.
         const discovered = await aggregateDiscoveredResources(
           locationsFor("user", homedir()),
-          ctx.isProjectTrusted() ? locationsFor("project", event.cwd) : undefined,
+          ctx.isProjectTrusted() && scopeRoots.kind === "distinct"
+            ? locationsFor("project", event.cwd)
+            : undefined,
         );
         return {
           skillPaths: [...discovered.skillPaths],

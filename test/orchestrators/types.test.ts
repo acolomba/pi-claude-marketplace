@@ -122,14 +122,15 @@ const UPDATE_PHASE_FAILURE = {
  * failure carried on the `(failed)` partition, not just a key in the Record
  * above.
  *
- * The message is the refusal the update verb actually raises: the saved
- * directory is shared with the user's own workflows and with every other
- * plugin, so a target still occupied after displacement is foreign and the
- * commit declines it rather than renaming over it. The behavior behind this
+ * The message is the refusal the update verb raises for a file this extension
+ * did not install (D-SI-02): the saved directory is shared with the user's own
+ * workflows and with every other plugin, so a target still occupied after
+ * displacement is foreign and the commit declines it rather than renaming over
+ * it. The behavior behind this
  * shape is driven end to end in `test/orchestrators/plugin/update-flow.test.ts`.
  */
 const UPDATE_PHASE_FAILURE_WORKFLOWS = {
-  msg: "cannot replace workflow target with non-previous content",
+  msg: 'workflow "alpha:deploy" already exists, and no installation record this command could read claims it',
   phase: "workflows",
 } satisfies UpdatePhaseFailure;
 

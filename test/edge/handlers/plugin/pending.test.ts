@@ -247,6 +247,30 @@ for (const { args, expectedMessage, label, summary } of [
   });
 }
 
+for (const args of ["", "--scope project"]) {
+  test(`reports the user scope's pending diff alone under the read view for ${JSON.stringify(args)} (ISO-01)`, async (t) => {
+    // arrange
+    const workspace = await createHermeticWorkspace(t, "scope-view");
+    await seedBothScopes(workspace);
+    const { ctx, notifications, verifyBoundary } = createNotificationBoundary(1, {
+      value: workspace.cwd,
+      reads: 1,
+    });
+    const pendingHandler = makePendingHandler();
+
+    // act
+    await pendingHandler(args, ctx, runWithNothingLoaded(), { scope: "user" });
+
+    // assert
+    assert.deepStrictEqual(notifications, [
+      {
+        message: `${USER_BLOCK}\n\nReconcile pending: 2 successes\n\n/claude:plugin apply to make these changes`,
+      },
+    ]);
+    verifyBoundary();
+  });
+}
+
 // ---------------------------------------------------------------------------
 // NFR-5, the network half. A planned install of a COLD git source is the input
 // this verb resolves through the no-network resolver: it needs the network to

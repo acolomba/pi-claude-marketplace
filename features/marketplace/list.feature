@@ -1,7 +1,8 @@
 Feature: Marketplace list
 
   The list shows every marketplace added to either scope.
-  The scenarios run the real extension in a headless Pi and read its JSON results.
+  The scenarios run the real extension in a headless Pi, read its JSON results,
+  and use local marketplaces in place of published ones.
 
   Scenario: The list is empty when no marketplace is added
     When the user runs "/claude:plugin marketplace list"
