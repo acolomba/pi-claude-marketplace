@@ -1211,6 +1211,38 @@ for (const { name, hooks, skills, facts } of [
   });
 }
 
+test("D-RG14-04: under Pi's built-in MCP the summary drops the MCP tool hook and the record does not", async (t) => {
+  // arrange
+  const environment = await createHermeticEnvironment(t, "install-mcp-tool-hooks-builtin-");
+  const seeded = await seedPlugin(environment.cwd, { components: { skills: ["scan"] } });
+
+  // act
+  const ledger = await runInstallLedger(
+    seeded.state,
+    locationsFor("project", environment.cwd),
+    {
+      ...skillsLedgerOptions(environment.cwd),
+      run: runWithSoftDeps({
+        piSubagentsLoaded: false,
+        mcpImplementation: "builtin",
+        workflowEngineLoaded: false,
+      }),
+    },
+    undefined,
+    withResolvedHooks(pluginMcpToolHook()),
+  );
+
+  // assert
+  assert.strictEqual(ledger.kind, "installed");
+  assert.deepStrictEqual(ledger.summary.resolved.unsupported, ["hooks"]);
+  const record = seeded.state.marketplaces.marketplace?.plugins.empty;
+  assert.strictEqual(record?.mcpToolHook, true);
+  assert.deepStrictEqual(
+    { installable: record.compatibility.installable, kinds: record.compatibility.unsupported },
+    { installable: true, kinds: [] },
+  );
+});
+
 test("a failed install commit leaves the old record without either agent requirement", async (t) => {
   // arrange
   const environment = await createHermeticEnvironment(t, "install-agent-hooks-rollback-");
@@ -5431,3 +5463,21 @@ for (const { title, declaredMcpServers, staged, runEvery } of [
     });
   });
 }
+
+test("D-RG14-04: an install with an MCP tool hook and no server needs the adapter", () => {
+  // arrange
+  const summary: InstallLedgerSummary = { ...summaryDeclaring({}, []), mcpToolHook: true };
+
+  // act
+  const outcome = installedPluginOutcome(summary, [], false);
+
+  // assert
+  assert.deepStrictEqual(outcome, {
+    status: "installed",
+    version: "1.0.0",
+    resourcesChanged: false,
+    declaresAgents: false,
+    declaresMcp: { kind: "mcp", runEvery: "adapter" },
+    declaresWorkflows: false,
+  });
+});

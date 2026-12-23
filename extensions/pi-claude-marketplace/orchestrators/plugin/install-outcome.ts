@@ -1980,7 +1980,7 @@ export function installedPluginOutcome(
       summary.forkCount,
       summary,
     ),
-    declaresMcp: mcpDependencyOf(Object.values(summary.resolved.declaredMcpServers)),
+    declaresMcp: mcpDependencyOf(Object.values(summary.resolved.declaredMcpServers), summary),
     declaresWorkflows: summary.stagedWorkflowNames.length > 0,
     ...(landedDisabled && { landedDisabled: true as const }),
     ...(postCommitWarnings.length > 0 && { postCommitWarnings: [...postCommitWarnings] }),

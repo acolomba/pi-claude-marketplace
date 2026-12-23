@@ -8,7 +8,10 @@ import {
   recordMcpDependency,
 } from "../../../extensions/pi-claude-marketplace/orchestrators/plugin/mcp-verdict.ts";
 
-import type { RecordedMcpServers } from "../../../extensions/pi-claude-marketplace/domain/mcp-implementation.ts";
+import type {
+  McpToolHookFlags,
+  RecordedMcpServers,
+} from "../../../extensions/pi-claude-marketplace/domain/mcp-implementation.ts";
 import type { PluginInstallRecord } from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
 import type { McpDependency } from "../../../extensions/pi-claude-marketplace/shared/concerns/soft-dep.ts";
 
@@ -20,6 +23,7 @@ const LIVE = { type: "ws", url: "wss://mcp.example.com/ws" };
 interface DependencyRow {
   readonly title: string;
   readonly configs: readonly unknown[];
+  readonly facts?: McpToolHookFlags;
   readonly expectedDependency: McpDependency | false;
 }
 
@@ -64,12 +68,56 @@ const DEPENDENCY_ROWS: readonly DependencyRow[] = [
     configs: [EVENTS, STDIO],
     expectedDependency: { kind: "mcp", runEvery: "adapter" },
   },
+  {
+    title: "D-RG14-04: only the adapter runs a plugin's own MCP tool hook",
+    configs: [],
+    facts: { mcpToolHook: true },
+    expectedDependency: { kind: "mcp", runEvery: "adapter" },
+  },
+  {
+    title: "D-RG14-04: only the adapter runs an MCP tool hook of a skill",
+    configs: [],
+    facts: { skillMcpToolHook: true },
+    expectedDependency: { kind: "mcp", runEvery: "adapter" },
+  },
+  {
+    title: "D-RG14-04: only the adapter runs MCP tool hooks of a plugin and of its skills",
+    configs: [],
+    facts: { mcpToolHook: true, skillMcpToolHook: true },
+    expectedDependency: { kind: "mcp", runEvery: "adapter" },
+  },
+  {
+    title: "D-RG14-04: only the adapter runs both an MCP tool hook and a stdio server",
+    configs: [STDIO],
+    facts: { mcpToolHook: true },
+    expectedDependency: { kind: "mcp", runEvery: "adapter" },
+  },
+  {
+    title: "D-RG14-04: only the adapter runs both an MCP tool hook and an sse server",
+    configs: [EVENTS],
+    facts: { skillMcpToolHook: true },
+    expectedDependency: { kind: "mcp", runEvery: "adapter" },
+  },
+  {
+    title:
+      "D-RG14-04: an MCP tool hook beside a server both implementations block needs the adapter",
+    configs: [LIVE],
+    facts: { mcpToolHook: true },
+    expectedDependency: { kind: "mcp", runEvery: "adapter" },
+  },
+  {
+    title:
+      "D-RG14-04: an MCP tool hook beside a server only Pi's built-in MCP runs gives the split state",
+    configs: [ASKER],
+    facts: { mcpToolHook: true },
+    expectedDependency: { kind: "mcp", runEvery: "split" },
+  },
 ];
 
-for (const { title, configs, expectedDependency } of DEPENDENCY_ROWS) {
+for (const { title, configs, facts = {}, expectedDependency } of DEPENDENCY_ROWS) {
   test(title, () => {
     // act
-    const dependency = mcpDependencyOf(configs);
+    const dependency = mcpDependencyOf(configs, facts);
 
     // assert
     assert.deepStrictEqual(dependency, expectedDependency);
@@ -93,6 +141,7 @@ interface RecordRow {
   readonly title: string;
   readonly recorded: RecordedMcpServers;
   readonly staged: readonly string[];
+  readonly facts?: McpToolHookFlags;
   readonly expectedDependency: McpDependency | false;
 }
 
@@ -121,12 +170,49 @@ const RECORD_ROWS: readonly RecordRow[] = [
     staged: [],
     expectedDependency: false,
   },
+  {
+    title: "D-RG14-04: a recorded read counts the record's own MCP tool hook",
+    recorded: { kind: "recorded", servers: [{ name: "asker", config: ASKER }], bundle: false },
+    staged: [],
+    facts: { mcpToolHook: true },
+    expectedDependency: { kind: "mcp", runEvery: "split" },
+  },
+  {
+    title: "D-RG14-04: a recorded read without a server counts an MCP tool hook of a skill",
+    recorded: { kind: "recorded", servers: [], bundle: false },
+    staged: [],
+    facts: { skillMcpToolHook: true },
+    expectedDependency: { kind: "mcp", runEvery: "adapter" },
+  },
+  {
+    title: "D-RG14-04: an unreadable read of a record with an MCP tool hook needs the adapter",
+    recorded: { kind: "unreadable" },
+    staged: [],
+    facts: { mcpToolHook: true },
+    expectedDependency: { kind: "mcp", runEvery: "adapter" },
+  },
+  {
+    title:
+      "D-RG14-04: an unreadable read of a record with an MCP tool hook of a skill needs the adapter",
+    recorded: { kind: "unreadable" },
+    staged: [],
+    facts: { skillMcpToolHook: true },
+    expectedDependency: { kind: "mcp", runEvery: "adapter" },
+  },
+  {
+    title:
+      "D-RG14-04: an unreadable read of a record with a staged server and MCP tool hooks needs the adapter",
+    recorded: { kind: "unreadable" },
+    staged: ["events"],
+    facts: { mcpToolHook: true, skillMcpToolHook: true },
+    expectedDependency: { kind: "mcp", runEvery: "adapter" },
+  },
 ];
 
-for (const { title, recorded, staged, expectedDependency } of RECORD_ROWS) {
+for (const { title, recorded, staged, facts, expectedDependency } of RECORD_ROWS) {
   test(title, () => {
     // act
-    const dependency = recordMcpDependency(recorded, recordStaging(staged));
+    const dependency = recordMcpDependency(recorded, { ...recordStaging(staged), ...facts });
 
     // assert
     assert.deepStrictEqual(dependency, expectedDependency);

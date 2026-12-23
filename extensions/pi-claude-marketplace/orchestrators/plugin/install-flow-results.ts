@@ -405,7 +405,7 @@ export async function promoteDependencyRecord(
       summary.forkCount,
       summary,
     ),
-    declaresMcp: mcpDependencyOf(Object.values(summary.resolved.declaredMcpServers)),
+    declaresMcp: mcpDependencyOf(Object.values(summary.resolved.declaredMcpServers), summary),
     declaresWorkflows: summary.stagedWorkflowNames.length > 0,
     materialized: [
       {

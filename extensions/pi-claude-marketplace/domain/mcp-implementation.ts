@@ -299,8 +299,9 @@ function recomputedEffective(
   };
 }
 
-function hasMcpToolHook(stored: StoredMcpCompatibility): boolean {
-  return stored.mcpToolHook === true || stored.skillMcpToolHook === true;
+/** D-RG14-04: whether a plugin has an MCP tool hook, its own or one of a skill. */
+export function hasMcpToolHook(flags: McpToolHookFlags): boolean {
+  return flags.mcpToolHook === true || flags.skillMcpToolHook === true;
 }
 
 /** D-RG14-04: the verdict with the MCP tool hooks that Pi's built-in MCP cannot run. */

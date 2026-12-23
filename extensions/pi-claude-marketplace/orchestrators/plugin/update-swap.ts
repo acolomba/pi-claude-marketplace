@@ -1917,7 +1917,7 @@ export async function swapPluginUpdate(
     stagedAgentNames,
     stagedMcpServerNames,
     declaresAgents,
-    declaresMcp: mcpDependencyOf(Object.values(installable.declaredMcpServers)),
+    declaresMcp: mcpDependencyOf(Object.values(installable.declaredMcpServers), effectiveRecord),
     // D-10-17a: forwarded from the preflight by a plain assignment, never a
     // conditional spread -- the member is required, so its ABSENCE is
     // spelled `undefined`, not an omitted key. This literal is the SINGLE

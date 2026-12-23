@@ -465,7 +465,10 @@ function composeInstalledRow(installCtx: InstallLedgerSummary, probe: SoftDepSta
     installCtx.forkCount,
     installCtx,
   );
-  const declaresMcp = mcpDependencyOf(Object.values(installCtx.resolved.declaredMcpServers));
+  const declaresMcp = mcpDependencyOf(
+    Object.values(installCtx.resolved.declaredMcpServers),
+    installCtx,
+  );
   const declaresWorkflows = installCtx.stagedWorkflowNames.length > 0;
 
   // The renderer emits the per-row soft-dep markers (`{requires

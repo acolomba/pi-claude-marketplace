@@ -137,7 +137,6 @@ import type {
   ClosureMember,
   DependencyClosureResult,
 } from "../../domain/dependency-closure.ts";
-import type { MaterializablePlugin } from "../../domain/resolver-types.ts";
 import type { ResolvedOptions } from "../../domain/user-config.ts";
 import type { ScopedLocations } from "../../persistence/locations.ts";
 import type { DisabledPluginRecord, ExtensionState } from "../../persistence/state-io.ts";
@@ -156,6 +155,7 @@ import type { RecordDeclarations } from "./dependency-index.ts";
 import type {
   InstallFailureCapture,
   InstallLedgerResult,
+  InstallLedgerSummary,
   runInstallLedger,
 } from "./install-outcome.ts";
 
@@ -552,8 +552,9 @@ async function materializeEnableRoot(
     // SEV-01 / D-98-02: the LENGTH of the staged-name arrays only. The names
     // themselves must never reach a rendered row -- the row needs the
     // declaration verdict, nothing more. HMAT-01: a staged hook that runs only
-    // with pi-subagents declares the agents dependency too. D-P3-10: the MCP
-    // signal is the dependency of the declared servers.
+    // with pi-subagents declares the agents dependency too. D-P3-10 /
+    // D-RG14-04: the MCP signal is the dependency of the declared servers and of
+    // the MCP tool hooks.
     ...(needsPiSubagents(
       summary.stagedAgentNames.length,
       summary.hookEntries,
@@ -562,7 +563,7 @@ async function materializeEnableRoot(
     ) && {
       stagedAgents: true,
     }),
-    ...stagedMcpSignal(resolved),
+    ...stagedMcpSignal(summary),
     ...(summary.stagedWorkflowNames.length > 0 && { stagedWorkflows: true }),
     // WLIF-05 / WLIF-06: the retirement gate, computed here because this is
     // the only place both operands exist. `installed` is the PRE-enable record
@@ -1159,7 +1160,7 @@ function buildEnableCascadeMemberPhase(
             summary.forkCount,
             summary,
           ),
-          ...stagedMcpSignal(summary.resolved),
+          ...stagedMcpSignal(summary),
         }),
         reasons: ["dependency enabled"],
         severity: "info",
@@ -3058,13 +3059,14 @@ function freshOutcomeToTypedResult(
 }
 
 /**
- * D-P3-10: the MCP dependency of a ledger's declared servers as the optional
- * degradation signal, omitted when no MCP implementation runs any of them.
+ * D-P3-10 / D-RG14-04: the MCP dependency of a ledger's declared servers and
+ * staged MCP tool hooks as the optional degradation signal, omitted when no MCP
+ * implementation runs any of them.
  */
 function stagedMcpSignal(
-  resolved: MaterializablePlugin,
+  summary: InstallLedgerSummary,
 ): Pick<LedgerDegradationSignals, "stagedMcpServers"> {
-  const dependency = mcpDependencyOf(Object.values(resolved.declaredMcpServers));
+  const dependency = mcpDependencyOf(Object.values(summary.resolved.declaredMcpServers), summary);
   return dependency === false ? {} : { stagedMcpServers: dependency };
 }
 
