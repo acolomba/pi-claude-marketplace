@@ -5,16 +5,16 @@ milestone_name: Claude Code Run-time Parity Gaps
 current_phase: 14
 current_phase_name: MCP Tool Hooks
 status: executing
-stopped_at: Phase 14 (MCP Tool Hooks) has 8 of 16 plans executed, wave 2 of 5. Next are 14-09, 14-10 and 14-11.
+stopped_at: Phase 14 (MCP Tool Hooks) has 11 of 16 plans executed, wave 3 of 5. Next are 14-12, 14-13 and 14-14.
 last_updated: "2026-12-23T15:55:16.201Z"
 last_activity: 2026-12-23
-last_activity_desc: Phase 14 (MCP Tool Hooks) has 8 of 16 plans executed, wave 2 of 5. Next are 14-09, 14-10 and 14-11.
+last_activity_desc: Phase 14 (MCP Tool Hooks) has 11 of 16 plans executed, wave 3 of 5. Next are 14-12, 14-13 and 14-14.
 state_head: 1bcf06c859bbb44ae036b767dc7a0f618a917865
 progress:
   total_phases: 17
   completed_phases: 13
-  total_plans: 153
-  completed_plans: 145
+  total_plans: 156
+  completed_plans: 148
   percent: 76
 ---
 
@@ -32,9 +32,9 @@ component as a working Pi artifact.
 ## Current Position
 
 Phase: 14 (MCP Tool Hooks) — EXECUTING
-Plan: 9 of 16
-Status: Phase 14 (MCP Tool Hooks) has 8 of 16 plans executed, wave 2 of 5. Next are 14-09, 14-10 and 14-11.
-Last activity: 2026-12-23 — Phase 14 (MCP Tool Hooks) has 8 of 16 plans executed, wave 2 of 5. Next are 14-09, 14-10 and 14-11.
+Plan: 12 of 16
+Status: Phase 14 (MCP Tool Hooks) has 11 of 16 plans executed, wave 3 of 5. Next are 14-12, 14-13 and 14-14.
+Last activity: 2026-12-23 — Phase 14 (MCP Tool Hooks) has 11 of 16 plans executed, wave 3 of 5. Next are 14-12, 14-13 and 14-14.
 
 Progress: [████████░░] 76%
 
