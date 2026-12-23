@@ -395,7 +395,7 @@ So a skill's hook honors `once` for these types too, and a failure keeps the hoo
 
 `[pi-probe]` The last case needs a closer look. In both runs one server was a program that never answered (`sleep 600`). Two calls in a row to the healthy server failed with `MCP initialization is still in progress after 30000ms`, and the third succeeded once the adapter had given up on the hanging server. That was about 67 seconds after the start in `ours-first` and 64 in `adapter-first`. After `/new`, with saved tool lists, the same call took 169 ms from the load, although the hanging server was still configured.
 
-`[installed source]` At its first start with no saved tool list, the adapter connects every such server before its runtime counts as ready, and a call waits for the runtime for at most 30 seconds (`init.ts:396-409`, `index.ts:73`, `index.ts:1335-1338`). After a failed connection it refuses calls to that server for 60 seconds (`failure-backoff.ts:4`).
+`[installed source]` At its first start with no saved tool list, the adapter connects every such server before its runtime counts as ready, and a call waits for the runtime for at most 30 seconds (`init.ts:396-409`, `index.ts:73`, `index.ts:1332-1335`). After a failed connection it refuses calls to that server for 60 seconds (`failure-backoff.ts:4`).
 
 `[probe]` For comparison, in the Claude Code run `crash-c` a server that crashed gave `Connection closed`. Claude Code made no second call for that hook, and it had started the server again for the next hook. With `onFailure: "block"` (`crash-b`) the second line was `The call to the MCP server failed.`
 
