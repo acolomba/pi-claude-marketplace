@@ -99,7 +99,9 @@ export type AgentFailureCause =
  * `missing-script` holds the stderr of an exit 2 that names a missing script
  * file (D-PG5-08); `spawn` and `run` hold the error text, with absolute paths
  * redacted, of a command that cannot be spawned and of an exception in the
- * runner. An HTTP failure holds the error text for the request.
+ * runner. An HTTP failure holds the error text for the request. An MCP tool
+ * failure holds a sentence of this extension, which can name the declared
+ * server and tool but never quotes the server's answer (D-RG14-03).
  */
 export type HookFailure =
   | { readonly kind: "exit"; readonly stderr: string }
@@ -107,6 +109,7 @@ export type HookFailure =
   | { readonly kind: "spawn"; readonly error: string }
   | { readonly kind: "run"; readonly error: string }
   | { readonly kind: "http"; readonly error: string }
+  | { readonly kind: "mcp"; readonly error: string }
   | { readonly kind: "prompt"; readonly cause: PromptFailureCause }
   | { readonly kind: "agent"; readonly cause: AgentFailureCause };
 

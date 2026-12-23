@@ -79,6 +79,7 @@ import { hookDebugLog } from "../../shared/debug-log.ts";
 import { errorMessage } from "../../shared/errors.ts";
 import { notifyHookNotice } from "../../shared/notification-dispatch.ts";
 import { openNotificationRun } from "../../shared/notification-run.ts";
+import { redactShownText } from "../../shared/redact-absolute-paths.ts";
 
 import { promptFailure } from "./dispatch-prompt.ts";
 import {
@@ -988,11 +989,25 @@ function startFailureKey(claudeEvent: FailureNoticeEvent, entry: RoutingEntry): 
 
 /**
  * A notice text, and for a hook that cannot start the key that shows it once
- * in a bridge load (D-PG5-12).
+ * in a bridge load (D-PG5-12). `unchecked` is the line that a failed MCP tool
+ * guard did not check the action, and the key that shows it once in a bridge
+ * load (D-RG14-05). It is a member of its own because a failure text is cut at
+ * 200 characters, and this line must stay whole.
  */
 export interface HookNotice {
   readonly text: string;
   readonly startFailureKey?: string;
+  readonly unchecked?: { readonly text: string; readonly key: string };
+}
+
+// D-RG14-05: Claude Code's line for a failed guard. It names the plugin of a
+// plugin's hook and no owner for a skill's hook, and shows once for each owner
+// and `<server>/<tool>`.
+function uncheckedAction(entry: RoutingEntry): NonNullable<HookNotice["unchecked"]> {
+  const owner =
+    entry.origin.kind === "plugin" ? ` of the "${redactShownText(entry.pluginId)}" plugin` : "";
+  const text = `A hook${owner} gave no usable answer, so it didn't check this action.`;
+  return { text, key: `unchecked:${text}:${hookDisplayName(entry.handlerDecl)}` };
 }
 
 // D-PG5-12: only command start failures show once per event and resolved
@@ -1003,6 +1018,10 @@ function failureNotice(
   failure: HookFailure,
   text: string,
 ): HookNotice {
+  if (failure.kind === "mcp" && claudeEvent === "PreToolUse") {
+    return { text, unchecked: uncheckedAction(entry) };
+  }
+
   return failure.kind === "spawn" || failure.kind === "run"
     ? { text, startFailureKey: startFailureKey(claudeEvent, entry) }
     : { text };
@@ -1050,7 +1069,8 @@ export function failureNotices(
 /**
  * D-PG5-12: shows `notice` through `show` unless this bridge load already
  * showed its start failure. The start failure is recorded only after `show`
- * returns, so a notice that fails to show can show at the next failure.
+ * returns, so a notice that fails to show can show at the next failure. The
+ * line about an unchecked action follows the text under the same rule.
  */
 export function showHookNotice(
   runtime: HooksRuntime,
@@ -1059,6 +1079,13 @@ export function showHookNotice(
 ): void {
   const key = notice.startFailureKey;
   if (key !== undefined && runtime.startFailureNoticeShown(key)) {
+    return;
+  }
+
+  const { unchecked } = notice;
+  if (unchecked !== undefined && !runtime.startFailureNoticeShown(unchecked.key)) {
+    show(`${notice.text}\n${unchecked.text}`);
+    runtime.recordStartFailureNotice(unchecked.key);
     return;
   }
 

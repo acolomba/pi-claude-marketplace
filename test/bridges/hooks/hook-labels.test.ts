@@ -78,6 +78,26 @@ describe("hookDisplayName", () => {
       decl: { type: "http", url: "http:///alice:pw@localhost/$&" },
       expected: "http://localhost/$&",
     },
+    {
+      name: "the server and the tool of a plugin's MCP tool hook",
+      decl: { type: "mcp_tool", server: "plugin:demo:guard", tool: "echo", command: "unused" },
+      expected: "plugin:demo:guard/echo",
+    },
+    {
+      name: "the server and the tool of a user's MCP server",
+      decl: { type: "mcp_tool", server: "guard", tool: "echo" },
+      expected: "guard/echo",
+    },
+    {
+      name: "the tool after a slash for an empty MCP server name",
+      decl: { type: "mcp_tool", server: "", tool: "echo" },
+      expected: "/echo",
+    },
+    {
+      name: "an MCP server and tool name without credentials",
+      decl: { type: "mcp_tool", server: `ghp_${"x".repeat(30)}`, tool: `ghp_${"y".repeat(30)}` },
+      expected: "***/***",
+    },
     { name: "a missing URL", decl: { type: "http" }, expected: "[redacted URL]" },
     { name: "an empty URL", decl: { type: "http", url: "" }, expected: "[redacted URL]" },
     {
@@ -505,6 +525,20 @@ describe("hookFailureText", () => {
     assert.strictEqual(
       notice,
       "Stop hook error: ***@fixtures prompt hook: The model request timed out. The hook did not check this action.",
+    );
+  });
+
+  test("redacts an MCP tool failure before cutting its first line", () => {
+    // arrange
+    const error = `MCP server 'ghp_${"z".repeat(30)}' /home/private/file ${"x".repeat(200)}\nnext`;
+
+    // act
+    const notice = hookFailureText("PreToolUse:Bash", { kind: "mcp", error }, FAILED_HOOK);
+
+    // assert
+    assert.strictEqual(
+      notice,
+      `PreToolUse:Bash hook error: MCP server '***' file ${"x".repeat(178)}…`,
     );
   });
 

@@ -86,6 +86,11 @@ export function hookDisplayName(decl: HookHandlerEntry): string {
     return typeof decl.prompt === "string" ? decl.prompt : "";
   }
 
+  // D-RG14-03: a valid hooks file declares both names as strings.
+  if (decl.type === "mcp_tool") {
+    return redactShownText(`${decl.server}/${decl.tool}`);
+  }
+
   if (decl.type !== "http") {
     return decl.command ?? "";
   }
@@ -277,6 +282,8 @@ function failureMessage(
       return `Failed to run: ${failure.error}`;
     case "http":
       return redactHttpHookText(failure.error, hook.url);
+    case "mcp":
+      return redactShownText(failure.error);
     case "prompt":
     case "agent": {
       // Leave room for the cause even when the plugin name is long.
