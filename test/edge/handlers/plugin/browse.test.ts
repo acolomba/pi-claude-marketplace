@@ -132,6 +132,9 @@ function createMockActionHandlers(): {
   };
 }
 
+const scopeControl = "Scope ^S: (x) All  ( ) Project  ( ) User";
+const browseControls = scopeControl + "   Filters ^F";
+
 test("browse rejects non-empty arguments with usage error", async () => {
   // arrange
   const { handlers } = createMockActionHandlers();
@@ -507,6 +510,7 @@ test("TUI mode lists plugin rows as the run's MCP implementation sees them (MREC
 
   // assert
   assert.deepStrictEqual(rows, [
+    browseControls,
     "⌕ Search plugins…",
     "❯ ⊖ events-plugin (partially-available)  @official  [project]",
     "1\u20131 of 1",
@@ -541,12 +545,14 @@ test("D-PS-11: finds a plugin by its display name and tells like names apart by 
 
   // assert
   assert.deepStrictEqual(all, [
+    browseControls,
     "⌕ Search plugins…",
     "❯ ○ alpha (available)  @extras  [project]",
     "○ alpha (available)  @official  [project]",
     "1\u20132 of 2",
   ]);
   assert.deepStrictEqual(found, [
+    browseControls,
     "❯ ⌕ review",
     "○ alpha (available)  @official  [project]",
     "1\u20131 of 1",
@@ -578,6 +584,7 @@ test("SCACHE-01: a plugin row comes from the cache that another handler left aft
   // assert
 
   const expectedRows = [
+    browseControls,
     "⌕ Search plugins…",
     "❯ ○ alpha (available)  @official  [project]",
     "○ beta (available)  @official  [project]",
@@ -620,6 +627,7 @@ for (const [catalog, description] of [
 
     // assert
     assert.deepStrictEqual(rows, [
+      scopeControl,
       "⌕ Search marketplaces…",
       "❯ official [project]",
       description + path.join(cwd, "marketplaces", "official"),
@@ -1497,6 +1505,7 @@ for (const [kind, raw, label] of [
 
     // assert
     assert.deepStrictEqual(list, [
+      scopeControl,
       "⌕ Search marketplaces…",
       "❯ official [project]",
       "1 available -- " + label,
@@ -1539,6 +1548,7 @@ for (const prefix of ["", "same?"]) {
 
       // assert
       assert.deepStrictEqual(list, [
+        scopeControl,
         "⌕ Search marketplaces…",
         "❯ official [project]",
         "1 available -- https://***@example.test/m?token=***",
