@@ -14,6 +14,7 @@
   - A skill's own `hooks` now run after the skill starts.
   - `effort` and `disallowed-tools` now apply while a skill or command runs. `model` applies when you type it.
   - A skill or command with `context: fork` now runs in a pi-subagents child.
+  - An agent with `memory: user` or `memory: project` now keeps its notes from run to run.
   - Typing a skill or command with `user-invocable: false` now shows Claude Code's refusal.
 
 - If the project and user scopes share a folder, `/claude:plugin` lists plugins once under the user scope and blocks changes. (#380)

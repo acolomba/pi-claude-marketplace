@@ -4731,6 +4731,16 @@ Deferred by component-features Phase 4 (D-CF4-08). pi-subagents 0.62 and later a
 
 Deferred by component-features Phase 4 (D-CF4-05). Map an agent's `memory` onto pi-subagents' `memory`. It needs a per-agent path and a `local` scope that pi-subagents lacks.
 
+Narrowed 2026-12-23 (runtime-gaps, Phase 15, D-RG15-01, D-RG15-02) to `memory: local`. An agent with `memory: user` or `memory: project` now keeps its notes in Pi's folders, one folder for each agent. `features/agent/invocation.feature` runs such an agent in pi-subagents, and `features/agent/frontmatter.feature` states the generated file and the dropped field of a `local` agent. The path for each agent existed since pi-subagents 0.33.0. The `local` scope is still missing in 0.89.2, so `memory: local` stays a dropped field.
+
+Drafted request to pi-subagents ([draft](upstream/pi-subagents-local-agent-memory.md)):
+
+> Add `scope: local` to an agent's `memory`, at `<project>/.pi/agent-memory-local/<path>`, with the checks of the other scopes and the main checkout for a linked worktree. An ignore file inside the folder keeps the notes out of version control. Give a message for a scope that pi-subagents does not know.
+
+It would unblock `memory: local`.
+
+Drafted only; nothing sent (D-RG-02).
+
 ## AGTSKILL-01: the cross-plugin skill preload fallback
 
 Deferred by component-features Phase 4 (D-CF4-04 residual). Claude Code's third lookup for a preloaded skill is the first skill whose name ends in `:<entry>`, which can be a skill of another plugin. The bridge looks only in the agent's own plugin.
@@ -6052,3 +6062,11 @@ Noted 2026-12-23 (runtime-gaps, Phase 14, D-RG14-05). An MCP tool hook that name
 A pattern on `plugin_..._` closes the gap, but it can also refuse a server that the user named that way. A closer way is to read the entries that carry this extension's marker in `mcp-adapter.json`.
 
 **When to pick up:** with the next change to the server table.
+
+## AGTWARN-01: a direct install prints no dropped agent field
+
+Noted 2026-12-23 (runtime-gaps, Phase 15, D-RG15-02 to D-RG15-04). A direct `install`, `update` or `reinstall` prints no `[<agent>] dropped fields: <names>` line, by D-PL1-02 and D-PL1-25: a note about an agent's conversion counts as hygiene there. `apply`, `reset`, `import` and a `marketplace update` with autoupdate on print it. The generated agent file always lists the names under `droppedFields:`. For a skill or command, the direct commands do print the dropped fields. So a user who installs an agent with `memory: local`, `maxTurns` or `isolation: worktree` by hand is not told that the field does nothing.
+
+To print the line there would also print it for harmless fields such as `color`, which many agents set. So this needs a decision. One way is to print it only for the fields that change what an agent does.
+
+**When to pick up:** with the next change to what an install prints, or when a user reports it.
