@@ -7108,6 +7108,90 @@ function mixedChecks(event: BucketAEvent, count: number): RoutingEntry[] {
   );
 }
 
+function mcpToolEntries(event: BucketAEvent, tools: readonly string[]): RoutingEntry[] {
+  return routedEntries(event, tools).map((entry) => ({
+    ...entry,
+    handlerDecl: { type: "mcp_tool", server: "plugin:policy:guard", tool: entry.pluginId },
+  }));
+}
+
+describe("MCP tool hooks in a group (D-RG14-05)", () => {
+  test("starts thirteen MCP tool hooks at once while a prompt hook waits for a slot of its own queue", async () => {
+    // arrange
+    const runtime = createHooksRuntime();
+    runtime.advanceGeneration();
+    const prompts = promptChecks("PreToolUse", 13);
+    const tools = Array.from({ length: 13 }, (_, index) => `tool-${index}`);
+    const entries = [
+      ...prompts.slice(0, 12),
+      ...mcpToolEntries("PreToolUse", tools),
+      ...prompts.slice(12),
+    ];
+    setModelBucket(runtime, "PreToolUse", entries);
+    const started: string[] = [];
+    const held = createHeldExecutor(started);
+    const handler = compositeHandlerFor(
+      runtime,
+      "PreToolUse",
+      runtime.currentGeneration(),
+      undefined,
+      held.executor,
+    );
+
+    // act
+    const pending = handler(createToolCallEvent(), createExtensionContext("/workspace/guards"));
+    await settleStartedHooks();
+    const initialTools = started.filter((name) => name.startsWith("tool-"));
+    const initialChecks = started.filter((name) => name.startsWith("check-"));
+    const count = started.length;
+    held.finish("check-0", { kind: "noop" });
+    await settleStartedHooks();
+    const afterSlot = started.slice(count);
+    for (const { pluginId } of entries) {
+      held.finish(pluginId, { kind: "noop" });
+    }
+
+    await pending;
+
+    // assert
+    assert.deepStrictEqual(initialTools, tools);
+    assert.deepStrictEqual(
+      initialChecks,
+      prompts.slice(0, 12).map(({ pluginId }) => pluginId),
+    );
+    assert.deepStrictEqual(afterSlot, ["check-12"]);
+  });
+
+  test("joins the contexts of two MCP tool hooks in declaration order when the first answers last", async () => {
+    // arrange
+    const runtime = createHooksRuntime();
+    const generation = runtime.advanceGeneration();
+    runtime.setRoutingBucket("SessionStart", mcpToolEntries("SessionStart", ["first", "second"]));
+    const started: string[] = [];
+    const held = createHeldExecutor(started);
+    const sent: SentMessage[] = [];
+    const handler = compositeHandlerFor(
+      runtime,
+      "SessionStart",
+      generation,
+      createMessagePi(sent),
+      held.executor,
+    );
+
+    // act
+    const pending = handler({ source: "clear" }, createExtensionContext("/workspace/contexts"));
+    await settleStartedHooks();
+    held.finish("second", { kind: "mutate", additionalContext: "b" });
+    await settleStartedHooks();
+    held.finish("first", { kind: "mutate", additionalContext: "a" });
+    await pending;
+
+    // assert
+    assert.deepStrictEqual(started, ["first", "second"]);
+    assert.deepStrictEqual(sent, [sessionStartContextMessage(["a", "b"])]);
+  });
+});
+
 describe("shared agent and prompt slots", () => {
   test("holds twelve per event, starts siblings immediately and keeps the earlier denial", async () => {
     // arrange
