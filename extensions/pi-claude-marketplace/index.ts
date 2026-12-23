@@ -432,9 +432,11 @@ export default async function claudeMarketplaceExtension(
 
     // HOOKLATESS-D1: the plugins that this load's autoapply activated run their
     // SessionStart hooks in print, json, and rpc mode, as Claude Code's headless
-    // runner runs a plugin that loads after the session started. It comes last,
-    // so the hooks see this load's plugin PATH and option variables, and it
-    // catches its own failure (NFR-2).
+    // runner runs a plugin that loads after the session started. D-RG14-05:
+    // after `/new`, a resume in the session, or a fork, the SessionStart MCP
+    // tool hooks run here too, when pi-mcp-adapter has opened its session. It
+    // comes last, so the hooks see this load's plugin PATH and option
+    // variables, and it catches its own failure (NFR-2).
     await hooksBridge.runLateSessionStart(event.reason, ctx);
   }
 

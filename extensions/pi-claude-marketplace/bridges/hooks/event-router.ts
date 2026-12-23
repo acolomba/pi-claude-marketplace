@@ -1106,14 +1106,19 @@ export interface HooksHydration {
 }
 
 /**
- * What a registered bridge gives the extension's load (HOOKLATESS-D1). After a
- * load with Pi's `startup` resources reason, in print, json, or rpc mode,
- * `runLateSessionStart` runs SessionStart once for the plugins that gained a
- * SessionStart route since the session's own SessionStart, with that run's
- * source, as Claude Code's headless runner does for a plugin that loads after
- * the session started. The load waits at most 10 seconds for that run; a run
- * that takes longer goes on, and its context waits for the next prompt. It
- * never throws (NFR-2).
+ * What a registered bridge gives the extension's load. `runLateSessionStart`
+ * makes the two SessionStart runs that a load can owe, each once:
+ *
+ *   - After a load with Pi's `startup` resources reason, in print, json, or
+ *     rpc mode, the hooks of the plugins that gained a SessionStart route since
+ *     the session's own SessionStart, as Claude Code's headless runner does for
+ *     a plugin that loads after the session started (HOOKLATESS-D1).
+ *   - After `/new`, a resume in the session, or a fork, in every mode, the MCP
+ *     tool hooks, which the session's own SessionStart leaves out (D-RG14-05).
+ *
+ * Both runs have the source of the session's own SessionStart. The load waits
+ * at most 10 seconds for them together; a run that takes longer goes on, and
+ * its context waits for the next prompt. It never throws (NFR-2).
  */
 export interface HooksBridge {
   readonly runLateSessionStart: (
@@ -1629,20 +1634,46 @@ async function settlesWithin(promise: Promise<unknown>, ms: number): Promise<boo
   }
 }
 
+// HOOKLATESS-D1: the run for new plugins comes only after a load with Pi's
+// `startup` resources reason, because a reload runs no SessionStart
+// (D-CF5-03), and only in the modes of Claude Code's headless runner.
+// D-RG14-05: the run of the MCP tool hooks has neither condition. Only a
+// session start after the launch owes it, and Claude Code makes it in every
+// mode. The mode is read last, so a load with nothing owed reads nothing of
+// `ctx`.
+function takeOwedRuns(
+  ledger: LateSessionStartLedger,
+  bucket: readonly RoutingEntry[],
+  reason: ResourcesDiscoverEvent["reason"],
+  ctx: ExtensionContext,
+): readonly ClaudeSessionStartEvent[] {
+  const late = ledger.takeLateRun(bucket);
+  const mcpToolSource = ledger.takeMcpToolRun(bucket);
+  const owed: ClaudeSessionStartEvent[] = [];
+  if (
+    late !== undefined &&
+    reason === "startup" &&
+    LATE_SESSION_START_MODES.has(requireNotificationMode(ctx.mode))
+  ) {
+    owed.push({ source: late.source, newPluginsOnly: late.plugins, mcpToolHooks: "left-out" });
+  }
+
+  if (mcpToolSource !== undefined) {
+    owed.push({ source: mcpToolSource, mcpToolHooks: "only" });
+  }
+
+  return owed;
+}
+
 /**
- * HOOKLATESS-D1: the late SessionStart run of one bridge generation. It takes
- * the ledger first, so the first load takes it whatever follows. It runs only
- * after a load with Pi's `startup` resources reason, because a reload runs no
- * SessionStart (D-CF5-03), and only in print, json, or rpc mode, because
- * Claude Code runs the late hooks only in its headless runner. The mode is
- * read last, so a load with nothing owed reads nothing of `ctx`. The shared
- * data directories are prepared as for every SessionStart dispatch, and the
- * dispatch runs only the hooks of the owed plugins, with the source of the
- * session's own SessionStart. The load waits at most 10 seconds for the
- * hooks, as Claude Code races them before its first turn. A run that takes
- * longer goes on, and its context waits for the next prompt. A failure before
- * the hooks start, and a failure of the hooks, are debug-logged, and the load
- * goes on (NFR-2).
+ * The late SessionStart runs of one bridge generation (HOOKLATESS-D1,
+ * D-RG14-05). It takes the ledger first, so the first load takes it whatever
+ * follows. The shared data directories are prepared as for every SessionStart
+ * dispatch. Then the owed runs start together, and the load waits at most 10
+ * seconds for both, as Claude Code races its late hooks before its first turn.
+ * A run that takes longer goes on, and its context waits for the next prompt.
+ * A failure before the hooks start, and a failure of the hooks, are
+ * debug-logged, and the load goes on (NFR-2).
  */
 function lateSessionStartRun(
   ledger: LateSessionStartLedger,
@@ -1652,27 +1683,23 @@ function lateSessionStartRun(
 ): HooksBridge["runLateSessionStart"] {
   return async (reason, ctx) => {
     try {
-      const late = ledger.takeLateRun(routingState.getRoutingBucket("SessionStart"));
-      if (
-        late === undefined ||
-        reason !== "startup" ||
-        !LATE_SESSION_START_MODES.has(requireNotificationMode(ctx.mode))
-      ) {
+      const bucket = routingState.getRoutingBucket("SessionStart");
+      const owed = takeOwedRuns(ledger, bucket, reason, ctx);
+      if (owed.length === 0) {
         return;
       }
 
       // The handler checks the generation itself.
       await prepareSessionStartDataDirs(routingState, ctx, generationIsCurrent);
       let wentAhead = false;
-      const event: ClaudeSessionStartEvent = {
-        source: late.source,
-        newPluginsOnly: late.plugins,
-        heldForNextPrompt: () => wentAhead,
-      };
-      const run = sessionStartHandler(event, ctx).catch((err: unknown) => {
-        hookDebugLog(`late SessionStart failed: ${errorMessage(err)}`);
-      });
-      wentAhead = !(await settlesWithin(run, LATE_SESSION_START_WAIT_MS));
+      const runs = owed.map((event) =>
+        sessionStartHandler({ ...event, heldForNextPrompt: () => wentAhead }, ctx).catch(
+          (err: unknown) => {
+            hookDebugLog(`late SessionStart failed: ${errorMessage(err)}`);
+          },
+        ),
+      );
+      wentAhead = !(await settlesWithin(Promise.all(runs), LATE_SESSION_START_WAIT_MS));
     } catch (err: unknown) {
       hookDebugLog(`late SessionStart skipped: ${errorMessage(err)}`);
     }
@@ -2014,7 +2041,13 @@ async function registerHooksBridgeWith(
                 : NO_LAUNCH_FACTS;
             const source = claudeSessionStartSource(event.reason, launch);
             lateSessionStart.recordDispatch(source, routingState.getRoutingBucket("SessionStart"));
-            await sessionStartHandler({ source }, ctx);
+            // D-RG14-05: every launch has Pi's reason `startup`, with
+            // `--continue` and `--resume` too, and calls no MCP tool.
+            if (event.reason !== "startup") {
+              lateSessionStart.oweMcpToolRun(source);
+            }
+
+            await sessionStartHandler({ source, mcpToolHooks: "left-out" }, ctx);
             // D-RG3-04: Claude Code runs a resumed session's SessionStart
             // hooks first, then the PostModelSwitch hooks of its restored
             // model. Nothing waits for them, so the session start never does.

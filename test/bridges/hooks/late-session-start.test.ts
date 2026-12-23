@@ -13,11 +13,17 @@ import type { LateSessionStart } from "../../../extensions/pi-claude-marketplace
 import type { ClaudeSessionStartEvent } from "../../../extensions/pi-claude-marketplace/bridges/hooks/payloads/session-start.ts";
 import type { SessionStartSource } from "../../../extensions/pi-claude-marketplace/domain/components/hook-events.ts";
 
-const userDemo = { pluginId: "demo", marketplace: "fixtures", scope: "user" } as const;
-const projectDemo = { pluginId: "demo", marketplace: "fixtures", scope: "project" } as const;
-const projectAdded = { pluginId: "added", marketplace: "fixtures", scope: "project" } as const;
-const userAdded = { pluginId: "added", marketplace: "fixtures", scope: "user" } as const;
-const projectOther = { pluginId: "added", marketplace: "elsewhere", scope: "project" } as const;
+const handlerDecl = { type: "command", command: "prime" } as const;
+const demo = { pluginId: "demo", marketplace: "fixtures", handlerDecl } as const;
+const added = { pluginId: "added", marketplace: "fixtures", handlerDecl } as const;
+const userDemo = { ...demo, scope: "user" } as const;
+const projectDemo = { ...demo, scope: "project" } as const;
+const projectAdded = { ...added, scope: "project" } as const;
+const userAdded = { ...added, scope: "user" } as const;
+const projectOther = { ...projectAdded, marketplace: "elsewhere" } as const;
+const mcpToolDecl = { type: "mcp_tool", server: "guard", tool: "prime" } as const;
+const userDemoMcpTool = { ...userDemo, handlerDecl: mcpToolDecl } as const;
+const projectAddedMcpTool = { ...projectAdded, handlerDecl: mcpToolDecl } as const;
 
 describe("sessionStartRunsPlugin", () => {
   test("runs the hooks of every plugin when the event names no plugins (HOOKLATESS-D1)", () => {
@@ -72,6 +78,48 @@ describe("sessionStartRunsPlugin", () => {
     // assert
     assert.strictEqual(runs, false);
   });
+
+  const newPluginsOnly = new Set(["added@fixtures"]);
+  for (const { event, title, ran } of [
+    {
+      event: { source: "compact" },
+      title: "every hook for a compaction",
+      ran: ["demo command", "demo mcp_tool", "added mcp_tool"],
+    },
+    {
+      event: { source: "clear", mcpToolHooks: "left-out" },
+      title: "no MCP tool hook when the event leaves them out",
+      ran: ["demo command"],
+    },
+    {
+      event: { source: "clear", mcpToolHooks: "only" },
+      title: "the MCP tool hooks alone when the event asks for only them",
+      ran: ["demo mcp_tool", "added mcp_tool"],
+    },
+    {
+      event: { source: "resume", mcpToolHooks: "left-out", newPluginsOnly },
+      title: "no MCP tool hook of a new plugin when the event leaves them out",
+      ran: [],
+    },
+  ] satisfies ReadonlyArray<{
+    event: ClaudeSessionStartEvent;
+    title: string;
+    ran: readonly string[];
+  }>) {
+    test(`runs ${title} (D-RG14-05)`, () => {
+      // arrange
+      const routes = [userDemo, userDemoMcpTool, projectAddedMcpTool];
+
+      // act
+      const running = routes.filter((route) => sessionStartRunsPlugin(event, route));
+
+      // assert
+      assert.deepStrictEqual(
+        running.map((route) => `${route.pluginId} ${route.handlerDecl.type}`),
+        ran,
+      );
+    });
+  }
 });
 
 describe("createLateSessionStartLedger", () => {
@@ -170,5 +218,46 @@ describe("createLateSessionStartLedger", () => {
 
     // assert
     assert.strictEqual(late, undefined);
+  });
+
+  for (const source of ["clear", "resume", "fork"] satisfies readonly SessionStartSource[]) {
+    test(`gives out the MCP tool run of a ${source} session once (D-RG14-05)`, () => {
+      // arrange
+      const ledger = createLateSessionStartLedger();
+      ledger.oweMcpToolRun(source);
+
+      // act
+      const takes = [
+        ledger.takeMcpToolRun([userDemo, userDemoMcpTool]),
+        ledger.takeMcpToolRun([userDemo, userDemoMcpTool]),
+      ];
+
+      // assert
+      assert.deepStrictEqual(takes, [source, undefined]);
+    });
+  }
+
+  test("takes the MCP tool run of a session that has no such hook, and owes none later (D-RG14-05)", () => {
+    // arrange
+    const ledger = createLateSessionStartLedger();
+    ledger.oweMcpToolRun("clear");
+
+    // act
+    const takes = [ledger.takeMcpToolRun([userDemo]), ledger.takeMcpToolRun([userDemoMcpTool])];
+
+    // assert
+    assert.deepStrictEqual(takes, [undefined, undefined]);
+  });
+
+  test("owes no MCP tool run for a recorded dispatch alone (D-RG14-05)", () => {
+    // arrange
+    const ledger = createLateSessionStartLedger();
+    ledger.recordDispatch("resume", [userDemoMcpTool]);
+
+    // act
+    const source = ledger.takeMcpToolRun([userDemoMcpTool]);
+
+    // assert
+    assert.strictEqual(source, undefined);
   });
 });
