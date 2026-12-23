@@ -325,6 +325,14 @@ const EXPECTED_REASONS = [
   // D-RG3-02 / D-RG9-03: a PostModelSwitch matcher that matches no Claude Code
   // model name, or a Notification matcher that cannot match idle_prompt.
   "hook matcher mismatch",
+  // D-SI-02 / WISO-01: a project placement refused because the saved workflow folder is, or may
+  // be, the user's.
+  "workflow folder shared",
+  // D-SI-02 / WISO-02: a placement refused because the target name holds a file this
+  // installation does not own.
+  "workflow name taken",
+  // D-SI-02 / WISO-04: a removal kept a workflow file that the other scope also claims.
+  "workflow kept",
 ] as const;
 
 const EXPECTED_STATUS_TOKENS = [

@@ -35,13 +35,24 @@ import type { NotificationRun } from "../shared/notification-run.ts";
 import type { SessionHost } from "../shared/session-host.ts";
 
 /**
+ * ISO-01: the scope a read-only handler reads while the scope roots are shared
+ * or uncertain. The project scope is then the user scope or may be, so the
+ * handler reads the user scope only.
+ */
+export interface ScopeReadView {
+  readonly scope: "user";
+}
+
+/**
  * One subcommand handler: the argument text after the subcommand, the Pi
- * command context, and the command's notification run.
+ * command context, the command's notification run, and, for a read-only
+ * command while the scope roots are not two folders, the scope it reads.
  */
 export type SubcommandHandler = (
   args: string,
   ctx: ExtensionCommandContext,
   run: NotificationRun,
+  view?: ScopeReadView,
 ) => Promise<void>;
 
 export interface SubcommandHandlers {
@@ -58,6 +69,9 @@ export interface SubcommandHandlers {
   // Named `pluginInfo` (NOT `info`) to disambiguate from
   // `marketplaceInfo`. The router dispatches `"info"` here.
   pluginInfo: SubcommandHandler;
+  // SRCH-02 / D-PS-02: `/claude:plugin search`, a Pi-side addition with no
+  // upstream subcommand.
+  search: SubcommandHandler;
   // DIFF-01 SC #2 / D-53-01: `/claude:plugin pending` read-only diff command.
   pending: SubcommandHandler;
   // APL-01 / D-07: `/claude:plugin apply` makes the changes `pending` lists.
@@ -104,6 +118,7 @@ export const TOP_LEVEL_SUBCOMMANDS = [
   "list",
   "ls",
   "info",
+  "search",
   "pending",
   "apply",
   "reset",
@@ -161,7 +176,7 @@ const MARKETPLACE_SPELLINGS = MARKETPLACE_VERB_ROWS.flatMap(([verb, { alias }]) 
 // RELOADCMD-D1: the top-level spellings and lines before `reload`, which a
 // host that takes no later commands leaves out of its usage.
 const SPELLINGS_BEFORE_RELOAD =
-  "bootstrap|install|uninstall|prune|update|fetch|reinstall|list|ls|info|pending|apply|reset|autoapply|enable|disable|import|browse";
+  "bootstrap|install|uninstall|prune|update|fetch|reinstall|list|ls|info|search|pending|apply|reset|autoapply|enable|disable|import|browse";
 
 const USAGE_LINES_BEFORE_RELOAD = [
   "  bootstrap                                          add anthropics/claude-plugins-official to user scope",
@@ -173,6 +188,7 @@ const USAGE_LINES_BEFORE_RELOAD = [
   "  reinstall [<plugin>@<marketplace> | @<marketplace>] [--scope user|project]",
   "  list [<marketplace>] [--scope user|project]   (alias: ls)",
   "  info <plugin>@<marketplace> [--scope user|project]",
+  "  search <term>... [--scope user|project]",
   "  pending [--scope user|project]",
   "  apply [--scope user|project]",
   "  reset [--scope user|project] [--keep-data]",
@@ -194,7 +210,7 @@ export function topLevelUsage(host: SessionHost): string {
     ...USAGE_LINES_BEFORE_RELOAD,
     ...(reload ? [RELOAD_USAGE_LINE] : []),
     `  marketplace <${MARKETPLACE_SPELLINGS}> ...   (alias: market)`,
-    "  help [marketplace]",
+    "  help [marketplace|search]",
   ].join("\n");
 }
 
@@ -258,6 +274,7 @@ export type CommandId =
   | "plugin reinstall"
   | "plugin list"
   | "plugin info"
+  | "plugin search"
   | "plugin pending"
   | "plugin apply"
   | "plugin reset"
@@ -289,10 +306,14 @@ export async function routeClaudePlugin(
   handlers: SubcommandHandlers,
   ctx: ExtensionCommandContext,
   run: NotificationRun,
+  view?: ScopeReadView,
 ): Promise<void> {
   const route = typeof args === "string" ? selectClaudePluginRoute(args, handlers, ctx) : args;
   if ("handler" in route) {
-    return route.handler(route.args, ctx, run);
+    // ISO-01: a handler gets a view only from a command that has one.
+    return view === undefined
+      ? route.handler(route.args, ctx, run)
+      : route.handler(route.args, ctx, run, view);
   }
 
   notifyUsageError(ctx, run, { message: route.message, usage: route.usage });
@@ -317,6 +338,7 @@ const TOP_LEVEL_VERB_ROUTES: ReadonlyMap<string, VerbRoute> = new Map([
   ["list", { commandId: "plugin list", handler: "list" }],
   ["ls", { commandId: "plugin list", handler: "list" }],
   ["info", { commandId: "plugin info", handler: "pluginInfo" }],
+  ["search", { commandId: "plugin search", handler: "search" }],
   ["pending", { commandId: "plugin pending", handler: "pending" }],
   ["apply", { commandId: "plugin apply", handler: "pluginApply" }],
   ["reset", { commandId: "plugin reset", handler: "pluginReset" }],

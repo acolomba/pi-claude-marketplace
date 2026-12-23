@@ -85,6 +85,7 @@ import { hookDebugLog } from "../../shared/debug-log.ts";
 import {
   LayerConfigUnreadableError,
   StateLockHeldError,
+  WorkflowPlacementRefusedError,
   errorMessage,
   isErrnoException,
 } from "../../shared/errors.ts";
@@ -176,12 +177,17 @@ export type UninstallPluginNotifications =
  * the caller to show, set only when non-empty. A failed uninstall can carry
  * them too, because the cascade can rewrite the MCP file before a later step
  * fails.
+ *
+ * D-SI-02 / WISO-04: `workflowKept` says that the removal left a workflow file
+ * in place, because another scope claims it too. Present only when true
+ * (NREG-01).
  */
 export type UninstallPluginOutcome =
   | {
       readonly status: "uninstalled";
       readonly name: string;
       readonly version?: string;
+      readonly workflowKept?: true;
       readonly mcpConfigNotices?: readonly McpConfigNotice[];
     }
   | { readonly status: "converged"; readonly name: string }
@@ -814,7 +820,9 @@ async function deletePluginFromLayer(
  *   - AG-5 (`AgentsUnstageFailureError`): foreign content owned by another
  *     process. RETHROWN so the save aborts and the row stays intact for
  *     manual recovery or retry (preserves PU-3 + PU-7).
- *   - Non-AG-5 partial failure: the cascade dropped some artifacts before
+ *   - D-SI-02 (`WorkflowPlacementRefusedError`): the cascade refused before its
+ *     first removal. RETHROWN too, so nothing is saved.
+ *   - Any other partial failure: the cascade dropped some artifacts before
  *     throwing, so `resources.*` is filtered by `dropped.*` IN PLACE and the
  *     shrunken row persists. The caller surfaces the returned cause AFTER the
  *     save commits, so state.json never claims artifacts already gone from
@@ -826,7 +834,10 @@ function foldPartialCascadeFailure(
   localOutcome: UnstageOutcome,
 ): Error {
   const cause = cascadeFailureCause(plugin, localOutcome);
-  if (cause instanceof AgentsUnstageFailureError) {
+  if (
+    cause instanceof AgentsUnstageFailureError ||
+    cause instanceof WorkflowPlacementRefusedError
+  ) {
     throw cause;
   }
 
@@ -909,6 +920,7 @@ function buildMemberFailedRow(member: IndexedRecord, cause: Error): PluginFailed
  */
 async function removeDependencyMember(args: {
   readonly member: IndexedRecord;
+  readonly cwd: string;
   readonly locations: ScopedLocations;
   readonly keepData: boolean;
   readonly cascade: typeof cascadeUnstagePlugin;
@@ -916,7 +928,13 @@ async function removeDependencyMember(args: {
 }): Promise<PrunedMember> {
   const { member } = args;
   const marketplace = member.marketplace.name;
-  const outcome = await args.cascade(member.plugin, marketplace, args.locations, member.record);
+  const outcome = await args.cascade(
+    member.plugin,
+    marketplace,
+    args.locations,
+    member.record,
+    args.cwd,
+  );
   if (outcome.ok) {
     args.transaction.commitPluginRemoval(member.marketplace, { plugin: member.plugin });
     return {
@@ -926,6 +944,7 @@ async function removeDependencyMember(args: {
         plugin: member.plugin,
         version: member.record.version,
         keepData: args.keepData,
+        workflowKept: outcome.keptWorkflows !== undefined,
       }),
       removed: true,
       hooksDropped: true,
@@ -975,6 +994,7 @@ async function removeDependencyMember(args: {
 export async function sweepOrphans(args: {
   readonly snapshot: DeclarationSnapshot;
   readonly initiallyGone: ReadonlySet<string>;
+  readonly cwd: string;
   readonly locations: ScopedLocations;
   readonly keepData: boolean;
   readonly cascade: typeof cascadeUnstagePlugin;
@@ -1150,7 +1170,6 @@ export async function finalizePrunedMembers(args: {
       await args.transaction.runPostCommitCleanup({
         completionCache: args.completionCache,
         locations: args.locations,
-        scope: args.scope,
         marketplace: member.marketplace,
         plugin: member.plugin,
         keepData: args.keepData,
@@ -1205,7 +1224,6 @@ function dropCachedHooks(
 interface PostUninstallCleanupOptions {
   readonly completionCache: CompletionCache;
   readonly locations: ScopedLocations;
-  readonly scope: Scope;
   readonly marketplace: string;
   readonly plugin: string;
   /** DATA-01: true preserves the plugin's data directory; false removes it. */
@@ -1249,9 +1267,8 @@ async function removeUnusedPackages(
  * `MarketplaceNotificationMessage` has no field for a soft warning after a
  * successful state mutation.
  *
- * D-03-INV: the plugin moved from "installed" to "available", so the cached
- * plugin index for this marketplace is dropped and the next completion read
- * rebuilds it with the new status.
+ * D-03-INV: the drop removes the cache file of the marketplace. No row waits
+ * for it, because a row reads the install record each time (D-PS-13).
  *
  * PU-2 / D-08: unless keepData is true, the data dir is removed AFTER the save, so an
  * EACCES on `rm` cannot strand state in installed=true. This is where the
@@ -1278,18 +1295,13 @@ async function removeUnusedPackages(
 async function runPostUninstallCleanup({
   completionCache,
   locations,
-  scope,
   marketplace,
   plugin,
   keepData,
   pluginRoot,
 }: PostUninstallCleanupOptions): Promise<void> {
   try {
-    await completionCache.dropMarketplaceCache(
-      await locations.pluginCacheFile(marketplace),
-      scope,
-      marketplace,
-    );
+    await completionCache.dropMarketplaceCache(await locations.pluginCacheFile(marketplace));
   } catch (err) {
     // D-19-01: hygienic cleanup never becomes the primary user-facing path.
     hookDebugLog(
@@ -1413,6 +1425,11 @@ function emitKeptInstalled(args: {
     "single",
   );
   return { status: "converged", name: args.plugin };
+}
+
+/** D-SI-02 / NREG-01: the `workflowKept` member, omitted when nothing was kept. */
+function workflowKeptMember(workflowKept: boolean): { readonly workflowKept?: true } {
+  return workflowKept ? { workflowKept: true } : {};
 }
 
 /**
@@ -1546,6 +1563,9 @@ async function runUninstallOutcome(
   // sentinel. Assigned the moment the cascade returns, ahead of the failure
   // split, so the failing arms see what was already dropped.
   let retiredWorkflowCommand = false;
+  // D-SI-02 / WISO-04: did this removal leave a workflow file in place? A
+  // failed cascade never reports one, so only the success row carries it.
+  let workflowKept = false;
   const routeEffect = { removeAfterSave: false };
   // LAYER-05 / LAYER-08: the skipped row of an uninstall that uninstalled
   // nothing.
@@ -1629,8 +1649,9 @@ async function runUninstallOutcome(
 
       // PU-1 ordering enforced INSIDE cascadeUnstagePlugin (D-03:
       // skills -> commands -> agents -> mcp).
-      const localOutcome = await cascade(plugin, marketplace, locations, installed);
+      const localOutcome = await cascade(plugin, marketplace, locations, installed, cwd);
       retiredWorkflowCommand = localOutcome.dropped.workflows.length > 0;
+      workflowKept = localOutcome.keptWorkflows !== undefined;
       mcpConfigNotices.push(...(localOutcome.mcpConfigNotices ?? []));
 
       // TR-03: split the failure handling by cause type.
@@ -1651,7 +1672,7 @@ async function runUninstallOutcome(
       // the filter MUST wire dropped.commands -> resources.prompts. The
       // other three axes are name-identical (skills, agents, mcpServers).
       if (!localOutcome.ok) {
-        // Rethrows on the AG-5 carve-out; otherwise folds the partial drop
+        // Rethrows on AG-5 and on a refusal (D-SI-02); otherwise folds the partial drop
         // into the record in place and returns the cause for the sentinel.
         cascadeFailure = foldPartialCascadeFailure(plugin, installed, localOutcome);
         await tx.save();
@@ -1674,6 +1695,7 @@ async function runUninstallOutcome(
           ...(await sweepOrphans({
             snapshot,
             initiallyGone: new Set([primaryKey]),
+            cwd,
             locations,
             keepData,
             cascade,
@@ -1759,7 +1781,6 @@ async function runUninstallOutcome(
   await transaction.runPostCommitCleanup({
     completionCache,
     locations,
-    scope,
     marketplace,
     plugin,
     // DATA-01 / D-02-04: omission is the deletion default.
@@ -1811,6 +1832,7 @@ async function runUninstallOutcome(
     status: "uninstalled",
     name: plugin,
     ...(removedVersion !== undefined && { version: removedVersion }),
+    ...workflowKeptMember(workflowKept),
     ...mcpConfigNoticesMember(mcpConfigNotices),
   };
   if (orchestrated) {
@@ -1827,6 +1849,7 @@ async function runUninstallOutcome(
     keepData,
     dependents,
     staleWorkflowCommand: retiredWorkflowCommand,
+    workflowKept,
   });
   notifyWithContext(
     ctx,

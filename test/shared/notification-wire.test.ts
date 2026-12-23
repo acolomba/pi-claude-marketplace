@@ -323,6 +323,113 @@ test("accepts a reconcile-applied payload that carries every field its member de
   assert.strictEqual(valid, true, JSON.stringify([...validator.Errors(payload)]));
 });
 
+/** A valid plugin-search payload with one match and one failed catalog. */
+function pluginSearchPayload(row: Record<string, unknown>): Record<string, unknown> {
+  return {
+    schemaVersion: 1,
+    origin: { kind: "command", commandId: "plugin search", invocationId: "test-run" },
+    kind: "plugin-search",
+    severity: "error",
+    summary: "A marketplace operation has failed.",
+    needsReload: false,
+    tally: {
+      label: "Plugin search",
+      failures: 1,
+      warnings: 0,
+      success: { count: 1, verb: "matched" },
+    },
+    plugins: [row],
+    marketplaces: [{ name: "broken", scope: "user", status: "failed", plugins: [] }],
+  };
+}
+
+const SEARCH_ROW_FIELDS = {
+  status: "available",
+  name: "alpha",
+  id: "alpha@official",
+  reasons: [],
+  description: "Alpha tools",
+  marketplace: "official",
+  scope: "project",
+};
+
+for (const { title, row, expectedValid } of [
+  {
+    title: "accepts a plugin-search payload with a full search row",
+    row: SEARCH_ROW_FIELDS,
+    expectedValid: true,
+  },
+  {
+    title: "SROW-04: rejects a search row without scope",
+    row: Object.fromEntries(Object.entries(SEARCH_ROW_FIELDS).filter(([key]) => key !== "scope")),
+    expectedValid: false,
+  },
+  {
+    title: "SROW-04: rejects a search row without marketplace",
+    row: Object.fromEntries(
+      Object.entries(SEARCH_ROW_FIELDS).filter(([key]) => key !== "marketplace"),
+    ),
+    expectedValid: false,
+  },
+  {
+    title: "SROW-04: rejects a search row with a field the schema does not declare",
+    row: { ...SEARCH_ROW_FIELDS, rank: 1 },
+    expectedValid: false,
+  },
+]) {
+  test(title, () => {
+    // arrange
+    const validator = Compile(NOTIFICATION_PAYLOAD_SCHEMA);
+
+    // act
+    const valid = validator.Check(pluginSearchPayload(row));
+
+    // assert
+    assert.strictEqual(valid, expectedValid);
+  });
+}
+
+for (const { title, omitted, expectedValid } of [
+  {
+    title: "SRCH-09: accepts a plugin-search payload with an omitted count",
+    omitted: 37,
+    expectedValid: true,
+  },
+  { title: "SRCH-09: rejects an omitted count of 0", omitted: 0, expectedValid: false },
+  {
+    title: "SRCH-09: rejects an omitted count that is not whole",
+    omitted: 1.5,
+    expectedValid: false,
+  },
+  {
+    title: "SRCH-09: rejects an omitted count written as a string",
+    omitted: "3",
+    expectedValid: false,
+  },
+]) {
+  test(title, () => {
+    // arrange
+    const payload = { ...pluginSearchPayload(SEARCH_ROW_FIELDS), omitted };
+
+    // act
+    const valid = Compile(NOTIFICATION_PAYLOAD_SCHEMA).Check(payload);
+
+    // assert
+    assert.strictEqual(valid, expectedValid);
+  });
+}
+
+test("rejects a plugin-search payload with a field the schema does not declare", () => {
+  // arrange
+  const payload = { ...pluginSearchPayload(SEARCH_ROW_FIELDS), noOp: true };
+
+  // act
+  const valid = Compile(NOTIFICATION_PAYLOAD_SCHEMA).Check(payload);
+
+  // assert
+  assert.strictEqual(valid, false);
+});
+
 test("rejects noOp on a reconcile-applied payload", () => {
   // arrange
   const payload = { ...reconcileAppliedPayload(), noOp: true };
@@ -368,7 +475,7 @@ test("APL-04 / D-14: rejects needsApply on a reconcile-applied payload", () => {
   assert.strictEqual(valid, false);
 });
 
-const ASYNC_REWAKE_SUMMARY_MEMBER = NOTIFICATION_PAYLOAD_SCHEMA.anyOf[14];
+const ASYNC_REWAKE_SUMMARY_MEMBER = NOTIFICATION_PAYLOAD_SCHEMA.anyOf[15];
 
 function diagnosticPayload(): Record<string, unknown> {
   return {
@@ -482,7 +589,7 @@ test("rejects an async-rewake-summary payload that carries summary", () => {
   assert.strictEqual(valid, false);
 });
 
-const HOOK_NOTICE_MEMBER = NOTIFICATION_PAYLOAD_SCHEMA.anyOf[20];
+const HOOK_NOTICE_MEMBER = NOTIFICATION_PAYLOAD_SCHEMA.anyOf[21];
 
 function hookNoticePayload(): Record<string, unknown> {
   return {
@@ -526,7 +633,7 @@ test("D-CF5-14: rejects a hook-notice payload that carries summary in place of t
   assert.strictEqual(valid, false);
 });
 
-const RELOAD_STARTED_MEMBER = NOTIFICATION_PAYLOAD_SCHEMA.anyOf[21];
+const RELOAD_STARTED_MEMBER = NOTIFICATION_PAYLOAD_SCHEMA.anyOf[22];
 
 function reloadStartedPayload(): Record<string, unknown> {
   return {
@@ -567,7 +674,7 @@ test("RELOADCMD-D1: rejects a reload-started payload that carries a field beyond
   assert.strictEqual(valid, false);
 });
 
-const STATE_GENERATION_SKIPPED_MEMBER = NOTIFICATION_PAYLOAD_SCHEMA.anyOf[22];
+const STATE_GENERATION_SKIPPED_MEMBER = NOTIFICATION_PAYLOAD_SCHEMA.anyOf[23];
 
 function stateGenerationSkippedPayload(): Record<string, unknown> {
   return {
@@ -607,7 +714,7 @@ test("GEN-02: rejects a state-generation-skipped payload with an empty found val
   assert.strictEqual(valid, false);
 });
 
-const STATE_GENERATION_REFUSED_MEMBER = NOTIFICATION_PAYLOAD_SCHEMA.anyOf[23];
+const STATE_GENERATION_REFUSED_MEMBER = NOTIFICATION_PAYLOAD_SCHEMA.anyOf[24];
 
 function stateGenerationRefusedPayload(): Record<string, unknown> {
   return {
@@ -650,7 +757,7 @@ test("GEN-03: rejects a state-generation-refused payload that carries a reason",
   assert.strictEqual(valid, false);
 });
 
-const FORK_RESULT_MEMBER = NOTIFICATION_PAYLOAD_SCHEMA.anyOf[24];
+const FORK_RESULT_MEMBER = NOTIFICATION_PAYLOAD_SCHEMA.anyOf[25];
 
 function forkResultPayload(): Record<string, unknown> {
   return {
@@ -689,6 +796,148 @@ test("FMRUN-04: rejects a fork-result payload without the typed token", () => {
   assert.deepStrictEqual(errors, [{ keyword: "required", instancePath: "" }]);
   assert.strictEqual(valid, false);
 });
+
+const SCOPE_ROOTS_REFUSED_MEMBER = NOTIFICATION_PAYLOAD_SCHEMA.anyOf[26];
+
+function scopeRootsRefusedPayload(): Record<string, unknown> {
+  return {
+    schemaVersion: 1,
+    origin: { kind: "command", commandId: "plugin install", invocationId: "install-run" },
+    kind: "scope-roots-refused",
+    severity: "error",
+    needsReload: false,
+    relation: "shared",
+  };
+}
+
+for (const relation of ["shared", "uncertain"]) {
+  test(`ISO-03: accepts a command-origin scope-roots-refused payload with relation ${relation}`, () => {
+    // arrange
+    const payload = { ...scopeRootsRefusedPayload(), relation };
+
+    // act
+    const errors = leafErrors(SCOPE_ROOTS_REFUSED_MEMBER, payload);
+    const valid = Compile(NOTIFICATION_PAYLOAD_SCHEMA).Check(payload);
+
+    // assert
+    assert.deepStrictEqual(errors, []);
+    assert.strictEqual(valid, true);
+  });
+}
+
+test("ISO-03: rejects a scope-roots-refused payload with a third relation", () => {
+  // arrange
+  const payload = { ...scopeRootsRefusedPayload(), relation: "distinct" };
+
+  // act
+  const valid = Compile(NOTIFICATION_PAYLOAD_SCHEMA).Check(payload);
+
+  // assert
+  assert.strictEqual(valid, false);
+});
+
+test("ISO-03 / D-SI-01: rejects a scope-roots-refused payload that carries a path", () => {
+  // arrange
+  const payload = { ...scopeRootsRefusedPayload(), path: "/home/user/project/.pi" };
+
+  // act
+  const errors = leafErrors(SCOPE_ROOTS_REFUSED_MEMBER, payload);
+  const valid = Compile(NOTIFICATION_PAYLOAD_SCHEMA).Check(payload);
+
+  // assert
+  assert.deepStrictEqual(errors, [
+    { keyword: "boolean", instancePath: "/path" },
+    { keyword: "additionalProperties", instancePath: "" },
+  ]);
+  assert.strictEqual(valid, false);
+});
+
+const SCOPE_ROOTS_SHARED_MEMBER = NOTIFICATION_PAYLOAD_SCHEMA.anyOf[27];
+
+function scopeRootsSharedPayload(): Record<string, unknown> {
+  return {
+    schemaVersion: 1,
+    origin: { kind: "load" },
+    kind: "scope-roots-shared",
+    severity: "warning",
+    needsReload: false,
+    relation: "uncertain",
+  };
+}
+
+test("ISO-01: accepts a load-origin scope-roots-shared payload", () => {
+  // arrange
+  const payload = scopeRootsSharedPayload();
+
+  // act
+  const errors = leafErrors(SCOPE_ROOTS_SHARED_MEMBER, payload);
+  const valid = Compile(NOTIFICATION_PAYLOAD_SCHEMA).Check(payload);
+
+  // assert
+  assert.deepStrictEqual(errors, []);
+  assert.strictEqual(valid, true);
+});
+
+test("ISO-01: rejects a scope-roots-shared payload without a relation", () => {
+  // arrange
+  const { relation: _relation, ...payload } = scopeRootsSharedPayload();
+
+  // act
+  const valid = Compile(NOTIFICATION_PAYLOAD_SCHEMA).Check(payload);
+
+  // assert
+  assert.strictEqual(valid, false);
+});
+
+const WORKFLOW_FOLDER_SHARED_MEMBER = NOTIFICATION_PAYLOAD_SCHEMA.anyOf[28];
+
+function workflowFolderSharedPayload(): Record<string, unknown> {
+  return {
+    schemaVersion: 1,
+    origin: { kind: "load" },
+    kind: "workflow-folder-shared",
+    severity: "warning",
+    needsReload: false,
+    relation: "shared",
+    plugins: ["a@m", "b@m"],
+  };
+}
+
+test("WISO-05: accepts a load-origin workflow-folder-shared payload", () => {
+  // arrange
+  const payload = workflowFolderSharedPayload();
+
+  // act
+  const errors = leafErrors(WORKFLOW_FOLDER_SHARED_MEMBER, payload);
+  const valid = Compile(NOTIFICATION_PAYLOAD_SCHEMA).Check(payload);
+
+  // assert
+  assert.deepStrictEqual(errors, []);
+  assert.strictEqual(valid, true);
+});
+
+for (const { title, payload } of [
+  {
+    title: "without plugins",
+    payload: (({ plugins: _plugins, ...rest }) => rest)(workflowFolderSharedPayload()),
+  },
+  {
+    title: "with a third relation",
+    payload: { ...workflowFolderSharedPayload(), relation: "distinct" },
+  },
+  {
+    title: "with a path",
+    payload: { ...workflowFolderSharedPayload(), path: "/home/user/.pi/workflows" },
+  },
+]) {
+  test(`WISO-05 / D-SI-02: rejects a workflow-folder-shared payload ${title}`, () => {
+    // act
+    const valid = Compile(NOTIFICATION_PAYLOAD_SCHEMA).Check(payload);
+
+    // assert
+    assert.strictEqual(valid, false);
+  });
+}
 
 function mcpConfigNoticesPayload(notices: readonly unknown[]): Record<string, unknown> {
   return {
@@ -1017,6 +1266,20 @@ test("D-RG3-02: accepts the hook matcher mismatch reason on an installed row", (
   // assert
   assert.strictEqual(valid, true, JSON.stringify([...validator.Errors(payload)]));
 });
+
+for (const reason of ["workflow folder shared", "workflow name taken", "workflow kept"]) {
+  test(`D-SI-02: accepts the ${reason} reason`, () => {
+    // arrange
+    const payload = cascadePayloadWith({ ...failedRow(), reasons: [reason] });
+    const validator = Compile(NOTIFICATION_PAYLOAD_SCHEMA);
+
+    // act
+    const valid = validator.Check(payload);
+
+    // assert
+    assert.strictEqual(valid, true, JSON.stringify([...validator.Errors(payload)]));
+  });
+}
 
 for (const status of ["will add", "will remove"]) {
   test(`D-20: accepts a pending cascade whose marketplace status is ${status}`, () => {

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
+import { ChildProcess, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
-import { EventEmitter, once } from "node:events";
+import { once } from "node:events";
 import { mkdir, mkdtemp, readFile, readdir, rm, stat, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -52,7 +52,7 @@ import type {
   ToolCallEvent,
   ToolResultEvent,
 } from "../../../../extensions/pi-claude-marketplace/platform/pi-api.ts";
-import type { ChildProcess, SpawnOptions } from "node:child_process";
+import type { SpawnOptions } from "node:child_process";
 
 const PLAIN_ANSWER =
   '{"systemMessage":"remember","hookSpecificOutput":{"additionalContext":"context"}}';
@@ -716,7 +716,7 @@ interface ChildOptions {
 }
 
 function createChild(pid: number | undefined, options: ChildOptions = {}): ChildHarness {
-  const events = new EventEmitter();
+  const events = new ChildProcess();
   const stdin = options.stdin === undefined ? new PassThrough() : options.stdin;
   const stdout = new PassThrough();
   const stderr = new PassThrough();

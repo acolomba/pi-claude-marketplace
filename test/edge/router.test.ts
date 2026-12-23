@@ -94,9 +94,46 @@ test("executes a selected list route without selecting its handler again", async
   verify(handlers);
 });
 
+// ISO-01: the handler mocks take exact parameters, so a fourth argument that
+// is present but undefined fails the case with no view.
+test("ISO-01: passes the view of a read-only command to the handler as its fourth argument", async () => {
+  // arrange
+  const { ctx, notifications, verifyBoundary } = createNotificationBoundary(0);
+  const run = runWithNothingLoaded();
+  const view = { scope: "user" } as const;
+  const handlers = mock<SubcommandHandlers>({ exactParams: true, name: "subcommand handlers" });
+  when(() => handlers.list("--scope project", ctx, run, view)).thenResolve(undefined);
+  const route = selectClaudePluginRoute("list --scope project", handlers, ctx);
+
+  // act
+  await routeClaudePlugin(route, handlers, ctx, run, view);
+
+  // assert
+  assert.deepStrictEqual(notifications, []);
+  verifyBoundary();
+  verify(handlers);
+});
+
+test("ISO-01: passes no fourth argument to the handler when the command has no view", async () => {
+  // arrange
+  const { ctx, notifications, verifyBoundary } = createNotificationBoundary(0);
+  const run = runWithNothingLoaded();
+  const handlers = mock<SubcommandHandlers>({ exactParams: true, name: "subcommand handlers" });
+  when(() => handlers.list("--scope project", ctx, run)).thenResolve(undefined);
+  const route = selectClaudePluginRoute("list --scope project", handlers, ctx);
+
+  // act
+  await routeClaudePlugin(route, handlers, ctx, run);
+
+  // assert
+  assert.deepStrictEqual(notifications, []);
+  verifyBoundary();
+  verify(handlers);
+});
+
 // RELOADCMD-D1: the usage of a host that takes later commands lists reload.
 const EXPECTED_SESSIONFUL_USAGE =
-  "Usage: /claude:plugin <bootstrap|install|uninstall|prune|update|fetch|reinstall|list|ls|info|pending|apply|reset|autoapply|enable|disable|import|browse|reload|marketplace|market|help> ...\n" +
+  "Usage: /claude:plugin <bootstrap|install|uninstall|prune|update|fetch|reinstall|list|ls|info|search|pending|apply|reset|autoapply|enable|disable|import|browse|reload|marketplace|market|help> ...\n" +
   "  bootstrap                                          add anthropics/claude-plugins-official to user scope\n" +
   "  install <plugin>@<marketplace> [--scope user|project]\n" +
   "  uninstall <plugin>@<marketplace> [--scope user|project] [--keep-data] [--local] [--prune]\n" +
@@ -106,6 +143,7 @@ const EXPECTED_SESSIONFUL_USAGE =
   "  reinstall [<plugin>@<marketplace> | @<marketplace>] [--scope user|project]\n" +
   "  list [<marketplace>] [--scope user|project]   (alias: ls)\n" +
   "  info <plugin>@<marketplace> [--scope user|project]\n" +
+  "  search <term>... [--scope user|project]\n" +
   "  pending [--scope user|project]\n" +
   "  apply [--scope user|project]\n" +
   "  reset [--scope user|project] [--keep-data]\n" +
@@ -116,12 +154,12 @@ const EXPECTED_SESSIONFUL_USAGE =
   "  browse\n" +
   "  reload                                             activate pending plugin changes in the current session\n" +
   "  marketplace <add|remove|rm|list|ls|info|update|autoupdate|noautoupdate> ...   (alias: market)\n" +
-  "  help [marketplace]";
+  "  help [marketplace|search]";
 
 // RELOADCMD-D1: the usage of a host that takes no later commands, the bytes of
 // the usage before the reload subcommand existed.
 const EXPECTED_ONE_SHOT_USAGE =
-  "Usage: /claude:plugin <bootstrap|install|uninstall|prune|update|fetch|reinstall|list|ls|info|pending|apply|reset|autoapply|enable|disable|import|browse|marketplace|market|help> ...\n" +
+  "Usage: /claude:plugin <bootstrap|install|uninstall|prune|update|fetch|reinstall|list|ls|info|search|pending|apply|reset|autoapply|enable|disable|import|browse|marketplace|market|help> ...\n" +
   "  bootstrap                                          add anthropics/claude-plugins-official to user scope\n" +
   "  install <plugin>@<marketplace> [--scope user|project]\n" +
   "  uninstall <plugin>@<marketplace> [--scope user|project] [--keep-data] [--local] [--prune]\n" +
@@ -131,6 +169,7 @@ const EXPECTED_ONE_SHOT_USAGE =
   "  reinstall [<plugin>@<marketplace> | @<marketplace>] [--scope user|project]\n" +
   "  list [<marketplace>] [--scope user|project]   (alias: ls)\n" +
   "  info <plugin>@<marketplace> [--scope user|project]\n" +
+  "  search <term>... [--scope user|project]\n" +
   "  pending [--scope user|project]\n" +
   "  apply [--scope user|project]\n" +
   "  reset [--scope user|project] [--keep-data]\n" +
@@ -140,7 +179,7 @@ const EXPECTED_ONE_SHOT_USAGE =
   "  import [--scope user|project]\n" +
   "  browse\n" +
   "  marketplace <add|remove|rm|list|ls|info|update|autoupdate|noautoupdate> ...   (alias: market)\n" +
-  "  help [marketplace]";
+  "  help [marketplace|search]";
 
 test("preserves ordered duplicate rejections around a handler emission on the same run", async () => {
   // arrange
@@ -294,6 +333,7 @@ const TOP_LEVEL_DISPATCH: readonly DispatchRow[] = [
   { subcommand: "list", handler: "list", commandId: "plugin list" },
   { subcommand: "ls", handler: "list", commandId: "plugin list" },
   { subcommand: "info", handler: "pluginInfo", commandId: "plugin info" },
+  { subcommand: "search", handler: "search", commandId: "plugin search" },
   { subcommand: "pending", handler: "pending", commandId: "plugin pending" },
   { subcommand: "apply", handler: "pluginApply", commandId: "plugin apply" },
   { subcommand: "reset", handler: "pluginReset", commandId: "plugin reset" },

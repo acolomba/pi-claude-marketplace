@@ -2,9 +2,9 @@
   "model_profile": "quality",
   "model_profile_overrides": {
     "codex": {
-      "opus": "gpt-6-astra",
-      "sonnet": "gpt-6-sol",
-      "haiku": "gpt-6-luna"
+      "opus": "gpt-6.3-astra",
+      "sonnet": "gpt-6.2-sol",
+      "haiku": "gpt-6.1-terra"
     }
   },
   "git": {
@@ -20,7 +20,7 @@
     "use_worktrees": true,
     "research_before_questions": true,
     "nyquist_validation": true,
-    "ai_integration_phase": true,
+    "ai_integration_phase": false,
     "research": true,
     "pattern_mapper": true,
     "tdd_mode": false,
@@ -32,7 +32,10 @@
     "compact_content": false,
     "skip_discuss": false,
     "test_gate_timeout": 2400,
-    "_auto_chain_active": false
+    "_auto_chain_active": false,
+    "api_coverage_gate": true,
+    "schema_push_detection": false,
+    "windows_enforce": true
   },
   "effort": {
     "agent_overrides": {
@@ -83,5 +86,8 @@
   },
   "hooks": {
     "context_warnings": true
+  },
+  "autopause": {
+    "enabled": true
   }
 }

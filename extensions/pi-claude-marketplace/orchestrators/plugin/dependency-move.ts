@@ -74,6 +74,8 @@ export interface DependencyMoveContext {
   readonly mapModel?: boolean;
   /** D-SG-19: the operation's GitHub transport context, so a move clones as the command does. */
   readonly transportContext?: NonNullable<PreparePluginUpdateOptions["transportContext"]>;
+  /** D-SI-02: reads the other claimants' records, as the command does. */
+  readonly readWorkflowClaims?: NonNullable<CascadeThreePhaseArgs["readWorkflowClaims"]>;
   readonly cloneCacheSeam?: PreparePluginUpdateOptions["cloneCacheSeam"];
   readonly constraintGate?: PreparePluginUpdateOptions["constraintGate"];
   /** D-10-18: one memo pair per operation, so the judge and the move list a source once. */
@@ -177,6 +179,9 @@ function moveArgs(
     ...(context.partial !== undefined && { partial: context.partial }),
     ...(context.mapModel !== undefined && { mapModel: context.mapModel }),
     ...(context.transportContext !== undefined && { transportContext: context.transportContext }),
+    ...(context.readWorkflowClaims !== undefined && {
+      readWorkflowClaims: context.readWorkflowClaims,
+    }),
     ...(context.cloneCacheSeam !== undefined && { cloneCacheSeam: context.cloneCacheSeam }),
     ...(context.constraintGate !== undefined && { constraintGate: context.constraintGate }),
     ...(context.stateTransaction !== undefined && { stateTransaction: context.stateTransaction }),

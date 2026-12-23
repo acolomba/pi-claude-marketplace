@@ -56,6 +56,8 @@ export interface DependencyCaller {
   readonly partial?: boolean;
   /** D-SG-19: the command's GitHub transport context, which its moves and installs share. */
   readonly transportContext?: PluginTransportContext;
+  /** D-SI-02: reads the other claimants' records, as on `ThreePhaseArgs`. */
+  readonly readWorkflowClaims?: ThreePhaseArgs["readWorkflowClaims"];
 }
 
 /** Where an operation's dependencies land: one scope (D-03-05). */
@@ -75,11 +77,14 @@ export interface DependencyMoveOwners {
 /** The caller fields a dependency move reads, spread only when set. */
 function callerFields(
   caller: DependencyCaller,
-): Pick<DependencyMoveContext, "mapModel" | "partial" | "transportContext"> {
+): Pick<DependencyMoveContext, "mapModel" | "partial" | "transportContext" | "readWorkflowClaims"> {
   return {
     ...(caller.partial !== undefined && { partial: caller.partial }),
     ...(caller.mapModel !== undefined && { mapModel: caller.mapModel }),
     ...(caller.transportContext !== undefined && { transportContext: caller.transportContext }),
+    ...(caller.readWorkflowClaims !== undefined && {
+      readWorkflowClaims: caller.readWorkflowClaims,
+    }),
   };
 }
 

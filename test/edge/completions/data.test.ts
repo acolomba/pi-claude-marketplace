@@ -1,14 +1,13 @@
 // Owner suite for `edge/completions/data.ts`, the completion data layer: five
-// pure token helpers plus three cache-backed accessors that reach scoped state
-// and marketplace manifests through the injected `LocationsResolver` seam.
+// pure token helpers plus three accessors that reach scoped state and the
+// plugin rows through the injected `LocationsResolver` seam.
 //
 // The resolver is a declared parameter, so every case builds a typed fake and
-// seeds it per case. Nothing here simulates a filesystem with a graph of stub
-// functions -- the only real disk this module touches is the completion cache,
-// which writes under a temporary root owned by the case.
+// seeds it per case. This module touches no disk: it hands the completion cache
+// on to the resolver and never uses it itself.
 //
 // This surface is read-only and must never reach the network (NFR-5), and the
-// cases that reach a collaborator -- the three cache-backed accessors -- own a
+// cases that reach a collaborator -- the three accessors -- own a
 // context-installed fail-fast replacement of `https.request`, Node's in-process
 // HTTPS client. NO CASE ASSERTS A CALL COUNT AGAINST IT, and the replacement
 // is NOT presented as an offline proof: `data.ts`'s import closure holds no HTTP
@@ -22,7 +21,7 @@
 // no resolver and touches nothing outside its arguments.
 //
 // The status vocabulary seeded below is owned by
-// `test/shared/completion-cache.test.ts` and by
+// `test/orchestrators/edge-deps.test.ts` and by
 // `test/orchestrators/plugin/plugin-state-classifier.test.ts`; every status
 // here is a written-out literal, never a value this suite derives by re-running
 // the classification it is checking. Likewise every expected candidate list is
@@ -33,10 +32,7 @@
 // no target here.
 
 import assert from "node:assert/strict";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
 import https from "node:https";
-import { tmpdir } from "node:os";
-import path from "node:path";
 import { describe, test, type TestContext } from "node:test";
 
 import {
@@ -47,19 +43,18 @@ import {
   getPluginRefCompletions,
   splitCompletionInput,
 } from "../../../extensions/pi-claude-marketplace/edge/completions/data.ts";
-import {
-  createCompletionCache,
-  ManifestSoftFailError,
-} from "../../../extensions/pi-claude-marketplace/shared/completion-cache.ts";
+import { createCompletionCache } from "../../../extensions/pi-claude-marketplace/shared/completion-cache.ts";
 import { StateGenerationError } from "../../../extensions/pi-claude-marketplace/shared/errors.ts";
 
-import type { ActiveMcpImplementation } from "../../../extensions/pi-claude-marketplace/domain/mcp-implementation.ts";
 import type {
   LocationsResolver,
   PluginRefCompletionMode,
 } from "../../../extensions/pi-claude-marketplace/edge/completions/data.ts";
-import type { MarketplaceStateRecordLike } from "../../../extensions/pi-claude-marketplace/orchestrators/edge-deps.ts";
-import type { PluginIndexRow } from "../../../extensions/pi-claude-marketplace/shared/completion-cache.ts";
+import type {
+  MarketplaceStateRecordLike,
+  PluginIndexRow,
+} from "../../../extensions/pi-claude-marketplace/orchestrators/edge-deps.ts";
+import type { CompletionCache } from "../../../extensions/pi-claude-marketplace/shared/completion-cache.ts";
 import type { Scope } from "../../../extensions/pi-claude-marketplace/shared/types.ts";
 
 type PluginMapOptions = Omit<Parameters<typeof getPluginRefCompletions>[5], "allowMarketplaceOnly">;
@@ -70,14 +65,10 @@ interface ResolverSeed {
   readonly manifests?: Partial<Record<Scope, Record<string, readonly PluginIndexRow[]>>>;
   /** Scopes whose state read rejects, so a propagation case can seed one side. */
   readonly stateFailures?: Partial<Record<Scope, Error>>;
-  /** Scoped marketplaces whose manifest read rejects with a specific error. */
-  readonly manifestFailures?: Partial<Record<Scope, Record<string, Error>>>;
-  /** The implementation the resolver classifies for (default `adapter`). */
-  readonly mcpImplementation?: ActiveMcpImplementation;
 }
 
 interface SeededResolver {
-  readonly completionCache: ReturnType<typeof createCompletionCache>;
+  readonly completionCache: CompletionCache;
   readonly resolver: LocationsResolver;
 }
 
@@ -86,9 +77,8 @@ interface SeededResolver {
  * throw owned by the test context, which restores it after the case.
  *
  * This is a HERMETICITY DEVICE, not an offline proof, and no case asserts a
- * call count against it. `data.ts`'s repository-local import closure --
- * `shared/atomic-json.ts`, `shared/completion-cache.ts`, `shared/errors.ts`,
- * and `shared/types.ts` -- contains no HTTP client of any kind, so a count
+ * call count against it. `data.ts`'s repository-local import closure
+ * contains no HTTP client of any kind, so a count
  * asserted here could not rise whatever this module did. What the replacement
  * does buy is that a dial-out this surface
  * acquires LATER fails the case where it happens instead of passing silently:
@@ -110,35 +100,17 @@ function installNetworkTrap(t: TestContext): void {
 }
 
 /**
- * One temporary cache root and completion-cache owner per case. Removal is
- * registered before the module under test runs, so an early throw still
- * unwinds the filesystem fixture.
+ * One resolver over the seed and one completion-cache owner per case. A
+ * marketplace without seeded rows has none, as one that cannot be read (TC-8).
  *
- * No environment is substituted here. Neither `data.ts`, `shared/completion-
- * cache.ts` nor anything else in their import closure reads `process.env`,
- * `homedir()` or `getAgentDir()` -- every path this module touches arrives
- * through the injected resolver or through the cache path the resolver hands
- * back. A `HOME` substitution would change nothing observable, so this helper
- * does not carry one.
+ * No environment is substituted here. Nothing in the import closure of
+ * `data.ts` reads `process.env`, `homedir()` or `getAgentDir()` on these paths:
+ * the injected resolver answers every read.
  */
-async function seedResolver(
-  t: TestContext,
-  label: string,
-  seed: ResolverSeed,
-): Promise<SeededResolver> {
-  const completionCache = createCompletionCache();
-  const cacheRoot = await mkdtemp(path.join(tmpdir(), `completions-data-${label}-cache-`));
-  t.after(async () => {
-    await rm(cacheRoot, { recursive: true, force: true });
-  });
+function seedResolver(t: TestContext, seed: ResolverSeed): SeededResolver {
   installNetworkTrap(t);
 
   const resolver = {
-    mcpImplementation: seed.mcpImplementation ?? "adapter",
-
-    pluginCachePath: (scope: Scope, marketplace: string): Promise<string> =>
-      Promise.resolve(path.join(cacheRoot, scope, "plugins", `${marketplace}.json`)),
-
     loadStateForScope: (
       scope: Scope,
     ): Promise<{ marketplaces: Record<string, MarketplaceStateRecordLike> }> => {
@@ -150,28 +122,14 @@ async function seedResolver(
       return Promise.resolve({ marketplaces: seed.marketplaces?.[scope] ?? {} });
     },
 
-    loadManifestForMarketplace: (
-      scope: Scope,
-      marketplace: string,
-    ): Promise<readonly PluginIndexRow[]> => {
-      const failure = seed.manifestFailures?.[scope]?.[marketplace];
-      if (failure !== undefined) {
-        return Promise.reject(failure);
-      }
-
-      const rows = seed.manifests?.[scope]?.[marketplace];
-      if (rows === undefined) {
-        return Promise.reject(new Error(`no manifest seeded for ${scope}/${marketplace}`));
-      }
-
-      return Promise.resolve(rows);
-    },
+    pluginRows: (scope: Scope, marketplace: string): Promise<readonly PluginIndexRow[]> =>
+      Promise.resolve(seed.manifests?.[scope]?.[marketplace] ?? []),
   } satisfies LocationsResolver;
 
-  return { completionCache, resolver };
+  return { completionCache: createCompletionCache(), resolver };
 }
 
-/** Every derived status the plugin-index cache can carry, in one marketplace. */
+/** Every status a plugin row can carry, in one marketplace. */
 function everyStatusManifest(): readonly PluginIndexRow[] {
   return [
     { name: "held", status: "installed" },
@@ -219,7 +177,7 @@ for (const { argumentTextPrefix, currentPrefix, expectedItem } of [
 ]) {
   test(`completion replaces the whole argument text with ${JSON.stringify(expectedItem.value)}`, async (t) => {
     // arrange
-    const { resolver, completionCache } = await seedResolver(t, "item-public", {
+    const { resolver, completionCache } = seedResolver(t, {
       marketplaces: { user: { official: {}, secondary: {} } },
       manifests: {
         user: {
@@ -425,7 +383,7 @@ describe("getMarketplaceCompletions", () => {
 describe("getMarketplaceNamesAcrossScopes", () => {
   test("unions both scopes in first-seen order and records a shared name once", async (t) => {
     // arrange
-    const { resolver } = await seedResolver(t, "names-union", {
+    const { resolver } = seedResolver(t, {
       marketplaces: {
         user: { zeta: {}, shared: {} },
         project: { shared: {}, beta: {} },
@@ -441,7 +399,7 @@ describe("getMarketplaceNamesAcrossScopes", () => {
 
   test("returns the names when only one scope holds a marketplace", async (t) => {
     // arrange
-    const { resolver } = await seedResolver(t, "names-one-scope", {
+    const { resolver } = seedResolver(t, {
       marketplaces: { project: { internal: {} } },
     });
 
@@ -454,7 +412,7 @@ describe("getMarketplaceNamesAcrossScopes", () => {
 
   test("returns an empty union when neither scope has a marketplace", async (t) => {
     // arrange
-    const { resolver } = await seedResolver(t, "names-empty", {});
+    const { resolver } = seedResolver(t, {});
 
     // act
     const names = await getMarketplaceNamesAcrossScopes(resolver);
@@ -469,7 +427,7 @@ describe("getMarketplaceNamesAcrossScopes", () => {
   ] satisfies readonly { failingScope: Scope; expected: readonly string[] }[]) {
     test(`leaves out the ${failingScope} scope whose state read fails and keeps the other scope's names (NFR-2)`, async (t) => {
       // arrange
-      const { resolver } = await seedResolver(t, `names-fail-${failingScope}`, {
+      const { resolver } = seedResolver(t, {
         marketplaces: { user: { zeta: {} }, project: { beta: {} } },
         stateFailures: {
           [failingScope]: new StateGenerationError(`/${failingScope}/state.json`, "3"),
@@ -486,38 +444,53 @@ describe("getMarketplaceNamesAcrossScopes", () => {
 });
 
 describe("getPluginRefCompletions candidate policy", () => {
-  test("reads plugin rows through the required completion cache", async (t) => {
-    // arrange
-    const { resolver } = await seedResolver(t, "map-required-cache", {
-      marketplaces: { user: { official: {} } },
-      manifests: { user: { official: [{ name: "resolver-row", status: "installed" }] } },
-    });
-    const cache = createCompletionCache();
-    const cachePath = await resolver.pluginCachePath("user", "official");
-    await cache.getPluginIndex(
-      cachePath,
-      "user",
-      "official",
-      () => Promise.resolve([{ name: "cache-row", status: "installed" }]),
-      { mcpImplementation: "adapter" },
-    );
-    await rm(cachePath);
+  for (const { mode, expected } of [
+    { mode: "install", expected: [{ label: "fresh@official", value: "fresh@official " }] },
+    { mode: "uninstall", expected: [{ label: "held@official", value: "held@official " }] },
+    {
+      mode: "info",
+      expected: [
+        { label: "held@official", value: "held@official " },
+        { label: "fresh@official", value: "fresh@official " },
+      ],
+    },
+  ] satisfies readonly {
+    readonly mode: PluginRefCompletionMode;
+    readonly expected: readonly { readonly label: string; readonly value: string }[];
+  }[]) {
+    test(`SCACHE-01: ${mode} gives the resolver the cache of the lookup`, async (t) => {
+      // arrange
+      const { completionCache, resolver: seededResolver } = seedResolver(t, {
+        marketplaces: { user: { official: {} } },
+      });
+      const receivedCaches: CompletionCache[] = [];
+      const resolver: LocationsResolver = {
+        ...seededResolver,
+        pluginRows: (_scope, _marketplace, receivedCache) => {
+          receivedCaches.push(receivedCache);
+          return Promise.resolve([
+            { name: "held", status: "installed" },
+            { name: "fresh", status: "available" },
+          ]);
+        },
+      };
 
-    // act
-    const candidatesByPlugin = await getPluginRefCompletions("uninstall", "", "", resolver, cache, {
-      allowMarketplaceOnly: true,
-      targetScope: "user",
-    });
+      // act
+      const candidates = await getPluginRefCompletions(mode, "", "", resolver, completionCache, {
+        allowMarketplaceOnly: true,
+        targetScope: "user",
+      });
 
-    // assert
-    assert.deepStrictEqual(candidatesByPlugin, [
-      { label: "cache-row@official", value: "cache-row@official " },
-    ]);
-  });
+      // assert
+      assert.deepStrictEqual(candidates, expected);
+      assert.strictEqual(receivedCaches.length, 1);
+      assert.strictEqual(receivedCaches[0], completionCache);
+    });
+  }
 
   test("install offers the not-yet-installed and not-yet-fetched rows of the default user scope", async (t) => {
     // arrange
-    const { completionCache, resolver } = await seedResolver(t, "map-install", {
+    const { completionCache, resolver } = seedResolver(t, {
       marketplaces: { user: { official: {} } },
       manifests: { user: { official: everyStatusManifest() } },
     });
@@ -542,7 +515,7 @@ describe("getPluginRefCompletions candidate policy", () => {
   test("install with the partial option trades the not-fetched row for the degraded one", async (t) => {
     // arrange
     const options = { partial: true } satisfies PluginMapOptions;
-    const { completionCache, resolver } = await seedResolver(t, "map-install-partial", {
+    const { completionCache, resolver } = seedResolver(t, {
       marketplaces: { user: { official: {} } },
       manifests: { user: { official: everyStatusManifest() } },
     });
@@ -566,7 +539,7 @@ describe("getPluginRefCompletions candidate policy", () => {
 
   test("install excludes a plugin already recorded in the target scope (CMP-7)", async (t) => {
     // arrange
-    const { completionCache, resolver } = await seedResolver(t, "map-install-recorded", {
+    const { completionCache, resolver } = seedResolver(t, {
       marketplaces: { user: { official: { plugins: { held: {} } } } },
       manifests: {
         user: {
@@ -597,7 +570,7 @@ describe("getPluginRefCompletions candidate policy", () => {
   test("a project install reads project marketplaces first and falls back to unshadowed user ones (CMP-8)", async (t) => {
     // arrange
     const options = { targetScope: "project" } satisfies PluginMapOptions;
-    const { completionCache, resolver } = await seedResolver(t, "map-install-project", {
+    const { completionCache, resolver } = seedResolver(t, {
       marketplaces: {
         user: { official: {}, "user-only-mp": {} },
         project: { official: {} },
@@ -631,7 +604,7 @@ describe("getPluginRefCompletions candidate policy", () => {
   for (const mode of INSTALLED_INVENTORY_MODES) {
     test(`${mode} offers the whole installed inventory and nothing outside it`, async (t) => {
       // arrange
-      const { completionCache, resolver } = await seedResolver(t, `map-inventory-${mode}`, {
+      const { completionCache, resolver } = seedResolver(t, {
         marketplaces: { user: { official: {} } },
         manifests: { user: { official: everyStatusManifest() } },
       });
@@ -660,7 +633,7 @@ describe("getPluginRefCompletions candidate policy", () => {
   for (const mode of INSTALLED_INVENTORY_MODES) {
     test(`the partial option narrows ${mode} to the rows with a newer candidate`, async (t) => {
       // arrange
-      const { completionCache, resolver } = await seedResolver(t, `map-inventory-partial-${mode}`, {
+      const { completionCache, resolver } = seedResolver(t, {
         marketplaces: { user: { official: {} } },
         manifests: { user: { official: everyStatusManifest() } },
       });
@@ -689,7 +662,7 @@ describe("getPluginRefCompletions candidate policy", () => {
 
   test("an installed-inventory mode without an explicit scope reads project before user", async (t) => {
     // arrange
-    const { completionCache, resolver } = await seedResolver(t, "map-inventory-both", {
+    const { completionCache, resolver } = seedResolver(t, {
       marketplaces: { user: { official: {} }, project: { internal: {} } },
       manifests: {
         user: { official: [{ name: "user-side", status: "installed" }] },
@@ -716,7 +689,7 @@ describe("getPluginRefCompletions candidate policy", () => {
 
   test("an explicit target scope narrows an installed-inventory mode to that scope alone", async (t) => {
     // arrange
-    const { completionCache, resolver } = await seedResolver(t, "map-inventory-scoped", {
+    const { completionCache, resolver } = seedResolver(t, {
       marketplaces: { user: { official: {} }, project: { internal: {} } },
       manifests: {
         user: { official: [{ name: "user-side", status: "installed" }] },
@@ -745,7 +718,7 @@ describe("getPluginRefCompletions candidate policy", () => {
 
   test("fetch offers the warm and warmable rows and ignores the partial option", async (t) => {
     // arrange
-    const { completionCache, resolver } = await seedResolver(t, "map-fetch", {
+    const { completionCache, resolver } = seedResolver(t, {
       marketplaces: { user: { official: {} } },
       manifests: { user: { official: everyStatusManifest() } },
     });
@@ -776,7 +749,7 @@ describe("getPluginRefCompletions candidate policy", () => {
 
   test("an explicit target scope narrows fetch to that scope alone", async (t) => {
     // arrange
-    const { completionCache, resolver } = await seedResolver(t, "map-fetch-scoped", {
+    const { completionCache, resolver } = seedResolver(t, {
       marketplaces: { user: { official: {} }, project: { internal: {} } },
       manifests: {
         user: { official: [{ name: "user-side", status: "remote" }] },
@@ -805,7 +778,7 @@ describe("getPluginRefCompletions candidate policy", () => {
 
   test("info spans both scopes with no status filter and ignores the target scope", async (t) => {
     // arrange
-    const { completionCache, resolver } = await seedResolver(t, "map-info", {
+    const { completionCache, resolver } = seedResolver(t, {
       marketplaces: { user: { official: {} }, project: { internal: {} } },
       manifests: {
         user: {
@@ -842,7 +815,7 @@ describe("getPluginRefCompletions candidate policy", () => {
 
   test("a plugin carried by two marketplaces records both in visit order", async (t) => {
     // arrange
-    const { completionCache, resolver } = await seedResolver(t, "map-two-marketplaces", {
+    const { completionCache, resolver } = seedResolver(t, {
       marketplaces: { user: { "mp-a": {}, "mp-b": {} } },
       manifests: {
         user: {
@@ -882,7 +855,7 @@ describe("getPluginRefCompletions candidate policy", () => {
 
   test("a marketplace named in both scopes is recorded once for the same plugin", async (t) => {
     // arrange
-    const { completionCache, resolver } = await seedResolver(t, "map-same-name-both-scopes", {
+    const { completionCache, resolver } = seedResolver(t, {
       marketplaces: { user: { official: {} }, project: { official: {} } },
       manifests: {
         user: { official: [{ name: "held", status: "installed" }] },
@@ -908,7 +881,7 @@ describe("getPluginRefCompletions candidate policy", () => {
 
   test("a marketplace whose manifest cannot be loaded contributes no candidates (TC-8)", async (t) => {
     // arrange
-    const { completionCache, resolver } = await seedResolver(t, "map-manifest-soft-fail", {
+    const { completionCache, resolver } = seedResolver(t, {
       marketplaces: { user: { official: {}, "unreadable-mp": {} } },
       manifests: { user: { official: [{ name: "held", status: "installed" }] } },
     });
@@ -927,42 +900,11 @@ describe("getPluginRefCompletions candidate policy", () => {
     assert.deepStrictEqual(candidatesByPlugin, [
       { label: "held@official", value: "held@official " },
     ]);
-  });
-
-  test("passes an already-classified ManifestSoftFailError through without re-wrapping it", async (t) => {
-    // arrange
-    const { completionCache, resolver } = await seedResolver(t, "map-manifest-already-soft-fail", {
-      marketplaces: { user: { official: {}, "unreadable-mp": {} } },
-      manifests: { user: { official: [{ name: "held", status: "installed" }] } },
-      manifestFailures: {
-        user: {
-          "unreadable-mp": new ManifestSoftFailError(new Error("upstream soft fail detail")),
-        },
-      },
-    });
-    const cachePath = await resolver.pluginCachePath("user", "unreadable-mp");
-
-    // act
-    const candidatesByPlugin = await getPluginRefCompletions(
-      "uninstall",
-      "",
-      "",
-      resolver,
-      completionCache,
-      { allowMarketplaceOnly: true },
-    );
-    const persisted = JSON.parse(await readFile(cachePath, "utf8")) as Record<string, unknown>;
-
-    // assert
-    assert.deepStrictEqual(candidatesByPlugin, [
-      { label: "held@official", value: "held@official " },
-    ]);
-    assert.strictEqual(persisted._loadError, "upstream soft fail detail");
   });
 
   test("a scope whose state read fails offers no candidate, and the other scope still does (NFR-2)", async (t) => {
     // arrange
-    const { completionCache, resolver } = await seedResolver(t, "map-state-fail", {
+    const { completionCache, resolver } = seedResolver(t, {
       marketplaces: { user: { official: {} } },
       manifests: { user: { official: [{ name: "held", status: "installed" }] } },
       stateFailures: { project: new Error("state is unreadable for project") },
@@ -984,7 +926,7 @@ describe("getPluginRefCompletions candidate policy", () => {
 
   test("a project install whose target state read fails offers the user marketplaces' installable rows (NFR-2)", async (t) => {
     // arrange
-    const { completionCache, resolver } = await seedResolver(t, "install-target-fail", {
+    const { completionCache, resolver } = seedResolver(t, {
       marketplaces: { user: { official: {} } },
       manifests: { user: { official: [{ name: "fresh", status: "available" }] } },
       stateFailures: { project: new StateGenerationError("/project/state.json", "3") },
@@ -999,60 +941,6 @@ describe("getPluginRefCompletions candidate policy", () => {
     // assert
     assert.deepStrictEqual(candidates, [{ label: "fresh@official", value: "fresh@official " }]);
   });
-});
-
-describe("getPluginRefCompletions MCP implementation stamp (D-P6-22)", () => {
-  for (const { mode, expected } of [
-    { mode: "install", expected: [{ label: "fresh-row@official", value: "fresh-row@official " }] },
-    { mode: "uninstall", expected: [{ label: "held-row@official", value: "held-row@official " }] },
-    {
-      mode: "info",
-      expected: [
-        { label: "fresh-row@official", value: "fresh-row@official " },
-        { label: "held-row@official", value: "held-row@official " },
-      ],
-    },
-  ] satisfies readonly {
-    readonly mode: PluginRefCompletionMode;
-    readonly expected: readonly { readonly label: string; readonly value: string }[];
-  }[]) {
-    test(`${mode} rebuilds rows a cache holds for another implementation`, async (t) => {
-      // arrange
-      const { completionCache, resolver } = await seedResolver(t, `stamp-${mode}`, {
-        marketplaces: { user: { official: {} } },
-        manifests: {
-          user: {
-            official: [
-              { name: "fresh-row", status: "available" },
-              { name: "held-row", status: "installed" },
-            ],
-          },
-        },
-        mcpImplementation: "builtin",
-      });
-      const cachePath = await resolver.pluginCachePath("user", "official");
-      await completionCache.getPluginIndex(
-        cachePath,
-        "user",
-        "official",
-        () =>
-          Promise.resolve([
-            { name: "stale-fresh", status: "available" },
-            { name: "stale-held", status: "installed" },
-          ]),
-        { mcpImplementation: "adapter" },
-      );
-
-      // act
-      const candidates = await getPluginRefCompletions(mode, "", "", resolver, completionCache, {
-        allowMarketplaceOnly: true,
-        targetScope: "user",
-      });
-
-      // assert
-      assert.deepStrictEqual(candidates, expected);
-    });
-  }
 });
 
 describe("getPluginRefCompletions", () => {
@@ -1071,7 +959,7 @@ describe("getPluginRefCompletions", () => {
 
   test("the plugin half offers a fully qualified value for a plugin unique to one marketplace", async (t) => {
     // arrange
-    const { completionCache, resolver } = await seedResolver(t, "ref-unique", twoMarketplaceSeed());
+    const { completionCache, resolver } = seedResolver(t, twoMarketplaceSeed());
 
     // act
     const items = await getPluginRefCompletions(
@@ -1091,7 +979,7 @@ describe("getPluginRefCompletions", () => {
 
   test("the plugin half stops at the separator for a plugin carried by two marketplaces", async (t) => {
     // arrange
-    const { completionCache, resolver } = await seedResolver(t, "ref-multi", twoMarketplaceSeed());
+    const { completionCache, resolver } = seedResolver(t, twoMarketplaceSeed());
 
     // act
     const items = await getPluginRefCompletions(
@@ -1111,7 +999,7 @@ describe("getPluginRefCompletions", () => {
 
   test("the plugin half keeps every candidate in map order when the partial token is empty", async (t) => {
     // arrange
-    const { completionCache, resolver } = await seedResolver(t, "ref-all", twoMarketplaceSeed());
+    const { completionCache, resolver } = seedResolver(t, twoMarketplaceSeed());
 
     // act
     const items = await getPluginRefCompletions("update", "", "", resolver, completionCache, {
@@ -1127,7 +1015,7 @@ describe("getPluginRefCompletions", () => {
 
   test("the plugin half matches the partial token case-sensitively, with no case folding", async (t) => {
     // arrange
-    const { completionCache, resolver } = await seedResolver(t, "ref-case", twoMarketplaceSeed());
+    const { completionCache, resolver } = seedResolver(t, twoMarketplaceSeed());
 
     // act
     const upperCaseMatches = await getPluginRefCompletions(
@@ -1158,11 +1046,7 @@ describe("getPluginRefCompletions", () => {
 
   test("the marketplace half offers only the marketplaces that carry the named plugin", async (t) => {
     // arrange
-    const { completionCache, resolver } = await seedResolver(
-      t,
-      "ref-mp-half",
-      twoMarketplaceSeed(),
-    );
+    const { completionCache, resolver } = seedResolver(t, twoMarketplaceSeed());
 
     // act
     const items = await getPluginRefCompletions(
@@ -1185,11 +1069,7 @@ describe("getPluginRefCompletions", () => {
 
   test("the marketplace half narrows to the typed marketplace prefix", async (t) => {
     // arrange
-    const { completionCache, resolver } = await seedResolver(
-      t,
-      "ref-mp-half-narrow",
-      twoMarketplaceSeed(),
-    );
+    const { completionCache, resolver } = seedResolver(t, twoMarketplaceSeed());
 
     // act
     const items = await getPluginRefCompletions(
@@ -1209,11 +1089,7 @@ describe("getPluginRefCompletions", () => {
 
   test("the marketplace half offers nothing for a plugin no marketplace carries", async (t) => {
     // arrange
-    const { completionCache, resolver } = await seedResolver(
-      t,
-      "ref-mp-half-unknown",
-      twoMarketplaceSeed(),
-    );
+    const { completionCache, resolver } = seedResolver(t, twoMarketplaceSeed());
 
     // act
     const items = await getPluginRefCompletions(
@@ -1233,7 +1109,7 @@ describe("getPluginRefCompletions", () => {
 
   test("the bare marketplace form lists each marketplace once when the mode allows it", async (t) => {
     // arrange
-    const { completionCache, resolver } = await seedResolver(t, "ref-bare", twoMarketplaceSeed());
+    const { completionCache, resolver } = seedResolver(t, twoMarketplaceSeed());
 
     // act
     const items = await getPluginRefCompletions(
@@ -1256,11 +1132,7 @@ describe("getPluginRefCompletions", () => {
 
   test("the bare marketplace form narrows to the typed marketplace prefix", async (t) => {
     // arrange
-    const { completionCache, resolver } = await seedResolver(
-      t,
-      "ref-bare-narrow",
-      twoMarketplaceSeed(),
-    );
+    const { completionCache, resolver } = seedResolver(t, twoMarketplaceSeed());
 
     // act
     const items = await getPluginRefCompletions(
@@ -1284,11 +1156,7 @@ describe("getPluginRefCompletions", () => {
   // result would be `[]` with the flag either way -- nothing would be measured.
   test("the bare marketplace form offers nothing when the mode does not allow it", async (t) => {
     // arrange
-    const { completionCache, resolver } = await seedResolver(
-      t,
-      "ref-bare-denied",
-      twoMarketplaceSeed(),
-    );
+    const { completionCache, resolver } = seedResolver(t, twoMarketplaceSeed());
 
     // act
     const items = await getPluginRefCompletions(
@@ -1308,7 +1176,7 @@ describe("getPluginRefCompletions", () => {
 
   test("the plugin half honours the target scope and the partial option it is given", async (t) => {
     // arrange
-    const { completionCache, resolver } = await seedResolver(t, "ref-options", {
+    const { completionCache, resolver } = seedResolver(t, {
       marketplaces: { user: { official: {} }, project: { internal: {} } },
       manifests: {
         user: { official: everyStatusManifest() },

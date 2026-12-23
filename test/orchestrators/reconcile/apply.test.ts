@@ -128,9 +128,11 @@ import type {
   ScopeDependencyInstallFn,
   ScopeDependencyInstallResult,
 } from "../../../extensions/pi-claude-marketplace/orchestrators/types.ts";
+import type { otherScopeWorkflowClaims } from "../../../extensions/pi-claude-marketplace/orchestrators/workflow-claims.ts";
 import type { ScopedLocations } from "../../../extensions/pi-claude-marketplace/persistence/locations.ts";
 import type { ExtensionState } from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
 import type { NotificationRun } from "../../../extensions/pi-claude-marketplace/shared/notification-run.ts";
+import type { Scope } from "../../../extensions/pi-claude-marketplace/shared/types.ts";
 import type { Notification } from "../../edge/notification-boundary.ts";
 import type { TestContext } from "node:test";
 
@@ -548,6 +550,7 @@ interface RecordSeed {
   readonly agents?: readonly string[];
   readonly mcpServers?: readonly string[];
   readonly hooks?: readonly string[];
+  readonly workflows?: readonly string[];
 }
 
 /**
@@ -579,7 +582,7 @@ function pluginRecord(seed: RecordSeed): PluginRecord {
       agents: [...(seed.agents ?? [])],
       mcpServers: [...(seed.mcpServers ?? [])],
       hooks: [...(seed.hooks ?? [])],
-      workflows: [],
+      workflows: [...(seed.workflows ?? [])],
     },
     enabled: seed.enabled ?? true,
     provenance: "explicit",
@@ -863,6 +866,49 @@ async function seedCommentedAdapterScope(
   const adapter = `// user note\n${JSON.stringify({ mcpServers: servers })}\n`;
   await writeUnder(project.mcpAdapterJsonPath, adapter);
   return { cwd, project, adapter, denyWrites };
+}
+
+const CLAIMS_UNREADABLE =
+  "the state.json of the user scope cannot be read, so it is not clear which workflows it installed," +
+  " and this plugin was not changed. Run /claude:plugin reset --scope user --keep-data, which repairs it or says what stops it.";
+
+/**
+ * D-SI-02: makes the user's saved workflow folder a link to the project's,
+ * places the file of each `placed` workflow there, and records a user plugin
+ * that claims the `claimed` ones.
+ */
+async function shareWorkflowFolder(
+  cwd: string,
+  placed: readonly string[],
+  claimed: readonly string[],
+): Promise<void> {
+  const project = locationsFor("project", cwd);
+  const user = locationsFor("user", cwd);
+  await mkdir(project.workflowsSavedDir, { recursive: true });
+  await Promise.all(
+    placed.map((name) => writeFile(path.join(project.workflowsSavedDir, `${name}.json`), "{}\n")),
+  );
+  await mkdir(path.dirname(user.workflowsSavedDir), { recursive: true });
+  await symlink(project.workflowsSavedDir, user.workflowsSavedDir);
+  await seedState(user, {
+    schemaVersion: STATE_SCHEMA_VERSION,
+    marketplaces: {
+      theirs: marketplaceRecord({
+        cwd,
+        scope: "user",
+        marketplace: "theirs",
+        rawSource: "./theirs",
+        manifestPath: path.join(cwd, "theirs", ".claude-plugin", "marketplace.json"),
+        marketplaceRoot: path.join(cwd, "theirs"),
+        plugins: {
+          claimant: pluginRecord({
+            pluginRoot: path.join(cwd, "theirs", "plugins", "claimant"),
+            workflows: claimed,
+          }),
+        },
+      }),
+    },
+  });
 }
 
 test("D-05-02: the source and owner-test census contains exactly the two approved behavioral-composition exceptions", async () => {
@@ -1983,25 +2029,10 @@ describe("applyReconcile", () => {
       plugin: "hello",
     });
     const completionCache = createCompletionCache();
-    const peerCompletionCache = createCompletionCache();
     const pluginCachePath = await project.pluginCacheFile("mp");
     const unrelatedCachePath = await project.pluginCacheFile("unrelated");
-    await completionCache.getPluginIndex(pluginCachePath, "project", "mp", () =>
-      Promise.resolve([{ name: "hello", status: "installed" }]),
-    );
-    await rm(pluginCachePath, { force: true });
-    await peerCompletionCache.getPluginIndex(pluginCachePath, "project", "mp", () =>
-      Promise.resolve([{ name: "peer-hello", status: "installed" }]),
-    );
-    await rm(pluginCachePath, { force: true });
-    await completionCache.getPluginIndex(unrelatedCachePath, "project", "unrelated", () =>
-      Promise.resolve([{ name: "owner-unrelated", status: "available" }]),
-    );
-    await rm(unrelatedCachePath, { force: true });
-    await peerCompletionCache.getPluginIndex(unrelatedCachePath, "project", "unrelated", () =>
-      Promise.resolve([{ name: "peer-unrelated", status: "available" }]),
-    );
-    await rm(path.dirname(path.dirname(unrelatedCachePath)), { force: true, recursive: true });
+    await writeUnder(pluginCachePath, "target\n");
+    await writeUnder(unrelatedCachePath, "unrelated\n");
 
     // act
     await applyReconcileWithRouting({
@@ -2025,29 +2056,6 @@ describe("applyReconcile", () => {
       hooksRouting,
     });
     const afterSecondTree = await retryTree(project.scopeRoot);
-    let ownerRebuilds = 0;
-    const ownerRows = await completionCache.getPluginIndex(pluginCachePath, "project", "mp", () => {
-      ownerRebuilds += 1;
-      return Promise.resolve([{ name: "hello", status: "available" }]);
-    });
-    const peerRows = await peerCompletionCache.getPluginIndex(
-      pluginCachePath,
-      "project",
-      "mp",
-      () => Promise.reject(new Error("peer cache must stay warm")),
-    );
-    const ownerUnrelatedRows = await completionCache.getPluginIndex(
-      unrelatedCachePath,
-      "project",
-      "unrelated",
-      () => Promise.reject(new Error("owner unrelated cache must stay warm")),
-    );
-    const peerUnrelatedRows = await peerCompletionCache.getPluginIndex(
-      unrelatedCachePath,
-      "project",
-      "unrelated",
-      () => Promise.reject(new Error("peer unrelated cache must stay warm")),
-    );
 
     // assert
     assert.deepStrictEqual(notifications, [
@@ -2064,6 +2072,9 @@ describe("applyReconcile", () => {
     assert.deepStrictEqual(afterSecondTree, [
       "claude-plugins.json",
       "pi-claude-marketplace/",
+      "pi-claude-marketplace/cache/",
+      "pi-claude-marketplace/cache/plugins/",
+      "pi-claude-marketplace/cache/plugins/unrelated.json",
       "pi-claude-marketplace/data/",
       "pi-claude-marketplace/data/mp/",
       "pi-claude-marketplace/resources/",
@@ -2079,11 +2090,7 @@ describe("applyReconcile", () => {
       peerRuntime.getRoutingBucket("PreToolUse").map((entry) => entry.pluginId),
       ["hello"],
     );
-    assert.equal(ownerRebuilds, 1);
-    assert.deepStrictEqual(ownerRows, [{ name: "hello", status: "available" }]);
-    assert.deepStrictEqual(peerRows, [{ name: "peer-hello", status: "installed" }]);
-    assert.deepStrictEqual(ownerUnrelatedRows, [{ name: "owner-unrelated", status: "available" }]);
-    assert.deepStrictEqual(peerUnrelatedRows, [{ name: "peer-unrelated", status: "available" }]);
+    assert.equal(await readFile(unrelatedCachePath, "utf8"), "unrelated\n");
     verifyBoundary();
   });
 
@@ -4014,6 +4021,45 @@ describe("applyReconcile", () => {
     verifyBoundary();
   });
 
+  test("WISO-01: an enable whose workflow folder is shared names the way out and leaves the plugin disabled", async (t) => {
+    // arrange
+    const { cwd, project } = await seedCommentedAdapterScope(t, "enable-workflow-shared", {
+      trees: { flow: { workflow: true } },
+      declared: { "flow@mp": {} },
+      recorded: { flow: { enabled: false } },
+      owners: [],
+    });
+    const projectWorkflows = path.dirname(project.workflowsSavedDir);
+    const userWorkflows = path.dirname(locationsFor("user", cwd).workflowsSavedDir);
+    await mkdir(projectWorkflows, { recursive: true });
+    await mkdir(path.dirname(userWorkflows), { recursive: true });
+    await symlink(projectWorkflows, userWorkflows);
+    const stateBefore = await loadState(project.extensionRoot);
+    const { ctx, notifications, verifyBoundary } = createNotificationBoundary(1);
+    const { gitOps } = createOfflineGitOps();
+
+    // act
+    await applyReconcile({ ctx, run: runWithNothingLoaded(), cwd, scope: "project", gitOps });
+
+    // assert
+    assert.deepStrictEqual(notifications, [
+      {
+        message:
+          "A plugin operation has failed.\n" +
+          "\n" +
+          "● mp [project]\n" +
+          "  ⊘ flow (failed) {workflow folder shared}\n" +
+          "    cause: flow@mp has workflows, and this project's .pi/workflows folder is your user workflow folder, so they would show in every project. Install it with --scope user, or start Pi from the project's own folder.\n" +
+          "\n" +
+          "Reconcile: 1 failure",
+        severity: "error",
+      },
+    ]);
+    assert.deepStrictEqual(await loadState(project.extensionRoot), stateBefore);
+    assert.deepStrictEqual(await readdir(projectWorkflows), []);
+    verifyBoundary();
+  });
+
   test("ENBL-18: a plugin declared disabled is unstaged while a sibling whose unstage is refused reports its own row", async (t) => {
     // arrange
     const { cwd, denyWrites, project } = await createHermeticScopes(t, "disable-mixed");
@@ -4846,10 +4892,7 @@ describe("applyReconcile", () => {
     const { gitOps, clonedUrls } = createOfflineGitOps();
     const completionCache = createCompletionCache();
     const pluginCachePath = await project.pluginCacheFile("mp");
-    await completionCache.getPluginIndex(pluginCachePath, "project", "mp", () =>
-      Promise.resolve([{ name: "hello", status: "installed" }]),
-    );
-    await rm(path.dirname(path.dirname(pluginCachePath)), { force: true, recursive: true });
+    await writeUnder(pluginCachePath, "kept\n");
     const beforeTree = await retryTree(project.scopeRoot);
 
     // act
@@ -4862,12 +4905,6 @@ describe("applyReconcile", () => {
       gitOps,
       hooksRouting: createHooksRouting(createHooksRuntime(), { readHooksJson }),
     });
-    const retainedRows = await completionCache.getPluginIndex(
-      pluginCachePath,
-      "project",
-      "mp",
-      () => Promise.reject(new Error("failed uninstall must preserve its completion rows")),
-    );
 
     // assert
     assert.deepStrictEqual(notifications, [
@@ -4888,7 +4925,7 @@ describe("applyReconcile", () => {
     ]);
     assert.equal(await readFile(project.stateJsonPath, "utf8"), "{ half written");
     assert.deepStrictEqual(await retryTree(project.scopeRoot), beforeTree);
-    assert.deepStrictEqual(retainedRows, [{ name: "hello", status: "installed" }]);
+    assert.equal(await readFile(pluginCachePath, "utf8"), "kept\n");
     assert.deepStrictEqual(clonedUrls(), []);
     verifyBoundary();
   });
@@ -8540,6 +8577,232 @@ describe("applyReconcile", () => {
     verifyBoundary();
   });
 
+  for (const { change, declared, message } of [
+    {
+      change: "uninstall",
+      declared: {},
+      message:
+        "● mp [project]\n" +
+        "  ○ hello v1.0.0 (uninstalled) {workflow kept}\n" +
+        "  ○ other v1.0.0 (uninstalled)\n" +
+        "\n" +
+        "Reconcile: 2 successes\n" +
+        "\n" +
+        "/reload to pick up changes",
+    },
+    {
+      change: "disable",
+      declared: { "hello@mp": { enabled: false }, "other@mp": { enabled: false } },
+      message:
+        "● mp [project]\n" +
+        "  ◍ hello v1.0.0 (disabled) {workflow kept}\n" +
+        "  ◍ other v1.0.0 (disabled)\n" +
+        "\n" +
+        "Reconcile: 2 successes\n" +
+        "\n" +
+        "/reload to pick up changes",
+    },
+    {
+      change: "marketplace removal",
+      declared: undefined,
+      message:
+        "● mp [project] (removed)\n" +
+        "  ○ hello (uninstalled) {workflow kept}\n" +
+        "  ○ other (uninstalled)\n" +
+        "\n" +
+        "Reconcile: 3 successes\n" +
+        "\n" +
+        "/reload to pick up changes",
+    },
+  ] satisfies readonly {
+    readonly change: string;
+    readonly declared: CommentedAdapterSeed["declared"];
+    readonly message: string;
+  }[]) {
+    test(`WISO-04: an applied ${change} names the kept workflow on the row of the plugin that kept it`, async (t) => {
+      // arrange
+      const { cwd, project } = await seedCommentedAdapterScope(t, "workflow-kept", {
+        trees: { hello: {}, other: {} },
+        declared,
+        recorded: { hello: { workflows: ["hello:greet"] }, other: { workflows: ["other:greet"] } },
+        owners: [],
+      });
+      await shareWorkflowFolder(cwd, ["hello:greet", "other:greet"], ["hello:greet"]);
+      const { ctx, notifications, verifyBoundary } = createNotificationBoundary(1);
+      const { gitOps } = createOfflineGitOps();
+
+      // act
+      await applyReconcile({ ctx, run: runWithNothingLoaded(), cwd, scope: "project", gitOps });
+
+      // assert
+      assert.deepStrictEqual(notifications, [{ message }]);
+      assert.deepStrictEqual(await readdir(project.workflowsSavedDir), ["hello:greet.json"]);
+      verifyBoundary();
+    });
+  }
+
+  for (const { change, declared, plugins, message } of [
+    {
+      change: "uninstall",
+      declared: {},
+      plugins: { hello: {} },
+      message:
+        "A plugin operation has failed.\n" +
+        "\n" +
+        "● mp [project]\n" +
+        "  ⊘ hello (failed) {unreadable}\n" +
+        `    cause: ${CLAIMS_UNREADABLE}\n` +
+        "\n" +
+        "Reconcile: 1 failure",
+    },
+    {
+      change: "disable",
+      declared: { "hello@mp": { enabled: false } },
+      plugins: { hello: {} },
+      message:
+        "A plugin operation has failed.\n" +
+        "\n" +
+        "● mp [project]\n" +
+        "  ⊘ hello (failed) {unreadable}\n" +
+        `    cause: ${CLAIMS_UNREADABLE}\n` +
+        "\n" +
+        "Reconcile: 1 failure",
+    },
+    {
+      change: "marketplace removal",
+      declared: undefined,
+      plugins: { hello: {} },
+      message:
+        "Some operations have failed.\n" +
+        "\n" +
+        "⊘ mp [project] (failed)\n" +
+        "  ⊘ hello (failed) {unreadable}\n" +
+        `    cause: ${CLAIMS_UNREADABLE}\n` +
+        "\n" +
+        "Reconcile: 2 failures",
+    },
+    {
+      change: "disable for an unsatisfied dependency",
+      declared: { "hello@mp": {} },
+      plugins: { hello: { dependencies: ["secrets-vault"] } },
+      message:
+        "Some plugin operations have failed.\n" +
+        "\n" +
+        "● mp [project]\n" +
+        "  ⊘ secrets-vault (failed) {unreadable}\n" +
+        "  ⊘ hello (failed) {unreadable}\n" +
+        `    cause: ${CLAIMS_UNREADABLE}\n` +
+        "\n" +
+        "Reconcile: 2 failures",
+    },
+  ] satisfies readonly {
+    readonly change: string;
+    readonly declared: CommentedAdapterSeed["declared"];
+    readonly plugins: CommentedAdapterSeed["trees"];
+    readonly message: string;
+  }[]) {
+    test(`D-SI-02: an applied ${change} is refused with its cause, and changes nothing, while the user scope's records cannot be read`, async (t) => {
+      // arrange
+      const { cwd, project } = await seedCommentedAdapterScope(t, "claims-unreadable", {
+        trees: plugins,
+        declared,
+        recorded: { hello: { workflows: ["hello:greet"] } },
+        owners: [],
+      });
+      await shareWorkflowFolder(cwd, ["hello:greet"], []);
+      await writeFile(locationsFor("user", cwd).stateJsonPath, "{ not json", "utf8");
+      const record = await readFile(project.stateJsonPath);
+      const { ctx, notifications, verifyBoundary } = createNotificationBoundary(1);
+      const { gitOps } = createOfflineGitOps();
+
+      // act
+      await applyReconcile({ ctx, run: runWithNothingLoaded(), cwd, scope: "project", gitOps });
+
+      // assert
+      assert.deepStrictEqual(notifications, [{ message, severity: "error" }]);
+      assert.deepStrictEqual(await readdir(project.workflowsSavedDir), ["hello:greet.json"]);
+      assert.deepStrictEqual(await readFile(project.stateJsonPath), record);
+      verifyBoundary();
+    });
+  }
+
+  test("WISO-04: an applied marketplace removal that fails on one plugin names the kept workflow only on the removed plugin's row", async (t) => {
+    // arrange
+    const { cwd, denyWrites, project } = await seedCommentedAdapterScope(t, "kept-partial", {
+      trees: { good: {}, stuck: {} },
+      declared: undefined,
+      recorded: {
+        good: { workflows: ["good:greet"] },
+        stuck: { hooks: ["stuck"], workflows: ["stuck:greet"] },
+      },
+      owners: [],
+    });
+    const workflows = ["good:greet", "stuck:greet"];
+    await shareWorkflowFolder(cwd, workflows, workflows);
+    const hooksDir = path.join(project.extensionRoot, "hooks", "stuck");
+    await writeUnder(path.join(hooksDir, "hooks.json"), JSON.stringify({ PreToolUse: [] }));
+    await denyWrites(hooksDir);
+    const { ctx, notifications, verifyBoundary } = createNotificationBoundary(1);
+    const { gitOps } = createOfflineGitOps();
+
+    // act
+    await applyReconcile({ ctx, run: runWithNothingLoaded(), cwd, scope: "project", gitOps });
+
+    // assert
+    assert.deepStrictEqual(notifications, [
+      {
+        message:
+          "Some operations have failed.\n" +
+          "\n" +
+          "⊘ mp [project] (failed)\n" +
+          "  ○ good (uninstalled) {workflow kept}\n" +
+          "  ⊘ stuck (failed) {permission denied}\n" +
+          "\n" +
+          "Reconcile: 2 failures, 1 success\n" +
+          "\n" +
+          "/reload to pick up changes",
+        severity: "error",
+      },
+    ]);
+    verifyBoundary();
+  });
+
+  test("WISO-04: a plugin disabled for an unsatisfied dependency names the kept workflow after that reason", async (t) => {
+    // arrange
+    const { cwd, project } = await seedCommentedAdapterScope(t, "kept-dependency-disable", {
+      trees: { "deploy-kit": { dependencies: ["secrets-vault"] } },
+      declared: { "deploy-kit@mp": {} },
+      recorded: { "deploy-kit": { workflows: ["deploy-kit:ship"] } },
+      owners: [],
+    });
+    await shareWorkflowFolder(cwd, ["deploy-kit:ship"], ["deploy-kit:ship"]);
+    const { ctx, notifications, verifyBoundary } = createNotificationBoundary(1);
+    const { gitOps } = createOfflineGitOps();
+
+    // act
+    await applyReconcile({ ctx, run: runWithNothingLoaded(), cwd, scope: "project", gitOps });
+
+    // assert
+    assert.deepStrictEqual(notifications, [
+      {
+        message:
+          "A plugin operation has failed.\n" +
+          "\n" +
+          "● mp [project]\n" +
+          "  ⊘ secrets-vault (failed) {not in manifest}\n" +
+          "  ◍ deploy-kit v1.0.0 (disabled) {dependency unsatisfied, workflow kept}\n" +
+          '    cause: Install "secrets-vault@mp" or uninstall "deploy-kit@mp"\n' +
+          "\n" +
+          "Reconcile: 1 failure, 1 warning\n" +
+          "\n" +
+          "/reload to pick up changes",
+        severity: "error",
+      },
+    ]);
+    assert.deepStrictEqual(await readdir(project.workflowsSavedDir), ["deploy-kit:ship.json"]);
+    verifyBoundary();
+  });
+
   test("AFILE-04: a reload marketplace removal whose state save fails reports the failed row and still shows the notice", async (t) => {
     // arrange
     const { cwd, project, denyWrites } = await seedCommentedAdapterScope(
@@ -12111,8 +12374,9 @@ interface DeclaredScope {
 }
 
 /**
- * A project scope whose base config declares the path marketplace `mp` and
- * `declared`, and whose state records `mp` with the `recorded` plugins.
+ * A scope, the project's by default, whose base config declares the path
+ * marketplace `mp` and `declared`, and whose state records `mp` with the
+ * `recorded` plugins.
  */
 async function seedDeclaredScope(
   t: TestContext,
@@ -12120,8 +12384,10 @@ async function seedDeclaredScope(
   trees: Readonly<Record<string, PluginTree>>,
   declared: Readonly<Record<string, { readonly enabled?: boolean }>>,
   recorded: Readonly<Record<string, Omit<RecordSeed, "pluginRoot">>> = {},
+  scope: Scope = "project",
 ): Promise<DeclaredScope> {
   const { cwd, project } = await createHermeticScopes(t, label);
+  const locations = locationsFor(scope, cwd);
   const { manifestPath, marketplaceRoot } = await writeMarketplaceSource(
     cwd,
     "mp-src",
@@ -12132,13 +12398,13 @@ async function seedDeclaredScope(
     marketplaces: { mp: { source: marketplaceRoot } },
     plugins: declared,
   });
-  await writeUnder(project.baseConfigJsonPath, baseBytes);
-  await seedState(project, {
+  await writeUnder(locations.baseConfigJsonPath, baseBytes);
+  await seedState(locations, {
     schemaVersion: STATE_SCHEMA_VERSION,
     marketplaces: {
       mp: marketplaceRecord({
         cwd,
-        scope: "project",
+        scope,
         marketplace: "mp",
         rawSource: marketplaceRoot,
         manifestPath,
@@ -12160,12 +12426,22 @@ function rebuildAccumulators(): ScopePassAccumulators {
   return { outcomes: [], mcpLoadStepNotices: [] };
 }
 
+/** Answers that no other claimant holds a workflow name (D-SI-02). */
+const claimsNothing: typeof otherScopeWorkflowClaims = () =>
+  Promise.resolve({ kind: "read", names: new Set() });
+
+/** Runs the rebuild pass over the project scope of `cwd`. */
+function rebuildProjectScope(cwd: string): Promise<ScopePassAccumulators> {
+  return rebuildOneScope(cwd, "project");
+}
+
 /**
- * Runs the rebuild pass over the project scope of `cwd` with an offline git
- * edge and a transport context whose probe refuses, and returns what it
- * collected. The boundary states no emission, so any notify fails the case.
+ * Runs the rebuild pass over `scope` with an offline git edge, a transport
+ * context whose probe refuses, and a claims reader that finds no names, and
+ * returns what it collected. The boundary states no emission, so any notify
+ * fails the case.
  */
-async function rebuildProjectScope(cwd: string): Promise<ScopePassAccumulators> {
+async function rebuildOneScope(cwd: string, scope: Scope): Promise<ScopePassAccumulators> {
   const accumulators = rebuildAccumulators();
   const { ctx, verifyBoundary } = createNotificationBoundary(0);
   const rebuildScope = createRebuildScopePass({ loadState });
@@ -12180,8 +12456,9 @@ async function rebuildProjectScope(cwd: string): Promise<ScopePassAccumulators> 
       transportContext: countingTransportContext({ count: 0 }, () =>
         Promise.reject(new Error(PROBE_REFUSED)),
       ),
+      readWorkflowClaims: claimsNothing,
     },
-    "project",
+    scope,
     accumulators,
   );
   verifyBoundary();
@@ -12346,6 +12623,84 @@ describe("createRebuildScopePass", () => {
       { deployKit: false, secretsVault: false },
     );
   });
+
+  for (const { step, trees, declared, recorded, expectedRows } of [
+    {
+      step: "an install",
+      trees: { demo: { workflow: true } },
+      declared: { "demo@mp": {} },
+      recorded: {},
+      expectedRows: ["plugin-installed demo"],
+    },
+    {
+      step: "the install of a missing dependency",
+      trees: { app: { dependencies: ["demo"] }, demo: { workflow: true } },
+      declared: { "app@mp": {} },
+      recorded: { app: {} },
+      expectedRows: ["plugin-installed demo"],
+    },
+    {
+      step: "an enable",
+      trees: { demo: { workflow: true } },
+      declared: { "demo@mp": {} },
+      recorded: { demo: { enabled: false, workflows: ["demo:greet"] } },
+      expectedRows: ["plugin-enabled demo"],
+    },
+    {
+      step: "a disable",
+      trees: { demo: { workflow: true } },
+      declared: { "demo@mp": { enabled: false } },
+      recorded: { demo: { workflows: ["demo:greet"] } },
+      expectedRows: ["plugin-disabled demo"],
+    },
+    {
+      step: "a disable for an unsatisfied dependency",
+      trees: { demo: { dependencies: ["gone"], workflow: true } },
+      declared: { "demo@mp": {} },
+      recorded: { demo: { supported: ["workflows"], workflows: ["demo:greet"] } },
+      expectedRows: ["plugin-install-failed gone", "plugin-dependency-disabled demo"],
+    },
+    {
+      step: "a move to the catalog's plugin",
+      trees: { demo: { skill: "clean", workflow: true } },
+      declared: { "demo@mp": {} },
+      recorded: { demo: { workflows: ["demo:greet"] } },
+      expectedRows: ["plugin-backfilled demo"],
+    },
+  ] satisfies {
+    step: string;
+    trees: Readonly<Record<string, PluginTree>>;
+    declared: Readonly<Record<string, { readonly enabled?: boolean }>>;
+    recorded: Readonly<Record<string, Omit<RecordSeed, "pluginRoot">>>;
+    expectedRows: readonly string[];
+  }[]) {
+    test(`D-SI-02 / RST-06: ${step} of a rebuild reads the other claims with the reader of the reset, which an earlier release's record does not stop`, async (t) => {
+      // arrange
+      const { cwd, project } = await seedDeclaredScope(
+        t,
+        "rebuild-claims",
+        trees,
+        declared,
+        recorded,
+        "user",
+      );
+      await writeUnder(project.stateJsonPath, '{ "schemaVersion": 3, "marketplaces": {} }');
+      const userWorkflows = path.dirname(locationsFor("user", cwd).workflowsSavedDir);
+      await mkdir(userWorkflows, { recursive: true });
+      await symlink(userWorkflows, path.dirname(project.workflowsSavedDir));
+
+      // act
+      const accumulators = await rebuildOneScope(cwd, "user");
+
+      // assert
+      assert.deepStrictEqual(
+        accumulators.outcomes.map(
+          (outcome) => `${outcome.kind} ${"plugin" in outcome ? outcome.plugin : ""}`,
+        ),
+        expectedRows,
+      );
+    });
+  }
 
   test("RST-03: the apply command leaves an unrecorded plugin declared disabled uninstalled", async (t) => {
     // arrange

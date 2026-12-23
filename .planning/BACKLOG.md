@@ -5119,7 +5119,9 @@ Noted 2026-11-05 (mcp-builtin, 02-08 item 9, P2-DC-78). The built-in twin scenar
 
 Noted 2026-11-06 (mcp-builtin, `06-REVIEW.md` IN-01, D-P6-22). The step `the user requests plugin completions for {string}` calls the completion provider in the test process with the implementation of the scenario's profile (`features/lib/plugin-completions.ts`). So no scenario covers how the registered command reads the implementation from Pi at each lookup (`edge/register.ts`). Only `test/edge/register.test.ts` covers it. The user's review on 2026-11-06 left it in BACKLOG. Candidate direction: drive one built-in completion scenario through the completion provider that the profile Pi registers, or record the gap as a known limit.
 
-## STAMPTYPE-01: derive the completion cache stamp values from the MCP implementation type
+## ~~STAMPTYPE-01: derive the completion cache stamp values from the MCP implementation type~~ -- CLOSED
+
+**CLOSED 2026-12-15** (plugin-search, D-PS-14). The cache file no longer lists the implementation names. Its `stamp` is one text, and the implementation is a value inside it.
 
 Noted 2026-11-06 (mcp-builtin, `06-REVIEW.md` IN-05, D-P6-22). The schema of the completion cache in `shared/completion-cache.ts` lists the stamp values `adapter`, `builtin`, and `none` itself. It does not derive them from `ActiveMcpImplementation`. If a fourth implementation is added, the schema rejects its stamp, and the compiler does not report it. The user's review on 2026-11-06 left it in BACKLOG. Candidate direction: add a compile-time check that the static type of the stamp schema equals `ActiveMcpImplementation`, or build both from one exported tuple.
 
@@ -5127,13 +5129,15 @@ Noted 2026-11-06 (mcp-builtin, `06-REVIEW.md` IN-05, D-P6-22). The schema of the
 
 Noted 2026-11-06 (mcp-builtin, `06-REVIEW.md` IN-06, MGRT-01, D-MB-03). In `test/orchestrators/plugin/update-swap.test.ts`, the direct-swap case for Pi's built-in MCP passes a built-in run and `mcpImplementation: "builtin"`. The two values agree, so the test cannot tell which one the swap reads. The user's review on 2026-11-06 left it in BACKLOG. Candidate direction: give the case a run that names another implementation, and keep `mcpImplementation: "builtin"`.
 
-## STAMPREQ-01: make the completion cache stamp option required
+## ~~STAMPREQ-01: make the completion cache stamp option required~~ -- CLOSED
+
+**CLOSED 2026-12-15** (plugin-search, D-PS-14). `GetPluginIndexOptions` is gone, and `PluginFactsRequest.mcpImplementation` is required.
 
 Noted 2026-11-06 (mcp-builtin, `06-REVIEW.md` IN-07, P6-PLN-04). `GetPluginIndexOptions.mcpImplementation` in `shared/completion-cache.ts` is optional only so that test fixtures can read a file without a stamp. Every production caller passes it. A later caller that leaves it out still compiles, and its reads rebuild the file each time, because they never match the stamp that production writes. The user's review on 2026-11-06 left it in BACKLOG. Candidate direction: make the option required, and stamp the test seeds with `"none"`.
 
-## EDGEDEPSCASES-01: restructure the `loadManifestForMarketplace` test cases
+## EDGEDEPSCASES-01: restructure the `pluginRows` test cases
 
-**Reviewed 2026-12-13** (backlog review). Partly covered. The four blocks are now one `describe("loadManifestForMarketplace")` in `test/orchestrators/edge-deps.test.ts`. Open: the conditional label and the computed title.
+**Reviewed 2026-12-15** (plugin-search). Partly covered. `pluginRows` replaced `loadManifestForMarketplace`, and its cases are in one `describe("pluginRows")` in `test/orchestrators/edge-deps.test.ts`. Open: two labels chosen with a conditional in a loop body, and the title "with N verdict read(s)".
 
 Noted 2026-11-06 (mcp-builtin, `06-REVIEW.md` IN-09). `test/orchestrators/edge-deps.test.ts` has four top-level `describe` blocks for `loadManifestForMarketplace`, and two of their loops choose a label with a conditional in the loop body. Both break `.agents/skills/typescript-unit-tests/rules/cases.md`. The title "with N verdict read(s)" counts debug lines, which equal the reads only for its legacy-record fixture. The user's review on 2026-11-06 left it in BACKLOG. Candidate direction: put the label in each data row, title each row by the lines it logs, and merge the four blocks into one.
 
@@ -5369,7 +5373,7 @@ unrestricted and exclusion-only children. The local fix passed real-child
 controls. On 2026-11-13, published pi-subagents 0.88.1 was adopted for the
 suite and local launcher. Six launch checks and three actual detached-child
 controls pass; the two positive ambient checks fail on 0.88.0 with all four
-explicit controls passing. The [quick-task summary](quick/261113-8yn-adopt-pi-subagents-0-88-1-ambient-mcp-fi/261113-8yn-SUMMARY.md)
+explicit controls passing. The [quick-task summary](milestones/scope-isolation-quick/261113-8yn-adopt-pi-subagents-0-88-1-ambient-mcp-fi/261113-8yn-SUMMARY.md)
 records the package and run evidence. PG-MCP-02 is complete after the merged-tree check. `npm run check` passed (exit 0) at `2db3b81a9cc97098bee6bc744d451aeab4fe9fad`, Node v26.13.0; log: `/tmp/subagents0881-root-check.log`. The
 [retired seed](seeds/SEED-261112-81c-adopt-pi-subagents-ambient-mcp-fix.md)
 has no release trigger. AGTLONGNAME-01 remains a separate explicit-grant
@@ -5932,3 +5936,67 @@ Drafted only; nothing sent (D-RG-02).
 ## FORKPLACEHOLDER-01: a background fork could send a placeholder task that only this extension fills in
 
 Noted 2026-12-17 (runtime-gaps, Phase 6, D-RG6-04). This is our own open item, not a request to pi-subagents. Today a background fork sends the skill's body as the child's task. When the whole extension does not load in the child, the child entry `fork-child.ts` refuses every tool call of a limited fork until the extension marks that it judges the child. Two cases still let a limited fork run with no limits: a capability ceiling of pi-subagents with `denyExtensions: true`, which removes every extension from the child, the entry included (T-06-42), and an entry file that fails to load, which pi-subagents skips with no error. Candidate direction: the fork sends a placeholder task, and only this extension in the child swaps in the skill's body. A child without the extension then never gets the body, so both cases close by construction. It was not built in this phase, and no lane for the swap was probed.
+
+## ARGQUOTE-01: an unclosed quote on a command line is not reported
+
+Noted 2026-12-15 (plugin-search, review of the decision log, P2-DC-46). The splitter that every `/claude:plugin` command shares (`edge/args.ts`) reads `'` and `"` as quotes and does not report a quote that is left open. So `search don't` searches for `dont`, and `search it's broken` searches for the one term `its broken`. The user gets "nothing matched" and no error. The same holds for every other command that takes free text. The work: a usage error for an unclosed quote, in all commands, with a scenario that fails without the change. Check first what Claude Code does with an unclosed quote in a `/plugin` argument.
+
+## ATOMICTMP-01: a planted link at a temporary name sends an atomic write outside the scope
+
+Noted 2026-12-16 (plugin-search, security audit of the status cache). `atomicWriteJson`, `atomicWriteText`, and the two rollback paths write through a temporary file whose name can be computed, and the open follows a link. `.planning/codebase/CONCERNS.md` has the cause, the files, and the fix ("The temporary name of an atomic write can be computed"). The status cache is fixed. The work: a random name opened with `wx` for the other files, with a test that plants links at the old names.
+
+## CATALOGCTRL-01: catalog text reaches the terminal with its control characters
+
+Noted 2026-12-15 (plugin-search, review of the decision log, P2-DC-16). `list`, `search`, `info`, and the browser print a plugin's name, description, and other catalog text as the catalog gives it. A catalog from a third party can hold terminal escape sequences, and they reach the terminal. The gap is older than `search`. The work: remove or show the C0, C1, and bidi control characters of every catalog string in one place before it is printed, for all commands, with a scenario for an escape sequence in a description.
+
+## DISPLAYNAME-01: rows do not show a plugin's display name
+
+Noted 2026-12-15 (plugin-search, D-PS-11). `search` matches a term against the `displayName` of a catalog entry, as the filter of Claude Code's `/plugin` panel does, but no row shows that name, so a plugin can match a term that its row does not hold. Claude Code 2.1.322 declares `displayName` in the plugin manifest as the "Human-readable name shown in UI" that "falls back to `name` when omitted", and its title function reads the manifest's `displayName` for a loaded plugin and the entry's own for any other (read from the 2.1.322 binary on 2026-12-15). On 2026-12-15, 15 of the 316 entries of `claude-plugins-official` had one. `search` reads the catalog entry only, so it does not match a display name that only the `plugin.json` of an installed plugin holds. The work: decide where `search`, `list`, `info`, and the browser show the display name, keep the row grammar (`<glyph> <name> [scope] (status) {reason}`) parseable, and decide whether a search also reads an installed plugin's own `displayName`.
+
+## ENTRYSTUB-01: one bad field in a catalog entry fails the whole catalog
+
+Noted 2026-12-15 (plugin-search, P5-DC-07). Claude Code 2.1.322 parses each catalog entry alone: an entry that has a name and does not parse becomes an entry with an unsupported source, an entry with no name is dropped, and the other entries load (`Hf` in the binary). This extension does that only for a `dependencies` value that does not parse (`domain/manifest.ts::normalizeDependencyEntries`). A `description`, `version`, `defaultEnabled`, or `name` of another type fails the catalog in every command, and a `displayName` that is not text is ignored. The work: set aside every entry that does not parse. Keep the dependencies of an installed plugin whose entry is set aside: in the first try for `displayName`, the dependents index read such a plugin as one with no dependencies, and prune removed a dependency in use (`dependency-index.ts`, `dependency-declaration-read.ts`; reproduced in the second code review of Phase 5).
+
+## NESTEDROOT-01: a user root inside the project's extension root
+
+Noted 2026-12-18 (scope-isolation, D-SI-01). The Pi agent folder can sit inside `<cwd>/.pi/pi-claude-marketplace/`, the project's extension root, for example through `PI_CODING_AGENT_DIR`. The two scope roots are then two folders and not one store, so the scope-roots check answers `distinct` and lets every command through, and a project `reset` deletes the extension root with the user scope inside it. Claude Code 2.1.352 does nothing here: it has no alias guard at all (`.planning/phases/01-identical-scope-roots/01-UPSTREAM.md`). The work: decide whether the check also refuses a user root inside the project's extension root, and test it with a nested agent folder.
+
+## HOSTCHECK-01: checks that need another system or a real account
+
+Noted 2026-12-22, from the open entries of `.planning/WINDOWS.md`, which are waived to this entry. Automated tests with stand-ins cover each behavior, so nothing here is a known defect. Each check was put off to the pull request of the system-git milestone (#342), which merged without a record that anyone ran it.
+
+Windows, with Git for Windows:
+
+- The git process module: the message for a missing git, the lookup rules, no credential window, no console window, and no process left after a helper hangs. Run the same check on macOS (WINDOWS #120).
+- The neutral directory, `GIT_ALLOW_PROTOCOL`, and the lookup when a real path cannot be read (WINDOWS #121).
+- Symbolic links in a copy of an old clone, where `core.symlinks` is unset (WINDOWS #122).
+- A marketplace checkout or a plugin mirror that another process holds open (WINDOWS #124, #125).
+- The SSH-first install of a GitHub plugin, the `ssh -G` check through git's own `sh`, and the retry over the other transport (WINDOWS #128).
+- The install of a plugin with submodules, and the add of a marketplace with submodules (WINDOWS #147).
+
+A real account or host:
+
+- A private GitHub clone that `gh` or Git Credential Manager answers with no prompt, and the `gh auth login` remedy followed by a successful retry (WINDOWS #140, #141).
+- The messages of a real OpenSSH for a changed host key and an unknown host key, compared with our remedies (WINDOWS #142).
+- A marketplace on github.com pinned to a commit: add, update, and apply with a changed id (WINDOWS #145).
+- A GitHub plugin with submodules on the same host and on another host, over SSH and HTTPS (WINDOWS #146).
+
+Other:
+
+- zizmor's online audits of the workflow files. The pre-commit hook and the Lint workflow run zizmor offline, because neither gives it a GitHub token (WINDOWS #117).
+- A person who reads Spanish reads the text that system-git added to `README.es.md` (WINDOWS #149).
+
+**When to pick up:** when a Windows or macOS machine is available, or when a user reports a problem in one of these areas.
+
+## SSHDEBUGLINE-01: the "SSH configured for GitHub" debug line prints when no probe ran
+
+Noted 2026-12-22, from WINDOWS #126 (system-git). `cloneOverGitHubTransports` in `orchestrators/github-transport.ts` picks the line from the clone note `via-ssh`. A GitHub URL that the user wrote in its ssh form has the same note and runs no probe, so the line claims a check that did not happen. Only the debug log shows it. The work: let the transport plan say that the probe chose SSH, and key the line on that.
+
+## PARITYREVIEW-01: review items that parity-gaps left for the maintainer
+
+Noted 2026-12-22, when the parity-gaps records moved to `STATE-ARCHIVE.md`, which holds the full text under "Closeouts and phase records". No other backlog entry carries these items. Check each against the current code before you act on it.
+
+- `07/`: UF-07-02 (a deny rule is lost when an anchor sits on a repeated key), AR-07-04, the quoted-deny change `5d985107`, and the retry residual of D-PG7-02.
+- `09/`: UF-09-01 (the scan for `CLAUDE_` variables takes quadratic time; low).
+- `10/`: D-PG10-04 "Open /plugin manage" (IN-04), AR-10-01 and AR-10-02, the WR-01 residual, the fixture edit in `features/lib/mcp-configuration.ts`, and IN-01 to IN-08.
+- `11/`: the CommonMark verification override and the 14 judgment-tier prohibitions, the WR-01 rule for a frontmatter `name` that is blank, a list, or a mapping, and IN-01 to IN-05, IN-08, IN-09, and IN-11.

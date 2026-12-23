@@ -8,7 +8,11 @@
  * `reconcile-applied-cascade`, and the row steps read both alike. The blocks
  * of an info fan-out are rows too: a `marketplace-info-cascade`'s are
  * marketplace rows, and a `plugin-info-cascade`'s are plugin rows. So are the
- * `plugins` of a `background-update`, one row per updated plugin.
+ * `plugins` of a `background-update`, one row per updated plugin, and the
+ * `plugins` of a `plugin-search`, one row per match. A search's
+ * `marketplaces` are the catalogs it could not read. The `plugins` of a
+ * `workflow-folder-shared` are plain plugin ids, so they are an envelope
+ * field, one cell of the results table.
  */
 
 import assert from "node:assert/strict";
@@ -24,11 +28,16 @@ import type { RunTokens } from "./run-tokens.ts";
 // empty and no row step read it.
 const ROW_FIELDS: ReadonlySet<string> = new Set(["marketplaces", "blocks", "plugins"]);
 
+// Whether the field `key` of `result` is one of its row arrays. The plugins a
+// `workflow-folder-shared` names are ids, not rows.
+function isRowField(result: NotificationPayload, key: string): boolean {
+  return ROW_FIELDS.has(key) && result.kind !== "workflow-folder-shared";
+}
+
 // Fields no scenario states: `schemaVersion` is fixed by the schema the
-// driver checks, `origin` carries per-run ids, and the row arrays have steps
-// of their own. Every table states `kind`, as the wire writes it, hyphens
-// included.
-const UNSTATED_FIELDS: ReadonlySet<string> = new Set(["schemaVersion", "origin", ...ROW_FIELDS]);
+// driver checks, and `origin` carries per-run ids. Every table states `kind`,
+// as the wire writes it, hyphens included.
+const UNSTATED_FIELDS: ReadonlySet<string> = new Set(["schemaVersion", "origin"]);
 
 type MarketplaceBlocksResult = Extract<
   NotificationPayload,
@@ -80,7 +89,7 @@ function pluginRecords(
 export function rowArrays(results: readonly NotificationPayload[]): string[] {
   return results.flatMap((result) =>
     Object.entries(result)
-      .filter(([key, value]) => ROW_FIELDS.has(key) && Array.isArray(value) && value.length > 0)
+      .filter(([key, value]) => isRowField(result, key) && Array.isArray(value) && value.length > 0)
       .map(([key]) => `${result.kind} ${key}`),
   );
 }
@@ -95,7 +104,11 @@ export function envelopeFields(
 ): Map<string, string> {
   return fieldRecord(
     flatten(
-      Object.fromEntries(Object.entries(result).filter(([key]) => !UNSTATED_FIELDS.has(key))),
+      Object.fromEntries(
+        Object.entries(result).filter(
+          ([key]) => !UNSTATED_FIELDS.has(key) && !isRowField(result, key),
+        ),
+      ),
       tokens,
     ),
   );
@@ -115,7 +128,7 @@ export function pluginRowRecords(
     return infoBlockRecords(result.blocks, tokens);
   }
 
-  if (result.kind === "background-update") {
+  if (result.kind === "background-update" || result.kind === "plugin-search") {
     return result.plugins.map((row) => fieldRecord(flatten(row, tokens)));
   }
 
@@ -136,7 +149,10 @@ export function marketplaceRowRecords(
     return infoBlockRecords(result.blocks, tokens);
   }
 
-  requireMarketplaceBlocks(result, "marketplace-info-cascade");
+  if (result.kind !== "plugin-search") {
+    requireMarketplaceBlocks(result, "marketplace-info-cascade");
+  }
+
   return result.marketplaces.map(({ plugins, ...block }) => {
     if (plugins.length > 0) {
       assert.fail(
@@ -152,8 +168,8 @@ export function marketplaceRowRecords(
  * Returns the plugin row records of every result, in order. An MCP config
  * notice has no rows: its notices are envelope fields. A result with no row
  * array at all, such as an `internal-error` after a cascade, has no row to
- * miss either. Any other result without marketplace blocks fails, so no row
- * goes unseen.
+ * miss either. A search's rows are its matches. Any other result without
+ * marketplace blocks fails, so no row goes unseen.
  */
 export function resultsRowRecords(
   results: readonly NotificationPayload[],
@@ -164,7 +180,16 @@ export function resultsRowRecords(
       return [];
     }
 
-    if (!hasMarketplaceBlocks(result) && !Object.keys(result).some((key) => ROW_FIELDS.has(key))) {
+    // A search's plugins are its matches. A search that could not read a
+    // catalog has a marketplace row too, which fails below, so none goes unseen.
+    if (result.kind === "plugin-search" && result.marketplaces.length === 0) {
+      return pluginRowRecords(result, tokens);
+    }
+
+    if (
+      !hasMarketplaceBlocks(result) &&
+      !Object.keys(result).some((key) => isRowField(result, key))
+    ) {
       return [];
     }
 

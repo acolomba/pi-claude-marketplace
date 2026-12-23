@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { EventEmitter } from "node:events";
+import { ChildProcess } from "node:child_process";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -30,7 +30,7 @@ import type {
   ExtensionAPI,
   ExtensionContext,
 } from "../../extensions/pi-claude-marketplace/platform/pi-api.ts";
-import type { ChildProcess, SpawnOptions } from "node:child_process";
+import type { SpawnOptions } from "node:child_process";
 
 interface SpawnCall {
   readonly command: string;
@@ -55,7 +55,7 @@ interface SpawnHarness {
 }
 
 function createChild(pid: number): ChildHarness {
-  const events = new EventEmitter();
+  const events = new ChildProcess();
   const stdin = new PassThrough();
   const stdout = new PassThrough();
   const stderr = new PassThrough();

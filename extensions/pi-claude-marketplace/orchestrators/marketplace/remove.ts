@@ -54,7 +54,7 @@
 //        await tx.save()  // WR-04: explicit save on the mutating arms.
 //      })
 //   3. POST-STATE cleanup (after guard returns):
-//        - invalidate marketplace names and the target plugin-index cache
+//        - drop the target marketplace's plugin cache file
 //        - per-plugin data dirs (always)
 //        - marketplace data dir + clone dir (github/url sources; ONLY when the
 //          state record was deleted, so never after a failed plugin; MR-7)
@@ -78,7 +78,12 @@ import { deleteMarketplaceConfigEntryWithCascade } from "../../persistence/confi
 import { locationsFor } from "../../persistence/locations.ts";
 import { loadState, type ExtensionState } from "../../persistence/state-io.ts";
 import { hookDebugLog } from "../../shared/debug-log.ts";
-import { errorMessage, MarketplaceNotFoundError, StateLockHeldError } from "../../shared/errors.ts";
+import {
+  errorMessage,
+  MarketplaceNotFoundError,
+  StateLockHeldError,
+  WorkflowPlacementRefusedError,
+} from "../../shared/errors.ts";
 import { notifyMcpConfigNotices } from "../../shared/notification-dispatch.ts";
 import { type ContentReason } from "../../shared/notification-types.ts";
 import {
@@ -167,12 +172,19 @@ export type RemoveMarketplaceNotifications =
  * AFILE-04: the `removed` and `partial` arms carry the plugin cascades' MCP
  * config notices in `mcpConfigNotices` for the caller to show, set only when
  * non-empty.
+ *
+ * D-SI-02 / WISO-04: the same arms name in `workflowKept` the unstaged plugins
+ * whose removal left a workflow file in place, because another scope claims it
+ * too. Set only when non-empty. A `failed` entry carries its `refusal` when the
+ * plugin's workflows could not be removed safely, so nothing of it changed; the
+ * refusal's text names no path.
  */
 export type RemoveMarketplaceOutcome =
   | {
       readonly status: "removed";
       readonly name: string;
       readonly unstaged: readonly string[];
+      readonly workflowKept?: readonly string[];
       readonly mcpConfigNotices?: readonly McpConfigNotice[];
     }
   | {
@@ -191,7 +203,12 @@ export type RemoveMarketplaceOutcome =
       readonly status: "partial";
       readonly name: string;
       readonly unstaged: readonly string[];
-      readonly failed: readonly { readonly name: string; readonly reason: ContentReason }[];
+      readonly failed: readonly {
+        readonly name: string;
+        readonly reason: ContentReason;
+        readonly refusal?: WorkflowPlacementRefusedError;
+      }[];
+      readonly workflowKept?: readonly string[];
       readonly mcpConfigNotices?: readonly McpConfigNotice[];
     };
 
@@ -331,6 +348,33 @@ interface FailedPluginCascade {
   readonly cause: Error;
 }
 
+/** D-SI-02: the outcome's `workflowKept` member, omitted when no plugin kept one. */
+function workflowKeptMember(plugins: readonly string[]): {
+  readonly workflowKept?: readonly string[];
+} {
+  return plugins.length === 0 ? {} : { workflowKept: plugins };
+}
+
+/**
+ * The standalone `(uninstalled)` child row of one unstaged plugin. D-SI-02 /
+ * WISO-04: a plugin listed in `workflowKept` left a workflow file in place, so
+ * its row says so. The row stays `info`, because the uninstall was carried out
+ * in full.
+ */
+function unstagedPluginRow(
+  name: string,
+  workflowKept: readonly string[],
+): PluginUninstalledMessage {
+  return {
+    status: "uninstalled",
+    name,
+    ...(workflowKept.includes(name) && { reasons: ["workflow kept"] as const }),
+    // D-03/D-06: realized uninstall transition -> info, reloads.
+    severity: "info",
+    needsReload: true,
+  };
+}
+
 /**
  * RECON-03: route the partial-failure (≥1 plugin cascade failure) arm to
  * either a typed orchestrated outcome OR the standalone notify() row.
@@ -343,6 +387,7 @@ function emitPartialFailure(args: {
   orchestrated: boolean;
   resolvedScope: Scope;
   successfullyUnstaged: readonly string[];
+  workflowKept: readonly string[];
   failedPlugins: readonly FailedPluginCascade[];
   mcpConfigNotices: readonly McpConfigNotice[];
 }): RemoveMarketplaceOutcome {
@@ -351,6 +396,7 @@ function emitPartialFailure(args: {
     orchestrated,
     resolvedScope,
     successfullyUnstaged,
+    workflowKept,
     failedPlugins,
     mcpConfigNotices,
   } = args;
@@ -367,7 +413,9 @@ function emitPartialFailure(args: {
     failed: failedPlugins.map((f) => ({
       name: f.name,
       reason: narrowCascadeFailure(f.cause),
+      ...(f.cause instanceof WorkflowPlacementRefusedError && { refusal: f.cause }),
     })),
+    ...workflowKeptMember(workflowKept),
     ...mcpConfigNoticesMember(mcpConfigNotices),
   };
   if (!orchestrated) {
@@ -386,13 +434,7 @@ function emitPartialFailure(args: {
         // carry the granular reasons).
         severity: "error",
         plugins: [
-          ...successfullyUnstaged.map((name): PluginUninstalledMessage => ({
-            status: "uninstalled",
-            name,
-            // D-03/D-06: realized uninstall transition -> info, reloads.
-            severity: "info",
-            needsReload: true,
-          })),
+          ...successfullyUnstaged.map((name) => unstagedPluginRow(name, workflowKept)),
           ...failedPlugins.map(({ name, cause }): PluginFailedMessage => ({
             status: "failed",
             name,
@@ -415,7 +457,7 @@ function emitPartialFailure(args: {
 /**
  * D-02: hand-rolled per-plugin cascade loop over `entries`, the plugin records
  * the remove takes away. Mutates `record.plugins`, `successfullyUnstaged`,
- * `failedPlugins` and `mcpConfigNotices` in place.
+ * `workflowKept`, `failedPlugins` and `mcpConfigNotices` in place.
  * AFILE-04: every cascade's MCP config notices are kept, from a failed
  * cascade too, because its MCP slot may have rewritten the file before a
  * later slot failed. Extracted from `removeMarketplace` to keep its
@@ -425,9 +467,12 @@ async function cascadePluginsInPlace(args: {
   readonly record: { plugins: Record<string, ExtensionPluginRow> };
   readonly entries: readonly (readonly [string, ExtensionPluginRow])[];
   readonly marketplace: string;
+  readonly cwd: string;
   readonly locations: ScopedLocations;
   readonly cascade: typeof cascadeUnstagePlugin;
   readonly successfullyUnstaged: string[];
+  /** D-SI-02: the unstaged plugins whose cascade left a workflow file in place. */
+  readonly workflowKept: string[];
   readonly failedPlugins: FailedPluginCascade[];
   readonly mcpConfigNotices: McpConfigNotice[];
   readonly hooksDropped: string[];
@@ -435,7 +480,7 @@ async function cascadePluginsInPlace(args: {
   const { record, marketplace, locations, cascade, successfullyUnstaged, failedPlugins } = args;
   for (const [pluginName, plugin] of args.entries) {
     // eslint-disable-next-line no-await-in-loop -- each unstage rewrites the shared agents index and mcp-adapter.json
-    const outcome = await cascade(pluginName, marketplace, locations, plugin);
+    const outcome = await cascade(pluginName, marketplace, locations, plugin, args.cwd);
     args.mcpConfigNotices.push(...(outcome.mcpConfigNotices ?? []));
     // D-RG10-02: a plugin whose staged hooks config left loses its routes,
     // also when a later slot of its cascade failed.
@@ -445,6 +490,10 @@ async function cascadePluginsInPlace(args: {
 
     if (outcome.ok) {
       successfullyUnstaged.push(pluginName);
+      if (outcome.keptWorkflows !== undefined) {
+        args.workflowKept.push(pluginName);
+      }
+
       // eslint-disable-next-line @typescript-eslint/no-dynamic-delete -- record.plugins is a dynamic-key Record<string, ...>.
       delete record.plugins[pluginName];
       continue;
@@ -853,6 +902,8 @@ async function runRemoveLockBody(args: {
   readonly orchestrated: boolean;
   readonly cascade: typeof cascadeUnstagePlugin;
   readonly successfullyUnstaged: string[];
+  /** D-SI-02: the unstaged plugins whose cascade left a workflow file in place. */
+  readonly workflowKept: string[];
   readonly failedPlugins: FailedPluginCascade[];
   readonly mcpConfigNotices: McpConfigNotice[];
   readonly hooksDropped: string[];
@@ -866,6 +917,7 @@ async function runRemoveLockBody(args: {
     orchestrated,
     cascade,
     successfullyUnstaged,
+    workflowKept,
     failedPlugins,
     mcpConfigNotices,
     hooksDropped,
@@ -927,9 +979,11 @@ async function runRemoveLockBody(args: {
   const removal = {
     record,
     marketplace: opts.name,
+    cwd: opts.cwd,
     locations,
     cascade,
     successfullyUnstaged,
+    workflowKept,
     failedPlugins,
     mcpConfigNotices,
     hooksDropped,
@@ -1192,9 +1246,8 @@ async function removeMarketplaceFootprint(
  * calls themselves still run, because there is no notification shape for a
  * cache or cleanup failure AFTER a successful state mutation.
  *
- * D-03-INV: the marketplace-names cache and the per-marketplace plugin cache
- * file are unlinked because the marketplace set changed and this marketplace
- * is gone.
+ * D-03-INV: the marketplace's plugin cache file is unlinked because the
+ * marketplace is gone.
  *
  * MR-7: the marketplace data dir and clone dirs are retained when ANY plugin
  * failed, so they are only reclaimed on the all-unstaged arm, and only when
@@ -1219,18 +1272,16 @@ async function removeMarketplaceFootprint(
 async function runPostRemoveCleanup(args: {
   readonly locations: ScopedLocations;
   readonly name: string;
-  readonly scope: Scope;
   readonly completionCache: CompletionCache;
   readonly successfullyUnstaged: readonly string[];
   readonly allPluginsUnstaged: boolean;
   readonly recordDeleted: boolean;
   readonly sourceKindAtRecord: RecordedSourceKind | undefined;
 }): Promise<void> {
-  const { completionCache, locations, name, scope } = args;
+  const { completionCache, locations, name } = args;
 
   try {
-    await completionCache.invalidateMarketplaceNames(locations.marketplaceNamesCacheFile, scope);
-    await completionCache.dropMarketplaceCache(await locations.pluginCacheFile(name), scope, name);
+    await completionCache.dropMarketplaceCache(await locations.pluginCacheFile(name));
   } catch (err) {
     // D-18-01: cache hygiene is never the primary user-facing path.
     hookDebugLog(`post-remove cache invalidation failed: ${errorMessage(err)}`);
@@ -1366,6 +1417,7 @@ async function runRemoveOutcome(
   // Per-plugin tracking accumulators captured by the guard closure.
   const failedPlugins: FailedPluginCascade[] = [];
   const successfullyUnstaged: string[] = []; // plugins whose cascade returned ok:true
+  const workflowKept: string[] = []; // the ones among them that left a workflow file in place
   const mcpConfigNotices: McpConfigNotice[] = [];
   const hooksDropped: string[] = [];
   let removal: RemoveLockResult = { sourceKind: undefined, recordDeleted: false };
@@ -1388,6 +1440,7 @@ async function runRemoveOutcome(
           orchestrated,
           cascade,
           successfullyUnstaged,
+          workflowKept,
           failedPlugins,
           mcpConfigNotices,
           hooksDropped,
@@ -1414,7 +1467,6 @@ async function runRemoveOutcome(
   await runPostRemoveCleanup({
     locations,
     name: opts.name,
-    scope: resolved.scope,
     completionCache: opts.completionCache,
     successfullyUnstaged,
     allPluginsUnstaged: failedPlugins.length === 0,
@@ -1439,13 +1491,14 @@ async function runRemoveOutcome(
       orchestrated,
       resolvedScope: resolved.scope,
       successfullyUnstaged,
+      workflowKept,
       failedPlugins,
       mcpConfigNotices,
     });
   }
 
   if (!orchestrated) {
-    emitCleanRemoval(opts, resolved.scope, successfullyUnstaged);
+    emitCleanRemoval(opts, resolved.scope, successfullyUnstaged, workflowKept);
     notifyMcpConfigNotices(opts.ctx, opts.run, mcpConfigNotices);
   }
 
@@ -1453,6 +1506,7 @@ async function runRemoveOutcome(
     status: "removed",
     name: opts.name,
     unstaged: successfullyUnstaged,
+    ...workflowKeptMember(workflowKept),
     ...mcpConfigNoticesMember(mcpConfigNotices),
   };
 }
@@ -1498,19 +1552,14 @@ function emitCleanRemoval(
   opts: RemoveMarketplaceOptions,
   scope: Scope,
   successfullyUnstaged: readonly string[],
+  workflowKept: readonly string[],
 ): void {
   const removedRows: Single<MarketplaceRows<RemoveRowMsg>> = [
     {
       name: opts.name,
       scope,
       status: "removed",
-      plugins: successfullyUnstaged.map((name): PluginUninstalledMessage => ({
-        status: "uninstalled",
-        name,
-        // D-03/D-06: realized uninstall transition -> info, reloads.
-        severity: "info",
-        needsReload: true,
-      })),
+      plugins: successfullyUnstaged.map((name) => unstagedPluginRow(name, workflowKept)),
     },
   ];
   notifyWithContext(opts.ctx, opts.run, REMOVE_CONTEXT, removedRows, undefined, "single");

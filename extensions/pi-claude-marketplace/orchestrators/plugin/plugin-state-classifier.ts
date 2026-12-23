@@ -1,28 +1,25 @@
 // extensions/pi-claude-marketplace/orchestrators/plugin/plugin-state-classifier.ts
 //
 // D-67-02 / LIST-02: the SINGLE shared per-entry plugin-state classifier. Both
-// the list row owners (`composeInstalledListRow` / `availableRowMessage`) and the
-// completion bucketizer (`orchestrators/edge-deps.ts::loadManifestForMarketplace`)
-// derive their finer plugin state from THESE two functions -- there is no
-// second classifier. For an installed record, both reach
-// `classifyInstalledRecord` through one composition,
-// `list-installed-row.ts::classifyInstalledForImplementation`, which also owns
-// the disabled short-circuit, the MCP verdict read, and `candidateFor`, the
-// active MCP implementation's view of an upgrade candidate (D-P3-03, D-P6-22).
-// The two surfaces hold no copy of that composition, so they cannot drift.
+// the list row owners (`composeInstalledListRow` / `availableRowMessage`) and
+// the completions (`orchestrators/edge-deps.ts`) derive their finer plugin
+// state from THESE functions -- there is no second classifier. For an
+// installed record, both reach `classifyInstalledRecord` through one
+// composition, `list-installed-row.ts::classifyInstalledForImplementation`,
+// which also owns the disabled short-circuit and the MCP verdict read. The two
+// surfaces hold no copy of that composition, so they cannot drift.
 //
 // PURITY (NFR-5): these functions take already-resolved inputs. They perform no
-// disk or network I/O -- the caller owns the no-network `resolveStrict` probe and
-// passes the result (or `undefined` on a probe failure) in. This keeps the
+// disk or network I/O -- the caller owns the read of the plugin files and
+// passes what it found (or `undefined` on a failed read) in. This keeps the
 // classifier free of the `platform`/network layers and lets the no-network
 // boundary stay at the caller, where the network-free ESLint block
 // (BLOCK F in `eslint.config.js`) enforces it.
 
-import { resolutionFor } from "../../domain/plugin-resolver.ts";
 import { isRecordedButDisabled } from "../../persistence/state-io.ts";
 
-import type { ActiveMcpImplementation } from "../../domain/mcp-implementation.ts";
 import type { ResolvedPlugin } from "../../domain/resolver-types.ts";
+import type { PluginFact } from "../../shared/completion-cache.ts";
 
 /**
  * The finer installed-inventory states the classifier derives from a persisted
@@ -57,10 +54,9 @@ export type InstalledClassification =
  * The not-installed manifest-entry states. `available` / `partially-available` /
  * `unavailable` map 1:1 onto the resolver's three-way `ResolvedPlugin.state`
  * discriminant (D-64-01). `remote` (RSTA-01 / D-80-06) is the extra
- * not-installed git-source-with-no-materialized-clone bucket: it is derived at
- * the CLASSIFICATION layer (in `git-source-probe.ts::probeManifestEntry`) from
- * fs-only clone/mirror presence, NOT a resolver arm -- the resolver union stays
- * strictly three-way (NFR-7).
+ * not-installed git-source-with-no-materialized-clone bucket: it comes from a
+ * `cold` fact (`candidate-facts.ts`), NOT from a resolver arm -- the resolver
+ * union stays strictly three-way (NFR-7).
  */
 export type ManifestEntryClassification =
   "available" | "partially-available" | "unavailable" | "remote";
@@ -102,31 +98,21 @@ export interface InstalledRecordLike {
  * candidate); the record stays `installed`/`partially-installed`.
  *
  * `upgradable: true` -- the manifest carries a newer version (PL-5 string
- * compare at the caller). `resolved` is the NO-NETWORK `resolveStrict`
- * resolution of the candidate manifest entry; `resolved: undefined` is the
- * CR-01 probe-failure degrade (the classifier falls back to plain `upgradable`
- * rather than asserting a partial degrade it could not probe).
+ * compare at the caller). `resolved` comes from the fact of the candidate
+ * manifest entry, which already holds the view of the active MCP
+ * implementation, so a newer version degrades a row only when that
+ * implementation cannot run it (D-P3-03, D-P6-22). `resolved: undefined` is the
+ * CR-01 degrade for a fact that is cold or failed: the classifier falls back to
+ * plain `upgradable` and asserts no partial degrade.
  */
 export type UpgradeCandidate =
   | { readonly upgradable: false }
-  | { readonly upgradable: true; readonly resolved: ResolvedPlugin | undefined };
-
-/**
- * D-P3-03 / D-P6-22: the candidate as the active MCP implementation sees it,
- * so a newer version degrades a row only when that implementation cannot run
- * it. The resolver's own verdict is the neutral one (D-P3-01); an upgradable
- * candidate with a resolution gets `resolutionFor`'s view of it, and any other
- * candidate is returned as it is. `list` and completion both classify through
- * this view, so the two agree for every implementation.
- */
-export function candidateFor(
-  candidate: UpgradeCandidate,
-  active: ActiveMcpImplementation,
-): UpgradeCandidate {
-  return candidate.upgradable && candidate.resolved !== undefined
-    ? { upgradable: true, resolved: resolutionFor(candidate.resolved, active) }
-    : candidate;
-}
+  | {
+      readonly upgradable: true;
+      readonly resolved:
+        | { readonly state: ResolvedPlugin["state"]; readonly unsupported: readonly string[] }
+        | undefined;
+    };
 
 /**
  * Classify a persisted install record into the finer installed-inventory state.
@@ -206,13 +192,12 @@ export function classifyInstalledRecord(
  * deliberately has no runtime default: under `noImplicitReturns`, a future
  * fourth `ResolvedPlugin` arm makes this function fail typecheck.
  *
- * Return type EXCLUDES `remote` (RSTA-01 / NFR-7): `remote` is derived at the
- * classification layer from fs-only clone/mirror presence
- * (`git-source-probe.ts::probeManifestEntry`), never from a `ResolvedPlugin`, so
- * a resolver-driven classification is provably one of the three-way arms.
+ * Return type EXCLUDES `remote` (RSTA-01 / NFR-7): `remote` comes from a
+ * `cold` fact (`candidate-facts.ts`), never from a `ResolvedPlugin`, so a
+ * resolver-driven classification is provably one of the three-way arms.
  */
 export function classifyManifestEntry(
-  resolved: ResolvedPlugin,
+  resolved: Pick<ResolvedPlugin, "state">,
 ): Exclude<ManifestEntryClassification, "remote"> {
   switch (resolved.state) {
     case "installable":
@@ -221,5 +206,22 @@ export function classifyManifestEntry(
       return "partially-available";
     case "unavailable":
       return "unavailable";
+  }
+}
+
+/**
+ * RSTA-01 / LIST-02: classifies the fact of a catalog entry that is not
+ * installed. A plugin that is not downloaded is `remote`, and a read that
+ * failed is `unavailable`. The `switch` has no runtime default, so a new kind
+ * of fact fails typecheck here.
+ */
+export function classifyPluginFact(fact: PluginFact): ManifestEntryClassification {
+  switch (fact.kind) {
+    case "cold":
+      return "remote";
+    case "failed":
+      return "unavailable";
+    case "resolved":
+      return classifyManifestEntry(fact);
   }
 }

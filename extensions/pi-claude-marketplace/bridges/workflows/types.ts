@@ -16,6 +16,7 @@
 import type { MaterializablePlugin } from "../../domain/resolver-types.ts";
 import type { WorkflowVerdict } from "../../domain/workflow-script.ts";
 import type { ScopedLocations } from "../../persistence/locations.ts";
+import type { WorkflowHolder } from "../../shared/errors-bridges.ts";
 import type { StagingWarning } from "../../shared/staging-warnings.ts";
 
 /**
@@ -136,7 +137,7 @@ export interface StageWorkflowsCommitResult {
    * occupied at prepare time by content this plugin does not own -- occupied,
    * and not named in `previousWorkflowNames`. It is the prepare-time answer to
    * the question `assertTargetsUnoccupied` asks again at commit, exposed so a
-   * caller that records names BEFORE the commit can leave these out.
+   * caller can refuse before it records or replaces anything.
    *
    * Required rather than optional so both prepared branches are compile-forced
    * to answer it; the noop branch stages nothing and so reports an empty list.
@@ -191,18 +192,32 @@ export interface CommitWorkflowsOptions {
    * rather than derived from the thrown error's type because "did this commit
    * place anything" and "what kind of error was raised" are different
    * questions. A refusal places nothing; so does an lstat failure inside the
-   * occupancy check; so does a mid-sequence rename failure whose reversal loop
-   * fully succeeded. A caller that unlinks a name this commit did not place
+   * occupancy check; so does a mid-sequence placement failure whose reversal
+   * loop fully succeeded. A target that another file took is left out, too
+   * (D-SI-02). A caller that unlinks a name this commit did not place
    * deletes either a foreign file or a previous envelope the rollback just
    * restored.
    */
   readonly onPlaced?: (placedNames: readonly string[]) => void;
+  /**
+   * D-SI-02: answers which scope's records claim the generated name
+   * `workflow`. The bridge reads no record, so the commit asks this for the
+   * first occupied name, and the refusal names the answer. It must not throw.
+   * Without it, the holder is `unknown`.
+   */
+  readonly holderOf?: (workflow: string) => Promise<WorkflowHolder>;
 }
 
 /** Input bundle for `unstagePluginWorkflows`. */
 export interface UnstageWorkflowsInput {
   readonly locations: ScopedLocations;
   readonly previousWorkflowNames: readonly string[];
+  /**
+   * D-SI-02: the names whose files must stay, because another scope that saves
+   * its workflows in the same folder may hold them. Without it, no name is
+   * kept.
+   */
+  readonly keep?: ReadonlySet<string>;
 }
 
 /**
@@ -221,6 +236,8 @@ export interface UnstageWorkflowFailure {
 /** Result of `unstagePluginWorkflows`. */
 export interface UnstageWorkflowsResult {
   readonly removedNames: readonly string[];
+  /** D-SI-02: the recorded names that `keep` held back, in record order. */
+  readonly keptNames: readonly string[];
   readonly warnings: readonly string[];
   /**
    * Names whose unlink failed for a reason other than ENOENT. Required rather

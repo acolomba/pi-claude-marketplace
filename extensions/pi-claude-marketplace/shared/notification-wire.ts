@@ -164,6 +164,9 @@ const REASONS = {
   "git missing": true,
   "hook type mismatch": true,
   "hook matcher mismatch": true,
+  "workflow folder shared": true,
+  "workflow name taken": true,
+  "workflow kept": true,
 } as const satisfies Record<Reason, true>;
 
 const SEVERITIES = {
@@ -614,6 +617,33 @@ const PRUNE_COMMITTED_WARNING_PAYLOAD = Type.Object(
 );
 
 /**
+ * SROW-04: one search row, the plugin row with its marketplace and a scope it
+ * always carries, because no block header names them.
+ */
+const SEARCH_ROW = Type.Object(
+  { ...PLUGIN_ROW.properties, marketplace: Type.String(), scope: SCOPE },
+  { additionalProperties: false },
+);
+
+/**
+ * SROW-04 / SRCH-08: a plugin search. `plugins` holds the matches in rank
+ * order; `marketplaces` holds only the catalogs that could not be read.
+ * SRCH-09: `omitted` counts the matches that the limit left out, and it is
+ * present only when the list is cut.
+ */
+const PLUGIN_SEARCH_PAYLOAD = Type.Object(
+  {
+    ...ENVELOPE_FIELDS,
+    kind: Type.Literal("plugin-search"),
+    tally: Type.Optional(TALLY),
+    omitted: Type.Optional(Type.Integer({ minimum: 1 })),
+    plugins: Type.Array(SEARCH_ROW),
+    marketplaces: Type.Array(MARKETPLACE_BLOCK),
+  },
+  { additionalProperties: false },
+);
+
+/**
  * D-01: the envelope fields of a raw kind. A raw kind has no `summary`: the
  * model composes a summary line only for structured envelopes, and the typed
  * body fields carry the raw kind's text.
@@ -867,6 +897,54 @@ const STATE_GENERATION_REFUSED_PAYLOAD = Type.Object(
   { additionalProperties: false },
 );
 
+// ISO-01 / ISO-03: the closed relation of the scope-roots kinds, their only field.
+const SCOPE_ROOTS_RELATION = Type.Union([Type.Literal("shared"), Type.Literal("uncertain")]);
+
+/**
+ * ISO-01: the project scope is read as the user scope (`shared`), or skipped
+ * (`uncertain`), because this project's `.pi` folder is, or may be, the Pi
+ * agent folder. A read-only command or the load sends it; it is never a
+ * command's outcome, and it carries no path.
+ */
+const SCOPE_ROOTS_SHARED_PAYLOAD = Type.Object(
+  {
+    ...RAW_ENVELOPE_FIELDS,
+    kind: Type.Literal("scope-roots-shared"),
+    relation: SCOPE_ROOTS_RELATION,
+  },
+  { additionalProperties: false },
+);
+
+/**
+ * ISO-03 / D-SI-01: a command refused, and changed nothing, because this
+ * project's `.pi` folder is the Pi agent folder (`shared`) or may be
+ * (`uncertain`). It is the command's outcome, and it carries no path.
+ */
+const SCOPE_ROOTS_REFUSED_PAYLOAD = Type.Object(
+  {
+    ...RAW_ENVELOPE_FIELDS,
+    kind: Type.Literal("scope-roots-refused"),
+    relation: SCOPE_ROOTS_RELATION,
+  },
+  { additionalProperties: false },
+);
+
+/**
+ * WISO-05 / D-SI-02: this project's `.pi/workflows` folder is, or may be, the
+ * user workflow folder, and the listed project plugins keep workflows there.
+ * Only the load sends it; it is never a command's outcome, and it carries
+ * plugin ids, never a path.
+ */
+const WORKFLOW_FOLDER_SHARED_PAYLOAD = Type.Object(
+  {
+    ...RAW_ENVELOPE_FIELDS,
+    kind: Type.Literal("workflow-folder-shared"),
+    relation: SCOPE_ROOTS_RELATION,
+    plugins: Type.Array(Type.String({ minLength: 1 })),
+  },
+  { additionalProperties: false },
+);
+
 /**
  * FMRUN-04 / D-RG6-02: a typed fork's result in print mode, where Pi shows no
  * message. `name` is the typed token and `text` the terminal-safe result.
@@ -896,6 +974,7 @@ export const NOTIFICATION_PAYLOAD_SCHEMA = Type.Union([
   RECONCILE_PENDING_EMPTY_PAYLOAD,
   PRUNE_EMPTY_PAYLOAD,
   PRUNE_COMMITTED_WARNING_PAYLOAD,
+  PLUGIN_SEARCH_PAYLOAD,
   USAGE_ERROR_PAYLOAD,
   USAGE_INFO_PAYLOAD,
   AUTOAPPLY_STATUS_PAYLOAD,
@@ -911,6 +990,9 @@ export const NOTIFICATION_PAYLOAD_SCHEMA = Type.Union([
   STATE_GENERATION_SKIPPED_PAYLOAD,
   STATE_GENERATION_REFUSED_PAYLOAD,
   FORK_RESULT_PAYLOAD,
+  SCOPE_ROOTS_REFUSED_PAYLOAD,
+  SCOPE_ROOTS_SHARED_PAYLOAD,
+  WORKFLOW_FOLDER_SHARED_PAYLOAD,
   Type.Object(
     {
       schemaVersion: Type.Literal(1),

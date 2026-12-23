@@ -1894,6 +1894,37 @@ Feature: Plugin install dependencies
       | file                                | text                 |
       | pi-claude-marketplace-kit-helper.md | My own helper agent. |
 
+  Scenario: Installing a plugin whose workflow would overwrite a user's saved workflow fails before its installed dependency moves
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins with dependencies:
+      | name | version | dependencies |
+      | lib  | 1.2.0   |              |
+    Given the marketplace "tools" is added to the project scope
+    Given the user has run "/claude:plugin install lib@tools --scope project"
+    Given the marketplace "tools" offers these plugins with dependencies:
+      | name | version | dependencies |
+      | app  | 1.0.0   | lib@^2.0.0   |
+      | lib  | 2.0.0   |              |
+    Given the published plugin "app" of the marketplace "tools" has the workflow "bye" described as "Says goodbye." that returns "Goodbye from app."
+    Given the user has saved the workflow file "app:bye.json" in the project by hand, with this text:
+      """
+      {"name":"app:bye","description":"Mine.","script":"return 1;"}
+      """
+    Given the files of the project scope are remembered
+    When the user runs "/claude:plugin install app@tools --scope project"
+    Then the result has these fields:
+      | kind         | cascade                        |
+      | severity     | error                          |
+      | needs reload | false                          |
+      | summary      | A plugin operation has failed. |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id        | name | status | reasons             | scope   | cause chain                                                                                     | cause truncated | leaks | rollback partial |
+      | tools            | project           | app@tools | app  | failed | workflow name taken | project | workflow "app:bye" already exists, and no installation record this command could read claims it | false           |       |                  |
+    Then the files of the project scope are unchanged
+    Then the installation record of the project scope holds these plugins:
+      | id        | version | enabled |
+      | lib@tools | 1.2.0   | true    |
+
   Scenario: Installing a plugin whose dependency's newest release asks another dependency for a range the plugin excludes moves that dependency to the next release
     Given the git repository "yyy" holds these plugins:
       | name | version | path |

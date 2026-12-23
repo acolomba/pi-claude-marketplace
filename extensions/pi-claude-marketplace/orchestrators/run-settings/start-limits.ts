@@ -59,6 +59,7 @@ import {
 import { hookDebugLog } from "../../shared/debug-log.ts";
 import { showHiddenCharacters } from "../../shared/hidden-characters.ts";
 import { RUN_PLUGIN_COMMAND_TOOL } from "../command-invocation.ts";
+import { projectScopeLoads } from "../scope-roots.ts";
 import { skillReadPath, stagedSkillName } from "../skill-invocation.ts";
 
 import { denied, SKILL_TOOL, WORKFLOW_TOOL } from "./limit-rules.ts";
@@ -69,7 +70,7 @@ import type {
   ToolCallEvent,
   ToolCallEventResult,
 } from "../../platform/pi-api.ts";
-import type { PluginNamesCache } from "../skill-alias-state.ts";
+import type { PluginNames, PluginNamesCache } from "../skill-alias-state.ts";
 import type { AgentLimit, PiTools, ToolLimit } from "./limit-rules.ts";
 
 const SKILL_BLOCKED = "Skill execution blocked by permission rules";
@@ -404,6 +405,15 @@ function commandCallName(event: ToolCallEvent): string | undefined {
   return typeof command === "string" ? command.trim().replace(/^\//, "") : undefined;
 }
 
+/** ISO-04: the name table, which holds a shared store once, as the user scope's. */
+async function loadedNames(
+  pluginNames: Pick<PluginNamesCache, "get">,
+  cwd: string,
+  ctx: Pick<ExtensionContext, "isProjectTrusted">,
+): Promise<PluginNames> {
+  return pluginNames.get(cwd, await projectScopeLoads(cwd, ctx.isProjectTrusted()));
+}
+
 /** A call that starts a plugin skill or command, with the lookup of its Claude-form name. */
 export interface SkillStart {
   readonly claudeName: () => Promise<string | undefined>;
@@ -429,9 +439,8 @@ export function skillStart(
       claudeName: async () =>
         piName === undefined
           ? undefined
-          : ((await pluginNames.get(ctx.cwd, ctx.isProjectTrusted())).commandClaudeNames.get(
-              piName,
-            ) ?? piName),
+          : ((await loadedNames(pluginNames, ctx.cwd, ctx)).commandClaudeNames.get(piName) ??
+            piName),
     };
   }
 
@@ -450,7 +459,7 @@ export function skillStart(
     ? undefined
     : {
         claudeName: async () =>
-          (await pluginNames.get(cwd, ctx.isProjectTrusted())).skills.get(generatedName),
+          (await loadedNames(pluginNames, cwd, ctx)).skills.get(generatedName),
       };
 }
 

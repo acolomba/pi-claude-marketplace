@@ -24,6 +24,7 @@ import { getAgentDir, parseFrontmatter } from "../platform/pi-api.ts";
 import { hookDebugLog } from "../shared/debug-log.ts";
 import { assertPathInside } from "../shared/path-safety.ts";
 
+import { scopeRootsDistinct } from "./scope-roots.ts";
 import { stagedResourcesDir } from "./skill-alias-state.ts";
 import {
   appendSkillHooksEntry,
@@ -190,6 +191,23 @@ function failedReason(error: unknown): string {
   return `the start failed (${error instanceof Error ? error.name : "not an Error"})`;
 }
 
+/**
+ * Why a project skill starts no hooks, or `undefined` when its scope loads.
+ * ISO-04: a project of a shared store is not loaded, because the user scope
+ * already reads that store.
+ */
+async function skippedProject(
+  ctx: Pick<ExtensionContext, "cwd" | "isProjectTrusted">,
+): Promise<string | undefined> {
+  if (!ctx.isProjectTrusted()) {
+    return "Pi does not trust the project";
+  }
+
+  return (await scopeRootsDistinct(ctx.cwd))
+    ? undefined
+    : "this project's .pi folder is, or may be, the Pi agent folder";
+}
+
 type StartResult =
   | string
   | {
@@ -211,8 +229,9 @@ async function startInScope(
     return reason;
   };
 
-  if (found.scope === "project" && !ctx.isProjectTrusted()) {
-    return end("Pi does not trust the project");
+  const skipped = found.scope === "project" ? await skippedProject(ctx) : undefined;
+  if (skipped !== undefined) {
+    return end(skipped);
   }
 
   // D-RG10-02: taken before the read, so a plugin drop during the read makes
@@ -326,8 +345,9 @@ export function createSkillHookSession(
 
   async function replay(entry: LiveSkillStart, ctx: StarterContext): Promise<void> {
     const { scope, skill } = entry;
-    if (scope === "project" && !ctx.isProjectTrusted()) {
-      report(skill, "Pi does not trust the project");
+    const skipped = scope === "project" ? await skippedProject(ctx) : undefined;
+    if (skipped !== undefined) {
+      report(skill, skipped);
       return;
     }
 

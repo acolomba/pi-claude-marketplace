@@ -23,6 +23,7 @@ import { companionSeverity, malformedReasonsForKinds } from "../../shared/notify
 import { ownValue } from "../../shared/own-key.ts";
 import { narrowUnsupportedKinds } from "../../shared/probe-classifiers.ts";
 import { cascadeUnstagePlugin, crossScopeFlag, foldUnstageNotices } from "../marketplace/shared.ts";
+import { planWorkflowUndo } from "../workflow-claims.ts";
 
 import { carryUnsavedAdds } from "./carried-marketplace-adds.ts";
 import { filledCommitCopy } from "./clone-cache.ts";
@@ -262,6 +263,8 @@ export interface InstallPluginOptions {
    * probes once. `createInstallPlugin` makes one when the caller gives none.
    */
   readonly transportContext?: PluginTransportContext;
+  /** D-SI-02: reads the other claimants' records, as on `InstallLedgerOptions`. */
+  readonly readWorkflowClaims?: InstallLedgerOptions["readWorkflowClaims"];
   /**
    * UPD-DEP-D1 / MISS-01: a later step of the caller installs the dependencies
    * a moved dependency's new version needs, so the dependency plan installs
@@ -548,10 +551,9 @@ export interface InstallPlanningOwners extends DependencyMoveOwners {
 export function collectInstallPostCommitWarnings(
   installCtx: InstallLedgerSummary,
   completionCache: CompletionCache,
-  scope: Scope,
   orchestrated: boolean,
 ): Promise<string[]> {
-  return collectPostCommitWarnings(installCtx, completionCache, scope, orchestrated, async () => {
+  return collectPostCommitWarnings(installCtx, completionCache, orchestrated, async () => {
     await mkdir(installCtx.pluginDataDir, { recursive: true });
   });
 }
@@ -646,8 +648,8 @@ function landingVerdict(
  *   2. PathContainmentError originating in a bridge prepare or undo path is
  *      preserved by `formatRollbackError`: its message becomes `cause` on the
  *      `PluginFailedMessage` and never surfaces as a rollback partial.
- *   3. Post-state-commit pluginDataDir mkdir failure / cache-refresh
- *      failure / agentForeignFailures rows / bridgeWarnings rows /
+ *   3. Post-state-commit pluginDataDir mkdir failure /
+ *      agentForeignFailures rows / bridgeWarnings rows /
  *      PI-13 deps note are DROPPED in standalone mode per D-19-01.
  *      Orchestrated-mode collects them in
  *      `InstallOutcome.postCommitWarnings` for the cascade caller.
@@ -673,7 +675,16 @@ async function installPluginWithTransaction(
   const disableCascade = composeInstallDisableCascade({
     hooksRouting,
     now: () => new Date().toISOString(),
-    unstagePlugin: cascadeUnstagePlugin,
+    unstagePlugin: (name, owner, pluginLocations, record) =>
+      cascadeUnstagePlugin(
+        name,
+        owner,
+        pluginLocations,
+        record,
+        cwd,
+        planWorkflowUndo,
+        opts.readWorkflowClaims,
+      ),
   });
 
   // Captured-on-throw context for the catch block (populated by
@@ -1372,7 +1383,6 @@ async function installPluginWithTransaction(
       const postCommitWarnings = await collectInstallPostCommitWarnings(
         installCtx,
         completionCache,
-        scope,
         orchestrated,
       );
 

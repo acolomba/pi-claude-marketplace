@@ -67,6 +67,7 @@ import {
   loadState,
   STATE_SCHEMA_VERSION,
 } from "../extensions/pi-claude-marketplace/persistence/state-io.ts";
+import { scopeRootsSharedText } from "../extensions/pi-claude-marketplace/shared/notification-grammar.ts";
 
 import {
   buildInstalledPluginRecord,
@@ -212,24 +213,27 @@ const EMPTY_DISCOVERY: ResourcesDiscoverResult = { skillPaths: [], promptPaths: 
 /**
  * Which `event.cwd` read each NFR-2 refusal case targets, and how many reads the
  * handler makes in all. The discover handler reads the event's working directory
- * once per stage, in this order: the deferred project-scope hydrate, the
- * reconcile, the hooks' MCP server refresh, the plugin PATH recompute, the
- * plugin option variables, and the project-scope half of the resource
- * aggregation. Naming the ordinals states which stage a case refuses; asserting
- * the total states that the stage list itself has not moved.
+ * once per stage, in this order: the ISO-04 scope-roots check, the deferred
+ * project-scope hydrate, the WISO-05 workflow folder check, the reconcile, the
+ * hooks' MCP server refresh, the plugin PATH recompute, the plugin option variables, and the project-scope
+ * half of the resource aggregation. Naming the ordinals states which stage a
+ * case refuses; asserting the total states that the stage list itself has not
+ * moved.
  *
- * Each of the four named ordinals has its own case, and each case asserts an
+ * Each named ordinal has its own case, and each case asserts an
  * observable only its own stage produces -- otherwise the ordinal is decoration
  * and the case's title is a claim about a stage it is not pinned to. The aggregate
  * discovery case counts all five reads across two calls while a real filesystem
  * fault targets the fifth stage without a synthetic event refusal.
  */
-const CWD_READ_DEFERRED_HYDRATE = 1;
-const CWD_READ_RECONCILE = 2;
-const CWD_READ_MCP_SERVER_REFRESH = 3;
-const CWD_READ_PLUGIN_PATH_RECOMPUTE = 4;
-const CWD_READ_PLUGIN_OPTIONS = 5;
-const CWD_READS_PER_DISCOVER = 6;
+const CWD_READ_SCOPE_ROOTS = 1;
+const CWD_READ_DEFERRED_HYDRATE = 2;
+const CWD_READ_WORKFLOW_DIRS = 3;
+const CWD_READ_RECONCILE = 4;
+const CWD_READ_MCP_SERVER_REFRESH = 5;
+const CWD_READ_PLUGIN_PATH_RECOMPUTE = 6;
+const CWD_READ_PLUGIN_OPTIONS = 7;
+const CWD_READS_PER_DISCOVER = 8;
 
 /** The start of every option variable name the extension owns (D-PG10-23). */
 const OWNED_OPTION_PREFIX = "PI_CLAUDE_MARKETPLACE_OPTION_";
@@ -1493,7 +1497,7 @@ for (const mode of ["json", "rpc"]) {
             kind: "reconcile-aborted",
             severity: "error",
             needsReload: false,
-            causeMessage: "working directory read 2 refused",
+            causeMessage: `working directory read ${String(CWD_READ_RECONCILE)} refused`,
           },
         },
         {
@@ -1816,6 +1820,8 @@ test("constructs one runtime, completion cache, reconcile operation and reset op
   const loadConstructions =
     source.match(/createLoadReconcile\(\{ loadState \}, applyReconcile\)/g) ?? [];
   const resetConstructions = source.match(/createResetScopes\(/g) ?? [];
+  const toolRegistrations =
+    source.match(/registerClaudeMarketplaceTools\(pi, completionCache\)/g) ?? [];
 
   // act
   const hydrationConstruction = source.match(
@@ -1846,6 +1852,9 @@ test("constructs one runtime, completion cache, reconcile operation and reset op
   assert.deepStrictEqual(reconcileConstructions, ["createApplyReconcile({ loadState })"]);
   assert.deepStrictEqual(loadConstructions, ["createLoadReconcile({ loadState }, applyReconcile)"]);
   assert.deepStrictEqual(resetConstructions, ["createResetScopes("]);
+  assert.deepStrictEqual(toolRegistrations, [
+    "registerClaudeMarketplaceTools(pi, completionCache)",
+  ]);
 });
 
 test("APL-03: the discover handler hands the load reconcile the event's cwd and no reason", async () => {
@@ -1859,7 +1868,7 @@ test("APL-03: the discover handler hands the load reconcile the event's cwd and 
   // act
   const loadCalls =
     source.match(
-      /loadReconcile\(\{\s*ctx,\s*run,\s*cwd:\s*event\.cwd,\s*projectTrusted,\s*hooksRouting,\s*completionCache,?\s*\}\)/g,
+      /loadReconcile\(\{\s*ctx,\s*run,\s*cwd:\s*event\.cwd,\s*projectTrusted,\s*scopeRoots,\s*workflowDirs,\s*hooksRouting,\s*completionCache,?\s*\}\)/g,
     ) ?? [];
 
   // assert
@@ -2015,9 +2024,9 @@ test("ASTAT-01: /claude:plugin info shows the status pi-mcp-adapter last publish
   const scope = await createHermeticScope(t, "mcp-status");
   await seedRecordedMcpPlugin(scope.cwd);
   // Each info command asks Pi once whether it trusts the project (BLT-05), and
-  // reads the working directory twice: once for the GEN-03 generation check,
-  // once for the handler.
-  const first = await loadExtension(2, 2, { value: scope.cwd, reads: 4 }, 6, undefined, 2);
+  // reads the working directory three times: once for the ISO-03 scope-roots
+  // check, once for the GEN-03 generation check, once for the handler.
+  const first = await loadExtension(2, 2, { value: scope.cwd, reads: 6 }, 6, undefined, 2);
 
   // act
   await first.command.handler("info hello@mp --scope project", first.ctx);
@@ -2026,7 +2035,7 @@ test("ASTAT-01: /claude:plugin info shows the status pi-mcp-adapter last publish
     servers: [{ name: "plugin_hello_srv_", status: "connected" }],
   });
   await first.command.handler("info hello@mp --scope project", first.ctx);
-  const reloaded = await loadExtension(1, 1, { value: scope.cwd, reads: 2 }, 3, undefined, 1);
+  const reloaded = await loadExtension(1, 1, { value: scope.cwd, reads: 3 }, 3, undefined, 1);
   await reloaded.command.handler("info hello@mp --scope project", reloaded.ctx);
 
   // assert
@@ -2070,11 +2079,12 @@ test("keeps hook routing and command completion state inside each extension-load
   process.chdir(ownerCwd);
   // One probe for the command's notification run, which the add notification
   // renders from (D-05), and one for the completion lookup. The add reads the
-  // working directory for the GEN-03 generation check and for its handler.
+  // working directory for the ISO-03 scope-roots check, for the GEN-03
+  // generation check, and for its handler.
   const owner = await loadExtension(
     1,
     1 + PROBES_PER_COMPLETION,
-    { value: ownerCwd, reads: 2 },
+    { value: ownerCwd, reads: 3 },
     3,
     undefined,
     0,
@@ -2177,6 +2187,57 @@ test("T-02-17: discovers the user scope's prompts and not the project's when Pi 
   // D-LOC-01: the load preparation reads trust once, and the discovery once.
   assert.strictEqual(trustReads, 2);
   loaded.verifyBoundary();
+});
+
+test("ISO-04: while this project's .pi folder is the Pi agent folder, the load warns once and discovers the shared store once, as the user scope", async (t) => {
+  // arrange
+  const scope = await createHermeticScope(t, "shared-roots");
+  process.env.PI_CODING_AGENT_DIR = path.join(scope.cwd, ".pi");
+  const sharedPromptPath = await seedPrompt(scope.cwd, "shared.md");
+  const { discover, ctx, notifications, verifyBoundary } = await loadExtension(
+    1,
+    PROBES_PER_DISCOVER,
+  );
+
+  // act
+  const discovered = await discover(discoverEvent(scope.cwd), ctx);
+
+  // assert
+  assert.deepStrictEqual(discovered, { skillPaths: [], promptPaths: [sharedPromptPath] });
+  assert.deepStrictEqual(notifications, [
+    { message: scopeRootsSharedText("shared"), severity: "warning" },
+  ]);
+  verifyBoundary();
+});
+
+test("ISO-04 / NFR-2: a working-folder read that the scope-roots check cannot make reads as uncertain, so the load warns and discovers the user scope only", async (t) => {
+  // arrange
+  const scope = await createHermeticScope(t, "scope-roots-refused");
+  await seedPrompt(scope.cwd, "project.md");
+  const userPromptsDir = path.join(scope.agentDir, "pi-claude-marketplace", "resources", "prompts");
+  await mkdir(userPromptsDir, { recursive: true });
+  const userPromptPath = path.join(userPromptsDir, "user.md");
+  await writeFile(userPromptPath, "# prompt\n", "utf8");
+  const { discover, ctx, notifications, verifyBoundary } = await loadExtension(
+    1,
+    PROBES_PER_DISCOVER,
+  );
+  const refusal = eventRefusingCwdRead(discoverEvent(scope.cwd), CWD_READ_SCOPE_ROOTS);
+
+  // act
+  const discovered = await discover(refusal.event, ctx);
+
+  // assert
+  assert.deepStrictEqual(discovered, { skillPaths: [], promptPaths: [userPromptPath] });
+  assert.deepStrictEqual(notifications, [
+    { message: scopeRootsSharedText("uncertain"), severity: "warning" },
+  ]);
+  // The discovery reads no project half, so it makes one read fewer.
+  assert.deepStrictEqual(
+    { refused: refusal.refused(), reads: refusal.readCount() },
+    { refused: true, reads: CWD_READS_PER_DISCOVER - 1 },
+  );
+  verifyBoundary();
 });
 
 test("leaves both scope roots untouched and emits nothing when a pristine workspace reconciles (WR-05)", async (t) => {
@@ -2474,6 +2535,80 @@ test("still answers when the deferred project-scope hydrate fails (NFR-2)", asyn
   // The refusal landed upstream of the recompute, so that stage still ran.
   assert.deepStrictEqual(process.env.PATH, `/usr/bin${path.delimiter}${binDir}`);
   assert.deepStrictEqual(process.env.PI_CLAUDE_MARKETPLACE_PATH, binDir);
+  verifyBoundary();
+});
+
+test("WISO-05 / NFR-2: a working-folder read that the workflow folder check cannot make reads as uncertain, so the load warns and still answers", async (t) => {
+  // arrange
+  const scope = await createHermeticScope(t, "workflow-dirs-refused");
+  const resolvedSource = path.join(scope.cwd, "vendored-plugin");
+  const binDir = await seedPluginBinDirectory(resolvedSource);
+  await seedEnabledPlugin(scope.cwd, resolvedSource, {
+    resources: {
+      skills: [],
+      prompts: [],
+      agents: [],
+      mcpServers: [],
+      hooks: [],
+      workflows: ["plug:hello"],
+    },
+  });
+  const promptPath = await seedPrompt(scope.cwd, "project.md");
+  const { discover, ctx, notifications, verifyBoundary } = await loadExtension(
+    1,
+    PROBES_PER_DISCOVER,
+  );
+  process.env.PATH = "/usr/bin";
+  Reflect.deleteProperty(process.env, "PI_CLAUDE_MARKETPLACE_PATH");
+  const refusal = eventRefusingCwdRead(discoverEvent(scope.cwd), CWD_READ_WORKFLOW_DIRS);
+
+  // act
+  const discovered = await discover(refusal.event, ctx);
+
+  // assert
+  assert.deepStrictEqual(discovered, { skillPaths: [], promptPaths: [promptPath] });
+  assert.deepStrictEqual(notifications, [
+    {
+      message:
+        "project workflows may show in every project: it is not clear whether this project's .pi/workflows folder is your user workflow folder, " +
+        "and these project plugins keep workflows there: plug@mp. " +
+        "To fix it, uninstall them at project scope and install them at user scope.",
+      severity: "warning",
+    },
+  ]);
+  assert.deepStrictEqual(
+    { refused: refusal.refused(), reads: refusal.readCount() },
+    { refused: true, reads: CWD_READS_PER_DISCOVER },
+  );
+  // The later stages of the load still ran.
+  assert.deepStrictEqual(process.env.PATH, `/usr/bin${path.delimiter}${binDir}`);
+  verifyBoundary();
+});
+
+test("WISO-05: a load over separate workflow folders says nothing about a project plugin's workflows", async (t) => {
+  // arrange
+  const scope = await createHermeticScope(t, "workflow-dirs-distinct");
+  await seedEnabledPlugin(scope.cwd, path.join(scope.cwd, "vendored-plugin"), {
+    resources: {
+      skills: [],
+      prompts: [],
+      agents: [],
+      mcpServers: [],
+      hooks: [],
+      workflows: ["plug:hello"],
+    },
+  });
+  const { discover, ctx, notifications, verifyBoundary } = await loadExtension(
+    0,
+    PROBES_PER_DISCOVER,
+  );
+
+  // act
+  const discovered = await discover(discoverEvent(scope.cwd), ctx);
+
+  // assert
+  assert.deepStrictEqual(discovered, EMPTY_DISCOVERY);
+  assert.deepStrictEqual(notifications, []);
   verifyBoundary();
 });
 

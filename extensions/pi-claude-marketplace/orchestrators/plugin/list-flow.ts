@@ -53,13 +53,13 @@
 //     when the manifest parses.
 //
 // Architectural constraints (NFR-5 / PI-2 / PL-3):
-//   - No withStateGuard (no mutation, no state file write).
+//   - No withStateGuard (no mutation, no state file write). The only file the
+//     loader writes is the status cache of a marketplace (SCACHE-01).
 //   - No `platform/git` import, no `DEFAULT_GIT_OPS`, no `gitOps` reference.
 //   - BLOCK F in `eslint.config.js` lints this source and rejects any
 //     gitOps surface.
 
 import { lookupDeclaredPlugin, type ManifestLookup } from "../../domain/manifest-lookup.ts";
-import { loadMarketplaceManifest, type MarketplaceManifest } from "../../domain/manifest.ts";
 import { assertRecordedMarketplaceName } from "../../domain/name.ts";
 import { effectiveMarketplaceAutoupdate } from "../../domain/official-marketplaces.ts";
 import {
@@ -86,6 +86,7 @@ import { narrowProbeError as sharedNarrowProbeError } from "../../shared/probe-c
 import { crossScopeFlag, marketplaceNotAddedMessage } from "../marketplace/shared.ts";
 import { collectMarketplaceRecordsByScope } from "../scope-fanout.ts";
 
+import { pluginFactReader, readCatalogFacts, type CatalogFacts } from "./candidate-facts.ts";
 import { availableRowMessage, type FilterBucket } from "./list-candidate-row.ts";
 import { composeInstalledListRow } from "./list-installed-row.ts";
 import {
@@ -96,9 +97,11 @@ import {
 } from "./list-orphan-fold.ts";
 import { LIST_CONTEXT, type ListMsg } from "./list.messaging.ts";
 
+import type { PluginEntry } from "../../domain/components/plugin.ts";
 import type { ActiveMcpImplementation } from "../../domain/mcp-implementation.ts";
 import type { ParsedSource } from "../../domain/source.ts";
 import type { ExtensionContext } from "../../platform/pi-api.ts";
+import type { CompletionCache } from "../../shared/completion-cache.ts";
 import type { NotificationRun } from "../../shared/notification-run.ts";
 import type { Scope } from "../../shared/types.ts";
 
@@ -182,14 +185,41 @@ export interface PluginListPayloadOptions {
   /** MREC-03 / D-P3-05: the active MCP implementation, whose view each row
    *  shows. A caller with a run passes `run.softDeps.mcpImplementation`. */
   readonly mcpImplementation: ActiveMcpImplementation;
+  /** SCACHE-01: holds what the plugin files say. A caller that passes none gets direct reads. */
+  readonly completionCache?: CompletionCache | undefined;
+  /**
+   * SRCH-04 / SRCH-05: names the plugins whose rows the source composes. The
+   * source asks it once per enumerated marketplace record, before it composes
+   * any row of that record. A caller that passes none gets every row, which is
+   * what `list`, `browse`, and the LLM list tool do.
+   *
+   * SRCH-09: the call also names its row candidates, the rows the source
+   * composes for this record when they are selected, in compose order: the
+   * installed records first, then the catalog entries the block offers. A
+   * caller can rank them before it selects.
+   */
+  readonly select?: (input: {
+    readonly pluginScope: Scope;
+    readonly mpName: string;
+    readonly candidates: readonly {
+      readonly name: string;
+      /** SMF-01: the display name of the catalog entry, when it has one that is text. */
+      readonly displayName?: string;
+      readonly description: string | undefined;
+      readonly installed: boolean;
+    }[];
+  }) => Promise<ReadonlySet<string>>;
 }
 
 /**
  * Options bag for {@link listPlugins}. The edge layer constructs this
  * from `/claude:plugin list` argv parsing; the MCP implementation comes from
- * the run.
+ * the run. The list command shows every row, so it takes no selection.
  */
-export interface ListPluginsOptions extends Omit<PluginListPayloadOptions, "mcpImplementation"> {
+export interface ListPluginsOptions extends Omit<
+  PluginListPayloadOptions,
+  "mcpImplementation" | "select"
+> {
   /**
    * D-05: the command run. Resolve composes each row's soft-dependency
    * markers from `PluginInstalledMessage.dependencies` and the run's snapshot.
@@ -273,16 +303,6 @@ function shouldShow(
 }
 
 /**
- * Per-marketplace manifest load. Wraps `loadMarketplaceManifest` so a thrown
- * error becomes a `(failed)` MarketplaceNotificationMessage per CMC-22 +
- * catalog `unparseable-mp` state at docs/output-catalog.md:215-226 (handled
- * in the block builder).
- */
-async function loadManifestSoftly(manifestPath: string): Promise<MarketplaceManifest> {
-  return loadMarketplaceManifest(manifestPath);
-}
-
-/**
  * Reasons emitted by the list orchestrator. The resolver-narrowing path
  * produces `unsupported hooks` / `lsp` / `unsupported source`; the
  * probe-error path produces `invalid manifest` / `permission denied` /
@@ -300,6 +320,77 @@ type ListReason =
   | "source missing"
   | "unreadable"
   | "unparseable";
+
+type RowCandidate = Parameters<
+  NonNullable<PluginListPayloadOptions["select"]>
+>[0]["candidates"][number];
+
+/**
+ * The catalog entries a block offers as rows: none for the fold's clone,
+ * whose folded rows are installed ones only (WR-02), or every entry that is
+ * neither installed nor excluded.
+ */
+type CatalogOffer =
+  | { readonly kind: "none" }
+  | { readonly kind: "uninstalled"; readonly excluding: ReadonlySet<string> };
+
+interface SelectionRecord {
+  readonly pluginScope: Scope;
+  readonly mpName: string;
+  readonly mpRecord: ExtensionState["marketplaces"][string];
+  readonly scopedManifest: ScopedManifest;
+  readonly catalogOffer: CatalogOffer;
+}
+
+function displayNameOf(entry: PluginEntry): { readonly displayName?: string } {
+  return typeof entry.displayName === "string" ? { displayName: entry.displayName } : {};
+}
+
+/** SRCH-09: the rows `enumerateMarketplacePlugins` composes when every name is selected. */
+function rowCandidatesOf(record: SelectionRecord): RowCandidate[] {
+  const { mpRecord, scopedManifest, catalogOffer } = record;
+  const installedNames = Object.keys(mpRecord.plugins);
+  const candidates: RowCandidate[] = installedNames.map((name) => {
+    const lookup = manifestLookupFor(scopedManifest, name);
+    return {
+      name,
+      ...(lookup.kind === "declared" && displayNameOf(lookup.entry)),
+      description: lookup.kind === "declared" ? lookup.entry.description : undefined,
+      installed: true,
+    };
+  });
+  if (!scopedManifest.ok || catalogOffer.kind === "none") {
+    return candidates;
+  }
+
+  const installed = new Set(installedNames);
+  for (const entry of scopedManifest.manifest.plugins) {
+    if (!installed.has(entry.name) && !catalogOffer.excluding.has(entry.name)) {
+      candidates.push({
+        name: entry.name,
+        ...displayNameOf(entry),
+        description: entry.description,
+        installed: false,
+      });
+    }
+  }
+
+  return candidates;
+}
+
+/** SPD-01: the caller's selection for one marketplace record, as a name predicate. */
+async function selectionOf(
+  opts: PluginListPayloadOptions,
+  record: SelectionRecord,
+): Promise<(name: string) => boolean> {
+  if (opts.select === undefined) {
+    return () => true;
+  }
+
+  const { pluginScope, mpName } = record;
+  const picked = await opts.select({ pluginScope, mpName, candidates: rowCandidatesOf(record) });
+  return (name) => picked.has(name);
+}
 
 /**
  * Enumerate plugin notification messages for a single (marketplace-record,
@@ -327,6 +418,8 @@ type ListReason =
  * pass a manifest and a separate consistency flag is the drift shape that
  * produced the BOUND-03 defect, so there is one discriminated value, not two.
  *
+ * `selected` is the caller's selection for this record (`selectionOf`).
+ *
  * Returns the rows in stable (state-iteration + manifest-order) order;
  * the orchestrator applies the final MSG-GR-3 sort at the block boundary.
  */
@@ -337,6 +430,7 @@ async function enumerateMarketplacePlugins(args: {
   pluginScope: Scope;
   marketplaceScope: Scope;
   scopedManifest: ScopedManifest;
+  selected: (name: string) => boolean;
   /**
    * DFEN-04: the PLUGIN scope's merged base+local config view. Candidate rows
    * read the user's `enabled` opinion out of it -- see `availableRowMessage`.
@@ -351,15 +445,18 @@ async function enumerateMarketplacePlugins(args: {
     pluginScope,
     marketplaceScope,
     scopedManifest,
+    selected,
     pluginScopeConfig,
     excludeFromAvailable = new Set<string>(),
   } = args;
   const rows: PayloadListMsg[] = [];
   const installedRecords = mpRecord.plugins;
+  // Every installed name, selected or not: an unselected installed plugin
+  // must not come back as an `(available)` row either.
   const installedNames = new Set(Object.keys(installedRecords));
 
   // Installed bucket.
-  for (const pluginName of Object.keys(installedRecords)) {
+  for (const pluginName of Object.keys(installedRecords).filter(selected)) {
     // eslint-disable-next-line no-await-in-loop -- bounded by the marketplace's installed records, one row each
     const row = await composeInstalledListRow({
       pluginName,
@@ -369,6 +466,7 @@ async function enumerateMarketplacePlugins(args: {
       lookup: manifestLookupFor(scopedManifest, pluginName),
       cwd: opts.cwd,
       mcpImplementation: opts.mcpImplementation,
+      factOf: scopedManifest.factOf,
     });
     // Installed-inventory rows are matched on render status; the resolver
     // bucket is not consulted for them (D-67-01).
@@ -382,7 +480,9 @@ async function enumerateMarketplacePlugins(args: {
     return rows;
   }
 
-  for (const manifestEntry of scopedManifest.manifest.plugins) {
+  for (const manifestEntry of scopedManifest.manifest.plugins.filter((entry) =>
+    selected(entry.name),
+  )) {
     if (installedNames.has(manifestEntry.name)) {
       continue;
     }
@@ -396,31 +496,23 @@ async function enumerateMarketplacePlugins(args: {
       continue;
     }
 
-    // RSTA-01 / NFR-5: thread the plugin-scope locations so the git-source
-    // presence probe reads the WARM clone/mirror cache fs-only (no network).
-    //
+    // eslint-disable-next-line no-await-in-loop -- bounded by the manifest's uninstalled entries, one fact read each
+    const fact = await scopedManifest.factOf(manifestEntry);
     // DFEN-04 / D-01: the config key is the flat `<plugin>@<marketplace>` form,
     // and the merged view reads `enabled` field by field, as the install's
     // precedence read does (LAYER-09 / DFEN-05): a local entry's explicit
     // `enabled` wins, and a local entry without one keeps the base value.
-    // eslint-disable-next-line no-await-in-loop -- bounded by the manifest's uninstalled entries, one row each
-    const { message: row, bucket } = await availableRowMessage(
+    const { message: row, bucket } = availableRowMessage(
       manifestEntry,
-      {
-        marketplaceRoot: mpRecord.marketplaceRoot,
-        marketplaceName: mpName,
-        marketplaceSource: mpRecord.source,
-      },
-      locationsFor(pluginScope, opts.cwd),
+      fact,
       ownValue(pluginScopeConfig.plugins, `${manifestEntry.name}@${mpName}`)?.entry.enabled,
-      // MREC-03: the `--partial` bucket keys on the same view as the row.
-      opts.mcpImplementation,
     );
     if (shouldShow(opts, row.status, bucket)) {
       rows.push(row);
     }
   }
 
+  await scopedManifest.save();
   return rows;
 }
 
@@ -431,10 +523,12 @@ async function enumerateMarketplacePlugins(args: {
  * `ok: false` is the ONLY state in which an absence claim is unsupported, so
  * the enumerator tests it once. The failure arm carries no message: BOUND-03 /
  * D-95-05 keeps the bare `(installed)` row and suppresses only the unverified
- * claim, so nothing on this surface renders a read failure's text.
+ * claim, so nothing on this surface renders a read failure's text. Its
+ * `factOf` reads the plugin files directly. A catalog that could not be read
+ * gives no entry, so no row asks for a fact.
  */
 type ScopedManifest =
-  { readonly ok: true; readonly manifest: MarketplaceManifest } | { readonly ok: false };
+  ({ readonly ok: true } & CatalogFacts) | ({ readonly ok: false } & Pick<CatalogFacts, "factOf">);
 
 /**
  * Resolve one installed record against its marketplace's manifest read.
@@ -474,13 +568,28 @@ function manifestLookupFor(scopedManifest: ScopedManifest, pluginName: string): 
  * header with no child rows, folded rows included.
  */
 async function loadMarketplaceManifestSoftly(
+  opts: PluginListPayloadOptions,
+  scope: Scope,
   mpRecord: ExtensionState["marketplaces"][string],
 ): Promise<ScopedManifest> {
+  const source = mpRecord.source as ParsedSource;
+  const factSource = {
+    // RSTA-01 / NFR-5: with the record's own scope, the git-source presence
+    // probe reads that scope's clones from disk (no network).
+    locations: locationsFor(scope, opts.cwd),
+    marketplace: mpRecord,
+    // MREC-03: the `--partial` bucket keys on the same view as the row.
+    mcpImplementation: opts.mcpImplementation,
+  };
   try {
-    const manifest = await loadManifestSoftly(mpRecord.manifestPath);
+    const catalog = await readCatalogFacts({
+      ...factSource,
+      // D-PS-15: no check value shows an edit in the user's own folder.
+      completionCache: source.kind === "path" ? undefined : opts.completionCache,
+    });
     // D-PL5-28: a marketplace Claude Code refuses reads as a failed one.
-    assertRecordedMarketplaceName(mpRecord.name, mpRecord.source as ParsedSource, manifest.name);
-    return { ok: true, manifest };
+    assertRecordedMarketplaceName(mpRecord.name, source, catalog.manifest.name);
+    return { ok: true, ...catalog };
   } catch (err) {
     // BOUND-03 / D-95-05: the failure stays off every rendered row (the
     // marketplace header's bare `(failed)` form and the per-plugin
@@ -488,7 +597,7 @@ async function loadMarketplaceManifestSoftly(
     // debug-only -- otherwise a corrupt/unreadable manifest.json left no
     // trace anywhere.
     hookDebugLog(`list: manifest load failed for ${mpRecord.manifestPath}: ${errorMessage(err)}`);
-    return { ok: false };
+    return { ok: false, factOf: pluginFactReader(factSource) };
   }
 }
 
@@ -558,8 +667,22 @@ async function computeOrphanFold(
    * project scope's config, not the user scope's.
    */
   projectConfig: MergedConfig,
+  userScopedManifest: ScopedManifest,
 ): Promise<OrphanFold> {
-  const projectScopedManifest = await loadMarketplaceManifestSoftly(projectMp);
+  // BOUND-01: the user block's failed header discards every folded row, so
+  // the clone's rows and its selection call are never needed.
+  if (!userScopedManifest.ok) {
+    return EMPTY_ORPHAN_FOLD;
+  }
+
+  const projectScopedManifest = await loadMarketplaceManifestSoftly(opts, "project", projectMp);
+  const selected = await selectionOf(opts, {
+    pluginScope: "project",
+    mpName,
+    mpRecord: projectMp,
+    scopedManifest: projectScopedManifest,
+    catalogOffer: { kind: "none" },
+  });
   const projectSideRows = await enumerateMarketplacePlugins({
     opts,
     mpName,
@@ -567,9 +690,20 @@ async function computeOrphanFold(
     pluginScope: "project",
     marketplaceScope: "user",
     scopedManifest: projectScopedManifest,
+    selected,
     pluginScopeConfig: projectConfig,
   });
-  return foldOrphanListRows(projectSideRows);
+  const fold = foldOrphanListRows(projectSideRows);
+  // SRCH-04 / SRCH-10: every installed row passes a filter that shows
+  // installed rows and no other, so with no selection `list` folds either
+  // every installed record of the clone or none. An unselected one counts as
+  // folded under the same flags, so the user block offers it as `(available)`
+  // exactly when `list` does.
+  const unselected =
+    filtersPassive(opts) || opts.installed === true
+      ? Object.keys(projectMp.plugins).filter((name) => !selected(name))
+      : [];
+  return { folded: fold.folded, foldedNames: new Set([...fold.foldedNames, ...unselected]) };
 }
 
 async function buildMarketplaceMessage(args: {
@@ -577,6 +711,11 @@ async function buildMarketplaceMessage(args: {
   mpName: string;
   mpScope: Scope;
   mpRecord: ExtensionState["marketplaces"][string];
+  /**
+   * The WHOLE load result of `mpRecord`'s catalog: the same value feeds the
+   * failed-header guard below and the enumeration's absence gate (D-95-04).
+   */
+  scopedManifest: ScopedManifest;
   /** SPLIT-01 rewire: autoupdate read from MergedConfig at the caller. */
   autoupdate: boolean;
   /** DFEN-04: `mpScope`'s merged config view -- the enumeration's plugin scope. */
@@ -589,14 +728,12 @@ async function buildMarketplaceMessage(args: {
     mpName,
     mpScope,
     mpRecord,
+    scopedManifest,
     autoupdate,
     scopeConfig,
     extraPlugins,
-    excludeFromAvailable,
+    excludeFromAvailable = new Set<string>(),
   } = args;
-  // Bind the WHOLE load result once: the same value feeds the failed-header
-  // guard below and the enumeration's absence gate (D-95-04).
-  const scopedManifest = await loadMarketplaceManifestSoftly(mpRecord);
 
   // Unparseable manifest: catalog `unparseable-mp` form (lines 215-226)
   // -- bare `(failed)` marketplace header with `plugins: []`. No
@@ -627,6 +764,13 @@ async function buildMarketplaceMessage(args: {
     pluginScope: mpScope,
     marketplaceScope: mpScope,
     scopedManifest,
+    selected: await selectionOf(opts, {
+      pluginScope: mpScope,
+      mpName,
+      mpRecord,
+      scopedManifest,
+      catalogOffer: { kind: "uninstalled", excluding: excludeFromAvailable },
+    }),
     pluginScopeConfig: scopeConfig,
     excludeFromAvailable,
   });
@@ -709,12 +853,15 @@ export async function loadPluginListPayload(
       continue;
     }
 
+    // eslint-disable-next-line no-await-in-loop -- bounded by the project marketplaces, one catalog read each
+    const scopedManifest = await loadMarketplaceManifestSoftly(opts, "project", mpRecord);
     // eslint-disable-next-line no-await-in-loop -- bounded by the project marketplaces, one block build each
     const built = await buildMarketplaceMessage({
       opts,
       mpName,
       mpScope: "project",
       mpRecord,
+      scopedManifest,
       autoupdate:
         !hasInvalidConfigLayer(projectOutcome) &&
         effectiveMarketplaceAutoupdate(
@@ -736,9 +883,11 @@ export async function loadPluginListPayload(
     // Fold orphan project plugins iff the matching project-scope record
     // is a clone (per D-13-17 semantics) and exists, in the both-scopes view.
     const projectMp = ownValue(projectState.marketplaces, mpName);
+    // eslint-disable-next-line no-await-in-loop -- bounded by the user marketplaces, one catalog read each
+    const scopedManifest = await loadMarketplaceManifestSoftly(opts, "user", mpRecord);
     const { folded, foldedNames } = foldsInBothScopeView(opts, projectMp, mpRecord)
       ? // eslint-disable-next-line no-await-in-loop -- bounded by the user marketplaces, one orphan fold each
-        await computeOrphanFold(opts, mpName, projectMp, projectMerged)
+        await computeOrphanFold(opts, mpName, projectMp, projectMerged, scopedManifest)
       : EMPTY_ORPHAN_FOLD;
 
     // eslint-disable-next-line no-await-in-loop -- bounded by the user marketplaces, one block build each
@@ -747,6 +896,7 @@ export async function loadPluginListPayload(
       mpName,
       mpScope: "user",
       mpRecord,
+      scopedManifest,
       autoupdate:
         !hasInvalidConfigLayer(userOutcome) &&
         effectiveMarketplaceAutoupdate(

@@ -3,6 +3,11 @@
 ## Milestones
 
 - 🚧 **runtime-gaps** Claude Code Run-time Parity Gaps *(in progress on branch `features/runtime-gaps`, started 2026-12-14; 17 phases, 45 requirements)*
+
+### Completed milestones
+
+- ✅ **scope-isolation** Scope Isolation — completed 2026-12-19 on branch `features/scope-isolation` (PR [#380](https://github.com/acolomba/pi-claude-marketplace/pull/380)); 2 phases, 24 plans, 12/12 requirements. [Archive](milestones/scope-isolation-ROADMAP.md), [requirements](milestones/scope-isolation-REQUIREMENTS.md), [audit](milestones/scope-isolation-MILESTONE-AUDIT.md).
+- ✅ **plugin-search** Plugin Search — completed 2026-12-16 on branch `features/plugin-search` (first closed 2026-12-15, reopened for the maintainer's decisions; PR [#374](https://github.com/acolomba/pi-claude-marketplace/pull/374), merged to main 2026-12-16 as squash `7d82fec3`); 6 phases, 35 plans, 42/42 active requirements (5 retired). [Archive](milestones/plugin-search-ROADMAP.md), [requirements](milestones/plugin-search-REQUIREMENTS.md), [audit](milestones/plugin-search-MILESTONE-AUDIT.md).
 - ✅ **new-backwards-compatibility** New Backwards Compatibility — completed 2026-12-07 on branch `features/new-backwards-compatibility` (PR [#353](https://github.com/acolomba/pi-claude-marketplace/pull/353), merged to main 2026-12-08 as squash `5b2a3900`; released in npm 0.24.0); 7 phases, 74 plans, 24/24 requirements. [Archive](milestones/new-backwards-compatibility-ROADMAP.md), [requirements](milestones/new-backwards-compatibility-REQUIREMENTS.md), [audit](milestones/new-backwards-compatibility-MILESTONE-AUDIT.md).
 - ✅ **system-git** System Git — completed 2026-12-01 on branch `features/system-git` (PR #342, merged to main 2026-12-01 as squash `87c4f0a3`; released in npm 0.24.0); 8 phases, 104 plans, 35/35 requirements. [Archive](milestones/system-git-ROADMAP.md), [requirements](milestones/system-git-REQUIREMENTS.md), [audit](milestones/system-git-MILESTONE-AUDIT.md).
 - ✅ **integration-rescope** Integration Test Rescope — completed 2026-11-23 on branch `claude/stoic-shannon-la9q7o` (PR #332, merged to main 2026-11-24 as squash `22040546`; released in npm 0.24.0); 9 phases (one inserted), 26 plans, 22/22 requirements. [Archive](milestones/integration-rescope-ROADMAP.md), [requirements](milestones/integration-rescope-REQUIREMENTS.md), [audit](milestones/integration-rescope-MILESTONE-AUDIT.md).
@@ -652,6 +657,30 @@ Plans:
 **Plans**: TBD
 
 <details>
+<summary>✅ scope-isolation — Scope Isolation — SHIPPED 2026-12-19</summary>
+
+- [x] Phase 1: Identical Scope Roots (8/8 plans) — completed 2026-12-19
+- [x] Phase 2: Shared Workflow Directories (16/16 plans) — completed 2026-12-19
+
+**Outcome:** 12/12 requirements, 2/2 phases, 7/7 integration seams, and 8/8 flows; 2,782 adapter-profile and 249 builtin-profile cucumber scenarios. The audit reads `tech_debt` with no blockers. Both phases closed with a verification override, because letter case on macOS or Windows and hard-link refusal on Android or AFS were not tested.
+
+</details>
+
+<details>
+<summary>✅ plugin-search — Plugin Search — SHIPPED 2026-12-16</summary>
+
+- [x] Phase 1: Search Index (5/5 plans) — completed 2026-12-14, its index removed by Phase 5
+- [x] Phase 2: Search Command (4/4 plans) — completed 2026-12-14
+- [x] Phase 3: Filters, Limit, and Speed (7/7 plans) — completed 2026-12-14
+- [x] Phase 4: Documentation (3/3 plans) — completed 2026-12-14
+- [x] Phase 5: Plain Scan and Match Fields (6/6 plans) — completed 2026-12-15
+- [x] Phase 6: Shared Status Cache (10/10 plans) — completed 2026-12-16
+
+**Outcome:** 42/42 active requirements (5 retired with the index), 6/6 phases, 11/11 integration seams, and 13/13 flows; 2,656 adapter-profile and 249 builtin-profile cucumber scenarios. `/claude:plugin search <term>...` prints one ranked list from every recorded catalog and every installed plugin, with no network use. `list`, `search`, the plugin browser, the LLM tool, and tab completion read one status cache that checks itself on every read. The audit reads `tech_debt` with no blockers. The runtime UAT found no defect; see [the UAT record](milestones/plugin-search-UAT.md).
+
+</details>
+
+<details>
 <summary>✅ new-backwards-compatibility — New Backwards Compatibility — SHIPPED 2026-12-07</summary>
 
 - [x] Phase 1: Reset Command (8/8 plans) — completed 2026-12-05
@@ -782,12 +811,14 @@ Plans:
 
 ## Carried Forward
 
+- scope-isolation: BACKLOG NESTEDROOT-01 in [BACKLOG.md](BACKLOG.md); the tech-debt items in [the archived audit](milestones/scope-isolation-MILESTONE-AUDIT.md), among them a relative agent folder that starts with `..`, a project plugin that stays declared after a reset at home drops it, and three missing tests; the checks on macOS, Windows, Android, and AFS
+- plugin-search: BACKLOG ARGQUOTE-01, ATOMICTMP-01, CATALOGCTRL-01, DISPLAYNAME-01, and ENTRYSTUB-01 in [BACKLOG.md](BACKLOG.md)
 - new-backwards-compatibility: the audit's tech-debt items in [the archived audit](milestones/new-backwards-compatibility-MILESTONE-AUDIT.md): the `frontmatter.feature` scenarios that GEN-03 may make unreachable, the `lastReconciledExtensionVersion` field that `loadState` still threads, and the older PRD drift (ST-2/ST-3 field lists, NFR-11 peer range, section 12 test list, NFR-10 write roots). A bare `reset` (D-NBC-11), the output catalog entries, the PRD TC-9 row, and the superseded decision rows were closed after the archive. Still open: the CHANGELOG entry has no PR number, and the version bump, offered before merge.
 - system-git: the open `[system-git]` windows in [WINDOWS.md](WINDOWS.md) (117-149: checks that need a real GitHub host, real ssh, Windows, macOS, or another git build, the Spanish README read, and the D-SG-22 clone-note gaps on rarer rows); the git-aware edge-test traps and the three `HttpError`-shaped fakes (08-02/08-03 follow-ups); the pinned-source reuse of a `-submodules` copy; the version bump, declined for now.
 - integration-rescope: BACKLOG DIRGITTAG-01, HOOKLATESS-01 (a parity question for the user), and HOOKASYNCRESUME-01 in [BACKLOG.md](BACKLOG.md); the three Phase 6.1 CHANGELOG lines in STATE.md and the accepted fallow `weakened-tests` finding on `standalone-prune` go to the milestone PR; Nyquist validation for all nine phases; the `dispatch-exec.test.ts` large-environment fragility.
 - parity-gaps: AGTLONGNAME-01 and PG1-TIMING-01 stay open; Phase 5 A9 closes with the PR's CI `behavioral` job on Node 24; SEED-261107-kax stays dormant pending upstream open-gsd/gsd-core#4649; the BACKLOG entries the milestone added (among them HOOKRESULT-01, MCPSAMPLING-01, MCPOPENUI-01, PITRUSTPATHS-01, STOPMODECHECK-01, and SIBLINGPREFIX-01) in [BACKLOG.md](BACKLOG.md).
 - behavioral-gaps: the 25 BACKLOG entries the milestone added (among them ASYNCNEWSESSION-01, AMIGTRUST-01, WORKERHOMEDIR-01, SESSIONENDENV-01, PRUNECFG-01) in [BACKLOG.md](BACKLOG.md); the unknown writer to the real `~/.pi` during `npm run check` (P1-DC-53); Nyquist validation for phases 2, 3, 4, 8, 9, 10, 11, 12, 14, and 16.
-- mcp-builtin: BACKLOG COMPLIMPL-01, STAMPTYPE-01, GRANTRUNARG-01, STAMPREQ-01, EDGEDEPSCASES-01, PENDAPPLY-01, CONTAINCATCH-01, BLTREPEAT-01, SUBCHILDVAR-01, BLTOWNER-01 (narrowed), DENYPIN-01, and the 17 deferred built-in MCP items in [BACKLOG.md](BACKLOG.md); Phase 2's one open Nyquist gap (a `/reload` implementation switch, MSEL-02); the Pi 1.5.0 RPC double `session_start` fix on `acolomba/pi` branch `fix/rpc-double-session-start`, for the user to report upstream.
+- mcp-builtin: BACKLOG COMPLIMPL-01, GRANTRUNARG-01, EDGEDEPSCASES-01, PENDAPPLY-01, CONTAINCATCH-01, BLTREPEAT-01, SUBCHILDVAR-01, BLTOWNER-01 (narrowed), DENYPIN-01, and the 17 deferred built-in MCP items in [BACKLOG.md](BACKLOG.md); Phase 2's one open Nyquist gap (a `/reload` implementation switch, MSEL-02); the Pi 1.5.0 RPC double `session_start` fix on `acolomba/pi` branch `fix/rpc-double-session-start`, for the user to report upstream.
 - component-features: upstream fixes wait on the user's review on forks `acolomba/pi` (`fix/input-transform-expand-opt-out`) and `acolomba/pi-subagents` (`fix/mcp-direct-tools-adapter-7`); MCPBG-01, PIEXPAND-01, WFLOCAL-01 and MCPCANARY-01 stay in [BACKLOG.md](BACKLOG.md); D-CF7-05 awaits a live probe of Claude Code.
 - `DEPADV-01` and `WOUT-01` remain in [BACKLOG.md](BACKLOG.md): Pi's shrinkwrap pins a nested `brace-expansion@5.0.9`, and workflow output is unobserved.
 - Closed under D-BG-1001 (behavioral-gaps Phase 10, pending user review, P10-DC-01): the json-output `09/` D-03 choice. The LLM tools return `isError: true`, never throw; Pi 1.5.0 delivers a returned `isError` to the model as a failed tool result.

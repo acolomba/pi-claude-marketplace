@@ -1,5 +1,15 @@
 import assert from "node:assert/strict";
-import { mkdtemp, readdir, rm, stat, unlink, utimes, writeFile } from "node:fs/promises";
+import {
+  mkdir,
+  mkdtemp,
+  readdir,
+  rename,
+  rm,
+  stat,
+  unlink,
+  utimes,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test, { type TestContext } from "node:test";
@@ -182,6 +192,110 @@ test("reloads a successful entry after only its modification time changes", asyn
     load.mock.calls.map((call) => call.arguments),
     [[manifestPath], [manifestPath]],
   );
+});
+
+test("reloads an entry whose file was replaced by one of the same size and modification time", async (t) => {
+  // arrange
+  const { directory, manifestPath } = await createManifestFile(t);
+  const stagedPath = path.join(directory, "staged.json");
+  await writeFile(stagedPath, "[]", "utf8");
+  const sharedTimestamp = new Date("2026-08-28T10:00:00.000Z");
+  await utimes(manifestPath, sharedTimestamp, sharedTimestamp);
+  await utimes(stagedPath, sharedTimestamp, sharedTimestamp);
+  const firstManifest = { name: "first", plugins: [] };
+  const secondManifest = { name: "second", plugins: [] };
+  const load = t.mock.fn<ManifestLoader>(() => Promise.resolve(secondManifest));
+  load.mock.mockImplementationOnce(() => Promise.resolve(firstManifest), 0);
+  const cache = createManifestCache(load);
+
+  // act
+  const loadedFirstManifest = await cache.load(manifestPath);
+  await rename(stagedPath, manifestPath);
+  const loadedSecondManifest = await cache.load(manifestPath);
+
+  // assert
+  assert.strictEqual(loadedFirstManifest, firstManifest);
+  assert.strictEqual(loadedSecondManifest, secondManifest);
+  assert.deepStrictEqual(
+    load.mock.calls.map((call) => call.arguments),
+    [[manifestPath], [manifestPath]],
+  );
+});
+
+test("does not keep a manifest that was read while another folder stood in the place of its folder", async (t) => {
+  // arrange
+  const { directory } = await createManifestFile(t);
+  const folder = path.join(directory, "marketplace");
+  const manifestPath = path.join(folder, "marketplace.json");
+  await mkdir(folder);
+  await writeFile(manifestPath, "{}", "utf8");
+  const otherManifest = { name: "other", plugins: [] };
+  const ownManifest = { name: "own", plugins: [] };
+  const load = t.mock.fn<ManifestLoader>(() => Promise.resolve(ownManifest));
+  load.mock.mockImplementationOnce(async () => {
+    await rename(folder, `${folder}.aside`);
+    await mkdir(folder);
+    await writeFile(manifestPath, "[]", "utf8");
+    return otherManifest;
+  }, 0);
+  const cache = createManifestCache(load);
+
+  // act
+  const manifestDuringSwap = await cache.load(manifestPath);
+  await rename(folder, `${folder}.other`);
+  await rename(`${folder}.aside`, folder);
+  const manifestAfterSwap = await cache.load(manifestPath);
+
+  // assert
+  assert.strictEqual(manifestDuringSwap, otherManifest);
+  assert.strictEqual(manifestAfterSwap, ownManifest);
+});
+
+for (const { verb, age, ageMs, loads } of [
+  { verb: "loads again", age: "less than two seconds", ageMs: 1_999, loads: 2 },
+  { verb: "keeps", age: "two seconds", ageMs: 2_000, loads: 1 },
+]) {
+  test(`D-PS-14: ${verb} a manifest whose time is a whole second, ${age} before the read`, async (t) => {
+    // arrange
+    const { manifestPath } = await createManifestFile(t);
+    const seconds = Math.ceil(Date.now() / 1000) + 60;
+    await utimes(manifestPath, seconds, seconds);
+    t.mock.timers.enable({ apis: ["Date"], now: seconds * 1000 + ageMs });
+    const load = t.mock.fn<ManifestLoader>(() => Promise.resolve({ name: "tools", plugins: [] }));
+    const cache = createManifestCache(load);
+
+    // act
+    const manifests = [await cache.load(manifestPath), await cache.load(manifestPath)];
+
+    // assert
+    assert.deepStrictEqual(manifests, [
+      { name: "tools", plugins: [] },
+      { name: "tools", plugins: [] },
+    ]);
+    assert.strictEqual(load.mock.callCount(), loads);
+  });
+}
+
+test("D-PS-14: a slow load does not make a whole-second time old enough", async (t) => {
+  // arrange
+  const { manifestPath } = await createManifestFile(t);
+  const seconds = Math.ceil(Date.now() / 1000) + 60;
+  await utimes(manifestPath, seconds, seconds);
+  t.mock.timers.enable({ apis: ["Date"], now: seconds * 1000 });
+  const firstManifest = { name: "first", plugins: [] };
+  const secondManifest = { name: "second", plugins: [] };
+  const load = t.mock.fn<ManifestLoader>(() => Promise.resolve(secondManifest));
+  load.mock.mockImplementationOnce(() => {
+    t.mock.timers.setTime(seconds * 1000 + 2_000);
+    return Promise.resolve(firstManifest);
+  }, 0);
+  const cache = createManifestCache(load);
+
+  // act
+  const manifests = [await cache.load(manifestPath), await cache.load(manifestPath)];
+
+  // assert
+  assert.deepStrictEqual(manifests, [firstManifest, secondManifest]);
 });
 
 test("rethrows an unchanged negative entry by identity", async (t) => {
@@ -433,6 +547,63 @@ test("retries a failure when the file disappears during loading", async (t) => {
   assert.strictEqual(firstThrown, firstFailure);
   assert.strictEqual(secondThrown, secondFailure);
   assert.strictEqual(load.mock.callCount(), 2);
+  assert.deepStrictEqual(
+    load.mock.calls.map((call) => call.arguments),
+    [[manifestPath], [manifestPath]],
+  );
+});
+
+test("returns but does not keep a manifest that changes while it is read", async (t) => {
+  // arrange
+  const { manifestPath } = await createManifestFile(t);
+  const firstMarketplaceManifest = { name: "first", plugins: [] };
+  const secondMarketplaceManifest = { name: "second", plugins: [] };
+  const load = t.mock.fn<ManifestLoader>(() => Promise.resolve(secondMarketplaceManifest));
+  load.mock.mockImplementationOnce(async () => {
+    await writeFile(manifestPath, '{"larger":true}', "utf8");
+    return firstMarketplaceManifest;
+  }, 0);
+  const cache = createManifestCache(load);
+
+  // act
+  const firstManifest = await cache.load(manifestPath);
+  const secondManifest = await cache.load(manifestPath);
+
+  // assert
+  assert.strictEqual(firstManifest, firstMarketplaceManifest);
+  assert.strictEqual(secondManifest, secondMarketplaceManifest);
+  assert.deepStrictEqual(
+    load.mock.calls.map((call) => call.arguments),
+    [[manifestPath], [manifestPath]],
+  );
+});
+
+test("retries a failure when only the manifest's modification time changes while it is read", async (t) => {
+  // arrange
+  const { manifestPath } = await createManifestFile(t);
+  const firstFailure = new Error("first load failed");
+  const secondFailure = new Error("second load failed");
+  const load = t.mock.fn<ManifestLoader>(() => Promise.reject(secondFailure));
+  load.mock.mockImplementationOnce(async () => {
+    const fileStat = await stat(manifestPath);
+    await utimes(manifestPath, new Date(fileStat.atimeMs), new Date(fileStat.mtimeMs + 2_000));
+    throw firstFailure;
+  }, 0);
+  const cache = createManifestCache(load);
+
+  // act
+  const firstThrown = await cache.load(manifestPath).then(
+    () => undefined,
+    (loadFailure: unknown) => loadFailure,
+  );
+  const secondThrown = await cache.load(manifestPath).then(
+    () => undefined,
+    (loadFailure: unknown) => loadFailure,
+  );
+
+  // assert
+  assert.strictEqual(firstThrown, firstFailure);
+  assert.strictEqual(secondThrown, secondFailure);
   assert.deepStrictEqual(
     load.mock.calls.map((call) => call.arguments),
     [[manifestPath], [manifestPath]],

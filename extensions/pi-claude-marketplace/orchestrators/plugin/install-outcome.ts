@@ -40,13 +40,13 @@
 //   rows automatically.
 //
 // Standalone-mode emission is a single notify(ctx, run, { marketplaces:
-// [{ ..., plugins: [<row>] }] }) call per orchestration arm. The 5
-// post-state-commit soft-warning sites (mkdir / cache-refresh /
-// agentForeignFailures / bridgeWarnings / PI-13 deps note) are NOT surfaced:
+// [{ ..., plugins: [<row>] }] }) call per orchestration arm. The 4
+// post-state-commit soft-warning sites (mkdir / agentForeignFailures /
+// bridgeWarnings / PI-13 deps note) are NOT surfaced:
 // MarketplaceNotificationMessage has no field for a "soft warning after
 // successful state mutation". The underlying side effects (mkdir /
-// dropMarketplaceCache / agents-bridge foreign-row preservation / bridge
-// cleanup-leak fold / PI-13 detection) STILL RUN (correctness preserved);
+// agents-bridge foreign-row preservation / bridge cleanup-leak fold /
+// PI-13 detection) STILL RUN (correctness preserved);
 // only the user-facing warning surface disappears in standalone mode. The
 // orchestrated-mode `InstallOutcome.postCommitWarnings` branch is preserved:
 // the import cascade caller (orchestrators/import/execute.ts, the
@@ -97,6 +97,7 @@ import {
 import {
   commitPreparedWorkflows,
   prepareStageWorkflows,
+  unownedWorkflowNames,
   unstagePluginWorkflows,
 } from "../../bridges/workflows/index.ts";
 import {
@@ -125,7 +126,10 @@ import {
 import { parsePluginSource, type ParsedSource, type PathSource } from "../../domain/source.ts";
 import { declaredOptions, resolveOptions } from "../../domain/user-config.ts";
 import { mcpServerConfigsOf, userConfigFieldsOf } from "../../persistence/state-io.ts";
-import { WorkflowsUnstageRefusedError } from "../../shared/errors-bridges.ts";
+import {
+  WorkflowsUnstageRefusedError,
+  WorkflowTargetOccupiedError,
+} from "../../shared/errors-bridges.ts";
 import {
   ConcurrentInstallError,
   DirectoryPinUnsatisfiedError,
@@ -161,6 +165,7 @@ import {
   settleAddedMarketplace,
 } from "../marketplace/add.ts";
 import { WorkflowsUnstageFailureError } from "../marketplace/shared.ts";
+import { assertWorkflowFolderFree, workflowHolderOf, workflowKeepFor } from "../workflow-claims.ts";
 
 import { materializeMarketplaceTagClone } from "./clone-cache.ts";
 import { discoverGeneratedNames } from "./discover-names.ts";
@@ -196,8 +201,10 @@ import type { ActiveMcpImplementation } from "../../domain/mcp-implementation.ts
 import type { MaterializablePlugin, ResolveContext } from "../../domain/resolver-types.ts";
 import type { ScopedLocations } from "../../persistence/locations.ts";
 import type { ExtensionState, PluginInstallRecord } from "../../persistence/state-io.ts";
+import type { workflowDirsRelation } from "../../persistence/workflow-dirs.ts";
 import type { NotificationContext } from "../../platform/pi-api.ts";
 import type { HookSummaryEntry } from "../../shared/concerns/hooks.ts";
+import type { WorkflowHolder } from "../../shared/errors-bridges.ts";
 import type { NotificationRun } from "../../shared/notification-run.ts";
 import type { McpConfigNotice } from "../../shared/notification-types.ts";
 import type {
@@ -208,6 +215,7 @@ import type {
 import type { Scope } from "../../shared/types.ts";
 import type { GitHubCloneNotes, PluginTransportContext } from "../github-transport.ts";
 import type { InstallPluginOutcome } from "../types.ts";
+import type { otherScopeWorkflowClaims } from "../workflow-claims.ts";
 
 /** Controls how install orchestration surfaces notifications. */
 export type InstallPluginNotifications =
@@ -286,6 +294,19 @@ export interface InstallLedgerOptions {
    * (`materializeMarketplaceTagClone`), not test-only surface.
    */
   readonly pathPinProbe?: typeof materializeMarketplaceTagClone;
+  /**
+   * D-SI-02 / WISO-01: how the saved workflow folders of the two scopes relate.
+   * Mirrors `cloneProbe`: a real default (`workflowDirsRelation`), which a test
+   * replaces.
+   */
+  readonly relateWorkflowDirs?: typeof workflowDirsRelation;
+  /**
+   * D-SI-02 / WISO-02: reads the workflow names the other scope claims. Omitted,
+   * it is `otherScopeWorkflowClaims`, which refuses a record of another
+   * generation. The rebuild of a reset passes reset's own reader, which reads
+   * what an earlier release wrote (RST-06).
+   */
+  readonly readWorkflowClaims?: typeof otherScopeWorkflowClaims;
   /**
    * D-08-12: removal operations the three bridge phases perform their staging
    * cleanup through. Required with no default, and deliberately NOT constructed
@@ -975,9 +996,11 @@ async function assertDirectoryPinSatisfied(
 /**
  * UPD-DEP-D1: whether the ledger would install one plugin, decided with no
  * write: the PI-15 / PI-3 / PI-4 preflight behind the same installability
- * gate, then the PI-6 name check, then the D-PL4-04 refusal of an agent
- * target that holds a file the agents commit would not replace. It runs over
- * a copy of `state`, and a marketplace only the user scope records is read
+ * gate, then the PI-6 name check, then the D-SI-02 refusal of a project
+ * workflow folder that is the user's, then the D-PL4-04 refusal of an agent
+ * target that holds a file the agents commit would not replace, then the
+ * D-SI-02 refusal of a workflow name that is taken. It runs over a copy of
+ * `state`, and a marketplace only the user scope records is read
  * from the user record rather than added (D-MF-04), so a refused plan adds
  * nothing. A git source clones on a cache miss, as the install it previews
  * would. Throws what the ledger would throw. Answers the commit its
@@ -1014,12 +1037,42 @@ export async function previewInstall(
     generatedNames,
     removePluginRecord(preview, opts.marketplace, opts.plugin),
   );
+  await assertWorkflowFolderFree(
+    {
+      cwd: opts.cwd,
+      scope: opts.scope,
+      plugin: `${opts.plugin}@${opts.marketplace}`,
+      state: "new",
+      workflows: generatedNames.workflows,
+    },
+    opts.relateWorkflowDirs,
+    opts.readWorkflowClaims,
+  );
   await assertAgentTargetsFree(
     locations,
     { marketplace: opts.marketplace, plugin: opts.plugin },
     generatedNames.agents,
   );
+  await assertWorkflowNamesFree(state, locations, opts, generatedNames.workflows);
   return preflight.resolvedSha;
+}
+
+/**
+ * D-SI-02: refuses the first of `workflows` whose file the workflows commit
+ * would not replace. `state` holds the target scope's own records. Writes
+ * nothing. The commit refuses a name that is taken later.
+ */
+async function assertWorkflowNamesFree(
+  state: ExtensionState,
+  locations: ScopedLocations,
+  opts: InstallLedgerOptions,
+  workflows: readonly string[],
+): Promise<void> {
+  const previousNames = await previousWorkflowNamesOf(state, opts);
+  const [taken] = await unownedWorkflowNames(locations, workflows, previousNames ?? []);
+  if (taken !== undefined) {
+    throw new WorkflowTargetOccupiedError(taken, await takenWorkflowHolderOf(taken, state, opts));
+  }
 }
 
 /**
@@ -1185,6 +1238,54 @@ async function skillsUndoError(
 }
 
 /**
+ * The workflow names that this plugin's previous install recorded and that are
+ * still its own. A fresh install has no record, so it has none. An enable
+ * reaches the disabled record, which keeps its names (ENBL-18), and the commit
+ * moves the plugin's own files aside instead of refusing the names.
+ *
+ * WISO-03: a disabled plugin has no file, so the other scope may have placed
+ * one at such a name meanwhile. That name is left out, and the commit refuses
+ * it as occupied.
+ */
+async function previousWorkflowNamesOf(
+  state: ExtensionState,
+  opts: InstallLedgerOptions,
+): Promise<readonly string[] | undefined> {
+  const recorded = ownValue(ownValue(state.marketplaces, opts.marketplace)?.plugins, opts.plugin)
+    ?.resources.workflows;
+  if (recorded === undefined) {
+    return undefined;
+  }
+
+  const kept = await workflowKeepFor(
+    opts.cwd,
+    opts.scope,
+    recorded,
+    opts.relateWorkflowDirs,
+    opts.readWorkflowClaims,
+  );
+  return recorded.filter((name) => !kept.has(name));
+}
+
+/**
+ * D-SI-02: says who holds the taken name `workflow`. This plugin's own record
+ * is left out, because a plugin does not hold a name against itself.
+ */
+function takenWorkflowHolderOf(
+  workflow: string,
+  state: ExtensionState,
+  opts: InstallLedgerOptions,
+): Promise<WorkflowHolder> {
+  return workflowHolderOf(workflow, {
+    cwd: opts.cwd,
+    scope: opts.scope,
+    state: removePluginRecord(state, opts.marketplace, opts.plugin),
+    relate: opts.relateWorkflowDirs,
+    readClaims: opts.readWorkflowClaims,
+  });
+}
+
+/**
  * The ledger body proper, under the contract documented on `runInstallLedger`.
  * Hands back the working `InstallLedgerContext` to this module's public-result
  * projection. Module-private: only the declaring module holds the mutable
@@ -1228,6 +1329,22 @@ async function runInstallLedgerBody(
     scope,
     generatedNames,
     removePluginRecord(state, marketplace, plugin),
+  );
+
+  // D-SI-02 / WISO-01: the caller holds the scope's state lock, and no bridge
+  // has written yet, so a refusal here leaves every file as it was (NFR-3). An
+  // enable counts as new too: its disabled record holds no workflow name, so the
+  // plugin can go to the user scope at once.
+  await assertWorkflowFolderFree(
+    {
+      cwd,
+      scope,
+      plugin: `${plugin}@${marketplace}`,
+      state: "new",
+      workflows: generatedNames.workflows,
+    },
+    opts.relateWorkflowDirs,
+    opts.readWorkflowClaims,
   );
 
   // PI-7 version precedence. D-54-01 / ENBL-02: `pinVersionOverride` (the
@@ -1559,16 +1676,9 @@ async function runInstallLedgerBody(
   const workflowsPhase: Phase<InstallLedgerContext> = {
     name: "workflows",
     do: async (installCtx) => {
-      // The names this plugin's PREVIOUS install recorded. A fresh install
-      // finds no record and the bridge's re-stage branch stays inert; the
-      // enable path reaches the deliberately-kept disabled record, which is
-      // what lets the commit displace the plugin's own envelopes aside
-      // instead of hitting the occupancy refusal. Spread conditionally --
-      // `exactOptionalPropertyTypes` rejects an explicit `undefined`.
-      const previousWorkflowNames = ownValue(
-        ownValue(installCtx.stateSnapshot.marketplaces, installCtx.marketplace)?.plugins,
-        installCtx.plugin,
-      )?.resources.workflows;
+      // Spread conditionally -- `exactOptionalPropertyTypes` rejects an
+      // explicit `undefined`.
+      const previousWorkflowNames = await previousWorkflowNamesOf(installCtx.stateSnapshot, opts);
       const prep = await prepareStageWorkflows({
         locations: installCtx.locations,
         pluginName: installCtx.plugin,
@@ -1604,6 +1714,7 @@ async function runInstallLedgerBody(
         onPlaced: (placedNames) => {
           installCtx.stagedWorkflowNames = placedNames;
         },
+        holderOf: (workflow) => takenWorkflowHolderOf(workflow, installCtx.stateSnapshot, opts),
       });
       if (leak !== undefined) {
         installCtx.bridgeWarnings.push(hygieneWarning(leak));

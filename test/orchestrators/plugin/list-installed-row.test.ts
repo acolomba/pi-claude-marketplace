@@ -3,6 +3,7 @@ import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import test, { type TestContext } from "node:test";
 
+import { pluginFactReader } from "../../../extensions/pi-claude-marketplace/orchestrators/plugin/candidate-facts.ts";
 import {
   classifyInstalledForImplementation,
   composeInstalledListRow,
@@ -22,12 +23,24 @@ import type {
 } from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
 import type { Scope } from "../../../extensions/pi-claude-marketplace/shared/types.ts";
 
-type ComposeInstalledListRow = (
-  options: ComposeInstalledListRowOptions,
-) => Promise<InstalledListRow>;
+/** The options of one case, which names `factOf` only when it gives the fact itself. */
+type InstalledRowCase = Omit<ComposeInstalledListRowOptions, "factOf"> &
+  Partial<Pick<ComposeInstalledListRowOptions, "factOf">>;
+
+/** Reads each fact from the real folders, for the record and the implementation of the case. */
+function withFacts(options: InstalledRowCase): ComposeInstalledListRowOptions {
+  const { cwd, marketplace, mcpImplementation, pluginScope } = options;
+  const locations = locationsFor(pluginScope, cwd);
+  return {
+    factOf: pluginFactReader({ locations, marketplace, mcpImplementation }),
+    ...options,
+  };
+}
+
+type ComposeInstalledListRow = (options: InstalledRowCase) => Promise<InstalledListRow>;
 
 function loadComposeInstalledListRow(): Promise<ComposeInstalledListRow> {
-  return Promise.resolve(composeInstalledListRow);
+  return Promise.resolve((options) => composeInstalledListRow(withFacts(options)));
 }
 
 interface PluginRecordOverrides {
@@ -189,14 +202,16 @@ for (const { label, scope, flags } of [
     const before = structuredClone(record);
 
     // act
-    const row = await composeInstalledListRow({
-      ...environment,
-      pluginName: "alpha",
-      pluginScope: scope,
-      marketplaceScope: scope,
-      marketplace: environment.marketplaceFor(record, { scope }),
-      lookup: { kind: "declared", entry: manifestEntry() },
-    });
+    const row = await composeInstalledListRow(
+      withFacts({
+        ...environment,
+        pluginName: "alpha",
+        pluginScope: scope,
+        marketplaceScope: scope,
+        marketplace: environment.marketplaceFor(record, { scope }),
+        lookup: { kind: "declared", entry: manifestEntry() },
+      }),
+    );
 
     // assert
     assert.deepStrictEqual(row, {
@@ -625,6 +640,34 @@ async function writePluginVersion(pluginRoot: string, version: string): Promise<
     JSON.stringify({ name: "alpha", version }),
   );
 }
+
+test("SCACHE-02: a failed fact gives an upgradable row from the entry's version, and the row reads no plugin file", async (testContext) => {
+  // arrange
+  const composeInstalledListRow = await loadComposeInstalledListRow();
+  const environment = await installedEnvironment(testContext);
+  await mkdir(path.join(environment.marketplaceRoot, "alpha", "skills"), { recursive: true });
+  const entry = manifestEntry({ version: "2.0.0", lspServers: { alpha: {} } });
+
+  // act
+  const row = await composeInstalledListRow({
+    ...environment,
+    pluginName: "alpha",
+    pluginScope: "user",
+    marketplaceScope: "user",
+    marketplace: environment.marketplaceFor(pluginRecord()),
+    lookup: { kind: "declared", entry },
+    factOf: () => Promise.resolve({ kind: "failed", reason: "unreadable" }),
+  });
+
+  // assert
+  assert.deepStrictEqual(row, {
+    status: "upgradable",
+    name: "alpha",
+    reasons: [],
+    version: "1.0.0",
+    description: "Alpha plugin.",
+  });
+});
 
 test("VER-02: a path plugin at its plugin.json version lists as installed although the entry differs", async (testContext) => {
   // arrange
@@ -1083,33 +1126,36 @@ test("MREC-03: lists a disabled sse record as disabled under Pi's built-in MCP",
   });
 });
 
-test("D-P6-22 / ENBL-04: classifies a disabled record without reading its MCP verdict", async (testContext) => {
+test("D-P6-22 / ENBL-04: classifies a disabled record without reading its MCP verdict or a fact", async (testContext) => {
   // arrange
   const environment = await installedEnvironment(testContext);
   const debugLines = captureDebugLog(testContext);
 
   // act
-  const view = await classifyInstalledForImplementation({
-    ...environment,
-    mcpImplementation: "builtin",
-    pluginName: "alpha",
-    pluginScope: "user",
-    marketplaceScope: "user",
-    marketplace: environment.marketplaceFor(
-      pluginRecord({
-        enabled: false,
-        resources: {
-          agents: [],
-          hooks: [],
-          mcpServers: ["events"],
-          prompts: [],
-          skills: [],
-          workflows: [],
-        },
-      }),
-    ),
-    lookup: { kind: "absent" },
-  });
+  const view = await classifyInstalledForImplementation(
+    withFacts({
+      ...environment,
+      mcpImplementation: "builtin",
+      pluginName: "alpha",
+      pluginScope: "user",
+      marketplaceScope: "user",
+      marketplace: environment.marketplaceFor(
+        pluginRecord({
+          enabled: false,
+          resources: {
+            agents: [],
+            hooks: [],
+            mcpServers: ["events"],
+            prompts: [],
+            skills: [],
+            workflows: [],
+          },
+        }),
+      ),
+      lookup: { kind: "declared", entry: manifestEntry({ version: "2.0.0" }) },
+      factOf: () => assert.fail("a disabled record asks for no fact"),
+    }),
+  );
 
   // assert
   assert.deepStrictEqual(view, { kind: "disabled" });
@@ -1121,18 +1167,20 @@ test("D-P6-22: classifies an enabled record with the MCP verdict and candidate i
   const environment = await installedEnvironment(testContext);
 
   // act
-  const view = await classifyInstalledForImplementation({
-    ...environment,
-    mcpImplementation: "builtin",
-    pluginName: "alpha",
-    pluginScope: "user",
-    marketplaceScope: "user",
-    marketplace: environment.marketplaceFor({
-      ...neutralSseRecord(),
-      resolvedSource: path.join(environment.marketplaceRoot, "alpha"),
+  const view = await classifyInstalledForImplementation(
+    withFacts({
+      ...environment,
+      mcpImplementation: "builtin",
+      pluginName: "alpha",
+      pluginScope: "user",
+      marketplaceScope: "user",
+      marketplace: environment.marketplaceFor({
+        ...neutralSseRecord(),
+        resolvedSource: path.join(environment.marketplaceRoot, "alpha"),
+      }),
+      lookup: { kind: "declared", entry: manifestEntry() },
     }),
-    lookup: { kind: "declared", entry: manifestEntry() },
-  });
+  );
 
   // assert
   assert.deepStrictEqual(view, {

@@ -7,8 +7,9 @@ The harnesses in this directory verify runtime behavior that the offline suites 
 | `manifest-absence-canary.mjs`       | installed plugins survive their manifest entry disappearing; disabled partials read as disabled                                      | only for the optional host smoke                             |
 | `workflow-agent-failure-canary.mjs` | the host engine's `agent()` failure observable -- a recoverable failure resolves to `null`, a non-recoverable one rejects (WEVID-01) | no -- it drives the engine, not a Pi session                 |
 | `workflow-storage-canary.mjs`       | the envelopes the bridge writes are the envelopes the host engine lists, loads and parses, in both scopes (WSTOR-01)                 | no -- it drives the extension and the engine's storage layer |
+| `search-timing.mjs`                 | `/claude:plugin search` meets its time budgets on a catalog of 5,000 plugins, and how long `list` takes there (SPD-02)               | no -- it loads the extension in a Node process               |
 
-All three follow the same honesty contract: an unmet precondition or an unobserved assertion exits **non-zero** with a human-readable reason, so the verifier records `human_needed` rather than a silent pass.
+All four follow the same honesty contract: an unmet precondition or an unobserved assertion exits **non-zero** with a human-readable reason, so the verifier records `human_needed` rather than a silent pass.
 
 ## Manifest-absence canary -- `manifest-absence-canary.mjs`
 
@@ -279,6 +280,65 @@ EXIT=1
 ```
 
 The third control, a `PI_CODING_AGENT_DIR` outside the sandbox, ran at 3.13.0 and routed to `LIVE ENGINE REQUIRED`. It was not repeated at 3.13.1. The sandbox was empty after the 3.13.1 runs.
+
+## Search timing -- `search-timing.mjs`
+
+Times `/claude:plugin search` and `/claude:plugin list` on one marketplace of 5,000 plugins in the user scope (SPD-02). The script builds the catalog from a fixed word list with a fixed seed, so every run builds the same catalog. Each plugin is a real directory with a `plugin.json` and one skill. The words `quartz relay` are in the descriptions of exactly 5 plugins, and 10 plugins are installed.
+
+The script puts the catalog into a local git repository in its sandbox, and the marketplace is a clone of that repository. `search` and `list` do not use the status cache for a marketplace from a local folder (D-PS-15), so only a clone shows what the cache gives. `marketplace add` refuses a `file://` address, so the script declares the marketplace in `claude-plugins.json` and runs `apply`. `git` must be on the `PATH`. The script uses no network.
+
+The script loads the extension in Node and calls the registered `/claude:plugin` handler, so it needs no live `pi` and no provider credentials. `npm run check` does not run it, because the times depend on the machine.
+
+### Run
+
+From the repository root:
+
+```bash
+rm -rf tmp/pi-uat/search-timing && mkdir -p tmp/pi-uat/search-timing/agent && PI_CODING_AGENT_DIR=$(pwd)/tmp/pi-uat/search-timing/agent node test/live-uat/search-timing.mjs
+rm -rf tmp/pi-uat/search-timing
+```
+
+### The sandbox
+
+The script refuses to start, and writes nothing, unless all of these are true:
+
+- `PI_CODING_AGENT_DIR` is an absolute path that resolves to `<repo>/tmp/pi-uat/search-timing/agent`.
+- That directory exists, is not a symbolic link, and is empty.
+- `<repo>/tmp/pi-uat/search-timing/work` does not exist.
+
+The check compares the paths as text and does not test `tmp`, `tmp/pi-uat`, or `tmp/pi-uat/search-timing` for a symbolic link. A link at one of them sends the writes of the script to its target, and the `rm -rf` of the run line follows a link at `tmp` or `tmp/pi-uat`. Do not run the script when one of the three is a link. Otherwise the script writes only under `<repo>/tmp/pi-uat/search-timing/`. It points `HOME` into its work directory, so it never touches the real `~/.pi/agent`.
+
+### What it prints
+
+The script times its commands in four states:
+
+- `empty`: one search before anything is cached.
+- `later`: the cache is current. The script runs one `list` to fill the cache, then runs each command 20 times.
+- `first`: the first search of a session. Each of 20 child processes loads the extension and times one search.
+- `changed`: the first search after the catalog changes, so no cached answer serves. Before each run, the catalog in the clone switches to the other of two variants.
+
+One timed run starts just before the call of the handler and ends when the answer of the command arrives. For each state and command, the table shows the number of runs, the median, the fastest, and the slowest run, and the budget for the median of each row that has one:
+
+| State     | Command                           | Budget |
+| --------- | --------------------------------- | ------ |
+| `empty`   | `search e --available`            | none   |
+| `later`   | `search quartz relay`             | 150 ms |
+| `later`   | `search zzqxj`                    | 150 ms |
+| `later`   | `search e`                        | 300 ms |
+| `later`   | `search quartz relay --available` | 300 ms |
+| `later`   | `search e --available`            | 150 ms |
+| `later`   | `list`                            | none   |
+| `first`   | `search quartz relay`             | none   |
+| `changed` | `search quartz relay`             | none   |
+| `changed` | `search e`                        | none   |
+
+Above the table, the script prints the commit, the CPU, the memory, the operating system, and the Node version. Keep the printed output with the date of the run.
+
+### What it routes to `human_needed` (exit non-zero)
+
+- A refused sandbox or a failed command exits non-zero with its reason. So does a search that matches an unexpected number of plugins, and a `list` that does not show all 5,000 with a version.
+- The script prints a number only when it measured it.
+- The exit code is 1 when the median of any row with a budget is above its budget.
 
 ## Stop contract checks
 

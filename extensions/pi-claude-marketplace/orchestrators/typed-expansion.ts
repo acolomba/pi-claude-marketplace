@@ -33,6 +33,7 @@ import { hookDebugLog } from "../shared/debug-log.ts";
 import { errorMessage } from "../shared/errors.ts";
 import { isPathInside } from "../shared/path-containment.ts";
 
+import { projectScopeLoads } from "./scope-roots.ts";
 import { aliasPiName, stagedResourcesDir } from "./skill-alias-state.ts";
 
 import type { TypedExpansion, TypedExpansionResolver } from "../bridges/hooks/index.ts";
@@ -114,7 +115,9 @@ function aliasExpansion(
 
 /**
  * D-PG6-18 / T-06-28: the table of the context, or nothing when it cannot be
- * loaded, which the debug line names under `label`.
+ * loaded, which the debug line names under `label`. ISO-04: a project of a
+ * shared store is not loaded, so the table holds the store once, as the user
+ * scope's.
  */
 async function loadNames(
   names: PluginNamesCache,
@@ -122,7 +125,8 @@ async function loadNames(
   label: string,
 ): Promise<PluginNames | undefined> {
   try {
-    return await names.get(ctx.cwd, ctx.isProjectTrusted());
+    const cwd = ctx.cwd;
+    return await names.get(cwd, await projectScopeLoads(cwd, ctx.isProjectTrusted()));
   } catch (err) {
     hookDebugLog(`${label} without the plugin names: ${errorMessage(err)}`, "skills");
     return undefined;

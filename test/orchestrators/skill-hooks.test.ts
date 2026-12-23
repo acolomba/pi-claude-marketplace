@@ -18,11 +18,13 @@ import {
   skillHooksStartOf,
 } from "../../extensions/pi-claude-marketplace/orchestrators/skill-hooks.ts";
 import { captureDebugLog } from "../platform/debug-log-capture.ts";
+import { restoreEnvironmentAfter } from "../platform/process-environment.ts";
 
 import type { HooksRouting } from "../../extensions/pi-claude-marketplace/bridges/hooks/index.ts";
 import type { HooksRuntime } from "../../extensions/pi-claude-marketplace/bridges/hooks/runtime.ts";
 import type {
   SkillHookDependencies,
+  SkillHookSession,
   SkillHooksStart,
   SkillHookStarter,
 } from "../../extensions/pi-claude-marketplace/orchestrators/skill-hooks.ts";
@@ -757,6 +759,37 @@ describe("createSkillHookSession", () => {
       "[skill-hooks] skill demo-guard starts no hooks: Pi does not trust the project",
     ]);
   });
+
+  for (const { label, run } of [
+    {
+      label: "a start",
+      run: (session: SkillHookSession) =>
+        session.starter.start(guardStart(PROJECT_GUARD), context(true)),
+    },
+    {
+      label: "a reload",
+      run: (session: SkillHookSession) =>
+        session.sessionStart(RELOAD, replayContext({ ...STARTED, scope: "project" }, true)),
+    },
+  ]) {
+    test(`ISO-04: ${label} of a trusted project's skill whose scope roots are shared reads no file, routes nothing, and says why`, async (t) => {
+      // arrange
+      restoreEnvironmentAfter(t, ["PI_CODING_AGENT_DIR"]);
+      process.env.PI_CODING_AGENT_DIR = "/work/.pi";
+      const lines = captureDebugLog(t);
+      const { runtime, files, session } = replayFixture("project");
+
+      // act
+      await run(session);
+
+      // assert
+      assert.deepStrictEqual(routedHooks(runtime), []);
+      assert.deepStrictEqual(files, []);
+      assert.deepStrictEqual(lines, [
+        "[skill-hooks] skill demo-guard starts no hooks: this project's .pi folder is, or may be, the Pi agent folder",
+      ]);
+    });
+  }
 
   test("D-RG10-01: a start whose file lies under no staged skills directory reads no state, routes nothing, and says why", async (t) => {
     // arrange

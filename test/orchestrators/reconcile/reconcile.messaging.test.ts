@@ -16,7 +16,7 @@ import { runWithNothingLoaded } from "../../shared/notification-run-seeds.ts";
 import type * as ReconcileMessaging from "../../../extensions/pi-claude-marketplace/orchestrators/reconcile/reconcile.messaging.ts";
 import type { ResolvedRow } from "../../../extensions/pi-claude-marketplace/shared/notification-resolve.ts";
 
-test("applied uninstall suppresses content while preserving the optional version", () => {
+test("WISO-04: an applied uninstall shows its version and its reasons", () => {
   // arrange
   const rows = [
     {
@@ -27,7 +27,7 @@ test("applied uninstall suppresses content while preserving the optional version
           status: "uninstalled",
           name: "alpha",
           version: "1.0.0",
-          reasons: ["lsp"],
+          reasons: ["workflow kept"],
           severity: "info",
           needsReload: true,
         },
@@ -49,12 +49,12 @@ test("applied uninstall suppresses content while preserving the optional version
       status: "uninstalled",
       name: "alpha",
       version: "1.0.0",
-      reasons: [],
+      reasons: ["workflow kept"],
       severity: "info",
       needsReload: true,
     },
   ]);
-  assert.deepStrictEqual(lines, ["  ○ alpha v1.0.0 (uninstalled)"]);
+  assert.deepStrictEqual(lines, ["  ○ alpha v1.0.0 (uninstalled) {workflow kept}"]);
 });
 
 // Both status sets are private literal unions; each row policy map is pinned
@@ -430,7 +430,7 @@ test("RECONCILE_APPLIED_CONTEXT declares complete row policies", () => {
   assert.deepStrictEqual(policies, {
     installed: { markers: true, contentReasons: true },
     "partially-installed": { markers: true, contentReasons: true },
-    uninstalled: { markers: false, contentReasons: false },
+    uninstalled: { markers: false, contentReasons: true },
     disabled: { markers: false, contentReasons: true },
     failed: { markers: false, contentReasons: true },
     updated: { markers: true, contentReasons: true },

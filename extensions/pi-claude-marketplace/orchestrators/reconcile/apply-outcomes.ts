@@ -34,6 +34,7 @@ import {
   PluginShapeError,
   StateLockHeldError,
   withoutCleanupLeaks,
+  WorkflowPlacementRefusedError,
 } from "../../shared/errors.ts";
 import { classifyGitHostFailure } from "../../shared/git-failure-classifiers.ts";
 import { type ContentReason } from "../../shared/notification-types.ts";
@@ -89,6 +90,13 @@ export interface PluginOutcomeBase extends OutcomeBase {
    * carry it.
    */
   readonly dataKept?: true;
+  /**
+   * D-SI-02 / WISO-04: set by `apply`'s uninstall, marketplace remove, and
+   * disable, and by reset, when the removal left a workflow file of this plugin
+   * in place, because another scope claims it too. The row then says
+   * `workflow kept` last. Present only when true (NREG-01).
+   */
+  readonly workflowKept?: true;
 }
 
 /** Marketplace add success outcome. */
@@ -185,10 +193,9 @@ export interface PluginInstalledOutcome
    * propagated through to the reconcile cascade caller. Mirrors the
    * `import/execute.ts::installOnePlannedPlugin` pattern -- post-commit hygiene warnings
    * (data-dir mkdir deferred, agent-foreign-content preserved,
-   * completion-cache refresh deferred, bridge-side soft warnings) are
-   * surfaced to the operator instead of silently dropped. Standalone-mode
-   * installs swallow these per D-19-01; orchestrated mode is the supported
-   * surfacing channel.
+   * bridge-side soft warnings) are surfaced to the operator instead of
+   * silently dropped. Standalone-mode installs swallow these per D-19-01;
+   * orchestrated mode is the supported surfacing channel.
    */
   readonly postCommitWarnings?: readonly string[];
   readonly stagingWarnings?: readonly StagingWarning[];
@@ -305,9 +312,9 @@ export interface PluginUninstallFailedOutcome extends PluginOutcomeBase {
   readonly kind: "plugin-uninstall-failed";
   readonly reason: Reason;
   /**
-   * D-05-16: set ONLY for a REFUSED uninstall, which since D-06-06 means
-   * exactly one thing -- some other record's declarations could not be
-   * established (D-05-07). The projection surfaces it as the row's cause-chain
+   * D-05-16: set ONLY for a REFUSED uninstall: some other record's
+   * declarations could not be established (D-05-07), or the claims on the
+   * plugin's workflows could not be read (D-SI-02). The projection surfaces it as the row's cause-chain
    * trailer, so a config-driven uninstall reports the same `cause:` line the
    * typed command does, naming which record could not be read. Every other
    * failed uninstall leaves it unset.
@@ -320,9 +327,10 @@ export interface PluginUninstallFailedOutcome extends PluginOutcomeBase {
    * No `redactAbsolutePaths` pass is applied here, on purpose: the refusal's
    * message is composed from `name@marketplace` keys, field paths and fixed
    * phrases, and it chains no `cause` behind it, so there is no path left for
-   * the depth-5 cause-chain walker to print.
+   * the depth-5 cause-chain walker to print. The message of a refused workflow
+   * removal names no path either.
    */
-  readonly cause?: UninstallRefusedError;
+  readonly cause?: UninstallRefusedError | WorkflowPlacementRefusedError;
 }
 
 /**
@@ -364,7 +372,8 @@ export interface PluginEnableFailedOutcome extends PluginOutcomeBase, CloneNoted
   /**
    * The redacted failure chain when an enable leaves work to recover manually,
    * or when its re-clone failed on a git command, so the row shows the remedy
-   * and git's output (D-SG-31).
+   * and git's output (D-SG-31), or a refused workflow placement, which names
+   * the way out (D-SI-02).
    */
   readonly cause?: Error;
   /** Failed undo steps, with every cause redacted at the apply boundary. */
@@ -583,6 +592,11 @@ export function cascadeDisabledOutcome(
 export interface PluginDisableFailedOutcome extends PluginOutcomeBase {
   readonly kind: "plugin-disable-failed";
   readonly reason: Reason;
+  /**
+   * D-SI-02: set only when the disable was refused because the claims on the
+   * plugin's workflows could not be read. The message names no path.
+   */
+  readonly cause?: Error;
 }
 
 /**
@@ -831,7 +845,8 @@ export type PerEntryOutcome =
  *
  * INR-01: a git host that refused a clone reads the reason a direct install
  * reads (`classifyGitHostFailure`) before the probe fallback, which would call
- * it `{unreadable}`, and a failed marketplace add reads the reason it carries.
+ * it `{unreadable}`, and a failed marketplace add or a refused workflow
+ * placement (D-SI-02) reads the reason it carries.
  * The probe fallback classifies the error behind a cleanup leak (INR-02).
  *
  * Exported for direct unit-test exercise of the closed-set mapping
@@ -850,7 +865,7 @@ export function classifyOrchestratorThrow(err: unknown): ContentReason {
     return "version conflict";
   }
 
-  if (err instanceof InstallMarketplaceAddError) {
+  if (err instanceof InstallMarketplaceAddError || err instanceof WorkflowPlacementRefusedError) {
     return err.reason;
   }
 
@@ -952,7 +967,8 @@ function redactedDependencyCascadeError(error: DependencyCascadeError): Dependen
 /**
  * The cause the row of a failed install with no rollback partials carries:
  * a dependency-cascade failure's redacted rebuild (RESV-06), a directory pin's
- * refusal, built from names and ranges alone (GV-01), the install's own failed
+ * refusal, built from names and ranges alone (GV-01), a refused workflow
+ * placement, built from names alone (D-SI-02), the install's own failed
  * marketplace add's redacted chain (D-MF-04, D-SG-31), and otherwise a git
  * failure's redacted chain (D-SG-31). Any other failure has none.
  *
@@ -964,7 +980,10 @@ function installFailureCause(error: Error): Error | undefined {
     return redactedDependencyCascadeError(error);
   }
 
-  if (error instanceof DirectoryPinUnsatisfiedError) {
+  if (
+    error instanceof DirectoryPinUnsatisfiedError ||
+    error instanceof WorkflowPlacementRefusedError
+  ) {
     return error;
   }
 
@@ -1040,8 +1059,9 @@ function showsFailedDependency(
  *
  * RESV-06 / D-SG-31: otherwise the row carries the cause
  * `installFailureCause` gives: a dependency-cascade failure's, a directory
- * pin's refusal (GV-01), the install's own failed marketplace add's (D-MF-04),
- * or a git failure's, and no other. Redact defensively (T-55-02-02 /
+ * pin's refusal (GV-01), a refused workflow placement's (D-SI-02), the
+ * install's own failed marketplace add's (D-MF-04), or a git failure's, and no
+ * other. Redact defensively (T-55-02-02 /
  * T-53-02-02) -- the closure/constraint arms build their message from keys and
  * version constraints alone, but a dependency's own ledger failure or a git
  * failure can carry a path anywhere in its cause chain. `causeChainTrailer`

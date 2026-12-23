@@ -85,6 +85,7 @@ import {
   abortPreparedWorkflows,
   commitPreparedWorkflows,
   prepareStageWorkflows,
+  unownedWorkflowNames,
 } from "../../bridges/workflows/index.ts";
 import {
   refusedListedSkillPathMessages,
@@ -109,12 +110,14 @@ import {
   userConfigFieldsOf,
 } from "../../persistence/state-io.ts";
 import { hookDebugLog } from "../../shared/debug-log.ts";
+import { WorkflowTargetOccupiedError } from "../../shared/errors-bridges.ts";
 import {
   CleanupContextError,
   errorMessage,
   errorWithCleanupFailures,
   PluginUpdateConcurrencyError,
   PluginUpdatePhase3Error,
+  WorkflowPlacementRefusedError,
   type CleanupArtifact,
   type CleanupFailure,
   type CleanupLifecycle,
@@ -130,6 +133,11 @@ import {
   type LockedStateTransactionDeps,
 } from "../../transaction/with-state-guard.ts";
 import { recordedServersSourceFor } from "../mcp/recorded-servers.ts";
+import {
+  assertSoleWorkflowClaimant,
+  assertWorkflowFolderFree,
+  workflowHolderOf,
+} from "../workflow-claims.ts";
 
 import { discoverGeneratedNames } from "./discover-names.ts";
 import { readRecordMcpVerdict } from "./mcp-verdict-read.ts";
@@ -152,9 +160,11 @@ import type { ClaudeEnv } from "../../domain/claude-mcp-variables.ts";
 import type { MaterializablePlugin } from "../../domain/resolver-types.ts";
 import type { InstalledReferenceNames } from "../../domain/skill-tokens.ts";
 import type { ScopedLocations } from "../../persistence/locations.ts";
+import type { workflowDirsRelation } from "../../persistence/workflow-dirs.ts";
 import type { NotificationContext } from "../../platform/pi-api.ts";
 import type { CompletionCache } from "../../shared/completion-cache.ts";
 import type { HookSummaryEntry } from "../../shared/concerns/hooks.ts";
+import type { WorkflowHolder } from "../../shared/errors-bridges.ts";
 import type { NotificationRun } from "../../shared/notification-run.ts";
 import type { McpConfigNotice } from "../../shared/notification-types.ts";
 import type { DegradeKind } from "../../shared/notify-reasons.ts";
@@ -168,6 +178,7 @@ import type {
   DependencyStagingDiagnostic,
   UpdateDependencyRow,
 } from "../types.ts";
+import type { otherScopeWorkflowClaims } from "../workflow-claims.ts";
 import type { RecordDegradeBaselineReader } from "./mcp-verdict.ts";
 import type { UpdateHooksRouting } from "./update-cascade.ts";
 import type {
@@ -295,6 +306,13 @@ export interface ThreePhaseArgsBase {
    * I/O; tests observe or reshape a save deterministically through it.
    */
   readonly stateTransaction?: LockedStateTransactionDeps;
+  /** D-SI-02: how the two saved workflow folders relate. Production omits it; tests answer for it. */
+  readonly relateWorkflowDirs?: typeof workflowDirsRelation;
+  /**
+   * D-SI-02: reads the workflow names the other scope claims, as on
+   * `InstallLedgerOptions`. The rebuild of a reset passes reset's own reader.
+   */
+  readonly readWorkflowClaims?: typeof otherScopeWorkflowClaims;
 }
 
 /** Direct update replacement owns user notification context. */
@@ -303,7 +321,16 @@ export interface DirectThreePhaseArgs extends ThreePhaseArgsBase {
   readonly ctx: NotificationContext;
   readonly run: NotificationRun;
   readonly cardinality: "single" | "plural";
-  readonly notifyPhaseFailure: (error: Error, failures: readonly UpdatePhase3Failure[]) => void;
+  /**
+   * Reports a phase-3 failure: the aggregate error, its row reason, and the
+   * failures that left a bridge partly replaced, none when the workflows commit
+   * refused a taken name and restored what it had moved (D-SI-02).
+   */
+  readonly notifyPhaseFailure: (
+    error: Error,
+    reason: ContentReason,
+    failures: readonly UpdatePhase3Failure[],
+  ) => void;
 }
 
 /** Cascade replacement returns its outcome to the marketplace flow. */
@@ -364,7 +391,8 @@ export interface UpdatePhase3FailedOutcome extends Omit<
   readonly fromVersion: string;
   readonly reasons: readonly ContentReason[];
   readonly phaseFailures: NonNullable<PluginUpdateFailedOutcome["phaseFailures"]>;
-  readonly cause?: never;
+  /** D-SI-02: only for a taken workflow name, which a cascade row must name with its holder. */
+  readonly cause?: PluginUpdatePhase3Error;
 }
 
 /** An outcome the direct path can render without the phase-3 rollback payload. */
@@ -745,17 +773,27 @@ function nextUpdateStamp(previous: string): string {
  * strictly later than the stamp it replaces, so the ST-9 check sees an
  * overlapping run even when the version and the sha stay the same, and
  * `sRecord.resources.workflows` is widened, as CR-02 below says.
+ *
+ * D-SI-02: first of all, under the lock, it repeats the `assertWorkflowFolderFree`
+ * check of `assertNamesFree` for `workflows`, the candidate's names, because the
+ * folders can become one while the swap prepares. WISO-04: before it changes the
+ * record, it also repeats the `assertOwnWorkflowsFree` check, over the record
+ * the guard holds, because the other scope can claim a name meanwhile. A refusal
+ * here leaves the record as it was.
  */
 async function markUpdateInProgress(
   args: ThreePhaseArgs,
   preflight: PluginPreflight,
   handles: PrepHandles,
+  workflows: readonly string[],
 ): Promise<void> {
   const { plugin, marketplace, locations } = args;
   const { fromVersion } = preflight;
   await withStateGuard(
     locations,
-    (s) => {
+    async (s) => {
+      await assertCandidateWorkflowFolderFree(args, workflows);
+
       const sMp = ownValue(s.marketplaces, marketplace);
       if (sMp === undefined) {
         throw new PluginUpdateConcurrencyError("marketplace-removed", plugin, marketplace);
@@ -781,6 +819,8 @@ async function markUpdateInProgress(
           actualVersion: sRecord.version,
         });
       }
+
+      await assertOwnWorkflowsFree(args, sRecord);
 
       sRecord.updatedAt = nextUpdateStamp(sRecord.updatedAt);
 
@@ -810,33 +850,16 @@ async function markUpdateInProgress(
       // costs the file -- permanently.
       //
       // CR-01: it is NOT the safe direction for a name whose target already holds
-      // content this plugin does not own, so those names are excluded here. The
-      // record is the sole ownership claim on an envelope: `unstagePluginWorkflows`
-      // unlinks by recorded name with no content check, and
-      // `displacePreviousTargets` moves every recorded name aside BEFORE
-      // `assertTargetsUnoccupied` runs, so a recorded name is never
-      // ownership-checked again. Recording a foreign name would therefore route a
-      // later uninstall, disable, update, enable or reinstall straight around the
-      // commit's occupancy refusal and delete the user's own file. The failure-exit
-      // narrow in `applyPerBridgeResources` cannot be relied on to undo it: a crash
-      // between this write and finalize -- the window the intent mark exists to
-      // survive -- leaves the union standing with nothing to re-narrow it.
-      //
-      // `unownedNames` is a prepare-time probe, so the exclusion is not exhaustive
-      // in either direction, and both residuals are bounded:
-      //  - A target occupied AFTER the probe is still refused by the commit, and
-      //    the failure exit drops the name on the ordinary (non-crash) path.
-      //  - A probed-foreign name the commit nevertheless places (the occupier
-      //    vanished in between) is recorded by the success exit from `stagedNames`.
-      //    Only a crash in that same window leaves it unrecorded, and an orphan
-      //    envelope of our own content is a smaller loss than a deleted file of
-      //    someone else's.
-      const unowned = new Set(handles.workflows.result.unownedNames);
+      // content this plugin does not own. The record is the sole ownership claim
+      // on an envelope: `unstagePluginWorkflows` unlinks by recorded name with no
+      // content check, and `displacePreviousTargets` moves every recorded name
+      // aside BEFORE `assertTargetsUnoccupied` runs, so a recorded name is never
+      // ownership-checked again. `assertNewWorkflowNamesFree` refuses such a name
+      // before this mark. A target occupied after that check is still refused by
+      // the commit, and the failure exit then drops its name; only a crash
+      // between this write and finalize leaves it recorded.
       sRecord.resources.workflows = [
-        ...new Set([
-          ...sRecord.resources.workflows,
-          ...handles.workflows.result.stagedNames.filter((name) => !unowned.has(name)),
-        ]),
+        ...new Set([...sRecord.resources.workflows, ...handles.workflows.result.stagedNames]),
       ];
     },
     args.stateTransaction,
@@ -1257,8 +1280,15 @@ interface WorkflowsCommitReport {
  * staging-cleanup leak instead of throwing it, and this arm is not one of the
  * `RemovalOps`-ported bridges, so its leak is wrapped directly in a plain
  * `Error` rather than folded into a `CleanupFailure`.
+ *
+ * D-SI-02: `assertNewWorkflowNamesFree` refuses a name that was taken before the
+ * intent mark, so the commit meets only a name taken after it.
  */
-async function commitUpdateWorkflows(prepared: PreparedWorkflowsStaging): Promise<{
+async function commitUpdateWorkflows(
+  args: ThreePhaseArgs,
+  preflight: PluginPreflight,
+  prepared: PreparedWorkflowsStaging,
+): Promise<{
   readonly failure: UpdatePhase3Failure | undefined;
   /**
    * WR-01: whether the COMMIT itself completed -- false only when it threw.
@@ -1277,6 +1307,7 @@ async function commitUpdateWorkflows(prepared: PreparedWorkflowsStaging): Promis
       onPlaced: (names) => {
         placedNames = names;
       },
+      holderOf: (workflow) => newWorkflowHolderOf(workflow, args, preflight),
     });
     if (leak === undefined) {
       return { failure: undefined, committed: true, placedNames };
@@ -1301,6 +1332,42 @@ async function commitUpdateWorkflows(prepared: PreparedWorkflowsStaging): Promis
 }
 
 /**
+ * D-SI-02: says who holds `workflow`, a name the new version adds. This plugin's
+ * own record is left out, because a plugin does not hold a name against itself.
+ */
+function newWorkflowHolderOf(
+  workflow: string,
+  args: NamesFreeArgs,
+  preflight: Pick<PreparedPluginUpdate, "state">,
+): Promise<WorkflowHolder> {
+  return workflowHolderOf(workflow, {
+    cwd: args.cwd,
+    scope: args.scope,
+    state: removePluginRecord(preflight.state, args.marketplace, args.plugin),
+    relate: args.relateWorkflowDirs,
+    readClaims: args.readWorkflowClaims,
+  });
+}
+
+/**
+ * D-SI-02: refuses a new version that has one of `unownedNames`, the workflow
+ * names whose files are another's. `assertUpdateNamesFree` asks before any
+ * dependency moves, and the swap asks again about what it staged, before
+ * anything of the plugin changes. The workflows commit refuses a name that is
+ * taken later.
+ */
+async function assertNewWorkflowNamesFree(
+  args: NamesFreeArgs,
+  preflight: Pick<PreparedPluginUpdate, "state">,
+  unownedNames: readonly string[],
+): Promise<void> {
+  const [taken] = unownedNames;
+  if (taken !== undefined) {
+    throw new WorkflowTargetOccupiedError(taken, await newWorkflowHolderOf(taken, args, preflight));
+  }
+}
+
+/**
  * Phase 3a: physical replace, aggregating failures across bridges.
  *
  * D-03 discipline: CONTINUE across bridge-commit failures (not fail-fast) so
@@ -1309,8 +1376,9 @@ async function commitUpdateWorkflows(prepared: PreparedWorkflowsStaging): Promis
  *
  * The six commits run in skills -> commands -> agents -> hooks -> mcp ->
  * workflows order, matching install's PI-9 ledger order. Each commit is
- * independently atomic at the OS level (rename for skills/commands/agents/
- * workflows, atomicWriteJson for mcp, write-or-remove for hooks).
+ * independently atomic at the OS level (rename for skills/commands/agents,
+ * link or rename for workflows, atomicWriteJson for mcp, write-or-remove for
+ * hooks).
  *
  * RMV-03: the MCP commit writes `mcp-adapter.json` alone and never the
  * scope's `mcp.json`, where only `reset` removes what earlier releases left.
@@ -1415,7 +1483,7 @@ async function commitUpdatePhase3a(
     failures.push({ phase: "mcp", msg: errorMessage(err), cause: err as Error });
   }
 
-  const workflows = await commitUpdateWorkflows(handles.workflows);
+  const workflows = await commitUpdateWorkflows(args, preflight, handles.workflows);
   if (workflows.failure !== undefined) {
     failures.push(workflows.failure);
   }
@@ -1452,6 +1520,18 @@ function hasUpdatePhase3Failures(
 }
 
 /**
+ * D-SI-02: the refusal behind a phase-3 failure that is only a workflow name
+ * taken after the intent mark. The workflows commit wraps the refusal in the leaks of its undo, so a
+ * bare one means the undo restored everything it had moved.
+ */
+function placementRefusalOf(
+  failures: NonEmptyUpdatePhase3Failures,
+): WorkflowPlacementRefusedError | undefined {
+  const [{ cause }, ...others] = failures;
+  return others.length === 0 && cause instanceof WorkflowPlacementRefusedError ? cause : undefined;
+}
+
+/**
  * Phase 3b aggregate error path. Composes the typed aggregate, emits the
  * direct-path failure row, and returns the cascade-shaped failed outcome.
  *
@@ -1464,6 +1544,11 @@ function hasUpdatePhase3Failures(
  * AFILE-04: `mcpConfigNotices` are the MCP commit's notices. A bridge after
  * it, or the finalize, can fail once the file is already rewritten, so the
  * failed outcome carries them for the caller to show after this row.
+ *
+ * D-SI-02: the row reads `{rollback partial}`, except for a taken workflow name
+ * whose commit restored everything, which reads the reason of the refusal. Its
+ * recovery hint stays: the other bridges may hold the new version already, and
+ * the record keeps its intent mark.
  */
 function composePhase3FailureOutcome(
   args: ThreePhaseArgs,
@@ -1492,8 +1577,10 @@ function composePhase3FailureOutcome(
     cause: failures[0].cause,
   });
 
+  const refusal = placementRefusalOf(failures);
+  const reason: ContentReason = refusal?.reason ?? "rollback partial";
   if (isDirectUpdate(args)) {
-    args.notifyPhaseFailure(aggregate, failures);
+    args.notifyPhaseFailure(aggregate, reason, refusal === undefined ? failures : []);
   }
 
   // CMC-17 / MSG-RP-1: surface phaseFailures structurally so the cascade
@@ -1505,11 +1592,11 @@ function composePhase3FailureOutcome(
     // UPR-03: the versions, and the commits when a side has one.
     ...move,
     notes: [aggregateMsg, ...failures.map((f) => `${f.phase}: ${f.msg}`)],
-    // Pre-narrowed: phase-3 aggregate failures always render as `(failed)
-    // {rollback partial}` per docs/output-catalog.md. The direct entrypoint
-    // emits these inline and filters them before its local mapper; the
-    // marketplace cascade consumer reads `reasons[0]` directly.
-    reasons: ["rollback partial"] as const,
+    // Pre-narrowed: the direct entrypoint emits these inline and filters them
+    // before its local mapper; the marketplace cascade consumer reads
+    // `reasons[0]` directly.
+    reasons: [reason],
+    ...(refusal !== undefined && { cause: aggregate }),
     phaseFailures: failures.map((f) => ({
       phase: f.phase,
       msg: f.msg,
@@ -1526,18 +1613,56 @@ function composePhase3FailureOutcome(
   };
 }
 
+/** What the name and workflow folder checks read of a replacement's arguments. */
+type NamesFreeArgs = Pick<
+  ThreePhaseArgsBase,
+  "cwd" | "marketplace" | "plugin" | "readWorkflowClaims" | "relateWorkflowDirs" | "scope"
+>;
+
+/** WISO-01: refuses `workflows`, the candidate's names, in the user's workflow folder. */
+async function assertCandidateWorkflowFolderFree(
+  args: NamesFreeArgs,
+  workflows: readonly string[],
+): Promise<void> {
+  const { cwd, scope, plugin, marketplace, relateWorkflowDirs, readWorkflowClaims } = args;
+  await assertWorkflowFolderFree(
+    { cwd, scope, plugin: `${plugin}@${marketplace}`, state: "installed", workflows },
+    relateWorkflowDirs,
+    readWorkflowClaims,
+  );
+}
+
+/**
+ * WISO-04: refuses a replacement of `record` while the other scope claims one of
+ * its workflows too, because the swap would replace or retire the file they
+ * share. A disabled record keeps its names (ENBL-18) but claims none.
+ */
+async function assertOwnWorkflowsFree(
+  args: NamesFreeArgs,
+  record: PluginStateRecord,
+): Promise<void> {
+  const { cwd, scope, relateWorkflowDirs, readWorkflowClaims } = args;
+  await assertSoleWorkflowClaimant(
+    { cwd, scope, workflows: record.enabled ? record.resources.workflows : [] },
+    relateWorkflowDirs,
+    readWorkflowClaims,
+  );
+}
+
 /**
  * PI-6: discovers the candidate's generated names and refuses one another
  * plugin of the scope already owns, checked against `preflight.state` without
  * the plugin's own record, so an update never conflicts with itself (a plugin
  * moving its skill names from {a,b} to {a,c} would otherwise conflict on
- * "a"). Writes nothing. The swap runs it over the scope the moves left;
- * `assertUpdateNamesFree` runs it, with the agent-target check, before any
- * dependency moves.
+ * "a"). WISO-01: then refuses a project candidate with workflows while the
+ * project's workflow folder is the user's, or may be. WISO-04: last, refuses a
+ * record that shares a workflow with the other scope. Writes nothing. The swap
+ * runs it over the scope the moves left; `assertUpdateNamesFree` runs it, with
+ * the target checks, before any dependency moves.
  */
 async function assertNamesFree(
-  args: Pick<ThreePhaseArgsBase, "marketplace" | "plugin" | "scope">,
-  preflight: Pick<PreparedPluginUpdate, "installable" | "state">,
+  args: NamesFreeArgs,
+  preflight: Pick<PreparedPluginUpdate, "installable" | "record" | "state">,
 ): Promise<Awaited<ReturnType<typeof discoverGeneratedNames>>> {
   const generatedNames = await discoverGeneratedNames(args.plugin, preflight.installable);
   assertNoCrossPluginConflicts(
@@ -1545,22 +1670,42 @@ async function assertNamesFree(
     generatedNames,
     removePluginRecord(preflight.state, args.marketplace, args.plugin),
   );
+  await assertCandidateWorkflowFolderFree(args, generatedNames.workflows);
+  await assertOwnWorkflowsFree(args, preflight.record);
   return generatedNames;
 }
 
 /**
- * PI-6, then D-PL4-04: the name check, then a refusal of a new agent target
- * that holds a file the agents commit would not replace. It writes nothing.
- * The move judge and the update's WR-C check run it, so an occupied target
- * refuses before anything lands. It returns nothing, because only the swap
- * reads the names, through `assertNamesFree`.
+ * PI-6, then D-PL4-04 and D-SI-02: the name check, then a refusal of a new
+ * agent or workflow target that holds a file the commit would not replace. It
+ * writes nothing. The move judge and the update's WR-C check run it, so an
+ * occupied target refuses before anything lands. It returns nothing, because
+ * only the swap reads the names, through `assertNamesFree`.
  */
 export async function assertUpdateNamesFree(
-  args: Pick<ThreePhaseArgsBase, "marketplace" | "plugin" | "scope" | "locations">,
-  preflight: Pick<PreparedPluginUpdate, "installable" | "state">,
+  args: Pick<
+    ThreePhaseArgsBase,
+    | "cwd"
+    | "locations"
+    | "marketplace"
+    | "plugin"
+    | "readWorkflowClaims"
+    | "relateWorkflowDirs"
+    | "scope"
+  >,
+  preflight: Pick<PreparedPluginUpdate, "installable" | "record" | "state">,
 ): Promise<void> {
   const names = await assertNamesFree(args, preflight);
   await assertAgentTargetsFree(args.locations, args, names.agents);
+  await assertNewWorkflowNamesFree(
+    args,
+    preflight,
+    await unownedWorkflowNames(
+      args.locations,
+      names.workflows,
+      preflight.record.resources.workflows,
+    ),
+  );
 }
 
 /**
@@ -1625,12 +1770,15 @@ export async function swapPluginUpdate(
   try {
     // NFR-3 / PI-6: the agents commit's target refusals run here first, so an
     // occupied target refuses before the intent mark and changes nothing. The
-    // commit repeats them for a file that appears in between.
+    // commit repeats them for a file that appears in between. D-SI-02: so does
+    // the refusal of a taken workflow name.
     await assertAgentCommitTargets(handles.agents, { force: policy.overwrite });
-    await markUpdateInProgress(args, preflight, handles);
+    await assertNewWorkflowNamesFree(args, preflight, handles.workflows.result.unownedNames);
+    await markUpdateInProgress(args, preflight, handles, generatedNames.workflows);
   } catch (err) {
     // A target refusal or an intent-mark failure (typically ST-9
-    // stale-version): abort all prep handles + rethrow.
+    // stale-version, or a refused workflow placement): abort all prep handles +
+    // rethrow.
     throw errorWithCleanupFailures(err, await abortHandles(removalOps, handles));
   }
 
@@ -1922,8 +2070,6 @@ async function dropPluginCompletionCache(args: ThreePhaseArgs): Promise<void> {
   try {
     await args.completionCache.dropMarketplaceCache(
       await args.locations.pluginCacheFile(args.marketplace),
-      args.scope,
-      args.marketplace,
     );
   } catch (err) {
     // Per D-19-01 direct-path completion-cache-refresh warnings are

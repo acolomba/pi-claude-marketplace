@@ -20,7 +20,8 @@ import { createManifestCache } from "./manifest-cache.ts";
 
 /**
  * MM-1: `marketplace.json` shape. Required: string `name`, array `plugins`.
- * Optional: boolean `strict` (default true per MM-5), `owner.name`.
+ * Optional: boolean `strict` (default true per MM-5), `owner.name`. The loader
+ * also refuses a plugin name that repeats (D-PS-16).
  *
  * The schema only validates the top-level `strict` field's presence and type,
  * and no consumer reads it. The resolver reads an entry's own `strict`: with
@@ -104,6 +105,20 @@ function normalizeDependencyEntries(raw: unknown): unknown {
 }
 
 /**
+ * D-PS-16: the position of the first entry whose name an earlier entry has, or
+ * -1. A name finds one plugin in every command, so a catalog that repeats one
+ * is malformed.
+ */
+function repeatedNameIndex(plugins: MarketplaceManifest["plugins"]): number {
+  const names = new Set<string>();
+  return plugins.findIndex(({ name }) => {
+    const repeated = names.has(name);
+    names.add(name);
+    return repeated;
+  });
+}
+
+/**
  * NFR-8 / D-14: the sole marketplace.json read+parse+validate. This is the ONLY
  * marketplace.json file read in the repo (CACHE-06) and the injected loader
  * behind the cache. Valid entries retain the RAW JSON.parse value (WR-01),
@@ -144,12 +159,19 @@ async function loadMarketplaceManifestUncached(
     throw new InvalidMarketplaceManifestError(`marketplace.json schema invalid: ${detail}`);
   }
 
+  const repeated = repeatedNameIndex(parsed.plugins);
+  if (repeated !== -1) {
+    throw new InvalidMarketplaceManifestError(
+      `marketplace.json schema invalid: /plugins/${repeated}/name: duplicate plugin name "${parsed.plugins[repeated]?.name}"`,
+    );
+  }
+
   return { manifest: parsed, comparisonJson };
 }
 
 /**
  * Process-lifetime singleton memoizing the seam (D-01: one module-level cache,
- * no reset hook). Keyed per-path by (mtimeMs, size); cold again after /reload.
+ * no reset hook). Keyed per-path by the file identity; cold again after /reload.
  */
 const manifestCache = createManifestCache(loadMarketplaceManifestUncached);
 
@@ -157,7 +179,7 @@ const manifestCache = createManifestCache(loadMarketplaceManifestUncached);
  * NFR-8 / D-14: single domain seam for reading marketplace manifests.
  *
  * Memoized (D-01..D-04): a second read of an unchanged manifest performs only a
- * `stat` and serves the prior parse; a (mtimeMs, size) change reloads; parse/
+ * `stat` and serves the prior parse; a changed file reloads; parse/
  * validate failures are negative-cached and re-thrown as the same Error until
  * the file changes; a stat failure falls through to the loader on every read
  * (D-02). The result is the raw parse returned BY REFERENCE -- callers MUST

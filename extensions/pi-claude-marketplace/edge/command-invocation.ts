@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 
 import { invokeStagedCommand } from "../orchestrators/command-invocation.ts";
+import { projectScopeLoads } from "../orchestrators/scope-roots.ts";
 import { errorMessage } from "../shared/errors.ts";
 import { notifyUsageError } from "../shared/notification-dispatch.ts";
 import { openNotificationRun } from "../shared/notification-run.ts";
@@ -51,14 +52,20 @@ function splitSlashLine(text: string): SlashLine | undefined {
   return { name, rest: end === -1 ? "" : text.slice(end) };
 }
 
-/** The request for the typed command `name`, read from Pi and the session. */
+/** A typed command's request before the project's trust is settled. */
+type TypedCommandRequest = Omit<CommandInvocationRequest, "projectTrusted">;
+
+/**
+ * The request for the typed command `name`, read from Pi and the session,
+ * without the project's trust, which `send` settles.
+ */
 function commandRequest(
   pi: ExtensionAPI,
   ctx: ExtensionContext,
   commands: ReturnType<ExtensionAPI["getCommands"]>,
   name: string,
   rest: string,
-): CommandInvocationRequest {
+): TypedCommandRequest {
   return {
     name,
     typed: `/${name}`,
@@ -67,7 +74,6 @@ function commandRequest(
     sessionId: ctx.sessionManager.getSessionId(),
     thinkingLevel: pi.getThinkingLevel(),
     cwd: ctx.cwd,
-    projectTrusted: ctx.isProjectTrusted(),
     reloadCommand: reloadCommandFor(ctx.mode, ctx),
   };
 }
@@ -111,14 +117,18 @@ export function registerCommandInvocation(
 
   // An unexpected failure is refused too: Pi would otherwise send its own
   // expansion of the command to the model.
+  // ISO-04: `piTrusts` is Pi's trust answer; a project of a shared store is
+  // not loaded, so its commands read as the user scope's.
   const send = async (
     event: InputEvent,
     ctx: ExtensionContext,
-    request: CommandInvocationRequest,
+    request: TypedCommandRequest,
+    piTrusts: boolean,
   ): Promise<InputEventResult> => {
+    const projectTrusted = await projectScopeLoads(request.cwd, piTrusts);
     let outcome: CommandInvocationOutcome;
     try {
-      outcome = await invoke(request);
+      outcome = await invoke({ ...request, projectTrusted });
     } catch (error) {
       outcome = { kind: "refuse", message: errorMessage(error) };
     }
@@ -162,7 +172,7 @@ export function registerCommandInvocation(
           settings,
           sessionId: request.sessionId,
           cwd: request.cwd,
-          projectTrusted: request.projectTrusted,
+          projectTrusted,
           mode: ctx.mode,
           model,
         },
@@ -190,6 +200,7 @@ export function registerCommandInvocation(
       return PASS_THROUGH;
     }
 
-    return send(event, ctx, commandRequest(pi, ctx, commands, line.name, line.rest));
+    const request = commandRequest(pi, ctx, commands, line.name, line.rest);
+    return send(event, ctx, request, ctx.isProjectTrusted());
   });
 }

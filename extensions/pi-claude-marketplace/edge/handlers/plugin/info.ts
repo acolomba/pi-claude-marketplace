@@ -28,10 +28,11 @@ const ACCEPTED_FLAGS = parseFlagNames("info");
  * (ASTAT-01, MSEL-01), whose last statuses info stamps on each written MCP
  * server, and with Pi's answer on whether the project is trusted (BLT-05,
  * D-MB-09). `register.ts` wires this into the `SubcommandHandlers` map under
- * the `pluginInfo` key.
+ * the `pluginInfo` key. Under the router's read view, info reads the user
+ * scope only and no project record (ISO-01).
  */
 export function makePluginInfoHandler(mcpStatus: McpStatusReaders): SubcommandHandler {
-  return withParsedArgs(parseArgs, USAGE, async (parsed, ctx, run): Promise<void> => {
+  return withParsedArgs(parseArgs, USAGE, async (parsed, ctx, run, view): Promise<void> => {
     // FTCH-03: `info` accepts the single boolean `--fetch` flag (the catalog-owned
     // accepted set); every other long flag is rejected inline.
     let fetch = false;
@@ -69,6 +70,7 @@ export function makePluginInfoHandler(mcpStatus: McpStatusReaders): SubcommandHa
       return;
     }
 
+    const scope = view?.scope ?? parsed.scope;
     await getPluginInfo({
       ctx,
       run,
@@ -78,7 +80,8 @@ export function makePluginInfoHandler(mcpStatus: McpStatusReaders): SubcommandHa
       plugin: ref.plugin,
       cwd: ctx.cwd,
       ...(fetch && { fetch: true }),
-      ...(parsed.scope !== undefined && { scope: parsed.scope }),
+      ...(scope !== undefined && { scope }),
+      ...(view !== undefined && { readsProjectScope: false }),
     });
   });
 }

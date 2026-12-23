@@ -8,6 +8,7 @@ import { It, mock, verify, when } from "strong-mock";
 import { registerSkillAliases } from "../../extensions/pi-claude-marketplace/edge/skill-aliases.ts";
 import { createPluginNamesCache } from "../../extensions/pi-claude-marketplace/orchestrators/skill-alias-state.ts";
 import { captureDebugLog } from "../platform/debug-log-capture.ts";
+import { restoreEnvironmentAfter } from "../platform/process-environment.ts";
 
 import type { RunSettings } from "../../extensions/pi-claude-marketplace/domain/run-settings.ts";
 import type {
@@ -1214,6 +1215,102 @@ test("T-02-17: passes Pi's project trust to the alias table and the invocation",
   verify(invokeSkill);
 });
 
+test("ISO-04: asks the alias table and the invocation with the project unloaded while the scope roots are shared, and loads the table again once they are distinct", async (t) => {
+  // arrange
+  restoreEnvironmentAfter(t, ["PI_CODING_AGENT_DIR"]);
+  const invokeSkill = mock<SkillInvoker>({ exactParams: true, name: "skill invocation" });
+  when(() => invokeSkill({ ...greetRequest("Ada"), typed: "/greet", projectTrusted: false }))
+    .thenResolve({
+      kind: "ok",
+      hooks: undefined,
+      text: GREET_BLOCK,
+      settings: undefined,
+      fork: undefined,
+    })
+    .times(1);
+  when(() => invokeSkill({ ...greetRequest("Ada"), typed: "/greet", projectTrusted: true }))
+    .thenResolve({
+      kind: "ok",
+      hooks: undefined,
+      text: GREET_BLOCK,
+      settings: undefined,
+      fork: undefined,
+    })
+    .times(1);
+  const trustSeen: boolean[] = [];
+  const { pi, input } = registerWithInvoker(invokeSkill, {
+    loadAliases: (_pi, _cwd, projectTrusted) => {
+      trustSeen.push(projectTrusted);
+      return Promise.resolve(GREET_ALIASES);
+    },
+  });
+  when(() => pi.getCommands())
+    .thenReturn([GREET_SKILL])
+    .times(2);
+  when(() => pi.getThinkingLevel())
+    .thenReturn("low")
+    .times(2);
+  const shared = invocationContext(2, true);
+  const distinct = invocationContext(2, true);
+
+  // act
+  process.env.PI_CODING_AGENT_DIR = "/workspace/.pi";
+  const sharedSent = await input.value?.(
+    { type: "input", text: "/greet Ada", source: "rpc" },
+    shared,
+  );
+  process.env.PI_CODING_AGENT_DIR = "/agent";
+  const distinctSent = await input.value?.(
+    { type: "input", text: "/greet Ada", source: "rpc" },
+    distinct,
+  );
+
+  // assert
+  assert.deepStrictEqual(sharedSent, { action: "transform", text: GREET_BLOCK });
+  assert.deepStrictEqual(distinctSent, { action: "transform", text: GREET_BLOCK });
+  assert.deepStrictEqual(trustSeen, [false, true]);
+  verify(pi);
+  verify(shared);
+  verify(distinct);
+  verify(invokeSkill);
+});
+
+test("ISO-04: sends a typed /skill: token with the project unloaded while the scope roots are shared", async (t) => {
+  // arrange
+  restoreEnvironmentAfter(t, ["PI_CODING_AGENT_DIR"]);
+  process.env.PI_CODING_AGENT_DIR = "/workspace/.pi";
+  const invokeSkill = mock<SkillInvoker>({ exactParams: true, name: "skill invocation" });
+  when(() => invokeSkill({ ...greetRequest("Ada"), projectTrusted: false }))
+    .thenResolve({
+      kind: "ok",
+      hooks: undefined,
+      text: GREET_BLOCK,
+      settings: undefined,
+      fork: undefined,
+    })
+    .times(1);
+  const ctx = invocationContext(1, true);
+  const { pi, input } = registerWithInvoker(invokeSkill);
+  when(() => pi.getCommands())
+    .thenReturn([GREET_SKILL])
+    .times(1);
+  when(() => pi.getThinkingLevel())
+    .thenReturn("low")
+    .times(1);
+
+  // act
+  const sent = await input.value?.(
+    { type: "input", text: "/skill:demo-greet Ada", source: "rpc" },
+    ctx,
+  );
+
+  // assert
+  assert.deepStrictEqual(sent, { action: "transform", text: GREET_BLOCK });
+  verify(pi);
+  verify(ctx);
+  verify(invokeSkill);
+});
+
 const SHIP_ALIASES: ReadonlyMap<string, PluginAliasTarget> = new Map([
   ["demo:fancy", { kind: "command", name: "demo:ship", menu: NO_MENU }],
   ["fancy", { kind: "command", name: "demo:ship", menu: NO_MENU }],
@@ -1698,6 +1795,72 @@ test("offers plugin-qualified completion without replacing native commands", asy
     ],
     prefix: "/foo:",
   });
+  verify(pi);
+  verify(ctx);
+  verify(ui);
+});
+
+test("ISO-04: completes the aliases of a shared store with the project unloaded", async (t) => {
+  // arrange
+  restoreEnvironmentAfter(t, ["PI_CODING_AGENT_DIR"]);
+  process.env.PI_CODING_AGENT_DIR = "/workspace/.pi";
+  const pi = mock<ExtensionAPI>({ exactParams: true, name: "extension API" });
+  const ctx = mock<ExtensionContext>({ exactParams: true, name: "context" });
+  const ui = mock<ExtensionContext["ui"]>({ exactParams: true, name: "UI" });
+  const session = It.willCapture<SessionListener>("session");
+  const input = It.willCapture<InputListener>("input");
+  const factory = It.willCapture<ProviderFactory>("provider factory");
+  when(() => {
+    pi.on("session_start", session);
+  })
+    .thenReturn()
+    .times(1);
+  when(() => {
+    pi.on("input", input);
+  })
+    .thenReturn()
+    .times(1);
+  when(() => ctx.ui)
+    .thenReturn(ui)
+    .times(1);
+  when(() => {
+    ui.addAutocompleteProvider(factory);
+  })
+    .thenReturn()
+    .times(1);
+  when(() => ctx.cwd)
+    .thenReturn("/workspace")
+    .times(1);
+  when(() => ctx.isProjectTrusted())
+    .thenReturn(true)
+    .times(1);
+  const trustSeen: boolean[] = [];
+  const base = {
+    getSuggestions: () => Promise.resolve({ items: [], prefix: "/foo:" }),
+    applyCompletion: (lines: string[]) => ({ lines, cursorLine: 0, cursorCol: 0 }),
+  } satisfies AutocompleteProvider;
+
+  // act
+  registerSkillAliases(
+    pi,
+    noPendingStarts(),
+    noForks(),
+    aliasCache(pi, (_pi, _cwd, projectTrusted) => {
+      trustSeen.push(projectTrusted);
+      return Promise.resolve(new Map([["foo:bar", skillAlias("foo-bar")]]));
+    }),
+  );
+  session.value?.({ type: "session_start", reason: "startup" }, ctx);
+  const suggestions = await factory
+    .value?.(base)
+    .getSuggestions(["/foo:"], 0, 5, { signal: new AbortController().signal });
+
+  // assert
+  assert.deepStrictEqual(suggestions, {
+    items: [{ value: "foo:bar", label: "foo:bar" }],
+    prefix: "/foo:",
+  });
+  assert.deepStrictEqual(trustSeen, [false]);
   verify(pi);
   verify(ctx);
   verify(ui);

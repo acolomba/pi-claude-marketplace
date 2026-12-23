@@ -30,6 +30,8 @@ export interface OfferedPlugin {
    * object naming a range the string form cannot carry; absent means none.
    */
   readonly dependencies?: readonly (string | RangedDependency)[];
+  /** The catalog entry's description; absent means none. */
+  readonly description?: string;
 }
 
 /** Throws unless the table's header is exactly `columns`. */
@@ -85,6 +87,19 @@ export function readOfferedPluginsWithDependencies(table: DataTable): OfferedPlu
       ...(dependencies.length > 0 && { dependencies }),
     };
   });
+}
+
+/**
+ * Reads a `| name | version | description |` table, throwing on a missing or
+ * unknown column.
+ */
+export function readOfferedPluginsWithDescriptions(table: DataTable): OfferedPlugin[] {
+  requireColumns(table, ["name", "version", "description"]);
+  return table.hashes().map((row) => ({
+    name: String(row.name),
+    version: String(row.version),
+    description: String(row.description),
+  }));
 }
 
 /**
@@ -147,6 +162,7 @@ function manifestText(name: string, plugins: readonly OfferedPlugin[]): string {
       name: plugin.name,
       source: `./plugins/${plugin.name}`,
       version: plugin.version,
+      ...(plugin.description !== undefined && { description: plugin.description }),
     })),
   });
 }

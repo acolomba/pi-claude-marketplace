@@ -516,6 +516,7 @@ export class HttpsGitHost {
 
   /** Resolves when a request arrives after `window`, without polling the host log. */
   waitForRequestAfter(window: RequestWindow, timeoutMs = 5_000): Promise<void> {
+    // fallow-ignore-next-line code-duplication -- reviewed: the arrival and settle waiters share only their timer setup; each keeps its own wake condition and waiter set
     if (this.log.length > window.requests) {
       return Promise.resolve();
     }

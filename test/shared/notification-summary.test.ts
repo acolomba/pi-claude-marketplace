@@ -339,6 +339,55 @@ test("D-08: an apply report with a realized row requests reload", () => {
   assert.equal(shouldEmitReloadHint(message), true);
 });
 
+test("a plugin search requests no reload, because it changes nothing", () => {
+  // arrange
+  const message = {
+    kind: "plugin-search",
+    marketplaces: [
+      {
+        name: "official",
+        scope: "user",
+        needsReload: true,
+        plugins: [
+          {
+            name: "alpha",
+            status: "installed",
+            dependencies: [],
+            severity: "info",
+            needsReload: true,
+          },
+        ],
+      },
+    ],
+  } satisfies NotificationMessage;
+
+  // act
+  const reloadHint = shouldEmitReloadHint(message);
+
+  // assert
+  assert.equal(reloadHint, false);
+});
+
+test("a plugin search with only matches resolves to info severity", () => {
+  // arrange
+  const message = {
+    kind: "plugin-search",
+    marketplaces: [
+      {
+        name: "official",
+        scope: "user",
+        plugins: [{ name: "alpha", status: "available", severity: "info" }],
+      },
+    ],
+  } satisfies NotificationMessage;
+
+  // act
+  const severity = computeSeverity(message);
+
+  // assert
+  assert.equal(severity, undefined);
+});
+
 test("D-08: an apply report whose rows only failed or warned requests no reload", () => {
   // arrange
   const message = {
@@ -473,6 +522,22 @@ for (const { name, message, severity, summary } of [
     },
     severity: "error",
     summary: "Some operations have failed.",
+  },
+  {
+    name: "SRCH-08: a search with an unreadable catalog resolves a marketplace failure summary",
+    message: {
+      kind: "plugin-search",
+      marketplaces: [
+        {
+          name: "official",
+          scope: "user",
+          plugins: [{ name: "alpha", status: "available", severity: "info" }],
+        },
+        { name: "broken", scope: "user", status: "failed", severity: "error", plugins: [] },
+      ],
+    },
+    severity: "error",
+    summary: "A marketplace operation has failed.",
   },
   {
     name: "reconcile summary counts marketplace-only warnings",

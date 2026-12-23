@@ -145,15 +145,17 @@ export function commandsPi(...commands: PiCommand[]): ExtensionAPI {
 }
 
 /**
- * A plugin name table that the judge reads once for the trusted project,
- * mapping `skills`, and the Pi names of commands to their Claude-form names.
+ * A plugin name table that the judge reads once, with the project loaded
+ * unless `projectLoads` is false, mapping `skills`, and the Pi names of
+ * commands to their Claude-form names.
  */
 export function namesOf(
   skills: Record<string, string>,
   commands: Record<string, string> = {},
+  projectLoads = true,
 ): Pick<PluginNamesCache, "get"> {
   const names = mock<Pick<PluginNamesCache, "get">>({ exactParams: true, name: "plugin names" });
-  when(() => names.get("/project", true))
+  when(() => names.get("/project", projectLoads))
     .thenResolve({
       aliases: new Map(),
       skills: new Map(Object.entries(skills)),

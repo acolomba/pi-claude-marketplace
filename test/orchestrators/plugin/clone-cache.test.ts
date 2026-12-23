@@ -3407,7 +3407,8 @@ function recordingTagCopyGitOps(
   const {
     fetchCommit = () => Promise.resolve(),
     checkout = localCheckout,
-    readSubmodulePaths = (opts) => DEFAULT_GIT_OPS.readSubmodulePaths(opts),
+    readSubmodulePaths = (opts: Parameters<GitOps["readSubmodulePaths"]>[0]) =>
+      DEFAULT_GIT_OPS.readSubmodulePaths(opts),
     listIndexEntries = () => Promise.reject(new Error("no index listing was expected")),
     updateSubmodules = () => Promise.reject(new Error("no submodule fill was expected")),
   } = overrides;

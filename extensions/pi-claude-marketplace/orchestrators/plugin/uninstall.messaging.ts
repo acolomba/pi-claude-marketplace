@@ -52,18 +52,25 @@ const PRUNED_ROW_REASONS_DATA_KEPT = [
  * reload hint as the named plugin's row -- because the operation IS an
  * uninstall; only the brace differs, and it says why a plugin the user did not
  * name went. `keepData` is the whole command's disposition (D-05-09), so the
- * pruned row carries `data kept` exactly when the primary row does.
+ * pruned row carries `data kept` exactly when the primary row does. The kept
+ * workflow comes last, as on the primary row.
  */
 export function composePrunedRow(args: {
   readonly plugin: string;
   readonly version: string;
   readonly keepData: boolean;
+  /**
+   * D-SI-02 / WISO-04: the removal left a workflow file in place, because
+   * another scope claims it too.
+   */
+  readonly workflowKept: boolean;
 }): PluginUninstalledMessage {
+  const reasons = args.keepData ? PRUNED_ROW_REASONS_DATA_KEPT : PRUNED_ROW_REASONS;
   return {
     status: "uninstalled",
     name: args.plugin,
     version: args.version,
-    reasons: args.keepData ? PRUNED_ROW_REASONS_DATA_KEPT : PRUNED_ROW_REASONS,
+    reasons: [...reasons, ...workflowReasons(false, args.workflowKept)],
     severity: "info",
     needsReload: true,
   };
@@ -109,26 +116,35 @@ function scopeAndDiskReasons(
 }
 
 /**
- * The named plugin's brace, composed from the three INDEPENDENT axes the row
- * can carry: what the removal means for the rest of the scope, what it left on
- * disk, and whether it retired a workflow command that stays registered until
- * a reload. None replaces another, and with none present the row keeps its
- * byte-frozen brace-less form (D-02-01).
- *
- * WLIF-06: the stale-command token sits LAST, the tail position the closed set
- * itself gives it, so a reader meets it in the same place on every surface.
+ * The workflow tokens at the end of a removal's brace: first the command that
+ * stays registered until a reload (WLIF-06), then the workflow file that the
+ * removal left in place (D-SI-02 / WISO-04). One removal can do both.
+ */
+function workflowReasons(
+  staleWorkflowCommand: boolean,
+  workflowKept: boolean,
+): readonly ContentReason[] {
+  return [
+    ...(staleWorkflowCommand ? (["stale workflow command"] as const) : []),
+    ...(workflowKept ? (["workflow kept"] as const) : []),
+  ];
+}
+
+/**
+ * The named plugin's brace, composed from the INDEPENDENT axes the row can
+ * carry: what the removal means for the rest of the scope, what it left on
+ * disk, whether it retired a workflow command that stays registered until a
+ * reload, and whether it left a workflow file in place. None replaces another,
+ * and with none present the row keeps its byte-frozen brace-less form
+ * (D-02-01).
  */
 function uninstalledRowReasons(
   keepData: boolean,
   hasDependents: boolean,
-  staleWorkflowCommand: boolean,
+  workflows: readonly ContentReason[],
 ): readonly ContentReason[] | undefined {
-  const scopeAndDisk = scopeAndDiskReasons(keepData, hasDependents);
-  if (!staleWorkflowCommand) {
-    return scopeAndDisk;
-  }
-
-  return [...(scopeAndDisk ?? []), "stale workflow command"];
+  const reasons = [...(scopeAndDiskReasons(keepData, hasDependents) ?? []), ...workflows];
+  return reasons.length > 0 ? reasons : undefined;
 }
 
 /**
@@ -175,9 +191,18 @@ export function composeUninstalledRow(args: {
    * clean removal.
    */
   readonly staleWorkflowCommand: boolean;
+  /**
+   * D-SI-02 / WISO-04: the removal left a workflow file in place, because
+   * another scope claims it too.
+   */
+  readonly workflowKept: boolean;
 }): PluginUninstalledMessage {
   const hasDependents = args.dependents.length > 0;
-  const reasons = uninstalledRowReasons(args.keepData, hasDependents, args.staleWorkflowCommand);
+  const reasons = uninstalledRowReasons(
+    args.keepData,
+    hasDependents,
+    workflowReasons(args.staleWorkflowCommand, args.workflowKept),
+  );
   return {
     status: "uninstalled",
     name: args.plugin,
@@ -187,8 +212,9 @@ export function composeUninstalledRow(args: {
     // D-03/D-06: a realized uninstall transition reloads Pi resources. WLIF-06:
     // it is `info` when the removal reached the desired state and `warning`
     // when it was carried out but a retired command lingers. The data
-    // disposition and the dependents consequence do NOT move the channel --
-    // the uninstall was carried out in full on both.
+    // disposition, the dependents consequence, and a kept workflow do NOT move
+    // the channel -- the uninstall was carried out in full on each, and the
+    // kept file belongs to the other scope's record.
     severity: args.staleWorkflowCommand ? "warning" : "info",
     needsReload: true,
   };

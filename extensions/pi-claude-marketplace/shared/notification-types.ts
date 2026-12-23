@@ -316,7 +316,16 @@ export type Reason =
   // D-RG3-02: a PostModelSwitch matcher that matches no Claude Code model
   // name. The hook still runs, for a model that Claude Code has no name for.
   // One token per plugin at severity info, as `hook type mismatch` is.
-  | "hook matcher mismatch";
+  | "hook matcher mismatch"
+  // D-SI-02 / WISO-01: a placing command was refused because this project's
+  // saved workflow folder is, or may be, the user's.
+  | "workflow folder shared"
+  // D-SI-02 / WISO-02: a placement was refused because the target name holds
+  // another installation's file or a file that no record claims.
+  | "workflow name taken"
+  // D-SI-02 / WISO-04: a removal kept a workflow file, because another scope's
+  // records claim it too.
+  | "workflow kept";
 
 /** Reasons that describe a content row rather than marketplace absence. */
 export type ContentReason = Exclude<
@@ -535,10 +544,9 @@ export interface PluginReinstalledMessage extends TransitionMessageBase, Revisio
 /**
  * Uninstalled plugin row.
  *
- * WR-06: `reasons` carries the data disposition (`data kept`) and nothing else
- * today. The field is optional, so every producer that has nothing to report --
- * `marketplace remove`'s per-plugin rows, the default uninstall -- composes the
- * brace-less row.
+ * WR-06: `reasons` carries what the removal left to say, such as the data
+ * disposition (`data kept`). The field is optional, so a producer that has
+ * nothing to report composes the brace-less row.
  */
 export interface PluginUninstalledMessage extends TransitionMessageBase {
   readonly status: "uninstalled";
@@ -552,8 +560,10 @@ export interface PluginUninstalledMessage extends TransitionMessageBase {
    * the removal took a workflow envelope off disk, and the command that envelope
    * registered stays live until a reload.
    *
-   * That is the only fact a realized removal has left to state. Absent `reasons`
-   * renders the brace-less row byte-for-byte: `composeReasons` returns
+   * D-SI-02 / WISO-04: it also admits the `workflow kept` token -- the removal
+   * left a workflow file in place, because another scope claims it too. A removal
+   * of several workflows can state both facts, and the stale command comes first. Absent `reasons` renders the
+   * brace-less row byte-for-byte: `composeReasons` returns
    * `""` for an undefined list and `joinTokens` collapses the empty slot.
    *
    * MSG-SD-3: every marker policy maps `uninstalled` to off (D-12), so an
@@ -1390,6 +1400,24 @@ export interface ReconcileAppliedCascadeMessage {
   readonly cardinality?: "single" | "plural";
 }
 
+/**
+ * The result of a plugin search, in rank order (SROW-01, SRCH-06). Each match
+ * is a block of one plugin row, named for its marketplace and scope; each
+ * catalog that could not be read is a block with `status: "failed"` and no row.
+ */
+export interface PluginSearchMessage {
+  readonly kind: "plugin-search";
+  readonly marketplaces: readonly MarketplaceNotificationMessage[];
+  readonly label?: string;
+  readonly cardinality?: "single" | "plural";
+  readonly tally?: {
+    readonly verb: string;
+    readonly count: number;
+    /** SRCH-09: the matches that the limit left out, set only when the list is cut. */
+    readonly omitted?: number;
+  };
+}
+
 /** Complete discriminated union accepted by the notification dispatcher. */
 export type NotificationMessage =
   | CascadeNotificationMessage
@@ -1401,7 +1429,8 @@ export type NotificationMessage =
   | ReconcilePendingEmptyMessage
   | PruneEmptyMessage
   | PruneCommittedWarningMessage
-  | ReconcileAppliedCascadeMessage;
+  | ReconcileAppliedCascadeMessage
+  | PluginSearchMessage;
 
 /**
  * AFILE-04 / AFILE-02: one fact about an MCP config file that a command
@@ -1737,6 +1766,48 @@ export interface ForkResultSurface {
 }
 
 /**
+ * ISO-01 / ISO-03 / D-SI-01: how this project's `.pi` folder relates to the Pi
+ * agent folder when the two may be one store: `shared` when they are one
+ * folder, `uncertain` when that could not be told. It is the only field of the
+ * scope-roots kinds, so they carry no path.
+ */
+export type ScopeRootsOverlap = "shared" | "uncertain";
+
+/**
+ * ISO-03 / D-SI-01: a command refused, and changed nothing, because this
+ * project's `.pi` folder is, or may be, the Pi agent folder.
+ */
+export interface ScopeRootsRefusedSurface {
+  readonly kind: "scope-roots-refused";
+  readonly relation: ScopeRootsOverlap;
+}
+
+/**
+ * ISO-01: the project scope is read as the user scope (`shared`), or skipped
+ * (`uncertain`), because this project's `.pi` folder is, or may be, the Pi
+ * agent folder. The kind belongs to no fixed-origin group (D-14), because a
+ * read-only command and the load both send it, and it is never a command's
+ * outcome.
+ */
+export interface ScopeRootsSharedSurface {
+  readonly kind: "scope-roots-shared";
+  readonly relation: ScopeRootsOverlap;
+}
+
+/**
+ * WISO-05 / D-SI-02: this project's `.pi/workflows` folder is, or may be, the
+ * user workflow folder, and the listed project plugins (`<plugin>@<marketplace>`
+ * ids, never paths) already keep workflows there, so those workflows show in
+ * every project. Like `scope-roots-shared`, the kind belongs to no fixed-origin
+ * group (D-14): only the load sends it, and it is never a command's outcome.
+ */
+export interface WorkflowFolderSharedSurface {
+  readonly kind: "workflow-folder-shared";
+  readonly relation: ScopeRootsOverlap;
+  readonly plugins: readonly string[];
+}
+
+/**
  * D-01 / D-04: every raw output surface. It is deliberately not a
  * `NotificationMessage` member, so `notify()`'s run never reaches a raw call
  * site.
@@ -1748,7 +1819,10 @@ export type RawSurface =
   | ReloadStartedSurface
   | StateGenerationRefusedSurface
   | ForkResultSurface
+  | ScopeRootsRefusedSurface
   | DiagnosticSurface
+  | ScopeRootsSharedSurface
+  | WorkflowFolderSharedSurface
   | McpConfigNoticesSurface
   | HookSurface
   | LoadSurface;

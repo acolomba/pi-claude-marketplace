@@ -13,6 +13,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
+import { ModelRegistry, SessionManager } from "@earendil-works/pi-coding-agent";
+
 import { adaptToolResultResult } from "../../extensions/pi-claude-marketplace/bridges/hooks/event-adapters.ts";
 import { createHooksRuntime } from "../../extensions/pi-claude-marketplace/bridges/hooks/runtime.ts";
 import { ExtensionRunner } from "../../node_modules/@earendil-works/pi-coding-agent/dist/core/extensions/runner.js";
@@ -37,8 +39,8 @@ function runnerWith(handlers: readonly ResultHandler[]): ExtensionRunner {
     extensions,
     {} as ConstructorParameters<typeof ExtensionRunner>[1],
     "/work",
-    {} as ConstructorParameters<typeof ExtensionRunner>[3],
-    {} as ConstructorParameters<typeof ExtensionRunner>[4],
+    SessionManager.inMemory("/work"),
+    Object.create(ModelRegistry.prototype) as ModelRegistry,
   );
 }
 

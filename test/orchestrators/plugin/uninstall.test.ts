@@ -1469,14 +1469,8 @@ test("MSG-SD-3: uninstall NEVER emits soft-dep markers (structural via V2 Plugin
 });
 
 test("D-03-INV :: uninstall invalidates plugin cache for the target marketplace", async () => {
-  // invalidateMarketplaceCache runs in uninstallPlugin's
-  // post-state-commit window (after withStateGuard closes, before
-  // pluginDataDir rm). The plugin moves from status="installed" ->
-  // status="available", so the cached plugin index for this (scope,
-  // marketplace) pair MUST be dropped. Memory-only op; the file is left
-  // intact as a rebuild source. Test pattern: pre-warm memory + delete
-  // the on-disk file -> run uninstall -> next read MUST re-invoke
-  // rebuild (proves memory cleared).
+  // The uninstall changes the plugin's row from installed to available, so the
+  // cache drop follows the state save.
   await withHermeticHome(async () => {
     const cwd = await mkdtemp(path.join(tmpdir(), "uninstall-d03inv-"));
     try {
@@ -1489,17 +1483,9 @@ test("D-03-INV :: uninstall invalidates plugin cache for the target marketplace"
         completionCache,
       );
 
-      // Pre-warm the plugin index memory entry.
       const pluginCachePath = await locations.pluginCacheFile("mp");
-      let rebuildCount = 0;
-      await completionCache.getPluginIndex(pluginCachePath, "project", "mp", () => {
-        rebuildCount += 1;
-        return Promise.resolve([{ name: "hello", status: "installed" }]);
-      });
-      assert.equal(rebuildCount, 1, "pre-test: rebuild invoked on first read");
-
-      // Drop the on-disk cache file so the next memory-miss MUST rebuild.
-      await rm(pluginCachePath, { force: true });
+      await mkdir(path.dirname(pluginCachePath), { recursive: true });
+      await writeFile(pluginCachePath, "stale\n", "utf8");
 
       const { ctx, run } = makeCtx();
 
@@ -1513,14 +1499,8 @@ test("D-03-INV :: uninstall invalidates plugin cache for the target marketplace"
         plugin: "hello",
       });
 
-      // Memory must be cleared; with file absent, next read invokes rebuild.
-      await completionCache.getPluginIndex(pluginCachePath, "project", "mp", () => {
-        rebuildCount += 1;
-        return Promise.resolve([{ name: "hello", status: "available" }]);
-      });
-
       // assert
-      assert.equal(rebuildCount, 2, "post-invalidation read re-invokes rebuild");
+      assert.equal(await pathExists(pluginCachePath), false);
     } finally {
       await rm(cwd, { recursive: true, force: true });
     }
@@ -3340,9 +3320,8 @@ test("preservation bypasses the data path while retiring routes, caches and the 
       });
       const completionCache = createCompletionCache();
       const pluginCachePath = await locations.pluginCacheFile("mp");
-      await completionCache.getPluginIndex(pluginCachePath, "project", "mp", () =>
-        Promise.resolve([{ name: "solo", status: "installed" }]),
-      );
+      await mkdir(path.dirname(pluginCachePath), { recursive: true });
+      await writeFile(pluginCachePath, "stale\n", "utf8");
       const uninstallPlugin = createUninstallOperation(hooksRouting, completionCache);
       const { ctx, run, notifications } = makeCtx();
 
@@ -3357,9 +3336,6 @@ test("preservation bypasses the data path while retiring routes, caches and the 
         keepData: true,
       });
       const cacheFilePresent = await pathExists(pluginCachePath);
-      const rows = await completionCache.getPluginIndex(pluginCachePath, "project", "mp", () =>
-        Promise.resolve([{ name: "solo", status: "available" }]),
-      );
       const repeatedOutcome = await uninstallPlugin({
         ctx,
         run,
@@ -3400,7 +3376,6 @@ test("preservation bypasses the data path while retiring routes, caches and the 
       );
       assert.strictEqual(await pathExists(path.join(locations.pluginClonesDir, "keySolo")), false);
       assert.strictEqual(cacheFilePresent, false);
-      assert.deepStrictEqual(rows, [{ name: "solo", status: "available" }]);
       assert.deepStrictEqual(runtime.getRoutingBucket("PreToolUse"), []);
       assert.deepStrictEqual(notifications, [
         {
@@ -4584,10 +4559,11 @@ test("retry proof: uninstall: a normalized cascade rejection mutates nothing and
         marketplace,
         cascadeLocations,
         record,
+        commandCwd,
       ) =>
         cascadeReject.enabled
           ? rejectNonError("cascade rejected without an Error")
-          : cascadeUnstagePlugin(plugin, marketplace, cascadeLocations, record);
+          : cascadeUnstagePlugin(plugin, marketplace, cascadeLocations, record, commandCwd);
       const firstSchedule: string[] = [];
       const secondSchedule: string[] = [];
       const activeSchedule = { current: firstSchedule };
@@ -5136,10 +5112,8 @@ test("retry proof: uninstall: a refused cache drop leaves the cache file and the
       const locations = locationsFor("project", cwd);
       await seedFullPlugin(locations, "mp", "hello", cwd);
       const targets = await retryTargets(cwd, "mp", "hello");
-      await completionCache.getPluginIndex(targets.cacheFile, "project", "mp", () =>
-        Promise.resolve([{ name: "hello", status: "installed" }]),
-      );
-      const cacheBytes = await readFile(targets.cacheFile, "utf8");
+      await mkdir(path.dirname(targets.cacheFile), { recursive: true });
+      await writeFile(targets.cacheFile, "kept\n", "utf8");
       const firstSchedule: string[] = [];
       const secondSchedule: string[] = [];
       const activeSchedule = { current: firstSchedule };
@@ -5189,7 +5163,7 @@ test("retry proof: uninstall: a refused cache drop leaves the cache file and the
         },
       ]);
       assert.equal(await readFile(locations.stateJsonPath, "utf8"), firstStateBytes);
-      assert.equal(await readFile(targets.cacheFile, "utf8"), cacheBytes);
+      assert.equal(await readFile(targets.cacheFile, "utf8"), "kept\n");
       assert.deepStrictEqual(firstSchedule, [
         "unstage:skill:uni-skill",
         "unstage:command:uni-cmd.md",
@@ -7308,9 +7282,9 @@ function cascadeFailingFor(
   cause: Error | undefined,
   dropped: Partial<Awaited<ReturnType<typeof cascadeUnstagePlugin>>["dropped"]> = {},
 ): typeof cascadeUnstagePlugin {
-  return (name, marketplace, locations, installed) => {
+  return (name, marketplace, locations, installed, cwd) => {
     if (name !== plugin) {
-      return cascadeUnstagePlugin(name, marketplace, locations, installed);
+      return cascadeUnstagePlugin(name, marketplace, locations, installed, cwd);
     }
 
     return Promise.resolve({
@@ -7592,12 +7566,12 @@ function corruptingLocalOn(
   plugin: string,
   locations: ReturnType<typeof locationsFor>,
 ): typeof cascadeUnstagePlugin {
-  return async (name, marketplace, scopeLocations, installed) => {
+  return async (name, marketplace, scopeLocations, installed, cwd) => {
     if (name === plugin) {
       await writeFile(locations.localConfigJsonPath, "{ not json", "utf8");
     }
 
-    return cascadeUnstagePlugin(name, marketplace, scopeLocations, installed);
+    return cascadeUnstagePlugin(name, marketplace, scopeLocations, installed, cwd);
   };
 }
 
@@ -7636,6 +7610,243 @@ test("PRUNECFG-01: uninstall --prune deletes each removed dependency's enabled: 
     }
   });
 });
+
+test("WISO-04: uninstall --prune hands its working folder to the removal of the plugin and of each dependency", async () => {
+  await withHermeticHome(async () => {
+    const cwd = await mkdtemp(path.join(tmpdir(), "uninstall-prune-folder-"));
+    try {
+      // arrange
+      await seedPruneLayers(locationsFor("project", cwd), cwd, {});
+      const { ctx, run } = makeCtx();
+      const folders: [plugin: string, cwd: string][] = [];
+
+      // act
+      await uninstallXWithPrune(ctx, run, cwd, (name, marketplace, locations, record, folder) => {
+        folders.push([name, folder]);
+        return cascadeUnstagePlugin(name, marketplace, locations, record, folder);
+      });
+
+      // assert
+      assert.deepStrictEqual(
+        folders.sort(([left], [right]) => left.localeCompare(right)),
+        [
+          ["d1", cwd],
+          ["d2", cwd],
+          ["o", cwd],
+          ["x", cwd],
+        ],
+      );
+    } finally {
+      await rm(cwd, { recursive: true, force: true });
+    }
+  });
+});
+
+/** The real cascade, which also reports a kept workflow when it removes `plugin`. */
+function keepingWorkflowOf(plugin: string): typeof cascadeUnstagePlugin {
+  return async (name, marketplace, locations, installed, cwd) => {
+    const outcome = await cascadeUnstagePlugin(name, marketplace, locations, installed, cwd);
+    return name === plugin ? { ...outcome, keptWorkflows: [`${plugin}:greet`] } : outcome;
+  };
+}
+
+/**
+ * Seeds the plugin "hello" with one workflow in the project scope of the home
+ * folder, where the user scope saves its workflows too once
+ * PI_CODING_AGENT_DIR is unset (D-SI-02).
+ */
+async function seedHomeProjectPlugin(home: string): Promise<{
+  readonly userStatePath: string;
+  readonly workflowEnvelope: string;
+}> {
+  delete process.env.PI_CODING_AGENT_DIR;
+  const user = locationsFor("user", home);
+  await mkdir(user.extensionRoot, { recursive: true });
+  const { workflowEnvelope } = await seedFullPlugin(
+    locationsFor("project", home),
+    "mp",
+    "hello",
+    home,
+  );
+  return { userStatePath: user.stateJsonPath, workflowEnvelope };
+}
+
+const WORKFLOW_KEPT_REPORT: NotifyRecord = {
+  message:
+    "● mp [project]\n  ○ hello v0.0.1 (uninstalled) {workflow kept}\n\n/reload to pick up changes",
+};
+
+test("WISO-04: an uninstall names the workflow it kept because the user scope claims it", async () => {
+  await withHermeticEnvironment("uninstall-kept-claimed-", async ({ home }) => {
+    // arrange
+    const { workflowEnvelope } = await seedHomeProjectPlugin(home);
+    const projectState = await loadState(locationsFor("project", home).extensionRoot);
+    await seedState(locationsFor("user", home).extensionRoot, projectState);
+    const { ctx, run, notifications } = makeCtx();
+
+    // act
+    await uninstallWithFreshOwner({
+      ctx,
+      run,
+      scope: "project",
+      cwd: home,
+      marketplace: "mp",
+      plugin: "hello",
+    });
+
+    // assert
+    assert.deepStrictEqual(notifications, [WORKFLOW_KEPT_REPORT]);
+    assert.equal(await pathExists(workflowEnvelope), true);
+  });
+});
+
+test("D-SI-02: an uninstall is refused, and saves nothing, while the user scope's records cannot be read", async () => {
+  await withHermeticEnvironment("uninstall-claims-unreadable-", async ({ home }) => {
+    // arrange
+    const { userStatePath, workflowEnvelope } = await seedHomeProjectPlugin(home);
+    await writeFile(userStatePath, "{ not json", "utf8");
+    const { stateJsonPath } = locationsFor("project", home);
+    const record = await readFile(stateJsonPath);
+    const { mtimeNs } = await stat(stateJsonPath, { bigint: true });
+    const { ctx, run, notifications } = makeCtx();
+
+    // act
+    await uninstallWithFreshOwner({
+      ctx,
+      run,
+      scope: "project",
+      cwd: home,
+      marketplace: "mp",
+      plugin: "hello",
+    });
+
+    // assert
+    assert.deepStrictEqual(notifications, [
+      {
+        message:
+          "A plugin operation has failed.\n\n● mp [project]\n" +
+          "  ⊘ hello v0.0.1 (failed) {unreadable}\n" +
+          "    cause: the state.json of the user scope cannot be read, so it is not clear which workflows it installed, and this plugin was not changed. Run /claude:plugin reset --scope user --keep-data, which repairs it or says what stops it.",
+        severity: "error",
+      },
+    ]);
+    assert.deepStrictEqual(await readFile(stateJsonPath), record);
+    assert.equal((await stat(stateJsonPath, { bigint: true })).mtimeNs, mtimeNs);
+    assert.equal(await pathExists(workflowEnvelope), true);
+  });
+});
+
+test("WISO-04: an orchestrated uninstall returns workflowKept and sends nothing", async () => {
+  await withHermeticEnvironment("uninstall-kept-orchestrated-", async ({ cwd }) => {
+    // arrange
+    await seedFullPlugin(locationsFor("project", cwd), "mp", "hello", cwd);
+    const { ctx, run, notifications } = makeCtx();
+
+    // act
+    const outcome = await uninstallWithFreshOwner({
+      ctx,
+      run,
+      scope: "project",
+      cwd,
+      marketplace: "mp",
+      plugin: "hello",
+      cascade: keepingWorkflowOf("hello"),
+      notifications: { mode: "orchestrated" },
+    });
+
+    // assert
+    assert.deepStrictEqual(outcome, {
+      status: "uninstalled",
+      name: "hello",
+      version: "0.0.1",
+      workflowKept: true,
+    });
+    assert.deepStrictEqual(notifications, []);
+  });
+});
+
+test("WISO-04: an uninstall that fails after its cascade kept a workflow does not name it", async () => {
+  await withHermeticEnvironment("uninstall-kept-unsaved-", async ({ cwd }) => {
+    // arrange
+    await seedFullPlugin(locationsFor("project", cwd), "mp", "hello", cwd);
+    const uninstall = createUninstallPlugin(
+      {
+        ...REAL_UNINSTALL_TRANSACTION,
+        commitPluginRemoval: () => {
+          throw new Error("the record is busy");
+        },
+      },
+      createHooksRouting(createHooksRuntime(), { readHooksJson }),
+      createCompletionCache(),
+    );
+    const { ctx, run, notifications } = makeCtx();
+
+    // act
+    await uninstall({
+      ctx,
+      run,
+      scope: "project",
+      cwd,
+      marketplace: "mp",
+      plugin: "hello",
+      cascade: () =>
+        Promise.resolve({
+          ok: true,
+          dropped: {
+            skills: [],
+            commands: [],
+            agents: [],
+            hooks: [],
+            mcpServers: [],
+            workflows: [],
+          },
+          keptWorkflows: ["hello:greet"],
+        }),
+    });
+
+    // assert
+    assert.deepStrictEqual(notifications, [
+      {
+        message:
+          "A plugin operation has failed.\n\n● mp [project]\n" +
+          "  ⊘ hello v0.0.1 (failed) {unreadable}\n    cause: the record is busy",
+        severity: "error",
+      },
+    ]);
+  });
+});
+
+for (const { keeper, primaryReasons, prunedReasons } of [
+  { keeper: "x", primaryReasons: " {workflow kept}", prunedReasons: "{dependency pruned}" },
+  { keeper: "d1", primaryReasons: "", prunedReasons: "{dependency pruned, workflow kept}" },
+]) {
+  test(`WISO-04: uninstall --prune names the kept workflow only on the row of ${keeper}, which kept it`, async () => {
+    await withHermeticEnvironment("uninstall-kept-prune-", async ({ cwd }) => {
+      // arrange
+      await seedPruneLayers(locationsFor("project", cwd), cwd, {});
+      const { ctx, run, notifications } = makeCtx();
+
+      // act
+      await uninstallXWithPrune(ctx, run, cwd, keepingWorkflowOf(keeper));
+
+      // assert
+      assert.deepStrictEqual(notifications, [
+        {
+          message:
+            "● mp [project]\n" +
+            `  ○ x v0.0.1 (uninstalled)${primaryReasons}\n` +
+            `  ○ d1 v0.0.1 (uninstalled) ${prunedReasons}\n` +
+            "\n" +
+            "● mp2 [project]\n" +
+            "  ○ o v0.0.1 (uninstalled) {dependency pruned}\n" +
+            "  ○ d2 v0.0.1 (uninstalled) {dependency pruned}\n" +
+            "\n" +
+            "/reload to pick up changes",
+        },
+      ]);
+    });
+  });
+}
 
 test("PRUNECFG-01: a dependency that fails to unstage keeps its enabled: false entry", async () => {
   await withHermeticHome(async () => {

@@ -531,6 +531,30 @@ test("reports only explicit and held user installs as an empty sweep without sav
   });
 });
 
+test("WISO-04: hands its working folder to the removal of each orphan", async () => {
+  await withHermeticEnvironment("prune-owner-folder-", async ({ cwd }) => {
+    // arrange
+    await seedScope("project", cwd, {
+      mp: { first: { provenance: "dependency" }, second: { provenance: "dependency" } },
+    });
+    const folders: string[] = [];
+    const transaction: UninstallTransaction = {
+      ...REAL_UNINSTALL_TRANSACTION,
+      cascadeUnstagePlugin: (...args) => {
+        folders.push(args[4]);
+        return REAL_UNINSTALL_TRANSACTION.cascadeUnstagePlugin(...args);
+      },
+    };
+    const { ctx } = makeCtx(cwd);
+
+    // act
+    await prune(transaction)({ ctx, run: runWithNothingLoaded(), cwd, scope: "project" });
+
+    // assert
+    assert.deepStrictEqual(folders, [cwd, cwd]);
+  });
+});
+
 test("a failed member keeps its dependent chain while an independent orphan commits", async () => {
   await withHermeticEnvironment("prune-owner-failed-", async ({ cwd }) => {
     // arrange
@@ -547,7 +571,7 @@ test("a failed member keeps its dependent chain while an independent orphan comm
     ]);
     const transaction: UninstallTransaction = {
       ...REAL_UNINSTALL_TRANSACTION,
-      cascadeUnstagePlugin: (plugin, marketplace, target, record) =>
+      cascadeUnstagePlugin: (plugin, marketplace, target, record, commandCwd) =>
         plugin === "a"
           ? Promise.resolve({
               ok: false,
@@ -561,7 +585,13 @@ test("a failed member keeps its dependent chain while an independent orphan comm
               },
               cause,
             })
-          : REAL_UNINSTALL_TRANSACTION.cascadeUnstagePlugin(plugin, marketplace, target, record),
+          : REAL_UNINSTALL_TRANSACTION.cascadeUnstagePlugin(
+              plugin,
+              marketplace,
+              target,
+              record,
+              commandCwd,
+            ),
     };
     const { ctx, notifications } = makeCtx(cwd);
 

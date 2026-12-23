@@ -508,6 +508,142 @@ describe("resolveEnvelope", () => {
         tally: { label: "Reconcile", failures: 0, warnings: 0, success: { count: 1 } },
       },
     },
+    {
+      name: "a plugin search resolves its matched tally beside a failed catalog",
+      message: {
+        kind: "plugin-search",
+        cardinality: "plural",
+        label: "Plugin search",
+        tally: { verb: "matched", count: 1 },
+        marketplaces: [
+          {
+            name: "official",
+            scope: "user",
+            plugins: [{ name: "alpha", status: "available", severity: "info" }],
+          },
+          { name: "broken", scope: "user", status: "failed", severity: "error", plugins: [] },
+        ],
+      },
+      expectedEnvelope: {
+        severity: "error",
+        summary: "A marketplace operation has failed.",
+        needsReload: false,
+        needsApply: false,
+        noOp: false,
+        tally: {
+          label: "Plugin search",
+          failures: 1,
+          warnings: 0,
+          success: { count: 1, verb: "matched" },
+        },
+      },
+    },
+    {
+      name: "SRCH-09: a plugin search keeps the omitted count in its matched tally",
+      message: {
+        kind: "plugin-search",
+        cardinality: "plural",
+        label: "Plugin search",
+        tally: { verb: "matched", count: 57, omitted: 37 },
+        marketplaces: [
+          {
+            name: "official",
+            scope: "user",
+            plugins: [{ name: "alpha", status: "available", severity: "info" }],
+          },
+        ],
+      },
+      expectedEnvelope: {
+        severity: "info",
+        needsReload: false,
+        needsApply: false,
+        noOp: false,
+        tally: {
+          label: "Plugin search",
+          failures: 0,
+          warnings: 0,
+          success: { count: 57, verb: "matched", omitted: 37 },
+        },
+      },
+    },
+    {
+      name: "SRCH-09: a plugin search with no omitted count resolves no omitted key",
+      message: {
+        kind: "plugin-search",
+        cardinality: "plural",
+        label: "Plugin search",
+        tally: { verb: "matched", count: 1 },
+        marketplaces: [
+          {
+            name: "official",
+            scope: "user",
+            plugins: [{ name: "alpha", status: "available", severity: "info" }],
+          },
+        ],
+      },
+      expectedEnvelope: {
+        severity: "info",
+        needsReload: false,
+        needsApply: false,
+        noOp: false,
+        tally: {
+          label: "Plugin search",
+          failures: 0,
+          warnings: 0,
+          success: { count: 1, verb: "matched" },
+        },
+      },
+    },
+    {
+      name: "SRCH-09: a plugin search with an omitted count of 0 resolves no omitted key",
+      message: {
+        kind: "plugin-search",
+        cardinality: "plural",
+        label: "Plugin search",
+        tally: { verb: "matched", count: 1, omitted: 0 },
+        marketplaces: [
+          {
+            name: "official",
+            scope: "user",
+            plugins: [{ name: "alpha", status: "available", severity: "info" }],
+          },
+        ],
+      },
+      expectedEnvelope: {
+        severity: "info",
+        needsReload: false,
+        needsApply: false,
+        noOp: false,
+        tally: {
+          label: "Plugin search",
+          failures: 0,
+          warnings: 0,
+          success: { count: 1, verb: "matched" },
+        },
+      },
+    },
+    {
+      name: "SRCH-09: a plugin search with no match resolves no tally, omitted count or not",
+      message: {
+        kind: "plugin-search",
+        cardinality: "plural",
+        label: "Plugin search",
+        tally: { verb: "matched", count: 0, omitted: 3 },
+        marketplaces: [
+          {
+            name: "official",
+            scope: "user",
+            plugins: [{ name: "alpha", status: "available", severity: "info" }],
+          },
+        ],
+      },
+      expectedEnvelope: {
+        severity: "info",
+        needsReload: false,
+        needsApply: false,
+        noOp: false,
+      },
+    },
   ] satisfies readonly {
     readonly name: string;
     readonly message: NotificationMessage;
@@ -2219,6 +2355,9 @@ describe("resolveRawSurface", () => {
     { kind: "reload-started" },
     { kind: "state-generation-skipped", scope: "user", found: "3" },
     { kind: "state-generation-refused", scope: "project", found: "none" },
+    { kind: "scope-roots-refused", relation: "uncertain" },
+    { kind: "scope-roots-shared", relation: "shared" },
+    { kind: "workflow-folder-shared", relation: "uncertain", plugins: ["a@m"] },
   ] as const) {
     test(`returns a ${surface.kind} surface as the same object`, () => {
       // arrange
@@ -2259,6 +2398,30 @@ describe("resolveRawSurface", () => {
   test("reports state-generation-refused at error severity (GEN-03)", () => {
     // act
     const severity = RAW_SURFACE_SEVERITY["state-generation-refused"];
+
+    // assert
+    assert.strictEqual(severity, "error");
+  });
+
+  test("reports scope-roots-shared at warning severity (ISO-01)", () => {
+    // act
+    const severity = RAW_SURFACE_SEVERITY["scope-roots-shared"];
+
+    // assert
+    assert.strictEqual(severity, "warning");
+  });
+
+  test("reports workflow-folder-shared at warning severity (WISO-05)", () => {
+    // act
+    const severity = RAW_SURFACE_SEVERITY["workflow-folder-shared"];
+
+    // assert
+    assert.strictEqual(severity, "warning");
+  });
+
+  test("reports scope-roots-refused at error severity (ISO-03)", () => {
+    // act
+    const severity = RAW_SURFACE_SEVERITY["scope-roots-refused"];
 
     // assert
     assert.strictEqual(severity, "error");

@@ -594,6 +594,37 @@ Given(
   },
 );
 
+// D-SI-01: the profile Pi's agent folder is this project's .pi folder, so both
+// scope roots are one folder, with no entry in Pi's trust store there.
+Given(
+  "pi runs with the scripted model and its agent folder at this project's .pi folder, in an untrusted project",
+  { timeout: UNTRUSTED_START_TIMEOUT_MS },
+  async function (this: ScenarioWorld) {
+    await this.usePiWithProfile({
+      companions: [],
+      trust: "untrusted",
+      agentFolder: "this project's .pi folder",
+    });
+    const { agentDir, projectDir } = this.tokens;
+    assert.strictEqual(agentDir, path.join(projectDir, ".pi"));
+    await assert.rejects(access(path.join(agentDir, "trust.json")), { code: "ENOENT" });
+  },
+);
+
+// D-SI-01: as above, with the project trusted in the trust store of that folder.
+Given(
+  "pi runs with the scripted model and its agent folder at this project's .pi folder, trusting the project",
+  { timeout: PROFILE_PI_START_TIMEOUT_MS },
+  async function (this: ScenarioWorld) {
+    await this.usePiWithProfile({ companions: [], agentFolder: "this project's .pi folder" });
+    const { agentDir, projectDir } = this.tokens;
+    assert.strictEqual(agentDir, path.join(projectDir, ".pi"));
+    assert.deepStrictEqual(JSON.parse(await readFile(path.join(agentDir, "trust.json"), "utf8")), {
+      [await realpath(projectDir)]: true,
+    });
+  },
+);
+
 // D-PG10-17: the profile Pi starts with `false` saved for the project in Pi's
 // trust store, which is what Pi's "Do not trust" option saves. A saved `false`
 // wins even in a folder that holds none of Pi's trust-requiring resources.

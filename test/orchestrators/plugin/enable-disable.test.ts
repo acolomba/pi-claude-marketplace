@@ -43,12 +43,15 @@ import { loadMergedScopeConfig } from "../../../extensions/pi-claude-marketplace
 import { locationsFor } from "../../../extensions/pi-claude-marketplace/persistence/locations.ts";
 import {
   loadState,
+  saveState,
   STATE_SCHEMA_VERSION,
 } from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
 import { createCompletionCache } from "../../../extensions/pi-claude-marketplace/shared/completion-cache.ts";
+import { WorkflowTargetOccupiedError } from "../../../extensions/pi-claude-marketplace/shared/errors-bridges.ts";
 import {
   InvalidGitHubBaseUrlError,
   MarketplaceNotFoundError,
+  WorkflowFolderSharedError,
 } from "../../../extensions/pi-claude-marketplace/shared/errors.ts";
 import { notify } from "../../../extensions/pi-claude-marketplace/shared/notification-dispatch.ts";
 import { openNotificationRun } from "../../../extensions/pi-claude-marketplace/shared/notification-run.ts";
@@ -67,6 +70,7 @@ import type {
   EnableDisablePluginOptions,
   EnableDisablePluginOutcome,
 } from "../../../extensions/pi-claude-marketplace/orchestrators/plugin/enable-disable.ts";
+import type { otherScopeWorkflowClaims } from "../../../extensions/pi-claude-marketplace/orchestrators/workflow-claims.ts";
 import type { ExtensionState } from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
 import type { NotificationContext } from "../../../extensions/pi-claude-marketplace/platform/pi-api.ts";
 import type { NotificationRun } from "../../../extensions/pi-claude-marketplace/shared/notification-run.ts";
@@ -97,9 +101,9 @@ function countingTransaction(): {
   const calls = { cascadeUnstage: 0, save: 0 };
   const transaction: EnableDisableTransaction = {
     ...REAL_ENABLE_DISABLE_TRANSACTION,
-    async cascadeUnstagePlugin(plugin, marketplace, locations, installedPlugin) {
+    async cascadeUnstagePlugin(plugin, marketplace, locations, installedPlugin, cwd) {
       calls.cascadeUnstage += 1;
-      return cascadeUnstagePlugin(plugin, marketplace, locations, installedPlugin);
+      return cascadeUnstagePlugin(plugin, marketplace, locations, installedPlugin, cwd);
     },
     async withLockedStateTransaction(locations, run) {
       return withLockedStateTransaction(locations, async (tx) => {
@@ -2474,6 +2478,82 @@ test("WLIF-05: a disable takes every recorded envelope off disk", async () => {
   });
 });
 
+/**
+ * Records the plugin of `seedWorkflowRoundTrip` in the project scope of the
+ * home folder too, enabled and claiming `workflows`.
+ */
+async function claimWorkflowsInHomeProject(
+  home: string,
+  workflows: readonly string[],
+): Promise<void> {
+  const { statePath } = await writeUserState(home, {
+    marketplaceName: "acme-plugins",
+    pluginName: "foo-plugin",
+    disabled: false,
+    scope: "project",
+  });
+  const state = await loadState(path.dirname(statePath));
+  state.marketplaces["acme-plugins"]!.plugins["foo-plugin"]!.resources.workflows = [...workflows];
+  await saveState(path.dirname(statePath), state);
+}
+
+test("WISO-04: a disable in a shared workflow folder keeps the file the project scope claims and removes the others", async () => {
+  await withHermeticHome(async ({ home }) => {
+    // arrange: with the default agent folder at home, both scopes save here
+    delete process.env.PI_CODING_AGENT_DIR;
+    const { args, savedDir } = await seedWorkflowRoundTrip(home, home, [
+      { sourceName: "greet" },
+      { sourceName: "wave" },
+    ]);
+    await setPluginEnabled({ ...args, ctx: makeCtx(home).ctx, enable: true });
+    const greetPath = path.join(savedDir, "foo-plugin:greet.json");
+    const greetBytes = await readFile(greetPath);
+    await claimWorkflowsInHomeProject(home, ["foo-plugin:greet"]);
+
+    // act
+    await setPluginEnabled({ ...args, ctx: makeCtx(home).ctx, enable: false });
+
+    // assert
+    assert.deepStrictEqual(await workflowEntriesOf(savedDir), ["foo-plugin:greet.json"]);
+    assert.deepStrictEqual(await readFile(greetPath), greetBytes);
+  });
+});
+
+test("WISO-04: the undo of a failed enable keeps the file the project scope claimed meanwhile and removes the others", async () => {
+  await withHermeticHome(async ({ home }) => {
+    // arrange: the claim lands after the enable placed its files, and before
+    // its last step fails
+    delete process.env.PI_CODING_AGENT_DIR;
+    const { args, savedDir, statePath } = await seedWorkflowRoundTrip(home, home, [
+      { sourceName: "greet" },
+      { sourceName: "wave" },
+    ]);
+    const placed: string[] = [];
+    const enable = createSetPluginEnabled(
+      {
+        ...REAL_ENABLE_DISABLE_TRANSACTION,
+        async writeConfigEntries() {
+          placed.push(...(await workflowEntriesOf(savedDir)));
+          await claimWorkflowsInHomeProject(home, ["foo-plugin:greet"]);
+          throw new Error("config write denied");
+        },
+      },
+      createHooksRouting(createHooksRuntime(), { readHooksJson }),
+    );
+    const { ctx, notifications } = makeCtx(home);
+
+    // act
+    await enable({ ...args, ctx, enable: true });
+
+    // assert
+    assert.deepStrictEqual(placed, ["foo-plugin:greet.json", "foo-plugin:wave.json"]);
+    assert.match(soleRow(notifications).message, /\(failed\)[\s\S]*config write denied/);
+    assert.deepStrictEqual(await workflowEntriesOf(savedDir), ["foo-plugin:greet.json"]);
+    const { plugins } = (await loadState(path.dirname(statePath))).marketplaces["acme-plugins"]!;
+    assert.strictEqual(plugins["foo-plugin"]!.enabled, false);
+  });
+});
+
 // ---------------------------------------------------------------------------
 // WLIF-06: the reload remedy for a command whose envelope is gone
 // ---------------------------------------------------------------------------
@@ -2703,6 +2783,273 @@ test("WLIF-06: the reconcile projection carries no token after a retiring disabl
   });
 });
 
+for (const { title, workflows, claimed, reasons, severity } of [
+  {
+    title: "alone and stays info when it kept every workflow",
+    workflows: [{ sourceName: "greet" }],
+    claimed: ["foo-plugin:greet"],
+    reasons: "{workflow kept}",
+    severity: undefined,
+  },
+  {
+    title: "after the stale command, whose warning stays, when it also removed one",
+    workflows: [{ sourceName: "greet" }, { sourceName: "wave" }],
+    claimed: ["foo-plugin:greet"],
+    reasons: "{stale workflow command, workflow kept}",
+    severity: "warning",
+  },
+]) {
+  test(`WISO-04: a disable names a kept workflow ${title}`, async () => {
+    await withHermeticHome(async ({ home }) => {
+      // arrange: with the default agent folder at home, both scopes save here
+      delete process.env.PI_CODING_AGENT_DIR;
+      const { args } = await seedWorkflowRoundTrip(home, home, workflows);
+      await setPluginEnabled({ ...args, ctx: makeCtx(home).ctx, enable: true });
+      await claimWorkflowsInHomeProject(home, claimed);
+      const { ctx, notifications } = makeCtx(home);
+
+      // act
+      await setPluginEnabled({ ...args, ctx, enable: false });
+
+      // assert
+      assert.deepStrictEqual(soleRow(notifications), {
+        message:
+          (severity === undefined ? "" : "A plugin operation needs attention.\n\n") +
+          "● acme-plugins [user]\n" +
+          `  ◍ foo-plugin v1.2.3 (disabled) ${reasons}\n\n` +
+          "/reload to pick up changes",
+        ...(severity !== undefined && { severity }),
+      });
+    });
+  });
+}
+
+test("D-SI-02: a disable is refused, and saves nothing, while the project scope's records cannot be read", async () => {
+  await withHermeticHome(async ({ home }) => {
+    // arrange: with the default agent folder at home, both scopes save here
+    delete process.env.PI_CODING_AGENT_DIR;
+    const { args, savedDir } = await seedWorkflowRoundTrip(home, home, [{ sourceName: "greet" }]);
+    await setPluginEnabled({ ...args, ctx: makeCtx(home).ctx, enable: true });
+    const project = locationsFor("project", home);
+    await mkdir(project.extensionRoot, { recursive: true });
+    await writeFile(project.stateJsonPath, "{ not json", "utf8");
+    const { stateJsonPath } = locationsFor("user", home);
+    const record = await readFile(stateJsonPath);
+    const { mtimeNs } = await stat(stateJsonPath, { bigint: true });
+    const { ctx, notifications } = makeCtx(home);
+
+    // act
+    await setPluginEnabled({ ...args, ctx, enable: false });
+
+    // assert
+    assert.deepStrictEqual(soleRow(notifications), {
+      message:
+        "A plugin operation has failed.\n\n" +
+        "● acme-plugins [user]\n" +
+        "  ⊘ foo-plugin v1.2.3 (failed) {unreadable}\n" +
+        "    cause: the state.json of the project scope cannot be read, so it is not clear which workflows it installed, and this plugin was not changed. Run /claude:plugin reset --scope project --keep-data, which repairs it or says what stops it.",
+      severity: "error",
+    });
+    assert.deepStrictEqual(await workflowEntriesOf(savedDir), ["foo-plugin:greet.json"]);
+    assert.deepStrictEqual(await readFile(stateJsonPath), record);
+    assert.equal((await stat(stateJsonPath, { bigint: true })).mtimeNs, mtimeNs);
+  });
+});
+
+test("D-SI-02: the undo of a failed enable never refuses: it keeps every file while the project scope's records cannot be read", async () => {
+  await withHermeticHome(async ({ home }) => {
+    // arrange: the record breaks after the enable placed its file, and before
+    // its last step fails
+    delete process.env.PI_CODING_AGENT_DIR;
+    const { args, savedDir, statePath } = await seedWorkflowRoundTrip(home, home, [
+      { sourceName: "greet" },
+    ]);
+    const project = locationsFor("project", home);
+    const enable = createSetPluginEnabled(
+      {
+        ...REAL_ENABLE_DISABLE_TRANSACTION,
+        async writeConfigEntries() {
+          await mkdir(project.extensionRoot, { recursive: true });
+          await writeFile(project.stateJsonPath, "{ not json", "utf8");
+          throw new Error("config write denied");
+        },
+      },
+      createHooksRouting(createHooksRuntime(), { readHooksJson }),
+    );
+    const { ctx, notifications } = makeCtx(home);
+
+    // act
+    await enable({ ...args, ctx, enable: true });
+
+    // assert
+    const { message } = soleRow(notifications);
+    assert.match(message, /\(failed\)[\s\S]*config write denied/);
+    assert.doesNotMatch(message, /rollback partial|cannot be read/);
+    assert.deepStrictEqual(await workflowEntriesOf(savedDir), ["foo-plugin:greet.json"]);
+    const { plugins } = (await loadState(path.dirname(statePath))).marketplaces["acme-plugins"]!;
+    assert.strictEqual(plugins["foo-plugin"]!.enabled, false);
+  });
+});
+
+/** A reader of the other claims that finds the workflow `greet` of `foo-plugin`. */
+const claimsGreet: typeof otherScopeWorkflowClaims = () =>
+  Promise.resolve({ kind: "read", names: new Set(["foo-plugin:greet"]) });
+
+test("D-SI-02: a disable keeps the workflow file the caller's reader finds claimed", async () => {
+  await withHermeticHome(async ({ home }) => {
+    // arrange: with the default agent folder at home, both scopes save here
+    delete process.env.PI_CODING_AGENT_DIR;
+    const { args, savedDir } = await seedWorkflowRoundTrip(home, home, [
+      { sourceName: "greet" },
+      { sourceName: "wave" },
+    ]);
+    await setPluginEnabled({ ...args, ctx: makeCtx(home).ctx, enable: true });
+
+    // act
+    await setPluginEnabled({
+      ...args,
+      ctx: makeCtx(home).ctx,
+      enable: false,
+      readWorkflowClaims: claimsGreet,
+    });
+
+    // assert
+    assert.deepStrictEqual(await workflowEntriesOf(savedDir), ["foo-plugin:greet.json"]);
+  });
+});
+
+test("D-SI-02: the undo of a failed enable keeps the workflow file the caller's reader finds claimed", async () => {
+  await withHermeticHome(async ({ home }) => {
+    // arrange
+    delete process.env.PI_CODING_AGENT_DIR;
+    const { args, savedDir } = await seedWorkflowRoundTrip(home, home, [
+      { sourceName: "greet" },
+      { sourceName: "wave" },
+    ]);
+    const enable = createSetPluginEnabled(
+      {
+        ...REAL_ENABLE_DISABLE_TRANSACTION,
+        writeConfigEntries: () => Promise.reject(new Error("config write denied")),
+      },
+      createHooksRouting(createHooksRuntime(), { readHooksJson }),
+    );
+
+    // act
+    await enable({
+      ...args,
+      ctx: makeCtx(home).ctx,
+      enable: true,
+      readWorkflowClaims: claimsGreet,
+    });
+
+    // assert
+    assert.deepStrictEqual(await workflowEntriesOf(savedDir), ["foo-plugin:greet.json"]);
+  });
+});
+
+test("D-SI-02: an enable gives the caller's reader of the other claims to the root's and every re-enabled member's ledger", async () => {
+  await withHermeticHome(async ({ cwd, home }) => {
+    // arrange
+    await seedEdepGraph(home, [
+      { name: "a", version: "1.0.0", dependencies: [{ name: "b" }], enabled: false },
+      { name: "b", version: "1.0.0", enabled: false },
+    ]);
+    const received: { readonly plugin: string; readonly given: boolean }[] = [];
+    const enable = createSetPluginEnabled(
+      {
+        ...REAL_ENABLE_DISABLE_TRANSACTION,
+        runInstallLedger(state, locations, options, capture) {
+          received.push({
+            plugin: options.plugin,
+            given: options.readWorkflowClaims === claimsGreet,
+          });
+          return REAL_ENABLE_DISABLE_TRANSACTION.runInstallLedger(
+            state,
+            locations,
+            options,
+            capture,
+          );
+        },
+      },
+      createHooksRouting(createHooksRuntime(), { readHooksJson }),
+    );
+
+    // act
+    await enable({
+      ctx: makeCtx(cwd).ctx,
+      run: runWithNothingLoaded(),
+      cwd,
+      marketplace: "official",
+      plugin: "a",
+      enable: true,
+      scope: "user",
+      readWorkflowClaims: claimsGreet,
+    });
+
+    // assert
+    assert.deepStrictEqual(received, [
+      { plugin: "b", given: true },
+      { plugin: "a", given: true },
+    ]);
+  });
+});
+
+test("WISO-04: an orchestrated disable returns workflowKept without the lingering command, and sends nothing", async () => {
+  await withHermeticHome(async ({ home }) => {
+    // arrange: with the default agent folder at home, both scopes save here
+    delete process.env.PI_CODING_AGENT_DIR;
+    const { args } = await seedWorkflowRoundTrip(home, home, [
+      { sourceName: "greet" },
+      { sourceName: "wave" },
+    ]);
+    await setPluginEnabled({ ...args, ctx: makeCtx(home).ctx, enable: true });
+    await claimWorkflowsInHomeProject(home, ["foo-plugin:greet"]);
+    const { ctx, notifications } = makeCtx(home);
+
+    // act
+    const outcome = await setPluginEnabled({
+      ...args,
+      ctx,
+      enable: false,
+      notifications: { mode: "orchestrated" },
+    });
+
+    // assert
+    assert.deepStrictEqual(notifications, []);
+    assert.deepStrictEqual(outcome, {
+      status: "disabled",
+      name: "foo-plugin",
+      version: "1.2.3",
+      workflowKept: true,
+    });
+  });
+});
+
+test("WISO-04: a disable that fails on one workflow does not name the one it kept", async () => {
+  await withHermeticHome(async ({ home }) => {
+    // arrange: a directory at the second workflow's path makes its removal fail
+    delete process.env.PI_CODING_AGENT_DIR;
+    const { args, savedDir } = await seedWorkflowRoundTrip(home, home, [
+      { sourceName: "greet" },
+      { sourceName: "wave" },
+    ]);
+    await setPluginEnabled({ ...args, ctx: makeCtx(home).ctx, enable: true });
+    await claimWorkflowsInHomeProject(home, ["foo-plugin:greet"]);
+    const blocked = path.join(savedDir, "foo-plugin:wave.json");
+    await rm(blocked, { force: true });
+    await mkdir(blocked, { recursive: true });
+    const { ctx, notifications } = makeCtx(home);
+
+    // act
+    await setPluginEnabled({ ...args, ctx, enable: false });
+
+    // assert
+    const row = soleRow(notifications);
+    assert.equal(row.severity, "error");
+    assert.match(row.message, /\(failed\) \{unreadable\}/u);
+  });
+});
+
 test("WLIF-06: the reconcile projection carries no token after a retiring enable", async () => {
   await withHermeticHome(async ({ cwd, home }) => {
     // arrange -- the SYMMETRIC case. `enable` is the fifth stamp site and the
@@ -2795,6 +3142,141 @@ test("WLIF-05: an enable refuses a target held by a file the record does not nam
     assert.equal(notifications.length, 1);
     assert.match(notifications[0]?.message ?? "", /\(failed\)/);
     assert.deepStrictEqual(await recordedWorkflowNames(statePath), ["foo-plugin:greet"]);
+  });
+});
+
+/**
+ * WISO-01: a disabled project record of `foo`, and an enable whose install
+ * ledger refuses the project's workflow folder.
+ */
+async function seedRefusedWorkflowFolderEnable(home: string, cwd: string) {
+  const { statePath, scopeRoot } = await writeUserState(home, {
+    cwd,
+    disabled: true,
+    marketplaceName: "mp",
+    pluginName: "foo",
+    scope: "project",
+  });
+  const refusal = new WorkflowFolderSharedError("foo@mp", "shared");
+  const enable = createSetPluginEnabled(
+    { ...REAL_ENABLE_DISABLE_TRANSACTION, runInstallLedger: () => Promise.reject(refusal) },
+    createHooksRouting(createHooksRuntime(), { readHooksJson }),
+  );
+  return { enable, refusal, scopeRoot, statePath };
+}
+
+test("WISO-01: an enable whose workflow folder is refused names the reason and the way out, and leaves the plugin disabled", async () => {
+  await withHermeticHome(async ({ cwd, home }) => {
+    // arrange
+    const { enable, scopeRoot, statePath } = await seedRefusedWorkflowFolderEnable(home, cwd);
+    const stateBefore = await readFile(statePath, "utf8");
+    const filesBefore = await readdir(scopeRoot, { recursive: true });
+    const { ctx, notifications } = makeCtx(cwd);
+
+    // act
+    await enable({
+      ctx,
+      cwd,
+      enable: true,
+      marketplace: "mp",
+      run: runWithNothingLoaded(),
+      plugin: "foo",
+      scope: "project",
+    });
+
+    // assert
+    assert.deepStrictEqual(notifications, [
+      {
+        message:
+          "A plugin operation has failed.\n\n" +
+          "● mp [project]\n" +
+          "  ⊘ foo v1.2.3 (failed) {workflow folder shared}\n" +
+          "    cause: foo@mp has workflows, and this project's .pi/workflows folder is your user workflow folder, " +
+          "so they would show in every project. Install it with --scope user, or start Pi from the project's own folder.",
+        severity: "error",
+      },
+    ]);
+    assert.strictEqual(await readFile(statePath, "utf8"), stateBefore);
+    assert.deepStrictEqual(await readdir(scopeRoot, { recursive: true }), filesBefore);
+  });
+});
+
+test("WISO-01: an orchestrated enable whose workflow folder is refused returns the reason and the refusal, and leaves the plugin disabled", async () => {
+  await withHermeticHome(async ({ cwd, home }) => {
+    // arrange
+    const { enable, refusal, statePath } = await seedRefusedWorkflowFolderEnable(home, cwd);
+    const stateBefore = await readFile(statePath, "utf8");
+    const { ctx, notifications } = makeCtx(cwd);
+
+    // act
+    const outcome = await enable({
+      ctx,
+      cwd,
+      enable: true,
+      marketplace: "mp",
+      notifications: { mode: "orchestrated" },
+      run: runWithNothingLoaded(),
+      plugin: "foo",
+      scope: "project",
+    });
+
+    // assert
+    assert.deepStrictEqual(outcome, {
+      status: "failed",
+      reason: "workflow folder shared",
+      error: refusal,
+      cause: refusal.message,
+    });
+    assert.deepStrictEqual(notifications, []);
+    assert.strictEqual(await readFile(statePath, "utf8"), stateBefore);
+  });
+});
+
+test("WISO-03: an enable whose workflow name the project scope took names the workflow and the holder, and leaves the plugin disabled", async () => {
+  await withHermeticHome(async ({ cwd, home }) => {
+    // arrange
+    const { scopeRoot, statePath } = await writeUserState(home, {
+      disabled: true,
+      marketplaceName: "mp",
+      pluginName: "foo",
+    });
+    const refusal = new WorkflowTargetOccupiedError("foo:greet", "project");
+    const enable = createSetPluginEnabled(
+      { ...REAL_ENABLE_DISABLE_TRANSACTION, runInstallLedger: () => Promise.reject(refusal) },
+      createHooksRouting(createHooksRuntime(), { readHooksJson }),
+    );
+    const stateBefore = await readFile(statePath, "utf8");
+    const filesBefore = await readdir(scopeRoot, { recursive: true });
+    const { ctx, notifications } = makeCtx(cwd);
+
+    // act
+    await enable({
+      ctx,
+      cwd,
+      enable: true,
+      marketplace: "mp",
+      run: runWithNothingLoaded(),
+      plugin: "foo",
+      scope: "user",
+    });
+
+    // assert
+    assert.deepStrictEqual(notifications, [
+      {
+        message:
+          "A plugin operation has failed.\n\n" +
+          "● mp [user]\n" +
+          "  ⊘ foo v1.2.3 (failed) {workflow name taken}\n" +
+          '    cause: workflow "foo:greet" is already installed by the project scope',
+        severity: "error",
+      },
+    ]);
+    assert.strictEqual(await readFile(statePath, "utf8"), stateBefore);
+    assert.deepStrictEqual(await readdir(scopeRoot, { recursive: true }), filesBefore);
+    assert.strictEqual(
+      (await loadState(path.dirname(statePath))).marketplaces.mp?.plugins.foo?.enabled,
+      false,
+    );
   });
 });
 
@@ -8058,7 +8540,7 @@ test("EDEP-01: a rollback partial on the idempotent-root path threads into the f
 
         return REAL_ENABLE_DISABLE_TRANSACTION.runInstallLedger(state, locations, options, capture);
       },
-      async cascadeUnstagePlugin(plugin, marketplace, locations, installedPlugin) {
+      async cascadeUnstagePlugin(plugin, marketplace, locations, installedPlugin, cwd) {
         if (plugin === "b") {
           return {
             ok: false,
@@ -8074,7 +8556,7 @@ test("EDEP-01: a rollback partial on the idempotent-root path threads into the f
           };
         }
 
-        return cascadeUnstagePlugin(plugin, marketplace, locations, installedPlugin);
+        return cascadeUnstagePlugin(plugin, marketplace, locations, installedPlugin, cwd);
       },
     };
     const setPluginEnabledForOwner = createSetPluginEnabled(
@@ -8730,7 +9212,7 @@ test("CR-05: a member's undo folds a partial unstage failure and rethrows it as 
 
         return REAL_ENABLE_DISABLE_TRANSACTION.runInstallLedger(state, locations, options, capture);
       },
-      async cascadeUnstagePlugin(plugin, marketplace, locations, installedPlugin) {
+      async cascadeUnstagePlugin(plugin, marketplace, locations, installedPlugin, cwd) {
         if (plugin === "b") {
           return {
             ok: false,
@@ -8746,7 +9228,7 @@ test("CR-05: a member's undo folds a partial unstage failure and rethrows it as 
           };
         }
 
-        return cascadeUnstagePlugin(plugin, marketplace, locations, installedPlugin);
+        return cascadeUnstagePlugin(plugin, marketplace, locations, installedPlugin, cwd);
       },
     };
     const setPluginEnabledForOwner = createSetPluginEnabled(
@@ -8815,7 +9297,7 @@ test("CR-05: a member's undo whose unstage failure carries no cause still rethro
 
         return REAL_ENABLE_DISABLE_TRANSACTION.runInstallLedger(state, locations, options, capture);
       },
-      async cascadeUnstagePlugin(plugin, marketplace, locations, installedPlugin) {
+      async cascadeUnstagePlugin(plugin, marketplace, locations, installedPlugin, cwd) {
         if (plugin === "b") {
           return {
             ok: false,
@@ -8830,7 +9312,7 @@ test("CR-05: a member's undo whose unstage failure carries no cause still rethro
           };
         }
 
-        return cascadeUnstagePlugin(plugin, marketplace, locations, installedPlugin);
+        return cascadeUnstagePlugin(plugin, marketplace, locations, installedPlugin, cwd);
       },
     };
     const setPluginEnabledForOwner = createSetPluginEnabled(

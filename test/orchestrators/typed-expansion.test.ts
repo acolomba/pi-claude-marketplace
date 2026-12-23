@@ -12,6 +12,7 @@ import {
 } from "../../extensions/pi-claude-marketplace/orchestrators/typed-expansion.ts";
 import { captureDebugLog } from "../platform/debug-log-capture.ts";
 import { createHermeticEnvironment } from "../platform/hermetic-environment.ts";
+import { restoreEnvironmentAfter } from "../platform/process-environment.ts";
 
 import type { TypedExpansion } from "../../extensions/pi-claude-marketplace/bridges/hooks/index.ts";
 import type {
@@ -268,6 +269,39 @@ test("T-06-28: when the table cannot be loaded, a listed template and skill keep
   verify(pi);
   verify(ctx);
 });
+
+for (const { relation, agentDir, projectTrusted } of [
+  { relation: "shared", agentDir: "/work/.pi", projectTrusted: false },
+  { relation: "distinct", agentDir: "/agent", projectTrusted: true },
+] as const) {
+  test(`ISO-04: a trusted project whose scope roots are ${relation} asks the plugin names with the project ${projectTrusted ? "loaded" : "unloaded"}`, async (t) => {
+    // arrange
+    restoreEnvironmentAfter(t, ["PI_CODING_AGENT_DIR"]);
+    process.env.PI_CODING_AGENT_DIR = agentDir;
+    const pi = piWith(BRIDGED_COMMANDS);
+    const ctx = contextReading();
+    const asked: boolean[] = [];
+    const names = createPluginNamesCache(pi, (_pi, cwd, trusted) => {
+      assert.strictEqual(cwd, CWD);
+      asked.push(trusted);
+      return Promise.resolve(NAMES);
+    });
+    const resolve = createTypedExpansionResolver(pi, names);
+
+    // act
+    const resolved = await resolve("/demo:status a", ctx);
+
+    // assert
+    assert.deepStrictEqual(resolved, {
+      commandName: "demo:status",
+      commandArgs: "a",
+      commandSource: "plugin",
+    });
+    assert.deepStrictEqual(asked, [projectTrusted]);
+    verify(pi);
+    verify(ctx);
+  });
+}
 
 test("D-PG6-18: creating the resolver calls nothing on Pi", () => {
   // arrange

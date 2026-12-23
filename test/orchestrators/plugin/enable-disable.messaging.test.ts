@@ -21,6 +21,7 @@ import {
   GitHubTransportsFailedError,
   PluginShapeError,
   StoredCredentialRejectedError,
+  WorkflowFolderSharedError,
 } from "../../../extensions/pi-claude-marketplace/shared/errors.ts";
 import { composePluginLines } from "../../../extensions/pi-claude-marketplace/shared/notification-grammar.ts";
 import { resolveRows } from "../../../extensions/pi-claude-marketplace/shared/notification-resolve.ts";
@@ -464,6 +465,17 @@ test("enableFailureReasons keeps an unrelated not-installable shape brace-less",
 
   // assert
   assert.deepStrictEqual(reasons, []);
+});
+
+test("WISO-01: enableFailureReasons reads a refused workflow folder as its own reason", () => {
+  // arrange
+  const cause = new WorkflowFolderSharedError("demo@fixtures", "shared");
+
+  // act
+  const reasons = enableFailureReasons(cause, undefined);
+
+  // assert
+  assert.deepStrictEqual(reasons, ["workflow folder shared"]);
 });
 
 function gitCommandFailure(failure: GitFailure, options?: ErrorOptions): GitCommandError {

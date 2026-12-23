@@ -87,6 +87,9 @@ jobs:
       - name: Run the static checks
         # NFR-6: type checking, ESLint, the workflow install-script check,
         # Fallow, Prettier, and source/test pairing, in parallel.
+        env:
+          # A cold ESLint run exceeds the default 4 GiB heap on Node 24.
+          NODE_OPTIONS: --max-old-space-size=6144
         run: npm run check:static
 
       - name: Run the unit tests that have no source pair

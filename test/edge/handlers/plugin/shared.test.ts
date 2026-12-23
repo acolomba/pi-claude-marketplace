@@ -39,6 +39,7 @@ import {
   parseRequiredPluginMarketplaceRef,
   rejectArguments,
   rejectUnknownFlag,
+  statusFilterOptions,
   withParsedArgs,
   withScopeOnlyArgs,
   type ParsedMapModelArgs,
@@ -97,6 +98,66 @@ test("rejectUnknownFlag names the first long flag with the caller's usage", () =
     { message: `Unknown flag: "--bogus".\n\n${UNINSTALL_USAGE}`, severity: "error" },
   ]);
   verifyBoundary();
+});
+
+describe("statusFilterOptions", () => {
+  test("sets no status filter for an empty flag set", () => {
+    // arrange
+    const flags = new Set<string>();
+
+    // act
+    const filters = statusFilterOptions(flags);
+
+    // assert
+    assert.deepStrictEqual(filters, {});
+  });
+
+  for (const { flag, filters } of [
+    { flag: "--installed", filters: { installed: true } },
+    { flag: "--available", filters: { available: true } },
+    { flag: "--unavailable", filters: { unavailable: true } },
+    { flag: "--partial", filters: { partial: true } },
+    { flag: "--remote", filters: { remote: true } },
+  ]) {
+    test(`sets only its own status filter for ${flag} (SRCH-10)`, () => {
+      // arrange
+      const flags = new Set([flag]);
+
+      // act
+      const options = statusFilterOptions(flags);
+
+      // assert
+      assert.deepStrictEqual(options, filters);
+    });
+  }
+
+  test("sets all five status filters when all five flags are present", () => {
+    // arrange
+    const flags = new Set(["--remote", "--partial", "--unavailable", "--available", "--installed"]);
+
+    // act
+    const filters = statusFilterOptions(flags);
+
+    // assert
+    assert.deepStrictEqual(filters, {
+      installed: true,
+      available: true,
+      unavailable: true,
+      partial: true,
+      remote: true,
+    });
+  });
+
+  test("sets nothing for a token that is not a status filter flag", () => {
+    // arrange
+    const flags = new Set(["--scope", "installed", "--local"]);
+
+    // act
+    const filters = statusFilterOptions(flags);
+
+    // assert
+    assert.deepStrictEqual(filters, {});
+  });
 });
 
 describe("rejectArguments", () => {
@@ -639,6 +700,32 @@ describe("withParsedArgs", () => {
     verify(operation);
   });
 
+  test("passes the router's read view to the operation as its fourth argument (ISO-01)", async () => {
+    // arrange
+    const { ctx, notifications, verifyBoundary } = createNotificationBoundary(0);
+    const run = runWithNothingLoaded();
+    const operation = mock<PreludeOperation<PluginMarketplaceRef>>({
+      exactParams: true,
+      name: "plugin operation",
+    });
+    when(() =>
+      operation({ marketplace: "official", plugin: "alpha" }, ctx, run, { scope: "user" }),
+    ).thenResolve(undefined);
+    const handler = withParsedArgs(
+      () => ({ marketplace: "official", plugin: "alpha" }),
+      INSTALL_USAGE,
+      operation,
+    );
+
+    // act
+    await handler("alpha@official", ctx, run, { scope: "user" });
+
+    // assert
+    assert.deepStrictEqual(notifications, []);
+    verifyBoundary();
+    verify(operation);
+  });
+
   test("hands the raw argument string to the supplied parse function", async () => {
     // arrange
     const { ctx, notifications, verifyBoundary } = createNotificationBoundary(0);
@@ -776,6 +863,27 @@ describe("withScopeOnlyArgs", () => {
 
       // act
       await handler(args, ctx, run);
+
+      // assert
+      assert.deepStrictEqual(notifications, []);
+      verifyBoundary();
+      verify(operation);
+    });
+  }
+
+  for (const args of ["", "--scope project"]) {
+    test(`passes the router's read view to the operation for ${JSON.stringify(args)} (ISO-01)`, async () => {
+      // arrange
+      const { ctx, notifications, verifyBoundary } = createNotificationBoundary(0);
+      const run = runWithNothingLoaded();
+      const operation = mock<ScopeOnlyOperation>({ exactParams: true, name: "scope operation" });
+      when(() =>
+        operation(args === "" ? undefined : "project", ctx, run, { scope: "user" }),
+      ).thenResolve(undefined);
+      const handler = withScopeOnlyArgs(APPLY_USAGE, operation);
+
+      // act
+      await handler(args, ctx, run, { scope: "user" });
 
       // assert
       assert.deepStrictEqual(notifications, []);

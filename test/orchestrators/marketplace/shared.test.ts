@@ -40,6 +40,7 @@ import {
   MarketplaceInLocalLayerOnlyError,
   MarketplaceNotFoundError,
   PluginShapeError,
+  WorkflowClaimsUnreadableError,
 } from "../../../extensions/pi-claude-marketplace/shared/errors.ts";
 import { SymlinkRefusedError } from "../../../extensions/pi-claude-marketplace/shared/path-safety.ts";
 import { PLAIN_BLOCK, sameGrantForms } from "../../bridges/agents/agent-grant-seeds.ts";
@@ -65,6 +66,8 @@ import type { Scope } from "../../../extensions/pi-claude-marketplace/shared/typ
 
 type MarketplaceRecord = ExtensionState["marketplaces"][string];
 type PluginRecord = MarketplaceRecord["plugins"][string];
+type PlanWorkflows = NonNullable<Parameters<typeof cascadeUnstagePlugin>[5]>;
+type ReadClaims = NonNullable<Parameters<typeof cascadeUnstagePlugin>[6]>;
 
 interface NotificationExpectation {
   readonly message: string;
@@ -466,7 +469,7 @@ test("WorkflowsUnstageFailureError freezes a defensive copy of its typed failure
 
 test("cascadeUnstagePlugin returns every removed resource in six-kind order", async (t) => {
   // arrange
-  const { locations } = await createProjectScope(t, "cascade-success");
+  const { cwd, locations } = await createProjectScope(t, "cascade-success");
   const { record, agentName, workflowName, workflowPath } = await seedFullCascade(
     locations,
     "official",
@@ -489,7 +492,7 @@ test("cascadeUnstagePlugin returns every removed resource in six-kind order", as
   };
 
   // act
-  const outcome = await cascadeUnstagePlugin("sample", "official", locations, record);
+  const outcome = await cascadeUnstagePlugin("sample", "official", locations, record, cwd);
 
   // assert
   assert.deepStrictEqual(outcome, expected);
@@ -502,7 +505,7 @@ test("cascadeUnstagePlugin returns every removed resource in six-kind order", as
 
 test("cascadeUnstagePlugin removes every recorded workflow envelope", async (t) => {
   // arrange
-  const { locations } = await createProjectScope(t, "cascade-workflows-many");
+  const { cwd, locations } = await createProjectScope(t, "cascade-workflows-many");
   const firstPath = await seedWorkflowEnvelope(locations, "sample:greet");
   const secondPath = await seedWorkflowEnvelope(locations, "sample:farewell");
   const record = pluginRecord({ workflows: ["sample:greet", "sample:farewell"] });
@@ -510,7 +513,7 @@ test("cascadeUnstagePlugin removes every recorded workflow envelope", async (t) 
   await stat(secondPath);
 
   // act
-  const outcome = await cascadeUnstagePlugin("sample", "official", locations, record);
+  const outcome = await cascadeUnstagePlugin("sample", "official", locations, record, cwd);
 
   // assert
   assert.equal(outcome.ok, true);
@@ -523,7 +526,7 @@ test("PI-14: cascadeUnstagePlugin drops the removed envelopes and surfaces a ref
   // arrange -- the first recorded name finds a symbolic link at its envelope
   // path and refuses; the envelope recorded after it is still removed, and the
   // plugin record must not keep naming that envelope.
-  const { locations } = await createProjectScope(t, "cascade-workflows-refusal");
+  const { cwd, locations } = await createProjectScope(t, "cascade-workflows-refusal");
   const currentPath = await seedWorkflowEnvelope(locations, "sample:greet");
   const outsidePath = path.join(locations.workflowsSavedDir, "..", "outside.json");
   await writeFile(outsidePath, "outside bytes\n");
@@ -532,7 +535,7 @@ test("PI-14: cascadeUnstagePlugin drops the removed envelopes and surfaces a ref
   const record = pluginRecord({ workflows: ["sample:linked", "sample:greet"] });
 
   // act
-  const outcome = await cascadeUnstagePlugin("sample", "official", locations, record);
+  const outcome = await cascadeUnstagePlugin("sample", "official", locations, record, cwd);
 
   // assert
   assert.equal(outcome.ok, false);
@@ -543,14 +546,136 @@ test("PI-14: cascadeUnstagePlugin drops the removed envelopes and surfaces a ref
   assert.equal(await readFile(outsidePath, "utf8"), "outside bytes\n");
 });
 
+test("WISO-04: cascadeUnstagePlugin keeps the file of a workflow the given reader finds claimed and reports it as kept, not dropped", async (t) => {
+  // arrange
+  const { cwd, locations } = await createProjectScope(t, "cascade-workflows-kept");
+  const keptPath = await seedWorkflowEnvelope(locations, "sample:greet");
+  const removedPath = await seedWorkflowEnvelope(locations, "sample:wave");
+  const keptBytes = await readFile(keptPath);
+  const record = pluginRecord({ workflows: ["sample:greet", "sample:wave"] });
+  const readClaims = mock<ReadClaims>({ exactParams: true, name: "read claims" });
+  const planWorkflows = mock<PlanWorkflows>({ exactParams: true, name: "plan" });
+  when(() => planWorkflows(cwd, "project", record, undefined, readClaims)).thenResolve({
+    previousWorkflowNames: ["sample:greet", "sample:wave"],
+    keep: new Set(["sample:greet"]),
+  });
+
+  // act
+  const outcome = await cascadeUnstagePlugin(
+    "sample",
+    "official",
+    locations,
+    record,
+    cwd,
+    planWorkflows,
+    readClaims,
+  );
+
+  // assert
+  assert.deepStrictEqual(outcome, {
+    ok: true,
+    dropped: {
+      skills: [],
+      commands: [],
+      agents: [],
+      hooks: ["sample"],
+      mcpServers: [],
+      workflows: ["sample:wave"],
+    },
+    keptWorkflows: ["sample:greet"],
+  });
+  assert.deepStrictEqual(await readFile(keptPath), keptBytes);
+  await assert.rejects(() => stat(removedPath), { code: "ENOENT" });
+  verify(planWorkflows);
+  verify(readClaims);
+});
+
+test("D-SI-02: cascadeUnstagePlugin removes nothing of a plugin when its workflows may not be removed", async (t) => {
+  // arrange
+  const { cwd, locations } = await createProjectScope(t, "cascade-workflows-refused");
+  const skillFile = path.join(locations.skillsTargetDir, "sample-skill", "SKILL.md");
+  await mkdir(path.dirname(skillFile), { recursive: true });
+  await writeFile(skillFile, "skill bytes\n");
+  const workflowPath = await seedWorkflowEnvelope(locations, "sample:greet");
+  const workflowBytes = await readFile(workflowPath);
+  const record = pluginRecord({ skills: ["sample-skill"], workflows: ["sample:greet"] });
+  const refusal = new WorkflowClaimsUnreadableError("user");
+  const planWorkflows = mock<PlanWorkflows>({ exactParams: true, name: "plan" });
+  when(() => planWorkflows(cwd, "project", record, undefined, undefined)).thenReject(refusal);
+
+  // act
+  const outcome = await cascadeUnstagePlugin(
+    "sample",
+    "official",
+    locations,
+    record,
+    cwd,
+    planWorkflows,
+  );
+
+  // assert
+  assert.deepStrictEqual(outcome, {
+    ok: false,
+    dropped: {
+      skills: [],
+      commands: [],
+      agents: [],
+      hooks: [],
+      mcpServers: [],
+      workflows: [],
+    },
+    cause: refusal,
+  });
+  assert.equal(await readFile(skillFile, "utf8"), "skill bytes\n");
+  assert.deepStrictEqual(await readFile(workflowPath), workflowBytes);
+  verify(planWorkflows);
+});
+
+for (const { left, present, dropped } of [
+  { left: "removes the file a stopped enable left", present: true, dropped: ["sample:greet"] },
+  { left: "reports nothing when no file was left", present: false, dropped: [] },
+]) {
+  test(`WISO-06: cascadeUnstagePlugin of a disabled record ${left}`, async (t) => {
+    // arrange
+    const { cwd, locations } = await createProjectScope(t, "cascade-workflows-disabled");
+    if (present) {
+      await seedWorkflowEnvelope(locations, "sample:greet");
+    }
+
+    const record: PluginRecord = {
+      ...pluginRecord({ workflows: ["sample:greet"] }),
+      enabled: false,
+    };
+
+    // act
+    const outcome = await cascadeUnstagePlugin("sample", "official", locations, record, cwd);
+
+    // assert
+    assert.deepStrictEqual(outcome, {
+      ok: true,
+      dropped: {
+        skills: [],
+        commands: [],
+        agents: [],
+        hooks: ["sample"],
+        mcpServers: [],
+        workflows: dropped,
+      },
+    });
+    await assert.rejects(() => stat(path.join(locations.workflowsSavedDir, "sample:greet.json")), {
+      code: "ENOENT",
+    });
+  });
+}
+
 test("cascadeUnstagePlugin reports an empty workflows axis for an empty inventory", async (t) => {
   // arrange
-  const { locations } = await createProjectScope(t, "cascade-workflows-empty");
+  const { cwd, locations } = await createProjectScope(t, "cascade-workflows-empty");
   const neighbour = await seedWorkflowEnvelope(locations, "other:greet");
   const record = pluginRecord({ workflows: [] });
 
   // act
-  const outcome = await cascadeUnstagePlugin("sample", "official", locations, record);
+  const outcome = await cascadeUnstagePlugin("sample", "official", locations, record, cwd);
 
   // assert
   assert.equal(outcome.ok, true);
@@ -563,14 +688,14 @@ test("cascadeUnstagePlugin removes the RECORDED envelope name, not a re-derived 
   // arrange -- the plugin source has since renamed its workflow, so a
   // re-derivation would target `sample:renamed`; the record is what names the
   // envelope actually on disk.
-  const { locations } = await createProjectScope(t, "cascade-workflows-recorded-name");
+  const { cwd, locations } = await createProjectScope(t, "cascade-workflows-recorded-name");
   const recordedPath = await seedWorkflowEnvelope(locations, "sample:greet");
   const rederivedPath = await seedWorkflowEnvelope(locations, "sample:renamed");
   const record = pluginRecord({ workflows: ["sample:greet"] });
   await stat(recordedPath);
 
   // act
-  const outcome = await cascadeUnstagePlugin("sample", "official", locations, record);
+  const outcome = await cascadeUnstagePlugin("sample", "official", locations, record, cwd);
 
   // assert
   assert.deepStrictEqual(outcome.dropped.workflows, ["sample:greet"]);
@@ -580,14 +705,14 @@ test("cascadeUnstagePlugin removes the RECORDED envelope name, not a re-derived 
 
 test("cascadeUnstagePlugin leaves an adjacent plugin's envelope byte-unchanged", async (t) => {
   // arrange
-  const { locations } = await createProjectScope(t, "cascade-workflows-adjacent");
+  const { cwd, locations } = await createProjectScope(t, "cascade-workflows-adjacent");
   const { record, workflowPath } = await seedFullCascade(locations, "official", "sample");
   const neighbourPath = await seedWorkflowEnvelope(locations, "neighbour:greet");
   const neighbourBytes = await readFile(neighbourPath, "utf8");
   await stat(workflowPath);
 
   // act
-  const outcome = await cascadeUnstagePlugin("sample", "official", locations, record);
+  const outcome = await cascadeUnstagePlugin("sample", "official", locations, record, cwd);
 
   // assert
   assert.equal(outcome.ok, true);
@@ -597,13 +722,13 @@ test("cascadeUnstagePlugin leaves an adjacent plugin's envelope byte-unchanged",
 
 test("cascadeUnstagePlugin removing twice reports no failure on the second pass", async (t) => {
   // arrange
-  const { locations } = await createProjectScope(t, "cascade-workflows-idempotent");
+  const { cwd, locations } = await createProjectScope(t, "cascade-workflows-idempotent");
   const { record, workflowPath } = await seedFullCascade(locations, "official", "sample");
   await stat(workflowPath);
 
   // act
-  const first = await cascadeUnstagePlugin("sample", "official", locations, record);
-  const second = await cascadeUnstagePlugin("sample", "official", locations, record);
+  const first = await cascadeUnstagePlugin("sample", "official", locations, record, cwd);
+  const second = await cascadeUnstagePlugin("sample", "official", locations, record, cwd);
 
   // assert
   assert.equal(first.ok, true);
@@ -616,7 +741,7 @@ test("cascadeUnstagePlugin removing twice reports no failure on the second pass"
 test("cascadeUnstagePlugin raises a typed workflows failure naming every unremovable name", async (t) => {
   // arrange -- a directory at a recorded envelope path makes `unlink` fail with
   // a non-ENOENT error, which is the accumulate-and-continue policy's trigger.
-  const { locations } = await createProjectScope(t, "cascade-workflows-failure");
+  const { cwd, locations } = await createProjectScope(t, "cascade-workflows-failure");
   const removablePath = await seedWorkflowEnvelope(locations, "sample:greet");
   await mkdir(path.join(locations.workflowsSavedDir, "sample:blocked-one.json"), {
     recursive: true,
@@ -631,7 +756,7 @@ test("cascadeUnstagePlugin raises a typed workflows failure naming every unremov
   await stat(removablePath);
 
   // act
-  const outcome = await cascadeUnstagePlugin("sample", "official", locations, record);
+  const outcome = await cascadeUnstagePlugin("sample", "official", locations, record, cwd);
 
   // assert
   assert.equal(outcome.ok, false);
@@ -832,7 +957,7 @@ test("D-PG10-21: foldUnstageNotices drops every option-blocked notice of the uns
 
 test("AFILE-04: cascadeUnstagePlugin carries the notice for a commented mcp-adapter.json", async (t) => {
   // arrange
-  const { locations } = await createProjectScope(t, "cascade-mcp-comments");
+  const { cwd, locations } = await createProjectScope(t, "cascade-mcp-comments");
   await mkdir(path.dirname(locations.mcpAdapterJsonPath), { recursive: true });
   await writeFile(
     locations.mcpAdapterJsonPath,
@@ -856,7 +981,7 @@ test("AFILE-04: cascadeUnstagePlugin carries the notice for a commented mcp-adap
   };
 
   // act
-  const outcome = await cascadeUnstagePlugin("sample", "official", locations, record);
+  const outcome = await cascadeUnstagePlugin("sample", "official", locations, record, cwd);
 
   // assert
   assert.deepStrictEqual(outcome, expected);
@@ -864,7 +989,7 @@ test("AFILE-04: cascadeUnstagePlugin carries the notice for a commented mcp-adap
 
 test("AFILE-01: cascadeUnstagePlugin writes a kept override back and reports the write-back", async (t) => {
   // arrange
-  const { locations } = await createProjectScope(t, "cascade-mcp-kept-override");
+  const { cwd, locations } = await createProjectScope(t, "cascade-mcp-kept-override");
   await mkdir(path.dirname(locations.mcpAdapterJsonPath), { recursive: true });
   await writeFile(
     locations.mcpAdapterJsonPath,
@@ -900,7 +1025,7 @@ test("AFILE-01: cascadeUnstagePlugin writes a kept override back and reports the
   };
 
   // act
-  const outcome = await cascadeUnstagePlugin("sample", "official", locations, record);
+  const outcome = await cascadeUnstagePlugin("sample", "official", locations, record, cwd);
 
   // assert
   assert.deepStrictEqual(
@@ -914,7 +1039,7 @@ test("AFILE-01: cascadeUnstagePlugin writes a kept override back and reports the
 
 test("AFILE-04: cascadeUnstagePlugin keeps the notice when a later slot fails", async (t) => {
   // arrange
-  const { locations } = await createProjectScope(t, "cascade-mcp-comments-failure");
+  const { cwd, locations } = await createProjectScope(t, "cascade-mcp-comments-failure");
   await mkdir(path.dirname(locations.mcpAdapterJsonPath), { recursive: true });
   await writeFile(
     locations.mcpAdapterJsonPath,
@@ -924,7 +1049,13 @@ test("AFILE-04: cascadeUnstagePlugin keeps the notice when a later slot fails", 
   const record = pluginRecord({ mcpServers: ["sample-server"], workflows: ["sample:blocked"] });
 
   // act
-  const { cause, ...outcome } = await cascadeUnstagePlugin("sample", "official", locations, record);
+  const { cause, ...outcome } = await cascadeUnstagePlugin(
+    "sample",
+    "official",
+    locations,
+    record,
+    cwd,
+  );
 
   // assert
   assert.deepStrictEqual(outcome, {
@@ -951,7 +1082,7 @@ test("AFILE-04: cascadeUnstagePlugin keeps the notice when a later slot fails", 
 
 test("TR-03 / ANAME-01: cascadeUnstagePlugin reports the declared names of entries under their generated keys, in record order", async (t) => {
   // arrange
-  const { locations } = await createProjectScope(t, "cascade-mcp-keyed");
+  const { cwd, locations } = await createProjectScope(t, "cascade-mcp-keyed");
   const ownedServer =
     '{"command":"node","_piClaudeMarketplace":{"plugin":"sample","marketplace":"official"}}';
   await mkdir(path.dirname(locations.mcpAdapterJsonPath), { recursive: true });
@@ -962,7 +1093,7 @@ test("TR-03 / ANAME-01: cascadeUnstagePlugin reports the declared names of entri
   const record = pluginRecord({ mcpServers: ["db", "api"] });
 
   // act
-  const outcome = await cascadeUnstagePlugin("sample", "official", locations, record);
+  const outcome = await cascadeUnstagePlugin("sample", "official", locations, record, cwd);
 
   // assert
   assert.deepStrictEqual(outcome, {
@@ -983,14 +1114,14 @@ test("TR-03 / ANAME-01: cascadeUnstagePlugin reports the declared names of entri
 
 test("cascadeUnstagePlugin deletes the staged hooks subtree from the scope root", async (t) => {
   // arrange
-  const { locations } = await createProjectScope(t, "cascade-hooks-subtree");
+  const { cwd, locations } = await createProjectScope(t, "cascade-hooks-subtree");
   const hookFile = path.join(locations.hooksDir, "sample", "hooks.json");
   await mkdir(path.dirname(hookFile), { recursive: true });
   await writeFile(hookFile, '{"hooks":{}}');
   const record = pluginRecord({ hooks: ["sample"] });
 
   // act
-  const outcome = await cascadeUnstagePlugin("sample", "official", locations, record);
+  const outcome = await cascadeUnstagePlugin("sample", "official", locations, record, cwd);
 
   // assert
   assert.equal(outcome.ok, true);
@@ -1000,11 +1131,11 @@ test("cascadeUnstagePlugin deletes the staged hooks subtree from the scope root"
 
 test("cascadeUnstagePlugin stops before commands when skill validation fails", async (t) => {
   // arrange
-  const { locations } = await createProjectScope(t, "cascade-skill-failure");
+  const { cwd, locations } = await createProjectScope(t, "cascade-skill-failure");
   const record = pluginRecord({ skills: ["../escape"], prompts: ["untouched"] });
 
   // act
-  const outcome = await cascadeUnstagePlugin("sample", "official", locations, record);
+  const outcome = await cascadeUnstagePlugin("sample", "official", locations, record, cwd);
 
   // assert
   assert.equal(outcome.ok, false);
@@ -1025,7 +1156,7 @@ test("cascadeUnstagePlugin stops before commands when skill validation fails", a
 
 test("cascadeUnstagePlugin normalizes a non-Error JavaScript boundary failure", async (t) => {
   // arrange
-  const { locations } = await createProjectScope(t, "cascade-non-error-failure");
+  const { cwd, locations } = await createProjectScope(t, "cascade-non-error-failure");
   const record = pluginRecord();
   Object.defineProperty(record.resources, "skills", {
     get(): never {
@@ -1035,7 +1166,7 @@ test("cascadeUnstagePlugin normalizes a non-Error JavaScript boundary failure", 
   });
 
   // act
-  const outcome = await cascadeUnstagePlugin("sample", "official", locations, record);
+  const outcome = await cascadeUnstagePlugin("sample", "official", locations, record, cwd);
 
   // assert
   assert.equal(outcome.ok, false);
@@ -1053,14 +1184,14 @@ test("cascadeUnstagePlugin normalizes a non-Error JavaScript boundary failure", 
 
 test("cascadeUnstagePlugin preserves the skill partial when command containment fails", async (t) => {
   // arrange
-  const { locations } = await createProjectScope(t, "cascade-command-failure");
+  const { cwd, locations } = await createProjectScope(t, "cascade-command-failure");
   const skillDir = path.join(locations.skillsTargetDir, "sample-skill");
   await mkdir(skillDir, { recursive: true });
   await writeFile(path.join(skillDir, "SKILL.md"), "Skill.\n");
   const record = pluginRecord({ skills: ["sample-skill"], prompts: ["../escape"] });
 
   // act
-  const outcome = await cascadeUnstagePlugin("sample", "official", locations, record);
+  const outcome = await cascadeUnstagePlugin("sample", "official", locations, record, cwd);
 
   // assert
   assert.equal(outcome.ok, false);
@@ -1078,7 +1209,7 @@ test("cascadeUnstagePlugin preserves the skill partial when command containment 
 
 test("cascadeUnstagePlugin returns typed foreign-agent failure and stops before hooks", async (t) => {
   // arrange
-  const { locations } = await createProjectScope(t, "cascade-agent-failure");
+  const { cwd, locations } = await createProjectScope(t, "cascade-agent-failure");
   const skillDir = path.join(locations.skillsTargetDir, "sample-skill");
   await mkdir(skillDir, { recursive: true });
   await writeFile(path.join(skillDir, "SKILL.md"), "Skill.\n");
@@ -1101,7 +1232,7 @@ test("cascadeUnstagePlugin returns typed foreign-agent failure and stops before 
   });
 
   // act
-  const outcome = await cascadeUnstagePlugin("sample", "official", locations, record);
+  const outcome = await cascadeUnstagePlugin("sample", "official", locations, record, cwd);
 
   // assert
   assert.equal(outcome.ok, false);
@@ -1126,7 +1257,7 @@ test("cascadeUnstagePlugin returns typed foreign-agent failure and stops before 
 
 test("cascadeUnstagePlugin preserves earlier partials when hook name validation fails", async (t) => {
   // arrange
-  const { locations } = await createProjectScope(t, "cascade-hook-failure");
+  const { cwd, locations } = await createProjectScope(t, "cascade-hook-failure");
   const skillDir = path.join(locations.skillsTargetDir, "sample-skill");
   await mkdir(skillDir, { recursive: true });
   await writeFile(path.join(skillDir, "SKILL.md"), "Skill.\n");
@@ -1135,7 +1266,7 @@ test("cascadeUnstagePlugin preserves earlier partials when hook name validation 
   const record = pluginRecord({ skills: ["sample-skill"], prompts: ["sample-command"] });
 
   // act
-  const outcome = await cascadeUnstagePlugin("..", "official", locations, record);
+  const outcome = await cascadeUnstagePlugin("..", "official", locations, record, cwd);
 
   // assert
   assert.equal(outcome.ok, false);
@@ -1153,13 +1284,13 @@ test("cascadeUnstagePlugin preserves earlier partials when hook name validation 
 
 test("cascadeUnstagePlugin reports hook partial when malformed MCP JSON fails last", async (t) => {
   // arrange
-  const { locations } = await createProjectScope(t, "cascade-mcp-failure");
+  const { cwd, locations } = await createProjectScope(t, "cascade-mcp-failure");
   await mkdir(path.dirname(locations.mcpAdapterJsonPath), { recursive: true });
   await writeFile(locations.mcpAdapterJsonPath, "{");
   const record = pluginRecord({ mcpServers: ["sample-server"] });
 
   // act
-  const outcome = await cascadeUnstagePlugin("sample", "official", locations, record);
+  const outcome = await cascadeUnstagePlugin("sample", "official", locations, record, cwd);
 
   // assert
   assert.equal(outcome.ok, false);
@@ -1719,6 +1850,11 @@ for (const { title, cause, expected } of [
       message: "opaque typed manifest failure",
     }),
     expected: "unparseable",
+  },
+  {
+    title: "D-SI-02: unreadable workflow claims",
+    cause: new WorkflowClaimsUnreadableError("project"),
+    expected: "unreadable",
   },
   {
     title: "typed plugin absence with varied text",

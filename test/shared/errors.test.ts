@@ -52,6 +52,7 @@ import {
   RepositoryRefusedError,
   ReservedMarketplaceNameError,
   rethrowInvalidGitHubBaseUrl,
+  ScopeRootsChangedError,
   serializeCauseChain,
   StaleSourceCloneError,
   StateGenerationError,
@@ -65,7 +66,11 @@ import {
   UnsupportedSourceError,
   UnsupportedModeError,
   UnsafeGeneratedNameError,
+  UserRecordUnreadableError,
   withoutCleanupLeaks,
+  WorkflowClaimsUnreadableError,
+  WorkflowFolderSharedError,
+  WorkflowPlacementRefusedError,
 } from "../../extensions/pi-claude-marketplace/shared/errors.ts";
 
 describe("UnsupportedModeError", () => {
@@ -3545,4 +3550,149 @@ describe("UnsafeGeneratedNameError", () => {
       { name: "UnsafeGeneratedNameError", message: detail, attemptedName },
     );
   });
+});
+
+describe("ScopeRootsChangedError", () => {
+  for (const relation of ["shared", "uncertain"] as const) {
+    test(`ISO-05: carries the ${relation} relation as data and names no path`, () => {
+      // act
+      const error = new ScopeRootsChangedError(relation);
+
+      // assert
+      assert.ok(error instanceof ScopeRootsChangedError);
+      assert.ok(error instanceof Error);
+      assert.deepStrictEqual(
+        { name: error.name, message: error.message, relation: error.relation },
+        {
+          name: "ScopeRootsChangedError",
+          message:
+            "the project and user scopes became one store while the reset ran, so nothing was changed",
+          relation,
+        },
+      );
+    });
+  }
+});
+
+describe("WorkflowFolderSharedError", () => {
+  for (const { relation, state, expectedMessage } of [
+    {
+      relation: "shared",
+      state: "new",
+      expectedMessage:
+        "demo@fixtures has workflows, and this project's .pi/workflows folder is your user workflow folder, so they would show in every project. Install it with --scope user, or start Pi from the project's own folder.",
+    },
+    {
+      relation: "uncertain",
+      state: "new",
+      expectedMessage:
+        "demo@fixtures has workflows, and it is not clear whether this project's .pi/workflows folder is your user workflow folder, so they could show in every project. Install it with --scope user, or start Pi from the project's own folder.",
+    },
+    {
+      relation: "shared",
+      state: "installed",
+      expectedMessage:
+        "demo@fixtures has workflows, and this project's .pi/workflows folder is your user workflow folder, so they would show in every project. Uninstall it at project scope, then install it at user scope.",
+    },
+  ] as const) {
+    test(`WISO-01: names the way out of ${state === "new" ? "a new" : "an installed"} plugin for the ${relation} relation, with no path from the root and no PI_CODING_AGENT_DIR`, () => {
+      // arrange
+      const plugin = "demo@fixtures";
+
+      // act
+      const error = new WorkflowFolderSharedError(plugin, relation, state);
+
+      // assert
+      assert.ok(error instanceof WorkflowPlacementRefusedError);
+      assert.deepStrictEqual(
+        {
+          name: error.name,
+          message: error.message,
+          reason: error.reason,
+          plugin: error.plugin,
+          relation: error.relation,
+        },
+        {
+          name: "WorkflowFolderSharedError",
+          message: expectedMessage,
+          reason: "workflow folder shared",
+          plugin: "demo@fixtures",
+          relation,
+        },
+      );
+      assert.doesNotMatch(error.message, /(?:^|\s)\/|PI_CODING_AGENT_DIR/u);
+    });
+  }
+});
+
+describe("UserRecordUnreadableError", () => {
+  test("D-NBC-01: names the reset that repairs the user scope, with no path", () => {
+    // act
+    const error = new UserRecordUnreadableError();
+
+    // assert
+    assert.deepStrictEqual(
+      { name: error.name, message: error.message },
+      {
+        name: "UserRecordUnreadableError",
+        message:
+          "the state.json of the user scope cannot be read, and a project reset needs the marketplaces it records, so this scope was not changed. Run /claude:plugin reset --scope user --keep-data, which repairs it or says what stops it. Then reset this scope again.",
+      },
+    );
+  });
+});
+
+describe("WorkflowClaimsUnreadableError", () => {
+  test("D-SI-02: for a whole scope, says that the scope was not changed and to reset it again", () => {
+    // arrange
+    const expectedMessage =
+      "the state.json of the project scope cannot be read, so it is not clear which workflows it installed, and this scope was not changed. Run /claude:plugin reset --scope project --keep-data, which repairs it or says what stops it. Then reset this scope again.";
+
+    // act
+    const error = new WorkflowClaimsUnreadableError("project", "scope");
+
+    // assert
+    assert.strictEqual(error.message, expectedMessage);
+  });
+
+  for (const { claimant, expectedMessage } of [
+    {
+      claimant: "project",
+      expectedMessage:
+        "the state.json of the project scope cannot be read, so it is not clear which workflows it installed, and this plugin was not changed. Run /claude:plugin reset --scope project --keep-data, which repairs it or says what stops it.",
+    },
+    {
+      claimant: "user",
+      expectedMessage:
+        "the state.json of the user scope cannot be read, so it is not clear which workflows it installed, and this plugin was not changed. Run /claude:plugin reset --scope user --keep-data, which repairs it or says what stops it.",
+    },
+    {
+      claimant: "home project",
+      expectedMessage:
+        "the state.json of the project in your home folder cannot be read, so it is not clear which workflows it installed, and this plugin was not changed. In your home folder, run /claude:plugin reset --scope project --keep-data, which repairs it or says what stops it.",
+    },
+  ] as const) {
+    test(`WISO-02: names the claimant ${claimant} whose records cannot be read, with no path`, () => {
+      // act
+      const error = new WorkflowClaimsUnreadableError(claimant);
+
+      // assert
+      assert.ok(error instanceof WorkflowPlacementRefusedError);
+      assert.deepStrictEqual(
+        {
+          name: error.name,
+          message: error.message,
+          reason: error.reason,
+          claimant: error.claimant,
+        },
+        {
+          name: "WorkflowClaimsUnreadableError",
+          message: expectedMessage,
+          reason: "unreadable",
+          claimant,
+        },
+      );
+      assert.doesNotMatch(error.message.replace("/claude:plugin", ""), /[/\\]/u);
+    });
+  }
 });

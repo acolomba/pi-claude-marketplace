@@ -43,6 +43,7 @@ import {
   listModelCommands,
   RUN_PLUGIN_COMMAND_TOOL,
 } from "../orchestrators/command-invocation.ts";
+import { projectScopeLoads } from "../orchestrators/scope-roots.ts";
 import { hookDebugLog } from "../shared/debug-log.ts";
 import { errorMessage } from "../shared/errors.ts";
 import { reloadCommandFor } from "../shared/session-host.ts";
@@ -203,16 +204,20 @@ export function registerCommandTool(
     signal: AbortSignal | undefined,
   ): Promise<CommandToolResult> => {
     const command = params.command.trim().replace(/^\//, "");
+    const { cwd } = ctx;
+    const piTrusts = ctx.isProjectTrusted();
     const request: CommandInvocationRequest = {
       commands: pi.getCommands(),
       name: command,
       typed: `/${command}`,
       args: (params.args ?? "").trim(),
-      cwd: ctx.cwd,
-      projectTrusted: ctx.isProjectTrusted(),
+      cwd,
       sessionId: ctx.sessionManager.getSessionId(),
       thinkingLevel: pi.getThinkingLevel(),
       reloadCommand: reloadCommandFor(ctx.mode, ctx),
+      // ISO-04: a project of a shared store is not loaded, so its commands
+      // read as the user scope's.
+      projectTrusted: await projectScopeLoads(cwd, piTrusts),
     };
     let outcome: CommandInvocationOutcome;
     try {
@@ -236,10 +241,11 @@ export function registerCommandTool(
 
   let listed: Promise<void> | undefined;
   const register = async (ctx: ExtensionContext): Promise<void> => {
+    const cwd = ctx.cwd;
     const commands = await ports.list({
       commands: pi.getCommands(),
-      cwd: ctx.cwd,
-      projectTrusted: ctx.isProjectTrusted(),
+      cwd,
+      projectTrusted: await projectScopeLoads(cwd, ctx.isProjectTrusted()),
     });
     if (commands.length === 0) {
       return;

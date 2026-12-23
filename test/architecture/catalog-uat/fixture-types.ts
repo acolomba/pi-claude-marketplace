@@ -4,15 +4,15 @@ import type { NotificationRun } from "../../../extensions/pi-claude-marketplace/
 import type { NotificationMessage } from "../../../extensions/pi-claude-marketplace/shared/notification-types.ts";
 import type { MockCtx, MockPi } from "./mock-pi.ts";
 
-/** The input and expectations every catalog fixture states. */
+/** The input every catalog fixture states. */
 interface FixtureBase {
   readonly pi: MockPi;
-  readonly expectedSeverity?: "warning" | "error";
 }
 
 /** A fixture whose bytes are formatted from a structured `NotificationMessage`. */
 interface CatalogFixtureBase extends FixtureBase {
   readonly message: NotificationMessage;
+  readonly expectedSeverity?: "warning" | "error";
 }
 
 /**
@@ -40,7 +40,7 @@ interface DispatchFixture extends CatalogFixtureBase {
  */
 interface RawSurfaceFixture extends FixtureBase {
   readonly message?: never;
-  readonly expectedSeverity: "warning" | "error";
+  readonly expectedSeverity: "info" | "warning" | "error";
   /** Emits the surface through its public dispatch helper. */
   readonly emit: (ctx: MockCtx, run: NotificationRun) => void;
   /** Resolves the same surface, so the JSON strategy converts the value the text came from. */
@@ -50,9 +50,9 @@ interface RawSurfaceFixture extends FixtureBase {
 /**
  * One programmatic input paired with an independent catalog output block. An
  * `emit` closure without its `present` hook does not type-check. A raw-surface
- * fixture carries no `NotificationMessage`: it covers a raw surface with its
- * own catalog section, such as the state-generation warning and refusal
- * (GEN-02, GEN-03).
+ * fixture carries no `NotificationMessage`: it covers a raw surface that the
+ * catalog shows, such as the state-generation warning and refusal (GEN-02,
+ * GEN-03) and the usage errors and help of `search`.
  */
 export type CatalogFixture = SeamFixture | DispatchFixture | RawSurfaceFixture;
 

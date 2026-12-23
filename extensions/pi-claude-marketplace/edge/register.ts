@@ -22,7 +22,7 @@
 //         autocomplete wrapper that scopes normalizeCompletionWhitespace to
 //         lines matching isClaudePluginCommandLine.
 //
-//   - registerClaudeMarketplaceTools(pi):
+//   - registerClaudeMarketplaceTools(pi, completionCache):
 //       * delegates to registerListMarketplacesTool + registerListPluginsTool.
 //
 // `process.cwd()` is acceptable here at the registration glue layer --
@@ -85,16 +85,20 @@ import { makePruneHandler } from "./handlers/plugin/prune.ts";
 import { makeReinstallHandler } from "./handlers/plugin/reinstall.ts";
 import { makeReloadHandler } from "./handlers/plugin/reload.ts";
 import { makeResetHandler } from "./handlers/plugin/reset.ts";
+import { makeSearchHandler } from "./handlers/plugin/search.ts";
 import { makeUninstallHandler } from "./handlers/plugin/uninstall.ts";
 import { makeUpdateHandler } from "./handlers/plugin/update.ts";
 import { registerListMarketplacesTool, registerListPluginsTool } from "./handlers/tools.ts";
 import { routeClaudePlugin, selectClaudePluginRoute } from "./router.ts";
+import { generationProbeFor, runThroughScopeRootsGate } from "./scope-roots-gate.ts";
 import { runThroughStateGenerationGate } from "./state-generation-gate.ts";
 
 import type { InstallHooksRouting } from "../orchestrators/plugin/install-disable-cascade.ts";
 import type { UpdatePluginsFn } from "../orchestrators/plugin/update-flow.ts";
 import type { ExtensionAPI, ExtensionCommandContext } from "../platform/pi-api.ts";
-import type { SubcommandHandlers } from "./router.ts";
+import type { CompletionCache } from "../shared/completion-cache.ts";
+import type { NotificationRun } from "../shared/notification-run.ts";
+import type { SelectedCommandRoute, SubcommandHandlers } from "./router.ts";
 import type { EdgeDeps } from "./types.ts";
 import type { AutocompleteItem } from "@earendil-works/pi-tui";
 
@@ -135,6 +139,29 @@ async function reloadWhenRequested(
 }
 
 /**
+ * ISO-01, ISO-03, GEN-03: runs `route` through the scope-roots gate, then the
+ * state generation gate, so a shared store of another generation reports the
+ * overlap first. The view the first gate gives a read-only command reaches
+ * the generation probe and the handler.
+ */
+function routeThroughGates(
+  route: SelectedCommandRoute,
+  handlers: SubcommandHandlers,
+  ctx: ExtensionCommandContext,
+  run: NotificationRun,
+): Promise<void> {
+  return runThroughScopeRootsGate(route, ctx, run, (view) =>
+    runThroughStateGenerationGate(
+      route,
+      ctx,
+      run,
+      () => routeClaudePlugin(route, handlers, ctx, run, view),
+      generationProbeFor(view),
+    ),
+  );
+}
+
+/**
  * Wires the `/claude:plugin` slash command + the TC-7 autocomplete
  * normalization onto `pi`. Idempotency: Pi's extension API does NOT
  * dedupe; callers MUST invoke this exactly once per session lifecycle
@@ -168,8 +195,11 @@ export function registerClaudePluginCommand(
   const pluginInfo = makePluginInfoHandler(deps.mcpStatus);
   const enable = makeEnableDisableHandler(true, hooksRouting);
   const disable = makeEnableDisableHandler(false, hooksRouting);
-  const list = makeListHandler();
-  const browse = makeBrowseHandler({ install, uninstall, pluginInfo, enable, disable });
+  const list = makeListHandler(deps.completionCache);
+  const browse = makeBrowseHandler(
+    { install, uninstall, pluginInfo, enable, disable },
+    deps.completionCache,
+  );
   // RELOADCMD-D1: Pi makes a fresh command context for each invocation
   // (`core/agent-session.js:1791`), so a context names one invocation, and the
   // set holds the invocations that asked for a reload.
@@ -185,6 +215,7 @@ export function registerClaudePluginCommand(
     reinstall: makeReinstallHandler(reinstallPlugins),
     list,
     pluginInfo,
+    search: makeSearchHandler(deps.completionCache),
     pending: makePendingHandler(),
     pluginApply: makeApplyHandler(deps, hooksRouting),
     pluginReset: makeResetHandler(deps, hooksRouting),
@@ -215,8 +246,8 @@ export function registerClaudePluginCommand(
     description: COMMAND_DESCRIPTION,
     // D-05 / D-07: one notification run per command invocation, opened
     // before routing, so every emission of the command reads one snapshot.
-    // A usage error opens its run too. GEN-03: the route runs through the
-    // state generation gate inside that run, so a refusal is the command's
+    // A usage error opens its run too. ISO-03, GEN-03: the route runs
+    // through both gates inside that run, so a refusal is the command's
     // outcome.
     handler: (args, ctx) => {
       requireNotificationMode(ctx.mode);
@@ -226,10 +257,7 @@ export function registerClaudePluginCommand(
           pi,
           ctx,
           route.commandId,
-          (run) =>
-            runThroughStateGenerationGate(route, ctx, run, () =>
-              routeClaudePlugin(route, handlers, ctx, run),
-            ),
+          (run) => routeThroughGates(route, handlers, ctx, run),
           { createInvocationId, createRecoveryId, openRun: openNotificationRun },
         ),
       ).then(() => reloadWhenRequested(reloadRequests, ctx));
@@ -289,9 +317,13 @@ export function registerClaudePluginCommand(
 /**
  * Wires the two read-only LLM tools (`pi_claude_marketplace_list` +
  * `pi_claude_marketplace_plugin_list`) onto `pi`. Same idempotency
- * contract as the slash command -- called exactly once.
+ * contract as the slash command -- called exactly once. The plugin list tool
+ * takes the cache of the extension load, as the commands do (SCACHE-01).
  */
-export function registerClaudeMarketplaceTools(pi: ExtensionAPI): void {
+export function registerClaudeMarketplaceTools(
+  pi: ExtensionAPI,
+  completionCache: CompletionCache,
+): void {
   registerListMarketplacesTool(pi);
-  registerListPluginsTool(pi);
+  registerListPluginsTool(pi, completionCache);
 }

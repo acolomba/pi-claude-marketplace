@@ -154,10 +154,9 @@ export async function writeOrchestratedDeclarations(args: {
  * defensive: a failure here must not strand a successful install.
  *
  * D-19-01 gates the HYGIENE warnings on orchestrated mode, where the cascade
- * caller owns a `pushDiagnostic` channel. A deferred data-dir mkdir or a
- * deferred completion-cache refresh describes housekeeping the extension
- * will retry; `MarketplaceNotificationMessage` has no field for one, and a
- * standalone user has nothing to do about it.
+ * caller owns a `pushDiagnostic` channel. A deferred data-dir mkdir describes
+ * housekeeping the extension will retry; `MarketplaceNotificationMessage` has
+ * no field for one, and a standalone user has nothing to do about it.
  *
  * D-141-03 amends that for the DISCOVERY warnings, which ride
  * `installCtx.discoveryWarnings` and surface in BOTH modes. A discovery
@@ -172,7 +171,6 @@ export async function writeOrchestratedDeclarations(args: {
 export async function collectPostCommitWarnings(
   installCtx: InstallLedgerSummary,
   completionCache: CompletionCache,
-  scope: Scope,
   orchestrated: boolean,
   ensurePluginDataDir: () => Promise<void>,
 ): Promise<string[]> {
@@ -203,16 +201,14 @@ export async function collectPostCommitWarnings(
   }
 
   // D-03-INV: the plugin moved from "available" to "installed", so drop the
-  // cached plugin index for this marketplace and let the next completion
-  // read rebuild it with the new status.
+  // cache file of this marketplace and let the next read rebuild it.
+  // A failed drop is not shown in any mode (SCACHE-05).
   try {
-    await completionCache.dropMarketplaceCache(
-      await locations.pluginCacheFile(marketplace),
-      scope,
-      marketplace,
-    );
+    await completionCache.dropMarketplaceCache(await locations.pluginCacheFile(marketplace));
   } catch (err) {
-    push(`Plugin "${plugin}" installed; completion cache refresh deferred: ${errorMessage(err)}`);
+    hookDebugLog(
+      `install: completion-cache drop failed for ${plugin}@${marketplace}: ${errorMessage(err)}`,
+    );
   }
 
   // AS-7 / W-08 / B-08: agents-bridge preserved foreign-content rows during
@@ -547,6 +543,9 @@ async function materializePromotedRecord(
       consentView: "none",
       removalOps: args.removalOps,
       env: args.env,
+      ...(opts.readWorkflowClaims !== undefined && {
+        readWorkflowClaims: opts.readWorkflowClaims,
+      }),
     },
     args.capture,
     args.transaction,

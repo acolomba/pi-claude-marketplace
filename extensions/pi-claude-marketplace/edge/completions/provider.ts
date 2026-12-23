@@ -12,9 +12,9 @@
 //      only in its terminal, which takes later commands, so `reload` is
 //      always offered (RELOADCMD-D1).
 //   2. TC-4 -- prevToken === "--scope" -> user / project.
-//   2b. TC-3 -- current.startsWith("-") -> flag names (--scope
-//      always; --installed / --available / --unavailable when head ===
-//      "list").
+//   2a. SCMD-02 -- prevToken === "--limit" for a verb that parses it -> [].
+//   2b. TC-3 -- current.startsWith("-") -> --scope plus the verb's catalog
+//      flags (`flagCompletions`).
 //   3. TC-2 -- head === "marketplace" && tokens.length === 1 -> nested
 //      marketplace subcommand keywords, including aliases (`rm`, `ls`).
 //   4. TC-6 -- head in {install, uninstall, update, reinstall, fetch, info}
@@ -37,7 +37,12 @@
 // this dispatcher. Tests inject a hermetic mock resolver.
 
 import { SCOPES } from "../../shared/types.ts";
-import { completionFlagEntries, isCatalogVerb, parseFlagNames } from "../flag-catalog.ts";
+import {
+  completionFlagEntries,
+  isCatalogVerb,
+  LIMIT_FLAG,
+  parseFlagNames,
+} from "../flag-catalog.ts";
 import { MARKETPLACE_SUBCOMMANDS, TOP_LEVEL_SUBCOMMANDS } from "../router.ts";
 
 import {
@@ -299,6 +304,30 @@ function pluginRefBranchConfig(
   }
 }
 
+/**
+ * The completions for the value of the flag in `prevToken`, or `undefined` when
+ * `prevToken` is not a flag that takes a value.
+ */
+function flagValueCompletions(
+  prevToken: string | undefined,
+  verb: CatalogVerb | null,
+  verbFlags: readonly string[],
+  current: string,
+  headPrefix: string,
+): AutocompleteItem[] | undefined {
+  if (prevToken === "--scope") {
+    return verb === "bootstrap" ? [] : scopeValueCompletions(current, headPrefix);
+  }
+
+  // SCMD-02, ER-F05: the next token is the limit's value, so `[]`, not `null`,
+  // keeps Pi from offering anything there.
+  if (prevToken === LIMIT_FLAG && verbFlags.includes(LIMIT_FLAG)) {
+    return [];
+  }
+
+  return undefined;
+}
+
 /** The completions for `prefix`. */
 export async function getArgumentCompletions(
   prefix: string,
@@ -322,10 +351,16 @@ export async function getArgumentCompletions(
   const explicitScope = extractScope(tokens);
   const partial = booleanFlags.includes("--partial") && tokens.includes("--partial");
 
-  // Branch 2a (TC-4): token immediately after `--scope`.
-  const prevToken = tokens.at(-1);
-  if (prevToken === "--scope") {
-    return verb === "bootstrap" ? [] : scopeValueCompletions(current, headPrefix);
+  // Branch 2a (TC-4, SCMD-02): the value of `--scope` or `--limit`.
+  const valueCompletions = flagValueCompletions(
+    tokens.at(-1),
+    verb,
+    booleanFlags,
+    current,
+    headPrefix,
+  );
+  if (valueCompletions !== undefined) {
+    return valueCompletions;
   }
 
   // Branch 2b (TC-3): flag-name completion (- or -- prefix; pi only has

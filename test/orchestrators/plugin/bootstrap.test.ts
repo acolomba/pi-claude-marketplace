@@ -9,7 +9,7 @@
 // record is not a Pi-visible resource.
 
 import assert from "node:assert/strict";
-import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import test from "node:test";
 
@@ -256,16 +256,9 @@ test("D-PL8-19: adds the canonical marketplace, whose autoupdate is on by defaul
   const { ctx, notifications, verifyBoundary } = createNotificationBoundary(1);
   const { gitOps, clonedUrls } = createBootstrapGitOps();
   const completionCache = createCompletionCache();
-  const peerCompletionCache = createCompletionCache();
   const pluginCachePath = await locations.pluginCacheFile("claude-plugins-official");
-  await completionCache.getPluginIndex(pluginCachePath, "user", "claude-plugins-official", () =>
-    Promise.resolve([{ name: "owner-stale", status: "available" }]),
-  );
-  await rm(pluginCachePath, { force: true });
-  await peerCompletionCache.getPluginIndex(pluginCachePath, "user", "claude-plugins-official", () =>
-    Promise.resolve([{ name: "peer-stale", status: "available" }]),
-  );
-  await rm(path.dirname(path.dirname(pluginCachePath)), { force: true, recursive: true });
+  await mkdir(path.dirname(pluginCachePath), { recursive: true });
+  await writeFile(pluginCachePath, "stale\n", "utf8");
 
   // act
   await bootstrapClaudePlugin({
@@ -277,18 +270,6 @@ test("D-PL8-19: adds the canonical marketplace, whose autoupdate is on by defaul
     installMissingDependencies: noDependencyInstalls,
   });
   const scopeTree = await retryTree(locations.scopeRoot);
-  const ownerRows = await completionCache.getPluginIndex(
-    pluginCachePath,
-    "user",
-    "claude-plugins-official",
-    () => Promise.resolve([{ name: "owner-fresh", status: "available" }]),
-  );
-  const peerRows = await peerCompletionCache.getPluginIndex(
-    pluginCachePath,
-    "user",
-    "claude-plugins-official",
-    () => Promise.reject(new Error("the peer cache must retain its warmed row")),
-  );
 
   // assert
   assert.deepStrictEqual(notifications, [{ message: BOOTSTRAP_ADDED }]);
@@ -309,10 +290,22 @@ test("D-PL8-19: adds the canonical marketplace, whose autoupdate is on by defaul
       "claude-plugins-official": { source: "anthropics/claude-plugins-official" },
     },
   });
-  assert.deepStrictEqual(scopeTree, bootstrappedScopeTree());
+  assert.deepStrictEqual(scopeTree, [
+    "claude-plugins.json",
+    "pi-claude-marketplace/",
+    "pi-claude-marketplace/cache/",
+    "pi-claude-marketplace/cache/plugins/",
+    "pi-claude-marketplace/git-neutral/",
+    "pi-claude-marketplace/sources/",
+    "pi-claude-marketplace/sources/claude-plugins-official/",
+    "pi-claude-marketplace/sources/claude-plugins-official/.claude-plugin/",
+    "pi-claude-marketplace/sources/claude-plugins-official/.claude-plugin/marketplace.json",
+    "pi-claude-marketplace/sources/claude-plugins-official/.git/",
+    "pi-claude-marketplace/sources/claude-plugins-official/.git/pi-claude-marketplace.json",
+    "pi-claude-marketplace/sources-staging/",
+    "pi-claude-marketplace/state.json",
+  ]);
   assert.deepStrictEqual(clonedUrls(), [BOOTSTRAP_REMOTE]);
-  assert.deepStrictEqual(ownerRows, [{ name: "owner-fresh", status: "available" }]);
-  assert.deepStrictEqual(peerRows, [{ name: "peer-stale", status: "available" }]);
   verifyBoundary();
 });
 

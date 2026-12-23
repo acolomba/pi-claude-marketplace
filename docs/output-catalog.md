@@ -1,6 +1,6 @@
 # Command Output Catalog
 
-Per-command rendered output for each user-visible state. Every output follows the structured `NotificationMessage` contract, which is owned by `extensions/pi-claude-marketplace/shared/notification-types.ts`, rendered by `notification-grammar.ts`, folded by `notification-summary.ts`, and emitted by `notification-dispatch.ts`. Redaction is in `redact-absolute-paths.ts`, and stable name/scope ordering is in `compare-name-scope.ts`. Every fenced output block in this catalog is byte-equal to what `notify()` emits given a corresponding structured fixture, and the blocks of the two state-generation sections are byte-equal to what `notifyStateGenerationSkipped` and `notifyStateGenerationRefused` emit; `test/architecture/catalog-uat/catalog-contract.test.ts` drives that byte-equality as the user-contract gate.
+Per-command rendered output for each user-visible state. Every output follows the structured `NotificationMessage` contract, which is owned by `extensions/pi-claude-marketplace/shared/notification-types.ts`, rendered by `notification-grammar.ts`, folded by `notification-summary.ts`, and emitted by `notification-dispatch.ts`. Redaction is in `redact-absolute-paths.ts`, and stable name/scope ordering is in `compare-name-scope.ts`. Every fenced output block in this catalog is byte-equal to what `notify()` emits given a corresponding structured fixture, and the blocks of the two state-generation sections are byte-equal to what `notifyStateGenerationSkipped` and `notifyStateGenerationRefused` emit, and the blocks of the two scope-roots sections are byte-equal to what `notifyScopeRootsShared` and `notifyScopeRootsRefused` emit, and the blocks of the workflow-folder-shared section are byte-equal to what `notifyWorkflowFolderShared` emits, and the blocks of the search section are byte-equal to what `notifySearchWithContext`, `notifyUsageError`, and `notifyUsageInfo` emit; `test/architecture/catalog-uat/catalog-contract.test.ts` drives that byte-equality as the user-contract gate.
 
 ## Conventions
 
@@ -16,7 +16,7 @@ Per-command rendered output for each user-visible state. Every output follows th
 
 ### Always-marketplace-header form
 
-Every `notify()` output begins with a marketplace header at column 0; plugin rows are indented two spaces beneath. A single-plugin install renders as a marketplace header + one indented plugin row; a header-only command (`marketplace add`, `marketplace autoupdate`, `bootstrap`, an _empty_ `marketplace remove`, `marketplace update` with no plugin children) renders the header alone with `plugins: []`. A non-empty `marketplace remove` renders the header plus one indented `(uninstalled)` row per unstaged plugin (D-22-02). The grammar is uniform across every command surface.
+Every `notify()` output begins with a marketplace header at column 0; plugin rows are indented two spaces beneath. A single-plugin install renders as a marketplace header + one indented plugin row; a header-only command (`marketplace add`, `marketplace autoupdate`, `bootstrap`, an _empty_ `marketplace remove`, `marketplace update` with no plugin children) renders the header alone with `plugins: []`. A non-empty `marketplace remove` renders the header plus one indented `(uninstalled)` row per unstaged plugin (D-22-02). The grammar is uniform across every command surface. The result of `search` is the one exception: its rows stand at column 0, with no marketplace header (see [Search row shape](#search-row-shape)).
 
 ### Marketplace header shape
 
@@ -38,15 +38,15 @@ On THIS list surface (mp.status === undefined) the marker token `<autoupdate>` a
 ```
 
 - `<icon>` -- one of `●` / `○` / `⊘` / `⊖` / `◉` / `◌` / `◍` per the effective-state rule above. The seven characters are the seven `ICON_*` constants `shared/notification-grammar.ts` exports; the COMPAT-01 gate pins each code point and the export count.
-- `<name>` -- the plugin name from `p.name`. The `@<marketplace>` suffix is NEVER emitted on a plugin row; the marketplace is already in the header above.
-- `[<scope>]` -- emitted ONLY in the orphan-fold case (plugin's `scope` field is explicitly set AND differs from the marketplace's scope). Same-scope rows omit the bracket because the header carries it. The `available`, `partially-available`, and `unavailable` variants have no `scope` field at all (SNM-11 carve-out) and never emit the bracket.
+- `<name>` -- the plugin name from `p.name`. The `@<marketplace>` suffix is NEVER emitted on a plugin row; the marketplace is already in the header above. A `search` row is the exception: it has no header, so it names its marketplace as `<name>@<marketplace>` (see [Search row shape](#search-row-shape)).
+- `[<scope>]` -- emitted ONLY in the orphan-fold case (plugin's `scope` field is explicitly set AND differs from the marketplace's scope). Same-scope rows omit the bracket because the header carries it. The `available`, `partially-available`, and `unavailable` variants have no `scope` field at all (SNM-11 carve-out) and never emit the bracket. A `search` row is the exception: every search row emits the bracket, `available` rows included (see [Search row shape](#search-row-shape)).
 - `<version-token>` -- `v<version>` on most variants when `version` is set; `v<from> → v<to>` on the `updated` variant (required from-/to-fields per D-15-04), and on the pending-tense `will update` row (D-14); on a `reinstalled`, `partially-installed`, or `failed` row whose producer knows a move (UPR-03); on a same-version move to a new commit each side is followed by its short commit in parentheses, `v1.0.0 (a1b2c3d) → v1.0.0 (2222333)` (UPR-02). A persisted PI-7 hash-version (`hash-<12hex>`) renders as a git-style short SHA `v#<7hex>` -- the `hash-` prefix is stripped and only the first 7 of the 12 hex chars are shown (matching git `--short=7`); e.g. `hash-2ea95f85703d` renders `v#2ea95f8`. Persistence is unchanged (`state.json` keeps the full `hash-<12hex>`, PI-7 intact, no migration); the short form exists only at render time (SNM-35, D-23-04 / D-23-05).
 - `(<status>)` -- the discriminator literal. `(manual recovery)` includes the space verbatim.
 - `{<reasons>}` -- single brace block, comma-space separated, emitted only on the 17 reason-bearing variants and only when the composed reasons list is non-empty. A variant is reason-bearing when its message interface in `shared/notification-types.ts` declares a `reasons` field; that set is `installed | updated | reinstalled | uninstalled | available | unavailable | upgradable | failed | skipped | manual recovery | will uninstall | will update | disabled | partially-installed | partially-upgradable | partially-available | remote`, listed in `PluginStatus` order. The remaining 3 of the 20 plugin statuses (`will install`, `will enable`, `will disable`) have no `reasons` field and therefore cannot carry a brace. On `installed`, `updated`, `reinstalled`, `uninstalled`, `available`, `will uninstall`, `will update`, `disabled` and `remote` the `reasons` field is OPTIONAL, and a producer with nothing to state omits it: for example, the list inventory row stamps `installed` for the durable absence fact (INV-01) and the install cascade stamps it for `orphan rewake` (SURF-05). When the composed list is empty -- no typed reasons and no soft-dependency marker -- `composeReasons` returns the empty string and NO brace is emitted, so the row renders with the status token as its last token.
 
 ### Conditional plugin-row scope bracket
 
-The plugin-row `[<scope>]` bracket is emitted ONLY when the plugin's `scope` field is set and differs from the parent marketplace's scope (the orphan-fold case per D-16-17). Same-scope rows inherit the marketplace's scope from the header and omit the bracket. The `available` and `unavailable` variants have no `scope` field by construction (SNM-11) and never carry the bracket regardless of context.
+The plugin-row `[<scope>]` bracket is emitted ONLY when the plugin's `scope` field is set and differs from the parent marketplace's scope (the orphan-fold case per D-16-17). Same-scope rows inherit the marketplace's scope from the header and omit the bracket. The `available` and `unavailable` variants have no `scope` field by construction (SNM-11) and never carry the bracket regardless of context. The result of `search` is the exception: every search row carries the bracket, because no header carries the scope (see [Search row shape](#search-row-shape)).
 
 ### Indentation discipline
 
@@ -55,8 +55,27 @@ The plugin-row `[<scope>]` bracket is emitted ONLY when the plugin's `scope` fie
 - Per-plugin cause-chain trailer (`failed | manual recovery` variants carrying `cause?: Error`) at 4-space indent below the plugin row.
 - `rollbackPartial` child rows on `failed` variants at 4-space indent (each phase: `[<phase>] (rollback failed)`); each phase's optional `cause?: Error` renders a 6-space-indent cause-chain trailer below it.
 - One blank line between marketplace blocks.
+- Exception: the rows of `search` stand at column 0, with the description line at 4-space indent (see [Search row shape](#search-row-shape)).
 
 This 0 / 2 / 4 / 6 ladder is the byte-exact contract `notify()` emits at the `ctx.ui.notify` boundary, captured **before** any markdown/tui display layer. The interactive pi-tui markdown renderer can add a single leading space when it displays the message, so a header may **appear** at one space and plugin rows at three (a "1/3" visual). That appearance is a display-layer artifact, not a renderer deviation: the binding contract is the pre-tui byte ladder above, which `test/architecture/catalog-uat/catalog-contract.test.ts` (byte-equality against this document) and the renderer indent cases in `test/shared/notification-dispatch.test.ts` (explicit leading whitespace inside the expected strings) both lock at 0 / 2 / 4 / 6 (SNM-38 / G-MIL-03, D-25-09 -- refuted: not a renderer bug).
+
+### Search row shape
+
+`/claude:plugin search` prints one ranked list of rows, not a block per marketplace:
+
+```text
+<icon> <plugin>@<marketplace> [<scope>] <version-token>? (<status>) {<reasons>}?
+    <description>
+```
+
+- The rows stand at column 0, with no marketplace header, because the list is ranked across marketplaces.
+- The marketplace of the row follows the plugin name, after `@`.
+- The `[<scope>]` bracket is on every row, also with `--scope`.
+- The icon, the version token, the status, and the reasons are the ones of the `list` row for the same plugin and scope (SROW-02).
+- The description line follows the row when the plugin has a description. It is at a 4-space indent and is cut at 66 characters, as in `list` (SROW-03).
+- A catalog that cannot be read shows its failed marketplace header, such as `⊘ broken [user] (failed)`, after the rows and one blank line (SRCH-08). When a catalog failed, the output starts with the error summary line and a blank line. The summary line is `A marketplace operation has failed.` for one failed catalog and `Some marketplace operations have failed.` for more than one.
+- The tally line reads `Plugin search:`, then the failure count when a catalog failed, then `<m> matched`, then `<n> not shown` only when the limit cut the list (SRCH-09). `<m>` counts every match, also the matches that are not shown.
+- With no row and no failed catalog, the whole output is `Plugin search: nothing matched.` (SRCH-06).
 
 ### Clone transport lines
 
@@ -87,7 +106,7 @@ SSH not configured, cloning via HTTPS: <url>
 
 ### Reasons rendering
 
-Reasons render inside a single `{}` block, comma-space separated. Each reason is 1-3 words lowercase, hyphenated where natural (`{up-to-date}`, `{rollback partial}`, `{not in manifest}`). Typed-kind carve-outs render `{lsp}` for `lspServers`. HOOK-04 / D-58-02: `{unsupported hooks}` is a normal 2-word reason: the `hooks` component kind is supported, and the reason is sourced through `shared/probe-classifiers.ts::narrowResolverNotes` against `parseHooksConfig` prefix tokens. The `Reason` union in `extensions/pi-claude-marketplace/shared/notification-types.ts` defines the closed set. `test/architecture/notify-closed-set-locks.test.ts` pins its size, and `test/architecture/compat-01-no-expansion.test.ts` pins its membership. `{unsupported mcp}` (ANAME-07) is the one aggregate reason for a plugin whose MCP server uses a Claude Code feature that the active MCP implementation cannot run. Like `{unsupported hooks}`, it comes from a typed kind (`mcpServers`), not from a resolver note. `{options not set}` (D-PG10-06) is the reason for a plugin with a required option that has no default. It comes from the typed kind `userConfig`, and the option keys ride the resolver note and the `info` surface, because a reason token cannot hold a key. `{git missing}` (D-SG-07) is the reason for a git-source operation that found no usable git on PATH, and the requirement text rides the row's cause line. `workflows` carries no unsupported-kind carve-out: the kind is a fully supported bridge, not a probed carve-out like `lspServers`.
+Reasons render inside a single `{}` block, comma-space separated. Each reason is 1-3 words lowercase, hyphenated where natural (`{up-to-date}`, `{rollback partial}`, `{not in manifest}`). Typed-kind carve-outs render `{lsp}` for `lspServers`. HOOK-04 / D-58-02: `{unsupported hooks}` is a normal 2-word reason: the `hooks` component kind is supported, and the reason is sourced through `shared/probe-classifiers.ts::narrowResolverNotes` against `parseHooksConfig` prefix tokens. The `Reason` union in `extensions/pi-claude-marketplace/shared/notification-types.ts` defines the closed set. `test/architecture/notify-closed-set-locks.test.ts` pins its size, and `test/architecture/compat-01-no-expansion.test.ts` pins its membership. `{unsupported mcp}` (ANAME-07) is the one aggregate reason for a plugin whose MCP server uses a Claude Code feature that the active MCP implementation cannot run. Like `{unsupported hooks}`, it comes from a typed kind (`mcpServers`), not from a resolver note. `{options not set}` (D-PG10-06) is the reason for a plugin with a required option that has no default. It comes from the typed kind `userConfig`, and the option keys ride the resolver note and the `info` surface, because a reason token cannot hold a key. `{git missing}` (D-SG-07) is the reason for a git-source operation that found no usable git on PATH, and the requirement text rides the row's cause line. `{workflow folder shared}` (D-SI-02 / WISO-01) is the reason for a project command that would place a workflow while this project's saved workflow folder is, or may be, the user's; it rides a `(failed)` plugin row of install, import, enable, update, marketplace update, reinstall, apply, and reset. `{workflow name taken}` (D-SI-02 / WISO-02) is the reason for a placement whose target name holds another installation's file or a file that no installation record claims; it rides a `(failed)` plugin row of the same commands. `{workflow kept}` (D-SI-02 / WISO-04) marks a removal that kept a workflow file in a shared workflow folder because the other scope, or the project in the home folder, also claims it; it rides an `(uninstalled)` or `(disabled)` row of uninstall, prune, disable, marketplace remove, apply, and reset. While the other side's records cannot be read, a removal refuses the plugin instead, with a `(failed)` `{unreadable}` row, whose `cause:` line names the installation record to repair. `workflows` carries no unsupported-kind carve-out: the kind is a fully supported bridge, not a probed carve-out like `lspServers`.
 
 An `unavailable` row takes its reasons from the resolver notes through `narrowResolverNotes`. When every note names an unsupported kind, the plugin is unavailable only because it has no supported component, and the row shows each kind's own token through `narrowKindNotes` (D-NSC-01). On such a row, `{unsupported hooks}`, `{unsupported mcp}`, and `{options not set}` come from the notes. A kind note beside a structural note reads `{unsupported source}` (D-90-05). Partial rows derive typed unsupported kinds through `narrowUnsupportedKinds`.
 
@@ -165,28 +184,30 @@ ______________________________________________________________________
 
 The table below holds ONE row per member of the `PluginStatus` union. Two members that render the same glyph get two rows and the Icon column repeats the character: `(installed)`, `(updated)`, `(reinstalled)`, `(upgradable)`, `(partially-upgradable)` and `(will install)` / `(will enable)` / `(will update)` all render `●`, and each keeps its own row, because the token is what the reader looks up and the glyph alone does not identify it.
 
-| Token                    | Icon | Where it appears                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
-| ------------------------ | ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `(installed)`            | ●    | Plugin row -- `list` (steady-state inventory), install, import cascade, reinstall (rare), update (rare). On the list surface the same token is the steady-state inventory row; it does not trigger the reload-hint per SNM-15 / G-21-01, while the install/cascade transition does.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
-| `(partially-installed)`  | ◉    | Plugin row -- list / info inventory surfaces AND the install / update / enable success cascades for a recorded-installed plugin that currently re-resolves `partially-available` (FSTAT-02 / D-66-03). DERIVED, never persisted. Carries the dropped-component kinds in the brace; the success rows also thread `dependencies`, so the soft-dep markers can follow the kinds in the same brace.                                                                                                                                                                                                                                                                                                                                                                                                                                             |
-| `(updated)`              | ●    | Plugin row -- update cascade, and `apply`'s catalog move (D-08); carries `v<from> → v<to>` version arrow.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
-| `(reinstalled)`          | ●    | Plugin row -- reinstall cascade.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
-| `(uninstalled)`          | ○    | Plugin row -- uninstall single-plugin, marketplace-remove partial success rows, and reset's rows of the plugins the rebuild did not bring back (RST-07). It admits up to two tokens: the data-disposition marker `{data kept}`, stamped by `uninstall --keep-data` (DATA-01 / WR-06) on any `(uninstalled)` row, and by `reset --keep-data` (D-NBC-02) on every plugin row it reports, `(uninstalled)` included; and `{dependency pruned}` (D-05-11 / PRUNE-04), stamped only on a dependency record `uninstall --prune` swept out after the named plugin, ordered before `{data kept}` when both apply (`{dependency pruned, data kept}`). A bare row means the plugin's data directory went with it and, for the named plugin's own row, that no pruning happened. `marketplace remove` has no such opt-out, so its rows are always bare. |
-| `(available)`            | ○    | Plugin row -- `marketplace list` / plugin-list surface (no scope bracket per MSG-PL-6 / SNM-11). It admits exactly one entry-derived token, the author-declared `{installs disabled}` install-time-state marker, answered from the marketplace entry in the cached manifest and never from the plugin's own `plugin.json`, which this path declines to fetch (OUT-02 / OUT-05).                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
-| `(remote)`               | ◌    | Plugin row -- list / info / install-completion surfaces for a not-installed git-source plugin whose clone/mirror is not yet materialized locally (RSTA-01 / D-80-03). No scope bracket (SNM-11), and no probe-derived or soft-dependency-derived reason brace -- no materialized tree exists to derive one from. It admits exactly one entry-derived token, the author-declared `{installs disabled}` install-time-state marker, which needs no tree because the marketplace entry is readable from the cached manifest (OUT-05 / RSTA-01).                                                                                                                                                                                                                                                                                                 |
-| `(partially-available)`  | ⊖    | Plugin row -- list / info surfaces AND the install-failure surface (XSURF-01) for a partially-available plugin (resolver `partially-available`: LSP / hooks / unsupported component / an MCP server feature the active MCP implementation cannot run / a required option with no default, beside at least one supported component, D-NSC-01); carries `{unsupported hooks}` / `{lsp}` / `{unsupported component}` / `{unsupported mcp}` / `{options not set}`. A normal install rejects this arm. With `--partial`, the install materializes its supported subset (USTAT-01 / D-64-01); the install-failure row carries the `--partial` hint trailer.                                                                                                                                                                                       |
-| `(unavailable)`          | ⊘    | Plugin row -- install / reinstall / import / list / info surfaces for a plugin that cannot be installed, for one of two causes. A structural defect (malformed manifest / hooks.json, unreadable source, an `mcpServers` path that is absolute or leaves the plugin root, also through a symbolic link, or a server config written inline in `plugin.json` or the marketplace entry that Claude Code's schema rejects -> `{malformed mcp}`. A missing, unreadable, or unparseable MCP file, and a rejected server inside a file, are skipped silently (D-CF6-02)) carries the structural reasons. Unsupported components with no supported component (D-NSC-01) carry each kind's own reason: `{lsp}`, `{unsupported hooks}`, `{unsupported mcp}`, `{options not set}`, or `{unsupported component}`. `--partial` installs neither.         |
-| `(upgradable)`           | ●    | Plugin row -- plugin-list surface only (advisory).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
-| `(partially-upgradable)` | ●    | Plugin row -- list inventory surface AND the manual update-decline surface (XSURF-03) for a currently-clean installed plugin whose newer no-network cache candidate would NEWLY degrade it (FSTAT-04 / D-66-02). REUSES `●` rather than `◉` because the row is clean today -- only its candidate would degrade. The decline row carries the update-worded `--partial` hint trailer; the inventory row renders byte-frozen. `pending`, the load's block and `apply` show the same decline for a catalog move that needs consent (D-12), with the catalog hint naming `update --partial` (D-24).                                                                                                                                                                                                                                              |
-| `(failed)`               | ⊘    | Plugin row -- any failure variant; carries `reasons`, optional `cause:` trailer, optional `rollbackPartial` children.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
-| `(skipped)`              | ⊘    | Plugin row -- per-plugin skip inside cascades; carries `reasons` (e.g. `{up-to-date}`, `{already installed}`). `pending`, the load's block and `apply` show update's range-hold row, `{dependents constrain}` with its cause line, for a catalog move a dependent's range does not admit (D-12).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
-| `(manual recovery)`      | ⊘    | Plugin row -- per-plugin manual-recovery anchor inside a marketplace block; status discriminator includes the space literally.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
-| `(will install)`         | ●    | Plugin row -- `/claude:plugin pending` pending-tense install (DIFF-02).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
-| `(will uninstall)`       | ○    | Plugin row -- `/claude:plugin pending` pending-tense uninstall; the pre-transition analog of the realized `(uninstalled)` row.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
-| `(will enable)`          | ●    | Plugin row -- `/claude:plugin pending` pending-tense enable; `apply` makes it.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
-| `(will disable)`         | ◍    | Plugin row -- `/claude:plugin pending` pending-tense disable.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
-| `(will update)`          | ●    | Plugin row -- `/claude:plugin pending` and the load's block: a catalog move `apply` will make; carries the updated row's `v<from> → v<to>` arrow.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
-| `(disabled)`             | ◍    | Plugin row -- list / info inventory surfaces, the `/claude:plugin disable` fresh-cascade row, and the install surfaces (`/claude:plugin install` and the `apply` reconcile cascade) when the plugin's own `defaultEnabled: false` declaration made the install land disabled; the install surfaces carry `{installs disabled}` and the enable-hint trailer, the others render bare.                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+A `search` row can carry every token that a `list` plugin row can carry except `(failed)`: `(installed)`, `(partially-installed)`, `(available)`, `(partially-available)`, `(unavailable)`, `(upgradable)`, `(partially-upgradable)`, `(disabled)`, and `(remote)`. It always carries the scope bracket (see [Search row shape](#search-row-shape)). So where a row below says that a token has no scope bracket or shows only on the plugin list, a `search` row is the exception.
+
+| Token                    | Icon | Where it appears                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| ------------------------ | ---- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `(installed)`            | ●    | Plugin row -- `list` (steady-state inventory), install, import cascade, reinstall (rare), update (rare). On the list surface the same token is the steady-state inventory row; it does not trigger the reload-hint per SNM-15 / G-21-01, while the install/cascade transition does.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| `(partially-installed)`  | ◉    | Plugin row -- list / info inventory surfaces AND the install / update / enable success cascades for a recorded-installed plugin that currently re-resolves `partially-available` (FSTAT-02 / D-66-03). DERIVED, never persisted. Carries the dropped-component kinds in the brace; the success rows also thread `dependencies`, so the soft-dep markers can follow the kinds in the same brace.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| `(updated)`              | ●    | Plugin row -- update cascade, and `apply`'s catalog move (D-08); carries `v<from> → v<to>` version arrow.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| `(reinstalled)`          | ●    | Plugin row -- reinstall cascade.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| `(uninstalled)`          | ○    | Plugin row -- uninstall single-plugin, marketplace-remove partial success rows, `apply`'s rows of the plugins the config no longer declares, and reset's rows of the plugins the rebuild did not bring back (RST-07). The tokens it can carry, in this order: `{dependents unsatisfied}` (LOAD-03 / D-06-06), on the named plugin's row when other installed plugins still declared it, or `{dependency pruned}` (D-05-11 / PRUNE-04), on a dependency record `uninstall --prune` swept out after the named plugin; then the data-disposition marker `{data kept}`, stamped by `uninstall --keep-data` (DATA-01 / WR-06) on any `(uninstalled)` row, and by `reset --keep-data` (D-NBC-02) on every plugin row it reports, `(uninstalled)` included; then `{stale workflow command}` (WLIF-06), when the removal took a workflow file off disk whose command stays registered until a reload; and last `{workflow kept}` (D-SI-02 / WISO-04), when the removal kept a workflow file because the other scope, or the project in the home folder, also claims it. So a pruned dependency with its data kept reads `{dependency pruned, data kept}`. A bare row means the plugin's data directory went with it and, for the named plugin's own row, that no pruning happened. `marketplace remove` has no data opt-out, so its rows never carry `{data kept}`. |
+| `(available)`            | ○    | Plugin row -- `marketplace list` / plugin-list surface (no scope bracket per MSG-PL-6 / SNM-11). It admits exactly one entry-derived token, the author-declared `{installs disabled}` install-time-state marker, answered from the marketplace entry in the cached manifest and never from the plugin's own `plugin.json`, which this path declines to fetch (OUT-02 / OUT-05).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| `(remote)`               | ◌    | Plugin row -- list / info / install-completion surfaces for a not-installed git-source plugin whose clone/mirror is not yet materialized locally (RSTA-01 / D-80-03). No scope bracket (SNM-11), and no probe-derived or soft-dependency-derived reason brace -- no materialized tree exists to derive one from. It admits exactly one entry-derived token, the author-declared `{installs disabled}` install-time-state marker, which needs no tree because the marketplace entry is readable from the cached manifest (OUT-05 / RSTA-01).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| `(partially-available)`  | ⊖    | Plugin row -- list / info surfaces AND the install-failure surface (XSURF-01) for a partially-available plugin (resolver `partially-available`: LSP / hooks / unsupported component / an MCP server feature the active MCP implementation cannot run / a required option with no default, beside at least one supported component, D-NSC-01); carries `{unsupported hooks}` / `{lsp}` / `{unsupported component}` / `{unsupported mcp}` / `{options not set}`. A normal install rejects this arm. With `--partial`, the install materializes its supported subset (USTAT-01 / D-64-01); the install-failure row carries the `--partial` hint trailer.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| `(unavailable)`          | ⊘    | Plugin row -- install / reinstall / import / list / info surfaces for a plugin that cannot be installed, for one of two causes. A structural defect (malformed manifest / hooks.json, unreadable source, an `mcpServers` path that is absolute or leaves the plugin root, also through a symbolic link, or a server config written inline in `plugin.json` or the marketplace entry that Claude Code's schema rejects -> `{malformed mcp}`. A missing, unreadable, or unparseable MCP file, and a rejected server inside a file, are skipped silently (D-CF6-02)) carries the structural reasons. Unsupported components with no supported component (D-NSC-01) carry each kind's own reason: `{lsp}`, `{unsupported hooks}`, `{unsupported mcp}`, `{options not set}`, or `{unsupported component}`. `--partial` installs neither.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| `(upgradable)`           | ●    | Plugin row -- plugin-list surface only (advisory).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| `(partially-upgradable)` | ●    | Plugin row -- list inventory surface AND the manual update-decline surface (XSURF-03) for a currently-clean installed plugin whose newer no-network cache candidate would NEWLY degrade it (FSTAT-04 / D-66-02). REUSES `●` rather than `◉` because the row is clean today -- only its candidate would degrade. The decline row carries the update-worded `--partial` hint trailer; the inventory row renders byte-frozen. `pending`, the load's block and `apply` show the same decline for a catalog move that needs consent (D-12), with the catalog hint naming `update --partial` (D-24).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| `(failed)`               | ⊘    | Plugin row -- any failure variant; carries `reasons`, optional `cause:` trailer, optional `rollbackPartial` children. Install, import, enable, update, marketplace update, reinstall, apply, and reset rows admit `{workflow folder shared}` and `{workflow name taken}`, and `{unreadable}` when the records of the other scope, or of the project in the home folder, cannot be read (D-SI-02). Uninstall, prune, disable, marketplace remove, and apply rows admit that `{unreadable}` too, for an enabled plugin that has workflows; nothing of that plugin changes. An update or reinstall row with `{workflow name taken}` also means that nothing of the plugin changed, unless its `cause:` line starts with `Plugin "<name>" failed during physical replace.`: another process then took the name during the update, and the line names the `reinstall` that repairs the plugin.                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| `(skipped)`              | ⊘    | Plugin row -- per-plugin skip inside cascades; carries `reasons` (e.g. `{up-to-date}`, `{already installed}`). `pending`, the load's block and `apply` show update's range-hold row, `{dependents constrain}` with its cause line, for a catalog move a dependent's range does not admit (D-12).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| `(manual recovery)`      | ⊘    | Plugin row -- per-plugin manual-recovery anchor inside a marketplace block; status discriminator includes the space literally.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| `(will install)`         | ●    | Plugin row -- `/claude:plugin pending` pending-tense install (DIFF-02).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| `(will uninstall)`       | ○    | Plugin row -- `/claude:plugin pending` pending-tense uninstall; the pre-transition analog of the realized `(uninstalled)` row.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| `(will enable)`          | ●    | Plugin row -- `/claude:plugin pending` pending-tense enable; `apply` makes it.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| `(will disable)`         | ◍    | Plugin row -- `/claude:plugin pending` pending-tense disable.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| `(will update)`          | ●    | Plugin row -- `/claude:plugin pending` and the load's block: a catalog move `apply` will make; carries the updated row's `v<from> → v<to>` arrow.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| `(disabled)`             | ◍    | Plugin row -- list / info inventory surfaces, the `/claude:plugin disable` fresh-cascade row, and the install surfaces (`/claude:plugin install` and the `apply` reconcile cascade) when the plugin's own `defaultEnabled: false` declaration made the install land disabled; the install surfaces carry `{installs disabled}` and the enable-hint trailer, the others render bare. Two removal tokens are the exception. The `disable` row carries `{stale workflow command}` (WLIF-06) when the disable took a workflow file off disk whose command stays registered until a reload. The `disable` row and `apply`'s rows of a disable carry `{workflow kept}` last (D-SI-02 / WISO-04) when the disable kept a workflow file because the other scope, or the project in the home folder, also claims it.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 
 Marketplace status tokens (drawn from the `MarketplaceStatus` union; the `autoupdate enabled` / `autoupdate disabled` statuses render the marker-as-outcome forms `<autoupdate>` / `<no autoupdate>` per UXG-04 rather than parenthesised tokens):
 
@@ -601,6 +622,259 @@ Plugin list: 1 success
 ```
 
 A degraded record that is ALSO absent from a manifest that loaded prepends `not in manifest` to the dropped-component kinds (INV-02). The absence reason comes first because it describes the record's relationship to the marketplace, and the kinds describe the install itself; `narrowUnsupportedKinds` stays the sole producer of the kind tokens. The row keeps the `◉` glyph and the `partially-installed` token -- manifest absence is a separate axis from degradation and never changes the status. Severity `info`; no reload-hint (inventory row).
+
+______________________________________________________________________
+
+## `/claude:plugin search <term>...`
+
+Plugin-search surface. The command prints one flat list of the plugins whose name, display name, description, or marketplace name holds every term, with the best match first. It searches every marketplace of both scopes, or of one scope with `--scope`. Each row names its marketplace after `@` and its scope in brackets. The icon, version, status, and reasons of a row are the same as in the `list` row of the same plugin and scope (SROW-01, SROW-02). The catalogs that cannot be read follow the rows. Every search result ends with the tally line, except the result for no match. The search uses no network (NFR-5, D-PS-03). [Search row shape](#search-row-shape) gives the form of a row and of the tally line.
+
+### `search review` -- ranked rows from two marketplaces
+
+<!-- catalog-state: search-ranked -->
+
+```text
+○ code-review@extras [project] v2.0.0 (available)
+● code-review@tools [user] v1.0.0 (installed)
+● old-review@tools [user] v0.9.0 (installed) {not in manifest}
+○ review-bot@extras [project] v1.0.0 (available)
+
+Plugin search: 4 matched
+```
+
+All four plugins have `review` as a whole word in their names. So they sort by plugin name, then by marketplace, then by scope (RANK-04). `old-review` is installed but is no longer in its catalog, so it shows the `{not in manifest}` reason of its `list` row. Severity `info`.
+
+### `search "pull request"` -- rows with their description
+
+<!-- catalog-state: search-description -->
+
+```text
+○ code-review@tools [user] v1.0.0 (available)
+    Reviews each pull request for style, test coverage, and missing...
+● review-helper@tools [user] v1.2.0 (installed)
+    Suggests review comments for a pull request.
+
+Plugin search: 2 matched
+```
+
+A row shows the plugin description on the next line, at a four-space indent. It is the description of the `list` row, cut at 66 characters (SROW-03). A quoted phrase is one term, so both plugins have `pull request` in their descriptions. Severity `info`.
+
+### No match
+
+<!-- catalog-state: search-nothing-matched -->
+
+```text
+Plugin search: nothing matched.
+```
+
+With no match, the search prints this one line and no row (SRCH-06). It prints no tally line. Severity `info`.
+
+### A catalog that cannot be read
+
+<!-- catalog-state: search-failed-catalog -->
+
+```text
+A marketplace operation has failed.
+
+○ code-review@tools [user] v1.0.0 (available)
+○ reviewer@tools [user] v1.0.0 (available)
+
+⊘ broken [user] (failed)
+
+Plugin search: 1 failure, 2 matched
+```
+
+The `broken` marketplace cannot read its catalog. Its header row comes after the rows, after one blank line, and none of its plugins shows. The other marketplaces still show their matches. The failure makes the result an error, and the tally counts it (SRCH-08). Severity `error`.
+
+### A cut list
+
+<!-- catalog-state: search-cut -->
+
+```text
+○ lint-01@tools [user] v1.0.0 (available)
+○ lint-02@tools [user] v1.0.0 (available)
+○ lint-03@tools [user] v1.0.0 (available)
+○ lint-04@tools [user] v1.0.0 (available)
+○ lint-05@tools [user] v1.0.0 (available)
+○ lint-06@tools [user] v1.0.0 (available)
+○ lint-07@tools [user] v1.0.0 (available)
+○ lint-08@tools [user] v1.0.0 (available)
+○ lint-09@tools [user] v1.0.0 (available)
+○ lint-10@tools [user] v1.0.0 (available)
+○ lint-11@tools [user] v1.0.0 (available)
+○ lint-12@tools [user] v1.0.0 (available)
+○ lint-13@tools [user] v1.0.0 (available)
+○ lint-14@tools [user] v1.0.0 (available)
+○ lint-15@tools [user] v1.0.0 (available)
+○ lint-16@tools [user] v1.0.0 (available)
+○ lint-17@tools [user] v1.0.0 (available)
+○ lint-18@tools [user] v1.0.0 (available)
+○ lint-19@tools [user] v1.0.0 (available)
+○ lint-20@tools [user] v1.0.0 (available)
+
+Plugin search: 57 matched, 37 not shown
+```
+
+Here 57 plugins match, and the default limit of 20 shows the best 20. The tally adds `37 not shown` (SRCH-09). This part shows only when the limit cut the list, so it never reads `0 not shown`. Severity `info`.
+
+### A cut list and a catalog that cannot be read
+
+<!-- catalog-state: search-cut-failed-catalog -->
+
+```text
+A marketplace operation has failed.
+
+○ lint-01@tools [user] v1.0.0 (available)
+○ lint-02@tools [user] v1.0.0 (available)
+○ lint-03@tools [user] v1.0.0 (available)
+○ lint-04@tools [user] v1.0.0 (available)
+○ lint-05@tools [user] v1.0.0 (available)
+○ lint-06@tools [user] v1.0.0 (available)
+○ lint-07@tools [user] v1.0.0 (available)
+○ lint-08@tools [user] v1.0.0 (available)
+○ lint-09@tools [user] v1.0.0 (available)
+○ lint-10@tools [user] v1.0.0 (available)
+○ lint-11@tools [user] v1.0.0 (available)
+○ lint-12@tools [user] v1.0.0 (available)
+○ lint-13@tools [user] v1.0.0 (available)
+○ lint-14@tools [user] v1.0.0 (available)
+○ lint-15@tools [user] v1.0.0 (available)
+○ lint-16@tools [user] v1.0.0 (available)
+○ lint-17@tools [user] v1.0.0 (available)
+○ lint-18@tools [user] v1.0.0 (available)
+○ lint-19@tools [user] v1.0.0 (available)
+○ lint-20@tools [user] v1.0.0 (available)
+
+⊘ broken [user] (failed)
+
+Plugin search: 1 failure, 57 matched, 37 not shown
+```
+
+The limit cuts only the rows. A catalog that cannot be read always shows, after the rows, and the tally keeps both parts (SRCH-08, SRCH-09). Severity `error`.
+
+### `search review --installed` -- a status filter
+
+<!-- catalog-state: search-status-filter -->
+
+```text
+● code-review@tools [user] v1.0.0 (installed)
+● old-review@tools [user] v0.9.0 (installed) {not in manifest}
+
+Plugin search: 2 matched
+```
+
+A status flag keeps only the matches with that status, as `list` does (SRCH-10). Of the four matches of `search review`, `--installed` keeps the two installed rows. Severity `info`.
+
+### Usage error -- no term
+
+<!-- catalog-state: search-no-term -->
+
+```text
+search requires at least one <term>.
+
+Usage: /claude:plugin search <term>... [--installed] [--available] [--unavailable] [--partial] [--remote] [--limit <n>] [--scope user|project]
+```
+
+The handler checks the line before it reads a file. First the shared parser `parseArgs` checks `--scope`, as the two `--scope` states below show. Then the handler reports the first problem it finds, in this order: an unknown flag, a bad `--limit` value, no term, a blank term, and a term that is too long. Each usage error prints the usage line of `search` under its message. Severity `error`.
+
+### Usage error -- a blank term
+
+<!-- catalog-state: search-blank-term -->
+
+```text
+Search term must not be empty.
+
+Usage: /claude:plugin search <term>... [--installed] [--available] [--unavailable] [--partial] [--remote] [--limit <n>] [--scope user|project]
+```
+
+A term that is empty or holds only spaces is blank, such as the second term of `search review ''`. Severity `error`.
+
+### Usage error -- a term that is too long
+
+<!-- catalog-state: search-term-too-long -->
+
+```text
+Search term too long: at most 256 characters.
+
+Usage: /claude:plugin search <term>... [--installed] [--available] [--unavailable] [--partial] [--remote] [--limit <n>] [--scope user|project]
+```
+
+A term of more than 256 characters is too long. The handler counts Unicode code points, so a character such as an emoji counts once. A phrase in quotes is one term. The handler checks the length after it checks for a blank term (D-PS-12). The message does not show the term. Severity `error`.
+
+### Usage error -- an unknown flag
+
+<!-- catalog-state: search-unknown-flag -->
+
+```text
+Unknown flag: "--bogus".
+
+Usage: /claude:plugin search <term>... [--installed] [--available] [--unavailable] [--partial] [--remote] [--limit <n>] [--scope user|project]
+```
+
+`search review --bogus` names a flag that `search` does not take. Severity `error`.
+
+### Usage error -- `--limit` with no value
+
+<!-- catalog-state: search-limit-no-value -->
+
+```text
+--limit requires a value: a whole number, 1 or more.
+
+Usage: /claude:plugin search <term>... [--installed] [--available] [--unavailable] [--partial] [--remote] [--limit <n>] [--scope user|project]
+```
+
+In `search review --limit`, the line ends after `--limit`. Severity `error`.
+
+### Usage error -- `--limit` with an invalid value
+
+<!-- catalog-state: search-limit-invalid -->
+
+```text
+Invalid --limit value: "ten". Must be a whole number, 1 or more.
+
+Usage: /claude:plugin search <term>... [--installed] [--available] [--unavailable] [--partial] [--remote] [--limit <n>] [--scope user|project]
+```
+
+In `search review --limit ten`, the value is not a whole number of 1 or more. Severity `error`.
+
+### Usage error -- `--scope` with no value
+
+<!-- catalog-state: search-scope-no-value -->
+
+```text
+--scope requires a value: "user" or "project".
+
+Usage: /claude:plugin search <term>... [--installed] [--available] [--unavailable] [--partial] [--remote] [--limit <n>] [--scope user|project]
+```
+
+In `search review --scope`, the line ends after `--scope`. The shared parser `parseArgs` throws this error before the search handler checks the rest of the line. Severity `error`.
+
+### Usage error -- `--scope` with an invalid value
+
+<!-- catalog-state: search-scope-invalid -->
+
+```text
+Invalid --scope value: "team". Must be "user" or "project".
+
+Usage: /claude:plugin search <term>... [--installed] [--available] [--unavailable] [--partial] [--remote] [--limit <n>] [--scope user|project]
+```
+
+In `search review --scope team`, the value is neither `user` nor `project`. `parseArgs` throws this error too. Severity `error`.
+
+### `/claude:plugin help search`
+
+<!-- catalog-state: search-help -->
+
+```text
+Usage: /claude:plugin search <term>... [--installed] [--available] [--unavailable] [--partial] [--remote] [--limit <n>] [--scope user|project]
+  A plugin matches when each term is in its name, display name, description, or marketplace name. Case does not matter.
+  Quotes make a phrase one term: search "code review".
+  A status flag keeps only the matches with that status, as list shows them.
+  With two or more status flags, a match with any of those statuses stays.
+  --limit <n> shows at most <n> matches, the best first. The default is 20.
+```
+
+`help` has two topics: `marketplace`, for the marketplace commands, and `search`, the one topic for a single command (SCMD-01). The help prints the usage line of `search` and five lines on how a search works. The last line names the default limit. Severity `info`, sent as an explicit second argument.
 
 ______________________________________________________________________
 
@@ -2100,7 +2374,7 @@ A plugin operation has failed.
       cause: EACCES: permission denied, rename
 ```
 
-A reinstall replaces the plugin through the same three-phase swap `update` runs. A failure while it commits the bridges, or while it writes the final record, leaves the plugin partly replaced: the swap reports one child per bridge that failed, and the record keeps the in-progress marker its intent mark wrote. The cause line is the swap's own message, which `update` shares, and its recovery hint is to run `reinstall` again, which repairs it. A failure after the candidate names the version it attempted: here the single `v1.0.0`, because the reinstall was repairing the recorded revision, and the arrow when the revision moved (UPR-03). Severity `error`; no reload-hint. A failure before the intent mark, such as an agent target that holds a file no index row names, changes nothing and renders an ordinary `(failed)` row instead.
+A reinstall replaces the plugin through the same three-phase swap `update` runs. A failure while it commits the bridges, or while it writes the final record, leaves the plugin partly replaced: the swap reports one child per bridge that failed, and the record keeps the in-progress marker its intent mark wrote. The cause line is the swap's own message, which `update` shares, and its recovery hint is to run `reinstall` again, which repairs it. A failure after the candidate names the version it attempted: here the single `v1.0.0`, because the reinstall was repairing the recorded revision, and the arrow when the revision moved (UPR-03). Severity `error`; no reload-hint. A failure before the intent mark, such as an agent target that holds a file no index row names or a new workflow whose name is taken (D-SI-02), changes nothing and renders an ordinary `(failed)` row instead.
 
 ### Failure -- plugin not installed, standalone form (CR-02 / UPR-04)
 
@@ -3225,6 +3499,8 @@ Read-only detail surface. Renders the install-cascade always-marketplace-header 
 Severity routing: every success state (installed / available / unavailable / installed-both-scopes / state-only-installed-both-scopes / state-only-installed / state-only-partially-installed / state-only-disabled-with-components / installed-with-missing-companion / installed-with-every-companion / partially-installed-with-mcp-status / installed-with-mcp-pending-approval / installed-with-mcp-not-loaded / installed-both-scopes-mcp-overridden) is `info` severity (no second arg to `ctx.ui.notify`); the `state-only-fetch-skipped` and `disabled-fetch-skipped` notes are the two `warning` states on this surface (the user asked for a fetch and the command did not do it); the three `(failed)` states (`{marketplace not added}` missing-marketplace, `{marketplace not added}` --scope mismatch, `{not in manifest}` missing-plugin with NO installation record) route to `error`. No reload-hint fires on any state (info surfaces are read-only per SNM-33).
 
 Component lines (RMV-04, INFO-11, closed-catalog amendment): an installed row of any source kind takes its component lines from the installation record, not from the plugin's current files. So the lines show what the install put in place, also after the plugin's files change. They use the Pi-generated installed names: `<plugin>-<skill>` for skills, `<plugin>:<command>` for commands, and `pi-claude-marketplace-<plugin>-<agent>` for agents (D-96-01). The `hooks:` block, the `mcp:` line with its unset variables, the `requires:` line, and the note about unset required options come from the record too. The status and the reasons come from the record as well, as `list` shows them, so a change to the plugin's files changes neither; a failure to read the plugin's files adds its reason after the record's. The description and the notes about the plugin's files still come from the marketplace catalog. A plugin that is not installed shows the source names from its files. The example blocks below show the layout of each state; their component names are only examples.
+
+Shared workflow folder note (WISO-05, D-SI-02, closed-catalog amendment): the block of an enabled project plugin that has workflows ends its record notes with one `note:` line while this project's `.pi/workflows` folder is your user workflow folder. The line reads `workflows show in every project: this project's .pi/workflows folder is your user workflow folder. To fix it, uninstall the plugin at project scope and install it at user scope.` When the extension cannot tell whether the two are one folder, the line starts with `workflows may show in every project: it is not clear whether this project's .pi/workflows folder is your user workflow folder.` and gives the same fix. The line comes from the installation record, after the note about unset required options, so it also shows for a plugin that the marketplace no longer lists. A user-scope, disabled, or not installed plugin never shows it. It does not change the severity.
 
 Companion line (ADET-01, closed-catalog amendment): a resolved row whose components need a companion shows a `requires: <list>` line at 4-space indent. Agents need `pi-subagents`, MCP servers need the implementation that runs every server (`mcp` for either, `pi-mcp-adapter`, or `builtin mcp`), and workflows need `pi-dynamic-workflows`. These names are the same names that the `{requires <name>}` markers on `install` and `list` use. The line sits after the per-kind component lines and before the `dependencies:` line, so `dependencies:` stays the last data line and every `note:` line still follows it. The companions are sorted by name (so `builtin mcp` and `mcp` come before the `pi-` names), and each one shows at most once. A companion that the soft-dependency probe does not find loaded carries a `(missing)` tag after its name. The MCP entry carries the tag exactly when the row's D-MB-07 marker would show. A plugin whose every server both implementations block gets no MCP entry. The line does not show when no component needs a companion, and it never shows on a `components: not resolved` row. It still shows on a `(disabled)` row, because a disabled record keeps its component inventory (ENBL-18): the line states what the plugin needs, and not whether its runtime is running. The plugin row carries no `{requires ...}` brace, and the `(missing)` tag does not change the severity of any state. The info command takes the probe and stamps the entries on the row; the renderer only formats them.
 
@@ -4596,9 +4872,9 @@ ______________________________________________________________________
 
 ## `/claude:plugin reset`
 
-D-NBC-01 / D-NBC-04 / D-NBC-05: `reset` deletes the derived files of a scope and rebuilds them from the scope's config. It sweeps each selected scope first, project before user: under the scope's lock it removes the scope's derived files in the D-NBC-05 order, `state.json` last. Then it rebuilds the user scope, then the project scope, through `apply`'s step code, because a project rebuild reads the user scope's records. The rebuild installs each plugin as the config declares it and writes no config file (D-NBC-04); only the sweep writes a missing `claude-plugins.json`, from the records (RST-06). `--scope` resets that scope alone. With no `--scope`, `reset` runs on the scopes whose `state.json` is of another generation, project first, or on both scopes when neither is (GEN-02). The generation gate lets `reset` run while a scope is of another generation (GEN-03).
+D-NBC-01 / D-NBC-04 / D-NBC-05: `reset` deletes the derived files of a scope and rebuilds them from the scope's config. It sweeps each selected scope first, project before user, or user before project when both are of another generation: under the scope's lock it removes the scope's derived files in the D-NBC-05 order, `state.json` last. Then it rebuilds the user scope, then the project scope, through `apply`'s step code, because a project rebuild reads the user scope's records. The rebuild installs each plugin as the config declares it and writes no config file (D-NBC-04); only the sweep writes a missing `claude-plugins.json`, from the records (RST-06). `--scope` resets that scope alone. With no `--scope`, `reset` runs on the scopes whose `state.json` is of another generation, or on both scopes when neither is (GEN-02). The generation gate lets `reset` run while a scope is of another generation (GEN-03).
 
-Reset reports one `reconcile-applied-cascade` under the tally label `Reset`. Its rows are `apply`'s rows, under reset's own row policies (`RESET_APPLIED_CONTEXT`): `apply`'s policies, except that the `(uninstalled)` row shows its reasons. Besides the rows of what the rebuild brings back, the report holds the rows the rebuild leaves out: an `(installed) {dependency installed}` row for each dependency the install step brought in, and an `(uninstalled)` or `(removed)` row for each plugin or marketplace recorded before the sweep that the rebuild did not bring back (RST-07). The `/reload to pick up changes` trailer follows the tally whenever a row stamps a reload. A JSON consumer tells a reset report from an `apply` report by `origin.commandId`, which is `plugin reset`.
+Reset reports one `reconcile-applied-cascade` under the tally label `Reset`. Its rows are `apply`'s rows, under `apply`'s row policies, which `RESET_APPLIED_CONTEXT` shares. Besides the rows of what the rebuild brings back, the report holds the rows the rebuild leaves out: an `(installed) {dependency installed}` row for each dependency the install step brought in, and an `(uninstalled)` or `(removed)` row for each plugin or marketplace recorded before the sweep that the rebuild did not bring back (RST-07). The `/reload to pick up changes` trailer follows the tally whenever a row stamps a reload. A JSON consumer tells a reset report from an `apply` report by `origin.commandId`, which is `plugin reset`.
 
 ### Rebuilt cascade over both scopes
 
@@ -4624,7 +4900,7 @@ Reset: 7 successes
 
 ### Data kept under `--keep-data`
 
-The rebuilt cascade above, run with `--keep-data`. The flag keeps every plugin's data directory, so every plugin row of the run says so, after its own reasons: `{data kept}` on the installed and uninstalled rows, and `{dependency installed, data kept}` on the dependency row (D-NBC-02, DATA-01). Marketplace rows carry no such reason. Reset's `(uninstalled)` rows show their reasons, and `apply`'s do not. Severity `info`; no summary line; the reload trailer follows the tally.
+The rebuilt cascade above, run with `--keep-data`. The flag keeps every plugin's data directory, so every plugin row of the run says so, after its own reasons: `{data kept}` on the installed and uninstalled rows, and `{dependency installed, data kept}` on the dependency row (D-NBC-02, DATA-01). Marketplace rows carry no such reason. Reset's `(uninstalled)` rows show their reasons, as `apply`'s do. Severity `info`; no summary line; the reload trailer follows the tally.
 
 <!-- catalog-state: data-kept -->
 
@@ -4663,7 +4939,7 @@ Reset: 3 successes
 
 ### Refused scope -- a `state.json` this release cannot read
 
-A reset of the project scope whose `state.json` names a schema version that reset's reader refuses. The scope gets one failed block, named by the file, with its reason and a cause that holds the file name only. Reset changes nothing in that scope, and the next scope still runs (D-NBC-05, RST-08). Severity `error`; the summary line comes first. The tally counts the block header and its row as two failures. No row stamps a reload, so no reload trailer follows.
+A reset of the project scope whose `state.json` names a schema version that reset's reader refuses. The scope gets one failed block, named by the file, with its reason and a cause that holds the file name only. Reset changes nothing in that scope, and the next scope still runs (D-NBC-05, RST-08). The same block reports a scope that shares its workflow folder and has an enabled plugin with workflows, when the `state.json` of the other scope, or of the project in the home folder, cannot be read. Its cause then names that record and the `reset --keep-data` to run for it, and asks to reset this scope again after that (D-SI-02). It also reports a project scope that declares a plugin while the user scope's `state.json` is of an earlier release or cannot be read, because the rebuild looks up marketplaces there (D-NBC-01). Severity `error`; the summary line comes first. The tally counts the block header and its row as two failures. No row stamps a reload, so no reload trailer follows.
 
 <!-- catalog-state: refused-unreadable-state -->
 
@@ -4672,7 +4948,7 @@ Some operations have failed.
 
 ⊘ state.json [project] (failed) {unreadable}
   ⊘ state.json (failed) {unreadable}
-    cause: state.json at state.json has an unsupported schema version; move state.json aside, then run /claude:plugin reset again
+    cause: state.json at state.json has an unsupported schema version; move state.json aside, then run /claude:plugin reset again with --keep-data
 
 Reset: 2 failures
 ```
@@ -4778,6 +5054,84 @@ The project scope's `state.json` names schema version `3`, and the user scope's 
 
 ```text
 project scope refused: this release does not read its state.json (schema version 3), so nothing was changed. Run /claude:plugin reset --keep-data to rebuild it.
+```
+
+______________________________________________________________________
+
+## scope-roots-shared
+
+ISO-01: a read-only command (`list`, `info`, `search`, `pending`, `marketplace list`, `marketplace info`, and `autoapply` with no value) and the load send this warning once when this project's `.pi` folder is the Pi agent folder, or may be. A shared store is read once, under the user scope, so its plugins never show twice. When the extension cannot tell whether the two folders are one, it reads only the user scope. A command sends the warning before its own outcome, and the warning never counts as that outcome. The warning is a raw surface, not a `NotificationMessage`; `notifyScopeRootsShared` sends it with severity `warning`, and it carries no reload hint and no summary line. The LLM tools give the same words through `scopeRootsSharedText`. The text names this project's `.pi` folder and `PI_CODING_AGENT_DIR`, never an absolute path or the value of the variable.
+
+### Shared store
+
+This project's `.pi` folder is the Pi agent folder, so the project scope is read as the user scope. Severity `warning`; no reload hint (ISO-01).
+
+<!-- catalog-state: shared -->
+
+```text
+project scope read as the user scope: this project's .pi folder is also the Pi agent folder, so its plugins show once, under the user scope, and commands that change plugins are refused. Point PI_CODING_AGENT_DIR at a folder outside this project's .pi folder, or start Pi from another folder.
+```
+
+### Uncertain store
+
+The extension could not tell whether this project's `.pi` folder is the Pi agent folder, for example because a link on the way is dangling, so it skips the project scope. Severity `warning`; no reload hint (ISO-01).
+
+<!-- catalog-state: uncertain -->
+
+```text
+project scope skipped: it is not clear whether this project's .pi folder is also the Pi agent folder, so only the user scope is read, and commands that change plugins are refused. Point PI_CODING_AGENT_DIR at a folder outside this project's .pi folder, or start Pi from another folder.
+```
+
+______________________________________________________________________
+
+## scope-roots-refused
+
+ISO-03 / D-SI-01: every command that can write either scope refuses while this project's `.pi` folder is the Pi agent folder, or may be. One refusal covers both scopes, and the command changes nothing. The way out is to point `PI_CODING_AGENT_DIR` at a folder outside this project's `.pi` folder, or to start Pi from another folder, and then retry. The refusal is a raw surface, not a `NotificationMessage`; `notifyScopeRootsRefused` sends it with severity `error`, and it carries no reload hint and no summary line. It is the command's outcome. The text names no absolute path.
+
+### Shared store
+
+This project's `.pi` folder is the Pi agent folder, so both scopes share one store. Severity `error`; no reload hint (ISO-03).
+
+<!-- catalog-state: shared -->
+
+```text
+project and user scopes refused: this project's .pi folder is also the Pi agent folder, so both scopes share one store, and nothing was changed. Point PI_CODING_AGENT_DIR at a folder outside this project's .pi folder, or start Pi from another folder, then retry.
+```
+
+### Uncertain store
+
+The extension could not tell whether this project's `.pi` folder is the Pi agent folder, so it refuses as if they were one. Severity `error`; no reload hint (ISO-03).
+
+<!-- catalog-state: uncertain -->
+
+```text
+project and user scopes refused: it is not clear whether this project's .pi folder is also the Pi agent folder, so nothing was changed. Point PI_CODING_AGENT_DIR at a folder outside this project's .pi folder, or start Pi from another folder, then retry.
+```
+
+______________________________________________________________________
+
+## workflow-folder-shared
+
+WISO-05 / D-SI-02: the load sends this warning when this project's `.pi/workflows` folder is your user workflow folder, or may be, and the records of the project scope already keep workflows there. Those workflows show in every project. The extension does not move, copy, or delete them; the warning names the plugins and the fix: uninstall them at project scope and install them at user scope. The warning is a raw surface, not a `NotificationMessage`; `notifyWorkflowFolderShared` sends it with severity `warning`, and it carries no reload hint and no summary line. Each load sends it at most once, before its other plugin rows, and only when Pi trusts the project, the two scope roots are distinct, and the project's records are of this generation and can be read. A pi-subagents child sends none. It is never a command's outcome. The text names the folders in words, never an absolute path, and it does not name `PI_CODING_AGENT_DIR`, because setting it to the default agent folder moves the user workflow folder and hides the user's workflows.
+
+### Shared folder
+
+This project's `.pi/workflows` folder is your user workflow folder, and two project plugins keep workflows there. Severity `warning`; no reload hint (WISO-05).
+
+<!-- catalog-state: shared -->
+
+```text
+project workflows show in every project: this project's .pi/workflows folder is your user workflow folder, and these project plugins keep workflows there: review@tools, triage@tools. To fix it, uninstall them at project scope and install them at user scope.
+```
+
+### Uncertain folder
+
+The extension could not tell whether this project's `.pi/workflows` folder is your user workflow folder, and two project plugins keep workflows there. Severity `warning`; no reload hint (WISO-05).
+
+<!-- catalog-state: uncertain -->
+
+```text
+project workflows may show in every project: it is not clear whether this project's .pi/workflows folder is your user workflow folder, and these project plugins keep workflows there: review@tools, triage@tools. To fix it, uninstall them at project scope and install them at user scope.
 ```
 
 ______________________________________________________________________
@@ -5628,7 +5982,7 @@ Usage: /claude:plugin list [<marketplace>] [--installed] [--available] [--unavai
 ```text
 Too many arguments.
 
-Usage: /claude:plugin help [marketplace]
+Usage: /claude:plugin help [marketplace|search]
 ```
 
 `/claude:plugin reload` refuses with an empty usage block in two cases (RELOADCMD-D1). A one-shot run (print or json mode) gets the first block. A reload while a prompt runs or Pi compacts gets the second, Claude Code's words for its busy refusal.
@@ -5641,7 +5995,7 @@ Reload is unavailable: this Pi run does not accept later commands, so the next r
 The session is busy, so plugins were not reloaded. Ask again once it is idle.
 ```
 
-The shared argument parser applies these messages to `list`/`ls`, `pending`, `import`, `bootstrap`, `browse`, `reload`, and `help`. The renderer emits the message and usage blocks with one blank line between them.
+`help`, `import`, `bootstrap`, `browse`, `reload`, `pending`, `apply`, and `search` print `Unknown flag` through the shared helper `rejectUnknownFlag` (`edge/handlers/plugin/shared.ts`). The other commands check their flags in other code, such as the flag scan of `list` or `parseCommandArgs` (`edge/args-schema.ts`). Every command prints `Too many arguments.` for a surplus argument, except these: `search` takes any number of terms, and `import`, `bootstrap`, `browse`, `reload`, and `marketplace help` print their own message, such as `bootstrap takes no arguments.`. The two `--scope` errors come from `parseArgs` (`edge/args.ts`), which throws them. The handler then prints the thrown message as a usage error. `search` runs `parseArgs` through `withParsedArgs` before its other checks, so a `--scope` error comes first. The [search section](#claudeplugin-search-term) shows all eight of its usage errors. The renderer emits the message and usage blocks with one blank line between them.
 
 ## State lock failures
 
@@ -5653,7 +6007,7 @@ ______________________________________________________________________
 
 Notifications emitted directly via `ctx.ui.notify(message, severity?)` from outside the structured `notify(ctx, run, NotificationMessage)` entrypoint. These bypass the renderer's severity, reload-hint, and soft-dependency pipeline. Only surfaces that pre-date the `NotificationMessage` payload contract use them.
 
-The byte form is locked by per-surface unit tests (NOT by `test/architecture/catalog-uat/catalog-contract.test.ts`, whose driver only knows the structured `notify()` entrypoint). The `<!-- catalog-state: -->` annotations below are for human-readable discoverability; the catalog-uat parser intentionally skips this section because its H2 title is not a `/claude:plugin` command header. The state-generation warning and refusal are raw surfaces too, but they have their own sections above (`state-generation-skipped` and `state-generation-refused`), and the catalog-uat contract checks those sections.
+The byte form is locked by per-surface unit tests (NOT by `test/architecture/catalog-uat/catalog-contract.test.ts`, whose driver only knows the structured `notify()` entrypoint). The `<!-- catalog-state: -->` annotations below are for human-readable discoverability; the catalog-uat parser intentionally skips this section because its H2 title is not a `/claude:plugin` command header. The state-generation, scope-roots, and workflow folder warnings and refusals are raw surfaces too, but they have their own sections above (`state-generation-skipped`, `state-generation-refused`, `scope-roots-shared`, `scope-roots-refused`, and `workflow-folder-shared`), and the catalog-uat contract checks those sections.
 
 ### Autoapply status (AAP-04 / AAP-D2)
 
@@ -5907,5 +6261,5 @@ ______________________________________________________________________
 - [`extensions/pi-claude-marketplace/shared/redact-absolute-paths.ts`](../extensions/pi-claude-marketplace/shared/redact-absolute-paths.ts) -- notification diagnostic path redaction.
 - [`extensions/pi-claude-marketplace/shared/compare-name-scope.ts`](../extensions/pi-claude-marketplace/shared/compare-name-scope.ts) -- stable name-first, project-before-user ordering.
 - [`extensions/pi-claude-marketplace/shared/notify-reasons.ts`](../extensions/pi-claude-marketplace/shared/notify-reasons.ts) -- compile-time closed-set membership proof: the `UncoveredReason` / `ExtraReason` reason-coverage check, plus the per-command `satisfies CommandContext` checks in the `*.messaging.ts` modules.
-- [`test/architecture/catalog-uat/catalog-contract.test.ts`](../test/architecture/catalog-uat/catalog-contract.test.ts) -- user-contract gate; drives this catalog's `<!-- catalog-state: STATE -->` annotated fixtures through `notify()` via mock `ctx` and asserts byte-equality. It drives the two state-generation sections through their raw dispatch helpers, `notifyStateGenerationSkipped` and `notifyStateGenerationRefused`.
+- [`test/architecture/catalog-uat/catalog-contract.test.ts`](../test/architecture/catalog-uat/catalog-contract.test.ts) -- user-contract gate; drives this catalog's `<!-- catalog-state: STATE -->` annotated fixtures through `notify()` via mock `ctx` and asserts byte-equality. It drives the two state-generation sections through their raw dispatch helpers, `notifyStateGenerationSkipped` and `notifyStateGenerationRefused`. It drives the two scope-roots sections through `notifyScopeRootsShared` and `notifyScopeRootsRefused`, and the workflow-folder-shared section through `notifyWorkflowFolderShared`.
 - [`docs/prd/pi-claude-marketplace-prd.md`](prd/pi-claude-marketplace-prd.md) §6.12 ES-5 -- the origin of the stable user-contract strings. No renderer arm emits an ES-5 marker, and no test bans the marker strings. A reintroduction is caught only where `test/architecture/catalog-uat/catalog-contract.test.ts` records the row byte-for-byte.

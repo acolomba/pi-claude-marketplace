@@ -27,6 +27,7 @@ import type {
   NotificationMessage,
   PluginInfoCascadeMessage,
   PluginInfoMessage,
+  PluginSearchMessage,
   PruneEmptyMessage,
   Reason,
   ReconcileAppliedCascadeMessage,
@@ -115,6 +116,11 @@ export type NotificationPresentation =
       readonly envelope: ResolvedEnvelope;
       readonly scope: Scope;
       readonly cause?: SerializedCauseChain;
+    }
+  | {
+      readonly kind: "plugin-search";
+      readonly envelope: ResolvedEnvelope;
+      readonly marketplaces: readonly ResolvedMarketplace[];
     };
 
 /**
@@ -132,6 +138,8 @@ export function presentNotification(
   switch (message.kind) {
     case "reconcile-applied-cascade":
       return presentReconcileApplied(run, message, CENTRAL_ROW_POLICY);
+    case "plugin-search":
+      return presentPluginSearch(run, message, CENTRAL_ROW_POLICY);
     case "marketplace-info":
       return {
         kind: "marketplace-info",
@@ -316,4 +324,18 @@ export function presentReconcileApplied(
   const marketplaces = resolveRows(message.marketplaces, run.softDeps, rowPolicies);
   const envelope = resolveEnvelope(message);
   return { kind: "reconcile-applied-cascade", envelope, marketplaces };
+}
+
+/**
+ * SROW-01 / SRCH-06: presents a plugin search under `rowPolicies`. The rows
+ * resolve before the envelope, as in `presentReconcileApplied`.
+ */
+export function presentPluginSearch(
+  run: NotificationRun,
+  message: PluginSearchMessage,
+  rowPolicies: RowPolicyMap,
+): Extract<NotificationPresentation, { kind: "plugin-search" }> {
+  const marketplaces = resolveRows(message.marketplaces, run.softDeps, rowPolicies);
+  const envelope = resolveEnvelope(message);
+  return { kind: "plugin-search", envelope, marketplaces };
 }

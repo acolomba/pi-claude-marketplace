@@ -3,6 +3,7 @@ import { test } from "node:test";
 
 import {
   composePluginLines,
+  composePluginSearchBody,
   composeReconcileAppliedBody,
   formatEnvelopeArguments,
   formatRawSurface,
@@ -15,6 +16,7 @@ import {
   renderPruneCommittedWarning,
   renderPruneEmpty,
   renderReconcilePendingEmpty,
+  scopeRootsSharedText,
   stateGenerationRefusalText,
 } from "../../extensions/pi-claude-marketplace/shared/notification-grammar.ts";
 import { shouldEmitReloadHint } from "../../extensions/pi-claude-marketplace/shared/notification-summary.ts";
@@ -358,6 +360,167 @@ for (const { plugin, expected } of ROW_CASES) {
 
     // assert
     assert.equal(rendered, `● official [user]\n  ${expected}`);
+  });
+}
+
+const SEARCH_DESCRIPTION = "Review code changes with several specialized agents";
+const SEARCH_LONG_DESCRIPTION =
+  "Review code changes with several specialized agents, then summarize every finding";
+
+function searchMatch(
+  marketplace: string,
+  scope: "user" | "project",
+  row: ResolvedRow,
+): ResolvedMarketplace {
+  return { name: marketplace, scope, plugins: [row] };
+}
+
+function failedCatalog(name: string): ResolvedMarketplace {
+  return { name, scope: "user", status: "failed", severity: "error", plugins: [] };
+}
+
+for (const { name, marketplaces, expected } of [
+  {
+    name: "SROW-01 / SROW-03: prints each match at column 0 with its marketplace, scope, and description",
+    marketplaces: [
+      searchMatch("official", "user", {
+        status: "installed",
+        name: "code-review",
+        version: "1.2.0",
+        description: SEARCH_DESCRIPTION,
+        severity: "info",
+        needsReload: false,
+        reasons: [],
+      }),
+      searchMatch("community", "project", {
+        status: "available",
+        name: "review-tools",
+        version: "0.3.0",
+        reasons: [],
+      }),
+    ],
+    expected: [
+      "● code-review@official [user] v1.2.0 (installed)",
+      `    ${SEARCH_DESCRIPTION}`,
+      "○ review-tools@community [project] v0.3.0 (available)",
+    ].join("\n"),
+  },
+  {
+    name: "SRCH-08: prints a failed catalog after a blank line under the matches",
+    marketplaces: [
+      searchMatch("official", "user", { status: "available", name: "alpha", reasons: [] }),
+      failedCatalog("broken"),
+    ],
+    expected: "○ alpha@official [user] (available)\n\n⊘ broken [user] (failed)",
+  },
+  {
+    name: "SRCH-08: prints only the failed catalog, and no no-match line, when nothing matched",
+    marketplaces: [failedCatalog("broken")],
+    expected: "⊘ broken [user] (failed)",
+  },
+  {
+    name: "SRCH-06: prints the no-match line when nothing matched and no catalog failed",
+    marketplaces: [],
+    expected: "Plugin search: nothing matched.",
+  },
+  {
+    name: "SROW-03: cuts a long description at column 66 as list does",
+    marketplaces: [
+      searchMatch("official", "user", {
+        status: "available",
+        name: "alpha",
+        description: SEARCH_LONG_DESCRIPTION,
+        reasons: [],
+      }),
+    ],
+    expected: `○ alpha@official [user] (available)\n    ${SEARCH_LONG_DESCRIPTION.slice(0, 63)}...`,
+  },
+  {
+    name: "SROW-01 / SROW-03: an empty description, no version, and no reason leave no token or line",
+    marketplaces: [
+      searchMatch("official", "user", {
+        status: "available",
+        name: "alpha",
+        description: "",
+        reasons: [],
+      }),
+    ],
+    expected: "○ alpha@official [user] (available)",
+  },
+  {
+    name: "SROW-01: prints the scope bracket and the reasons that list prints for the same row",
+    marketplaces: [
+      searchMatch("official", "user", {
+        status: "available",
+        name: "alpha",
+        version: "2.0.0",
+        reasons: ["installs disabled"],
+      }),
+    ],
+    expected: "○ alpha@official [user] v2.0.0 (available) {installs disabled}",
+  },
+  {
+    name: "SROW-01: two matches of one marketplace print as two full rows in message order",
+    marketplaces: [
+      searchMatch("official", "user", { status: "available", name: "zeta", reasons: [] }),
+      searchMatch("official", "project", { status: "available", name: "zeta", reasons: [] }),
+      searchMatch("official", "user", { status: "available", name: "alpha", reasons: [] }),
+    ],
+    expected: [
+      "○ zeta@official [user] (available)",
+      "○ zeta@official [project] (available)",
+      "○ alpha@official [user] (available)",
+    ].join("\n"),
+  },
+  {
+    name: "SROW-01: a name holding @ prints unquoted before its marketplace",
+    marketplaces: [
+      searchMatch("official", "user", { status: "available", name: "a@b", reasons: [] }),
+    ],
+    expected: "○ a@b@official [user] (available)",
+  },
+  {
+    name: "SROW-03: the lines under a row keep list's order, the description before the hint",
+    marketplaces: [
+      searchMatch("official", "user", {
+        status: "partially-available",
+        name: "alpha",
+        description: SEARCH_DESCRIPTION,
+        hint: "partial-install",
+        reasons: [],
+      }),
+      searchMatch("official", "user", { status: "available", name: "beta", reasons: [] }),
+    ],
+    expected: [
+      "⊖ alpha@official [user] (partially-available)",
+      `    ${SEARCH_DESCRIPTION}`,
+      "    Re-run with --partial to install the supported components.",
+      "○ beta@official [user] (available)",
+    ].join("\n"),
+  },
+  {
+    name: "prints the missing-policy diagnostic for a search row with no policy",
+    marketplaces: [
+      searchMatch("official", "user", {
+        status: "available",
+        name: "alpha",
+        reasons: [],
+        missingPolicy: true,
+      }),
+    ],
+    expected: 'alpha (failed) {internal: no render arm for "available"}',
+  },
+] satisfies readonly {
+  readonly name: string;
+  readonly marketplaces: readonly ResolvedMarketplace[];
+  readonly expected: string;
+}[]) {
+  test(name, () => {
+    // act
+    const body = composePluginSearchBody(marketplaces);
+
+    // assert
+    assert.equal(body, expected);
   });
 }
 
@@ -2238,6 +2401,54 @@ for (const { name, envelope, expectedText } of [
     expectedText: "body\n\nPlugin update: 2 updated",
   },
   {
+    name: "SRCH-09: the matches a search leaves out after the matched count",
+    envelope: {
+      severity: "info",
+      needsReload: false,
+      needsApply: false,
+      noOp: false,
+      tally: {
+        label: "Plugin search",
+        failures: 0,
+        warnings: 0,
+        success: { count: 57, verb: "matched", omitted: 37 },
+      },
+    },
+    expectedText: "body\n\nPlugin search: 57 matched, 37 not shown",
+  },
+  {
+    name: "SRCH-09: the matches a search leaves out after a failed catalog and the matched count",
+    envelope: {
+      severity: "info",
+      needsReload: false,
+      needsApply: false,
+      noOp: false,
+      tally: {
+        label: "Plugin search",
+        failures: 1,
+        warnings: 0,
+        success: { count: 57, verb: "matched", omitted: 37 },
+      },
+    },
+    expectedText: "body\n\nPlugin search: 1 failure, 57 matched, 37 not shown",
+  },
+  {
+    name: "SRCH-09: no not-shown part for a search that is not cut",
+    envelope: {
+      severity: "info",
+      needsReload: false,
+      needsApply: false,
+      noOp: false,
+      tally: {
+        label: "Plugin search",
+        failures: 0,
+        warnings: 0,
+        success: { count: 2, verb: "matched" },
+      },
+    },
+    expectedText: "body\n\nPlugin search: 2 matched",
+  },
+  {
     name: "failures only",
     envelope: {
       severity: "info",
@@ -2389,6 +2600,27 @@ const RAW_SURFACE_ROWS: {
       "error",
     ],
   },
+  "scope-roots-shared": {
+    surface: { kind: "scope-roots-shared", relation: "shared" },
+    expectedArguments: [
+      "project scope read as the user scope: this project's .pi folder is also the Pi agent folder, so its plugins show once, under the user scope, and commands that change plugins are refused. Point PI_CODING_AGENT_DIR at a folder outside this project's .pi folder, or start Pi from another folder.",
+      "warning",
+    ],
+  },
+  "scope-roots-refused": {
+    surface: { kind: "scope-roots-refused", relation: "shared" },
+    expectedArguments: [
+      "project and user scopes refused: this project's .pi folder is also the Pi agent folder, so both scopes share one store, and nothing was changed. Point PI_CODING_AGENT_DIR at a folder outside this project's .pi folder, or start Pi from another folder, then retry.",
+      "error",
+    ],
+  },
+  "workflow-folder-shared": {
+    surface: { kind: "workflow-folder-shared", relation: "shared", plugins: ["a@m", "b@m"] },
+    expectedArguments: [
+      "project workflows show in every project: this project's .pi/workflows folder is your user workflow folder, and these project plugins keep workflows there: a@m, b@m. To fix it, uninstall them at project scope and install them at user scope.",
+      "warning",
+    ],
+  },
   "usage-error": {
     surface: {
       kind: "usage-error",
@@ -2398,8 +2630,8 @@ const RAW_SURFACE_ROWS: {
     expectedArguments: ["Unknown plugin\n\nUsage: /claude:plugin install <name>", "error"],
   },
   "usage-info": {
-    surface: { kind: "usage-info", usage: "Usage: /claude:plugin help [marketplace]" },
-    expectedArguments: ["Usage: /claude:plugin help [marketplace]", "info"],
+    surface: { kind: "usage-info", usage: "Usage: /claude:plugin help [marketplace|search]" },
+    expectedArguments: ["Usage: /claude:plugin help [marketplace|search]", "info"],
   },
   "autoapply-status": {
     surface: {
@@ -2685,6 +2917,32 @@ for (const { title, surface, expectedArguments } of [
     ],
   },
   {
+    title:
+      "says it could not tell whether the folders are one in an uncertain scope-roots refusal (ISO-03)",
+    surface: { kind: "scope-roots-refused", relation: "uncertain" },
+    expectedArguments: [
+      "project and user scopes refused: it is not clear whether this project's .pi folder is also the Pi agent folder, so nothing was changed. Point PI_CODING_AGENT_DIR at a folder outside this project's .pi folder, or start Pi from another folder, then retry.",
+      "error",
+    ],
+  },
+  {
+    title: "says only the user scope is read in an uncertain scope-roots warning (ISO-01)",
+    surface: { kind: "scope-roots-shared", relation: "uncertain" },
+    expectedArguments: [
+      "project scope skipped: it is not clear whether this project's .pi folder is also the Pi agent folder, so only the user scope is read, and commands that change plugins are refused. Point PI_CODING_AGENT_DIR at a folder outside this project's .pi folder, or start Pi from another folder.",
+      "warning",
+    ],
+  },
+  {
+    title:
+      "says it could not tell whether the folders are one in an uncertain workflow folder warning (WISO-05)",
+    surface: { kind: "workflow-folder-shared", relation: "uncertain", plugins: ["a@m"] },
+    expectedArguments: [
+      "project workflows may show in every project: it is not clear whether this project's .pi/workflows folder is your user workflow folder, and these project plugins keep workflows there: a@m. To fix it, uninstall them at project scope and install them at user scope.",
+      "warning",
+    ],
+  },
+  {
     title: "emits nothing for reload-started, because Pi shows its own reload (RELOADCMD-D1)",
     surface: { kind: "reload-started" },
     expectedArguments: undefined,
@@ -2745,6 +3003,53 @@ for (const { finding, expected } of [
     assert.strictEqual(text, expected);
   });
 }
+
+for (const { relation, expected } of [
+  {
+    relation: "shared",
+    expected:
+      "project scope read as the user scope: this project's .pi folder is also the Pi agent folder, so its plugins show once, under the user scope, and commands that change plugins are refused. Point PI_CODING_AGENT_DIR at a folder outside this project's .pi folder, or start Pi from another folder.",
+  },
+  {
+    relation: "uncertain",
+    expected:
+      "project scope skipped: it is not clear whether this project's .pi folder is also the Pi agent folder, so only the user scope is read, and commands that change plugins are refused. Point PI_CODING_AGENT_DIR at a folder outside this project's .pi folder, or start Pi from another folder.",
+  },
+] as const) {
+  test(`scopeRootsSharedText words the ${relation} relation with the way out and no path (ISO-01)`, () => {
+    // act
+    const text = scopeRootsSharedText(relation);
+
+    // assert
+    assert.strictEqual(text, expected);
+  });
+}
+
+for (const relation of ["shared", "uncertain"] as const) {
+  test(`WISO-05 / D-SI-02: the ${relation} workflow folder warning names no path and not PI_CODING_AGENT_DIR`, () => {
+    // arrange
+    const surface = { kind: "workflow-folder-shared", relation, plugins: ["a@m", "b@m"] } as const;
+
+    // act
+    const [text] = formatRawSurface(surface, "/reload") ?? [""];
+
+    // assert
+    assert.doesNotMatch(text, /PI_CODING_AGENT_DIR/);
+    assert.doesNotMatch(text, /(?:^|\s)\//);
+  });
+}
+
+test("ISO-03: the same scope-roots surface formats to identical text and severity twice", () => {
+  // arrange
+  const surface = { kind: "scope-roots-refused", relation: "shared" } as const;
+
+  // act
+  const first = formatRawSurface(surface, "/reload");
+  const second = formatRawSurface(surface, undefined);
+
+  // assert
+  assert.deepStrictEqual(second, first);
+});
 
 test("a missing-policy row retains its trailers before the adjacent valid row", () => {
   // arrange

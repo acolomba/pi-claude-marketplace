@@ -42,11 +42,14 @@ import {
   notifyPluginPathSkipped,
   notifyReconcileAborted,
   notifyReloadStarted,
+  notifyScopeRootsRefused,
+  notifyScopeRootsShared,
   notifyStateGenerationRefused,
   notifyStateGenerationSkipped,
   notifyStopHookOverrideCap,
   notifyUsageError,
   notifyUsageInfo,
+  notifyWorkflowFolderShared,
 } from "../../../extensions/pi-claude-marketplace/shared/notification-dispatch.ts";
 import { formatRawSurface } from "../../../extensions/pi-claude-marketplace/shared/notification-grammar.ts";
 import { toWirePayload } from "../../../extensions/pi-claude-marketplace/shared/notification-json.ts";
@@ -120,6 +123,7 @@ const PATH_SOURCE_INFO_KEY = "/claude:plugin marketplace info <name>::path-singl
 
 const CATALOG_COMMANDS = new Map([
   ["/claude:plugin list", "plugin list"],
+  ["/claude:plugin search <term>...", "plugin search"],
   ["/claude:plugin install <plugin>@<marketplace>", "plugin install"],
   ["/claude:plugin uninstall <plugin>@<marketplace>", "plugin uninstall"],
   ["/claude:plugin prune", "plugin prune"],
@@ -136,6 +140,8 @@ const CATALOG_COMMANDS = new Map([
   ["/claude:plugin apply", "plugin apply"],
   ["/claude:plugin reset", "plugin reset"],
   ["state-generation-refused", "plugin install"],
+  ["scope-roots-shared", "plugin list"],
+  ["scope-roots-refused", "plugin install"],
   ["/claude:plugin marketplace remove <name>", "marketplace remove"],
   ["/claude:plugin marketplace update [<name>]", "marketplace update"],
   ["/claude:plugin enable <plugin>@<marketplace>", "plugin enable"],
@@ -147,7 +153,8 @@ const CATALOG_COMMANDS = new Map([
 function catalogOrigin(example: CatalogExample): NotificationOrigin {
   if (
     example.section === "reconcile-applied-cascade" ||
-    example.section === "state-generation-skipped"
+    example.section === "state-generation-skipped" ||
+    example.section === "workflow-folder-shared"
   ) {
     return { kind: "load" };
   }
@@ -172,6 +179,11 @@ const RAW_ORIGINS: Readonly<Record<RawSurface["kind"], NotificationOrigin>> = {
     invocationId: "raw-autoapply-status",
   },
   diagnostic: { kind: "command", commandId: "plugin import", invocationId: "raw-diagnostic" },
+  "scope-roots-shared": {
+    kind: "command",
+    commandId: "plugin list",
+    invocationId: "raw-scope-roots-shared",
+  },
   "async-rewake-summary": { kind: "hook" },
   "stop-override-cap": { kind: "hook" },
   "reconcile-aborted": { kind: "load" },
@@ -195,6 +207,12 @@ const RAW_ORIGINS: Readonly<Record<RawSurface["kind"], NotificationOrigin>> = {
     commandId: "plugin install",
     invocationId: "raw-state-generation-refused",
   },
+  "scope-roots-refused": {
+    kind: "command",
+    commandId: "plugin install",
+    invocationId: "raw-scope-roots-refused",
+  },
+  "workflow-folder-shared": { kind: "load" },
 };
 
 /**
@@ -267,6 +285,13 @@ const RAW_SAMPLES: { readonly [K in RawSurface["kind"]]: Extract<RawSurface, { k
   "fork-result": { kind: "fork-result", name: "/skill:demo-fork", text: "Done." },
   "reload-started": { kind: "reload-started" },
   "state-generation-refused": { kind: "state-generation-refused", scope: "user", found: "none" },
+  "scope-roots-refused": { kind: "scope-roots-refused", relation: "shared" },
+  "scope-roots-shared": { kind: "scope-roots-shared", relation: "uncertain" },
+  "workflow-folder-shared": {
+    kind: "workflow-folder-shared",
+    relation: "shared",
+    plugins: ["review@tools", "triage@tools"],
+  },
 };
 
 /** The message the byte contract notifies for a fixture `message`, with the list label it injects. */
@@ -361,6 +386,15 @@ function emitRawSample(ctx: NotificationContext, run: NotificationRun, surface: 
       return;
     case "state-generation-refused":
       notifyStateGenerationRefused(ctx, run, surface);
+      return;
+    case "scope-roots-refused":
+      notifyScopeRootsRefused(ctx, run, surface.relation);
+      return;
+    case "scope-roots-shared":
+      notifyScopeRootsShared(ctx, run, surface.relation);
+      return;
+    case "workflow-folder-shared":
+      notifyWorkflowFolderShared(ctx, run, surface.relation, surface.plugins);
       return;
   }
 }
@@ -535,19 +569,23 @@ test("WIRE-02: the retained inventory and separate command error cover every kin
     "plugin-info",
     "plugin-info-cascade",
     "plugin-path-skipped",
+    "plugin-search",
     "prune-committed-warning",
     "prune-empty",
     "reconcile-aborted",
     "reconcile-applied-cascade",
     "reconcile-pending-empty",
     "reload-started",
+    "scope-roots-refused",
+    "scope-roots-shared",
     "state-generation-refused",
     "state-generation-skipped",
     "stop-override-cap",
     "usage-error",
     "usage-info",
+    "workflow-folder-shared",
   ]);
-  assert.strictEqual(PRESENTED.length, 369);
+  assert.strictEqual(PRESENTED.length, 394);
 
   for (const payload of payloads) {
     assert.ok(PAYLOAD_VALIDATOR.Check(payload));
@@ -761,7 +799,7 @@ for (const mode of ["json", "rpc"] as const) {
 
     const emittedKeys = emitted.flatMap(({ key, payloads }) => payloads.map(() => key));
     assert.deepStrictEqual(emittedKeys, tupleKeys(EXAMPLES));
-    assert.strictEqual(new Set(emittedKeys).size, 354);
+    assert.strictEqual(new Set(emittedKeys).size, 376);
     assert.deepStrictEqual(
       capture.entries.map(({ customType }) => customType),
       EXAMPLES.map(() => "claude-plugin"),

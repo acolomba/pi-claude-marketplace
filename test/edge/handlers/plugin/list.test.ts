@@ -448,6 +448,30 @@ for (const { args, expectedBlocks, label, summary } of [
   });
 }
 
+for (const args of ["", "--scope project"]) {
+  test(`lists the user scope alone under the read view for ${JSON.stringify(args)} (ISO-01)`, async (t) => {
+    // arrange
+    const workspace = await createHermeticWorkspace(t, "scope-view");
+    await seedBothScopes(workspace);
+    const { ctx, notifications, verifyBoundary } = createNotificationBoundary(1, {
+      value: workspace.cwd,
+      reads: 1,
+    });
+    const listHandler = makeListHandler();
+
+    // act
+    await listHandler(args, ctx, runWithNothingLoaded(), { scope: "user" });
+
+    // assert
+    assert.deepStrictEqual(projectListing(notifications), [
+      { marketplace: MP_USER, plugins: EVERY_MP_USER_ROW },
+      { marketplace: OTHER_USER, plugins: [SOLO_USER_ROW] },
+    ]);
+    assert.strictEqual(workspace.transportCalls(), 0);
+    verifyBoundary();
+  });
+}
+
 // ---------------------------------------------------------------------------
 // The accepted arity of ONE positional: the marketplace narrowing.
 // ---------------------------------------------------------------------------

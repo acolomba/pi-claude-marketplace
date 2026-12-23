@@ -280,6 +280,8 @@ for (const label of ["command-severity", "command-exit-status", "needs-reload"])
       "reconcile-aborted",
       "plugin-path-skipped",
       "state-generation-skipped",
+      "scope-roots-shared",
+      "workflow-folder-shared",
       "async-rewake-summary",
       "stop-override-cap",
       "hook-notice",
@@ -448,11 +450,13 @@ for (const kind of [
   "reconcile-applied-cascade",
   "prune-empty",
   "prune-committed-warning",
+  "plugin-search",
   "usage-error",
   "usage-info",
   "autoapply-status",
   "reload-started",
   "state-generation-refused",
+  "scope-roots-refused",
   "internal-error",
 ]) {
   test(`the preparation recognizes the ${kind} outcome kind`, async (t) => {

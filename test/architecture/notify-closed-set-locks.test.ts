@@ -125,6 +125,9 @@ const REASON_ENROLLMENT: Record<Reason, true> = {
   "git missing": true,
   "hook type mismatch": true,
   "hook matcher mismatch": true,
+  "workflow folder shared": true,
+  "workflow name taken": true,
+  "workflow kept": true,
 };
 
 const STATUS_TOKEN_ENROLLMENT: Record<StatusToken, true> = {
@@ -230,9 +233,10 @@ const NOTIFICATION_KIND_ENROLLMENT: Record<
   "prune-empty": true,
   "prune-committed-warning": true,
   "reconcile-applied-cascade": true,
+  "plugin-search": true,
 };
 
-test("OUT-08: Reason is the closed 84-entry reason set", () => {
+test("OUT-08: Reason is the closed 87-entry reason set", () => {
   // The set is append-only and its declared order is catalog-stable, so this
   // length is a tripwire: an additive drift has to be a deliberate bump made
   // here, in the same edit as the member. The MEMBERSHIP is pinned separately by
@@ -246,7 +250,7 @@ test("OUT-08: Reason is the closed 84-entry reason set", () => {
   const memberCount = Object.keys(REASON_ENROLLMENT).length;
 
   // assert
-  assert.strictEqual(memberCount, 84);
+  assert.strictEqual(memberCount, 87);
 });
 
 test("SNM-02: StatusToken is the closed 27-entry token set", () => {
@@ -309,7 +313,7 @@ test("standalone notification kinds include scoped prune outcomes exactly", () =
   const memberCount = Object.keys(NOTIFICATION_KIND_ENROLLMENT).length;
 
   // assert
-  assert.strictEqual(memberCount, 10);
+  assert.strictEqual(memberCount, 11);
 });
 
 /**

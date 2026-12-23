@@ -5,8 +5,8 @@
 // Derived BY CONSTRUCTION from this catalog:
 //   - the completion candidate list (provider.ts flagCompletions, via
 //     `completionFlagEntries` + `isCatalogVerb`);
-//   - the list/info handler parse sets (list.ts BOOLEAN_FLAGS, info.ts
-//     ACCEPTED_FLAGS, via `parseFlagNames`);
+//   - the list/info/search handler parse sets (list.ts BOOLEAN_FLAGS, info.ts
+//     and search.ts ACCEPTED_FLAGS, via `parseFlagNames`);
 //   - the install/update long-flag gates (the `extractLocalFlag` pass-through
 //     lists and the `parsePositionalsWithFlags` recognized set, via
 //     `passThroughFlagNames`);
@@ -54,6 +54,7 @@ export type CatalogVerb =
   | "update"
   | "list"
   | "info"
+  | "search"
   | "uninstall"
   | "prune"
   | "reinstall"
@@ -147,6 +148,38 @@ const RESET_KEEP_DATA_FLAG_ENTRY: FlagEntry = {
   complete: true,
 };
 
+// SRCH-10: the status filters of `list`, which `search` shares, so the two
+// verbs accept, complete, and describe the same five flags.
+const STATUS_FILTER_FLAG_ENTRIES: readonly FlagEntry[] = [
+  // LIST-01 / D-67-01: the PL-1 filter family.
+  { name: "--installed", description: "Show installed plugins", parse: true, complete: true },
+  { name: "--available", description: "Show available plugins", parse: true, complete: true },
+  {
+    name: "--unavailable",
+    description: "Show unavailable plugins",
+    parse: true,
+    complete: true,
+  },
+  {
+    name: "--partial",
+    description: "Show partially available plugins",
+    parse: true,
+    complete: true,
+  },
+  // RSTA-07 / D-80-07: `--remote` joins the filter family (the `(remote)` bucket).
+  { name: "--remote", description: "Show remote plugins", parse: true, complete: true },
+];
+
+/** SRCH-09: the rows that a search shows when the user gives no `--limit`. */
+export const DEFAULT_SEARCH_LIMIT = 20;
+
+const LIMIT_FLAG_ENTRY: FlagEntry = {
+  name: "--limit",
+  description: `Show at most <n> matches (default: ${DEFAULT_SEARCH_LIMIT})`,
+  parse: true,
+  complete: true,
+};
+
 const CATALOG: Record<CatalogVerb, readonly FlagEntry[]> = {
   install: [
     // AG-7 opt-in: `--map-model` surfaces as a completion suggestion.
@@ -181,25 +214,7 @@ const CATALOG: Record<CatalogVerb, readonly FlagEntry[]> = {
     },
     WRITE_TARGET_FLAG_ENTRY,
   ],
-  list: [
-    // LIST-01 / D-67-01: the PL-1 filter family.
-    { name: "--installed", description: "Show installed plugins", parse: true, complete: true },
-    { name: "--available", description: "Show available plugins", parse: true, complete: true },
-    {
-      name: "--unavailable",
-      description: "Show unavailable plugins",
-      parse: true,
-      complete: true,
-    },
-    {
-      name: "--partial",
-      description: "Show partially available plugins",
-      parse: true,
-      complete: true,
-    },
-    // RSTA-07 / D-80-07: `--remote` joins the filter family (the `(remote)` bucket).
-    { name: "--remote", description: "Show remote plugins", parse: true, complete: true },
-  ],
+  list: STATUS_FILTER_FLAG_ENTRIES,
   info: [
     // FTCH-03: `info --fetch` warms the git-source clone cache, then resolves.
     {
@@ -209,6 +224,7 @@ const CATALOG: Record<CatalogVerb, readonly FlagEntry[]> = {
       complete: true,
     },
   ],
+  search: [...STATUS_FILTER_FLAG_ENTRIES, LIMIT_FLAG_ENTRY],
   uninstall: [KEEP_DATA_FLAG_ENTRY, PRUNE_FLAG_ENTRY, WRITE_TARGET_FLAG_ENTRY],
   prune: [DRY_RUN_FLAG_ENTRY],
   reinstall: [WRITE_TARGET_FLAG_ENTRY],
@@ -283,6 +299,13 @@ export const PRUNE_FLAG = PRUNE_FLAG_ENTRY.name;
  * compile time instead of silently deleting the data the user asked to keep.
  */
 export const RESET_KEEP_DATA_FLAG = RESET_KEEP_DATA_FLAG_ENTRY.name;
+
+/**
+ * WR-01 / SRCH-09: the search row-limit flag name (`--limit`). The search
+ * handler maps the flag through this constant, so a catalog rename breaks the
+ * mapping site at compile time.
+ */
+export const LIMIT_FLAG = LIMIT_FLAG_ENTRY.name;
 
 /** The standalone prune preview flag name. */
 export const DRY_RUN_FLAG = DRY_RUN_FLAG_ENTRY.name;

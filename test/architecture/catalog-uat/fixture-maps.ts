@@ -18,10 +18,13 @@ import { PLUGIN_PENDING_FIXTURES } from "./fixtures/plugin-pending.ts";
 import { PLUGIN_PRUNE_FIXTURES } from "./fixtures/plugin-prune.ts";
 import { PLUGIN_REINSTALL_FIXTURES } from "./fixtures/plugin-reinstall.ts";
 import { PLUGIN_RESET_FIXTURES } from "./fixtures/plugin-reset.ts";
+import { PLUGIN_SEARCH_FIXTURES } from "./fixtures/plugin-search.ts";
 import { PLUGIN_UNINSTALL_FIXTURES } from "./fixtures/plugin-uninstall.ts";
 import { PLUGIN_UPDATE_FIXTURES } from "./fixtures/plugin-update.ts";
 import { RECONCILE_APPLIED_FIXTURES } from "./fixtures/reconcile-applied.ts";
+import { SCOPE_ROOTS_FIXTURES } from "./fixtures/scope-roots.ts";
 import { STATE_GENERATION_FIXTURES } from "./fixtures/state-generation.ts";
+import { WORKFLOW_FOLDER_FIXTURES } from "./fixtures/workflow-folder.ts";
 
 import type { CatalogFixture, FixtureMap } from "./fixture-types.ts";
 
@@ -32,6 +35,7 @@ import type { CatalogFixture, FixtureMap } from "./fixture-types.ts";
  */
 export const FIXTURE_MAPS: readonly FixtureMap[] = [
   PLUGIN_LIST_FIXTURES,
+  PLUGIN_SEARCH_FIXTURES,
   PLUGIN_INSTALL_FIXTURES,
   PLUGIN_UNINSTALL_FIXTURES,
   PLUGIN_PRUNE_FIXTURES,
@@ -49,6 +53,8 @@ export const FIXTURE_MAPS: readonly FixtureMap[] = [
   RECONCILE_APPLIED_FIXTURES,
   PLUGIN_RESET_FIXTURES,
   STATE_GENERATION_FIXTURES,
+  SCOPE_ROOTS_FIXTURES,
+  WORKFLOW_FOLDER_FIXTURES,
   MARKETPLACE_REMOVE_FIXTURES,
   MARKETPLACE_UPDATE_FIXTURES,
   PLUGIN_ENABLE_FIXTURES,

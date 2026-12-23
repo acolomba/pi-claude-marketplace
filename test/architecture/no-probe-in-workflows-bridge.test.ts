@@ -76,9 +76,12 @@ const DOCUMENTED_TARGETS: ReadonlyArray<string> = [
   // property of the plugin, never of the session that installed it.
   "extensions/pi-claude-marketplace/bridges/workflows/discover.ts",
   // The barrel re-exports the three entrypoints and the types. A probe symbol
-  // reaching a consumer through here would defeat the gate on the four files
+  // reaching a consumer through here would defeat the gate on the files
   // below without any of them naming it.
   "extensions/pi-claude-marketplace/bridges/workflows/index.ts",
+  // D-SI-02: what decides a placement is the file at the target name, never
+  // what the session has loaded.
+  "extensions/pi-claude-marketplace/bridges/workflows/publish.ts",
   // WLIF-01 / WBRG-04: prepare / commit / abort is the write path. It is the
   // one file where a conditional write could actually be spelled, so it is the
   // target this gate exists for.

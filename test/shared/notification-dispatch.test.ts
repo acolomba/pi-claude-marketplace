@@ -9,6 +9,7 @@ import {
 } from "../../extensions/pi-claude-marketplace/shared/errors.ts";
 import {
   emitContextCascade,
+  emitPluginSearchContext,
   emitReconcileAppliedContextCascade,
   emitUpdateNoOpCascade,
   notify,
@@ -22,12 +23,15 @@ import {
   notifyPluginPathSkipped,
   notifyReconcileAborted,
   notifyReloadStarted,
+  notifyScopeRootsRefused,
+  notifyScopeRootsShared,
   notifyStateGenerationRefused,
   notifyStateGenerationSkipped,
   notifyStopHookOverrideCap,
   notifyUsageError,
   notifyAutoapplyStatus,
   notifyUsageInfo,
+  notifyWorkflowFolderShared,
 } from "../../extensions/pi-claude-marketplace/shared/notification-dispatch.ts";
 import { CENTRAL_ROW_POLICY } from "../../extensions/pi-claude-marketplace/shared/notification-resolve.ts";
 import {
@@ -52,6 +56,7 @@ import type {
   CascadeNotificationMessage,
   NotificationMessage,
   PluginInfoRow,
+  PluginSearchMessage,
   UsageErrorMessage,
 } from "../../extensions/pi-claude-marketplace/shared/notification-types.ts";
 
@@ -489,6 +494,7 @@ for (const { message, outcome, reload } of [
     outcome: true,
     reload: false,
   },
+  { message: { kind: "plugin-search", marketplaces: [] }, outcome: true, reload: false },
 ] satisfies Array<{ message: NotificationMessage; outcome: boolean; reload: boolean }>) {
   test(`classifies ${message.kind} as command outcome ${outcome}`, () => {
     // arrange
@@ -548,6 +554,13 @@ for (const { kind, outcome, emit } of [
     },
   },
   {
+    kind: "scope-roots-refused",
+    outcome: true,
+    emit: (ctx, run) => {
+      notifyScopeRootsRefused(ctx, run, "shared");
+    },
+  },
+  {
     kind: "internal-error",
     outcome: true,
     emit: (ctx, run) => {
@@ -560,6 +573,20 @@ for (const { kind, outcome, emit } of [
     outcome: false,
     emit: (ctx, run) => {
       notifyDiagnostic(ctx, run, "Warning.", ["Detail."]);
+    },
+  },
+  {
+    kind: "scope-roots-shared",
+    outcome: false,
+    emit: (ctx, run) => {
+      notifyScopeRootsShared(ctx, run, "shared");
+    },
+  },
+  {
+    kind: "workflow-folder-shared",
+    outcome: false,
+    emit: (ctx, run) => {
+      notifyWorkflowFolderShared(ctx, run, "shared", ["a@m"]);
     },
   },
   {
@@ -7678,6 +7705,228 @@ test("GEN-03: a state-generation refusal is the command's outcome in json", () =
   });
 });
 
+test("ISO-03: notifyScopeRootsRefused emits one error naming the shared folder and the way out", (t) => {
+  // arrange
+  const ctx = createContext(t);
+
+  // act
+  notifyScopeRootsRefused(ctx, runWithNothingLoaded(), "shared");
+
+  // assert
+  assert.deepStrictEqual(
+    ctx.ui.notify.mock.calls.map((call) => call.arguments),
+    [
+      [
+        "project and user scopes refused: this project's .pi folder is also the Pi agent folder, so both scopes share one store, and nothing was changed. Point PI_CODING_AGENT_DIR at a folder outside this project's .pi folder, or start Pi from another folder, then retry.",
+        "error",
+      ],
+    ],
+  );
+});
+
+test("ISO-03: an uncertain scope-roots refusal is the command's outcome in json and carries only its relation", () => {
+  // arrange
+  const capture = createJsonCapture();
+  const run = { ...runWithNothingLoaded(), entrySink: capture.entrySink };
+  const ctx = {
+    mode: "json",
+    hasUI: false,
+    get ui() {
+      return capture.ui;
+    },
+  };
+
+  // act
+  notifyScopeRootsRefused(ctx, run, "uncertain");
+
+  // assert
+  assert.deepStrictEqual(capture.entries, [
+    {
+      customType: "claude-plugin",
+      payload: {
+        schemaVersion: 1,
+        origin: { kind: "command", commandId: "plugin", invocationId: "test-run" },
+        kind: "scope-roots-refused",
+        severity: "error",
+        needsReload: false,
+        relation: "uncertain",
+      },
+    },
+  ]);
+  capture.assertValid();
+  assert.deepStrictEqual(run.commandState, {
+    hasOutcome: true,
+    needsReload: false,
+    settled: false,
+    delivery: "open",
+  });
+});
+
+test("ISO-01: notifyScopeRootsShared emits one warning that only the user scope is read", (t) => {
+  // arrange
+  const ctx = createContext(t);
+
+  // act
+  notifyScopeRootsShared(ctx, runWithNothingLoaded(), "uncertain");
+
+  // assert
+  assert.deepStrictEqual(
+    ctx.ui.notify.mock.calls.map((call) => call.arguments),
+    [
+      [
+        "project scope skipped: it is not clear whether this project's .pi folder is also the Pi agent folder, so only the user scope is read, and commands that change plugins are refused. Point PI_CODING_AGENT_DIR at a folder outside this project's .pi folder, or start Pi from another folder.",
+        "warning",
+      ],
+    ],
+  );
+});
+
+test("ISO-01: a scope-roots warning goes out before the command's cascade, which is the outcome in json", () => {
+  // arrange
+  const capture = createJsonCapture();
+  const run = { ...runWithNothingLoaded(), entrySink: capture.entrySink };
+  const ctx = {
+    mode: "json",
+    hasUI: false,
+    get ui() {
+      return capture.ui;
+    },
+  };
+
+  // act
+  notifyScopeRootsShared(ctx, run, "shared");
+  notify(ctx, run, { kind: "cascade", marketplaces: [] });
+
+  // assert
+  assert.deepStrictEqual(capture.entries[0], {
+    customType: "claude-plugin",
+    payload: {
+      schemaVersion: 1,
+      origin: { kind: "command", commandId: "plugin", invocationId: "test-run" },
+      kind: "scope-roots-shared",
+      severity: "warning",
+      needsReload: false,
+      relation: "shared",
+    },
+  });
+  assert.deepStrictEqual(
+    capture.entries.map((entry) => {
+      assert.ok(
+        entry.payload !== null && typeof entry.payload === "object" && "kind" in entry.payload,
+      );
+      return entry.payload.kind;
+    }),
+    ["scope-roots-shared", "cascade"],
+  );
+  capture.assertValid();
+  assert.deepStrictEqual(run.commandState, {
+    hasOutcome: true,
+    needsReload: false,
+    settled: false,
+    delivery: "open",
+  });
+});
+
+test("ISO-01: notifyScopeRootsShared appends one load-origin entry in json", () => {
+  // arrange
+  const capture = createJsonCapture();
+  const ctx = {
+    mode: "json",
+    hasUI: false,
+    get ui() {
+      return capture.ui;
+    },
+  };
+  const run: NotificationRun = {
+    origin: { kind: "load" },
+    softDeps: {
+      piSubagentsLoaded: false,
+      mcpImplementation: "none",
+      workflowEngineLoaded: false,
+    },
+    entrySink: capture.entrySink,
+  };
+
+  // act
+  notifyScopeRootsShared(ctx, run, "uncertain");
+
+  // assert
+  assert.deepStrictEqual(capture.entries, [
+    {
+      customType: "claude-plugin",
+      payload: {
+        schemaVersion: 1,
+        origin: { kind: "load" },
+        kind: "scope-roots-shared",
+        severity: "warning",
+        needsReload: false,
+        relation: "uncertain",
+      },
+    },
+  ]);
+  capture.assertValid();
+});
+
+test("WISO-05: notifyWorkflowFolderShared emits one warning that names the plugins and the fix", (t) => {
+  // arrange
+  const ctx = createContext(t);
+
+  // act
+  notifyWorkflowFolderShared(ctx, runWithNothingLoaded(), "shared", ["a@m", "b@m"]);
+
+  // assert
+  assert.deepStrictEqual(
+    ctx.ui.notify.mock.calls.map((call) => call.arguments),
+    [
+      [
+        "project workflows show in every project: this project's .pi/workflows folder is your user workflow folder, and these project plugins keep workflows there: a@m, b@m. To fix it, uninstall them at project scope and install them at user scope.",
+        "warning",
+      ],
+    ],
+  );
+});
+
+test("WISO-05: notifyWorkflowFolderShared appends one load-origin entry in json", () => {
+  // arrange
+  const capture = createJsonCapture();
+  const ctx = {
+    mode: "json",
+    hasUI: false,
+    get ui() {
+      return capture.ui;
+    },
+  };
+  const run: NotificationRun = {
+    origin: { kind: "load" },
+    softDeps: {
+      piSubagentsLoaded: false,
+      mcpImplementation: "none",
+      workflowEngineLoaded: false,
+    },
+    entrySink: capture.entrySink,
+  };
+
+  // act
+  notifyWorkflowFolderShared(ctx, run, "uncertain", ["a@m"]);
+
+  // assert
+  assert.deepStrictEqual(capture.entries, [
+    {
+      customType: "claude-plugin",
+      payload: {
+        schemaVersion: 1,
+        origin: { kind: "load" },
+        kind: "workflow-folder-shared",
+        severity: "warning",
+        needsReload: false,
+        relation: "uncertain",
+        plugins: ["a@m"],
+      },
+    },
+  ]);
+  capture.assertValid();
+});
+
 test("notifyBackgroundUpdate names the updated plugins at info severity", (t) => {
   // arrange
   const ctx = createContext(t);
@@ -8111,6 +8360,44 @@ test("reconcile context dispatch of a failed row omits reload and stamps error s
   ]);
 });
 
+test("SROW-02: plugin search context dispatch resolves its rows under the given policy", (t) => {
+  // arrange
+  const ctx = createContext(t);
+  const run = runWithAllLoaded();
+  const message = {
+    kind: "plugin-search",
+    cardinality: "plural",
+    label: "Plugin search",
+    tally: { verb: "matched", count: 1 },
+    marketplaces: [
+      {
+        name: "official",
+        scope: "user",
+        plugins: [
+          {
+            status: "available",
+            name: "alpha",
+            version: "1.0.0",
+            severity: "info",
+            reasons: ["lsp"],
+          },
+        ],
+      },
+    ],
+  } satisfies Parameters<typeof emitPluginSearchContext>[2];
+
+  // act
+  emitPluginSearchContext(ctx, run, message, {
+    available: { markers: false, contentReasons: true },
+  });
+
+  // assert
+  assert.deepStrictEqual(
+    ctx.ui.notify.mock.calls.map((call) => call.arguments),
+    [["○ alpha@official [user] v1.0.0 (available) {lsp}\n\nPlugin search: 1 matched"]],
+  );
+});
+
 /*
  * Summary delivery through the public entry points.
  *
@@ -8250,4 +8537,217 @@ test("an applied reconcile with only a skipped marketplace emits the marketplace
     "A marketplace operation needs attention.\n\n● official [user] (skipped)",
     "warning",
   ]);
+});
+
+const SEARCH_LONG_DESCRIPTION =
+  "Review code changes with several specialized agents, then summarize every finding";
+
+function pluginSearch(
+  matched: number,
+  marketplaces: PluginSearchMessage["marketplaces"],
+): PluginSearchMessage {
+  return {
+    kind: "plugin-search",
+    label: "Plugin search",
+    cardinality: "plural",
+    tally: { verb: "matched", count: matched },
+    marketplaces,
+  };
+}
+
+const SEARCH_INSTALLED_MATCH = {
+  name: "official",
+  scope: "user",
+  plugins: [
+    {
+      status: "installed",
+      name: "code-review",
+      version: "1.2.0",
+      description: SEARCH_LONG_DESCRIPTION,
+      dependencies: [],
+      severity: "info",
+      needsReload: false,
+    },
+  ],
+} as const satisfies PluginSearchMessage["marketplaces"][number];
+
+const SEARCH_AVAILABLE_MATCH = {
+  name: "community",
+  scope: "project",
+  plugins: [{ status: "available", name: "review-tools", version: "0.3.0", severity: "info" }],
+} as const satisfies PluginSearchMessage["marketplaces"][number];
+
+const SEARCH_FAILED_CATALOG = {
+  name: "broken",
+  scope: "user",
+  status: "failed",
+  severity: "error",
+  plugins: [],
+} as const satisfies PluginSearchMessage["marketplaces"][number];
+
+for (const { name, message, expected } of [
+  {
+    name: "SROW-01 / SROW-03: prints the matches and the matched tally at info, with no reload hint",
+    message: pluginSearch(2, [SEARCH_INSTALLED_MATCH, SEARCH_AVAILABLE_MATCH]),
+    expected: [
+      [
+        "● code-review@official [user] v1.2.0 (installed)",
+        `    ${SEARCH_LONG_DESCRIPTION.slice(0, 63)}...`,
+        "○ review-tools@community [project] v0.3.0 (available)",
+        "",
+        "Plugin search: 2 matched",
+      ].join("\n"),
+    ],
+  },
+  {
+    name: "SRCH-08: prints a failed catalog under the matches at error, with the failure tally",
+    message: pluginSearch(1, [SEARCH_AVAILABLE_MATCH, SEARCH_FAILED_CATALOG]),
+    expected: [
+      [
+        "A marketplace operation has failed.",
+        "",
+        "○ review-tools@community [project] v0.3.0 (available)",
+        "",
+        "⊘ broken [user] (failed)",
+        "",
+        "Plugin search: 1 failure, 1 matched",
+      ].join("\n"),
+      "error",
+    ],
+  },
+  {
+    name: "SRCH-08: a failed catalog with no match prints no no-match line",
+    message: pluginSearch(0, [SEARCH_FAILED_CATALOG]),
+    expected: [
+      [
+        "A marketplace operation has failed.",
+        "",
+        "⊘ broken [user] (failed)",
+        "",
+        "Plugin search: 1 failure",
+      ].join("\n"),
+      "error",
+    ],
+  },
+  {
+    name: "SRCH-06: a search with no match and no failure prints only the no-match line",
+    message: pluginSearch(0, []),
+    expected: ["Plugin search: nothing matched."],
+  },
+] satisfies readonly {
+  readonly name: string;
+  readonly message: PluginSearchMessage;
+  readonly expected: readonly unknown[];
+}[]) {
+  test(name, (t) => {
+    // arrange
+    const ctx = createContext(t);
+
+    // act
+    notify(ctx, runWithAllLoaded(), message);
+
+    // assert
+    assert.deepStrictEqual(
+      ctx.ui.notify.mock.calls.map((call) => call.arguments),
+      [expected],
+    );
+  });
+}
+
+test("SROW-04: the JSON payload holds one search row per match and the failed catalogs", () => {
+  // arrange
+  const capture = createJsonCapture();
+  const ctx = {
+    mode: "json",
+    hasUI: false,
+    get ui() {
+      return capture.ui;
+    },
+  };
+  const run = { ...runWithNothingLoaded(), entrySink: capture.entrySink };
+  const message = pluginSearch(2, [
+    SEARCH_INSTALLED_MATCH,
+    SEARCH_AVAILABLE_MATCH,
+    SEARCH_FAILED_CATALOG,
+  ]);
+
+  // act
+  notify(ctx, run, message);
+
+  // assert
+  assert.deepStrictEqual(
+    capture.entries.map((entry) => entry.payload),
+    [
+      {
+        schemaVersion: 1,
+        kind: "plugin-search",
+        origin: { kind: "command", commandId: "plugin", invocationId: "test-run" },
+        severity: "error",
+        needsReload: false,
+        summary: "A marketplace operation has failed.",
+        tally: {
+          label: "Plugin search",
+          failures: 1,
+          warnings: 0,
+          success: { count: 2, verb: "matched" },
+        },
+        plugins: [
+          {
+            status: "installed",
+            name: "code-review",
+            id: "code-review@official",
+            reasons: [],
+            scope: "user",
+            version: "1.2.0",
+            description: SEARCH_LONG_DESCRIPTION,
+            marketplace: "official",
+          },
+          {
+            status: "available",
+            name: "review-tools",
+            id: "review-tools@community",
+            reasons: [],
+            version: "0.3.0",
+            marketplace: "community",
+            scope: "project",
+          },
+        ],
+        marketplaces: [{ name: "broken", scope: "user", status: "failed", plugins: [] }],
+      },
+    ],
+  );
+  capture.assertValid();
+});
+
+test("SRCH-06: the JSON payload of an empty search has no tally and empty lists", () => {
+  // arrange
+  const capture = createJsonCapture();
+  const ctx = {
+    mode: "json",
+    hasUI: false,
+    get ui() {
+      return capture.ui;
+    },
+  };
+  const run = { ...runWithNothingLoaded(), entrySink: capture.entrySink };
+
+  // act
+  notify(ctx, run, pluginSearch(0, []));
+
+  // assert
+  assert.deepStrictEqual(
+    capture.entries.map((entry) => entry.payload),
+    [
+      {
+        schemaVersion: 1,
+        kind: "plugin-search",
+        origin: { kind: "command", commandId: "plugin", invocationId: "test-run" },
+        severity: "info",
+        needsReload: false,
+        plugins: [],
+        marketplaces: [],
+      },
+    ],
+  );
+  capture.assertValid();
 });

@@ -4,6 +4,7 @@ import {
   InstallMarketplaceAddError,
   PluginShapeError,
   StateLockHeldError,
+  WorkflowPlacementRefusedError,
 } from "../../shared/errors.ts";
 import { classifyGitHostFailure } from "../../shared/git-failure-classifiers.ts";
 import {
@@ -160,8 +161,9 @@ function composeNotInstallableMessage(
 
 /**
  * FLR-01 / D-02: the reasons of the runtime-throw row. A held state lock reads
- * `lock held`, as uninstall's row does; a git host that refused the clone reads
- * its git-host reason; any other throw has none.
+ * `lock held`, as uninstall's row does; a refused workflow placement reads its
+ * own reason (D-SI-02); a git host that refused the clone reads its git-host
+ * reason; any other throw has none.
  */
 function runtimeFailureReasons(
   err: unknown,
@@ -169,6 +171,10 @@ function runtimeFailureReasons(
 ): readonly ContentReason[] {
   if (err instanceof StateLockHeldError) {
     return ["lock held"];
+  }
+
+  if (err instanceof WorkflowPlacementRefusedError) {
+    return [err.reason];
   }
 
   return gitReason !== undefined ? [gitReason] : [];

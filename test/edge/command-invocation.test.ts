@@ -6,6 +6,7 @@ import { It, mock, verify, when } from "strong-mock";
 
 import { registerCommandInvocation } from "../../extensions/pi-claude-marketplace/edge/command-invocation.ts";
 import { captureDebugLog } from "../platform/debug-log-capture.ts";
+import { restoreEnvironmentAfter } from "../platform/process-environment.ts";
 
 import type { RunSettings } from "../../extensions/pi-claude-marketplace/domain/run-settings.ts";
 import type {
@@ -262,6 +263,36 @@ for (const source of ["interactive", "rpc"] as const) {
     // act
     const outcome = await input(
       { type: "input", text: "/demo:greet   Ada  'New York'  ", source },
+      ctx,
+    );
+
+    // assert
+    assert.deepStrictEqual(outcome, { action: "transform", text: "Greet Ada." });
+    verify(pi);
+    verify(ctx);
+    verify(invoke);
+  });
+}
+
+for (const { relation, agentDir, projectTrusted } of [
+  { relation: "shared", agentDir: "/workspace/.pi", projectTrusted: false },
+  { relation: "distinct", agentDir: "/agent", projectTrusted: true },
+] as const) {
+  test(`ISO-04: a typed command of a trusted project whose scope roots are ${relation} asks with the project ${projectTrusted ? "loaded" : "unloaded"}`, async (t) => {
+    // arrange
+    restoreEnvironmentAfter(t, ["PI_CODING_AGENT_DIR"]);
+    process.env.PI_CODING_AGENT_DIR = agentDir;
+    const invoke = mock<CommandInvoker>({ exactParams: true, name: "command invocation" });
+    when(() => invoke({ ...greetRequest("Ada"), projectTrusted }))
+      .thenResolve({ kind: "send", text: "Greet Ada.", settings: undefined, fork: undefined })
+      .times(1);
+    const ctx = invocationContext();
+    const { pi, input } = register(invoke);
+    expectInvocationReads(pi);
+
+    // act
+    const outcome = await input(
+      { type: "input", text: "/demo:greet Ada", source: "interactive" },
       ctx,
     );
 

@@ -36,6 +36,8 @@ void ("dangling reference" satisfies FailureReason);
 void ("concurrently uninstalled" satisfies FailureReason);
 void ("concurrently updated" satisfies FailureReason);
 void ("git missing" satisfies FailureReason);
+void ("workflow folder shared" satisfies FailureReason);
+void ("workflow name taken" satisfies FailureReason);
 void ("cross-marketplace" satisfies Reason);
 // @ts-expect-error cascade-specific reasons are not shared failure-class reasons
 void ("cross-marketplace" satisfies FailureReason);
@@ -53,6 +55,8 @@ void ("hook type mismatch" satisfies FailureReason);
 void ("hook matcher mismatch" satisfies Reason);
 // @ts-expect-error D-RG3-02: a hook matcher mismatch is a command-private reason, not a failure
 void ("hook matcher mismatch" satisfies FailureReason);
+// @ts-expect-error D-SI-02: the removal verbs own workflow kept on their own rows
+void ("workflow kept" satisfies FailureReason);
 
 void ("skill" satisfies DegradeKind);
 void ("command" satisfies DegradeKind);

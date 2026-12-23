@@ -134,6 +134,8 @@ export interface InstallMissingDependencyOptions {
    * and its closure, as on `InstallPluginOptions`.
    */
   readonly transportContext?: PluginTransportContext;
+  /** D-SI-02: reads the other claimants' records, as on `InstallPluginOptions`. */
+  readonly readWorkflowClaims?: InstallLedgerOptions["readWorkflowClaims"];
   /** LAYER-07: the `marketplace add` seam, as on `InstallPluginOptions`. */
   readonly marketplaceAdd?: InstallLedgerOptions["marketplaceAdd"];
 }
@@ -386,12 +388,7 @@ async function installMissingDependencyWithTransaction(
   }
 
   // D-03-INV: drops the root marketplace's completion cache, same as install.
-  const warnings = await collectInstallPostCommitWarnings(
-    outcome.root,
-    completionCache,
-    scope,
-    true,
-  );
+  const warnings = await collectInstallPostCommitWarnings(outcome.root, completionCache, true);
   const discoveryMessages = new Map(
     outcome.root.discoveryWarnings.map((warning) => [warning.message, warning]),
   );

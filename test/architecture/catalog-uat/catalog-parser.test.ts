@@ -63,6 +63,21 @@ test("loadCatalogExamples maps the non-command catalog sections exactly", () => 
     "```text",
     "refused bytes",
     "```",
+    "## scope-roots-shared",
+    "<!-- catalog-state: shared -->",
+    "```text",
+    "shared bytes",
+    "```",
+    "## scope-roots-refused",
+    "<!-- catalog-state: uncertain -->",
+    "```text",
+    "uncertain bytes",
+    "```",
+    "## workflow-folder-shared",
+    "<!-- catalog-state: shared -->",
+    "```text",
+    "workflow bytes",
+    "```",
   ].join("\n");
 
   // act & assert
@@ -87,6 +102,21 @@ test("loadCatalogExamples maps the non-command catalog sections exactly", () => 
       state: "refused",
       expected: "refused bytes",
     },
+    {
+      section: "scope-roots-shared",
+      state: "shared",
+      expected: "shared bytes",
+    },
+    {
+      section: "scope-roots-refused",
+      state: "uncertain",
+      expected: "uncertain bytes",
+    },
+    {
+      section: "workflow-folder-shared",
+      state: "shared",
+      expected: "workflow bytes",
+    },
   ]);
 });
 
@@ -98,8 +128,8 @@ test("loadCatalogExamples parses every independent catalog tuple", async () => {
   const examples = loadCatalogExamples(catalog);
 
   // assert
-  assert.equal(examples.length, 354);
-  assert.equal(new Set(examples.map(({ section }) => section)).size, 25);
+  assert.equal(examples.length, 376);
+  assert.equal(new Set(examples.map(({ section }) => section)).size, 29);
   assert.deepStrictEqual(examples[0], {
     section: "/claude:plugin list",
     state: "empty",

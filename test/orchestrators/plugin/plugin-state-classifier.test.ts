@@ -2,17 +2,17 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
 import {
-  candidateFor,
   classifyInstalledRecord,
   classifyManifestEntry,
+  classifyPluginFact,
   type InstalledClassification,
   type InstalledRecordLike,
   type ManifestEntryClassification,
   type UpgradeCandidate,
 } from "../../../extensions/pi-claude-marketplace/orchestrators/plugin/plugin-state-classifier.ts";
 
-import type { ActiveMcpImplementation } from "../../../extensions/pi-claude-marketplace/domain/mcp-implementation.ts";
 import type { ResolvedPlugin } from "../../../extensions/pi-claude-marketplace/domain/resolver-types.ts";
+import type { PluginFact } from "../../../extensions/pi-claude-marketplace/shared/completion-cache.ts";
 
 void ("partially-installed-upgradable" satisfies InstalledClassification);
 void ("remote" satisfies ManifestEntryClassification);
@@ -101,7 +101,7 @@ const installedCases: readonly InstalledCase[] = [
     persisted: () => installedRecord(false, ["lspServers"]),
     candidate: () => ({
       upgradable: true,
-      resolved: partiallyAvailableResolution("disabled-partial"),
+      resolved: { state: "partially-available", unsupported: ["lspServers"] },
     }),
     status: "installed",
   },
@@ -114,7 +114,7 @@ const installedCases: readonly InstalledCase[] = [
   {
     name: "marks an enabled clean record with a clean newer candidate upgradable",
     persisted: () => installedRecord(true, []),
-    candidate: () => ({ upgradable: true, resolved: installableResolution("clean-candidate") }),
+    candidate: () => ({ upgradable: true, resolved: { state: "installable", unsupported: [] } }),
     status: "upgradable",
   },
   {
@@ -122,7 +122,7 @@ const installedCases: readonly InstalledCase[] = [
     persisted: () => installedRecord(true, []),
     candidate: () => ({
       upgradable: true,
-      resolved: partiallyAvailableResolution("partial-candidate"),
+      resolved: { state: "partially-available", unsupported: ["lspServers"] },
     }),
     status: "partially-upgradable",
   },
@@ -131,7 +131,7 @@ const installedCases: readonly InstalledCase[] = [
     persisted: () => installedRecord(true, []),
     candidate: () => ({
       upgradable: true,
-      resolved: unavailableResolution("unavailable-candidate"),
+      resolved: { state: "unavailable", unsupported: [] },
     }),
     status: "upgradable",
   },
@@ -152,7 +152,7 @@ const installedCases: readonly InstalledCase[] = [
     persisted: () => installedRecord(true, ["lspServers"]),
     candidate: () => ({
       upgradable: true,
-      resolved: installableResolution("clean-promotion"),
+      resolved: { state: "installable", unsupported: [] },
     }),
     status: "partially-installed-upgradable",
   },
@@ -161,7 +161,7 @@ const installedCases: readonly InstalledCase[] = [
     persisted: () => installedRecord(true, ["lspServers"]),
     candidate: () => ({
       upgradable: true,
-      resolved: partiallyAvailableResolution("partial-reapply"),
+      resolved: { state: "partially-available", unsupported: ["lspServers"] },
     }),
     status: "partially-installed-upgradable",
   },
@@ -170,7 +170,7 @@ const installedCases: readonly InstalledCase[] = [
     persisted: () => installedRecord(true, ["lspServers"]),
     candidate: () => ({
       upgradable: true,
-      resolved: unavailableResolution("unavailable-partial-candidate"),
+      resolved: { state: "unavailable", unsupported: [] },
     }),
     status: "partially-installed",
   },
@@ -239,77 +239,57 @@ describe("classifyManifestEntry", () => {
   }
 });
 
-/** An installable resolution whose one sse server only pi-mcp-adapter runs. */
-function sseResolution(name: string): ResolvedPlugin {
-  const sse = { type: "sse", url: "http://127.0.0.1:9/sse" };
-  return {
-    state: "installable",
-    installable: true,
-    name,
-    pluginRoot: `/plugins/${name}`,
-    supported: [],
-    unsupported: [],
-    notes: [],
-    componentPaths: { skills: [], commands: [], agents: [], workflows: [] },
-    mcpServers: { events: sse },
-    declaredMcpServers: { events: sse },
-    defaultEnabled: true,
-  };
-}
-
-describe("candidateFor", () => {
-  const viewCases = [
-    { active: "adapter", state: "installable", unsupported: [] },
-    { active: "builtin", state: "partially-available", unsupported: ["mcpServers"] },
-    { active: "none", state: "installable", unsupported: [] },
+describe("classifyPluginFact", () => {
+  for (const { title, fact, status } of [
+    {
+      title: "maps a plugin that is not downloaded to remote",
+      fact: { kind: "cold" },
+      status: "remote",
+    },
+    {
+      title: "maps a failed read to unavailable",
+      fact: { kind: "failed", reason: "unreadable" },
+      status: "unavailable",
+    },
+    {
+      title: "maps a resolved installable plugin to available",
+      fact: { kind: "resolved", state: "installable", unsupported: [], reasons: [] },
+      status: "available",
+    },
+    {
+      title: "maps a resolved partially available plugin without collapsing its state",
+      fact: {
+        kind: "resolved",
+        state: "partially-available",
+        unsupported: ["lspServers"],
+        reasons: [],
+      },
+      status: "partially-available",
+    },
+    {
+      title: "maps a resolved unavailable plugin to unavailable",
+      fact: {
+        kind: "resolved",
+        state: "unavailable",
+        unsupported: [],
+        reasons: ["source missing"],
+      },
+      status: "unavailable",
+    },
   ] satisfies readonly {
-    readonly active: ActiveMcpImplementation;
-    readonly state: ResolvedPlugin["state"];
-    readonly unsupported: readonly string[];
-  }[];
-
-  for (const { active, state, unsupported } of viewCases) {
-    test(`gives an upgradable candidate the ${active} view of its resolution`, () => {
+    readonly title: string;
+    readonly fact: PluginFact;
+    readonly status: ManifestEntryClassification;
+  }[]) {
+    test(title, () => {
       // arrange
-      const candidate: UpgradeCandidate = {
-        upgradable: true,
-        resolved: sseResolution("sse-candidate"),
-      };
-      const expectedView = { state, unsupported };
+      const expectedStatus = status;
 
       // act
-      const view = candidateFor(candidate, active);
+      const factStatus = classifyPluginFact(fact);
 
       // assert
-      const resolved = view.upgradable ? view.resolved : undefined;
-      assert.deepStrictEqual(
-        resolved === undefined || resolved.state === "unavailable"
-          ? resolved
-          : { state: resolved.state, unsupported: resolved.unsupported },
-        expectedView,
-      );
+      assert.strictEqual(factStatus, expectedStatus);
     });
   }
-
-  test("returns a candidate that is not upgradable as it is", () => {
-    // arrange
-    const candidate: UpgradeCandidate = { upgradable: false };
-
-    // act
-    const view = candidateFor(candidate, "builtin");
-
-    // assert
-    assert.strictEqual(view, candidate);
-  });
-
-  test("returns an upgradable candidate without a resolution as it is", () => {
-    // arrange
-    const candidate: UpgradeCandidate = { upgradable: true, resolved: undefined };
-
-    // act
-    const view = candidateFor(candidate, "builtin");
-
-    // assert
-    assert.strictEqual(view, candidate);
-  });
 });

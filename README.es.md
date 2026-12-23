@@ -1,7 +1,11 @@
 <!-- markdownlint-disable MD033 MD041 -->
 
 <p align="center">
-  <img src="https://media.githubusercontent.com/media/acolomba/pi-claude-marketplace/refs/heads/main/images/redpi.png" alt="Pi Claude Marketplace logo" width="360">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="images/redpi-dark.svg">
+    <source media="(prefers-color-scheme: light)" srcset="images/redpi.svg">
+    <img src="https://raw.githubusercontent.com/acolomba/pi-claude-marketplace/refs/heads/main/images/redpi.svg" alt="Logotipo de Pi Claude Marketplace" width="360">
+  </picture>
 </p>
 <!-- markdownlint-enable MD033 MD041 -->
 
@@ -59,6 +63,12 @@ Lista los complementos disponibles para instalar:
 
 ```text
 /claude:plugin list --available
+```
+
+Busca un complemento:
+
+```text
+/claude:plugin search feature
 ```
 
 Instala un complemento:
@@ -331,6 +341,8 @@ Esta extensión replica el comando `/plugin` de Claude Code. Usa `/claude:plugin
 
 ### Mercado
 
+#### marketplace add
+
 Agrega un mercado desde la abreviatura de repositorio de GitHub `owner/repo`.
 
 ```text
@@ -371,12 +383,16 @@ Agrega un mercado local al proyecto actual con `--scope project`. El ámbito pre
 /claude:plugin marketplace add upstash/context7 --scope project
 ```
 
+#### marketplace list
+
 Lista los mercados configurados.
 
 ```text
 /claude:plugin marketplace list
 /claude:plugin marketplace ls
 ```
+
+#### marketplace info
 
 Muestra detalles de un mercado.
 
@@ -385,12 +401,16 @@ Muestra detalles de un mercado.
 /claude:plugin marketplace info context7-marketplace --scope user
 ```
 
+#### marketplace update
+
 Actualiza un mercado. Si omites el nombre, el comando actualiza todos los mercados.
 
 ```text
 /claude:plugin marketplace update context7-marketplace
 /claude:plugin marketplace update
 ```
+
+#### marketplace remove
 
 Elimina un mercado y desinstala sus complementos. Una dependencia que otro complemento todavía necesita sigue instalada.
 
@@ -399,7 +419,7 @@ Elimina un mercado y desinstala sus complementos. Una dependencia que otro compl
 /claude:plugin marketplace rm context7-marketplace
 ```
 
-### Actualización automática
+#### marketplace autoupdate
 
 `autoupdate` es un ajuste de cada mercado. Controla lo que pasa cuando el mercado se actualiza:
 
@@ -418,12 +438,16 @@ Si un mercado no tiene ajuste de `autoupdate`, `autoupdate` está desactivado. L
 
 ### Complemento
 
+#### plugin browse
+
 Explora complementos de forma interactiva en los mercados configurados. En modo interactivo, ejecutar `/claude:plugin` sin argumentos también abre el explorador.
 
 ```text
 /claude:plugin browse
 /claude:plugin
 ```
+
+#### plugin list
 
 Lista los complementos disponibles para instalar. Omite el nombre del mercado para listar en todos los mercados configurados.
 
@@ -442,11 +466,31 @@ Filtra la lista por estado del complemento: instalado, disponible para instalaci
 /claude:plugin list --unavailable
 ```
 
+#### plugin search
+
+Busca complementos en todos los mercados configurados. Un complemento coincide cuando cada término está en su nombre, su nombre para mostrar, su descripción o el nombre de su mercado. Para buscar una frase, ponla entre comillas. Las mejores coincidencias aparecen primero.
+
+```text
+/claude:plugin search context7
+/claude:plugin search "documentation lookup"
+```
+
+Igual que con `list`, filtra los resultados de la búsqueda por estado del complemento: instalado, disponible para instalación, parcialmente disponible (no todas las características son compatibles), remoto (un complemento en un repositorio remoto que aún no se ha obtenido) o no disponible para instalar. Usa `--limit` para mostrar otra cantidad de resultados y `--scope` para buscar en un solo ámbito.
+
+```text
+/claude:plugin search review --available
+/claude:plugin search review --limit 5 --scope project
+```
+
+#### plugin info
+
 Muestra detalles de un complemento.
 
 ```text
 /claude:plugin info context7@context7-marketplace
 ```
+
+#### plugin install
 
 Instala un complemento con el formato `<plugin>@<marketplace>`.
 
@@ -460,7 +504,9 @@ Instala en el ámbito del proyecto en lugar del ámbito de usuario.
 /claude:plugin install context7@context7-marketplace --scope project
 ```
 
-Un complemento puede declarar los otros complementos que necesita. La instalación también los agrega, en el mismo ámbito. Para más información, consulta [Resolución de dependencias](docs/dependency-resolution.md).
+Un complemento puede declarar otros complementos que necesita. La instalación también los agrega, en el mismo ámbito. Para más información, consulta [Resolución de dependencias](docs/dependency-resolution.md).
+
+#### plugin update
 
 Actualiza un complemento instalado, todos los complementos instalados de un mercado, o todos los complementos instalados.
 
@@ -472,6 +518,8 @@ Actualiza un complemento instalado, todos los complementos instalados de un merc
 
 > [!NOTE]
 > Las definiciones de agente en los complementos pueden nombrar un modelo preferido para el agente, por ejemplo, "sonnet" u "opus". Esta extensión descarta estos modelos de forma predeterminada. Para mapearlos a modelos de Pi en la medida de lo posible, usa la opción `--map-model` con `install` y `update`. Mapea `sonnet`, `opus`, `haiku`, `fable`, `best` y `opusplan`, con o sin `[1m]`, a los modelos que Claude Code 2.1.328 elige en la API de Anthropic, por ejemplo `claude-sonnet-5-5`. Conserva los ID de modelo completos que empiezan por `claude-`. Un agente con `model: inherit` siempre recibe `model: ""`, con o sin `--map-model`. Así se ejecuta con el modelo de la sesión, también en un paso de un flujo de trabajo. Una entrada `Agent` o `Task` en `tools` permite que un agente inicie cualquier subagente, aunque la entrada nombre tipos de agente, como en `Agent(helper)`. Para más información, consulta [Personalizar los agentes generados](docs/mcp-compatibility.md#customizing-generated-agents).
+
+#### plugin reinstall
 
 Reinstala un complemento instalado, todos los complementos instalados de un mercado, o todos los complementos instalados.
 
@@ -487,6 +535,8 @@ Limita la reinstalación a un ámbito con `--scope user` o `--scope project`. La
 /claude:plugin reinstall --scope project
 /claude:plugin reinstall @context7-marketplace --scope user
 ```
+
+#### plugin uninstall
 
 Desinstala un complemento.
 
@@ -506,7 +556,9 @@ Elimina también las dependencias que ya no necesita ningún complemento restant
 /claude:plugin uninstall context7@context7-marketplace --prune
 ```
 
-Puedes desinstalar un complemento que otro complemento instalado necesita. Su fila nombra a los dependientes activados como `{dependents unsatisfied}`. El siguiente `/claude:plugin apply` vuelve a instalar el complemento como dependencia, porque los dependientes todavía lo declaran. Si esa instalación falla, `apply` desactiva esos dependientes. Para más información, consulta [Resolución de dependencias](docs/dependency-resolution.md).
+Puedes desinstalar un complemento que otro complemento instalado necesita, y el siguiente `/claude:plugin apply` vuelve a instalar el complemento como dependencia. Si esa instalación falla, `apply` desactiva esos dependientes. Para más información, consulta [Resolución de dependencias](docs/dependency-resolution.md).
+
+#### plugin prune
 
 Para eliminar las instalaciones de dependencias huérfanas sin nombrar un complemento que desinstalar, ejecuta `prune`. Selecciona el ámbito del usuario de forma predeterminada. Usa `--scope project` para seleccionar el ámbito del proyecto.
 
@@ -529,6 +581,8 @@ Recarga Pi después de los cambios. Ni `/reload` ni `/claude:plugin apply` elimi
 ```text
 /reload
 ```
+
+#### plugin reload
 
 Recarga Pi con un comando: `/claude:plugin reload`. En la terminal de Pi, hace lo mismo que `/reload`. Por RPC, que no tiene `/reload`, es la forma de recargar. Una ejecución de una sola vez lo rechaza, porque su siguiente ejecución carga los cambios. Mientras Pi trabaja en un prompt, el comando lo rechaza y no recarga nada. Ejecútalo de nuevo cuando el prompt termine.
 
@@ -568,7 +622,7 @@ El comando `/claude:plugin install` obtiene automáticamente un complemento remo
 
 ### Bootstrap
 
-`Bootstrap` es una configuración en un solo paso. Agrega el mercado oficial de Anthropic, `claude-plugins-official`, en el ámbito de usuario. `autoupdate` está activado de forma predeterminada para este mercado. Si el mercado ya está agregado, `bootstrap` no cambia su ajuste de [`autoupdate`](#actualizaci%C3%B3n-autom%C3%A1tica).
+`Bootstrap` es una configuración en un solo paso. Agrega el mercado oficial de Anthropic, `claude-plugins-official`, en el ámbito de usuario. `autoupdate` está activado de forma predeterminada para este mercado. Si el mercado ya está agregado, `bootstrap` no cambia su ajuste de [`autoupdate`](#marketplace-autoupdate).
 
 ```text
 /claude:plugin bootstrap

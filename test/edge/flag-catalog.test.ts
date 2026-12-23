@@ -34,6 +34,7 @@ import {
   DRY_RUN_FLAG,
   isCatalogVerb,
   KEEP_DATA_FLAG,
+  LIMIT_FLAG,
   parseFlagNames,
   passThroughFlagNames,
   PRUNE_FLAG,
@@ -58,6 +59,7 @@ const EXPECTED_CATALOG_VERBS = [
   "update",
   "list",
   "info",
+  "search",
   "uninstall",
   "prune",
   "reinstall",
@@ -98,6 +100,36 @@ test("completionFlagEntries returns the completable entries in catalog declarati
 
   // assert
   assert.deepStrictEqual(completionEntries, expectedEntries);
+});
+
+test("completionFlagEntries offers list's status filters, then the limit flag with the default limit, for search (SCMD-02)", () => {
+  // arrange
+  const expectedEntries = [
+    { name: "--installed", description: "Show installed plugins" },
+    { name: "--available", description: "Show available plugins" },
+    { name: "--unavailable", description: "Show unavailable plugins" },
+    { name: "--partial", description: "Show partially available plugins" },
+    { name: "--remote", description: "Show remote plugins" },
+    { name: "--limit", description: "Show at most <n> matches (default: 20)" },
+  ];
+
+  // act
+  const completionEntries = completionFlagEntries("search");
+
+  // assert
+  assert.deepStrictEqual(completionEntries, expectedEntries);
+});
+
+test("WR-01 / SRCH-09: LIMIT_FLAG is the name search parses for its limit", () => {
+  // arrange
+  const expectedLimitFlag = "--limit";
+
+  // act
+  const parseNames = parseFlagNames("search");
+
+  // assert
+  assert.strictEqual(LIMIT_FLAG, expectedLimitFlag);
+  assert.ok(parseNames.has(LIMIT_FLAG));
 });
 
 test("completionFlagEntries carries the description of a single-entry verb through to the candidate", () => {

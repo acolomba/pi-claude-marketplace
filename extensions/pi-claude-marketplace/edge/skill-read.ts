@@ -1,6 +1,7 @@
 import { homedir } from "node:os";
 
 import { FORK_INTERRUPTED, forkToolText } from "../domain/fork-plan.ts";
+import { projectScopeLoads } from "../orchestrators/scope-roots.ts";
 import { NO_SKILL_HOOK_STARTER } from "../orchestrators/skill-hooks.ts";
 import {
   fillSkillRead,
@@ -199,16 +200,21 @@ export function registerSkillReadFill(
   ): Promise<ToolResultEventResult | undefined> => {
     let request: SkillReadRequest;
     try {
+      const commands = pi.getCommands();
+      const { cwd } = ctx;
+      const piTrusts = ctx.isProjectTrusted();
       request = {
-        commands: pi.getCommands(),
-        file: skillReadPath(requested, ctx.cwd, home()),
+        commands,
+        file: skillReadPath(requested, cwd, home()),
         text,
         offset: numberInput(event.input.offset),
         limit: numberInput(event.input.limit),
-        cwd: ctx.cwd,
-        projectTrusted: ctx.isProjectTrusted(),
+        cwd,
         sessionId: ctx.sessionManager.getSessionId(),
         thinkingLevel: pi.getThinkingLevel(),
+        // ISO-04: a project of a shared store is not loaded, so its skills
+        // read as the user scope's.
+        projectTrusted: await projectScopeLoads(cwd, piTrusts),
       };
     } catch (err) {
       hookDebugLog(`a skill read fill failed: ${errorMessage(err)}`, "skills");

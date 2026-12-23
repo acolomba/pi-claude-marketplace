@@ -31,6 +31,7 @@ import { resolveCommandError } from "./notification-command-error.ts";
 import {
   composeMarketplaceCloneLines,
   composePluginLines,
+  composePluginSearchBody,
   composeReconcileAppliedBody,
   formatEnvelopeArguments,
   formatRawSurface,
@@ -48,6 +49,7 @@ import { toWirePayload } from "./notification-json.ts";
 import {
   presentCascade,
   presentNotification,
+  presentPluginSearch,
   presentReconcileApplied,
   presentUpdateNoOp,
 } from "./notification-present.ts";
@@ -84,8 +86,10 @@ import type {
   LoadSurface,
   McpConfigNotice,
   NotificationMessage,
+  PluginSearchMessage,
   ReconcileAppliedCascadeMessage,
   RetainedWorkflowStaging,
+  ScopeRootsOverlap,
   StateGenerationFinding,
   UsageErrorMessage,
 } from "./notification-types.ts";
@@ -112,6 +116,7 @@ function isStructuredOutcome(presentation: NotificationPresentation): boolean {
     case "prune-empty":
     case "prune-committed-warning":
     case "reconcile-applied-cascade":
+    case "plugin-search":
       return true;
   }
 }
@@ -123,9 +128,12 @@ function isRawOutcome(presentation: ResolvedRawSurface | CommandErrorPresentatio
     case "autoapply-status":
     case "reload-started":
     case "state-generation-refused":
+    case "scope-roots-refused":
     case "internal-error":
       return true;
     case "diagnostic":
+    case "scope-roots-shared":
+    case "workflow-folder-shared":
     case "reconcile-aborted":
     case "plugin-path-skipped":
     case "state-generation-skipped":
@@ -371,17 +379,63 @@ export function notifyStateGenerationRefused(
 }
 
 /**
+ * ISO-03 / D-SI-01: sends the outcome of a command that refused, and changed
+ * nothing, because this project's `.pi` folder is, or may be, the Pi agent
+ * folder.
+ */
+export function notifyScopeRootsRefused(
+  ctx: NotificationContext,
+  run: NotificationRun,
+  relation: ScopeRootsOverlap,
+): void {
+  emitPresentation(ctx, run, resolveRawSurface({ kind: "scope-roots-refused", relation }));
+}
+
+/**
+ * ISO-01: warns that the project scope is read as the user scope, or skipped,
+ * because this project's `.pi` folder is, or may be, the Pi agent folder. A
+ * read-only command sends it before its own outcome, which it never counts as,
+ * and the load sends it as a load entry.
+ */
+export function notifyScopeRootsShared(
+  ctx: NotificationContext,
+  run: NotificationRun,
+  relation: ScopeRootsOverlap,
+): void {
+  emitPresentation(ctx, run, resolveRawSurface({ kind: "scope-roots-shared", relation }));
+}
+
+/**
+ * WISO-05 / D-SI-02: warns that the listed project plugins keep workflows in
+ * this project's `.pi/workflows` folder, which is, or may be, the user workflow
+ * folder, so those workflows show in every project. The load sends it; it is
+ * never a command's outcome.
+ */
+export function notifyWorkflowFolderShared(
+  ctx: NotificationContext,
+  run: NotificationRun,
+  relation: ScopeRootsOverlap,
+  plugins: readonly string[],
+): void {
+  emitPresentation(
+    ctx,
+    run,
+    resolveRawSurface({ kind: "workflow-folder-shared", relation, plugins }),
+  );
+}
+
+/**
  * S2 / PR #51: the out-of-band seam for post-cascade hygiene warnings
  * (RAWS-02).
  *
  * Surfaces post-state-commit warnings (data-dir mkdir deferred,
- * completion-cache refresh deferred, agent foreign-content preserved,
- * bridge-side soft warnings) that have no representation in the
- * `MarketplaceNotificationMessage` cascade body. The reconcile apply pass
- * collects these from `InstallPluginOutcome.postCommitWarnings` across the
- * install bucket and calls this helper once -- a sanctioned exception to the
- * per-cascade single-notify discipline (RECON-04 / IL-2) that mirrors
- * `import/execute.ts`'s `pushDiagnostic` channel.
+ * agent foreign-content preserved, bridge-side soft warnings) that have no
+ * representation in the `MarketplaceNotificationMessage` cascade body. The
+ * reconcile apply pass collects these from
+ * `InstallPluginOutcome.postCommitWarnings` across the install bucket and calls
+ * this helper once -- a sanctioned exception to the per-cascade single-notify
+ * discipline (RECON-04 / IL-2) that mirrors `import/execute.ts`'s
+ * `pushDiagnostic` channel.
  *
  * The producers compose the header, which counts the lines, and redact the
  * lines (D-05). This helper builds the `diagnostic` kind, and the text strategy
@@ -605,6 +659,8 @@ function formatPresentationBody(presentation: NotificationPresentation): string 
       return formatCascadePresentation(presentation);
     case "reconcile-applied-cascade":
       return composeReconcileAppliedBody(presentation.marketplaces);
+    case "plugin-search":
+      return composePluginSearchBody(presentation.marketplaces);
     case "marketplace-info":
       return renderMarketplaceInfo(presentation.message);
     case "plugin-info":
@@ -724,4 +780,14 @@ export function emitReconcileAppliedContextCascade(
   rowPolicies: RowPolicyMap,
 ): void {
   emitPresentation(ctx, run, presentReconcileApplied(run, message, rowPolicies));
+}
+
+/** SROW-02: emits a plugin search under the command's own row policies. */
+export function emitPluginSearchContext(
+  ctx: NotificationContext,
+  run: NotificationRun,
+  message: PluginSearchMessage,
+  rowPolicies: RowPolicyMap,
+): void {
+  emitPresentation(ctx, run, presentPluginSearch(run, message, rowPolicies));
 }

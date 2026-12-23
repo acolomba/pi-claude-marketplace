@@ -11,6 +11,7 @@ import {
   rename,
   rm,
   stat,
+  symlink,
   writeFile,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -54,6 +55,7 @@ import {
   BridgeStagingError,
   McpConfigFileError,
   McpServerCollisionError,
+  WorkflowTargetOccupiedError,
 } from "../../../extensions/pi-claude-marketplace/shared/errors-bridges.ts";
 import {
   CleanupContextError,
@@ -67,6 +69,8 @@ import {
   PluginUpdatePhase3Error,
   StateLockCompromisedError,
   StateLockHeldError,
+  WorkflowClaimsUnreadableError,
+  WorkflowFolderSharedError,
 } from "../../../extensions/pi-claude-marketplace/shared/errors.ts";
 import { pathExists } from "../../../extensions/pi-claude-marketplace/shared/fs-utils.ts";
 import { PLAIN_BLOCK, sameGrantForms } from "../../bridges/agents/agent-grant-seeds.ts";
@@ -5346,7 +5350,6 @@ test("successful update finalizes routes before dropping only its captured cache
       });
 
       const completionCache = createCompletionCache();
-      const peerCache = createCompletionCache();
       const hooksRouting = createHooksRouting(createHooksRuntime(), { readHooksJson });
       const events: string[] = [];
       const rebuildRoutingTables = hooksRouting.rebuildRoutingTables.bind(hooksRouting);
@@ -5358,32 +5361,20 @@ test("successful update finalizes routes before dropping only its captured cache
       const drop = testContext.mock.method(
         completionCache,
         "dropMarketplaceCache",
-        async (...args: Parameters<typeof dropMarketplaceCache>) => {
-          const [, , marketplace] = args;
+        async (cachePath: string) => {
           const state = await loadState(locations.extensionRoot);
           events.push(
             `cache-dropped:${state.marketplaces.mp?.plugins.hello?.version ?? "missing"}`,
           );
-          assert.strictEqual(marketplace, "mp");
-          await dropMarketplaceCache(...args);
+          await dropMarketplaceCache(cachePath);
         },
       );
       const operations = createPluginUpdateOperations(hooksRouting, completionCache);
       const targetPath = await locations.pluginCacheFile("mp");
       const unrelatedPath = await locations.pluginCacheFile("other");
-      const staleTarget = [{ name: "stale-target", status: "available" }] as const;
-      const staleUnrelated = [{ name: "stale-unrelated", status: "available" }] as const;
-      const stalePeer = [{ name: "stale-peer", status: "available" }] as const;
-      await completionCache.getPluginIndex(targetPath, "project", "mp", () =>
-        Promise.resolve(staleTarget),
-      );
-      await rm(targetPath, { force: true });
-      await completionCache.getPluginIndex(unrelatedPath, "project", "other", () =>
-        Promise.resolve(staleUnrelated),
-      );
-      await rm(unrelatedPath, { force: true });
-      await peerCache.getPluginIndex(targetPath, "project", "mp", () => Promise.resolve(stalePeer));
-      await rm(targetPath, { force: true });
+      await mkdir(path.dirname(targetPath), { recursive: true });
+      await writeFile(targetPath, "target\n", "utf8");
+      await writeFile(unrelatedPath, "unrelated\n", "utf8");
       const { ctx, run, notifications } = makeCtx();
 
       // act
@@ -5396,20 +5387,6 @@ test("successful update finalizes routes before dropping only its captured cache
       });
 
       // assert
-      const freshTarget = [{ name: "fresh-target", status: "available" }] as const;
-      const targetRows = await completionCache.getPluginIndex(targetPath, "project", "mp", () =>
-        Promise.resolve(freshTarget),
-      );
-      const unrelatedRows = await completionCache.getPluginIndex(
-        unrelatedPath,
-        "project",
-        "other",
-        () => Promise.resolve([{ name: "unexpected-unrelated-rebuild", status: "available" }]),
-      );
-      const peerRows = await peerCache.getPluginIndex(targetPath, "project", "mp", () =>
-        Promise.resolve([{ name: "unexpected-peer-rebuild", status: "available" }]),
-      );
-
       assert.deepStrictEqual(notifications, [
         {
           message:
@@ -5420,12 +5397,11 @@ test("successful update finalizes routes before dropping only its captured cache
         (await loadState(locations.extensionRoot)).marketplaces.mp?.plugins.hello?.version,
         "1.0.1",
       );
-      assert.deepStrictEqual(targetRows, freshTarget);
-      assert.deepStrictEqual(unrelatedRows, staleUnrelated);
-      assert.deepStrictEqual(peerRows, stalePeer);
+      assert.strictEqual(await pathExists(targetPath), false);
+      assert.strictEqual(await readFile(unrelatedPath, "utf8"), "unrelated\n");
       assert.deepStrictEqual(events, ["routes-finalized", "cache-dropped:1.0.1"]);
       assert.strictEqual(drop.mock.callCount(), 1);
-      assert.deepStrictEqual(drop.mock.calls[0]?.arguments, [targetPath, "project", "mp"]);
+      assert.deepStrictEqual(drop.mock.calls[0]?.arguments, [targetPath]);
     } finally {
       await rm(cwd, { recursive: true, force: true });
     }
@@ -7327,7 +7303,7 @@ test("D-UPD: update on a disabled plugin refreshes version pin BUT keeps resourc
  * separates the two.
  *
  * The version bump rides in the SAME rewrite as the control. The marketplace
- * manifest is served from a process-lifetime cache keyed on `(mtimeMs, size)`,
+ * manifest is served from a process-lifetime cache keyed on the file's identity,
  * so a rewrite the cache declines to notice would leave `update` looking at the
  * OLD entry -- and the enablement assertion below would then pass for the wrong
  * reason, proving nothing. The plugin's own `plugin.json` carries no version
@@ -7447,7 +7423,7 @@ test("DFEN-07 / D-103-10: update against a flipped defaultEnabled moves the vers
  *
  * Every declaration is flipped between the install and the update, and the
  * version bump rides the SAME rewrite, for the reason the single-plugin case
- * above states: a manifest the `(mtimeMs, size)` cache declined to re-read
+ * above states: a manifest the cache declined to re-read
  * would leave the verb looking at the OLD entry, and every enablement
  * assertion here would then pass for the wrong reason.
  */
@@ -13188,6 +13164,181 @@ test("WLIF-02: the same workflow warning rides the cascade outcome's stagingWarn
   });
 });
 
+/**
+ * WISO-01: `hello` 1.0.0 with the workflow `greet`, installed in the project
+ * scope, then offered as 2.10.0, with the user's workflow folder turned into a
+ * link to the project's.
+ */
+async function seedSharedWorkflowFolderUpdate(cwd: string) {
+  const { manifestPath } = await seedInstalledWorkflowPlugin({
+    cwd,
+    version: "1.0.0",
+    workflows: [{ sourceName: "greet" }],
+  });
+  await rewriteManifest(manifestPath, "mp", { hello: { version: "2.10.0" } });
+  const locations = locationsFor("project", cwd);
+  const userWorkflows = path.dirname(locationsFor("user", cwd).workflowsSavedDir);
+  await mkdir(path.dirname(userWorkflows), { recursive: true });
+  await symlink(path.dirname(locations.workflowsSavedDir), userWorkflows);
+  return {
+    locations,
+    greetPath: path.join(locations.workflowsSavedDir, "hello:greet.json"),
+  };
+}
+
+test("WISO-01: a direct project update into the user's workflow folder fails as workflow folder shared and changes nothing", async () => {
+  await withHermeticHome(async () => {
+    const cwd = await createCaseDir("update-workflows-shared-direct-");
+    try {
+      // arrange
+      const { locations, greetPath } = await seedSharedWorkflowFolderUpdate(cwd);
+      const greetBefore = await readFile(greetPath, "utf8");
+      const stateBefore = await readFile(locations.stateJsonPath, "utf8");
+      const { ctx, run, notifications } = makeCtx({ workflowEngineLoaded: true });
+
+      // act
+      await updatePlugins({
+        ctx,
+        run,
+        scope: "project",
+        cwd,
+        target: { kind: "plugin", plugin: "hello", marketplace: "mp" },
+      });
+
+      // assert
+      assert.strictEqual(notifications.length, 1);
+      assert.strictEqual(notifications[0]?.severity, "error");
+      assert.match(notifications[0].message, /hello .*\(failed\) \{workflow folder shared\}/);
+      assert.match(notifications[0].message, /cause: hello@mp has workflows/);
+      assert.strictEqual(await readFile(greetPath, "utf8"), greetBefore);
+      assert.strictEqual(await readFile(locations.stateJsonPath, "utf8"), stateBefore);
+    } finally {
+      await rm(cwd, { recursive: true, force: true });
+    }
+  });
+});
+
+test("WISO-01: a cascade project update into the user's workflow folder fails as workflow folder shared with the refusal as its cause", async () => {
+  await withHermeticHome(async () => {
+    const cwd = await createCaseDir("update-workflows-shared-cascade-");
+    const previousCwd = process.cwd();
+    try {
+      // arrange
+      const { locations, greetPath } = await seedSharedWorkflowFolderUpdate(cwd);
+      const greetBefore = await readFile(greetPath, "utf8");
+      const stateBefore = await readFile(locations.stateJsonPath, "utf8");
+      process.chdir(cwd);
+
+      // act
+      const outcome = await updateSinglePlugin("hello", "mp", "project");
+
+      // assert
+      assert.ok(outcome.partition === "failed");
+      const { cause, ...failure } = outcome;
+      const refusal =
+        "hello@mp has workflows, and this project's .pi/workflows folder is your user workflow folder, so they would show in every project. Uninstall it at project scope, then install it at user scope.";
+      assert.deepStrictEqual(failure, {
+        partition: "failed",
+        name: "hello",
+        fromVersion: "1.0.0",
+        toVersion: "2.10.0",
+        notes: [`${refusal}\n\ncause: ${refusal}`],
+        declaresAgents: false,
+        declaresMcp: false,
+        declaresWorkflows: false,
+        reasons: ["workflow folder shared"],
+      });
+      assert.ok(cause instanceof WorkflowFolderSharedError);
+      assert.strictEqual(cause.message, refusal);
+      assert.strictEqual(await readFile(greetPath, "utf8"), greetBefore);
+      assert.strictEqual(await readFile(locations.stateJsonPath, "utf8"), stateBefore);
+    } finally {
+      process.chdir(previousCwd);
+      await rm(cwd, { recursive: true, force: true });
+    }
+  });
+});
+
+/**
+ * WISO-04: `hello` 1.0.0 installed in the user scope with the workflow `greet`,
+ * then offered as 2.0.0 with no workflow, with the user's workflow folder turned
+ * into a link to the project's.
+ */
+async function seedUserWorkflowUpdate(cwd: string) {
+  await seedPathMarketplace({
+    cwd,
+    marketplaceRoot: path.join(cwd, "mp-src"),
+    marketplaceName: "mp",
+    scope: "user",
+    manifestPlugins: { hello: { version: "2.0.0" } },
+    installedVersions: { hello: "1.0.0" },
+  });
+  const user = locationsFor("user", cwd);
+  const project = locationsFor("project", cwd);
+  const state = await loadState(user.extensionRoot);
+  const record = state.marketplaces.mp?.plugins.hello;
+  assert.ok(record !== undefined);
+  record.resources.workflows = ["hello:greet"];
+  await saveState(user.extensionRoot, state);
+  await mkdir(project.workflowsSavedDir, { recursive: true });
+  await symlink(path.dirname(project.workflowsSavedDir), path.dirname(user.workflowsSavedDir));
+  return { user, project, state };
+}
+
+for (const { projectRecords, writeProjectRecords, reason, refusal } of [
+  {
+    projectRecords: "claim the workflow too",
+    writeProjectRecords: (extensionRoot: string, state: ExtensionState) =>
+      saveState(extensionRoot, state),
+    reason: "workflow name taken",
+    refusal: new WorkflowTargetOccupiedError("hello:greet", "project"),
+  },
+  {
+    projectRecords: "cannot be read",
+    writeProjectRecords: async (extensionRoot: string) => {
+      await mkdir(extensionRoot, { recursive: true });
+      await writeFile(path.join(extensionRoot, "state.json"), "{");
+    },
+    reason: "unreadable",
+    refusal: new WorkflowClaimsUnreadableError("project"),
+  },
+] as const) {
+  test(`WISO-04: a cascade user update whose workflow folder the project shares fails as ${reason} when the project's records ${projectRecords}`, async () => {
+    await withHermeticHome(async () => {
+      const cwd = await createCaseDir("update-workflows-claimed-cascade-");
+      const previousCwd = process.cwd();
+      try {
+        // arrange
+        const { user, project, state } = await seedUserWorkflowUpdate(cwd);
+        await writeProjectRecords(project.extensionRoot, state);
+        const stateBefore = await readFile(user.stateJsonPath, "utf8");
+        process.chdir(cwd);
+
+        // act
+        const outcome = await updateSinglePlugin("hello", "mp", "user");
+
+        // assert
+        assert.deepStrictEqual(outcome, {
+          partition: "failed",
+          name: "hello",
+          fromVersion: "1.0.0",
+          toVersion: "2.0.0",
+          notes: [`${refusal.message}\n\ncause: ${refusal.message}`],
+          declaresAgents: false,
+          declaresMcp: false,
+          declaresWorkflows: false,
+          reasons: [reason],
+          cause: refusal,
+        });
+        assert.strictEqual(await readFile(user.stateJsonPath, "utf8"), stateBefore);
+      } finally {
+        process.chdir(previousCwd);
+        await rm(cwd, { recursive: true, force: true });
+      }
+    });
+  });
+}
+
 /** The envelope the saved directory holds for `generatedName`. */
 async function readEnvelope(savedDir: string, generatedName: string): Promise<unknown> {
   return JSON.parse(await readFile(path.join(savedDir, `${generatedName}.json`), "utf8"));
@@ -13693,11 +13844,13 @@ const GREET_VERSION_A_SOURCE =
   'export const meta = { name: "greet", description: "does greet" };\n';
 
 /**
- * WR-03: the deterministic workflows-failure vehicle every case below drives.
+ * WR-03: the deterministic workflows-failure vehicle the cases below drive.
  *
- * Version A installs `greet`. Version B adds `wave`, and a FOREIGN envelope is
- * planted at version B's `hello:wave` target -- a name the pre-update record
- * does not hold. The bridge's ownership pre-check runs over the whole target
+ * Version A installs `greet`. Version B adds `wave`, and `takeName` plants a
+ * FOREIGN envelope at version B's `hello:wave` target -- a name the pre-update
+ * record does not hold. An envelope planted before the update refuses it before
+ * its intent mark (D-SI-02), so `takeNameAfterIntentMark` plants it just after
+ * the mark, where the workflows commit finds it. The bridge's ownership pre-check runs over the whole target
  * set BEFORE the first rename, so the commit refuses by class and provably
  * places nothing, which is what lets the same vehicle pin the record narrowing
  * as well as the failure's identity.
@@ -13709,6 +13862,7 @@ async function seedRefusedWorkflowUpdate(cwd: string): Promise<{
   readonly locations: ReturnType<typeof locationsFor>;
   readonly foreignPath: string;
   readonly foreignBytes: string;
+  readonly takeName: () => void;
 }> {
   const locations = locationsFor("project", cwd);
   const { marketplaceRoot, manifestPath } = await seedInstalledWorkflowPlugin({
@@ -13723,8 +13877,25 @@ async function seedRefusedWorkflowUpdate(cwd: string): Promise<{
   await rewriteManifest(manifestPath, "mp", { hello: { version: "2.10.0" } });
   const foreignPath = path.join(locations.workflowsSavedDir, "hello:wave.json");
   const foreignBytes = '{"name":"hello:wave","script":"// hand-saved by the user\\n"}';
-  await writeFile(foreignPath, foreignBytes, "utf8");
-  return { locations, foreignPath, foreignBytes };
+  return {
+    locations,
+    foreignPath,
+    foreignBytes,
+    takeName: () => {
+      writeFileSync(foreignPath, foreignBytes);
+    },
+  };
+}
+
+/** Update operations that run `takeName` once, just after the intent mark is saved. */
+function takeNameAfterIntentMark(takeName: () => void) {
+  return observeStateTransition(
+    (state) =>
+      state.marketplaces["mp"]?.plugins["hello"]?.compatibility.notes.includes(
+        "update-in-progress",
+      ) === true,
+    takeName,
+  );
 }
 
 test("CR-03: a refused workflows commit leaves the foreign file and restores the previous envelope", async () => {
@@ -13733,11 +13904,16 @@ test("CR-03: a refused workflows commit leaves the foreign file and restores the
     const previousCwd = process.cwd();
     try {
       // arrange
-      const { locations, foreignPath, foreignBytes } = await seedRefusedWorkflowUpdate(cwd);
+      const { locations, foreignPath, foreignBytes, takeName } =
+        await seedRefusedWorkflowUpdate(cwd);
       process.chdir(cwd);
 
       // act
-      const outcome = await updateSinglePlugin("hello", "mp", "project");
+      const outcome = await takeNameAfterIntentMark(takeName).updateSinglePlugin(
+        "hello",
+        "mp",
+        "project",
+      );
 
       // assert
       assert.equal(outcome.partition, "failed");
@@ -13759,41 +13935,36 @@ test("CR-03: a refused workflows commit leaves the foreign file and restores the
   });
 });
 
-test("CR-01: the intent-mark union omits a name whose target holds foreign content", async () => {
+test("CR-01: an update never records a workflow name whose target holds foreign content already", async () => {
   await withHermeticHome(async () => {
     const cwd = await createCaseDir("update-workflows-foreign-union-");
     const previousCwd = process.cwd();
-    let unionDuringWindow: string[] | undefined;
     try {
-      // arrange -- the same refusal vehicle, read at the ONE moment that
-      // matters for this invariant: what a crash would leave on disk.
-      const { foreignPath, foreignBytes } = await seedRefusedWorkflowUpdate(cwd);
+      // arrange
+      const { locations, foreignPath, foreignBytes, takeName } =
+        await seedRefusedWorkflowUpdate(cwd);
+      takeName();
+      const stateBefore = await readFile(locations.stateJsonPath, "utf8");
+      const savedStates: ExtensionState[] = [];
       const stateWatch = observeStateTransition(
-        (state) =>
-          state.marketplaces["mp"]?.plugins["hello"]?.compatibility.notes.includes(
-            "update-in-progress",
-          ) === true,
         (state) => {
-          unionDuringWindow = [
-            ...(state.marketplaces["mp"]?.plugins["hello"]?.resources.workflows ?? []),
-          ];
+          savedStates.push(structuredClone(state));
+          return false;
         },
+        () => undefined,
       );
       process.chdir(cwd);
 
       // act
-      await stateWatch.updateSinglePlugin("hello", "mp", "project");
+      const outcome = await stateWatch.updateSinglePlugin("hello", "mp", "project");
 
-      // assert -- the PERSISTED record during the intent-mark window, not the
-      // narrowed one finalize writes afterwards. `hello:wave` names the user's
-      // own file, and the record is the only ownership claim an unstage reads:
-      // a name that lands here survives a crash in this window with nothing
-      // left to re-narrow it, and the next uninstall unlinks it by fiat.
-      assert.equal(stateWatch.fired(), true);
-      assert.deepEqual(unionDuringWindow, ["hello:greet"]);
-      // `hello:greet` proves the omission is the ownership probe and not a
-      // union that stopped widening: it is the plugin's own previous name, so
-      // its occupied target is owned and stays recorded.
+      // assert -- the record is the only ownership claim an unstage reads, so a
+      // name that lands there, even for the length of the intent-mark window,
+      // lets a later uninstall unlink the user's own file.
+      assert.equal(outcome.partition, "failed");
+      assert.deepEqual(outcome.reasons, ["workflow name taken"]);
+      assert.deepEqual(savedStates, []);
+      assert.equal(await readFile(locations.stateJsonPath, "utf8"), stateBefore);
       assert.equal(await readFile(foreignPath, "utf8"), foreignBytes);
     } finally {
       process.chdir(previousCwd);
@@ -13816,11 +13987,11 @@ test("WR-03: a workflows failure reaches the update ledger's failed-phase set", 
     const previousCwd = process.cwd();
     try {
       // arrange
-      const { locations } = await seedRefusedWorkflowUpdate(cwd);
+      const { locations, takeName } = await seedRefusedWorkflowUpdate(cwd);
       process.chdir(cwd);
 
       // act
-      await updateSinglePlugin("hello", "mp", "project");
+      await takeNameAfterIntentMark(takeName).updateSinglePlugin("hello", "mp", "project");
 
       // assert -- the PERSISTED record is the observation. The finalize window
       // builds its failed-phase set by filtering the reported phases through
@@ -13850,11 +14021,15 @@ test("WR-03: a workflows failure reaches the update outcome's per-phase failure 
     const previousCwd = process.cwd();
     try {
       // arrange
-      await seedRefusedWorkflowUpdate(cwd);
+      const { takeName } = await seedRefusedWorkflowUpdate(cwd);
       process.chdir(cwd);
 
       // act
-      const outcome = await updateSinglePlugin("hello", "mp", "project");
+      const outcome = await takeNameAfterIntentMark(takeName).updateSinglePlugin(
+        "hello",
+        "mp",
+        "project",
+      );
 
       // assert -- the RETURNED outcome is the observation. `phaseFailures` is
       // typed by the shared orchestrator vocabulary, so a `workflows` entry
@@ -13873,13 +14048,29 @@ test("WR-03: a workflows failure reaches the update outcome's per-phase failure 
 test("WR-03: a workflows failure reaches the rendered rollback-partial row", async () => {
   await withHermeticHome(async () => {
     const cwd = await createCaseDir("update-workflows-slot-row-");
+    const savedDir = locationsFor("project", cwd).workflowsSavedDir;
     try {
-      // arrange
-      await seedRefusedWorkflowUpdate(cwd);
+      // arrange: the saved folder refuses writes once the update has begun, so
+      // the workflows commit fails for another reason than a taken name
+      const { manifestPath } = await seedInstalledWorkflowPlugin({
+        cwd,
+        version: "1.0.0",
+        workflows: [{ sourceName: "greet" }],
+      });
+      await rewriteManifest(manifestPath, "mp", { hello: { version: "2.10.0" } });
+      const stateWatch = observeStateTransition(
+        (state) =>
+          state.marketplaces["mp"]?.plugins["hello"]?.compatibility.notes.includes(
+            "update-in-progress",
+          ) === true,
+        () => {
+          chmodSync(savedDir, 0o500);
+        },
+      );
       const { ctx, run, notifications } = makeCtx();
 
       // act
-      await updatePlugins({
+      await stateWatch.updatePlugins({
         ctx,
         run,
         scope: "project",
@@ -13903,6 +14094,7 @@ test("WR-03: a workflows failure reaches the rendered rollback-partial row", asy
         `a phase-3 aggregate must carry the recovery hint in:\n${body}`,
       );
     } finally {
+      await chmod(savedDir, 0o700).catch(() => undefined);
       await rm(cwd, { recursive: true, force: true });
     }
   });
@@ -14407,12 +14599,14 @@ test("AFILE-04: an update that fails after its MCP commit still reports the remo
       );
       const foreignPath = path.join(locations.workflowsSavedDir, "hello:greet.json");
       await mkdir(locations.workflowsSavedDir, { recursive: true });
-      await writeFile(foreignPath, "{}");
-      const refusal = `Cannot replace workflow target with non-previous content at ${foreignPath}`;
+      const refusal =
+        'workflow "hello:greet" already exists, and no installation record this command could read claims it';
       const { ctx, run, notifications } = makeCtx();
 
       // act
-      await updatePlugins({
+      await takeNameAfterIntentMark(() => {
+        writeFileSync(foreignPath, "{}");
+      }).updatePlugins({
         ctx,
         run,
         scope: "project",
@@ -14426,10 +14620,8 @@ test("AFILE-04: an update that fails after its MCP commit still reports the remo
           message:
             "A plugin operation has failed.\n\n" +
             "● mp [project]\n" +
-            "  ⊘ hello v1.0.0 → v1.0.1 (failed) {rollback partial}\n" +
-            `    cause: Plugin "hello" failed during physical replace. Run /claude:plugin reinstall hello@mp to repair it. -> ${refusal}\n` +
-            "    [workflows] (rollback failed)\n" +
-            `      cause: ${refusal}`,
+            "  ⊘ hello v1.0.0 → v1.0.1 (failed) {workflow name taken}\n" +
+            `    cause: Plugin "hello" failed during physical replace. Run /claude:plugin reinstall hello@mp to repair it. -> ${refusal}`,
           severity: "error",
         },
         PROJECT_COMMENTS_DROPPED_NOTICE,
@@ -14891,6 +15083,49 @@ test("D-26: convergePlugin moves a path-source plugin to the catalog version in 
       const record = (await loadState(locations.extensionRoot)).marketplaces.mp?.plugins.hello;
       assert.strictEqual(record?.version, "1.1.0");
       assert.ok(await pathExists(path.join(locations.skillsTargetDir, "hello-tool", "SKILL.md")));
+    } finally {
+      await rm(cwd, { recursive: true, force: true });
+    }
+  });
+});
+
+test("D-SI-02: convergePlugin reads the other claims with the target's reader", async () => {
+  await withHermeticHome(async () => {
+    const cwd = await createCaseDir("update-converge-claims-");
+    try {
+      // arrange
+      const { user } = await seedUserWorkflowUpdate(cwd);
+      const refusal = new WorkflowClaimsUnreadableError("project");
+
+      // act
+      const outcome = await convergeOperations().convergePlugin({
+        plugin: "hello",
+        marketplace: "mp",
+        scope: "user",
+        cwd,
+        partial: false,
+        mcpImplementation: "none",
+        rematerialize: false,
+        readWorkflowClaims: () => Promise.resolve({ kind: "unreadable" }),
+      });
+
+      // assert
+      assert.deepStrictEqual(outcome, {
+        partition: "failed",
+        name: "hello",
+        fromVersion: "1.0.0",
+        toVersion: "2.0.0",
+        notes: [`${refusal.message}\n\ncause: ${refusal.message}`],
+        declaresAgents: false,
+        declaresMcp: false,
+        declaresWorkflows: false,
+        reasons: ["unreadable"],
+        cause: refusal,
+      });
+      assert.strictEqual(
+        (await loadState(user.extensionRoot)).marketplaces.mp?.plugins.hello?.version,
+        "1.0.0",
+      );
     } finally {
       await rm(cwd, { recursive: true, force: true });
     }

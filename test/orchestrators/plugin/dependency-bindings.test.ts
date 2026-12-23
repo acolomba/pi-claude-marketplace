@@ -140,6 +140,7 @@ describe("dependencyMoveContext", () => {
       partial: true,
       mapModel: false,
       transportContext: commandTransport,
+      readWorkflowClaims: () => Promise.resolve({ kind: "unreadable" }),
     };
 
     // act
@@ -162,6 +163,7 @@ describe("dependencyMoveContext", () => {
       partial: true,
       mapModel: false,
       transportContext: commandTransport,
+      readWorkflowClaims: caller.readWorkflowClaims,
       ...memos,
       cloneCandidates,
     });

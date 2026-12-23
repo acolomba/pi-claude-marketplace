@@ -13,6 +13,7 @@ import type {
   ResolvedRawSurface,
   ResolvedRow,
   ResolvedTally,
+  ResolvedTallySuccess,
   RowHint,
 } from "./notification-resolve.ts";
 import type {
@@ -40,9 +41,13 @@ import type {
   PruneEmptyMessage,
   Reason,
   ReconcilePendingEmptyMessage,
+  ScopeRootsOverlap,
+  ScopeRootsRefusedSurface,
+  ScopeRootsSharedSurface,
   Severity,
   StateGenerationFinding,
   VersionCommits,
+  WorkflowFolderSharedSurface,
 } from "./notification-types.ts";
 import type { ReloadCommand } from "./session-host.ts";
 import type { Scope } from "./types.ts";
@@ -111,7 +116,7 @@ const ICON_PARTIALLY_AVAILABLE = "⊖";
  * PL-4 column-66 description truncation. Strings longer than 66 chars are
  * sliced to 63 chars and suffixed with `"..."`, landing exactly at column 66.
  * The column limit applies to the description TEXT; the 4-space indent prefix
- * is NOT counted. File-private; only used in `composePluginLines`.
+ * is NOT counted. File-private; only used in `composeRowTailLines`.
  */
 const DESCRIPTION_MAX_COLS = 66;
 function truncateDescription(s: string): string {
@@ -457,6 +462,22 @@ const PLUGIN_ROW_LAYOUT = {
 } as const satisfies Record<PluginNotificationMessage["status"], PluginRowLayout>;
 
 function formatPluginRow(row: ResolvedRow, mpScope: Scope): string {
+  return formatRowTokens(row, row.name, (layout) =>
+    renderScopeBracket(layout.scope && "scope" in row ? row.scope : undefined, mpScope),
+  );
+}
+
+/**
+ * A plugin row named by `subject`: the layout's icon, the subject, the scope
+ * bracket `scopeBracket` draws from the layout (`""` for none), the version
+ * slot, the status, and the reasons. The layout is read only after the
+ * missing-policy check, because a diagnostic row's status may have none.
+ */
+function formatRowTokens(
+  row: ResolvedRow,
+  subject: string,
+  scopeBracket: (layout: PluginRowLayout) => string,
+): string {
   if (row.missingPolicy === true) {
     return `${"name" in row ? row.name : "?"} (failed) {internal: no render arm for "${row.status}"}`;
   }
@@ -467,8 +488,8 @@ function formatPluginRow(row: ResolvedRow, mpScope: Scope): string {
     row.status === "will install" && row.partial === true ? "will partially install" : row.status;
   return joinTokens([
     layout.icon,
-    row.name,
-    renderScopeBracket(layout.scope && "scope" in row ? row.scope : undefined, mpScope),
+    subject,
+    scopeBracket(layout),
     version,
     `(${status})`,
     composeReasons(row.reasons),
@@ -1055,6 +1076,37 @@ export function composeReconcileAppliedBody(marketplaces: readonly ResolvedMarke
 }
 
 /**
+ * SROW-01 / SROW-03 / SRCH-06 / SRCH-08: the body of a plugin search. A block
+ * whose status is `failed` is a catalog that could not be read; every other
+ * block holds one match. Each match prints at column 0 as
+ * `<plugin>@<marketplace> [<scope>]` with `list`'s tokens and the lines `list`
+ * prints under its row, in message order; the failed headers follow after a
+ * blank line. Only a result with neither prints the no-match line, so an
+ * unreadable catalog never reads as a clean miss.
+ */
+export function composePluginSearchBody(marketplaces: readonly ResolvedMarketplace[]): string {
+  const matchLines = marketplaces
+    .filter((mp) => mp.status !== "failed")
+    .flatMap((mp) => composeSearchMatchLines(mp));
+  const failedLines = marketplaces
+    .filter((mp) => mp.status === "failed")
+    .map((mp) => renderMpHeader(mp));
+  const sections = [matchLines, failedLines].filter((lines) => lines.length > 0);
+  if (sections.length === 0) {
+    return "Plugin search: nothing matched.";
+  }
+
+  return sections.map((lines) => lines.join("\n")).join("\n\n");
+}
+
+function composeSearchMatchLines(mp: ResolvedMarketplace): string[] {
+  return mp.plugins.flatMap((row) => [
+    formatRowTokens(row, `${row.name}@${mp.name}`, () => `[${mp.scope}]`),
+    ...composeRowTailLines(row),
+  ]);
+}
+
+/**
  * PL-4: which rows carry the manifest description, as a TOTAL map over the
  * status union so a new variant fails `npm run check` rather than silently
  * losing its description line. The list inventory rows carry it; a cascade
@@ -1188,8 +1240,12 @@ export function composePluginLines<R extends ResolvedRow>(
       : never),
   mpScope: Scope,
 ): string[] {
-  const lines: string[] = [`  ${formatPluginRow(p, mpScope)}`];
+  return [`  ${formatPluginRow(p, mpScope)}`, ...composeRowTailLines(p)];
+}
 
+/** The 4-space lines under a plugin row: description, clone note, hint, and failure. */
+function composeRowTailLines(p: ResolvedRow): string[] {
+  const lines: string[] = [];
   if (isDescriptionBearingRow(p) && p.description !== undefined && p.description.length > 0) {
     lines.push(`    ${truncateDescription(p.description)}`);
   }
@@ -1328,16 +1384,20 @@ function tallySentence(tally: ResolvedTally | undefined): string {
   }
 
   if (tally.success !== undefined) {
-    // UGRM-02: a verb has no plural-s (`1 updated`, `2 updated`).
-    const { count, verb } = tally.success;
-    parts.push(
-      verb === undefined
-        ? tallyCategory(count, "success", "successes")
-        : tallyCategory(count, verb, verb),
-    );
+    parts.push(...successParts(tally.success));
   }
 
   return `${tally.label}: ${parts.join(", ")}`;
+}
+
+/** The success part of a tally sentence, then the SRCH-09 `<n> not shown` part. */
+function successParts({ count, verb, omitted }: ResolvedTallySuccess): string[] {
+  // UGRM-02: a verb has no plural-s (`1 updated`, `2 updated`).
+  const success =
+    verb === undefined
+      ? tallyCategory(count, "success", "successes")
+      : tallyCategory(count, verb, verb);
+  return omitted === undefined ? [success] : [success, `${omitted} not shown`];
 }
 
 /**
@@ -1447,6 +1507,74 @@ export function stateGenerationRefusalText(finding: StateGenerationFinding): str
   return `${finding.scope} scope refused: this release does not read its state.json (schema version ${finding.found}), so nothing was changed. ${findingRemedy(finding)}`;
 }
 
+// ISO-01 / ISO-03: the way out of a shared store. It names the variable and
+// "this project's .pi folder", never a path or the variable's value (D-SI-01).
+const SCOPE_ROOTS_WAY_OUT =
+  "Point PI_CODING_AGENT_DIR at a folder outside this project's .pi folder, or start Pi from another folder";
+
+/**
+ * ISO-01: the one text of the warning that the project scope is read as the
+ * user scope, or skipped, so the commands, the load, and the LLM tools say the
+ * same words.
+ */
+export function scopeRootsSharedText(relation: ScopeRootsOverlap): string {
+  const finding =
+    relation === "shared"
+      ? "project scope read as the user scope: this project's .pi folder is also the Pi agent folder, so its plugins show once, under the user scope"
+      : "project scope skipped: it is not clear whether this project's .pi folder is also the Pi agent folder, so only the user scope is read";
+  return `${finding}, and commands that change plugins are refused. ${SCOPE_ROOTS_WAY_OUT}.`;
+}
+
+/** ISO-03 / D-SI-01: the text of a command refused over a shared or uncertain store. */
+function scopeRootsRefusalText(relation: ScopeRootsOverlap): string {
+  const finding =
+    relation === "shared"
+      ? "this project's .pi folder is also the Pi agent folder, so both scopes share one store, and nothing was changed"
+      : "it is not clear whether this project's .pi folder is also the Pi agent folder, so nothing was changed";
+  return `project and user scopes refused: ${finding}. ${SCOPE_ROOTS_WAY_OUT}, then retry.`;
+}
+
+// WISO-05 / D-SI-02: the way out of project workflows in a shared workflow
+// folder. It never names PI_CODING_AGENT_DIR: set to the default agent folder,
+// it moves the engine's user workflow folder and hides the user's workflows.
+const WORKFLOW_FOLDER_WAY_OUT =
+  "To fix it, uninstall them at project scope and install them at user scope";
+
+/**
+ * WISO-05 / D-SI-02: the text of the load warning that project plugins keep
+ * workflows in a workflow folder that is, or may be, the user's. It names the
+ * folders in words, never a path.
+ */
+function workflowFolderSharedText(relation: ScopeRootsOverlap, plugins: readonly string[]): string {
+  const finding =
+    relation === "shared"
+      ? "project workflows show in every project: this project's .pi/workflows folder is your user workflow folder"
+      : "project workflows may show in every project: it is not clear whether this project's .pi/workflows folder is your user workflow folder";
+  return `${finding}, and these project plugins keep workflows there: ${plugins.join(", ")}. ${WORKFLOW_FOLDER_WAY_OUT}.`;
+}
+
+/** ISO-01 / ISO-03 / WISO-05: the text of a raw kind that carries a relation. */
+function scopeRootsSurfaceText(
+  surface: ScopeRootsSharedSurface | ScopeRootsRefusedSurface | WorkflowFolderSharedSurface,
+): string {
+  switch (surface.kind) {
+    case "scope-roots-shared":
+      return scopeRootsSharedText(surface.relation);
+    case "scope-roots-refused":
+      return scopeRootsRefusalText(surface.relation);
+    case "workflow-folder-shared":
+      return workflowFolderSharedText(surface.relation, surface.plugins);
+  }
+}
+
+/** The text as given, or nothing when it is empty. */
+function nonEmptyNotice(
+  text: string,
+  kind: ResolvedRawSurface["kind"],
+): NotifyArguments | undefined {
+  return text.length === 0 ? undefined : [text, RAW_SURFACE_SEVERITY[kind]];
+}
+
 /**
  * D-15: formats one resolved raw surface as its notify arguments. Every raw kind
  * passes its severity explicitly, read from `RAW_SURFACE_SEVERITY` (PMOD-01),
@@ -1463,6 +1591,12 @@ export function formatRawSurface(
   surface: ResolvedRawSurface,
   reload: ReloadCommand | undefined,
 ): NotifyArguments | undefined {
+  // ISO-01 / ISO-03 / WISO-05: only the scope-roots and workflow folder kinds
+  // carry a relation.
+  if ("relation" in surface) {
+    return [scopeRootsSurfaceText(surface), RAW_SURFACE_SEVERITY[surface.kind]];
+  }
+
   switch (surface.kind) {
     case "usage-error":
       // SNM-13 / D-06: one blank line separates the message from nonempty usage.
@@ -1479,9 +1613,7 @@ export function formatRawSurface(
         ? undefined
         : [`${surface.header}\n\n${surface.lines.join("\n")}`, RAW_SURFACE_SEVERITY[surface.kind]];
     case "async-rewake-summary":
-      return surface.summary.length === 0
-        ? undefined
-        : [surface.summary, RAW_SURFACE_SEVERITY[surface.kind]];
+      return nonEmptyNotice(surface.summary, surface.kind);
     case "stop-override-cap":
       // D-07: the cap arrives as data from the settle bridge.
       return [
@@ -1517,9 +1649,7 @@ export function formatRawSurface(
     case "fork-result":
       // D-CF5-14 / FMRUN-04: the producer composed the text and the seam made
       // it terminal-safe; it passes through as given.
-      return surface.text.length === 0
-        ? undefined
-        : [surface.text, RAW_SURFACE_SEVERITY[surface.kind]];
+      return nonEmptyNotice(surface.text, surface.kind);
     case "reload-started":
       // RELOADCMD-D1: Pi's terminal shows its own reload, and it rebuilds the chat
       // during the reload, so the text strategy adds nothing.

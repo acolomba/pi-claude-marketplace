@@ -237,8 +237,6 @@ const filesystemPromises = createRequire(import.meta.url)(
 
 interface ObservedCompletionDrop {
   readonly cacheFilePath: string;
-  readonly marketplace: string;
-  readonly scope: string;
 }
 
 function observeRetryBridgeSchedule(
@@ -406,11 +404,11 @@ function observeCompletionDrops(
   t.mock.method(
     completionCache,
     "dropMarketplaceCache",
-    async (cacheFilePath: string, scope: Scope, marketplace: string): Promise<void> => {
-      const drop = { cacheFilePath, marketplace, scope };
+    async (cacheFilePath: string): Promise<void> => {
+      const drop = { cacheFilePath };
       await beforeDrop?.(drop);
       calls.push(drop);
-      await originalDrop(cacheFilePath, scope, marketplace);
+      await originalDrop(cacheFilePath);
     },
   );
   return calls;
@@ -2890,6 +2888,42 @@ test("DFEN-06 / CFG-02: the reload after an install with --local of a plugin the
 // the enable/disable verb reaches `runInstallLedger` directly and never passes
 // this point at all.
 // ───────────────────────────────────────────────────────────────────────────
+
+test("WISO-04: an install that lands disabled keeps the workflow file the caller's reader finds claimed", async () => {
+  await withHermeticHome(async ({ installPlugin }) => {
+    // arrange: with the default agent folder at home, both scopes save here
+    delete process.env.PI_CODING_AGENT_DIR;
+    const home = homedir();
+    await seedPathMarketplaceWithPlugin({
+      cwd: home,
+      marketplaceRoot: path.join(home, "mp-src"),
+      marketplaceName: "mp",
+      pluginName: "hello",
+      scope: "user",
+      workflows: [{ sourceName: "greet" }, { sourceName: "wave" }],
+      entryDefaultEnabled: false,
+    });
+    const { ctx, run } = makeCtx();
+
+    // act
+    await installPlugin({
+      ctx,
+      run,
+      scope: "user",
+      cwd: home,
+      marketplace: "mp",
+      plugin: "hello",
+      applyDefaultEnabled: true,
+      readWorkflowClaims: () => Promise.resolve({ kind: "read", names: new Set(["hello:greet"]) }),
+    });
+
+    // assert
+    const { extensionRoot, workflowsSavedDir } = locationsFor("user", home);
+    const record = (await loadState(extensionRoot)).marketplaces.mp?.plugins.hello;
+    assert.strictEqual(record?.enabled, false);
+    assert.deepStrictEqual(await readdir(workflowsSavedDir), ["hello:greet.json"]);
+  });
+});
 
 test("D-102-03: an install that does not opt in ignores defaultEnabled and lands enabled", async () => {
   await withHermeticHome(async ({ installPlugin }) => {
@@ -8483,10 +8517,9 @@ test("Orchestrated-success: success path returns typed outcome, fires no notific
 // ───────────────────────────────────────────────────────────────────────────
 
 test("retry proof: install: completion-cache maintenance failure stays installed and retry is idempotent", async (t) => {
-  // The injected `unlink` refusal is not ENOENT, so dropMarketplaceCache
-  // re-throws and the orchestrator appends the deferral to postCommitWarnings
-  // instead of firing notifyWarning. Cache eviction is optimization-only, so
-  // the install stays committed and the retry is the already-installed arm.
+  // A failed cache drop goes to the debug log only (SCACHE-05), so the outcome
+  // has no warning. The install stays committed, and the retry answers that the
+  // plugin is already installed.
   await withHermeticHome(async ({ completionCache, installPlugin }) => {
     const cwd = await mkdtemp(path.join(tmpdir(), "install-retry-cache-"));
     try {
@@ -8504,21 +8537,17 @@ test("retry proof: install: completion-cache maintenance failure stays installed
       const firstSchedule: string[] = [];
       let cacheFault = true;
       const originalDrop = completionCache.dropMarketplaceCache.bind(completionCache);
-      t.mock.method(
-        completionCache,
-        "dropMarketplaceCache",
-        async (target: string, scope: Scope, marketplace: string) => {
-          assert.strictEqual(target, cacheFilePath);
-          firstSchedule.push(
-            cacheFault ? "post-commit:completion-cache:failed" : "post-commit:completion-cache:ok",
-          );
-          if (cacheFault) {
-            throw new Error("cache maintenance denied");
-          }
+      t.mock.method(completionCache, "dropMarketplaceCache", async (target: string) => {
+        assert.strictEqual(target, cacheFilePath);
+        firstSchedule.push(
+          cacheFault ? "post-commit:completion-cache:failed" : "post-commit:completion-cache:ok",
+        );
+        if (cacheFault) {
+          throw new Error("cache maintenance denied");
+        }
 
-          await originalDrop(target, scope, marketplace);
-        },
-      );
+        await originalDrop(target);
+      });
 
       const manifestBytes = await readFile(manifestPath, "utf8");
       const { ctx, notifications, run } = makeCtx();
@@ -8551,9 +8580,6 @@ test("retry proof: install: completion-cache maintenance failure stays installed
         declaresAgents: false,
         declaresMcp: false,
         declaresWorkflows: false,
-        postCommitWarnings: [
-          'Plugin "hello" installed; completion cache refresh deferred: cache maintenance denied',
-        ],
         resourcesChanged: true,
         status: "installed",
         version: "0.0.1",
@@ -8610,8 +8636,8 @@ test("install keeps a completion-cache maintenance failure silent in standalone 
       t.mock.method(
         completionCache,
         "dropMarketplaceCache",
-        (cacheFilePath: string, scope: Scope, marketplace: string): Promise<void> => {
-          cacheDrops.push({ cacheFilePath, marketplace, scope });
+        (cacheFilePath: string): Promise<void> => {
+          cacheDrops.push({ cacheFilePath });
           return Promise.reject(new Error("cache maintenance denied"));
         },
       );
@@ -8642,8 +8668,6 @@ test("install keeps a completion-cache maintenance failure silent in standalone 
       assert.deepStrictEqual(cacheDrops, [
         {
           cacheFilePath: await locations.pluginCacheFile("mp"),
-          marketplace: "mp",
-          scope: "project",
         },
       ]);
       assert.deepStrictEqual(
@@ -8850,14 +8874,8 @@ test("Orchestrated-agent-foreign: agentForeignFailures -> postCommitWarnings has
 });
 
 test("D-03-INV :: install invalidates plugin cache for the target marketplace", async (t) => {
-  // invalidateMarketplaceCache runs in installPlugin's
-  // post-state-commit window (after the AS-6 pluginDataDir mkdir, before
-  // AS-7 surfaces foreign-content rows). The plugin moves from
-  // status="available" -> status="installed", so the cached plugin index
-  // for this (scope, marketplace) pair MUST be dropped. Memory-only op;
-  // the file is left intact as a rebuild source. Test pattern: pre-warm
-  // memory + delete the on-disk file -> run install -> next read MUST
-  // re-invoke rebuild (proves memory cleared).
+  // The install changes the plugin's row from available to installed, so the
+  // cache drop follows the state save.
   await withHermeticHome(async ({ completionCache, installPlugin }) => {
     const cwd = await mkdtemp(path.join(tmpdir(), "install-d03inv-"));
     try {
@@ -8872,22 +8890,11 @@ test("D-03-INV :: install invalidates plugin cache for the target marketplace", 
         skills: [{ sourceName: "tool" }],
       });
 
-      // Pre-warm the plugin index memory entry.
       const pluginCachePath = await locations.pluginCacheFile("mp");
       const unrelatedCachePath = await locations.pluginCacheFile("unrelated");
-      let rebuildCount = 0;
-      await completionCache.getPluginIndex(pluginCachePath, "project", "mp", () => {
-        rebuildCount += 1;
-        return Promise.resolve([{ name: "hello", status: "available" }]);
-      });
-      assert.equal(rebuildCount, 1, "pre-test: rebuild invoked on first read");
-      await completionCache.getPluginIndex(unrelatedCachePath, "project", "unrelated", () =>
-        Promise.resolve([{ name: "peer", status: "available" }]),
-      );
-
-      // Drop the on-disk cache file so the next memory-miss MUST rebuild.
-      await rm(pluginCachePath, { force: true });
-      await rm(unrelatedCachePath, { force: true });
+      await mkdir(path.dirname(pluginCachePath), { recursive: true });
+      await writeFile(pluginCachePath, "stale\n", "utf8");
+      await writeFile(unrelatedCachePath, "unrelated\n", "utf8");
       const cacheDrops = observeCompletionDrops(t, completionCache, async () => {
         const record = (await loadState(locations.extensionRoot)).marketplaces.mp?.plugins.hello;
         assert.ok(record !== undefined, "the durable state save must precede cache invalidation");
@@ -8906,21 +8913,9 @@ test("D-03-INV :: install invalidates plugin cache for the target marketplace", 
       });
 
       // assert
-      // Memory must be cleared; with file absent, next read invokes rebuild.
-      await completionCache.getPluginIndex(pluginCachePath, "project", "mp", () => {
-        rebuildCount += 1;
-        return Promise.resolve([{ name: "hello", status: "installed" }]);
-      });
-      assert.equal(rebuildCount, 2, "post-invalidation read re-invokes rebuild");
-      assert.deepStrictEqual(cacheDrops, [
-        { cacheFilePath: pluginCachePath, marketplace: "mp", scope: "project" },
-      ]);
-      assert.deepStrictEqual(
-        await completionCache.getPluginIndex(unrelatedCachePath, "project", "unrelated", () =>
-          Promise.reject(new Error("the unrelated row must remain cached")),
-        ),
-        [{ name: "peer", status: "available" }],
-      );
+      assert.deepStrictEqual(cacheDrops, [{ cacheFilePath: pluginCachePath }]);
+      assert.equal(await pathExists(pluginCachePath), false);
+      assert.equal(await readFile(unrelatedCachePath, "utf8"), "unrelated\n");
     } finally {
       await rm(cwd, { recursive: true, force: true });
     }
@@ -16532,8 +16527,6 @@ test("retry proof: install: state commit race after staged work retries from unc
       assert.deepStrictEqual(cacheDrops, [
         {
           cacheFilePath: await locations.pluginCacheFile("mp"),
-          marketplace: "mp",
-          scope: "project",
         },
       ]);
       assert.deepStrictEqual(notifications, []);
@@ -17585,10 +17578,9 @@ test("MISS-01 / D-09-05: the entry point installs the missing dependency and its
         await import("../../../extensions/pi-claude-marketplace/persistence/config-io.ts");
       assert.equal((await loadConfig(locations.baseConfigJsonPath)).status, "absent");
       assert.equal((await loadConfig(locations.localConfigJsonPath)).status, "absent");
-      assert.deepStrictEqual(
-        cacheDrops.map((drop) => drop.marketplace),
-        ["mp"],
-      );
+      assert.deepStrictEqual(cacheDrops, [
+        { cacheFilePath: await locations.pluginCacheFile("mp") },
+      ]);
     } finally {
       await rm(cwd, { recursive: true, force: true });
     }
@@ -19143,8 +19135,10 @@ test("WLIF-03: an unremovable envelope does not abort the rest of the removal", 
 test("WLIF-03: a failed workflows removal renders a rollback-partial child naming the phase", async (t) => {
   await withHermeticHome(async ({ installPlugin }) => {
     const cwd = await mkdtemp(path.join(tmpdir(), "install-workflows-rp-row-"));
+    const originalLink = filesystemPromises.link.bind(filesystemPromises);
     const originalRename = filesystemPromises.rename.bind(filesystemPromises);
     const originalUnlink = filesystemPromises.unlink.bind(filesystemPromises);
+    let linkMock: ReturnType<typeof t.mock.method> | undefined;
     let renameMock: ReturnType<typeof t.mock.method> | undefined;
     let unlinkMock: ReturnType<typeof t.mock.method> | undefined;
     try {
@@ -19162,25 +19156,30 @@ test("WLIF-03: a failed workflows removal renders a rollback-partial child namin
         workflows: [{ sourceName: "alpha" }, { sourceName: "beta" }],
       });
       const alphaPath = path.join(locations.workflowsSavedDir, "hello:alpha.json");
-      let placedOne = false;
+      const betaPath = path.join(locations.workflowsSavedDir, "hello:beta.json");
+      // The second placement fails as a link and as a rename (D-SI-02), and so
+      // does taking the first one back, so the first envelope is stranded at its
+      // target and is what `onPlaced` reports as this commit's removal payload.
+      linkMock = t.mock.method(
+        filesystemPromises,
+        "link",
+        async (...args: Parameters<typeof filesystemPromises.link>) => {
+          if (String(args[1]) === betaPath) {
+            throw new Error("workflow link denied");
+          }
+
+          return originalLink(...args);
+        },
+      );
       renameMock = t.mock.method(
         filesystemPromises,
         "rename",
         async (...args: Parameters<typeof filesystemPromises.rename>) => {
-          const involvesSaved = [args[0], args[1]].some((operand) =>
-            String(operand).startsWith(`${locations.workflowsSavedDir}${path.sep}`),
-          );
-          if (involvesSaved && placedOne) {
-            // Fails the SECOND placement and every reversal after it, so the
-            // first envelope is stranded at its target and is what `onPlaced`
-            // reports as this commit's removal payload.
+          if (String(args[1]) === betaPath) {
             throw new Error("workflow rename denied");
           }
 
-          await originalRename(...args);
-          if (involvesSaved) {
-            placedOne = true;
-          }
+          return originalRename(...args);
         },
       );
       unlinkMock = t.mock.method(
@@ -19217,6 +19216,7 @@ test("WLIF-03: a failed workflows removal renders a rollback-partial child namin
       assert.ok(rendered.includes("hello:alpha: workflow unlink denied"), rendered);
       assert.strictEqual(await pathExists(alphaPath), true);
     } finally {
+      linkMock?.mock.restore();
       renameMock?.mock.restore();
       unlinkMock?.mock.restore();
       syncBuiltinESMExports();
@@ -19228,12 +19228,16 @@ test("WLIF-03: a failed workflows removal renders a rollback-partial child namin
 test("PI-14: a containment refusal from the workflows undo propagates verbatim", async (t) => {
   await withHermeticHome(async ({ installPlugin }) => {
     const cwd = await mkdtemp(path.join(tmpdir(), "install-workflows-containment-"));
+    const originalLink = filesystemPromises.link.bind(filesystemPromises);
     const originalRename = filesystemPromises.rename.bind(filesystemPromises);
+    const originalUnlink = filesystemPromises.unlink.bind(filesystemPromises);
+    let linkMock: ReturnType<typeof t.mock.method> | undefined;
     let renameMock: ReturnType<typeof t.mock.method> | undefined;
+    let unlinkMock: ReturnType<typeof t.mock.method> | undefined;
     try {
       // arrange -- same mid-sequence-commit vehicle, but the stranded target is
-      // swapped for a SYMLINK before the throw, so the undo's per-name path
-      // composition refuses instead of unlinking.
+      // swapped for a SYMLINK when the commit takes it back, so the undo's
+      // per-name path composition refuses instead of unlinking.
       const locations = locationsFor("project", cwd);
       await seedPathMarketplaceWithPlugin({
         cwd,
@@ -19245,26 +19249,37 @@ test("PI-14: a containment refusal from the workflows undo propagates verbatim",
       const alphaPath = path.join(locations.workflowsSavedDir, "hello:alpha.json");
       const decoyPath = path.join(cwd, "decoy.json");
       await writeFile(decoyPath, "{}");
-      let placedOne = false;
+      const betaPath = path.join(locations.workflowsSavedDir, "hello:beta.json");
+      linkMock = t.mock.method(
+        filesystemPromises,
+        "link",
+        async (...args: Parameters<typeof filesystemPromises.link>) => {
+          if (String(args[1]) === betaPath) {
+            throw new Error("workflow link denied");
+          }
+
+          return originalLink(...args);
+        },
+      );
       renameMock = t.mock.method(
         filesystemPromises,
         "rename",
         async (...args: Parameters<typeof filesystemPromises.rename>) => {
-          const involvesSaved = [args[0], args[1]].some((operand) =>
-            String(operand).startsWith(`${locations.workflowsSavedDir}${path.sep}`),
-          );
-          if (involvesSaved && placedOne) {
-            if (await pathExists(alphaPath)) {
-              await filesystemPromises.unlink(alphaPath);
-              await symlink(decoyPath, alphaPath);
-            }
-
+          if (String(args[1]) === betaPath) {
             throw new Error("workflow rename denied");
           }
 
-          await originalRename(...args);
-          if (involvesSaved) {
-            placedOne = true;
+          return originalRename(...args);
+        },
+      );
+      unlinkMock = t.mock.method(
+        filesystemPromises,
+        "unlink",
+        async (...args: Parameters<typeof filesystemPromises.unlink>) => {
+          await originalUnlink(...args);
+          if (String(args[0]) === alphaPath) {
+            await symlink(decoyPath, alphaPath);
+            throw new Error("workflow unlink denied");
           }
         },
       );
@@ -19296,7 +19311,9 @@ test("PI-14: a containment refusal from the workflows undo propagates verbatim",
       // capture in the block the re-thrown refusal skipped.
       assert.ok(rendered.includes("\u2298 hello (failed)\n"), rendered);
     } finally {
+      linkMock?.mock.restore();
       renameMock?.mock.restore();
+      unlinkMock?.mock.restore();
       syncBuiltinESMExports();
       await rm(cwd, { force: true, recursive: true });
     }

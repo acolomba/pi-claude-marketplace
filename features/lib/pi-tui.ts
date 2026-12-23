@@ -15,9 +15,11 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { killProcessGroup, piArguments, resolveRpcSandbox, rpcChildEnvironment } from "./pi-rpc.ts";
+import { TuiScreen, validateTuiSize } from "./tui-screen.ts";
 import { readTextIfPresent } from "./turn-records.ts";
 
 import type { RpcGitEnvironment, RpcSandbox } from "./pi-rpc.ts";
+import type { TuiSnapshot } from "./tui-screen.ts";
 import type { ChildProcessByStdio } from "node:child_process";
 import type { Readable, Writable } from "node:stream";
 
@@ -58,6 +60,7 @@ export interface PiTuiOptions {
   readonly readyText?: string;
   /** The terminal's width; 120 columns by default. */
   readonly columns?: number;
+  readonly rows?: number;
   readonly signal?: AbortSignal;
   readonly readyMs?: number;
   readonly stopMs?: number;
@@ -144,206 +147,6 @@ function removeTerminalControls(text: string): string {
   return plain;
 }
 
-// A screen of `rows` by `columns` cells and its cursor. A character printed
-// in the last column leaves the cursor there and wraps before the next one,
-// as a terminal does.
-class ScreenModel {
-  private readonly rows: number;
-  private readonly columns: number;
-  private readonly cells: string[][];
-  private row = 0;
-  private column = 0;
-  private wrapPending = false;
-
-  constructor(rows: number, columns: number) {
-    this.rows = rows;
-    this.columns = columns;
-    this.cells = Array.from({ length: rows }, () => this.blankRow());
-  }
-
-  print(character: string): void {
-    if (this.wrapPending) {
-      this.column = 0;
-      this.lineFeed();
-    }
-
-    const cells = this.cells[this.row];
-    if (cells !== undefined) {
-      cells[this.column] = character;
-    }
-
-    this.wrapPending = this.column === this.columns - 1;
-    this.column = Math.min(this.column + 1, this.columns - 1);
-  }
-
-  carriageReturn(): void {
-    this.moveTo(this.row, 0);
-  }
-
-  lineFeed(): void {
-    this.wrapPending = false;
-    if (this.row < this.rows - 1) {
-      this.row += 1;
-      return;
-    }
-
-    this.cells.shift();
-    this.cells.push(this.blankRow());
-  }
-
-  // Applies one control sequence: its parameter text and its final byte.
-  controlSequence(parameters: string, final: string): void {
-    if (/^[<=>?]/u.test(parameters)) {
-      return;
-    }
-
-    const [first = 0, second = 0] = parameters.split(";").map(Number);
-    const count = Math.max(first, 1);
-    switch (final) {
-      case "A":
-        this.moveTo(this.row - count, this.column);
-        break;
-      case "B":
-        this.moveTo(this.row + count, this.column);
-        break;
-      case "C":
-        this.moveTo(this.row, this.column + count);
-        break;
-      case "D":
-        this.moveTo(this.row, this.column - count);
-        break;
-      case "G":
-        this.moveTo(this.row, count - 1);
-        break;
-      case "H":
-      case "f":
-        this.moveTo(count - 1, Math.max(second, 1) - 1);
-        break;
-      case "J":
-        this.eraseDisplay(first);
-        break;
-      case "K":
-        this.eraseLine(this.row, first);
-        break;
-      default:
-        break;
-    }
-  }
-
-  lines(): string[] {
-    return this.cells.map((cells) => cells.join("").replace(/ +$/u, ""));
-  }
-
-  private moveTo(row: number, column: number): void {
-    this.row = Math.min(Math.max(row, 0), this.rows - 1);
-    this.column = Math.min(Math.max(column, 0), this.columns - 1);
-    this.wrapPending = false;
-  }
-
-  // Erases below the cursor (mode 0), above it (mode 1), or the whole screen
-  // (mode 2). Mode 3 erases only the scrollback, which the model does not
-  // keep, so it leaves the screen as it is.
-  private eraseDisplay(mode: number): void {
-    if (mode === 2) {
-      this.cells.splice(0, this.rows, ...Array.from({ length: this.rows }, () => this.blankRow()));
-      return;
-    }
-
-    if (mode !== 0 && mode !== 1) {
-      return;
-    }
-
-    const [from, to] = mode === 1 ? [0, this.row - 1] : [this.row + 1, this.rows - 1];
-
-    for (let row = from; row <= to; row += 1) {
-      this.cells[row] = this.blankRow();
-    }
-
-    this.eraseLine(this.row, mode);
-  }
-
-  // Erases from the cursor to the end of `row` (mode 0), from its start to the
-  // cursor (mode 1), or all of it (mode 2).
-  private eraseLine(row: number, mode: number): void {
-    const cells = this.cells[row];
-    if (cells === undefined) {
-      return;
-    }
-
-    const from = mode === 0 ? this.column : 0;
-    const to = mode === 1 ? this.column : this.columns - 1;
-    cells.fill(" ", from, to + 1);
-  }
-
-  private blankRow(): string[] {
-    return Array.from({ length: this.columns }, () => " ");
-  }
-}
-
-// Whether a terminal prints `character` in a cell: not a C0 control, DEL, or
-// a C1 control (U+0080 to U+009F).
-function isPrintable(character: string): boolean {
-  return character >= " " && !(character >= "\u007f" && character <= "\u009f");
-}
-
-// Replays the escape sequence at `start` on `screen` and returns the index
-// after it. An operating system command, an application program command, and
-// a device control string end as an operating system command does.
-function replayEscape(screen: ScreenModel, text: string, start: number): number {
-  switch (text[start + 1]) {
-    case "[": {
-      const end = controlSequenceEnd(text, start + 2);
-      screen.controlSequence(text.slice(start + 2, end), text[end] ?? "");
-      return end + 1;
-    }
-
-    case "]":
-    case "_":
-    case "P":
-    case "^":
-      return operatingSystemCommandEnd(text, start + 2) + 1;
-    case undefined:
-      return start + 1;
-    default:
-      return start + 2;
-  }
-}
-
-/**
- * Returns the screen that `output` leaves on a terminal of `rows` by
- * `columns`, one string per row with its trailing spaces removed. It replays
- * printable text, carriage return, line feed (which scrolls on the last row),
- * cursor movement (`A`, `B`, `C`, `D`, `G`, `H`, `f`), and erase in display
- * and in line (`J`, `K`), where an erase of the scrollback (`3J`) leaves the
- * screen as it is; it drops every other control sequence, control character
- * (C0, DEL, and C1), and command. Each code point takes one column, so a row a redraw rewrote
- * reads as its last value.
- */
-// fallow-ignore-next-line unused-export -- test/architecture/pi-tui-screen.test.ts pins the screen model.
-export function terminalScreen(output: string, rows: number, columns: number): string[] {
-  const screen = new ScreenModel(rows, columns);
-  let index = 0;
-  while (index < output.length) {
-    const character = String.fromCodePoint(output.codePointAt(index) ?? 0);
-    if (character === "\u001b") {
-      index = replayEscape(screen, output, index);
-      continue;
-    }
-
-    if (character === "\r") {
-      screen.carriageReturn();
-    } else if (character === "\n") {
-      screen.lineFeed();
-    } else if (isPrintable(character)) {
-      screen.print(character);
-    }
-
-    index += character.length;
-  }
-
-  return screen.lines();
-}
-
 /**
  * Returns distinct notice texts from terminal output, not emission counts.
  * Redraws and separate identical emissions can write the same text. Aggregate
@@ -375,7 +178,7 @@ export class PiTuiSession {
   private readonly child: TuiChild;
   private readonly stopMs: number;
   private readonly readyText: string;
-  private readonly columns: number;
+  private readonly screen: TuiScreen;
   private output = "";
   private bridgeOutput = "";
   private bridgeReady = false;
@@ -388,16 +191,19 @@ export class PiTuiSession {
     stopMs: number,
     readyText: string,
     columns: number,
+    rows: number,
     signal: AbortSignal | undefined,
   ) {
     this.child = child;
     this.stopMs = stopMs;
     this.readyText = readyText;
-    this.columns = columns;
+    this.screen = new TuiScreen(columns, rows);
     child.stdout.setEncoding("utf8");
     child.stdout.on("data", (chunk: string) => {
       this.output += chunk;
-      this.changed();
+      void this.screen.write(chunk).then(() => {
+        this.changed();
+      });
     });
     child.stderr.setEncoding("utf8");
     child.stderr.on("data", (chunk: string) => {
@@ -438,17 +244,24 @@ export class PiTuiSession {
       ...(options.arguments ?? []),
     ];
     const columns = options.columns ?? PTY_COLUMNS;
-    const child = spawn("python3", [PTY_BRIDGE, "--columns", String(columns), "--", ...piCommand], {
-      cwd: sandbox.cwd,
-      detached: true,
-      env: { ...rpcChildEnvironment(sandbox, options.git), ...options.variables },
-      stdio: ["pipe", "pipe", "pipe"],
-    });
+    const rows = options.rows ?? PTY_ROWS;
+    validateTuiSize(columns, rows);
+    const child = spawn(
+      "python3",
+      [PTY_BRIDGE, "--columns", String(columns), "--rows", String(rows), "--", ...piCommand],
+      {
+        cwd: sandbox.cwd,
+        detached: true,
+        env: { ...rpcChildEnvironment(sandbox, options.git), ...options.variables },
+        stdio: ["pipe", "pipe", "pipe"],
+      },
+    );
     return new PiTuiSession(
       child,
       options.stopMs ?? DEFAULT_STOP_MS,
       options.readyText ?? READY_TEXT,
       columns,
+      rows,
       options.signal,
     );
   }
@@ -483,7 +296,30 @@ export class PiTuiSession {
 
   /** The terminal's current screen, one string per row with its trailing spaces removed. */
   screenLines(): readonly string[] {
-    return terminalScreen(this.output, PTY_ROWS, this.columns);
+    return this.screen.lines();
+  }
+
+  /** Resizes the emulator and waits for PTY acknowledgement, not an application redraw. */
+  async resize(columns: number, rows: number): Promise<void> {
+    validateTuiSize(columns, rows);
+    const current = await this.screen.snapshot();
+    if (current.columns === columns && current.rows === rows) {
+      return;
+    }
+
+    await this.screen.resize(columns, rows);
+    const mark = this.bridgeOutput.length;
+    this.child.stdin.write(`${JSON.stringify({ type: "resize", columns, rows })}\n`);
+    await this.waitFor(
+      () => this.bridgeOutput.slice(mark).includes(`PI_TUI_PTY_RESIZED ${columns} ${rows}`),
+      DEFAULT_READY_MS,
+      "PTY resize acknowledgement",
+    );
+  }
+
+  /** Captures parsed state and the output, input, and resize events that produced it. */
+  async snapshot(): Promise<TuiSnapshot> {
+    return this.screen.snapshot();
   }
 
   /** Types one line into the TUI. */
@@ -497,7 +333,8 @@ export class PiTuiSession {
       throw new Error(`Pi TUI exited before input:\n${this.diagnostics()}`);
     }
 
-    this.child.stdin.write(text);
+    this.screen.recordInput(text);
+    this.child.stdin.write(`${JSON.stringify({ type: "input", text })}\n`);
   }
 
   /** Waits until the normalized terminal contains `text`. */
@@ -595,7 +432,7 @@ export class PiTuiSession {
     this.released = true;
     if (!this.exited) {
       // Two Ctrl-C (U+0003) keystrokes are Pi's quit key.
-      this.child.stdin.write("\u0003\u0003");
+      this.typeText("\u0003\u0003");
       try {
         await this.waitFor(() => this.exited, this.stopMs, "Pi TUI shutdown");
       } catch {
@@ -605,6 +442,7 @@ export class PiTuiSession {
     }
 
     killProcessGroup(this.child);
+    await this.screen.dispose();
   }
 
   private stopNow(): void {
@@ -618,7 +456,7 @@ export class PiTuiSession {
   }
 
   private diagnostics(): string {
-    return `${this.text}\n${this.bridgeOutput}`.trim();
+    return `${this.screenLines().join("\n")}\n${this.bridgeOutput}`.trim();
   }
 
   private tuiRendered(): boolean {

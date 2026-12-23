@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 
+import { projectScopeLoads } from "../orchestrators/scope-roots.ts";
 import {
   aliasPiName,
   createPluginNamesCache,
@@ -114,8 +115,13 @@ function aliasProvider(
       // A table that cannot be loaded adds no suggestion, so Pi's stay.
       // D-RG8-04: the alias of an item that the user may not type is left
       // out; Pi's own row of the item stays, because Pi cannot hide it.
+      // ISO-04: a shared store's aliases are the user scope's.
       try {
-        const { aliases, notUserInvocable } = await names.get(ctx.cwd, ctx.isProjectTrusted());
+        const cwd = ctx.cwd;
+        const { aliases, notUserInvocable } = await names.get(
+          cwd,
+          await projectScopeLoads(cwd, ctx.isProjectTrusted()),
+        );
         const offered = [...aliases].filter(
           ([, target]) => !notUserInvocable.has(aliasPiName(target)),
         );
@@ -226,8 +232,11 @@ export function registerSkillAliases(
   ): Promise<InputEventResult> => {
     const typed = `/${token}`;
     const { cwd, mode } = ctx;
-    const projectTrusted = ctx.isProjectTrusted();
+    const piTrusts = ctx.isProjectTrusted();
     const sessionId = ctx.sessionManager.getSessionId();
+    // ISO-04: a project of a shared store is not loaded, so its skills read as
+    // the user scope's.
+    const projectTrusted = await projectScopeLoads(cwd, piTrusts);
     let outcome: SkillInvocationOutcome;
     try {
       outcome = await invokeSkill({
@@ -322,7 +331,11 @@ export function registerSkillAliases(
     // D-CF2-02 residual: a bare alias that equals a Pi built-in command name is
     // not reserved here, because Pi does not export its built-in list.
     // A table that cannot be loaded holds no alias, so the token stays Pi's.
-    return names.get(ctx.cwd, ctx.isProjectTrusted()).then(
+    const cwd = ctx.cwd;
+    const table = projectScopeLoads(cwd, ctx.isProjectTrusted()).then((projectLoads) =>
+      names.get(cwd, projectLoads),
+    );
+    return table.then(
       ({ aliases }) => {
         const target = aliases.get(token);
         if (target === undefined) {

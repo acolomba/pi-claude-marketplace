@@ -41,6 +41,7 @@ import { runGit } from "../../lib/hermetic-git.ts";
 import {
   readOfferedPlugins,
   readOfferedPluginsWithDependencies,
+  readOfferedPluginsWithDescriptions,
   writeMarketplace,
 } from "../../lib/path-marketplace.ts";
 import { runCommand } from "../../lib/pi-commands.ts";
@@ -190,6 +191,13 @@ Given(
   "the marketplace {string} offers these plugins with dependencies:",
   async function (this: ScenarioWorld, name: string, table: DataTable) {
     await offer(this, name, readOfferedPluginsWithDependencies(table));
+  },
+);
+
+Given(
+  "the marketplace {string} offers these plugins with descriptions:",
+  async function (this: ScenarioWorld, name: string, table: DataTable) {
+    await offer(this, name, readOfferedPluginsWithDescriptions(table));
   },
 );
 

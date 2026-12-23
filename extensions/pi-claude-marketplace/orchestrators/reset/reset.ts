@@ -8,6 +8,7 @@ import { runScopeIsolated } from "../reconcile/read-pass.ts";
 import { otherGenerationScopes } from "../state-generation.ts";
 
 import { RESET_APPLIED_CONTEXT } from "./reset.messaging.ts";
+import { readOtherScopeClaims } from "./sweep.ts";
 
 import type { ScopedLocations } from "../../persistence/locations.ts";
 import type { ExtensionState, loadState } from "../../persistence/state-io.ts";
@@ -37,11 +38,13 @@ interface ResetRun {
 
 type SweptMarketplace = EarlierStateView["marketplaces"][number];
 
-// D-NBC-01: the sweeps run project first.
+/** What a finished sweep read and kept. */
+type SweptRecords = Extract<SweepResult, { readonly kind: "swept" }>;
+
+// D-NBC-01: two scopes that both load sweep project first.
 const SWEEP_ORDER: readonly Scope[] = ["project", "user"];
 
-// D-NBC-01: the rebuilds run in the canonical scope order, user first, which
-// is not the order of the sweeps.
+// D-NBC-01: the rebuilds run in the canonical scope order, user first.
 const REBUILD_ORDER: readonly Scope[] = SCOPES;
 
 /** The marketplace rows: `mp-added`, `mp-add-failed`, `mp-removed`, `mp-remove-failed`, `mp-remove-partial`. */
@@ -135,16 +138,16 @@ function pushDependencyRows(
 function pushRemovedRows(
   outcomes: PerEntryOutcome[],
   scope: Scope,
-  swept: EarlierStateView,
-  rebuilt: ExtensionState,
+  swept: SweptRecords,
+  rebuilt: Pick<ExtensionState, "marketplaces">,
   named: ReturnType<typeof namedByRows>,
 ): void {
-  for (const marketplace of swept.marketplaces) {
+  for (const marketplace of swept.view.marketplaces) {
     const kept = ownValue(rebuilt.marketplaces, marketplace.name);
     for (const plugin of marketplace.plugins) {
       const key = `${marketplace.name}/${plugin.name}`;
       if (ownValue(kept?.plugins, plugin.name) === undefined && !named.plugins.has(key)) {
-        outcomes.push(uninstalledRow(scope, marketplace, plugin));
+        outcomes.push(uninstalledRow(scope, marketplace, plugin, swept.keptWorkflows));
       }
     }
 
@@ -154,18 +157,25 @@ function pushRemovedRows(
   }
 }
 
-/** An earlier record may hold no version; its row then carries none. */
+/**
+ * An earlier record may hold no version; its row then carries none. WISO-04:
+ * the row says when the sweep left a workflow file of the plugin in place
+ * (D-SI-02). A disabled record had no file to leave.
+ */
 function uninstalledRow(
   scope: Scope,
   marketplace: SweptMarketplace,
   plugin: SweptMarketplace["plugins"][number],
+  keptWorkflows: ReadonlySet<string>,
 ): PerEntryOutcome {
+  const workflowKept = plugin.enabled && plugin.workflows.some((name) => keptWorkflows.has(name));
   return {
     kind: "plugin-uninstalled",
     scope,
     marketplace: marketplace.name,
     plugin: plugin.name,
     ...(plugin.version === undefined ? {} : { version: plugin.version }),
+    ...(workflowKept && { workflowKept }),
   };
 }
 
@@ -173,7 +183,7 @@ function uninstalledRow(
 function pushUnreportedRows(
   outcomes: PerEntryOutcome[],
   scope: Scope,
-  swept: EarlierStateView,
+  swept: SweptRecords,
   rebuilt: ExtensionState,
 ): void {
   const named = namedByRows(outcomes, scope);
@@ -196,24 +206,33 @@ function dropRoutes(
   hooksRouting.rebuildRoutingTables();
 }
 
-/** Drops the completion caches of every marketplace the sweep removed, as `marketplace remove` does. */
+/**
+ * Drops the completion cache of every marketplace the sweep removed, as
+ * `marketplace remove` does. A failed drop goes to the debug log and stops
+ * neither the other drops nor the reset (SCACHE-05).
+ */
 async function dropCompletionCaches(
   completionCache: ResetRunOptions["completionCache"],
   locations: ScopedLocations,
-  scope: Scope,
   swept: EarlierStateView,
 ): Promise<void> {
   for (const { name } of swept.marketplaces) {
-    // eslint-disable-next-line no-await-in-loop -- each cache drop follows the sweep that removed its files
-    const pluginCachePath = await locations.pluginCacheFile(name);
-    // eslint-disable-next-line no-await-in-loop -- each cache drop follows the sweep that removed its files
-    await completionCache.dropMarketplaceCache(pluginCachePath, scope, name);
+    try {
+      // eslint-disable-next-line no-await-in-loop -- each cache drop follows the sweep that removed its files
+      const pluginCachePath = await locations.pluginCacheFile(name);
+      // eslint-disable-next-line no-await-in-loop -- each cache drop follows the sweep that removed its files
+      await completionCache.dropMarketplaceCache(pluginCachePath);
+    } catch (err) {
+      hookDebugLog(`post-reset cache drop failed: ${errorMessage(err)}`);
+    }
   }
-
-  await completionCache.invalidateMarketplaceNames(locations.marketplaceNamesCacheFile, scope);
 }
 
-/** D-NBC-03: runs apply's step code for the scope. */
+/**
+ * D-NBC-03: runs apply's step code for the scope. D-SI-02: its steps read the
+ * other claimants' workflow names with reset's own reader, as the sweep did, so
+ * a record of an earlier release refuses no plugin the sweep removed (RST-06).
+ */
 async function rebuildScope(run: ResetRun, scope: Scope): Promise<void> {
   const { opts } = run;
   await run.composition.rebuildScope(
@@ -224,6 +243,7 @@ async function rebuildScope(run: ResetRun, scope: Scope): Promise<void> {
       hooksRouting: opts.hooksRouting,
       completionCache: opts.completionCache,
       transportContext: run.transportContext,
+      readWorkflowClaims: readOtherScopeClaims,
     },
     scope,
     run.accumulators,
@@ -247,6 +267,7 @@ async function sweepForRebuild(run: ResetRun, scope: Scope): Promise<SweptScope 
   const { composition, opts, accumulators } = run;
   const locations = locationsFor(scope, opts.cwd);
   const result = await composition.sweepScope(locations, {
+    cwd: opts.cwd,
     keepData: opts.keepData,
     outcomes: accumulators.outcomes,
     mcpConfigNotices: run.mcpConfigNotices,
@@ -257,7 +278,7 @@ async function sweepForRebuild(run: ResetRun, scope: Scope): Promise<SweptScope 
 
   if (result.kind === "swept") {
     dropRoutes(opts.hooksRouting, scope, result.view);
-    await dropCompletionCaches(opts.completionCache, locations, scope, result.view);
+    await dropCompletionCaches(opts.completionCache, locations, result.view);
   }
 
   return { scope, locations, result };
@@ -270,15 +291,30 @@ async function sweepForRebuild(run: ResetRun, scope: Scope): Promise<SweptScope 
  */
 async function rebuildSwept(run: ResetRun, swept: SweptScope): Promise<void> {
   await rebuildScope(run, swept.scope);
-  if (swept.result.kind === "untouched") {
+  if (swept.result.kind !== "swept") {
     return;
   }
 
-  const { view } = swept.result;
+  const { result } = swept;
   await runScopeIsolated(swept.scope, run.accumulators.outcomes, async () => {
     const rebuilt = await run.composition.loadState(swept.locations.extensionRoot);
-    pushUnreportedRows(run.accumulators.outcomes, swept.scope, view, rebuilt);
+    pushUnreportedRows(run.accumulators.outcomes, swept.scope, result, rebuilt);
   });
+}
+
+/**
+ * ISO-05: a sweep whose recheck found the scope roots one store refuses the
+ * whole run, so no scope is rebuilt: a rebuild would write the shared store.
+ * Each scope swept before that refusal reports what it removed, as a rebuild
+ * that brought nothing back would.
+ */
+function reportUnrebuilt(run: ResetRun, swept: readonly SweptScope[]): void {
+  const { outcomes } = run.accumulators;
+  for (const { scope, result } of swept) {
+    if (result.kind === "swept") {
+      pushRemovedRows(outcomes, scope, result, { marketplaces: {} }, namedByRows(outcomes, scope));
+    }
+  }
 }
 
 /**
@@ -291,7 +327,7 @@ async function rebuildSwept(run: ResetRun, swept: SweptScope): Promise<void> {
 async function sweepThenRebuild(run: ResetRun, scopes: readonly Scope[]): Promise<void> {
   const swept: SweptScope[] = [];
   for (const scope of scopes) {
-    // eslint-disable-next-line no-await-in-loop -- the sweeps run in turn, project first, as apply runs the scopes
+    // eslint-disable-next-line no-await-in-loop -- the sweeps run in turn, because a project sweep reads the user scope's records
     const result = await sweepForRebuild(run, scope);
     if (result !== undefined) {
       swept.push(result);
@@ -300,6 +336,11 @@ async function sweepThenRebuild(run: ResetRun, scopes: readonly Scope[]): Promis
 
   if (swept.some(({ result }) => result.kind === "swept")) {
     await resyncBuiltin(run);
+  }
+
+  if (swept.some(({ result }) => result.kind === "roots-changed")) {
+    reportUnrebuilt(run, swept);
+    return;
   }
 
   for (const scope of REBUILD_ORDER) {
@@ -360,9 +401,11 @@ async function resetEachScope(run: ResetRun, scopes: readonly Scope[]): Promise<
 /**
  * GEN-02 / D-NBC-01: the scopes a reset runs on. A given scope runs alone, and
  * no generation is read. With no scope, the scopes whose `state.json` is of
- * another generation run, project first, or both scopes when neither is. A
- * read failure that is not a generation error chooses no scope, because the
- * probe ignores it.
+ * another generation run, or both scopes when neither is. A read failure that
+ * is not a generation error chooses no scope, because the probe ignores it.
+ * When both are of another generation, the user scope sweeps first: the project
+ * sweep refuses while the user scope's records do not load, so a user sweep
+ * that fails leaves the project scope as it was.
  */
 async function scopesToReset(
   read: ResetComposition["loadState"],
@@ -377,14 +420,14 @@ async function scopesToReset(
     return SWEEP_ORDER;
   }
 
-  return SWEEP_ORDER.filter((scope) => others.some((other) => other.scope === scope));
+  return SCOPES.filter((scope) => others.some((other) => other.scope === scope));
 }
 
 /**
  * D-NBC-01 / RST-01: creates the reset operation. Given a scope, it resets that
  * scope alone. With no scope, it resets the scopes whose `state.json` is of
- * another generation (GEN-02), or both scopes when neither is. It sweeps the
- * project scope, then the user scope, then rebuilds the user scope, then the
+ * another generation (GEN-02), or both scopes when neither is. It sweeps each
+ * scope (`scopesToReset` gives the order), then rebuilds the user scope, then the
  * project scope, through apply's step code; after the last rebuild, or the
  * step that throws, a second built-in MCP resync registers the rebuilt
  * servers. The run reports one cascade labelled `Reset`. The sweep may write
@@ -399,13 +442,17 @@ export function createResetScopes(composition: {
   readonly sweepScope: (
     locations: ScopedLocations,
     options: {
+      readonly cwd: string;
       readonly keepData: boolean;
       readonly outcomes: PerEntryOutcome[];
       readonly mcpConfigNotices: McpConfigNotice[];
     },
   ) => Promise<SweepResult | undefined>;
   readonly rebuildScope: (
-    opts: ApplyReconcileOptions & { readonly transportContext: PluginTransportContext },
+    opts: ApplyReconcileOptions & {
+      readonly transportContext: PluginTransportContext;
+      readonly readWorkflowClaims: typeof readOtherScopeClaims;
+    },
     scope: Scope,
     accumulators: ScopePassAccumulators,
   ) => Promise<void>;

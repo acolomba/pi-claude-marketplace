@@ -42,6 +42,8 @@ import {
   type ReconcilePendingEmptyMessage,
   type ReloadStartedSurface,
   type RetainedWorkflowStaging,
+  type ScopeRootsRefusedSurface,
+  type ScopeRootsSharedSurface,
   type Severity,
   type StateGenerationRefusedSurface,
   type StateGenerationSkippedSurface,
@@ -51,6 +53,7 @@ import {
   type UsageInfoSurface,
   type VersionCommits,
   type WithPlugins,
+  type WorkflowFolderSharedSurface,
 } from "../../extensions/pi-claude-marketplace/shared/notification-types.ts";
 
 import type { Scope } from "../../extensions/pi-claude-marketplace/shared/types.ts";
@@ -187,6 +190,9 @@ const EXPECTED_REASONS = [
   "git missing",
   "hook type mismatch",
   "hook matcher mismatch",
+  "workflow folder shared",
+  "workflow name taken",
+  "workflow kept",
 ] as const;
 
 const EXPECTED_STATUS_TOKENS = [
@@ -292,6 +298,7 @@ function notificationKindIsExhaustive(message: NotificationMessage): string {
     case "prune-empty":
     case "prune-committed-warning":
     case "reconcile-applied-cascade":
+    case "plugin-search":
       return message.kind;
   }
 
@@ -571,6 +578,55 @@ void ({
   // @ts-expect-error GEN-03: the refusal carries no text read from the file
   reason: "unreadable",
 } satisfies StateGenerationRefusedSurface);
+// ISO-03: the scope-roots refusal is a command outcome that names the relation only.
+void ({ kind: "scope-roots-refused", relation: "shared" } satisfies ScopeRootsRefusedSurface);
+void ({ kind: "scope-roots-refused", relation: "uncertain" } satisfies RawSurface);
+// @ts-expect-error ISO-03: a refusal is not a load surface
+void ({ kind: "scope-roots-refused", relation: "shared" } satisfies LoadSurface);
+void ({
+  kind: "scope-roots-refused",
+  // @ts-expect-error ISO-03: the relation is closed to shared and uncertain
+  relation: "distinct",
+} satisfies ScopeRootsRefusedSurface);
+void ({
+  kind: "scope-roots-refused",
+  relation: "shared",
+  // @ts-expect-error ISO-03 / D-SI-01: the refusal carries no path
+  path: "/home/user/project/.pi",
+} satisfies ScopeRootsRefusedSurface);
+// ISO-01: the shared-store warning has no fixed origin, so it is no load surface.
+void ({ kind: "scope-roots-shared", relation: "uncertain" } satisfies ScopeRootsSharedSurface);
+void ({ kind: "scope-roots-shared", relation: "shared" } satisfies RawSurface);
+// @ts-expect-error ISO-01 / D-14: the warning belongs to no fixed-origin group
+void ({ kind: "scope-roots-shared", relation: "shared" } satisfies LoadSurface);
+void ({
+  kind: "scope-roots-shared",
+  relation: "shared",
+  // @ts-expect-error ISO-01 / D-SI-01: the warning carries no path
+  agentDir: "/home/user/project/.pi",
+} satisfies ScopeRootsSharedSurface);
+// WISO-05 / D-SI-02: the workflow folder warning names plugin ids and the relation only.
+void ({
+  kind: "workflow-folder-shared",
+  relation: "shared",
+  plugins: ["a@m", "b@m"],
+} satisfies WorkflowFolderSharedSurface);
+void ({ kind: "workflow-folder-shared", relation: "uncertain", plugins: [] } satisfies RawSurface);
+// @ts-expect-error WISO-05 / D-14: the warning belongs to no fixed-origin group
+void ({ kind: "workflow-folder-shared", relation: "shared", plugins: [] } satisfies LoadSurface);
+void ({
+  kind: "workflow-folder-shared",
+  // @ts-expect-error WISO-05: the relation is closed to shared and uncertain
+  relation: "distinct",
+  plugins: [],
+} satisfies WorkflowFolderSharedSurface);
+void ({
+  kind: "workflow-folder-shared",
+  relation: "shared",
+  plugins: [],
+  // @ts-expect-error WISO-05 / D-SI-02: the warning carries no path
+  path: "/home/user/project/.pi/workflows",
+} satisfies WorkflowFolderSharedSurface);
 void ({
   kind: "stop-override-cap",
   pluginId: "official:guard",

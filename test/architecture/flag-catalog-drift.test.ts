@@ -71,19 +71,14 @@ import { createCompletionCache } from "../../extensions/pi-claude-marketplace/sh
 import type { LocationsResolver } from "../../extensions/pi-claude-marketplace/edge/completions/data.ts";
 import type { CatalogVerb } from "../../extensions/pi-claude-marketplace/edge/flag-catalog.ts";
 import type { MarketplaceStateRecordLike } from "../../extensions/pi-claude-marketplace/orchestrators/edge-deps.ts";
-import type { Scope } from "../../extensions/pi-claude-marketplace/shared/types.ts";
 
 // The flag-completion branch never consults the resolver (it returns before any
 // state/manifest load), so an empty stub resolver is sufficient.
 const EMPTY_RESOLVER: LocationsResolver = {
-  mcpImplementation: "adapter",
-  pluginCachePath(scope: Scope, marketplace: string): Promise<string> {
-    return Promise.resolve(`/nonexistent/${scope}/${marketplace}.json`);
-  },
   loadStateForScope(): Promise<{ marketplaces: Record<string, MarketplaceStateRecordLike> }> {
     return Promise.resolve({ marketplaces: {} });
   },
-  loadManifestForMarketplace(): Promise<readonly never[]> {
+  pluginRows(): Promise<readonly never[]> {
     return Promise.resolve([]);
   },
 };
@@ -97,6 +92,7 @@ const EXPECTED_CATALOG_VERBS = [
   "update",
   "list",
   "info",
+  "search",
   "uninstall",
   "prune",
   "reinstall",
@@ -185,6 +181,7 @@ const HANDLER_ACCEPTED_PARSE_SETS: Record<CatalogVerb, readonly string[]> = {
   update: ["--local", "--map-model", "--partial"],
   list: ["--available", "--installed", "--partial", "--remote", "--unavailable"],
   info: ["--fetch"],
+  search: ["--available", "--installed", "--limit", "--partial", "--remote", "--unavailable"],
   uninstall: ["--keep-data", "--local", "--prune"],
   prune: ["--dry-run"],
   reinstall: ["--local"],
@@ -272,6 +269,10 @@ const TOP_LEVEL_USAGE_FLAGS: Record<
     omitted: ["--available", "--installed", "--partial", "--remote", "--unavailable"],
   },
   info: { documented: [], omitted: ["--fetch"] },
+  search: {
+    documented: [],
+    omitted: ["--available", "--installed", "--limit", "--partial", "--remote", "--unavailable"],
+  },
   uninstall: { documented: ["--keep-data", "--local", "--prune"], omitted: [] },
   prune: { documented: ["--dry-run"], omitted: [] },
   reinstall: { documented: [], omitted: ["--local"] },
@@ -302,7 +303,7 @@ const TOP_LEVEL_USAGE_FLAGS: Record<
  * token is the verb itself. A top-level verb reads `topLevelUsage`; a
  * `marketplace <sub>` verb reads `MARKETPLACE_USAGE` by its sub-verb, except
  * `marketplace help`, which that block does not list and which `topLevelUsage`
- * documents on its `help [marketplace]` line. The header lines describe no
+ * documents on its `help [marketplace|search]` line. The header lines describe no
  * catalog verb, so none can match.
  */
 function usageLineFor(verb: CatalogVerb): string {

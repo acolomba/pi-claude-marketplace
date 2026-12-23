@@ -4,7 +4,7 @@ last_mapped_at: 2026-10-05
 ---
 # Testing Patterns
 
-**Analysis Date:** 2026-12-07
+**Analysis Date:** 2026-12-15
 
 ## Test Framework
 
@@ -167,7 +167,10 @@ Every git operation of the extension runs the user's system git (D-SG-01), so th
 - **HTTPS git host:** `features/lib/https-git-host/` serves bare repositories over loopback HTTPS through `git http-backend` (the CGI in `cgi.ts`, the server in `server.ts`), records each request, and takes per-repository arms (an error status, a dropped connection, a required credential, a refused fetch by SHA). A run starts one per worker, before its Pi.
 - **SSH stand-in:** `features/lib/ssh-git-host/` is a `bin/ssh` wrapper over a stub that a run puts first on every Pi's `PATH`. It serves the same bare repositories, so a repository a scenario publishes clones over SSH and over HTTPS alike, and it logs each launch.
 - **GitHub redirect:** `features/lib/github-redirect/` is a harness Pi extension that replaces the `request` and `get` functions of `node:https` and `node:http` and `globalThis.fetch` in Pi's process, so a Pi without the GitHub base override still reaches the stand-in, and a connect proxy (`connect-proxy.ts`) carries git's own requests there (D-BG-01).
-- **Tests of the harness:** `test/architecture/` tests each of these modules: `hermetic-git-environment.test.ts`, `https-git-host-cgi.test.ts`, `https-git-host-server.test.ts`, `ssh-git-host.test.ts`, `github-redirect.test.ts`, and `github-connect-proxy.test.ts`.
+- **Agent folder spelling:** `resolveRpcSandbox` (`features/lib/pi-rpc.ts`) resolves each sandbox location to its real path, except that `RpcSandbox.keepAgentDirSpelling` passes the agent folder to Pi as the scenario spelled it, so a scenario can give Pi an agent folder through a link or a linked parent folder that does not exist yet (D-SI-01, ISO-02). The kept spelling must be absolute and normalized, and the real path of its nearest existing folder must lie inside the scratch area and outside the repository.
+- **Agent folder variable left out:** `RpcSandbox.agentDirVariable: "unset"` (`features/lib/pi-rpc.ts`) leaves `PI_CODING_AGENT_DIR` out of Pi's environment, so Pi derives its agent folder and its workflow folder from the sandbox home, as for a user who never set it. That is the only way a scenario gets one workflow folder for both scopes at home (D-SI-02, WISO-01). `usePiWithAgentDirVariableUnset` (`features/support/world.ts`) starts such a Pi in the home folder, the project folder, or a second project folder. The steps are in `features/step_definitions/scope-state.steps.ts`, and each one quotes the variable: `pi runs in the home folder with the environment variable "PI_CODING_AGENT_DIR" unset`, the same for `in this project`, and the steps that restart Pi in the home folder, in a home folder that the user marked "do not trust", and in a second project folder, with or without a companion.
+- **Shared workflow folder scenarios:** `features/workflow/shared-folder.feature` holds the refusals, the links, the load warning, the `info` note, and what the workflow engine offers in a second project. `features/workflow/shared-folder-ownership.feature` holds who owns a name and which files a removal keeps, also when a command runs in another project than the home folder's. `features/workflow/shared-folder-unreadable-record.feature` holds the removals that are refused while the other side's records cannot be read. `features/workflow/storage.feature` has the control with two separate folders. A scenario can start one Pi with companions, so `storage.feature` starts it in each scenario and not in its Background. Two processes that race for the folder are an integration test, `test/integration/workflow-shared-folder-race.test.ts`, whose child process is `workflow-shared-folder-race-child.ts`.
+- **Tests of the harness:** `test/architecture/` tests each of these modules: `hermetic-git-environment.test.ts`, `https-git-host-cgi.test.ts`, `https-git-host-server.test.ts`, `ssh-git-host.test.ts`, `github-redirect.test.ts`, and `github-connect-proxy.test.ts`. `test/architecture/pi-rpc-sandbox.test.ts` tests the kept spellings and the refusals of `resolveRpcSandbox`.
 
 ## Coverage
 
@@ -211,7 +214,8 @@ npm run test:coverage:direct:all   # direct.lcov only, the gated report
 - `test/e2e/` (`npm run test:e2e`) — exercise the extension against a real upstream ref, selected via `PI_CM_E2E_REF` (`pinned` or `main`); run with `--experimental-test-coverage` under `test:coverage:e2e`
 
 **Live UAT (not a `.test.ts` category):**
-- `test/live-uat/*.mjs` — standalone, human-invoked scripted drivers (e.g. `manifest-absence-canary.mjs`, `workflow-storage-canary.mjs`) that exercise the extension against a live Pi process end-to-end; run manually via `node test/live-uat/<file>.mjs`, never picked up by any `npm test*` script or import graph
+- `test/live-uat/*.mjs` — standalone, human-invoked scripted drivers (e.g. `manifest-absence-canary.mjs`, `workflow-storage-canary.mjs`) that check runtime behavior the offline suites cannot. `engine-scratch.mjs` is not a driver: it holds the preconditions that the two workflow canaries share, and they import it. Only `manifest-absence-canary.mjs` starts a live Pi, for its host smoke. The other drivers load the extension or the host workflow engine in a Node process, and `test/live-uat/README.md` says what each one needs; run a driver manually via `node test/live-uat/<file>.mjs`. No `npm test*` script runs one, and no module outside `test/live-uat/` imports one
+- `test/live-uat/search-timing.mjs` needs no live Pi (SPD-02, D-PS-06). It loads the extension in Node with a stand-in for Pi, and its `first` state starts 20 child processes that each load the extension once. It times `/claude:plugin search` and `/claude:plugin list` on a marketplace of 5,000 plugins, cloned from a git repository that the script builds, because `list` and `search` do not cache a marketplace from a local folder (D-PS-15). The states are `empty` (one search before anything is cached), `later` (the cache is current), `first` (the first search of a session), and `changed` (the first search after the catalog changed). It prints the median, the fastest, and the slowest run of each row, and each median against the budget of its row when the row has one. It exits 1 when such a row misses its budget. It refuses to start unless `PI_CODING_AGENT_DIR` is the empty `<repo>/tmp/pi-uat/search-timing/agent` directory. No check runs it, so there is no time gate. `.planning/milestones/plugin-search-phases/06-shared-status-cache/06-MEASUREMENT.md` (2026-12-15, commit `5c10c21d`) gave these medians of 20 runs, with the budget where there is one: later `quartz relay` 34.6 ms (150), later `zzqxj` 23.9 ms (150), later `e` 46.8 ms (300), later `quartz relay --available` 34.5 ms (300), later `e --available` 113.4 ms (150), later `list` 100.2 ms, first `quartz relay` 119.4 ms, changed `quartz relay` 88.4 ms, and changed `e` 142.0 ms. The one run of `e --available` with nothing cached took 15,601.7 ms
 
 ## Common Patterns
 
@@ -235,4 +239,4 @@ test("concurrent writes serialize cleanly (NFR-1 -- write-file-atomic queue)", a
 
 ---
 
-*Testing analysis: 2026-12-07*
+*Testing analysis: 2026-12-15*

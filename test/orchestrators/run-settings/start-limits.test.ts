@@ -11,6 +11,7 @@ import {
 } from "../../../extensions/pi-claude-marketplace/orchestrators/run-settings/start-limits.ts";
 import { captureDebugLog } from "../../platform/debug-log-capture.ts";
 import { toolInfo } from "../../platform/pi-inventory-seed.ts";
+import { restoreEnvironmentAfter } from "../../platform/process-environment.ts";
 
 import {
   AGENT_REFUSAL,
@@ -1009,6 +1010,31 @@ for (const { label, requested, home } of [
     verify(ctx);
   });
 }
+
+test("ISO-04: the limit Skill(demo:review) refuses a read of a shared store's demo:review SKILL.md by the name table with the project unloaded", async (t) => {
+  // arrange
+  restoreEnvironmentAfter(t, ["PI_CODING_AGENT_DIR"]);
+  process.env.PI_CODING_AGENT_DIR = "/project/.pi";
+  const pi = commandsPi(REVIEW_COMMAND);
+  const names = namesOf({ "demo-review": "demo:review" }, {}, false);
+  const ctx = readContext(1);
+
+  // act
+  const refusal = await judgeSkillCall(
+    pi,
+    names,
+    homedir,
+    limitsOf(["Skill(demo:review)"]),
+    toolCall("read", { path: STAGED_REVIEW }),
+    ctx,
+  );
+
+  // assert
+  assert.deepStrictEqual(refusal, SKILL_BLOCKED);
+  verify(pi);
+  verify(names);
+  verify(ctx);
+});
 
 for (const { rule, claudeName } of [
   { rule: "Skill(demo:other)", claudeName: "demo:review" },

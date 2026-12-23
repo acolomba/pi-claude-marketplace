@@ -28,6 +28,7 @@ import type { Scope } from "../shared/types.ts";
 import type { RollbackPartial } from "../transaction/phase-ledger.ts";
 import type { PluginTransportContext } from "./github-transport.ts";
 import type { LedgerDegradationSignals } from "./plugin/shared.ts";
+import type { otherScopeWorkflowClaims } from "./workflow-claims.ts";
 
 export interface ReinstallOutcomeBase {
   readonly name: string;
@@ -764,6 +765,11 @@ export interface PluginConvergeTarget {
    * makes one for the call.
    */
   readonly transportContext?: PluginTransportContext;
+  /**
+   * D-SI-02: reads the workflow names the other claimants hold. Absent, the
+   * move reads them with `otherScopeWorkflowClaims`.
+   */
+  readonly readWorkflowClaims?: typeof otherScopeWorkflowClaims;
 }
 
 /**
