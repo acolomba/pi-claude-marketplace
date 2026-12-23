@@ -99,15 +99,16 @@ const ENGINE_BUILTIN_TOOLS: readonly (readonly [pi: string, claude: string])[] =
 
 /**
  * D-PG4-11: the built-in tools that the agent's `tools` does not allow or its
- * `disallowedTools` denies, which the agent may get anyway. An absent or blank
- * `tools`, or one that lists `*`, allows every tool, as in Claude Code. A
- * `tools` list also allows the tools that the agent's memory adds (D-RG15-01).
+ * `disallowedTools` denies, which the agent may get anyway. An absent
+ * `tools`, or one that lists `*`, allows every tool, and a blank one allows
+ * none, as in Claude Code. A `tools` value also allows the tools that the
+ * agent's memory adds (D-RG15-01).
  */
 function unkeptBuiltinTools(agent: WorkflowNoteAgent): readonly string[] {
   const allowed = listedToolNames(agent.raw.tools);
   const added = memoryTools(agent.raw.memory);
   const denied = new Set(listedToolNames(agent.raw.disallowedTools));
-  const allowsAll = allowed.length === 0 || allowed.includes("*");
+  const allowsAll = agent.raw.tools === undefined || allowed.includes("*");
   return ENGINE_BUILTIN_TOOLS.filter(
     ([, claude]) =>
       denied.has(claude) || (!allowsAll && !allowed.includes(claude) && !added.includes(claude)),

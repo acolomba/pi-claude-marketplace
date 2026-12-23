@@ -389,6 +389,20 @@ for (const { shape, agentFile, frontmatter, agentType, unkept } of [
     unkept: "bash and write",
   },
   {
+    shape: "an agent whose tools value is blank",
+    agentFile: "reader.md",
+    frontmatter: { tools: "" },
+    agentType: "acme:reader",
+    unkept: "read, bash, edit, and write",
+  },
+  {
+    shape: "an agent with memory whose tools value is blank",
+    agentFile: "reader.md",
+    frontmatter: { tools: "", memory: "user" },
+    agentType: "acme:reader",
+    unkept: "bash",
+  },
+  {
     shape: "an agent whose memory value adds no tools",
     agentFile: "reader.md",
     frontmatter: { tools: "Bash", memory: "local" },
@@ -434,11 +448,6 @@ for (const { shape, frontmatter, script, otherNotes = [] } of [
   {
     shape: "an agent with no tool restriction",
     frontmatter: { description: "reads" },
-    script: `export const meta = { name: "scan", description: "d" };\n${agentCall("acme:reader")}`,
-  },
-  {
-    shape: "an agent whose tools value is blank",
-    frontmatter: { tools: "" },
     script: `export const meta = { name: "scan", description: "d" };\n${agentCall("acme:reader")}`,
   },
   {
