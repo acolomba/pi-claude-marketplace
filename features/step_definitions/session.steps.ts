@@ -18,9 +18,11 @@
  * line the turn produced becomes the last model turn (HAR-03). A Pi in the
  * terminal with the scripted model can reload before its turn, which Pi offers
  * only in the terminal, and the stand-in log lines of that turn become the last
- * model turn the same way. A profile Pi also lists the slash commands it offers
- * through its registry probe, and the listing stays on the world for the step
- * that compares it (HAR-04). A profile Pi can also die while the tool of a
+ * model turn the same way. The user can also type a shell line in the terminal
+ * before that turn, and the turn then holds what the line caused (D-RG16-01).
+ * A profile Pi also lists the slash commands it offers through its registry
+ * probe, and the listing stays on the world for the step that compares it
+ * (HAR-04). A profile Pi can also die while the tool of a
  * prompt runs, and start again on the session it left (FMRUN-03): the dying
  * step waits for a marker file that the running tool creates, kills Pi, and
  * removes the marker, which ends the tool's wait loop. A new session can start
@@ -45,6 +47,7 @@ import { readLogLengths } from "../lib/turn-records.ts";
 import { PROFILE_PI_START_TIMEOUT_MS } from "../support/world.ts";
 
 import type { NotificationPayload, SessionReport } from "../lib/pi-commands.ts";
+import type { PiTuiSession } from "../lib/pi-tui.ts";
 import type { ScenarioWorld } from "../support/world.ts";
 
 // A scripted turn in the terminal makes no request; it renders its last reply
@@ -54,6 +57,12 @@ const TERMINAL_TURN_TIMEOUT_MS = 30_000;
 // The reload step starts a terminal Pi (its readiness wait is a minute),
 // reloads it (up to 20 seconds), and waits for the turn.
 const TERMINAL_RELOAD_STEP_TIMEOUT_MS = 120_000;
+
+// A shell line runs one short command and shows its output well within this.
+const SHELL_LINE_TIMEOUT_MS = 20_000;
+
+// The shell line step waits for the line, then for the turn.
+const SHELL_LINE_STEP_TIMEOUT_MS = SHELL_LINE_TIMEOUT_MS + TERMINAL_TURN_TIMEOUT_MS + 10_000;
 
 // The part of Pi's RPC state that names the file of the current session.
 interface SessionState {
@@ -204,6 +213,28 @@ When("the user prompts {string}", async function (this: ScenarioWorld, text: str
   this.recordTurn(await runPromptTurn(this.pi, harness, prompt, start));
 });
 
+// Runs `act` in the terminal Pi and then prompts `text`. The turn starts before
+// `act`, so it keeps every stand-in log line that `act` caused.
+async function actThenPromptInTerminal(
+  world: ScenarioWorld,
+  tui: PiTuiSession,
+  act: () => Promise<void>,
+  text: string,
+): Promise<void> {
+  const harness = world.profileHarness();
+  const reply = await lastScriptReply(harness);
+  const lengths = await readLogLengths(harness);
+  await act();
+  const prompt = expandTokens(text, world.tokens);
+  const logs = await sendTerminalTurn(tui, prompt, {
+    harness,
+    lengths,
+    reply,
+    timeoutMs: TERMINAL_TURN_TIMEOUT_MS,
+  });
+  world.recordTurn({ prompt, disposition: "interactive", records: [], logs });
+}
+
 // Pi offers `/reload` only in the terminal, so the step reloads the terminal
 // Pi the scenario started, which a step started with the scripted model, or
 // else starts one with the scripted model beside the profile Pi, in the same
@@ -214,19 +245,32 @@ When(
   "the user reloads pi in the terminal and then prompts {string}",
   { timeout: TERMINAL_RELOAD_STEP_TIMEOUT_MS },
   async function (this: ScenarioWorld, text: string): Promise<void> {
-    const harness = this.profileHarness();
-    const reply = await lastScriptReply(harness);
     const tui = this.startedTuiSession() ?? (await this.startTuiSession("scripted"));
-    const lengths = await readLogLengths(harness);
-    await tui.reload();
-    const prompt = expandTokens(text, this.tokens);
-    const logs = await sendTerminalTurn(tui, prompt, {
-      harness,
-      lengths,
-      reply,
-      timeoutMs: TERMINAL_TURN_TIMEOUT_MS,
-    });
-    this.recordTurn({ prompt, disposition: "interactive", records: [], logs });
+    await actThenPromptInTerminal(this, tui, () => tui.reload(), text);
+  },
+);
+
+// D-RG16-01: a hook run prints nothing to the terminal, so only a turn that
+// starts before the shell line can show that none ran. The prompt therefore
+// belongs to this step.
+When(
+  "the user types the shell line {string} in pi's terminal, which shows {string}, and then prompts {string}",
+  { timeout: SHELL_LINE_STEP_TIMEOUT_MS },
+  async function (this: ScenarioWorld, line: string, shown: string, text: string): Promise<void> {
+    const tui = this.requireTuiSession();
+    const typeShellLine = async (): Promise<void> => {
+      tui.sendLine(expandTokens(line, this.tokens));
+      // Pi shows `Running...` until the shell command ends.
+      await tui.waitForScreen(
+        (rows) =>
+          rows.some((row) => row.trim() === shown) &&
+          !rows.some((row) => row.includes("Running...")),
+        SHELL_LINE_TIMEOUT_MS,
+        `the shell line's output ${shown}`,
+      );
+    };
+
+    await actThenPromptInTerminal(this, tui, typeShellLine, text);
   },
 );
 
