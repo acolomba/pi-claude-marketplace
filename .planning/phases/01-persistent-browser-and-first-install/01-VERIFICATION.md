@@ -342,7 +342,7 @@ None.
 
 ## Human Verification Required
 
-**unverified-prohibition — human review recommended.** All 15 judgment-tier plan prohibitions are provisionally supported by the code and behavioral evidence. Each needs explicit human resolution under the verifier's prohibition rule. No behavior-dependent positive truth awaits a test.
+**unverified-prohibition — human review recommended.** The [independent review](01-UAT.md) found no violation of any of the 15 constraints. It includes a fresh production run, an audit of the recorded comparisons and evidence for each item. The verifier requires explicit human acceptance of the findings. No technical check remains open.
 
 | Plan and judgment | Review |
 | --- | --- |
