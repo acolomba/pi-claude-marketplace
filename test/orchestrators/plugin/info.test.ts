@@ -12962,9 +12962,9 @@ test("HTYP-01 / HSRC-02: an unavailable plugin gets no hook type note, only the 
   });
 });
 
-const MCP_TOOL_PRE_TOOL_USE_GROUP = {
+const UNKNOWN_TYPE_PRE_TOOL_USE_GROUP = {
   matcher: "Bash",
-  hooks: [{ type: "mcp_tool", server: "tools", tool: "check" }],
+  hooks: [{ type: "future_type" }],
 };
 const HOOKS_GIT_URL = "https://example.com/hooks-plugin";
 
@@ -13062,7 +13062,7 @@ test("HTYP-01: info on a partially installed plugin notes only its mismatched ho
       home,
       cwd,
       {
-        PreToolUse: [MCP_TOOL_PRE_TOOL_USE_GROUP],
+        PreToolUse: [UNKNOWN_TYPE_PRE_TOOL_USE_GROUP],
         SessionStart: [{ hooks: [PROMPT_HANDLER] }],
       },
       ["hooks"],
@@ -13124,7 +13124,7 @@ for (const { plugin, seed, extra, state } of [
   {
     plugin: "gplug",
     seed: seedInstalledGitHooksPlugin,
-    extra: [MCP_TOOL_PRE_TOOL_USE_GROUP],
+    extra: [UNKNOWN_TYPE_PRE_TOOL_USE_GROUP],
     state: "partially available",
   },
 ]) {
@@ -13231,7 +13231,7 @@ test("RSTA-04 / D-78-04: a warm installed git plugin that resolves partially-ava
       home,
       cwd,
       {
-        PreToolUse: [MCP_TOOL_PRE_TOOL_USE_GROUP],
+        PreToolUse: [UNKNOWN_TYPE_PRE_TOOL_USE_GROUP],
         SessionStart: [{ hooks: [PROMPT_HANDLER] }],
       },
       ["hooks"],

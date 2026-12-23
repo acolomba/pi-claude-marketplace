@@ -11,7 +11,7 @@ describe("partitionHooks", () => {
     // arrange
     const agent = { type: "agent", prompt: "Check the call." };
     const prompt = { ...agent, type: "prompt" };
-    const unsupported = { type: "mcp_tool", server: "tools", tool: "check" };
+    const unsupported = { type: "future_type" };
     const config = {
       PreToolUse: [{ matcher: "Bash", hooks: [agent, unsupported, prompt, agent] }],
       SessionEnd: [{ hooks: [agent] }],
@@ -23,7 +23,9 @@ describe("partitionHooks", () => {
     // assert
     assert.deepStrictEqual(partition, {
       supported: { PreToolUse: [{ matcher: "Bash", hooks: [agent, prompt, agent] }] },
-      dropped: [{ kind: "handler", event: "PreToolUse", matcher: "Bash", handlerType: "mcp_tool" }],
+      dropped: [
+        { kind: "handler", event: "PreToolUse", matcher: "Bash", handlerType: "future_type" },
+      ],
       mismatched: [{ event: "SessionEnd", matcher: "", handlerType: "agent" }],
     });
   });
@@ -34,7 +36,7 @@ describe("partitionHooks", () => {
     const last = { type: "prompt", prompt: "Last" };
     const http = { type: "http", url: "http://127.0.0.1/check" };
     const command = { type: "command", command: "true" };
-    const unsupported = { type: "mcp_tool", server: "tools", tool: "check" };
+    const unsupported = { type: "future_type" };
     const config = {
       PreToolUse: [
         { matcher: "Bash", hooks: [http, first, unsupported, command, last] },
@@ -54,7 +56,9 @@ describe("partitionHooks", () => {
           { matcher: "Edit", hooks: [last, first] },
         ],
       },
-      dropped: [{ kind: "handler", event: "PreToolUse", matcher: "Bash", handlerType: "mcp_tool" }],
+      dropped: [
+        { kind: "handler", event: "PreToolUse", matcher: "Bash", handlerType: "future_type" },
+      ],
       mismatched: [{ event: "SessionStart", matcher: "", handlerType: "prompt" }],
     });
   });
@@ -81,7 +85,7 @@ describe("partitionHooks", () => {
   test("keeps HTTP and command handlers in order across an unsupported sibling", () => {
     // arrange
     const http = { type: "http", url: "http://127.0.0.1/check" };
-    const unsupported = { type: "mcp_tool", server: "tools", tool: "check" };
+    const unsupported = { type: "future_type" };
     const command = { type: "command", command: "check" };
     const config = { PreToolUse: [{ matcher: "Bash", hooks: [http, unsupported, command] }] };
 
@@ -91,7 +95,9 @@ describe("partitionHooks", () => {
     // assert
     assert.deepStrictEqual(partition, {
       supported: { PreToolUse: [{ matcher: "Bash", hooks: [http, command] }] },
-      dropped: [{ kind: "handler", event: "PreToolUse", matcher: "Bash", handlerType: "mcp_tool" }],
+      dropped: [
+        { kind: "handler", event: "PreToolUse", matcher: "Bash", handlerType: "future_type" },
+      ],
       mismatched: [],
     });
   });
@@ -570,10 +576,7 @@ describe("partitionHooks", () => {
       PreToolUse: [
         {
           matcher: "Edit",
-          hooks: [
-            { type: "future", prompt: "one" },
-            { type: "mcp_tool", server: "tools", tool: "two" },
-          ],
+          hooks: [{ type: "future", prompt: "one" }, { type: "future_type" }],
         },
       ],
     };
@@ -586,7 +589,7 @@ describe("partitionHooks", () => {
       supported: {},
       dropped: [
         { kind: "handler", event: "PreToolUse", matcher: "Edit", handlerType: "future" },
-        { kind: "handler", event: "PreToolUse", matcher: "Edit", handlerType: "mcp_tool" },
+        { kind: "handler", event: "PreToolUse", matcher: "Edit", handlerType: "future_type" },
       ],
       mismatched: [],
     });
@@ -600,7 +603,7 @@ describe("partitionHooks", () => {
           matcher: "Edit",
           hooks: [
             { type: "command", command: "first" },
-            { type: "mcp_tool", server: "tools", tool: "drop" },
+            { type: "future_type" },
             { type: "command", command: "last" },
           ],
         },
@@ -623,7 +626,9 @@ describe("partitionHooks", () => {
           },
         ],
       },
-      dropped: [{ kind: "handler", event: "PreToolUse", matcher: "Edit", handlerType: "mcp_tool" }],
+      dropped: [
+        { kind: "handler", event: "PreToolUse", matcher: "Edit", handlerType: "future_type" },
+      ],
       mismatched: [],
     });
   });
@@ -675,7 +680,7 @@ describe("partitionHooks", () => {
           hooks: [
             { type: "future", prompt: "drop-first" },
             { type: "command", command: "keep" },
-            { type: "mcp_tool", server: "tools", tool: "drop-second" },
+            { type: "future_type" },
           ],
         },
         { matcher: "[", hooks: [{ type: "command", command: "invalid" }] },
@@ -699,7 +704,7 @@ describe("partitionHooks", () => {
       dropped: [
         { kind: "event", event: "PermissionRequest" },
         { kind: "handler", event: "PreToolUse", matcher: "Edit", handlerType: "future" },
-        { kind: "handler", event: "PreToolUse", matcher: "Edit", handlerType: "mcp_tool" },
+        { kind: "handler", event: "PreToolUse", matcher: "Edit", handlerType: "future_type" },
         { kind: "group", event: "PreToolUse", matcher: "[", cond: "regex" },
         { kind: "group", event: "SessionStart", matcher: "bogus", cond: "closed-set" },
       ],
@@ -731,12 +736,10 @@ describe("partitionHooks", () => {
     });
   });
 
-  test("drops an unsupported mcp_tool handler on PreToolUse", () => {
+  test("D-RG13-04: drops an agent handler on SubagentStop, which only Claude Code runs", () => {
     // arrange
     const config = {
-      PreToolUse: [
-        { matcher: "Bash", hooks: [{ type: "mcp_tool", server: "tools", tool: "check" }] },
-      ],
+      SubagentStop: [{ matcher: "reviewer", hooks: [{ type: "agent", prompt: "Check the end." }] }],
     };
 
     // act
@@ -745,7 +748,9 @@ describe("partitionHooks", () => {
     // assert
     assert.deepStrictEqual(partition, {
       supported: {},
-      dropped: [{ kind: "handler", event: "PreToolUse", matcher: "Bash", handlerType: "mcp_tool" }],
+      dropped: [
+        { kind: "handler", event: "SubagentStop", matcher: "reviewer", handlerType: "agent" },
+      ],
       mismatched: [],
     });
   });
@@ -759,7 +764,6 @@ describe("partitionHooks", () => {
           hooks: [
             { type: "command", command: "start" },
             { type: "http", url: "https://hooks.invalid/" },
-            { type: "mcp_tool", server: "s", tool: "t" },
             { type: "prompt", prompt: "p" },
             { type: "agent", prompt: "a" },
             { type: "future_type" },
@@ -777,7 +781,6 @@ describe("partitionHooks", () => {
         SessionStart: [{ matcher: "startup", hooks: [{ type: "command", command: "start" }] }],
       },
       dropped: [
-        { kind: "handler", event: "SessionStart", matcher: "startup", handlerType: "mcp_tool" },
         { kind: "handler", event: "SessionStart", matcher: "startup", handlerType: "future_type" },
       ],
       mismatched: [

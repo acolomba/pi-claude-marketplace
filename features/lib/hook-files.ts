@@ -11,6 +11,12 @@
  * An HTTP row names the scenario's server in `url`. Its optional `headers`
  * and `allowed env vars` hold a JSON string map and a JSON string array.
  *
+ * An `mcp_tool` row names the MCP server in `server` and the tool in `tool`,
+ * and it needs both. Its optional `input` is a JSON object. Such a row can
+ * also set `timeout`, `if`, `on failure`, `once`, `async`, and `async rewake`.
+ * An empty cell reads as unset, so a scenario that needs an empty `server` or
+ * `tool` writes the hooks file as text.
+ *
  * `form` says how the hook declares its command:
  *
  * - `shell` (the default) runs Node on the recorder by absolute paths, both
@@ -108,7 +114,7 @@ import { harnessDirectory, readPidFiles } from "./turn-records.ts";
 import type { PublishedMarketplace } from "./published-marketplace.ts";
 
 /** The handler type of a published hook. */
-export type RecordingHookType = "command" | "prompt" | "agent" | "http";
+export type RecordingHookType = "command" | "prompt" | "agent" | "http" | "mcp_tool";
 
 /** How a hook declares its command. */
 export type RecordingHookForm = "shell" | "exec" | "script" | "exec script" | "missing";
@@ -128,6 +134,9 @@ export interface RecordingHook {
   readonly url?: string;
   readonly headers?: Readonly<Record<string, string>>;
   readonly allowedEnvVars?: readonly string[];
+  readonly server?: string;
+  readonly tool?: string;
+  readonly input?: object;
   readonly form?: RecordingHookForm;
   readonly arguments?: readonly string[];
   readonly output?: string;
@@ -155,7 +164,7 @@ export interface RecordingHook {
 
 const REQUIRED_COLUMNS = ["name", "event", "matcher"] as const;
 
-const TYPES: readonly RecordingHookType[] = ["command", "prompt", "agent", "http"];
+const TYPES: readonly RecordingHookType[] = ["command", "prompt", "agent", "http", "mcp_tool"];
 const HTTP_ONLY = new Set(["url", "headers", "allowed env vars"]);
 const HTTP_COLUMNS = new Set([
   ...HTTP_ONLY,
@@ -165,6 +174,18 @@ const HTTP_COLUMNS = new Set([
   "on failure",
   "once",
   "async",
+]);
+
+const MCP_TOOL_ONLY = new Set(["server", "tool", "input"]);
+const MCP_TOOL_COLUMNS = new Set([
+  ...MCP_TOOL_ONLY,
+  "type",
+  "timeout",
+  "if",
+  "on failure",
+  "once",
+  "async",
+  "async rewake",
 ]);
 
 // The columns a prompt hook can set besides the required ones (HTYP-01).
@@ -244,13 +265,17 @@ function parseStrings(cell: string, field: string): readonly string[] {
   return value;
 }
 
-function parseHeaders(cell: string): Readonly<Record<string, string>> {
+function parseObject(cell: string, field: string): object {
   const value: unknown = JSON.parse(cell);
   if (typeof value !== "object" || value === null || Array.isArray(value)) {
-    throw new Error("a hook's headers must be a JSON object");
+    throw new Error(`a hook's ${field} must be a JSON object`);
   }
 
-  const entries: Array<[string, unknown]> = Object.entries(value);
+  return value;
+}
+
+function parseHeaders(cell: string): Readonly<Record<string, string>> {
+  const entries: Array<[string, unknown]> = Object.entries(parseObject(cell, "headers"));
   return Object.fromEntries(
     entries.map(([name, text]) => {
       if (typeof text !== "string") {
@@ -301,6 +326,9 @@ const COLUMN_PARSERS: Readonly<Record<string, (cell: string) => Partial<Recordin
   url: (cell) => ({ url: cell }),
   headers: (cell) => ({ headers: parseHeaders(cell) }),
   "allowed env vars": (cell) => ({ allowedEnvVars: parseStrings(cell, "allowed env vars") }),
+  server: (cell) => ({ server: cell }),
+  tool: (cell) => ({ tool: cell }),
+  input: (cell) => ({ input: parseObject(cell, "input") }),
   output: (cell) => ({ output: cell }),
   "when old string": (cell) => ({ whenOldString: cell }),
   "when last message": (cell) => ({ whenLastMessage: cell }),
@@ -397,6 +425,19 @@ function httpHook(hook: RecordingHook, columns: readonly string[], origin?: stri
   return { ...hook, url: origin + hook.url.slice(token.length) };
 }
 
+// Throws when an MCP tool hook lacks its server or tool or sets a column of
+// another type.
+function checkMcpToolColumns(hook: RecordingHook, columns: readonly string[]): void {
+  const invalid = columns.find((column) => !MCP_TOOL_COLUMNS.has(column));
+  if (invalid !== undefined) {
+    throw new Error(`the mcp_tool hook ${hook.name} cannot set ${invalid}`);
+  }
+
+  if (hook.server === undefined || hook.tool === undefined) {
+    throw new Error(`the mcp_tool hook ${hook.name} needs a server and a tool`);
+  }
+}
+
 // Reads one row: the required cells, then each optional cell that is not empty.
 function parseRow(
   row: readonly string[],
@@ -429,6 +470,15 @@ function parseRow(
 
   if (columns.some((column) => HTTP_ONLY.has(column))) {
     throw new Error(`the hook ${hook.name} sets a column that needs an http hook`);
+  }
+
+  if (hook.type === "mcp_tool") {
+    checkMcpToolColumns(hook, columns);
+    return hook;
+  }
+
+  if (columns.some((column) => MCP_TOOL_ONLY.has(column))) {
+    throw new Error(`the hook ${hook.name} sets a column that needs an mcp_tool hook`);
   }
 
   checkPromptColumns(hook, columns);
@@ -646,18 +696,32 @@ function promptHandler(hook: RecordingHook): Record<string, unknown> {
   };
 }
 
-// Only command hooks start the recorder.
+// The fields that only the handler type of `hook` has. Only command hooks
+// start the recorder.
+function typedFields(hook: RecordingHook): Record<string, unknown> {
+  if (hook.type === "http") {
+    return {
+      type: "http",
+      url: hook.url,
+      headers: hook.headers,
+      allowedEnvVars: hook.allowedEnvVars,
+    };
+  }
+
+  if (hook.type === "mcp_tool") {
+    return { type: "mcp_tool", server: hook.server, tool: hook.tool, input: hook.input };
+  }
+
+  return { type: "command", ...handlerCommand(hook) };
+}
+
 function recordingHandler(hook: RecordingHook): Record<string, unknown> {
   if (hook.type === "prompt" || hook.type === "agent") {
     return promptHandler(hook);
   }
 
-  const handler =
-    hook.type === "http"
-      ? { type: "http", url: hook.url, headers: hook.headers, allowedEnvVars: hook.allowedEnvVars }
-      : { type: "command", ...handlerCommand(hook) };
   return {
-    ...handler,
+    ...typedFields(hook),
     ...(hook.timeout === undefined ? {} : { timeout: hook.timeout }),
     ...(hook.if === undefined ? {} : { if: hook.if }),
     ...(hook.onFailure === undefined ? {} : { onFailure: hook.onFailure }),

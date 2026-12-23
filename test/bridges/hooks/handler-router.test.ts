@@ -248,7 +248,7 @@ describe("routeHookHandler", () => {
   test("HTYP-01: runs no executor for a hook of a type it cannot run and logs the type", async (t) => {
     // arrange
     const readDiagnostics = observeHookDebug(t);
-    const entry = routingEntry("tool-plugin", { type: "mcp_tool", server: "tools", tool: "check" });
+    const entry = routingEntry("tool-plugin", { type: "future_type" });
     const ctx = mock<ExtensionContext>({ name: "ctx" });
     const command = t.mock.fn<HandlerExecutor>(() => Promise.resolve({ kind: "noop" }));
 
@@ -270,7 +270,7 @@ describe("routeHookHandler", () => {
     // assert
     assert.deepStrictEqual(routed, { kind: "noop" });
     assert.deepStrictEqual(readDiagnostics(), [
-      '[hooks] routeHookHandler: no executor for handler type "mcp_tool" on tool-plugin/PreToolUse; skipping',
+      '[hooks] routeHookHandler: no executor for handler type "future_type" on tool-plugin/PreToolUse; skipping',
     ]);
     assert.strictEqual(command.mock.callCount(), 0);
     verify(ctx);
@@ -417,12 +417,12 @@ describe("hookDedupeKey", () => {
 
   test("HTYP-01: keys a hook of a type with no executor by its type, apart from command hooks", () => {
     // arrange
-    const entry = routingEntry("demo", { type: "mcp_tool", server: "tools", tool: "check" });
+    const entry = routingEntry("demo", { type: "future_type" });
 
     // act
     const dedupeKey = hookDedupeKey(entry);
 
     // assert
-    assert.strictEqual(dedupeKey, '["/plugins/demo","mcp_tool","bash",null,null,""]');
+    assert.strictEqual(dedupeKey, '["/plugins/demo","future_type","bash",null,null,""]');
   });
 });

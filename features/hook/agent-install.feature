@@ -210,7 +210,7 @@ Feature: Hook agent install
     Given the published plugin "demo" of the marketplace "fixtures" has the file "hooks/hooks.json" with this text:
       """
       { "hooks": { "<plugin event>": [{ "hooks": [{
-        "type": "<plugin type>", "command": "true", "prompt": "[[plugin]] $ARGUMENTS", "model": "faux/faux-1", "server": "tools", "tool": "check"
+        "type": "<plugin type>", "command": "true", "prompt": "[[plugin]] $ARGUMENTS", "model": "faux/faux-1"
       }] }] } }
       """
     Given the published plugin "demo" of the marketplace "fixtures" has the skill "guard" with this skill file:
@@ -266,7 +266,7 @@ Feature: Hook agent install
       | a check of a skill with a used name | PreToolUse   | command     | PreToolUse   | command    | guard        | agent      | }         | project           |                       | installed           |                       |                       |               |
       | a check of a malformed skill        | PreToolUse   | command     | PreToolUse   | command    | spare        | agent      | ]         | project           |                       | installed           | malformed skill       |                       |               |
       | a plugin's check on SubagentStop    | SubagentStop | agent       | PreToolUse   | command    | spare        | command    | }         | project --partial |                       | partially-installed | unsupported hooks     | unsupported hooks     |               |
-      | a plugin's mcp_tool hook            | PreToolUse   | mcp_tool    | PreToolUse   | command    | spare        | command    | }         | project --partial |                       | partially-installed | unsupported hooks     | unsupported hooks     |               |
+      | a plugin's hook of an unknown type  | PreToolUse   | future_type | PreToolUse   | command    | spare        | command    | }         | project --partial |                       | partially-installed | unsupported hooks     | unsupported hooks     |               |
 
   Scenario: A check in a skipped skill leaves only the warning about its skill
     Given the marketplace "fixtures" is published as a dir source
@@ -856,9 +856,8 @@ Feature: Hook agent install
     Given the published plugin "demo" of the marketplace "fixtures" has the file "hooks/hooks.json" with this text:
       """
       { "hooks": { "PreToolUse": [{ "matcher": "Bash", "hooks": [
-        { "type": "command", "command": "printf r >> guarded" },
-        { "type": "mcp_tool", "server": "tools", "tool": "check" }
-      ] }] } }
+        { "type": "command", "command": "printf r >> guarded" }
+      ] }], "PermissionRequest": [{ "hooks": [{ "type": "command", "command": "true" }] }] } }
       """
     Given the marketplace "fixtures" is added to the project scope
     Given the user has run "/claude:plugin install demo@fixtures --scope project --partial"
@@ -935,9 +934,8 @@ Feature: Hook agent install
     Given the published plugin "demo" of the marketplace "fixtures" has the file "hooks/hooks.json" with this text:
       """
       { "hooks": { "PreToolUse": [{ "matcher": "Bash", "hooks": [
-        { "type": "command", "command": "printf r >> guarded" },
-        { "type": "mcp_tool", "server": "tools", "tool": "check" }
-      ] }] } }
+        { "type": "command", "command": "printf r >> guarded" }
+      ] }], "PermissionRequest": [{ "hooks": [{ "type": "command", "command": "true" }] }] } }
       """
     Given the marketplace "fixtures" is added to the project scope
     Given the user has run "/claude:plugin install demo@fixtures --scope project --partial"

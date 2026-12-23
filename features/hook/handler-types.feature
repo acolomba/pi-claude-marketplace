@@ -90,6 +90,34 @@ Feature: Hook handler types
       | severity                       | info                                                                                         |
     Then the project scope has no installed plugins
 
+  Scenario: Info refuses a plugin whose MCP tool hook has an input that is not an object
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the file "hooks/hooks.json" with this text:
+      """
+      { "hooks": { "UserPromptSubmit": [{ "hooks": [{ "type": "mcp_tool", "server": "plugin:demo:guard", "tool": "echo", "input": "${prompt}" }] }] } }
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    When the user runs "/claude:plugin info demo@fixtures"
+    Then the result has these fields:
+      | kind                           | plugin-info                                                                              |
+      | marketplace details autoupdate | false                                                                                    |
+      | marketplace name               | fixtures                                                                                 |
+      | marketplace scope              | project                                                                                  |
+      | needs reload                   | false                                                                                    |
+      | plugin components hooks        | [{"kind":"lenient","event":"UserPromptSubmit","supported":true}]                         |
+      | plugin components resolved     | true                                                                                     |
+      | plugin components skills       | demo-skill                                                                               |
+      | plugin id                      | demo@fixtures                                                                            |
+      | plugin name                    | demo                                                                                     |
+      | plugin notes                   | hooks.json failed schema validation: UserPromptSubmit.0.hooks.0: input must be an object |
+      | plugin reasons                 | unsupported hooks                                                                        |
+      | plugin status                  | unavailable                                                                              |
+      | plugin version                 | 1.0.0                                                                                    |
+      | severity                       | info                                                                                     |
+
   Scenario: An invalid HTTP hook URL prevents installation even with --partial
     Given the marketplace "fixtures" is published as a dir source
     Given the marketplace "fixtures" offers these plugins:
@@ -420,9 +448,7 @@ Feature: Hook handler types
       | demo | 1.0.0   |
     Given the published plugin "demo" of the marketplace "fixtures" has the file "hooks/hooks.json" with this text:
       """
-      { "hooks": { "PreToolUse": [{ "matcher": "Bash", "hooks": [
-        { "type": "mcp_tool", "server": "tools", "tool": "check" }
-      ] }] } }
+      { "hooks": { "PermissionRequest": [{ "hooks": [{ "type": "command", "command": "true" }] }] } }
       """
     Given the marketplace "fixtures" is added to the project scope
     Given the user has run "/claude:plugin install demo@fixtures --scope project --partial"
@@ -522,9 +548,8 @@ Feature: Hook handler types
     Given the published plugin "demo" of the marketplace "fixtures" has the file "hooks/hooks.json" with this text:
       """
       { "hooks": { "PreToolUse": [{ "matcher": "Bash", "hooks": [
-        { "type": "command", "command": "true" },
-        { "type": "mcp_tool", "server": "tools", "tool": "check" }
-      ] }] } }
+        { "type": "command", "command": "true" }
+      ] }], "PermissionRequest": [{ "hooks": [{ "type": "command", "command": "true" }] }] } }
       """
     Given the marketplace "fixtures" is added to the project scope
     Given the user has run "/claude:plugin install demo@fixtures --scope project --partial"

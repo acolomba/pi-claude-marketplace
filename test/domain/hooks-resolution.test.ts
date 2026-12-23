@@ -556,14 +556,12 @@ test("HTYP-01: keeps a command hook supported beside a type mismatch", async () 
   });
 });
 
-test("reports a dropped mcp_tool hook as unsupported and still records the type mismatch", async () => {
+test("reports a dropped hook of an unknown type as unsupported and still records the type mismatch", async () => {
   // arrange
   const resolution = emptyResolution();
   const contents = JSON.stringify({
     SessionStart: [{ hooks: [{ type: "agent", prompt: "Check the session." }] }],
-    PreToolUse: [
-      { matcher: "Bash", hooks: [{ type: "mcp_tool", server: "tools", tool: "check" }] },
-    ],
+    PreToolUse: [{ matcher: "Bash", hooks: [{ type: "future_type" }] }],
   });
 
   // act
@@ -579,7 +577,7 @@ test("reports a dropped mcp_tool hook as unsupported and still records the type 
     unsupported: ["hooks"],
     notes: [],
     droppedHooks: [
-      { kind: "handler", event: "PreToolUse", matcher: "Bash", handlerType: "mcp_tool" },
+      { kind: "handler", event: "PreToolUse", matcher: "Bash", handlerType: "future_type" },
     ],
     hookTypeMismatches: [{ event: "SessionStart", matcher: "", handlerType: "agent" }],
     hooksDeclaredEvents: ["SessionStart", "PreToolUse"],
@@ -1078,9 +1076,7 @@ test("appends HTTP to the file's commands and separates drops from session start
   const handler = { type: "http", url: "http://127.0.0.1/check" };
   const hooks = {
     SessionStart: [{ hooks: [handler] }],
-    PreToolUse: [
-      { matcher: "Bash", hooks: [handler, { type: "mcp_tool", server: "tools", tool: "check" }] },
-    ],
+    PreToolUse: [{ matcher: "Bash", hooks: [handler, { type: "future_type" }] }],
   };
   const files = fileTree({ [DEFAULT_HOOKS_PATH]: CONVENTION_PRE_TOOL_USE });
 
@@ -1098,7 +1094,7 @@ test("appends HTTP to the file's commands and separates drops from session start
     notes: [],
     hooksValue: { PreToolUse: [CONVENTION_GROUP, { matcher: "Bash", hooks: [handler] }] },
     droppedHooks: [
-      { kind: "handler", event: "PreToolUse", matcher: "Bash", handlerType: "mcp_tool" },
+      { kind: "handler", event: "PreToolUse", matcher: "Bash", handlerType: "future_type" },
     ],
     hookTypeMismatches: [{ event: "SessionStart", matcher: "", handlerType: "http" }],
   });
