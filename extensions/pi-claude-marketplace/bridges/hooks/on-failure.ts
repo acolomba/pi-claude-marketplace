@@ -63,10 +63,12 @@ function isJsonLines(trimmed: string): boolean {
   return lines.length > 1 && lines.every(parses);
 }
 
-// Stdout that Claude Code reads as a JSON object and that does not parse. Only
-// trimmed text that starts with `{` and ends with `}` is read as JSON. Any
-// other text is plain text, which is not a failure.
-function isBrokenJson(stdout: string): boolean {
+/**
+ * Whether Claude Code reads `stdout` as a JSON object and it does not parse.
+ * Only trimmed text that starts with `{` and ends with `}` is read as JSON. Any
+ * other text is plain text, which is not a failure.
+ */
+export function isBrokenJson(stdout: string): boolean {
   const trimmed = stdout.trim();
   if (!trimmed.startsWith("{") || !trimmed.endsWith("}")) {
     return false;
