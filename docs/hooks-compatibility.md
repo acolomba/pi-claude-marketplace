@@ -575,7 +575,7 @@ In print mode, in JSON mode, and in a prompt that an RPC client sends, a text th
 
 The `!` commands in the body of a skill or command are another matter (see [Context commands](skills-commands-compatibility.md#context-commands)). Claude Code runs `PreSkillShellCommand` hooks for them and no `PreToolUse` hook. The bridge does not support that event, so it runs no hook for them. A plugin that declares a hook on the event is `(partially-available)` with `{unsupported hooks}`, or `(unavailable)` when it has no supported component (see [Events](#events)).
 
-The [shell line scenario](../features/hook/shell-line.feature) proves that the line runs and that neither a `UserPromptSubmit` nor a `PreToolUse` hook runs for it.
+The [shell line scenario](../features/hook/shell-line.feature) proves that the line runs and that no prompt hook and no tool hook runs for it.
 
 ### Event status classification
 

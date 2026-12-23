@@ -80,7 +80,7 @@ What the runs showed. The line was `!echo typed-$((20 + 22))`, and the hooks of 
 
 - It runs no hook for a shell line that you type with `!`, and no file of the extension subscribes to `user_bash` (D-RG16-01).
 - It does not run the hooks anyway, for two reasons. A plugin's guard on `Bash` would then stop commands that Claude Code lets you run. And in Pi, a handler that fails stops your command, a failure that Claude Code does not have.
-- The scenario in [`features/hook/shell-line.feature`](../../features/hook/shell-line.feature) proves it. The line runs in Pi's terminal, no `UserPromptSubmit` or `PreToolUse` hook runs for it, and the same `PreToolUse` hook then blocks the model's own call.
+- The scenario in [`features/hook/shell-line.feature`](../../features/hook/shell-line.feature) proves it. The line runs in Pi's terminal, no `UserPromptSubmit`, `UserPromptExpansion`, `PreToolUse`, `PostToolUse` or `PostToolUseFailure` hook runs for it, and the same `PreToolUse` hook then blocks the model's own call.
 
 ## Where this extension departs
 

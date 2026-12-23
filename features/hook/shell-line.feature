@@ -11,9 +11,12 @@ Feature: Hook shell line
       | name | version |
       | demo | 1.0.0   |
     Given the published plugin "demo" of the marketplace "fixtures" has these hooks, each recording its runs:
-      | name   | event            | matcher | form   | exit code | stderr            |
-      | prompt | UserPromptSubmit |         | script |           |                   |
-      | guard  | PreToolUse       | Bash    | script | 2         | blocked by policy |
+      | name      | event               | matcher | form   | exit code | stderr            |
+      | prompt    | UserPromptSubmit    |         | script |           |                   |
+      | expansion | UserPromptExpansion |         | script |           |                   |
+      | guard     | PreToolUse          | Bash    | script | 2         | blocked by policy |
+      | after     | PostToolUse         |         | script |           |                   |
+      | failure   | PostToolUseFailure  |         | script |           |                   |
     Given the marketplace "fixtures" is added to the project scope
     Given the user has run "/claude:plugin install demo@fixtures --scope project"
     Given the scripted model plays these steps:
