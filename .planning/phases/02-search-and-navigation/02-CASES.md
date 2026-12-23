@@ -16,6 +16,7 @@ A scenario that the pin cannot run goes into the `onlyInPi` list of `scripts/tui
 | Feature | Cases |
 | --- | --- |
 | [view-state.feature](../../../features/plugin/tui/view-state.feature) | N13, N19 |
+| [search.feature](../../../features/plugin/tui/search.feature) | S1, S2, S3, S4, S6, S9, S11, S20, S24, N3, N9, N14, N18, P8 |
 
 ## View state
 
@@ -26,10 +27,93 @@ A scenario that the pin cannot run goes into the `onlyInPi` list of `scripts/tui
 
 Eight rows fit on both sides at 60 by 20. A longer root list cannot match before the search row ships, because the pin has control rows that Pi lacks.
 
+## Search
+
+Unless a row says otherwise, Project `tools` offers the plugins. A caret is written as a bar before its inverse cell. "Pi only" marks a part that the comparison leaves out, and only Cucumber in Pi proves it.
+
+| ID | Scenario title | Initial facts, keys and observable result |
+| --- | --- | --- |
+| S1 | A quoted search lists the same plugins in the same order as the search command | `lint` has the display name `Code Review`. `app` and `lib` have it in their descriptions. `"code review"` lists lint, app. Without quotes the list is lint, app, lib. Pi only: the typed search command prints lint, app. |
+| S2 | Each tab keeps its own search | `app` is installed. Browse keeps `li` and Installed keeps `app` through Tab, Shift+Tab and Tab. |
+| S3 | A marketplace search matches the name and the source it shows | The stored source of `tools` has credentials, and User `extras` is a second marketplace. `example` finds `tools` by its shown source, `extr` finds `extras`, and `demo` finds nothing. |
+| S4 | A marketplace catalog starts each visit without a search | Browse has `lint`. The catalog is searched for `app`, left and opened again without a search. Tab and Shift+Tab in the catalog change nothing. Browse still has `lint`. |
+| S6 | An empty tab has no search field | Nothing is installed. Installed shows its sentence without a field. Typing `app` changes nothing. |
+| S9 | A slash starts an empty search and Up returns to the current one | After `app` and Enter, Up shows `app\|` and Up again changes nothing. Down returns to the row. `/` shows `\|Search plugins…` over all rows. |
+| S11 | Typing and Enter in one write open the best match | `app` says `Runs before lint.`, so it matches too, but `lint` ranks first. `lint` and two Enters open the page of `lint`. Pi only: all keys arrive in one write. |
+| S20 | A search without a match names what is empty | `zzz` in Browse, Installed, Marketplaces and a catalog shows the sentence of that list. After Enter there is no marker, and Enter and Space do nothing. |
+| S24 | Uninstalling the last plugin clears the search of the installed list | Installed has `app` as its search and its one record. After Uninstall the tab has no field. After an install of `lint` its field is empty. |
+| N3 | An empty search field passes the tab keys to the tabs | Right, Left, Tab and Shift+Tab leave an empty field for the next tab. With `li`, Left and Right move the caret and Tab does nothing. Pi only: both ends of the tab strip wrap, because the pin has three more tabs. |
+| N9 | Escape clears the search before it closes the browser | From a field with text, Escape clears it, leaves it and closes. From a committed search with the marker on `lint`, Escape clears it with the marker still on `lint`, then closes. |
+| N14 | A resize keeps the search text and the caret | `lint`, then Left. At 60 by 20 and again at 120 by 40 the field shows `lin\|t` over the same row. |
+| N18 | A question mark on a list starts no search | `a? i1`, one key at a time, is text in a field. Pi only: `?` on a list changes nothing. The pin opens Help. |
+| P8 | A long catalog shows a scrollbar and reaches its last plugin | The catalog has 40 numbered plugins. End reaches `lib-40` with the thumb at the bottom. A search for `lib-40` leaves one row and no scrollbar. |
+
+The comparison sends the text and each Enter as separate events, because the pin acts on the items of its last frame.
+
+A long root list cannot match before the root tabs have their Scope row, because Pi then has one more row for plugins. In the comparison case P8 only `lib-01` to `lib-07` and `lib-40` can be installed, so Browse fits on both sides. The other 32 plugins have no files, and the catalog lists them as unavailable. The Cucumber scenario keeps all 40 available.
+
+Marketplace search in Pi takes quotes as the search command does. The pin takes them as text. No comparison case types a quote there, so no frame shows this difference. It is a decision to revisit in [02-02-SUMMARY.md](02-02-SUMMARY.md).
+
+### Fault runs
+
+Each fault changes what the result step reads, after the real keys. Production stays as it is.
+
+| ID | Step | Fault | What the step then reads |
+| --- | --- | --- | --- |
+| S1 | 9 | ignored query | `lib` is back in the quoted result |
+| S2 | 18 | ignored query | `formatter` is back in the search of Browse |
+| S3 | 20 | ignored query | `tools` is back although `demo` is only in its hidden source |
+| S4 | 17 | order | `lint` stands before `app` in the second visit |
+| S6 | 9 | unexpected field | The empty tab has a field |
+| S9 | 20 | wrong caret | `S\|earch plugins…` |
+| S11 | 6 | stale offer | The page shows version 2.0.0 |
+| S20 | 7 | ignored query | `lint` is back above the sentence |
+| S24 | 11 | unexpected field | The emptied tab still has a field |
+| N3 | 9 | lost focus | No row of Installed has the marker |
+| N9 | 19 | lost row | `app` is missing after the search was cleared |
+| N14 | 9 | wrong caret | `lint\|` |
+| N18 | 6 | wrong caret | The caret is one cell too far to the right |
+| P8 | 9 | lost focus | `lib-40` has no marker |
+
+S6 passed in Pi before search existed, so its fault run is its red proof.
+
 ## Inventory rows
+
+"Unit" means a test in `test/edge/browser/`. A case proves its row with its scenario, its fault run and its frames.
 
 | Inventory row | Proved by |
 | --- | --- |
+| S1, S7 | Case S1. |
+| S2, S22 | Case S2. |
+| S3 | Case S3. |
+| S4, S23 | Case S4. |
+| S6 | Case S6. |
+| S9 | Case S9. Unit in `plugin-browser.test.ts`, titled `TUI-S34`: a second `/` is text in the field. |
+| S10, S18 | Case S9. |
+| S11 | Cases S1 and S11. |
+| S12, S13, S14 | Case S1. Unit in `browser-list.test.ts`, titled `D-PBT-07`. |
+| S15 | Case P8 reaches the last of 40 plugins. |
+| S16 | Case S3. Unit in `browser-list.test.ts`, titled `TUI-S101`. |
+| S17 | Enter in cases S1 and S11, Down in case S9. The half for Filters comes with Filters. |
+| S19 | Cases S2 and S9. |
+| S20 | Case S20. |
+| S24 | Case S24. Unit in `plugin-browser.test.ts`, titled `TUI-S113`. |
+| T18 | Cases S9 and N9. |
+| T19 | Case K5. Unit in `plugin-browser.test.ts`, "keeps feedback through undersized frames and a release key". The guard in `handleInput` stands before the field and the list. |
+| T20 | Case N18. |
+| N1, N3, N4 | Case N3. Unit in `plugin-browser.test.ts`, titled `TUI-S47`. |
+| N2 | Case S2. |
+| N5 | Case S4. |
+| N7 | Case N3. |
+| N9, N11 | Case N9. |
+| N10 | Cases S9 and N9. |
+| N14 | Case N14. Unit in `plugin-browser.test.ts`, "keeps the text, the caret and the row through a frame that is too small". |
+| N15 | The frames of all 14 search cases. The marker is on the field or on a row, never on both. |
+| N16 | Cases S6 and S20. |
+| N18 | Case N18. |
+| P8 | Case P8. |
+| L2 | The frames of the 14 search cases at 60 by 20 without the blank row, and from 24 rows with it. |
+| L4 | The hint steps of S9, S20 and N3, and the frames of the 14 cases at 60 to 120 columns. The hint that TUI-S87 drops on a narrow row is not proved. No current hint is too wide, so that rule is not written. |
 | N13 | Case N13. The unit tests of `plugin-browser.ts` titled `PBN-04` use one plugin name in both scopes and in two marketplaces. |
 | N19, bottom end | Case N19. Up on the first row belongs to S10. |
 | PBC-07, keys | The unit tests of `plugin-browser.ts` titled `PBC-07` count the names and descriptions that Down, PgDn and End read at 100 and at 2,000 plugins. The tests of `browser-list.ts` and `viewport.ts` check that lists are reused and that pages have no gap and no overlap. |
@@ -38,4 +122,4 @@ Eight rows fit on both sides at 60 by 20. A longer root list cannot match before
 
 | Reviewed difference | Decision |
 | --- | --- |
-| Pi has no Scope, Filters or search row, and no hint for them | Each control stays hidden until it works, as "Controls that span phases" in 01-CASES.md says. The plan that ships a control deletes its allowance in `scripts/tui-compare.mjs`. |
+| Pi has no Scope or Filters row, and no hint for them | Each control stays hidden until it works, as "Controls that span phases" in 01-CASES.md says. The plan that ships a control deletes its allowance in `scripts/tui-compare.mjs`. |

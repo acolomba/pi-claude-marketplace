@@ -2225,6 +2225,7 @@ test("TUI-S34: text on a list replaces the search, and Space and a question mark
   const replaced = view.key("p");
   view.key(enter);
   const slash = view.key("/");
+  const text = view.key("/");
 
   // assert
   assert.deepStrictEqual(ignored, Array(3).fill("⌕ Search plugins…"));
@@ -2234,6 +2235,7 @@ test("TUI-S34: text on a list replaces the search, and Space and a question mark
   assert.match(replaced, /1\u20131 of 1/u);
   assert.equal(focusedRow(slash), "❯ ⌕ Search plugins…");
   assert.match(slash, /1\u20132 of 2/u);
+  assert.equal(focusedRow(text), "❯ ⌕ /");
 });
 
 test("starts a search with a character that has no key name", () => {

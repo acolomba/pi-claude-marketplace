@@ -228,10 +228,9 @@ const withAgent = {
   components: ["Skills", "Agents"].map((kind) => ({ kind, state: "supported" })),
   agents: ["helper"],
 };
-const libraries = Array.from({ length: 11 }, (_, i) => ({
-  ...lib,
-  name: "lib-" + String(i + 1).padStart(2, "0"),
-}));
+const numberedLibraries = (length) =>
+  Array.from({ length }, (_, i) => ({ ...lib, name: "lib-" + String(i + 1).padStart(2, "0") }));
+const libraries = numberedLibraries(11);
 const numbered = catalog([tools(project)], libraries.slice(0, 8));
 const overflow = catalog(
   resultMarkets,
@@ -249,6 +248,21 @@ const ranked = catalog(
     { ...app, description: "Runs a code review on every file." },
     { ...lib, description: "Reviews code by hand." },
   ],
+);
+
+const lintOffer = { ...app, name: "lint" };
+const formatter = { ...app, name: "formatter" };
+const pair = [app, lintOffer];
+const installedApp = [held(project)];
+const searchable = catalog([tools(project)], pair);
+const searchableInstalled = catalog([tools(project)], pair, installedApp);
+
+// Browse must fit on both sides until the root tabs have their Scope row. So only
+// eight plugins can be installed, and the catalog lists the other 32 as unavailable.
+const missing = { blocked: true, components: [], reasons: ["source missing"] };
+const longCatalog = catalog(
+  [tools(project)],
+  numberedLibraries(40).map((p, i) => (i < 7 || i === 39 ? p : { ...p, ...missing })),
 );
 
 const half = catalog(offers.markets, offers.plugins, [held(user)]);
@@ -290,6 +304,12 @@ function route(id, fixture, parts, productionOnly) {
 function typed(text) {
   return { name: "Type " + text, text };
 }
+
+function ignored(key) {
+  return { ...keys[key], name: "Ignore " + key, unchanged: true };
+}
+
+const slash = typed("/");
 
 const form = "X Enter Enter";
 const cancel = "Back Back Exit";
@@ -667,12 +687,135 @@ cases.push(
   route("M6-local", layeredApp(true), removal + "Right " + confirmed),
   route("N13", numbered, "X Down Down Enter Enter Enter Back End Enter Enter Enter Back Exit"),
   route("N19", numbered, "X End IgnoreDown Exit"),
-  route("S1", ranked, [
+  route(
+    "S1",
+    ranked,
+    ["X", typed('"code review"'), "Enter", typed("code review"), "Back Back Exit"],
+    "Only Pi compares the rows with the typed search command.",
+  ),
+  route("S2", catalog([tools(project)], [app, formatter, lib, lintOffer], installedApp), [
     "X",
-    typed('"code review"'),
+    typed("li"),
+    "Enter Tab",
+    typed("app"),
+    "Enter Shift+Tab Tab Back Exit",
+  ]),
+  route(
+    "S3",
+    catalog(
+      [
+        { ...tools(project), stored: catalogSource(false) },
+        { name: "extras", scope: user },
+      ],
+      [app, { ...lintOffer, market: "extras", version: "2.0.0" }],
+    ),
+    [
+      "X Right Right",
+      typed("example"),
+      "Enter",
+      typed("extr"),
+      "Enter",
+      typed("demo"),
+      "Back Back Exit",
+    ],
+    privateSource,
+  ),
+  route("S4", searchable, [
+    "X",
+    typed("lint"),
+    "Enter Right Right Enter Enter",
+    ignored("Tab"),
+    ignored("Shift+Tab"),
+    typed("app"),
+    "Enter Back Back Enter Back Back Left Left Back Exit",
+  ]),
+  route("S6", repository, ["X Right", { ...typed("app"), unchanged: true }, "Exit"]),
+  route("S9", searchable, [
+    "X",
+    typed("app"),
+    "Enter Up",
+    ignored("Up"),
+    "Down",
+    slash,
+    "Back Exit",
+  ]),
+  route(
+    "S11",
+    catalog([tools(project)], [{ ...app, description: "Runs before lint." }, lib, lintOffer]),
+    ["X", typed("lint"), "Enter Enter Back Back Exit"],
+    "Only Pi sends the text and both keys in one write.",
+  ),
+  route("S20", searchableInstalled, [
+    "X",
+    typed("zzz"),
+    "Enter Ignore",
+    ignored("Space"),
+    "Right",
+    typed("zzz"),
     "Enter",
-    typed("code review"),
+    ignored("Space"),
+    "Right",
+    typed("zzz"),
+    "Back Back Enter Enter",
+    typed("zzz"),
+    "Enter Ignore Back Back Back Exit",
+  ]),
+  route(
+    "S24",
+    searchableInstalled,
+    [
+      "X Right",
+      typed("app"),
+      "Enter Enter End Up Enter Enter Right Enter",
+      "Left Down Enter Enter Enter Back Right Exit",
+    ],
+    "Only Pi checks the installation record.",
+  ),
+  route(
+    "N3",
+    catalog([tools(project)], [app, lib, lintOffer], installedApp),
+    [
+      "X",
+      slash,
+      "Right",
+      slash,
+      "Left",
+      slash,
+      "Tab",
+      slash,
+      "Shift+Tab",
+      typed("li"),
+      "Left",
+      ignored("Tab"),
+      "Right Back Back Exit",
+    ],
+    "The prototype has three more tabs, so only Pi checks both ends of the tab strip.",
+  ),
+  route("N9", catalog([tools(project)], [app, formatter, lib, lintOffer]), [
+    "X",
+    typed("li"),
+    "Back Back Exit X",
+    typed("li"),
+    "Enter Down Back Exit",
+  ]),
+  route("N14", searchable, [
+    "X",
+    typed("lint"),
+    "Left",
+    { name: "Compact browser", columns: 60, rows: 20 },
+    { name: "Wide browser", columns: 120, rows: 40 },
     "Back Back Exit",
+  ]),
+  route(
+    "N18",
+    searchable,
+    ["X", ...[..."a? i1"].map(typed), "Back Back Exit"],
+    "A question mark on a list opens Help in the prototype, so only Pi checks that key.",
+  ),
+  route("P8", longCatalog, [
+    "X Right Right Enter Enter End",
+    typed("lib-40"),
+    "Back Back Back Back Exit",
   ]),
 );
 
@@ -1475,6 +1618,44 @@ const branches = [
     [["N13", [], 9, "wrong neighbor"]],
   ],
   ["view-state", "Moving down stops at the last plugin", [["N19", [], 8, "lost focus"]]],
+  [
+    "search",
+    "A quoted search lists the same plugins in the same order as the search command",
+    [["S1", [], 9, "ignored query"]],
+  ],
+  ["search", "Each tab keeps its own search", [["S2", [], 18, "ignored query"]]],
+  [
+    "search",
+    "A marketplace search matches the name and the source it shows",
+    [["S3", [], 20, "ignored query"]],
+  ],
+  ["search", "A marketplace catalog starts each visit without a search", [["S4", [], 17, "order"]]],
+  ["search", "An empty tab has no search field", [["S6", [], 9, "unexpected field"]]],
+  [
+    "search",
+    "A slash starts an empty search and Up returns to the current one",
+    [["S9", [], 20, "wrong caret"]],
+  ],
+  ["search", "Typing and Enter in one write open the best match", [["S11", [], 6, "stale offer"]]],
+  ["search", "A search without a match names what is empty", [["S20", [], 7, "ignored query"]]],
+  [
+    "search",
+    "Uninstalling the last plugin clears the search of the installed list",
+    [["S24", [], 11, "unexpected field"]],
+  ],
+  [
+    "search",
+    "An empty search field passes the tab keys to the tabs",
+    [["N3", [], 9, "lost focus"]],
+  ],
+  ["search", "Escape clears the search before it closes the browser", [["N9", [], 19, "lost row"]]],
+  ["search", "A resize keeps the search text and the caret", [["N14", [], 9, "wrong caret"]]],
+  ["search", "A question mark on a list starts no search", [["N18", [], 6, "wrong caret"]]],
+  [
+    "search",
+    "A long catalog shows a scrollbar and reaches its last plugin",
+    [["P8", [], 9, "lost focus"]],
+  ],
 ];
 
 export const productionCases = branches.flatMap(([file, name, examples]) =>

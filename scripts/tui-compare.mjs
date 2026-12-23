@@ -756,6 +756,8 @@ function stageCatalog(frame, context, changes) {
       "R14-control",
       "R14-short",
       "R14-long",
+      "S20",
+      "P8",
     ].includes(context.id)
   ) {
     return;
@@ -768,7 +770,9 @@ function stageCatalog(frame, context, changes) {
         (["K10-reopen", "K10-fresh"].includes(context.id) &&
           /^ {8}● lib( \(installed\))? {2}\[project\]$/u.test(text)) ||
         (context.id === "R14-long" &&
-          /^ {8}● lib-(?:0[1-9]|1[01])( \(installed\))? {2}\[project\]$/u.test(text))) &&
+          /^ {8}● lib-(?:0[1-9]|1[01])( \(installed\))? {2}\[project\]$/u.test(text)) ||
+        (context.id === "P8" &&
+          /^ {8}⊘ lib-(?:0[89]|[123]\d)( \(unavailable\))? {2}\[project\]$/u.test(text))) &&
       context.phase < 4
     ) {
       const removed = row.cells.splice(4, 4);
@@ -1280,6 +1284,7 @@ function needsRemovalControls(scenario, index, frames) {
   return (
     (scenario.id.startsWith("M3") ||
       scenario.id === "M4-delete" ||
+      scenario.id === "S24" ||
       scenario.id === "R11-dependent") &&
     scenario.events[index].name === "Enter" &&
     scenario.events[index - 1].name === "Up"
@@ -1530,7 +1535,20 @@ const lengths = {
   "M6-local": 13,
   N13: 13,
   N19: 4,
+  N3: 16,
+  N9: 11,
+  N14: 8,
+  N18: 9,
+  P8: 12,
   S1: 7,
+  S2: 10,
+  S3: 11,
+  S4: 20,
+  S6: 4,
+  S9: 9,
+  S11: 7,
+  S20: 22,
+  S24: 19,
 };
 for (const [target, install, second, pending] of [
   ["user-base", 7, 9, 10],
@@ -1801,6 +1819,11 @@ function checkRoute(scenario) {
   }
 }
 
+// A resize inside a route stays at 120 by 40 only.
+function droppedResizes({ id, columns }) {
+  return columns === 120 ? 0 : ({ E5: 1, I1: 1, N14: 2 }[id] ?? 0);
+}
+
 function checkMatrix(inventory, matrix) {
   assert.deepEqual(
     inventory.map((c) => c.id).sort(),
@@ -1826,11 +1849,11 @@ function checkMatrix(inventory, matrix) {
   for (const cell of matrix) {
     const scenario = inventory.find((item) => item.id === cell.id);
     const minimum = cell.columns === 60 && !cell.id.startsWith("K4-");
-    const filtered = cell.columns !== 120 && ["I1", "E5"].includes(cell.id);
-    const expected = scenario.events.length + (minimum ? 6 : 0) - Number(filtered);
+    const resizes = droppedResizes(cell);
+    const expected = scenario.events.length + (minimum ? 6 : 0) - resizes;
     assert.equal(cell.events.length, expected, "missing transition in " + cellId(cell));
     const ordered = cell.events.filter((event, index) => !minimum || !index || index > 6);
-    const base = scenario.events.filter((event) => !filtered || !event.columns);
+    const base = scenario.events.filter((event) => !resizes || !event.columns);
     assert.deepEqual(
       ordered.map((event) => (event.restore === 2 ? { ...event, columns: 60, rows: 20 } : event)),
       base,
@@ -2566,6 +2589,11 @@ if (mode === "--negative") {
   for (const { control, id, line } of [
     { control: "checkbox", id: "I1", line: "    [ ] ○ lint (available)  [project]" },
     { control: "gutter", id: "C1", line: "        ● app (installed)  [project]" },
+    {
+      control: "gutter for an unavailable plugin",
+      id: "P8",
+      line: "        ⊘ lib-08 (unavailable)  [project]",
+    },
   ]) {
     test("a row without its " + control + " keeps each scrollbar cell in its column", async () => {
       const text =
@@ -2609,6 +2637,19 @@ if (mode === "--negative") {
     assert.deepEqual([kind, row, column], ["cell", 8, 7]);
     const other = await frame(lines.with(3, "\x1b[8;1H          Reviews code by hand."));
     assert.throws(() => staged(other, context), /Runs a code review/u);
+  });
+  test("a caret one cell away from its place fails the comparison", async () => {
+    const frame = (field) =>
+      replay([
+        { kind: "resize", columns: 60, rows: 20 },
+        { kind: "output", text: "\x1b[2;1H  Plugins  Browse\x1b[4;1H  ❯ ⌕ " + field },
+      ]);
+    const context = { id: "N14", phase: 2, step: {} };
+    const expected = await frame("lin\x1b[7mt\x1b[0m");
+    assert.equal(compareCells(expected, expected, context).failure, undefined);
+    const moved = await frame("lint\x1b[7m \x1b[0m");
+    const { kind, row, column } = compareCells(expected, moved, context).failure;
+    assert.deepEqual([kind, row, column], ["cell", 4, 10]);
   });
   test("a sentence below the search row stays on its line without the filter key", async () => {
     const lines = [
@@ -2772,7 +2813,8 @@ if (mode === "--negative") {
     const routes = groups.flatMap(([group, count]) =>
       Array.from({ length: count }, (_, index) => group + String(index + 1)),
     );
-    for (const route of [...routes, "N13", "N19", "S1"]) {
+    const searches = "S1 S2 S3 S4 S6 S9 S11 S20 S24 N3 N9 N14 N18 P8".split(" ");
+    for (const route of [...routes, "N13", "N19", ...searches]) {
       const examples = cases.filter(({ id }) => id.split("-")[0] === route);
       assert.ok(examples.length, `missing route ${route}`);
       for (const example of examples) {

@@ -423,6 +423,10 @@ async function publishComponents(folder, plugin) {
     );
   }
 
+  if (plugin.reasons?.includes("source missing")) {
+    await rm(root, { recursive: true });
+  }
+
   const { defaultEnabled, displayName } = plugin;
   if (defaultEnabled === false || displayName) {
     const file = path.join(folder, ".claude-plugin", "marketplace.json");

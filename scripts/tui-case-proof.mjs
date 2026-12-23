@@ -6,6 +6,8 @@ import path from "node:path";
 
 import { AfterStep, Before, BeforeStep } from "@cucumber/cucumber";
 
+import { isControlRow, searchField } from "../features/lib/plugin-picker.ts";
+
 import { productionCases } from "./tui-browser-cases.mjs";
 import { indexCases, signature } from "./tui-case-audit.mjs";
 import { scenarios } from "./tui-gherkin.mjs";
@@ -151,7 +153,7 @@ async function changeRecord(root, fault) {
 
 function alterRows(lines, fault) {
   const result = lines.slice();
-  const first = result.findIndex((line, i) => i >= 3 && line.trim());
+  const first = result.findIndex((line, i) => i >= 3 && line.trim() && !isControlRow(line));
   const selected = result.findIndex((line) => line.trimStart().startsWith("❯"));
   switch (fault) {
     case "wrong configuration":
@@ -237,6 +239,51 @@ function forgeMarker(frame, fault, observe) {
   return { ...frame, events: [...frame.events, { kind: "output", text }] };
 }
 
+const fieldRow = /^ {2}[❯ ] ⌕ /u;
+
+// Brings back the last offer that the search hides, or the marketplace itself.
+function ignoreQuery(tui, names, observe) {
+  const read = tui.screenLines.bind(tui);
+  tui.screenLines = () => {
+    const lines = read();
+    const field = lines.findIndex((line) => fieldRow.test(line));
+    assert.ok(field >= 3, "missing search field");
+    const name = names.findLast((n) => !lines.some((line) => line.includes("○ " + n + " ")));
+    assert.ok(name, "the search hides no plugin");
+    const row = lines.some((line) => line.includes("No marketplaces match"))
+      ? "    tools [project]"
+      : "    ○ " + name + " (available)  @tools  [project]";
+    observe(lines, lines.toSpliced(field + 1, 0, row));
+    return lines.toSpliced(field + 1, 0, row);
+  };
+}
+
+function appendOutput(frame, text) {
+  return { ...frame, events: [...frame.events, { kind: "output", text }] };
+}
+
+async function moveCaret(frame, observe) {
+  const row = frame.lines.findIndex((line) => fieldRow.test(line));
+  const before = await searchField(frame.events);
+  const caret = before.text.indexOf("|");
+  assert.ok(before.focused && caret >= 0, "missing caret");
+  const text = before.text.replace("|", "") + "  ";
+  // The text starts in column 7. Every searched text here has cells of one column.
+  const after = appendOutput(
+    frame,
+    `\x1b[${row + 1};${caret + 7}H\x1b[0m${text[caret]}\x1b[7m${text[caret + 1]}\x1b[0m`,
+  );
+  observe(before, await searchField(after.events));
+  return after;
+}
+
+function drawField(frame, observe) {
+  assert.ok(!frame.lines.some((line) => fieldRow.test(line)), "the tab has a search field");
+  const text = "    ⌕ Search installed plugins…";
+  observe(frame.lines[3], text);
+  return appendOutput(frame, "\x1b[4;1H\x1b[2K" + text);
+}
+
 function alterTerminal(tui, fault, text, observe) {
   const snapshot = tui.snapshot.bind(tui);
   const parts = sourceLeaks.get(fault);
@@ -248,6 +295,12 @@ function alterTerminal(tui, fault, text, observe) {
       return { ...frame, events };
     };
 
+    return;
+  }
+
+  if (fault === "wrong caret" || fault === "unexpected field") {
+    const alter = fault === "wrong caret" ? moveCaret : drawField;
+    tui.snapshot = async () => alter(await snapshot(), observe);
     return;
   }
 
@@ -309,6 +362,27 @@ function alterTerminal(tui, fault, text, observe) {
   tui.screenLines = () => alterRows(read(), fault);
 }
 
+async function alterScreen(world, fault, text) {
+  const tui = world.requireTuiSession();
+  const { snapshot, screenLines } = tui;
+  world[restore] = () => Object.assign(tui, { snapshot, screenLines });
+  const observe = (before, after) => {
+    assert.notDeepEqual(before, after, fault);
+    world.attach(JSON.stringify({ before, after }), "application/vnd.pi.browser-observation+json");
+  };
+
+  if (fault === "ignored query") {
+    const { plugins } = await json(world.requirePublished("tools").manifestPath);
+    return ignoreQuery(
+      tui,
+      plugins.map((p) => p.name),
+      observe,
+    );
+  }
+
+  return alterTerminal(tui, fault, text, observe);
+}
+
 async function inject(world, fault, text) {
   const root = world.scopeRoot(text.includes("user scope") ? "user" : "project");
   switch (fault) {
@@ -362,17 +436,7 @@ async function inject(world, fault, text) {
     case "lost sibling":
     case "pruned dependency":
       return changeRecord(root, fault);
-    default: {
-      const tui = world.requireTuiSession();
-      const { snapshot, screenLines } = tui;
-      world[restore] = () => Object.assign(tui, { snapshot, screenLines });
-      return alterTerminal(tui, fault, text, (before, after) => {
-        assert.notDeepEqual(before, after, fault);
-        world.attach(
-          JSON.stringify({ before, after }),
-          "application/vnd.pi.browser-observation+json",
-        );
-      });
-    }
+    default:
+      return alterScreen(world, fault, text);
   }
 }
