@@ -607,7 +607,7 @@ Plans:
   2. On each route that the evidence confirms, an `mcp_tool` hook calls the named tool of the named plugin server, and its answer acts as in Claude Code.
   3. Under an MCP implementation with no route (Pi's built-in MCP at 1.9.1), the plugin reports the hook as unsupported, and the named Pi gap states the missing Pi API with no request to Pi (D-RG-02).
   4. Each behavior has a cucumber scenario that fails without the change, under the MCP profile that its outcome needs: the call under the adapter, the unsupported report under the built-in MCP.
-**Plans**: 6/16 plans executed
+**Plans**: 8/16 plans executed
 **Wave 1**
 - [x] 14-01-PLAN.md — Decisions, the network rule, the route report and the adapter requests (wave 1)
 - [x] 14-02-PLAN.md — Fixtures off the type, the check of `input` and the scripted stub server (wave 1)
@@ -617,8 +617,8 @@ Plans:
 - [x] 14-06-PLAN.md — The verdict for each MCP implementation and two record facts (wave 1)
 
 **Wave 2** *(blocked on Wave 1 completion)*
-- [ ] 14-07-PLAN.md — A server denies a Bash call, with filled input and no equal calls (wave 2)
-- [ ] 14-08-PLAN.md — The recorded facts and the MCP dependency of a row (wave 2)
+- [x] 14-07-PLAN.md — A server denies a Bash call, with filled input and no equal calls (wave 2)
+- [x] 14-08-PLAN.md — The recorded facts and the MCP dependency of a row (wave 2)
 
 **Wave 3** *(blocked on Wave 2 completion)*
 - [ ] 14-09-PLAN.md — Failures, answers and order on each event (wave 3)
@@ -637,7 +637,7 @@ Plans:
 #### Phase 15: Agent Memory, Turns, and Isolation
 
 **Goal**: A plugin agent's `memory`, `maxTurns`, and `isolation` fields each close in the state that the evidence gives. `memory: user` and `memory: project` map onto the memory field of pi-subagents, if the floor version has it.
-**Depends on**: Nothing
+**Depends on**: Phase 14 (15-02 edits documents that Phase 14 changes)
 **Requirements**: AGFD-01, AGFD-02
 **Decision first**: No gate at the start. The research may raise decisions: `memory: local` (AGTMEM-01), the memory folder layout and the write tools that Claude Code adds, `isolation` through a `tool_call` input rewrite, and `maxTurns` mapped to `toolBudget`.
 **Research first**: Yes; the research is the phase. At the pi-subagents 0.89.2 floor: the memory field's root directory and `path` validation, and whether a turn limit or a worktree default exists. In Claude Code: the memory folder of a plugin agent, and the `:` in its name.
@@ -645,9 +645,12 @@ Plans:
 **Notes**: The agents bridge needs a nested YAML writer for `memory`. No phase depends on this one.
 **Success Criteria** (what must be TRUE):
   1. If the research confirms the field at the floor, a plugin agent with `memory: user` or `memory: project` installs with the memory field of pi-subagents and a path for each agent. Otherwise AGFD-01 closes as a named gap. `memory: local` closes as a named gap or a recorded decision (AGFD-01).
-  2. `maxTurns` and `isolation` each close in one of the three states of REQUIREMENTS.md, and install reports each field that it drops, as today (AGFD-02).
+  2. `maxTurns` and `isolation` each close in one of the three states of REQUIREMENTS.md, and each dropped field stays reported where it is reported today: `apply`, `import`, `reset` and `marketplace update` (AGFD-02).
   3. Each translated field has a cucumber scenario that fails without the change, and each named pi-subagents gap has a drafted request under `.planning/upstream/`.
-**Plans**: TBD
+**Plans**: 0/2 plans executed
+
+- [ ] 15-01-PLAN.md — An agent with user or project memory keeps its notes, and the other values and fields stay reported (wave 1)
+- [ ] 15-02-PLAN.md — One page about agent memory and the fields without effect, the evidence, the decisions and the drafted requests (wave 1)
 
 #### Phase 16: Hooks for a Typed Shell Line
 
@@ -831,8 +834,8 @@ Plans:
 | 11. HTTP Hooks | 16/16 | Complete    | 2026-12-21 |
 | 12. Prompt Hooks | 13/13 | Complete    | 2026-12-22 |
 | 13. Agent Hooks | 17/17 | Complete    | 2026-12-22 |
-| 14. MCP Tool Hooks | 6/16 | In Progress | - |
-| 15. Agent Memory, Turns, and Isolation | 0/0 | Not started | - |
+| 14. MCP Tool Hooks | 8/16 | In Progress | - |
+| 15. Agent Memory, Turns, and Isolation | 0/2 | Not started | - |
 | 16. Hooks for a Typed Shell Line | 0/1 | Not started | - |
 | 17. Close | 0/0 | Not started | - |
 

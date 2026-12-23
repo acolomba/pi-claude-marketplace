@@ -31,11 +31,11 @@ Use isolated homes, the pinned local pi-subagents, and scripted models. No netwo
 | AGFD-01 | The deny list wins over the three added tools | cucumber, unit | same, `test/bridges/agents/convert.test.ts` | new |
 | AGFD-01 | A path for each agent of a scope: plain, nested folders, changed characters | unit | `test/domain/name.test.ts` | extend |
 | AGFD-01 | A value that is not exactly `user` or `project` adds nothing and is reported | unit | `test/bridges/agents/convert.test.ts` | extend |
-| AGFD-01 | Install reports `memory: local` as dropped | cucumber, guard | `features/agent/frontmatter.feature` | new |
+| AGFD-01 | `apply` and the other bulk commands report `memory: local` as dropped | cucumber, guard | `features/agent/frontmatter.feature` | new |
 | AGFD-01 | A reinstall gives an earlier agent its memory | cucumber | same | new |
 | AGFD-01 | The memory block has its place, and Pi's YAML reader reads it back | unit | `test/bridges/agents/frontmatter.test.ts` | extend |
 | AGFD-01 | Both stored grant forms hold the block | unit | `test/bridges/agents/grant-forms.test.ts` | extend |
-| AGFD-02 | Install and apply report `maxTurns` and `isolation` | cucumber, guard | `features/agent/frontmatter.feature` | change |
+| AGFD-02 | `apply` and the other bulk commands report `maxTurns` and `isolation` | cucumber, guard | `features/agent/frontmatter.feature` | change |
 | AGFD-01, AGFD-02 | Three drafted requests name pi-subagents, the missing API, and the capability | manual review | `.planning/upstream/` | one of three |
 
 ## Sampling
@@ -46,7 +46,7 @@ Use isolated homes, the pinned local pi-subagents, and scripted models. No netwo
 
 ## Wave 0 gaps
 
-- [ ] One new `Then` step in `features/step_definitions/agent/runs.steps.ts`: the agent's model call names its memory file once and holds the note.
+- [ ] Two new steps in `features/step_definitions/agent/runs.steps.ts`: the agent's model call names its memory file once and holds the note.
 - [ ] The example in `features/agent/frontmatter.feature` that uses `memory` as a dropped field moves to `isolation`, in the same commit as the converter.
 
 ## Sign-off
