@@ -41,7 +41,6 @@ const REQUESTS_FILE = "mcp-stub-requests.jsonl";
 const ANSWERS_FILE = "mcp-stub-answers.json";
 
 /** One scripted answer of the hooks' stub MCP server to a `tools/call`. */
-// fallow-ignore-next-line unused-type -- No step module imports it yet.
 export interface StubAnswer {
   /** The whole text of the answer. */
   readonly text?: string;
@@ -147,7 +146,6 @@ function readStubAnswers(harness: string): StubAnswers {
  * gets the nth of `answers`, and the last one repeats. The answers of every
  * other server stay as they were.
  */
-// fallow-ignore-next-line unused-export -- No step module imports it yet.
 export async function writeStubAnswers(
   harness: string,
   plugin: string,

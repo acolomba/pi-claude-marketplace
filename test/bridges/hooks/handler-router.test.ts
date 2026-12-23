@@ -161,6 +161,24 @@ describe("routeHookHandler", () => {
     assert.deepStrictEqual(routed, { kind: "block", reason: "denied by guard" });
   });
 
+  test("returns the MCP server's decision when no executor is given", async () => {
+    // arrange
+    const { ctx, pi } = createPromptRegistry(piModel(false));
+    const entry = routingEntry("guard", { type: "mcp_tool", server: "guard", tool: "echo" });
+    pi.events.on("pi-mcp-adapter:runtime-tool-call:v1", (request) => {
+      (request as { result?: unknown }).result = Promise.resolve({
+        ok: true,
+        result: { content: [{ type: "text", text: '{"decision":"block","reason":"denied"}' }] },
+      });
+    });
+
+    // act
+    const routed = await routeHookHandler(entry, toolCallEvent(), ctx, pi, createHooksRuntime());
+
+    // assert
+    assert.deepStrictEqual(routed, { kind: "block", reason: "denied" });
+  });
+
   for (const { outcome, result } of [
     { outcome: "block", result: { kind: "block", reason: "denied by guard" } },
     {
@@ -190,6 +208,7 @@ describe("routeHookHandler", () => {
       const routed = await routeHookHandler(entry, event, ctx, pi, runtime, {
         command,
         http: () => assert.fail("unexpected HTTP dispatch"),
+        mcp_tool: () => assert.fail("unexpected MCP tool dispatch"),
         prompt: () => assert.fail("unexpected prompt dispatch"),
         agent: () => assert.fail("unexpected agent dispatch"),
       });
@@ -219,12 +238,14 @@ describe("routeHookHandler", () => {
       const executors = {
         command: recordAs("command"),
         http: recordAs("http"),
+        mcp_tool: recordAs("mcp_tool"),
         prompt: recordAs("prompt"),
         agent: recordAs("agent"),
       } satisfies Record<RunnableHandlerType, HandlerExecutor>;
       const declarations = {
         command: { type: "command", command: "guard" },
         http: { type: "http", url: "http://127.0.0.1/" },
+        mcp_tool: { type: "mcp_tool", server: "guard", tool: "echo" },
         prompt: { type: "prompt", prompt: "Check" },
         agent: { type: "agent", prompt: "Check" },
       };
@@ -262,6 +283,7 @@ describe("routeHookHandler", () => {
       {
         command,
         http: () => assert.fail("unexpected HTTP dispatch"),
+        mcp_tool: () => assert.fail("unexpected MCP tool dispatch"),
         prompt: () => assert.fail("unexpected prompt dispatch"),
         agent: () => assert.fail("unexpected agent dispatch"),
       },
@@ -353,6 +375,43 @@ describe("hookDedupeKey", () => {
       const entry = routingEntry("demo", {
         type: "http",
         url: "http://LOCALHOST:80/guard?q=%41",
+        ...fields,
+      });
+
+      // act
+      const dedupeKey = hookDedupeKey(entry);
+
+      // assert
+      assert.strictEqual(dedupeKey, key);
+    });
+  }
+
+  for (const { fields, key } of [
+    { fields: {}, key: String.raw`["/plugins/demo","mcp_tool","guard","echo","{}",""]` },
+    { fields: { input: {} }, key: String.raw`["/plugins/demo","mcp_tool","guard","echo","{}",""]` },
+    {
+      fields: { timeout: 5, onFailure: "block", async: true },
+      key: String.raw`["/plugins/demo","mcp_tool","guard","echo","{}",""]`,
+    },
+    {
+      fields: { input: { a: 1, b: 2 } },
+      key: String.raw`["/plugins/demo","mcp_tool","guard","echo","{\"a\":1,\"b\":2}",""]`,
+    },
+    {
+      fields: { input: { b: 2, a: 1 } },
+      key: String.raw`["/plugins/demo","mcp_tool","guard","echo","{\"b\":2,\"a\":1}",""]`,
+    },
+    {
+      fields: { server: "plugin:demo:guard", tool: "check", if: "Bash(ls)" },
+      key: String.raw`["/plugins/demo","mcp_tool","plugin:demo:guard","check","{}","Bash(ls)"]`,
+    },
+  ]) {
+    test(`D-RG14-05: keys an MCP tool hook with ${JSON.stringify(fields)} by root, server, tool, input text and condition`, () => {
+      // arrange
+      const entry = routingEntry("demo", {
+        type: "mcp_tool",
+        server: "guard",
+        tool: "echo",
         ...fields,
       });
 

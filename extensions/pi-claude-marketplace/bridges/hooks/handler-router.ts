@@ -15,6 +15,7 @@
 // reports. So the executor type is declared here.
 
 import { RUNNABLE_HANDLER_TYPES } from "../../domain/components/hooks/handler-types.ts";
+import { mcpToolInputKey } from "../../domain/components/hooks/mcp-tool-input.ts";
 import { requestHttpHook, resolveHttpHost } from "../../platform/http-hook-request.ts";
 import { hookDebugLog } from "../../shared/debug-log.ts";
 
@@ -22,6 +23,7 @@ import { dispatchAgentHook } from "./dispatch-agent.ts";
 import { dispatchHookExec } from "./dispatch-exec.ts";
 import { dispatchPromptHook } from "./dispatch-prompt.ts";
 import { dispatchHttpHook, type HookInvocation, type HttpPorts } from "./http-exec.ts";
+import { dispatchMcpToolHook } from "./mcp-tool-exec.ts";
 
 import type { RunnableHandlerType } from "../../domain/components/hooks/handler-types.ts";
 import type { ExtensionAPI, ExtensionContext } from "../../platform/pi-api.ts";
@@ -83,6 +85,18 @@ const HANDLER_SPECS: Readonly<Record<RunnableHandlerType, HandlerSpec>> = {
     execute: dispatchHttpHook(HTTP_PORTS),
     dedupeKey: ({ resolvedSource, handlerDecl }) =>
       JSON.stringify([resolvedSource, handlerDecl.type, handlerDecl.url, handlerDecl.if ?? ""]),
+  },
+  mcp_tool: {
+    execute: dispatchMcpToolHook,
+    dedupeKey: ({ resolvedSource, handlerDecl }) =>
+      JSON.stringify([
+        resolvedSource,
+        handlerDecl.type,
+        handlerDecl.server,
+        handlerDecl.tool,
+        mcpToolInputKey(handlerDecl.input),
+        handlerDecl.if ?? "",
+      ]),
   },
 };
 
