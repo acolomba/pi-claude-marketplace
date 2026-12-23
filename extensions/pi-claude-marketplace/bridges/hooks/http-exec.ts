@@ -11,6 +11,7 @@ import { hookDebugLog } from "../../shared/debug-log.ts";
 
 import { withHookDeadline } from "./abort.ts";
 import { capHookContext } from "./context-cap.ts";
+import { endedResult } from "./ended-result.ts";
 import { redactHttpHookText } from "./hook-labels.ts";
 import { saveHookOutput } from "./hook-output-files.ts";
 import { buildPayload } from "./hook-payload.ts";
@@ -30,6 +31,7 @@ import type {
   ExtensionContext,
 } from "../../platform/pi-api.ts";
 import type { HookExecResult } from "./exec-result.ts";
+import type { HookExitFacts } from "./on-failure.ts";
 import type { RoutingEntry } from "./routing-state.ts";
 import type { HooksRuntime } from "./runtime.ts";
 
@@ -139,26 +141,11 @@ function httpFailure(entry: RoutingEntry, cause: string, timedOut = false): Hook
   return onFailureBlock(entry, facts, failure) ?? failure;
 }
 
-async function readReply(
+async function withCappedContext(
   entry: RoutingEntry,
   ctx: ExtensionContext,
-  reply: HttpHookReply,
-  declared: string,
+  decision: HookExecResult,
 ): Promise<HookExecResult> {
-  if (reply.status < 200 || reply.status >= 300) {
-    return httpFailure(entry, `HTTP ${reply.status} from ${declared}`);
-  }
-
-  const parsed = responseObject(reply.body);
-  if (parsed === undefined) {
-    return httpFailure(entry, "Invalid HTTP hook response");
-  }
-
-  if (observeOnly(entry)) {
-    return { kind: "noop" };
-  }
-
-  const decision = normalizeClaudeStdout(parsed, entry.claudeEvent);
   if (decision.additionalContext === undefined) {
     return decision;
   }
@@ -180,6 +167,34 @@ async function readReply(
     },
   );
   return { ...decision, additionalContext };
+}
+
+async function readReply(
+  entry: RoutingEntry,
+  ctx: ExtensionContext,
+  reply: HttpHookReply,
+  declared: string,
+): Promise<HookExecResult> {
+  if (reply.status < 200 || reply.status >= 300) {
+    return httpFailure(entry, `HTTP ${reply.status} from ${declared}`);
+  }
+
+  const parsed = responseObject(reply.body);
+  if (parsed === undefined) {
+    return httpFailure(entry, "Invalid HTTP hook response");
+  }
+
+  const facts: HookExitFacts = {
+    startFailed: false,
+    timedOut: false,
+    exitCode: 0,
+    stdout: reply.body,
+    stderr: "",
+  };
+  const answer: HookExecResult = observeOnly(entry)
+    ? { kind: "noop" }
+    : await withCappedContext(entry, ctx, normalizeClaudeStdout(parsed, entry.claudeEvent));
+  return endedResult(entry, facts, answer, undefined);
 }
 
 // A transport error can quote a header value or text chosen by the peer.

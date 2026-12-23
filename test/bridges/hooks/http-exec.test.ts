@@ -23,6 +23,14 @@ import { makeCtx } from "../../platform/mock-pi.ts";
 import type { HookInvocation } from "../../../extensions/pi-claude-marketplace/bridges/hooks/http-exec.ts";
 import type { ExtensionContext } from "../../../extensions/pi-claude-marketplace/platform/pi-api.ts";
 
+const SKILL_ORIGIN = {
+  kind: "skill",
+  skill: "example",
+  start: 1,
+  group: 0,
+  handler: 0,
+} as const satisfies HookInvocation["origin"];
+
 function dispatch(
   url: string,
   request: typeof requestHttpHook,
@@ -972,17 +980,25 @@ for (const { claudeEvent, event } of [
 for (const { body, expected } of [
   { body: { decision: "block", reason: "guard" }, expected: { kind: "block", reason: "guard" } },
   { body: { continue: false, stopReason: "stop" }, expected: { kind: "stop", stopReason: "stop" } },
-  { body: { systemMessage: "hello" }, expected: { kind: "noop", systemMessage: "hello" } },
+  {
+    body: { systemMessage: "hello" },
+    expected: { kind: "noop", systemMessage: "hello", succeeded: true },
+  },
   {
     body: { hookSpecificOutput: { permissionDecision: "allow", updatedInput: { command: "pwd" } } },
-    expected: { kind: "mutate", permissionDecision: "allow", updatedInput: { command: "pwd" } },
+    expected: {
+      kind: "mutate",
+      permissionDecision: "allow",
+      updatedInput: { command: "pwd" },
+      succeeded: true,
+    },
   },
   {
     body: { continue: true, hookSpecificOutput: { additionalContext: "hello" } },
-    expected: { kind: "mutate", additionalContext: "hello" },
+    expected: { kind: "mutate", additionalContext: "hello", succeeded: true },
   },
 ]) {
-  test(`keeps the HTTP decision ${JSON.stringify(body)} without spending a skill use`, async () => {
+  test(`reads ${JSON.stringify(body)} for a skill's once hook`, async () => {
     // arrange
     const url = "http://local.test/";
     const handlerDecl = { type: "http", url, asyncRewake: true, once: true, onFailure: "block" };
@@ -994,13 +1010,109 @@ for (const { body, expected } of [
       undefined,
       "/project",
       createHooksRuntime(),
-      { handlerDecl, origin: { kind: "skill", skill: "example", start: 1, group: 0, handler: 0 } },
+      { handlerDecl, origin: SKILL_ORIGIN },
     );
 
     // assert
     assert.deepStrictEqual(decision, expected);
   });
 }
+
+test("spends a skill's hook on an event that it only observes", async () => {
+  // arrange
+  const url = "http://local.test/";
+  const reply = { status: 200, body: '{"decision":"block","reason":"ignore"}' };
+
+  // act
+  const decision = await dispatch(
+    url,
+    () => Promise.resolve(reply),
+    undefined,
+    "/project",
+    createHooksRuntime(),
+    { claudeEvent: "StopFailure", event: { error: "server_error" }, origin: SKILL_ORIGIN },
+  );
+
+  // assert
+  assert.deepStrictEqual(decision, { kind: "noop", succeeded: true });
+});
+
+for (const { name, request, error } of [
+  {
+    name: "a failed status",
+    request: () => Promise.resolve({ status: 500, body: "" }),
+    error: "HTTP 500 from http://local.test/",
+  },
+  {
+    name: "a reply that is not a JSON object",
+    request: () => Promise.resolve({ status: 200, body: "text" }),
+    error: "Invalid HTTP hook response",
+  },
+  {
+    name: "a transport error",
+    request: () => Promise.reject(new Error("socket hang up")),
+    error: "socket hang up",
+  },
+]) {
+  test(`keeps a skill's hook after ${name}`, async () => {
+    // arrange
+    const url = "http://local.test/";
+
+    // act
+    const decision = await dispatch(url, request, undefined, "/project", createHooksRuntime(), {
+      origin: SKILL_ORIGIN,
+    });
+
+    // assert
+    assert.deepStrictEqual(decision, { kind: "noop", failure: { kind: "http", error } });
+  });
+}
+
+test("keeps a skill's hook after a timeout", async (t) => {
+  // arrange
+  const url = "http://local.test/";
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+
+  // act
+  const decision = await dispatch(
+    url,
+    () => {
+      t.mock.timers.tick(1000);
+      return Promise.resolve({ status: 200, body: "" });
+    },
+    undefined,
+    "/project",
+    createHooksRuntime(),
+    { handlerDecl: { type: "http", url, timeout: 1 }, origin: SKILL_ORIGIN },
+  );
+
+  // assert
+  assert.deepStrictEqual(decision, {
+    kind: "noop",
+    failure: { kind: "http", error: "Hook cancelled" },
+  });
+});
+
+test("keeps a skill's hook when Pi cancels its request", async () => {
+  // arrange
+  const caller = new AbortController();
+
+  // act
+  const decision = await dispatch(
+    "http://local.test/",
+    () => {
+      caller.abort();
+      return Promise.resolve({ status: 200, body: "" });
+    },
+    caller.signal,
+    "/project",
+    createHooksRuntime(),
+    { origin: SKILL_ORIGIN },
+  );
+
+  // assert
+  assert.deepStrictEqual(decision, { kind: "noop" });
+});
 
 test("uses the timeout reason without a transport error", async (t) => {
   // arrange

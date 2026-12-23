@@ -79,12 +79,12 @@ import { redactAbsolutePaths } from "../../shared/redact-absolute-paths.ts";
 
 import { spawnAndRegister } from "./async-rewake/registry.ts";
 import { capHookContext } from "./context-cap.ts";
+import { endedResult } from "./ended-result.ts";
 import { installTimerLadder } from "./exec-timer.ts";
 import { hookPathVars, prepareHookEnv } from "./hook-env.ts";
 import { saveHookOutput } from "./hook-output-files.ts";
 import { buildPayload } from "./hook-payload.ts";
 import { onFailureBlock } from "./on-failure.ts";
-import { postCompactRunOf } from "./payloads/post-compact.ts";
 import { asGroupLeader } from "./process-group.ts";
 import { planSpawn, serializeWithTruncation } from "./spawn-helpers.ts";
 import { ceilingBound, collectStreamText } from "./stream-text.ts";
@@ -220,54 +220,6 @@ function spawnedResult(entry: RoutingEntry, spawned: boolean): HookExecResult {
   return spawned && entry.origin.kind === "skill"
     ? { kind: "noop", succeeded: true }
     : { kind: "noop" };
-}
-
-/**
- * D-RG10-03: `result`, marked `succeeded` when the run removes a skill's
- * `once` hook: it started, ended within its time, exited with 0, and neither
- * failed, blocked, nor stopped the run. A plugin hook's run is never marked
- * (D-CF5-17).
- */
-function withOnceSuccess(
-  entry: RoutingEntry,
-  facts: HookExitFacts,
-  result: HookExecResult,
-): HookExecResult {
-  if (
-    entry.origin.kind !== "skill" ||
-    facts.startFailed ||
-    facts.timedOut ||
-    facts.exitCode !== 0
-  ) {
-    return result;
-  }
-
-  if (result.kind === "mutate" || (result.kind === "noop" && result.failure === undefined)) {
-    return { ...result, succeeded: true };
-  }
-
-  return result;
-}
-
-/**
- * The result a sync hook settles with: the onFailure block when there is one,
- * else what the wire protocol read, marked when it removes a `once` hook
- * (D-RG10-03). A PostCompact result also carries how the hook ended, for the
- * notice after `/compact` (D-BG-503); every other event's result is returned
- * as it is.
- */
-function endedResult(
-  entry: RoutingEntry,
-  facts: HookExitFacts,
-  answer: HookExecResult,
-  failure: HookExecResult | undefined,
-): HookExecResult {
-  const result = withOnceSuccess(entry, facts, failure ?? answer);
-  if (entry.claudeEvent !== "PostCompact") {
-    return result;
-  }
-
-  return { ...result, postCompactRun: postCompactRunOf(facts, answer, failure !== undefined) };
 }
 
 /**
