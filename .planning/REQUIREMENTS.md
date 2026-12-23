@@ -51,7 +51,7 @@ A project rule (NFR-5, a rule-pack chokepoint, the choice of runner) is never a 
 - [x] **HEVT-07**: Each subagent run fires each of the two events exactly once, whether the parent session or the child dispatches it. A run kind with no signal, or with no way to block, closes as a named pi-subagents gap with a drafted request, and `docs/hooks-compatibility.md` lists it.
 - [x] **HEVT-08**: The matcher and `agent_type` of the two subagent events use Claude Code's name for a plugin agent (`<plugin>:<agent>`), not the generated Pi agent name.
 - [x] **HEVT-09**: A `Notification` hook whose matcher admits `idle_prompt` runs once after the run has ended and the session has stayed idle for Claude Code's delay. Input, a new run, a session switch, and a running background child cancel it. Every other notification type stays reported as unsupported. **[decision]**
-- [ ] **HEVT-10**: Whether Claude Code runs `PreToolUse` and `PostToolUse` hooks for a shell line that the user types with `!` is established by a probe. If it does, the hooks run on Pi's `user_bash` event. If it does not, the row closes with that evidence recorded. **[research]**
+- [x] **HEVT-10**: Whether Claude Code runs `PreToolUse` and `PostToolUse` hooks for a shell line that the user types with `!` is established by a probe. If it does, the hooks run on Pi's `user_bash` event. If it does not, the row closes with that evidence recorded. Claude Code 2.1.348 runs no hook for such a line, so the extension runs none, and D-RG16-01 closes this line in state 2, with the evidence in `docs/research/claude-typed-shell-lines.md`. **[research]**
 
 ### Hook variables (HVAR)
 
@@ -141,7 +141,7 @@ Filled by the roadmap.
 | HEVT-07 | Phase 4 | Complete |
 | HEVT-08 | Phase 4 | Complete |
 | HEVT-09 | Phase 9 | Complete |
-| HEVT-10 | Phase 16 | Pending |
+| HEVT-10 | Phase 16 | Complete |
 | HVAR-01 | Phase 1 | Complete |
 | HVAR-02 | Phase 1 | Complete |
 | HVAR-03 | Phase 1 | Complete |
