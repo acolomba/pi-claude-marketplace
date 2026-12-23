@@ -37,6 +37,22 @@ export const pickerKeys = {
   Space: " ",
   Tab: "\t",
   "Shift+Tab": "\x1b[Z",
+  Backspace: "\x7f",
+  Delete: "\x1b[3~",
+  "Ctrl+A": "\x01",
+  "Ctrl+B": "\x02",
+  "Ctrl+E": "\x05",
+  "Ctrl+F": "\x06",
+  "Ctrl+K": "\x0b",
+  "Ctrl+U": "\x15",
+  "Ctrl+W": "\x17",
+  "Ctrl+Y": "\x19",
+  "Alt+B": "\x1bb",
+  "Alt+D": "\x1bd",
+  "Alt+F": "\x1bf",
+  "Alt+Y": "\x1by",
+  "Ctrl+Left": "\x1b[1;5D",
+  "Ctrl+Right": "\x1b[1;5C",
 };
 
 /** Decodes the `\uXXXX` escapes that a scenario uses for text that the commit hooks rewrite. */
@@ -44,6 +60,11 @@ export function pickerText(text: string): string {
   return text.replace(/\\u([0-9a-f]{4})/gu, (_escape, code: string) =>
     String.fromCharCode(Number.parseInt(code, 16)),
   );
+}
+
+/** The bytes that a terminal sends for one paste, with its line endings as they are. */
+export function pickerPaste(text: string): string {
+  return "\x1b[200~" + text + "\x1b[201~";
 }
 
 // Parse all output at a given size in one write. Input bytes never reach the screen.

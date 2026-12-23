@@ -8,6 +8,7 @@ import {
   isControlRow,
   openPicker,
   pickerHints,
+  pickerPaste,
   type PickerTerminal,
   pickerText,
   pressFieldKey,
@@ -318,6 +319,14 @@ test("pickerText decodes each escape of a scenario text", () => {
 
   // assert
   assert.equal(text, "\u201capp\u201d 1\u20132");
+});
+
+test("pickerPaste keeps the line ending inside the marks of the paste", () => {
+  // act
+  const paste = pickerPaste("app\r\n");
+
+  // assert
+  assert.equal(paste, "\x1b[200~app\r\n\x1b[201~");
 });
 
 describe("typePickerText", () => {

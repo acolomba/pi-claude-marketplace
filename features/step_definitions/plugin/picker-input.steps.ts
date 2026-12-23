@@ -1,4 +1,4 @@
-/** @fileoverview Typing and searching in the browser, keys that change nothing, and what the field, hints and scrollbar show. */
+/** @fileoverview Typing, pasting and searching in the browser, keys that change nothing, and what the field, hints and scrollbar show. */
 
 import assert from "node:assert/strict";
 
@@ -8,6 +8,7 @@ import {
   currentPickerScreen,
   markedRows,
   pickerHints,
+  pickerPaste,
   pickerText,
   pressFieldKey,
   pressIgnoredKey,
@@ -46,6 +47,20 @@ When(
     for (const character of pickerText(text)) {
       await typePickerText(this.requireTuiSession(), character);
     }
+  },
+);
+
+When(
+  "the user pastes {string} in the plugin browser",
+  async function (this: ScenarioWorld, text: string) {
+    await typePickerText(this.requireTuiSession(), pickerPaste(pickerText(text)));
+  },
+);
+
+When(
+  "the user pastes {string} in the plugin browser, which changes nothing",
+  async function (this: ScenarioWorld, text: string) {
+    await typeIgnoredText(this.requireTuiSession(), pickerPaste(pickerText(text)));
   },
 );
 

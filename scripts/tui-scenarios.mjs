@@ -13,6 +13,7 @@ import {
   isControlRow,
   markedRows,
   pickerKeys,
+  pickerPaste,
   pickerText,
   removalChoice,
   scrollbar,
@@ -867,10 +868,10 @@ function ignoredInput(app, text) {
   return true;
 }
 
-/** Types a text and says whether the step did. */
+/** Types or pastes a text and says whether the step did. */
 function typeInput(app, text) {
-  const [step, , typed, ignored] =
-    /^the user types (["'])(.+)\1(?: one key at a time)? in the plugin browser(, which changes nothing)?$/u.exec(
+  const [step, verb, , typed, ignored] =
+    /^the user (types|pastes) (["'])(.+)\2(?: one key at a time)? in the plugin browser(, which changes nothing)?$/u.exec(
       text,
     ) ?? [];
   const key = /^the user presses "(.+)" in the search field$/u.exec(text)?.[1];
@@ -885,8 +886,10 @@ function typeInput(app, text) {
   }
 
   const before = app.render();
-  for (const character of pickerText(typed)) {
-    app.handleInput(character);
+  const content = pickerText(typed);
+  // Pi hands over a paste in one call and typed text one character at a time.
+  for (const input of verb === "pastes" ? [pickerPaste(content)] : content) {
+    app.handleInput(input);
     // The pin acts on the items of its last frame.
     app.render();
   }
