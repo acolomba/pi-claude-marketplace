@@ -1,8 +1,9 @@
 /**
  * @fileoverview Steps about the calls that a hook of the type `mcp_tool` makes
  * to a stub MCP server: the server that a user configured, whose records name
- * the plugin `user`, a hook whose input no table can show, the answers a server
- * gives, and the tool calls it received.
+ * the plugin `user`, a hook whose input no table can show, a Pi that also
+ * counts its run starts, the answers a server gives, and the tool calls it
+ * received.
  */
 
 import assert from "node:assert/strict";
@@ -16,9 +17,12 @@ import {
   type StubAnswer,
   writeStubAnswers,
 } from "../../lib/hook-mcp-tool-server.ts";
+import { mcpImplementationLaunch } from "../../lib/mcp-implementation.ts";
 import { writeMcpAdapterOverride } from "../../lib/mcp-server-files.ts";
 import { readStubRequests } from "../../lib/mcp-stub-server.ts";
 import { writePublishedPluginFiles } from "../../lib/published-marketplace.ts";
+import { RUN_START_PROBE_EXTENSION } from "../../lib/run-start-probe.ts";
+import { PROFILE_PI_START_TIMEOUT_MS } from "../../support/world.ts";
 
 import type { ScenarioWorld } from "../../support/world.ts";
 
@@ -85,6 +89,18 @@ Given(
     const hook = { type: "mcp_tool", server, tool, input };
     await writePublishedPluginFiles(this.requirePublished(name), plugin, {
       "hooks/hooks.json": `${JSON.stringify({ hooks: { [event]: [{ hooks: [hook] }] } })}\n`,
+    });
+  },
+);
+
+Given(
+  "pi runs with the scripted model and the mcp implementation, and counts its run starts",
+  { timeout: PROFILE_PI_START_TIMEOUT_MS },
+  async function (this: ScenarioWorld) {
+    const launch = mcpImplementationLaunch(this.mcpProfile);
+    await this.usePiWithProfile({
+      ...launch,
+      extraExtensions: [...launch.extraExtensions, RUN_START_PROBE_EXTENSION],
     });
   },
 );

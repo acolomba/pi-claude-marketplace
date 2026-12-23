@@ -242,3 +242,127 @@ Feature: Hook MCP tool hooks
       | info     | UserPromptSubmit operation blocked by hook:\nBlocked, and retrying will not help. An MCP tool hook can't run because the input in its definition is nested more than 256 levels deep. Fix or remove that hook.\nThis hook comes from the demo@fixtures plugin. |
     Then the prompt the hook blocked reaches the model in no call
     Then the hooks' stub mcp server "guard" of the plugin "demo" has received no tool call
+
+  @adapter-only
+  Scenario: An MCP tool's plain answer to a prompt hook reaches the model as context
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has these hooks, each recording its runs:
+      | name | event            | matcher | type     | server            | tool | input                |
+      | ctx  | UserPromptSubmit |         | mcp_tool | plugin:demo:guard | echo | {"text":"${prompt}"} |
+    Given the published plugin "demo" of the marketplace "fixtures" has the rich stub mcp server "guard" for its hooks
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope user"
+    Given pi runs with the scripted model and the mcp implementation
+    Given pi-mcp-adapter has listed the hooks' stub mcp server "guard" of the plugin "demo"
+    Given the scripted model plays these steps:
+      | reply |
+      | Done. |
+    When the user prompts "hello"
+    Then the model receives these calls:
+      | call | role | text                                                 |
+      | 1    | user | hello                                                |
+      | 1    | user | UserPromptSubmit hook additional context: echo:hello |
+    Then the hooks show the user no messages
+    Then the hooks' stub mcp server "guard" of the plugin "demo" has received these tool calls:
+      | tool | arguments        |
+      | echo | {"text":"hello"} |
+
+  @adapter-only
+  Scenario: An MCP tool's block at the end of a turn continues the run once
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has these hooks, each recording its runs:
+      | name  | event | matcher | type     | server            | tool | input                                                    |
+      | guard | Stop  |         | mcp_tool | plugin:demo:guard | echo | {"text":"${stop_hook_active} ${last_assistant_message}"} |
+    Given the published plugin "demo" of the marketplace "fixtures" has the rich stub mcp server "guard" for its hooks
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope user"
+    Given pi runs with the scripted model and the mcp implementation, and counts its run starts
+    Given pi-mcp-adapter has listed the hooks' stub mcp server "guard" of the plugin "demo"
+    Given the hooks' stub mcp server "guard" of the plugin "demo" gives these answers:
+      | text                                       | characters | error | delay seconds |
+      | {"decision":"block","reason":"keep going"} |            |       |               |
+      |                                            | 0          |       |               |
+    Given the scripted model plays these steps:
+      | reply  |
+      | Done.  |
+      | Fixed. |
+    When the user prompts "finish up" and the stop hooks continue the run
+    Then the model receives these calls:
+      | call | role      | text                            |
+      | 1    | user      | finish up                       |
+      | 2    | user      | finish up                       |
+      | 2    | assistant | Done.                           |
+      | 2    | user      | Stop hook feedback:\nkeep going |
+    Then the hooks show the user no messages
+    Then the stop sequence has these counts:
+      | run starts | model calls |
+      | 1          | 2           |
+    Then the hooks' stub mcp server "guard" of the plugin "demo" has received these tool calls:
+      | tool | arguments              |
+      | echo | {"text":"false Done."} |
+      | echo | {"text":"true Fixed."} |
+
+  @adapter-only
+  Scenario: An MCP tool's block after a Bash call reaches the model as feedback
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has these hooks, each recording its runs:
+      | name  | event       | matcher | type     | server            | tool | input                            |
+      | guard | PostToolUse | Bash    | mcp_tool | plugin:demo:guard | echo | {"text":"${tool_input.command}"} |
+    Given the published plugin "demo" of the marketplace "fixtures" has the rich stub mcp server "guard" for its hooks
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope user"
+    Given pi runs with the scripted model and the mcp implementation
+    Given pi-mcp-adapter has listed the hooks' stub mcp server "guard" of the plugin "demo"
+    Given the hooks' stub mcp server "guard" of the plugin "demo" gives these answers:
+      | text                                       | characters | error | delay seconds |
+      | {"decision":"block","reason":"check this"} |            |       |               |
+    Given the scripted model plays these steps:
+      | reply | tool | arguments             |
+      |       | bash | {"command":"echo ok"} |
+      | Done. |      |                       |
+    When the user prompts "run the command"
+    Then the model receives these calls:
+      | call | role        | text                                                                                                         |
+      | 1    | user        | run the command                                                                                              |
+      | 2    | user        | run the command                                                                                              |
+      | 2    | assistant   | tool call bash {"command":"echo ok"}                                                                         |
+      | 2    | tool result | bash returned: ok\n\nPostToolUse:Bash hook blocking error from command: "plugin:demo:guard/echo": check this |
+    Then the hooks show the user no messages
+    Then the hooks' stub mcp server "guard" of the plugin "demo" has received these tool calls:
+      | tool | arguments          |
+      | echo | {"text":"echo ok"} |
+
+  @adapter-only
+  Scenario: After a manual compaction the notice lists how each MCP tool hook ended
+    Given pi keeps only one recent token when the hooks session compacts
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has these hooks, each recording its runs:
+      | name   | event       | matcher | type     | server            | tool | input                 |
+      | saved  | PostCompact | *       | mcp_tool | plugin:demo:guard | echo | {"text":"${trigger}"} |
+      | broken | PostCompact | *       | mcp_tool | plugin:demo:guard | echo | {"text":"fail"}       |
+    Given the published plugin "demo" of the marketplace "fixtures" has the rich stub mcp server "guard" for its hooks
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope user"
+    Given pi runs with the scripted model and the mcp implementation
+    Given pi-mcp-adapter has listed the hooks' stub mcp server "guard" of the plugin "demo"
+    Given the scripted model plays these steps:
+      | reply      |
+      | Hello.     |
+      | Summary A. |
+    Given the user has prompted "hello" with the hooks recording
+    When the user compacts the session with the hooks recording
+    Then the hooks show the user these messages:
+      | severity | text                                                                                                                                                   |
+      | info     | PostCompact [plugin:demo:guard/echo] completed successfully: echo:manual\nPostCompact [plugin:demo:guard/echo] failed: The MCP tool returned an error. |

@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 
+import { mcpAnswerText } from "../../domain/components/hooks/mcp-tool-answer.ts";
 import {
   MCP_INPUT_TOO_DEEP,
   mcpFailureText,
@@ -52,7 +53,7 @@ function failedFacts(cause: string, timedOut: boolean): HookExitFacts {
 
 function failed(hook: McpToolHook, cause: McpFailureCause, code: string): HookExecResult {
   logCode(hook, code);
-  const error = redactShownText(mcpFailureText(cause, hook.server));
+  const error = redactShownText(mcpFailureText(cause, hook.server, hook.tool));
   return requestFailure(hook.entry, failedFacts(error, cause === "timeout"), {
     kind: "noop",
     failure: { kind: "mcp", error },
@@ -117,13 +118,14 @@ function captureOwner(
 async function decisionOf(
   hook: McpToolHook,
   cwd: string,
-  { content }: Extract<McpToolAnswer, { kind: "result" }>,
+  answer: Extract<McpToolAnswer, { kind: "result" }>,
 ): Promise<HookExecResult> {
   const { entry } = hook;
-  const stdout = content
-    .filter(({ type }) => type === "text")
-    .map(({ text }) => text)
-    .join("\n");
+  const stdout = mcpAnswerText(answer);
+  if (stdout === undefined) {
+    return failed(hook, "no-text", "no_text");
+  }
+
   // The reader's debug line would quote broken JSON.
   if (isBrokenJson(stdout)) {
     return failed(hook, "invalid-json", "invalid_json");

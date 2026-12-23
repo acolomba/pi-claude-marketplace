@@ -6,14 +6,14 @@
 
 /** Why an MCP tool hook gave no usable answer. */
 export type McpFailureCause =
-  "tool-error" | "not-connected" | "call-failed" | "invalid-json" | "timeout";
+  "tool-error" | "not-connected" | "call-failed" | "invalid-json" | "no-text" | "timeout";
 
 /** D-RG14-05: why a hook whose `input` is nested too deep makes no call. */
 export const MCP_INPUT_TOO_DEEP =
   "An MCP tool hook can't run because the input in its definition is nested more than 256 levels deep. Fix or remove that hook.";
 
-/** D-RG14-03: the line that tells the user why the call to `server` failed. */
-export function mcpFailureText(cause: McpFailureCause, server: string): string {
+/** D-RG14-03: the line that tells the user why the call of `tool` on `server` failed. */
+export function mcpFailureText(cause: McpFailureCause, server: string, tool: string): string {
   switch (cause) {
     case "tool-error":
       return "The MCP tool returned an error.";
@@ -23,6 +23,8 @@ export function mcpFailureText(cause: McpFailureCause, server: string): string {
       return "The call to the MCP server failed.";
     case "invalid-json":
       return "The MCP tool's answer looks like JSON, but is not a valid hook output.";
+    case "no-text":
+      return `MCP tool "${tool}" on server "${server}" answered without its text, which happens when a result is too large, so this hook gave no verdict. If this keeps happening, the tool must send a smaller answer.`;
     case "timeout":
       return "Hook cancelled";
   }

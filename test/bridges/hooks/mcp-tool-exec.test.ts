@@ -10,6 +10,10 @@ import { MATCH_ALL_IF } from "../../../extensions/pi-claude-marketplace/bridges/
 import { dispatchMcpToolHook } from "../../../extensions/pi-claude-marketplace/bridges/hooks/mcp-tool-exec.ts";
 import { PLUGIN_HOOK_ORIGIN } from "../../../extensions/pi-claude-marketplace/bridges/hooks/routing-state.ts";
 import { createHooksRuntime } from "../../../extensions/pi-claude-marketplace/bridges/hooks/runtime.ts";
+import {
+  BUCKET_A_EVENTS,
+  type BucketAEvent,
+} from "../../../extensions/pi-claude-marketplace/domain/components/hook-events.ts";
 import { asAbsolutePluginRoot } from "../../../extensions/pi-claude-marketplace/domain/plugin-root.ts";
 import { resolveOptions } from "../../../extensions/pi-claude-marketplace/domain/user-config.ts";
 import { captureDebugLog } from "../../platform/debug-log-capture.ts";
@@ -17,7 +21,6 @@ import { createHermeticEnvironment } from "../../platform/hermetic-environment.t
 import { makeCtx, makeMockPi } from "../../platform/mock-pi.ts";
 
 import type { RoutingEntry } from "../../../extensions/pi-claude-marketplace/bridges/hooks/routing-state.ts";
-import type { BucketAEvent } from "../../../extensions/pi-claude-marketplace/domain/components/hook-events.ts";
 import type { ExtensionContext } from "../../../extensions/pi-claude-marketplace/platform/pi-api.ts";
 
 const CHANNEL = "pi-mcp-adapter:runtime-tool-call:v1";
@@ -162,7 +165,7 @@ test("reads the texts of an answer as one output of one line each", async () => 
   const decision = await run({ claudeEvent: "UserPromptSubmit" });
 
   // assert
-  assert.deepStrictEqual(decision, { kind: "mutate", additionalContext: "first\nsecond" });
+  assert.deepStrictEqual(decision, { kind: "mutate", additionalContext: "first\n[image]\nsecond" });
 });
 
 for (const { name, options } of [
@@ -340,14 +343,24 @@ for (const { code, answer, fields, error } of [
     error: "The MCP tool's answer looks like JSON, but is not a valid hook output.",
   },
   {
+    code: "no_text",
+    answer: () => {
+      const content = [{ type: "text", text: "secret-token" }];
+      return Promise.resolve({ ok: true, result: { content, details: { outputGuard: {} } } });
+    },
+    fields: {},
+    error:
+      'MCP tool "check" on server "plugin:policy:guard" answered without its text, which happens when a result is too large, so this hook gave no verdict. If this keeps happening, the tool must send a smaller answer.',
+  },
+  {
     code: "unexpected_error",
     answer: () => {
-      const content = Object.assign([{ type: "text", text: "" }], {
-        filter() {
+      const details = {
+        get mcpResult() {
           throw new Error("secret-token");
         },
-      });
-      return Promise.resolve({ ok: true, result: { content } });
+      };
+      return Promise.resolve({ ok: true, result: { content: [], details } });
     },
     fields: {},
     error: "The call to the MCP server failed.",
@@ -364,6 +377,25 @@ for (const { code, answer, fields, error } of [
     // assert
     assert.deepStrictEqual(decision, { kind: "noop", failure: { kind: "mcp", error } });
     assert.deepStrictEqual(logged, [`[hooks] mcp: PreToolUse plugin:policy:guard/check: ${code}`]);
+  });
+}
+
+for (const claudeEvent of BUCKET_A_EVENTS) {
+  test(`D-RG14-01: a ${claudeEvent} hook sends a field of its own event`, async () => {
+    // arrange
+    const { requests, run } = setup(() => Promise.resolve(textAnswer("")));
+
+    // act
+    await run({
+      claudeEvent,
+      event: EVENTS[claudeEvent],
+      fields: { input: { text: "${hook_event_name}" } },
+    });
+
+    // assert
+    assert.deepStrictEqual(requests, [
+      { version: 1, tool: "check", args: { text: claudeEvent }, server: "plugin_policy_guard" },
+    ]);
   });
 }
 
@@ -459,7 +491,7 @@ for (const { onFailure, outcome } of [
   });
 }
 
-for (const [claudeEvent, event] of Object.entries(EVENTS) as [BucketAEvent, object][]) {
+for (const claudeEvent of BUCKET_A_EVENTS) {
   test(`D-RG14-03: a failed ${claudeEvent} hook with no onFailure blocks nothing`, async () => {
     // arrange
     const { run } = setup(() =>
@@ -467,7 +499,10 @@ for (const [claudeEvent, event] of Object.entries(EVENTS) as [BucketAEvent, obje
     );
 
     // act
-    const { postCompactRun: _line, ...decision } = await run({ claudeEvent, event });
+    const { postCompactRun: _line, ...decision } = await run({
+      claudeEvent,
+      event: EVENTS[claudeEvent],
+    });
 
     // assert
     assert.deepStrictEqual(decision, {
