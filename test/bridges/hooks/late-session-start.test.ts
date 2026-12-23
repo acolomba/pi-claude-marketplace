@@ -6,6 +6,7 @@ import { describe, test } from "node:test";
 
 import {
   createLateSessionStartLedger,
+  isMcpToolRoute,
   sessionStartRunsPlugin,
 } from "../../../extensions/pi-claude-marketplace/bridges/hooks/late-session-start.ts";
 
@@ -118,6 +119,24 @@ describe("sessionStartRunsPlugin", () => {
         running.map((route) => `${route.pluginId} ${route.handlerDecl.type}`),
         ran,
       );
+    });
+  }
+});
+
+describe("isMcpToolRoute", () => {
+  for (const { route, isMcpTool } of [
+    { route: userDemo, isMcpTool: false },
+    { route: userDemoMcpTool, isMcpTool: true },
+  ]) {
+    test(`answers ${isMcpTool.toString()} for a hook of the type ${route.handlerDecl.type} (D-RG14-05)`, () => {
+      // arrange
+      const expectedAnswer = isMcpTool;
+
+      // act
+      const answer = isMcpToolRoute(route);
+
+      // assert
+      assert.strictEqual(answer, expectedAnswer);
     });
   }
 });

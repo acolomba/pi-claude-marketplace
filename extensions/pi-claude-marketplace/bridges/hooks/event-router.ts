@@ -98,7 +98,11 @@ import {
 import { FILE_SYSTEM_SWEEP_OPS, sweepHookOutput } from "./hook-output-files.ts";
 import { registerIdleNotification } from "./idle-notification.ts";
 import { compileIfPredicate, MATCH_ALL_IF } from "./if-field/index.ts";
-import { createLateSessionStartLedger, type LateSessionStartLedger } from "./late-session-start.ts";
+import {
+  createLateSessionStartLedger,
+  isMcpToolRoute,
+  type LateSessionStartLedger,
+} from "./late-session-start.ts";
 import {
   mcpServerEntries,
   type McpServerEntry,
@@ -157,6 +161,7 @@ import type {
   ResourcesDiscoverEvent,
   SessionCompactEvent,
   SessionShutdownEvent,
+  SessionStartEvent,
   ToolCallEvent,
 } from "../../platform/pi-api.ts";
 import type { OwnModelSwitches } from "../../shared/own-model-switch.ts";
@@ -282,6 +287,10 @@ const LATE_SESSION_START_MODES: ReadonlySet<ExtensionMode> = new Set(["print", "
 // HOOKLATESS-D1: how long Claude Code waits for the late hooks before its turn
 // goes ahead (`S5()`).
 const LATE_SESSION_START_WAIT_MS = 10_000;
+
+// D-RG14-05: Claude Code's line for the MCP tool hooks that a launch leaves out.
+const NO_LAUNCH_MCP_TOOL_HOOKS =
+  "mcp_tool hooks are not available for the 'SessionStart' hook event (no MCP client context)";
 
 // D-RG3-05: how long a run start waits for the hooks of the last model switch.
 const MODEL_SWITCH_WAIT_MS = 5_000;
@@ -1634,6 +1643,22 @@ async function settlesWithin(promise: Promise<unknown>, ms: number): Promise<boo
   }
 }
 
+// D-RG14-05: the MCP tool hooks that a session start leaves out run after the
+// load that follows it, but not after a launch. Every launch has Pi's reason
+// `startup`, with `--continue` and `--resume` too.
+function leaveOutMcpToolHooks(
+  ledger: LateSessionStartLedger,
+  reason: SessionStartEvent["reason"],
+  source: ClaudeSessionStartEvent["source"],
+  bucket: readonly RoutingEntry[],
+): void {
+  if (reason !== "startup") {
+    ledger.oweMcpToolRun(source);
+  } else if (bucket.some(isMcpToolRoute)) {
+    hookDebugLog(NO_LAUNCH_MCP_TOOL_HOOKS);
+  }
+}
+
 // HOOKLATESS-D1: the run for new plugins comes only after a load with Pi's
 // `startup` resources reason, because a reload runs no SessionStart
 // (D-CF5-03), and only in the modes of Claude Code's headless runner.
@@ -2040,13 +2065,9 @@ async function registerHooksBridgeWith(
                 ? readSessionLaunchFacts(ctx.sessionManager, processStartedAt)
                 : NO_LAUNCH_FACTS;
             const source = claudeSessionStartSource(event.reason, launch);
-            lateSessionStart.recordDispatch(source, routingState.getRoutingBucket("SessionStart"));
-            // D-RG14-05: every launch has Pi's reason `startup`, with
-            // `--continue` and `--resume` too, and calls no MCP tool.
-            if (event.reason !== "startup") {
-              lateSessionStart.oweMcpToolRun(source);
-            }
-
+            const bucket = routingState.getRoutingBucket("SessionStart");
+            lateSessionStart.recordDispatch(source, bucket);
+            leaveOutMcpToolHooks(lateSessionStart, event.reason, source, bucket);
             await sessionStartHandler({ source, mcpToolHooks: "left-out" }, ctx);
             // D-RG3-04: Claude Code runs a resumed session's SessionStart
             // hooks first, then the PostModelSwitch hooks of its restored

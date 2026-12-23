@@ -6349,11 +6349,19 @@ test("a late SessionStart whose hooks fail debug-logs the failure and the load e
 type HookRun = readonly [plugin: string, type: string, event: string];
 
 // Registers the bridge, gives the project's plugin `session` an MCP tool hook
-// on SessionStart beside its command hook, and runs the session's SessionStart
-// for Pi's `reason` in `mode`.
+// on SessionStart for each of `tools` beside its command hook, and runs the
+// session's SessionStart for Pi's `reason` in `mode`.
 async function sessionWithMcpToolHook(
   t: TestContext,
-  { mode, reason }: { readonly mode: string; readonly reason: SessionStartEvent["reason"] },
+  {
+    mode,
+    reason,
+    tools = ["prime"],
+  }: {
+    readonly mode: string;
+    readonly reason: SessionStartEvent["reason"];
+    readonly tools?: readonly string[];
+  },
 ): Promise<{
   readonly bridge: HooksBridge;
   readonly runtime: HooksRuntime;
@@ -6362,6 +6370,7 @@ async function sessionWithMcpToolHook(
   readonly runs: readonly HookRun[];
   readonly answerWith: (next: DispatchAnswer) => void;
   readonly messages: readonly unknown[];
+  readonly notices: readonly string[];
 }> {
   const { root, projectRoot, runtime, bridge, sessionStart, dispatched, answerWith, messages } =
     await launchRouter(t, 0);
@@ -6372,7 +6381,7 @@ async function sessionWithMcpToolHook(
         {
           hooks: [
             { type: "command", command: "prime" },
-            { type: "mcp_tool", server: "guard", tool: "prime" },
+            ...tools.map((tool) => ({ type: "mcp_tool", server: "guard", tool })),
           ],
         },
       ],
@@ -6391,9 +6400,10 @@ async function sessionWithMcpToolHook(
   };
 
   record(() => Promise.resolve({ kind: "noop" }));
-  const context = withMode(makeContext(projectRoot, root), mode);
+  const notices: string[] = [];
+  const context = withMode(makeContext(projectRoot, root, true, notices), mode);
   await sessionStart({ type: "session_start", reason }, context);
-  return { bridge, runtime, projectRoot, context, runs, answerWith: record, messages };
+  return { bridge, runtime, projectRoot, context, runs, answerWith: record, messages, notices };
 }
 
 // The hooks that the session's own SessionStart runs, project scope first.
@@ -6436,6 +6446,32 @@ for (const mode of ["tui", "print", "json", "rpc"] as const) {
 
     // assert
     assert.deepStrictEqual(runs, commandRuns("startup"));
+  });
+}
+
+const NO_LAUNCH_LINE =
+  "[hooks] mcp_tool hooks are not available for the 'SessionStart' hook event (no MCP client context)";
+
+for (const { reason, tools, debugged } of [
+  { reason: "startup", tools: ["prime", "notes"], debugged: [NO_LAUNCH_LINE] },
+  { reason: "startup", tools: [], debugged: [] },
+  { reason: "new", tools: ["prime"], debugged: [] },
+  { reason: "resume", tools: ["prime"], debugged: [] },
+  { reason: "fork", tools: ["prime"], debugged: [] },
+  { reason: "reload", tools: ["prime"], debugged: [] },
+] as const) {
+  test(`D-RG14-05: a ${reason} session start with ${tools.length.toString()} SessionStart MCP tool hooks writes ${debugged.length.toString()} debug lines and shows nothing`, async (t) => {
+    // arrange
+    const debugLines = observeRouterDebug(t);
+
+    // act
+    const { messages, notices } = await sessionWithMcpToolHook(t, { mode: "tui", reason, tools });
+
+    // assert
+    assert.deepStrictEqual(
+      { debugged: debugLines(), messages, notices },
+      { debugged, messages: [], notices: [] },
+    );
   });
 }
 

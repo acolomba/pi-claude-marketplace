@@ -41,7 +41,8 @@ export interface LateSessionStart {
   readonly plugins: ReadonlySet<string>;
 }
 
-function isMcpToolRoute(entry: Pick<RoutingEntry, "handlerDecl">): boolean {
+/** Whether an entry is a hook of the type `mcp_tool`. */
+export function isMcpToolRoute(entry: Pick<RoutingEntry, "handlerDecl">): boolean {
   return entry.handlerDecl.type === "mcp_tool";
 }
 
