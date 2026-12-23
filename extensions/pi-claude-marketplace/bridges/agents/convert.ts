@@ -17,7 +17,7 @@ import { profileFor } from "../../domain/mcp-implementation.ts";
 import { agentMemoryPath, declaredAgentName, generatedMcpServerKey } from "../../domain/name.ts";
 import { effortWord } from "../../domain/run-settings.ts";
 import { resolveSkillReference, rewriteMarkdownReferences } from "../../domain/skill-tokens.ts";
-import { splitToolList, toolNameOf } from "../../domain/tool-list.ts";
+import { memoryTools, splitToolList, toolNameOf } from "../../domain/tool-list.ts";
 import { hookDebugLog } from "../../shared/debug-log.ts";
 import { substituteClaudeContent } from "../../shared/vars.ts";
 
@@ -85,13 +85,6 @@ const TOOL_MAP: ReadonlyMap<string, string> = new Map([
   ["Agent", "subagent"],
   ["Task", "subagent"],
 ]);
-
-/**
- * D-RG15-01: the tools that Claude Code adds to the tools list of an agent
- * with memory, which needs them to keep its notes. They are source names, so
- * `disallowedTools` takes each of them away as it does a listed one.
- */
-const MEMORY_TOOLS: readonly string[] = ["Write", "Edit", "Read"];
 
 /**
  * ANAME-02 / MGRT-01: one MCP server the rendered form maps. `selector` is the
@@ -910,7 +903,7 @@ function convertAgentOrEmpty(input: ConvertAgentInput): AgentConversion {
     raw.tools,
     raw.disallowedTools,
     buildMcpGrants(pluginName, mcpServerNames, mcpImplementation),
-    memory === undefined ? [] : MEMORY_TOOLS,
+    memoryTools(raw.memory),
   );
   if (!hasMappedTools(toolsResult)) {
     return { kind: "empty-tools" };

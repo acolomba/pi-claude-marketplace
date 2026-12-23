@@ -63,6 +63,16 @@ export function toolNameOf(token: string): string {
   return open > 0 && token.endsWith(")") ? token.slice(0, open) : token;
 }
 
+/**
+ * D-RG15-01: the tools that Claude Code adds to the tools list of an agent
+ * whose `memory` it keeps, which needs them for its notes. They are source
+ * names, so `disallowedTools` takes each of them away as it does a listed one.
+ * D-RG15-02: every other `memory` value adds none.
+ */
+export function memoryTools(memory: unknown): readonly string[] {
+  return memory === "project" || memory === "user" ? ["Write", "Edit", "Read"] : [];
+}
+
 /** The value with one pair of matching surrounding quotes removed. */
 function withoutMatchingQuotes(value: string): string {
   if (

@@ -139,3 +139,30 @@ Feature: Workflow agent restrictions
     Then the results list these marketplaces and plugins:
       | marketplace name | marketplace scope | id            | name | status    | reasons | scope | version |
       | fixtures         | user              | demo@fixtures | demo | installed |         | user  | 1.0.0   |
+
+  Scenario: Installing a plugin whose workflow runs an agent whose memory allows the rest of the Pi built-in tools gives no note
+    Given the published plugin "demo" of the marketplace "fixtures" has the file "agents/keeper.md" with this text:
+      """
+      ---
+      name: keeper
+      description: Keeps notes.
+      tools: Bash
+      memory: user
+      ---
+
+      Scan the files you are given.
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has the file "workflows/scan.js" with this text:
+      """
+      export const meta = {name:"scan",description:"Scans with the keeper."};
+
+      return await agent("Scan the files.", {agentType:"demo:keeper"});
+      """
+    Given the marketplace "fixtures" is added to the user scope
+    When the user runs "/claude:plugin install demo@fixtures --scope user"
+    Then the command reports these results:
+      | kind    | severity | needs reload |
+      | cascade | info     | true         |
+    Then the results list these marketplaces and plugins:
+      | marketplace name | marketplace scope | id            | name | status    | reasons | scope | version |
+      | fixtures         | user              | demo@fixtures | demo | installed |         | user  | 1.0.0   |

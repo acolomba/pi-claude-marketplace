@@ -381,6 +381,20 @@ for (const { shape, agentFile, frontmatter, agentType, unkept } of [
     agentType: "acme:reader",
     unkept: "write",
   },
+  {
+    shape: "an agent with memory whose disallowedTools denies one of the memory's tools",
+    agentFile: "reader.md",
+    frontmatter: { tools: "Grep", memory: "project", disallowedTools: "Write" },
+    agentType: "acme:reader",
+    unkept: "bash and write",
+  },
+  {
+    shape: "an agent whose memory value adds no tools",
+    agentFile: "reader.md",
+    frontmatter: { tools: "Bash", memory: "local" },
+    agentType: "acme:reader",
+    unkept: "read, edit, and write",
+  },
 ] satisfies readonly {
   shape: string;
   agentFile: string;
@@ -430,6 +444,11 @@ for (const { shape, frontmatter, script, otherNotes = [] } of [
   {
     shape: "an agent whose tools allows every built-in",
     frontmatter: { tools: "Read, Bash, Edit, Write" },
+    script: `export const meta = { name: "scan", description: "d" };\n${agentCall("acme:reader")}`,
+  },
+  {
+    shape: "an agent whose memory adds the built-ins its tools leaves out",
+    frontmatter: { tools: "Bash", memory: "user" },
     script: `export const meta = { name: "scan", description: "d" };\n${agentCall("acme:reader")}`,
   },
   {

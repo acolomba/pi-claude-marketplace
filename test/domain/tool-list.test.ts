@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
 import {
+  memoryTools,
   splitToolList,
   toolListEntries,
   toolNameOf,
@@ -61,6 +62,24 @@ describe("toolNameOf", () => {
 
       // assert
       assert.strictEqual(toolName, name);
+    });
+  }
+});
+
+describe("memoryTools", () => {
+  for (const { memory, tools } of [
+    { memory: "project", tools: ["Write", "Edit", "Read"] },
+    { memory: "user", tools: ["Write", "Edit", "Read"] },
+    { memory: "local", tools: [] },
+    { memory: "Project", tools: [] },
+    { memory: undefined, tools: [] },
+  ]) {
+    test(`D-RG15-01: the memory value ${String(memory)} adds ${tools.length} tools`, () => {
+      // act
+      const added = memoryTools(memory);
+
+      // assert
+      assert.deepStrictEqual(added, tools);
     });
   }
 });
