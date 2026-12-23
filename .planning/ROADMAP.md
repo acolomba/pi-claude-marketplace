@@ -607,14 +607,14 @@ Plans:
   2. On each route that the evidence confirms, an `mcp_tool` hook calls the named tool of the named plugin server, and its answer acts as in Claude Code.
   3. Under an MCP implementation with no route (Pi's built-in MCP at 1.9.1), the plugin reports the hook as unsupported, and the named Pi gap states the missing Pi API with no request to Pi (D-RG-02).
   4. Each behavior has a cucumber scenario that fails without the change, under the MCP profile that its outcome needs: the call under the adapter, the unsupported report under the built-in MCP.
-**Plans**: 0/16 plans executed
+**Plans**: 6/16 plans executed
 **Wave 1**
-- [ ] 14-01-PLAN.md — Decisions, the network rule, the route report and the adapter requests (wave 1)
-- [ ] 14-02-PLAN.md — Fixtures off the type, the check of `input` and the scripted stub server (wave 1)
-- [ ] 14-03-PLAN.md — One end for each hook, with HTTP `once` and the `/compact` notice (wave 1)
-- [ ] 14-04-PLAN.md — Server names and the moments that stay offline (wave 1)
-- [ ] 14-05-PLAN.md — Names of a failed hook and the line of an unchecked action (wave 1)
-- [ ] 14-06-PLAN.md — The verdict for each MCP implementation and two record facts (wave 1)
+- [x] 14-01-PLAN.md — Decisions, the network rule, the route report and the adapter requests (wave 1)
+- [x] 14-02-PLAN.md — Fixtures off the type, the check of `input` and the scripted stub server (wave 1)
+- [x] 14-03-PLAN.md — One end for each hook, with HTTP `once` and the `/compact` notice (wave 1)
+- [x] 14-04-PLAN.md — Server names and the moments that stay offline (wave 1)
+- [x] 14-05-PLAN.md — Names of a failed hook and the line of an unchecked action (wave 1)
+- [x] 14-06-PLAN.md — The verdict for each MCP implementation and two record facts (wave 1)
 
 **Wave 2** *(blocked on Wave 1 completion)*
 - [ ] 14-07-PLAN.md — A server denies a Bash call, with filled input and no equal calls (wave 2)
@@ -662,7 +662,9 @@ Plans:
   1. A recorded probe or binary read answers the question, and HEVT-10 closes in the state that the evidence gives.
   2. If Claude Code runs the hooks: they run for a `!` line on Pi's `user_bash` event, and a cucumber scenario fails without the change.
   3. If it does not: the evidence is recorded, and a `!` line runs no tool hook.
-**Plans**: TBD
+**Plans**: 0/1 plans executed
+
+- [ ] 16-01-PLAN.md — Guard scenario, decision, evidence page and guide for a typed shell line (wave 1)
 
 #### Phase 17: Close
 
@@ -829,9 +831,9 @@ Plans:
 | 11. HTTP Hooks | 16/16 | Complete    | 2026-12-21 |
 | 12. Prompt Hooks | 13/13 | Complete    | 2026-12-22 |
 | 13. Agent Hooks | 17/17 | Complete    | 2026-12-22 |
-| 14. MCP Tool Hooks | 0/16 | Not started | - |
+| 14. MCP Tool Hooks | 6/16 | In Progress | - |
 | 15. Agent Memory, Turns, and Isolation | 0/0 | Not started | - |
-| 16. Hooks for a Typed Shell Line | 0/0 | Not started | - |
+| 16. Hooks for a Typed Shell Line | 0/1 | Not started | - |
 | 17. Close | 0/0 | Not started | - |
 
 ## Carried Forward

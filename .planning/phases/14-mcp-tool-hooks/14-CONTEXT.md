@@ -59,7 +59,9 @@ The maintainer asked for an autonomous run. Each decision that a user can see is
 - A plugin server is found by its declared name in the table of enabled records, never by parsing. A name that only the adapter accepts, such as its own key, and an empty name are not connected. Tool names go to the adapter as written.
 - A large answer: the adapter's own limit stands in for Claude Code's 16 MiB. Above it, `PreToolUse` refuses the call. Other events get no verdict, unless `onFailure: "block"` blocks. The adapter's temporary file is not read.
 - `onFailure: "block"` gives Claude Code's sentences, but its last sentence names `PI_CLAUDE_MARKETPLACE_DEBUG=1`, because Claude Code's `--debug` does not exist here (amends D-RG14-03). A failed `PreToolUse` hook without it also shows Claude Code's line that the hook did not check the action.
-- An `input` that is not an object makes the hooks file malformed. An `input` nested over 256 levels refuses on `PreToolUse`, blocks on `UserPromptSubmit` and `UserPromptExpansion` as Claude Code does, and gives no verdict elsewhere.
+- An `input` that is not an object makes the hooks file malformed on every event, by the project's own rule (D-RG2-02). Claude Code drops the whole plugin only on `PreToolUse`, `PermissionRequest` and `PreSkillShellCommand`, and ignores the one entry on other events (`17-UPSTREAM-PROBE.md`, part A).
+- On an `mcp_tool` hook, each `onFailure` value that is set and is not `"continue"` acts as `"block"`, as in Claude Code (same probe).
+- Deep input: An `input` nested over 256 levels refuses on `PreToolUse`, blocks on `UserPromptSubmit` and `UserPromptExpansion` as Claude Code does, and gives no verdict elsewhere.
 - Two hooks with equal `server`, `tool`, `input` JSON text and `if` run once. The hooks are not queued. The user's `approveTools` and `autoAuth` stay in force. No retry of our own.
 
 ### Rules for the plans

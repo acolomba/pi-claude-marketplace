@@ -1,0 +1,92 @@
+# Phase 17: Close - Context
+
+**Gathered:** 2026-12-23
+**Status:** Ready for planning
+
+<domain>
+## Phase Boundary
+
+Every requirement of the milestone ends in one of the three closing states, and the documents, the backlog, the drafted requests, and the companion floors say what the milestone delivered. A plugin that an earlier release installed without its hooks gets them through one documented command.
+
+Out of this phase: new run-time behavior; the milestone audit, the archive, the version, and the pull request, which come after it; any request to Pi (D-RG-02).
+
+</domain>
+
+<decisions>
+## Implementation Decisions
+
+The maintainer asked for an autonomous run. Each decision that a user can see is also in `tmp/runtime-gaps-questionable-decisions.md`.
+
+### Decision index
+
+- **D-RG17-01:** The command that repairs an earlier installation is `/claude:plugin reinstall` with no name, then `/reload`. The generation of `state.json` stays.
+- **D-RG17-02:** Install names `paths` as dropped for a skill, and `hooks` and `paths` for a command, and no other field. What does not apply when the model reads a skill file itself is a named Pi gap.
+- **D-RG17-03:** The closing states are a table of their own in `REQUIREMENTS.md`.
+- **D-RG17-04:** The three files that ask for changes to Pi leave `.planning/upstream/` for the milestone archive. Every drafted companion request becomes a file there.
+- **D-RG17-05:** No companion floor rises.
+
+### The repair command (D-RG17-01; HSRC-06)
+
+- `/claude:plugin reinstall` with no name reinstalls every enabled plugin of both scopes. It stages the hooks, skills, and agents again from the plugin's source, whatever its version. One decision covers every admission change of the milestone: the hook sources, `PostModelSwitch`, `SubagentStart`, `SubagentStop`, `Agent` and `Task` matchers, `Notification`, the `http`, `prompt`, `agent`, and `mcp_tool` types, a skill's own hooks, an agent's memory, and the `model` of a command map.
+- `update` restores them only with a new version. `apply` restores a component kind that was wholly left out, and not a single hook beside others.
+- A disabled plugin is skipped. It gets its hooks when the user enables it, because enable stages the plugin again.
+- Rejected: a new generation (GEN-01). It makes every user run `reset`, those with no hooks too, right after the last release already asked for one, and `reset` deletes the plugins' data unless the user adds `--keep-data`.
+- Rejected: a repair at load. A load changes no installation state (APL-D1).
+- `docs/hooks-compatibility.md` gets one section for an earlier installation. The paragraphs that repeat the advice for one event or type link to it and keep only what is special to them. The README names the command. HOOKHEAL-01 in the backlog gets a note.
+- One scenario proves it: two plugins, one in each scope, whose staged copies lack their hooks as an earlier release left them. One bare `reinstall` and a reload, and the hooks of both run. It fails without the reinstall.
+
+### The dropped fields (D-RG17-02; FMRUN-08)
+
+- The Claude Code page of 2026-12-23 lists 20 fields of a `SKILL.md`. `metadata`, `license`, and `compatibility` do nothing there, so Pi drops nothing and install stays silent.
+- `hooks` in a command file has no effect in Claude Code either. The line stays, because an author who writes it expects one.
+- `paths` has no effect on a plugin's skill or command in Claude Code either: the skill is listed and starts from the first turn. The line stays for the same reason. So there is no gap to close for `paths`, and the page says that Claude Code ignores it too.
+- One unit table holds all 20 fields and what install says for each, for a skill and for a command. It replaces scattered cases and fails when a field changes sides.
+- **The model's own read.** Pi gives the model the skill file through its `read` tool, and an extension has no event for a skill start there. The variables, `effort`, `disallowed-tools`, `hooks`, and `context: fork` apply to such a read today. Arguments and `!` commands do not: that is the named Pi gap, in SKILLMODEL-01 and in `docs/skills-commands-compatibility.md`. `model` is no gap, because Claude Code keeps the session's model too (D-RG7-01).
+
+### The closing states (D-RG17-03; GAPS-01)
+
+- A section `## Closing states` in `.planning/REQUIREMENTS.md` with one row for each of the 45 requirements: the state, and the scenario file, the decision ID, or the gap with its drafted request. The traceability table keeps its form, because the GSD tools parse it.
+- The plan reads each requirement's evidence again and does not copy a status. A row that names a scenario names a file that exists.
+- The rows in state 2 and 3 go into the milestone summary when the milestone closes.
+
+### The drafted requests (D-RG17-04; GAPS-02)
+
+- SAGAP-01 to SAGAP-09 in the backlog hold drafted texts. Each becomes a file, or part of a file for the same seam. The backlog keeps the gap and a link.
+- Every file names the companion, the missing API, and the capability that it unblocks, and says that nothing was sent.
+- `pi-extension-trust-paths.md`, `pi-input-transform-expand.md`, and `pi-input-transform-expand.patch` move to `.planning/milestones/withdrawn-pi-requests/` with `git mv`. Their references in the backlog, `PROJECT.md`, and `docs/` follow.
+
+### The floors (D-RG17-05; GAPS-05)
+
+- Every capability of the milestone runs on the declared floors: Pi 1.9.1, pi-subagents 0.89.2, pi-mcp-adapter 7.0.1, pi-dynamic-workflows 3.15.0. The plan checks this once against the places that name them and changes nothing. GAPS-05 closes in state 2.
+
+### Documents and backlog (GAPS-03, GAPS-04)
+
+- One reading of each document against the code, not against the summaries: `docs/hooks-compatibility.md`, `docs/env-vars.md`, `docs/skills-commands-compatibility.md`, `docs/agents-compatibility.md`, `docs/mcp-compatibility.md`, `docs/research/claude-hooks-vs-pi-events.md`, `docs/output-catalog.md`, both READMEs, `CHANGELOG.md`, and the maps in `.planning/codebase/`.
+- `docs/output-catalog.md` gets each new notice, install line, and refusal of the milestone, and loses the ones that are gone.
+- The README says in one sentence that a plugin's hooks can call a URL or a model.
+- The hook page lists what Phase 1 left for it: `CLAUDE_CODE_CHILD_SESSION`, `CLAUDE_PID`, and `CLAUDE_EFFORT` do not reach Bash tool commands (a named Pi gap, D-RG1-03).
+- SAEVT-01, HKMS-01, and HOOKMERGE-01 are closed already. HOOKENV-01, AGTMEM-01, and SKILLMODEL-01 get their final note.
+- `Interrupt` and `PreSkillShellCommand` each get an entry with the contract from the probe and what Pi could give. `PreSkillShellCommand` can block a `!` command of a skill, and this extension runs those commands itself, so the entry says that no Pi gap stands in the way.
+- HOOKSRCLENIENT-01 gets the measured rule for a bad entry: the whole plugin on three events, the one entry on the others. It also gets the unknown `onFailure` word: Claude Code refuses such a command or HTTP hook, and this extension runs it without the block.
+
+### A prompt hook with `once` in a skill
+
+- Found while Phase 14 fixed the same defect for HTTP hooks: a skill's `prompt` hook with `once: true` runs on every matching event, because its executor never reports a success. An `agent` hook and an `http` hook stop after the first success.
+- Measure Claude Code first (offline stub, 2.1.357 or later). If its `prompt` hook stops after a success, fix ours with a scenario that fails without the fix. If not, write the measured rule into the guide.
+
+### The check in a real Pi
+
+- With the terminal harness of `docs/interactive-tui-harness.md`, a scripted model, and an isolated home: a typed skill with `effort` and `model` gives the session's level and model back after a normal end, after Escape, after a model error, and at the next start after a killed Pi. An `http` hook of a plugin reaches a local server and blocks a tool call.
+- The cucumber suite already proves each path in a real Pi process. This check looks at the screen: the footer shows the level and the model that the session has. The result goes into the phase folder.
+
+</decisions>
+
+<canonical_refs>
+## Canonical References
+
+- `17-UPSTREAM-PROBE.md`; `.planning/REQUIREMENTS.md`; `.planning/ROADMAP.md` (Phase 17)
+- `.planning/BACKLOG.md`: SKILLMODEL-01, AGTMEM-01, HOOKENV-01, HOOKHEAL-01, SAGAP-01 to SAGAP-09
+- `.planning/PROJECT.md`: D-RG-01, D-RG-02, D-RG1-03, D-RG5-05, D-RG7-01, D-RG10-05, D-CPR-01, D-CPR-02, D-NBC-01, APL-D1
+- Source: `domain/invocation-frontmatter.ts`, `orchestrators/plugin/reinstall-flow.ts`, `orchestrators/plugin/reinstall-targets.ts`
+
+</canonical_refs>

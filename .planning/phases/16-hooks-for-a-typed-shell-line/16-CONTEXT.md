@@ -13,6 +13,10 @@ Record whether Claude Code runs tool hooks for a shell line that the user types 
 <decisions>
 ## Implementation Decisions
 
+### Decision index
+
+- **D-RG16-01:** a shell line that the user types with `!` runs no hook, as in Claude Code. The extension listens to no `user_bash` event. HEVT-10 closes as parity, with evidence.
+
 ### The answer (D-RG16-01; HEVT-10)
 
 - `16-UPSTREAM-PROBE.md`: in the terminal of Claude Code 2.1.348, a typed `!` line runs no `UserPromptSubmit`, `UserPromptExpansion`, `PreToolUse`, `PostToolUse`, `PostToolUseFailure`, `PermissionRequest`, or `PreSkillShellCommand` hook. In `-p` and stream-json input, `!ls` is a prompt like any other.
