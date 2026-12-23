@@ -5675,14 +5675,14 @@ test("SessionStart runs for each session start that Pi sends, a repeat included 
 
   // assert
   assert.deepStrictEqual(dispatched, [
-    `${sessionId} {"source":"clear"} project`,
-    `${sessionId} {"source":"clear"} user`,
-    `${sessionId} {"source":"clear"} project`,
-    `${sessionId} {"source":"clear"} user`,
-    `${sessionId} {"source":"fork"} project`,
-    `${sessionId} {"source":"fork"} user`,
-    'router-other-session {"source":"fork"} project',
-    'router-other-session {"source":"fork"} user',
+    `${sessionId} {"source":"clear","mcpToolHooks":"left-out"} project`,
+    `${sessionId} {"source":"clear","mcpToolHooks":"left-out"} user`,
+    `${sessionId} {"source":"clear","mcpToolHooks":"left-out"} project`,
+    `${sessionId} {"source":"clear","mcpToolHooks":"left-out"} user`,
+    `${sessionId} {"source":"fork","mcpToolHooks":"left-out"} project`,
+    `${sessionId} {"source":"fork","mcpToolHooks":"left-out"} user`,
+    'router-other-session {"source":"fork","mcpToolHooks":"left-out"} project',
+    'router-other-session {"source":"fork","mcpToolHooks":"left-out"} user',
   ]);
 });
 
@@ -5718,8 +5718,8 @@ for (const { reason, source } of [
 
     // assert
     assert.deepStrictEqual(dispatched, [
-      { scope: "project", event: { source } },
-      { scope: "user", event: { source } },
+      { scope: "project", event: { source, mcpToolHooks: "left-out" } },
+      { scope: "user", event: { source, mcpToolHooks: "left-out" } },
     ]);
   });
 }
@@ -5821,8 +5821,8 @@ for (const reason of ["resume", "startup"] as const) {
 
     // assert
     assert.deepStrictEqual(dispatched, [
-      'SessionStart project {"source":"resume"}',
-      'SessionStart user {"source":"resume"}',
+      'SessionStart project {"source":"resume","mcpToolHooks":"left-out"}',
+      'SessionStart user {"source":"resume","mcpToolHooks":"left-out"}',
       `PostModelSwitch project ${RESUME_SWITCH}`,
       `PostModelSwitch user ${RESUME_SWITCH}`,
     ]);
@@ -5843,8 +5843,8 @@ for (const [reason, source] of [
 
     // assert
     assert.deepStrictEqual(dispatched, [
-      `SessionStart project {"source":"${source}"}`,
-      `SessionStart user {"source":"${source}"}`,
+      `SessionStart project {"source":"${source}","mcpToolHooks":"left-out"}`,
+      `SessionStart user {"source":"${source}","mcpToolHooks":"left-out"}`,
     ]);
   });
 }
@@ -5884,8 +5884,8 @@ test("NFR-2: a resume check whose context throws is logged and the session start
     { dispatched, logged },
     {
       dispatched: [
-        'SessionStart project {"source":"resume"}',
-        'SessionStart user {"source":"resume"}',
+        'SessionStart project {"source":"resume","mcpToolHooks":"left-out"}',
+        'SessionStart user {"source":"resume","mcpToolHooks":"left-out"}',
       ],
       logged: ["[hooks] PostModelSwitch: resume check failed: stale context"],
     },
@@ -5932,8 +5932,8 @@ type DispatchAnswer = (entry: RoutingEntry) => Promise<HookExecResult>;
 
 // Registers the bridge with `processStartedAt` and returns its runtime, the
 // bridge, its session_start handler, and the scope and event of each
-// SessionStart dispatch. Each dispatch is answered with `noop` until
-// `answerWith` names another answer.
+// SessionStart dispatch, with the messages that Pi was sent. Each dispatch is
+// answered with `noop` until `answerWith` names another answer.
 async function launchRouter(
   t: TestContext,
   processStartedAt: number,
@@ -5945,9 +5945,10 @@ async function launchRouter(
   readonly sessionStart: (...args: unknown[]) => unknown;
   readonly dispatched: readonly { readonly scope: string; readonly event: unknown }[];
   readonly answerWith: (next: DispatchAnswer) => void;
+  readonly messages: readonly unknown[];
 }> {
   const { root, projectRoot } = await makeSessionStartFixture(t);
-  const { pi, registrations } = makeRecordingPi();
+  const { pi, registrations, messages } = makeRecordingPi();
   const dispatched: { readonly scope: string; readonly event: unknown }[] = [];
   let answer: DispatchAnswer = () => Promise.resolve({ kind: "noop" });
   const runtime = createHooksRuntime();
@@ -5973,6 +5974,7 @@ async function launchRouter(
     answerWith: (next) => {
       answer = next;
     },
+    messages,
   };
 }
 
@@ -6022,26 +6024,28 @@ async function sessionWithAddedPlugin(
   return { bridge, runtime, root, projectRoot, context, dispatched, answerWith };
 }
 
-// What one dispatch received: its scope, its source, and the plugins a late
-// run names.
+// What one dispatch received: its scope, its source, the plugins a late run
+// names, and its side of the MCP tool hooks.
 function dispatchSummary(dispatch: { readonly scope: string; readonly event: unknown }): {
   readonly scope: string;
   readonly source: string;
   readonly plugins: readonly string[];
+  readonly mcpToolHooks: string | undefined;
 } {
   const event = dispatch.event as ClaudeSessionStartEvent;
   return {
     scope: dispatch.scope,
     source: event.source,
     plugins: [...(event.newPluginsOnly ?? [])],
+    mcpToolHooks: event.mcpToolHooks,
   };
 }
 
 // The two dispatches of the session's own SessionStart, project scope first.
 function sessionRuns(source: string): readonly ReturnType<typeof dispatchSummary>[] {
   return [
-    { scope: "project", source, plugins: [] },
-    { scope: "user", source, plugins: [] },
+    { scope: "project", source, plugins: [], mcpToolHooks: "left-out" },
+    { scope: "user", source, plugins: [], mcpToolHooks: "left-out" },
   ];
 }
 
@@ -6095,8 +6099,8 @@ for (const { launch, header, holdsMessage, processStartedAt, source } of [
 
     // assert
     assert.deepStrictEqual(dispatched, [
-      { scope: "project", event: { source } },
-      { scope: "user", event: { source } },
+      { scope: "project", event: { source, mcpToolHooks: "left-out" } },
+      { scope: "user", event: { source, mcpToolHooks: "left-out" } },
     ]);
   });
 }
@@ -6115,7 +6119,7 @@ for (const mode of ["print", "json", "rpc"] as const) {
     // assert
     assert.deepStrictEqual(dispatched.map(dispatchSummary), [
       ...sessionRuns("startup"),
-      { scope: "project", source: "startup", plugins: ["added@catalog"] },
+      { scope: "project", source: "startup", plugins: ["added@catalog"], mcpToolHooks: "left-out" },
     ]);
   });
 }
@@ -6135,7 +6139,7 @@ test("a load after a resumed launch sends source resume (HOOKLATESS-D1)", async 
   // assert
   assert.deepStrictEqual(dispatched.map(dispatchSummary), [
     ...sessionRuns("resume"),
-    { scope: "project", source: "resume", plugins: ["added@catalog"] },
+    { scope: "project", source: "resume", plugins: ["added@catalog"], mcpToolHooks: "left-out" },
   ]);
 });
 
@@ -6182,7 +6186,7 @@ test("a second load runs no late SessionStart (HOOKLATESS-D1)", async (t) => {
   // assert
   assert.deepStrictEqual(dispatched.map(dispatchSummary), [
     ...sessionRuns("startup"),
-    { scope: "project", source: "startup", plugins: ["added@catalog"] },
+    { scope: "project", source: "startup", plugins: ["added@catalog"], mcpToolHooks: "left-out" },
   ]);
 });
 
@@ -6264,7 +6268,12 @@ test("a late SessionStart that ends within 10 seconds holds the load until it en
     {
       dispatched: [
         ...sessionRuns("startup"),
-        { scope: "project", source: "startup", plugins: ["added@catalog"] },
+        {
+          scope: "project",
+          source: "startup",
+          plugins: ["added@catalog"],
+          mcpToolHooks: "left-out",
+        },
       ],
       heldForNextPrompt: false,
     },
@@ -6306,7 +6315,12 @@ test("a late SessionStart that passes 10 seconds lets the load end while its hoo
       ended: false,
       dispatched: [
         ...sessionRuns("startup"),
-        { scope: "project", source: "startup", plugins: ["added@catalog"] },
+        {
+          scope: "project",
+          source: "startup",
+          plugins: ["added@catalog"],
+          mcpToolHooks: "left-out",
+        },
       ],
       heldForNextPrompt: true,
     },
@@ -6329,6 +6343,259 @@ test("a late SessionStart whose hooks fail debug-logs the failure and the load e
 
   // assert
   assert.deepStrictEqual(debugLines(), ["[hooks] late SessionStart failed: hook runner lost"]);
+});
+
+// The hook of one dispatch of a session that `sessionWithMcpToolHook` starts.
+type HookRun = readonly [plugin: string, type: string, event: string];
+
+// Registers the bridge, gives the project's plugin `session` an MCP tool hook
+// on SessionStart for each of `tools` beside its command hook, and runs the
+// session's SessionStart for Pi's `reason` in `mode`.
+async function sessionWithMcpToolHook(
+  t: TestContext,
+  {
+    mode,
+    reason,
+    tools = ["prime"],
+  }: {
+    readonly mode: string;
+    readonly reason: SessionStartEvent["reason"];
+    readonly tools?: readonly string[];
+  },
+): Promise<{
+  readonly bridge: HooksBridge;
+  readonly runtime: HooksRuntime;
+  readonly projectRoot: string;
+  readonly context: ExtensionContext;
+  readonly runs: readonly HookRun[];
+  readonly answerWith: (next: DispatchAnswer) => void;
+  readonly messages: readonly unknown[];
+  readonly notices: readonly string[];
+}> {
+  const { root, projectRoot, runtime, bridge, sessionStart, dispatched, answerWith, messages } =
+    await launchRouter(t, 0);
+  await writeFile(
+    path.join(locationsFor("project", projectRoot).hooksDir, "session-hooks", "hooks.json"),
+    JSON.stringify({
+      SessionStart: [
+        {
+          hooks: [
+            { type: "command", command: "prime" },
+            ...tools.map((tool) => ({ type: "mcp_tool", server: "guard", tool })),
+          ],
+        },
+      ],
+    }),
+  );
+  const runs: HookRun[] = [];
+  const record = (next: DispatchAnswer): void => {
+    answerWith((entry) => {
+      runs.push([
+        `${entry.scope} ${entry.pluginId}`,
+        entry.handlerDecl.type,
+        JSON.stringify(dispatched.at(-1)?.event),
+      ]);
+      return next(entry);
+    });
+  };
+
+  record(() => Promise.resolve({ kind: "noop" }));
+  const notices: string[] = [];
+  const context = withMode(makeContext(projectRoot, root, true, notices), mode);
+  await sessionStart({ type: "session_start", reason }, context);
+  return { bridge, runtime, projectRoot, context, runs, answerWith: record, messages, notices };
+}
+
+// The hooks that the session's own SessionStart runs, project scope first.
+function commandRuns(source: string): readonly HookRun[] {
+  const event = `{"source":"${source}","mcpToolHooks":"left-out"}`;
+  return [
+    ["project session", "command", event],
+    ["user session", "command", event],
+  ];
+}
+
+for (const mode of ["tui", "print", "json", "rpc"] as const) {
+  for (const { reason, source } of [
+    { reason: "new", source: "clear" },
+    { reason: "resume", source: "resume" },
+    { reason: "fork", source: "fork" },
+  ] as const) {
+    test(`D-RG14-05: in ${mode} mode the load after a ${reason} session runs its SessionStart MCP tool hook alone and once, with source ${source}`, async (t) => {
+      // arrange
+      const { bridge, context, runs } = await sessionWithMcpToolHook(t, { mode, reason });
+
+      // act
+      await bridge.runLateSessionStart("startup", context);
+      await bridge.runLateSessionStart("startup", context);
+
+      // assert
+      assert.deepStrictEqual(runs, [
+        ...commandRuns(source),
+        ["project session", "mcp_tool", `{"source":"${source}","mcpToolHooks":"only"}`],
+      ]);
+    });
+  }
+
+  test(`D-RG14-05: in ${mode} mode a launch and its load run no SessionStart MCP tool hook`, async (t) => {
+    // arrange
+    const { bridge, context, runs } = await sessionWithMcpToolHook(t, { mode, reason: "startup" });
+
+    // act
+    await bridge.runLateSessionStart("startup", context);
+
+    // assert
+    assert.deepStrictEqual(runs, commandRuns("startup"));
+  });
+}
+
+const NO_LAUNCH_LINE =
+  "[hooks] mcp_tool hooks are not available for the 'SessionStart' hook event (no MCP client context)";
+
+for (const { reason, tools, debugged } of [
+  { reason: "startup", tools: ["prime", "notes"], debugged: [NO_LAUNCH_LINE] },
+  { reason: "startup", tools: [], debugged: [] },
+  { reason: "new", tools: ["prime"], debugged: [] },
+  { reason: "resume", tools: ["prime"], debugged: [] },
+  { reason: "fork", tools: ["prime"], debugged: [] },
+  { reason: "reload", tools: ["prime"], debugged: [] },
+] as const) {
+  test(`D-RG14-05: a ${reason} session start with ${tools.length.toString()} SessionStart MCP tool hooks writes ${debugged.length.toString()} debug lines and shows nothing`, async (t) => {
+    // arrange
+    const debugLines = observeRouterDebug(t);
+
+    // act
+    const { messages, notices } = await sessionWithMcpToolHook(t, { mode: "tui", reason, tools });
+
+    // assert
+    assert.deepStrictEqual(
+      { debugged: debugLines(), messages, notices },
+      { debugged, messages: [], notices: [] },
+    );
+  });
+}
+
+test("D-RG14-05: a launch that continues a session runs no SessionStart MCP tool hook", async (t) => {
+  // arrange
+  const { root, projectRoot, runtime, bridge, sessionStart, dispatched } = await launchRouter(t, 0);
+  const context = withSessionManager(
+    makeContext(projectRoot, root),
+    launchSession(root, { timestamp: LAUNCH_HEADER_TIME }, true),
+  );
+  await sessionStart({ type: "session_start", reason: "startup" }, context);
+  runtime.setRoutingBucket("SessionStart", [mcpToolRoute("session", projectRoot)]);
+
+  // act
+  await bridge.runLateSessionStart("startup", context);
+
+  // assert
+  assert.deepStrictEqual(dispatched.map(dispatchSummary), sessionRuns("resume"));
+});
+
+test("D-RG14-05: the owed run of the MCP tool hooks does not depend on the reason of the load", async (t) => {
+  // arrange
+  const { bridge, context, runs } = await sessionWithMcpToolHook(t, { mode: "tui", reason: "new" });
+
+  // act
+  await bridge.runLateSessionStart("reload", context);
+
+  // assert
+  assert.deepStrictEqual(runs, [
+    ...commandRuns("clear"),
+    ["project session", "mcp_tool", '{"source":"clear","mcpToolHooks":"only"}'],
+  ]);
+});
+
+test("D-RG14-05: a session that another load replaced runs no SessionStart MCP tool hook", async (t) => {
+  // arrange
+  const { bridge, runtime, context, runs } = await sessionWithMcpToolHook(t, {
+    mode: "rpc",
+    reason: "new",
+  });
+  runtime.advanceGeneration();
+
+  // act
+  await bridge.runLateSessionStart("startup", context);
+
+  // assert
+  assert.deepStrictEqual(runs, commandRuns("clear"));
+});
+
+test("D-RG14-05, HOOKLATESS-D1: a plugin that a load adds to a resumed session runs each of its hooks once", async (t) => {
+  // arrange
+  const { bridge, runtime, projectRoot, context, runs } = await sessionWithMcpToolHook(t, {
+    mode: "json",
+    reason: "resume",
+  });
+  addSessionStartRoute(runtime, "added", projectRoot);
+  runtime.setRoutingBucket("SessionStart", [
+    ...runtime.getRoutingBucket("SessionStart"),
+    mcpToolRoute("added", projectRoot),
+  ]);
+
+  // act
+  await bridge.runLateSessionStart("startup", context);
+
+  // assert
+  assert.deepStrictEqual(runs, [
+    ...commandRuns("resume"),
+    [
+      "project added",
+      "command",
+      '{"source":"resume","newPluginsOnly":{},"mcpToolHooks":"left-out"}',
+    ],
+    ["project session", "mcp_tool", '{"source":"resume","mcpToolHooks":"only"}'],
+    ["project added", "mcp_tool", '{"source":"resume","mcpToolHooks":"only"}'],
+  ]);
+});
+
+test("D-RG14-05: the load waits for the MCP tool hooks and for the hooks of a new plugin within one limit of 10 seconds", async (t) => {
+  // arrange
+  const { bridge, runtime, projectRoot, context, answerWith, messages } =
+    await sessionWithMcpToolHook(t, { mode: "json", reason: "resume" });
+  addSessionStartRoute(runtime, "added", projectRoot);
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const mcpToolStarted = createDeferred<undefined>();
+  const mcpToolEnded = createDeferred<HookExecResult>();
+  answerWith((entry) => {
+    if (entry.handlerDecl.type === "command") {
+      return Promise.resolve({ kind: "mutate", additionalContext: "from the new plugin" });
+    }
+
+    mcpToolStarted.resolve(undefined);
+    return mcpToolEnded.promise;
+  });
+
+  // act
+  const load = bridge.runLateSessionStart("startup", context);
+  await mcpToolStarted.promise;
+  await new Promise((resolve) => setImmediate(resolve));
+  t.mock.timers.tick(10_000);
+  await load;
+  const messagesAtLoadEnd = [...messages];
+  mcpToolEnded.resolve({ kind: "mutate", additionalContext: "from the server" });
+  await new Promise((resolve) => setImmediate(resolve));
+
+  // assert
+  const sent = (text: string, options: object): object => ({
+    message: {
+      customType: "claude-hook-additional-context",
+      content: [{ type: "text", text: `SessionStart hook additional context: ${text}` }],
+      display: false,
+      details: { event: "SessionStart", values: [text] },
+    },
+    options,
+  });
+  assert.deepStrictEqual(
+    { messagesAtLoadEnd, messages },
+    {
+      messagesAtLoadEnd: [sent("from the new plugin", { triggerTurn: false })],
+      messages: [
+        sent("from the new plugin", { triggerTurn: false }),
+        sent("from the server", { deliverAs: "nextTurn" }),
+      ],
+    },
+  );
 });
 
 for (const read of ["getHeader", "getEntries"] as const) {
@@ -6358,8 +6625,8 @@ for (const read of ["getHeader", "getEntries"] as const) {
       {
         update: undefined,
         dispatched: [
-          { scope: "project", event: { source: "startup" } },
-          { scope: "user", event: { source: "startup" } },
+          { scope: "project", event: { source: "startup", mcpToolHooks: "left-out" } },
+          { scope: "user", event: { source: "startup", mcpToolHooks: "left-out" } },
         ],
         debugLines: [
           "[hooks] session_start launch read failed, source stays startup: session unreadable",
@@ -6383,10 +6650,10 @@ test("session_start at Pi startup dispatches a continued session each time Pi se
 
   // assert
   assert.deepStrictEqual(dispatched, [
-    { scope: "project", event: { source: "resume" } },
-    { scope: "user", event: { source: "resume" } },
-    { scope: "project", event: { source: "resume" } },
-    { scope: "user", event: { source: "resume" } },
+    { scope: "project", event: { source: "resume", mcpToolHooks: "left-out" } },
+    { scope: "user", event: { source: "resume", mcpToolHooks: "left-out" } },
+    { scope: "project", event: { source: "resume", mcpToolHooks: "left-out" } },
+    { scope: "user", event: { source: "resume", mcpToolHooks: "left-out" } },
   ]);
 });
 
@@ -8012,6 +8279,13 @@ function routeEntry(
     origin: PLUGIN_HOOK_ORIGIN,
     ifPredicate: MATCH_ALL_IF,
     options: resolveOptions(undefined),
+  };
+}
+
+function mcpToolRoute(pluginId: string, cwd: string): RoutingEntry {
+  return {
+    ...routeEntry("SessionStart", "*", pluginId, cwd),
+    handlerDecl: { type: "mcp_tool", server: "guard", tool: "prime" },
   };
 }
 
