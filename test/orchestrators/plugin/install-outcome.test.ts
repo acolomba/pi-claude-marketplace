@@ -1039,7 +1039,10 @@ function skillsLedgerOptions(cwd: string): InstallLedgerOptions {
 }
 
 function withResolvedHooks(
-  hooks: Pick<InstallLedgerSummary["resolved"], "agentHook" | "skillAgentHook" | "hooksValue">,
+  hooks: Pick<
+    InstallLedgerSummary["resolved"],
+    "agentHook" | "skillAgentHook" | "mcpToolHook" | "skillMcpToolHook" | "hooksValue"
+  >,
 ): InstallLedgerTransaction {
   return {
     runPhases: <C>(phases: readonly Phase<C>[], ctx: C) => {
@@ -1129,6 +1132,82 @@ for (const { name, hooks, skills, pluginHook, skillHook } of [
       declaresWorkflows: false,
       resourcesChanged: skills.length > 0,
     });
+  });
+}
+
+function pluginMcpToolHook() {
+  return {
+    mcpToolHook: true as const,
+    hooksValue: {
+      PreToolUse: [
+        { matcher: "Bash", hooks: [{ type: "mcp_tool", server: "guard", tool: "check" }] },
+      ],
+    },
+  };
+}
+
+const HOOK_FACTS = ["mcpToolHook", "skillMcpToolHook", "agentHook", "skillAgentHook"] as const;
+
+for (const { name, hooks, skills, facts } of [
+  {
+    name: "a plugin hook, which commits apart from a staged skill",
+    hooks: pluginMcpToolHook(),
+    skills: ["scan"],
+    facts: ["mcpToolHook"],
+  },
+  {
+    name: "a skill hook",
+    hooks: { skillMcpToolHook: true },
+    skills: ["scan"],
+    facts: ["skillMcpToolHook"],
+  },
+  {
+    name: "both hook sources",
+    hooks: { ...pluginMcpToolHook(), skillMcpToolHook: true },
+    skills: ["scan"],
+    facts: ["mcpToolHook", "skillMcpToolHook"],
+  },
+  {
+    name: "neither source when staging is empty",
+    hooks: { mcpToolHook: true, skillMcpToolHook: true },
+    skills: [],
+    facts: [],
+  },
+  {
+    name: "a plugin hook beside an agent hook",
+    hooks: { ...pluginMcpToolHook(), agentHook: true },
+    skills: [],
+    facts: ["mcpToolHook", "agentHook"],
+  },
+] as const) {
+  test(`D-RG14-04: records the MCP tool hook of ${name}`, async (t) => {
+    // arrange
+    const environment = await createHermeticEnvironment(t, "install-mcp-tool-hooks-");
+    const seeded = await seedPlugin(environment.cwd, { components: { skills } });
+
+    // act
+    const ledger = await runInstallLedger(
+      seeded.state,
+      locationsFor("project", environment.cwd),
+      skillsLedgerOptions(environment.cwd),
+      undefined,
+      withResolvedHooks(hooks),
+    );
+
+    // assert
+    assert.strictEqual(ledger.kind, "installed");
+    const record = seeded.state.marketplaces.marketplace?.plugins.empty;
+    assert.ok(record !== undefined);
+    for (const inventory of [record, ledger.summary]) {
+      assert.deepStrictEqual(
+        HOOK_FACTS.filter((fact) => Object.hasOwn(inventory, fact)),
+        facts,
+      );
+      assert.ok(facts.every((fact) => inventory[fact] === true));
+    }
+
+    assert.strictEqual(record.compatibility.installable, true);
+    assert.deepStrictEqual(record.compatibility.unsupported, []);
   });
 }
 
