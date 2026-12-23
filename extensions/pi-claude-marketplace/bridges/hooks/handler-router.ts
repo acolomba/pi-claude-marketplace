@@ -15,6 +15,7 @@
 // reports. So the executor type is declared here.
 
 import { RUNNABLE_HANDLER_TYPES } from "../../domain/components/hooks/handler-types.ts";
+import { mcpToolInputKey } from "../../domain/components/hooks/mcp-tool-input.ts";
 import { requestHttpHook, resolveHttpHost } from "../../platform/http-hook-request.ts";
 import { hookDebugLog } from "../../shared/debug-log.ts";
 
@@ -93,7 +94,7 @@ const HANDLER_SPECS: Readonly<Record<RunnableHandlerType, HandlerSpec>> = {
         handlerDecl.type,
         handlerDecl.server,
         handlerDecl.tool,
-        JSON.stringify(handlerDecl.input ?? {}),
+        mcpToolInputKey(handlerDecl.input),
         handlerDecl.if ?? "",
       ]),
   },

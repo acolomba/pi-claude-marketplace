@@ -1,14 +1,22 @@
 /**
  * @fileoverview Steps about the calls that a hook of the type `mcp_tool` makes
- * to a stub MCP server: the answers the server gives, and the tool calls it
+ * to a stub MCP server: the server that a user configured, whose records name
+ * the plugin `user`, the answers a server gives, and the tool calls it
  * received.
  */
 
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import path from "node:path";
 
 import { type DataTable, Given, Then } from "@cucumber/cucumber";
 
-import { type StubAnswer, writeStubAnswers } from "../../lib/hook-mcp-tool-server.ts";
+import {
+  HOOK_MCP_TOOL_SERVER,
+  type StubAnswer,
+  writeStubAnswers,
+} from "../../lib/hook-mcp-tool-server.ts";
+import { writeMcpAdapterOverride } from "../../lib/mcp-server-files.ts";
 import { readStubRequests } from "../../lib/mcp-stub-server.ts";
 
 import type { ScenarioWorld } from "../../support/world.ts";
@@ -29,6 +37,18 @@ function stubAnswer([text = "", characters = "", error = "", delay = ""]: string
     ...(delay === "" ? {} : { delaySeconds: Number(delay) }),
   };
 }
+
+Given(
+  "the user has configured the hooks' stub mcp server {string} in the mcp-adapter.json file of the {word} scope",
+  async function (this: ScenarioWorld, server: string, scope: string) {
+    const file = path.join(this.scopeRoot(scope), "mcp-adapter.json");
+    const written = await writeMcpAdapterOverride(file, server, {
+      command: process.execPath,
+      args: [HOOK_MCP_TOOL_SERVER, "echo", "user", server],
+    });
+    assert.strictEqual(await readFile(file, "utf8"), written);
+  },
+);
 
 Given(
   "the hooks' stub mcp server {string} of the plugin {string} gives these answers:",

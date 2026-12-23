@@ -56,7 +56,7 @@ function setup(answer: () => unknown, cwd = "/project") {
     sessionManager: SessionManager.inMemory(cwd, { id: "session" }),
   };
   function run(options: RunOptions = {}) {
-    const { fields = {}, context = ctx, withPi = true, ...overrides } = options;
+    const { fields = {}, context = ctx, event = EVENT, withPi = true, ...overrides } = options;
     const entry: RoutingEntry = {
       scope: "user",
       marketplace: "fixtures",
@@ -72,7 +72,7 @@ function setup(answer: () => unknown, cwd = "/project") {
       options: resolveOptions(undefined),
       ...overrides,
     };
-    return dispatchMcpToolHook(entry, EVENT, context, withPi ? pi : undefined, runtime);
+    return dispatchMcpToolHook(entry, event, context, withPi ? pi : undefined, runtime);
   }
 
   return { ctx, requests, run, runtime };
@@ -81,6 +81,7 @@ function setup(answer: () => unknown, cwd = "/project") {
 interface RunOptions extends Partial<RoutingEntry> {
   readonly fields?: Readonly<Record<string, unknown>>;
   readonly context?: ExtensionContext;
+  readonly event?: unknown;
   readonly withPi?: boolean;
 }
 
@@ -89,12 +90,19 @@ test("D-RG14-01: the server's answer decides like a command hook's output", asyn
   const { requests, run } = setup(() => Promise.resolve(textAnswer(DENIAL)));
 
   // act
-  const decision = await run({ fields: { input: { text: "date" } } });
+  const decision = await run({
+    fields: { input: { text: "${tool_name}: ${tool_input.command}", session: "${session_id}" } },
+  });
 
   // assert
   assert.deepStrictEqual(decision, { kind: "block", reason: "policy denied" });
   assert.deepStrictEqual(requests, [
-    { version: 1, tool: "check", args: { text: "date" }, server: "plugin_policy_guard" },
+    {
+      version: 1,
+      tool: "check",
+      args: { text: "Bash: date", session: "session" },
+      server: "plugin_policy_guard",
+    },
   ]);
 });
 
@@ -305,22 +313,45 @@ for (const { code, answer, fields } of [
   });
 }
 
-test("a name that names no server calls nothing and writes one debug line", async (t) => {
-  // arrange
-  const logged = captureDebugLog(t);
-  const { requests, run } = setup(() => Promise.resolve(textAnswer(DENIAL)));
+for (const { name, options, line } of [
+  {
+    name: "a name that names no server",
+    options: { fields: { server: "plugin:policy:ghost" } },
+    line: "PreToolUse plugin:policy:ghost/check: unknown_server",
+  },
+  {
+    name: "an input of 257 levels",
+    options: {
+      fields: { input: JSON.parse('{"a":'.repeat(256) + "{}" + "}".repeat(256)) as unknown },
+    },
+    line: "PreToolUse plugin:policy:guard/check: too_deep",
+  },
+  {
+    name: "an event whose value has no JSON text",
+    options: {
+      fields: { input: { text: "${tool_input}" } },
+      event: { ...EVENT, input: { command: 1n } },
+    },
+    line: "PreToolUse plugin:policy:guard/check: no_payload",
+  },
+]) {
+  test(`D-RG14-05: ${name} calls nothing and writes one debug line`, async (t) => {
+    // arrange
+    const logged = captureDebugLog(t);
+    const { requests, run } = setup(() => Promise.resolve(textAnswer(DENIAL)));
 
-  // act
-  const decision = await run({ fields: { server: "plugin:policy:ghost" } });
+    // act
+    const decision = await run(options);
 
-  // assert
-  assert.deepStrictEqual(decision, { kind: "noop" });
-  assert.deepStrictEqual(requests, []);
-  assert.deepStrictEqual(
-    logged.map((line) => line.replace(/^.*mcp: /u, "")),
-    ["PreToolUse plugin:policy:ghost/check: unknown_server"],
-  );
-});
+    // assert
+    assert.deepStrictEqual(decision, { kind: "noop" });
+    assert.deepStrictEqual(requests, []);
+    assert.deepStrictEqual(
+      logged.map((text) => text.replace(/^.*mcp: /u, "")),
+      [line],
+    );
+  });
+}
 
 for (const { name, source, answer, event } of [
   {

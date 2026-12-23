@@ -13,7 +13,7 @@ Feature: Hook MCP tool hooks
       | demo | 1.0.0   |
     Given the published plugin "demo" of the marketplace "fixtures" has these hooks, each recording its runs:
       | name  | event      | matcher | type     | server            | tool | input                            |
-      | guard | PreToolUse | Bash    | mcp_tool | plugin:demo:guard | echo | {"text":"May this command run?"} |
+      | guard | PreToolUse | Bash    | mcp_tool | plugin:demo:guard | echo | {"text":"${tool_input.command}"} |
     Given the published plugin "demo" of the marketplace "fixtures" has the rich stub mcp server "guard" for its hooks
     Given the marketplace "fixtures" is added to the user scope
     Given the user has run "/claude:plugin install demo@fixtures --scope user"
@@ -36,5 +36,70 @@ Feature: Hook MCP tool hooks
     Then the project has no file "blocked" after a tool hook
     Then the hooks show the user no messages
     Then the hooks' stub mcp server "guard" of the plugin "demo" has received these tool calls:
-      | tool | arguments                        |
-      | echo | {"text":"May this command run?"} |
+      | tool | arguments                |
+      | echo | {"text":"touch blocked"} |
+
+  @adapter-only
+  Scenario: Equal MCP tool hooks call the server once
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has these hooks, each recording its runs:
+      | name    | event      | matcher | type     | server            | tool | input                        |
+      | guard   | PreToolUse | Bash    | mcp_tool | plugin:demo:guard | echo | {"text":"check","level":"1"} |
+      | twin    | PreToolUse | Bash    | mcp_tool | plugin:demo:guard | echo | {"text":"check","level":"1"} |
+      | reorder | PreToolUse | Bash    | mcp_tool | plugin:demo:guard | echo | {"level":"1","text":"check"} |
+    Given the published plugin "demo" of the marketplace "fixtures" has the rich stub mcp server "guard" for its hooks
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope user"
+    Given pi runs with the scripted model and the mcp implementation
+    Given pi-mcp-adapter has listed the hooks' stub mcp server "guard" of the plugin "demo"
+    Given the scripted model plays these steps:
+      | reply | tool | arguments               |
+      |       | bash | {"command":"echo done"} |
+      | Done. |      |                         |
+    When the user prompts "run the command"
+    Then the model receives these calls:
+      | call | role        | text                                   |
+      | 1    | user        | run the command                        |
+      | 2    | user        | run the command                        |
+      | 2    | assistant   | tool call bash {"command":"echo done"} |
+      | 2    | tool result | bash returned: done\n                  |
+    Then the hooks' stub mcp server "guard" of the plugin "demo" has received these tool calls:
+      | tool | arguments                    |
+      | echo | {"text":"check","level":"1"} |
+      | echo | {"level":"1","text":"check"} |
+
+  @adapter-only
+  Scenario: A hook calls a server that the user configured
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has these hooks, each recording its runs:
+      | name  | event      | matcher | type     | server | tool | input                            |
+      | guard | PreToolUse | Bash    | mcp_tool | guard  | echo | {"text":"${tool_input.command}"} |
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope user"
+    Given the user has configured the hooks' stub mcp server "guard" in the mcp-adapter.json file of the user scope
+    Given pi runs with the scripted model and the mcp implementation
+    Given pi-mcp-adapter has listed the hooks' stub mcp server "guard" of the plugin "user"
+    Given the hooks' stub mcp server "guard" of the plugin "user" gives these answers:
+      | text                                                                                                                         | characters | error | delay seconds |
+      | {"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"policy denied"}} |            |       |               |
+    Given the scripted model plays these steps:
+      | reply | tool | arguments                   |
+      |       | bash | {"command":"touch blocked"} |
+      | Done. |      |                             |
+    When the user prompts "create the file"
+    Then the model receives these calls:
+      | call | role        | text                                                   |
+      | 1    | user        | create the file                                        |
+      | 2    | user        | create the file                                        |
+      | 2    | assistant   | tool call bash {"command":"touch blocked"}             |
+      | 2    | tool result | bash failed: PreToolUse:Bash hook error: policy denied |
+    Then the project has no file "blocked" after a tool hook
+    Then the hooks' stub mcp server "guard" of the plugin "user" has received these tool calls:
+      | tool | arguments                |
+      | echo | {"text":"touch blocked"} |

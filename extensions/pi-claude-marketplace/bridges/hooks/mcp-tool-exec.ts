@@ -1,5 +1,9 @@
 import { randomUUID } from "node:crypto";
 
+import {
+  fillMcpToolInput,
+  isMcpInputTooDeep,
+} from "../../domain/components/hooks/mcp-tool-input.ts";
 import { locationsFor } from "../../persistence/locations.ts";
 import { callMcpTool, type McpToolAnswer } from "../../platform/mcp-tool-call.ts";
 import { hookDebugLog } from "../../shared/debug-log.ts";
@@ -9,7 +13,9 @@ import { capHookContext, type HookContextSource } from "./context-cap.ts";
 import { endedResult } from "./ended-result.ts";
 import { hookDisplayName } from "./hook-labels.ts";
 import { saveHookOutput } from "./hook-output-files.ts";
+import { buildPayload } from "./hook-payload.ts";
 import { resolveTimeoutSeconds } from "./timeout.ts";
+import { buildTranslationContext, childHookIdentityOf } from "./translation-context.ts";
 import { parseHookStdout } from "./wire-protocol.ts";
 
 import type { ExtensionAPI, ExtensionContext } from "../../platform/pi-api.ts";
@@ -35,6 +41,7 @@ function captureOwner(
   const generation = runtime.currentGeneration();
   return {
     bus: pi.events,
+    session,
     cwd,
     signal,
     current(): boolean {
@@ -87,7 +94,7 @@ async function decisionOf(
  */
 export async function dispatchMcpToolHook(
   entry: RoutingEntry,
-  _event: unknown,
+  event: unknown,
   ctx: ExtensionContext,
   pi: ExtensionAPI | undefined,
   runtime: HooksRuntime,
@@ -113,6 +120,19 @@ export async function dispatchMcpToolHook(
     return failed(entry, "unknown_server");
   }
 
+  if (isMcpInputTooDeep(input)) {
+    return failed(entry, "too_deep");
+  }
+
+  let args: unknown;
+  try {
+    const identity = childHookIdentityOf(runtime.childIdentityFor(owner.session));
+    const payload = buildPayload(entry.claudeEvent, event, buildTranslationContext(ctx, identity));
+    args = fillMcpToolInput(input ?? {}, payload);
+  } catch {
+    return failed(entry, "no_payload");
+  }
+
   const seconds = resolveTimeoutSeconds({
     raw: entry.handlerDecl.timeout,
     event: entry.claudeEvent,
@@ -121,7 +141,7 @@ export async function dispatchMcpToolHook(
     handlerType: "mcp_tool",
   });
   const answer = await withHookDeadline(seconds, owner.signal, () =>
-    callMcpTool(owner.bus, { server: key, tool, args: input ?? {} }),
+    callMcpTool(owner.bus, { server: key, tool, args }),
   );
   if (answer === "cancelled" || !owner.current()) {
     return { kind: "noop" };
