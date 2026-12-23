@@ -679,7 +679,8 @@ type IsExact<Actual, Expected> = [Actual] extends [Expected]
 // precedent). Removing one is a migration. MREC-01 adds the optional
 // `mcpServerConfigs`, `mcpBundle`, and `compatibilityBasis` the first way, and
 // D-PG10-23 adds the optional `userConfig` the same way, and D-RG6-07 the
-// optional `forkCount`. D-RG13-04 adds the optional `agentHook` and `skillAgentHook`.
+// optional `forkCount`. D-RG13-04 adds the optional `agentHook` and `skillAgentHook`,
+// and D-RG14-04 the optional `mcpToolHook` and `skillMcpToolHook`.
 void (true satisfies IsExact<
   keyof PluginInstallRecord,
   | "agentHook"
@@ -692,12 +693,14 @@ void (true satisfies IsExact<
   | "installedAt"
   | "mcpBundle"
   | "mcpServerConfigs"
+  | "mcpToolHook"
   | "provenance"
   | "resolvedSha"
   | "resolvedSource"
   | "resolvedVersion"
   | "resources"
   | "skillAgentHook"
+  | "skillMcpToolHook"
   | "updatedAt"
   | "userConfig"
   | "version"

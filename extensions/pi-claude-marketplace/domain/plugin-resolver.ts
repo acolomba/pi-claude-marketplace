@@ -870,9 +870,9 @@ export async function resolveStrict(
 
 /**
  * D-P3-03: one MCP implementation's view of a materializable resolution. The
- * effective read recomputes the MCP part from the declared servers,
- * as `list` does for a stored neutral record, so a fresh resolution and a
- * record read agree on every kind and on its order.
+ * effective read recomputes the parts of the declared servers and of the MCP
+ * tool hooks, as `list` does for a stored neutral record, so a fresh resolution
+ * and a record read agree on every kind and on its order.
  */
 function materializableViewFor(
   resolved: MaterializablePlugin,
@@ -885,6 +885,8 @@ function materializableViewFor(
         notes: resolved.notes,
         unsupported: resolved.unsupported,
       },
+      ...(resolved.mcpToolHook === true && { mcpToolHook: true }),
+      ...(resolved.skillMcpToolHook === true && { skillMcpToolHook: true }),
     },
     {
       kind: "recorded",

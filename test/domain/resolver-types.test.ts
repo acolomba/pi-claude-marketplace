@@ -121,6 +121,23 @@ void ({ ...partialExample, skillAgentHook: false } satisfies ResolvedPlugin);
 void ({ ...unavailableExample, agentHook: true } satisfies ResolvedPlugin);
 // @ts-expect-error An unavailable plugin has no skill hook inventory.
 void ({ ...unavailableExample, skillAgentHook: true } satisfies ResolvedPlugin);
+// D-RG14-04: a materializable arm may hold each MCP tool hook fact, and only as `true`.
+void ({ ...installableExample, mcpToolHook: true } satisfies ResolvedPlugin);
+void ({ ...partialExample, skillMcpToolHook: true } satisfies ResolvedPlugin);
+void ({
+  ...installableExample,
+  mcpToolHook: true,
+  skillMcpToolHook: true,
+} satisfies ResolvedPlugin);
+void ({ ...partialExample, mcpToolHook: true, skillMcpToolHook: true } satisfies ResolvedPlugin);
+// @ts-expect-error A plugin without an MCP tool hook has no key.
+void ({ ...installableExample, mcpToolHook: false } satisfies ResolvedPlugin);
+// @ts-expect-error A skill without an MCP tool hook has no key.
+void ({ ...partialExample, skillMcpToolHook: false } satisfies ResolvedPlugin);
+// @ts-expect-error An unavailable plugin has no MCP tool hook inventory.
+void ({ ...unavailableExample, mcpToolHook: true } satisfies ResolvedPlugin);
+// @ts-expect-error An unavailable plugin has no skill MCP tool hook inventory.
+void ({ ...unavailableExample, skillMcpToolHook: true } satisfies ResolvedPlugin);
 // @ts-expect-error The list holds host names, never handler objects.
 void ({ ...partialExample, skillHttpHookHosts: [{ type: "http" }] } satisfies ResolvedPlugin);
 // D-CF1-06: the schema's folder kinds are exactly the component path kinds.

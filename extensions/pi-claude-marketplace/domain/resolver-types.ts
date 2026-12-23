@@ -221,6 +221,10 @@ interface MaterializableFields {
   // Plugin and skill hooks can commit separately. Neither counts as a fork.
   agentHook: Type.TOptional<Type.TLiteral<true>>;
   skillAgentHook: Type.TOptional<Type.TLiteral<true>>;
+  // D-RG14-04: the plugin's own hooks, and the hooks of its skills, hold an MCP
+  // tool hook. `resolutionFor` gives one implementation's verdict on it.
+  mcpToolHook: Type.TOptional<Type.TLiteral<true>>;
+  skillMcpToolHook: Type.TOptional<Type.TLiteral<true>>;
   // Info reads only the hosts of eligible skill hooks. The record omits this list.
   skillHttpHookHosts: Type.TOptional<Type.TArray<Type.TString>>;
   // HSRC-05: the declared events of a plugin whose composed hooks stage

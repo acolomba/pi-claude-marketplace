@@ -675,6 +675,36 @@ for (const { name, extra, accepted } of [
   { name: "a numeric plugin agent hook flag", extra: { agentHook: 1 }, accepted: false },
   { name: "a false skill agent hook flag", extra: { skillAgentHook: false }, accepted: false },
   { name: "a string skill agent hook flag", extra: { skillAgentHook: "true" }, accepted: false },
+  {
+    name: "D-RG14-04 a false plugin MCP tool hook flag",
+    extra: { mcpToolHook: false },
+    accepted: false,
+  },
+  {
+    name: "D-RG14-04 a numeric plugin MCP tool hook flag",
+    extra: { mcpToolHook: 1 },
+    accepted: false,
+  },
+  {
+    name: "D-RG14-04 a string plugin MCP tool hook flag",
+    extra: { mcpToolHook: "true" },
+    accepted: false,
+  },
+  {
+    name: "D-RG14-04 a false skill MCP tool hook flag",
+    extra: { skillMcpToolHook: false },
+    accepted: false,
+  },
+  {
+    name: "D-RG14-04 a numeric skill MCP tool hook flag",
+    extra: { skillMcpToolHook: 1 },
+    accepted: false,
+  },
+  {
+    name: "D-RG14-04 a string skill MCP tool hook flag",
+    extra: { skillMcpToolHook: "true" },
+    accepted: false,
+  },
 ]) {
   test(`validates ${name}`, async (t) => {
     // arrange
@@ -700,8 +730,14 @@ for (const { name, flags } of [
   { name: "only plugin hooks", flags: { agentHook: true } },
   { name: "only skill hooks", flags: { skillAgentHook: true } },
   { name: "both sources", flags: { agentHook: true, skillAgentHook: true } },
+  { name: "D-RG14-04 a plugin's MCP tool hook", flags: { mcpToolHook: true } },
+  { name: "D-RG14-04 a skill's MCP tool hook", flags: { skillMcpToolHook: true } },
+  {
+    name: "D-RG14-04 MCP tool hooks of both sources",
+    flags: { mcpToolHook: true, skillMcpToolHook: true },
+  },
 ]) {
-  test(`round-trips agent hook requirements for ${name} without rewriting on read`, async (t) => {
+  test(`round-trips hook requirements for ${name} without rewriting on read`, async (t) => {
     // arrange
     const extensionRoot = await createExtensionRoot(t, "state-io-agent-hooks-");
     const statePath = path.join(extensionRoot, "state.json");

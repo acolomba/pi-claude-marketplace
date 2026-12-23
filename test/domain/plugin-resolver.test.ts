@@ -5907,6 +5907,30 @@ describe("resolutionFor", () => {
     assert.strictEqual(view, unavailablePlugin);
   });
 
+  for (const { owner, flags } of [
+    { owner: "plugin", flags: { mcpToolHook: true } },
+    { owner: "skill", flags: { skillMcpToolHook: true } },
+  ] as const) {
+    test(`D-RG14-04: only the builtin view drops the MCP tool hook of a ${owner}`, () => {
+      // arrange
+      const neutral = neutralResolution(flags);
+
+      // act
+      const views = [
+        resolutionFor(neutral, "adapter"),
+        resolutionFor(neutral, "builtin"),
+        resolutionFor(neutral, "none"),
+      ];
+
+      // assert
+      assert.deepStrictEqual(views, [
+        neutral,
+        neutralResolution({ ...flags, state: "partially-available", unsupported: ["hooks"] }),
+        neutral,
+      ]);
+    });
+  }
+
   for (const active of ["adapter", "builtin", "none"] as const) {
     test(`D-P3-03: the ${active} view of a stdio plugin deep-equals the neutral resolution`, () => {
       // arrange

@@ -519,6 +519,75 @@ const EFFECTIVE_ROWS: readonly EffectiveRow[] = [
       blocked: [{ server: "events", feature: "sse" }],
     },
   },
+  {
+    title: "D-RG14-04: the built-in MCP cannot run a plugin's own MCP tool hook",
+    stored: { ...storedVerdict(true, []), mcpToolHook: true },
+    recorded: recordedServers([stdioServer()]),
+    active: "builtin",
+    effective: { installable: false, unsupported: ["hooks"], blocked: [] },
+  },
+  {
+    title: "D-RG14-04: the built-in MCP cannot run a skill's MCP tool hook",
+    stored: { ...storedVerdict(true, ["skills"]), skillMcpToolHook: true },
+    recorded: recordedServers([]),
+    active: "builtin",
+    effective: { installable: false, unsupported: ["skills", "hooks"], blocked: [] },
+  },
+  {
+    title: "D-RG14-04: MCP tool hooks of a plugin and of its skill add one hooks kind",
+    stored: { ...storedVerdict(true, []), mcpToolHook: true, skillMcpToolHook: true },
+    recorded: recordedServers([]),
+    active: "builtin",
+    effective: { installable: false, unsupported: ["hooks"], blocked: [] },
+  },
+  {
+    title: "D-RG14-04: a stored hooks kind keeps its place and is not repeated",
+    stored: { ...storedVerdict(true, ["hooks", "skills"]), mcpToolHook: true },
+    recorded: recordedServers([stdioServer()]),
+    active: "builtin",
+    effective: { installable: false, unsupported: ["hooks", "skills"], blocked: [] },
+  },
+  {
+    title: "D-RG14-04: the hooks kind of an MCP tool hook follows that of a blocked server",
+    stored: { ...storedVerdict(true, []), mcpToolHook: true },
+    recorded: recordedServers([sseServer()]),
+    active: "builtin",
+    effective: {
+      installable: false,
+      unsupported: ["mcpServers", "hooks"],
+      blocked: [{ server: "events", feature: "sse" }],
+    },
+  },
+  {
+    title: "D-RG14-04: the built-in MCP cannot run the hook of a record with unreadable servers",
+    stored: { ...storedVerdict(true, []), mcpToolHook: true },
+    recorded: { kind: "unreadable" },
+    active: "builtin",
+    effective: { installable: false, unsupported: ["hooks"], blocked: [] },
+  },
+  {
+    title: "D-RG14-04: the built-in MCP cannot run the hook of a record with a malformed server",
+    stored: { ...storedVerdict(true, []), skillMcpToolHook: true },
+    recorded: recordedServers([malformedServer()]),
+    active: "builtin",
+    effective: { installable: false, unsupported: ["hooks"], blocked: [] },
+  },
+  ...(["adapter", "none"] as const).flatMap((active): EffectiveRow[] => [
+    {
+      title: `D-RG14-04: MCP tool hooks change no verdict under ${active}`,
+      stored: { ...storedVerdict(true, []), mcpToolHook: true, skillMcpToolHook: true },
+      recorded: recordedServers([stdioServer()]),
+      active,
+      effective: { installable: true, unsupported: [], blocked: [] },
+    },
+    {
+      title: `D-RG14-04: MCP tool hooks beside unreadable servers change no verdict under ${active}`,
+      stored: { ...storedVerdict(true, []), mcpToolHook: true, skillMcpToolHook: true },
+      recorded: { kind: "unreadable" },
+      active,
+      effective: { installable: true, unsupported: [], blocked: [] },
+    },
+  ]),
 ];
 
 describe("effectiveMcpCompatibility", () => {
