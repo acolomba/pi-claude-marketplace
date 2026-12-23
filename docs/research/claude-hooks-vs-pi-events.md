@@ -1,6 +1,6 @@
 # Claude Code hooks vs Pi extension events
 
-Status: research note, not a decision. Date: 2026-06-12; amended 2026-07-31 to reconcile the `Stop`/`StopFailure` mapping with shipped behavior (see [issue-103](issue-103-stop-stopfailure-promotion.md)); amended 2026-11-15 to correct the Pi event count and the first-party hook use (see the [2026-11-15 amendment](#amendment-2026-11-15)); amended 2026-12-16 for `SubagentStart` and `SubagentStop`, which run since runtime-gaps (see the [2026-12-16 amendment](#amendment-2026-12-16)); amended 2026-12-19 for `Notification`, which runs for `idle_prompt` since runtime-gaps (see the [2026-12-19 amendment](#amendment-2026-12-19)). Authors: research transcript.
+Status: research note, not a decision. Date: 2026-06-12; amended 2026-07-31 to reconcile the `Stop`/`StopFailure` mapping with shipped behavior (see [issue-103](issue-103-stop-stopfailure-promotion.md)); amended 2026-11-15 to correct the Pi event count and the first-party hook use (see the [2026-11-15 amendment](#amendment-2026-11-15)); amended 2026-12-16 for `SubagentStart` and `SubagentStop`, which run since runtime-gaps (see the [2026-12-16 amendment](#amendment-2026-12-16)); amended 2026-12-19 for `Notification`, which runs for `idle_prompt` since runtime-gaps (see the [2026-12-19 amendment](#amendment-2026-12-19)); amended 2026-12-23 to correct the note on `user_bash` (see the [2026-12-23 amendment](#amendment-2026-12-23)). Authors: research transcript.
 
 ## Executive summary
 
@@ -29,6 +29,10 @@ First-party hook use: the [hooks report](parity-gaps/hooks.md) parsed the seven 
 ## Amendment 2026-12-19
 
 `Notification` runs for the type `idle_prompt` since runtime-gaps (D-RG9-01 to D-RG9-04). Pi raises no idle event, so the bridge times the idle itself: it starts a clock at `agent_settled` and cancels it on the first key, a submitted line, a new run, or a session shutdown. While a background run of pi-subagents runs, the clock waits. Pi has no source for the other notification types, so their hooks never run. The cross-mapping now marks the event ◐. The evidence is in [`docs/research/claude-idle-notification.md`](claude-idle-notification.md), and the rules are in [`docs/hooks-compatibility.md`](../hooks-compatibility.md#notification). The feasibility totals below stay as dated data: they still list `Notification` in bucket E.
+
+## Amendment 2026-12-23
+
+The table under "Pi events outside the cross-mapping" said that Claude Code has nothing like Pi's `!` line. That was wrong. Claude Code has the same `!` line in its terminal, and it runs no hook for it, so the bridge does not subscribe to `user_bash` (D-RG16-01). Only `!!` is Pi's own. The note is corrected. The evidence is in [`docs/research/claude-typed-shell-lines.md`](claude-typed-shell-lines.md), and the rules are in [`docs/hooks-compatibility.md`](../hooks-compatibility.md#typed-shell-lines).
 
 ## Purpose
 
@@ -198,7 +202,7 @@ These Pi events are not in the cross-mapping above. All but `model_select` have 
 | `tool_execution_*`        | No analog -- Claude's `PreToolUse`/`PostToolUse` is the only tool-call hook pair.                                                                                                 |
 | `model_select`            | `PostModelSwitch` runs on it: Pi's `set` source maps to `command` (`sdk` in RPC mode), `cycle` to `picker`, and `restore` runs nothing (D-RG3-04).                                |
 | `thinking_level_select`   | No analog.                                                                                                                                                                        |
-| `user_bash`               | No analog -- `!` / `!!` is a Pi TUI surface.                                                                                                                                      |
+| `user_bash`               | No hook. Claude Code has the same `!` line and runs no hook for it, so the bridge does not subscribe (D-RG16-01). Only `!!` is Pi's own.                                          |
 | `session_before_switch`   | Closest is `SessionEnd` with `clear`/`resume` reason, but Pi's variant is cancelable.                                                                                             |
 | `session_before_fork`     | No analog.                                                                                                                                                                        |
 | `session_before_tree`     | Pi has tree navigation; Claude does not.                                                                                                                                          |

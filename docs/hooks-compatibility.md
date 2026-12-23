@@ -562,6 +562,21 @@ The scenarios in [`features/hook/idle-notification.feature`](../features/hook/id
 
 The [clock tests](../test/bridges/hooks/idle-clock.test.ts), the [key tests](../test/bridges/hooks/terminal-key.test.ts), and the [idle tests](../test/bridges/hooks/idle-notification.test.ts) cover each state of the clock, each kind of terminal input, the modes, a pi-subagents child, and the delay variable.
 
+### Typed shell lines
+
+A shell line that you type with `!` in Pi's terminal, such as `!git status`, runs no hook, as in Claude Code (D-RG16-01). So a `PreToolUse` hook on `Bash` does not see the line and cannot stop it. The same hook runs when the model calls `Bash`. The output of the line reaches the model with your next prompt. The runs behind this are in [typed shell line evidence](research/claude-typed-shell-lines.md).
+
+Two behaviors stay different from Claude Code. Reason: Pi gap.
+
+- Pi starts no model reply after the line, so no `Stop` hook follows it. Claude Code answers the line by itself, unless its setting `respondToBashCommands` is `false`, and that reply runs `Stop`.
+- `!!` is a form of Pi's own. It runs the command, keeps the output from the model, and runs no hook either. Claude Code reads the second `!` as a part of the command.
+
+In print mode, in JSON mode, and in a prompt that an RPC client sends, a text that starts with `!` is a prompt. `UserPromptSubmit` runs for it, as in Claude Code's print mode and JSON input.
+
+The `!` commands in the body of a skill or command are another matter (see [Context commands](skills-commands-compatibility.md#context-commands)). Claude Code runs `PreSkillShellCommand` hooks for them and no `PreToolUse` hook. The bridge does not support that event, so it runs no hook for them. A plugin that declares a hook on the event is `(partially-available)` with `{unsupported hooks}`, or `(unavailable)` when it has no supported component (see [Events](#events)).
+
+The [shell line scenario](../features/hook/shell-line.feature) proves that the line runs and that neither a `UserPromptSubmit` nor a `PreToolUse` hook runs for it.
+
 ### Event status classification
 
 The unsupported events fall into three buckets, each with a different forward path:
