@@ -77,8 +77,8 @@ const HOOK_ENTRY_SCHEMA = Type.Object({
           handler.type !== "http" || (typeof handler.url === "string" && URL.canParse(handler.url)),
         () => "url must be a valid URL",
       ),
-      // D-RG14-05: Claude Code refuses the hooks file when the `input` of an
-      // MCP tool hook is not an object.
+      // D-RG14-05: an MCP tool hook whose `input` is not an object makes the
+      // hooks file malformed.
       (handler) =>
         handler.type !== "mcp_tool" ||
         handler.input === undefined ||
