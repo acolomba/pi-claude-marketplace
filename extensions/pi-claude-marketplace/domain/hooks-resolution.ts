@@ -1,5 +1,6 @@
 import { hookDebugLog } from "../shared/debug-log.ts";
 
+import { recordMcpToolHook } from "./components/hooks/mcp-tool-need.ts";
 import { type AgentHookFlags, recordAgentHook } from "./components/hooks/pi-subagents-need.ts";
 import { composeHooks, type ComposedHooks } from "./hooks-composition.ts";
 
@@ -10,6 +11,7 @@ import type {
   MatcherMismatchedHook,
   MismatchedHook,
 } from "./components/hooks.ts";
+import type { McpToolHookFlags } from "./mcp-implementation.ts";
 import type { StatKindReader } from "./resolver-types.ts";
 
 /** Mutable resolver fields owned by hooks configuration resolution. */
@@ -22,6 +24,7 @@ export interface HooksResolution extends Pick<ComponentPathResolution, "supporte
    */
   hooksValue?: HooksConfig;
   agentHookFlags?: AgentHookFlags;
+  mcpToolHookFlags?: McpToolHookFlags;
   /** Info lists these hosts separately from the hooks that the plugin stages. */
   skillHttpHookHosts?: string[];
   /**
@@ -129,6 +132,7 @@ function recordHooksConfig(
   resolution.supported.push("hooks");
   resolution.hooksValue = hooks.value;
   recordAgentHook(resolution, hooks.value);
+  recordMcpToolHook(resolution, hooks.value, "mcpToolHook");
   if (hasOrphanRewake(hooks.value)) {
     resolution.orphanRewake = true;
   }

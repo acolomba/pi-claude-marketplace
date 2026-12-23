@@ -278,6 +278,63 @@ describe("resolveStrict", () => {
     assert.strictEqual(Object.hasOwn(plugin, "agentHookFlags"), false);
   });
 
+  const mcpToolHooks = JSON.stringify({
+    hooks: {
+      PreToolUse: [
+        { matcher: "Bash", hooks: [{ type: "mcp_tool", server: "guard", tool: "echo" }] },
+      ],
+    },
+  });
+  for (const { owner, file, text, supported, fact, otherFact } of [
+    {
+      owner: "the plugin",
+      file: "hooks/hooks.json",
+      text: mcpToolHooks,
+      supported: ["hooks"],
+      fact: "mcpToolHook",
+      otherFact: "skillMcpToolHook",
+    },
+    {
+      owner: "a skill",
+      file: "skills/guard/SKILL.md",
+      text: `---\n${mcpToolHooks}\n---\n`,
+      supported: ["skills"],
+      fact: "skillMcpToolHook",
+      otherFact: "mcpToolHook",
+    },
+  ] as const) {
+    test(`D-RG14-04: an MCP tool hook of ${owner} alone makes the plugin partial only under the built-in MCP`, async (t) => {
+      // arrange
+      const root = await mkdtemp(path.join(os.tmpdir(), "mcp-tool-hook-marketplace-"));
+      t.after(() => rm(root, { recursive: true, force: true }));
+      const hookFile = path.join(root, "local", file);
+      await mkdir(path.dirname(hookFile), { recursive: true });
+      await writeFile(hookFile, text);
+
+      // act
+      const plugin = await resolveStrict(pluginEntry(), {
+        marketplaceRoot: root,
+        marketplaceName: "third-party",
+        marketplaceSource: undefined,
+      });
+      const views = (["adapter", "builtin", "none"] as const).map((active) =>
+        resolutionFor(plugin, active),
+      );
+
+      // assert
+      assert.strictEqual(plugin.state, "installable");
+      assert.deepStrictEqual(plugin.supported, supported);
+      assert.strictEqual(plugin[fact], true);
+      assert.strictEqual(Object.hasOwn(plugin, otherFact), false);
+      assert.strictEqual(Object.hasOwn(plugin, "mcpToolHookFlags"), false);
+      assert.deepStrictEqual(views, [
+        plugin,
+        { ...plugin, state: "partially-available", unsupported: ["hooks"] },
+        plugin,
+      ]);
+    });
+  }
+
   test("requires partial installation for a skill hook pi cannot run", async (t) => {
     // arrange
     const root = await mkdtemp(path.join(os.tmpdir(), "skill-hook-marketplace-"));
