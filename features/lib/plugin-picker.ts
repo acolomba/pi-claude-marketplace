@@ -39,6 +39,13 @@ export const pickerKeys = {
   "Shift+Tab": "\x1b[Z",
 };
 
+/** Decodes the `\uXXXX` escapes that a scenario uses for text that the commit hooks rewrite. */
+export function pickerText(text: string): string {
+  return text.replace(/\\u([0-9a-f]{4})/gu, (_escape, code: string) =>
+    String.fromCharCode(Number.parseInt(code, 16)),
+  );
+}
+
 // Parse all output at a given size in one write. Input bytes never reach the screen.
 async function renderOutput(terminal: xterm.Terminal, events: readonly TuiEvent[]): Promise<void> {
   let output = "";
@@ -176,6 +183,76 @@ export function isControlRow(line: string): boolean {
   return /^ {2}(?:❯ | {2})(?:Scope \^S:|Filters (?:\(\d+\) )?\^F|⌕ )/u.test(line);
 }
 
+/** The search field as the terminal draws it. */
+export interface SearchField {
+  /** Whether the field has the marker, and so the keyboard. */
+  readonly focused: boolean;
+  /** The text or the hint, with a bar before each inverse cell. */
+  readonly text: string;
+}
+
+function readField(line: xterm.IBufferLine): SearchField {
+  let text = "";
+  for (let column = line.translateToString().indexOf("⌕") + 2; column < line.length; column++) {
+    const cell = line.getCell(column);
+    assert.ok(cell);
+    // The second cell of a wide character has no width of its own.
+    if (cell.getWidth()) {
+      text += (cell.isInverse() ? "|" : "") + (cell.getChars() || " ");
+    }
+  }
+
+  return { focused: line.getCell(2)?.getChars() === "❯", text: text.trimEnd() };
+}
+
+/** Reads the search field from the final screen, or undefined when there is none. */
+export function searchField(events: readonly TuiEvent[]): Promise<SearchField | undefined> {
+  return readPickerFrame(events, (terminal) => {
+    const buffer = terminal.buffer.active;
+    const fields: SearchField[] = [];
+    for (let row = 0; row < terminal.rows; row++) {
+      const line = buffer.getLine(buffer.baseY + row);
+      assert.ok(line);
+      if (/^ {2}[❯ ] ⌕ /u.test(line.translateToString())) {
+        fields.push(readField(line));
+      }
+    }
+
+    assert.ok(fields.length <= 1, "expected at most one search field");
+    return fields[0];
+  });
+}
+
+/** Reads the scrollbar from top to bottom, or an empty string when there is none. */
+export function scrollbar(events: readonly TuiEvent[]): Promise<string> {
+  return readPickerFrame(events, (terminal) => {
+    const buffer = terminal.buffer.active;
+    let glyphs = "";
+    for (let row = 0; row < terminal.rows; row++) {
+      glyphs +=
+        buffer
+          .getLine(buffer.baseY + row)
+          ?.getCell(terminal.cols - 4)
+          ?.getChars() ?? "";
+    }
+
+    // The logo ends in the same column and uses none of these glyphs.
+    return glyphs.replace(/[^↑┃│↓]/gu, "");
+  });
+}
+
+/** The rows with the marker, without the scrollbar of a list that does not fit. */
+export function markedRows(rows: readonly string[]): string[] {
+  return rows.filter((row) => row.startsWith("❯ ")).map((row) => row.replace(/ +[↑┃│↓]$/u, ""));
+}
+
+/** The two rows under the range that name the keys. */
+export function pickerHints(tui: PickerTerminal): string[] {
+  const lines = tui.screenLines();
+  assert.ok(isBrowser(lines), "expected the open browser:\n" + lines.join("\n"));
+  return lines.slice(-2).map((line) => line.trim());
+}
+
 /** All content rows but the controls, including the focus marker, notice and range. */
 export function currentPickerScreen(tui: PiTuiSession): string[] {
   const lines = tui.screenLines();
@@ -271,6 +348,28 @@ export async function pressPickerKey(
   );
 }
 
+/** Sends text in one write and waits until the browser shows what the text did. */
+export async function typePickerText(tui: PickerTerminal, text: string): Promise<void> {
+  const before = tui.screenLines();
+  await send(
+    tui,
+    text,
+    "plugin browser after typing " + JSON.stringify(text),
+    (lines) => readyBrowser(lines) && !isDeepStrictEqual(lines, before),
+  );
+  // The text can bring more than one frame, as when it ends in Enter.
+  await tui.waitForQuiet(150, deadline);
+  assert.ok(readyBrowser(tui.screenLines()), "expected the open browser after " + text);
+}
+
+/** Sends a key to a field, where it can move the caret without changing any text. */
+export async function pressFieldKey(tui: PickerTerminal, key: string): Promise<void> {
+  assert.ok(Object.hasOwn(pickerKeys, key), key);
+  tui.typeText(pickerKeys[key as keyof typeof pickerKeys]);
+  await tui.waitForQuiet(300, deadline);
+  assert.ok(readyBrowser(tui.screenLines()), "expected the open browser after " + key);
+}
+
 /** The same monotonic microsecond clock as Node's filesystem trace. */
 export function traceTime(): number {
   return Number(process.hrtime.bigint() / 1000n);
@@ -350,12 +449,17 @@ export async function sendIgnoredInput(tui: PiTuiSession, input: string): Promis
   await tui.waitForQuiet(300, deadline);
 }
 
+/** Types text that has nothing to do and requires the same screen text afterwards. */
+export async function typeIgnoredText(tui: PiTuiSession, text: string): Promise<void> {
+  const before = tui.screenLines();
+  await sendIgnoredInput(tui, text);
+  assert.deepStrictEqual(tui.screenLines(), before);
+}
+
 /** Sends a key that has nothing to do and requires the same screen text afterwards. */
 export async function pressIgnoredKey(tui: PiTuiSession, key: string): Promise<void> {
   assert.ok(Object.hasOwn(pickerKeys, key), key);
-  const before = tui.screenLines();
-  await sendIgnoredInput(tui, pickerKeys[key as keyof typeof pickerKeys]);
-  assert.deepStrictEqual(tui.screenLines(), before);
+  await typeIgnoredText(tui, pickerKeys[key as keyof typeof pickerKeys]);
 }
 
 /** Holds one actual file read and restores the path before letting a competing Pi run. */

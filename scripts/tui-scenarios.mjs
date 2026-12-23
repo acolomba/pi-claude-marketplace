@@ -6,10 +6,18 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 import { pathToFileURL } from "node:url";
-import { stripVTControlCharacters } from "node:util";
+import { isDeepStrictEqual, stripVTControlCharacters } from "node:util";
 
 import { numberedPlugins } from "../features/lib/path-marketplace.ts";
-import { isControlRow, pickerKeys, removalChoice } from "../features/lib/plugin-picker.ts";
+import {
+  isControlRow,
+  markedRows,
+  pickerKeys,
+  pickerText,
+  removalChoice,
+  scrollbar,
+  searchField,
+} from "../features/lib/plugin-picker.ts";
 
 import { catalogSource, referenceDescription } from "./tui-browser-cases.mjs";
 import { scenarios } from "./tui-gherkin.mjs";
@@ -28,7 +36,7 @@ function readOffer(offers, name, step) {
     offers.set(name, []);
   }
 
-  if (text.endsWith("offers these plugins:")) {
+  if (/ offers these plugins(?: with descriptions)?:$/u.test(text)) {
     offers.set(name, table(step));
   }
 
@@ -51,10 +59,11 @@ function readOffer(offers, name, step) {
     const { plugins } = JSON.parse(step.argument.docString.content);
     offers.set(
       name,
-      plugins.map(({ name, version, description, defaultEnabled }) => ({
+      plugins.map(({ name, version, description, displayName, defaultEnabled }) => ({
         name,
         version,
         description: referenceDescription(description ?? ""),
+        ...(displayName !== undefined && { displayName }),
         ...(defaultEnabled === false && { defaultEnabled }),
       })),
     );
@@ -444,7 +453,7 @@ function checkChoiceStep(app, text, argument, expected, closed) {
       assert.equal(rows.pop(), "Cancel    Uninstall");
     }
 
-    assert.deepEqual(rows, argument.docString.content.replaceAll("\\u2013", "\u2013").split("\n"));
+    assert.deepEqual(rows, pickerText(argument.docString.content).split("\n"));
   } else if (text.startsWith("the installation record of ")) {
     checkCancellation(app, text, argument, expected);
   } else if (text.startsWith('the "claude-plugins.local.json" file of the ')) {
@@ -565,8 +574,36 @@ async function replay(Browser, scenario, ansiPalette) {
   return replayScenario(Browser, scenario, fixture, setup, first, size);
 }
 
+// From these steps on, only Pi can run the scenario. The pin has more tabs, a
+// Help page and no typed command.
+const firstOnlyInPi = new Map([
+  [
+    "A quoted search lists the same plugins in the same order as the search command",
+    "the user quits pi after browsing",
+  ],
+  [
+    "An empty search field passes the tab keys to the tabs",
+    'the user presses "Left Tab" in the plugin browser',
+  ],
+  [
+    "A question mark on a list starts no search",
+    'the user types "?" in the plugin browser, which changes nothing',
+  ],
+]);
+
+function sharedSteps({ name, steps }, first) {
+  const tail = firstOnlyInPi.get(name);
+  if (tail === undefined) {
+    return steps;
+  }
+
+  const end = steps.findIndex((s) => s.text === tail);
+  assert.ok(end > first, tail);
+  return steps.slice(0, end);
+}
+
 async function replayScenario(Browser, scenario, fixture, setup, first, size) {
-  const { steps } = scenario;
+  const steps = sharedSteps(scenario, first);
   if (delayedInstalls.has(scenario.name)) {
     size.columns = 240;
     assert.ok(steps[first].text.endsWith(", 240 columns wide"));
@@ -830,16 +867,80 @@ function ignoredInput(app, text) {
   return true;
 }
 
+/** Types a text and says whether the step did. */
+function typeInput(app, text) {
+  const [step, , typed, ignored] =
+    /^the user types (["'])(.+)\1(?: one key at a time)? in the plugin browser(, which changes nothing)?$/u.exec(
+      text,
+    ) ?? [];
+  const key = /^the user presses "(.+)" in the search field$/u.exec(text)?.[1];
+  if (key) {
+    assert.ok(app.editing && Object.hasOwn(pickerKeys, key), key);
+    app.handleInput(pickerKeys[key]);
+    app.render();
+  }
+
+  if (!step) {
+    return key !== undefined;
+  }
+
+  const before = app.render();
+  for (const character of pickerText(typed)) {
+    app.handleInput(character);
+    // The pin acts on the items of its last frame.
+    app.render();
+  }
+
+  assert.equal(isDeepStrictEqual(app.render(), before), ignored !== undefined);
+  return true;
+}
+
+function hints(app) {
+  return app
+    .render()
+    .slice(-2)
+    .map((line) =>
+      stripVTControlCharacters(line)
+        .trim()
+        // Selecting for an install and Help come in later phases.
+        .replace(" · Space select", "")
+        .replace(" · ? help", ""),
+    );
+}
+
+/** Checks what the search field, the hints or the scrollbar show. */
+async function checkSearch(app, size, text, argument) {
+  const events = [
+    { kind: "resize", ...size },
+    { kind: "output", text: app.render().join("\r\n") },
+  ];
+  const field = /^the search field (shows|keeps) (["'])(.+)\2$/u.exec(text);
+  const bar = /^the scrollbar shows "(.+)"$/u.exec(text);
+  if (field) {
+    assert.deepEqual(await searchField(events), {
+      focused: field[1] === "shows",
+      text: pickerText(field[3]),
+    });
+  } else if (text === "the plugin browser has no search field") {
+    assert.equal(await searchField(events), undefined);
+  } else if (bar || text === "the plugin browser has no scrollbar") {
+    assert.equal(await scrollbar(events), bar?.[1] ?? "");
+  } else if (text === "the plugin browser shows these hints:") {
+    assert.deepEqual(hints(app), argument.docString.content.split("\n"));
+  } else {
+    return false;
+  }
+
+  return true;
+}
+
 function checkMarkedRow(app, text) {
   const [, row] = /^the plugin browser marks the row "(.+)"$/u.exec(text) ?? [];
   if (!row) {
     return false;
   }
 
-  assert.deepEqual(
-    sharedRows(app).filter((line) => line.startsWith("❯ ")),
-    ["❯ " + row],
-  );
+  assert.deepEqual(markedRows(sharedRows(app)), ["❯ " + row]);
   return true;
 }
 
@@ -1054,7 +1155,7 @@ async function replayEntry(Browser, fixture, size, steps, setup) {
 
       if (resizeTerminal(size, text)) {
         app.render();
-      } else if (input(text, press?.[1], checked)) {
+      } else if (typeInput(app, text) || input(text, press?.[1], checked)) {
         continue;
       } else if (focus) {
         assert.equal(closed, false);
@@ -1066,15 +1167,13 @@ async function replayEntry(Browser, fixture, size, steps, setup) {
         checked++;
       } else if (text === "the plugin browser shows these rows:") {
         assert.equal(closed, false);
-        assert.deepEqual(
-          sharedRows(app),
-          argument.docString.content.replaceAll("\\u2013", "\u2013").split("\n"),
-        );
+        assert.deepEqual(sharedRows(app), pickerText(argument.docString.content).split("\n"));
         checked++;
       } else if (
         checkTerminal(app, size, text) ||
         ignoredInput(app, text) ||
         checkMarkedRow(app, text) ||
+        (!closed && (await checkSearch(app, size, text, argument))) ||
         checkQuoted(app, text, argument)
       ) {
         assert.equal(closed, false);
@@ -1135,7 +1234,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     "review staged controls before replaying a later phase",
   );
   const all = await scenarios();
-  for (const title of onlyInPi) {
+  for (const title of [...onlyInPi, ...firstOnlyInPi.keys()]) {
     assert.ok(
       all.some((s) => s.name === title),
       "no such scenario: " + title,

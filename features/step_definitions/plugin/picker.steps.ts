@@ -32,6 +32,7 @@ import {
   projectLockAttempts,
   currentPickerScreen,
   openPicker,
+  pickerText,
 } from "../../lib/plugin-picker.ts";
 import { expandTokens, projectTokens } from "../../lib/run-tokens.ts";
 
@@ -351,7 +352,7 @@ Then("the plugin browser shows these rows:", function (this: ScenarioWorld, expe
   const tui = this.requireTuiSession();
   assert.deepStrictEqual(
     currentPickerScreen(tui).map((line) => projectTokens("", line, this.tokens)),
-    expected.replaceAll("\\u2013", "\u2013").split("\n"),
+    pickerText(expected).split("\n"),
   );
 });
 

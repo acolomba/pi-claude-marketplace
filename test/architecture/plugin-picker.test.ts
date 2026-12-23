@@ -7,9 +7,15 @@ import { finishRefresh } from "../../features/lib/picker-inspection.ts";
 import {
   isControlRow,
   openPicker,
+  pickerHints,
   type PickerTerminal,
+  pickerText,
+  pressFieldKey,
   pressPickerKey,
   removalChoice,
+  scrollbar,
+  searchField,
+  typePickerText,
   waitForInspectionCompletion,
   waitForPickerSettlement,
 } from "../../features/lib/plugin-picker.ts";
@@ -304,6 +310,133 @@ describe("pressPickerKey", () => {
     // assert
     assert.deepStrictEqual(terminal.screenLines(), EDITOR);
   });
+});
+
+test("pickerText decodes each escape of a scenario text", () => {
+  // act
+  const text = pickerText("\\u201capp\\u201d 1\\u20132");
+
+  // assert
+  assert.equal(text, "\u201capp\u201d 1\u20132");
+});
+
+describe("typePickerText", () => {
+  test("sends the whole text in one write", async () => {
+    // arrange
+    const typed = ["", "  Plugins  Browse", "", "  ❯ ⌕ app", "", "", "  Esc clear"];
+    const terminal = createFakeTerminal(BROWSER, [{ lines: typed }]);
+
+    // act
+    await typePickerText(terminal, "app");
+
+    // assert
+    assert.deepStrictEqual(terminal.inputs, ["app"]);
+    assert.deepStrictEqual(terminal.screenLines(), typed);
+  });
+
+  test("rejects text that changes nothing", async () => {
+    // arrange
+    const terminal = createFakeTerminal(BROWSER, [{ lines: BROWSER }]);
+
+    // act
+    const typing = typePickerText(terminal, "app");
+
+    // assert
+    await assert.rejects(typing, /after typing "app" timed out/u);
+  });
+});
+
+describe("pressFieldKey", () => {
+  test("accepts a caret movement that changes no text", async () => {
+    // arrange
+    const terminal = createFakeTerminal(BROWSER, [{ lines: BROWSER }]);
+
+    // act
+    await pressFieldKey(terminal, "Left");
+
+    // assert
+    assert.deepStrictEqual(terminal.inputs, ["\x1b[D"]);
+  });
+
+  test("rejects a key that closes the browser", async () => {
+    // arrange
+    const terminal = createFakeTerminal(BROWSER, [{ lines: EDITOR }]);
+
+    // act
+    const pressing = pressFieldKey(terminal, "Escape");
+
+    // assert
+    await assert.rejects(pressing, /expected the open browser after Escape/u);
+  });
+});
+
+test("pickerHints reads the last two rows", () => {
+  // arrange
+  const terminal = createFakeTerminal(BROWSER, []);
+
+  // act
+  const hints = pickerHints(terminal);
+
+  // assert
+  assert.deepStrictEqual(hints, ["", "Esc close"]);
+});
+
+function frame(...lines: string[]) {
+  return [
+    { kind: "resize" as const, columns: 30, rows: 5 },
+    { kind: "output" as const, text: lines.join("\r\n") },
+  ];
+}
+
+describe("searchField", () => {
+  for (const { title, line, field } of [
+    {
+      title: "the caret in wide text",
+      line: "  ❯ ⌕ 東\x1b[7m京\x1b[0m都",
+      field: { focused: true, text: "東|京都" },
+    },
+    {
+      title: "the caret after the text",
+      line: "  ❯ ⌕ app\x1b[7m \x1b[0m",
+      field: { focused: true, text: "app|" },
+    },
+    { title: "a committed search", line: "    ⌕ app", field: { focused: false, text: "app" } },
+    { title: "no field", line: "    app", field: undefined },
+  ]) {
+    test("reads " + title, async () => {
+      // act
+      const read = await searchField(frame("", line));
+
+      // assert
+      assert.deepStrictEqual(read, field);
+    });
+  }
+
+  test("rejects two fields", async () => {
+    // act
+    const read = searchField(frame("    ⌕ a", "    ⌕ b"));
+
+    // assert
+    await assert.rejects(read, /at most one search field/u);
+  });
+});
+
+describe("scrollbar", () => {
+  for (const { title, column, glyphs } of [
+    { title: "reads the glyphs four columns from the right", column: 26, glyphs: "↑┃│↓" },
+    { title: "ignores the same glyphs one column to the left", column: 25, glyphs: "" },
+  ]) {
+    test(title, async () => {
+      // arrange
+      const rows = Array.from("↑┃│↓").map((glyph) => " ".repeat(column) + glyph);
+
+      // act
+      const read = await scrollbar(frame(...rows));
+
+      // assert
+      assert.equal(read, glyphs);
+    });
+  }
 });
 
 describe("removalChoice", () => {
