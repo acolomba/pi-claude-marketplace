@@ -6000,3 +6000,45 @@ Noted 2026-12-22, when the parity-gaps records moved to `STATE-ARCHIVE.md`, whic
 - `09/`: UF-09-01 (the scan for `CLAUDE_` variables takes quadratic time; low).
 - `10/`: D-PG10-04 "Open /plugin manage" (IN-04), AR-10-01 and AR-10-02, the WR-01 residual, the fixture edit in `features/lib/mcp-configuration.ts`, and IN-01 to IN-08.
 - `11/`: the CommonMark verification override and the 14 judgment-tier prohibitions, the WR-01 rule for a frontmatter `name` that is blank, a list, or a mapping, and IN-01 to IN-05, IN-08, IN-09, and IN-11.
+
+## MCPTOOLHOOK-01: an MCP tool hook that times out does not stop the server's call
+
+Noted 2026-12-23 (runtime-gaps, Phase 14, D-RG14-02). pi-mcp-adapter's event `pi-mcp-adapter:runtime-tool-call:v1` takes no cancel signal, and its handler passes `undefined` where `executeCall` takes one (7.0.1 `index.ts:1339`). So when a hook's `timeout` ends or the user stops the action, the extension stops waiting and the server goes on. Claude Code 2.1.348 sent the server `notifications/cancelled`.
+
+Drafted request to pi-mcp-adapter (`.planning/upstream/pi-mcp-adapter-call-cancel.md`):
+
+> A caller of `pi-mcp-adapter:runtime-tool-call:v1` cannot cancel its call. Could the request take an optional `signal` that the handler passes to `executeCall`?
+
+It would unblock a cancelled server call at the timeout and when the user stops the action, as in Claude Code.
+
+Drafted only; nothing sent (D-RG-02).
+
+## MCPTOOLHOOK-02: a failed MCP tool hook cannot show the server's error text
+
+Noted 2026-12-23 (runtime-gaps, Phase 14, D-RG14-03). When a tool answers with `isError`, pi-mcp-adapter gives the caller only `MCP tool call failed: tool_error` and drops the tool's content (7.0.1 `index.ts:1342-1343`). So the extension shows a fixed sentence where Claude Code 2.1.357 shows the server's text, as in `PostCompact [srv/act] failed: ERR`.
+
+Drafted request to pi-mcp-adapter (`.planning/upstream/pi-mcp-adapter-tool-error-text.md`):
+
+> A failed answer of `pi-mcp-adapter:runtime-tool-call:v1` holds a code and no content. Could it carry the tool result that `executeCall` returned, in an optional `result` field?
+
+It would unblock the server's own text in the failure notice, in the lines after `/compact` and in the debug log.
+
+Drafted only; nothing sent (D-RG-02).
+
+## MCPTOOLHOOK-03: an MCP tool hook waits for every other server at the adapter's first start
+
+Noted 2026-12-23 (runtime-gaps, Phase 14, D-RG14-05). At its first start with no saved tool lists, pi-mcp-adapter connects every server before it serves a call (7.0.1 `init.ts:396-409`). With one hanging server, two calls to a healthy server failed after 30 seconds each, and the third worked (runs `ours-first` and `adapter-first` of `docs/research/claude-mcp-tool-hooks.md`). After `/new`, with saved tool lists, the call took 169 ms.
+
+Drafted request to pi-mcp-adapter (`.planning/upstream/pi-mcp-adapter-calls-during-startup.md`):
+
+> A call through `pi-mcp-adapter:runtime-tool-call:v1` waits until every startup server is done. Could a call that names its `server` wait for that server only?
+
+It would unblock a hook on a healthy server while another server hangs, instead of a wait of up to 30 seconds for each call.
+
+Drafted only; nothing sent (D-RG-02).
+
+## MCPTOOLHOOK-04: MCP tool hooks do not run under Pi's built-in MCP
+
+Noted 2026-12-23 (runtime-gaps, Phase 14, D-RG14-01). This is an open item of our own, and it has no request, because the project proposes no change to Pi (D-RG-02). Pi 1.9.1 gives an event handler no call that reaches an MCP tool. `executeTool` exists only in the context of a tool's own `execute`, `pi.getAllTools()` gives no function, and the built-in MCP has no event for a call (`docs/research/claude-mcp-tool-hooks.md`). So under the built-in MCP the extension reports an `mcp_tool` hook as unsupported, and a fresh install needs `--partial`. Under pi-mcp-adapter the same plugin supports the hook.
+
+**When to pick up:** when a Pi release gives an event handler a tool call with a result.
