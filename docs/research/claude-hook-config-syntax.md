@@ -524,6 +524,8 @@ This section turns each discovered field into a definitive IMPLEMENT / TOLERATE 
 | `"prompt"`   | ESCALATE | Spawns an LLM evaluation as the handler. Requires Pi's provider/model selection, prompt-template substitution, and result-JSON parsing infrastructure. None of which exists at the bridge layer.                                                                                                                              |
 | `"agent"`    | ESCALATE | Multi-turn experimental variant of `prompt`. Documented as experimental and may change.                                                                                                                                                                                                                                       |
 
+Corrected on 2026-12-23: pi-mcp-adapter now has a call that another extension can use, and `mcp_tool` hooks run through it ([Claude Code MCP tool hooks](claude-mcp-tool-hooks.md)). The other three types run too ([the handler types](claude-hook-handler-types.md#the-three-results)). The table and the next sentence are the record of 2026-06-13.
+
 A plugin whose `hooks.json` declares any handler with `type !== "command"` is marked `(unavailable) {unsupported hooks}`.
 
 #### `if` field

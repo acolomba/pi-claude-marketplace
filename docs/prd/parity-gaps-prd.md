@@ -294,15 +294,15 @@ Each row is one requirement, and the four tables hold 85 rows. A requirement tha
 
 ### 6.4 P3
 
-| ID                | Area          | Requirement                                                | Size   | Why not now                                                         |
-| ----------------- | ------------- | ---------------------------------------------------------- | ------ | ------------------------------------------------------------------- |
-| SKILL-08 / CMD-05 | Skills        | Honor `model` for the turn                                 | M      | Changes cost and model without a prompt; 0 uses                     |
-| SKILL-12          | Skills, Hooks | Run skill frontmatter `hooks` (see HOOK-19 in section 7.2) | L      | A new source of hooks with its own lifetime and trust rules; 0 uses |
-| HOOK-18           | Hooks         | `FileChanged` and `watchPaths`                             | M      | Close to rebuilding a subsystem; 0 uses                             |
-| HOOK-20           | Hooks         | `prompt` and `mcp_tool` handler types                      | M each | 0 official plugins use them                                         |
-| CORE-11           | Container     | A `validate` verb                                          | M      | No plugin needs it; a tool for plugin authors                       |
-| PI-02             | Container     | The plugin `settings.json` `agent` key                     | M      | Changes every session without a prompt; 0 uses in 76 plugins        |
-| PI-04             | Container     | `--plugin-dir` for one session                             | L      | Adds a third install origin, against SC-1                           |
+| ID                | Area          | Requirement                                                | Size   | Why not now                                                                                                                                              |
+| ----------------- | ------------- | ---------------------------------------------------------- | ------ | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| SKILL-08 / CMD-05 | Skills        | Honor `model` for the turn                                 | M      | Changes cost and model without a prompt; 0 uses                                                                                                          |
+| SKILL-12          | Skills, Hooks | Run skill frontmatter `hooks` (see HOOK-19 in section 7.2) | L      | A new source of hooks with its own lifetime and trust rules; 0 uses                                                                                      |
+| HOOK-18           | Hooks         | `FileChanged` and `watchPaths`                             | M      | Close to rebuilding a subsystem; 0 uses                                                                                                                  |
+| HOOK-20           | Hooks         | `prompt` and `mcp_tool` handler types                      | M each | 0 official plugins use them. Closed in runtime-gaps by D-RG12-01 to D-RG12-05 (`prompt`) and D-RG14-01 to D-RG14-05 (`mcp_tool`, through pi-mcp-adapter) |
+| CORE-11           | Container     | A `validate` verb                                          | M      | No plugin needs it; a tool for plugin authors                                                                                                            |
+| PI-02             | Container     | The plugin `settings.json` `agent` key                     | M      | Changes every session without a prompt; 0 uses in 76 plugins                                                                                             |
+| PI-04             | Container     | `--plugin-dir` for one session                             | L      | Adds a third install origin, against SC-1                                                                                                                |
 
 ### 6.5 Backlog items the analysis re-checked
 
@@ -411,7 +411,7 @@ Two small differences are recorded here and are not requirements. Claude Code 2.
 
 ### 7.2 Hooks
 
-**State of parity.** The bridge admits 10 of the 33 Claude Code hook events: `SessionStart`, `SessionEnd`, `UserPromptSubmit`, `PreToolUse`, `PostToolUse`, `PostToolUseFailure`, `Stop`, `StopFailure`, `PreCompact`, and `PostCompact`. It runs only the `command` handler type. It subscribes to 11 of Pi's 41 extension events. The largest gaps are not missing events. They are in the data that hooks receive and in the matcher parser, and they affect hooks that the project reports as supported.
+**State of parity.** The bridge admits 10 of the 33 Claude Code hook events: `SessionStart`, `SessionEnd`, `UserPromptSubmit`, `PreToolUse`, `PostToolUse`, `PostToolUseFailure`, `Stop`, `StopFailure`, `PreCompact`, and `PostCompact`. It runs only the `command` handler type (since runtime-gaps it runs all five, D-RG11-01 to D-RG14-05). It subscribes to 11 of Pi's 41 extension events. The largest gaps are not missing events. They are in the data that hooks receive and in the matcher parser, and they affect hooks that the project reports as supported.
 
 "The three tool events" below are `PreToolUse`, `PostToolUse`, and `PostToolUseFailure`.
 
@@ -517,7 +517,7 @@ Priority P1. Size M. Confidence Medium.
 | HOOK-19  | P2       | S      | `info` reports a plugin skill whose frontmatter declares `hooks`. Today the field is dropped with no message.                                                                                                                | Running those hooks is SKILL-12 (P3). 0 uses.                                                                                          |
 | HOOK-22  | P2       | S      | `InstructionsLoaded` runs for each context file Pi loads. Pi loads `CLAUDE.md` too.                                                                                                                                          | 0 uses.                                                                                                                                |
 | HOOK-18  | P3       | M      | `FileChanged` and `watchPaths`.                                                                                                                                                                                              | Needs a file watcher in this project. 0 uses.                                                                                          |
-| HOOK-20  | P3       | M each | `prompt` and `mcp_tool` handler types.                                                                                                                                                                                       | 0 uses.                                                                                                                                |
+| HOOK-20  | P3       | M each | `prompt` and `mcp_tool` handler types.                                                                                                                                                                                       | 0 uses. Closed in runtime-gaps by D-RG12-01 to D-RG12-05 (`prompt`) and D-RG14-01 to D-RG14-05 (`mcp_tool`, through pi-mcp-adapter).   |
 
 Decision 7 asks whether a plugin whose only unsupported hooks are on events that Pi never raises still needs `--partial`. Decision 26 covers three places where the hooks bridge accepts more than Claude Code does.
 

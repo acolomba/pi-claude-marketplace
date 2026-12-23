@@ -67,18 +67,65 @@ The missing API is a call from an event handler's context to a tool, with a resu
 
 `[probe]` The `bad-*` runs each put one odd entry on `PreToolUse` in a plugin, beside a correct hook.
 
-| Run                                             | Entry                                 | Result                                                                          |
-| ----------------------------------------------- | ------------------------------------- | ------------------------------------------------------------------------------- |
-| `bad-noserver`, `bad-notool`                    | no `server`, no `tool`                | the whole plugin does not load, so the correct hook does not run either         |
-| `bad-inputstr`, `bad-inputarr`, `bad-inputnull` | `input` is a string, a list or `null` | the same                                                                        |
-| `bad-tostr`, `bad-tozero`, `bad-toneg`          | `timeout` is `"5"`, 0 or -1           | the same                                                                        |
-| `bad-emptyserver`                               | `server` is `""`                      | loads, then fails with `MCP server '' not connected`                            |
-| `bad-emptytool`                                 | `tool` is `""`                        | loads, then fails with `Unknown tool:` and an empty name                        |
-| `bad-deep`                                      | `input` nested too deep               | loads, and the tool call is refused (see [Order and limits](#order-and-limits)) |
-| `bad-onfail`                                    | an unknown `onFailure` word           | loads, and the word has no effect                                               |
-| `bad-asyncf`, `bad-rewake`                      | `async`, `asyncRewake`                | loads, and the hook runs in line                                                |
+| Run                                             | Entry                                 | Result                                                                                                                               |
+| ----------------------------------------------- | ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| `bad-noserver`, `bad-notool`                    | no `server`, no `tool`                | the whole plugin does not load, so the correct hook does not run either                                                              |
+| `bad-inputstr`, `bad-inputarr`, `bad-inputnull` | `input` is a string, a list or `null` | the same                                                                                                                             |
+| `bad-tostr`, `bad-tozero`, `bad-toneg`          | `timeout` is `"5"`, 0 or -1           | the same                                                                                                                             |
+| `bad-emptyserver`                               | `server` is `""`                      | loads, then fails with `MCP server '' not connected`                                                                                 |
+| `bad-emptytool`                                 | `tool` is `""`                        | loads, then fails with `Unknown tool:` and an empty name                                                                             |
+| `bad-deep`                                      | `input` nested too deep               | loads, and the tool call is refused (see [Order and limits](#order-and-limits))                                                      |
+| `bad-onfail`                                    | an unknown `onFailure` word           | loads. The hook succeeded, so the run cannot show what the word does (see [An unknown `onFailure` word](#an-unknown-onfailure-word)) |
+| `bad-asyncf`, `bad-rewake`                      | `async`, `asyncRewake`                | loads, and the hook runs in line                                                                                                     |
 
-`[probe]` The debug log gives the reason for a plugin that does not load: `Invalid mcp_tool hook (…)`, and after it `a PreToolUse/PermissionRequest hook that cannot be loaded may be what guards the permissions declared beside it`. That reason names two events, so Claude Code could handle an entry on another event in another way. No run tried one.
+`[probe]` The debug log gives the reason for a plugin that does not load: `Invalid mcp_tool hook (…)`, and after it `a PreToolUse/PermissionRequest hook that cannot be loaded may be what guards the permissions declared beside it`. That reason names two events. The next section has the other events.
+
+### A wrong entry, by event
+
+The first version of this page knew the result for `PreToolUse` only. Later runs of 2026-12-23 tried the other events, and this section was added on that day.
+
+`[probe]` In each run `A-*` and `A2-*`, a plugin had one wrong entry on the event under test. It also had one skill and good hooks in the same group, in a second group of that event and on two other events.
+
+| Events                                                    | What one wrong entry does                                                        |
+| --------------------------------------------------------- | -------------------------------------------------------------------------------- |
+| `PreToolUse`, `PermissionRequest`, `PreSkillShellCommand` | the whole plugin does not load: no hook of any event runs, and the skill is gone |
+| the 32 other events below                                 | only that entry is ignored. The other hooks and the skill work                   |
+
+The 32 events are `UserPromptSubmit`, `UserPromptExpansion`, `PostToolUse`, `PostToolUseFailure`, `PostToolBatch`, `PermissionDenied`, `Stop`, `StopFailure`, `Interrupt`, `SessionStart`, `SessionEnd`, `Setup`, `PreCompact`, `PostCompact`, `Notification`, `SubagentStart`, `SubagentStop`, `TaskCreated`, `TaskCompleted`, `TeammateIdle`, `ConfigChange`, `CwdChanged`, `DirectoryAdded`, `FileChanged`, `WorktreeCreate`, `WorktreeRemove`, `Elicitation`, `ElicitationResult`, `InstructionsLoaded`, `MessageDisplay`, `PreModelSwitch` and `PostModelSwitch`. Not every one of them fired in these short runs. For those that did not, the evidence is the debug line, the number of hooks that Claude Code registered, and the good hooks that ran on the other events.
+
+The debug log of an ignored entry says `Plugin p1: hooks.PostToolUse.0.hooks.0: Invalid mcp_tool hook (…); entry ignored`.
+
+`[probe]` These are the faults and what the debug log says about each.
+
+| Entry                                                       | Text in the debug log                                                                                            |
+| ----------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| `input` is a string                                         | `Invalid mcp_tool hook (input: Invalid input: expected record, received string)`                                 |
+| `input` is a list                                           | `Invalid mcp_tool hook (input: Invalid input: expected record, received array)`                                  |
+| `input` is `null`                                           | `Invalid mcp_tool hook (input: Invalid input: expected record, received null)`                                   |
+| no `server`                                                 | `Invalid mcp_tool hook (server: Invalid input: expected string, received undefined)`                             |
+| no `tool`                                                   | `Invalid mcp_tool hook (tool: Invalid input: expected string, received undefined)`                               |
+| `timeout` is `"5"`                                          | `Invalid mcp_tool hook (timeout: Invalid input: expected number, received string)`                               |
+| a `command` hook with no `command`                          | `Invalid command hook (command: Invalid input: expected string, received undefined)`                             |
+| `type` is `"nosuch"`                                        | `Unknown hook type "nosuch"`                                                                                     |
+| a `command` or `http` hook with an unknown `onFailure` word | `Invalid command hook (onFailure: Invalid option: expected one of "continue"\|"block")`, or the same with `http` |
+
+The first eight faults ran on `PreToolUse`, `UserPromptSubmit`, `PostToolUse`, `Stop`, `SessionStart`, `SessionEnd`, `PreCompact`, `Notification` and `SubagentStop`. The last one ran on `PreToolUse` and `UserPromptSubmit`. On every other event above, only an `input` that is a string was tried, and on `PermissionRequest` and `PreSkillShellCommand` some of the other faults too.
+
+For an `input` that is not an object, this extension refuses the plugin's hooks file on every event (D-RG2-02, D-RG14-05). So on the 32 events it is stricter than Claude Code.
+
+### An unknown `onFailure` word
+
+Corrected on 2026-12-23: the first version of this page said that an unknown word has no effect, because of the run `bad-onfail`. The hook of that run succeeded, so it could not show an effect. The word acts as `"block"`.
+
+`[probe]` In the runs `F-mcp-*` the hook's tool answered with an error, on `PreToolUse` and on `UserPromptSubmit`. The runs `F-cmd-*` did the same with a `command` hook that exits with 1.
+
+| `onFailure`                  | `mcp_tool`                                                             | `command` that exits with 1           |
+| ---------------------------- | ---------------------------------------------------------------------- | ------------------------------------- |
+| not set, or `"continue"`     | the action goes on                                                     | the action goes on                    |
+| `"block"`                    | blocked                                                                | blocked                               |
+| `"bogus"`, `""`, `1`, `null` | blocked, with the text `failed; blocking because onFailure is "block"` | a wrong entry, so the hook never runs |
+
+This extension does the same: on an `mcp_tool` hook, each value that is set and is not `"continue"` acts as `"block"` (D-RG14-05).
 
 ## Values from the event in `input`
 
@@ -198,12 +245,16 @@ The second column is Claude Code with the plugin `p1`, its server `db` and the u
 | 16,000 characters                         | the raw result         | the whole text                                                   |
 | 17,000 and 51,150 characters              | `{"omitted": true, …}` | the whole text                                                   |
 | 17,000 characters and `structuredContent` | omitted                | the whole text, and a part that starts with `structuredContent:` |
-| 60,000 characters                         | omitted                | a notice of 248 characters, with `details.outputGuard`           |
+| 60,000 characters                         | omitted                | a short notice, with `details.outputGuard`                       |
 | 2,500 short lines                         | the raw result         | cut text, with `details.outputGuard`                             |
 | 20,000,000 characters                     | none: `call_failed`    | none                                                             |
 | `content: []`                             | `{"content": []}`      | the words `(empty result)`                                       |
 | only `structuredContent`                  | the raw result         | its JSON text                                                    |
 | `isError: true`                           | none: `tool_error`     | none                                                             |
+
+`[pi-probe]` Corrected on 2026-12-23: the table gave the notice for 60,000 characters a length of 248. A second run got 252. The notice names the path of the adapter's temporary file, so its length depends on the machine.
+
+That second run is the test `test/integration/mcp-tool-call-conformance.test.ts`. It checks ten answers of the installed adapter. No answer differed from this page in its kind, cause, code or shape.
 
 `[installed source]` The adapter keeps the raw result up to 16 KiB (`mcp-output-guard.ts:14-16`). It saves a longer text to a temporary file. The user's `outputGuard` settings can move these limits. So the answer must come from `mcpResult` first. Otherwise the words `(empty result)` would reach the model as text that the server never sent.
 
@@ -242,6 +293,24 @@ The note is `Details are left out of this message, since the MCP server may have
 The phase research took an answer with no hook output field for a failure on every event. The runs disproved that: it fails on three events only.
 
 `[probe]` Not every pair of a row and an event was run. `PreToolUse` had every row. `PostToolUse` had every row too, but not every answer in it: an empty answer, `{broken`, `[1]`, `{"reason":"R"}`, `suppressOutput` and `continue: true` were not tried there. The prompt events, `PostToolUseFailure`, `PostCompact` and `PreCompact` had plain text, `{"foo":1}` and `{broken}`. `Stop` had plain text and `{broken}`. `SubagentStart` and `SessionStart` had plain text.
+
+### Fields with a wrong type
+
+`[probe]` The runs `s-PreToolUse` and `s-PostToolUse` were added on 2026-12-23. Each gave the same 23 answers to a hook with `onFailure: "block"`. In the table, `H{…}` stands for a `hookSpecificOutput` object that names the right event and also holds the fields shown.
+
+| Answer                                                                                                  | `PreToolUse`                      | `PostToolUse`    |
+| ------------------------------------------------------------------------------------------------------- | --------------------------------- | ---------------- |
+| `{"reason":5}`, also beside `"continue":true` or `"decision":"approve"`                                 | failure: looks like JSON          | the same failure |
+| `{"stopReason":5}`, `{"suppressOutput":"x"}`, `{"terminalSequence":5}`, `{"continue":null}`             | failure: looks like JSON          | the same failure |
+| `{"hookSpecificOutput":null}`, `{"hookSpecificOutput":[]}`                                              | failure: looks like JSON          | the same failure |
+| `H{"additionalContext":5}`                                                                              | failure: looks like JSON          | the same failure |
+| `H{"permissionDecision":"allow","permissionDecisionReason":5}`, `H{"permissionDecision":null}`          | failure: looks like JSON          | success          |
+| `H{"updatedInput":"x"}`, `H{"updatedInput":[1]}`, `H{"permissionDecision":"allow","updatedInput":null}` | failure: looks like JSON          | success          |
+| `{"async":true}`, `{"async":true,"asyncTimeout":"x"}`, `{"async":false}`                                | failure: not a hook's JSON output | success          |
+| `H{"extra":1}`, `H{"updatedToolOutput":5}`, `H{"suppressOriginalPrompt":"x"}`                           | success                           | success          |
+| `{"terminalSequence":"x"}`, `{"continue":true,"__proto__":{"decision":"block"}}`                        | success                           | success          |
+
+So a wrong type in `reason` or `additionalContext` fails on both events. One in `permissionDecision`, `permissionDecisionReason` or `updatedInput` fails on `PreToolUse` only. The field `reason` is no hook output field by itself, because `{"reason":"R"}` alone fails as not a hook's JSON output, but its type still counts. This extension follows these results (D-RG14-03).
 
 ### What a block does
 
@@ -433,6 +502,8 @@ The five decisions were settled autonomously on 2026-12-23. Their full text is i
 | D-RG14-04 | The hook is always staged. Its verdict follows the active MCP implementation: supported under the adapter, `{unsupported hooks, requires pi-mcp-adapter}` under the built-in MCP, `{requires pi-mcp-adapter}` with neither. |
 | D-RG14-05 | The session events, the names, and the limits.                                                                                                                                                                              |
 
+pi-mcp-adapter turns Pi's built-in MCP off in the user's Pi settings. So after a user removes the adapter, no MCP implementation runs until the user also turns the built-in MCP on again ([Choosing an implementation](../mcp-compatibility.md#choosing-an-implementation)). Until then the hook's verdict is the one for neither.
+
 The result differs from Claude Code in these points.
 
 The call:
@@ -478,7 +549,7 @@ Claude Code:
 - `SessionStart` at a launch with `--continue` or `--resume`. The runs launched new sessions only.
 - `onFailure: "block"` on `SubagentStop`, and a too deep `input` on `PreToolUse` with that option.
 - The answers that no run tried on `PostToolUse` and on the other events, as listed under [Which answers fail on which event](#which-answers-fail-on-which-event).
-- A wrong entry, such as an `input` that is a string, on an event other than `PreToolUse`.
+- An unknown `onFailure` word with a failed call on an event other than `PreToolUse` and `UserPromptSubmit`.
 - What waits for a server that is still connecting, and a server that Claude Code calls `cached`.
 - An HTTP server, and a server that needs sign-in.
 - A hook inside a Claude Code subagent.
