@@ -2173,6 +2173,14 @@ const tab = "\t";
 const shiftTab = "\x1b[Z";
 const names = (...plugins: string[]) => market(plugins.map((name) => plugin({ name })));
 
+const answer = ({ plugin: name }: PickerResult) =>
+  Promise.resolve(
+    outcome({ info: { name, status: "available", componentsResolved: true, components: {} } }),
+  );
+const mixed = (offers: string[], held: string[]) => [
+  market([...offers.map((name) => plugin({ name })), ...held.map((name) => installed({ name }))]),
+];
+
 function fieldRow(screen: string): string | undefined {
   return screen.split("\n").find((line) => /^(?:❯ )?⌕ /u.test(line));
 }
@@ -2240,23 +2248,33 @@ test("starts a search with a character that has no key name", () => {
   assert.match(found, /○ app [\s\S]*1\u20131 of 1/u);
 });
 
-test("drops text while a page reads or an operation writes", async () => {
-  // arrange
-  const pending = delayedCommand();
-  const view = setup([names("app", "lint")], { perform: () => pending.promise });
-  view.key(enter);
-  const reading = view.screen();
+for (const { title, held, keys } of [
+  { title: "a page reads", held: "info", keys: [enter] },
+  { title: "an operation writes", held: "install", keys: [enter, enter, enter] },
+] as const) {
+  test("drops text typed while " + title, async () => {
+    // arrange
+    const pending = delayedCommand();
+    const view = setup(mixed(["app", "lint"], []), {
+      perform: (selection) => (selection.action === held ? pending.promise : answer(selection)),
+    });
+    await view.press(...keys);
+    const waiting = view.screen();
 
-  // act
-  const typed = view.key("l");
-  pending.resolve(outcome());
-  await setImmediate();
-  const list = view.key(escape);
+    // act
+    const typed = view.key("l");
+    pending.resolve(await answer({ ...plugin(), plugin: "app", action: held }));
+    await setImmediate();
+    const list = await view.press(escape);
 
-  // assert
-  assert.equal(typed, reading);
-  assert.equal(fieldRow(list), "⌕ Search plugins…");
-});
+    // assert
+    assert.equal(view.calls.at(-1)?.action, held);
+    assert.match(waiting, /Working…/u);
+    assert.equal(typed, waiting);
+    assert.equal(fieldRow(list), "⌕ Search plugins…");
+    assert.match(list, /1\u20132 of 2/u);
+  });
+}
 
 test("TUI-S23: Escape clears the text, leaves the field, clears the search and then closes", () => {
   // arrange
@@ -2353,14 +2371,6 @@ test("the tab keys change nothing in a catalog or its empty field", async () => 
   assert.deepStrictEqual(unchanged, Array(4).fill(catalog));
   assert.equal(focusedRow(field), "❯ ⌕ Search plugins…");
 });
-
-const answer = ({ plugin: name }: PickerResult) =>
-  Promise.resolve(
-    outcome({ info: { name, status: "available", componentsResolved: true, components: {} } }),
-  );
-const mixed = (offers: string[], held: string[]) => [
-  market([...offers.map((name) => plugin({ name })), ...held.map((name) => installed({ name }))]),
-];
 
 for (const { title, action, before, after, inputs, keys, focused } of [
   {
@@ -2643,3 +2653,38 @@ test("an empty field over a list with nothing to install leads back to the list"
   assert.equal(fieldRow(list), "⌕ Search plugins…");
   assert.equal(view.exits(), 0);
 });
+
+for (const { size, count } of [
+  { size: "one hit", count: () => 1 },
+  { size: "one full page", count: (page: number) => page },
+  { size: "one hit more than a page", count: (page: number) => page + 1 },
+  { size: "2,000 hits", count: () => 2000 },
+]) {
+  test("the keys reach the first and the last of " + size, () => {
+    // arrange
+    const lists = (hits: number) => [
+      market(
+        [
+          "zoo",
+          ...Array.from({ length: hits }, (_, i) => "lib-" + String(i + 1).padStart(4, "0")),
+        ].map((name) => plugin({ name, description: undefined })),
+      ),
+    ];
+    const page = setup(lists(2000)).screen().match(/○ /gu)?.length ?? 0;
+    const hits = count(page);
+    const view = setup(lists(hits));
+    for (const input of ["l", "i", "b", enter]) {
+      view.key(input);
+    }
+
+    // act
+    const last = view.key(end);
+    const first = view.key(home);
+
+    // assert
+    assert.match(String(focusedRow(last)), new RegExp("lib-" + String(hits).padStart(4, "0")));
+    assert.ok(last.includes("\u2013" + String(hits) + " of " + String(hits)), last);
+    assert.match(String(focusedRow(first)), /lib-0001/u);
+    assert.equal(/[│┃]/u.test(last), hits > page);
+  });
+}
