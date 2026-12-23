@@ -1,9 +1,9 @@
 ---
 phase: "15"
 slug: "agent-memory-turns-and-isolation"
-status: draft
-nyquist_compliant: false
-wave_0_complete: false
+status: validated
+nyquist_compliant: true
+wave_0_complete: true
 created: "2026-12-23"
 ---
 
@@ -46,12 +46,12 @@ Use isolated homes, the pinned local pi-subagents, and scripted models. No netwo
 
 ## Wave 0 gaps
 
-- [ ] Two new steps in `features/step_definitions/agent/runs.steps.ts`: the agent's model call names its memory file once and holds the note.
-- [ ] The example in `features/agent/frontmatter.feature` that uses `memory` as a dropped field moves to `isolation`, in the same commit as the converter.
+- [x] Two new steps in `features/step_definitions/agent/runs.steps.ts`: the agent's model call names its memory file once and holds the note.
+- [x] The example in `features/agent/frontmatter.feature` that uses `memory` as a dropped field moves to `isolation`, in the same commit as the converter.
 
 ## Sign-off
 
-- [ ] Each task has an automated or justified manual check.
-- [ ] The scenarios check the file and the note, never pi-subagents' own sentences.
-- [ ] Each wave passes the combined npm run check.
-- [ ] AGFD-01 and AGFD-02 have recorded evidence and documented companion limits.
+- [x] Each task has an automated or justified manual check.
+- [x] The scenarios check the file and the note, never pi-subagents' own sentences.
+- [x] Each wave passes the combined npm run check.
+- [x] AGFD-01 and AGFD-02 have recorded evidence and documented companion limits.

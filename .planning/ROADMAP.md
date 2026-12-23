@@ -647,9 +647,9 @@ Plans:
   1. If the research confirms the field at the floor, a plugin agent with `memory: user` or `memory: project` installs with the memory field of pi-subagents and a path for each agent. Otherwise AGFD-01 closes as a named gap. `memory: local` closes as a named gap or a recorded decision (AGFD-01).
   2. `maxTurns` and `isolation` each close in one of the three states of REQUIREMENTS.md, and each dropped field stays reported where it is reported today: `apply`, `import`, `reset` and `marketplace update` (AGFD-02).
   3. Each translated field has a cucumber scenario that fails without the change, and each named pi-subagents gap has a drafted request under `.planning/upstream/`.
-**Plans**: 0/2 plans executed
-- [ ] 15-01-PLAN.md — An agent with user or project memory keeps its notes, and the other values and fields stay reported (wave 1)
-- [ ] 15-02-PLAN.md — One page about agent memory and the fields without effect, the evidence, the decisions and the drafted requests (wave 1)
+**Plans**: 2/2 plans executed
+- [x] 15-01-PLAN.md — An agent with user or project memory keeps its notes, and the other values and fields stay reported (wave 1)
+- [x] 15-02-PLAN.md — One page about agent memory and the fields without effect, the evidence, the decisions and the drafted requests (wave 1)
 
 #### Phase 16: Hooks for a Typed Shell Line
 
@@ -664,9 +664,9 @@ Plans:
   1. A recorded probe or binary read answers the question, and HEVT-10 closes in the state that the evidence gives.
   2. If Claude Code runs the hooks: they run for a `!` line on Pi's `user_bash` event, and a cucumber scenario fails without the change.
   3. If it does not: the evidence is recorded, and a `!` line runs no tool hook.
-**Plans**: 0/1 plans executed
+**Plans**: 1/1 plans executed
 
-- [ ] 16-01-PLAN.md — Guard scenario, decision, evidence page and guide for a typed shell line (wave 1)
+- [x] 16-01-PLAN.md — Guard scenario, decision, evidence page and guide for a typed shell line (wave 1)
 
 #### Phase 17: Close
 
@@ -834,8 +834,8 @@ Plans:
 | 12. Prompt Hooks | 13/13 | Complete    | 2026-12-22 |
 | 13. Agent Hooks | 17/17 | Complete    | 2026-12-22 |
 | 14. MCP Tool Hooks | 16/16 | Complete    | 2026-12-23 |
-| 15. Agent Memory, Turns, and Isolation | 0/2 | Not started | - |
-| 16. Hooks for a Typed Shell Line | 0/1 | Not started | - |
+| 15. Agent Memory, Turns, and Isolation | 2/2 | In Progress | - |
+| 16. Hooks for a Typed Shell Line | 1/1 | In Progress | - |
 | 17. Close | 0/0 | Not started | - |
 
 ## Carried Forward

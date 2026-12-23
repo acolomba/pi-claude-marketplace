@@ -5,16 +5,16 @@ milestone_name: Claude Code Run-time Parity Gaps
 current_phase: 15
 current_phase_name: Agent Memory, Turns, and Isolation
 status: executing
-stopped_at: Phase 14 is complete. Phase 15 (Agent Memory, Turns, and Isolation) runs its two plans in one wave.
+stopped_at: Phases 15 and 16 have all plans executed, reviewed and merged. The full check runs, then each phase is verified. The research for Phase 17 runs beside it.
 last_updated: "2026-12-23T22:46:29.476Z"
 last_activity: 2026-12-23
-last_activity_desc: Phase 14 is complete. Phase 15 (Agent Memory, Turns, and Isolation) runs its two plans in one wave.
+last_activity_desc: Phases 15 and 16 have all plans executed, reviewed and merged. The full check runs, then each phase is verified. The research for Phase 17 runs beside it.
 state_head: e01e7fe90722dac30bf0169d2aa84d7c6382cb82
 progress:
   total_phases: 17
   completed_phases: 14
   total_plans: 156
-  completed_plans: 153
+  completed_plans: 156
   percent: 82
 ---
 
@@ -32,9 +32,9 @@ component as a working Pi artifact.
 ## Current Position
 
 Phase: 15 (Agent Memory, Turns, and Isolation) — EXECUTING
-Plan: 1 of 2
-Status: Phase 14 is complete. Phase 15 (Agent Memory, Turns, and Isolation) runs its two plans in one wave.
-Last activity: 2026-12-23 — Phase 14 is complete. Phase 15 (Agent Memory, Turns, and Isolation) runs its two plans in one wave.
+Plan: 2 of 2
+Status: Phases 15 and 16 have all plans executed, reviewed and merged. The full check runs, then each phase is verified. The research for Phase 17 runs beside it.
+Last activity: 2026-12-23 — Phases 15 and 16 have all plans executed, reviewed and merged. The full check runs, then each phase is verified. The research for Phase 17 runs beside it.
 
 Progress: [████████░░] 82%
 
