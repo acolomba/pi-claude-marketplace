@@ -1,5 +1,7 @@
 /** @fileoverview Input facts and literal keystrokes shared by both browser terminals. */
 
+import { pickerKeys } from "../features/lib/plugin-picker.ts";
+
 const empty = { markets: [], plugins: [], installations: [], declarations: [] };
 const local = {
   ...empty,
@@ -248,16 +250,7 @@ const keys = {
   I: installed,
   Back: back,
   Exit: exit,
-  Enter: { name: "Enter", text: "\r" },
-  Up: { name: "Up", text: "\x1b[A" },
-  Down: { name: "Down", text: "\x1b[B" },
-  Right: { name: "Right", text: "\x1b[C" },
-  Left: { name: "Left", text: "\x1b[D" },
-  Tab: { name: "Tab", text: "\t" },
-  "Shift+Tab": { name: "Shift+Tab", text: "\x1b[Z" },
-  Home: { name: "Home", text: "\x1b[H" },
-  End: { name: "End", text: "\x1b[F" },
-  Space: { name: "Space", text: " " },
+  ...Object.fromEntries(Object.entries(pickerKeys).map(([name, text]) => [name, { name, text }])),
   Interrupt: { name: "Interrupt", text: "\x03", exit: true },
   Release: { name: "Release Enter", text: "\x1b[13;1:3u", unchanged: true },
   Secondary: { name: "Secondary button", text: "\x1b[<2;4;8M", unchanged: true },

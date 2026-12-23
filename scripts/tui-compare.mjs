@@ -254,23 +254,23 @@ function checkRun(source, scenario, expected, actual) {
 const decision = "01-CASES.md#controls-that-span-phases (2026-12-20)";
 const controls = [
   { due: 8, label: "? help", find: " · ? help", line: -1 },
-  { due: 2, label: "Pending, Messages, Settings", find: " Pending  Messages  Settings", line: 1 },
+  { due: 3, label: "Pending, Messages, Settings", find: " Pending  Messages  Settings", line: 1 },
   {
-    due: 2,
+    due: 3,
     label: "Pending, Messages (1), Settings",
     find: " Pending  Messages (1)  Settings",
     line: 1,
   },
   {
-    due: 2,
+    due: 3,
     label: "Pending, Messages (2), Settings",
     find: " Pending  Messages (2)  Settings",
     line: 1,
   },
   { due: 3, label: "Messages (2)", find: "  Messages (2)", line: 1 },
   { due: 3, label: "Messages (1)", find: "  Messages (1)", line: 1 },
-  { due: 2, label: "Compact tab count", find: "/6 ›", replacement: "/3 ›", line: 1 },
-  { due: 2, label: "Type to search", find: " · type to search", line: -2 },
+  { due: 3, label: "Compact tab count", find: "/6 ›", replacement: "/3 ›", line: 1 },
+  { due: 3, label: "Type to search", find: " · type to search", line: -2 },
   { due: 4, label: "Space select", find: " · Space select", line: -2, before: " · Enter details" },
   { due: 4, label: "Space select", find: " · Space select", line: -2, before: " · Enter open" },
   {
@@ -344,11 +344,11 @@ const hiddenRows = [
   [5, "    [ ] Prune unused dependencies"],
   [5, "    Update plugins"],
   [5, "    Reinstall plugins"],
-  [2, "    Scope ^S: (x) All  ( ) Project  ( ) User   Filters ^F"],
-  [2, "    Scope ^S: (x) All  ( ) Project  ( ) User"],
-  [2, "    ⌕ Search plugins…"],
-  [2, "    ⌕ Search installed plugins…"],
-  [2, "    ⌕ Search marketplaces…"],
+  [3, "    Scope ^S: (x) All  ( ) Project  ( ) User   Filters ^F"],
+  [3, "    Scope ^S: (x) All  ( ) Project  ( ) User"],
+  [3, "    ⌕ Search plugins…"],
+  [3, "    ⌕ Search installed plugins…"],
+  [3, "    ⌕ Search marketplaces…"],
   [6, "    Update marketplace"],
   [6, "    Enable autoupdate"],
   [6, "    Remove marketplace"],
@@ -635,7 +635,7 @@ function stageNoOffers(frame, context, changes) {
     return;
   }
 
-  const due = filtered ? 2 : 6;
+  const due = filtered ? 3 : 6;
   if (context.phase >= due || (filtered && rowText(rows.at(-2)) !== "  Ctrl+F filters")) {
     return;
   }
@@ -728,7 +728,7 @@ function revealLibrary({ columns, rows }, context, changes) {
     context.id !== "R14-long" ||
     columns !== 60 ||
     rows.length !== 20 ||
-    context.phase >= 2 ||
+    context.phase >= 3 ||
     rowText(rows[3]) !== "  ‹ tools [project]" ||
     !changes.some(({ control }) => control === "⌕ Search plugins…")
   ) {
@@ -755,7 +755,7 @@ function revealLibrary({ columns, rows }, context, changes) {
   assert.equal(rowText(rows[17]), "  1\u201312 of 12" + reload);
   const hint = applyControl(
     { columns, rows },
-    { due: 2, label: "Catalog paging", find: "PgUp/Dn · ", line: -1, before: "Esc back" },
+    { due: 3, label: "Catalog paging", find: "PgUp/Dn · ", line: -1, before: "Esc back" },
     context,
   );
   assert.ok(hint);
@@ -764,7 +764,7 @@ function revealLibrary({ columns, rows }, context, changes) {
       ...context,
       decision,
       control: "Search row (last library)",
-      due: 2,
+      due: 3,
       row: 16,
       removed,
       inserted: structuredClone(last),

@@ -8,26 +8,11 @@ import { test } from "node:test";
 import { pathToFileURL } from "node:url";
 import { stripVTControlCharacters } from "node:util";
 
-import { removalChoice } from "../features/lib/plugin-picker.ts";
+import { isControlRow, pickerKeys, removalChoice } from "../features/lib/plugin-picker.ts";
 
 import { catalogSource, referenceDescription } from "./tui-browser-cases.mjs";
 import { scenarios } from "./tui-gherkin.mjs";
 import { checkRemovalForm, removalPath, seed, withReference } from "./tui-reference.mjs";
-
-const keys = {
-  Tab: "\t",
-  "Shift+Tab": "\x1b[Z",
-  Enter: "\r",
-  Escape: "\x1b",
-  Space: " ",
-  Right: "\x1b[C",
-  Left: "\x1b[D",
-  Up: "\x1b[A",
-  Down: "\x1b[B",
-  Home: "\x1b[H",
-  End: "\x1b[F",
-  "Ctrl+C": "\x03",
-};
 
 function table(step) {
   const [header, ...rows] = step.argument.dataTable.rows;
@@ -261,16 +246,8 @@ function populatePlugins(fixture, offers) {
 
 function sharedRows(app) {
   const hidden = new Set([
-    "Scope ^S: (x) All  ( ) Project  ( ) User   Actions ^A",
-    "Scope ^S: (x) All  ( ) Project  ( ) User   Add marketplace ^N   Actions ^A   Bootstrap ^B",
-    "Scope ^S: (x) All  ( ) Project  ( ) User",
     "Add marketplace ^N   Actions ^A   Bootstrap ^B",
-    "⌕ Search marketplaces…",
-    "⌕ Search installed plugins…",
-    "Scope ^S: (x) All  ( ) Project  ( ) User   Filters ^F   Bootstrap ^B",
-    "Scope ^S: (x) All  ( ) Project  ( ) User   Filters ^F",
     "Bootstrap ^B",
-    "⌕ Search plugins…",
     "Update marketplace",
     "Update plugins",
     "Reinstall plugins",
@@ -286,7 +263,9 @@ function sharedRows(app) {
   const rows = app
     .render()
     .slice(3, -2)
-    .map((line) => stripVTControlCharacters(line).trim())
+    .map(stripVTControlCharacters)
+    .filter((line) => !isControlRow(line))
+    .map((line) => line.trim())
     .filter((line) => line && !hidden.has(line))
     .map((line) =>
       line
@@ -700,14 +679,14 @@ async function checkPruneDefault(Browser, fixture, size) {
   try {
     seed(app, fixture);
     press();
-    assert.match(press(keys.Right).join("\n"), /❯ ● app .*@tools {2}\[project\]/u);
-    assert.match(press(keys.Enter).join("\n"), /❯ Disable plugin/u);
-    assert.match(press(keys.End).join("\n"), /❯ Info/u);
-    assert.match(press(keys.Up).join("\n"), /❯ Uninstall/u);
-    checkRemovalForm(press(keys.Enter), { focus: 0, prune: true }, 1);
-    checkRemovalForm(press(keys.Down), { focus: 1, prune: true }, 1);
-    checkRemovalForm(press(keys.Down), { focus: 2, prune: true }, 1);
-    const preview = press(keys.Enter);
+    assert.match(press(pickerKeys.Right).join("\n"), /❯ ● app .*@tools {2}\[project\]/u);
+    assert.match(press(pickerKeys.Enter).join("\n"), /❯ Disable plugin/u);
+    assert.match(press(pickerKeys.End).join("\n"), /❯ Info/u);
+    assert.match(press(pickerKeys.Up).join("\n"), /❯ Uninstall/u);
+    checkRemovalForm(press(pickerKeys.Enter), { focus: 0, prune: true }, 1);
+    checkRemovalForm(press(pickerKeys.Down), { focus: 1, prune: true }, 1);
+    checkRemovalForm(press(pickerKeys.Down), { focus: 2, prune: true }, 1);
+    const preview = press(pickerKeys.Enter);
     assert.equal(preview[3], "  ‹ Uninstall app?");
     assert.ok(preview.includes("    Project / Base · app"));
     assert.ok(preview.includes("      app@tools"));
@@ -716,9 +695,9 @@ async function checkPruneDefault(Browser, fixture, size) {
       /Prune unused dependency installations throughout this scope\./,
     );
     assert.ok(frames.at(-1).rows.some((line) => line.includes("\x1b[7m Cancel \x1b[0m")));
-    assert.deepEqual(press(keys.Right), preview);
+    assert.deepEqual(press(pickerKeys.Right), preview);
     assert.ok(frames.at(-1).rows.some((line) => line.includes("\x1b[7m Uninstall \x1b[0m")));
-    press(keys.Enter);
+    press(pickerKeys.Enter);
     assert.deepEqual(frames.at(-1).installed, ["app@tools:user", "lib@tools:user"]);
   } finally {
     app.dispose();
@@ -1091,25 +1070,58 @@ async function replayEntry(Browser, fixture, size, steps, setup) {
   }
 }
 
+// These scenarios need Pi's own modes, files, processes or errors. The
+// prototype models none of them.
+const onlyInPi = new Set([
+  "A changed generation blocks the confirmed install",
+  "A concurrent install in the same layer is refused without another write",
+  "A dependency already installed is reported as skipped",
+  "A failed install leaves the browser usable",
+  "A failed refresh cannot erase the installation result",
+  "A missing offer in an existing project marketplace prevents fallback",
+  "A no-op never reports a new installation",
+  "A pending declaration survives installation in another configuration",
+  "An install warning stays with the installed plugin",
+  "An unreadable catalog leaves the other offers usable",
+  "An unreadable configuration prevents an install",
+  "Browse hides an invalid project hosted source",
+  "Browse hides an invalid user url source",
+  "Browse separates addable plugins from installed and unavailable records",
+  "Browse with an argument is rejected",
+  "Browsing outside the terminal UI is refused with a pointer to list",
+  "Cancelling on the first screen leaves both scopes unchanged",
+  "Catalog text cannot forge an action",
+  "Closing during installation lets the real command finish once",
+  "Interrupting the browser returns control to Pi",
+  "JSON mode directs both browser commands to list",
+  "Noninteractive browse rejects arguments before opening the browser",
+  "Print mode leaves both browser commands silent",
+  "Reloading Pi after browser exit leaves one usable browser",
+  "The plugin command with no subcommand is refused as browse outside the terminal UI",
+  "The terminal rejects browse arguments before opening the browser",
+]);
+
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  // The omissions used for these row assertions have their first expiry in Phase 2.
+  // Which hidden controls these row assertions may leave out depends on the
+  // current phase. See "Controls that span phases" in 01-CASES.md.
   const state = await readFile(".planning/STATE.md", "utf8");
   assert.match(state, /^milestone: plugin-browser-tui$/m);
   assert.match(
     state,
-    /^current_phase: 0?1$/m,
+    /^current_phase: 0?2$/m,
     "review staged controls before replaying a later phase",
   );
-  const selected = (await scenarios()).filter((s) =>
-    new RegExp(
-      process.argv[2] ??
-        "^(A fresh browser lists installed plugins|Without inverse styling|Down during a marketplace refresh|A delayed marketplace refresh|A declaration-only install|Installing from a marketplace|Removing from a marketplace|A refused marketplace|Returning before inspection|An unavailable inspection|A long installation result|A successful install reports|A plugin that installs disabled|Removing a required plugin|The toggle form starts|Removing Base keeps|Removing Local keeps|Catalog descriptions stay|Long descriptions leave|Marketplace source credentials|Source Info keeps|A hidden source change|Cancelling a layered|Uninstall stops when|Left keeps Cancel|Repeated arrows|Tab alternates|Shift Tab alternates)|^Installed keeps|^The installed detail|^Changing an installed|^Space changes|^Leaving the removal|^Removing one installed|^Removing a plugin leaves|^A shared marketplace|^Clipped names|^A second install|^The browser installs|^A scope change restores|^A project installation|^An installed server|^A user marketplace|^Cancelling at the install|^Add a local marketplace|^A scope change replaces|^Both commands|^An empty marketplace|^Returning from Info|^The browser uses its requested|^A small terminal|^A released key|^Catalog text fits|^Repeated confirmation",
-    ).test(s.name),
-  );
-  assert.ok(selected.length, "empty reference selection");
-  if (!process.argv[2]) {
-    assert.equal(selected.length, 88, "missing shared example");
+  const all = await scenarios();
+  for (const title of onlyInPi) {
+    assert.ok(
+      all.some((s) => s.name === title),
+      "no such scenario: " + title,
+    );
   }
+
+  const wanted = new RegExp(process.argv[2] ?? "");
+  const selected = all.filter((s) => !onlyInPi.has(s.name) && wanted.test(s.name));
+  assert.ok(selected.length, "empty reference selection");
 
   await withReference(async ({ root, pin }) => {
     const url = path.join(root, pin, ".planning/spikes/029-plugin-browser-terminal/terminal.mjs");
@@ -1172,8 +1184,8 @@ function referenceKeys(app, fixture, sequence) {
 
 function pressKeys(app, sequence, isClosed, record) {
   for (const key of sequence.split(" ")) {
-    assert.ok(!isClosed() && Object.hasOwn(keys, key), key);
-    app.handleInput(keys[key]);
+    assert.ok(!isClosed() && Object.hasOwn(pickerKeys, key), key);
+    app.handleInput(pickerKeys[key]);
     app.render();
     record?.(key);
     if (sharedRows(app).includes("❯ [ ] Keep data")) {

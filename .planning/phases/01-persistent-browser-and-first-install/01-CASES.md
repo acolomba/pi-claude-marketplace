@@ -141,7 +141,7 @@ The user approved hiding unfinished controls on 2026-12-20. This applies only to
 
 | Frames | Reference element | Owner |
 | --- | --- | --- |
-| E, C, I, R, K and M above minimum | Tab strip, compact position and tab navigation. Preserve Browse, Installed and Marketplaces in order from the start for scoped catalog reads. Messages and Settings join the strip in Phase 3 and Pending in Phase 7, each with its first working content. | 2, then 3 and 7 |
+| E, C, I, R, K and M above minimum | Tab strip, compact position and tab navigation. Preserve Browse, Installed and Marketplaces in order from the start for scoped catalog reads. Messages and Settings join the strip in Phase 3 and Pending in Phase 7, each with its first working content. | 3 and 7 |
 | E, C and M roots and marketplace lists | Scope ^S, Filters ^F, Search plugins…, Search installed plugins…, Search marketplaces…, type to search, Ctrl+F and Ctrl+S guidance | 2 |
 | Plugin details, marketplace actions and results | Fetch, Fetch plugins, Messages count and Changes applied. Reload now ^R | 3 |
 | Uninstall confirmation without inverse styling | D-PBT-06. Verify the unchanged labels on the pin and a visible marker on Pi as focus moves. Preserve both styled states and the selected action. | Only while inverse has no effect |

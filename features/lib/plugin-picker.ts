@@ -21,7 +21,10 @@ export type PickerTerminal = Pick<
 >;
 
 const deadline = 20_000;
-const keys = {
+
+/** The bytes that a terminal sends for each key that a scenario names. */
+// fallow-ignore-next-line unused-export -- pressPickerKey below sends these, and the reference scripts replay the same keys.
+export const pickerKeys = {
   Up: "\x1b[A",
   Down: "\x1b[B",
   Right: "\x1b[C",
@@ -164,12 +167,22 @@ function isBrowser(lines: readonly string[]): boolean {
   return lines[1]?.startsWith("  Plugins  ") === true && lines.at(-1)?.includes("Esc ") === true;
 }
 
-/** All content rows, including the focus marker, notice and range. */
+/**
+ * Returns whether an untrimmed row holds the Scope control, Filters or a search
+ * field. A description starts further to the right, so catalog text never does.
+ */
+// fallow-ignore-next-line unused-export -- currentPickerScreen below applies it, and the reference scripts leave out the same rows.
+export function isControlRow(line: string): boolean {
+  return /^ {2}(?:❯ | {2})(?:Scope \^S:|Filters (?:\(\d+\) )?\^F|⌕ )/u.test(line);
+}
+
+/** All content rows but the controls, including the focus marker, notice and range. */
 export function currentPickerScreen(tui: PiTuiSession): string[] {
   const lines = tui.screenLines();
   assert.ok(isBrowser(lines), "expected the open browser:\n" + lines.join("\n"));
   return lines
     .slice(3, -2)
+    .filter((line) => !isControlRow(line))
     .map((line) => line.trim())
     .filter(Boolean);
 }
@@ -238,14 +251,14 @@ export async function pressPickerKey(
   key: string,
   cue: RemovalCue = "inverse",
 ): Promise<void> {
-  assert.ok(Object.hasOwn(keys, key), key);
+  assert.ok(Object.hasOwn(pickerKeys, key), key);
   const before = tui.screenLines();
   const sameText = canKeepText(key, before);
   const arrow = key === "Left" || key === "Right";
   const destination = key === "Left" ? "Cancel" : "Uninstall";
   await send(
     tui,
-    keys[key as keyof typeof keys],
+    pickerKeys[key as keyof typeof pickerKeys],
     "plugin browser after " + key,
     (lines) => {
       if (key === "Ctrl+C" || (key === "Escape" && !isBrowser(lines))) {
@@ -432,13 +445,13 @@ export async function waitForInspectionCompletion(
   await expectOrder(both);
   await send(
     tui,
-    keys.End,
+    pickerKeys.End,
     "Info focus",
     (lines) => readyBrowser(lines) && lines.some((line) => line.trim() === "❯ Info"),
   );
   await send(
     tui,
-    keys.Enter,
+    pickerKeys.Enter,
     "Info document",
     (lines) => readyBrowser(lines) && lines.some((line) => line.trim() === "‹ Info"),
   );

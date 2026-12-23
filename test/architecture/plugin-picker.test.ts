@@ -5,6 +5,7 @@ import { describe, test } from "node:test";
 
 import { finishRefresh } from "../../features/lib/picker-inspection.ts";
 import {
+  isControlRow,
   openPicker,
   type PickerTerminal,
   pressPickerKey,
@@ -94,6 +95,44 @@ function createFakeTerminal(
   };
   return terminal satisfies PickerTerminal;
 }
+
+describe("isControlRow", () => {
+  for (const line of [
+    "    Scope ^S: (x) All  ( ) Project  ( ) User   Filters ^F",
+    "  ❯ Scope ^S: ( ) All  (x) Project  ( ) User   Actions ^A",
+    "    Filters ^F",
+    "  ❯ Filters (12) ^F",
+    "    ⌕ Search plugins…",
+    "  ❯ ⌕ lint",
+  ]) {
+    test("recognizes the control row " + JSON.stringify(line), () => {
+      // act
+      const control = isControlRow(line);
+
+      // assert
+      assert.strictEqual(control, true);
+    });
+  }
+
+  for (const line of [
+    "    ○ Filters (available)  @tools  [project]",
+    "  ❯ Filters  [project]  ./tools",
+    "    Scope  [user]  ./tools",
+    "          Scope ^S: (x) All",
+    "          Filters ^F",
+    "          ⌕ Search plugins…",
+    "  ‹ tools [project]",
+    "",
+  ]) {
+    test("keeps the content row " + JSON.stringify(line), () => {
+      // act
+      const control = isControlRow(line);
+
+      // assert
+      assert.strictEqual(control, false);
+    });
+  }
+});
 
 describe("openPicker", () => {
   test("requires a new frame even if a browser is already visible", async () => {
