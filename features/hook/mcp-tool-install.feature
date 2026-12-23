@@ -128,3 +128,37 @@ Feature: Hook MCP tool install
       | id        | version | enabled |
       | app@tools | 1.0.0   | true    |
       | lib@tools | 2.0.0   | true    |
+
+  @builtin-only
+  Scenario: Apply asks before it moves a plugin with an MCP tool hook to a version with a hook that Pi cannot run
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has these hooks, each recording its runs:
+      | name  | event      | matcher | type     | server | tool | input                            |
+      | guard | PreToolUse | Bash    | mcp_tool | guard  | echo | {"text":"${tool_input.command}"} |
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope user --partial", which did not fail
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.1.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has these hooks, each recording its runs:
+      | name  | event             | matcher | type     | server | tool | input                            |
+      | guard | PreToolUse        | Bash    | mcp_tool | guard  | echo | {"text":"${tool_input.command}"} |
+      | ask   | PermissionRequest | Bash    | command  |        |      |                                  |
+    When the user runs "/claude:plugin apply --scope user"
+    Then the result has these fields:
+      | kind           | reconcile-applied-cascade           |
+      | severity       | warning                             |
+      | needs reload   | false                               |
+      | summary        | A plugin operation needs attention. |
+      | tally label    | Reconcile                           |
+      | tally failures | 0                                   |
+      | tally warnings | 1                                   |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id            | name | status               | reasons           | hint                   | scope | version |
+      | fixtures         | user              | demo@fixtures | demo | partially-upgradable | unsupported hooks | catalog-partial-update | user  | 1.0.0   |
+    Then the installation record of the user scope holds these plugins:
+      | id            | version | enabled |
+      | demo@fixtures | 1.0.0   | true    |

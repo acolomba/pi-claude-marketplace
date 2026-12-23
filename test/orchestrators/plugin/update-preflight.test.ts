@@ -1285,7 +1285,7 @@ test("D-MB-06 / D-P3-13: admits without partial permission a candidate whose sse
       cascadeGate: {
         readRecordDegradeBaseline: (marketplace, plugin) => {
           baselineReads.push(`${plugin}@${marketplace.name}`);
-          return Promise.resolve({ unsupported: ["mcpServers"], readable: true });
+          return Promise.resolve({ unsupported: ["mcpServers"], stored: [], readable: true });
         },
       },
     },
@@ -1309,7 +1309,8 @@ test("D-P3-13: refuses without partial permission a candidate whose sse drop the
     seed,
     {
       cascadeGate: {
-        readRecordDegradeBaseline: () => Promise.resolve({ unsupported: [], readable: true }),
+        readRecordDegradeBaseline: () =>
+          Promise.resolve({ unsupported: [], stored: [], readable: true }),
       },
     },
     "builtin",
@@ -1343,7 +1344,11 @@ test("D-MB-06: refuses without partial permission a candidate that also drops a 
     {
       cascadeGate: {
         readRecordDegradeBaseline: () =>
-          Promise.resolve({ unsupported: ["lspServers", "mcpServers"], readable: true }),
+          Promise.resolve({
+            unsupported: ["lspServers", "mcpServers"],
+            stored: ["lspServers"],
+            readable: true,
+          }),
       },
     },
     "builtin",
@@ -1430,7 +1435,7 @@ test("D-RG14-04: admits without partial permission a candidate whose MCP tool ho
     {
       cascadeGate: {
         readRecordDegradeBaseline: () =>
-          Promise.resolve({ unsupported: ["hooks"], readable: true }),
+          Promise.resolve({ unsupported: ["hooks"], stored: [], readable: true }),
       },
     },
     "builtin",
@@ -1453,7 +1458,8 @@ test("D-RG14-04: refuses without partial permission a candidate whose MCP tool h
     seed,
     {
       cascadeGate: {
-        readRecordDegradeBaseline: () => Promise.resolve({ unsupported: [], readable: true }),
+        readRecordDegradeBaseline: () =>
+          Promise.resolve({ unsupported: [], stored: [], readable: true }),
       },
     },
     "builtin",
@@ -1475,7 +1481,7 @@ test("D-RG14-04: refuses without partial permission a candidate that also drops 
     {
       cascadeGate: {
         readRecordDegradeBaseline: () =>
-          Promise.resolve({ unsupported: ["hooks"], readable: true }),
+          Promise.resolve({ unsupported: ["hooks"], stored: [], readable: true }),
       },
     },
     "builtin",

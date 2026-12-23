@@ -96,10 +96,12 @@ export function recordMcpDependency(
 /**
  * D-P3-12 / D-P3-13: what a candidate's drops are weighed against: the
  * installed record's effective unsupported kinds under the active
- * implementation, and whether its MCP servers could be read.
+ * implementation, the kinds the record itself stores, which no implementation
+ * runs, and whether its MCP servers could be read.
  */
 export interface RecordDegradeBaseline {
   readonly unsupported: readonly string[];
+  readonly stored: readonly string[];
   readonly readable: boolean;
 }
 
@@ -113,14 +115,19 @@ export type RecordDegradeBaselineReader = (
 ) => Promise<RecordDegradeBaseline>;
 
 /**
- * The baseline of a record's effective verdict, read from the servers
+ * The baseline of a record and its effective verdict, read from the servers
  * `recorded` holds. It is readable when the servers could be read.
  */
 export function degradeBaselineOf(
+  record: Pick<PluginInstallRecord, "compatibility">,
   effective: { readonly unsupported: readonly string[] },
   recorded: Pick<RecordedMcpServers, "kind">,
 ): RecordDegradeBaseline {
-  return { unsupported: effective.unsupported, readable: recorded.kind !== "unreadable" };
+  return {
+    unsupported: effective.unsupported,
+    stored: record.compatibility.unsupported,
+    readable: recorded.kind !== "unreadable",
+  };
 }
 
 /**
@@ -140,9 +147,15 @@ export function newlyDroppedKinds(
   neutral: { readonly unsupported: readonly string[] },
   baseline: RecordDegradeBaseline,
 ): readonly string[] {
-  return view.unsupported.filter(
-    (kind) =>
-      !baseline.unsupported.includes(kind) &&
-      (baseline.readable || neutral.unsupported.includes(kind)),
-  );
+  return view.unsupported.filter((kind) => {
+    if (!neutral.unsupported.includes(kind)) {
+      return baseline.readable && !baseline.unsupported.includes(kind);
+    }
+
+    // D-RG14-04: under Pi's built-in MCP, an MCP tool hook alone puts `hooks`
+    // among the record's effective kinds. So only a stored `hooks` says that
+    // the user accepted a hook that no implementation runs.
+    const accepted = kind === "hooks" ? baseline.stored : baseline.unsupported;
+    return !accepted.includes(kind);
+  });
 }

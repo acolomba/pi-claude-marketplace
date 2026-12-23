@@ -232,10 +232,25 @@ const BASELINE_ROWS: readonly BaselineRow[] = [
 for (const { kind, readable } of BASELINE_ROWS) {
   test(`D-P3-13: a ${kind} read gives a ${readable ? "readable" : "unreadable"} baseline`, () => {
     // act
-    const baseline = degradeBaselineOf({ unsupported: ["lspServers"] }, { kind });
+    const baseline = degradeBaselineOf(
+      {
+        compatibility: {
+          installable: false,
+          notes: [],
+          supported: [],
+          unsupported: ["lspServers"],
+        },
+      },
+      { unsupported: ["lspServers", "hooks"] },
+      { kind },
+    );
 
     // assert
-    assert.deepStrictEqual(baseline, { unsupported: ["lspServers"], readable });
+    assert.deepStrictEqual(baseline, {
+      unsupported: ["lspServers", "hooks"],
+      stored: ["lspServers"],
+      readable,
+    });
   });
 }
 
@@ -244,6 +259,8 @@ interface DropRow {
   readonly view: readonly string[];
   readonly neutral: readonly string[];
   readonly recordDrops: readonly string[];
+  /** The kinds the record itself holds; none unless given. */
+  readonly stored?: readonly string[];
   readonly readable: boolean;
   readonly dropped: readonly string[];
 }
@@ -318,15 +335,34 @@ const DROP_ROWS: readonly DropRow[] = [
     readable: false,
     dropped: ["hooks"],
   },
+  {
+    title:
+      "D-RG14-04: a hooks drop every implementation makes is new for a record that only the active implementation makes drop hooks",
+    view: ["hooks"],
+    neutral: ["hooks"],
+    recordDrops: ["hooks"],
+    readable: true,
+    dropped: ["hooks"],
+  },
+  {
+    title:
+      "D-RG14-04: a hooks drop every implementation makes is not new for a record that stores it",
+    view: ["hooks"],
+    neutral: ["hooks"],
+    recordDrops: ["hooks"],
+    stored: ["hooks"],
+    readable: true,
+    dropped: [],
+  },
 ];
 
-for (const { title, view, neutral, recordDrops, readable, dropped } of DROP_ROWS) {
+for (const { title, view, neutral, recordDrops, stored = [], readable, dropped } of DROP_ROWS) {
   test(title, () => {
     // act
     const newlyDropped = newlyDroppedKinds(
       { unsupported: view },
       { unsupported: neutral },
-      { unsupported: recordDrops, readable },
+      { unsupported: recordDrops, stored, readable },
     );
 
     // assert
