@@ -1558,6 +1558,8 @@ const lengths = {
   "M5-form-absent": 10,
   "M6-base": 12,
   "M6-local": 13,
+  N13: 13,
+  N19: 4,
 };
 for (const [target, install, second, pending] of [
   ["user-base", 7, 9, 10],
@@ -2725,21 +2727,22 @@ if (mode === "--negative") {
   });
 
   test("every visual route has a complete replay matrix", () => {
-    for (const [group, count] of Object.entries({ E: 5, C: 10, I: 10, R: 14, K: 10, M: 6 })) {
-      for (let number = 1; number <= count; number++) {
-        const route = group + number;
-        const examples = cases.filter(({ id }) => id.split("-")[0] === route);
-        assert.ok(examples.length, `missing route ${route}`);
-        for (const example of examples) {
-          const matrix = [...journeys(example, true)];
-          for (const size of ["60x20", "61x21", "79x24", "80x24", "100x32"]) {
-            for (const theme of ["dark", "light", "mono"]) {
-              const matches = matrix.filter(
-                (cell) => sizeKey(cell) === size && (cell.noColor ? "mono" : cell.theme) === theme,
-              );
-              assert.equal(matches.length, 1, `${example.id} ${size} ${theme}`);
-              assert.ok(matches[0].events.length, "empty journey");
-            }
+    const groups = Object.entries({ E: 5, C: 10, I: 10, R: 14, K: 10, M: 6 });
+    const routes = groups.flatMap(([group, count]) =>
+      Array.from({ length: count }, (_, index) => group + String(index + 1)),
+    );
+    for (const route of [...routes, "N13", "N19"]) {
+      const examples = cases.filter(({ id }) => id.split("-")[0] === route);
+      assert.ok(examples.length, `missing route ${route}`);
+      for (const example of examples) {
+        const matrix = [...journeys(example, true)];
+        for (const size of ["60x20", "61x21", "79x24", "80x24", "100x32"]) {
+          for (const theme of ["dark", "light", "mono"]) {
+            const matches = matrix.filter(
+              (cell) => sizeKey(cell) === size && (cell.noColor ? "mono" : cell.theme) === theme,
+            );
+            assert.equal(matches.length, 1, `${example.id} ${size} ${theme}`);
+            assert.ok(matches[0].events.length, "empty journey");
           }
         }
       }

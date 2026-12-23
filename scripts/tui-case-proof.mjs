@@ -190,6 +190,10 @@ function alterRows(lines, fault) {
     case "lost focus":
       result[selected] = result[selected].replace("❯", " ");
       break;
+    case "wrong neighbor":
+      result[selected] = result[selected].replace("❯", " ");
+      result[selected + 1] = result[selected + 1].replace(/^ {4}/u, "  ❯ ");
+      break;
     case "stale offer": {
       const i = result.findIndex((line) => line.includes("Version:"));
       result[i] = result[i].replace("1.0.0", "2.0.0");

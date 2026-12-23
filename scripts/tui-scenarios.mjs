@@ -8,6 +8,7 @@ import { test } from "node:test";
 import { pathToFileURL } from "node:url";
 import { stripVTControlCharacters } from "node:util";
 
+import { numberedPlugins } from "../features/lib/path-marketplace.ts";
 import { isControlRow, pickerKeys, removalChoice } from "../features/lib/plugin-picker.ts";
 
 import { catalogSource, referenceDescription } from "./tui-browser-cases.mjs";
@@ -29,6 +30,11 @@ function readOffer(offers, name, step) {
 
   if (text.endsWith("offers these plugins:")) {
     offers.set(name, table(step));
+  }
+
+  const numbered = / offers (\d+) numbered plugins$/u.exec(text);
+  if (numbered) {
+    offers.set(name, numberedPlugins(Number(numbered[1])));
   }
 
   if (text.endsWith("offers these plugins with dependencies:")) {
@@ -808,16 +814,32 @@ function ignoredInput(app, text) {
       "\x1b[<2;4;8M",
     ],
   };
-  if (!Object.hasOwn(inputs, text)) {
+  const [, key] =
+    /^the user presses "(.+)" in the plugin browser, which changes nothing$/u.exec(text) ?? [];
+  if (!key && !Object.hasOwn(inputs, text)) {
     return false;
   }
 
+  assert.ok(!key || Object.hasOwn(pickerKeys, key), key);
   const original = app.render().map(stripVTControlCharacters);
-  for (const key of inputs[text]) {
-    app.handleInput(key);
+  for (const input of key ? [pickerKeys[key]] : inputs[text]) {
+    app.handleInput(input);
     assert.deepEqual(app.render().map(stripVTControlCharacters), original);
   }
 
+  return true;
+}
+
+function checkMarkedRow(app, text) {
+  const [, row] = /^the plugin browser marks the row "(.+)"$/u.exec(text) ?? [];
+  if (!row) {
+    return false;
+  }
+
+  assert.deepEqual(
+    sharedRows(app).filter((line) => line.startsWith("❯ ")),
+    ["❯ " + row],
+  );
   return true;
 }
 
@@ -1052,6 +1074,7 @@ async function replayEntry(Browser, fixture, size, steps, setup) {
       } else if (
         checkTerminal(app, size, text) ||
         ignoredInput(app, text) ||
+        checkMarkedRow(app, text) ||
         checkQuoted(app, text, argument)
       ) {
         assert.equal(closed, false);

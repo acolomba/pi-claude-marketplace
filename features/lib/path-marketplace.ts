@@ -48,6 +48,14 @@ export function readOfferedPlugins(table: DataTable): OfferedPlugin[] {
   return table.hashes().map((row) => ({ name: String(row.name), version: String(row.version) }));
 }
 
+/** Plugins named `lib-01` onward, for a list of a chosen length. */
+export function numberedPlugins(count: number): OfferedPlugin[] {
+  return Array.from({ length: count }, (_, index) => ({
+    name: "lib-" + String(index + 1).padStart(2, "0"),
+    version: "1.0.0",
+  }));
+}
+
 /**
  * One element of a `dependencies` cell: `lib (>=2.0.0)` is the object form
  * `{ "name": "lib", "version": ">=2.0.0" }`, for a range the string form

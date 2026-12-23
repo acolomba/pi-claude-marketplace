@@ -350,6 +350,14 @@ export async function sendIgnoredInput(tui: PiTuiSession, input: string): Promis
   await tui.waitForQuiet(300, deadline);
 }
 
+/** Sends a key that has nothing to do and requires the same screen text afterwards. */
+export async function pressIgnoredKey(tui: PiTuiSession, key: string): Promise<void> {
+  assert.ok(Object.hasOwn(pickerKeys, key), key);
+  const before = tui.screenLines();
+  await sendIgnoredInput(tui, pickerKeys[key as keyof typeof pickerKeys]);
+  assert.deepStrictEqual(tui.screenLines(), before);
+}
+
 /** Holds one actual file read and restores the path before letting a competing Pi run. */
 export async function holdPickerRead(
   tui: PiTuiSession,

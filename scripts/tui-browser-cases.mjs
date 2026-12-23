@@ -232,6 +232,7 @@ const libraries = Array.from({ length: 11 }, (_, i) => ({
   ...lib,
   name: "lib-" + String(i + 1).padStart(2, "0"),
 }));
+const numbered = catalog([tools(project)], libraries.slice(0, 8));
 const overflow = catalog(
   resultMarkets,
   [
@@ -255,6 +256,7 @@ const keys = {
   Release: { name: "Release Enter", text: "\x1b[13;1:3u", unchanged: true },
   Secondary: { name: "Secondary button", text: "\x1b[<2;4;8M", unchanged: true },
   Ignore: { name: "Ignore Enter", text: "\r", unchanged: true },
+  IgnoreDown: { name: "Ignore Down", text: pickerKeys.Down, unchanged: true },
   Inspect: { name: "Inspect missing source", text: "\r" },
 };
 
@@ -643,6 +645,8 @@ cases.push(
   route("M5-form-absent", layeredApp(), toggleForm),
   route("M6-base", layeredApp(true), removal + confirmed),
   route("M6-local", layeredApp(true), removal + "Right " + confirmed),
+  route("N13", numbered, "X Down Down Enter Enter Enter Back End Enter Enter Enter Back Exit"),
+  route("N19", numbered, "X End IgnoreDown Exit"),
 );
 
 const viewports = [
@@ -1438,6 +1442,12 @@ const branches = [
     "Removing Local keeps the Base installation",
     [["M6-local", [], 25, "missing retention warning"]],
   ],
+  [
+    "view-state",
+    "An install keeps the list on the plugin that took its place",
+    [["N13", [], 9, "wrong neighbor"]],
+  ],
+  ["view-state", "Moving down stops at the last plugin", [["N19", [], 8, "lost focus"]]],
 ];
 
 export const productionCases = branches.flatMap(([file, name, examples]) =>
