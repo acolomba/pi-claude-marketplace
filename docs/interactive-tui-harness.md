@@ -44,6 +44,12 @@ The first JSON line gives the run directory under `$TMPDIR`. For a sweep, start 
 
 After exit, the comparison marks only cells that match that terminal's idle Pi screen at the same size. On the resize screen this rule applies only below the first four rows. It checks glyphs, widths, wrapping, attributes and colors. The monochrome projection drops foreground and background colors and keeps the other attributes. The [case record](../.planning/phases/01-persistent-browser-and-first-install/01-CASES.md) lists each temporary change to a control or its spacing and when it expires. Review the recorded changes alongside the raw frames. To check the diagnostics, run `node scripts/tui-compare.mjs --negative focus`, then repeat with `control` and `missing-transition`. Each must exit with code 1 and save both sides.
 
+### Check alphabetical order
+
+Run `node scripts/tui-compare.mjs --case E2,K3,K10-fresh,K10-reopen,R14-long`. Browse lists `app` from the User marketplace before `lint` from Project. Down selects `lint`, and Back from Info restores that selection. The reference launcher supplies offers in name order because the pinned browser displays unfiltered offers in the order it receives them.
+
+The marketplace summary on the pin lists installations in insertion order. D-PBT-07 requires alphabetical names in Pi. K10-fresh installs `lib` before `app` and opens a new browser. K10-reopen installs `app` while browsing. Both must show `app, lib` in Pi. R14-long checks the same behavior for a long list after the refresh. The comparison keeps the raw rows and records the exact name change in `run.json`. On narrow screens it checks where the alphabetical text is clipped. The adjustment applies only to those summaries.
+
 ### Replay a restored refusal
 
 To replay only the restored 60×20 dark terminal with color, run this command.

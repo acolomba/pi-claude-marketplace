@@ -311,6 +311,17 @@ function sharedRows(app) {
     return ["No marketplaces. After closing, run", "/claude:plugin marketplace add <source>"];
   }
 
+  // D-PBT-07. Only the pin lists the newly installed app last.
+  if (rows[0] === "‹ tools [project]") {
+    const libraries = Array.from({ length: 11 }, (_, i) => "lib-" + String(i + 1).padStart(2, "0"));
+    for (const previous of ["lib", libraries.join(", ")]) {
+      const index = rows.indexOf("Installed:   " + previous + ", app");
+      if (index >= 0) {
+        rows[index] = "Installed:   app, " + previous;
+      }
+    }
+  }
+
   return rows.map((line) =>
     line.replace(
       "No plugins in your marketplaces. Add a marketplace, or update the ones you have.",
@@ -1092,12 +1103,12 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const selected = (await scenarios()).filter((s) =>
     new RegExp(
       process.argv[2] ??
-        "^(Without inverse styling|Down during a marketplace refresh|A delayed marketplace refresh|A declaration-only install|Installing from a marketplace|Removing from a marketplace|A refused marketplace|Returning before inspection|An unavailable inspection|A long installation result|A successful install reports|A plugin that installs disabled|Removing a required plugin|The toggle form starts|Removing Base keeps|Removing Local keeps|Catalog descriptions stay|Long descriptions leave|Marketplace source credentials|Source Info keeps|A hidden source change|Cancelling a layered|Uninstall stops when|Left keeps Cancel|Repeated arrows|Tab alternates|Shift Tab alternates)|^Installed keeps|^The installed detail|^Changing an installed|^Space changes|^Leaving the removal|^Removing one installed|^Removing a plugin leaves|^A shared marketplace|^Clipped names|^A second install|^The browser installs|^A scope change restores|^A project installation|^An installed server|^A user marketplace|^Cancelling at the install|^Add a local marketplace|^A scope change replaces|^Both commands|^An empty marketplace|^Returning from Info|^The browser uses its requested|^A small terminal|^A released key|^Catalog text fits|^Repeated confirmation",
+        "^(A fresh browser lists installed plugins|Without inverse styling|Down during a marketplace refresh|A delayed marketplace refresh|A declaration-only install|Installing from a marketplace|Removing from a marketplace|A refused marketplace|Returning before inspection|An unavailable inspection|A long installation result|A successful install reports|A plugin that installs disabled|Removing a required plugin|The toggle form starts|Removing Base keeps|Removing Local keeps|Catalog descriptions stay|Long descriptions leave|Marketplace source credentials|Source Info keeps|A hidden source change|Cancelling a layered|Uninstall stops when|Left keeps Cancel|Repeated arrows|Tab alternates|Shift Tab alternates)|^Installed keeps|^The installed detail|^Changing an installed|^Space changes|^Leaving the removal|^Removing one installed|^Removing a plugin leaves|^A shared marketplace|^Clipped names|^A second install|^The browser installs|^A scope change restores|^A project installation|^An installed server|^A user marketplace|^Cancelling at the install|^Add a local marketplace|^A scope change replaces|^Both commands|^An empty marketplace|^Returning from Info|^The browser uses its requested|^A small terminal|^A released key|^Catalog text fits|^Repeated confirmation",
     ).test(s.name),
   );
   assert.ok(selected.length, "empty reference selection");
   if (!process.argv[2]) {
-    assert.equal(selected.length, 87, "missing shared example");
+    assert.equal(selected.length, 88, "missing shared example");
   }
 
   await withReference(async ({ root, pin }) => {

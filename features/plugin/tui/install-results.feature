@@ -983,7 +983,7 @@ Feature: Plugin TUI install results
       ‹ tools [project]
       Source:      {home}/marketplaces/tools
       Available:   12 plugins
-      Installed:   lib-01, lib-02, lib-03, lib-04, lib-05, lib-06, lib-07, lib-08, lib-09, lib-10, lib-11, app
+      Installed:   app, lib-01, lib-02, lib-03, lib-04, lib-05, lib-06, lib-07, lib-08, lib-09, lib-10, lib-11
       Autoupdate:  off
       ❯ Browse plugins (12)
       Run /reload after closing.

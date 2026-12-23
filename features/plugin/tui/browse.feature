@@ -48,8 +48,8 @@ Feature: Plugin TUI browse
     When the user opens the plugin picker with "/claude:plugin" in pi's terminal
     Then the plugin browser shows these rows:
       """
-      ❯ ○ lint (available)  @extras  [project]
-      ○ app (available)  @tools  [user]
+      ❯ ○ app (available)  @tools  [user]
+      ○ lint (available)  @extras  [project]
       1\u20132 of 2
       """
     When the user presses "Escape" in the plugin browser
@@ -57,8 +57,8 @@ Feature: Plugin TUI browse
     When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
     Then the plugin browser shows these rows:
       """
-      ❯ ○ lint (available)  @extras  [project]
-      ○ app (available)  @tools  [user]
+      ❯ ○ app (available)  @tools  [user]
+      ○ lint (available)  @extras  [project]
       1\u20132 of 2
       """
     When the user presses "Escape" in the plugin browser
@@ -167,10 +167,10 @@ Feature: Plugin TUI browse
     Then the plugin picker terminal is 240 columns by 40 rows
     Then the plugin browser shows these rows:
       """
-      ❯ ⊖ gamma (partially-available)  @extras  [project]
+      ❯ ○ app (available)  @tools  [user]
+      ⊖ gamma (partially-available)  @extras  [project]
       ○ lint (available)  @extras  [project]
       ◌ remote (remote)  @extras  [project]
-      ○ app (available)  @tools  [user]
       ⊘ Cannot read broken [user].
       1\u20134 of 4
       """

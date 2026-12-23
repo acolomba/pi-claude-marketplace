@@ -780,6 +780,7 @@ function stageCatalog(frame, context, changes) {
       "C3",
       "K10-install",
       "K10-reopen",
+      "K10-fresh",
       "K10-remove",
       "K10-refuse-restored",
       "R14-control",
@@ -794,7 +795,7 @@ function stageCatalog(frame, context, changes) {
   for (const [line, row] of frame.rows.entries()) {
     if (
       (/^ {2}[❯ ] {5}● (app|lint)( \(installed\))? {2}\[(user|project)\]$/u.test(rowText(row)) ||
-        (context.id === "K10-reopen" &&
+        (["K10-reopen", "K10-fresh"].includes(context.id) &&
           /^ {8}● lib( \(installed\))? {2}\[project\]$/u.test(rowText(row))) ||
         (context.id === "R14-long" &&
           /^ {8}● lib-(?:0[1-9]|1[01])( \(installed\))? {2}\[project\]$/u.test(rowText(row)))) &&
@@ -846,7 +847,49 @@ function stageDetails(frame, context, changes) {
   }
 }
 
+// Check the exact pinned value before changing its order. On a narrow terminal
+// the final name is clipped, so use the reload notice to identify the new list.
+function alphabeticalSummary(frame, { id }, changes) {
+  const { rows, columns } = frame;
+  if (
+    !["K10-reopen", "K10-fresh", "R14-long"].includes(id) ||
+    rowText(rows[3]) !== "  ‹ tools [project]" ||
+    (id !== "K10-fresh" && rowText(rows.at(-3)) !== "  Changes applied. Reload now ^R")
+  ) {
+    return;
+  }
+
+  const previous =
+    id === "R14-long"
+      ? Array.from({ length: 11 }, (_, i) => "lib-" + String(i + 1).padStart(2, "0")).join(", ")
+      : "lib";
+  const prefix = "  Installed:   ";
+  const clip = (value) =>
+    stripVTControlCharacters(truncateToWidth(prefix + value, columns - 1, "…"));
+  const before = clip(previous + ", app");
+  const after = clip("app, " + previous);
+  const line = rows.findIndex((row) => rowText(row) === before);
+  if (line < 0) {
+    return;
+  }
+
+  assert.equal(before.length, after.length);
+  for (let i = prefix.length; i < after.length; i++) {
+    rows[line].cells[i][0] = after[i];
+  }
+
+  changes.push({
+    decision: "D-PBT-07",
+    control: "Alphabetical installed names",
+    row: line + 1,
+    before,
+    after,
+    due: "alphabetical reference",
+  });
+}
+
 function stageLocal(frame, context, changes) {
+  alphabeticalSummary(frame, context, changes);
   for (const [label, due] of [
     ["Bootstrap ^B", 6],
     ["Actions ^A", rowText(frame.rows[3]).includes("Add marketplace") ? 6 : 5],
@@ -1489,6 +1532,7 @@ const lengths = {
   K9: 10,
   "K10-install": 13,
   "K10-reopen": 17,
+  "K10-fresh": 9,
   "K10-remove": 16,
   "K10-refuse": 8,
   M1: 8,
@@ -1641,7 +1685,13 @@ function checkInspectionRoute(id, events, fixture) {
 }
 
 function checkMarketplaceRoute({ id, events, fixture, restored }) {
-  const installed = id === "K10-remove" || id === "K10-refuse-restored" || id === "K10-reopen";
+  const installed =
+    {
+      "K10-remove": ["app"],
+      "K10-refuse-restored": ["app"],
+      "K10-reopen": ["lib"],
+      "K10-fresh": ["lib", "app"],
+    }[id] ?? [];
   assert.deepEqual(
     fixture,
     {
@@ -1654,17 +1704,13 @@ function checkMarketplaceRoute({ id, events, fixture, restored }) {
         { name: "lib", market: "tools", version: "1.0.0" },
         { name: "lint", market: "extras", version: "2.0.0" },
       ],
-      installations: installed
-        ? [
-            {
-              name: id === "K10-reopen" ? "lib" : "app",
-              market: "tools",
-              scope: "project",
-              local: false,
-              enabled: true,
-            },
-          ]
-        : [],
+      installations: installed.map((name) => ({
+        name,
+        market: "tools",
+        scope: "project",
+        local: false,
+        enabled: true,
+      })),
       declarations: [],
     },
     "marketplace fixture for " + id,
@@ -1686,7 +1732,10 @@ function checkMarketplaceRoute({ id, events, fixture, restored }) {
     Back: "\x1b",
     Editor: "\x1b",
   };
-  const order = "Browse Right Right Down Enter Enter Enter " + suffix[id];
+  const order =
+    id === "K10-fresh"
+      ? "Browse Right Right Down Enter Enter Back Back Editor"
+      : "Browse Right Right Down Enter Enter Enter " + suffix[id];
   assert.deepEqual(
     events.map((e) => [e.name, e.open ?? e.text, !!e.exit, !!e.unchanged]),
     order.split(" ").map((name) => [name, inputs[name], name === "Editor", false]),
@@ -2407,7 +2456,7 @@ if (mode === "--negative") {
     const scoped = cases.filter(({ id }) => id.startsWith("K10-"));
     assert.deepEqual(
       scoped.map(({ id }) => id),
-      ["K10-install", "K10-reopen", "K10-remove", "K10-refuse"],
+      ["K10-install", "K10-fresh", "K10-reopen", "K10-remove", "K10-refuse"],
     );
     for (const scenario of scoped) {
       checkRoute(scenario);
@@ -2541,6 +2590,38 @@ if (mode === "--negative") {
       assert.deepEqual([failure.kind, failure.row, failure.column], ["cell", 16, column + 1]);
     }
   });
+  test("the alphabetical summary adjustment preserves every other cell", async () => {
+    const frame = await replay([
+      { kind: "resize", columns: 60, rows: 20 },
+      {
+        kind: "output",
+        text: "\x1b[4;1H  ‹ tools [project]\x1b[7;1H  Installed:   lib, app",
+      },
+    ]);
+    const adjusted = structuredClone(frame);
+    const changes = [];
+    alphabeticalSummary(adjusted, { id: "K10-fresh" }, changes);
+    assert.equal(changes.length, 1);
+    assert.equal(rowText(adjusted.rows[6]), "  Installed:   app, lib");
+    const ordered = structuredClone(frame);
+    for (const [i, letter] of [..."app, lib"].entries()) {
+      ordered.rows[6].cells[15 + i][0] = letter;
+    }
+
+    assert.deepEqual(adjusted, ordered);
+    for (const id of ["K10-install", "K10-reopen", "R14-long"]) {
+      const other = structuredClone(frame);
+      alphabeticalSummary(other, { id }, []);
+      assert.deepEqual(other, frame);
+    }
+
+    const different = structuredClone(frame);
+    different.rows[6].cells[15][0] = "x";
+    const original = structuredClone(different);
+    alphabeticalSummary(different, { id: "K10-fresh" }, []);
+    assert.deepEqual(different, original);
+  });
+
   test("only the plain removal prompt can replace the selected space", async () => {
     const routes = cases.filter(({ id }) => id.startsWith("M3-plain-"));
     assert.deepEqual(

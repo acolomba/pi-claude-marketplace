@@ -178,8 +178,8 @@ function alterRows(lines, fault) {
     case "wrong description":
       result.splice(first + 1, 0, "  stale catalog description");
       break;
-    case "sorted installations":
-      return result.map((line) => line.replace("Installed:   lib, app", "Installed:   app, lib"));
+    case "installation order":
+      return result.map((line) => line.replace("Installed:   app, lib", "Installed:   lib, app"));
     case "order": {
       const index = selected >= 3 ? selected : first;
       const adjacent = result[index + 1].trim() ? index + 1 : index - 1;

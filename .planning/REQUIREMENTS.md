@@ -88,7 +88,7 @@ The production extension must work independently of files in `.planning/`.
 
 ### Discovery and inspection (PBC)
 
-- [ ] **PBC-01**: Browse defaults to addable plugins. Installed shows scoped records. Users can distinguish identical names across marketplaces and scopes, including a plugin already installed elsewhere.
+- [ ] **PBC-01**: Browse defaults to addable plugins. Installed shows scoped records. List plugins alphabetically across marketplaces in Browse and Installed, in each catalog and in the marketplace’s Installed summary. Keep this order after refresh and reentry (D-PBT-07). Users can distinguish identical names across marketplaces and scopes, including a plugin already installed elsewhere.
 - [ ] **PBC-02**: Type-to-search uses the existing tokenizer, match fields and ranking, including quoted phrases. Users can reach every match without a result cap.
 - [ ] **PBC-03**: Users can combine status filters and search the marketplace checklist across scopes. Duplicate marketplace names share one filter. Clearing filters and returning from zero matches preserve eligible selections.
 - [ ] **PBC-04**: Rows and Info show current status, version, source, description, components, compatibility reasons, unmet runtime requirements and unset options when known. Remote unknowns stay explicit. Cached reads obey the current freshness and offline rules.

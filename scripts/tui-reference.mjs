@@ -143,6 +143,13 @@ export function seed(app, fixture) {
     optionsUnset: [],
     ...plugin,
   }));
+  // D-PBT-07. The pin presents unfiltered offers in the order it receives them.
+  app.plugins.sort(
+    (a, b) =>
+      a.name.localeCompare(b.name) ||
+      a.scope.localeCompare(b.scope) ||
+      a.market.localeCompare(b.market),
+  );
   app.installations = new Map(
     fixture.installations.map((record) => {
       const offers = app.plugins.filter(

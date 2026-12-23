@@ -187,6 +187,23 @@ test("keeps a missing source in Installed and in its scoped marketplace", async 
   assert.match(detail, /❯ Disable plugin\nUninstall\nInfo/u);
 });
 
+test("sorts Browse by plugin name across scopes and marketplaces", () => {
+  // arrange
+  const view = setup([
+    market([plugin({ name: "lint" })]),
+    market([plugin({ name: "App", marketplace: "other", scope: "user" })], {
+      name: "other",
+      scope: "user",
+    }),
+  ]);
+
+  // act
+  const offers = view.screen();
+
+  // assert
+  assert.match(offers, /❯ ○ App .*@other {2}\[user\][\s\S]*○ lint .*@tools {2}\[project\]/u);
+});
+
 test("orders Installed by name and scope and keeps like names in separate markets", async () => {
   // arrange
   const view = setup([
@@ -215,14 +232,16 @@ test("orders Installed by name and scope and keeps like names in separate market
 test("selects a neighboring row and scrolls complete entries into view", async () => {
   // arrange
   const view = setup([
-    market(Array.from({ length: 45 }, (_, i) => plugin({ name: "item" + String(i) }))),
+    market(
+      Array.from({ length: 45 }, (_, i) => plugin({ name: "item" + String(i).padStart(2, "0") })),
+    ),
   ]);
   // act
   const last = await view.press(pageDown, end);
   const first = await view.press(pageUp, home, up);
   // assert
   assert.match(last, /❯ ○ item44 .*[\s\S]*\u201345 of 45/u);
-  assert.match(first, /❯ ○ item0 /u);
+  assert.match(first, /❯ ○ item00 /u);
   assert.doesNotMatch(first, /item44/u);
 });
 
@@ -634,7 +653,7 @@ test("returns to the selected marketplace catalog after installation", async () 
   );
 });
 
-test("appends a new installation after surviving names without reordering the catalog", async () => {
+test("keeps the marketplace summary and catalog alphabetical after an install", async () => {
   // arrange
   const lib = installed({ name: "lib" });
   const old = installed({ name: "old" });
@@ -642,7 +661,7 @@ test("appends a new installation after surviving names without reordering the ca
     scope: "user",
   });
   const view = setup([market([plugin(), lib, old]), user], {
-    refresh: () => Promise.resolve([user, market([installed(), lib])]),
+    refresh: () => Promise.resolve([user, market([lib, installed()])]),
   });
 
   // act
@@ -657,7 +676,7 @@ test("appends a new installation after surviving names without reordering the ca
   const other = await view.press(escape, escape, down, enter);
 
   // assert
-  assert.match(detail, /Installed: +lib, fmt\n/u);
+  assert.match(detail, /Installed: +fmt, lib\n/u);
   assert.match(catalog, /❯ ● fmt \(installed\)[\s\S]*● lib \(installed\)/u);
   assert.equal(reopened, catalog);
   assert.equal(returned, detail);
@@ -728,7 +747,7 @@ for (const { title, before, after, selected } of [
   },
   {
     title: "selects the previous last plugin after a scrolled catalog shrinks",
-    before: Array.from({ length: 36 }, (_, i) => plugin({ name: "p" + String(i) })),
+    before: Array.from({ length: 36 }, (_, i) => plugin({ name: "a" + String(i) })),
     after: [plugin({ name: "first" }), plugin({ name: "last" })],
     selected: "❯ ○ last (available)  [project]",
   },

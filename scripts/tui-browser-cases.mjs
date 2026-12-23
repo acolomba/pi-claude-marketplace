@@ -59,8 +59,8 @@ export const cases = [
     fixture: offers,
     events: [
       { name: "Browse", open: browse },
-      { name: "Focus app", text: "\x1b[B" },
-      { name: "App details", text: "\r" },
+      { name: "Focus lint", text: "\x1b[B" },
+      { name: "Lint details", text: "\r" },
       { name: "Focus Info", text: "\x1b[B" },
       { name: "Read Info", text: "\r" },
       back,
@@ -581,6 +581,11 @@ cases.push(
     "Interrupt during a real pending operation and verify once on return",
   ),
   route("K10-install", scopedCatalog, scopedDetail + " Enter Enter Back Back Back Exit"),
+  route(
+    "K10-fresh",
+    catalog(scopedMarkets, scopedOffers, [held(project, false, lib), held(project)]),
+    "X Right Right Down Enter Enter Back Back Exit",
+  ),
   route(
     "K10-reopen",
     catalog(scopedMarkets, scopedOffers, [held(project, false, lib)]),
@@ -1230,8 +1235,13 @@ const branches = [
   ],
   [
     "navigation",
-    "Installing from a marketplace keeps installation order after reopening",
-    [["K10-reopen", [], 36, "sorted installations"]],
+    "A fresh browser lists installed plugins alphabetically after installing lib before app",
+    [["K10-fresh", [], 15, "installation order"]],
+  ],
+  [
+    "navigation",
+    "Installing from a marketplace keeps the summary alphabetical after reopening",
+    [["K10-reopen", [], 36, "installation order"]],
   ],
   [
     "navigation",

@@ -147,7 +147,55 @@ Feature: Plugin TUI navigation
       | app@tools |
     Then the browser and typed installations match before and after reload
 
-  Scenario: Installing from a marketplace keeps installation order after reopening
+  Scenario: A fresh browser lists installed plugins alphabetically after installing lib before app
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | app  | 1.0.0   |
+      | lib  | 1.0.0   |
+    Given the marketplace "tools" is added to the project scope
+    Given the marketplace "extras" is published as a dir source
+    Given the marketplace "extras" offers these plugins:
+      | name | version |
+      | lint | 2.0.0   |
+    Given the marketplace "extras" is added to the user scope
+    Given the user has run "/claude:plugin install lib@tools --scope project"
+    Given the user has run "/claude:plugin install app@tools --scope project"
+    Given the config and installation record bytes of the project scope are remembered
+    Given the config and installation record bytes of the user scope are remembered
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Right" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ❯ ● app (installed)  @tools  [project]
+      ● lib (installed)  @tools  [project]
+      1\u20132 of 2
+      """
+    When the user presses "Right Down Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ tools [project]
+      Source:      {home}/marketplaces/tools
+      Available:   2 plugins
+      Installed:   app, lib
+      Autoupdate:  off
+      ❯ Browse plugins (2)
+      """
+    When the user presses "Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ tools [project]
+      ❯ ● app (installed)  [project]
+      ● lib (installed)  [project]
+      1\u20132 of 2
+      """
+    When the user presses "Escape Escape Escape" in the plugin browser
+    Then the plugin picker is closed without a duplicate notice
+    Then the config and installation record bytes of the project scope are unchanged
+    Then the config and installation record bytes of the user scope are unchanged
+    Then the git host receives no request
+
+  Scenario: Installing from a marketplace keeps the summary alphabetical after reopening
     Given the marketplace "tools" is published as a dir source
     Given the marketplace "tools" offers these plugins:
       | name | version |
@@ -266,7 +314,7 @@ Feature: Plugin TUI navigation
       ‹ tools [project]
       Source:      {home}/marketplaces/tools
       Available:   2 plugins
-      Installed:   lib, app
+      Installed:   app, lib
       Autoupdate:  off
       ❯ Browse plugins (2)
       Run /reload after closing.
@@ -286,7 +334,7 @@ Feature: Plugin TUI navigation
       ‹ tools [project]
       Source:      {home}/marketplaces/tools
       Available:   2 plugins
-      Installed:   lib, app
+      Installed:   app, lib
       Autoupdate:  off
       ❯ Browse plugins (2)
       Run /reload after closing.
@@ -305,7 +353,7 @@ Feature: Plugin TUI navigation
       ‹ tools [project]
       Source:      {home}/marketplaces/tools
       Available:   2 plugins
-      Installed:   lib, app
+      Installed:   app, lib
       Autoupdate:  off
       ❯ Browse plugins (2)
       Run /reload after closing.
@@ -753,8 +801,8 @@ Feature: Plugin TUI navigation
     Then the plugin browser shows these rows:
       """
       ‹ Info
-      ○ app@tools [user]
-      Version: 1.0.0
+      ○ lint@extras [project]
+      Version: 2.0.0
       Status: available
       No description provided.
       Skills · supported
@@ -762,8 +810,8 @@ Feature: Plugin TUI navigation
     When the user presses "Escape Escape" in the plugin browser
     Then the plugin browser shows these rows:
       """
-      ○ lint (available)  @extras  [project]
-      ❯ ○ app (available)  @tools  [user]
+      ○ app (available)  @tools  [user]
+      ❯ ○ lint (available)  @extras  [project]
       1\u20132 of 2
       """
     When the user presses "Escape" in the plugin browser

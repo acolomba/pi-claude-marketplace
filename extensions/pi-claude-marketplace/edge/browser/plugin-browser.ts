@@ -9,6 +9,7 @@ import {
   wrapTextWithAnsi,
 } from "@earendil-works/pi-tui";
 
+import { compareByNameThenScope, compareNames } from "../../shared/compare-name-scope.ts";
 import { marketplaceDescription } from "../marketplace-counts.ts";
 
 import type { RemovalExpectation } from "../../orchestrators/plugin/uninstall.ts";
@@ -244,11 +245,7 @@ function infoRows(
 }
 
 function sortedPlugins(a: PluginEntry, b: PluginEntry): number {
-  return (
-    a.name.localeCompare(b.name) ||
-    a.scope.localeCompare(b.scope) ||
-    a.marketplace.localeCompare(b.marketplace)
-  );
+  return compareByNameThenScope(a, b) || compareNames(a.marketplace, b.marketplace);
 }
 
 function offer(p: PluginEntry): boolean {
@@ -291,7 +288,9 @@ function currentRows(markets: readonly MarketplaceEntry[], installed: boolean) {
   }
 
   const taken = new Set(records.map((p) => JSON.stringify([p.name, p.marketplace])));
-  return all.filter((p) => offer(p) && !taken.has(JSON.stringify([p.name, p.marketplace])));
+  return all
+    .filter((p) => offer(p) && !taken.has(JSON.stringify([p.name, p.marketplace])))
+    .sort(sortedPlugins);
 }
 
 function choice(name: string, selected: boolean): string {
@@ -317,23 +316,21 @@ function labelFor(p: PluginEntry, width: number, showMarket: boolean) {
   };
 }
 
-// Reconcile the summary independently of the catalog's alphabetical order.
-function marketPage(market: MarketplaceEntry, previous: readonly string[] = []): MarketPage {
-  const additions = new Set(market.plugins.filter((p) => p.installed).map((p) => p.name));
-  const retained = previous.filter((name) => additions.delete(name));
-  return { kind: "market", market, installed: [...retained, ...additions] };
+function marketPage(market: MarketplaceEntry): MarketPage {
+  const plugins = [...market.plugins].sort(sortedPlugins);
+  return {
+    kind: "market",
+    market: { ...market, plugins },
+    installed: plugins.filter((p) => p.installed).map((p) => p.name),
+  };
 }
 
 function marketKey(market: MarketplaceEntry) {
   return market.scope + ":" + market.name;
 }
 
-function marketPages(markets: readonly MarketplaceEntry[], previous: readonly MarketPage[] = []) {
-  const installed = new Map(previous.map((page) => [marketKey(page.market), page.installed]));
-  const sorted = [...markets].sort(
-    (a, b) => a.name.localeCompare(b.name) || a.scope.localeCompare(b.scope),
-  );
-  return sorted.map((market) => marketPage(market, installed.get(marketKey(market))));
+function marketPages(markets: readonly MarketplaceEntry[]) {
+  return [...markets].sort(compareByNameThenScope).map((market) => marketPage(market));
 }
 
 function restoreSelection<T>(
@@ -831,7 +828,7 @@ export class PluginBrowser {
     const old = this.markets;
     this.items = [];
     this.markets = markets;
-    this.pages = marketPages(markets, this.pages);
+    this.pages = marketPages(markets);
     this.stack.length = 0;
     this.position = at(route, 0);
     if (!this.restoreList(this.position, catalog, old) || previous?.page.kind !== "detail") {
