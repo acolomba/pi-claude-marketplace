@@ -20,7 +20,7 @@ pi-code is not a superset of this project, and this project is not a superset of
 - This project installs, updates, and removes plugins itself, and needs no Claude Code on the machine.
 - pi-code is a run-time layer. It registers commands, runs hooks, connects MCP servers, and starts subagents inside the Pi process, each time a session starts. It writes no translated files.
 - This project is an installer and a translator. It writes Pi-native files and records, and Pi and the companion extensions run them. Hooks are the one component kind that this project runs itself.
-- In the run-time layer, pi-code covers more than we do in these areas: hook handler types, some hook events, output styles, MCP transports, saved plugin option values, skill and command frontmatter, and agents with no companion extension.
+- In the run-time layer, pi-code covers more than we do in these areas: some hook events, output styles, MCP transports, saved plugin option values, skill and command frontmatter, and agents with no companion extension. We run the same five hook handler types since runtime-gaps (D-RG11-01 to D-RG11-06, D-RG12-01 to D-RG12-05, D-RG13-01 to D-RG13-04, D-RG14-01 to D-RG14-05).
 - In every area before the load, we cover more: sources, scopes, dependencies, declared configuration, recovery, partial installs, and machine-readable output.
 - pi-code reads none of these component kinds and reports nothing about them: `lspServers`, `monitors`, `themes`, `channels`, `bin`, `dependencies`, workflows, and a plugin's own `settings.json`. `[S]`
 
@@ -78,7 +78,7 @@ The detail is in [pi-code-areas.md](pi-code-areas.md): 17 areas, each with a tab
 
 Ordered by how directly each one bears on a Claude plugin that a user installs through us.
 
-01. Hook handler types `http`, `prompt`, `agent`, and `mcp_tool`. `[S]`
+01. Hook handler types `http`, `prompt`, `agent`, and `mcp_tool`. `[S]` We run them too since runtime-gaps (D-RG11-01 to D-RG11-06, D-RG12-01 to D-RG12-05, D-RG13-01 to D-RG13-04, D-RG14-01 to D-RG14-05). `agent` needs pi-subagents here, and `mcp_tool` needs pi-mcp-adapter.
 02. `SubagentStart` context for each subagent it runs. `[S]` We run `SubagentStart` and `SubagentStop` since runtime-gaps (D-RG4-01 to D-RG4-05), but start context does not reach a foreground child of pi-subagents (SAGAP-01).
 03. The `hooks` field of `plugin.json`, as paths and inline objects. `[S]` We merge it too since runtime-gaps (D-RG2-01).
 04. Output styles, with `force-for-plugin`. `[S]`
@@ -147,10 +147,10 @@ None of these is in `.planning/BACKLOG.md` under this ID. The column "Existing" 
 
 | ID    | Item                                                             | Existing                   | Upstream parity            | What blocks it                                                                                                                                                   | Size |
 | ----- | ---------------------------------------------------------------- | -------------------------- | -------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---- |
-| PC-01 | Run `http` hooks                                                 | None                       | Yes, a documented type     | An NFR-5 decision row, a second `fetch` site, and an allowlist rule                                                                                              | M    |
-| PC-02 | Run `prompt` hooks                                               | None                       | Yes, a documented type     | A model call from an extension, and a model rule for a child session                                                                                             | M    |
-| PC-03 | Run `agent` hooks                                                | None                       | Yes, experimental upstream | pi-subagents as the runner, and a result that returns to the hook                                                                                                | M    |
-| PC-04 | Run `mcp_tool` hooks                                             | None                       | Yes, a documented type     | A way to call a tool of a server that Pi or the adapter connects                                                                                                 | M    |
+| PC-01 | Run `http` hooks                                                 | None                       | Yes, a documented type     | None. Closed in runtime-gaps by D-RG11-01 to D-RG11-06                                                                                                           | M    |
+| PC-02 | Run `prompt` hooks                                               | None                       | Yes, a documented type     | None. Closed in runtime-gaps by D-RG12-01 to D-RG12-05                                                                                                           | M    |
+| PC-03 | Run `agent` hooks                                                | None                       | Yes, experimental upstream | None. Closed in runtime-gaps by D-RG13-01 to D-RG13-04, with pi-subagents as the runner                                                                          | M    |
+| PC-04 | Run `mcp_tool` hooks                                             | None                       | Yes, a documented type     | None. Closed in runtime-gaps by D-RG14-01 to D-RG14-05, through pi-mcp-adapter. Pi's built-in MCP stays a Pi gap                                                 | M    |
 | PC-05 | `SubagentStart` and `SubagentStop`                               | SAGAP-01 to SAGAP-07       | Yes                        | None. Closed in runtime-gaps by D-RG4-01 to D-RG4-05. Start context for a foreground child stays a pi-subagents gap (SAGAP-01)                                   | L    |
 | PC-06 | `PostModelSwitch`                                                | HKMS-01                    | Yes                        | None. Closed in runtime-gaps by D-RG3-01 to D-RG3-05                                                                                                             | S    |
 | PC-07 | `Notification` with `idle_prompt`                                | None                       | Yes, one type of the event | None. Closed in runtime-gaps by D-RG9-01 to D-RG9-04                                                                                                             | S    |
@@ -173,13 +173,13 @@ None of these is in `.planning/BACKLOG.md` under this ID. The column "Existing" 
 
 ### Notes for each candidate
 
-**PC-01, `http` hooks.** pi-code's version is 27 lines plus the allowlist. For us the code is small and the decisions are not. NFR-5 lists each allowed use of the network, and `architecture/fetch-chokepoint` admits one file. A hook that fires on each tool call makes a request on each tool call. Questions to settle: where our allowlist lives, because `allowedHttpHookUrls` is a Claude settings key, whether an absent allowlist allows each URL as upstream does, and what a headless run does. Read the upstream contract first.
+**PC-01, `http` hooks.** Closed in runtime-gaps by D-RG11-01 to D-RG11-06. pi-code's version is 27 lines plus the allowlist. We read `allowedHttpHookUrls` from this extension's own configuration files, and an absent list allows each URL. Every request also passes a check of its destination address, unless it goes through a proxy. The hook runs in every mode, a headless run included. NFR-5 names the decision, and `platform/http-hook-request.ts` sends the request without `fetch`.
 
-**PC-02, `prompt` hooks.** pi-code calls `completeText` from `@earendil-works/pi-ai`. That package is a dev dependency for us, used by the cucumber harness. Questions: which Pi API gives an extension a model call, whether that call belongs in `platform/pi-api.ts`, which model a pi-subagents child uses, and what the documented answer format is. Do not copy pi-code's system prompt before that last question has an answer.
+**PC-02, `prompt` hooks.** Closed in runtime-gaps by D-RG12-01 to D-RG12-05. pi-code calls `completeText` from `@earendil-works/pi-ai`. We call `ctx.modelRegistry.streamSimple`, so that package stays a dev dependency. The hook's own `model` comes first, then a Haiku model of the session's provider, then the session's model. A pi-subagents child uses its own session's model. The answer is Claude Code's JSON object with `ok` and `reason`.
 
-**PC-03, `agent` hooks.** The type is experimental upstream. It needs a subagent that returns its last text to the caller in the same hook dispatch. Lowest value of the four types.
+**PC-03, `agent` hooks.** Closed in runtime-gaps by D-RG13-01 to D-RG13-04. The type is experimental upstream. pi-subagents runs each check in the foreground with inspection tools only, and the result returns to the hook in the same dispatch. Without pi-subagents the hook is skipped. An `agent` hook on `SubagentStop` stays unsupported (D-RG13-04).
 
-**PC-04, `mcp_tool` hooks.** pi-code cannot do this for a server that Pi connects, which is the common case on a new Pi. The same wall stands for us. This is a request to Pi, or to pi-mcp-adapter, for a tool call by name from another extension. A direct call of the registered Pi tool is a second route to test.
+**PC-04, `mcp_tool` hooks.** Closed in runtime-gaps by D-RG14-01 to D-RG14-05. pi-code cannot do this for a server that Pi connects, which is the common case on a new Pi. The same wall stands for us: Pi's built-in MCP has no tool call for an extension, so the hook is unsupported there. pi-mcp-adapter has such a call, and our hooks run through it.
 
 **PC-05, subagent events.** Closed in runtime-gaps by D-RG4-01 to D-RG4-05. A background child of pi-subagents runs both events itself, with full effect, and the main session observes a foreground child from the tool events of pi-subagents 0.89.2. pi-code owns its runner, so it has both moments for every child: its start context goes in front of the child's first prompt, and its `SubagentStop` is notify-only. Start context for a foreground child stays a pi-subagents gap (SAGAP-01).
 
@@ -216,7 +216,7 @@ None of these is in `.planning/BACKLOG.md` under this ID. The column "Existing" 
 
 - The user runs Claude Code every day, keeps plugins there, and wants the same set in Pi with no second install.
 - The user wants Claude Code's own `.claude` content in Pi: rules, settings hooks, standalone skills, and agents.
-- A plugin's value is in a `prompt` hook, an `http` hook, or an output style, and nothing else covers it yet.
+- A plugin's value is in an output style, and nothing else covers it yet. We run `prompt` and `http` hooks since runtime-gaps (D-RG11-01 to D-RG11-06, D-RG12-01 to D-RG12-05).
 
 This project is the right answer when there is no Claude Code on the machine, when a team wants a plugin set in the repository, when a plugin ships workflows or `bin` tools, or when a script drives the plugin commands.
 
