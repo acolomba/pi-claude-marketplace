@@ -39,6 +39,7 @@
 // generation went stale has no outcomes, so it shows nothing.
 
 import { canonicalModelName } from "../../domain/components/hooks/claude-model-names.ts";
+import { usesNetwork } from "../../domain/components/hooks/handler-types.ts";
 import { matcherFiresOnCommandName } from "../../domain/components/hooks/matcher.ts";
 import { hookDebugLog } from "../../shared/debug-log.ts";
 import { errorMessage } from "../../shared/errors.ts";
@@ -219,7 +220,7 @@ function startSwitchRun(
   // Restoring the model is part of loading the session, which stays offline (NFR-5).
   const eligible =
     event.source === "resume"
-      ? bucket.filter((entry) => entry.handlerDecl.type !== "http")
+      ? bucket.filter((entry) => !usesNetwork(entry.handlerDecl.type))
       : bucket;
   if (eligible.length === 0) {
     return;

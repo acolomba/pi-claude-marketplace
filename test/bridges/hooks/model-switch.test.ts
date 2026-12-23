@@ -1069,12 +1069,16 @@ test("D-RG3-04: a resumed session on another model runs the bucket with source r
   );
 });
 
-test("an HTTP hook waits for an explicit switch after a model restore", async () => {
+test("D-RG14-05: HTTP and MCP tool hooks wait for an explicit switch after a model restore", async () => {
   // arrange
   const runtime = runtimeWith([
     {
       ...switchEntry("remote"),
       handlerDecl: { type: "http", url: "http://127.0.0.1:1/switch" },
+    },
+    {
+      ...switchEntry("tool"),
+      handlerDecl: { type: "mcp_tool", server: "guard", tool: "switched" },
     },
   ]);
   const { executor, calls } = recordingExecutor();
@@ -1086,16 +1090,15 @@ test("an HTTP hook waits for an explicit switch after a model restore", async ()
 
   // assert
   assert.strictEqual(restored, undefined);
+  const switched = {
+    from_model: "faux-1",
+    to_model: "claude-opus-4-6",
+    requested_model: "claude-opus-4-6",
+    source: "sdk",
+  };
   assert.deepStrictEqual(calls, [
-    {
-      pluginId: "remote",
-      event: {
-        from_model: "faux-1",
-        to_model: "claude-opus-4-6",
-        requested_model: "claude-opus-4-6",
-        source: "sdk",
-      },
-    },
+    { pluginId: "remote", event: switched },
+    { pluginId: "tool", event: switched },
   ]);
 });
 

@@ -33,7 +33,6 @@ import type { ClaudeHandlerType } from "../../domain/components/hooks/handler-ty
  * HTYP-02: Claude Code's default for each handler type, which applies when
  * neither the handler nor a turn-blocking event sets a timeout.
  * `docs/research/claude-hook-handler-types.md` holds the upstream evidence.
- * `mcp_tool` hooks do not run yet and keep their default here.
  */
 const HANDLER_TYPE_DEFAULT_SECONDS: Readonly<Record<ClaudeHandlerType, number>> = {
   command: 600,

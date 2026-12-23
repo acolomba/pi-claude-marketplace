@@ -335,7 +335,7 @@ test("preserves replacement order and returns collection snapshots", () => {
   assert.deepStrictEqual(runtime.getRoutingBucket("SessionEnd"), []);
 });
 
-test("only a real turn enables HTTP SessionEnd hooks in its runtime", () => {
+test("D-RG14-05: only a real turn enables HTTP and MCP tool SessionEnd hooks in its runtime", () => {
   // arrange
   const runtime = createHooksRuntime();
   const other = createHooksRuntime();
@@ -345,12 +345,20 @@ test("only a real turn enables HTTP SessionEnd hooks in its runtime", () => {
     claudeEvent: "SessionEnd",
     handlerDecl: { type: "http", url: "http://127.0.0.1:1/end" },
   };
-  const last: RoutingEntry = { ...routingEntry("last", 2), claudeEvent: "SessionEnd" };
-  const entries = [first, remote, last];
+  const tool: RoutingEntry = {
+    ...routingEntry("tool", 2),
+    claudeEvent: "SessionEnd",
+    handlerDecl: { type: "mcp_tool", server: "guard", tool: "end" },
+  };
+  const last: RoutingEntry = { ...routingEntry("last", 3), claudeEvent: "SessionEnd" };
+  const entries = [first, remote, tool, last];
   runtime.setRoutingBucket("SessionEnd", entries);
   other.setRoutingBucket("SessionEnd", entries);
-  const stop: RoutingEntry = { ...remote, claudeEvent: "Stop" };
-  runtime.setRoutingBucket("Stop", [stop]);
+  const stops: RoutingEntry[] = [
+    { ...remote, claudeEvent: "Stop" },
+    { ...tool, claudeEvent: "Stop" },
+  ];
+  runtime.setRoutingBucket("Stop", stops);
 
   // act
   runtime.recordUserInput();
@@ -365,7 +373,7 @@ test("only a real turn enables HTTP SessionEnd hooks in its runtime", () => {
 
   // assert
   assert.deepStrictEqual(afterRewake, [first, last]);
-  assert.deepStrictEqual(otherEvent, [stop]);
+  assert.deepStrictEqual(otherEvent, stops);
   assert.deepStrictEqual(afterTurn, entries);
   assert.deepStrictEqual(runtime.getRoutingBucket("SessionEnd"), [first, last]);
   assert.deepStrictEqual(otherSession, [first, last]);
@@ -383,7 +391,12 @@ test("only the same live session can claim a turn once after reload", () => {
     claudeEvent: "SessionEnd",
     handlerDecl: { type: "http", url: "http://127.0.0.1:1/end" },
   };
-  next.setRoutingBucket("SessionEnd", [remote]);
+  const tool: RoutingEntry = {
+    ...routingEntry("tool", 2),
+    claudeEvent: "SessionEnd",
+    handlerDecl: { type: "mcp_tool", server: "guard", tool: "end" },
+  };
+  next.setRoutingBucket("SessionEnd", [remote, tool]);
   first.recordRunStart(false);
   first.saveTurnForReload(manager);
 
@@ -405,7 +418,7 @@ test("only the same live session can claim a turn once after reload", () => {
 
   // assert
   assert.deepStrictEqual(other, []);
-  assert.deepStrictEqual(same, [remote]);
+  assert.deepStrictEqual(same, [remote, tool]);
   assert.deepStrictEqual(repeated, []);
   assert.deepStrictEqual(resumed, []);
   assert.deepStrictEqual(afterResume, []);
@@ -1067,6 +1080,32 @@ test("knows no server in a new runtime (D-PG6-07)", () => {
 
   // assert
   assert.strictEqual(server, undefined);
+});
+
+test("D-RG14-05: gives the adapter's key of a declared server in either scope", () => {
+  // arrange
+  const runtime = createHooksRuntime();
+  runtime.setMcpServers("user", [mcpServerEntry("alpha")]);
+  runtime.setMcpServers("project", [mcpServerEntry("beta")]);
+
+  // act
+  const keys = ["plugin:alpha:stub", "plugin:beta:stub", "plugin_beta_stub_"].map((server) =>
+    runtime.mcpServerKeyFor(server),
+  );
+
+  // assert
+  assert.deepStrictEqual(keys, ["plugin_alpha_stub_", "plugin_beta_stub_", undefined]);
+});
+
+test("D-RG14-05: a runtime with no servers refuses a plugin's name and keeps a user's", () => {
+  // arrange
+  const runtime = createHooksRuntime();
+
+  // act
+  const keys = ["plugin:alpha:stub", "guard"].map((server) => runtime.mcpServerKeyFor(server));
+
+  // assert
+  assert.deepStrictEqual(keys, [undefined, "guard"]);
 });
 
 test("owns child removal, PID snapshots, and shutdown per runtime", () => {

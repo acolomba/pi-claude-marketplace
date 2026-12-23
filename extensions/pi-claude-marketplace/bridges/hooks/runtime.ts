@@ -1,7 +1,8 @@
+import { usesNetwork } from "../../domain/components/hooks/handler-types.ts";
 import { activeAgentName, isSubagentChild } from "../../platform/subagent-child.ts";
 import { hookDebugLog } from "../../shared/debug-log.ts";
 
-import { findMcpServer } from "./mcp-server-table.ts";
+import { findMcpServer, hookMcpServerKey } from "./mcp-server-table.ts";
 
 import type { BucketAEvent } from "../../domain/components/hook-events.ts";
 import type { McpToolIdentity } from "../../domain/components/hooks/builtin-mcp-tool-names.ts";
@@ -191,6 +192,12 @@ export interface HooksRuntime {
    * scopes, or `undefined` when none or two different servers claim it.
    */
   readonly mcpServerFor: (tool: McpToolIdentity) => HookMcpServer | undefined;
+  /**
+   * D-RG14-05: the name that pi-mcp-adapter knows `server` under, looked up
+   * among the servers of both scopes. A hook whose name gives nothing is not
+   * connected.
+   */
+  readonly mcpServerKeyFor: (server: string) => string | undefined;
   readonly appendPendingPromptContext: (entry: PendingPromptContext) => void;
   readonly pendingPromptContextEntries: () => readonly PendingPromptContext[];
   readonly drainPendingPromptContext: () => readonly PendingPromptContext[];
@@ -557,7 +564,7 @@ export function createHooksRuntime({
     getRoutingBucket(event: BucketAEvent): readonly RoutingEntry[] {
       const entries = routingTable.get(event) ?? [];
       if (event === "SessionEnd" && !sessionHadTurn) {
-        return entries.filter((entry) => entry.handlerDecl.type !== "http");
+        return entries.filter((entry) => !usesNetwork(entry.handlerDecl.type));
       }
 
       return [...entries];
@@ -585,6 +592,10 @@ export function createHooksRuntime({
 
     mcpServerFor(tool: McpToolIdentity): HookMcpServer | undefined {
       return findMcpServer([...mcpServers.values()].flat(), tool);
+    },
+
+    mcpServerKeyFor(server: string): string | undefined {
+      return hookMcpServerKey([...mcpServers.values()].flat(), server);
     },
 
     appendPendingPromptContext: pendingPromptContext.append,
