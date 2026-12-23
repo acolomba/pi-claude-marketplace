@@ -79,7 +79,7 @@ The full list of 16 items, with source lines, is in [pi-code.md](pi-code.md).
 - Output styles: OUTSTYLE-01.
 - Skill and command frontmatter `effort`, `context: fork`, `disallowed-tools`, and `hooks`: see the candidate items in `pi-code.md`. `model` is closed in runtime-gaps by D-RG7-01 to D-RG7-07.
 - MCP servers with `headersHelper`, `ws`, or `sse`, with no companion extension: MCP-04 for `headersHelper`.
-- Agent fields `maxTurns`, `memory`, and `isolation`, and agents with no companion extension: AGTMEM-01 for `memory`.
+- Agent fields `maxTurns`, `memory`, and `isolation`, and agents with no companion extension. `memory: user` and `memory: project` work since runtime-gaps (D-RG15-01). AGTMEM-01 is open for `memory: local`.
 - Plugin option values that the user saved in Claude Code: USRCFG-01 covers values set through us.
 - A `/hooks` view of each resolved hook and its source: not in Claude Code as a plugin command. No item.
 - Claude Code's installs, standalone `.claude` content, and managed settings, read in place: out of scope.

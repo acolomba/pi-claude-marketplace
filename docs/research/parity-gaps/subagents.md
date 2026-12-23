@@ -186,6 +186,7 @@ Source: `bridges/agents/convert.ts` (C), `frontmatter.ts` (F), `discover.ts` (D)
 - **Effect / scenario:** seed `<project>/.pi/agent-memory/demo/helper/MEMORY.md`, run the agent in the foreground, assert the scripted model's system prompt holds the memory text.
 - **Frequency:** 0 of 40 in MKT. Low today.
 - **Confidence:** high on feasibility.
+- **Status**: closed in runtime-gaps by D-RG15-01 for `user` and `project`. The tools and the folder's name follow Claude Code 2.1.357 (`docs/research/claude-agent-memory.md`). The folder is `<plugin>-<agent>`, one name and not two folders. `local` stays a dropped field (D-RG15-02), because pi-subagents has no such scope and the project's folder is meant to be shared.
 
 ### AGENT-05 -- Source frontmatter is not parsed as YAML: quoted values keep their quotes
 
