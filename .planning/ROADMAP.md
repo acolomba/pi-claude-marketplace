@@ -146,7 +146,7 @@ admit hooks that an earlier `--partial` install dropped, and one heal decision
 - [x] **Phase 11: HTTP Hooks** - An `http` hook posts its input to an allowed URL and reads the answer, if the maintainer accepts it (completed 2026-12-21)
 - [x] **Phase 12: Prompt Hooks** - A `prompt` hook asks a model and acts on its answer, if the maintainer accepts it (completed 2026-12-22)
 - [x] **Phase 13: Agent Hooks** - An `agent` hook runs as a pi-subagents child and acts on its answer, if the maintainer accepts it (completed 2026-12-22)
-- [ ] **Phase 14: MCP Tool Hooks** - An `mcp_tool` hook calls a plugin server's tool on each route that allows it, and a route without one is a named Pi gap
+- [x] **Phase 14: MCP Tool Hooks** - An `mcp_tool` hook calls a plugin server's tool on each route that allows it, and a route without one is a named Pi gap (completed 2026-12-23)
 - [ ] **Phase 15: Agent Memory, Turns, and Isolation** - An agent's `memory`, `maxTurns`, and `isolation` each close in the state the evidence gives
 - [ ] **Phase 16: Hooks for a Typed Shell Line** - Evidence settles whether a `!` line runs tool hooks, and the extension does the same
 - [ ] **Phase 17: Close** - Every requirement has its closing state, old installs get their hooks, and the documents describe the result
@@ -607,7 +607,7 @@ Plans:
   2. On each route that the evidence confirms, an `mcp_tool` hook calls the named tool of the named plugin server, and its answer acts as in Claude Code.
   3. Under an MCP implementation with no route (Pi's built-in MCP at 1.9.1), the plugin reports the hook as unsupported, and the named Pi gap states the missing Pi API with no request to Pi (D-RG-02).
   4. Each behavior has a cucumber scenario that fails without the change, under the MCP profile that its outcome needs: the call under the adapter, the unsupported report under the built-in MCP.
-**Plans**: 16/16 plans executed
+**Plans**: 16/16 plans complete
 **Wave 1**
 - [x] 14-01-PLAN.md — Decisions, the network rule, the route report and the adapter requests (wave 1)
 - [x] 14-02-PLAN.md — Fixtures off the type, the check of `input` and the scripted stub server (wave 1)
@@ -648,7 +648,6 @@ Plans:
   2. `maxTurns` and `isolation` each close in one of the three states of REQUIREMENTS.md, and each dropped field stays reported where it is reported today: `apply`, `import`, `reset` and `marketplace update` (AGFD-02).
   3. Each translated field has a cucumber scenario that fails without the change, and each named pi-subagents gap has a drafted request under `.planning/upstream/`.
 **Plans**: 0/2 plans executed
-
 - [ ] 15-01-PLAN.md — An agent with user or project memory keeps its notes, and the other values and fields stay reported (wave 1)
 - [ ] 15-02-PLAN.md — One page about agent memory and the fields without effect, the evidence, the decisions and the drafted requests (wave 1)
 
@@ -834,7 +833,7 @@ Plans:
 | 11. HTTP Hooks | 16/16 | Complete    | 2026-12-21 |
 | 12. Prompt Hooks | 13/13 | Complete    | 2026-12-22 |
 | 13. Agent Hooks | 17/17 | Complete    | 2026-12-22 |
-| 14. MCP Tool Hooks | 16/16 | In Progress | - |
+| 14. MCP Tool Hooks | 16/16 | Complete    | 2026-12-23 |
 | 15. Agent Memory, Turns, and Isolation | 0/2 | Not started | - |
 | 16. Hooks for a Typed Shell Line | 0/1 | Not started | - |
 | 17. Close | 0/0 | Not started | - |

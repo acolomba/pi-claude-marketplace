@@ -69,6 +69,7 @@ The maintainer asked for an autonomous run. Each decision that a user can see is
 - `Interrupt` and `PreSkillShellCommand` each get an entry with the contract from the probe and what Pi could give. `PreSkillShellCommand` can block a `!` command of a skill, and this extension runs those commands itself, so the entry says that no Pi gap stands in the way.
 - HOOKSRCLENIENT-01 gets the measured rule for a bad entry: the whole plugin on three events, the one entry on the others. It also gets the unknown `onFailure` word: Claude Code refuses such a command or HTTP hook, and this extension runs it without the block.
 - Stale lines that plan 14-16 found: `docs/research/claude-hook-handler-types.md` says that the extension admits 11 events (it admits 15) and calls the handling of an unknown hook `type` "medium evidence" (`docs/research/claude-mcp-tool-hooks.md` has the measured result). Rows PC-11 and PC-13 of `pi-code.md`, and rows HOOK-19 and SKILL-12 of the PRD, still read as open, although this milestone built both features.
+- Lines that the verification of Phase 14 found: `docs/mcp-compatibility.md` and the NFR-5 constraint and D-RG14-01 row in `.planning/PROJECT.md` say that an MCP tool hook calls a tool of a connected server, but the call also connects the server when needed. The research page still says that `SessionStart` after a resume or a fork was not run under the adapter, and scenarios now cover both. `AGENTS.md` repeats the constraint: change it only with the maintainer's agreement.
 
 ### A prompt hook with `once` in a skill
 

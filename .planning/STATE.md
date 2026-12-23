@@ -2,41 +2,41 @@
 gsd_state_version: "1.0"
 milestone: runtime-gaps
 milestone_name: Claude Code Run-time Parity Gaps
-current_phase: 14
-current_phase_name: MCP Tool Hooks
+current_phase: 15
+current_phase_name: Agent Memory, Turns, and Isolation
 status: executing
-stopped_at: Phase 14 (MCP Tool Hooks) has all 16 plans executed and its review fixed. The security check and the verification follow.
-last_updated: "2026-12-23T15:55:16.201Z"
+stopped_at: Phase 14 is complete. Phase 15 (Agent Memory, Turns, and Isolation) runs its two plans in one wave.
+last_updated: "2026-12-23T22:46:29.476Z"
 last_activity: 2026-12-23
-last_activity_desc: Phase 14 (MCP Tool Hooks) has all 16 plans executed and its review fixed. The security check and the verification follow.
-state_head: 1bcf06c859bbb44ae036b767dc7a0f618a917865
+last_activity_desc: Phase 14 is complete. Phase 15 (Agent Memory, Turns, and Isolation) runs its two plans in one wave.
+state_head: e01e7fe90722dac30bf0169d2aa84d7c6382cb82
 progress:
   total_phases: 17
-  completed_phases: 13
+  completed_phases: 14
   total_plans: 156
   completed_plans: 153
-  percent: 76
+  percent: 82
 ---
 
 # Project State
 
 ## Project Reference
 
-See: `.planning/PROJECT.md` (updated 2026-12-20 after runtime-gaps Phase 9)
+See: `.planning/PROJECT.md` (updated 2026-12-23 after runtime-gaps Phase 14)
 
 **Core value:** A Pi user can install a Claude plugin and load each supported
 component as a working Pi artifact.
 
-**Current focus:** Phase 14 — MCP Tool Hooks
+**Current focus:** Phase 15 — Agent Memory, Turns, and Isolation
 
 ## Current Position
 
-Phase: 14 (MCP Tool Hooks) — EXECUTING
-Plan: 16 of 16
-Status: Phase 14 (MCP Tool Hooks) has all 16 plans executed and its review fixed. The security check and the verification follow.
-Last activity: 2026-12-23 — Phase 14 (MCP Tool Hooks) has all 16 plans executed and its review fixed. The security check and the verification follow.
+Phase: 15 (Agent Memory, Turns, and Isolation) — EXECUTING
+Plan: 1 of 2
+Status: Phase 14 is complete. Phase 15 (Agent Memory, Turns, and Isolation) runs its two plans in one wave.
+Last activity: 2026-12-23 — Phase 14 is complete. Phase 15 (Agent Memory, Turns, and Isolation) runs its two plans in one wave.
 
-Progress: [████████░░] 76%
+Progress: [████████░░] 82%
 
 ## Known Snags for the Next Close
 
@@ -414,5 +414,5 @@ None in the runtime-gaps milestone.
 ## Session Continuity
 
 Last session: 2026-12-22T14:48:39.683987Z
-Stopped at: Phases 6 and 13 are complete. Full check passed at 7881710c. Next is Phase 14 (MCP Tool Hooks), which needs its discussion and research.
+Stopped at: Phase 14 complete, ready to execute Phase 15
 Resume file: None

@@ -67,7 +67,7 @@ A project rule (NFR-5, a rule-pack chokepoint, the choice of runner) is never a 
 - [x] **HTYP-04**: D-RG11-01 records the NFR-5 permission for an `http` hook. Only `platform/http-hook-request.ts` gains a `no-network-modules` exemption for HTTP, HTTPS and DNS. The URL allowlist has a recorded home, a recorded default when it is absent, and a recorded rule for redirects, for private and loopback addresses, and for a run with no user present. A refused request names the reason. **[decision]**
 - [x] **HTYP-05**: A `prompt` hook sends its prompt, with the hook input in place of `$ARGUMENTS`, to a model, and reads the answer `{ok, reason, impossible}`. `ok: false` acts for each event as in Claude Code, `continueOnBlock` included. The model for the call, in a main session and in a pi-subagents child, follows a recorded rule, and the call has its place in the network policy. **[decision]**
 - [x] **HTYP-06**: An `agent` hook runs its prompt as a pi-subagents child with a limited tool set and reads the same answer. What pi-subagents cannot give (the turn limit, for example) closes as a named gap with a drafted request. Without pi-subagents, the plugin's row says `{requires pi-subagents}`, the plugin installs without `--partial`, and the hook is skipped (D-RG13-04). **[decision]**
-- [ ] **HTYP-07**: An `mcp_tool` hook calls the named tool of the named plugin server on each route that lets an extension call an MCP tool, and reads the answer as Claude Code does. A route with no such call (Pi's built-in MCP at 1.9.1) closes as a named Pi gap with no request to Pi (D-RG-02), and the plugin reports the hook as unsupported under that implementation. **[research]**
+- [x] **HTYP-07**: An `mcp_tool` hook calls the named tool of the named plugin server on each route that lets an extension call an MCP tool, and reads the answer as Claude Code does. A route with no such call (Pi's built-in MCP at 1.9.1) closes as a named Pi gap with no request to Pi (D-RG-02), and the plugin reports the hook as unsupported under that implementation. **[research]**
 - [x] **HTYP-08**: A child session that a hook or a skill starts cannot start further children without limit. The child carries a marker, and a recorded depth limit stops the chain with a notice.
 
 ### Skill and command frontmatter at run time (FMRUN)
@@ -151,7 +151,7 @@ Filled by the roadmap.
 | HTYP-04 | Phase 11 | Complete |
 | HTYP-05 | Phase 12 | Complete |
 | HTYP-06 | Phase 13 | Complete |
-| HTYP-07 | Phase 14 | Pending |
+| HTYP-07 | Phase 14 | Complete |
 | HTYP-08 | Phase 6 | Complete |
 | FMRUN-01 | Phase 5 | Complete |
 | FMRUN-02 | Phase 5 | Complete |
