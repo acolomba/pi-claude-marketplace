@@ -162,13 +162,13 @@ Candidates: PC-05, PC-06, PC-07, PC-08.
 
 ## 7. Hooks: handler types
 
-| Type       | pi-code                                                                           | This project                                                   | Covers more |
-| ---------- | --------------------------------------------------------------------------------- | -------------------------------------------------------------- | ----------- |
-| `command`  | Shell form and exec form `[S]`                                                    | Shell form and exec form                                       | Even        |
-| `http`     | Yes `[S]` (`hooks/runners.ts:248-274`)                                            | Dropped for the entry, and the plugin is `partially-available` | pi-code     |
-| `prompt`   | Yes `[S]` (`hooks/runners.ts:278-327`)                                            | Dropped, as above                                              | pi-code     |
-| `mcp_tool` | Yes, for a server that pi-code connects itself `[S]` (`hooks/runners.ts:363-383`) | Dropped, as above                                              | pi-code     |
-| `agent`    | Yes `[S]` (`hooks/runners.ts:392-401`)                                            | Dropped, as above                                              | pi-code     |
+| Type       | pi-code                                                                           | This project                                                                                | Covers more                                         |
+| ---------- | --------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- | --------------------------------------------------- |
+| `command`  | Shell form and exec form `[S]`                                                    | Shell form and exec form                                                                    | Even                                                |
+| `http`     | Yes `[S]` (`hooks/runners.ts:248-274`)                                            | Yes, since runtime-gaps (D-RG11-01 to D-RG11-06)                                            | Even                                                |
+| `prompt`   | Yes `[S]` (`hooks/runners.ts:278-327`)                                            | Yes, since runtime-gaps (D-RG12-01 to D-RG12-05)                                            | Even                                                |
+| `mcp_tool` | Yes, for a server that pi-code connects itself `[S]` (`hooks/runners.ts:363-383`) | Yes, for a server that pi-mcp-adapter connects, since runtime-gaps (D-RG14-01 to D-RG14-05) | Even. Neither reaches a server of Pi's built-in MCP |
+| `agent`    | Yes `[S]` (`hooks/runners.ts:392-401`)                                            | Yes, with pi-subagents, since runtime-gaps (D-RG13-01 to D-RG13-04)                         | Even. pi-code needs no companion                    |
 
 How each type works in pi-code:
 
@@ -256,7 +256,7 @@ Notes:
 - A second MCP client has a cost. pi-code's own document lists what is lost for a server that Pi connects: prompts as commands, `@server:uri` mentions, `mcp_tool` hooks, and its reconnect schedule. It also lists what is lost for a server on its own client: Pi's resource tools, and the Claude Code tool name. `[D]`
 - pi-code expands `${VAR}` itself and then escapes each value for Pi, so that Pi runs no value that starts with `!` and expands no `$` (`mcp/native.ts:25-30`). `[S]` Compare our closed item MENVX-01, which fixed the same class of problem.
 
-Candidates: none new. PC-04 depends on a Pi seam that pi-code also lacks.
+Candidates: none new. PC-04 is closed in runtime-gaps by D-RG14-01 to D-RG14-05, through pi-mcp-adapter. For a server that Pi's built-in MCP connects, neither project has a tool call.
 
 ## 11. Plugin options and variables
 
@@ -320,16 +320,16 @@ pi-code writes its warnings with `console.warn`, straight to the terminal. `[S]`
 
 ## 15. Safety and trust
 
-| Topic                                  | pi-code                                                                                      | This project                                                                     | Covers more       |
-| -------------------------------------- | -------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- | ----------------- |
-| Project trust                          | Its own approval step for `.claude` content and `.mcp.json`. A headless run loads none `[S]` | Follows Pi's trust for a project. See PITRUSTPATHS-01                            | pi-code           |
-| Plugins and project trust              | Not gated. Plugins are user-level `[S]`                                                      | A project-scope plugin is under Pi's trust rule                                  | Different         |
-| Which plugins run                      | Only the user's own settings decide. A repository cannot turn a plugin on `[S]`              | The project configuration can declare a plugin                                   | Different         |
-| A plugin installed for another project | Loads in each project by `defaultEnabled` `[S]`                                              | Scoped records                                                                   | Us                |
-| Path containment                       | A lexical test on each component path. A real-path test for a local marketplace `[S]`        | `assertPathInside` on each write, and the owning clone root for each plugin root | Us                |
-| `http` hook targets                    | `allowedHttpHookUrls` `[S]`                                                                  | No `http` hooks                                                                  | Not applicable    |
-| Sandbox for hooks and MCP servers      | None `[S]`                                                                                   | None                                                                             | Even, as upstream |
-| Fetch from a plugin                    | An `http` hook can POST each event payload to its URL when no allowlist is set `[S]`         | The rule pack admits one `fetch` caller                                          | Us                |
+| Topic                                  | pi-code                                                                                      | This project                                                                                                                            | Covers more           |
+| -------------------------------------- | -------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- | --------------------- |
+| Project trust                          | Its own approval step for `.claude` content and `.mcp.json`. A headless run loads none `[S]` | Follows Pi's trust for a project. See PITRUSTPATHS-01                                                                                   | pi-code               |
+| Plugins and project trust              | Not gated. Plugins are user-level `[S]`                                                      | A project-scope plugin is under Pi's trust rule                                                                                         | Different             |
+| Which plugins run                      | Only the user's own settings decide. A repository cannot turn a plugin on `[S]`              | The project configuration can declare a plugin                                                                                          | Different             |
+| A plugin installed for another project | Loads in each project by `defaultEnabled` `[S]`                                              | Scoped records                                                                                                                          | Us                    |
+| Path containment                       | A lexical test on each component path. A real-path test for a local marketplace `[S]`        | `assertPathInside` on each write, and the owning clone root for each plugin root                                                        | Us                    |
+| `http` hook targets                    | `allowedHttpHookUrls` `[S]`                                                                  | `allowedHttpHookUrls` in our own configuration files, and a check of the destination address, since runtime-gaps (D-RG11-02, D-RG11-03) | Even on the allowlist |
+| Sandbox for hooks and MCP servers      | None `[S]`                                                                                   | None                                                                                                                                    | Even, as upstream     |
+| Fetch from a plugin                    | An `http` hook can POST each event payload to its URL when no allowlist is set `[S]`         | The same since runtime-gaps (D-RG11-01, D-RG11-02)                                                                                      | Even                  |
 
 Notes:
 

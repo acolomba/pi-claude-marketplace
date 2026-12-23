@@ -11,7 +11,7 @@
 
 - This is the closest project to ours. It installs Claude plugins from Claude marketplaces into Pi through a `/plugin` command, and it owns the installed copy.
 - It also does what `pi-code` does: it reads the user's Claude configuration in place, and it loads the plugins that Claude Code installed, read-only.
-- Its README claims a wider Claude surface than ours in several places: three more source kinds, plugin option values, three more hook handler types, more hook events, output styles, and a plugin's main agent.
+- Its README claims a wider Claude surface than ours in several places: three more source kinds, plugin option values, more hook events, output styles, and a plugin's main agent. It also lists the hook handler types `http`, `prompt`, and `agent`, which we run since runtime-gaps (D-RG11-01 to D-RG11-06, D-RG12-01 to D-RG12-05, D-RG13-01 to D-RG13-04). We run `mcp_tool` too, through pi-mcp-adapter (D-RG14-01 to D-RG14-05).
 - It is five weeks old and small in use: 349 downloads in 30 days. It belongs to a product named Anthara, with its own launcher (`anthara`) and a memory service (Fabric).
 - It publishes no source repository, so a reader can check its claims only in the built package.
 
@@ -75,22 +75,22 @@ A project that ships Claude configuration is asked about once. The answer is kep
 
 Each row names where we track the item. "Out of scope" refers to the scope decisions in [README.md](README.md).
 
-| Item                                                      | Claude Code has it | Our tracker                                                                                        |
-| --------------------------------------------------------- | ------------------ | -------------------------------------------------------------------------------------------------- |
-| npm and archive plugin sources                            | Yes                | PSRC-01                                                                                            |
-| Command plugin sources                                    | Yes                | None                                                                                               |
-| Plugin option values and `configure`                      | Yes                | USRCFG-01                                                                                          |
-| `http`, `prompt`, and `agent` hook handlers               | Yes                | HOOK-20 covers `prompt` and `mcp_tool` only                                                        |
-| `FileChanged`                                             | Yes                | HOOK-18                                                                                            |
-| Start context and a block for every subagent              | Yes                | SAGAP-01, a pi-subagents gap. We run `SubagentStart` and `SubagentStop` since D-RG4-01 to D-RG4-05 |
-| `Notification`                                            | Yes                | None. We run `idle_prompt` since D-RG9-01 to D-RG9-04. Pi has no source for the other types        |
-| `Setup`, `InstructionsLoaded`                             | Yes                | None. We read these as Pi capability gaps                                                          |
-| Output styles                                             | Yes                | None                                                                                               |
-| Plugin `settings.json` `agent`                            | Yes                | None. CORE-04 covers an inert file only                                                            |
-| MCP `headersHelper`                                       | Yes                | MCP-04, for pi-mcp-adapter only                                                                    |
-| Claude Code's own installs loaded in place                | Not applicable     | Out of scope                                                                                       |
-| Standalone `.claude` skills, agents, and settings         | Not applicable     | Out of scope                                                                                       |
-| A "Not supported" table that gives a reason for every gap | Not applicable     | None                                                                                               |
+| Item                                                      | Claude Code has it | Our tracker                                                                                                                          |
+| --------------------------------------------------------- | ------------------ | ------------------------------------------------------------------------------------------------------------------------------------ |
+| npm and archive plugin sources                            | Yes                | PSRC-01                                                                                                                              |
+| Command plugin sources                                    | Yes                | None                                                                                                                                 |
+| Plugin option values and `configure`                      | Yes                | USRCFG-01                                                                                                                            |
+| `http`, `prompt`, and `agent` hook handlers               | Yes                | None. We run these since D-RG11-01 to D-RG11-06, D-RG12-01 to D-RG12-05, and D-RG13-01 to D-RG13-04. `agent` needs pi-subagents here |
+| `FileChanged`                                             | Yes                | HOOK-18                                                                                                                              |
+| Start context and a block for every subagent              | Yes                | SAGAP-01, a pi-subagents gap. We run `SubagentStart` and `SubagentStop` since D-RG4-01 to D-RG4-05                                   |
+| `Notification`                                            | Yes                | None. We run `idle_prompt` since D-RG9-01 to D-RG9-04. Pi has no source for the other types                                          |
+| `Setup`, `InstructionsLoaded`                             | Yes                | None. We read these as Pi capability gaps                                                                                            |
+| Output styles                                             | Yes                | None                                                                                                                                 |
+| Plugin `settings.json` `agent`                            | Yes                | None. CORE-04 covers an inert file only                                                                                              |
+| MCP `headersHelper`                                       | Yes                | MCP-04, for pi-mcp-adapter only                                                                                                      |
+| Claude Code's own installs loaded in place                | Not applicable     | Out of scope                                                                                                                         |
+| Standalone `.claude` skills, agents, and settings         | Not applicable     | Out of scope                                                                                                                         |
+| A "Not supported" table that gives a reason for every gap | Not applicable     | None                                                                                                                                 |
 
 ## What we have that it does not
 

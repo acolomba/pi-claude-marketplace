@@ -33,8 +33,10 @@ Note that `http` on `SessionStart` is a dash too, not only `prompt` and `agent`.
 
 The extension gives each handler one of three results (D-RG1-02):
 
-- **Runs.** Claude Code runs the type on the event, and this extension runs the type. Today this is `command` only.
-- **Not yet.** Claude Code runs the type on the event, and this extension does not run it yet. The handler is dropped. The plugin is `partially-available` with `{unsupported hooks}`, and it installs only with `--partial`.
+- **Runs.** Claude Code runs the type on the event, and this extension runs the type. Since runtime-gaps, all five types run. `command`, `http` and `prompt` need no other extension. `agent` needs pi-subagents, and `mcp_tool` needs pi-mcp-adapter (D-RG11-01 to D-RG11-06, D-RG12-01 to D-RG12-05, D-RG13-01 to D-RG13-04, D-RG14-01 to D-RG14-05).
+- **Unsupported.** Claude Code runs the type on the event, and this extension does not. The plugin is `partially-available` with `{unsupported hooks}`, and a new install needs `--partial`. Two cases are left:
+  - An `agent` hook on `SubagentStop`. The handler is dropped (D-RG13-04).
+  - An `mcp_tool` hook while Pi's built-in MCP is the active MCP implementation, because it gives an extension no call to a tool. This is a Pi gap. The handler stays staged, so it runs once pi-mcp-adapter is the active implementation (D-RG14-04).
 - **Type mismatch.** Claude Code does not run the type on the event (a dash in the table). The hook never runs in Claude Code either. So the handler does not make the plugin partially available, and the plugin installs without `--partial`. The staged hooks file leaves the handler out.
 
 The binary has these strings for a type that an event does not take:
@@ -47,7 +49,7 @@ The hooks document says of an `agent` hook on `PermissionRequest`: "Claude Code 
 
 ## `mcp_tool` on `SessionStart`
 
-Claude Code takes `mcp_tool` on `SessionStart`. It skips such a hook only at launch, with the line `mcp_tool hooks are not available for the 'SessionStart' hook event (no MCP client context)`, and runs it on the other sources. This extension does not run `mcp_tool` hooks yet, so it counts `mcp_tool` on `SessionStart` as "not yet", like `mcp_tool` on every other event.
+Claude Code takes `mcp_tool` on `SessionStart`. It skips such a hook only at launch, with the line `mcp_tool hooks are not available for the 'SessionStart' hook event (no MCP client context)`, and runs it on the other sources. This extension does the same through pi-mcp-adapter. The hook calls nothing when Pi starts, also with `--continue` or `--resume`, and it runs after `/new`, a resume in the session, a fork and a compaction. A `/reload` calls nothing (D-RG14-05). For the evidence, see [Claude Code MCP tool hooks](claude-mcp-tool-hooks.md).
 
 ## Default timeouts
 
@@ -77,11 +79,13 @@ The hooks document, section "Hook handler fields", lists the fields of each type
 | every type | `type`           | `if`, `timeout`, `statusMessage`, `once`                                               |
 | `command`  | `command`        | `args`, `shell`, `async`, `asyncRewake`, `rewakeMessage`, `rewakeSummary`, `onFailure` |
 | `http`     | `url`            | `headers`, `allowedEnvVars`, `onFailure`                                               |
-| `mcp_tool` | `server`, `tool` | `input`                                                                                |
+| `mcp_tool` | `server`, `tool` | `input`, `onFailure`                                                                   |
 | `prompt`   | `prompt`         | `model`                                                                                |
 | `agent`    | `prompt`         | `model`                                                                                |
 
 The binary's schema strings name the same fields: `"Shell command hook type"`, `"HTTP hook type"`, `"MCP tool hook type"`, `"LLM prompt hook type"`, `"Agentic verifier hook type"`, `"URL to POST the hook input JSON to"`, `"Name of an already-configured MCP server to invoke"`, `"Name of the tool on that server to call"`, `"Prompt to evaluate with LLM. Use $ARGUMENTS…"`, `"Prompt describing what to verify…"`, and `"Timeout in seconds for agent execution (default 60)"`. A string does not show whether a field is required, so the required list rests on the document.
+
+Added on 2026-12-23: `onFailure` on `mcp_tool` came in Claude Code 2.1.328. A word that Claude Code does not know acts as `"block"` there ([the runs](claude-mcp-tool-hooks.md#an-unknown-onfailure-word)).
 
 A handler of a known type that lacks its required field makes the hooks file malformed. The plugin is then `unavailable`, as for a `command` handler with no `command`.
 
@@ -110,4 +114,6 @@ What this extension does: it keeps such a handler dropped, with `{unsupported ho
 
 Claude Code runs a hook once when the same handler appears in more than one settings file. A plugin's copy stays separate. For a `command` hook, the key is the type, the shell, the command, the arguments, and the `if` field, rooted at the plugin's resolved source. A copy keeps the first copy's position and the last copy's fields (D-CF5-10).
 
-For an `http` hook, the key is the exact URL and the `if` field ([HTTP hooks](claude-http-hooks.md)). For `prompt` and `agent` hooks, this extension uses the type, the prompt, the model, and the `if` field, rooted at the same source (D-RG12-01, D-RG13-01). No key is known for `mcp_tool`. The work that adds its executor adds its key from upstream evidence.
+For an `http` hook, the key is the exact URL and the `if` field ([HTTP hooks](claude-http-hooks.md)). For `prompt` and `agent` hooks, this extension uses the type, the prompt, the model, and the `if` field, rooted at the same source (D-RG12-01, D-RG13-01).
+
+For an `mcp_tool` hook, the key is the type, the server, the tool, the JSON text of `input`, and the `if` field, rooted at the plugin's resolved source (D-RG14-05). The order of the keys in `input` counts, and a missing `input` equals `{}`. Runs of Claude Code 2.1.357 on 2026-12-23 showed both ([Order and limits](claude-mcp-tool-hooks.md#order-and-limits)). In this extension, every `input` that is nested over 256 levels has the same key.
