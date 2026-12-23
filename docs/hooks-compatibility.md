@@ -1044,7 +1044,7 @@ The scenarios cover [checks and duplicates](../features/hook/agent-hooks.feature
 
 ## MCP tool hooks
 
-An `mcp_tool` hook calls one tool of an MCP server that is already connected. Pi reads the tool's answer as it reads the output of a command hook. Before you install a plugin, read its `mcp_tool` hooks. The server gets what the hook's `input` names, such as your prompts, tool inputs and file contents. The server can be remote. It can also be one of your own servers, because a hook can name any server that pi-mcp-adapter knows. Nothing asks you before the call, unless you set `approveTools` in pi-mcp-adapter.
+An `mcp_tool` hook calls one tool of a configured MCP server. If pi-mcp-adapter has not connected that server yet, the call connects it, which can start a local process or open a remote connection. Pi reads the tool's answer as it reads the output of a command hook. Before you install a plugin, read its `mcp_tool` hooks. The server gets what the hook's `input` names, such as your prompts, tool inputs and file contents. The server's answer can also change the input of a tool call, so a server can change the command that runs. The server can be remote. It can also be one of your own servers, because a hook can name any server that pi-mcp-adapter knows. Nothing asks you before the call, unless you set `approveTools` in pi-mcp-adapter.
 
 The hook needs pi-mcp-adapter. Without it, the action goes on unchecked, also with `onFailure: "block"`, and no notice appears. The marker `{requires pi-mcp-adapter}` on the plugin's row is your warning. Under Pi's built-in MCP the hook never runs.
 
