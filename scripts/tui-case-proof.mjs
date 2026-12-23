@@ -239,6 +239,7 @@ function forgeMarker(frame, fault, observe) {
   return { ...frame, events: [...frame.events, { kind: "output", text }] };
 }
 
+const characters = new Intl.Segmenter();
 const fieldRow = /^ {2}[❯ ] ⌕ /u;
 
 // Brings back the last offer that the search hides, or the marketplace itself.
@@ -262,19 +263,39 @@ function appendOutput(frame, text) {
   return { ...frame, events: [...frame.events, { kind: "output", text }] };
 }
 
-async function moveCaret(frame, observe) {
+// Each fault draws the field again from the text on both sides of its caret.
+const fieldFaults = {
+  "wrong caret": (before, after) => {
+    const [next = " "] = Array.from(characters.segment(after), ({ segment }) => segment);
+    return { before: before + next, after: after.slice(next.length) };
+  },
+  "lost cut": (_before, after) => ({ before: "", after }),
+  "unwanted text": (before, after) => ({ before: before + "lint", after }),
+  "submitted paste": (before, after) => ({ before: before + after }),
+};
+
+async function alterField(frame, fault, observe) {
   const row = frame.lines.findIndex((line) => fieldRow.test(line));
-  const before = await searchField(frame.events);
-  const caret = before.text.indexOf("|");
-  assert.ok(before.focused && caret >= 0, "missing caret");
-  const text = before.text.replace("|", "") + "  ";
-  // The text starts in column 7. Every searched text here has cells of one column.
-  const after = appendOutput(
-    frame,
-    `\x1b[${row + 1};${caret + 7}H\x1b[0m${text[caret]}\x1b[7m${text[caret + 1]}\x1b[0m`,
+  const field = await searchField(frame.events);
+  const caret = field.text.indexOf("|");
+  assert.ok(field.focused && caret >= 0, "missing caret");
+  const { before, after } = fieldFaults[fault](
+    field.text.slice(0, caret),
+    field.text.slice(caret + 1),
   );
-  observe(before, await searchField(after.events));
-  return after;
+  let text = `\x1b[${row + 1};1H\x1b[0m\x1b[2K`;
+  if (after === undefined) {
+    // The marker goes to the first row of the list, as after Enter.
+    const list = frame.lines.findIndex((line, i) => i > row && line.trim());
+    text += "    ⌕ " + before + `\x1b[${list + 1};3H❯`;
+  } else {
+    const [current = " "] = Array.from(characters.segment(after), ({ segment }) => segment);
+    text += "  ❯ ⌕ " + before + "\x1b[7m" + current + "\x1b[0m" + after.slice(current.length);
+  }
+
+  const altered = appendOutput(frame, text);
+  observe(field, await searchField(altered.events));
+  return altered;
 }
 
 function drawField(frame, observe) {
@@ -298,9 +319,13 @@ function alterTerminal(tui, fault, text, observe) {
     return;
   }
 
-  if (fault === "wrong caret" || fault === "unexpected field") {
-    const alter = fault === "wrong caret" ? moveCaret : drawField;
-    tui.snapshot = async () => alter(await snapshot(), observe);
+  if (fault === "unexpected field") {
+    tui.snapshot = async () => drawField(await snapshot(), observe);
+    return;
+  }
+
+  if (Object.hasOwn(fieldFaults, fault)) {
+    tui.snapshot = async () => alterField(await snapshot(), fault, observe);
     return;
   }
 

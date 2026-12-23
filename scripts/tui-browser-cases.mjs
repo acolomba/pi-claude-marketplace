@@ -1,6 +1,6 @@
 /** @fileoverview Input facts and literal keystrokes shared by both browser terminals. */
 
-import { pickerKeys } from "../features/lib/plugin-picker.ts";
+import { pickerKeys, pickerPaste } from "../features/lib/plugin-picker.ts";
 
 const empty = { markets: [], plugins: [], installations: [], declarations: [] };
 const local = {
@@ -303,6 +303,14 @@ function route(id, fixture, parts, productionOnly) {
 
 function typed(text) {
   return { name: "Type " + text, text };
+}
+
+function pasted(text) {
+  return { name: "Paste " + JSON.stringify(text), text: pickerPaste(text) };
+}
+
+function ignoredPaste(text) {
+  return { ...pasted(text), unchanged: true };
 }
 
 function ignored(key) {
@@ -816,6 +824,82 @@ cases.push(
     "X Right Right Enter Enter End",
     typed("lib-40"),
     "Back Back Back Back Exit",
+  ]),
+  route("T2", searchable, [
+    "X Right Right Enter Enter",
+    typed("code review app"),
+    "Home Ctrl+Right End Ctrl+A Alt+F Ctrl+E Alt+B Ctrl+B Ctrl+F Delete",
+    "Back Back Back Back Exit",
+  ]),
+  route("T6", searchable, [
+    "X",
+    typed("one two three"),
+    "Ctrl+W Ctrl+W Ctrl+Y Home Alt+D Alt+D Ctrl+Y Back Back Exit",
+  ]),
+  route(
+    "T10",
+    catalog(
+      [tools(project)],
+      [{ ...app, description: "Runs before lint." }, lintOffer],
+      installedApp,
+    ),
+    ["X", typed("lint"), "Ctrl+U Tab", ignored("Ctrl+Y"), slash, "Ctrl+Y Back Back Exit"],
+  ),
+  route("T11", searchable, [
+    "X",
+    typed("lint"),
+    "Ctrl+U",
+    typed("app"),
+    "Ctrl+U Ctrl+Y Alt+Y Alt+Y Left",
+    ignored("Alt+Y"),
+    "Back Back Exit",
+  ]),
+  route("T12", searchable, [
+    "X",
+    typed("lint"),
+    "Ctrl+U Interrupt X",
+    typed("app"),
+    ignored("Ctrl+Y"),
+    "Back Back Exit",
+  ]),
+  route(
+    "T14",
+    searchable,
+    [
+      "X",
+      typed("li"),
+      "Enter",
+      ignoredPaste("\r\n"),
+      pasted("app\r\n"),
+      "Left",
+      pasted("li\r\n"),
+      ignoredPaste("\r\n"),
+      "Back Back Exit",
+    ],
+    "Only Pi compares both scopes' declarations and staged files.",
+  ),
+  route(
+    "T15",
+    searchable,
+    [
+      "X",
+      ignoredPaste("li\x07nt"),
+      typed("app"),
+      "Left",
+      ignoredPaste("li\x07nt"),
+      "Back Back Exit",
+    ],
+    "Only Pi compares both scopes' declarations and staged files.",
+  ),
+  route("T16", searchable, [
+    "X",
+    ...[..."東京e\u0301"].map(typed),
+    "Left Backspace Delete Back Back Exit",
+  ]),
+  route("T17", searchable, [
+    "X",
+    typed("alpha bravo charlie delta echo foxtrot golf hotel india juliett kilo l"),
+    "Home Back Back Exit",
   ]),
 );
 
@@ -1656,6 +1740,23 @@ const branches = [
     "A long catalog shows a scrollbar and reaches its last plugin",
     [["P8", [], 9, "lost focus"]],
   ],
+  ["text-editing", "A cut is restored in another search field", [["T10", [], 15, "lost cut"]]],
+  ["text-editing", "Word cuts join in reading order", [["T6", [], 16, "lost cut"]]],
+  ["text-editing", "Alt+Y steps through older cuts", [["T11", [], 13, "lost cut"]]],
+  ["text-editing", "Home, End and word keys move the caret", [["T2", [], 10, "wrong caret"]]],
+  [
+    "text-editing",
+    "Wide and combined characters stay whole in a search",
+    [["T16", [], 8, "wrong caret"]],
+  ],
+  ["text-editing", "A long search keeps its caret in view", [["T17", [], 6, "wrong caret"]]],
+  ["text-editing", "A pasted search never submits", [["T14", [], 12, "submitted paste"]]],
+  [
+    "text-editing",
+    "A paste with a control character is ignored",
+    [["T15", [], 12, "unwanted text"]],
+  ],
+  ["text-editing", "A reopened browser has no earlier cuts", [["T12", [], 13, "unwanted text"]]],
 ];
 
 export const productionCases = branches.flatMap(([file, name, examples]) =>

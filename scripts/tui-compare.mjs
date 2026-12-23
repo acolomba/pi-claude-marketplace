@@ -1549,6 +1549,15 @@ const lengths = {
   S11: 7,
   S20: 22,
   S24: 19,
+  T2: 21,
+  T6: 12,
+  T10: 10,
+  T11: 13,
+  T12: 10,
+  T14: 11,
+  T15: 8,
+  T16: 11,
+  T17: 6,
 };
 for (const [target, install, second, pending] of [
   ["user-base", 7, 9, 10],
@@ -2814,7 +2823,8 @@ if (mode === "--negative") {
       Array.from({ length: count }, (_, index) => group + String(index + 1)),
     );
     const searches = "S1 S2 S3 S4 S6 S9 S11 S20 S24 N3 N9 N14 N18 P8".split(" ");
-    for (const route of [...routes, "N13", "N19", ...searches]) {
+    const editing = "T2 T6 T10 T11 T12 T14 T15 T16 T17".split(" ");
+    for (const route of [...routes, "N13", "N19", ...searches, ...editing]) {
       const examples = cases.filter(({ id }) => id.split("-")[0] === route);
       assert.ok(examples.length, `missing route ${route}`);
       for (const example of examples) {

@@ -17,6 +17,7 @@ A scenario that the pin cannot run goes into the `onlyInPi` list of `scripts/tui
 | --- | --- |
 | [view-state.feature](../../../features/plugin/tui/view-state.feature) | N13, N19 |
 | [search.feature](../../../features/plugin/tui/search.feature) | S1, S2, S3, S4, S6, S9, S11, S20, S24, N3, N9, N14, N18, P8 |
+| [text-editing.feature](../../../features/plugin/tui/text-editing.feature) | T2, T6, T10, T11, T12, T14, T15, T16, T17 |
 
 ## View state
 
@@ -77,6 +78,42 @@ Each fault changes what the result step reads, after the real keys. Production s
 
 S6 passed in Pi before search existed, so its fault run is its red proof.
 
+## Text editing
+
+Project `tools` offers `app` and `lint`. A caret is written as a bar before its inverse cell.
+
+| ID | Scenario title | Initial facts, keys and observable result |
+| --- | --- | --- |
+| T10 | A cut is restored in another search field | `app` is installed and says `Runs before lint.` Browse has `lint`. Ctrl+U empties the field, and the hints name Ctrl+Y. On the list of Installed, Ctrl+Y changes nothing. In its field it shows `lint\|` and finds `app`. |
+| T6 | Word cuts join in reading order | `one two three`, then Ctrl+W twice, leaves `one \|`. Ctrl+Y brings back `two three`. Home and Alt+D twice leave `\| three`, and Ctrl+Y gives `one two\| three`. |
+| T11 | Alt+Y steps through older cuts | `lint` and then `app` are cut. Ctrl+Y shows `app\|`, Alt+Y `lint\|` with its row, and a second Alt+Y `app\|`. After Left, Alt+Y changes nothing. |
+| T2 | Home, End and word keys move the caret | In the catalog of `tools`, with `code review app`: Home, Ctrl+Right, End, Ctrl+A, Alt+F, Ctrl+E, Alt+B, Ctrl+B, Ctrl+F and Delete, each with its caret position. |
+| T16 | Wide and combined characters stay whole in a search | `東京` and a decomposed `é`, one key at a time. Left stands before the letter with its mark. Backspace removes `京`. Delete removes the letter with its mark. |
+| T17 | A long search keeps its caret in view | At 60 columns, a text of 70 characters shows an ellipsis at the left and the caret at the end. After Home the ellipsis stands at the right. |
+| T14 | A pasted search never submits | The list has the search `li`. A paste of a line ending alone changes nothing. A paste of `app` with a line ending shows `app\|` over its row, and no page opens. After Left, a second paste gives `apli\|p`. Pi only: both scopes' files are unchanged. |
+| T15 | A paste with a control character is ignored | A paste of `li`, a bell and `nt` changes nothing, on a list and in a field with `ap\|p`. Pi only: both scopes' files are unchanged. |
+| T12 | A reopened browser has no earlier cuts | `lint` is cut, and the hints name Ctrl+Y. After Interrupt and a new `/claude:plugin browse`, Ctrl+Y changes nothing in a field with `app`, and the hints do not name it. |
+
+The prototype gives Ctrl+B to Bootstrap on Browse and Marketplaces, Ctrl+A to Actions on Installed and Marketplaces, and Ctrl+F to Filters on Browse. T2 presses these keys in a catalog, where no control owns them. In Pi, Ctrl+F moves the caret on Browse until Filters exists.
+
+At 80 and 100 columns the text of T17 fits, so only the frames at 60 columns show the ellipsis.
+
+### Fault runs
+
+| ID | Step | Fault | What the step then reads |
+| --- | --- | --- | --- |
+| T10 | 15 | lost cut | `\|`, without `lint` |
+| T6 | 16 | lost cut | `\| three`, without `one two` |
+| T11 | 13 | lost cut | `\|`, without `lint` |
+| T2 | 10 | wrong caret | `code \|review app` |
+| T16 | 8 | wrong caret | `東京é\|` |
+| T17 | 6 | wrong caret | The caret is one cell too far to the right |
+| T14 | 12 | submitted paste | `app` without a caret, and the marker on a row |
+| T15 | 12 | unwanted text | `aplint\|p` |
+| T12 | 13 | unwanted text | `applint\|` |
+
+T15 passed in Pi before paste existed, so its fault run is its red proof.
+
 ## Inventory rows
 
 "Unit" means a test in `test/edge/browser/`. A case proves its row with its scenario, its fault run and its frames.
@@ -98,6 +135,20 @@ S6 passed in Pi before search existed, so its fault run is its red proof.
 | S19 | Cases S2 and S9. |
 | S20 | Case S20. |
 | S24 | Case S24. Unit in `plugin-browser.test.ts`, titled `TUI-S113`. |
+| S8, T14 | Case T14. Unit in `text-editor.test.ts` and `plugin-browser.test.ts`, titled `TUI-S111`. |
+| T1 | Cases T2 and T16. Unit in `text-editor.test.ts`, the table of key forms. |
+| T2, T4 | Case T2. Unit in the same table. |
+| T3 | Unit in the same table, titled `TUI-S96`, `TUI-S97` and `TUI-S98`. It has each sequence, with each modifier. |
+| T5 | Cases T2 and T16. Unit in the same table. |
+| T6, T7 | Case T6. Unit in the same table. |
+| T8 | Case T10 for Ctrl+U. Unit in the same table for both keys. |
+| T9 | Case T6. Unit in `text-editor.test.ts`: cuts in opposite directions, and each key that ends a chain. |
+| T10 | Case T10. Unit in `plugin-browser.test.ts`, titled `TUI-S92`. |
+| T11 | Case T11. Unit in `text-editor.test.ts`, titled `TUI-S94`. |
+| T12 | Case T12. Unit in `text-editor.test.ts`: the eleventh cut drops the oldest. |
+| T15 | Case T15. Unit in `text-editor.test.ts`: `typedText` refuses a tab, a bell, an escape code, a C1 control and an inner line ending. |
+| T16 | Case T16. Unit in `text-editor.test.ts`: a lone mark, and a restored mark that joins its neighbor. |
+| T17 | Case T17. Unit in `text-editor.test.ts`: a paste of 200 wide characters. |
 | T18 | Cases S9 and N9. |
 | T19 | Case K5. Unit in `plugin-browser.test.ts`, "keeps feedback through undersized frames and a release key". The guard in `handleInput` stands before the field and the list. |
 | T20 | Case N18. |
