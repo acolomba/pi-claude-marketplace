@@ -1,9 +1,11 @@
 import { randomUUID } from "node:crypto";
 
-import { mcpAnswerText } from "../../domain/components/hooks/mcp-tool-answer.ts";
+import { hookOutputForm, mcpAnswerText } from "../../domain/components/hooks/mcp-tool-answer.ts";
 import {
   MCP_INPUT_TOO_DEEP,
+  mcpCutAnswerRefusal,
   mcpFailureText,
+  mcpStrictText,
   type McpFailureCause,
 } from "../../domain/components/hooks/mcp-tool-failure.ts";
 import {
@@ -21,7 +23,7 @@ import { endedResult, requestFailure } from "./ended-result.ts";
 import { hookDisplayName } from "./hook-labels.ts";
 import { saveHookOutput } from "./hook-output-files.ts";
 import { buildPayload } from "./hook-payload.ts";
-import { isBrokenJson } from "./on-failure.ts";
+import { blocksOnFailure, isBrokenJson } from "./on-failure.ts";
 import { resolveTimeoutSeconds } from "./timeout.ts";
 import { buildTranslationContext, childHookIdentityOf } from "./translation-context.ts";
 import { parseHookStdout } from "./wire-protocol.ts";
@@ -54,13 +56,16 @@ function failedFacts(cause: string, timedOut: boolean): HookExitFacts {
 function failed(hook: McpToolHook, cause: McpFailureCause, code: string): HookExecResult {
   logCode(hook, code);
   const error = redactShownText(mcpFailureText(cause, hook.server, hook.tool));
-  return requestFailure(hook.entry, failedFacts(error, cause === "timeout"), {
-    kind: "noop",
-    failure: { kind: "mcp", error },
-  });
+  const { tail, detail } = mcpStrictText(cause, hook.server);
+  const facts: HookExitFacts = {
+    ...failedFacts(error, cause === "timeout"),
+    strict: { tail, detail: redactShownText(detail) },
+  };
+  return requestFailure(hook.entry, facts, { kind: "noop", failure: { kind: "mcp", error } });
 }
 
-// D-RG14-05: the events on which a hook that cannot make its call refuses.
+// D-RG14-03 / D-RG14-05: the events on which a hook refuses when it cannot make
+// its call, and a strict hook when its answer is no hook output.
 const GATES: ReadonlySet<BucketAEvent> = new Set<BucketAEvent>([
   "PreToolUse",
   "UserPromptSubmit",
@@ -82,6 +87,19 @@ function tooDeep(hook: McpToolHook): HookExecResult {
       }
     : { kind: "noop" };
   return endedResult(hook.entry, failedFacts(MCP_INPUT_TOO_DEEP, false), answer, undefined);
+}
+
+// D-RG14-05: the cut text could hold a denial, so `onFailure` has no say on
+// `PreToolUse`.
+function withoutText(hook: McpToolHook): HookExecResult {
+  if (hook.entry.claudeEvent !== "PreToolUse") {
+    return failed(hook, "no-text", "no_text");
+  }
+
+  logCode(hook, "no_text");
+  const cause = redactShownText(mcpFailureText("no-text", hook.server, hook.tool));
+  const refusal: HookExecResult = { kind: "block", reason: mcpCutAnswerRefusal(cause) };
+  return endedResult(hook.entry, failedFacts(cause, false), refusal, undefined);
 }
 
 // The owner of a call, read before the first wait. Pi invalidates a context at
@@ -123,12 +141,24 @@ async function decisionOf(
   const { entry } = hook;
   const stdout = mcpAnswerText(answer);
   if (stdout === undefined) {
-    return failed(hook, "no-text", "no_text");
+    return withoutText(hook);
   }
 
   // The reader's debug line would quote broken JSON.
   if (isBrokenJson(stdout)) {
     return failed(hook, "invalid-json", "invalid_json");
+  }
+
+  // D-CF5-18: without `onFailure`, a wrong value stays unread.
+  if (blocksOnFailure(entry.handlerDecl)) {
+    const form = hookOutputForm(stdout, entry.claudeEvent);
+    if (form === "invalid") {
+      return failed(hook, "invalid-json", "invalid_output");
+    }
+
+    if (form === "none" && GATES.has(entry.claudeEvent)) {
+      return failed(hook, "no-output", "no_output");
+    }
   }
 
   const facts = { startFailed: false, timedOut: false, exitCode: 0, stdout, stderr: "" };
