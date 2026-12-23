@@ -127,11 +127,13 @@ export function degradeBaselineOf(
  * D-P3-12 / D-P3-13 / D-MB-06: the kinds a candidate drops that the installed
  * record does not, both read under the active implementation. `view` is the
  * candidate's view under that implementation and `neutral` its neutral
- * resolution. A record whose servers cannot be read, because its plugin root
- * is outside its sources, keeps its stored verdict (UF-1). That verdict is
- * neutral, so it does not say which servers the active implementation drops,
- * and an `mcpServers` drop the neutral resolution does not make is not
- * counted: a switch of implementation alone never makes a new degrade.
+ * resolution. A kind that `neutral` lacks comes from the active implementation
+ * alone: `mcpServers`, or `hooks` for an MCP tool hook (D-RG14-04). It is new
+ * only for a record whose servers could be read. A record whose servers cannot
+ * be read, because its plugin root is outside its sources, keeps its stored
+ * verdict (UF-1), which is neutral and does not say what the active
+ * implementation drops. So a switch of implementation alone never makes a new
+ * degrade.
  */
 export function newlyDroppedKinds(
   view: { readonly unsupported: readonly string[] },
@@ -141,6 +143,6 @@ export function newlyDroppedKinds(
   return view.unsupported.filter(
     (kind) =>
       !baseline.unsupported.includes(kind) &&
-      (baseline.readable || kind !== "mcpServers" || neutral.unsupported.includes(kind)),
+      (baseline.readable || neutral.unsupported.includes(kind)),
   );
 }

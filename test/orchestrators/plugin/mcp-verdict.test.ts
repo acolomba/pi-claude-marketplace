@@ -283,6 +283,41 @@ const DROP_ROWS: readonly DropRow[] = [
     readable: false,
     dropped: ["mcpServers"],
   },
+  {
+    title:
+      "D-RG14-04: a hooks drop only the active implementation makes is not new for a record that drops hooks",
+    view: ["hooks"],
+    neutral: [],
+    recordDrops: ["hooks"],
+    readable: true,
+    dropped: [],
+  },
+  {
+    title:
+      "D-RG14-04: a hooks drop only the active implementation makes is new for a readable record without one",
+    view: ["hooks"],
+    neutral: [],
+    recordDrops: [],
+    readable: true,
+    dropped: ["hooks"],
+  },
+  {
+    title:
+      "D-RG14-04: a hooks drop only the active implementation makes is not new for an unreadable record",
+    view: ["hooks"],
+    neutral: [],
+    recordDrops: [],
+    readable: false,
+    dropped: [],
+  },
+  {
+    title: "D-RG14-04: a hooks drop every implementation makes is new for an unreadable record",
+    view: ["hooks"],
+    neutral: ["hooks"],
+    recordDrops: [],
+    readable: false,
+    dropped: ["hooks"],
+  },
 ];
 
 for (const { title, view, neutral, recordDrops, readable, dropped } of DROP_ROWS) {

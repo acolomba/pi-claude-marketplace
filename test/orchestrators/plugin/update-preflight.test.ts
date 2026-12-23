@@ -39,6 +39,7 @@ import type {
   PreparePluginUpdateOptions,
   UpdateCloneCacheSeam,
 } from "../../../extensions/pi-claude-marketplace/orchestrators/plugin/update-preflight.ts";
+import type { PluginUpdateSkippedOutcome } from "../../../extensions/pi-claude-marketplace/orchestrators/types.ts";
 import type { ExtensionState } from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
 import type { GitFailure } from "../../../extensions/pi-claude-marketplace/shared/errors.ts";
 import type { TestContext } from "node:test";
@@ -1383,6 +1384,105 @@ test("D-P3-13: reads no record baseline for a candidate the active implementatio
     { state: outcome.installable.state, toVersion: outcome.toVersion },
     { state: "installable", toVersion: "2.0.0" },
   );
+});
+
+/** A seed whose 2.0.0 candidate has an MCP tool hook, which only Pi's built-in MCP drops. */
+async function seedMcpToolHookCandidate(
+  t: TestContext,
+  otherHooks: Readonly<Record<string, unknown>> = {},
+): Promise<Awaited<ReturnType<typeof seedUpdate>>> {
+  const seed = await seedUpdate({ installed: installedRecord("1.0.0") });
+  t.after(() => rm(seed.cwd, { force: true, recursive: true }));
+  await mkdir(path.join(seed.pluginRoot, "hooks"), { recursive: true });
+  await writeFile(
+    path.join(seed.pluginRoot, "hooks", "hooks.json"),
+    JSON.stringify({
+      hooks: {
+        PreToolUse: [
+          { matcher: "Bash", hooks: [{ type: "mcp_tool", server: "guard", tool: "check" }] },
+        ],
+        ...otherHooks,
+      },
+    }),
+  );
+  return seed;
+}
+
+const UNSUPPORTED_HOOKS_SKIP: PluginUpdateSkippedOutcome = {
+  partition: "skipped",
+  name: "hello",
+  fromVersion: "1.0.0",
+  notes: ['Plugin "hello" is no longer installable: unsupported hooks'],
+  reasons: ["unsupported hooks"],
+  partialUpgradable: true,
+  declaresAgents: false,
+  declaresMcp: false,
+  declaresWorkflows: false,
+};
+
+test("D-RG14-04: admits without partial permission a candidate whose MCP tool hook drop the installed record already makes under Pi's built-in MCP", async (t) => {
+  // arrange
+  const seed = await seedMcpToolHookCandidate(t);
+
+  // act
+  const outcome = await prepare(
+    seed,
+    {
+      cascadeGate: {
+        readRecordDegradeBaseline: () =>
+          Promise.resolve({ unsupported: ["hooks"], readable: true }),
+      },
+    },
+    "builtin",
+  );
+
+  // assert
+  assert.ok(!("partition" in outcome));
+  assert.deepStrictEqual(
+    { state: outcome.installable.state, toVersion: outcome.toVersion },
+    { state: "installable", toVersion: "2.0.0" },
+  );
+});
+
+test("D-RG14-04: refuses without partial permission a candidate whose MCP tool hook drop the installed record does not make under Pi's built-in MCP", async (t) => {
+  // arrange
+  const seed = await seedMcpToolHookCandidate(t);
+
+  // act
+  const outcome = await prepare(
+    seed,
+    {
+      cascadeGate: {
+        readRecordDegradeBaseline: () => Promise.resolve({ unsupported: [], readable: true }),
+      },
+    },
+    "builtin",
+  );
+
+  // assert
+  assert.deepStrictEqual(outcome, UNSUPPORTED_HOOKS_SKIP);
+});
+
+test("D-RG14-04: refuses without partial permission a candidate that also drops a hook no implementation runs", async (t) => {
+  // arrange
+  const seed = await seedMcpToolHookCandidate(t, {
+    PermissionRequest: [{ hooks: [{ type: "command", command: "true" }] }],
+  });
+
+  // act
+  const outcome = await prepare(
+    seed,
+    {
+      cascadeGate: {
+        readRecordDegradeBaseline: () =>
+          Promise.resolve({ unsupported: ["hooks"], readable: true }),
+      },
+    },
+    "builtin",
+  );
+
+  // assert
+  assert.deepStrictEqual(outcome, UNSUPPORTED_HOOKS_SKIP);
 });
 
 test("flags binaries on a candidate of an official marketplace", async (t) => {

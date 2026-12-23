@@ -94,3 +94,37 @@ Feature: Hook MCP tool install
     Then the result lists these plugins:
       | marketplace name | marketplace scope | id            | name | status    | reasons                 | scope | version |
       | fixtures         | user              | demo@fixtures | demo | installed | requires pi-mcp-adapter | user  | 1.0.0   |
+
+  @own-implementation
+  Scenario: Installing a plugin under Pi's built-in MCP moves a dependency with an MCP tool hook, installed without --partial, without asking
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins with dependencies:
+      | name | version | dependencies |
+      | lib  | 1.2.0   |              |
+    Given the published plugin "lib" of the marketplace "tools" has these hooks, each recording its runs:
+      | name  | event      | matcher | type     | server | tool | input                            |
+      | guard | PreToolUse | Bash    | mcp_tool | guard  | echo | {"text":"${tool_input.command}"} |
+    Given the marketplace "tools" is added to the user scope
+    Given the user has run "/claude:plugin install lib@tools --scope user", which did not fail
+    Given the marketplace "tools" offers these plugins with dependencies:
+      | name | version | dependencies |
+      | app  | 1.0.0   | lib@^2.0.0   |
+      | lib  | 2.0.0   |              |
+    Given the published plugin "lib" of the marketplace "tools" has these hooks, each recording its runs:
+      | name  | event      | matcher | type     | server | tool | input                            |
+      | guard | PreToolUse | Bash    | mcp_tool | guard  | echo | {"text":"${tool_input.command}"} |
+    Given pi runs with the scripted model
+    When the user runs "/claude:plugin install app@tools --scope user"
+    Then the result has these fields:
+      | kind         | cascade                             |
+      | severity     | warning                             |
+      | needs reload | true                                |
+      | summary      | A plugin operation needs attention. |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id        | name      | status              | reasons                                                             | scope | version | from  | cause chain                                                           | cause truncated | leaks | rollback partial |
+      | tools            | user              | app@tools | app       | installed           |                                                                     | user  | 1.0.0   |       |                                                                       |                 |       |                  |
+      | tools            | user              | lib@tools | lib@tools | partially-installed | dependency current copy, unsupported hooks, requires pi-mcp-adapter | user  | 2.0.0   | 1.2.0 | constrained to the combined range (^2.0.0) -- required by "app@tools" | false           |       |                  |
+    Then the installation record of the user scope holds these plugins:
+      | id        | version | enabled |
+      | app@tools | 1.0.0   | true    |
+      | lib@tools | 2.0.0   | true    |
