@@ -29,6 +29,7 @@ import { hookDebugLog } from "../../shared/debug-log.ts";
 
 import { hookDisplayName, redactHttpHookText } from "./hook-labels.ts";
 
+import type { HookHandlerEntry } from "../../domain/components/hooks.ts";
 import type { HookExecResult } from "./exec-result.ts";
 import type { RoutingEntry } from "./routing-state.ts";
 
@@ -42,6 +43,11 @@ export interface HookExitFacts {
   readonly exitCode: number | null;
   readonly stdout: string;
   readonly stderr: string;
+  /**
+   * D-RG14-05: the text of the block of a hook that is no process. `tail` ends
+   * its first line, and `detail` stands for the hook's output.
+   */
+  readonly strict?: { readonly tail: string; readonly detail: string };
 }
 
 function parses(text: string): boolean {
@@ -108,6 +114,14 @@ function ignoredLane(entry: RoutingEntry): string | undefined {
   return background === true || asyncRewake === true ? "an async hook" : undefined;
 }
 
+// D-RG14-05: on an MCP tool hook, Claude Code reads each value but "continue"
+// as "block". On the other types only "block" blocks.
+function blocksOnFailure({ type, onFailure }: HookHandlerEntry): boolean {
+  return type === "mcp_tool"
+    ? onFailure !== undefined && onFailure !== "continue"
+    : onFailure === "block";
+}
+
 /**
  * The block a failed hook with `onFailure: "block"` turns into (D-CF5-18), or
  * `undefined` when the hook did not fail, sets no such `onFailure`, runs where
@@ -115,14 +129,14 @@ function ignoredLane(entry: RoutingEntry): string | undefined {
  * what the wire protocol read from the hook's output; when it is a block, the
  * caller applies it with its own reason. The command in the reason is the
  * declared `command` text, placeholders included, and the reason ends with the
- * trimmed stderr when the hook printed any.
+ * trimmed stderr when the hook printed any, or with the text of `facts.strict`.
  */
 export function onFailureBlock(
   entry: RoutingEntry,
   facts: HookExitFacts,
   answer: HookExecResult,
 ): HookExecResult | undefined {
-  if (entry.handlerDecl.onFailure !== "block") {
+  if (!blocksOnFailure(entry.handlerDecl)) {
     return undefined;
   }
 
@@ -147,13 +161,17 @@ export function onFailureBlock(
 
   const outcome = facts.timedOut ? "timed out" : "failed";
   const decl = entry.handlerDecl;
-  const head = `[${hookDisplayName(decl)}]: ${outcome}; blocking because onFailure is "block"`;
-  const stderr = (
-    decl.type === "http" ? redactHttpHookText(facts.stderr, decl.url) : facts.stderr
-  ).trim();
+  const { tail, detail } = facts.strict ?? {
+    tail: "",
+    detail: (decl.type === "http"
+      ? redactHttpHookText(facts.stderr, decl.url)
+      : facts.stderr
+    ).trim(),
+  };
+  const head = `[${hookDisplayName(decl)}]: ${outcome}; blocking because onFailure is "block"${tail}`;
   return {
     kind: "block",
-    reason: stderr === "" ? head : `${head}\n${stderr}`,
+    reason: detail === "" ? head : `${head}\n${detail}`,
     suppressOriginalPrompt: true,
   };
 }

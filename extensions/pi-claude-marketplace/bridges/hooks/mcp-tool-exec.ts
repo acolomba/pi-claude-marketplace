@@ -4,6 +4,7 @@ import { mcpAnswerText } from "../../domain/components/hooks/mcp-tool-answer.ts"
 import {
   MCP_INPUT_TOO_DEEP,
   mcpFailureText,
+  mcpStrictText,
   type McpFailureCause,
 } from "../../domain/components/hooks/mcp-tool-failure.ts";
 import {
@@ -54,10 +55,12 @@ function failedFacts(cause: string, timedOut: boolean): HookExitFacts {
 function failed(hook: McpToolHook, cause: McpFailureCause, code: string): HookExecResult {
   logCode(hook, code);
   const error = redactShownText(mcpFailureText(cause, hook.server, hook.tool));
-  return requestFailure(hook.entry, failedFacts(error, cause === "timeout"), {
-    kind: "noop",
-    failure: { kind: "mcp", error },
-  });
+  const { tail, detail } = mcpStrictText(cause, hook.server);
+  const facts: HookExitFacts = {
+    ...failedFacts(error, cause === "timeout"),
+    strict: { tail, detail: redactShownText(detail) },
+  };
+  return requestFailure(hook.entry, facts, { kind: "noop", failure: { kind: "mcp", error } });
 }
 
 // D-RG14-05: the events on which a hook that cannot make its call refuses.

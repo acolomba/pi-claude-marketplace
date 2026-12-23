@@ -278,6 +278,80 @@ describe("onFailureBlock for HTTP hooks", () => {
   });
 });
 
+describe("onFailureBlock for MCP tool hooks", () => {
+  const facts = {
+    ...CLEAN_EXIT,
+    startFailed: true,
+    exitCode: null,
+    stderr: "The MCP tool returned an error.",
+    strict: { tail: " and nobody answered.", detail: "Ask the user." },
+  } satisfies HookExitFacts;
+
+  function mcpEntry(handler: Readonly<Record<string, unknown>>): RoutingEntry {
+    return guardEntry({ type: "mcp_tool", server: "guard", tool: "check", ...handler });
+  }
+
+  for (const onFailure of ["block", "bogus", "", 1, null]) {
+    test(`D-RG14-05: blocks a failed hook whose onFailure is ${JSON.stringify(onFailure)}`, () => {
+      // act
+      const block = onFailureBlock(mcpEntry({ onFailure }), facts, NOOP);
+
+      // assert
+      assert.deepStrictEqual(block, {
+        kind: "block",
+        reason:
+          '[guard/check]: failed; blocking because onFailure is "block" and nobody answered.\nAsk the user.',
+        suppressOriginalPrompt: true,
+      });
+    });
+  }
+
+  for (const { name, handler } of [
+    { name: "no onFailure", handler: {} },
+    { name: "onFailure continue", handler: { onFailure: "continue" } },
+  ]) {
+    test(`D-RG14-05: changes nothing for a failed hook with ${name}`, () => {
+      // act
+      const block = onFailureBlock(mcpEntry(handler), facts, NOOP);
+
+      // assert
+      assert.strictEqual(block, undefined);
+    });
+  }
+
+  test("D-RG14-05: ends the message at the first line after a timeout", () => {
+    // arrange
+    const late = { ...facts, timedOut: true, strict: { ...facts.strict, detail: "" } };
+
+    // act
+    const block = onFailureBlock(mcpEntry({ onFailure: "block" }), late, NOOP);
+
+    // assert
+    assert.deepStrictEqual(block, {
+      kind: "block",
+      reason:
+        '[guard/check]: timed out; blocking because onFailure is "block" and nobody answered.',
+      suppressOriginalPrompt: true,
+    });
+  });
+
+  for (const handler of [
+    { type: "command", command: COMMAND },
+    { type: "http", url: "https://hooks.example/guard" },
+  ]) {
+    test(`D-RG14-05: changes nothing for a failed ${handler.type} hook with an unknown onFailure`, () => {
+      // arrange
+      const entry = guardEntry({ ...handler, onFailure: "bogus" });
+
+      // act
+      const block = onFailureBlock(entry, { ...CLEAN_EXIT, exitCode: 1 }, NOOP);
+
+      // assert
+      assert.strictEqual(block, undefined);
+    });
+  }
+});
+
 describe("onFailureBlock without onFailure block", () => {
   for (const { name, handler } of [
     { name: "no onFailure", handler: {} },

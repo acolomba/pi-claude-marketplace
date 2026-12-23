@@ -38,6 +38,12 @@ const DEEP_INPUT = JSON.parse('{"a":'.repeat(256) + "{}" + "}".repeat(256)) as u
 const TOO_DEEP =
   "An MCP tool hook can't run because the input in its definition is nested more than 256 levels deep. Fix or remove that hook.";
 
+// The end of the first line of a strict hook's block, and of its second line.
+const TAIL =
+  " and the hook got no usable answer from its MCP server. The user needs to fix the cause (in a session, /mcp shows the server's state) or ask whoever manages the hook; Claude should not change the hook or work around it.";
+const DETAILS =
+  " Details are left out of this message, since the MCP server may have written them. To see the failure code, start Pi with PI_CLAUDE_MARKETPLACE_DEBUG=1 and try again.";
+
 // One event of each admitted kind, so an event that Pi gains needs a row here.
 const TOOL_RESULT = { ...EVENT, type: "tool_result", content: [] };
 const EVENTS: Readonly<Record<BucketAEvent, object>> = {
@@ -465,8 +471,7 @@ for (const { onFailure, outcome } of [
     onFailure: "block",
     outcome: {
       kind: "block",
-      reason:
-        '[plugin:policy:guard/check]: failed; blocking because onFailure is "block"\nThe call to the MCP server failed.',
+      reason: `[plugin:policy:guard/check]: failed; blocking because onFailure is "block"${TAIL}\nThe call to the MCP server failed.${DETAILS}`,
       suppressOriginalPrompt: true,
     },
   },
@@ -490,6 +495,48 @@ for (const { onFailure, outcome } of [
     ]);
   });
 }
+
+for (const onFailure of ["block", "bogus", null]) {
+  test(`D-RG14-05: a guard with onFailure ${JSON.stringify(onFailure)} blocks with no text of the server`, async (t) => {
+    // arrange
+    const logged = captureDebugLog(t);
+    const { run } = setup(() =>
+      Promise.resolve({ ok: false, error: new Error("private-detail: disk full") }),
+    );
+
+    // act
+    const decision = await run({ fields: { onFailure } });
+
+    // assert
+    assert.deepStrictEqual(decision, {
+      kind: "block",
+      reason: `[plugin:policy:guard/check]: failed; blocking because onFailure is "block"${TAIL}\nThe call to the MCP server failed.${DETAILS}`,
+      suppressOriginalPrompt: true,
+    });
+    assert.deepStrictEqual(logged, [
+      "[hooks] mcp: PreToolUse plugin:policy:guard/check: unrecognized_error",
+    ]);
+  });
+}
+
+test("D-RG14-05: a strict guard's block shows no credential that its server name holds", async () => {
+  // arrange
+  const { run } = setup(() =>
+    Promise.resolve({ ok: false, error: new Error("MCP tool call failed: server_not_found") }),
+  );
+
+  // act
+  const decision = await run({
+    fields: { server: "https://user:hunter2@mcp.test/guard", onFailure: "block" },
+  });
+
+  // assert
+  assert.deepStrictEqual(decision, {
+    kind: "block",
+    reason: `[https://***@mcp.test/guard/check]: failed; blocking because onFailure is "block"${TAIL}\nMCP server 'https://***@mcp.test/guard' not connected`,
+    suppressOriginalPrompt: true,
+  });
+});
 
 for (const claudeEvent of BUCKET_A_EVENTS) {
   test(`D-RG14-03: a failed ${claudeEvent} hook with no onFailure blocks nothing`, async () => {
