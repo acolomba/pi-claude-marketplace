@@ -347,8 +347,6 @@ const hiddenRows = [
   [5, "    [ ] Prune unused dependencies"],
   [5, "    Update plugins"],
   [5, "    Reinstall plugins"],
-  [3, "    Scope ^S: (x) All  ( ) Project  ( ) User   Filters ^F"],
-  [3, "    Scope ^S: (x) All  ( ) Project  ( ) User"],
   [6, "    Update marketplace"],
   [6, "    Enable autoupdate"],
   [6, "    Remove marketplace"],
@@ -617,60 +615,35 @@ function spaceAboveWarning(frame, context, changes) {
 function stageNoOffers(frame, context, changes) {
   const rows = frame.rows;
   const start = [3, 4, 5].find((i) => rowText(rows[i]).startsWith("    No plugins "));
-  if (!start) {
+  if (!start || context.phase >= 6 || rows.slice(3, start).some(rowText)) {
     return;
   }
 
-  const above = rows
-    .slice(3, start)
-    .map(rowText)
-    .filter((line) => line);
   const text = rows
     .slice(start, start + 2)
     .map((row) => rowText(row).trim())
     .join(" ")
     .trim();
-  const filtered =
-    text === "No plugins to install. Ctrl+F shows installed and unavailable plugins.";
-  if (
-    !filtered &&
-    text !== "No plugins in your marketplaces. Add a marketplace, or update the ones you have."
-  ) {
+  if (text !== "No plugins in your marketplaces. Add a marketplace, or update the ones you have.") {
     return;
   }
 
-  // Only a list with plugins has a search row.
-  if (!equal(above, filtered ? ["    ⌕ Search plugins…"] : [])) {
-    return;
-  }
-
-  const due = filtered ? 3 : 6;
-  if (context.phase >= due || (filtered && rowText(rows.at(-2)) !== "  Ctrl+F filters")) {
-    return;
-  }
-
-  const guidance =
-    (filtered ? "No plugins to install." : "No plugins in your marketplaces.") + " See Installed.";
+  const guidance = "No plugins in your marketplaces. See Installed.";
   const style = rows[start].cells[4].slice(1);
   const cells = Array(frame.columns).fill(blank);
   cells.splice(2, guidance.length + 2, ...[...("  " + guidance)].map((c) => [c, ...style]));
-  const cleared = { wrapped: false, cells: Array(frame.columns).fill(blank) };
   const last = rowText(rows[start + 1]) ? start + 1 : start;
-  const first = filtered ? start : 3;
-  const removed = rows.slice(first, last + 1);
-  rows.fill(cleared, first, last + 1);
-  rows[first] = { wrapped: false, cells };
-  const hint = filtered ? rows.splice(-2, 1, cleared)[0] : undefined;
+  const removed = rows.slice(3, last + 1);
+  rows.fill({ wrapped: false, cells: Array(frame.columns).fill(blank) }, 3, last + 1);
+  rows[3] = { wrapped: false, cells };
   changes.push({
     ...context,
     decision,
-    control: filtered ? "Ctrl+F filters" : "Add or update marketplaces",
-    due,
-    row: first + 1,
+    control: "Add or update marketplaces",
+    due: 6,
+    row: 4,
     removed,
-    inserted: rows.slice(first, last + 1),
-    hint,
-    hintRow: filtered ? rows.length - 1 : undefined,
+    inserted: rows.slice(3, last + 1),
   });
 }
 
@@ -707,7 +680,7 @@ function extendCut(row, text, columns) {
 // Reads the description that the fixture gives the plugin of an offer row.
 // Plugins that share a clipped name must share the description too.
 function offerDescription(row, id) {
-  const [, name] = /^ {2}[❯ ] ○ (\S+)/u.exec(rowText(row));
+  const [, name] = /^ {2}[❯ ] [○⊖◌] (\S+)/u.exec(rowText(row));
   const { fixture } = cases.find((c) => c.id === id || c.restored?.id === id);
   const texts = fixture.plugins
     .filter((p) => (name.endsWith("…") ? p.name.startsWith(name.slice(0, -1)) : p.name === name))
@@ -743,6 +716,9 @@ function shiftDescription(frame, line, context, changes) {
   });
 }
 
+// Filters lets Browse show rows that nobody can select for installation.
+const browsedStatuses = ["F9", "F20"];
+
 function stageCatalog(frame, context, changes) {
   if (
     ![
@@ -758,6 +734,7 @@ function stageCatalog(frame, context, changes) {
       "R14-long",
       "S20",
       "P8",
+      ...browsedStatuses,
     ].includes(context.id)
   ) {
     return;
@@ -771,6 +748,10 @@ function stageCatalog(frame, context, changes) {
           /^ {8}● lib( \(installed\))? {2}\[project\]$/u.test(text)) ||
         (context.id === "R14-long" &&
           /^ {8}● lib-(?:0[1-9]|1[01])( \(installed\))? {2}\[project\]$/u.test(text)) ||
+        (browsedStatuses.includes(context.id) &&
+          /^ {2}[❯ ] {5}(● app|⊘ lib-02)( \((installed|unavailable)\))? {2}@tools {2}\[project\]$/u.test(
+            text,
+          )) ||
         (context.id === "P8" &&
           /^ {8}⊘ lib-(?:0[89]|[123]\d)( \(unavailable\))? {2}\[project\]$/u.test(text))) &&
       context.phase < 4
@@ -864,19 +845,21 @@ function alphabeticalSummary(frame, { id }, changes) {
 
 function stageLocal(frame, context, changes) {
   alphabeticalSummary(frame, context, changes);
+  // At 60 and 61 columns Filters with a count starts the second row of controls.
+  const wrappedFilters = rowText(frame.rows[4]).startsWith("    Filters (");
   for (const [label, due] of [
     ["Bootstrap ^B", 6],
     ["Actions ^A", rowText(frame.rows[3]).includes("Add marketplace") ? 6 : 5],
     ["Add marketplace ^N", 6],
   ]) {
-    const change = applyControl(frame, { label, due, find: "   " + label, line: 3 }, context);
+    const change = applyControl(
+      frame,
+      { label, due, find: "   " + label, line: wrappedFilters ? 4 : 3 },
+      context,
+    );
     if (change) {
       changes.push(change);
     }
-  }
-
-  if (rowText(frame.rows[3]) === "    Bootstrap ^B") {
-    omitRow(frame, "    Bootstrap ^B", 6, context, changes);
   }
 
   for (const [due, line] of hiddenRows) {
@@ -890,10 +873,11 @@ function stageLocal(frame, context, changes) {
   spaceAboveWarning(frame, context, changes);
 
   for (const [line, row] of frame.rows.entries()) {
-    if (/^ {2}[❯ ] \[ \] ○ (formatter|lint|app|lib)/u.test(rowText(row))) {
+    const [, mark] = /^ {2}[❯ ] \[ \] ([○⊖◌] )(?:formatter|lint|app|lib)/u.exec(rowText(row)) ?? [];
+    if (mark) {
       const change = applyControl(
         frame,
-        { due: 4, label: "Selection checkbox", find: "[ ] ", before: "○ ", line },
+        { due: 4, label: "Selection checkbox", find: "[ ] ", before: mark, line },
         context,
       );
       if (change) {
@@ -1558,6 +1542,17 @@ const lengths = {
   T15: 8,
   T16: 11,
   T17: 6,
+  F1: 9,
+  N12: 4,
+  F21: 13,
+  F8: 11,
+  F9: 8,
+  F12: 8,
+  F15: 15,
+  F19: 15,
+  F20: 5,
+  N17: 10,
+  N20: 13,
 };
 for (const [target, install, second, pending] of [
   ["user-base", 7, 9, 10],
@@ -2049,10 +2044,7 @@ async function stagedControls(folder, scenario, frames) {
   const allowance = result.changes.find(({ control }) => control === label);
   assert.ok(allowance);
   const text = approved.raw.rows.map(rowText).join("\n");
-  assert.doesNotMatch(
-    text,
-    /\? help|Bootstrap|Pending|Messages|Settings|Space select|Scope \^S|Filters \^F|\[ \]/,
-  );
+  assert.doesNotMatch(text, /\? help|Bootstrap|Pending|Messages|Settings|Space select|\[ \]/);
   const content = {
     E1: /1\/3 .*\n.*\n.*No marketplaces.*\n.*marketplace add <source>/,
     "C9-start": /❯ ○ app.*\n {6}│ ❯ Install/u,
@@ -2603,6 +2595,26 @@ if (mode === "--negative") {
       id: "P8",
       line: "        ⊘ lib-08 (unavailable)  [project]",
     },
+    {
+      control: "checkbox before a partial mark",
+      id: "F9",
+      line: "    [ ] ⊖ formatter (partially-available)  [project]",
+    },
+    {
+      control: "checkbox before a remote mark",
+      id: "F9",
+      line: "    [ ] ◌ lib (remote)  [project]",
+    },
+    {
+      control: "gutter for an installed plugin on Browse",
+      id: "F20",
+      line: "  ❯     ● app (installed)  @tools  [project]",
+    },
+    {
+      control: "gutter for an unavailable plugin on Browse",
+      id: "F9",
+      line: "        ⊘ lib-02 (unavailable)  @tools  [project]",
+    },
   ]) {
     test("a row without its " + control + " keeps each scrollbar cell in its column", async () => {
       const text =
@@ -2660,28 +2672,39 @@ if (mode === "--negative") {
     const { kind, row, column } = compareCells(expected, moved, context).failure;
     assert.deepEqual([kind, row, column], ["cell", 4, 10]);
   });
-  test("a sentence below the search row stays on its line without the filter key", async () => {
+  test("a wrapped Filters control keeps its place without Bootstrap", async () => {
     const lines = [
       "\x1b[2;1H  Plugins  Browse",
-      "\x1b[4;1H    ⌕ Search plugins…",
-      "\x1b[5;1H    No plugins to install. Ctrl+F shows installed and",
-      "\x1b[6;1H    unavailable plugins.",
-      "\x1b[19;1H  Ctrl+F filters",
+      "\x1b[4;1H    Scope ^S: (x) All  ( ) Project  ( ) User",
+      "\x1b[5;1H    Filters (2) ^F   Bootstrap ^B",
+      "\x1b[6;1H    ⌕ Search plugins…",
     ];
-    const frame = await replay([
-      { kind: "resize", columns: 60, rows: 20 },
-      { kind: "output", text: lines.join("") },
-    ]);
-    const { frame: approved, changes } = staged(frame, { id: "C3", phase: 2 });
-    assert.equal(changes.length, 1);
-    assert.deepEqual(
-      [3, 4, 5, 18].map((index) => rowText(approved.rows[index])),
-      ["    ⌕ Search plugins…", "    No plugins to install. See Installed.", "", ""],
-    );
-    const wrong = structuredClone(approved);
-    wrong.rows[4].cells[4][0] = "X";
-    const { row, column } = difference(approved, wrong);
-    assert.deepEqual([row, column], [5, 5]);
+    for (const [columns, rows] of [
+      [60, 20],
+      [61, 21],
+    ]) {
+      const frame = await replay([
+        { kind: "resize", columns, rows },
+        { kind: "output", text: lines.join("") },
+      ]);
+      const { frame: approved, changes } = staged(frame, { id: "F9", phase: 2 });
+      assert.deepEqual(
+        changes.map(({ control, row }) => [control, row]),
+        [["Bootstrap ^B", 5]],
+      );
+      assert.deepEqual(
+        [3, 4, 5].map((index) => rowText(approved.rows[index])),
+        [
+          "    Scope ^S: (x) All  ( ) Project  ( ) User",
+          "    Filters (2) ^F",
+          "    ⌕ Search plugins…",
+        ],
+      );
+      const wrong = structuredClone(approved);
+      wrong.rows[4].cells[13][0] = "1";
+      const { row, column } = difference(approved, wrong);
+      assert.deepEqual([row, column], [5, 14]);
+    }
   });
   test("the alphabetical summary adjustment preserves every other cell", async () => {
     const frame = await replay([
@@ -2824,7 +2847,8 @@ if (mode === "--negative") {
     );
     const searches = "S1 S2 S3 S4 S6 S9 S11 S20 S24 N3 N9 N14 N18 P8".split(" ");
     const editing = "T2 T6 T10 T11 T12 T14 T15 T16 T17".split(" ");
-    for (const route of [...routes, "N13", "N19", ...searches, ...editing]) {
+    const filters = "F1 F8 F9 F12 F15 F19 F20 F21 N12 N17 N20".split(" ");
+    for (const route of [...routes, "N13", "N19", ...searches, ...editing, ...filters]) {
       const examples = cases.filter(({ id }) => id.split("-")[0] === route);
       assert.ok(examples.length, `missing route ${route}`);
       for (const example of examples) {

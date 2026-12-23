@@ -257,12 +257,34 @@ const installedApp = [held(project)];
 const searchable = catalog([tools(project)], pair);
 const searchableInstalled = catalog([tools(project)], pair, installedApp);
 
-// Browse must fit on both sides until the root tabs have their Scope row. So only
-// eight plugins can be installed, and the catalog lists the other 32 as unavailable.
+// Browse must fit on both sides at 60 and 61 columns, where Bootstrap ^B gives the
+// prototype one more row of controls. So only eight plugins can be installed, and the
+// catalog lists the other 32 as unavailable.
 const missing = { blocked: true, components: [], reasons: ["source missing"] };
 const longCatalog = catalog(
   [tools(project)],
   numberedLibraries(40).map((p, i) => (i < 7 || i === 39 ? p : { ...p, ...missing })),
+);
+
+// Both scopes offer app and lint, so each record of the marketplace has its own entry.
+const twoScopes = catalog(
+  [{ name: "extras", scope: project }, tools(project), tools(user)],
+  [
+    { ...lib, market: "extras" },
+    ...pair.flatMap((plugin) => [project, user].map((scope) => ({ ...plugin, scope }))),
+  ],
+);
+const threeOffers = catalog([tools(project)], [app, lib, lintOffer]);
+const everyStatus = catalog(
+  [tools(project)],
+  [
+    app,
+    { ...formatter, partial: true },
+    { ...lib, remote: true },
+    { ...lib, name: "lib-02", ...missing },
+    lintOffer,
+  ],
+  installedApp,
 );
 
 const half = catalog(offers.markets, offers.plugins, [held(user)]);
@@ -901,6 +923,60 @@ cases.push(
     typed("alpha bravo charlie delta echo foxtrot golf hotel india juliett kilo l"),
     "Home Back Back Exit",
   ]),
+  route(
+    "F1",
+    catalog(scopedMarkets, [app, lintOffer, { ...lib, market: "extras" }], installedApp),
+    "X Ctrl+S Right Right Left Left Ctrl+S Ctrl+S Exit",
+  ),
+  route(
+    "N12",
+    catalog(scopedMarkets, [
+      { ...app, market: "extras" },
+      formatter,
+      { ...lib, market: "extras" },
+      lintOffer,
+    ]),
+    "X End Ctrl+S Exit",
+    "Only Pi keeps the place of a hidden plugin. The prototype goes to the first row.",
+  ),
+  route("F21", repository, [
+    "X Ctrl+S Ctrl+S Right Right Ctrl+S Ctrl+S Ctrl+S Ctrl+S",
+    typed("zzz"),
+    "Back Back Exit",
+  ]),
+  route("F8", threeOffers, ["X End Ctrl+F Up Down Back", typed("li"), "Ctrl+F Back Back Exit"]),
+  route("F9", everyStatus, "X Ctrl+F Space Down Down Space Back Exit"),
+  route("F12", twoScopes, "X Down Down Ctrl+F End Space Back Exit"),
+  route(
+    "F15",
+    catalog(
+      [{ name: "extras", scope: project }, tools(project)],
+      [app, { ...lib, market: "extras" }],
+    ),
+    [
+      "X Ctrl+F",
+      typed("tools"),
+      "Enter Up Enter Down Back Up Up",
+      typed("zzz"),
+      "Enter Back Back Exit",
+    ],
+  ),
+  route(
+    "F19",
+    threeOffers,
+    ["X", typed("li"), "Enter Ctrl+F End Up Enter Back Ctrl+F End Up Enter Back Back Exit"],
+    "Only Pi brings the marker back to a plugin that was not on the first row.",
+  ),
+  route("F20", catalog([tools(project)], [app], installedApp), "X Ctrl+F Space Back Exit"),
+  route("N17", searchable, ["X", typed("li"), "Interrupt X Interrupt X Ctrl+F Interrupt X Exit"]),
+  route(
+    "N20",
+    catalog(
+      [{ name: "extras", scope: user }, tools(project)],
+      [app, { ...lib, market: "extras" }, lintOffer],
+    ),
+    ["X", typed("li"), "Ctrl+S Enter Ctrl+F End Up Up Enter Back Interrupt X Exit"],
+  ),
 );
 
 const viewports = [
@@ -1757,6 +1833,33 @@ const branches = [
     [["T15", [], 12, "unwanted text"]],
   ],
   ["text-editing", "A reopened browser has no earlier cuts", [["T12", [], 13, "unwanted text"]]],
+  ["filters", "Each tab keeps its own scope", [["F1", [], 13, "ignored scope"]]],
+  ["filters", "A scope change keeps the cursor on its plugin", [["N12", [], 11, "lost focus"]]],
+  ["filters", "An empty scope names the other scope", [["F21", [], 6, "ignored scope"]]],
+  [
+    "filters",
+    "Filters opens from the list and from the search field",
+    [["F8", [], 12, "lost focus"]],
+  ],
+  ["filters", "Status filters choose which plugins Browse shows", [["F9", [], 15, "wrong count"]]],
+  ["filters", "A marketplace in both scopes has one checkbox", [["F12", [], 15, "wrong count"]]],
+  [
+    "filters",
+    "Bulk choices act on every marketplace during a search",
+    [["F15", [], 19, "lost focus"]],
+  ],
+  [
+    "filters",
+    "Clearing a zero-match filter restores the choices and the row",
+    [["F19", [], 22, "lost focus"]],
+  ],
+  ["filters", "A catalog with nothing to install points to Filters", [["F20", [], 6, "lost row"]]],
+  [
+    "filters",
+    "Interrupt closes the browser from a search and from Filters",
+    [["N17", [], 17, "lingering overlay"]],
+  ],
+  ["filters", "A reopened browser starts with its first view", [["N20", [], 18, "lost row"]]],
 ];
 
 export const productionCases = branches.flatMap(([file, name, examples]) =>

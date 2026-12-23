@@ -25,6 +25,7 @@ import { writeLayerPlugins } from "../features/lib/layer-config.ts";
 import { writeMarketplace } from "../features/lib/path-marketplace.ts";
 import { piArguments } from "../features/lib/pi-rpc.ts";
 import { hasTuiFrame, PiTuiSession } from "../features/lib/pi-tui.ts";
+import { publishOutputStyle } from "../features/lib/published-marketplace.ts";
 
 import { cases, referenceDescription } from "./tui-browser-cases.mjs";
 
@@ -427,13 +428,22 @@ async function publishComponents(folder, plugin) {
     await rm(root, { recursive: true });
   }
 
-  const { defaultEnabled, displayName } = plugin;
-  if (defaultEnabled === false || displayName) {
+  if (plugin.partial) {
+    await publishOutputStyle({ kind: "dir", root: folder }, plugin.name);
+  }
+
+  const { defaultEnabled, displayName, remote } = plugin;
+  if (defaultEnabled === false || displayName || remote) {
     const file = path.join(folder, ".claude-plugin", "marketplace.json");
     const manifest = JSON.parse(await readFile(file, "utf8"));
     Object.assign(
       manifest.plugins.find((p) => p.name === plugin.name),
-      { defaultEnabled, displayName },
+      {
+        defaultEnabled,
+        displayName,
+        // Browse shows this plugin without reading its repository.
+        ...(remote && { source: { source: "github", repo: "example/" + plugin.name } }),
+      },
     );
     await writeFile(file, JSON.stringify(manifest));
   }

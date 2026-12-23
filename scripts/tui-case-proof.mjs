@@ -206,6 +206,10 @@ function alterRows(lines, fault) {
       result[1] = "  Plugins  Browse";
       result[result.length - 1] = "Esc back";
       break;
+    case "wrong count":
+      return result.map((line) =>
+        line.replace(/Filters \((\d+)\)/u, (_, count) => "Filters (" + (count - 1) + ")"),
+      );
     case "wrong usage":
       return result.map((line) =>
         line.replace("Usage: /claude:plugin browse", "Usage: /claude:plugin list"),
@@ -254,6 +258,23 @@ function ignoreQuery(tui, names, observe) {
     const row = lines.some((line) => line.includes("No marketplaces match"))
       ? "    tools [project]"
       : "    ○ " + name + " (available)  @tools  [project]";
+    observe(lines, lines.toSpliced(field + 1, 0, row));
+    return lines.toSpliced(field + 1, 0, row);
+  };
+}
+
+// Brings back the first plugin of the scope that is not chosen.
+async function ignoreScope(world, tui, observe) {
+  const read = tui.screenLines.bind(tui);
+  const control = read().find((line) => line.startsWith("    Scope ^S:"));
+  assert.match(control, /\(x\) (?:Project|User)/u, "every scope is shown");
+  const [market, scope] = control.includes("(x) User") ? ["tools", "project"] : ["extras", "user"];
+  const { plugins } = await json(world.requirePublished(market).manifestPath);
+  const row = "    ○ " + plugins[0].name + " (available)  @" + market + "  [" + scope + "]";
+  tui.screenLines = () => {
+    const lines = read();
+    const field = lines.findIndex((line) => fieldRow.test(line));
+    assert.ok(field >= 3 && !lines.includes(row), "the scope hides no plugin");
     observe(lines, lines.toSpliced(field + 1, 0, row));
     return lines.toSpliced(field + 1, 0, row);
   };
@@ -403,6 +424,10 @@ async function alterScreen(world, fault, text) {
       plugins.map((p) => p.name),
       observe,
     );
+  }
+
+  if (fault === "ignored scope") {
+    return ignoreScope(world, tui, observe);
   }
 
   return alterTerminal(tui, fault, text, observe);

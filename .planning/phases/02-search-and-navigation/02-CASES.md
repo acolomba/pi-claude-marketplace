@@ -18,6 +18,9 @@ A scenario that the pin cannot run goes into the `onlyInPi` list of `scripts/tui
 | [view-state.feature](../../../features/plugin/tui/view-state.feature) | N13, N19 |
 | [search.feature](../../../features/plugin/tui/search.feature) | S1, S2, S3, S4, S6, S9, S11, S20, S24, N3, N9, N14, N18, P8 |
 | [text-editing.feature](../../../features/plugin/tui/text-editing.feature) | T2, T6, T10, T11, T12, T14, T15, T16, T17 |
+| [filters.feature](../../../features/plugin/tui/filters.feature) | F1, F8, F9, F12, F15, F19, F20, F21, N12, N17, N20 |
+
+Two older scenarios show the sentence of F20 for an empty Browse since Filters ships: "A shared marketplace keeps each scope's installation and availability" in browse.feature (C3) and "A project installation uses a user marketplace only when the project lacks it" in install-scope.feature. Their other steps did not change.
 
 ## View state
 
@@ -26,7 +29,7 @@ A scenario that the pin cannot run goes into the `onlyInPi` list of `scripts/tui
 | N13 | An install keeps the list on the plugin that took its place | Project `tools` offers `lib-01` to `lib-08`. Down twice, then Enter three times installs `lib-03`. Escape returns to Browse with the marker on `lib-04`. End and Enter three times installs `lib-08`. Escape puts the marker on `lib-07`. Pi also checks both declarations and records. |
 | N19 | Moving down stops at the last plugin | The same eight plugins. End marks `lib-08`. Down changes nothing, and `lib-08` keeps the marker. |
 
-Eight rows fit on both sides at 60 by 20. A longer root list cannot match before the search row ships, because the pin has control rows that Pi lacks.
+Eight rows fit on both sides at 60 by 20. A longer root list cannot match at 60 and 61 columns before Bootstrap ships, because `Bootstrap ^B` has its own row there and Pi shows one more plugin.
 
 ## Search
 
@@ -51,7 +54,7 @@ Unless a row says otherwise, Project `tools` offers the plugins. A caret is writ
 
 The comparison sends the text and each Enter as separate events, because the pin acts on the items of its last frame.
 
-A long root list cannot match before the root tabs have their Scope row, because Pi then has one more row for plugins. In the comparison case P8 only `lib-01` to `lib-07` and `lib-40` can be installed, so Browse fits on both sides. The other 32 plugins have no files, and the catalog lists them as unavailable. The Cucumber scenario keeps all 40 available.
+A long root list cannot match at 60 and 61 columns while Pi has no `Bootstrap ^B`. The pin draws it on a second row of controls there, so Pi has one more row for plugins. In the comparison case P8 only `lib-01` to `lib-07` and `lib-40` can be installed, so Browse fits on both sides. The other 32 plugins have no files, and the catalog lists them as unavailable. The Cucumber scenario keeps all 40 available.
 
 Marketplace search in Pi takes quotes as the search command does. The pin takes them as text. No comparison case types a quote there, so no frame shows this difference. It is a decision to revisit in [02-02-SUMMARY.md](02-02-SUMMARY.md).
 
@@ -94,7 +97,7 @@ Project `tools` offers `app` and `lint`. A caret is written as a bar before its 
 | T15 | A paste with a control character is ignored | A paste of `li`, a bell and `nt` changes nothing, on a list and in a field with `ap\|p`. Pi only: both scopes' files are unchanged. |
 | T12 | A reopened browser has no earlier cuts | `lint` is cut, and the hints name Ctrl+Y. After Interrupt and a new `/claude:plugin browse`, Ctrl+Y changes nothing in a field with `app`, and the hints do not name it. |
 
-The prototype gives Ctrl+B to Bootstrap on Browse and Marketplaces, Ctrl+A to Actions on Installed and Marketplaces, and Ctrl+F to Filters on Browse. T2 presses these keys in a catalog, where no control owns them. In Pi, Ctrl+F moves the caret on Browse until Filters exists.
+The prototype gives Ctrl+B to Bootstrap on Browse and Marketplaces, Ctrl+A to Actions on Installed and Marketplaces, and Ctrl+F to Filters on Browse. T2 presses these keys in a catalog, where no control owns them. In Pi, Ctrl+F opens Filters from the field of Browse and moves the caret in every other field.
 
 At 80 and 100 columns the text of T17 fits, so only the frames at 60 columns show the ellipsis.
 
@@ -114,6 +117,44 @@ At 80 and 100 columns the text of T17 fits, so only the frames at 60 columns sho
 
 T15 passed in Pi before paste existed, so its fault run is its red proof.
 
+## Scope and Filters
+
+`tools` is in the project scope and `extras` in the user scope, unless a row says otherwise.
+
+| ID | Scenario title | Initial facts, keys and observable result |
+| --- | --- | --- |
+| F1 | Each tab keeps its own scope | `tools` offers `app` and `lint`, `extras` offers `lib`, and `app` is installed. Ctrl+S on Browse leaves `lint`. Installed and Marketplaces still show All. Back on Browse, Project is still chosen. Ctrl+S twice shows User and then All. |
+| N12 | A scope change keeps the cursor on its plugin | `tools` offers `formatter` and `lint`, `extras` offers `app` and `lib`. From `lint`, the last row, Ctrl+S keeps the marker on `lint`. Pi only: the next Ctrl+S hides `lint`, and the marker goes to `lib`, the row in its place. |
+| F21 | An empty scope names the other scope | Only `tools` exists. The User scope of Browse and of Marketplaces says so and names Ctrl+S. A search without a match in the Project scope of Marketplaces names that scope. |
+| F8 | Filters opens from the list and from the search field | `tools` offers `app`, `lib` and `lint`. Ctrl+F on `lint` marks Installed, and Escape returns to `lint`. Up opens the field and Down leaves it. Ctrl+F in a field with `li` opens Filters too, and Escape returns to the list with `li`. |
+| F9 | Status filters choose which plugins Browse shows | One plugin of each status. Browse starts with partial, remote and available. After Installed and Unavailable are checked, it shows all five and `Filters (2) ^F`. At 60 columns that control has its own row. No git request is sent. |
+| F12 | A marketplace in both scopes has one checkbox | `extras` is in Project, `tools` in both scopes. The checklist has `[x] tools [project, user]`. Without its check, only `lib` of `extras` is left. |
+| F15 | Bulk choices act on every marketplace during a search | Both marketplaces are in Project. With the search `tools`, Clear also unchecks `extras`, and the marker goes to Select all. `zzz` leaves the statuses and one sentence, and Enter goes to Installed. |
+| F19 | Clearing a zero-match filter restores the choices and the row | With the search `li`, Clear empties Browse, and the sentence names the filters. Select all brings back `lib` and `lint`, with the search. Pi only: from `lint` the marker returns to `lint`. |
+| F20 | A catalog with nothing to install points to Filters | The only plugin is installed. The sentence and the hint name Ctrl+F. With Installed checked, Browse shows it. |
+| N17 | Interrupt closes the browser from a search and from Filters | Ctrl+C in a field, on the list and in Filters. Each new browser starts on `app`. |
+| N20 | A reopened browser starts with its first view | A search, a scope and a filter are gone after Interrupt and a new `/claude:plugin browse`. |
+
+The pin gives a marketplace in both scopes one entry per plugin, and Pi one per scope. For F12 the fixture of the pin has one entry per record.
+
+In the comparison, F9 leaves out the resize. Its matrix has the frames at 60 columns.
+
+### Fault runs
+
+| ID | Step | Fault | What the step then reads |
+| --- | --- | --- | --- |
+| F1 | 13 | ignored scope | `lib` of User is back in Project |
+| N12 | 11 | lost focus | `lib` has no marker |
+| F21 | 6 | ignored scope | `app` of Project is back in User |
+| F8 | 12 | lost focus | Installed has no marker |
+| F9 | 15 | wrong count | `Filters (1) ^F` |
+| F12 | 15 | wrong count | `Filters (0) ^F` |
+| F15 | 19 | lost focus | Select all has no marker |
+| F19 | 22 | lost focus | `lint` has no marker |
+| F20 | 6 | lost row | The sentence is missing |
+| N17 | 17 | lingering overlay | The browser is still open |
+| N20 | 18 | lost row | `app` is missing |
+
 ## Inventory rows
 
 "Unit" means a test in `test/edge/browser/`. A case proves its row with its scenario, its fault run and its frames.
@@ -131,7 +172,7 @@ T15 passed in Pi before paste existed, so its fault run is its red proof.
 | S12, S13, S14 | Case S1. Unit in `browser-list.test.ts`, titled `D-PBT-07`. |
 | S15 | Case P8 reaches the last of 40 plugins. |
 | S16 | Case S3. Unit in `browser-list.test.ts`, titled `TUI-S101`. |
-| S17 | Enter in cases S1 and S11, Down in case S9. The half for Filters comes with Filters. |
+| S17 | Enter in cases S1 and S11, Down in case S9. Cases F8 and F15 for Filters. |
 | S19 | Cases S2 and S9. |
 | S20 | Case S20. |
 | S24 | Case S24. Unit in `plugin-browser.test.ts`, titled `TUI-S113`. |
@@ -162,6 +203,23 @@ T15 passed in Pi before paste existed, so its fault run is its red proof.
 | N15 | The frames of all 14 search cases. The marker is on the field or on a row, never on both. |
 | N16 | Cases S6 and S20. |
 | N18 | Case N18. |
+| F1, F4, F5 | Case F1. Unit in `plugin-browser.test.ts`, titled `TUI-S40`: nested pages and a tab without records. |
+| F2 | Case F1. Unit in `plugin-browser.test.ts`, titled `TUI-S32`: the list and a field. |
+| F6, F8 | Case F8. |
+| F7 | Cases F9 and F12. Unit in `browser-list.test.ts`: the count of each kind of change. |
+| F9, F10 | Case F9. Unit in `browser-list.test.ts`, titled `PBC-03`: each status alone. |
+| F11 | Cases F9 and F15 for the keys. The pointer comes with the pointer. |
+| F12, F13 | Case F12. Unit in `browser-list.test.ts`, titled `TUI-S101`: the search of the checklist. |
+| F14, F15, F16 | Case F15. Unit in `browser-list.test.ts`, titled `TUI-S40`: the rows that the cursor skips. |
+| F17 | Not proved yet. Escape clears the search before it leaves the page, so only a click on a tab can keep it. The proof comes with the pointer. |
+| F18 | Cases F8 and F19. |
+| F19, F20, F21 | The cases of the same name. Unit in `browser-list.test.ts`, titled `TUI-S27`: every sentence. |
+| F22 | Unit in `plugin-browser.test.ts`, "a marketplace that a refresh adds starts checked". |
+| N12, N17, N20 | The cases of the same name. |
+| S5 | Case F15. Unit in `browser-list.test.ts`, titled `TUI-S101`. |
+| S21 | Case F21. Unit in `browser-list.test.ts`, titled `TUI-S27`. |
+| D4 | Cases F9 and F20. Unit in `plugin-browser.test.ts`: a shown installed or unavailable plugin opens the same page from Browse as from its catalog. |
+| L1, L3 | Case F9 at 60 and 61 columns. Unit in `plugin-browser.test.ts`, titled `PBN-08`: 60, 61 and 62 columns with eight plugins. |
 | P8 | Case P8. |
 | L2 | The frames of the 14 search cases at 60 by 20 without the blank row, and from 24 rows with it. |
 | L4 | The hint steps of S9, S20 and N3, and the frames of the 14 cases at 60 to 120 columns. The hint that TUI-S87 drops on a narrow row is not proved. No current hint is too wide, so that rule is not written. |
@@ -173,4 +231,7 @@ T15 passed in Pi before paste existed, so its fault run is its red proof.
 
 | Reviewed difference | Decision |
 | --- | --- |
-| Pi has no Scope or Filters row, and no hint for them | Each control stays hidden until it works, as "Controls that span phases" in 01-CASES.md says. The plan that ships a control deletes its allowance in `scripts/tui-compare.mjs`. |
+| N12: after a scope change that hides the focused plugin, the pin marks the first row and Pi the row in its place | The rule of CONTEXT for a row that goes. The route of the comparison ends before that key. |
+| F19: after a filter that hid everything, the pin marks the first row and Pi the plugin that had the marker | Criterion 3 of ROADMAP.md asks for the earlier row. The route of the comparison ends before that part. |
+| The pin lists the marketplaces of Filters in the order of their records, Pi by name | All lists of Pi are in the order of their names. The fixtures of F12, F15 and N20 have their marketplaces in that order, so no frame shows this difference. |
+| Escape from a search of Filters keeps the marker on its row in Pi. The pin moves it to the first status unless a marketplace has it | TUI-S46. No case presses Escape there on a status or a bulk row. |
