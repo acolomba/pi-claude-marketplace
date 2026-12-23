@@ -63,7 +63,7 @@ import {
 import { lookupDeclaredPlugin } from "../../domain/manifest-lookup.ts";
 import { MANIFEST_CANDIDATES } from "../../domain/manifest-path.ts";
 import { loadMarketplaceManifest, type MarketplaceManifest } from "../../domain/manifest.ts";
-import { profileFor } from "../../domain/mcp-implementation.ts";
+import { hasMcpToolHook, profileFor } from "../../domain/mcp-implementation.ts";
 import { type DroppedMcpServer } from "../../domain/mcp-server-features.ts";
 import { assertRecordedMarketplaceName, mcpServerDisplayName } from "../../domain/name.ts";
 import { resolutionFor, resolveStrict } from "../../domain/plugin-resolver.ts";
@@ -1116,6 +1116,7 @@ async function composeResolvedComponents(
     },
     notes: [
       ...notes,
+      ...mcpToolHookNotes(resolved, mcpImplementation),
       ...unsetOptionNotes(resolveOptions(resolved.declaredUserConfig).unsetRequired),
     ],
     mcpDependency: mcpDependencyOf(Object.values(resolved.declaredMcpServers), resolved),
@@ -1229,6 +1230,17 @@ function distinctMatchers(
     seen.add(key);
     return first;
   });
+}
+
+const MCP_TOOL_HOOK_NOTE =
+  "mcp_tool hooks do not run: Pi's built-in MCP has no call for an extension";
+
+/** D-RG14-04: the line that says why a plugin's MCP tool hooks do not run. */
+function mcpToolHookNotes(
+  flags: McpToolHookFlags,
+  mcpImplementation: ActiveMcpImplementation,
+): readonly string[] {
+  return mcpImplementation === "builtin" && hasMcpToolHook(flags) ? [MCP_TOOL_HOOK_NOTE] : [];
 }
 
 /**
@@ -2208,8 +2220,9 @@ interface RecordInventory {
   readonly forkCount: number;
   readonly agentHookFlags: AgentHookFlags;
   /**
-   * D-PG10-06: the line that names the record's unset required options, then
-   * the WISO-05 line about a shared workflow folder.
+   * The D-RG14-04 line about MCP tool hooks that do not run, the D-PG10-06 line
+   * that names the record's unset required options, then the WISO-05 line about
+   * a shared workflow folder.
    */
   readonly notes: readonly string[];
 }
@@ -2238,7 +2251,8 @@ interface RecordInventory {
  * real state defect.
  *
  * D-PG10-06: the option note names the required options the record declares
- * with no default, from the record's stored `userConfig`.
+ * with no default, from the record's stored `userConfig`. D-RG14-04: a disabled
+ * record gets no note about its MCP tool hooks, because none of its hooks run.
  *
  * INFO-11 / RMV-04: hook entries come from `hookEntries` alone, in the order
  * the record holds them, and no hooks file is opened.
@@ -2268,7 +2282,12 @@ function composeRecordComponents(
     mcpDependency: recordMcpDependency(installed.verdict.recorded, record),
     forkCount: record.forkCount ?? 0,
     agentHookFlags: agentHookFlagsOf(record),
-    notes: unsetOptionNotes(recordedOptionsOf(record).unsetRequired),
+    notes: [
+      ...(isRecordedButDisabled(record)
+        ? []
+        : mcpToolHookNotes(record, installed.mcpImplementation)),
+      ...unsetOptionNotes(recordedOptionsOf(record).unsetRequired),
+    ],
   };
 }
 
