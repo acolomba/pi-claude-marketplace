@@ -57,11 +57,9 @@ export function recordDegradeBaselineReader(
   locations: ScopedLocations,
 ): RecordDegradeBaselineReader {
   return async (marketplace, plugin) => {
-    const { effective, recorded } = await readRecordMcpVerdict(
-      recordedServersSourceFor(locations, marketplace, plugin),
-      active,
-    );
-    return degradeBaselineOf(effective, recorded);
+    const source = recordedServersSourceFor(locations, marketplace, plugin);
+    const { effective, recorded } = await readRecordMcpVerdict(source, active);
+    return degradeBaselineOf(source.record, effective, recorded);
   };
 }
 

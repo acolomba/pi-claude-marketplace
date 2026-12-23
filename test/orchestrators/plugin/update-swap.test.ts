@@ -622,6 +622,42 @@ test("D-P3-12: a --partial update of a record that already drops its sse server 
   );
 });
 
+test("D-RG14-04: a --partial update that keeps the MCP tool hook of the record under Pi's built-in MCP reports the degrade as not new", async (t) => {
+  // arrange
+  const { cwd } = await createHermeticEnvironment(t, "update-swap-view-mcp-tool-hook-");
+  const args = {
+    ...(await seedMcpRecordUpdate(cwd, {}, { mcpJson: {} })),
+    mcpImplementation: "builtin" as const,
+  };
+  const hooksDir = path.join(cwd, "mp-src", "plugins", "hello", "hooks");
+  await mkdir(hooksDir, { recursive: true });
+  await writeFile(
+    path.join(hooksDir, "hooks.json"),
+    JSON.stringify({
+      hooks: { Stop: [{ hooks: [{ type: "mcp_tool", server: "guard", tool: "check" }] }] },
+    }),
+  );
+  const state = await loadState(args.locations.extensionRoot);
+  const installed = state.marketplaces.mp?.plugins.hello;
+  assert.ok(installed !== undefined);
+  installed.mcpToolHook = true;
+  await saveState(args.locations.extensionRoot, state);
+  const preflight = await preparePluginUpdate({ policy: UPDATE_POLICY, ...args, partial: true });
+  assert.ok(!("partition" in preflight));
+
+  // act
+  const outcome = await swapPluginUpdate(args, preflight, UPDATE_POLICY);
+
+  // assert
+  assert.deepStrictEqual(
+    {
+      partition: outcome.partition,
+      partialDegrade: "partialDegrade" in outcome ? outcome.partialDegrade : undefined,
+    },
+    { partition: "updated", partialDegrade: { kinds: ["hooks"], newlyDegraded: false } },
+  );
+});
+
 test("D-P3-12: a degrading swap whose prepared state no longer records the marketplace fails as removed and writes nothing", async (t) => {
   // arrange
   const { cwd } = await createHermeticEnvironment(t, "update-swap-view-marketplace-gone-");

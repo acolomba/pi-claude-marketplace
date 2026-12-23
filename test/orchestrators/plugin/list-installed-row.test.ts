@@ -1402,3 +1402,46 @@ test("D-P3-07: a partially-installed row carries only its MCP dependency, never 
     description: "Alpha plugin.",
   });
 });
+
+for (const { mcpImplementation, verdict } of [
+  {
+    mcpImplementation: "builtin",
+    verdict: { status: "partially-installed", reasons: ["unsupported hooks"] },
+  },
+  {
+    mcpImplementation: "none",
+    verdict: { status: "installed", severity: "info", needsReload: false },
+  },
+] as const) {
+  test(`D-RG14-04: the ${verdict.status} row of a record whose only MCP part is a skill's MCP tool hook needs the adapter under ${mcpImplementation}`, async (t) => {
+    // arrange
+    const environment = await installedEnvironment(t);
+    const record: PluginInstallRecord = {
+      ...pluginRecord(),
+      resolvedSource: path.join(environment.marketplaceRoot, "alpha"),
+      skillMcpToolHook: true,
+    };
+
+    // act
+    const row = await composeInstalledListRow(
+      withFacts({
+        ...environment,
+        mcpImplementation,
+        pluginName: "alpha",
+        pluginScope: "user",
+        marketplaceScope: "user",
+        marketplace: environment.marketplaceFor(record),
+        lookup: { kind: "declared", entry: manifestEntry() },
+      }),
+    );
+
+    // assert
+    assert.deepStrictEqual(row, {
+      ...verdict,
+      name: "alpha",
+      dependencies: [{ kind: "mcp", runEvery: "adapter" }],
+      version: "1.0.0",
+      description: "Alpha plugin.",
+    });
+  });
+}

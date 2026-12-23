@@ -4988,6 +4988,138 @@ for (const { label, files, lines } of [
   });
 }
 
+const MCP_TOOL_HOOK_FILES = {
+  "skills/scan/SKILL.md": "---\nname: scan\n---\nScan.\n",
+  "hooks/hooks.json": JSON.stringify({
+    hooks: {
+      PreToolUse: [
+        { matcher: "Bash", hooks: [{ type: "mcp_tool", server: "guard", tool: "check" }] },
+      ],
+    },
+  }),
+};
+const SKILL_MCP_TOOL_HOOK_FILES = {
+  "skills/scan/SKILL.md":
+    "---\nname: scan\nhooks:\n  PreToolUse:\n    - matcher: Bash\n      hooks:\n        - type: mcp_tool\n          server: guard\n          tool: check\n---\nScan.\n",
+};
+const COMMAND_HOOK_FILES = {
+  "skills/scan/SKILL.md": "---\nname: scan\n---\nScan.\n",
+  "hooks/hooks.json": JSON.stringify({
+    hooks: { PreToolUse: [{ matcher: "Bash", hooks: [{ type: "command", command: "true" }] }] },
+  }),
+};
+const MCP_TOOL_HOOK_NOTE =
+  "    note: mcp_tool hooks do not run: Pi's built-in MCP has no call for an extension";
+
+for (const { label, files, mcpImplementation, lines } of [
+  {
+    label: "names the cause for its MCP tool hook under Pi's built-in MCP",
+    files: MCP_TOOL_HOOK_FILES,
+    mcpImplementation: "builtin",
+    lines: [
+      "  ⊖ watch v1.0.0 (partially-available) {unsupported hooks}",
+      "    hooks:",
+      "      PreToolUse(Bash)",
+      "    skills: scan",
+      "    requires: pi-mcp-adapter (missing)",
+      MCP_TOOL_HOOK_NOTE,
+    ],
+  },
+  {
+    label: "names the cause for a skill's MCP tool hook under Pi's built-in MCP",
+    files: SKILL_MCP_TOOL_HOOK_FILES,
+    mcpImplementation: "builtin",
+    lines: [
+      "  ⊖ watch v1.0.0 (partially-available) {unsupported hooks}",
+      "    skills: scan",
+      "    requires: pi-mcp-adapter (missing)",
+      MCP_TOOL_HOOK_NOTE,
+    ],
+  },
+  {
+    label: "names the cause once for MCP tool hooks of the plugin and of a skill",
+    files: { ...MCP_TOOL_HOOK_FILES, ...SKILL_MCP_TOOL_HOOK_FILES },
+    mcpImplementation: "builtin",
+    lines: [
+      "  ⊖ watch v1.0.0 (partially-available) {unsupported hooks}",
+      "    hooks:",
+      "      PreToolUse(Bash)",
+      "    skills: scan",
+      "    requires: pi-mcp-adapter (missing)",
+      MCP_TOOL_HOOK_NOTE,
+    ],
+  },
+  {
+    label: "has no note for its MCP tool hook under pi-mcp-adapter",
+    files: MCP_TOOL_HOOK_FILES,
+    mcpImplementation: "adapter",
+    lines: [
+      "  ○ watch v1.0.0 (available)",
+      "    hooks:",
+      "      PreToolUse(Bash)",
+      "    skills: scan",
+      "    requires: pi-mcp-adapter",
+    ],
+  },
+  {
+    label:
+      "requires pi-mcp-adapter for its MCP tool hook, its only MCP part, with no implementation",
+    files: MCP_TOOL_HOOK_FILES,
+    mcpImplementation: "none",
+    lines: [
+      "  ○ watch v1.0.0 (available)",
+      "    hooks:",
+      "      PreToolUse(Bash)",
+      "    skills: scan",
+      "    requires: pi-mcp-adapter (missing)",
+    ],
+  },
+  {
+    label: "has no note for a command hook under Pi's built-in MCP",
+    files: COMMAND_HOOK_FILES,
+    mcpImplementation: "builtin",
+    lines: [
+      "  ○ watch v1.0.0 (available)",
+      "    hooks:",
+      "      PreToolUse(Bash)",
+      "    skills: scan",
+    ],
+  },
+] as const) {
+  test(`D-RG14-04: info on a plugin that is not installed ${label}`, async () => {
+    await withHermeticHome(async ({ home, cwd }) => {
+      // arrange
+      const mpRoot = await seedPathMarketplace({
+        scope: "user",
+        scopeRoot: path.join(home, ".pi", "agent"),
+        cwd,
+        mpName: "mp",
+        manifest: { name: "mp", plugins: [{ name: "watch", source: "./watch", version: "1.0.0" }] },
+        installablePluginDirs: ["watch"],
+      });
+      for (const [file, text] of Object.entries(files)) {
+        await mkdir(path.dirname(path.join(mpRoot, "watch", file)), { recursive: true });
+        await writeFile(path.join(mpRoot, "watch", file), text, "utf8");
+      }
+
+      const { ctx, notifications } = makeCtx();
+      const run = runWithSoftDeps({
+        piSubagentsLoaded: false,
+        mcpImplementation,
+        workflowEngineLoaded: false,
+      });
+
+      // act
+      await getPluginInfo({ ctx, run, marketplace: "mp", plugin: "watch", scope: "user", cwd });
+
+      // assert
+      assert.deepStrictEqual(notifications, [
+        { message: ["● mp [user] <no autoupdate>", ...lines].join("\n") },
+      ]);
+    });
+  });
+}
+
 function infoWithResolvedChecks(flags: AgentHookFlags & McpToolHookFlags) {
   const reader: PluginInfoReader = {
     ...NODE_READER,
@@ -5180,6 +5312,109 @@ for (const { label, source, flags, loaded, lines } of [
           message: [
             "● mp [user] <no autoupdate>",
             "  ● watch v1.0.0 (installed)",
+            "    hooks:",
+            "      PreToolUse(Bash)",
+            "    skills: watch-scan",
+            ...lines,
+          ].join("\n"),
+        },
+      ]);
+    });
+  });
+}
+
+for (const { label, facts, disabled, mcpImplementation, row, lines } of [
+  {
+    label: "of a plugin's MCP tool hook names the cause under Pi's built-in MCP",
+    facts: { mcpToolHook: true },
+    disabled: false,
+    mcpImplementation: "builtin",
+    row: "  ◉ watch v1.0.0 (partially-installed) {unsupported hooks}",
+    lines: ["    requires: pi-mcp-adapter (missing)", MCP_TOOL_HOOK_NOTE],
+  },
+  {
+    label: "of a skill's MCP tool hook, its only MCP part, names the cause under Pi's built-in MCP",
+    facts: { skillMcpToolHook: true },
+    disabled: false,
+    mcpImplementation: "builtin",
+    row: "  ◉ watch v1.0.0 (partially-installed) {unsupported hooks}",
+    lines: ["    requires: pi-mcp-adapter (missing)", MCP_TOOL_HOOK_NOTE],
+  },
+  {
+    label:
+      "of a skill's MCP tool hook, its only MCP part, names the adapter with no implementation",
+    facts: { skillMcpToolHook: true },
+    disabled: false,
+    mcpImplementation: "none",
+    row: "  ● watch v1.0.0 (installed)",
+    lines: ["    requires: pi-mcp-adapter (missing)"],
+  },
+  {
+    label: "of a plugin's MCP tool hook has no note under pi-mcp-adapter",
+    facts: { mcpToolHook: true },
+    disabled: false,
+    mcpImplementation: "adapter",
+    row: "  ● watch v1.0.0 (installed)",
+    lines: ["    requires: pi-mcp-adapter"],
+  },
+  {
+    label: "of a disabled plugin's MCP tool hook has no note under Pi's built-in MCP",
+    facts: { mcpToolHook: true },
+    disabled: true,
+    mcpImplementation: "builtin",
+    row: "  ◍ watch v1.0.0 (disabled)",
+    lines: ["    requires: pi-mcp-adapter (missing)"],
+  },
+  {
+    label: "of another hook has no note under Pi's built-in MCP",
+    facts: {},
+    disabled: false,
+    mcpImplementation: "builtin",
+    row: "  ● watch v1.0.0 (installed)",
+    lines: [],
+  },
+] as const) {
+  test(`D-RG14-04: info on a record ${label}`, async () => {
+    await withHermeticHome(async ({ home, cwd }) => {
+      // arrange
+      await seedPathMarketplace({
+        scope: "user",
+        scopeRoot: path.join(home, ".pi", "agent"),
+        cwd,
+        mpName: "mp",
+        manifest: { name: "mp", plugins: [{ name: "watch", source: "./watch", version: "1.0.0" }] },
+        installed: {
+          watch: {
+            version: "1.0.0",
+            resources: { skills: ["watch-scan"], hooks: ["watch"] },
+            hookEntries: [{ event: "PreToolUse", matcher: "Bash" }],
+            ...(disabled && { disabled }),
+          },
+        },
+        installablePluginDirs: ["watch"],
+      });
+      const { extensionRoot } = locationsFor("user", cwd);
+      const state = await loadState(extensionRoot);
+      const record = state.marketplaces.mp?.plugins.watch;
+      assert.ok(record);
+      Object.assign(record, facts);
+      await saveState(extensionRoot, state);
+      const { ctx, notifications } = makeCtx();
+      const run = runWithSoftDeps({
+        piSubagentsLoaded: false,
+        mcpImplementation,
+        workflowEngineLoaded: false,
+      });
+
+      // act
+      await getPluginInfo({ ctx, run, marketplace: "mp", plugin: "watch", scope: "user", cwd });
+
+      // assert
+      assert.deepStrictEqual(notifications, [
+        {
+          message: [
+            "● mp [user] <no autoupdate>",
+            row,
             "    hooks:",
             "      PreToolUse(Bash)",
             "    skills: watch-scan",
