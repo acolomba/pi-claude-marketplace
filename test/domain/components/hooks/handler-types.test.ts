@@ -5,6 +5,7 @@ import { BUCKET_A_EVENTS } from "../../../../extensions/pi-claude-marketplace/do
 import {
   classifyHandler,
   RUNNABLE_HANDLER_TYPES,
+  usesNetwork,
 } from "../../../../extensions/pi-claude-marketplace/domain/components/hooks/handler-types.ts";
 
 const HANDLER_TYPES = ["command", "http", "mcp_tool", "prompt", "agent"];
@@ -75,3 +76,20 @@ test("HTYP-01: runs command, HTTP, prompt and agent hooks", () => {
   // assert
   assert.deepStrictEqual(RUNNABLE_HANDLER_TYPES, ["command", "http", "prompt", "agent"]);
 });
+
+for (const { type, network } of [
+  { type: "command", network: false },
+  { type: "http", network: true },
+  { type: "mcp_tool", network: true },
+  { type: "prompt", network: false },
+  { type: "agent", network: false },
+  { type: "future_type", network: false },
+]) {
+  test(`D-RG14-05: usesNetwork is ${network} for the type ${type}`, () => {
+    // act
+    const answer = usesNetwork(type);
+
+    // assert
+    assert.strictEqual(answer, network);
+  });
+}

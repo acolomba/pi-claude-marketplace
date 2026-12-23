@@ -1,3 +1,4 @@
+import { usesNetwork } from "../../domain/components/hooks/handler-types.ts";
 import { activeAgentName, isSubagentChild } from "../../platform/subagent-child.ts";
 import { hookDebugLog } from "../../shared/debug-log.ts";
 
@@ -557,7 +558,7 @@ export function createHooksRuntime({
     getRoutingBucket(event: BucketAEvent): readonly RoutingEntry[] {
       const entries = routingTable.get(event) ?? [];
       if (event === "SessionEnd" && !sessionHadTurn) {
-        return entries.filter((entry) => entry.handlerDecl.type !== "http");
+        return entries.filter((entry) => !usesNetwork(entry.handlerDecl.type));
       }
 
       return [...entries];

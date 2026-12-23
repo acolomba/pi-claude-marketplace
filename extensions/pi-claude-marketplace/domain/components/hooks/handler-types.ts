@@ -68,6 +68,26 @@ function isClaudeHandlerType(type: string): type is ClaudeHandlerType {
   return CLAUDE_HANDLER_TYPES.some((known) => known === type);
 }
 
+// A record, so the compiler asks for an answer when a type joins the table.
+const SERVER_CALLS: Readonly<Record<ClaudeHandlerType, boolean>> = {
+  command: false,
+  http: true,
+  mcp_tool: true,
+  prompt: false,
+  agent: false,
+};
+
+/**
+ * D-RG14-05: whether a hook of `type` calls a server that can be remote. An
+ * MCP tool counts, because pi-mcp-adapter connects a server when the hook
+ * calls it. A session that had no turn and a restored model leave these hooks
+ * out, so that they stay offline (NFR-5). A prompt or agent hook calls a model
+ * instead, and Claude Code runs neither type at those two moments.
+ */
+export function usesNetwork(type: string): boolean {
+  return isClaudeHandlerType(type) && SERVER_CALLS[type];
+}
+
 /**
  * The result of a handler of `type` on `event`: `runs`, `not-yet` when Claude
  * Code runs it and this extension does not, `type-mismatch` when Claude
