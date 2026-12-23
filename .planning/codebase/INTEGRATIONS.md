@@ -4,7 +4,7 @@ last_mapped_at: 2026-10-05
 ---
 # External Integrations
 
-**Analysis Date:** 2026-12-15
+**Analysis Date:** 2026-12-23
 
 ## APIs & External Services
 
@@ -22,6 +22,13 @@ last_mapped_at: 2026-10-05
 - The model choice follows D-RG12-02. An explicit name can select another provider.
 - pi-subagents does not charge the parent session. `pi.appendUsage` records the child's reported total under `claude_hook` (D-RG13-01). A check that the extension cancels stays unrecorded, although the provider can bill it.
 - Without pi-subagents the check is skipped. A background or observed child starts no check. Untrusted project declarations, reloads, synthetic resume and command-only shutdown start none either. A load without `autoapply`, `list`, `info` without `--fetch`, `uninstall` and `marketplace remove` stay offline. See [agent hooks](../../docs/hooks-compatibility.md#agent-hooks).
+
+**MCP servers for installed MCP tool hooks**
+
+- D-RG14-01 amends NFR-5 for one tool call per matching `mcp_tool` hook after the trust and duplicate checks. `platform/mcp-tool-call.ts` makes the call through pi-mcp-adapter's event, and the extension opens no connection of its own. Pi's built-in MCP has no such call.
+- The server gets the values that the hook's `input` names: prompts, tool input, tool results and paths. It can be a server of the plugin or one of the user's own, and it can be remote. The call asks for no confirmation unless the user sets `approveTools`.
+- When the hook's timeout ends, the server's call can go on, because the adapter takes no cancel signal. The extension never repeats a call.
+- Without pi-mcp-adapter the hook is skipped, also with `onFailure: "block"` (D-RG14-04). A start of Pi, a reload, a restored model and a session with no turn call nothing. A load after `/new`, a resume or a fork makes the calls of its `SessionStart` hooks (D-RG14-05). Any other load without `autoapply`, `list`, `search`, `info` without `--fetch`, `uninstall` and `marketplace remove` stay offline. See [MCP tool hooks](../../docs/hooks-compatibility.md#mcp-tool-hooks).
 
 **Git hosting (marketplace/plugin sources):**
 - Any git host serves marketplace and plugin sources: GitHub `owner/repo` sources, and `url` and `git-subdir` sources on any host (GitHub, GitLab, Gitea, Bitbucket, self-hosted). Authentication is the user's own: ssh keys and the ssh agent, and the git credential helpers the user configured (`gh auth setup-git`, Git Credential Manager, `glab auth setup-git`, `store`, and others). The extension has no OAuth client, no token of its own, and no host registry (D-SG-27). A token an earlier release stored through its own sign-in stays in the user's helper and keeps working; the extension never deletes one (D-SG-28)
@@ -93,4 +100,4 @@ last_mapped_at: 2026-10-05
 
 ---
 
-*Integration audit: 2026-12-15*
+*Integration audit: 2026-12-23*

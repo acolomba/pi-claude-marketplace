@@ -4953,6 +4953,8 @@ Noted by component-features Phase 5 (D-CF5-18, low impact). JSON that parses but
 
 Updated 2026-11-02 (`209a4ba`): the user decided to match Claude Code 2.1.316's hook output handling fully. That change narrowed broken JSON to upstream's rule and kept a failed hook's JSON deny, but left this case open. The bridge has no output schema to check against: `bridges/hooks/wire-protocol.ts` reads the fields it knows and ignores the rest. Closing this item needs a per-event schema of upstream's hook output (top-level fields, each event's `hookSpecificOutput`, and what upstream rejects), a validator, and an `onFailure` check that runs it. That is larger than the output change, so it stays here.
 
+Updated 2026-12-23 (runtime-gaps, Phase 14, D-RG14-03): an `mcp_tool` hook with `onFailure: "block"` checks the fields of its output (`hookOutputForm` in `domain/components/hooks/mcp-tool-answer.ts`), and this item stays open for command and HTTP hooks.
+
 ## HOOKIFBLANK-01: a whitespace-only `if` on a tool-less event
 
 Noted by component-features Phase 5 (D-CF5-23). A whitespace-only `if` on an event with no tool still compiles to match-all, so the hook runs. Claude Code skips only a non-empty `if`, so check what it does with whitespace before changing it.
@@ -6042,3 +6044,11 @@ Drafted only; nothing sent (D-RG-02).
 Noted 2026-12-23 (runtime-gaps, Phase 14, D-RG14-01). This is an open item of our own, and it has no request, because the project proposes no change to Pi (D-RG-02). Pi 1.9.1 gives an event handler no call that reaches an MCP tool. `executeTool` exists only in the context of a tool's own `execute`, `pi.getAllTools()` gives no function, and the built-in MCP has no event for a call (`docs/research/claude-mcp-tool-hooks.md`). So under the built-in MCP the extension reports an `mcp_tool` hook as unsupported, and a fresh install needs `--partial`. Under pi-mcp-adapter the same plugin supports the hook.
 
 **When to pick up:** when a Pi release gives an event handler a tool call with a result.
+
+## MCPTOOLHOOK-05: the adapter key of a plugin server that cannot be read reaches the server
+
+Noted 2026-12-23 (runtime-gaps, Phase 14, D-RG14-05). An MCP tool hook that names a plugin's server by pi-mcp-adapter's own key, such as `plugin_demo_guard_`, reads as not connected. That rule covers the keys in the table of enabled records (`hookMcpServerKey` in `bridges/hooks/mcp-server-table.ts`). An enabled plugin whose stored servers cannot be read has no entry there. If its server is still in `mcp-adapter.json`, the key passes as the name of a user's server, and the call reaches the server. Claude Code finds no server under such a name. Found by reading the code, with no test or scenario.
+
+A pattern on `plugin_..._` closes the gap, but it can also refuse a server that the user named that way. A closer way is to read the entries that carry this extension's marker in `mcp-adapter.json`.
+
+**When to pick up:** with the next change to the server table.

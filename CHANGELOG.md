@@ -8,6 +8,7 @@
   - `http` hooks now send the event to their URL and act on the answer. Two settings limit the URLs and the header variables.
   - `prompt` hooks now ask a model and act on its answer. Each check costs a model call on your account.
   - `agent` hooks now run through pi-subagents and install without `--partial`. Each check can make several model calls on your account and read files outside the project.
+  - `mcp_tool` hooks now call a tool of a connected MCP server through pi-mcp-adapter. Under Pi's built-in MCP the hook does not run, and its plugin needs `--partial`.
   - `PostModelSwitch`, `SubagentStart`, `SubagentStop`, and the `idle_prompt` `Notification` hooks now run.
   - Tool hooks for `Agent` or `Task` now run when pi-subagents starts a subagent.
   - A skill's own `hooks` now run after the skill starts.
