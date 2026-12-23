@@ -9,6 +9,7 @@ import { setImmediate as nextTurn } from "node:timers/promises";
 
 import { SessionManager } from "@earendil-works/pi-coding-agent";
 
+import { hookDisplayName } from "../../../extensions/pi-claude-marketplace/bridges/hooks/hook-labels.ts";
 import { dispatchHttpHook } from "../../../extensions/pi-claude-marketplace/bridges/hooks/http-exec.ts";
 import { MATCH_ALL_IF } from "../../../extensions/pi-claude-marketplace/bridges/hooks/if-field/index.ts";
 import { PLUGIN_HOOK_ORIGIN } from "../../../extensions/pi-claude-marketplace/bridges/hooks/routing-state.ts";
@@ -22,6 +23,14 @@ import { makeCtx } from "../../platform/mock-pi.ts";
 
 import type { HookInvocation } from "../../../extensions/pi-claude-marketplace/bridges/hooks/http-exec.ts";
 import type { ExtensionContext } from "../../../extensions/pi-claude-marketplace/platform/pi-api.ts";
+
+const SKILL_ORIGIN = {
+  kind: "skill",
+  skill: "example",
+  start: 1,
+  group: 0,
+  handler: 0,
+} as const satisfies HookInvocation["origin"];
 
 function dispatch(
   url: string,
@@ -899,10 +908,6 @@ for (const { claudeEvent, event } of [
     claudeEvent: "SubagentStop",
     event: { agent_type: "editor", agent_id: "child", stop_hook_active: false },
   },
-  {
-    claudeEvent: "PostCompact",
-    event: { reason: "manual", compactionEntry: { summary: "short" } },
-  },
   { claudeEvent: "StopFailure", event: { error: "server_error" } },
   { claudeEvent: "SessionEnd", event: { reason: "other" } },
   { claudeEvent: "Notification", event: { message: "hello", notification_type: "idle_prompt" } },
@@ -972,17 +977,25 @@ for (const { claudeEvent, event } of [
 for (const { body, expected } of [
   { body: { decision: "block", reason: "guard" }, expected: { kind: "block", reason: "guard" } },
   { body: { continue: false, stopReason: "stop" }, expected: { kind: "stop", stopReason: "stop" } },
-  { body: { systemMessage: "hello" }, expected: { kind: "noop", systemMessage: "hello" } },
+  {
+    body: { systemMessage: "hello" },
+    expected: { kind: "noop", systemMessage: "hello", succeeded: true },
+  },
   {
     body: { hookSpecificOutput: { permissionDecision: "allow", updatedInput: { command: "pwd" } } },
-    expected: { kind: "mutate", permissionDecision: "allow", updatedInput: { command: "pwd" } },
+    expected: {
+      kind: "mutate",
+      permissionDecision: "allow",
+      updatedInput: { command: "pwd" },
+      succeeded: true,
+    },
   },
   {
     body: { continue: true, hookSpecificOutput: { additionalContext: "hello" } },
-    expected: { kind: "mutate", additionalContext: "hello" },
+    expected: { kind: "mutate", additionalContext: "hello", succeeded: true },
   },
 ]) {
-  test(`keeps the HTTP decision ${JSON.stringify(body)} without spending a skill use`, async () => {
+  test(`reads ${JSON.stringify(body)} for a skill's once hook`, async () => {
     // arrange
     const url = "http://local.test/";
     const handlerDecl = { type: "http", url, asyncRewake: true, once: true, onFailure: "block" };
@@ -994,13 +1007,226 @@ for (const { body, expected } of [
       undefined,
       "/project",
       createHooksRuntime(),
-      { handlerDecl, origin: { kind: "skill", skill: "example", start: 1, group: 0, handler: 0 } },
+      { handlerDecl, origin: SKILL_ORIGIN },
     );
 
     // assert
     assert.deepStrictEqual(decision, expected);
   });
 }
+
+const PRIVATE_URL = "http://alice:password@local.test/rule?token=canary#private";
+const COMPACTION = { reason: "manual", compactionEntry: { summary: "short" } };
+
+for (const { name, onFailure, reply, expected } of [
+  {
+    name: "a notice for the user",
+    onFailure: "continue",
+    reply: { status: 200, body: '{"systemMessage":"SM"}' },
+    expected: {
+      kind: "noop",
+      systemMessage: "SM",
+      postCompactRun: { succeeded: true, output: '{"systemMessage":"SM"}' },
+    },
+  },
+  {
+    name: "an empty reply",
+    onFailure: "continue",
+    reply: { status: 200, body: "" },
+    expected: { kind: "noop", postCompactRun: { succeeded: true, output: "" } },
+  },
+  {
+    name: "a block",
+    onFailure: "continue",
+    reply: { status: 200, body: '{"decision":"block","reason":"BLOCKED"}' },
+    expected: {
+      kind: "block",
+      reason: "BLOCKED",
+      postCompactRun: { succeeded: true, output: "BLOCKED" },
+    },
+  },
+  {
+    name: "a failed status",
+    onFailure: "continue",
+    reply: { status: 500, body: "hidden" },
+    expected: {
+      kind: "noop",
+      failure: { kind: "http", error: "HTTP 500 from http://local.test/rule" },
+      postCompactRun: { succeeded: false, output: "HTTP 500 from http://local.test/rule" },
+    },
+  },
+  {
+    name: "a failed status that must block",
+    onFailure: "block",
+    reply: { status: 500, body: "hidden" },
+    expected: {
+      kind: "block",
+      reason:
+        '[http://local.test/rule]: failed; blocking because onFailure is "block"\nHTTP 500 from http://local.test/rule',
+      suppressOriginalPrompt: true,
+      postCompactRun: {
+        succeeded: false,
+        output:
+          'failed; blocking because onFailure is "block"\nHTTP 500 from http://local.test/rule',
+      },
+    },
+  },
+  {
+    name: "plain text",
+    onFailure: "continue",
+    reply: { status: 200, body: "hidden" },
+    expected: {
+      kind: "noop",
+      failure: { kind: "http", error: "Invalid HTTP hook response" },
+      postCompactRun: { succeeded: false, output: "Invalid HTTP hook response" },
+    },
+  },
+]) {
+  test(`reports how a PostCompact hook ended after ${name}, with its private address redacted`, async () => {
+    // arrange
+    const handlerDecl = { type: "http", url: PRIVATE_URL, onFailure };
+
+    // act
+    const decision = await dispatch(
+      PRIVATE_URL,
+      () => Promise.resolve(reply),
+      undefined,
+      "/project",
+      createHooksRuntime(),
+      { claudeEvent: "PostCompact", event: COMPACTION, handlerDecl },
+    );
+
+    // assert
+    assert.deepStrictEqual(decision, expected);
+    assert.strictEqual(hookDisplayName(handlerDecl), "http://local.test/rule");
+  });
+}
+
+test("reports a PostCompact hook that its timeout stopped as cancelled", async (t) => {
+  // arrange
+  const url = "http://local.test/";
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+
+  // act
+  const decision = await dispatch(
+    url,
+    () => {
+      t.mock.timers.tick(1000);
+      return Promise.resolve({ status: 200, body: "" });
+    },
+    undefined,
+    "/project",
+    createHooksRuntime(),
+    {
+      claudeEvent: "PostCompact",
+      event: COMPACTION,
+      handlerDecl: { type: "http", url, timeout: 1 },
+    },
+  );
+
+  // assert
+  assert.deepStrictEqual(decision, {
+    kind: "noop",
+    failure: { kind: "http", error: "Hook cancelled" },
+    postCompactRun: { succeeded: false, output: "Hook cancelled" },
+  });
+});
+
+test("spends a skill's hook on an event that it only observes", async () => {
+  // arrange
+  const url = "http://local.test/";
+  const reply = { status: 200, body: '{"decision":"block","reason":"ignore"}' };
+
+  // act
+  const decision = await dispatch(
+    url,
+    () => Promise.resolve(reply),
+    undefined,
+    "/project",
+    createHooksRuntime(),
+    { claudeEvent: "StopFailure", event: { error: "server_error" }, origin: SKILL_ORIGIN },
+  );
+
+  // assert
+  assert.deepStrictEqual(decision, { kind: "noop", succeeded: true });
+});
+
+for (const { name, request, error } of [
+  {
+    name: "a failed status",
+    request: () => Promise.resolve({ status: 500, body: "" }),
+    error: "HTTP 500 from http://local.test/",
+  },
+  {
+    name: "a reply that is not a JSON object",
+    request: () => Promise.resolve({ status: 200, body: "text" }),
+    error: "Invalid HTTP hook response",
+  },
+  {
+    name: "a transport error",
+    request: () => Promise.reject(new Error("socket hang up")),
+    error: "socket hang up",
+  },
+]) {
+  test(`keeps a skill's hook after ${name}`, async () => {
+    // arrange
+    const url = "http://local.test/";
+
+    // act
+    const decision = await dispatch(url, request, undefined, "/project", createHooksRuntime(), {
+      origin: SKILL_ORIGIN,
+    });
+
+    // assert
+    assert.deepStrictEqual(decision, { kind: "noop", failure: { kind: "http", error } });
+  });
+}
+
+test("keeps a skill's hook after a timeout", async (t) => {
+  // arrange
+  const url = "http://local.test/";
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+
+  // act
+  const decision = await dispatch(
+    url,
+    () => {
+      t.mock.timers.tick(1000);
+      return Promise.resolve({ status: 200, body: "" });
+    },
+    undefined,
+    "/project",
+    createHooksRuntime(),
+    { handlerDecl: { type: "http", url, timeout: 1 }, origin: SKILL_ORIGIN },
+  );
+
+  // assert
+  assert.deepStrictEqual(decision, {
+    kind: "noop",
+    failure: { kind: "http", error: "Hook cancelled" },
+  });
+});
+
+test("keeps a skill's hook when Pi cancels its request", async () => {
+  // arrange
+  const caller = new AbortController();
+
+  // act
+  const decision = await dispatch(
+    "http://local.test/",
+    () => {
+      caller.abort();
+      return Promise.resolve({ status: 200, body: "" });
+    },
+    caller.signal,
+    "/project",
+    createHooksRuntime(),
+    { origin: SKILL_ORIGIN },
+  );
+
+  // assert
+  assert.deepStrictEqual(decision, { kind: "noop" });
+});
 
 test("uses the timeout reason without a transport error", async (t) => {
   // arrange

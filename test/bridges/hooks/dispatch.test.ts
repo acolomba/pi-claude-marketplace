@@ -4367,7 +4367,7 @@ describe("once hooks of a skill (D-RG10-03)", () => {
     };
   }
 
-  test("keeps a skill's HTTP once slot armed after a successful reply", async (t) => {
+  test("removes a skill's once HTTP hook after a successful reply", async (t) => {
     // arrange
     const { cwd } = await createHermeticEnvironment(t, "dispatch-http-skill-");
     const requests: Array<string | undefined> = [];
@@ -4407,10 +4407,10 @@ describe("once hooks of a skill (D-RG10-03)", () => {
     // assert
     assert.deepStrictEqual(
       first.map(({ result }) => result),
-      [{ kind: "noop" }],
+      [{ kind: "noop", succeeded: true }],
     );
-    assert.deepStrictEqual(second, first);
-    assert.deepStrictEqual(requests, ["/skill", "/skill"]);
+    assert.deepStrictEqual(second, []);
+    assert.deepStrictEqual(requests, ["/skill"]);
   });
 
   function startedRouting(): { readonly runtime: HooksRuntime; readonly routing: HooksRouting } {
