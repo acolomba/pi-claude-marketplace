@@ -1551,6 +1551,12 @@ describe("agentMemoryPath", () => {
     { plugin: "Acme", source: "Bot_v2", namespace: [], expectedPath: "Acme-Bot_v2" },
     { plugin: "acme", source: "v1-2", namespace: [], expectedPath: "acme-v1-2" },
     { plugin: "acme", source: "v1.2", namespace: [], expectedPath: "acme-v1-2-5e6ff6bf" },
+    {
+      plugin: "acme",
+      source: "v1-2-5e6ff6bf",
+      namespace: [],
+      expectedPath: "acme-v1-2-5e6ff6bf-c5967df6",
+    },
   ]) {
     test(`D-RG15-01: names the memory of ${JSON.stringify(source)} of ${plugin} in the folders ${JSON.stringify(namespace)} ${expectedPath}`, () => {
       // arrange

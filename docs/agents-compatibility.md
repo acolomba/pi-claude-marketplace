@@ -24,11 +24,11 @@ pi-subagents puts the notes into the agent's prompt at each start. The agent add
 
 So the agent `keeper` of the plugin `demo` keeps its project notes in `.pi/agent-memory/demo-keeper/MEMORY.md`. The project's notes are in the repository, so your team gets them when you commit them. In a linked git worktree, the agent uses the notes of the main checkout, so all worktrees of a repository share them.
 
-An agent in a subfolder of `agents/` gets the folder names between the two: `agents/review/security.md` of `demo` uses `demo-review-security`. In an unusual name, each character other than an ASCII letter, a digit, `_` or `-` becomes `-`, and a short code follows. For example, the agent `v1.2` of the plugin `acme` uses `acme-v1-2-5e6ff6bf`. The code keeps its notes apart from those of an agent named `v1-2`.
+An agent in a subfolder of `agents/` gets the folder names between the two: `agents/review/security.md` of `demo` uses `demo-review-security`. In an unusual name, each character other than an ASCII letter, a digit, `_` or `-` becomes `-`, and a short code follows. A name that already ends like such a code gets one too. For example, the agent `v1.2` of the plugin `acme` uses `acme-v1-2-5e6ff6bf`. The code keeps its notes apart from those of an agent named `v1-2`.
 
-To remove an agent's notes, delete its folder. `/claude:plugin uninstall` and `/claude:plugin reset` leave the notes in place, so an agent that you install again still has them.
+To remove an agent's notes, delete its folder. `/claude:plugin uninstall` and `/claude:plugin reset` leave the notes in place, so an agent that you install again still has them. The folder belongs to the name, so a plugin with the same name from another marketplace gets them too.
 
-If `agent-memory` or `MEMORY.md` is a symbolic link, pi-subagents gives the agent no notes and prints no message.
+If `agent-memory` or `MEMORY.md` is a symbolic link, pi-subagents gives the agent no notes and prints no message. It does follow a `.pi` folder that is a link.
 
 ### The tools that memory adds
 
@@ -55,6 +55,8 @@ An agent whose own tools have no Pi form, such as `tools: WebFetch`, installs wi
 ### Notes in a project that you do not trust
 
 pi-subagents puts the project's notes into the prompt also when you do not trust the project. So a repository can bring notes for an agent that you installed in the user scope. pi-subagents tells the agent to read them as data and not as instructions. Pi loads a project's `AGENTS.md` in the same way. Before you run an agent with `memory: project` in a repository that you do not know, look into its `.pi/agent-memory/` folder.
+
+An agent with `memory: user` takes its notes from one project into all the others. If such an agent worked in a repository that you do not trust, look into its folder under `agent-memory/` in Pi's agent folder afterwards.
 
 ## Fields that have no effect
 

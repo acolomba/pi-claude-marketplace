@@ -618,7 +618,9 @@ export function generatedAgentName(
  * the folder segments of a nested agent between the two. Each character
  * outside `[A-Za-z0-9_-]` becomes `-`, so the name holds no path separator and
  * needs no YAML quotes. A name that this changes ends in a hash of the
- * original, so `v1.2` and `v1-2` keep separate folders.
+ * original, so `v1.2` and `v1-2` keep separate folders. A name that already
+ * ends like such a hash gets one too, so no name can copy the folder of a
+ * changed one.
  */
 export function agentMemoryPath(
   plugin: string,
@@ -627,7 +629,7 @@ export function agentMemoryPath(
 ): string {
   const joined = [plugin, ...namespace, source].join("-");
   const safe = joined.replaceAll(/[^A-Za-z0-9_-]/gu, "-");
-  if (safe === joined) {
+  if (safe === joined && !/-[0-9a-f]{8}$/.test(joined)) {
     return safe;
   }
 
