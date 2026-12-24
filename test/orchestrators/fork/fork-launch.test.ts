@@ -42,6 +42,25 @@ describe("setForkLaunch", () => {
     assert.deepStrictEqual([Object.isFrozen(launch), Object.isFrozen(launch?.rules)], [true, true]);
   });
 
+  test("D-FCH-03: keeps a frozen copy of the permission for hooks", () => {
+    // arrange
+    const slot = {};
+    const hooks = { claudeAgent: "Explore" };
+
+    // act
+    setForkLaunch(AGENT, { rules: [], hooks }, slot);
+    hooks.claudeAgent = "Plan";
+
+    // assert
+    const read = readForkLaunch(AGENT, slot);
+    assert.deepStrictEqual(read, {
+      kind: "launch",
+      launch: { rules: [], hooks: { claudeAgent: "Explore" } },
+    });
+    const launch = read.kind === "launch" ? read.launch : undefined;
+    assert.deepStrictEqual([Object.isFrozen(launch), Object.isFrozen(launch?.hooks)], [true, true]);
+  });
+
   test("T-06-16: a name that has a launch is taken and keeps its launch", () => {
     // arrange
     const slot = {};
@@ -114,8 +133,31 @@ describe("readForkLaunch", () => {
     assert.deepStrictEqual(launch, { kind: "missing" });
   });
 
+  test("D-FCH-03: reads a slot that was never written as missing", () => {
+    // arrange
+    const slot = {};
+
+    // act
+    const launch = readForkLaunch(AGENT, slot);
+
+    // assert
+    assert.deepStrictEqual(launch, { kind: "missing" });
+  });
+
   for (const { label, slot } of [
-    { label: "a slot that holds no launches", slot: {} },
+    { label: "a slot whose value is null", slot: { [LAUNCHES]: null } },
+    {
+      label: "an entry whose hooks are no object",
+      slot: { [LAUNCHES]: new Map([[AGENT, { rules: [], hooks: true }]]) },
+    },
+    {
+      label: "an entry whose hooks name no agent",
+      slot: { [LAUNCHES]: new Map([[AGENT, { rules: [], hooks: {} }]]) },
+    },
+    {
+      label: "an entry whose hooks have an empty agent name",
+      slot: { [LAUNCHES]: new Map([[AGENT, { rules: [], hooks: { claudeAgent: "" } }]]) },
+    },
     { label: "a slot that holds a plain object", slot: { [LAUNCHES]: { [AGENT]: { rules: [] } } } },
     {
       label: "an entry whose rules are no list of strings",

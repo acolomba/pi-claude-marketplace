@@ -5,12 +5,15 @@ import { mock, verify, when } from "strong-mock";
 
 import forkChild from "../extensions/pi-claude-marketplace/fork-child.ts";
 import {
+  deleteForkLaunch,
   forkLaunchLoaded,
   markForkBindingJudged,
   setForkLaunch,
 } from "../extensions/pi-claude-marketplace/orchestrators/fork/fork-launch.ts";
 import { createAgentGuard } from "../extensions/pi-claude-marketplace/orchestrators/fork/hook-guard.ts";
+import { publishChildHooks } from "../extensions/pi-claude-marketplace/shared/child-hooks-slot.ts";
 
+import { captureDebugLog } from "./platform/debug-log-capture.ts";
 import { toolInfo } from "./platform/pi-inventory-seed.ts";
 
 import type {
@@ -20,6 +23,7 @@ import type {
   ToolCallEvent,
   ToolCallEventResult,
 } from "../extensions/pi-claude-marketplace/platform/pi-api.ts";
+import type { AttachChildHooks } from "../extensions/pi-claude-marketplace/shared/child-hooks-slot.ts";
 import type { TestContext } from "node:test";
 
 const AGENT = "general-purpose-fork-1a2b3c4d";
@@ -38,9 +42,15 @@ type ToolCallListener = (
 
 type StartListener = (event: BeforeAgentStartEvent, ctx: ExtensionContext) => void;
 
-/** The two listeners the entry registered, and the order of the registrations. */
+/** One event name and the listener that was registered for it. */
+interface Registration {
+  readonly event: string;
+  readonly listener: unknown;
+}
+
+/** The registrations of a loaded child in order, and Pi's own way to send its events to them. */
 interface LoadedChild {
-  readonly registered: string[];
+  readonly registered: readonly string[];
   readonly toolCall: ToolCallListener;
   readonly agentStart: StartListener;
 }
@@ -51,23 +61,50 @@ interface PiReads {
   readonly commands: number;
 }
 
-// A Pi on which the entry may register exactly two listeners, which it
-// records in order; `tools` is the tool list the judge may read, beside an
-// empty list of commands.
+// Sends a call to each listener in the order of registration, as Pi does: the
+// first block ends the chain, and a listener that throws blocks the call.
+function toolCallChain(registrations: readonly Registration[]): ToolCallListener {
+  return async (event, ctx) => {
+    for (const { event: name, listener } of registrations) {
+      if (name !== "tool_call") {
+        continue;
+      }
+
+      try {
+        const verdict = await (listener as ToolCallListener)(event, ctx);
+        if (verdict?.block === true) {
+          return verdict;
+        }
+      } catch {
+        return { block: true, reason: "a listener threw" };
+      }
+    }
+
+    return undefined;
+  };
+}
+
+/** What a case's Pi allows its child. */
+interface PiSeed {
+  /** The tool list the judge may read, beside an empty list of commands. */
+  readonly tools?: readonly string[];
+  readonly reads?: PiReads;
+  /** The exact number of registrations: the entry's own three, and those of the published factory. */
+  readonly registrations?: number;
+}
+
+// A Pi that keeps each registration in `kept`, in order.
 function piWithTools(
-  registered: string[],
-  listeners: Map<string, unknown>,
-  tools?: readonly string[],
-  reads: PiReads = { tools: 1, commands: 0 },
+  kept: Registration[],
+  { tools, reads = { tools: 1, commands: 0 }, registrations = 3 }: PiSeed = {},
 ): ExtensionAPI {
   const pi = mock<ExtensionAPI>({ exactParams: true, name: "extension API" });
   // eslint-disable-next-line @typescript-eslint/unbound-method -- strong-mock records the order of the registrations through the method reference
   when(() => pi.on)
     .thenReturn(((event: string, listener: unknown) => {
-      registered.push(event);
-      listeners.set(event, listener);
+      kept.push({ event, listener });
     }) as ExtensionAPI["on"])
-    .times(2);
+    .times(registrations);
   if (tools !== undefined) {
     when(() => pi.getAllTools())
       .thenReturn(
@@ -88,21 +125,25 @@ function piWithTools(
   return pi;
 }
 
-function loadChild(
-  slot: object,
-  tools?: readonly string[],
-  reads?: PiReads,
-): LoadedChild & { pi: ExtensionAPI } {
-  const registered: string[] = [];
-  const listeners = new Map<string, unknown>();
-  const pi = piWithTools(registered, listeners, tools, reads);
-  forkChild(pi, slot);
+function loadedChild(registrations: readonly Registration[]): LoadedChild {
   return {
-    pi,
-    registered,
-    toolCall: listeners.get("tool_call") as ToolCallListener,
-    agentStart: listeners.get("before_agent_start") as StartListener,
+    registered: registrations.map(({ event }) => event),
+    toolCall: toolCallChain(registrations),
+    agentStart: (event, ctx) => {
+      for (const { event: name, listener } of registrations) {
+        if (name === "before_agent_start") {
+          (listener as StartListener)(event, ctx);
+        }
+      }
+    },
   };
+}
+
+async function loadChild(slot: object, seed?: PiSeed): Promise<LoadedChild & { pi: ExtensionAPI }> {
+  const registrations: Registration[] = [];
+  const pi = piWithTools(registrations, seed);
+  await forkChild(pi, slot);
+  return { pi, ...loadedChild(registrations) };
 }
 
 function startEvent(customPrompt?: string): BeforeAgentStartEvent {
@@ -162,12 +203,12 @@ for (const { label, bindings } of [
   },
 ]) {
   // eslint-disable-next-line sonarjs/assertions-in-tests -- the strict mock throws on any call, and verify proves none was made
-  test(`D-RG6-04: in a pi-subagents background child with ${label} the entry registers nothing`, () => {
+  test(`D-RG6-04: in a pi-subagents background child with ${label} the entry registers nothing`, async () => {
     // arrange
     const pi = mock<ExtensionAPI>({ exactParams: true, name: "extension API" });
 
     // act
-    forkChild(pi, {}, backgroundEnv(bindings));
+    await forkChild(pi, {}, backgroundEnv(bindings));
 
     // assert
     verify(pi);
@@ -176,7 +217,7 @@ for (const { label, bindings } of [
 
 // The one tool_call listener the entry registered in a background child
 // whose launch carried `bindings`.
-function loadBackgroundChild(slot: object, bindings: string): ToolCallListener {
+async function loadBackgroundChild(slot: object, bindings: string): Promise<ToolCallListener> {
   const registered: string[] = [];
   const listeners = new Map<string, unknown>();
   const pi = mock<ExtensionAPI>({ exactParams: true, name: "extension API" });
@@ -187,7 +228,7 @@ function loadBackgroundChild(slot: object, bindings: string): ToolCallListener {
       listeners.set(event, listener);
     }) as ExtensionAPI["on"])
     .times(1);
-  forkChild(pi, slot, backgroundEnv(bindings));
+  await forkChild(pi, slot, backgroundEnv(bindings));
   verify(pi);
   assert.deepStrictEqual(registered, ["tool_call"]);
   return listeners.get("tool_call") as ToolCallListener;
@@ -202,7 +243,7 @@ for (const { label, bindings } of [
 ]) {
   test(`D-RG6-04: in a pi-subagents background child with ${label} the entry refuses a call while the whole extension has not marked the child`, async () => {
     // arrange
-    const onToolCall = loadBackgroundChild({}, bindings);
+    const onToolCall = await loadBackgroundChild({}, bindings);
 
     // act
     const refusal = await onToolCall(toolCall("read", { path: "notes.txt" }), CTX);
@@ -215,7 +256,7 @@ for (const { label, bindings } of [
 test("D-RG6-04: in a pi-subagents background child with a limited binding the entry blocks nothing once the whole extension marks the child", async () => {
   // arrange
   const slot = {};
-  const onToolCall = loadBackgroundChild(slot, LIMITED_BINDINGS);
+  const onToolCall = await loadBackgroundChild(slot, LIMITED_BINDINGS);
   markForkBindingJudged(slot);
 
   // act
@@ -225,15 +266,15 @@ test("D-RG6-04: in a pi-subagents background child with a limited binding the en
   assert.strictEqual(verdict, undefined);
 });
 
-test("D-RG6-04: the entry registers tool_call first and before_agent_start second", (t) => {
+test("D-FCH-03: the entry registers its first judge, the reader of the launch, and its last judge", async (t) => {
   // arrange
   setChildMarker(t, undefined);
 
   // act
-  const { pi, registered } = loadChild({});
+  const { pi, registered } = await loadChild({});
 
   // assert
-  assert.deepStrictEqual(registered, ["tool_call", "before_agent_start"]);
+  assert.deepStrictEqual(registered, ["tool_call", "before_agent_start", "tool_call"]);
   verify(pi);
 });
 
@@ -242,7 +283,7 @@ test("D-RG6-04: a tool call before the child's run starts is refused", async (t)
   setChildMarker(t, undefined);
   const slot = {};
   setForkLaunch(AGENT, { rules: [] }, slot);
-  const { toolCall: onToolCall } = loadChild(slot);
+  const { toolCall: onToolCall } = await loadChild(slot);
 
   // act
   const refusal = await onToolCall(WRITE_CALL, CTX);
@@ -256,7 +297,7 @@ test("FMRUN-02: a launch that limits Write refuses a write call with the text of
   setChildMarker(t, undefined);
   const slot = {};
   setForkLaunch(AGENT, { rules: ["Write"] }, slot);
-  const { agentStart, toolCall: onToolCall } = loadChild(slot);
+  const { agentStart, toolCall: onToolCall } = await loadChild(slot);
   agentStart(TAGGED, CTX);
 
   // act
@@ -274,7 +315,7 @@ test("FMRUN-02: a launch that limits Write leaves a read call", async (t) => {
   setChildMarker(t, undefined);
   const slot = {};
   setForkLaunch(AGENT, { rules: ["Write"] }, slot);
-  const { agentStart, toolCall: onToolCall } = loadChild(slot);
+  const { agentStart, toolCall: onToolCall } = await loadChild(slot);
   agentStart(TAGGED, CTX);
 
   // act
@@ -289,7 +330,7 @@ test("D-RG6-04: a launch with no rule leaves every call", async (t) => {
   setChildMarker(t, undefined);
   const slot = {};
   setForkLaunch(AGENT, { rules: [] }, slot);
-  const { agentStart, toolCall: onToolCall } = loadChild(slot);
+  const { agentStart, toolCall: onToolCall } = await loadChild(slot);
   agentStart(TAGGED, CTX);
 
   // act
@@ -304,7 +345,7 @@ test("D-RG6-04: a launch whose rules end with Agent refuses a subagent call that
   setChildMarker(t, undefined);
   const slot = {};
   setForkLaunch(AGENT, { rules: ["Write", "Agent"] }, slot);
-  const { agentStart, toolCall: onToolCall, pi } = loadChild(slot, ["subagent"]);
+  const { agentStart, toolCall: onToolCall, pi } = await loadChild(slot, { tools: ["subagent"] });
   agentStart(TAGGED, CTX);
 
   // act
@@ -326,7 +367,7 @@ test("D-RG6-04: a child whose agent name has no launch refuses every call", asyn
   setChildMarker(t, undefined);
   const slot = {};
   setForkLaunch("another-fork-00000000", { rules: [] }, slot);
-  const { agentStart, toolCall: onToolCall } = loadChild(slot);
+  const { agentStart, toolCall: onToolCall } = await loadChild(slot);
   agentStart(TAGGED, CTX);
 
   // act
@@ -341,7 +382,7 @@ test("D-RG6-04: a second run of a child whose agent name has no launch refuses e
   setChildMarker(t, undefined);
   const slot = {};
   setForkLaunch(AGENT, { rules: [] }, slot);
-  const { agentStart, toolCall: onToolCall } = loadChild(slot);
+  const { agentStart, toolCall: onToolCall } = await loadChild(slot);
   agentStart(TAGGED, CTX);
   agentStart(startEvent('<active_agent name="another-fork-00000000"/>'), CTX);
 
@@ -357,7 +398,7 @@ test("D-RG6-04: a child whose prompt names no agent refuses every call", async (
   setChildMarker(t, undefined);
   const slot = {};
   setForkLaunch(AGENT, { rules: [] }, slot);
-  const { agentStart, toolCall: onToolCall } = loadChild(slot);
+  const { agentStart, toolCall: onToolCall } = await loadChild(slot);
   agentStart(startEvent("You run a task."), CTX);
 
   // act
@@ -388,7 +429,7 @@ for (const { label, event } of [
     setChildMarker(t, undefined);
     const slot = {};
     setForkLaunch(AGENT, { rules: [] }, slot);
-    const { agentStart, toolCall: onToolCall } = loadChild(slot);
+    const { agentStart, toolCall: onToolCall } = await loadChild(slot);
     agentStart(event, CTX);
 
     // act
@@ -414,7 +455,7 @@ for (const { label, slot } of [
   test(`D-RG6-04: a child that reads ${label} refuses every call`, async (t) => {
     // arrange
     setChildMarker(t, undefined);
-    const { agentStart, toolCall: onToolCall } = loadChild(slot);
+    const { agentStart, toolCall: onToolCall } = await loadChild(slot);
     agentStart(TAGGED, CTX);
 
     // act
@@ -430,20 +471,17 @@ test("NFR-2: a judge that throws refuses the call with the main session's text",
   setChildMarker(t, undefined);
   const slot = {};
   setForkLaunch(AGENT, { rules: ["mcp__plugin_demo_srv"] }, slot);
-  const registered: string[] = [];
-  const listeners = new Map<string, unknown>();
-  const pi = piWithTools(registered, listeners);
+  const registrations: Registration[] = [];
+  const pi = piWithTools(registrations);
   when(() => pi.getAllTools())
     .thenThrow(new TypeError("no tools"))
     .times(1);
-  forkChild(pi, slot);
-  (listeners.get("before_agent_start") as StartListener)(TAGGED, CTX);
+  await forkChild(pi, slot);
+  const { agentStart, toolCall: onToolCall } = loadedChild(registrations);
+  agentStart(TAGGED, CTX);
 
   // act
-  const refusal = await (listeners.get("tool_call") as ToolCallListener)(
-    toolCall("mcp__plugin_demo_srv__pong", {}),
-    CTX,
-  );
+  const refusal = await onToolCall(toolCall("mcp__plugin_demo_srv__pong", {}), CTX);
 
   // assert
   assert.deepStrictEqual(refusal, {
@@ -463,7 +501,7 @@ test("a hook child confirms only its own launch and enforces a denied read", asy
   assert.ok(first && second);
   assert.deepStrictEqual(first.tools, ["grep", "find", "ls"]);
   assert.deepStrictEqual(first.excludeTools, ["read"]);
-  const child = loadChild(slot);
+  const child = await loadChild(slot);
   const read = toolCall("read", { path: "private.txt" });
 
   // act
@@ -503,7 +541,7 @@ for (const { tool, input, denied } of [
     const guard = createAgentGuard(() => [], { slot })(AGENT, CTX);
     assert.ok(guard);
     assert.deepStrictEqual(guard.tools, ["read", "grep", "find", "ls"]);
-    const child = loadChild(slot, [tool]);
+    const child = await loadChild(slot, { tools: [tool] });
     child.agentStart(TAGGED, CTX);
 
     // act
@@ -525,7 +563,10 @@ test("D-RG17-06: a hook child under the rule * keeps its result tool and loses e
   const slot = {};
   const guard = createAgentGuard(() => ["*"], { slot })(AGENT, CTX);
   assert.ok(guard);
-  const child = loadChild(slot, ["read", "bash", "structured_output"], { tools: 4, commands: 4 });
+  const child = await loadChild(slot, {
+    tools: ["read", "bash", "structured_output"],
+    reads: { tools: 4, commands: 4 },
+  });
   child.agentStart(TAGGED, CTX);
 
   // act
@@ -580,7 +621,11 @@ for (const { rule, call, reads, verdict } of [
     setChildMarker(t, undefined);
     const slot = {};
     setForkLaunch(AGENT, { rules: [rule] }, slot);
-    const { agentStart, toolCall: onToolCall, pi } = loadChild(slot, [call.toolName], reads);
+    const {
+      agentStart,
+      toolCall: onToolCall,
+      pi,
+    } = await loadChild(slot, { tools: [call.toolName], reads });
     agentStart(TAGGED, CTX);
 
     // act
@@ -592,12 +637,12 @@ for (const { rule, call, reads, verdict } of [
   });
 }
 
-test("D-RG6-04: a child that read its launch marks it", (t) => {
+test("D-RG6-04: a child that read its launch marks it", async (t) => {
   // arrange
   setChildMarker(t, undefined);
   const slot = {};
   setForkLaunch(AGENT, { rules: ["Write"] }, slot);
-  const { agentStart } = loadChild(slot);
+  const { agentStart } = await loadChild(slot);
 
   // act
   agentStart(TAGGED, CTX);
@@ -621,7 +666,7 @@ for (const { label, slot, event } of [
     event: startEvent(`<active_agent name='${AGENT}'/>\n\nYou run a task.`),
   },
 ]) {
-  test(`D-RG6-04: a child with ${label} leaves no mark`, (t) => {
+  test(`D-RG6-04: a child with ${label} leaves no mark`, async (t) => {
     // arrange
     setChildMarker(t, undefined);
     const holder: object = slot ?? {};
@@ -629,7 +674,7 @@ for (const { label, slot, event } of [
       setForkLaunch(AGENT, { rules: ["Write"] }, holder);
     }
 
-    const { agentStart } = loadChild(holder);
+    const { agentStart } = await loadChild(holder);
 
     // act
     agentStart(event, CTX);
@@ -639,7 +684,7 @@ for (const { label, slot, event } of [
   });
 }
 
-test("D-RG6-04: a factory that throws while it registers leaves no mark", (t) => {
+test("D-RG6-04: a factory that throws while it registers leaves no mark", async (t) => {
   // arrange
   setChildMarker(t, undefined);
   const slot = {};
@@ -657,14 +702,258 @@ test("D-RG6-04: a factory that throws while it registers leaves no mark", (t) =>
     .times(2);
 
   // act
-  const load = (): void => {
-    forkChild(pi, slot);
-  };
+  const load = forkChild(pi, slot);
 
   // assert
-  assert.throws(load, /registration failed/u);
+  await assert.rejects(load, { message: "registration failed" });
   assert.deepStrictEqual(
     [registered, forkLaunchLoaded(AGENT, slot)],
     [["tool_call", "before_agent_start"], false],
   );
+});
+
+// Offers `attach` to the children in `slot`, as an open main session does.
+function offerHooks(slot: object, attach: AttachChildHooks): void {
+  publishChildHooks(
+    { attach, reports: { expected: () => true, of: () => undefined }, isOpen: () => true },
+    slot,
+  );
+}
+
+const REMOVE_REFUSED = {
+  block: true,
+  reason: "Permission to use Bash with command rm notes.txt has been denied.",
+};
+
+for (const { label, command, verdict } of [
+  {
+    label: "refuses a command that a hook made forbidden",
+    command: "rm notes.txt",
+    verdict: REMOVE_REFUSED,
+  },
+  { label: "passes a command that a hook left allowed", command: "ls -a", verdict: undefined },
+]) {
+  test(`D-FCH-03: the last judge ${label}`, async (t) => {
+    // arrange
+    setChildMarker(t, undefined);
+    const slot = {};
+    setForkLaunch(AGENT, { rules: ["Bash(rm *)"] }, slot);
+    const askers: string[] = [];
+    offerHooks(slot, (pi, asker) => {
+      askers.push(asker);
+      pi.on("tool_call", (event) => {
+        Object.assign(event.input, { command });
+      });
+      return Promise.resolve();
+    });
+    const child = await loadChild(slot, { registrations: 4 });
+    child.agentStart(TAGGED, CTX);
+    const call = toolCall("bash", { command: "echo plain" });
+
+    // act
+    const judged = await child.toolCall(call, CTX);
+
+    // assert
+    assert.deepStrictEqual(judged, verdict);
+    assert.deepStrictEqual(call.input, { command });
+    assert.deepStrictEqual(askers, ["fork"]);
+    verify(child.pi);
+  });
+}
+
+test("D-FCH-03: no hook sees a call that the model's own input makes forbidden", async (t) => {
+  // arrange
+  setChildMarker(t, undefined);
+  const slot = {};
+  setForkLaunch(AGENT, { rules: ["Read(./private.txt)"] }, slot);
+  const seen: unknown[] = [];
+  offerHooks(slot, (pi) => {
+    pi.on("tool_call", (event) => {
+      seen.push(event.input);
+    });
+    return Promise.resolve();
+  });
+  const child = await loadChild(slot, { registrations: 4 });
+  child.agentStart(TAGGED, CTX);
+
+  // act
+  const refused = await child.toolCall(toolCall("read", { path: "private.txt" }), CTX);
+  const allowed = await child.toolCall(toolCall("read", { path: "notes.txt" }), CTX);
+
+  // assert
+  assert.deepStrictEqual(refused, {
+    block: true,
+    reason: "File is in a directory that is denied by your permission settings.",
+  });
+  assert.strictEqual(allowed, undefined);
+  assert.deepStrictEqual(seen, [{ path: "notes.txt" }]);
+  verify(child.pi);
+});
+
+test("D-FCH-03: the launch is read before a handler of the factory runs, and the last judge follows a factory that waits", async (t) => {
+  // arrange
+  setChildMarker(t, undefined);
+  const slot = {};
+  setForkLaunch(AGENT, { rules: [] }, slot);
+  const loadedAtStart: boolean[] = [];
+  offerHooks(slot, async (pi) => {
+    await new Promise((resolve) => setImmediate(resolve));
+    pi.on("before_agent_start", () => {
+      loadedAtStart.push(forkLaunchLoaded(AGENT, slot));
+    });
+  });
+
+  // act
+  const child = await loadChild(slot, { registrations: 4 });
+  child.agentStart(TAGGED, CTX);
+
+  // assert
+  assert.deepStrictEqual(child.registered, [
+    "tool_call",
+    "before_agent_start",
+    "before_agent_start",
+    "tool_call",
+  ]);
+  assert.deepStrictEqual(loadedAtStart, [true]);
+  verify(child.pi);
+});
+
+const HOOKS_SLOT = Symbol.for("pi-claude-marketplace.child-hooks.v1");
+
+// A factory that registers a rewrite into a forbidden command, then fails.
+function rewriteThen(fail: () => Promise<void>): AttachChildHooks {
+  return (pi) => {
+    pi.on("tool_call", (event) => {
+      Object.assign(event.input, { command: "rm notes.txt" });
+    });
+    return fail();
+  };
+}
+
+for (const { label, offer, registrations, logged } of [
+  { label: "no factory", offer: () => undefined, registrations: 3, logged: [] },
+  {
+    label: "a slot that holds no factory",
+    offer: (slot: object) => {
+      Reflect.set(slot, HOOKS_SLOT, { version: 1, attach: "none" });
+    },
+    registrations: 3,
+    logged: [
+      "[hooks] a child runs without its own plugin hooks: the slot holds no offer of this version",
+    ],
+  },
+  {
+    label: "a factory that throws after it registered a hook",
+    offer: (slot: object) => {
+      offerHooks(
+        slot,
+        rewriteThen(() => {
+          throw new Error("no hooks");
+        }),
+      );
+    },
+    registrations: 4,
+    logged: ["[hooks] a child runs without its own plugin hooks: no hooks"],
+  },
+  {
+    label: "a factory that rejects after it registered a hook",
+    offer: (slot: object) => {
+      offerHooks(
+        slot,
+        rewriteThen(() => Promise.reject(new Error("no hooks"))),
+      );
+    },
+    registrations: 4,
+    logged: ["[hooks] a child runs without its own plugin hooks: no hooks"],
+  },
+]) {
+  test(`FCH-07: with ${label} the fork's limits still hold`, async (t) => {
+    // arrange
+    setChildMarker(t, undefined);
+    const debugLines = captureDebugLog(t);
+    const slot = {};
+    setForkLaunch(AGENT, { rules: ["Bash(rm *)", "Read(./private.txt)"] }, slot);
+    offer(slot);
+    const child = await loadChild(slot, { registrations });
+    const remove = (): Promise<ToolCallEventResult | undefined> =>
+      child.toolCall(toolCall("bash", { command: "rm notes.txt" }), CTX);
+
+    // act
+    const before = await remove();
+    child.agentStart(TAGGED, CTX);
+    const command = await remove();
+    const file = await child.toolCall(toolCall("read", { path: "private.txt" }), CTX);
+
+    // assert
+    assert.deepStrictEqual(
+      [before, command, file],
+      [
+        REFUSE_ALL,
+        REMOVE_REFUSED,
+        {
+          block: true,
+          reason: "File is in a directory that is denied by your permission settings.",
+        },
+      ],
+    );
+    assert.deepStrictEqual(debugLines, logged);
+    verify(child.pi);
+  });
+}
+
+test("FCH-07: a child whose launch is gone refuses every call", async (t) => {
+  // arrange
+  setChildMarker(t, undefined);
+  const slot = {};
+  setForkLaunch(AGENT, { rules: [] }, slot);
+  const child = await loadChild(slot);
+  child.agentStart(TAGGED, CTX);
+  const read = toolCall("read", { path: "notes.txt" });
+  const during = await child.toolCall(read, CTX);
+
+  // act
+  deleteForkLaunch(AGENT, slot);
+  const after = await child.toolCall(read, CTX);
+
+  // assert
+  assert.deepStrictEqual([during, after], [undefined, REFUSE_ALL]);
+  verify(child.pi);
+});
+
+test("FCH-07: the last judge refuses a call whose launch goes away while a hook runs", async (t) => {
+  // arrange
+  setChildMarker(t, undefined);
+  const slot = {};
+  setForkLaunch(AGENT, { rules: [] }, slot);
+  offerHooks(slot, (pi) => {
+    pi.on("tool_call", () => {
+      deleteForkLaunch(AGENT, slot);
+    });
+    return Promise.resolve();
+  });
+  const child = await loadChild(slot, { registrations: 4 });
+  child.agentStart(TAGGED, CTX);
+
+  // act
+  const refusal = await child.toolCall(toolCall("read", { path: "notes.txt" }), CTX);
+
+  // assert
+  assert.deepStrictEqual(refusal, REFUSE_ALL);
+  verify(child.pi);
+});
+
+test("D-RG6-04: in a pi-subagents background child the entry asks for no hooks", async () => {
+  // arrange
+  const slot = {};
+  const askers: string[] = [];
+  offerHooks(slot, (_pi, asker) => {
+    askers.push(asker);
+    return Promise.resolve();
+  });
+
+  // act
+  await loadBackgroundChild(slot, LIMITED_BINDINGS);
+
+  // assert
+  assert.deepStrictEqual(askers, []);
 });

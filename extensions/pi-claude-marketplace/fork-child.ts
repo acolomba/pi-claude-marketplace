@@ -15,6 +15,17 @@
 // the call (NFR-2). Once it has read a launch, it marks it, so the main
 // session knows that the child judges its calls (D-RG6-04).
 //
+// D-FCH-03: a waiting child also runs the hooks that the main session offers.
+// A hook can rewrite a call, so the entry judges each call twice, before the
+// hooks and after them, as the main session does (D-RG5-03). One file must
+// register all of this, because Pi runs the handlers in the order of their
+// registration, and pi-subagents loads its required extensions after this
+// entry. Neither judge depends on the hooks, so a factory that fails leaves
+// both limits in place. Both judges read the launch again for each call. Once
+// the fork ended and its launch is gone, the child refuses every call. Without
+// the launch the entry of ordinary children cannot tell that this is a fork,
+// and the hooks it adds would run after the last judge.
+//
 // D-RG6-04: under `PI_SUBAGENT_CHILD=1` the entry is in a background fork's
 // child, a separate Pi whose agent names this file when the fork has a rule.
 // The whole extension judges there when it loads, and marks the child once
@@ -24,10 +35,10 @@
 // until the mark is set. Once it is, the entry blocks nothing: it loads before
 // the whole extension, so a block of its own would come before the plugin's
 // `PreToolUse` hooks. A child with no binding, or one with no rule, gets no
-// handler.
+// handler, and the whole extension runs the hooks of a background child.
 //
-// The entry imports nothing of the hooks runtime: a waiting child runs no
-// plugin hook.
+// The entry imports nothing of the hooks runtime. The hooks come from the main
+// session's factory.
 
 import { judgedToolCall } from "./edge/run-settings.ts";
 import {
@@ -39,14 +50,10 @@ import {
 import { createToolLimitJudge } from "./orchestrators/run-settings/tool-limits.ts";
 import { createPluginNamesCache, loadPluginNames } from "./orchestrators/skill-alias-state.ts";
 import { activeAgentName, isSubagentChild } from "./platform/subagent-child.ts";
+import { attachChildHooks } from "./shared/child-hooks-slot.ts";
 
-import type { ForkLaunch } from "./orchestrators/fork/fork-launch.ts";
-import type {
-  ExtensionAPI,
-  ExtensionContext,
-  ToolCallEvent,
-  ToolCallEventResult,
-} from "./platform/pi-api.ts";
+import type { ToolLimitJudge } from "./orchestrators/run-settings/tool-limits.ts";
+import type { ExtensionAPI, ToolCallEventResult } from "./platform/pi-api.ts";
 
 const REFUSE_ALL: ToolCallEventResult = {
   block: true,
@@ -69,18 +76,20 @@ function guardBackgroundChild(pi: ExtensionAPI, slot: object, env: NodeJS.Proces
 }
 
 /**
- * Registers the child's tool limit handlers on `pi`: in a waiting fork's
- * child `tool_call` first and `before_agent_start` second, and in a
- * background child the one guard of a limited binding. `slot` holds the
- * launches and the mark, and `env` is the child's environment; Pi's loader
- * passes only `pi`, so production reads `globalThis` and `process.env`.
+ * Registers the child's handlers on `pi`. In a waiting fork's child these are
+ * the first judge of the tool calls, the reader of the launch, the hooks that
+ * the main session offers, and the last judge. In a background child it is the
+ * one guard of a limited binding. `slot` holds the launches, the marks and the
+ * offer, and `env` is the child's environment; Pi's loader passes only `pi`,
+ * so production reads `globalThis` and `process.env`. Pi waits for the entry,
+ * so no call runs before the last judge is there.
  */
 // fallow-ignore-next-line unused-export -- a fork's agent names this file in `subagentOnlyExtensions`, and pi-subagents loads this default.
-export default function forkChild(
+export default async function forkChild(
   pi: ExtensionAPI,
   slot: object = globalThis,
   env: NodeJS.ProcessEnv = process.env,
-): void {
+): Promise<void> {
   if (isSubagentChild(env)) {
     guardBackgroundChild(pi, slot, env);
     return;
@@ -89,26 +98,24 @@ export default function forkChild(
   const judge = createToolLimitJudge(pi, createPluginNamesCache(pi, loadPluginNames), {
     kind: "none",
   });
-  const decide = async (
-    event: ToolCallEvent,
-    ctx: ExtensionContext,
-    rules: readonly string[],
-  ): Promise<ToolCallEventResult | undefined> =>
-    (await judge.early(event, ctx, rules)) ?? judge.late(event, ctx, rules, false);
-  let launch: ForkLaunch | undefined;
-  pi.on("tool_call", (event, ctx) => {
-    const current = launch;
-    return current === undefined
-      ? Promise.resolve(REFUSE_ALL)
-      : judgedToolCall(() => current.rules, judge, decide)(event, ctx);
-  });
+  let agent: string | undefined;
+  function registerJudge(decide: ToolLimitJudge["early"]): void {
+    pi.on("tool_call", (event, ctx) => {
+      const read = agent === undefined ? undefined : readForkLaunch(agent, slot);
+      return read?.kind === "launch"
+        ? judgedToolCall(() => read.launch.rules, judge, decide)(event, ctx)
+        : Promise.resolve(REFUSE_ALL);
+    });
+  }
+
+  registerJudge(judge.early);
   pi.on("before_agent_start", (event) => {
-    launch = undefined;
     const name = activeAgentName(event.systemPromptOptions);
-    const read = typeof name === "string" ? readForkLaunch(name, slot) : undefined;
-    if (typeof name === "string" && read?.kind === "launch") {
-      launch = read.launch;
-      markForkLaunchLoaded(name, slot);
+    agent = typeof name === "string" ? name : undefined;
+    if (agent !== undefined && readForkLaunch(agent, slot).kind === "launch") {
+      markForkLaunchLoaded(agent, slot);
     }
   });
+  await attachChildHooks(pi, "fork", slot);
+  registerJudge((event, ctx, rules) => judge.late(event, ctx, rules, /* agentLimitLost= */ false));
 }

@@ -17,6 +17,10 @@
 // mark, so the main session reads it to learn that the child judges its
 // tool calls (D-RG6-04).
 //
+// D-FCH-03: a launch also says whether the child may run the installed hooks.
+// Only a fork gets this permission. The child of an agent hook has a launch
+// without it, so a hook cannot start itself (D-FCH-05).
+//
 // Each function takes the slot as a defaulted last parameter, so a test
 // passes an object of its own. Production passes nothing.
 
@@ -46,9 +50,16 @@ const FORK_LAUNCH_LOADED_KEY = Symbol.for("pi-claude-marketplace.fork-launch-loa
 /** What a waiting fork's child needs: the tool limits that it judges as its own. */
 export interface ForkLaunch {
   readonly rules: readonly string[];
+  /** D-FCH-03: the child may run the installed hooks, under Claude Code's name of its agent. */
+  readonly hooks?: { readonly claudeAgent: string };
 }
 
-const LAUNCH_VALIDATOR = Compile(Type.Object({ rules: Type.Array(Type.String()) }));
+const LAUNCH_VALIDATOR = Compile(
+  Type.Object({
+    rules: Type.Array(Type.String()),
+    hooks: Type.Optional(Type.Object({ claudeAgent: Type.String({ minLength: 1 }) })),
+  }),
+);
 
 // The launches in `slot`, or undefined when it holds no `Map`.
 function launchesIn(slot: object): Map<string, unknown> | undefined {
@@ -75,7 +86,14 @@ export function setForkLaunch(
     return "taken";
   }
 
-  launches.set(name, Object.freeze({ rules: Object.freeze([...launch.rules]) }));
+  const { rules, hooks } = launch;
+  launches.set(
+    name,
+    Object.freeze({
+      rules: Object.freeze([...rules]),
+      ...(hooks === undefined ? {} : { hooks: Object.freeze({ claudeAgent: hooks.claudeAgent }) }),
+    }),
+  );
   return "set";
 }
 
@@ -140,12 +158,18 @@ const MISSING: ForkLaunchRead = { kind: "missing" };
 const UNREADABLE: ForkLaunchRead = { kind: "unreadable" };
 
 /**
- * D-RG6-04: the launch of `name`, `missing` when the launches hold none for
- * it, and `unreadable` when the slot holds no launches or the entry does not
- * pass its schema, so the child fails closed.
+ * D-RG6-04: the launch of `name`, `missing` when the slot was never written or
+ * its launches hold none for the name, and `unreadable` when the slot holds
+ * something else or the entry does not pass its schema. A child with limits
+ * refuses every call in both cases. An ordinary child has no launch, so
+ * `missing` lets it run its hooks (D-FCH-03).
  */
 export function readForkLaunch(name: string, slot: object = globalThis): ForkLaunchRead {
   try {
+    if (Reflect.get(slot, FORK_LAUNCH_KEY) === undefined) {
+      return MISSING;
+    }
+
     const launches = launchesIn(slot);
     if (launches === undefined) {
       return UNREADABLE;
