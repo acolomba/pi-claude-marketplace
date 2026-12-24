@@ -149,7 +149,7 @@ admit hooks that an earlier `--partial` install dropped, and one heal decision
 - [x] **Phase 14: MCP Tool Hooks** - An `mcp_tool` hook calls a plugin server's tool on each route that allows it, and a route without one is a named Pi gap (completed 2026-12-23)
 - [x] **Phase 15: Agent Memory, Turns, and Isolation** - An agent's `memory`, `maxTurns`, and `isolation` each close in the state the evidence gives (completed 2026-12-23)
 - [x] **Phase 16: Hooks for a Typed Shell Line** - Evidence settles whether a `!` line runs tool hooks, and the extension does the same (completed 2026-12-23)
-- [ ] **Phase 17: Close** - Every requirement has its closing state, old installs get their hooks, and the documents describe the result
+- [x] **Phase 17: Close** - Every requirement has its closing state, old installs get their hooks, and the documents describe the result (completed 2026-12-24)
 
 #### Phase 1: Hook Runtime Foundation
 
@@ -683,22 +683,22 @@ Plans:
   3. Every requirement has a closing state, and the milestone summary lists each requirement that closed in state 2 or 3 with its decision ID or its named gap. Each drafted request is a file under `.planning/upstream/` that names the companion, the missing API, and the capability it unblocks, and no file there names Pi itself (D-RG-02; GAPS-01, GAPS-02).
   4. `docs/hooks-compatibility.md`, `docs/env-vars.md`, `docs/research/claude-hooks-vs-pi-events.md`, the skill and command frontmatter tables, the READMEs, and `docs/output-catalog.md` describe what the milestone delivered. The BACKLOG entries SAEVT-01, HKMS-01, HOOKMERGE-01, HOOKENV-01, AGTMEM-01, and SKILLMODEL-01 say how they closed or changed, and `Interrupt` and `PreSkillShellCommand` each have an entry (GAPS-03, GAPS-04).
   5. A companion floor that a capability raised is raised in `package.json`, the lock, `test/integration/optional-peer-suite-versions.json`, the documents, and `AGENTS.md`, by an amendment of D-CPR-01 or D-CPR-02 (GAPS-05).
-**Plans**: 0/10 plans executed
+**Plans**: 10/10 plans complete
 **Wave 1**
-- [ ] 17-01-PLAN.md — A skill's `once` prompt hook stops after its first success (wave 1)
-- [ ] 17-02-PLAN.md — A limit on every tool, or on every MCP tool, reaches each place that reads limits (wave 1)
-- [ ] 17-03-PLAN.md — `*` and `mcp__*` in an agent's `disallowedTools` (wave 1)
-- [ ] 17-04-PLAN.md — The repair scenario, one table of the 20 frontmatter fields, and the evidence pages (wave 1)
-- [ ] 17-05-PLAN.md — Drafted requests to pi-subagents, the withdrawn requests to Pi, and the backlog (wave 1)
+- [x] 17-01-PLAN.md — A skill's `once` prompt hook stops after its first success (wave 1)
+- [x] 17-02-PLAN.md — A limit on every tool, or on every MCP tool, reaches each place that reads limits (wave 1)
+- [x] 17-03-PLAN.md — `*` and `mcp__*` in an agent's `disallowedTools` (wave 1)
+- [x] 17-04-PLAN.md — The repair scenario, one table of the 20 frontmatter fields, and the evidence pages (wave 1)
+- [x] 17-05-PLAN.md — Drafted requests to pi-subagents, the withdrawn requests to Pi, and the backlog (wave 1)
 
 **Wave 2** *(blocked on Wave 1 completion)*
-- [ ] 17-06-PLAN.md — The hook guide, with one section for plugins that an earlier release installed (wave 2)
-- [ ] 17-07-PLAN.md — The skills, agents and MCP guides, the PRDs, the READMEs and the changelog (wave 2)
-- [ ] 17-08-PLAN.md — The output catalog, the eight decision rows and the codebase maps (wave 2)
-- [ ] 17-09-PLAN.md — What a real Pi terminal shows around a skill's run and an HTTP hook (wave 2)
+- [x] 17-06-PLAN.md — The hook guide, with one section for plugins that an earlier release installed (wave 2)
+- [x] 17-07-PLAN.md — The skills, agents and MCP guides, the PRDs, the READMEs and the changelog (wave 2)
+- [x] 17-08-PLAN.md — The output catalog, the eight decision rows and the codebase maps (wave 2)
+- [x] 17-09-PLAN.md — What a real Pi terminal shows around a skill's run and an HTTP hook (wave 2)
 
 **Wave 3** *(blocked on Wave 2 completion)*
-- [ ] 17-10-PLAN.md — One answer in every document, and the closing state of each requirement (wave 3)
+- [x] 17-10-PLAN.md — One answer in every document, and the closing state of each requirement (wave 3)
 
 <details>
 <summary>✅ scope-isolation — Scope Isolation — SHIPPED 2026-12-19</summary>
@@ -851,7 +851,7 @@ Plans:
 | 14. MCP Tool Hooks | 16/16 | Complete    | 2026-12-23 |
 | 15. Agent Memory, Turns, and Isolation | 2/2 | Complete    | 2026-12-23 |
 | 16. Hooks for a Typed Shell Line | 1/1 | Complete    | 2026-12-23 |
-| 17. Close | 0/10 | Not started | - |
+| 17. Close | 10/10 | Complete    | 2026-12-24 |
 
 ## Carried Forward
 

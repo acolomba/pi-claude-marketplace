@@ -3,19 +3,18 @@ gsd_state_version: "1.0"
 milestone: runtime-gaps
 milestone_name: Claude Code Run-time Parity Gaps
 current_phase: 17
-current_phase_name: Close
-status: executing
-stopped_at: The first five plans of Phase 17 are merged. The full check runs, and the guides, the records and the terminal check follow.
-last_updated: "2026-12-24T01:40:55.030Z"
-last_activity: 2026-12-23
-last_activity_desc: The first five plans of Phase 17 are merged. The full check runs, and the guides, the records and the terminal check follow.
-state_head: f256388599a6b394be86886da7e1c78f57889e7b
+status: completed
+stopped_at: Phase 17 complete — all phases complete
+last_updated: "2026-12-24T07:11:40.305Z"
+last_activity: 2026-12-24
+last_activity_desc: "Phase 17 is complete, and its verification passed. GAPS-01 stays open until the milestone summary exists. Next: refresh the stale verifications of phases 1 and 5 to 16, then the milestone audit."
+state_head: 1bdeafbf32a3d459d159fbee89425b0bfc2657bb
 progress:
   total_phases: 17
-  completed_phases: 16
+  completed_phases: 17
   total_plans: 166
-  completed_plans: 156
-  percent: 94
+  completed_plans: 166
+  percent: 100
 ---
 
 # Project State
@@ -31,12 +30,12 @@ component as a working Pi artifact.
 
 ## Current Position
 
-Phase: 17 (Close) — READY TO EXECUTE
-Plan: 6 of 10
-Status: The first five plans of Phase 17 are merged. The full check runs, and the guides, the records and the terminal check follow.
-Last activity: 2026-12-23 — The first five plans of Phase 17 are merged. The full check runs, and the guides, the records and the terminal check follow.
+Phase: 17 (Close) — COMPLETE
+Plan: 10 of 10
+Status: Phase 17 is complete, and its verification passed. GAPS-01 stays open until the milestone summary exists. Next: refresh the stale verifications of phases 1 and 5 to 16, then the milestone audit.
+Last activity: 2026-12-24 — Phase 17 complete
 
-Progress: [█████████░] 94%
+Progress: [██████████] 100%
 
 ## Known Snags for the Next Close
 
@@ -414,5 +413,5 @@ None in the runtime-gaps milestone.
 ## Session Continuity
 
 Last session: 2026-12-22T14:48:39.683987Z
-Stopped at: Phase 16 complete, ready to plan Phase 17
+Stopped at: Phase 17 complete — all phases complete
 Resume file: None

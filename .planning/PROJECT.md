@@ -1533,6 +1533,16 @@ the 36 json-output requirements in
 - ✓ A shell line that the user types with `!` runs no hook, as in Claude Code,
   and a scenario guards it -- runtime-gaps Phase 16 (HEVT-10, settled
   autonomously, pending the maintainer's review)
+- ✓ `/claude:plugin reinstall` with no name, then `/reload`, gives plugins that
+  an earlier release installed the hooks and fields that release left out, and
+  the guides say that it deletes a plugin's data -- runtime-gaps Phase 17
+  (HSRC-06, settled autonomously in D-RG17-01, pending the maintainer's review)
+- ✓ Install names each frontmatter field of a skill or command that has no
+  effect, and no field that the extension honors -- runtime-gaps Phase 17
+  (FMRUN-08, D-RG17-02, pending the maintainer's review)
+- ✓ The requests to companions are drafts that nobody sent, the guides and the
+  backlog describe what ships, and no companion floor rose -- runtime-gaps
+  Phase 17 (GAPS-02 to GAPS-05, pending the maintainer's review)
 - ✓ An installed `agent` hook runs a bounded pi-subagents check on six events,
   and its answer acts as a `prompt` hook's answer does. Without pi-subagents
   the row says `{requires pi-subagents}` and the hook is skipped -- runtime-gaps
@@ -3566,3 +3576,5 @@ _Last updated: 2026-12-23 after runtime-gaps Phase 14 completed. HTYP-07 is veri
 _Last updated: 2026-12-23 after runtime-gaps Phases 15 and 16 completed. AGFD-01, AGFD-02 and HEVT-10 are verified, and Validated gains their entries._
 
 _Last updated: 2026-12-23 after D-RG17-01 to D-RG17-09, settled autonomously and pending the maintainer's review, recorded the choices of runtime-gaps Phase 17. They amend D-RG5-04, D-RG10-03, D-PG7-01/02/03, D-PG7-12/13/14, and D-PG7-18/19._
+
+_Last updated: 2026-12-24 after runtime-gaps Phase 17 completed. HSRC-06, FMRUN-08 and GAPS-02 to GAPS-05 are verified, and Validated gains their entries. GAPS-01 stays open until the milestone summary exists._

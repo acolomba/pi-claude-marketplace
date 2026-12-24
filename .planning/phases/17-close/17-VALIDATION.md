@@ -1,9 +1,9 @@
 ---
 phase: "17"
 slug: "close"
-status: draft
-nyquist_compliant: false
-wave_0_complete: false
+status: validated
+nyquist_compliant: true
+wave_0_complete: true
 created: "2026-12-23"
 ---
 
@@ -51,7 +51,14 @@ D-RG17-08 adds one row: `*` beside names, and `mcp__*`, in an agent's `disallowe
 
 ## Sign-off
 
-- [ ] Each task has an automated or justified manual check.
-- [ ] Each new scenario was seen to fail without its change.
-- [ ] Each wave passes the combined npm run check.
-- [ ] Every requirement has a closing state with evidence that exists.
+- [x] Each task has an automated or justified manual check.
+- [x] Each new scenario was seen to fail without its change.
+- [ ] Each wave passes the combined npm run check. Not met as written: see "Final evidence".
+- [x] Every requirement has a closing state with evidence that exists.
+
+## Final evidence
+
+- The ticks follow the judgment of `17-VERIFICATION.md`, which ran the 24 new scenarios with and without their change.
+- After the first wave (`ccd0b3b3`), one integration test timed out and the cucumber part was stopped, so that wave has no passing combined check. The later checks at `ec0a5705` and `29200669` passed. For `ec0a5705`, the integration tests ran as a separate command.
+- At `222c0896`, which holds the last source change, integration, static checks, unpaired tests and direct coverage exited 0. The first cucumber run failed 1 of 3,459 adapter scenarios: `pi` did not exit within 25 seconds. That scenario passed three repeats. A second run of the whole suite passed 3,459 adapter and 271 builtin scenarios. The load of the machine is the likely cause of both timeouts, but it is not proven.
+- Later commits changed documents only. The unpaired tests, which read them, passed 1,144 of 1,144.

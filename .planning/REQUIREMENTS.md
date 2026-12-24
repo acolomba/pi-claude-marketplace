@@ -32,7 +32,7 @@ A project rule (NFR-5, a rule-pack chokepoint, the choice of runner) is never a 
 - [x] **HSRC-03**: With a `plugin.json` present, inline `hooks` in the marketplace entry replace, for each event the entry declares, the matchers of every other source, `hooks/hooks.json` included. Events that only the manifest or `hooks/hooks.json` declares keep theirs.
 - [x] **HSRC-04**: With no `plugin.json`, the marketplace entry is the manifest: its inline `hooks` are the plugin's hooks, and the hooks of `hooks/hooks.json` do not load. A path or array form in an entry, and an entry with `strict: false` that declares components beside a `plugin.json`, are reported with Claude Code's reason and run no hooks from the refused source.
 - [x] **HSRC-05**: Install, update, reinstall, enable, and `info` read one composed hooks value, so they agree on which hooks a plugin has. `info` shows the hooks of every source.
-- [ ] **HSRC-06**: A plugin that an earlier release installed without its declared hooks gets them through a documented command. Which command (an update, a reinstall, or `reset` after a generation change under GEN-01) is per discuss.
+- [x] **HSRC-06**: A plugin that an earlier release installed without its declared hooks gets them through a documented command. Which command (an update, a reinstall, or `reset` after a generation change under GEN-01) is per discuss.
 
 ### Hook matchers (HMAT)
 
@@ -79,7 +79,7 @@ A project rule (NFR-5, a rule-pack chokepoint, the choice of runner) is never a 
 - [x] **FMRUN-05**: A skill or command that the user types and whose frontmatter sets `model` runs on that model, by a recorded rule from Claude Code's model names to Pi models, and the session returns to its own model when the run ends. A skill that the model starts keeps the session model, as in Claude Code. Whether the extension's own switch fires `PostModelSwitch` is per discuss. **[decision]**
 - [x] **FMRUN-06**: The `hooks` of a skill's frontmatter become active when the skill is invoked on a path the extension owns (typed, or the model's read of the staged `SKILL.md`; D-RG10-01) and stay active until the session ends or is replaced. `once: true` removes a hook after its first successful run. Claude Code's limits apply. **[decision]**
 - [x] **FMRUN-07**: A typed call of a skill or command with `user-invocable: false` is refused with Claude Code's message, and the model can still run it (reopens D-CF3-02 and D-CF1-09). **[decision]**
-- [ ] **FMRUN-08**: Install no longer warns that a field is dropped when this milestone makes the extension honor it, and still warns for each field it does not honor (amends D-CF1-05). What cannot apply when the model reads a skill file itself (Pi gives an extension no event there) closes as a named Pi gap that extends SKILLMODEL-01.
+- [x] **FMRUN-08**: Install no longer warns that a field is dropped when this milestone makes the extension honor it, and still warns for each field it does not honor (amends D-CF1-05). What cannot apply when the model reads a skill file itself (Pi gives an extension no event there) closes as a named Pi gap that extends SKILLMODEL-01.
 
 ### Agent fields (AGFD)
 
@@ -89,10 +89,10 @@ A project rule (NFR-5, a rule-pack chokepoint, the choice of runner) is never a 
 ### Records and open rows (GAPS)
 
 - [ ] **GAPS-01**: Every requirement above ends in one of the three closing states, and the milestone summary lists each requirement that did not ship, with its decision ID or its named gap. The milestone audit fails on a requirement with no state.
-- [ ] **GAPS-02**: Each drafted upstream request is a file under `.planning/upstream/` that names the companion (pi-subagents or pi-mcp-adapter), the missing API, and the capability it unblocks. No file there names Pi itself (D-RG-02).
-- [ ] **GAPS-03**: The compatibility documents describe what ships: `docs/hooks-compatibility.md` (events, handler types, matchers, sources), `docs/env-vars.md`, `docs/research/claude-hooks-vs-pi-events.md` (the `model_select` and pi-subagents statements that SAEVT-01 and HKMS-01 name), the skill and command frontmatter tables, the READMEs, and `docs/output-catalog.md` for each new or removed message.
-- [ ] **GAPS-04**: The BACKLOG entries that this milestone closes or changes say so (SAEVT-01, HKMS-01, HOOKMERGE-01, HOOKENV-01, AGTMEM-01, SKILLMODEL-01), and the two Claude Code events found outside the scope (`Interrupt` and `PreSkillShellCommand`) each have an entry.
-- [ ] **GAPS-05**: A companion floor that a capability raises is raised in every place that names it (`package.json`, the lock, `test/integration/optional-peer-suite-versions.json`, the documents, AGENTS.md), by an amendment of D-CPR-01 or D-CPR-02.
+- [x] **GAPS-02**: Each drafted upstream request is a file under `.planning/upstream/` that names the companion (pi-subagents or pi-mcp-adapter), the missing API, and the capability it unblocks. No file there names Pi itself (D-RG-02).
+- [x] **GAPS-03**: The compatibility documents describe what ships: `docs/hooks-compatibility.md` (events, handler types, matchers, sources), `docs/env-vars.md`, `docs/research/claude-hooks-vs-pi-events.md` (the `model_select` and pi-subagents statements that SAEVT-01 and HKMS-01 name), the skill and command frontmatter tables, the READMEs, and `docs/output-catalog.md` for each new or removed message.
+- [x] **GAPS-04**: The BACKLOG entries that this milestone closes or changes say so (SAEVT-01, HKMS-01, HOOKMERGE-01, HOOKENV-01, AGTMEM-01, SKILLMODEL-01), and the two Claude Code events found outside the scope (`Interrupt` and `PreSkillShellCommand`) each have an entry.
+- [x] **GAPS-05**: A companion floor that a capability raises is raised in every place that names it (`package.json`, the lock, `test/integration/optional-peer-suite-versions.json`, the documents, AGENTS.md), by an amendment of D-CPR-01 or D-CPR-02.
 
 ## v2 Requirements
 
@@ -128,7 +128,7 @@ Filled by the roadmap.
 | HSRC-03 | Phase 2 | Complete |
 | HSRC-04 | Phase 2 | Complete |
 | HSRC-05 | Phase 2 | Complete |
-| HSRC-06 | Phase 17 | Pending |
+| HSRC-06 | Phase 17 | Complete |
 | HMAT-01 | Phase 4 | Complete |
 | HMAT-02 | Phase 4 | Complete |
 | HMAT-03 | Phase 4 | Complete |
@@ -160,14 +160,14 @@ Filled by the roadmap.
 | FMRUN-05 | Phase 7 | Complete |
 | FMRUN-06 | Phase 10 | Complete |
 | FMRUN-07 | Phase 8 | Complete |
-| FMRUN-08 | Phase 17 | Pending |
+| FMRUN-08 | Phase 17 | Complete |
 | AGFD-01 | Phase 15 | Complete |
 | AGFD-02 | Phase 15 | Complete |
 | GAPS-01 | Phase 17 | Pending |
-| GAPS-02 | Phase 17 | Pending |
-| GAPS-03 | Phase 17 | Pending |
-| GAPS-04 | Phase 17 | Pending |
-| GAPS-05 | Phase 17 | Pending |
+| GAPS-02 | Phase 17 | Complete |
+| GAPS-03 | Phase 17 | Complete |
+| GAPS-04 | Phase 17 | Complete |
+| GAPS-05 | Phase 17 | Complete |
 
 **Coverage:**
 
