@@ -1109,6 +1109,7 @@ test("lets a child end on an impossible condition and uses its own provider", as
   assert.deepStrictEqual(result, {
     kind: "stop",
     stopReason: "The prompt hook condition is impossible.",
+    succeeded: true,
   });
   assert.strictEqual(calls[0]?.[0].provider, "child-provider");
   const messages = calls[0]?.[1].messages;

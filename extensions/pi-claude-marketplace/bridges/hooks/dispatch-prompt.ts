@@ -75,7 +75,11 @@ function decide(entry: HookInvocation, verdict: HookVerdict): HookExecResult {
     (entry.claudeEvent === "Stop" || entry.claudeEvent === "SubagentStop") &&
     verdict.impossible
   ) {
-    return { kind: "stop", stopReason: "The prompt hook condition is impossible." };
+    return {
+      kind: "stop",
+      stopReason: "The prompt hook condition is impossible.",
+      succeeded: true,
+    };
   }
 
   if (entry.claudeEvent === "UserPromptSubmit" || entry.claudeEvent === "UserPromptExpansion") {
