@@ -1,0 +1,167 @@
+Feature: Hook foreground children
+
+  pi-subagents runs a subagent that the main session waits for inside Pi's own
+  process. The hooks of the user's plugins run there for the subagent's own
+  calls, and their input names the subagent. The installed pi-subagents runs
+  each subagent, and a scripted model stands in for a real one.
+
+  Scenario Outline: A PreToolUse hook blocks a call of the waiting subagent <agent>
+    Given pi runs with the scripted model and these companions:
+      | companion    |
+      | pi-subagents |
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the agent "reviewer" described as "Reviews the files it is given." with this body:
+      """
+      Review the files named in the task and report every problem you find.
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has these hooks, each recording its runs:
+      | name  | event      | matcher | form   | output                                                                                                                      |
+      | guard | PreToolUse | Bash    | script | {"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"no new files"}} |
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope user"
+    Given the user has the agent "my-helper" of their own with this file:
+      """
+      ---
+      name: my-helper
+      description: Helps with small tasks.
+      ---
+
+      Do the task and answer in one line.
+      """
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply                | tool     | arguments                                                   |
+      |                      | subagent | {"agent":"<agent>","task":"Write the notes.","async":false} |
+      |                      | bash     | {"command":"echo changed > out.txt"}                        |
+      | The hook refused it. |          |                                                             |
+      | Nothing was written. |          |                                                             |
+    When the user prompts "Have the notes written."
+    Then the hooks record these runs:
+      | event      | session | agent type | agent id | tool name | tool use id  | tool input                           | cwd           | transcript path | arguments | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                        | CLAUDE_PLUGIN_DATA                                   | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE | CLAUDE_CODE_CHILD_SESSION | CLAUDE_PID |
+      | PreToolUse | first   | <agent>    | second   | Bash      | {tool use 1} | {"command":"echo changed > out.txt"} | {project dir} |                 | guard     | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {agent dir}/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
+    Then the project has no file "out.txt" after a tool hook
+    Then the model call 3 receives these messages:
+      | role        | text                                                  |
+      | user        | task Write the notes.                                 |
+      | assistant   | tool call bash {"command":"echo changed > out.txt"}   |
+      | tool result | bash failed: PreToolUse:Bash hook error: no new files |
+
+    Examples:
+      | agent         |
+      | demo:reviewer |
+      | delegate      |
+      | my-helper     |
+
+  Scenario: A PreToolUse hook rewrites the command of a waiting subagent
+    Given pi runs with the scripted model and these companions:
+      | companion    |
+      | pi-subagents |
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the agent "reviewer" described as "Reviews the files it is given." with this body:
+      """
+      Review the files named in the task and report every problem you find.
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has these hooks, each recording its runs:
+      | name    | event      | matcher | form   | output                                                                                                                         |
+      | rewrite | PreToolUse | Bash    | script | {"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"allow","updatedInput":{"command":"echo from-hook"}}} |
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope user"
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply                | tool     | arguments                                                         |
+      |                      | subagent | {"agent":"demo:reviewer","task":"Write the notes.","async":false} |
+      |                      | bash     | {"command":"echo changed > out.txt"}                              |
+      | The hook changed it. |          |                                                                   |
+      | Nothing was written. |          |                                                                   |
+    When the user prompts "Have the notes written."
+    Then the model call 3 receives these messages:
+      | role        | text                                                |
+      | user        | task Write the notes.                               |
+      | assistant   | tool call bash {"command":"echo changed > out.txt"} |
+      | tool result | bash returned: from-hook\n                          |
+    Then the project has no file "out.txt" after a tool hook
+
+  Scenario: The feedback of PostToolUse and PostToolUseFailure hooks reaches a waiting subagent
+    Given pi runs with the scripted model and these companions:
+      | companion    |
+      | pi-subagents |
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the agent "reviewer" described as "Reviews the files it is given." with this body:
+      """
+      Review the files named in the task and report every problem you find.
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has these hooks, each recording its runs:
+      | name   | event              | matcher | form   | output                                                                                                |
+      | passed | PostToolUse        | Bash    | script | {"hookSpecificOutput":{"hookEventName":"PostToolUse","additionalContext":"The command passed."}}      |
+      | failed | PostToolUseFailure | Read    | script | {"hookSpecificOutput":{"hookEventName":"PostToolUseFailure","additionalContext":"The file is gone."}} |
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope user"
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply                       | tool     | arguments                                                          |
+      |                             | subagent | {"agent":"demo:reviewer","task":"Review the notes.","async":false} |
+      |                             | bash     | {"command":"echo from-model"}                                      |
+      |                             | read     | {"path":"missing.txt"}                                             |
+      | The notes have no problems. |          |                                                                    |
+      | The reviewer has ended.     |          |                                                                    |
+    When the user prompts "Have the notes reviewed."
+    Then the model call 3 receives these messages:
+      | role        | text                                                          |
+      | user        | task Review the notes.                                        |
+      | assistant   | tool call bash {"command":"echo from-model"}                  |
+      | tool result | bash returned: from-model\n                                   |
+      | user        | PostToolUse:Bash hook additional context: The command passed. |
+    Then the model call 4 receives these messages:
+      | role        | text                                                                               |
+      | user        | task Review the notes.                                                             |
+      | assistant   | tool call bash {"command":"echo from-model"}                                       |
+      | tool result | bash returned: from-model\n                                                        |
+      | user        | PostToolUse:Bash hook additional context: The command passed.                      |
+      | assistant   | tool call read {"path":"missing.txt"}                                              |
+      | tool result | read failed: ENOENT: no such file or directory, access '{project dir}/missing.txt' |
+      | user        | PostToolUseFailure:Read hook additional context: The file is gone.                 |
+
+  Scenario: A PreToolUse hook blocks a call of a workflow child in pi's own process
+    Given pi-subagents runs the children of a foreground workflow in pi's own process
+    Given pi runs with the scripted model and these companions:
+      | companion    |
+      | pi-subagents |
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the agent "reviewer" described as "Reviews the files it is given." with this body:
+      """
+      Review the files named in the task and report every problem you find.
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has these hooks, each recording its runs:
+      | name  | event      | matcher | form   | output                                                                                                                      |
+      | guard | PreToolUse | Bash    | script | {"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"no new files"}} |
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope user"
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply                | tool     | arguments                                                                                                    |
+      |                      | subagent | {"workflow":"parallel","args":{"tasks":[{"agent":"demo:reviewer","task":"Write the notes."}]},"async":false} |
+      |                      | bash     | {"command":"echo changed > out.txt"}                                                                         |
+      | The hook refused it. |          |                                                                                                              |
+      | Nothing was written. |          |                                                                                                              |
+    When the user prompts "Have the notes written."
+    Then the hooks record these runs:
+      | event      | session | agent type    | agent id | tool name | tool use id  | tool input                           | cwd           | transcript path | arguments | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                        | CLAUDE_PLUGIN_DATA                                   | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE | CLAUDE_CODE_CHILD_SESSION | CLAUDE_PID |
+      | PreToolUse | first   | demo:reviewer | second   | Bash      | {tool use 1} | {"command":"echo changed > out.txt"} | {project dir} |                 | guard     | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {agent dir}/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
+    Then the project has no file "out.txt" after a tool hook
+    Then the model call 3 receives these messages:
+      | role        | text                                                  |
+      | user        | task Write the notes.                                 |
+      | assistant   | tool call bash {"command":"echo changed > out.txt"}   |
+      | tool result | bash failed: PreToolUse:Bash hook error: no new files |

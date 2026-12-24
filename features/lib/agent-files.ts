@@ -7,7 +7,7 @@
  */
 
 import { randomUUID } from "node:crypto";
-import { readFile, rename, rm, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 import { writePublishedPluginFile, writePublishedPluginFiles } from "./published-marketplace.ts";
@@ -120,6 +120,19 @@ function stagedAgentPath(
 ): string {
   const root = scope === "user" ? tokens.agentDir : path.join(tokens.projectDir, ".pi");
   return path.join(root, "agents", fileName);
+}
+
+/**
+ * Returns the path of the file of an agent that the user wrote, in the agents
+ * folder of the user scope, which it creates.
+ */
+export async function userAgentPath(
+  tokens: { readonly agentDir: string; readonly projectDir: string },
+  agent: string,
+): Promise<string> {
+  const file = stagedAgentPath(tokens, "user", `${agent}.md`);
+  await mkdir(path.dirname(file), { recursive: true });
+  return file;
 }
 
 /**
