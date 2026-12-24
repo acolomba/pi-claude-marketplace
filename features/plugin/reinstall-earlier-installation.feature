@@ -89,3 +89,45 @@ Feature: Plugin reinstall earlier installation
       | event       | session | tool name | tool use id  | duration ms    | tool input               | tool response                                                                 | cwd           | transcript path | arguments   | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                         | CLAUDE_PLUGIN_DATA                                         | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE | CLAUDE_CODE_CHILD_SESSION | CLAUDE_PID |
       | PreToolUse  | first   | Bash      | {tool use 1} |                | {"command":"echo again"} |                                                                               | {project dir} |                 | alpha-guard | {project dir}      | {home}/marketplaces/fixtures/plugins/alpha | {agent dir}/pi-claude-marketplace/data/fixtures/alpha      | first                  | first             | 1          | 1                         | {pi pid}   |
       | PostToolUse | first   | Bash      | {tool use 1} | {milliseconds} | {"command":"echo again"} | {"interrupted":false,"structuredContent":[{"type":"text","text":"again\\n"}]} | {project dir} |                 | beta-log    | {project dir}      | {home}/marketplaces/fixtures/plugins/beta  | {project dir}/.pi/pi-claude-marketplace/data/fixtures/beta | first                  | first             | 1          | 1                         | {pi pid}   |
+
+  Scenario: Disabling and enabling a plugin restores a hook that an earlier release left out and keeps the plugin's data
+    Given pi runs with the scripted model
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the file "hooks/hooks.json" with this text:
+      """
+      { "hooks": {
+        "PreToolUse": [{ "matcher": "Read", "hooks": [{ "type": "command", "command": "true" }] }],
+        "PermissionRequest": [{ "hooks": [{ "type": "command", "command": "true" }] }]
+      } }
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project --partial"
+    Given the plugin "demo@fixtures" has written the file "notes.txt" with the text "Kept by the user." to its data directory in the project scope
+    Given the published plugin "demo" of the marketplace "fixtures" has these hooks, each recording its runs:
+      | name      | event       | matcher |
+      | demo-read | PreToolUse  | Read    |
+      | demo-log  | PostToolUse | Bash    |
+    Given the scripted model plays these steps:
+      | reply | tool | arguments                |
+      |       | bash | {"command":"echo hello"} |
+      | Done. |      |                          |
+    Given the user has run "/claude:plugin disable demo@fixtures --scope project"
+    Given the user has run "/claude:plugin enable demo@fixtures --scope project"
+    When the user reloads pi
+    Then the session reports no results
+    When the user prompts "say hello"
+    Then the model receives these calls:
+      | call | role        | text                                    |
+      | 1    | user        | say hello                               |
+      | 2    | user        | say hello                               |
+      | 2    | assistant   | tool call bash {"command":"echo hello"} |
+      | 2    | tool result | bash returned: hello\n                  |
+    Then the hooks record these runs:
+      | event       | session | tool name | tool use id  | duration ms    | tool input               | tool response                                                                 | cwd           | transcript path | arguments | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                        | CLAUDE_PLUGIN_DATA                                         | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE | CLAUDE_CODE_CHILD_SESSION | CLAUDE_PID |
+      | PostToolUse | first   | Bash      | {tool use 1} | {milliseconds} | {"command":"echo hello"} | {"interrupted":false,"structuredContent":[{"type":"text","text":"hello\\n"}]} | {project dir} |                 | demo-log  | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
+    Then the data directory of "demo@fixtures" in the project scope holds these files:
+      | file      | text              |
+      | notes.txt | Kept by the user. |
