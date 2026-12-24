@@ -67,7 +67,7 @@ function decide(entry: HookInvocation, verdict: HookVerdict): HookExecResult {
   }
 
   if (verdict.ok) {
-    return { kind: "noop" };
+    return { kind: "noop", succeeded: true };
   }
 
   const reason = verdict.reason ?? "The hook gave no reason.";
