@@ -1,7 +1,14 @@
 {
   "entry": [
     "extensions/pi-claude-marketplace/index.ts",
-    "extensions/pi-claude-marketplace/fork-child.ts"
+    "extensions/pi-claude-marketplace/fork-child.ts",
+    "extensions/pi-claude-marketplace/child-hooks.ts"
+  ],
+  "ignoreExports": [
+    {
+      "file": "extensions/pi-claude-marketplace/shared/child-hooks-slot.ts",
+      "exports": ["publishChildHooks", "withdrawChildHooks", "offeredReports"]
+    }
   ],
   "rulePacks": ["rule-packs/architecture.json"],
   "ignorePatterns": [".pi/**", ".planning/**"],
@@ -28,6 +35,10 @@
       {
         "name": "fork-child",
         "patterns": ["extensions/pi-claude-marketplace/fork-child.ts"]
+      },
+      {
+        "name": "child-hooks",
+        "patterns": ["extensions/pi-claude-marketplace/child-hooks.ts"]
       },
       {
         "name": "edge",
@@ -90,6 +101,10 @@
       {
         "from": "fork-child",
         "allow": ["edge", "orchestrators", "platform", "shared"]
+      },
+      {
+        "from": "child-hooks",
+        "allow": ["platform", "shared"]
       },
       {
         "from": "edge",
