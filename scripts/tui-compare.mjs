@@ -12,6 +12,12 @@ import xterm from "@xterm/headless";
 
 import { launchedPiVersion } from "../features/lib/pi-rpc.ts";
 import { hasTuiFrame } from "../features/lib/pi-tui.ts";
+import {
+  pointerCell,
+  pointerCodes,
+  pointerReport,
+  scrollbarCell,
+} from "../features/lib/plugin-picker.ts";
 
 import { cases, journeys, referenceDescription } from "./tui-browser-cases.mjs";
 import {
@@ -131,7 +137,37 @@ function difference(expected, actual) {
   return undefined;
 }
 
-function inputFor(step, reference) {
+// Finds the target of a pointer event in the frame that the user aims at.
+function targetCell({ pointer, target }, { columns, rows }) {
+  const lines = rows.map(rowText);
+  if (pointer.startsWith("wheel")) {
+    return { x: 8, y: rows.length >> 1 };
+  }
+
+  if (target.bar) {
+    return scrollbarCell(lines, columns, target.bar);
+  }
+
+  if (target.tab) {
+    const [, strip] = lines;
+    // Only the full strip names a tab that is not open.
+    const cell = pointerCell([strip], strip.includes(target.tab) ? target.tab : target.arrow);
+    return { ...cell, y: 1 };
+  }
+
+  return pointerCell(lines, target);
+}
+
+function inputFor(step, reference, frame) {
+  if (step.pointer) {
+    const code = step.pointer in pointerCodes ? step.pointer : "left";
+    const end = step.pointer === "release" ? "release" : "press";
+    return {
+      kind: "input",
+      text: pointerReport(pointerCodes[code], targetCell(step, frame), end),
+    };
+  }
+
   if (step.columns) {
     return { kind: "resize", columns: step.columns, rows: step.rows };
   }
@@ -171,9 +207,9 @@ async function send(tui, input, unchanged = false) {
   await tui.waitForQuiet(unchanged ? 200 : 75, deadline);
 }
 
-async function capture(tui, step, index, reference) {
+async function capture(tui, step, index, reference, frame) {
   const before = await tui.snapshot();
-  const input = inputFor(step, reference);
+  const input = inputFor(step, reference, frame);
   let error;
   try {
     await send(tui, input, step.unchanged);
@@ -193,7 +229,7 @@ async function capture(tui, step, index, reference) {
   };
 }
 
-function checkTransition(record, step, index, reference) {
+function checkTransition(record, step, index, reference, frame) {
   if (!record) {
     return { kind: "missing side" };
   }
@@ -202,7 +238,7 @@ function checkTransition(record, step, index, reference) {
     return { kind: "terminal", message: record.error };
   }
 
-  const input = inputFor(step, reference);
+  const input = inputFor(step, reference, frame);
   const { snapshot, raw } = record;
   const delta = snapshot.events.slice(record.start);
   const actions = delta.filter(({ kind }) => kind !== "output");
@@ -718,6 +754,7 @@ function shiftDescription(frame, line, context, changes) {
 
 // Filters lets Browse show rows that nobody can select for installation.
 const browsedStatuses = ["F9", "F20"];
+const longCatalogs = ["P8", "P9", "P15"];
 
 function stageCatalog(frame, context, changes) {
   if (
@@ -733,7 +770,7 @@ function stageCatalog(frame, context, changes) {
       "R14-short",
       "R14-long",
       "S20",
-      "P8",
+      ...longCatalogs,
       ...browsedStatuses,
     ].includes(context.id)
   ) {
@@ -752,8 +789,8 @@ function stageCatalog(frame, context, changes) {
           /^ {2}[❯ ] {5}(● app|⊘ lib-02)( \((installed|unavailable)\))? {2}@tools {2}\[project\]$/u.test(
             text,
           )) ||
-        (context.id === "P8" &&
-          /^ {8}⊘ lib-(?:0[89]|[123]\d)( \(unavailable\))? {2}\[project\]$/u.test(text))) &&
+        (longCatalogs.includes(context.id) &&
+          /^ {2}[❯ ] {5}⊘ lib-(?:0[89]|[123]\d)( \(unavailable\))? {2}\[project\]$/u.test(text))) &&
       context.phase < 4
     ) {
       const removed = row.cells.splice(4, 4);
@@ -1128,8 +1165,8 @@ function compareStep(scenario, index, left, right) {
   const previous = step.restore ?? index - 1;
   const pinned = referenceStep(scenario, index, step);
   const failure =
-    checkTransition(expected, pinned, index, true) ??
-    checkTransition(actual, step, index, false) ??
+    checkTransition(expected, pinned, index, true, left[index - 1]?.normalized) ??
+    checkTransition(actual, step, index, false, right[index - 1]?.normalized) ??
     checkMovement(expected, left[previous], pinned) ??
     checkMovement(actual, right[previous], step);
   if (failure) {
@@ -1163,8 +1200,8 @@ async function pairEvidence(folder, index, expected, actual) {
   ]);
 }
 
-async function record(side, step, index, reference, host) {
-  const result = await capture(side.tui, step, index, reference);
+async function record(side, step, index, reference, host, frame) {
+  const result = await capture(side.tui, step, index, reference, frame);
   result.normalized = normalize(result, host, step);
   return result;
 }
@@ -1265,6 +1302,12 @@ function needsRemovalControls(scenario, index, frames) {
     return true;
   }
 
+  // P7 also opens an install form, so its removal form needs the whole path.
+  if (["P2", "P7"].includes(scenario.id)) {
+    const path = scenario.events.slice(index - 3, index + 1).map(({ name }) => name);
+    return equal(path, ["Enter", "End", "Up", "Enter"]);
+  }
+
   return (
     (scenario.id.startsWith("M3") ||
       scenario.id === "M4-delete" ||
@@ -1312,8 +1355,15 @@ async function live(folder, scenario, pair, report) {
     }
 
     const [a, b] = await Promise.all([
-      record(expected, referenceStep(scenario, index, step), index, true, leftHost),
-      record(actual, step, index, false, rightHost),
+      record(
+        expected,
+        referenceStep(scenario, index, step),
+        index,
+        true,
+        leftHost,
+        left.at(-1)?.normalized,
+      ),
+      record(actual, step, index, false, rightHost, right.at(-1)?.normalized),
     ]);
     await pairEvidence(folder, index, a, b);
     if (needsRemovalControls(scenario, index, left)) {
@@ -1523,7 +1573,15 @@ const lengths = {
   N9: 11,
   N14: 8,
   N18: 9,
+  P1: 9,
+  P2: 23,
+  P5: 17,
+  P6: 14,
+  P7: 35,
   P8: 12,
+  P9: 24,
+  P15: 15,
+  P18: 16,
   S1: 7,
   S2: 10,
   S3: 11,
@@ -2364,6 +2422,55 @@ if (mode === "--negative") {
     assert.equal(checkMovement(plain, selected, repeat).changed.kind, "cell");
     assert.equal(checkMovement(selected, selected, scenario.events[9]).kind, "stale frame");
   });
+  test("a pointer target that is missing or stands twice sends no report", async () => {
+    const press = { name: "Press", pointer: "press", target: "lint" };
+    const frameOf = (text) =>
+      replay([
+        { kind: "resize", columns: 60, rows: 20 },
+        { kind: "output", text },
+      ]);
+    const sent = [];
+    const events = [];
+    const terminal = {
+      snapshot: async () => ({ columns: 60, rows: 20, events }),
+      markOutput: () => 0,
+      typeText: (text) => sent.push(text),
+      waitForScreen: async () => undefined,
+      waitForQuiet: async () => undefined,
+    };
+    for (const text of ["\x1b[5;5Happ", "\x1b[5;5Hlint\x1b[6;5Hlint"]) {
+      const frame = await frameOf(text);
+      await assert.rejects(capture(terminal, press, 1, false, frame), /expected lint once/u);
+    }
+
+    const bar = { ...press, target: { bar: "thumb" } };
+    const plain = await frameOf("\x1b[5;5Hlint");
+    await assert.rejects(capture(terminal, bar, 1, false, plain), /scrollbar part thumb/u);
+    assert.deepEqual(sent, []);
+    events.push({ kind: "resize", columns: 60, rows: 20 });
+    await capture(terminal, press, 1, false, plain);
+    assert.deepEqual(sent, ["\x1b[<0;5;5M"]);
+  });
+  test("a report that misses its target in the saved frame fails the comparison", async () => {
+    const step = { name: "Press", pointer: "press", target: "lint", unchanged: true };
+    const start = [
+      { kind: "resize", columns: 60, rows: 20 },
+      { kind: "output", text: "\x1b[5;5Hlint" },
+    ];
+    const frame = await replay(start);
+    const recordOf = (text) => ({
+      index: 1,
+      start: 2,
+      input: { kind: "input", text },
+      raw: frame,
+      snapshot: { columns: 60, rows: 20, events: [...start, { kind: "input", text }] },
+    });
+    assert.equal(checkTransition(recordOf("\x1b[<0;5;5M"), step, 1, false, frame), undefined);
+    for (const text of ["\x1b[<0;6;5M", "\x1b[<0;5;6M", "\x1b[<0;5;5m", "\x1b[<2;5;5M"]) {
+      const failure = checkTransition(recordOf(text), step, 1, false, frame);
+      assert.equal(failure?.kind, "input order", text);
+    }
+  });
   test("removal keys require each scoped target and an unchecked result", () => {
     const form = [
       "",
@@ -2846,9 +2953,18 @@ if (mode === "--negative") {
       Array.from({ length: count }, (_, index) => group + String(index + 1)),
     );
     const searches = "S1 S2 S3 S4 S6 S9 S11 S20 S24 N3 N9 N14 N18 P8".split(" ");
+    const pointing = "P1 P2 P5 P6 P7 P9 P15 P18".split(" ");
     const editing = "T2 T6 T10 T11 T12 T14 T15 T16 T17".split(" ");
     const filters = "F1 F8 F9 F12 F15 F19 F20 F21 N12 N17 N20".split(" ");
-    for (const route of [...routes, "N13", "N19", ...searches, ...editing, ...filters]) {
+    for (const route of [
+      ...routes,
+      "N13",
+      "N19",
+      ...searches,
+      ...editing,
+      ...filters,
+      ...pointing,
+    ]) {
       const examples = cases.filter(({ id }) => id.split("-")[0] === route);
       assert.ok(examples.length, `missing route ${route}`);
       for (const example of examples) {

@@ -19,6 +19,7 @@ A scenario that the pin cannot run goes into the `onlyInPi` list of `scripts/tui
 | [search.feature](../../../features/plugin/tui/search.feature) | S1, S2, S3, S4, S6, S9, S11, S20, S24, N3, N9, N14, N18, P8 |
 | [text-editing.feature](../../../features/plugin/tui/text-editing.feature) | T2, T6, T10, T11, T12, T14, T15, T16, T17 |
 | [filters.feature](../../../features/plugin/tui/filters.feature) | F1, F8, F9, F12, F15, F19, F20, F21, N12, N17, N20 |
+| [pointer.feature](../../../features/plugin/tui/pointer.feature) | P1, P2, P5, P6, P7, P9, P15, P18 |
 
 Two older scenarios show the sentence of F20 for an empty Browse since Filters ships: "A shared marketplace keeps each scope's installation and availability" in browse.feature (C3) and "A project installation uses a user marketplace only when the project lacks it" in install-scope.feature. Their other steps did not change.
 
@@ -155,6 +156,38 @@ In the comparison, F9 leaves out the resize. Its matrix has the frames at 60 col
 | N17 | 17 | lingering overlay | The browser is still open |
 | N20 | 18 | lost row | `app` is missing |
 
+## Pointer, wheel and paging
+
+Cucumber sends the mouse reports of a real terminal to Pi. A click is a press and a release on one cell. Project `tools` offers the plugins, unless a row says otherwise.
+
+| ID | Scenario title | Initial facts, input and observable result |
+| --- | --- | --- |
+| P1 | A click focuses a plugin and a second click opens it | `tools` offers `app`, `lib` and `lint`. With `li` in the field, a click marks `lint`, ends the typing and keeps the search. A second click opens its page. Pi only: the middle button, the right button and bare motion change nothing. |
+| P2 | A canceled press never uninstalls | `app` is installed, and the removal question is open. After a press on Uninstall, a drag to Cancel, a wheel step, a key or a new size takes the press back, and so does a release on Cancel. The files of both scopes do not change. Pi only: the new size, a terminal that is too small, the file comparison and, last, a plain click that does uninstall. |
+| P5 | A checkbox and its row are separate targets | `tools` is in the user scope and `extras` in the project scope. A click chooses User. A press on one option and a release on another choose nothing. In Filters a click on a label marks its row, the next one checks it, and a click on a box checks it at once. Pi only: a click on the word Scope does nothing. |
+| P6 | A click on the search field starts typing at the end | `lint` is committed. A click opens the field with the caret after the text. After a cut, a click on the field changes nothing, so the next cut joins the first, and Ctrl+Y restores `lint app`. |
+| P7 | Titles, menus, choices and buttons take clicks | `app` is installed and `lint` is available. Clicks use a tab, both arrows of the compact strip, Filters, two page titles, the rows of a menu, `( ) Local` and Cancel. Pi only: a click on Browse from a nested page, and from Filters with a committed search, which stays. |
+| P9 | The scrollbar and the wheel move a long catalog | The catalog has 40 plugins and shows 13. An arrow cell and a wheel step move one row. The marker moves only when its row leaves the view. The thumb reaches both ends. A press on the middle of the track jumps there and marks the first visible row. |
+| P15 | Page keys reach the first and the last plugin | Browse has 40 plugins and shows 14. PgDn shows 1–14, 15–28 and 27–40 and then marks `lib-40`. PgUp goes back to `lib-01`. A search with ten matches shows no page hint. |
+| P18 | Long Info scrolls by wheel, scrollbar and keys | The description has 100 numbered words. At 60 by 20 the Info page scrolls by wheel, arrow cell, thumb and page keys. Pi only: in the install form the wheel and the page keys scroll the Info and leave the marker on Install. |
+
+One route runs at six sizes, so a pointer event of the comparison names its target. The comparison finds that target in the last frame of the side that gets the report, and checks the report against the saved frame afterwards. A target that is missing or stands twice fails the case before a report is sent.
+
+P9 and P15 use the catalog of P8, where only eight plugins can be installed, so that Browse fits on both sides at 60 and 61 columns. P15 has the page keys in that catalog and not in Browse for the same reason. P18 has 500 words there, so the text is too long for 120 by 40 too. P2 turns the wheel up in the comparison, so it changes nothing also where the question does not fit.
+
+### Fault runs
+
+| ID | Step | Fault | What the step then reads |
+| --- | --- | --- | --- |
+| P1 | 12 | lost focus | `lint` has no marker |
+| P2 | 13 | write on cancel | `claude-plugins.json` of the project scope has other bytes |
+| P5 | 20 | lost focus | Unavailable has no marker |
+| P6 | 17 | lost cut | The field is empty |
+| P7 | 38 | lost focus | `lint` has no marker |
+| P9 | 21 | wrong range | 28–39 of 40 |
+| P15 | 12 | wrong range | 27–39 of 40 |
+| P18 | 14 | wrong range | 13–23 of 24 |
+
 ## Inventory rows
 
 "Unit" means a test in `test/edge/browser/`. A case proves its row with its scenario, its fault run and its frames.
@@ -187,6 +220,7 @@ In the comparison, F9 leaves out the resize. Its matrix has the frames at 60 col
 | T10 | Case T10. Unit in `plugin-browser.test.ts`, titled `TUI-S92`. |
 | T11 | Case T11. Unit in `text-editor.test.ts`, titled `TUI-S94`. |
 | T12 | Case T12. Unit in `text-editor.test.ts`: the eleventh cut drops the oldest. |
+| T13 | Case P6. Unit in `plugin-browser.test.ts` and `text-editor.test.ts`, titled `TUI-S96`. |
 | T15 | Case T15. Unit in `text-editor.test.ts`: `typedText` refuses a tab, a bell, an escape code, a C1 control and an inner line ending. |
 | T16 | Case T16. Unit in `text-editor.test.ts`: a lone mark, and a restored mark that joins its neighbor. |
 | T17 | Case T17. Unit in `text-editor.test.ts`: a paste of 200 wide characters. |
@@ -196,6 +230,7 @@ In the comparison, F9 leaves out the resize. Its matrix has the frames at 60 col
 | N1, N3, N4 | Case N3. Unit in `plugin-browser.test.ts`, titled `TUI-S47`. |
 | N2 | Case S2. |
 | N5 | Case S4. |
+| N6 | Case P7: tabs of the full strip and both arrows of the compact one. |
 | N7 | Case N3. |
 | N9, N11 | Case N9. |
 | N10 | Cases S9 and N9. |
@@ -205,13 +240,14 @@ In the comparison, F9 leaves out the resize. Its matrix has the frames at 60 col
 | N18 | Case N18. |
 | F1, F4, F5 | Case F1. Unit in `plugin-browser.test.ts`, titled `TUI-S40`: nested pages and a tab without records. |
 | F2 | Case F1. Unit in `plugin-browser.test.ts`, titled `TUI-S32`: the list and a field. |
-| F6, F8 | Case F8. |
+| F3 | Cases F1 and F21 for the keys. Case P5 for a click on each option. |
+| F6, F8 | Case F8. Case P5 for the click on Filters. |
 | F7 | Cases F9 and F12. Unit in `browser-list.test.ts`: the count of each kind of change. |
 | F9, F10 | Case F9. Unit in `browser-list.test.ts`, titled `PBC-03`: each status alone. |
-| F11 | Cases F9 and F15 for the keys. The pointer comes with the pointer. |
+| F11 | Cases F9 and F15 for the keys. Case P5 for the pointer. |
 | F12, F13 | Case F12. Unit in `browser-list.test.ts`, titled `TUI-S101`: the search of the checklist. |
 | F14, F15, F16 | Case F15. Unit in `browser-list.test.ts`, titled `TUI-S40`: the rows that the cursor skips. |
-| F17 | Not proved yet. Escape clears the search before it leaves the page, so only a click on a tab can keep it. The proof comes with the pointer. |
+| F17 | Case P7, in Pi only: a click on Browse leaves Filters, and its search is still there on the next visit. Unit in `plugin-browser.test.ts`, "a click on a tab leaves the pages above it and keeps the searches". |
 | F18 | Cases F8 and F19. |
 | F19, F20, F21 | The cases of the same name. Unit in `browser-list.test.ts`, titled `TUI-S27`: every sentence. |
 | F22 | Unit in `plugin-browser.test.ts`, "a marketplace that a refresh adds starts checked". |
@@ -220,11 +256,22 @@ In the comparison, F9 leaves out the resize. Its matrix has the frames at 60 col
 | S21 | Case F21. Unit in `browser-list.test.ts`, titled `TUI-S27`. |
 | D4 | Cases F9 and F20. Unit in `plugin-browser.test.ts`: a shown installed or unavailable plugin opens the same page from Browse as from its catalog. |
 | L1, L3 | Case F9 at 60 and 61 columns. Unit in `plugin-browser.test.ts`, titled `PBN-08`: 60, 61 and 62 columns with eight plugins. |
+| P1, P3, P4 | Case P1. Unit in `pointer.test.ts` and in `plugin-browser.test.ts`, titled `TUI-S83`: each kind of target with the keys that do the same. |
+| P2 | Case P2. Unit in `plugin-browser.test.ts`, titled `TUI-S81`: each kind of target with each way to take a press back. |
+| P5 | Case P5. Unit in `pointer.test.ts`: a target with another part. |
+| P6 | Case P6. Unit in `plugin-browser.test.ts` and `text-editor.test.ts`, titled `TUI-S96`. |
+| P7 | Case P7. |
 | P8 | Case P8. |
+| P9, P10, P11, P12 | Case P9. Unit in `viewport.test.ts` (`offsetAt`) and in `plugin-browser.test.ts`, titled `TUI-S16` and `TUI-S18`. |
+| P13 | Unit in `plugin-browser.test.ts`, titled `TUI-S88`. Cases P1 and P2 in Pi for the buttons and the motion. |
+| P14 | Unit in `plugin-browser.test.ts`: "ignores the pointer in a terminal that is too small" and "the wheel moves nothing behind the message of a small terminal". |
+| P15, P16, P17, P19 | Case P15. Unit in `viewport.test.ts` (`pageMove`) for 0, 1, 14, 15 and 40 entries. |
+| P18 | Case P18. Unit in `plugin-browser.test.ts`, titled `TUI-S119`. |
 | L2 | The frames of the 14 search cases at 60 by 20 without the blank row, and from 24 rows with it. |
 | L4 | The hint steps of S9, S20 and N3, and the frames of the 14 cases at 60 to 120 columns. The hint that TUI-S87 drops on a narrow row is not proved. No current hint is too wide, so that rule is not written. |
 | N13 | Case N13. The unit tests of `plugin-browser.ts` titled `PBN-04` use one plugin name in both scopes and in two marketplaces. |
 | N19, bottom end | Case N19. Up on the first row belongs to S10. |
+| PBC-07, pointer | Unit in `plugin-browser.test.ts`, titled `PBC-07`: a wheel step, an arrow cell and a thumb drag read as many descriptions at 100 as at 2,000 plugins. |
 | PBC-07, keys | The unit tests of `plugin-browser.ts` titled `PBC-07` count the names and descriptions that Down, PgDn and End read at 100 and at 2,000 plugins. The tests of `browser-list.ts` and `viewport.ts` check that lists are reused and that pages have no gap and no overlap. |
 
 ## Reviewed differences
@@ -235,3 +282,4 @@ In the comparison, F9 leaves out the resize. Its matrix has the frames at 60 col
 | F19: after a filter that hid everything, the pin marks the first row and Pi the plugin that had the marker | Criterion 3 of ROADMAP.md asks for the earlier row. The route of the comparison ends before that part. |
 | The pin lists the marketplaces of Filters in the order of their records, Pi by name | All lists of Pi are in the order of their names. The fixtures of F12, F15 and N20 have their marketplaces in that order, so no frame shows this difference. |
 | Escape from a search of Filters keeps the marker on its row in Pi. The pin moves it to the first status unless a marketplace has it | TUI-S46. No case presses Escape there on a status or a bulk row. |
+| P8, P9 and P15: until Phase 4 the reference loses the unused checkbox columns of a row, also when the marker is on it | The rule "Unused selection gutter" of P8, for the same catalog. The pointer and the page keys put the marker on unavailable plugins, which P8 never did. |

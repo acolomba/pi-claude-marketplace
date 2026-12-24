@@ -210,6 +210,11 @@ function alterRows(lines, fault) {
       return result.map((line) =>
         line.replace(/Filters \((\d+)\)/u, (_, count) => "Filters (" + (count - 1) + ")"),
       );
+    case "wrong range":
+      return result.with(
+        -3,
+        result.at(-3).replace(/\u2013(\d+) of/u, (_, last) => "\u2013" + (last - 1) + " of"),
+      );
     case "wrong usage":
       return result.map((line) =>
         line.replace("Usage: /claude:plugin browse", "Usage: /claude:plugin list"),

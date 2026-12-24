@@ -1,5 +1,6 @@
 /** @fileoverview Input facts and literal keystrokes shared by both browser terminals. */
 
+import { numberedWords } from "../features/lib/path-marketplace.ts";
 import { pickerKeys, pickerPaste } from "../features/lib/plugin-picker.ts";
 
 const empty = { markets: [], plugins: [], installations: [], declarations: [] };
@@ -340,6 +341,25 @@ function ignored(key) {
 }
 
 const slash = typed("/");
+
+// A pointer event names its target. Each program draws its own frame, so the
+// comparison looks the target up in the last frame of the side that gets the report.
+function pointer(type, target, unchanged = false) {
+  const name = "Pointer " + type + (target ? " on " + JSON.stringify(target) : "");
+  return { name, pointer: type, target, ...(unchanged && { unchanged }) };
+}
+
+// The press of a click draws nothing.
+const click = (target) => [pointer("press", target, true), pointer("release", target)];
+const bar = (part) => ({ bar: part });
+// The neighbor in the full tab strip, or the arrow to it in the compact one.
+const tabTo = (tab, arrow) => ({ tab, arrow });
+const arrowCell = (part) => [pointer("press", bar(part)), pointer("release", bar(part), true)];
+const drag = (part) => [
+  pointer("press", bar("thumb"), true),
+  pointer("drag", bar(part)),
+  pointer("release", bar(part), true),
+];
 
 const form = "X Enter Enter";
 const cancel = "Back Back Exit";
@@ -847,6 +867,114 @@ cases.push(
     typed("lib-40"),
     "Back Back Back Back Exit",
   ]),
+  route("P1", threeOffers, [
+    "X",
+    typed("li"),
+    ...click("lint"),
+    ...click("lint"),
+    "Back Back Exit",
+  ]),
+  route(
+    "P2",
+    twins,
+    [
+      "X I Enter End Up Enter Enter",
+      pointer("press", "Uninstall", true),
+      pointer("drag", "Cancel", true),
+      pointer("release", "Uninstall", true),
+      pointer("press", "Uninstall", true),
+      pointer("wheel up", undefined, true),
+      pointer("release", "Uninstall", true),
+      pointer("press", "Uninstall", true),
+      "Right",
+      pointer("release", "Uninstall", true),
+      pointer("press", "Uninstall", true),
+      pointer("release", "Cancel", true),
+      ...click("Cancel"),
+      "Back Back Exit",
+    ],
+    "Only Pi compares both scopes' declarations and staged files, resizes with an open press, and removes the plugin.",
+  ),
+  route(
+    "P5",
+    catalog([{ name: "extras", scope: project }, tools(user)], [app, { ...lib, market: "extras" }]),
+    [
+      "X",
+      ...click("( ) User"),
+      pointer("press", "( ) Project", true),
+      pointer("release", "( ) All", true),
+      ...click("Filters ^F"),
+      ...click("Unavailable"),
+      ...click("Unavailable"),
+      ...click("[x] Available"),
+      pointer("press", "[x] Partial", true),
+      pointer("release", "Partial", true),
+      "Back Exit",
+    ],
+  ),
+  route("P6", searchable, [
+    "X",
+    typed("lint"),
+    "Enter",
+    ...click("⌕ lint"),
+    typed(" app"),
+    "Ctrl+W",
+    pointer("press", "⌕ lint", true),
+    pointer("release", "⌕ lint", true),
+    "Ctrl+W Ctrl+Y Back Back Exit",
+  ]),
+  route(
+    "P7",
+    searchableInstalled,
+    [
+      "X",
+      ...click(tabTo("Installed", "›")),
+      ...click(tabTo("Browse", "‹")),
+      ...click("Filters ^F"),
+      ...click("‹ Filters"),
+      ...click("lint"),
+      ...click("Info"),
+      ...click("Info"),
+      ...click("‹ Info"),
+      "Home Enter",
+      ...click("( ) Local"),
+      ...click("‹ Install · lint"),
+      "Back Right Enter End Up Enter Enter",
+      ...click("Cancel"),
+      "Back Back Exit",
+    ],
+    "The prototype has three more tabs, so only Pi clicks a tab that is not a neighbor.",
+  ),
+  route("P9", longCatalog, [
+    "X Right Right Enter Enter",
+    pointer("wheel up", undefined, true),
+    ...arrowCell("↓"),
+    pointer("wheel down"),
+    pointer("wheel up"),
+    ...arrowCell("↑"),
+    ...drag("end"),
+    pointer("wheel down", undefined, true),
+    ...drag("start"),
+    pointer("press", bar("end")),
+    pointer("release", bar("end"), true),
+    "Back Back Exit",
+  ]),
+  route("P15", longCatalog, [
+    "X Right Right Enter Enter PgDn PgDn PgUp PgUp End PgUp Home Back Back Exit",
+  ]),
+  route(
+    "P18",
+    described(numberedWords(500)),
+    [
+      "X Enter End Enter",
+      pointer("wheel up", undefined, true),
+      pointer("wheel down"),
+      ...arrowCell("↓"),
+      ...drag("end"),
+      "PgUp PgDn Back Back Exit",
+    ],
+    "The install form of the prototype has two more choices, so only Pi scrolls the Info there.",
+  ),
   route("T2", searchable, [
     "X Right Right Enter Enter",
     typed("code review app"),
@@ -1816,6 +1944,18 @@ const branches = [
     "A long catalog shows a scrollbar and reaches its last plugin",
     [["P8", [], 9, "lost focus"]],
   ],
+  ["pointer", "Page keys reach the first and the last plugin", [["P15", [], 12, "wrong range"]]],
+  [
+    "pointer",
+    "A click focuses a plugin and a second click opens it",
+    [["P1", [], 12, "lost focus"]],
+  ],
+  ["pointer", "A canceled press never uninstalls", [["P2", [], 13, "write on cancel"]]],
+  ["pointer", "A checkbox and its row are separate targets", [["P5", [], 20, "lost focus"]]],
+  ["pointer", "A click on the search field starts typing at the end", [["P6", [], 17, "lost cut"]]],
+  ["pointer", "Titles, menus, choices and buttons take clicks", [["P7", [], 38, "lost focus"]]],
+  ["pointer", "The scrollbar and the wheel move a long catalog", [["P9", [], 21, "wrong range"]]],
+  ["pointer", "Long Info scrolls by wheel, scrollbar and keys", [["P18", [], 14, "wrong range"]]],
   ["text-editing", "A cut is restored in another search field", [["T10", [], 15, "lost cut"]]],
   ["text-editing", "Word cuts join in reading order", [["T6", [], 16, "lost cut"]]],
   ["text-editing", "Alt+Y steps through older cuts", [["T11", [], 13, "lost cut"]]],
