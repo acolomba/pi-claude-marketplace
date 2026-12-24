@@ -70,7 +70,7 @@ import {
   recordedOptionsOf,
   type ExtensionState,
 } from "../../persistence/state-io.ts";
-import { isSubagentChild, subagentParentSessionId } from "../../platform/subagent-child.ts";
+import { subagentParentSessionId } from "../../platform/subagent-child.ts";
 import { compareByNameThenScope } from "../../shared/compare-name-scope.ts";
 import { hookDebugLog } from "../../shared/debug-log.ts";
 import { errorMessage } from "../../shared/errors.ts";
@@ -245,8 +245,10 @@ const CHILD_IDENTITY_DIAGNOSTIC =
 const CHILD_ROOT_DIAGNOSTIC =
   "Child hook root session unavailable: neither the companion's launch variable nor the child's session header names its launching session";
 
-function dispatchesInCurrentSession(event: BucketAEvent): boolean {
-  return !isSubagentChild(process.env) || CHILD_EVENT_POLICY[event] === "dispatch";
+// D-FCH-02: the runtime says whether the session is a child, because the
+// companion's marker is absent in a child that runs in Pi's own process.
+function dispatchesInCurrentSession(runtime: HooksRuntime, event: BucketAEvent): boolean {
+  return !runtime.childSession() || CHILD_EVENT_POLICY[event] === "dispatch";
 }
 
 // HEVT-06 / D-RG4-04: a main session's stop boundary runs Stop. A child whose
@@ -254,7 +256,7 @@ function dispatchesInCurrentSession(event: BucketAEvent): boolean {
 // when Pi keeps one, and any other child runs neither. A context that cannot
 // be read runs nothing (NFR-2).
 function stopLaneOf(runtime: HooksRuntime, ctx: ExtensionContext): StopLane | undefined {
-  if (dispatchesInCurrentSession("Stop")) {
+  if (dispatchesInCurrentSession(runtime, "Stop")) {
     return { event: "Stop" };
   }
 
@@ -420,7 +422,8 @@ async function readAndCachePluginHooksWith(
  * D-PG6-02: at the first run of a child session whose identity is known, the
  * handler resolves the session that launched it, once, and keeps it in the
  * runtime with the identity. A registration that went stale during that read
- * changes nothing more.
+ * changes nothing more. A foreground child is told its main session, so
+ * nothing is read for it (D-FCH-02).
  *
  * D-RG3-05: a run that no rewake started waits for the hooks of the last
  * model switch, and their context goes first in the run's message. The run
@@ -1144,10 +1147,11 @@ function bindRegistrationCallback<Args extends readonly unknown[], Result>(
   runtime: HooksRuntime,
   capturedGeneration: number,
   callbackForGeneration: RegistrationCallbackFactory<Args, Result>,
+  isOpen: () => boolean,
 ): (...args: Args) => Result | undefined {
   const callback = callbackForGeneration(capturedGeneration);
   return (...args: Args): Result | undefined => {
-    if (runtime.currentGeneration() !== capturedGeneration) {
+    if (runtime.currentGeneration() !== capturedGeneration || !isOpen()) {
       return undefined;
     }
 
@@ -1563,7 +1567,7 @@ function expansionInputHandler(
   resolve: TypedExpansionResolver | undefined,
 ): (event: InputEvent, ctx: ExtensionContext) => Promise<InputEventResult | undefined> | undefined {
   return (event, ctx) =>
-    !dispatchesInCurrentSession("UserPromptExpansion") ||
+    !dispatchesInCurrentSession(runtime, "UserPromptExpansion") ||
     event.source === "extension" ||
     resolve === undefined ||
     runtime.getRoutingBucket("UserPromptExpansion").length === 0
@@ -1605,15 +1609,16 @@ async function runTypedExpansion(
  * D-60-06: prepares the `_shared` data directory of every scope that has
  * SessionStart entries before a SessionStart dispatch, so `CLAUDE_ENV_FILE`'s
  * directory exists. Scopes are prepared one after the other and each failure
- * stays independent. Returns `false` once the generation goes stale, so the
- * caller dispatches nothing.
+ * stays independent. A foreground child creates none, because it runs no
+ * SessionStart hook (D-FCH-02). Returns `false` once the generation goes
+ * stale, so the caller dispatches nothing.
  */
 async function prepareSessionStartDataDirs(
-  routingState: EventRouterRoutingState,
+  runtime: HooksRuntime,
   ctx: ExtensionContext,
   generationIsCurrent: GenerationGuard,
 ): Promise<boolean> {
-  const entries = routingState.getRoutingBucket("SessionStart");
+  const entries = runtime.foregroundChild ? [] : runtime.getRoutingBucket("SessionStart");
   for (const scope of SCOPES) {
     if (entries.some((entry) => entry.scope === scope)) {
       requireNotificationMode(ctx.mode);
@@ -1703,19 +1708,19 @@ function takeOwedRuns(
 function lateSessionStartRun(
   ledger: LateSessionStartLedger,
   sessionStartHandler: CompositeHandler<"SessionStart">,
-  routingState: EventRouterRoutingState,
+  runtime: HooksRuntime,
   generationIsCurrent: GenerationGuard,
 ): HooksBridge["runLateSessionStart"] {
   return async (reason, ctx) => {
     try {
-      const bucket = routingState.getRoutingBucket("SessionStart");
+      const bucket = runtime.getRoutingBucket("SessionStart");
       const owed = takeOwedRuns(ledger, bucket, reason, ctx);
       if (owed.length === 0) {
         return;
       }
 
       // The handler checks the generation itself.
-      await prepareSessionStartDataDirs(routingState, ctx, generationIsCurrent);
+      await prepareSessionStartDataDirs(runtime, ctx, generationIsCurrent);
       let wentAhead = false;
       const runs = owed.map((event) =>
         sessionStartHandler({ ...event, heldForNextPrompt: () => wentAhead }, ctx).catch(
@@ -1735,10 +1740,11 @@ function lateSessionStartRun(
  * The `session_shutdown` callback: it maps Pi's reason once, with the live
  * session mode, and dispatches the Claude-side SessionEnd event (D-CF5-02).
  * Pi `reload` keeps the session, so it runs no SessionEnd (D-CF5-03). In a
- * pi-subagents child, every shutdown, reload included, drains this runtime's
- * async children, also when the mode check skips dispatch with a debug line.
- * A main session leaves its async hooks running, as Claude Code does; the
- * next load's reap stops what an earlier load left (D-BG-207).
+ * pi-subagents child, foreground or background, every shutdown, reload
+ * included, drains this runtime's async children, also when the mode check
+ * skips dispatch with a debug line. A main session leaves its async hooks
+ * running, as Claude Code does; the next load's reap stops what an earlier
+ * load left (D-BG-207).
  */
 function sessionShutdownCallback(
   sessionEndHandler: CompositeHandler<"SessionEnd">,
@@ -1763,14 +1769,14 @@ function sessionShutdownCallback(
         return undefined;
       }
 
-      if (!dispatchesInCurrentSession("SessionEnd")) {
+      if (!dispatchesInCurrentSession(runtime, "SessionEnd")) {
         return undefined;
       }
 
       await sessionEndHandler({ reason: claudeSessionEndReason(event.reason, mode) }, ctx);
       return;
     } finally {
-      if (isSubagentChild(process.env)) {
+      if (runtime.childSession()) {
         await shutdownInMemoryChildren(runtime);
       }
     }
@@ -1790,13 +1796,13 @@ function sessionShutdownCallback(
  */
 async function runCompactionSessionStart(
   sessionStartHandler: CompositeHandler<"SessionStart">,
-  routingState: EventRouterRoutingState,
+  runtime: HooksRuntime,
   ctx: ExtensionContext,
   generationIsCurrent: GenerationGuard,
   nextCallReadsSteer: () => boolean,
 ): Promise<boolean> {
   try {
-    if (!(await prepareSessionStartDataDirs(routingState, ctx, generationIsCurrent))) {
+    if (!(await prepareSessionStartDataDirs(runtime, ctx, generationIsCurrent))) {
       return false;
     }
 
@@ -1826,7 +1832,7 @@ function sessionCompactCallback(
     readonly sessionStart: CompositeHandler<"SessionStart">;
     readonly postCompact: CompositeHandler<"PostCompact">;
   },
-  routingState: EventRouterRoutingState,
+  runtime: HooksRuntime,
   generationIsCurrent: GenerationGuard,
   nextCallReadsSteer: (willRetry: boolean) => boolean,
 ): (event: SessionCompactEvent, ctx: ExtensionContext) => Promise<undefined> {
@@ -1838,14 +1844,14 @@ function sessionCompactCallback(
       return undefined;
     }
 
-    if (!dispatchesInCurrentSession("SessionStart")) {
+    if (!dispatchesInCurrentSession(runtime, "SessionStart")) {
       return undefined;
     }
 
     if (
       !(await runCompactionSessionStart(
         handlers.sessionStart,
-        routingState,
+        runtime,
         ctx,
         generationIsCurrent,
         () => nextCallReadsSteer(event.willRetry),
@@ -1869,7 +1875,8 @@ function sessionCompactCallback(
  *   3. SIGKILL prior-cycle in-memory async-rewake children (HOOK-06).
  *   4. Hydrate the parsed-config cache from disk, then rebuild routing tables.
  *   5. Reap persisted orphans per scope (D-62-05), then remove the scope's
- *      saved hook output older than 30 days (D-PG5-15).
+ *      saved hook output older than 30 days (D-PG5-15). A foreground child
+ *      skips this step (D-FCH-02).
  *   6. Register the pi.on call sites -- 7 Bucket-A dispatch surfaces
  *      (DISP-01) plus `tool_execution_update` (the observer of a foreground
  *      pi-subagents child, HEVT-05) plus `before_agent_start` (the drain point for the
@@ -1927,7 +1934,20 @@ async function registerHooksBridgeWith(
   function bind<Args extends readonly unknown[], Result>(
     callbackForGeneration: RegistrationCallbackFactory<Args, Result>,
   ): (...args: Args) => Result | undefined {
-    return bindRegistrationCallback(runtime, capturedGeneration, callbackForGeneration);
+    return bindRegistrationCallback(
+      runtime,
+      capturedGeneration,
+      callbackForGeneration,
+      runtime.isOpen,
+    );
+  }
+
+  // A foreground child reads its hooks at `session_start`, before it opens, so
+  // that handler alone runs while the child is closed (D-FCH-02).
+  function bindWhileClosed<Args extends readonly unknown[], Result>(
+    callbackForGeneration: RegistrationCallbackFactory<Args, Result>,
+  ): (...args: Args) => Result | undefined {
+    return bindRegistrationCallback(runtime, capturedGeneration, callbackForGeneration, () => true);
   }
 
   function bindWithMode<Event, Result>(
@@ -1975,17 +1995,10 @@ async function registerHooksBridgeWith(
   const hydrated = await hydrateCacheFromDisk(opts, reader, routingState, generationIsCurrent);
   for (const { loc } of hydrated) {
     rebuildRoutingTablesWith(routingState);
-    // EXEC-05 / D-62-05: read the persisted PID table for this scope,
-    // probe each PID via kill 0, verify /proc/<pid>/environ marker on
-    // Linux (soft-skip on macOS / read failure / marker mismatch --
-    // NEVER kill strangers), SIGKILL surviving owned PIDs, unlink the
-    // table. Awaited so the pi.on registrations below cannot race
-    // against an in-flight kill probe.
-    // eslint-disable-next-line no-await-in-loop -- at most two scopes, one PID-table reap each
-    await reapOrphans(runtime, loc);
-    // D-PG5-15: the saved hook output of each reaped scope ages out here.
-    // eslint-disable-next-line no-await-in-loop -- at most two scopes, one sweep each
-    await sweepHookOutput(loc, Date.now(), FILE_SYSTEM_SWEEP_OPS);
+    // Awaited so the pi.on registrations below cannot race against an
+    // in-flight kill probe.
+    // eslint-disable-next-line no-await-in-loop -- at most two scopes, one reap and one sweep each
+    await cleanUpAfterEarlierLoad(runtime, loc);
   }
 
   // SessionStart dispatch with lazy project-scope hydrate. Pi fires
@@ -2007,7 +2020,7 @@ async function registerHooksBridgeWith(
   // independent, while stale contexts and output failures stay inside this callback.
   pi.on(
     "session_start",
-    bind((generation) => {
+    bindWhileClosed((generation) => {
       const sessionStartHandler = compositeHandlerFor(
         runtime,
         "SessionStart",
@@ -2026,18 +2039,21 @@ async function registerHooksBridgeWith(
           try {
             // ISO-04: a shared store is hydrated once, as the user scope, so
             // its project orphans are not reaped under the project label.
+            // D-FCH-02: Pi gives a foreground child the main session's trust
+            // answer, so it counts for the main session's project only.
+            const projectFolder = runtime.projectFolder(ctx.cwd);
             const projectLoads =
-              ctx.isProjectTrusted() && (await relate(ctx.cwd)).kind === "distinct";
+              ctx.isProjectTrusted() && (await relate(projectFolder)).kind === "distinct";
             await hydrateProjectScopeForCwdWith(
               reader,
-              ctx.cwd,
+              projectFolder,
               projectLoads,
               routingState,
               generationIsCurrent,
             );
             // D-BG-207: inside the try, so a context the hydrate could not
             // read skips the reap too and never blocks SessionStart.
-            await reapProjectOrphans(runtime, ctx.cwd);
+            await reapProjectOrphans(runtime, projectFolder);
           } catch (err) {
             hookDebugLog(`session_start lazy project hydrate skipped: ${errorMessage(err)}`);
           }
@@ -2047,7 +2063,7 @@ async function registerHooksBridgeWith(
           }
 
           rebuildRoutingTablesWith(routingState);
-          if (!(await prepareSessionStartDataDirs(routingState, ctx, generationIsCurrent))) {
+          if (!(await prepareSessionStartDataDirs(runtime, ctx, generationIsCurrent))) {
             return;
           }
 
@@ -2059,7 +2075,7 @@ async function registerHooksBridgeWith(
           }
 
           requireNotificationMode(ctx.mode);
-          if (dispatchesInCurrentSession("SessionStart")) {
+          if (dispatchesInCurrentSession(runtime, "SessionStart")) {
             const launch =
               event.reason === "startup"
                 ? readSessionLaunchFacts(ctx.sessionManager, processStartedAt)
@@ -2072,7 +2088,7 @@ async function registerHooksBridgeWith(
             // D-RG3-04: Claude Code runs a resumed session's SessionStart
             // hooks first, then the PostModelSwitch hooks of its restored
             // model. Nothing waits for them, so the session start never does.
-            if (source === "resume" && dispatchesInCurrentSession("PostModelSwitch")) {
+            if (source === "resume" && dispatchesInCurrentSession(runtime, "PostModelSwitch")) {
               resumeModelSwitch(ctx);
             }
           }
@@ -2093,7 +2109,7 @@ async function registerHooksBridgeWith(
     {
       runtime,
       isCurrent: generationIsCurrent,
-      inCurrentSession: () => dispatchesInCurrentSession("Notification"),
+      inCurrentSession: () => dispatchesInCurrentSession(runtime, "Notification"),
       executor: opts.executor,
     },
     opts.idleNotification,
@@ -2112,7 +2128,7 @@ async function registerHooksBridgeWith(
     bindWithMode((generation) => {
       const handler = compositeHandlerFor(runtime, "PreCompact", generation, pi, opts.executor);
       return (event, ctx) =>
-        dispatchesInCurrentSession("PreCompact") ? handler(event, ctx) : undefined;
+        dispatchesInCurrentSession(runtime, "PreCompact") ? handler(event, ctx) : undefined;
     }),
   );
   // HKRL-03: where Pi's agent loop is, so a compaction knows whether the
@@ -2127,7 +2143,7 @@ async function registerHooksBridgeWith(
           sessionStart: compositeHandlerFor(runtime, "SessionStart", generation, pi, opts.executor),
           postCompact: compositeHandlerFor(runtime, "PostCompact", generation, pi, opts.executor),
         },
-        routingState,
+        runtime,
         generationIsCurrent,
         runPhase.nextCallReadsSteer,
       ),
@@ -2144,7 +2160,7 @@ async function registerHooksBridgeWith(
         opts.executor,
       );
       return (event, ctx) =>
-        dispatchesInCurrentSession("UserPromptSubmit") ? handler(event, ctx) : undefined;
+        dispatchesInCurrentSession(runtime, "UserPromptSubmit") ? handler(event, ctx) : undefined;
     }),
   );
   pi.on(
@@ -2218,10 +2234,12 @@ async function registerHooksBridgeWith(
   // HKRL-03: a model turn has started, so its request may already be built;
   // a compaction inside it (Pi compacts in `prepareRequest` for a virtual
   // model, after the turn's steering poll) holds its context to the turn end.
+  // A foreground child that starts another turn has not ended (D-FCH-04).
   pi.on(
     "turn_start",
     bindWithMode(() => () => {
       runPhase.turnStarted();
+      runtime.recordSubagentEnd(false);
       return undefined;
     }),
   );
@@ -2283,7 +2301,7 @@ async function registerHooksBridgeWith(
         ownSwitches: opts.ownModelSwitches,
       });
       return (event: ModelSelectEvent, ctx: ExtensionContext) => {
-        if (dispatchesInCurrentSession("PostModelSwitch")) {
+        if (dispatchesInCurrentSession(runtime, "PostModelSwitch")) {
           handler(event, ctx);
         }
       };
@@ -2312,10 +2330,23 @@ async function registerHooksBridgeWith(
     runLateSessionStart: lateSessionStartRun(
       lateSessionStart,
       compositeHandlerFor(runtime, "SessionStart", capturedGeneration, pi, opts.executor),
-      routingState,
+      runtime,
       generationIsCurrent,
     ),
   };
+}
+
+// EXEC-05 / D-62-05 / D-PG5-15: stops the async hook processes that an earlier
+// load of this scope left, then removes its saved hook output past its age.
+// Both belong to the main session, so a foreground child leaves them alone
+// (D-FCH-02).
+async function cleanUpAfterEarlierLoad(runtime: HooksRuntime, loc: ScopedLocations): Promise<void> {
+  if (runtime.foregroundChild) {
+    return;
+  }
+
+  await reapOrphans(runtime, loc);
+  await sweepHookOutput(loc, Date.now(), FILE_SYSTEM_SWEEP_OPS);
 }
 
 /**
@@ -2333,9 +2364,7 @@ async function reapProjectOrphans(runtime: HooksRuntime, cwd: string): Promise<v
     return;
   }
 
-  const loc = locationsFor("project", cwd);
-  await reapOrphans(runtime, loc);
-  await sweepHookOutput(loc, Date.now(), FILE_SYSTEM_SWEEP_OPS);
+  await cleanUpAfterEarlierLoad(runtime, locationsFor("project", cwd));
 }
 
 /** Binds every hooks hydration path to one runtime and one required state reader. */

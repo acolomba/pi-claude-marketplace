@@ -10,6 +10,7 @@ import type { ScopedLocations } from "../../persistence/locations.ts";
 import type {
   AssistantMessage,
   BeforeAgentStartEvent,
+  ExtensionAPI,
   ExtensionContext,
   SessionStartEvent,
 } from "../../platform/pi-api.ts";
@@ -65,6 +66,51 @@ export interface KnownChildIdentity {
 }
 
 export type ChildIdentity = MainChildIdentity | UnavailableChildIdentity | KnownChildIdentity;
+
+/** The main session that a foreground child belongs to, for what only that session can do. */
+export interface HooksHost {
+  readonly pi: ExtensionAPI;
+  readonly ctx: ExtensionContext;
+}
+
+/** D-FCH-04: what a foreground child's own hooks did with its start and its end. */
+export interface ChildMarks {
+  started: boolean;
+  ended: boolean;
+}
+
+/**
+ * D-FCH-02: what the runtime of a foreground child takes from the main
+ * session. Such a child runs in Pi's own process, so no environment variable
+ * tells it apart from the main session.
+ */
+export interface ForegroundChild {
+  /** The main session's id, and its session file or `""`. */
+  readonly root: ChildRootSession;
+  /** The main session's folder, whose project hooks the child runs. */
+  readonly projectFolder: string;
+  /** Claude Code's name of a fork's agent. */
+  readonly claudeAgent: () => string | undefined;
+  /** The main session, or `undefined` once it closed. */
+  readonly host: () => HooksHost | undefined;
+  /** Whether this child runs its own hooks. */
+  readonly isOpen: () => boolean;
+  readonly marks: ChildMarks;
+}
+
+/** D-FCH-04: a child that runs its own hooks. Its existence is the `ready` mark. */
+export interface ChildReport {
+  readonly sessionId: string;
+  readonly marks: Readonly<ChildMarks>;
+}
+
+/** D-FCH-04: the reports of the children that run their own hooks. */
+export interface ChildReports {
+  /** Whether a child may still leave a report, by its session id and that of the session that launched it. */
+  readonly expected: (child: string, launcher: string) => boolean;
+  /** The report of a child by its session id, or of a fork by its agent's name. */
+  readonly of: (key: string) => ChildReport | undefined;
+}
 
 /** One live async-rewake child owned by a hooks runtime. */
 export interface HooksRuntimeChildEntry {
@@ -127,6 +173,31 @@ export type SkillHookChange = {
  */
 export interface HooksRuntime {
   readonly backgroundChild: boolean;
+  /** D-FCH-02: whether this runtime serves a child that runs in Pi's own process. */
+  readonly foregroundChild: boolean;
+  /** D-FCH-04: the reports of the children this session observes. */
+  readonly childReports: ChildReports | undefined;
+  /** D-FCH-02: whether this session is a pi-subagents child, foreground or background. */
+  readonly childSession: () => boolean;
+  /** D-FCH-02: whether this session runs its hooks. Only a foreground child can be closed. */
+  readonly isOpen: () => boolean;
+  /**
+   * D-FCH-02: the folder of the project whose hooks, lists, and saved output
+   * a session at `cwd` uses: the main session's in a foreground child, `cwd`
+   * in every other session.
+   */
+  readonly projectFolder: (cwd: string) => string;
+  /**
+   * D-FCH-02: the session that shows notices and reaches the MCP adapter:
+   * the main session of a foreground child while that is open, else `own`.
+   */
+  readonly host: (own: HooksHost) => HooksHost;
+  /**
+   * D-FCH-04: records whether a foreground child ran its own end event. A
+   * turn that starts later takes the mark back. It does nothing in any other
+   * session.
+   */
+  readonly recordSubagentEnd: (ended: boolean) => void;
   /** One foreground agent check, from registration to release (D-RG13-01). */
   readonly acquireAgentGuard:
     | ((
@@ -179,7 +250,8 @@ export interface HooksRuntime {
   readonly recordProjectTrust: (cwd: string, trusted: boolean) => void;
   /**
    * D-LOC-01: whether the last recorded answer says that Pi trusts the
-   * project at `cwd`. No record, or a record for another directory, is no.
+   * project of a session at `cwd` (`projectFolder`). No record, or a record
+   * for another directory, is no.
    */
   readonly isProjectTrusted: (cwd: string) => boolean;
   /**
@@ -326,7 +398,8 @@ export interface HooksRuntime {
   readonly childRootResolved: (sessionId: string) => boolean;
   /**
    * HEVT-05: claims the SubagentStart run of the child session `sessionId`.
-   * True the first time for an id in a bridge load, false after.
+   * True the first time for an id in a bridge load, false after. The claim
+   * sets the start mark of a foreground child (D-FCH-04).
    */
   readonly markSubagentStarted: (sessionId: string) => boolean;
   readonly registerChild: (entry: HooksRuntimeChildEntry) => void;
@@ -424,16 +497,21 @@ function createContextBuffer<T extends { readonly context: string }>(): ContextB
  * Creates one isolated owner for a hooks extension lifecycle. D-RG6-03: in a
  * fork's background child, `claudeAgent` is Claude Code's name of the fork's
  * agent, which the child's hooks see in place of the per-fork name in
- * pi-subagents' tag.
+ * pi-subagents' tag. D-FCH-02: `foreground` makes the runtime that of a child
+ * in Pi's own process.
  */
 export function createHooksRuntime({
   claudeAgent,
   backgroundChild = false,
   acquireAgentGuard,
+  foreground,
+  childReports,
 }: {
   readonly claudeAgent?: string | undefined;
   readonly backgroundChild?: boolean;
   readonly acquireAgentGuard?: HooksRuntime["acquireAgentGuard"];
+  readonly foreground?: ForegroundChild;
+  readonly childReports?: ChildReports;
 } = {}): HooksRuntime {
   const parsedConfigCache = new Map<string, CacheEntry>();
   const skillHookShares = new Map<string, SkillHookShare>();
@@ -477,6 +555,26 @@ export function createHooksRuntime({
     { readonly sessionId: string; readonly root: ChildRootSession | undefined } | undefined;
   const subagentStarts = new Set<string>();
 
+  // D-FCH-02: the companion's marker names a background child only, so a
+  // foreground child is known by its runtime alone.
+  function childSession(): boolean {
+    return foreground !== undefined || backgroundChild || isSubagentChild(process.env);
+  }
+
+  function projectFolder(cwd: string): string {
+    return foreground?.projectFolder ?? cwd;
+  }
+
+  function childAgentType(event: BeforeAgentStartEvent): string | undefined {
+    const forkAgent = foreground?.claudeAgent();
+    if (forkAgent !== undefined) {
+      return forkAgent;
+    }
+
+    const tagged = activeAgentName(event.systemPromptOptions);
+    return typeof tagged === "string" ? (claudeAgent ?? tagged) : undefined;
+  }
+
   function finishStopSequence(): void {
     consecutiveBlockCount = 0;
     capNotifiedThisSession = false;
@@ -505,6 +603,21 @@ export function createHooksRuntime({
 
   return {
     backgroundChild,
+    foregroundChild: foreground !== undefined,
+    childReports,
+    childSession,
+    isOpen(): boolean {
+      return foreground?.isOpen() ?? true;
+    },
+    projectFolder,
+    host(own: HooksHost): HooksHost {
+      return foreground?.host() ?? own;
+    },
+    recordSubagentEnd(ended: boolean): void {
+      if (foreground !== undefined) {
+        foreground.marks.ended = ended;
+      }
+    },
     acquireAgentGuard,
     get agentCheckSignal(): AbortSignal {
       return agentChecks.signal;
@@ -583,7 +696,7 @@ export function createHooksRuntime({
     },
 
     isProjectTrusted(cwd: string): boolean {
-      return trustedProject === cwd;
+      return trustedProject === projectFolder(cwd);
     },
 
     setMcpServers(scope: Scope, entries: readonly McpServerEntry[]): void {
@@ -771,20 +884,20 @@ export function createHooksRuntime({
       }
 
       childIdentitySessionId = sessionId;
-      if (!isSubagentChild(process.env)) {
+      if (!childSession()) {
         childIdentity = { kind: "main" };
         return;
       }
 
-      const agentType = activeAgentName(event.systemPromptOptions);
+      const agentType = childAgentType(event);
       childIdentity =
-        typeof agentType === "string"
-          ? { kind: "known", agentType: claudeAgent ?? agentType, childId: sessionId }
-          : { kind: "unavailable" };
+        agentType === undefined
+          ? { kind: "unavailable" }
+          : { kind: "known", agentType, childId: sessionId };
     },
 
     childIdentityFor(sessionId: string): ChildIdentity {
-      if (!isSubagentChild(process.env)) {
+      if (!childSession()) {
         return { kind: "main" };
       }
 
@@ -792,7 +905,7 @@ export function createHooksRuntime({
         return { kind: "unavailable" };
       }
 
-      const root = childRoot?.root;
+      const root = foreground?.root ?? childRoot?.root;
       return childIdentity.kind === "known" && root !== undefined
         ? { ...childIdentity, root }
         : childIdentity;
@@ -805,7 +918,8 @@ export function createHooksRuntime({
     },
 
     childRootResolved(sessionId: string): boolean {
-      return childRoot?.sessionId === sessionId;
+      // D-FCH-02: a foreground child is told its root, so nothing reads it.
+      return foreground !== undefined || childRoot?.sessionId === sessionId;
     },
 
     markSubagentStarted(sessionId: string): boolean {
@@ -814,6 +928,10 @@ export function createHooksRuntime({
       }
 
       subagentStarts.add(sessionId);
+      if (foreground !== undefined) {
+        foreground.marks.started = true;
+      }
+
       return true;
     },
 

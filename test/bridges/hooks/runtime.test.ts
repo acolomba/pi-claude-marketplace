@@ -20,6 +20,9 @@ import type {
   SkillHookShare,
 } from "../../../extensions/pi-claude-marketplace/bridges/hooks/routing-state.ts";
 import type {
+  ChildReports,
+  ForegroundChild,
+  HooksHost,
   HooksRuntime,
   HooksRuntimeChildEntry,
   SkillHookChange,
@@ -1648,4 +1651,260 @@ test("a listener failure does not interrupt skill hook removal", () => {
       plugin: "demo",
     });
   });
+});
+
+const MAIN_ROOT = { sessionId: "main-session", transcriptPath: "/sessions/main.jsonl" };
+
+// What a foreground child takes from the main session `main-session` at `/main`.
+function foregroundChild(overrides: Partial<ForegroundChild> = {}): ForegroundChild {
+  return {
+    root: MAIN_ROOT,
+    projectFolder: "/main",
+    claudeAgent: () => undefined,
+    host: () => undefined,
+    isOpen: () => true,
+    marks: { started: false, ended: false },
+    ...overrides,
+  };
+}
+
+function sessionOf(name: string): HooksHost {
+  return {
+    pi: { name } as unknown as HooksHost["pi"],
+    ctx: { name } as unknown as HooksHost["ctx"],
+  };
+}
+
+for (const { title, claudeAgent, prompt, agentType } of [
+  {
+    title: "the agent name of the companion's tag",
+    claudeAgent: undefined,
+    prompt: RUNNER_TAG,
+    agentType: "demo:runner",
+  },
+  {
+    title: "Claude Code's name of a fork's agent",
+    claudeAgent: "Explore",
+    prompt: '<active_agent name="Explore-fork-1a2b3c4d"/>\n\n',
+    agentType: "Explore",
+  },
+  {
+    title: "Claude Code's name of a fork's agent without a tag",
+    claudeAgent: "Explore",
+    prompt: undefined,
+    agentType: "Explore",
+  },
+]) {
+  test(
+    `D-FCH-02: without a child marker, a foreground child's identity has ${title} and names the main session`,
+    { concurrency: false },
+    (t) => {
+      // arrange
+      setChildMarker(t, "0");
+      const runtime = createHooksRuntime({
+        foreground: foregroundChild({ claudeAgent: () => claudeAgent }),
+      });
+
+      // act
+      runtime.captureChildIdentity(identityEvent(prompt), "child-session");
+
+      // assert
+      assert.deepStrictEqual(runtime.childIdentityFor("child-session"), {
+        kind: "known",
+        agentType,
+        childId: "child-session",
+        root: MAIN_ROOT,
+      });
+    },
+  );
+}
+
+test(
+  "D-FCH-02: a foreground child whose agent has no name has no identity",
+  { concurrency: false },
+  (t) => {
+    // arrange
+    setChildMarker(t, "0");
+    const runtime = createHooksRuntime({ foreground: foregroundChild() });
+
+    // act
+    runtime.captureChildIdentity(identityEvent(), "child-session");
+
+    // assert
+    assert.deepStrictEqual(runtime.childIdentityFor("child-session"), { kind: "unavailable" });
+  },
+);
+
+test("D-FCH-02: a foreground child's root is resolved from the start and no other root replaces it", () => {
+  // arrange
+  const runtime = createHooksRuntime({ foreground: foregroundChild() });
+  runtime.captureChildIdentity(identityEvent(RUNNER_TAG), "child-session");
+  const resolvedAtStart = runtime.childRootResolved("child-session");
+
+  // act
+  runtime.recordChildRoot("child-session", { sessionId: "launcher", transcriptPath: "" });
+
+  // assert
+  assert.strictEqual(resolvedAtStart, true);
+  assert.deepStrictEqual(runtime.childIdentityFor("child-session"), {
+    kind: "known",
+    agentType: "demo:runner",
+    childId: "child-session",
+    root: MAIN_ROOT,
+  });
+});
+
+for (const { title, marker, options, kinds } of [
+  {
+    title: "a main session is no child",
+    marker: "0",
+    options: {},
+    kinds: { childSession: false, foregroundChild: false, backgroundChild: false },
+  },
+  {
+    title: "a session with the companion's marker is a child",
+    marker: "1",
+    options: {},
+    kinds: { childSession: true, foregroundChild: false, backgroundChild: false },
+  },
+  {
+    title: "a background child needs no marker",
+    marker: "0",
+    options: { backgroundChild: true },
+    kinds: { childSession: true, foregroundChild: false, backgroundChild: true },
+  },
+  {
+    title: "a foreground child needs no marker",
+    marker: "0",
+    options: { foreground: foregroundChild() },
+    kinds: { childSession: true, foregroundChild: true, backgroundChild: false },
+  },
+]) {
+  test(`D-FCH-02: ${title}`, { concurrency: false }, (t) => {
+    // arrange
+    setChildMarker(t, marker);
+
+    // act
+    const runtime = createHooksRuntime(options);
+
+    // assert
+    assert.deepStrictEqual(
+      {
+        childSession: runtime.childSession(),
+        foregroundChild: runtime.foregroundChild,
+        backgroundChild: runtime.backgroundChild,
+      },
+      kinds,
+    );
+  });
+}
+
+test("D-FCH-02: a foreground child uses the main session's project, with its trust, wherever it works", () => {
+  // arrange
+  const runtime = createHooksRuntime({ foreground: foregroundChild() });
+
+  // act
+  runtime.recordProjectTrust("/main", true);
+
+  // assert
+  assert.strictEqual(runtime.projectFolder("/elsewhere"), "/main");
+  assert.strictEqual(runtime.isProjectTrusted("/elsewhere"), true);
+});
+
+test("D-FCH-02: the trust of a foreground child's own folder says nothing about the main session's project", () => {
+  // arrange
+  const runtime = createHooksRuntime({ foreground: foregroundChild() });
+
+  // act
+  runtime.recordProjectTrust("/elsewhere", true);
+
+  // assert
+  assert.strictEqual(runtime.isProjectTrusted("/elsewhere"), false);
+});
+
+test("D-FCH-02: a foreground child's host is the main session, and the child itself once that closed", () => {
+  // arrange
+  const main = sessionOf("main");
+  const child = sessionOf("child");
+  let open: HooksHost | undefined = main;
+  const runtime = createHooksRuntime({ foreground: foregroundChild({ host: () => open }) });
+  const whileOpen = runtime.host(child);
+
+  // act
+  open = undefined;
+
+  // assert
+  assert.strictEqual(whileOpen, main);
+  assert.strictEqual(runtime.host(child), child);
+});
+
+test("D-FCH-02: a foreground child is open only while its port says so", () => {
+  // arrange
+  let open = false;
+  const runtime = createHooksRuntime({ foreground: foregroundChild({ isOpen: () => open }) });
+  const closed = runtime.isOpen();
+
+  // act
+  open = true;
+
+  // assert
+  assert.deepStrictEqual({ closed, opened: runtime.isOpen() }, { closed: false, opened: true });
+});
+
+test("D-FCH-02: any other session is open, is its own host, and uses its own folder", () => {
+  // arrange
+  const own = sessionOf("own");
+
+  // act
+  const runtime = createHooksRuntime();
+
+  // assert
+  assert.strictEqual(runtime.isOpen(), true);
+  assert.strictEqual(runtime.host(own), own);
+  assert.strictEqual(runtime.projectFolder("/work"), "/work");
+});
+
+test("D-FCH-04: a foreground child's first start and its end set its marks", () => {
+  // arrange
+  const { marks } = foregroundChild();
+  const runtime = createHooksRuntime({ foreground: foregroundChild({ marks }) });
+
+  // act
+  runtime.markSubagentStarted("child-session");
+  const afterStart = { ...marks };
+  runtime.recordSubagentEnd(true);
+  const afterEnd = { ...marks };
+  runtime.recordSubagentEnd(false);
+
+  // assert
+  assert.deepStrictEqual(
+    { afterStart, afterEnd, afterTurn: marks },
+    {
+      afterStart: { started: true, ended: false },
+      afterEnd: { started: true, ended: true },
+      afterTurn: { started: true, ended: false },
+    },
+  );
+});
+
+test("D-FCH-04: a session with no marks records no end", () => {
+  // arrange
+  const runtime = createHooksRuntime();
+
+  // act & assert
+  assert.doesNotThrow(() => {
+    runtime.recordSubagentEnd(true);
+  });
+});
+
+test("D-FCH-04: a runtime hands out the child reports it was given", () => {
+  // arrange
+  const childReports: ChildReports = { expected: () => false, of: () => undefined };
+
+  // act
+  const runtime = createHooksRuntime({ childReports });
+
+  // assert
+  assert.strictEqual(runtime.childReports, childReports);
+  assert.strictEqual(createHooksRuntime().childReports, undefined);
 });
