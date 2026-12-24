@@ -20,7 +20,7 @@ A scenario that the pin cannot run goes into the `onlyInPi` list of `scripts/tui
 | [text-editing.feature](../../../features/plugin/tui/text-editing.feature) | T2, T6, T10, T11, T12, T14, T15, T16, T17 |
 | [filters.feature](../../../features/plugin/tui/filters.feature) | F1, F8, F9, F12, F15, F19, F20, F21, N12, N17, N20 |
 | [pointer.feature](../../../features/plugin/tui/pointer.feature) | P1, P2, P5, P6, P7, P7-notice, P9, P15, P15-mixed, P18 |
-| [plugin-info.feature](../../../features/plugin/tui/plugin-info.feature) | D6, D7, D8, D9, D10, D11 |
+| [plugin-info.feature](../../../features/plugin/tui/plugin-info.feature) | D6, D7, D8, D9, D9-variables, D9-state, D10, D11 |
 | [terminal.feature](../../../features/plugin/tui/terminal.feature) | L5, L6 |
 
 Two older scenarios show the sentence of F20 for an empty Browse since Filters ships: "A shared marketplace keeps each scope's installation and availability" in browse.feature (C3) and "A project installation uses a user marketplace only when the project lacks it" in install-scope.feature. Their other steps did not change.
@@ -196,7 +196,7 @@ P9 and P15 use the catalog of P8, where only eight plugins can be installed, so 
 
 ## Rows and Info
 
-Project `tools` offers the plugins. Info shows its facts in this order: identity, version, status, description, supported kinds, left-out hooks and servers, reasons, notes, companions, dependencies, and the sentence about a remote or an unavailable plugin. In D6, D7 and D11 Pi also runs `/claude:plugin info` for the same plugin and checks every field of its result.
+Project `tools` offers the plugins. Info shows its facts in this order: identity, version, status, description, supported kinds, left-out hooks and servers, reasons, notes, companions, what each MCP server lacks, dependencies, and the sentence about a remote or an unavailable plugin. In D6, D7, D9-variables, D9-state and D11 Pi also runs `/claude:plugin info` for the same plugin and checks every field of its result.
 
 | ID | Scenario title | Initial facts, keys and observable result |
 | --- | --- | --- |
@@ -204,12 +204,49 @@ Project `tools` offers the plugins. Info shows its facts in this order: identity
 | D7 | Info names the reasons of an unavailable plugin | The files of `lib` are gone. Its page says `source missing`, and Info adds that Partial cannot override the result. |
 | D8 | Info names the options that are not set | `app` has a required option `token` without a default. Info says so in one line, without a second line for the reason. |
 | D9 | Info marks a companion extension that is not loaded | `app` has an agent, and pi-subagents is not loaded. Info and the install form say that it is a runtime requirement and that the installation can proceed. The install then succeeds. |
+| D9-variables | Info names the variables that a server does not get | The server `api` of `app` reads `ANTHROPIC_API_KEY` and `PI_CM_UNSET_TOKEN` in its headers. Info and the install form name the second as not set and the first as a credential that the server never gets. Runs with each MCP implementation. |
+| D9-state | Info names the state of an installed server (BLT-05) | The address of the server reads `PI_CM_UNSET_PORT`, which is not set, so Pi's built-in MCP refuses the server. Info of the installed plugin says `not loaded` and names the variable. Runs with the built-in MCP only, because pi-mcp-adapter asks a question about the server that covers the editor. |
 | D10 | Info lists the declared dependencies | `app` depends on `lint` and `lib`. Info lists both addresses. |
 | D11 | Info of a plugin that was not fetched says what is unknown | `lib` and `lint` have GitHub sources. Info says that their compatibility is unknown, names no kind as supported, and lists the dependency that the catalog gives `lint`. Pi only: the git host receives no request. |
+
+The comparison of D9-variables leaves out the install form, because the pin's Partial and Map model take rows there until Phase 4. The shared scenario checks the lines of the form on both sides.
 
 The pin opens the page of a partial or a remote plugin on `Install`, and Pi hides `Install` there until Phase 4. The scenario runner and the comparison send one more `End` to the pin alone. The comparison saves both frames of the pin and uses the second one.
 
 Until Phase 4 the pin gives two rows of a short install form to Partial and Map model. At 60 by 20 and at 61 by 21 the comparison fills those two rows with the next two lines of the pin's own text, in D9, R11-agent, R13-overflow and R14.
+
+### Facts of the typed command
+
+`/claude:plugin info` prints a `PluginInfoRow`, with one `McpServerSummaryEntry` for each MCP server. Info reads the same row. Each field of the two types is here, with its place in Info or the reason why it has none. The prefix `mcp.` marks a field of a server.
+
+| Field | Place in Info, or the reason |
+| --- | --- |
+| `status` | `Status:`, from the row of the list. The list also tells an upgradable plugin from an installed one. For a `failed` row the page shows the printed text of the command in place of Info |
+| `name` | First line |
+| `version` | `Version:`, from the row of the list, which follows the same version rule. `unknown` when there is none |
+| `scope` | First line, in brackets |
+| `description` | Its own line, or `No description provided.` |
+| `reasons` | One line for each, after `⊘`. Two are dropped: `options not set` when a note names the options, and `installs disabled` after an install in the same browser |
+| `notes` | One line for each |
+| `clone` | No place. Only `info --fetch` clones, and Fetch comes in Phase 3 |
+| `marketplaceSubject` | No place. It is never on the row of a plugin, and the command never prints it |
+| `componentsResolved` | No line of its own. When it is false, a reason or the sentence about unknown compatibility says why no kind is listed |
+| `components` | One line for each kind, `<kind> · supported`, and one line for each hook and server that Pi leaves out. The next six rows give the parts |
+| `agents` | The kind only, as on the pin. The typed command lists every name |
+| `commands` | The kind only, as on the pin. The typed command lists every name |
+| `hooks` | The kind, and each hook that Pi leaves out with its event and matcher. The typed command lists every hook |
+| `mcp` | The kind, and the lines of the `mcp.` rows below |
+| `skills` | The kind only, as on the pin. The typed command lists every name |
+| `workflows` | The kind only, as on the pin. The typed command lists every name |
+| `requires` | `Requires <companion>` for a loaded companion, and the sentence about a runtime requirement for a missing one |
+| `dependencies` | `Dependencies:` |
+| `mcp.name` | In each line about the server. A healthy server needs nothing from the user, so only its kind is there |
+| `mcp.registeredName` | No place. Info uses the name that the plugin gives the server, as the pin does |
+| `mcp.unsupportedFeature` | The line of the left-out server, after the dash |
+| `mcp.unsetVariables` | `Runtime: MCP server: <server> · variables not set: <names>` |
+| `mcp.withheldVariables` | `Runtime: MCP server: <server> · credentials it never gets: <names>` |
+| `mcp.status` | `Runtime: MCP server: <server> · <state>`, in the words of the typed command. `connected` and `cached, connects on first use` give no line, because the server is healthy |
+| Autoupdate setting, in the header of the command | Not a fact about the plugin. The page of its marketplace has it as `Autoupdate:` |
 
 ### Fault runs
 
@@ -219,6 +256,8 @@ Until Phase 4 the pin gives two rows of a short install form to Partial and Map 
 | D7 | 11 | missing fact | Info without `⊘ source missing` |
 | D8 | 10 | missing fact | Info without the line about `token` |
 | D9 | 7 | missing fact | Info without the line about pi-subagents |
+| D9-variables | 8 | missing fact | Info without the two lines about variables |
+| D9-state | 9 | missing fact | Info without the state and the variable of the server |
 | D10 | 9 | missing fact | Info without its dependencies |
 | D11 | 9 | false support | `Skills · supported` in place of the sentence about unknown compatibility |
 
@@ -315,7 +354,7 @@ In a terminal without inverse styling, the full tab strip from 80 columns does n
 | D6 | Case D6 with both MCP implementations. Unit in `info-rows.test.ts`: a kind with kept and left-out entries, and hooks that nobody checked. |
 | D7 | Cases D6 and D7. Unit in `info-rows.test.ts`: `installs disabled` before and after an install, and `source missing` on a disabled plugin. |
 | D8 | Case D8. Unit in `info-rows.test.ts`: the note about one option, the note about several, and no note. |
-| D9 | Case D9. Unit in `info-rows.test.ts`: missing companions stand before the loaded one. |
+| D9 | Cases D9, D9-variables and D9-state. Unit in `info-rows.test.ts`: missing companions stand before the loaded one, and each state and variable of a server has its line. |
 | D10 | Case D10. Unit in `info-rows.test.ts`: an available and an unavailable plugin, and an empty list. |
 | D11 | Case D11. Unit in `plugin-browser.test.ts`, titled `PBC-04`: opening Info runs the offline info command alone. |
 | D12 | Unit in `plugin-browser.test.ts`, titled `PBC-04`: an unreadable catalog keeps its warning during a search, and the hits of the other marketplace stay. |
@@ -355,6 +394,7 @@ In a terminal without inverse styling, the full tab strip from 80 columns does n
 | P15-mixed: the pin moves the marker and the view by the number of plugins on the shown page, so it leaves out plugins where the next page has room for fewer. Pi starts the next page after the last plugin shown, and ends the page before at the first one | TUI-S18: a page key moves by one visible page. Where all rows have one height, both sides show the same pages. The route of the comparison pages only where the pin leaves out nothing. |
 | D8: the pin says `{options not set} token. Partial installation leaves these options unset.` and Pi shows the note of `/claude:plugin info` | The browser and the typed command use one wording. The route of the comparison ends before Info. |
 | D10 and R13-overflow: the pin has no line for dependencies | PBC-04. The comparison writes the line from the fixture onto the blank rows below the last line of the pin's Info. This rule has no end date. |
+| D9-variables and D9-state: the pin names the MCP implementation, `MCP implementation: builtin`, and Pi names the companion, `Requires mcp` | PBC-04. Pi uses the word of the typed command. In Info the comparison replaces that one row. The scenario runner does the same, and drops the row from the install form, where Pi names only a missing companion. This rule has no end date. |
 
 ### Allowances that stay in the comparison
 
@@ -368,11 +408,12 @@ I read every rule of `scripts/tui-compare.mjs` and `scripts/tui-scenarios.mjs` o
 | `Bootstrap ^B`, `Add marketplace ^N`, marketplace `Actions ^A`, Update marketplace, Enable autoupdate, Remove marketplace, and the sentences that name them | Phase 6 |
 | `? help` | Phase 8 |
 
-Three rules have no end, because each is a decided difference and not a hidden control:
+Four rules have no end, because each is a decided difference and not a hidden control:
 
 - D-PBT-06: the marker of the removal question in a terminal without inverse styling.
 - D-PBT-07: installed names in alphabetical order on the page of a marketplace.
 - PBC-04: the line `Dependencies:` in Info. The pin has no such line, and this area must show what a plugin needs.
+- PBC-04: `Requires mcp` in Info, where the pin has `MCP implementation: builtin`.
 
 ### Where the two sides are not compared
 
@@ -399,7 +440,7 @@ This is the audit table of [02-08-PLAN.md](02-08-PLAN.md), checked row by row ag
 | Requirement | PBN-08 | Fit, hints, monochrome, recovery | Covered for each hint that exists. TUI-S87 is open | S9, F9, F20, L5, L6, K4, the full matrix |
 | Requirement | PBC-02 | Matching, order, no limit | Covered | S1, S11, P8 |
 | Requirement | PBC-03 | Statuses and marketplace checklist | Covered | S3, F9 to F22 |
-| Requirement | PBC-04 | Rows and Info with unknowns | Covered, with the assumption in [02-07-SUMMARY.md](02-07-SUMMARY.md): nothing proves that the list of facts is complete | D1 to D12 |
+| Requirement | PBC-04 | Rows and Info with unknowns | Covered. "Facts of the typed command" accounts for every field of the info command | D1 to D12 |
 | Requirement | PBC-07 | Work per key and per wheel step | Covered | The tests titled `PBC-07` at 100 and 2,000 plugins, and the timings below |
 | Research | Module split, cache rule | Six new modules, one kept result for each list | Covered | `browser-list`, `browser-text`, `info-rows`, `pointer`, `text-editor` and `viewport`, each with its test pair |
 | Research | Harness gaps, restaging | Keys, readers, pointer, expired rules | Covered | The self-test and both audits |
@@ -436,6 +477,8 @@ No tool checks these sentences as a whole. Each row says where to look.
 | PBN-06. No action may be reachable by pointer only | The unit tests titled `TUI-S83`, one for each kind of target with the keys that do the same |
 | PBN-06. A press, a canceled click or an event of another button must never change an installation, a configuration or a choice | Case P2 compares the files of both scopes. The unit tests titled `TUI-S81` and `TUI-S88` |
 | PBC-04. An unknown or unsupported fact must never read as supported or compatible | Cases D6 and D11. The unit tests of `info-rows.ts` titled `PBC-04`. An unavailable plugin with readable files lists `Skills · supported` above its reasons, as the prototype does |
+| PBC-04. Info must never show the value of a variable that a server reads | Cases D9-variables and D9-state. The typed row holds names only, and `info-rows.ts` reads no environment |
+| PBC-04. A Runtime line must never say that the plugin cannot be installed | The three forms of the line in "Facts of the typed command". In case D9-variables the install form shows them above an Install that is offered |
 | PBC-04. Info must never start a download to fill an unknown | Case D11: the git host receives no request. The unit test "Info and its page run the offline info command alone" |
 | PBN-08. A terminal below the minimum size must never act on input for a hidden control | Cases K4 and L6. L6 sends text, Enter and a click on a hidden option, then compares the files of both scopes. The unit test "ignores the pointer in a terminal that is too small" |
 | PBN-08. Focus must never be shown by color alone | Cases L5 and M3-plain, and every cell of the monochrome theme. Without inverse styling, the full tab strip does not show the open tab, on the pin and in Pi |
