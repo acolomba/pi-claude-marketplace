@@ -20,6 +20,8 @@ import type { TestContext } from "node:test";
 
 const REGISTRY = Symbol.for("pi-subagents.required-child-extensions.v1");
 
+const CEILINGS = Symbol.for("pi-subagents.capability-ceiling.v1");
+
 const SESSION = "session-1";
 
 interface Entry {
@@ -28,7 +30,20 @@ interface Entry {
 }
 
 interface Registry {
+  readonly registerRequiredChildExtensions: (input: {
+    readonly sessionId: string;
+    readonly extensions: readonly Entry[];
+  }) => { readonly dispose: () => void };
   readonly resolveRequiredChildExtensions: (sessionId: string) => readonly Entry[];
+}
+
+interface Ceilings {
+  readonly registerSubagentCapabilityCeiling: (options: {
+    readonly sessionId: string;
+    readonly source: string;
+    readonly ceiling: { readonly denyExtensions: boolean };
+  }) => { readonly dispose: () => void };
+  readonly resolveCurrentSubagentCapabilityCeiling: (sessionId: string) => unknown;
 }
 
 interface Planner {
@@ -74,10 +89,24 @@ async function loadRegistry(): Promise<Registry> {
   );
 }
 
-/** The paths that the peer loads in a foreground child of an agent with an extension of its own. */
+async function loadCeilings(): Promise<Ceilings> {
+  return importPeerModule<Ceilings>(
+    await findPiSubagentsPackage(),
+    "src",
+    "runs",
+    "shared",
+    "capability-ceiling.js",
+  );
+}
+
+/**
+ * The paths that the peer loads in a foreground child of an agent with an
+ * extension of its own, under the ceiling that holds for the session.
+ */
 async function plannedPaths(
   cwd: string,
   agentExtension: string,
+  capabilityCeiling: (sessionId: string) => unknown = () => undefined,
 ): Promise<(sessionId: string) => readonly string[]> {
   const planner = await importPeerModule<Planner>(
     await findPiSubagentsPackage(),
@@ -95,6 +124,7 @@ async function plannedPaths(
       sessionEnabled: false,
       parentSessionId: sessionId,
       extensions: [agentExtension],
+      capabilityCeiling: capabilityCeiling(sessionId),
       systemPrompt: "Inspect",
     }).session.extensionPaths;
 }
@@ -117,4 +147,62 @@ test("D-FCH-01: pi-subagents loads the entry after the agent's own extension, in
   assert.deepStrictEqual(registry.resolveRequiredChildExtensions("session-2"), []);
   assert.deepStrictEqual(planned(SESSION), [files.agent, files.entry]);
   assert.deepStrictEqual(planned("session-2"), [files.agent]);
+});
+
+test("FCH-07: pi-subagents refuses a launch with the entry under a denying ceiling and plans it after a refresh", async (t) => {
+  // arrange
+  keepGlobal(t, REGISTRY);
+  keepGlobal(t, CEILINGS);
+  const { cwd, files } = await extensionFiles(t, ["entry", "agent"]);
+  const ceilings = await loadCeilings();
+  const planned = await plannedPaths(cwd, files.agent, (sessionId) =>
+    ceilings.resolveCurrentSubagentCapabilityCeiling(sessionId),
+  );
+  const extension = createRequiredChildExtension({ id: "demo-host", path: files.entry });
+  extension.refresh(SESSION);
+  const ceiling = ceilings.registerSubagentCapabilityCeiling({
+    sessionId: SESSION,
+    source: "probe",
+    ceiling: { denyExtensions: true },
+  });
+  assert.throws(() => planned(SESSION), {
+    message: "Capability ceiling from probe denies extensions but this host requires: demo-host.",
+  });
+
+  // act
+  extension.refresh(SESSION);
+  const denied = planned(SESSION);
+  ceiling.dispose();
+  extension.refresh(SESSION);
+  const allowed = planned(SESSION);
+
+  // assert
+  assert.deepStrictEqual(denied, []);
+  assert.deepStrictEqual(allowed, [files.agent, files.entry]);
+});
+
+test("D-FCH-01: another host's own registration stays valid beside the entry and after it", async (t) => {
+  // arrange
+  keepGlobal(t, REGISTRY);
+  const { files } = await extensionFiles(t, ["entry", "other"]);
+  const registry = await loadRegistry();
+  const other = { id: "other-host", path: files.other };
+  const registration = registry.registerRequiredChildExtensions({
+    sessionId: SESSION,
+    extensions: [other],
+  });
+  const extension = createRequiredChildExtension({ id: "demo-host", path: files.entry });
+
+  // act
+  extension.refresh(SESSION);
+  const beside = registry.resolveRequiredChildExtensions(SESSION);
+  extension.withdraw();
+  const after = registry.resolveRequiredChildExtensions(SESSION);
+  registration.dispose();
+  const disposed = registry.resolveRequiredChildExtensions(SESSION);
+
+  // assert
+  assert.deepStrictEqual(beside, [other, { id: "demo-host", path: files.entry }]);
+  assert.deepStrictEqual(after, [other]);
+  assert.deepStrictEqual(disposed, []);
 });

@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, realpath, rename, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
@@ -10,6 +10,8 @@ import type { TestContext } from "node:test";
 
 // The names are pi-subagents' own.
 const REGISTRY = Symbol.for("pi-subagents.required-child-extensions.v1");
+
+const CEILINGS = Symbol.for("pi-subagents.capability-ceiling.v1");
 
 const DEBUG_VARIABLE = "PI_CLAUDE_MARKETPLACE_DEBUG";
 
@@ -31,6 +33,12 @@ function hostWith(entries: unknown): object {
 function entriesOf(host: object, session = SESSION): unknown {
   const registry = Reflect.get(host, REGISTRY) as { bySession: Map<string, unknown> } | undefined;
   return registry?.bySession.get(session);
+}
+
+/** Replaces what `host` holds for the session, as another extension does. */
+function setEntries(host: object, entries: unknown): void {
+  const { bySession } = Reflect.get(host, REGISTRY) as { bySession: Map<string, unknown> };
+  bySession.set(SESSION, entries);
 }
 
 /** A folder of the case, by its real path, with the entry's file in it. */
@@ -263,13 +271,12 @@ test("D-FCH-01: the entry counts as registered as long as the session's list hol
   // arrange
   const { file } = await entryFile(t);
   const host = hostWith([]);
-  const sessions = (Reflect.get(host, REGISTRY) as { bySession: Map<string, unknown> }).bySession;
   const extension = createRequiredChildExtension({ id: ID, path: file }, host);
   const before = extension.registered();
   extension.refresh(SESSION);
-  sessions.set(SESSION, [...(entriesOf(host) as readonly Entry[]), { id: "late", path: "/l.ts" }]);
+  setEntries(host, [...(entriesOf(host) as readonly Entry[]), { id: "late", path: "/l.ts" }]);
   const withLater = extension.registered();
-  sessions.set(SESSION, [{ id: "late", path: "/l.ts" }]);
+  setEntries(host, [{ id: "late", path: "/l.ts" }]);
 
   // act
   const withoutEntry = extension.registered();
@@ -278,7 +285,7 @@ test("D-FCH-01: the entry counts as registered as long as the session's list hol
   assert.deepStrictEqual([before, withLater, withoutEntry], [false, true, false]);
 });
 
-test("D-FCH-01: a host whose registry cannot be read registers nothing", async (t) => {
+test("D-FCH-01: a host whose registry cannot be read registers nothing and causes no failure", async (t) => {
   // arrange
   const { file } = await entryFile(t);
   const host = Object.defineProperty({}, REGISTRY, {
@@ -287,12 +294,277 @@ test("D-FCH-01: a host whose registry cannot be read registers nothing", async (
     },
   });
   const extension = createRequiredChildExtension({ id: ID, path: file }, host);
-  const lines = debugLineCount(t);
 
   // act
   extension.refresh(SESSION);
 
   // assert
   assert.strictEqual(extension.registered(), false);
+});
+
+for (const { label, replace } of [
+  { label: "is gone", replace: () => Promise.resolve() },
+  { label: "is a folder now", replace: (file: string) => mkdir(file) },
+]) {
+  test(`FCH-07: a refresh takes the entry back when its file ${label}`, async (t) => {
+    // arrange
+    const { file } = await entryFile(t);
+    const host = {};
+    const extension = createRequiredChildExtension({ id: ID, path: file }, host);
+    extension.refresh(SESSION);
+    await rename(file, `${file}.old`);
+    await replace(file);
+    const lines = debugLineCount(t);
+
+    // act
+    extension.refresh(SESSION);
+
+    // assert
+    assert.deepStrictEqual(host, { [REGISTRY]: { version: 1, bySession: new Map() } });
+    assert.strictEqual(extension.registered(), false);
+    assert.strictEqual(lines(), 1);
+  });
+}
+
+test("FCH-07: a refresh registers the entry again once its file is back", async (t) => {
+  // arrange
+  const { file } = await entryFile(t);
+  const host = {};
+  const extension = createRequiredChildExtension({ id: ID, path: file }, host);
+  extension.refresh(SESSION);
+  await rename(file, `${file}.old`);
+  extension.refresh(SESSION);
+  await rename(`${file}.old`, file);
+
+  // act
+  extension.refresh(SESSION);
+
+  // assert
+  assert.deepStrictEqual(host, hostWith([{ id: ID, path: file }]));
+});
+
+test("FCH-07: a refresh replaces the entry when its link leads to another file", async (t) => {
+  // arrange
+  const { folder, file } = await entryFile(t);
+  const link = path.join(folder, "link.ts");
+  const next = path.join(folder, "next.ts");
+  await writeFile(next, "export default () => undefined;\n");
+  await symlink(file, link);
+  const host = {};
+  const extension = createRequiredChildExtension({ id: ID, path: link }, host);
+  extension.refresh(SESSION);
+  await rm(link);
+  await symlink(next, link);
+
+  // act
+  extension.refresh(SESSION);
+
+  // assert
+  assert.deepStrictEqual(host, hostWith([{ id: ID, path: next }]));
+});
+
+test("D-FCH-01: a refresh for another session takes the entry out of the first one", async (t) => {
+  // arrange
+  const { file } = await entryFile(t);
+  const host = {};
+  const extension = createRequiredChildExtension({ id: ID, path: file }, host);
+  extension.refresh("session-0");
+
+  // act
+  extension.refresh(SESSION);
+
+  // assert
+  assert.deepStrictEqual(host, hostWith([{ id: ID, path: file }]));
+});
+
+const ALLOWING = { source: "one", ceiling: { version: 1, denyExtensions: false } };
+
+const DENYING = { source: "two", ceiling: { version: 1, denyExtensions: true } };
+
+for (const { label, ceilings } of [
+  {
+    label: "a ceiling that denies extensions",
+    ceilings: new Map([[SESSION, new Map([[1, DENYING]])]]),
+  },
+  {
+    label: "one denying ceiling beside another",
+    ceilings: new Map([
+      [
+        SESSION,
+        new Map([
+          [1, ALLOWING],
+          [2, DENYING],
+        ]),
+      ],
+    ]),
+  },
+  { label: "a ceiling registry of another shape", ceilings: {} },
+  { label: "a null ceiling registry", ceilings: null },
+  { label: "a session whose ceilings are no map", ceilings: new Map([[SESSION, [ALLOWING]]]) },
+  {
+    label: "a registration that is no object",
+    ceilings: new Map([[SESSION, new Map([[1, null]])]]),
+  },
+  {
+    label: "a registration without a ceiling",
+    ceilings: new Map([[SESSION, new Map([[1, { source: "one" }]])]]),
+  },
+  {
+    label: "a ceiling that does not say whether it denies extensions",
+    ceilings: new Map([[SESSION, new Map([[1, { source: "one", ceiling: { version: 1 } }]])]]),
+  },
+]) {
+  test(`FCH-07: a refresh takes the entry back under ${label}`, async (t) => {
+    // arrange
+    const { file } = await entryFile(t);
+    const host = {};
+    const extension = createRequiredChildExtension({ id: ID, path: file }, host);
+    extension.refresh(SESSION);
+    Reflect.set(host, CEILINGS, ceilings);
+    const lines = debugLineCount(t);
+
+    // act
+    extension.refresh(SESSION);
+
+    // assert
+    assert.strictEqual(entriesOf(host), undefined);
+    assert.strictEqual(extension.registered(), false);
+    assert.strictEqual(lines(), 1);
+  });
+}
+
+for (const { label, ceilings } of [
+  {
+    label: "ceilings that all allow extensions",
+    ceilings: new Map([
+      [
+        SESSION,
+        new Map([
+          [1, ALLOWING],
+          [2, ALLOWING],
+        ]),
+      ],
+    ]),
+  },
+  {
+    label: "a ceiling of another session",
+    ceilings: new Map([["session-2", new Map([[1, DENYING]])]]),
+  },
+]) {
+  test(`FCH-07: the entry stays registered under ${label}`, async (t) => {
+    // arrange
+    const { file } = await entryFile(t);
+    const host = { [CEILINGS]: ceilings };
+    const extension = createRequiredChildExtension({ id: ID, path: file }, host);
+    extension.refresh(SESSION);
+    const entries = entriesOf(host);
+
+    // act
+    extension.refresh(SESSION);
+
+    // assert
+    assert.deepStrictEqual(entries, [{ id: ID, path: file }]);
+    assert.strictEqual(entriesOf(host), entries);
+  });
+}
+
+test("D-FCH-01: a withdrawal puts back the other host's own list", async (t) => {
+  // arrange
+  const { file } = await entryFile(t);
+  const others = Object.freeze([Object.freeze({ id: "other", path: "/other.ts" })]);
+  const host = hostWith(others);
+  const extension = createRequiredChildExtension({ id: ID, path: file }, host);
+  extension.refresh(SESSION);
+
+  // act
+  extension.withdraw();
+
+  // assert
+  assert.strictEqual(entriesOf(host), others);
+  assert.strictEqual(extension.registered(), false);
+});
+
+test("D-FCH-01: a withdrawal keeps an entry that another extension added later", async (t) => {
+  // arrange
+  const { file } = await entryFile(t);
+  const other = Object.freeze({ id: "other", path: "/other.ts" });
+  const late = Object.freeze({ id: "late", path: "/late.ts" });
+  const host = hostWith(Object.freeze([other]));
+  const extension = createRequiredChildExtension({ id: ID, path: file }, host);
+  extension.refresh(SESSION);
+  setEntries(host, [...(entriesOf(host) as readonly Entry[]), late]);
+
+  // act
+  extension.withdraw();
+
+  // assert
+  const entries = entriesOf(host) as readonly Entry[];
+  assert.deepStrictEqual(entries, [other, late]);
+  assert.strictEqual(entries[0], other);
+  assert.strictEqual(Object.isFrozen(entries), true);
+});
+
+test("D-FCH-01: a withdrawal removes the session when no entry is left", async (t) => {
+  // arrange
+  const { file } = await entryFile(t);
+  const host = hostWith(Object.freeze([Object.freeze({ id: ID, path: file })]));
+  const extension = createRequiredChildExtension({ id: ID, path: file }, host);
+  extension.refresh(SESSION);
+
+  // act
+  extension.withdraw();
+
+  // assert
+  assert.deepStrictEqual(host, { [REGISTRY]: { version: 1, bySession: new Map() } });
+});
+
+test("D-FCH-01: a withdrawal leaves a list without the entry as it is", async (t) => {
+  // arrange
+  const { file } = await entryFile(t);
+  const host = {};
+  const extension = createRequiredChildExtension({ id: ID, path: file }, host);
+  extension.refresh(SESSION);
+  const replaced = [{ id: "other", path: "/other.ts" }];
+  setEntries(host, replaced);
+
+  // act
+  extension.withdraw();
+
+  // assert
+  assert.strictEqual(entriesOf(host), replaced);
+});
+
+test("D-FCH-01: a withdrawal before any refresh creates nothing", async (t) => {
+  // arrange
+  const { file } = await entryFile(t);
+  const host = {};
+  const extension = createRequiredChildExtension({ id: ID, path: file }, host);
+
+  // act
+  extension.withdraw();
+
+  // assert
+  assert.deepStrictEqual(host, {});
+});
+
+test("FCH-07: a withdrawal that the registry refuses leaves one debug line and no failure", async (t) => {
+  // arrange
+  const { file } = await entryFile(t);
+  class Sealed extends Map<string, unknown> {
+    override delete(): boolean {
+      throw new Error("no write");
+    }
+  }
+
+  const host = { [REGISTRY]: { version: 1, bySession: new Sealed() } };
+  const extension = createRequiredChildExtension({ id: ID, path: file }, host);
+  extension.refresh(SESSION);
+  const lines = debugLineCount(t);
+
+  // act
+  extension.withdraw();
+
+  // assert
+  assert.strictEqual(extension.registered(), true);
   assert.strictEqual(lines(), 1);
 });

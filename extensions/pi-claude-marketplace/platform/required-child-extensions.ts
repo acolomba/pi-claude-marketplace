@@ -16,7 +16,21 @@
 // another host stay, first and as they are, and this one follows them. A
 // registry of another shape stays untouched.
 //
-// An entry whose file is missing would end each launch, so it is not registered.
+// FCH-07: a registered entry can end a launch, that of a user's own agent
+// too. It does so when its file is missing, and when a capability ceiling of
+// the session denies extensions. So each refresh checks both and takes the
+// entry back. A ceiling that cannot be read counts as denying, because a wrong
+// guess would refuse the user's launch.
+//
+// Four cases stay open:
+// - A ceiling that another extension sets after the check, or sends with its
+//   own request, refuses that one launch.
+// - A run that pi-subagents resumes keeps the path of its first launch, so it
+//   fails when that file is gone.
+// - An extension that calls pi-subagents' own function for the same session
+//   after this one gets an error, because the session has a registration.
+// - After `/reload`, the same error meets an extension that disposed of its
+//   registration before this adapter put its entries back.
 
 import { realpathSync, statSync } from "node:fs";
 
@@ -24,6 +38,8 @@ import { hookDebugLog } from "../shared/debug-log.ts";
 import { errorMessage } from "../shared/errors.ts";
 
 const REGISTRY_KEY = Symbol.for("pi-subagents.required-child-extensions.v1");
+
+const CEILINGS_KEY = Symbol.for("pi-subagents.capability-ceiling.v1");
 
 // The limits that pi-subagents checks when it registers or reads an entry.
 const REGISTRY_VERSION = 1;
@@ -34,12 +50,14 @@ const MAX_SESSION_ID_LENGTH = 256;
 /** One file that pi-subagents loads in each child of a session. */
 export interface RequiredChildExtension {
   /**
-   * Registers the entry for `sessionId`, unless the registry or the file does
-   * not allow it. It never throws.
+   * Registers the entry for `sessionId`, or takes it back when it must not
+   * load there. It never throws.
    */
   readonly refresh: (sessionId: string) => void;
   /** Whether the registry holds the entry now for the session of the last refresh. */
   readonly registered: () => boolean;
+  /** Takes the entry out of the registry, and nothing else. It never throws. */
+  readonly withdraw: () => void;
 }
 
 function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
@@ -93,9 +111,32 @@ function realFile(path: string): string {
   return file;
 }
 
+function allowsExtensions(registration: unknown): boolean {
+  return (
+    isRecord(registration) &&
+    isRecord(registration.ceiling) &&
+    registration.ceiling.denyExtensions === false
+  );
+}
+
+// FCH-07: only no ceiling, or ceilings that all say so, allow extensions.
+function assertExtensionsAllowed(host: object, sessionId: string): void {
+  const ceilings: unknown = Reflect.get(host, CEILINGS_KEY);
+  if (ceilings === undefined) {
+    return;
+  }
+
+  const own: unknown = ceilings instanceof Map ? ceilings.get(sessionId) : ceilings;
+  if (own === undefined || (own instanceof Map && [...own.values()].every(allowsExtensions))) {
+    return;
+  }
+
+  throw new Error("a capability ceiling of this session does not allow extensions");
+}
+
 /**
  * D-FCH-01: the registration of `entry` with pi-subagents. `host` holds the
- * registry, so a test passes an object of its own. Production passes only
+ * registries, so a test passes an object of its own. Production passes only
  * the entry.
  */
 export function createRequiredChildExtension(
@@ -105,9 +146,31 @@ export function createRequiredChildExtension(
   const { id } = entry;
   let session = "";
   let file = entry.path;
+  // The array this adapter stored last, and the one that it replaced.
+  let stored: { readonly entries: unknown; readonly others: readonly unknown[] } | undefined;
 
   function isOwn(candidate: unknown): boolean {
     return isRecord(candidate) && candidate.id === id && candidate.path === file;
+  }
+
+  function takeOut(): void {
+    const sessions = sessionsIn(host);
+    const entries: unknown = sessions?.get(session);
+    if (sessions === undefined || !Array.isArray(entries) || !entries.some(isOwn)) {
+      return;
+    }
+
+    // The other host's own array goes back, because its `dispose()` only
+    // removes the array that it stored itself.
+    const rest =
+      entries === stored?.entries
+        ? stored.others
+        : Object.freeze(entries.filter((candidate) => !isOwn(candidate)));
+    if (rest.length === 0) {
+      sessions.delete(session);
+    } else {
+      sessions.set(session, rest);
+    }
   }
 
   function put(sessions: Map<unknown, unknown>): void {
@@ -128,14 +191,34 @@ export function createRequiredChildExtension(
       throw new Error("its list for this session has no place for the entry");
     }
 
-    sessions.set(session, Object.freeze([...others, Object.freeze({ id, path: file })]));
+    const entries = Object.freeze([...others, Object.freeze({ id, path: file })]);
+    sessions.set(session, entries);
+    stored = { entries, others };
   }
 
   function register(sessionId: string): void {
-    session = sessionId;
+    if (sessionId !== session) {
+      takeOut();
+      session = sessionId;
+    }
+
     assertSessionId(sessionId);
-    file = realFile(entry.path);
+    const found = realFile(entry.path);
+    if (found !== file) {
+      takeOut();
+      file = found;
+    }
+
+    assertExtensionsAllowed(host, sessionId);
     put(openSessionsIn(host));
+  }
+
+  function withdraw(): void {
+    try {
+      takeOut();
+    } catch (error: unknown) {
+      hookDebugLog(`pi-subagents keeps the child extension ${id}: ${errorMessage(error)}`);
+    }
   }
 
   return {
@@ -144,6 +227,7 @@ export function createRequiredChildExtension(
         register(sessionId);
       } catch (error: unknown) {
         hookDebugLog(`pi-subagents does not get the child extension ${id}: ${errorMessage(error)}`);
+        withdraw();
       }
     },
     registered: () => {
@@ -154,5 +238,6 @@ export function createRequiredChildExtension(
         return false;
       }
     },
+    withdraw,
   };
 }
