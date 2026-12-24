@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import type { Theme } from "../../platform/pi-api.ts";
 import type { Button } from "./pointer.ts";
 
-export const tabs = ["Browse", "Installed", "Marketplaces"] as const;
+export const tabs = ["Browse", "Installed", "Marketplaces", "Settings"] as const;
 export type Tab = (typeof tabs)[number];
 
 export interface TabStripOptions {

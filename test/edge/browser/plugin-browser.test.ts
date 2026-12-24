@@ -254,6 +254,49 @@ for (const [place, keys] of [
   });
 }
 
+for (const { due, footer } of [
+  { due: false, footer: "" },
+  { due: true, footer: "\nChanges applied. Reload now ^R" },
+]) {
+  const when = due ? "a due" : "no due";
+  test("TUI-S5: Settings offers one item and nothing to search, with " + when + " reload", () => {
+    // arrange
+    const unreadable = market([], { pluginCount: undefined });
+    const view = setup([unreadable]);
+    if (due) {
+      view.session.changed();
+    }
+
+    // act
+    const wide = view.key(left);
+    const ignored = [scopeKey, filtersKey, "a", "/", " ", down].map((input) => view.key(input));
+    view.terminal.columns = 60;
+    const narrow = view.screen();
+
+    // assert
+    const page = "❯ Reload now\nReload Pi even when no plugin changes are pending" + footer;
+    assert.ok(wide.endsWith(page + "\n↑ ↓ navigate · Enter select\n← → tabs · Esc close"), wide);
+    assert.deepStrictEqual(ignored, Array(6).fill(wide));
+    assert.match(narrow, /‹ Settings 4\/4 ›/u);
+    assert.ok(narrow.endsWith(page + "\n↑↓ move · Enter select\n←→ tabs · Esc close"), narrow);
+  });
+
+  test("PBO-06: Reload now in Settings closes the browser with " + when + " reload", async () => {
+    // arrange
+    const view = setup();
+    if (due) {
+      view.session.changed();
+    }
+
+    // act
+    await view.press(left, enter);
+
+    // assert
+    assert.equal(view.exits(), 1);
+    assert.equal(view.next(), "reload");
+  });
+}
+
 for (const [name, input] of [
   ["Escape", escape],
   ["Ctrl+C", "\x03"],
@@ -343,7 +386,7 @@ test("keeps a missing source in Installed and in its scoped marketplace", async 
   const view = setup([market([installed({ version: undefined })])]);
   // act
   const root = view.screen();
-  const actions = await view.press(left, enter);
+  const actions = await view.press(right, right, enter);
   const detail = await view.press(enter, enter);
   // assert
   assert.match(root, /No plugins to install/u);
@@ -1568,9 +1611,10 @@ test("sorts identical marketplace labels by scope and suppresses the logo at eig
   // arrange
   const view = setup([market([], { scope: "user" }), market(), market([], { name: "apps" })]);
   view.terminal.columns = 80;
+  view.key(right);
 
   // act
-  const list = view.key(left);
+  const list = view.key(right);
 
   // assert
   assert.match(list, /❯ apps \[project\][\s\S]*tools \[project\][\s\S]*tools \[user\]/u);
@@ -1578,10 +1622,10 @@ test("sorts identical marketplace labels by scope and suppresses the logo at eig
 });
 
 for (const { columns, strip, hasLogo } of [
-  { columns: 79, strip: "  Plugins  ‹ Browse 1/3 ›", hasLogo: true },
-  { columns: 80, strip: "  Plugins  Browse  Installed  Marketplaces ", hasLogo: false },
-  { columns: 87, strip: "  Plugins  Browse  Installed  Marketplaces ", hasLogo: false },
-  { columns: 88, strip: "  Plugins  Browse  Installed  Marketplaces ", hasLogo: true },
+  { columns: 79, strip: "  Plugins  ‹ Browse 1/4 ›", hasLogo: true },
+  { columns: 80, strip: "  Plugins  Browse  Installed  Marketplaces  Settings ", hasLogo: false },
+  { columns: 87, strip: "  Plugins  Browse  Installed  Marketplaces  Settings ", hasLogo: false },
+  { columns: 88, strip: "  Plugins  Browse  Installed  Marketplaces  Settings ", hasLogo: true },
 ]) {
   test("TUI-S30: the tab strip and the logo fit " + String(columns) + " columns", () => {
     // arrange
@@ -2865,23 +2909,25 @@ test("TUI-S47: tab keys switch root tabs from a list and from an empty field onl
   const fields = (...inputs: string[]) => inputs.map((input) => fieldRow(view.key(input)));
 
   // act
-  const fromList = fields(tab, tab, tab, shiftTab);
-  const fromField = fields("/", right, "/", shiftTab, "/", left);
+  const fromList = fields(tab, tab, tab, tab, shiftTab, shiftTab);
+  const fromField = fields("/", shiftTab, "/", left, "/", right);
   const withText = fields("a", "p", left, tab, shiftTab, right, "p");
 
   // assert
   assert.deepStrictEqual(fromList, [
     "⌕ Search installed plugins…",
     "⌕ Search marketplaces…",
+    undefined,
     "⌕ Search plugins…",
+    undefined,
     "⌕ Search marketplaces…",
   ]);
   assert.deepStrictEqual(fromField, [
     "❯ ⌕ Search marketplaces…",
+    "⌕ Search installed plugins…",
+    "❯ ⌕ Search installed plugins…",
     "⌕ Search plugins…",
     "❯ ⌕ Search plugins…",
-    "⌕ Search marketplaces…",
-    "❯ ⌕ Search marketplaces…",
     "⌕ Search installed plugins…",
   ]);
   assert.deepStrictEqual(withText, [
@@ -3409,9 +3455,10 @@ test("Ctrl+F moves the caret in a field that has no Filters control", () => {
   // act
   view.key(filtersKey);
   const marketplaces = view.key("x");
-  view.key(escape);
-  view.key(escape);
-  view.key(right);
+  for (const input of [escape, escape, left, left]) {
+    view.key(input);
+  }
+
   const filters = view.key(filtersKey);
   for (const input of ["a", "b", home, filtersKey]) {
     view.key(input);
@@ -3683,11 +3730,9 @@ test("a marketplace that a refresh adds starts checked", async () => {
   }
 
   await view.press(enter, enter, enter, enter, enter);
-  for (let depth = 0; depth < 3; depth++) {
-    view.key(escape);
+  for (const input of [escape, escape, escape, left, left]) {
+    view.key(input);
   }
-
-  view.key(right);
 
   // act
   const list = view.screen();
@@ -3812,6 +3857,8 @@ async function openRoute(keys: readonly string[], columns = 100): Promise<View> 
 }
 
 const toRemoval = [right, enter, end, up, enter, enter];
+// The last key clears the result, and the reload stays due.
+const toReload = [enter, enter, enter, up];
 
 // Each control with the way to its page, and the keys that do what a click on it does.
 const pointerTargets = [
@@ -3831,6 +3878,16 @@ const pointerTargets = [
   { title: "checkbox label", text: "Unavailable", route: [filtersKey], keys: [down, down] },
   { title: "Cancel button", text: "Cancel", route: toRemoval, keys: [enter] },
   { title: "Uninstall button", text: "Uninstall \n", route: toRemoval, keys: [right, enter] },
+  { title: "marked item of Settings", text: "Reload now", route: [left], keys: [enter] },
+  { title: "note of that item", text: "Reload Pi even", route: [left], keys: [enter] },
+  { title: "reload notice", text: reloadNotice, route: toReload, keys: [reloadKey] },
+  {
+    title: "reload notice at 60 columns",
+    text: "now ^R",
+    route: toReload,
+    columns: 60,
+    keys: [reloadKey],
+  },
 ];
 
 for (const { title, text, route, columns = 100, keys } of pointerTargets) {
@@ -3910,6 +3967,64 @@ for (const { title, text, route, columns = 100, keys } of pointerTargets) {
     });
   }
 }
+
+for (const { title, keys, text, x } of [
+  { title: "at the start of its row", keys: [enter], text: "Info", x: 2 },
+  { title: "three spaces after the range", keys: [], text: "1\u20131 of 1   Changes", x: 13 },
+]) {
+  test("PBO-06: the whole reload notice is a target " + title, async () => {
+    // arrange
+    const cells = [x - 1, x, x + reloadNotice.length - 1, x + reloadNotice.length];
+
+    // act
+    const exits = [];
+    for (const cell of cells) {
+      const view = setup();
+      view.session.changed();
+      const screen = await view.press(...keys);
+      assert.ok(screen.includes(text), screen);
+      clickAt(view, { x: cell, y: cellOf(view, reloadNotice).y });
+      exits.push([view.exits(), view.next()]);
+    }
+
+    // assert
+    assert.deepStrictEqual(exits, [
+      [0, undefined],
+      [1, "reload"],
+      [1, "reload"],
+      [0, undefined],
+    ]);
+  });
+}
+
+test("PBO-06: the row of the reload notice takes no click before a change", () => {
+  // arrange
+  const view = setup();
+  view.session.changed();
+  const cell = cellOf(view, reloadNotice);
+  const unchanged = setup();
+
+  // act
+  clickAt(unchanged, cell);
+
+  // assert
+  assert.equal(unchanged.exits(), 0);
+});
+
+test("PBO-06: a result of two rows does not move the target of the reload notice", async () => {
+  // arrange
+  const notes = ["requires pi-subagents. Install pi-subagents, then reload."];
+  const view = setup(undefined, { perform: () => Promise.resolve(outcome({ notes })) });
+  view.terminal.columns = 60;
+  const result = await view.press(enter, enter, enter);
+
+  // act
+  click(view, reloadNotice);
+
+  // assert
+  assert.match(result, /✓ [^\n]+\n[^\n]+\nChanges applied/u);
+  assert.equal(view.next(), "reload");
+});
 
 test("TUI-S35: the first click keeps the search and marks a plugin, the second opens it", async () => {
   // arrange

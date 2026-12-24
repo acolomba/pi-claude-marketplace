@@ -471,6 +471,9 @@ Feature: Plugin TUI search
     Then the search field keeps "Search plugins…"
     Then the plugin browser marks the row "○ lib (available)  @tools  [project]"
     When the user presses "Shift+Tab" in the plugin browser
+    Then the plugin browser has no search field
+    Then the plugin browser marks the row "Reload now"
+    When the user presses "Shift+Tab" in the plugin browser
     Then the search field keeps "Search marketplaces…"
     When the user presses "Escape" in the plugin browser
     Then the plugin picker is closed without a duplicate notice

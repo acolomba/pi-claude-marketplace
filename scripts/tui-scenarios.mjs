@@ -401,6 +401,13 @@ function sharedRows(app) {
     "[ ] Map model (Claude to Pi)",
     "[ ] Keep data",
     "[ ] Prune unused dependencies",
+    "Autoapply",
+    "Import",
+    "Add marketplaces and plugins from Claude Code",
+    "Reset",
+    "Preview a rebuild from the existing configuration",
+    "Help",
+    "Keys, plugin states and the command reference",
   ]);
   const lines = app.render().slice(3, -2).map(stripVTControlCharacters);
   if (lines.some((line) => laterOffer.test(line))) {
@@ -412,7 +419,7 @@ function sharedRows(app) {
   const rows = lines
     .filter((line) => !isControlRow(line))
     .map((line) => line.trim())
-    .filter((line) => line && !hidden.has(line))
+    .filter((line) => line && !hidden.has(line) && !line.startsWith("Effective: "))
     .map((line) =>
       line
         .replace(/^❯ {5}(?=[●⊘] )/u, "❯ ")
@@ -706,8 +713,8 @@ async function replay(Browser, scenario, ansiPalette) {
   return replayScenario(Browser, scenario, fixture, setup, first, size, palette);
 }
 
-// From these steps on, only Pi can run the scenario. The pin has more tabs, a
-// Help page and no typed command.
+// From these steps on, only Pi can run the scenario. The pin has a Help page and
+// no typed command.
 const firstOnlyInPi = new Map([
   // The install form of the pin has two more choices, so its Info has less room.
   [
@@ -760,10 +767,6 @@ const firstOnlyInPi = new Map([
   [
     "A quoted search lists the same plugins in the same order as the search command",
     "the user quits pi after browsing",
-  ],
-  [
-    "An empty search field passes the tab keys to the tabs",
-    'the user presses "Left Tab" in the plugin browser',
   ],
   [
     "A question mark on a list starts no search",
@@ -1614,12 +1617,26 @@ function stepToInfo(app) {
   }
 }
 
+/** Takes the pin past Pending and Messages, and in Settings to the one item that Pi has. */
+function passHiddenTabs(app, input) {
+  while (app.page === "root" && [3, 4].includes(app.tab)) {
+    app.handleInput(input);
+    app.render();
+  }
+
+  while (app.page === "root" && app.tab === 5 && app.cursor < 3) {
+    app.handleInput(pickerKeys.Down);
+    app.render();
+  }
+}
+
 function pressKeys(app, sequence, isClosed, record) {
   for (const key of sequence.split(" ")) {
     assert.ok(!isClosed() && Object.hasOwn(pickerKeys, key), key);
     app.handleInput(pickerKeys[key]);
     app.render();
     record?.(key);
+    passHiddenTabs(app, pickerKeys[key]);
     stepToInfo(app);
     if (sharedRows(app).includes("❯ [ ] Keep data")) {
       assert.match(sequence, /^(Right Enter )?End Up Enter( |$)/);

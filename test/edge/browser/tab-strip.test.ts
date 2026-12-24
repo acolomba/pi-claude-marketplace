@@ -47,15 +47,16 @@ for (const width of [80, 120]) {
     const { text, opened } = draw("Installed", width);
 
     // assert
-    assert.deepStrictEqual(text, [" Browse ", "[ Installed ]", " Marketplaces "]);
-    assert.deepStrictEqual(opened, ["Browse", "Installed", "Marketplaces"]);
+    assert.deepStrictEqual(text, [" Browse ", "[ Installed ]", " Marketplaces ", " Settings "]);
+    assert.deepStrictEqual(opened, ["Browse", "Installed", "Marketplaces", "Settings"]);
   });
 }
 
 for (const [tab, place, before, after] of [
-  ["Browse", "1/3", "Marketplaces", "Installed"],
-  ["Installed", "2/3", "Browse", "Marketplaces"],
-  ["Marketplaces", "3/3", "Installed", "Browse"],
+  ["Browse", "1/4", "Settings", "Installed"],
+  ["Installed", "2/4", "Browse", "Marketplaces"],
+  ["Marketplaces", "3/4", "Installed", "Settings"],
+  ["Settings", "4/4", "Marketplaces", "Browse"],
 ] as const) {
   test(`shows only ${tab} below 80 columns, between arrows to its neighbors`, () => {
     // act

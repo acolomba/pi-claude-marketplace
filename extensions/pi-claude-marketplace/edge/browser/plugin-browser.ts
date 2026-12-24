@@ -134,6 +134,8 @@ interface Item {
   /** Does what Enter does. With two options, it takes the other one. */
   readonly run: () => void;
   readonly options?: readonly { readonly name: string; readonly selected: boolean }[];
+  /** Says what the item does, on a row below it. */
+  readonly note?: string;
 }
 /** A drawn row with its targets. Its place on the screen follows when the frame is complete. */
 interface Row {
@@ -158,6 +160,7 @@ const nouns: Record<Tab, string> = {
   Browse: "plugins",
   Installed: "installed plugins",
   Marketplaces: "marketplaces",
+  Settings: "settings",
 };
 const past = {
   install: "Installed",
@@ -273,11 +276,17 @@ export class PluginBrowser {
   private readonly stack: Position[] = [];
   private tab: Tab = "Browse";
   /** The search of each tab. */
-  private readonly queries: Record<Tab, string> = { Browse: "", Installed: "", Marketplaces: "" };
+  private readonly queries: Record<Tab, string> = {
+    Browse: "",
+    Installed: "",
+    Marketplaces: "",
+    Settings: "",
+  };
   private readonly scopes: Record<Tab, ScopeChoice> = {
     Browse: "all",
     Installed: "all",
     Marketplaces: "all",
+    Settings: "all",
   };
   private filters: Filters = firstFilters;
   /** The search of the marketplaces in Filters. */
@@ -401,7 +410,7 @@ export class PluginBrowser {
       entries = this.lists.catalog(page, page.query);
     } else if (page.kind === "filters") {
       entries = this.lists.checklist(this.query, this.filters);
-    } else if (page.kind !== "root") {
+    } else if (page.kind !== "root" || this.tab === "Settings") {
       return [];
     } else if (this.tab === "Marketplaces") {
       entries = this.lists.marketplaces(this.query, this.scope);
@@ -442,6 +451,10 @@ export class PluginBrowser {
     pos.id = pos.shown[pos.cursor]?.id;
   }
   private hasRecords(tab: Tab): boolean {
+    if (tab === "Settings") {
+      return false;
+    }
+
     return tab === "Marketplaces"
       ? this.markets.length > 0
       : this.markets.some(({ plugins }) => plugins.some((p) => tab === "Browse" || p.installed));
@@ -749,6 +762,7 @@ export class PluginBrowser {
       case "market":
         return this.marketItems(page);
       case "root":
+        return this.tab === "Settings" ? [this.reloadItem()] : [];
       case "filters":
       case "catalog":
       case "document":
@@ -1418,9 +1432,20 @@ export class PluginBrowser {
     return [...lines, ...trust, ...fixed, ...buttons];
   }
   /** The items of the page. Each option of a choice is a target of its own (TUI-S83). */
+  /** PBO-06: a reload also takes up what another program changed, so it needs no change here. */
+  private reloadItem(): Item {
+    return {
+      label: "Reload now",
+      note: "Reload Pi even when no plugin changes are pending",
+      run: () => {
+        this.reloadNow();
+      },
+    };
+  }
+
   private buttons(): Row[] {
     const pos = this.position;
-    return this.items.flatMap(({ label, options, run }, index) => {
+    return this.items.flatMap(({ label, options, note, run }, index) => {
       const paint = (text: string) => (index === pos.cursor ? this.accent(text) : text);
       const lead = "  " + paint(index === pos.cursor ? "❯ " : "  ");
       if (!options) {
@@ -1432,7 +1457,8 @@ export class PluginBrowser {
           }
         };
 
-        return [this.listRow(lead + paint(label), label, click)];
+        const rows = [lead + paint(label), ...(note ? ["      " + this.muted(note)] : [])];
+        return rows.map((text) => this.listRow(text, label, click));
       }
 
       const [first, second] = options.map(({ name, selected }) => ({
@@ -1519,6 +1545,7 @@ export class PluginBrowser {
   private body(page: Page, space: number): Line[] {
     switch (page.kind) {
       case "root":
+        return this.tab === "Settings" ? this.buttons() : this.list(space);
       case "filters":
       case "catalog":
         return this.list(space);
@@ -1821,7 +1848,22 @@ export class PluginBrowser {
 
     return this.page.kind === "root" ? "close" : "back";
   }
-  private footer(notices: string[]): string[] {
+  /** The range of the page, and beside it the notice of a due reload (PBO-06). */
+  private rangeRow(): Row {
+    const range = "  " + this.muted(this.range);
+    if (!this.options.session.reloadDue) {
+      return { text: range };
+    }
+
+    const text = this.accent("Changes applied. Reload now ^R");
+    const run = () => {
+      this.reloadNow();
+    };
+
+    return rowOf(range, this.range ? "   " : "", { text, run });
+  }
+
+  private footer(): Line[] {
     const wide = this.width >= 70;
     const help: string[] = [];
     if (this.scroller && this.page.kind === "form") {
@@ -1847,16 +1889,7 @@ export class PluginBrowser {
 
     help.push("Esc " + this.escapeHint(wide));
 
-    const gap = this.range ? "   " : "";
-    const reload = this.options.session.reloadDue
-      ? gap + this.accent("Changes applied. Reload now ^R")
-      : "";
-    return [
-      ...notices,
-      "  " + this.muted(this.range) + reload,
-      "  " + this.muted(this.hint()),
-      "  " + this.muted(help.join(" · ")),
-    ];
+    return [this.rangeRow(), "  " + this.muted(this.hint()), "  " + this.muted(help.join(" · "))];
   }
   private feedback(): string[] {
     if (this.reading || this.writing) {
@@ -1880,7 +1913,7 @@ export class PluginBrowser {
       );
     }
 
-    if (this.page.kind === "root" && this.tab !== "Marketplaces") {
+    if (this.page.kind === "root" && ["Browse", "Installed"].includes(this.tab)) {
       const broken = this.markets.find((m) => m.pluginCount === undefined);
       if (broken) {
         return wrapTextWithAnsi(
@@ -1953,10 +1986,11 @@ export class PluginBrowser {
       lines.push("");
     }
 
+    lines.push(...notices, ...this.footer());
     this.placeTargets(lines);
     // Set last, because a long result opens its own page and drops the frame before it.
     this.columns = columns;
-    return [...lines.map(textOf), ...this.footer(notices)].map((line) => cut(line, width - 1));
+    return lines.map((line) => cut(textOf(line), width - 1));
   }
   private placeTargets(lines: readonly Line[]): void {
     for (const [y, line] of lines.entries()) {

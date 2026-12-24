@@ -350,13 +350,41 @@ const pinTabs = ["Browse", "Installed", "Marketplaces", "Pending", "Messages", "
 const hiddenTabs = [
   { tab: "Pending", due: 7 },
   { tab: "Messages", due: 4 },
-  { tab: "Settings", due: 4 },
 ];
 const tabLogo = "⡇⠶⢿⡾⢷⡿⠉⢸";
 const fullStrip =
   /^ {2}Plugins {2}Browse {2}Installed {2}Marketplaces {2}Pending {2}Messages( \(\d+\+?\))? {2}Settings(?: +⡇⠶⢿⡾⢷⡿⠉⢸)?$/u;
 const compactStrip =
   /^( {2}Plugins {2}‹ (\w+)(?: \(\d+\+?\))? )(\d\/6) ›(?: {2}(Messages \(\d+\+?\)))?(?: +⡇⠶⢿⡾⢷⡿⠉⢸)?$/u;
+
+/** The selected tab, or nothing in a terminal that is too small for a page. */
+function selectedTab({ rows: [, row] }) {
+  const text = rowText(row);
+  const [, , compact] = compactStrip.exec(text) ?? [];
+  return (
+    compact ??
+    pinTabs.find(
+      (name) => fullStrip.test(text) && row.cells[text.indexOf(name)][2].includes("Inverse"),
+    )
+  );
+}
+
+const down = { name: "Down", text: "\x1b[B" };
+
+/**
+ * What the pin still needs to reach the page that Pi shows: the same key again on
+ * a hidden tab, and in Settings the way to the one item that Pi has.
+ */
+function stepToShown(frame, step, phase) {
+  const tab = selectedTab(frame);
+  if (hiddenTabs.some((item) => item.tab === tab && phase < item.due)) {
+    assert.ok(step.text, "only a key passes a hidden tab");
+    return step;
+  }
+
+  const isOnReload = frame.rows.some((row) => rowText(row) === "  ❯ Reload now");
+  return phase < 8 && tab === "Settings" && !isOnReload ? down : undefined;
+}
 
 // Takes cells out of the strip. The free cells land before the logo, or at the end of the row.
 function takeFromStrip(row, start, length) {
@@ -1160,6 +1188,30 @@ function stageEmpty(frame, context, changes) {
   });
 }
 
+const settingsRows = [
+  [7, "Autoapply"],
+  [8, "Import"],
+  [8, "Reset"],
+  [8, "Help"],
+];
+
+/** Every item of Settings has a second row that says what it does. */
+function stageSettings(frame, context, changes) {
+  if (selectedTab(frame) !== "Settings") {
+    return;
+  }
+
+  for (const [due, label] of settingsRows) {
+    const y = frame.rows.findIndex((row) => rowText(row) === "    " + label);
+    if (y > 0) {
+      const note = rowText(frame.rows[y + 1]);
+      assert.match(note, /^ {6}\S/u);
+      omitRow(frame, "    " + label, due, context, changes);
+      omitRow(frame, note, due, context, changes);
+    }
+  }
+}
+
 function staged(expected, context) {
   const frame = structuredClone(expected);
   const changes = [];
@@ -1169,6 +1221,7 @@ function staged(expected, context) {
     frame.rows.length >= 20 &&
     rowText(frame.rows[1]).startsWith("  Plugins ")
   ) {
+    stageSettings(frame, context, changes);
     hideTabs(frame, context, changes);
     if (context.id !== "E1") {
       stageLocal(frame, context, changes);
@@ -1526,6 +1579,22 @@ function checkPlainDestination(scenario, index, lines) {
   }
 }
 
+/** Takes the pin to the page that Pi shows, and saves each extra step beside the numbered one. */
+async function shownFrame(folder, scenario, index, expected, host, first) {
+  let shown = first;
+  for (let n = 1; ; n += 1) {
+    const next = stepToShown(shown.raw, scenario.events[index], scenario.phase);
+    if (!next) {
+      return shown.normalized;
+    }
+
+    assert.ok(n < 6, "the pin does not reach the page that Pi shows");
+    shown = await record(expected, next, index, true, host, shown.normalized);
+    await save(folder, index + "-shown-" + n, shown);
+    assert.equal(checkTransition(shown, next, index, true), undefined);
+  }
+}
+
 async function live(folder, scenario, pair, report) {
   const { expected, actual } = pair;
   const [leftHost, rightHost] = await Promise.all([
@@ -1565,6 +1634,7 @@ async function live(folder, scenario, pair, report) {
       a.normalized = end.normalized;
     }
 
+    a.normalized = await shownFrame(folder, scenario, index, expected, leftHost, a);
     if (startsOnInstall(a.raw.rows.map(rowText), scenario.phase)) {
       const info = { name: "End", text: "\x1b[F" };
       const end = await record(expected, info, index, true, leftHost);
@@ -1827,6 +1897,8 @@ const lengths = {
   L5: 10,
   L6: 13,
   "Z1-key": 6,
+  "Z2-click": 4,
+  "Z3-settings": 8,
 };
 for (const [target, install, second, pending] of [
   ["user-base", 7, 9, 10],
@@ -2321,9 +2393,9 @@ async function stagedControls(folder, scenario, frames) {
   const allowance = result.changes.find(({ control }) => control === label);
   assert.ok(allowance);
   const text = approved.raw.rows.map(rowText).join("\n");
-  assert.doesNotMatch(text, /\? help|Bootstrap|Pending|Messages|Settings|Space select|\[ \]/);
+  assert.doesNotMatch(text, /\? help|Bootstrap|Pending|Messages|Space select|\[ \]/);
   const content = {
-    E1: /1\/3 .*\n.*\n.*No marketplaces.*\n.*marketplace add <source>/,
+    E1: /1\/4 .*\n.*\n.*No marketplaces.*\n.*marketplace add <source>/,
     "C9-start": /❯ ○ app.*\n {6}│ ❯ Install/u,
     I1: /❯ ○ formatter/,
   };
@@ -2613,19 +2685,19 @@ if (mode === "--negative") {
       form: "full",
       columns: 80,
       tabs: "\x1b[7m Browse \x1b[0m Installed  Marketplaces  Pending  Messages (2)  Settings ",
-      shown: "Browse  Installed  Marketplaces",
+      shown: "Browse  Installed  Marketplaces  Settings",
     },
     {
       form: "full strip beside the logo",
       columns: 100,
       tabs: "\x1b[7m Browse \x1b[0m Installed  Marketplaces  Pending  Messages  Settings ",
-      shown: "Browse  Installed  Marketplaces",
+      shown: "Browse  Installed  Marketplaces  Settings",
     },
     {
       form: "compact",
       columns: 61,
       tabs: " ‹ \x1b[7mInstalled\x1b[0m 2/6 ›  Messages (2)",
-      shown: "‹ Installed 2/3 ›",
+      shown: "‹ Installed 2/4 ›",
     },
   ]) {
     test("hidden tabs leave the " + form + " strip and no other cell (D-PBT-02)", async () => {
@@ -2659,9 +2731,63 @@ if (mode === "--negative") {
       "  Plugins  Browse  Installed  Marketplaces \x1b[7m Pending \x1b[0m Messages  Settings ",
     ]);
     const { frame } = staged(full, context);
-    assert.equal(rowText(frame.rows[1]), "  Plugins  Browse  Installed  Marketplaces  Pending");
+    assert.equal(
+      rowText(frame.rows[1]),
+      "  Plugins  Browse  Installed  Marketplaces  Pending  Settings",
+    );
     const compact = await draw(60, 20, ["  Plugins  ‹ \x1b[7mPending\x1b[0m 4/6 ›  Messages (2)"]);
     assert.deepEqual(staged(compact, context), { frame: compact, changes: [] });
+  });
+  test("Settings keeps only the item that Pi has (D-PBT-02)", async () => {
+    const context = { id: "I1", phase: 3, step: {} };
+    const items = ["Autoapply", "Import", "Reset", "Reload now", "Help"];
+    const page = (marked, tab) =>
+      draw(80, 24, [
+        "  Plugins  Browse  Installed  Marketplaces  Pending  Messages  Settings ".replace(
+          " " + tab + " ",
+          "\x1b[7m " + tab + " \x1b[0m",
+        ),
+        "",
+        ...items.flatMap((name) => [
+          (name === marked ? "  ❯ " : "    ") + name,
+          "      About " + name,
+        ]),
+      ]);
+    const { frame, changes } = staged(await page("Reload now", "Settings"), context);
+    const rows = frame.rows.map(rowText).slice(3);
+    assert.deepEqual(rows.filter(Boolean), ["  ❯ Reload now", "      About Reload now"]);
+    assert.deepEqual(rows.slice(0, 2), ["  ❯ Reload now", "      About Reload now"]);
+    assert.deepEqual(
+      changes.slice(0, 8).map(({ control, due }) => [control, due]),
+      [
+        [7, "Autoapply"],
+        [8, "Import"],
+        [8, "Reset"],
+        [8, "Help"],
+      ].flatMap(([due, name]) => [
+        [name, due],
+        ["About " + name, due],
+      ]),
+    );
+    const other = staged(await page("Reload now", "Browse"), context).frame.rows.map(rowText);
+    assert.ok(other.includes("    Autoapply") && other.includes("    Help"));
+  });
+  test("the pin goes on from a tab that only it has (D-PBT-02)", async () => {
+    const strip = "  Plugins  Browse  Installed  Marketplaces  Pending  Messages  Settings ";
+    const select = (tab) => strip.replace(" " + tab + " ", "\x1b[7m " + tab + " \x1b[0m");
+    const right = { name: "Right", text: "\x1b[C" };
+    const next = async (lines, step = right, phase = 3) =>
+      stepToShown(await draw(80, 24, lines), step, phase)?.name;
+    assert.equal(await next([select("Pending")]), "Right");
+    assert.equal(await next([select("Messages")]), "Right");
+    assert.equal(await next([select("Messages")], right, 4), undefined);
+    assert.equal(await next([select("Marketplaces")]), undefined);
+    assert.equal(await next([select("Settings"), "", "  ❯ Autoapply"]), "Down");
+    assert.equal(await next([select("Settings"), "", "  ❯ Reload now"]), undefined);
+    assert.equal(await next(["  Resize to at least 60 columns × 20 rows."]), undefined);
+    const compact = "  Plugins  ‹ \x1b[7mPending\x1b[0m 4/6 ›";
+    assert.equal(stepToShown(await draw(60, 20, [compact]), right, 3), right);
+    await assert.rejects(next([select("Pending")], { name: "Pointer press", pointer: "press" }));
   });
   test("hiding an action leaves the retention warning on its original row", async () => {
     const warning = "  ⊘ app stays installed: uninstall it from Local too.";
@@ -3408,6 +3534,8 @@ if (mode === "--negative") {
       ...filters,
       ...pointing,
       "Z1",
+      "Z2",
+      "Z3",
     ]) {
       const examples = cases.filter(({ id }) => id.split("-")[0] === route);
       assert.ok(examples.length, `missing route ${route}`);

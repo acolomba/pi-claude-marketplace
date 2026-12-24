@@ -276,6 +276,7 @@ const lintOffer = { ...app, name: "lint" };
 const formatter = { ...app, name: "formatter" };
 const pair = [app, lintOffer];
 const installedApp = [held(project)];
+const installedRepository = catalog([tools(project)], undefined, installedApp);
 const searchable = catalog([tools(project)], pair);
 const searchableInstalled = catalog([tools(project)], pair, installedApp);
 
@@ -952,7 +953,7 @@ cases.push(
       ignored("Tab"),
       "Right Back Back Exit",
     ],
-    "The prototype has three more tabs, so only Pi checks both ends of the tab strip.",
+    "The prototype has two more tabs, so Z3-settings compares both ends of the tab strip.",
   ),
   route("N9", catalog([tools(project)], [app, formatter, lib, lintOffer]), [
     "X",
@@ -1056,7 +1057,7 @@ cases.push(
       ...click("Cancel"),
       "Back Back Exit",
     ],
-    "The prototype has three more tabs, so only Pi clicks a tab that is not a neighbor.",
+    "The prototype has two more tabs, so only Pi clicks a tab that is not a neighbor.",
   ),
   route(
     "P7-notice",
@@ -1255,6 +1256,12 @@ cases.push(
   ),
   // The pin only closes at Reload now, so the comparison stops before it.
   route("Z1-key", repository, "X Enter Enter Enter Back Exit"),
+  route("Z2-click", installedRepository, "X Right Space Exit"),
+  route("Z3-settings", installedRepository, [
+    "X Left",
+    ignored("Ctrl+R"),
+    "Right Right Right Right Exit",
+  ]),
   {
     ...route("L5", searchable, ["X", typed("lint"), "Enter Enter Enter Home Back Back Back Exit"]),
     unstyled: true,
@@ -2219,6 +2226,12 @@ const branches = [
     "reload-now",
     "Reload now activates the plugin that the browser installed",
     [["Z1-key", [], 8, "lost notice"]],
+  ],
+  ["reload-now", "A click on the reload notice reloads Pi", [["Z2-click", [], 9, "lost notice"]]],
+  [
+    "reload-now",
+    "Settings offers Reload now when nothing has changed",
+    [["Z3-settings", [], 10, "lost row"]],
   ],
 ];
 
