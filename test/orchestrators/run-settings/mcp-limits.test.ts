@@ -7,10 +7,18 @@ import {
   mcpRefusal,
   noSuchTool,
 } from "../../../extensions/pi-claude-marketplace/orchestrators/run-settings/mcp-limits.ts";
+import {
+  adapterCommand,
+  adapterProxyTool,
+  builtinMcpCommand,
+  forkAdapterCommand,
+  toolInfo,
+} from "../../platform/pi-inventory-seed.ts";
 
 import {
   ADAPTER_PONG,
   adapterTool,
+  failingPi,
   limitsOf,
   listingPi,
   placingView,
@@ -20,6 +28,7 @@ import {
   toolCall,
 } from "./tool-call-doubles.ts";
 
+import type { PiTools } from "../../../extensions/pi-claude-marketplace/orchestrators/run-settings/limit-rules.ts";
 import type { ToolCallEvent } from "../../../extensions/pi-claude-marketplace/platform/pi-api.ts";
 
 for (const { rule, toolName } of [
@@ -379,6 +388,15 @@ for (const { rule, toolName, input, refusal } of [
     input: { tool: "po\u0007ng\u001B[2J" },
     refusal: { block: true, reason: String.raw`Error: No such tool available: po\u{7}ng\u{1B}[2J` },
   },
+  { rule: "mcp__*", toolName: "mcp", input: { tool: "pong" }, refusal: NO_SUCH_PONG },
+  { rule: "mcp__*", toolName: "mcp", input: { tool: "pong", server: "" }, refusal: NO_SUCH_PONG },
+  {
+    rule: "mcp__*",
+    toolName: "mcp",
+    input: { tool: "pong", server: "plugin_demo_srv_" },
+    refusal: NO_SUCH_PONG,
+  },
+  { rule: "mcp__*", toolName: "mcp__srv", input: { tool: "pong" }, refusal: NO_SUCH_PONG },
 ]) {
   test(`D-RG5-03: the limit ${rule} answers the proxy call ${toolName} ${JSON.stringify(input)}`, () => {
     // act
@@ -462,3 +480,173 @@ test("D-RG5-03: a proxy call that another tool made is judged as the model's own
   // assert
   assert.deepStrictEqual(refusal, NO_SUCH_PONG);
 });
+
+test("D-RG17-06: the limit mcp__* refuses a direct call of a listed tool of any server", () => {
+  // act
+  const refusal = mcpRefusal(
+    listingPi(ADAPTER_PONG),
+    placingView(ADAPTER_PONG, adapterTool(ADAPTER_PONG)),
+    limitsOf(["mcp__*"]),
+    toolCall(ADAPTER_PONG, {}),
+    noSuchTool,
+  );
+
+  // assert
+  assert.deepStrictEqual(refusal, {
+    block: true,
+    reason: `Error: No such tool available: ${ADAPTER_PONG}`,
+  });
+});
+
+type PiTool = ReturnType<PiTools["getAllTools"]>[number];
+type PiCommand = ReturnType<PiTools["getCommands"]>[number];
+
+/** A Pi that lists `tools` and `commands`. */
+function piWith(tools: readonly PiTool[], commands: readonly PiCommand[]): PiTools {
+  return {
+    getActiveTools: () => tools.map((tool) => tool.name),
+    getAllTools: () => [...tools],
+    getCommands: () => [...commands],
+  };
+}
+
+/** The listed tool `name` with the source of `command`. */
+function toolOf(name: string, command: PiCommand): PiTool {
+  return { ...toolInfo(name), sourceInfo: command.sourceInfo };
+}
+
+const NO_SUCH_SRV_ECHO = { block: true, reason: "Error: No such tool available: srv_echo" };
+
+for (const { label, toolName, tools, commands, refusal } of [
+  {
+    label: "a tool whose source path is that of the mcp-adapter command",
+    toolName: "srv_echo",
+    tools: [toolInfo("read"), toolOf("srv_echo", forkAdapterCommand())],
+    commands: [builtinMcpCommand(), forkAdapterCommand()],
+    refusal: NO_SUCH_SRV_ECHO,
+  },
+  {
+    label: "a tool whose own source names pi-mcp-adapter",
+    toolName: "srv_echo",
+    tools: [toolOf("srv_echo", adapterCommand())],
+    commands: [],
+    refusal: NO_SUCH_SRV_ECHO,
+  },
+  {
+    label: "a tool that pi does not list",
+    toolName: "srv_echo",
+    tools: [toolInfo("read")],
+    commands: [forkAdapterCommand()],
+    refusal: undefined,
+  },
+  {
+    label: "a direct name that pi does not list",
+    toolName: ADAPTER_PONG,
+    tools: [toolInfo("read")],
+    commands: [forkAdapterCommand()],
+    refusal: undefined,
+  },
+  {
+    label: "a tool of pi beside the adapter's tools",
+    toolName: "read",
+    tools: [toolInfo("read"), toolOf("srv_echo", adapterCommand())],
+    commands: [adapterCommand()],
+    refusal: undefined,
+  },
+  {
+    label: "a resource tool of pi's built-in mcp",
+    toolName: "read_mcp_resource",
+    tools: [toolOf("read_mcp_resource", builtinMcpCommand())],
+    commands: [builtinMcpCommand()],
+    refusal: undefined,
+  },
+]) {
+  test(`D-RG17-06: the limit mcp__* judges ${label}`, () => {
+    // arrange
+    const view = quietView();
+
+    // act
+    const judged = mcpRefusal(
+      piWith(tools, commands),
+      view,
+      limitsOf(["mcp__*"]),
+      toolCall(toolName, { text: "ping" }),
+      noSuchTool,
+    );
+
+    // assert
+    assert.deepStrictEqual(judged, refusal);
+    verify(view);
+  });
+}
+
+for (const { label, tool, refusal } of [
+  {
+    label: "refuses the adapter's gateway",
+    tool: adapterProxyTool(),
+    refusal: { block: true, reason: "Error: No such tool available: mcp" },
+  },
+  { label: "passes another extension's tool named mcp", tool: toolInfo("mcp"), refusal: undefined },
+]) {
+  test(`D-RG17-06: the limit mcp__* ${label} while the adapter's proxy rule does not apply`, () => {
+    // act
+    const judged = mcpRefusal(
+      piWith([tool], []),
+      proxyView(false),
+      limitsOf(["mcp__*"]),
+      toolCall("mcp", { tool: "pong" }),
+      noSuchTool,
+    );
+
+    // assert
+    assert.deepStrictEqual(judged, refusal);
+  });
+}
+
+for (const { rule, call } of [
+  { rule: "mcp__*", call: toolCall("mcp", { action: "status" }) },
+  { rule: "mcp__*__echo", call: toolCall("srv_echo", { text: "ping" }) },
+  { rule: "mcp__srv", call: toolCall("srv_echo", { text: "ping" }) },
+]) {
+  test(`D-RG17-06: the limit ${rule} passes a ${call.toolName} call of ${JSON.stringify(call.input)} and reads nothing from Pi`, () => {
+    // arrange
+    const pi = quietPi();
+    const view = quietView();
+
+    // act
+    const refusal = mcpRefusal(pi, view, limitsOf([rule]), call, noSuchTool);
+
+    // assert
+    assert.strictEqual(refusal, undefined);
+    verify(pi);
+    verify(view);
+  });
+}
+
+for (const { label, pi } of [
+  { label: "tools", pi: failingPi(new RangeError("no session")) },
+  {
+    label: "commands",
+    pi: {
+      ...piWith([toolInfo("srv_echo")], []),
+      getCommands: () => {
+        throw new RangeError("no session");
+      },
+    } satisfies PiTools,
+  },
+]) {
+  test(`D-RG5-04: a read of Pi's ${label} that throws under the limit mcp__* throws`, () => {
+    // act & assert
+    assert.throws(
+      () =>
+        mcpRefusal(
+          pi,
+          quietView(),
+          limitsOf(["mcp__*"]),
+          toolCall("srv_echo", { text: "ping" }),
+          noSuchTool,
+        ),
+      RangeError,
+    );
+  });
+}

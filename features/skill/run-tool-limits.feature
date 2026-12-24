@@ -1103,3 +1103,187 @@ Feature: Skill run tool limits
       | user        | Write the notes.                                         |
       | assistant   | tool call write {"path":"notes.txt","content":"changed"} |
       | tool result | write returned: Successfully wrote to notes.txt          |
+
+  Scenario: A skill that limits every tool has each call of its run refused, and the next prompt calls them again
+    Given pi runs with the scripted model
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the skill "guard" with this skill file:
+      """
+      ---
+      name: guard
+      description: Guards the notes.
+      disallowed-tools: "*"
+      ---
+
+      Touch nothing.
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project", which did not fail
+    Given the user has reloaded pi
+    Given the project holds the file "notes.txt" with the text "kept" for a tool hook
+    Given the scripted model plays these steps:
+      | reply | tool                       | arguments              |
+      |       | read                       | {"path":"notes.txt"}   |
+      |       | bash                       | {"command":"echo one"} |
+      |       | pi_claude_marketplace_list | {}                     |
+      | Kept. |                            |                        |
+      |       | bash                       | {"command":"echo one"} |
+      | Done. |                            |                        |
+    Given the user has prompted "/skill:demo-guard"
+    When the user prompts "Go on."
+    Then the model call 6 receives these messages:
+      | role        | text                                                                                                                                                                                                                                           |
+      | user        | <skill name="demo-guard" location="{project dir}/.pi/pi-claude-marketplace/resources/skills/demo-guard/SKILL.md">\nReferences are relative to {project dir}/.pi/pi-claude-marketplace/resources/skills/demo-guard.\n\nTouch nothing.\n</skill> |
+      | assistant   | tool call read {"path":"notes.txt"}                                                                                                                                                                                                            |
+      | tool result | read failed: Permission to use Read has been denied.                                                                                                                                                                                           |
+      | assistant   | tool call bash {"command":"echo one"}                                                                                                                                                                                                          |
+      | tool result | bash failed: Permission to use Bash has been denied.                                                                                                                                                                                           |
+      | assistant   | tool call pi_claude_marketplace_list {}                                                                                                                                                                                                        |
+      | tool result | pi_claude_marketplace_list failed: Permission to use pi_claude_marketplace_list has been denied.                                                                                                                                               |
+      | assistant   | Kept.                                                                                                                                                                                                                                          |
+      | user        | Go on.                                                                                                                                                                                                                                         |
+      | assistant   | tool call bash {"command":"echo one"}                                                                                                                                                                                                          |
+      | tool result | bash returned: one\n                                                                                                                                                                                                                           |
+
+  Scenario: A background child that inherits a limit on every tool has a call refused before its PreToolUse hooks
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has these hooks, each recording its runs:
+      | name       | event      | matcher |
+      | read-guard | PreToolUse | Read    |
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the project holds the file "notes.txt" with the text "kept" for a tool hook
+    Given pi runs with the scripted model as a pi-subagents background child that inherits this tool limits value:
+      """
+      ["*"]
+      """
+    Given the scripted model plays these steps:
+      | reply | tool | arguments            |
+      |       | read | {"path":"notes.txt"} |
+      | Done. |      |                      |
+    When the user prompts "read the notes"
+    Then the model receives these calls:
+      | call | role        | text                                                                                                               |
+      | 1    | user        | read the notes                                                                                                     |
+      | 2    | user        | read the notes                                                                                                     |
+      | 2    | assistant   | tool call read {"path":"notes.txt"}                                                                                |
+      | 2    | tool result | read failed: Error: No such tool available: read. read is disabled for this session, in subagents as well as here. |
+    Then the hooks record no runs
+
+  @mcp
+  Scenario: A skill that limits every MCP tool has a call of one refused before its PreToolUse hooks
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name      | version |
+      | limitdemo | 1.0.0   |
+    Given the published plugin "limitdemo" of the marketplace "fixtures" has the skill "guard" with this skill file:
+      """
+      ---
+      name: guard
+      description: Guards the stub.
+      disallowed-tools: mcp__*
+      ---
+
+      Leave the stub alone.
+      """
+    Given the published plugin "limitdemo" of the marketplace "fixtures" has these hooks, each recording its runs:
+      | name   | event              | matcher                          |
+      | before | PreToolUse         | mcp__plugin_limitdemo_stub__echo |
+      | after  | PostToolUse        | mcp__plugin_limitdemo_stub__echo |
+      | failed | PostToolUseFailure | mcp__plugin_limitdemo_stub__echo |
+    Given the published plugin "limitdemo" of the marketplace "fixtures" has the stub mcp server "stub" for its hooks
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has run "/claude:plugin install limitdemo@fixtures --scope user", which did not fail
+    Given a stand-in registers the stub mcp server "stub" of the plugin "limitdemo" with pi's built-in mcp
+    Given pi runs with the scripted model and the mcp implementation
+    Given the mcp implementation has listed the tools of the stub mcp server "stub" of the plugin "limitdemo"
+    Given the scripted model calls the tool "echo" of the hooks' stub mcp server "stub" of the plugin "limitdemo" through the mcp implementation with '{"text": "ping"}', then replies "Done."
+    When the user prompts "/skill:limitdemo-guard"
+    Then the last model call receives this failed tool result:
+      """
+      Error: No such tool available: mcp__plugin_limitdemo_stub__echo
+      """
+    Then the hooks record no runs
+
+  @adapter-only
+  Scenario: A proxy call that names its server is refused under a limit on every MCP tool (D-RG17-06)
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name      | version |
+      | limitdemo | 1.0.0   |
+    Given the published plugin "limitdemo" of the marketplace "fixtures" has the skill "guard" with this skill file:
+      """
+      ---
+      name: guard
+      description: Guards the stub.
+      disallowed-tools: mcp__*
+      ---
+
+      Leave the stub alone.
+      """
+    Given the published plugin "limitdemo" of the marketplace "fixtures" has the file ".mcp.json" with these stub mcp servers:
+      """
+      {
+        "mcpServers": {
+          "stub": { "stub": { "env": { "STUB_TAG": "stub" } } },
+          "spare": { "stub": { "env": { "STUB_TAG": "spare" } } }
+        }
+      }
+      """
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has run "/claude:plugin install limitdemo@fixtures --scope user", which did not fail
+    Given pi runs with the scripted model and the mcp implementation
+    Given the mcp implementation has listed the tools of the stub mcp server "stub" of the plugin "limitdemo"
+    Given the mcp implementation has listed the tools of the stub mcp server "spare" of the plugin "limitdemo"
+    Given the scripted model plays these steps:
+      | reply | tool | arguments                                                                |
+      |       | mcp  | {"tool":"echo","server":"plugin_limitdemo_stub_","args":{"text":"ping"}} |
+      | Done. |      |                                                                          |
+    When the user prompts "/skill:limitdemo-guard"
+    Then the model call 2 receives these messages:
+      | role        | text                                                                                                                                                                                                                                                     |
+      | user        | <skill name="limitdemo-guard" location="{agent dir}/pi-claude-marketplace/resources/skills/limitdemo-guard/SKILL.md">\nReferences are relative to {agent dir}/pi-claude-marketplace/resources/skills/limitdemo-guard.\n\nLeave the stub alone.\n</skill> |
+      | assistant   | tool call mcp {"tool":"echo","server":"plugin_limitdemo_stub_","args":{"text":"ping"}}                                                                                                                                                                   |
+      | tool result | mcp failed: Error: No such tool available: echo                                                                                                                                                                                                          |
+
+  @adapter-only
+  Scenario: A call of the user's own MCP tool, whose name has no mcp__, is refused under a limit on every MCP tool (D-RG17-06)
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the skill "guard" with this skill file:
+      """
+      ---
+      name: guard
+      description: Guards the stub.
+      disallowed-tools: mcp__*
+      ---
+
+      Leave the stub alone.
+      """
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope user", which did not fail
+    Given the user has configured the hooks' stub mcp server "srv" in the mcp-adapter.json file of the user scope
+    Given the user has written these fields on the mcp server "srv" in the mcp-adapter.json file of the user scope:
+      """
+      { "directTools": true }
+      """
+    Given pi runs with the scripted model and the mcp implementation
+    Given pi-mcp-adapter has listed the hooks' stub mcp server "srv" of the plugin "user"
+    Given the scripted model plays these steps:
+      | reply | tool     | arguments       |
+      |       | srv_echo | {"text":"ping"} |
+      | Done. |          |                 |
+    When the user prompts "/skill:demo-guard"
+    Then the model call 2 receives these messages:
+      | role        | text                                                                                                                                                                                                                                      |
+      | user        | <skill name="demo-guard" location="{agent dir}/pi-claude-marketplace/resources/skills/demo-guard/SKILL.md">\nReferences are relative to {agent dir}/pi-claude-marketplace/resources/skills/demo-guard.\n\nLeave the stub alone.\n</skill> |
+      | assistant   | tool call srv_echo {"text":"ping"}                                                                                                                                                                                                        |
+      | tool result | srv_echo failed: Error: No such tool available: srv_echo                                                                                                                                                                                  |

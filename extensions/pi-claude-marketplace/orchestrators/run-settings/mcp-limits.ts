@@ -3,10 +3,15 @@
 // FMRUN-02 / D-RG5-03: the judge of a run's MCP limits, `mcp__<server>__<tool>`
 // for one tool or `mcp__<server>` and `mcp__<server>__*` for a whole server.
 // The text names the tool as the model called it. The judge reads Pi's tool
-// list itself before it judges an MCP-shaped call, because the hooks' view
-// answers a failed read as a tool Pi does not list: a read that throws
-// rejects, so the handler refuses the call, while a direct call whose name Pi
-// does not list passes, because Pi refuses it itself.
+// list itself before it judges a call that an open limit can name, because the
+// hooks' view answers a failed read as a tool Pi does not list: a read that
+// throws rejects, so the handler refuses the call, while a direct call whose
+// name Pi does not list passes, because Pi refuses it itself.
+//
+// D-RG17-06: `mcp__*` limits the tools of every server. A proxy call that
+// shows another server passes no such limit. A tool that pi-mcp-adapter
+// registers counts whatever its name is, because the adapter also gives a tool
+// a name with no `mcp__`, so its source decides.
 //
 // D-RG5-03: pi-mcp-adapter's proxy accepts many spellings of one tool, so a
 // call through it is refused unless the adapter's lookup cannot read it as a
@@ -29,12 +34,15 @@ import {
   toolLiteralNames,
 } from "../../domain/components/hooks/builtin-mcp-tool-names.ts";
 import { fittedAdapterToolName, joinedAdapterToolName } from "../../domain/mcp-implementation.ts";
+import { softDepStatus } from "../../platform/pi-api.ts";
 import { showHiddenCharacters } from "../../shared/hidden-characters.ts";
 
 import type { HookToolView } from "../../bridges/hooks/mcp-tool-view.ts";
 import type { McpToolIdentity } from "../../domain/components/hooks/builtin-mcp-tool-names.ts";
 import type { ToolCallEvent, ToolCallEventResult } from "../../platform/pi-api.ts";
 import type { McpLimit, PiTools, ToolLimit } from "./limit-rules.ts";
+
+type ListedTool = ReturnType<PiTools["getAllTools"]>[number];
 
 /** The refusal of a limited MCP call, given the name the model called. */
 export type McpRefuse = (name: string) => ToolCallEventResult;
@@ -73,9 +81,18 @@ export function noSuchTool(name: string): ToolCallEventResult {
   return { block: true, reason: `Error: No such tool available: ${showHiddenCharacters(name)}` };
 }
 
+// D-RG17-06: whether `limit` is `mcp__*`, which limits the tools of every server.
+function limitsEveryServer(limit: McpLimit): boolean {
+  return limit.server === "*" && limit.tool === undefined;
+}
+
 // Whether `limit` names `tool`, as a hook matcher's literal or server prefix
 // names it (D-P5-04, D-PG1-08).
 function mcpLimitNames(limit: McpLimit, tool: McpToolIdentity): boolean {
+  if (limitsEveryServer(limit)) {
+    return true;
+  }
+
   return limit.tool === undefined
     ? serverPrefixNames(`${MCP_TOOL_PREFIX}${limit.server}${SEGMENT_SEPARATOR}`, tool)
     : toolLiteralNames(limit.rule, tool);
@@ -211,6 +228,10 @@ function endsInLimitedTool(tool: string, key: string, limited: string): boolean 
 // server, the adapter reads a tool's own name before any prefix, so only a
 // limit on one tool can let such a call pass.
 function proxyPassesLimit(limit: McpLimit, scope: ProxyScope, tool: string): boolean {
+  if (limitsEveryServer(limit)) {
+    return false;
+  }
+
   const key = `${limit.server}_`;
   if (scopeIsServer(scope, key) === false) {
     return true;
@@ -240,29 +261,45 @@ function proxyRefusal(
     : refuse(call.tool);
 }
 
-// A direct MCP call, placed by the hooks' view. A name that Pi does not list
-// passes, because Pi refuses that call itself.
+// Whether pi-mcp-adapter registered `tool`. Pi's commands are read here and not
+// in the probe, because the probe answers a failed read as no adapter.
+function isAdapterTool(pi: PiTools, tool: ListedTool): boolean {
+  const commands = pi
+    .getCommands()
+    .filter((command) => command.sourceInfo.path === tool.sourceInfo.path);
+  return (
+    softDepStatus({ getAllTools: () => [tool], getCommands: () => commands }).mcpImplementation ===
+    "adapter"
+  );
+}
+
+// A direct call, placed by the hooks' view when its name starts with `mcp__`
+// and by its source when it does not.
 function directMcpRefusal(
+  pi: PiTools,
   view: HookToolView,
   limits: readonly McpLimit[],
-  listed: readonly { readonly name: string }[],
-  toolName: string,
+  tool: ListedTool,
   refuse: McpRefuse,
 ): ToolCallEventResult | undefined {
-  if (!toolName.startsWith(MCP_TOOL_PREFIX) || !listed.some((tool) => tool.name === toolName)) {
-    return undefined;
+  if (!tool.name.startsWith(MCP_TOOL_PREFIX)) {
+    return limits.some(limitsEveryServer) && isAdapterTool(pi, tool)
+      ? refuse(tool.name)
+      : undefined;
   }
 
   const literals = limits.flatMap((limit) => (limit.tool === undefined ? [] : [limit.rule]));
-  const tool = recoverAdapterToolName(view.identify(toolName), () => literals);
-  return limits.some((limit) => mcpLimitNames(limit, tool)) ? refuse(toolName) : undefined;
+  const placed = recoverAdapterToolName(view.identify(tool.name), () => literals);
+  return limits.some((limit) => mcpLimitNames(limit, placed)) ? refuse(tool.name) : undefined;
 }
 
 /**
  * FMRUN-02: the refusal of a call that the MCP limits among `limits` limit,
- * worded by `refuse`, or `undefined` for a call they leave. Pi's tool list is
- * read only for an MCP-shaped call while an MCP limit is open, and a read that
- * throws throws.
+ * worded by `refuse`, or `undefined` for a call they leave. While an MCP limit
+ * is open, Pi's tool list is read for an MCP-shaped call, and under `mcp__*`
+ * for every call but one of the gateway `mcp` that calls no tool. Pi's
+ * commands are read only under `mcp__*`, for a listed tool whose name has no
+ * `mcp__`. A read that throws throws (D-RG17-06).
  */
 export function mcpRefusal(
   pi: PiTools,
@@ -275,15 +312,17 @@ export function mcpRefusal(
   const proxy = isMcpProxyToolName(event.toolName)
     ? proxyCall(event.toolName, event.input)
     : NO_PROXY_CALL;
-  if (
-    mcpLimits.length === 0 ||
-    (proxy.kind === "none" && !event.toolName.startsWith(MCP_TOOL_PREFIX))
-  ) {
+  const mcpShaped = proxy.kind !== "none" || event.toolName.startsWith(MCP_TOOL_PREFIX);
+  const bySource = mcpLimits.some(limitsEveryServer) && !isMcpProxyToolName(event.toolName);
+  if (mcpLimits.length === 0 || (!mcpShaped && !bySource)) {
     return undefined;
   }
 
-  const listed = pi.getAllTools();
-  return proxy.kind !== "none" && view.proxyRuleApplies()
-    ? proxyRefusal(mcpLimits, proxy, refuse)
-    : directMcpRefusal(view, mcpLimits, listed, event.toolName, refuse);
+  const listed = pi.getAllTools().find((tool) => tool.name === event.toolName);
+  if (proxy.kind !== "none" && view.proxyRuleApplies()) {
+    return proxyRefusal(mcpLimits, proxy, refuse);
+  }
+
+  // Pi refuses a call of a tool that it does not list.
+  return listed && directMcpRefusal(pi, view, mcpLimits, listed, refuse);
 }

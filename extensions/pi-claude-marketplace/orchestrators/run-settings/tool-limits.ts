@@ -19,6 +19,10 @@
 // as in Claude Code. The late judge judges it again on the input that the
 // hooks left.
 //
+// D-RG17-06: `*` limits every tool. Each tool that a rule can name is refused
+// where its own rule refuses it, and the late judge ends with a step for the
+// tools that no rule names, such as the tools of another extension.
+//
 // D-RG5-03: a `Read(<path>)`, `Edit(<path>)`, or `Write(<path>)` limit is
 // read as the hooks' `if` reads that rule, path anchors included. The early
 // judge refuses a call whose own input it matches, before any PreToolUse
@@ -29,14 +33,15 @@
 // D-RG5-07: a pi-subagents background child judges the rules it inherited
 // from the run that started it beside the rules of its own open record. The
 // early judge refuses a tool that an inherited rule without a specifier names,
-// before any PreToolUse hook, with Claude Code's text for a tool that a child
-// lacks, and judges inherited path and MCP rules as it judges the record's.
-// The late judge judges the inherited rules with a specifier with the main
-// session's texts, and the inherited MCP rules and whole `Skill` and `Agent`
-// rules again with the child text, on the input that the hooks left. A hook
-// cannot change a tool's name, so an inherited whole built-in tool needs no
-// second look. A child whose inherited value cannot be read refuses every
-// call, because a limit must not fail open (D-RG5-04).
+// and every tool under an inherited `*`, before any PreToolUse hook, with
+// Claude Code's text for a tool that a child lacks, and judges inherited path
+// and MCP rules as it judges the record's. The late judge judges the inherited
+// rules with a specifier with the main session's texts, and the inherited MCP
+// rules and whole `Skill` and `Agent` rules again with the child text, on the
+// input that the hooks left. A hook cannot change a tool's name, so an
+// inherited whole built-in tool and an inherited `*` need no second look. A
+// child whose inherited value cannot be read refuses every call, because a
+// limit must not fail open (D-RG5-04).
 
 import { homedir } from "node:os";
 
@@ -143,6 +148,16 @@ function wholeToolRefusal(
   return whole === undefined ? undefined : denied(whole.claudeName);
 }
 
+// D-RG17-06: the refusal of a tool under `*` that no other limit refused.
+function everyToolRefusal(
+  limits: readonly ToolLimit[],
+  event: ToolCallEvent,
+): ToolCallEventResult | undefined {
+  return limits.some((limit) => limit.kind === "every")
+    ? denied(showHiddenCharacters(mapPiToClaudeToolName(event.toolName)))
+    : undefined;
+}
+
 function commandRefusal(
   limits: readonly ToolLimit[],
   event: ToolCallEvent,
@@ -205,12 +220,13 @@ function rewritePathRefusal(
  * starts with `~`.
  *
  * The early judge refuses in this order: an unreadable inherited value, the
- * inherited rules without a specifier, the path limits, and the MCP limits of
- * the record. The late judge refuses in this order, so a call that more than
- * one rule refuses gets the text of the first: whole built-in tools, the
- * inherited whole Skill and Agent rules, the second pass over the path and
- * MCP limits on the input that the hooks left,
- * then the command rules, the Agent limits, and the Skill limits.
+ * inherited rules without a specifier, with `*` first, the path limits, and the
+ * MCP limits of the record. The late judge refuses in this order, so a call
+ * that more than one rule refuses gets the text of the first: whole built-in
+ * tools, the inherited whole Skill, Workflow, and Agent rules, the second pass
+ * over the path and MCP limits on the input that the hooks left, then the
+ * command rules, the Agent limits, the Workflow limits, the Skill limits, and
+ * last the record's `*`.
  */
 export function createToolLimitJudge(
   pi: PiTools,
@@ -259,7 +275,7 @@ export function createToolLimitJudge(
     event: ToolCallEvent,
     ctx: ExtensionContext,
   ): Promise<ToolCallEventResult | undefined> {
-    return builtinLimits(whole, event).length > 0
+    return whole.some((limit) => limit.kind === "every") || builtinLimits(whole, event).length > 0
       ? disabledInChild(event.toolName)
       : (mcpRefusal(pi, view, whole, event, disabledInChild) ??
           (await inheritedStartRefusal(whole, event, ctx)));
@@ -300,7 +316,8 @@ export function createToolLimitJudge(
         commandRefusal(judged, event, ctx) ??
         (await judgeAgentCall(pi, view, judged, event)) ??
         (await judgeWorkflowCall(view, judged, event)) ??
-        (await judgeSkillCall(pi, pluginNames, home, judged, event, ctx))
+        (await judgeSkillCall(pi, pluginNames, home, judged, event, ctx)) ??
+        everyToolRefusal(limits, event)
       );
     },
     inheritsLimits: () => inherited.kind === "unreadable" || inheritedRules.length > 0,

@@ -5,6 +5,7 @@ import { mock, verify, when } from "strong-mock";
 
 import { createToolLimitJudge } from "../../../extensions/pi-claude-marketplace/orchestrators/run-settings/tool-limits.ts";
 import { captureDebugLog } from "../../platform/debug-log-capture.ts";
+import { adapterCommand, toolInfo } from "../../platform/pi-inventory-seed.ts";
 
 import {
   ADAPTER_PONG,
@@ -32,6 +33,7 @@ import {
 } from "./tool-call-doubles.ts";
 
 import type { ChildLimits } from "../../../extensions/pi-claude-marketplace/orchestrators/run-settings/child-limits.ts";
+import type { PiTools } from "../../../extensions/pi-claude-marketplace/orchestrators/run-settings/limit-rules.ts";
 import type { PluginNamesCache } from "../../../extensions/pi-claude-marketplace/orchestrators/skill-alias-state.ts";
 import type { ExtensionContext } from "../../../extensions/pi-claude-marketplace/platform/pi-api.ts";
 
@@ -616,6 +618,68 @@ for (const { label, input, refusal } of [
   });
 }
 
+test("D-RG17-06: the early judge refuses a listed MCP tool under the rule *", async () => {
+  // arrange
+  const judge = createToolLimitJudge(listingPi(ADAPTER_PONG), idleNames(), NO_INHERITED, {
+    view: placingView(ADAPTER_PONG, adapterTool(ADAPTER_PONG)),
+  });
+
+  // act
+  const refusal = await judge.early(toolCall(ADAPTER_PONG, {}), quietContext(), ["*"]);
+
+  // assert
+  assert.deepStrictEqual(refusal, {
+    block: true,
+    reason: `Error: No such tool available: ${ADAPTER_PONG}`,
+  });
+});
+
+/** A Pi that lists the tool `name` and no command. */
+function everyToolPi(name: string): PiTools {
+  return {
+    getActiveTools: () => [name],
+    getAllTools: () => [toolInfo(name)],
+    getCommands: () => [],
+  };
+}
+
+for (const { call, view, shown } of [
+  { call: toolCall("read", { path: "notes.txt" }), view: quietView(), shown: "Read" },
+  { call: RUNNER_CALL, view: provingView("subagent", Promise.resolve("own")), shown: "Agent" },
+  {
+    call: toolCall("workflow", { name: "review" }),
+    view: workflowView("workflow", Promise.resolve("own")),
+    shown: "Workflow",
+  },
+  {
+    call: toolCall("pi_claude_marketplace_list", {}),
+    view: quietView(),
+    shown: "pi_claude_marketplace_list",
+  },
+  {
+    call: toolCall("no\u202Etes", {}),
+    view: quietView(),
+    shown: String.raw`no\u{202E}tes`,
+  },
+]) {
+  test(`D-RG17-06: the late judge refuses a call under the rule * with the name ${shown}`, async () => {
+    // arrange
+    const judge = createToolLimitJudge(everyToolPi(call.toolName), idleNames(), NO_INHERITED, {
+      view,
+    });
+
+    // act
+    const refusal = await judge.late(call, quietContext(), ["*"], false);
+
+    // assert
+    assert.deepStrictEqual(refusal, {
+      block: true,
+      reason: `Permission to use ${shown} has been denied.`,
+    });
+    verify(view);
+  });
+}
+
 test("FMRUN-02: a name table that fails to load under a Skill name limit rejects the judge", async () => {
   // arrange
   const names = mock<Pick<PluginNamesCache, "get">>({ exactParams: true, name: "plugin names" });
@@ -713,6 +777,59 @@ test("D-RG5-07: an inherited Write refuses a write call before the hooks with th
   assert.deepStrictEqual(refusal, disabledInChild("write"));
   verify(pi);
   verify(ctx);
+});
+
+for (const toolName of ["read", "pi_claude_marketplace_list"]) {
+  test(`D-RG17-06: an inherited * refuses a ${toolName} call before the hooks with the child text`, async () => {
+    // arrange
+    const pi = quietPi();
+    const judge = createToolLimitJudge(pi, idleNames(), inheritedRules("*"));
+
+    // act
+    const refusal = await judge.early(toolCall(toolName, {}), quietContext(), []);
+
+    // assert
+    assert.deepStrictEqual(refusal, disabledInChild(toolName));
+    verify(pi);
+  });
+}
+
+for (const { call, view, shown } of [
+  {
+    call: toolCall(ADAPTER_PONG, {}),
+    view: placingView(ADAPTER_PONG, adapterTool(ADAPTER_PONG)),
+    shown: ADAPTER_PONG,
+  },
+  { call: toolCall("srv_echo", { text: "ping" }), view: quietView(), shown: "srv_echo" },
+  { call: toolCall("mcp", { tool: "echo", server: "srv" }), view: proxyView(true), shown: "echo" },
+]) {
+  test(`D-RG17-06: an inherited mcp__* refuses a call of ${call.toolName} before the hooks with the child text for ${shown}`, async () => {
+    // arrange
+    const pi: PiTools = {
+      ...everyToolPi(call.toolName),
+      getAllTools: () => [{ ...toolInfo(call.toolName), sourceInfo: adapterCommand().sourceInfo }],
+    };
+    const judge = createToolLimitJudge(pi, idleNames(), inheritedRules("mcp__*"), { view });
+
+    // act
+    const refusal = await judge.early(call, quietContext(), []);
+
+    // assert
+    assert.deepStrictEqual(refusal, disabledInChild(shown));
+    verify(view);
+  });
+}
+
+test("D-RG17-06: the late judge leaves an inherited * to the early judge", async () => {
+  // arrange
+  const pi = everyToolPi(WRITE_CALL.toolName);
+  const judge = createToolLimitJudge(pi, idleNames(), inheritedRules("*"));
+
+  // act
+  const refusal = await judge.late(WRITE_CALL, quietContext(), [], false);
+
+  // assert
+  assert.strictEqual(refusal, undefined);
 });
 
 test("D-RG5-07: an inherited Write passes a read call before the hooks", async () => {
