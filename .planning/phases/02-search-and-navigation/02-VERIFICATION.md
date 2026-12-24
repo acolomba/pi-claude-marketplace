@@ -1,7 +1,7 @@
 ---
 phase: 02-search-and-navigation
 verified: 2026-12-24T20:03:00Z
-status: human_needed
+status: passed
 score: 13/13 must-haves verified
 covered_files:
   - ".planning/phases/02-search-and-navigation/02-01-PLAN.md"
@@ -148,10 +148,10 @@ human_verification:
 
 **Phase Goal:** Users can find and inspect any matching plugin offline, even in a large catalog or a small terminal.
 **Verified:** 2026-12-24T20:03:00Z
-**Status:** human_needed
+**Status:** passed
 **Re-verification:** Yes, after the fixes for the server facts
 
-No gap and no warning is left. The status is `human_needed` only because the 16 prohibitions of the plans are judgment-tier. A person must accept them.
+No gap and no warning is left. The 16 prohibitions of the plans are judgment-tier. The maintainer accepted all 16 findings on 2026-12-24. [02-UAT.md](02-UAT.md) records them.
 
 ## Re-verification
 
@@ -322,7 +322,7 @@ The 16 items in the frontmatter, one for each prohibition. Item 4 now also names
 
 ### Gaps Summary
 
-No gap. Info now shows fresh facts after an action from any page, and a server keeps its declared name. The phase goal is met in the code and in the runs. It waits for a person to accept the judgment prohibitions.
+No gap. Info now shows fresh facts after an action from any page, and a server keeps its declared name. The phase goal is met in the code and in the runs. The maintainer accepted the judgment prohibitions on 2026-12-24.
 
 ---
 
