@@ -2,41 +2,41 @@
 gsd_state_version: "1.0"
 milestone: runtime-gaps
 milestone_name: Claude Code Run-time Parity Gaps
-current_phase: 15
-current_phase_name: Agent Memory, Turns, and Isolation
-status: executing
-stopped_at: Phases 15 and 16 have all plans executed, reviewed and merged. The full check runs, then each phase is verified. The research for Phase 17 runs beside it.
-last_updated: "2026-12-23T22:46:29.476Z"
+current_phase: 17
+current_phase_name: Close
+status: planning
+stopped_at: Phase 16 complete, ready to plan Phase 17
+last_updated: "2026-12-24T00:17:11.103Z"
 last_activity: 2026-12-23
-last_activity_desc: Phases 15 and 16 have all plans executed, reviewed and merged. The full check runs, then each phase is verified. The research for Phase 17 runs beside it.
-state_head: e01e7fe90722dac30bf0169d2aa84d7c6382cb82
+last_activity_desc: Phase 16 complete, transitioned to Phase 17
+state_head: 7ad8e8acd901b98722c09e970b1e73ca2d7a7221
 progress:
   total_phases: 17
-  completed_phases: 14
+  completed_phases: 16
   total_plans: 156
   completed_plans: 156
-  percent: 82
+  percent: 94
 ---
 
 # Project State
 
 ## Project Reference
 
-See: `.planning/PROJECT.md` (updated 2026-12-23 after runtime-gaps Phase 14)
+See: `.planning/PROJECT.md` (updated 2026-12-23 after runtime-gaps Phase 16)
 
 **Core value:** A Pi user can install a Claude plugin and load each supported
 component as a working Pi artifact.
 
-**Current focus:** Phase 15 — Agent Memory, Turns, and Isolation
+**Current focus:** Phase 17 — Close
 
 ## Current Position
 
-Phase: 15 (Agent Memory, Turns, and Isolation) — EXECUTING
-Plan: 2 of 2
-Status: Phases 15 and 16 have all plans executed, reviewed and merged. The full check runs, then each phase is verified. The research for Phase 17 runs beside it.
-Last activity: 2026-12-23 — Phases 15 and 16 have all plans executed, reviewed and merged. The full check runs, then each phase is verified. The research for Phase 17 runs beside it.
+Phase: 17 — Close
+Plan: Not started
+Status: Ready to plan
+Last activity: 2026-12-23 — Phase 16 complete, transitioned to Phase 17
 
-Progress: [████████░░] 82%
+Progress: [█████████░] 94%
 
 ## Known Snags for the Next Close
 
@@ -414,5 +414,5 @@ None in the runtime-gaps milestone.
 ## Session Continuity
 
 Last session: 2026-12-22T14:48:39.683987Z
-Stopped at: Phase 14 complete, ready to execute Phase 15
+Stopped at: Phase 16 complete, ready to plan Phase 17
 Resume file: None

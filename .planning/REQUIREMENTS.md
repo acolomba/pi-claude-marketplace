@@ -83,8 +83,8 @@ A project rule (NFR-5, a rule-pack chokepoint, the choice of runner) is never a 
 
 ### Agent fields (AGFD)
 
-- [ ] **AGFD-01**: An agent's `memory: user` or `memory: project` maps onto the memory field of pi-subagents, with a path for each agent, if the phase confirms the field at the floor version. `memory: local` closes as a named gap or a recorded decision (AGTMEM-01). **[research]**
-- [ ] **AGFD-02**: An agent's `maxTurns` and `isolation` each close as shipped, as a recorded decision, or as a named pi-subagents gap with a drafted request. Install reports each field it drops, as today. **[research]**
+- [x] **AGFD-01**: An agent's `memory: user` or `memory: project` maps onto the memory field of pi-subagents, with a path for each agent, if the phase confirms the field at the floor version. `memory: local` closes as a named gap or a recorded decision (AGTMEM-01). **[research]**
+- [x] **AGFD-02**: An agent's `maxTurns` and `isolation` each close as shipped, as a recorded decision, or as a named pi-subagents gap with a drafted request. Install reports each field it drops, as today. **[research]**
 
 ### Records and open rows (GAPS)
 
@@ -161,8 +161,8 @@ Filled by the roadmap.
 | FMRUN-06 | Phase 10 | Complete |
 | FMRUN-07 | Phase 8 | Complete |
 | FMRUN-08 | Phase 17 | Pending |
-| AGFD-01 | Phase 15 | Pending |
-| AGFD-02 | Phase 15 | Pending |
+| AGFD-01 | Phase 15 | Complete |
+| AGFD-02 | Phase 15 | Complete |
 | GAPS-01 | Phase 17 | Pending |
 | GAPS-02 | Phase 17 | Pending |
 | GAPS-03 | Phase 17 | Pending |

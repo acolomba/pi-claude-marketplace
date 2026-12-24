@@ -1525,6 +1525,14 @@ the 36 json-output requirements in
   Under Pi's built-in MCP, which gives an extension no such call, the hook is
   reported as unsupported and needs `--partial` -- runtime-gaps Phase 14
   (HTYP-07, settled autonomously, pending the maintainer's review)
+- ✓ A plugin agent with `memory: user` or `memory: project` keeps its notes
+  from run to run in Pi's folders. `memory: local`, `maxTurns` and `isolation`
+  have no effect, stay reported, and the agent guide says why -- runtime-gaps
+  Phase 15 (AGFD-01, AGFD-02, settled autonomously, pending the maintainer's
+  review)
+- ✓ A shell line that the user types with `!` runs no hook, as in Claude Code,
+  and a scenario guards it -- runtime-gaps Phase 16 (HEVT-10, settled
+  autonomously, pending the maintainer's review)
 - ✓ An installed `agent` hook runs a bounded pi-subagents check on six events,
   and its answer acts as a `prompt` hook's answer does. Without pi-subagents
   the row says `{requires pi-subagents}` and the hook is skipped -- runtime-gaps
@@ -3545,3 +3553,5 @@ _Last updated: 2026-12-19 after the scope-isolation milestone closed: its sectio
 _Last updated: 2026-12-22 after main was merged into features/runtime-gaps: scope-isolation and plugin-search are Previous Milestones, and runtime-gaps stays the active one._
 
 _Last updated: 2026-12-23 after runtime-gaps Phase 14 completed. HTYP-07 is verified, and Validated gains its entry._
+
+_Last updated: 2026-12-23 after runtime-gaps Phases 15 and 16 completed. AGFD-01, AGFD-02 and HEVT-10 are verified, and Validated gains their entries._

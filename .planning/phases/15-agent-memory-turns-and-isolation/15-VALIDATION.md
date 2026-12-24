@@ -55,3 +55,7 @@ Use isolated homes, the pinned local pi-subagents, and scripted models. No netwo
 - [x] The scenarios check the file and the note, never pi-subagents' own sentences.
 - [x] Each wave passes the combined npm run check.
 - [x] AGFD-01 and AGFD-02 have recorded evidence and documented companion limits.
+
+## Final evidence
+
+The combined check exited 0 at `7ad8e8ac`: integration, static checks, unpaired tests, direct coverage, and both cucumber profiles (3,435 adapter and 268 builtin scenarios).

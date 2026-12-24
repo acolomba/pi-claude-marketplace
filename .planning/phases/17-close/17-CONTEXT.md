@@ -24,6 +24,9 @@ The maintainer asked for an autonomous run. Each decision that a user can see is
 - **D-RG17-03:** The closing states are a table of their own in `REQUIREMENTS.md`.
 - **D-RG17-04:** The three files that ask for changes to Pi leave `.planning/upstream/` for the milestone archive. Every drafted companion request becomes a file there.
 - **D-RG17-05:** No companion floor rises.
+- **D-RG17-06:** A skill's or command's `disallowed-tools` with `*` refuses every tool, and `mcp__*` refuses every MCP tool, as in Claude Code.
+- **D-RG17-07:** A skill's `prompt` hook with `once: true` stops after its first success. Two measured differences stay and are recorded: `once` stops here whatever the matcher is, and a skill's `Stop` prompt hook without `once` stays here after a success.
+- **D-RG17-08:** In an agent's `disallowedTools`, `*` beside other names cancels the whole list, and `mcp__*` removes every MCP tool, as in Claude Code.
 
 ### The repair command (D-RG17-01; HSRC-06)
 
@@ -71,7 +74,7 @@ The maintainer asked for an autonomous run. Each decision that a user can see is
 - HOOKSRCLENIENT-01 gets the measured rule for a bad entry: the whole plugin on three events, the one entry on the others. It also gets the unknown `onFailure` word: Claude Code refuses such a command or HTTP hook, and this extension runs it without the block.
 - Stale lines that plan 14-16 found: `docs/research/claude-hook-handler-types.md` says that the extension admits 11 events (it admits 15) and calls the handling of an unknown hook `type` "medium evidence" (`docs/research/claude-mcp-tool-hooks.md` has the measured result). Rows PC-11 and PC-13 of `pi-code.md`, and rows HOOK-19 and SKILL-12 of the PRD, still read as open, although this milestone built both features.
 - Found by the Phase 15 audit: `disallowedTools: "*"` in an agent file takes nothing away beside a `tools` list and prints nothing (`explicitDisallow` in `bridges/agents/convert.ts`). Measure Claude Code first (offline stub). Then follow the measured rule with a scenario, or record it as a difference.
-- `docs/prd/pi-claude-marketplace-prd.md`: the `background:` item says that other values write `async: false`, but D-CF4-05 as amended writes no `async` key.
+- `docs/prd/pi-claude-marketplace-prd.md`: the `background:` item says that other values write `async: false`, but D-CF4-05 as amended writes no `async` key. The `memory:` item there omits that a name which already ends like a code also gets a code.
 - Lines that the verification of Phase 14 found: `docs/mcp-compatibility.md` and the NFR-5 constraint and D-RG14-01 row in `.planning/PROJECT.md` say that an MCP tool hook calls a tool of a connected server, but the call also connects the server when needed. The research page still says that `SessionStart` after a resume or a fork was not run under the adapter, and scenarios now cover both. `AGENTS.md` repeats the constraint: change it only with the maintainer's agreement.
 
 ### A prompt hook with `once` in a skill
@@ -83,6 +86,17 @@ The maintainer asked for an autonomous run. Each decision that a user can see is
 
 - With the terminal harness of `docs/interactive-tui-harness.md`, a scripted model, and an isolated home: a typed skill with `effort` and `model` gives the session's level and model back after a normal end, after Escape, after a model error, and at the next start after a killed Pi. An `http` hook of a plugin reaches a local server and blocks a tool call.
 - The cucumber suite already proves each path in a real Pi process. This check looks at the screen: the footer shows the level and the model that the session has. The result goes into the phase folder.
+
+### Settled after the research
+
+The measurements are in `17-RESEARCH.md`, sections 1a to 1c.
+
+- **Limits of `*` and `mcp__*` (D-RG17-06).** Today both limit nothing here. FMRUN-02 says that the model cannot call the named tools, and D-RG5-04 says that a limit must not fail open. So this is a defect of delivered behavior, and the boundary above does not exclude it. The same limits reach forks, background children and the guard of agent hooks, so the tests cover each.
+- **`once` (D-RG17-07).** The Claude Code page says that a `once` hook runs once and is then removed. Here that holds for each matcher. In 2.1.357 it holds on tool events only when the matcher is exactly the tool's name. The page does not mention the removal of a `Stop` prompt hook without `once`. We keep the documented behavior, and the guide states both differences. An answer with `impossible: true` on `Stop` with `once` removes the hook there: follow it if the result type allows it in a few lines, otherwise record it as a third difference.
+- **Agent files (D-RG17-08).** Without `mcp__*`, an agent here keeps MCP tools that its author took away. `*, Read` gives `Read` back there, so it does here too: the default rule is Claude Code's behavior, although the result is odd. The workflow restriction note reads the same field and must agree.
+- **Closing states.** A row may hold `1 + 3` when a scenario proves the feature and a named gap stays for some kinds of run. HTYP-08 names in its row that the hook side prints no notice.
+- **"Pending the maintainer's review"** leaves the user pages and stays in `PROJECT.md`.
+- The fix of D-RG17-08 changes `bridges/agents/convert.ts`, and `docs/agents-compatibility.md` says what holds after it.
 
 </decisions>
 
