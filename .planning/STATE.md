@@ -5,10 +5,10 @@ milestone_name: Claude Code Run-time Parity Gaps
 current_phase: 17
 current_phase_name: Close
 status: executing
-stopped_at: Phase 16 complete, ready to plan Phase 17
+stopped_at: The first five plans of Phase 17 are merged. The full check runs, and the guides, the records and the terminal check follow.
 last_updated: "2026-12-24T01:40:55.030Z"
 last_activity: 2026-12-23
-last_activity_desc: Phase 16 complete, transitioned to Phase 17
+last_activity_desc: The first five plans of Phase 17 are merged. The full check runs, and the guides, the records and the terminal check follow.
 state_head: f256388599a6b394be86886da7e1c78f57889e7b
 progress:
   total_phases: 17
@@ -32,9 +32,9 @@ component as a working Pi artifact.
 ## Current Position
 
 Phase: 17 (Close) — READY TO EXECUTE
-Plan: Not started
-Status: Ready to execute
-Last activity: 2026-12-23 — Phase 16 complete, transitioned to Phase 17
+Plan: 6 of 10
+Status: The first five plans of Phase 17 are merged. The full check runs, and the guides, the records and the terminal check follow.
+Last activity: 2026-12-23 — The first five plans of Phase 17 are merged. The full check runs, and the guides, the records and the terminal check follow.
 
 Progress: [█████████░] 94%
 
