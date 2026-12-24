@@ -29,10 +29,10 @@ last_mapped_at: 2026-10-05
 
 **Core:**
 - No web/app framework -- this is a Pi extension (library-style), not a server or SPA
-- `@earendil-works/pi-coding-agent` (peer dep `>=1.9.1`, also a dev dep) - the Pi extension host API (`ctx.ui.notify`, `resources_discover`, `session_start`, tool registration)
+- `@earendil-works/pi-coding-agent` (peer dep `>=1.11.0`, D-PFL-02, also a dev dep) - the Pi extension host API (`ctx.ui.notify`, `resources_discover`, `session_start`, tool registration)
 - `@earendil-works/pi-tui` (peer dep `*`, also a dev dep) - Pi terminal UI primitives
 - `@earendil-works/pi-ai` (exact dev dep) - the faux model provider that the cucumber harness loads
-- `pi-subagents` (optional peer dep `>=0.89.2`, D-CPR-01) - soft-dependency companion extension for agent artifact rendering; degrades gracefully when absent; a background child is detected by the `PI_SUBAGENT_CHILD=1` variable its runner sets (`platform/subagent-child.ts`, D-MB-12), and there the load and the agent grants step change no installation state; the integration tests install the declared floor, which `test/integration/optional-peer-suite-versions.json` also names (D-PG1-02), into `node_modules/.cache/optional-peers` through `scripts/install-test-peers.mjs`
+- `pi-subagents` (optional peer dep `>=0.91.0`, D-CPR-01, D-CPR-03) - soft-dependency companion extension for agent artifact rendering; degrades gracefully when absent; a background child is detected by the `PI_SUBAGENT_CHILD=1` variable its runner sets (`platform/subagent-child.ts`, D-MB-12), and there the load and the agent grants step change no installation state; the integration tests install the declared floor, which `test/integration/optional-peer-suite-versions.json` also names (D-PG1-02), into `node_modules/.cache/optional-peers` through `scripts/install-test-peers.mjs`
 - `pi-mcp-adapter` (optional peer dep `>=7.0.1`, with no upper bound, D-CPR-02) - soft-dependency companion extension that serves MCP servers; never a dependency, devDependency, or lockfile package (PIFL-03); the integration tests install its declared floor into `node_modules/.cache/optional-peers` through `scripts/install-test-peers.mjs`
 - `@quintinshaw/pi-dynamic-workflows` (optional peer dep `>=3.15.0`, with no upper bound, D-CPR-02, `pi.extensions` entry `extensions/workflow.ts`) - soft-dependency workflow engine that runs saved workflow scripts; never a dependency, devDependency, or lockfile package; `scripts/install-test-peers.mjs` installs its declared floor into `node_modules/.cache/optional-peers`
 
