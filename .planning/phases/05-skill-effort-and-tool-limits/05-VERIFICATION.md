@@ -1,6 +1,6 @@
 ---
 phase: 05-skill-effort-and-tool-limits
-verified: 2026-12-24T07:23:37Z
+verified: 2026-12-24T10:13:37Z
 status: passed
 score: 4/4 must-haves verified
 covered_files:
@@ -22,10 +22,12 @@ covered_files:
   - ".planning/phases/05-skill-effort-and-tool-limits/05-08-SUMMARY.md"
   - "docs/skills-commands-compatibility.md"
   - "extensions/pi-claude-marketplace/bridges/commands/staged-command.ts"
+  - "extensions/pi-claude-marketplace/bridges/skills/skill-names.ts"
   - "extensions/pi-claude-marketplace/bridges/skills/stage.ts"
   - "extensions/pi-claude-marketplace/domain/invocation-frontmatter.ts"
   - "extensions/pi-claude-marketplace/domain/run-settings.ts"
   - "extensions/pi-claude-marketplace/domain/skill-source-frontmatter.ts"
+  - "extensions/pi-claude-marketplace/domain/skill-tokens.ts"
   - "extensions/pi-claude-marketplace/domain/tool-list.ts"
   - "extensions/pi-claude-marketplace/edge/command-invocation.ts"
   - "extensions/pi-claude-marketplace/edge/command-tool.ts"
@@ -50,7 +52,7 @@ covered_files:
   - "features/slash-command/frontmatter.feature"
   - "features/slash-command/run-effort.feature"
   - "features/slash-command/run-tool-limits.feature"
-covered_digest: "v4:sha256:a4164eaa0b990785d25c70c751493ed29c8be3f1464dec36d94bcbdc99f10e58"
+covered_digest: "v4:sha256:9ed57532a7fd16b74e70f4c764ff8b3dabb7ee42f39292c587900c8c6d56692e"
 behavior_unverified: 0
 overrides_applied: 0
 re_verification:
@@ -66,7 +68,7 @@ deferred: []
 # Phase 5: Skill Effort and Tool Limits Verification Report
 
 **Phase Goal:** A skill or command whose frontmatter sets `effort` or `disallowed-tools` runs with that setting, and the session gets its own setting back on every way the run can end.
-**Verified:** 2026-12-24 at HEAD `bed8b0a9` (the last source change is in `222c0896`; `git diff` of `extensions`, `test`, `features`, `scripts` from it to HEAD is empty)
+**Verified:** 2026-12-24, second refresh at HEAD `0a9bfbaf` (the first refresh judged `bed8b0a9`)
 **Status:** passed
 **Re-verification:** Yes. The covered files changed after the report of 2026-12-17 (`286db247`).
 
@@ -81,6 +83,14 @@ deferred: []
 - D-RG17-09: YAML-refused frontmatter of a skill or command is repaired, and values filled in at install cannot change the limits.
 
 **Traced again:** all four truths, with the most attention on D-RG17-06 and D-RG17-09. **Run:** the focused unit tests, the phase's feature files, the two install feature files, three fork scenarios, and one throwaway probe of the repair (table below). No full suite.
+
+### Second refresh (`bed8b0a9` to `0a9bfbaf`)
+
+Source changed in two fixes: `f4480939` (D-RG17-10: install rewrites references to the plugin's own names only in the body, `description`, `when_to_use` and `argument-hint`) and `6303b5e1` (D-RG17-09 as amended: the staged file must hold the author's tool limits and `agent`, and a lone carriage return counts as a line end).
+
+**Traced again:** only the parts of truth 2 that run through install (the rows "A refused line does not drop the limit" and "A filled value or a rewrite cannot change the limits"), and the closing rows of FMRUN-01 and FMRUN-02 with the document sentence on a child's effort. `bridges/skills/stage.ts` and `bridges/commands/staged-command.ts` both call `fillSkillSource` with the author's values and then `assertLimitsAndAgent` on the final staged frontmatter, so a staged file with other limits refuses the install. `rewriteSourceReferences` leaves `disallowed-tools` and `agent` as written. Truths 1, 3 and 4 are carried over: no file that sets the level, restores settings or words the install warnings changed.
+
+**Run:** no test of my own. The full check at `ed2064a1` (logs in `/home/acolomba/.claude/jobs/cfe5edaa/tmp/p17e/`): integration, static, unpaired and direct coverage exit 0, cucumber 3460 adapter and 271 builtin scenarios passed. `git diff ed2064a1..HEAD` of `extensions`, `test`, `features`, `scripts` and `docs` is empty. The unit tests and probe listed below are from the first refresh.
 
 ## Goal Achievement
 
@@ -104,7 +114,7 @@ deferred: []
 | Background child | `tool-limits.ts` `inheritedWholeRefusal` refuses on `every` before any hook | scenario "A background child that inherits a limit on every tool has a call refused before its PreToolUse hooks" |
 | Waiting fork's child and agent hook's child | `fork-child.ts` uses the same judge; `hook-guard.ts` passes `namedRules` and not `*`, so the result tool stays | unit tests in `test/fork-child.test.ts` only, for the fork |
 | A refused line does not drop the limit | `parseSkillSourceFrontmatter` calls `repairFrontmatter` and parses again | scenarios "... with a bare * ... (D-RG17-09)" and "A skill whose argument hint YAML refuses still limits each tool of its list" |
-| A filled value cannot change the limits or keys | `fillSkillSource` compares keys and `toolListEntries` before and after; `withFilledLimit` keeps the command's limit from the reference rewrite | scenarios "Installing a command whose limit an option value would replace is refused" and "A command whose two limits name a folder with a # from an option refuses a write into it" |
+| A filled value or a rewrite cannot change the limits or keys | `fillSkillSource` takes the author's limits and agent and writes them over any field that reads others; `assertLimitsAndAgent` checks the final staged file; `rewriteSourceReferences` (`domain/skill-tokens.ts`) rewrites only the text fields; `withoutSkillRecord` drops a record the author wrote | scenarios "Installing a command whose limit an option value would replace is refused" and "A command whose two limits name a folder with a # from an option refuses a write into it"; unit tests "D-RG17-09 keeps the tool limits and the agent of a skill ..." and "... of a command ..." |
 | A rule name under `Skill(...)` in a shared store | `start-limits.ts` `loadedNames` uses `projectScopeLoads` (D-SI-01) | `start-limits.test.ts` passes |
 
 Probe of the source reading and staging (`/var/tmp/rg/reverify/5/probe.mjs`): a bare `*` beside a refused line, `mcp__*`, `[Read, *, Bash]`, CRLF, a block list beside a refused line, and a repeated key all give the expected limits. `[*]` gives none, and a block list item `- *` leaves the block unreadable, so the body runs with no limit. Claude Code 2.1.357 did the same for both (`docs/research/claude-skill-run-settings.md`, `[probe t]`).
@@ -131,17 +141,17 @@ Probe of the source reading and staging (`/var/tmp/rg/reverify/5/probe.mjs`): a 
 
 No orphaned requirement for this phase.
 
-**Closing states (REQUIREMENTS.md).** The cited scenario titles of the three rows exist and pass.
+**Closing states (REQUIREMENTS.md).** The rows were rewritten after the first refresh and read again.
 
-- FMRUN-01 (state 1): supported. The row does not name `SKEFFCHILD-01` (no effort for a child that the model starts during the run), where Claude Code passes it on.
-- FMRUN-02 (states 1 + 2): supported as far as it goes, but **incomplete**. Its last column names only OWNSERVERLIMIT-01. A foreground child, an in-process workflow child, and the agents of a pi-dynamic-workflows workflow also get no limits (D-RG5-07, BACKLOG SAGAP-01, `docs/skills-commands-compatibility.md` "Children"). The model can pass a limit by delegating to one, unless `Agent` is limited too. The preamble says the milestone summary names the open work under FMRUN-02, so the row should carry it.
+- FMRUN-01 (states 1 + 2): supported. The row now names the missing effort of a child that is no fork (`SKEFFCHILD-01`).
+- FMRUN-02 (states 1 + 2 + 3): the facts are supported, and the row now names the children that get no limits. **The label "3" for them is not.** `BACKLOG.md` SAGAP-01 (corrected under D-RG6-04) says the missing part is not a gap of pi-subagents, because a child-only entry for plugin agents could be built and is not, and the HEVT-05 and HEVT-06 rows call the same item open work of this project. So that part reads as state 2, at least for plugin agents. No draft under `.planning/upstream/` asks pi-dynamic-workflows to pass a run's limits to its agents (the existing draft is about an agent type's tool policy).
 - FMRUN-03 (state 1): supported.
 
 ### Required Artifacts and Wiring
 
 | Artifact | Status | Details |
 | --- | --- | --- |
-| `domain/run-settings.ts`, `domain/tool-list.ts`, `domain/skill-source-frontmatter.ts`, `shared/frontmatter-repair.ts` | VERIFIED | the one reading of source frontmatter; staging calls `fillSkillSource` from `bridges/skills/stage.ts` and `bridges/commands/staged-command.ts` |
+| `domain/run-settings.ts`, `domain/tool-list.ts`, `domain/skill-source-frontmatter.ts`, `domain/skill-tokens.ts`, `shared/frontmatter-repair.ts` | VERIFIED | the one reading of source frontmatter; staging calls `fillSkillSource` and `assertLimitsAndAgent` from `bridges/skills/stage.ts` and `bridges/commands/staged-command.ts` |
 | `orchestrators/run-settings/*` | VERIFIED | record, entry, judge, rules, MCP, starts, child variable |
 | `edge/run-settings.ts` | VERIFIED | each handler catches (NFR-2); `judgedToolCall` refuses when the judge throws |
 | `index.ts` wiring | VERIFIED | `readChildLimits` 196, `createRunRecord` 206, `registerTypedRefusal` 256, `registerRunSettingsEarly` 261, `registerHooksBridge` 334, the four start registrations 574 to 599, `registerRunSettings` 605 |
@@ -178,9 +188,7 @@ Each one has a recorded decision or a named gap. The full list is "Where this ex
 
 No `TBD`, `FIXME`, `XXX`, `TODO`, `HACK`, or `PLACEHOLDER` marker in `orchestrators/run-settings/`, `edge/run-settings.ts`, `domain/run-settings.ts`, `domain/tool-list.ts`, `domain/invocation-frontmatter.ts`, `domain/skill-source-frontmatter.ts`, `shared/frontmatter-repair.ts`, `index.ts`, or `bridges/hooks/if-field/` (grep, no match).
 
-| File | Line | Pattern | Severity | Impact |
-| --- | --- | --- | --- | --- |
-| `docs/skills-commands-compatibility.md` | 221 | "No child gets the skill's effort" under "Children", but line 343 says a fork's child gets it (D-RG6-04) | Info | The two sentences conflict. The code follows line 343. |
+None in the second refresh. The sentence in `docs/skills-commands-compatibility.md` that said no child gets the skill's effort now says that only a fork does (line 222).
 
 ### Behavioral Spot-Checks
 
@@ -213,9 +221,9 @@ None.
 
 No gap. Items for the orchestrator and maintainer, none blocking:
 
-1. The FMRUN-02 closing row should also name the children that get no limits (see Requirements Coverage). The FMRUN-01 row could name `SKEFFCHILD-01`.
-2. `docs/skills-commands-compatibility.md` line 221 should except a fork's child.
-3. Under `*` and `mcp__*`, the waiting fork's child is proven by unit tests only, with no scenario. The compatibility document says so.
+1. The FMRUN-02 closing row labels the children without limits as state 3, while `BACKLOG.md` SAGAP-01 calls the plugin-agent lane this project's own open work (see Requirements Coverage).
+2. Under `*` and `mcp__*`, the waiting fork's child is proven by unit tests only, with no scenario. The compatibility document says so.
+3. RUNFIELDALIAS-01 (backlog, and D-RG17-11 in the uncommitted `PROJECT.md`): install compares only the limits and `agent` of a staged skill, so a YAML anchor on the `name` line can still change another field that decides how it runs. "No other run field" includes `effort`, which the row does not list; I did not run it. No published plugin with such a file is known.
 
 ## Questionable decisions
 

@@ -1,6 +1,6 @@
 ---
 phase: 15-agent-memory-turns-and-isolation
-verified: 2026-12-24T07:45:13Z
+verified: 2026-12-24T10:12:57Z
 status: passed
 score: 21/21 must-haves verified
 covered_files:
@@ -49,7 +49,7 @@ covered_files:
   - "test/domain/tool-list.test.ts"
   - "test/orchestrators/plugin/discover-names.test.ts"
   - "test/shared/frontmatter-repair.test.ts"
-covered_digest: "v4:sha256:57ff8239dc8680a57ed473a8b4aa7a8689c8c23b9b121de436b75e6ed188c7b6"
+covered_digest: "v4:sha256:0293baa9e7b740f6cb045cf6eadb2b4493b28f3d6d0d28f03b6633f1d76ec47c"
 behavior_unverified: 0
 overrides_applied: 0
 re_verification:
@@ -63,7 +63,7 @@ re_verification:
 # Phase 15: Agent Memory, Turns, and Isolation Verification Report
 
 **Phase goal:** A plugin agent's `memory`, `maxTurns`, and `isolation` fields each close in the state that the evidence gives. `memory: user` and `memory: project` map onto the memory field of pi-subagents, if the floor version has it.
-**Verified:** 2026-12-24T07:45:13Z, at `bed8b0a9`
+**Verified:** 2026-12-24T10:12:57Z, at `0a9bfbaf`
 **Status:** passed, 21/21, with 7 flagged prohibitions (see below)
 **Re-verification:** Yes, because later phases edited covered files
 
@@ -95,6 +95,16 @@ D-RG15-01 to D-RG15-04, and D-RG17-08 and D-RG17-09 which touch this phase, were
 | `tools: [Read` with project memory | Installs with `write,edit,read`. Without memory the same value is refused (AG-11) |
 
 The last row follows D-RG15-01: an agent whose own tools have no Pi form gets the three memory tools.
+
+## Second refresh (`bed8b0a9` to `0a9bfbaf`)
+
+Three covered files changed: `shared/frontmatter-repair.ts`, its test, and `docs/skills-commands-compatibility.md`. Status and score stay the same.
+
+- **01-6, traced again:** the repair file got the new `mapBodyAndNodes`, which only the skill and command reference rewrite calls. Its one other change lets an empty line continue an open value. The repair that reads an agent already skips empty lines before that test, so an agent's frontmatter reads as before.
+- **02-7, traced again:** the changed guide text is about reference names, effort and the staged `agent`. It says nothing about memory.
+- **All other truths are carried over** from the run at `bed8b0a9`, and so are the probe table, the failing controls and the prohibition verdicts. The D-RG15 rows and the AGFD closing rows did not change.
+
+I ran no test this time. The caller's full check at `ed2064a1` passed on its first run (logs read): integration, static, unpaired and direct coverage exit 0, and cucumber passed 3,460 adapter and 271 builtin scenarios. Later commits changed records only. D-RG17-09 as amended and D-RG17-10 also wait for the maintainer's review.
 
 ## Goal achievement
 
@@ -222,5 +232,5 @@ No gaps.
 
 ---
 
-_Verified: 2026-12-24T07:45:13Z_
+_Verified: 2026-12-24T10:12:57Z_
 _Verifier: Claude (gsd-verifier)_

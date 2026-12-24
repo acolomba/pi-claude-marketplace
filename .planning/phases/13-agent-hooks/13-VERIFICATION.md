@@ -1,6 +1,6 @@
 ---
 phase: 13-agent-hooks
-verified: 2026-12-24T07:40:00Z
+verified: 2026-12-24T10:12:20Z
 status: passed
 score: 21/21 must-haves verified
 covered_files:
@@ -150,7 +150,7 @@ covered_files:
   - test/orchestrators/run-settings/tool-limits.test.ts
   - test/persistence/state-io.test.ts
   - test/platform/subagent-bus.test.ts
-covered_digest: "v4:sha256:c4edc9aa001032e4c1d5c4346e96b8d8b427e50f79e1dfd01b59a2ed6df957a6"
+covered_digest: "v4:sha256:ac047e2e41adbf532145aa66b415cd4281c44e5799eef7298bbc231f104dab6d"
 behavior_unverified: 0
 overrides_applied: 0
 overrides:
@@ -169,13 +169,21 @@ re_verification:
 # Phase 13: Agent Hooks Verification Report
 
 **Phase goal:** If the maintainer accepts it, an `agent` hook runs its prompt as a pi-subagents child with a limited tool set, and its answer acts as a `prompt` hook's answer does.
-**Verified:** 2026-12-24T07:40:00Z, at `bed8b0a9`
+**Verified:** 2026-12-24T10:12:20Z, at `0a9bfbaf`
 **Status:** passed, 21/21
 **Re-verification:** Yes. Later phases of the milestone and a merge from `main` changed covered files after the report of 2026-12-22 (`33e8a5aa`).
 
 The phase goal still holds on the current code. Agent hooks run on six events, their answers act as designed, and the child is held to its limits, also under the new `*` tool limit.
 
 D-RG13-01 to D-RG13-04, D-RG15-01 to D-RG15-03 and D-RG17-06 were settled autonomously and wait for the maintainer's review. This report does not treat them as approved. The maintainer did decide two parts of D-RG13-04: an `agent` hook on `SubagentStop` is unsupported and needs `--partial`, and a missing pi-subagents is reported with the marker.
+
+## Second refresh
+
+Two fixes and some documents changed after `bed8b0a9`. Of the covered files, only `docs/output-catalog.md` and `docs/skills-commands-compatibility.md` changed, in text about installed skill and command frontmatter (D-RG17-09 as amended, D-RG17-10). No agent hook text changed.
+
+The fixes `f4480939` and `6303b5e1` changed no covered file. One reaches this phase's code path: `skill-hooks-resolution.ts`, which records `skillAgentHook`, reads a skill through `parseSkillSourceFrontmatter`, which now reads a lone carriage return as a line end. Truths 13-06, 13-08 and 13-16 still hold. The HTYP-06 and HTYP-08 closing rows did not change.
+
+No test was run for this refresh. The logs of the full check at `ed2064a1` show exit 0 for integration, unpaired tests, direct coverage, static checks and cucumber, with 3,460 adapter and 271 builtin scenarios passed. Later commits changed records only. All other truths, and the results below, carry over from `bed8b0a9`.
 
 ## Re-verification
 
@@ -284,5 +292,5 @@ No gaps remain.
 
 ---
 
-_Verified: 2026-12-24T07:40:00Z_
+_Verified: 2026-12-24T10:12:20Z_
 _Verifier: Claude (gsd-verifier)_

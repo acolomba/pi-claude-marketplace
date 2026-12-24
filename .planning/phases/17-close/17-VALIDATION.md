@@ -60,5 +60,6 @@ D-RG17-08 adds one row: `*` beside names, and `mcp__*`, in an agent's `disallowe
 
 - The ticks follow the judgment of `17-VERIFICATION.md`, which ran the 24 new scenarios with and without their change.
 - After the first wave (`ccd0b3b3`), one integration test timed out and the cucumber part was stopped, so that wave has no passing combined check. The later checks at `ec0a5705` and `29200669` passed. For `ec0a5705`, the integration tests ran as a separate command.
-- At `222c0896`, which holds the last source change, integration, static checks, unpaired tests and direct coverage exited 0. The first cucumber run failed 1 of 3,459 adapter scenarios: `pi` did not exit within 25 seconds. That scenario passed three repeats. A second run of the whole suite passed 3,459 adapter and 271 builtin scenarios. The load of the machine is the likely cause of both timeouts, but it is not proven.
-- Later commits changed documents only. The unpaired tests, which read them, passed 1,144 of 1,144.
+- At `222c0896`, integration, static checks, unpaired tests and direct coverage exited 0. The first cucumber run failed 1 of 3,459 adapter scenarios: `pi` did not exit within 25 seconds. That scenario passed three repeats. A second run of the whole suite passed 3,459 adapter and 271 builtin scenarios. The load of the machine is the likely cause of both timeouts, but it is not proven.
+- Two later fixes changed source, `f4480939` and `6303b5e1`. At `ed2064a1`, which holds both, every part of the full check exited 0 on its first run, with 3,460 adapter and 271 builtin scenarios.
+- After that, one scenario was added for `6303b5e1` in `features/slash-command/run-tool-limits.feature`. It passes, and it fails on the source of `57b64762`, where the limited command ran.

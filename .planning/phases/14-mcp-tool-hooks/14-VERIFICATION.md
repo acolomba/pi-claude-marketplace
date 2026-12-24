@@ -1,6 +1,6 @@
 ---
 phase: 14-mcp-tool-hooks
-verified: 2026-12-24T07:53:10Z
+verified: 2026-12-24T10:12:54Z
 status: passed
 score: 20/20 must-haves verified
 covered_files:
@@ -163,7 +163,7 @@ covered_files:
   - test/orchestrators/reconcile/convergence.test.ts
   - test/persistence/state-io.test.ts
   - test/platform/mcp-tool-call.test.ts
-covered_digest: "v4:sha256:251ea9b6a33e6390c3823648ef854883e50f376da859ac212933d9d53ef217f0"
+covered_digest: "v4:sha256:e5751ca80a5f5d9ba0236488e5522a8ba27e091639521d58601472cb4403d289"
 behavior_unverified: 0
 overrides_applied: 0
 re_verification:
@@ -177,13 +177,27 @@ re_verification:
 # Phase 14: MCP Tool Hooks Verification Report
 
 **Phase goal:** An `mcp_tool` hook calls the named tool of the named plugin server on each route that lets an extension call an MCP tool. A route that has no such call is a named Pi gap.
-**Verified:** 2026-12-24T07:53:10Z, at `bed8b0a9`
+**Verified:** 2026-12-24T10:12:54Z, at `0a9bfbaf`
 **Status:** passed, 20/20, with 11 flagged prohibitions (see below)
 **Re-verification:** Yes. Later phases changed covered files. The previous report (`8743ef68`) passed with no gap.
 
 The goal still holds. No source file that makes or reads an `mcp_tool` call changed since the previous report.
 
 D-RG14-01 to D-RG14-05 and the D-RG17 rows that this report cites were settled autonomously and wait for the maintainer's review. So do the three accepted risks of 14-SECURITY.md. This report does not treat any of them as approved.
+
+## Second refresh, at `0a9bfbaf`
+
+Since `bed8b0a9`, four covered files changed. I traced again only what they touch. Every other row below is carried over from the check at `bed8b0a9`.
+
+| Changed file | Change | Truths traced again |
+| --- | --- | --- |
+| `domain/skill-source-frontmatter.ts` | A lone CR reads as a line end, and the staged skill or command must hold the author's tool limits and `agent` (D-RG17-09 as amended) | 14-06 and 14-08: `skill-hooks-resolution.ts` still records `skillMcpToolHook` through the same parse. The new refusal and rewrite reach `disallowed-tools` and `agent` only, so a skill's `mcp_tool` hooks keep their keys. Both hold |
+| `docs/research/claude-hook-handler-types.md` | `PostModelSwitch` joins the events with a 30-second default | 14-16: holds. It agrees with "MCP tool hooks" in the guide |
+| `docs/mcp-compatibility.md`, `docs/output-catalog.md` | The lone CR rule and the refusal text | None of this phase. The MCP tool hook passages did not change |
+
+The other fix, `f4480939` (D-RG17-10), changes no covered file. Install now rewrites name references only in the body, `description`, `when_to_use` and `argument-hint`, so it leaves the text of a skill's hooks as the author wrote it. The HTYP-07 closing row did not change.
+
+I ran no test for this refresh. The logs of the full check at `ed2064a1` show exit 0 for integration, static checks, unpaired tests, direct coverage and cucumber, with 3,460 adapter and 271 builtin scenarios passed. No file under `extensions/`, `features/`, `test/`, `scripts/` or `package.json` changed after it.
 
 ## Re-verification
 
@@ -329,5 +343,5 @@ No gaps.
 
 ---
 
-_Verified: 2026-12-24T07:53:10Z_
+_Verified: 2026-12-24T10:12:54Z_
 _Verifier: Claude (gsd-verifier)_

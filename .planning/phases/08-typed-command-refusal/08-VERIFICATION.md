@@ -1,6 +1,6 @@
 ---
 phase: 08-typed-command-refusal
-verified: 2026-12-24T07:27:18Z
+verified: 2026-12-24T10:12:46Z
 status: passed
 score: 15/15 must-haves verified
 behavior_unverified: 0
@@ -17,6 +17,10 @@ covered_files:
   - docs/hooks-compatibility.md
   - docs/research/claude-user-invocable.md
   - docs/skills-commands-compatibility.md
+  - extensions/pi-claude-marketplace/bridges/commands/staged-command.ts
+  - extensions/pi-claude-marketplace/bridges/skills/rewrite-frontmatter.ts
+  - extensions/pi-claude-marketplace/bridges/skills/stage.ts
+  - extensions/pi-claude-marketplace/domain/skill-source-frontmatter.ts
   - extensions/pi-claude-marketplace/domain/user-invocable.ts
   - extensions/pi-claude-marketplace/edge/fork-output.ts
   - extensions/pi-claude-marketplace/edge/skill-aliases.ts
@@ -44,7 +48,7 @@ covered_files:
   - test/orchestrators/skill-alias-state.test.ts
   - test/orchestrators/skill-invocation.test.ts
   - test/orchestrators/typed-expansion.test.ts
-covered_digest: "v4:sha256:2d541ec84785d94ec080dab107930a9e0d0a4ff1b5dbf75f33af1288d21b9e11"
+covered_digest: "v4:sha256:b7d1ff9c51e39458ba4e776c6e09b6fc7577c6ded2ffa7e419e6c5472d90ed7d"
 re_verification:
   previous_status: passed
   previous_score: 15/15
@@ -56,13 +60,13 @@ re_verification:
 # Phase 8: Typed Command Refusal Verification Report
 
 **Phase Goal:** If the maintainer accepts it, a typed call of a skill or command with `user-invocable: false` is refused with Claude Code's message, and the model can still run it.
-**Verified:** 2026-12-24, HEAD bed8b0a9, branch features/runtime-gaps
+**Verified:** 2026-12-24, HEAD 0a9bfbaf, branch features/runtime-gaps
 **Status:** passed
 **Re-verification:** Yes, because later phases changed covered files. The previous report had no gaps.
 
 ## Re-verification
 
-**What changed since the previous report** (commit c86bbb84):
+**First refresh, at bed8b0a9.** What changed since the report of commit c86bbb84:
 
 - `index.ts`: the runtime setup moved above the registrations, skill hooks and the idle clock were wired, and the load takes the scope-roots relation.
 - `edge/skill-aliases.ts`, `orchestrators/typed-expansion.ts`: the plugin name table loads the project scope through `projectScopeLoads` (ISO-04, D-SI-01). A typed inline skill now starts its frontmatter hooks (D-RG10-01).
@@ -83,6 +87,28 @@ The full suites were not run again. The logs of the run at 222c0896 (the last so
 
 **Note:** the milestone's decisions, D-RG8-01 to D-RG8-06 among them, were settled autonomously. Most await the maintainer's review. This report approves none of them.
 
+## Second refresh (bed8b0a9 to 0a9bfbaf)
+
+Two source fixes landed: f4480939 (references are rewritten only in the body and three text fields, D-RG17-10) and 6303b5e1 (the staged file must hold the author's tool limits and `agent`, and a lone CR is a line end, D-RG17-09). Of the covered files of the first refresh, only `docs/skills-commands-compatibility.md` changed, outside the phase's section. The fixes change the writers of the staged files, which the refusal reads.
+
+- Traced again: truths 4, 7, 9, and 11. The writers are now covered files.
+- Carried over: all other truths. The code, the scenarios, and the tests that prove them did not change.
+- Evidence for the changed code: the full check at ed2064a1 (logs in `p17e`) passed, with 3,460 adapter and 271 builtin scenarios. No source, test, feature, or docs file changed after it.
+- Run here: one probe of `prepareStageSkills` in `/var/tmp/rg/reverify/08/probe/`, for RUNFIELDALIAS-01.
+
+### RUNFIELDALIAS-01: judged a residual, not a gap
+
+The probe confirms the backlog entry. A skill with `a: &x true`, `name: &x "false"`, and `user-invocable: *x` reads as not user-invocable in the author's file. The staged file reads `true`, and the install gives no warning. So a user can type that skill, against the goal sentence. A plain `user-invocable: false` stays `false`. With one anchor, on the `name` line, the install is refused.
+
+The verifier's judgment is that this does not fail a truth of the phase:
+
+- The refusal does what D-RG8-02 says: it judges the staged file.
+- The fault is in the install's rewrite of the `name` line, which is older than this phase's refusal.
+- The file needs two anchors of one name, the second on the `name` line. The backlog entry says that no published plugin with such a file is known.
+- The failure lets the user type a skill that the author hid. It gives the model nothing that the user did not ask for.
+
+It is not an approved exception. Only `BACKLOG.md` records it: no `PROJECT.md` row, and no override. The compatibility page says that a value that is not true makes an item for the model only, and `08-SECURITY.md` assumes that the staged value is the author's. Both are wrong for this file. The maintainer decides whether to fix it or to record it as a decision. The backlog entry says that the same form can turn `disable-model-invocation` around; this verifier did not run that case.
+
 ## Goal Achievement
 
 ### Observable Truths
@@ -96,14 +122,14 @@ The full suites were not run again. The logs of the run at 222c0896 (the last so
 | 1 | Every typed form of a skill and of a command refuses with the text and the typed name, calls no model, and sends no body | ✓ VERIFIED | `userInvocableRefusal` in `domain/user-invocable.ts`, `createTypedRefusalResolver` in `orchestrators/typed-expansion.ts`, and the handler in `edge/typed-refusal.ts`. `features/skill/typed-refusal.feature:13` and `:42`, `features/slash-command/typed-refusal.feature:13` pass, and fail without the registration. |
 | 2 | The refusal comes before every other `input` handler: no `!` command, body fill, model or effort change, fork, `UserPromptSubmit`, or `UserPromptExpansion` | ✓ VERIFIED | `index.ts:256` registers the refusal before the run settings (261), the hooks bridge (334, which includes the idle clock's `input` handler), the background update (543), the alias handler (574), and the command handler (589). Nothing before line 256 subscribes to `input`. `test/index.test.ts:3327` passes. `typed-refusal.feature:92`, `:120`, `:149`, `:173` pass, and fail without the registration. The skill-hook start that D-RG10-01 added sits in the alias handler after an `ok` outcome, so a refused line reaches no skill hook. |
 | 3 | A refused line typed during a run is refused at once | ✓ VERIFIED | `typed-refusal.feature:64` passes, and fails without the registration. |
-| 4 | The value rule of D-RG8-03, one reader for skills and commands | ✓ VERIFIED | `isUserInvocable` is applied in `skill-alias-state.ts` and in `stagedFileRefuses`. The command writer keeps every parsed key of the source frontmatter, and the skill writer changes only the keys that it names (not this one). The value Outlines at `typed-refusal.feature:197` and `:252` and `test/domain/user-invocable.test.ts` pass. |
+| 4 | The value rule of D-RG8-03, one reader for skills and commands | ✓ VERIFIED | `isUserInvocable` is applied in `skill-alias-state.ts` and in `stagedFileRefuses`. The command writer keeps every parsed key of the source frontmatter, and the skill writer changes only the keys that it names (not this one). The value Outlines at `typed-refusal.feature:197` and `:252` and `test/domain/user-invocable.test.ts` pass. Since 6303b5e1 and f4480939, the reference rewrite leaves this field alone, and the writers still keep it. One hand-made form still changes it: RUNFIELDALIAS-01, above. |
 | 5 | The model still starts the item: a read of `SKILL.md` and `run_plugin_command` | ✓ VERIFIED | Neither `orchestrators/skill-invocation.ts` nor `orchestrators/command-invocation.ts` reads `user-invocable`. `model-reads.feature:141` and `model-runs.feature:145` pass. Since D-RG10-01 the model's read also starts the skill's frontmatter hooks. |
 | 6 | The alias menu leaves out a refused item; Pi's own rows stay | ✓ VERIFIED | `aliasProvider` in `edge/skill-aliases.ts` still filters on `notUserInvocable`, now over the table that `projectScopeLoads` selects. `aliases.feature:291` and `:176`, `frontmatter.feature:309` and `:116`, and the unit tests at `test/edge/skill-aliases.test.ts:2366` and `:2388` pass. |
-| 7 | An item with both fields starts for nobody | ✓ VERIFIED | `modelMayStart` guards the fill, the start (settings and, by D-RG10-01, hooks), and the fork in `skill-invocation.ts`. `run_plugin_command` refuses the command (`command-invocation.ts:383`). `model-reads.feature:176` and `model-runs.feature:179` pass. |
+| 7 | An item with both fields starts for nobody | ✓ VERIFIED | `modelMayStart` guards the fill, the start (settings and, by D-RG10-01, hooks), and the fork in `skill-invocation.ts`. `run_plugin_command` refuses the command (`command-invocation.ts:383`). `model-reads.feature:176` and `model-runs.feature:179` pass. The writers' new checks cover the tool limits and `agent`, not these two fields (RUNFIELDALIAS-01). |
 | 8 | Input from another extension is not refused | ✓ VERIFIED | `edge/typed-refusal.ts` is unchanged. `test/edge/typed-refusal.test.ts:100` passes. Unit proof only, as before. |
-| 9 | The pages state what the code does; each citation is a `Scenario` title line; each difference from Claude Code is named with its reason; the three older rows carry the amendment | ✓ VERIFIED | Every `.feature:line` citation in the section, the compatibility rows, and `docs/hooks-compatibility.md:239` points at a `Scenario` or `Scenario Outline` title. The section names the Pi gaps (own rows, print mode), the during-run timing, and the states in which a refused line can still run. |
+| 9 | The pages state what the code does; each citation is a `Scenario` title line; each difference from Claude Code is named with its reason; the three older rows carry the amendment | ✓ VERIFIED | Every `.feature:line` citation in the section, the compatibility rows, and `docs/hooks-compatibility.md:239` points at a `Scenario` or `Scenario Outline` title. The section names the Pi gaps (own rows, print mode), the during-run timing, and the states in which a refused line can still run. The section did not change. It does not name the form of RUNFIELDALIAS-01. |
 | 10 | Each user-visible behavior has a cucumber scenario that would fail without the change | ✓ VERIFIED | The red run: all 24 refusal scenarios that ran fail without the registration. |
-| 11 | The states in which a refused line still runs are the ones the docs and `08-SECURITY.md` name, and no other | ✓ VERIFIED | The refusal and the starters still share the token rule, the name lookup, and the table loader. The staged-file test reads both scope roots, so the change to the table under shared scope roots (ISO-04) removes no file from the test. `typed-refusal.feature:228` passes. No new typed start route: nothing in the extension sends a user message or fills the editor. |
+| 11 | The states in which a refused line still runs are the ones the docs and `08-SECURITY.md` name, and no other | ✓ VERIFIED | The refusal and the starters still share the token rule, the name lookup, and the table loader. The staged-file test reads both scope roots, so the change to the table under shared scope roots (ISO-04) removes no file from the test. `typed-refusal.feature:228` passes. No new typed start route: nothing in the extension sends a user message or fills the editor. The named states are those of the refusal, which reads the staged file. RUNFIELDALIAS-01 is outside them: there the install writes another value into that file. |
 
 **Score:** 15/15 truths verified (0 present, behavior-unverified)
 
@@ -152,7 +178,7 @@ Probe execution: the phase declares no probe.
 
 | Requirement | Source Plan | Description | Status | Evidence |
 | ----------- | ----------- | ----------- | ------ | -------- |
-| FMRUN-07 | 08-01 to 08-04 | A typed call of a skill or command with `user-invocable: false` is refused with Claude Code's message, and the model can still run it | ✓ SATISFIED | Truths 1 to 11. The closing row (state 1, two named scenarios, D-RG8-01 to D-RG8-06) is supported: both scenarios exist, pass, and fail without the refusal. No other requirement maps to Phase 8. |
+| FMRUN-07 | 08-01 to 08-04 | A typed call of a skill or command with `user-invocable: false` is refused with Claude Code's message, and the model can still run it | ✓ SATISFIED | Truths 1 to 11. The closing row (state 1 + 3, two named scenarios, D-RG8-01 to D-RG8-06, the Pi gaps of print mode and the menu rows) is supported: both scenarios exist, pass, and fail without the refusal. No other requirement maps to Phase 8. |
 
 ### Anti-Patterns Found
 
@@ -164,17 +190,16 @@ None. The terminal scenario is automated through a pty.
 
 ### Observations (not gaps)
 
-1. The `PROJECT.md` row D-RG8-06 names `stagedSkillSettings`. Phase 10 renamed it to `stagedSkillStart` (D-RG10-01). The rule that the row states still holds.
-2. No scenario gives a refused skill its own frontmatter hooks and shows that they do not start. The registration order and the place of the start call in the alias handler hold it.
-3. The order of the refusal against the run settings boundary still has no behavioral scenario, by construction. The registration order, its comment, and `test/index.test.ts:3327` hold it.
-4. The command side of the value rule is proved by the shared reader and the skill Outlines. No command scenario varies the value.
-5. The closing row of FMRUN-07 names state 1 only. The Pi gaps around the refusal (no message in print mode, Pi's own menu rows) are recorded in D-RG8-01 and D-RG8-04 and on the compatibility page, not in the row.
+1. No scenario gives a refused skill its own frontmatter hooks and shows that they do not start. The registration order and the place of the start call in the alias handler hold it.
+2. The order of the refusal against the run settings boundary still has no behavioral scenario, by construction. The registration order, its comment, and `test/index.test.ts:3327` hold it.
+3. The command side of the value rule is proved by the shared reader and the skill Outlines. No command scenario varies the value.
+4. The two notes of the first refresh, on the function name in the D-RG8-06 row and on the Pi gaps in the FMRUN-07 row, were acted on.
 
 ### Gaps Summary
 
-No gaps. The refusal is still the first `input` handler of the extension, refuses every typed form with Claude Code's text, starts nothing, and leaves the model's starts working.
+No gaps. The refusal is still the first `input` handler of the extension, refuses every typed form with Claude Code's text, starts nothing, and leaves the model's starts working. One hand-made YAML form defeats it through the install (RUNFIELDALIAS-01), which waits for the maintainer.
 
 ---
 
-_Verified: 2026-12-24T07:27:18Z_
+_Verified: 2026-12-24T10:12:46Z_
 _Verifier: Claude (gsd-verifier)_
