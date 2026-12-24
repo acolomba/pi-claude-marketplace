@@ -1568,3 +1568,110 @@ test("serializes only the child stop payload and ignores model callbacks and his
     ],
   );
 });
+
+// D-FCH-02: the hooks runtime of a foreground child of a main session at
+// `projectFolder`, which Pi does or does not trust.
+function foregroundRuntime(projectFolder: string, trusted: boolean) {
+  const runtime = createHooksRuntime({
+    foreground: {
+      root: { sessionId: "main-session", transcriptPath: "/sessions/main.jsonl" },
+      projectFolder,
+      claudeAgent: () => "Explore",
+      host: () => undefined,
+      isOpen: () => true,
+      marks: { started: false, ended: false },
+    },
+  });
+  runtime.recordProjectTrust(projectFolder, trusted);
+  return runtime;
+}
+
+for (const { title, trusted, headers } of [
+  {
+    title: "the user's lists and those of the main session's trusted project",
+    trusted: true,
+    headers: [{ token: "user-main-" }],
+  },
+  {
+    title: "only the user's lists when Pi does not trust the main session's project",
+    trusted: false,
+    headers: [{ token: "user--" }],
+  },
+]) {
+  test(`D-FCH-02: an HTTP hook of a foreground child in another folder reads ${title}`, async (t) => {
+    // arrange
+    const { root, agentDir, cwd } = await createHermeticEnvironment(t, "http-foreground-");
+    const childFolder = join(root, "elsewhere");
+    await Promise.all([
+      mkdir(join(cwd, ".pi")),
+      mkdir(join(childFolder, ".pi"), { recursive: true }),
+    ]);
+    await Promise.all([
+      writeFile(
+        join(agentDir, "claude-plugins.json"),
+        JSON.stringify({ schemaVersion: 1, httpHookAllowedEnvVars: ["USER"] }),
+      ),
+      writeFile(
+        join(cwd, ".pi", "claude-plugins.json"),
+        JSON.stringify({ schemaVersion: 1, httpHookAllowedEnvVars: ["MAIN"] }),
+      ),
+      writeFile(
+        join(childFolder, ".pi", "claude-plugins.json"),
+        JSON.stringify({ schemaVersion: 1, httpHookAllowedEnvVars: ["CHILD"] }),
+      ),
+    ]);
+    const url = "http://local.test/";
+    const sent: unknown[] = [];
+
+    // act
+    const decision = await dispatch(
+      url,
+      (request) => {
+        sent.push({ ...request.headers });
+        return Promise.resolve({ status: 200, body: "{}" });
+      },
+      undefined,
+      childFolder,
+      foregroundRuntime(cwd, trusted),
+      {
+        handlerDecl: {
+          type: "http",
+          url,
+          headers: { Token: "$USER-$MAIN-$CHILD" },
+          allowedEnvVars: ["USER", "MAIN", "CHILD"],
+        },
+        env: { USER: "user", MAIN: "main", CHILD: "child" },
+      },
+    );
+
+    // assert
+    assert.deepStrictEqual(decision, { kind: "noop" });
+    assert.deepStrictEqual(sent, headers);
+  });
+}
+
+test("D-FCH-02: a foreground child's project HTTP hook saves its long context in the main session's project", async (t) => {
+  // arrange
+  const { root, cwd } = await createHermeticEnvironment(t, "http-foreground-context-");
+  const childFolder = join(root, "elsewhere");
+  await mkdir(childFolder);
+  const additionalContext = "x".repeat(12_000);
+  const body = JSON.stringify({ hookSpecificOutput: { additionalContext } });
+
+  // act
+  await dispatch(
+    "http://local.test/",
+    () => Promise.resolve({ status: 200, body }),
+    undefined,
+    childFolder,
+    foregroundRuntime(cwd, true),
+    { scope: "project" },
+  );
+
+  // assert
+  const saved = await readdir(
+    join(cwd, ".pi", "pi-claude-marketplace", "data", "_shared", "hook-output"),
+  );
+  assert.strictEqual(saved.length, 1);
+  assert.deepStrictEqual(await readdir(childFolder), []);
+});

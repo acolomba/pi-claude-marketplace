@@ -22,6 +22,7 @@ import { makeCtx, makeMockPi } from "../../platform/mock-pi.ts";
 import { adapterCommand } from "../../platform/pi-inventory-seed.ts";
 
 import type { RoutingEntry } from "../../../extensions/pi-claude-marketplace/bridges/hooks/routing-state.ts";
+import type { HooksHost } from "../../../extensions/pi-claude-marketplace/bridges/hooks/runtime.ts";
 import type { ExtensionContext } from "../../../extensions/pi-claude-marketplace/platform/pi-api.ts";
 
 const CHANNEL = "pi-mcp-adapter:runtime-tool-call:v1";
@@ -79,14 +80,18 @@ function textAnswer(...texts: string[]) {
 
 // One hook that names the server `guard` of its own plugin, and a bus on which
 // `answer` stands in for pi-mcp-adapter.
-function setup(answer: () => unknown, cwd = "/project", slashCommands: readonly unknown[] = []) {
+function setup(
+  answer: () => unknown,
+  cwd = "/project",
+  slashCommands: readonly unknown[] = [],
+  runtime = createHooksRuntime(),
+) {
   const { pi } = makeMockPi([], slashCommands);
   const requests: unknown[] = [];
   pi.events.on(CHANNEL, (request) => {
     requests.push({ ...(request as object) });
     (request as { result?: unknown }).result = answer();
   });
-  const runtime = createHooksRuntime();
   runtime.setMcpServers("user", [
     {
       builtinServer: "plugin_policy_guard",
@@ -1025,4 +1030,149 @@ test("gives the head of a large context and no private path when saving fails", 
     kind: "mutate",
     additionalContext: "x".repeat(10_000 - marker.length) + marker,
   });
+});
+
+// D-FCH-02: a foreground child at `/elsewhere` of a main session at
+// `projectFolder`. The main session has pi-mcp-adapter, which gives `answer`.
+// The child has neither the adapter nor an answer of its own.
+function setupForeground(answer: () => unknown, projectFolder = "/project") {
+  const { pi } = makeMockPi([], [adapterCommand()]);
+  const mainRequests: unknown[] = [];
+  let main: HooksHost | undefined = { pi, ctx: makeCtx(projectFolder).ctx };
+  pi.events.on(CHANNEL, (request) => {
+    mainRequests.push({ ...(request as object) });
+    (request as { result?: unknown }).result = answer();
+  });
+  const runtime = createHooksRuntime({
+    foreground: {
+      root: { sessionId: "main-session", transcriptPath: "/sessions/main.jsonl" },
+      projectFolder,
+      claudeAgent: () => "Explore",
+      host: () => main,
+      isOpen: () => true,
+      marks: { started: false, ended: false },
+    },
+  });
+  const { requests: childRequests, run } = setup(() => undefined, "/elsewhere", [], runtime);
+  return {
+    childRequests,
+    closeMain: () => {
+      main = undefined;
+    },
+    mainRequests,
+    run,
+    runtime,
+  };
+}
+
+test("D-FCH-02: an MCP tool hook of a foreground child asks the main session's adapter", async () => {
+  // arrange
+  const { childRequests, mainRequests, run } = setupForeground(() =>
+    Promise.resolve(textAnswer(DENIAL)),
+  );
+
+  // act
+  const decision = await run({ fields: { input: { text: "${tool_input.command}" } } });
+
+  // assert
+  assert.deepStrictEqual(decision, { kind: "block", reason: "policy denied" });
+  assert.deepStrictEqual(mainRequests, [
+    { version: 1, tool: "check", args: { text: "date" }, server: "plugin_policy_guard" },
+  ]);
+  assert.deepStrictEqual(childRequests, []);
+});
+
+test("D-FCH-02: a foreground child's MCP tool hook fails when the main session's adapter does not answer", async () => {
+  // arrange
+  const { run } = setupForeground(() => undefined);
+
+  // act
+  const decision = await run();
+
+  // assert
+  assert.deepStrictEqual(decision, {
+    kind: "noop",
+    failure: { kind: "mcp", error: "The call to the MCP server failed." },
+  });
+});
+
+test("D-FCH-02: once the main session closed, a foreground child's MCP tool hook asks its own bus and is skipped", async (t) => {
+  // arrange
+  const logged = captureDebugLog(t);
+  const { childRequests, closeMain, mainRequests, run } = setupForeground(() =>
+    Promise.resolve(textAnswer(DENIAL)),
+  );
+  closeMain();
+
+  // act
+  const decision = await run({ fields: { onFailure: "block" } });
+
+  // assert
+  assert.deepStrictEqual(decision, { kind: "noop" });
+  assert.deepStrictEqual(mainRequests, []);
+  assert.strictEqual(childRequests.length, 1);
+  assert.deepStrictEqual(logged, ["[hooks] mcp: PreToolUse plugin:policy:guard/check: unanswered"]);
+});
+
+test("D-FCH-02: a foreground child reads nothing of a main session that closes during an MCP tool call", async (t) => {
+  // arrange
+  const logged = captureDebugLog(t);
+  const { closeMain, run } = setupForeground(() => {
+    closeMain();
+    return undefined;
+  });
+
+  // act
+  const decision = await run({ fields: { onFailure: "block" } });
+
+  // assert
+  assert.deepStrictEqual(decision, { kind: "noop" });
+  assert.deepStrictEqual(logged, ["[hooks] mcp: PreToolUse plugin:policy:guard/check: unanswered"]);
+});
+
+for (const { title, change } of [
+  {
+    title: "the child's hooks load again",
+    change: (runtime: ReturnType<typeof createHooksRuntime>) => {
+      runtime.advanceGeneration();
+    },
+  },
+  {
+    title: "Pi no longer trusts the main session's project",
+    change: (runtime: ReturnType<typeof createHooksRuntime>) => {
+      runtime.recordProjectTrust("/project", false);
+    },
+  },
+]) {
+  test(`D-FCH-02: an answer to a foreground child's MCP tool hook decides nothing once ${title}`, async () => {
+    // arrange
+    const { mainRequests, run, runtime } = setupForeground(() => nextTurn(textAnswer(DENIAL)));
+    runtime.recordProjectTrust("/project", true);
+    const pending = run({ scope: "project" });
+
+    // act
+    change(runtime);
+    const decision = await pending;
+
+    // assert
+    assert.deepStrictEqual(decision, { kind: "noop" });
+    assert.strictEqual(mainRequests.length, 1);
+  });
+}
+
+test("D-FCH-02: a foreground child's project MCP tool hook saves its long context in the main session's project", async (t) => {
+  // arrange
+  const { cwd } = await createHermeticEnvironment(t, "mcp-tool-foreground-");
+  const context = JSON.stringify({
+    hookSpecificOutput: { additionalContext: "x".repeat(12_000) },
+  });
+  const { run, runtime } = setupForeground(() => Promise.resolve(textAnswer(context)), cwd);
+  runtime.recordProjectTrust(cwd, true);
+
+  // act
+  await run({ scope: "project" });
+
+  // assert
+  const directory = join(cwd, ".pi", "pi-claude-marketplace", "data", "_shared", "hook-output");
+  assert.strictEqual((await readdir(directory)).length, 1);
 });

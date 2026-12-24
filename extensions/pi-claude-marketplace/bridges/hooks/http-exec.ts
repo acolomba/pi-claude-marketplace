@@ -45,11 +45,15 @@ export interface HookInvocation extends RoutingEntry {
   readonly isCurrentRegistration?: () => boolean;
 }
 
-/** Reads the settings for a single HTTP dispatch, including only a trusted project. */
+/**
+ * Reads the settings for a single HTTP dispatch, including only a trusted
+ * project. A foreground child reads the main session's project (D-FCH-02).
+ */
 export function readHttpPolicy(runtime: HooksRuntime, cwd: string): Promise<HttpHookLists> {
+  const projectFolder = runtime.projectFolder(cwd);
   return loadHttpHookLists(
-    locationsFor("user", cwd),
-    runtime.isProjectTrusted(cwd) ? locationsFor("project", cwd) : undefined,
+    locationsFor("user", projectFolder),
+    runtime.isProjectTrusted(cwd) ? locationsFor("project", projectFolder) : undefined,
   );
 }
 
@@ -129,7 +133,7 @@ function httpFailure(entry: RoutingEntry, cause: string, timedOut = false): Hook
 
 async function withCappedContext(
   entry: RoutingEntry,
-  ctx: ExtensionContext,
+  projectFolder: string,
   decision: HookExecResult,
 ): Promise<HookExecResult> {
   if (decision.additionalContext === undefined) {
@@ -142,7 +146,7 @@ async function withCappedContext(
     async (text) => {
       try {
         return await saveHookOutput(
-          locationsFor(entry.scope, ctx.cwd),
+          locationsFor(entry.scope, projectFolder),
           randomUUID(),
           "additionalContext",
           text,
@@ -157,7 +161,7 @@ async function withCappedContext(
 
 async function readReply(
   entry: RoutingEntry,
-  ctx: ExtensionContext,
+  projectFolder: string,
   reply: HttpHookReply,
   declared: string,
 ): Promise<HookExecResult> {
@@ -179,7 +183,11 @@ async function readReply(
   };
   const answer: HookExecResult = observeOnly(entry)
     ? { kind: "noop" }
-    : await withCappedContext(entry, ctx, normalizeClaudeStdout(parsed, entry.claudeEvent));
+    : await withCappedContext(
+        entry,
+        projectFolder,
+        normalizeClaudeStdout(parsed, entry.claudeEvent),
+      );
   return endedResult(entry, facts, answer, undefined);
 }
 
@@ -311,7 +319,12 @@ export function dispatchHttpHook(ports: HttpPorts) {
         return exchange;
       }
 
-      const decision = await readReply(entry, ctx, exchange.reply, exchange.declared);
+      const decision = await readReply(
+        entry,
+        runtime.projectFolder(ctx.cwd),
+        exchange.reply,
+        exchange.declared,
+      );
       return stale() ? { kind: "noop" } : decision;
     } catch (error: unknown) {
       if (stale()) {

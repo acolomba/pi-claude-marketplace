@@ -104,7 +104,8 @@ function withoutText(hook: McpToolHook): HookExecResult {
 }
 
 // The owner of a call, read before the first wait. Pi invalidates a context at
-// a reload, so a read of it can throw.
+// a reload, so a read of it can throw. The call of a foreground child goes to
+// the main session's adapter, and the child still owns the call (D-FCH-02).
 function captureOwner(
   entry: RoutingEntry,
   ctx: ExtensionContext,
@@ -115,12 +116,16 @@ function captureOwner(
   const session = ctx.sessionManager.getSessionId();
   const generation = runtime.currentGeneration();
   return {
-    bus: pi.events,
-    /** Read when a call got no answer, so a hook that got one probes nothing. */
+    bus: runtime.host({ pi, ctx }).pi.events,
+    /**
+     * Read when a call got no answer, so a hook that got one probes nothing.
+     * It asks for the host again, because the main session can close meanwhile.
+     */
     adapterLoaded: (): boolean =>
-      openNotificationSnapshot(pi).softDeps.mcpImplementation === "adapter",
+      openNotificationSnapshot(runtime.host({ pi, ctx }).pi).softDeps.mcpImplementation ===
+      "adapter",
     session,
-    cwd,
+    projectFolder: runtime.projectFolder(cwd),
     signal,
     current(): boolean {
       try {
@@ -139,7 +144,7 @@ function captureOwner(
 
 async function decisionOf(
   hook: McpToolHook,
-  cwd: string,
+  projectFolder: string,
   answer: Extract<McpToolAnswer, { kind: "result" }>,
 ): Promise<HookExecResult> {
   const { entry } = hook;
@@ -175,7 +180,8 @@ async function decisionOf(
   const source: HookContextSource = context === stdout.trim() ? "stdout" : "additionalContext";
   const additionalContext = await capHookContext(context, source, async (whole) => {
     try {
-      return await saveHookOutput(locationsFor(entry.scope, cwd), randomUUID(), source, whole);
+      const loc = locationsFor(entry.scope, projectFolder);
+      return await saveHookOutput(loc, randomUUID(), source, whole);
     } catch {
       throw new Error("Cannot save MCP tool hook output");
     }
@@ -221,7 +227,7 @@ async function askServer(
       logCode(hook, "unanswered");
       return { kind: "noop" };
     case "result":
-      return decisionOf(hook, owner.cwd, answer);
+      return decisionOf(hook, owner.projectFolder, answer);
   }
 }
 
