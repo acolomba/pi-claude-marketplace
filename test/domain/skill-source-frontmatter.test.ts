@@ -398,28 +398,3 @@ for (const { title, content, value, message } of [
     });
   });
 }
-
-for (const { form, content, filled } of [
-  {
-    form: "on one line",
-    content: "---\ndisallowed-tools: Skill(/skill:acme-ask) # ask\n---\nBody.\n",
-    filled: '---\ndisallowed-tools: "Skill(acme:ask)"\n---\nBody.\n',
-  },
-  {
-    form: "as the alias of another field",
-    content: "---\nmetadata: &l Skill(/skill:acme-ask)\ndisallowed-tools: *l\n---\nBody.\n",
-    filled:
-      '---\nmetadata: &l Skill(/skill:acme-ask)\ndisallowed-tools: "Skill(acme:ask)"\n---\nBody.\n',
-  },
-]) {
-  test(`D-RG17-09 gives a renamed tool limit ${form} the name that the author wrote`, () => {
-    // arrange
-    const source = parseSkillSourceFrontmatter(content);
-
-    // act
-    const text = fillSkillSource('skill "acme-x"', source, fillWith(""), "Skill(acme:ask)");
-
-    // assert
-    assert.strictEqual(text, filled);
-  });
-}

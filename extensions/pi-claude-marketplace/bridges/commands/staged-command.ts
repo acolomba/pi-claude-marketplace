@@ -49,7 +49,7 @@ import {
   fillSkillSource,
   parseSkillSourceFrontmatter,
 } from "../../domain/skill-source-frontmatter.ts";
-import { rewriteMarkdownReferences } from "../../domain/skill-tokens.ts";
+import { rewriteSourceReferences } from "../../domain/skill-tokens.ts";
 import { parseFrontmatter } from "../../platform/pi-api.ts";
 import { stripBom } from "../../shared/bom.ts";
 import { BridgeStagingError } from "../../shared/errors-bridges.ts";
@@ -230,20 +230,6 @@ function stagedFrontmatter(
 }
 
 /**
- * D-RG5-04: `frontmatter` with the `disallowed-tools` value of `filled`, the
- * text before the reference rewrite. The tool limit judge compares Claude Code
- * names, so no name of a limit is rewritten, whatever YAML form it has.
- */
-function withFilledLimit(frontmatter: Frontmatter, filled: string): Frontmatter {
-  return Object.hasOwn(frontmatter, "disallowed-tools")
-    ? {
-        ...frontmatter,
-        "disallowed-tools": parseFrontmatter(filled).frontmatter["disallowed-tools"],
-      }
-    : frontmatter;
-}
-
-/**
  * The fence, one JSON line per key, the closing fence, then
  * the text after the source's closing fence exactly as Pi's
  * `extractFrontmatter` finds it (first `\n---` after index 3, on the
@@ -313,11 +299,11 @@ export async function buildStagedCommand(
   const filled = fillSkillSource(`command "${command.generatedName}"`, source, (text) =>
     substituteClaudeContent(text, vars, context.options),
   );
-  const substituted = rewriteMarkdownReferences(filled, context.pluginName, context.referenceNames);
+  const substituted = rewriteSourceReferences(filled, context.pluginName, context.referenceNames);
   const parsed = parseFrontmatter(substituted);
   const body = parsed.body.trim();
   const frontmatter = withCommandRecord(
-    withFilledLimit(stagedFrontmatter(parsed.frontmatter, body, command.overrides), filled),
+    stagedFrontmatter(parsed.frontmatter, body, command.overrides),
     {
       pluginRoot: context.pluginRoot,
       pluginData: context.pluginDataDir,

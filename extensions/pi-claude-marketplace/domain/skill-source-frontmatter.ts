@@ -127,32 +127,30 @@ function fenceCount(lines: readonly string[]): number {
  * `quotedLines` is filled and then quoted, and every other line is filled as
  * text. `label` names the skill or command in the refusal.
  *
- * `limit` is the `disallowed-tools` value that the author wrote, as Pi parses
- * it. A caller that rewrote names in `source` passes it, and otherwise the
- * value of `source` counts. When a filled value or that rewrite changes one of
- * its entries, the node is written again from `limit` as one line of JSON,
- * which YAML reads back as the same value. Any other node keeps its lines.
+ * When a filled value changes an entry of `disallowed-tools`, the node is
+ * written again from the value that Pi parsed from `source`, filled, as one
+ * line of JSON, which YAML reads back as the same value. Any other node keeps
+ * its lines.
  *
  * A filled value never adds, removes, repeats, or ends a key. When the filled
  * frontmatter does not parse, this throws Pi's parse error. When it parses to
- * other keys, closes earlier, or limits other tools than the entries of `limit`,
- * each filled, this throws a `BridgeStagingError`. Either one refuses the
- * install.
+ * other keys, closes earlier, or limits other tools than the entries of
+ * `source`, each filled, this throws a `BridgeStagingError`. Either one refuses
+ * the install.
  */
 export function fillSkillSource(
   label: string,
   source: Pick<ReadableSkillSource, "content" | "quotedLines">,
   fill: (text: string) => string,
-  limit?: unknown,
 ): string {
   const lines = source.content.split("\n");
   const blockEnd = lines[0]?.startsWith("---") === true ? frontmatterBlockEnd(lines) : 0;
   const before = parseFrontmatter(source.content).frontmatter;
-  const authored = limit ?? before[LIMIT_KEY];
+  const authored = before[LIMIT_KEY];
   const limits = toolListEntries(authored)
     .map((entry) => fill(entry).trim())
     .filter((entry) => entry !== "");
-  const node = sameTexts(toolListEntries(before[LIMIT_KEY]), limits)
+  const node = sameTexts(toolListEntries(authored), limits)
     ? undefined
     : topLevelNodeSpan(lines, LIMIT_KEY);
   const filledLines = lines.map((line, index) => {

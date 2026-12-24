@@ -13,10 +13,13 @@
 // engine loads, which holds no slash, while `/plugin:wf` stays the command.
 
 import { errorMessage } from "../shared/errors.ts";
-import { topLevelNodeSpan } from "../shared/frontmatter-repair.ts";
+import { mapBodyAndNodes, topLevelNodeSpan } from "../shared/frontmatter-repair.ts";
 import { escapeRegExp } from "../shared/regexp.ts";
 
 import { generatedCommandName, generatedSkillName, generatedWorkflowName } from "./name.ts";
+
+/** The frontmatter fields of a skill or command whose value a model or a user reads as text. */
+const PROSE_FIELDS: ReadonlySet<string> = new Set(["description", "when_to_use", "argument-hint"]);
 
 /** A known same-plugin skill, or the reason a source reference cannot map. */
 export type SkillReferenceResolution =
@@ -104,17 +107,11 @@ function resolveWorkflowReference(
   return workflows.has(generated) ? generated : undefined;
 }
 
-/**
- * Rewrites known references to the invocation Pi actually loads, except in
- * the `disallowed-tools` value of a leading frontmatter. The tool limit judge
- * compares those names with the Claude Code name of each skill and command, so
- * they keep the spelling the plugin wrote (D-RG5-04).
- */
-export function rewriteMarkdownReferences(
-  content: string,
+/** The rewrite of the known references in one line to the invocation Pi actually loads. */
+function referenceRewrite(
   pluginName: string,
   names: InstalledReferenceNames,
-): string {
+): (line: string) => string {
   const skills = new Set(names.skills);
   const commands = new Set(names.commands);
   const workflows = new Set(names.workflows);
@@ -123,7 +120,7 @@ export function rewriteMarkdownReferences(
     "g",
   );
 
-  const rewriteLine = (line: string): string =>
+  return (line) =>
     line.replaceAll(tokenRe, (token, qualifiedPlugin: string | undefined, source: string) => {
       if (qualifiedPlugin === undefined) {
         const skill = resolveSkillReference(pluginName, source, skills, names.skillsByFolderName);
@@ -154,7 +151,36 @@ export function rewriteMarkdownReferences(
 
       return token.startsWith("/") ? `/${workflowName}` : workflowName;
     });
+}
 
+/**
+ * Rewrites the known references of a skill's or command's source in its body
+ * and in the frontmatter fields that a model or a user reads as text. Every
+ * other field keeps the names that the plugin wrote, because code compares its
+ * value with Claude Code's names: `agent` names an agent, also when a skill or
+ * command has the same name, and `disallowed-tools` names what a tool limit
+ * refuses (D-RG5-04, D-RG6-03).
+ */
+export function rewriteSourceReferences(
+  content: string,
+  pluginName: string,
+  names: InstalledReferenceNames,
+): string {
+  return mapBodyAndNodes(content, PROSE_FIELDS, referenceRewrite(pluginName, names));
+}
+
+/**
+ * Rewrites the known references of any other text: an agent's body, one value,
+ * or a Markdown file beside a skill. Such a file can be the template of a
+ * skill, so the `disallowed-tools` value of a leading frontmatter keeps the
+ * names that the plugin wrote (D-RG5-04).
+ */
+export function rewriteMarkdownReferences(
+  content: string,
+  pluginName: string,
+  names: InstalledReferenceNames,
+): string {
+  const rewriteLine = referenceRewrite(pluginName, names);
   const lines = content.split("\n");
   const limit = topLevelNodeSpan(lines, "disallowed-tools");
   return lines

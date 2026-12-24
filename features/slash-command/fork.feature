@@ -55,3 +55,35 @@ Feature: Slash command fork
       | 3    | user        | Review the parser for me.                                                                                      |
       | 3    | assistant   | tool call run_plugin_command {"command":"demo:review","args":"the parser"}                                     |
       | 3    | tool result | run_plugin_command returned: Skill "demo:review" completed (forked execution).\n\nResult:\nThe parser is fine. |
+
+  Scenario: A typed command that forks to the plugin agent of its own name runs its body in a child of that agent (D-RG6-03)
+    Given the published plugin "demo" of the marketplace "fixtures" has these agents:
+      | file        | name     | description        | tools | body                     |
+      | reviewer.md | reviewer | Reviews the notes. | Read  | Read first, then answer. |
+    Given the published plugin "demo" of the marketplace "fixtures" has the slash command "reviewer" with this command file:
+      """
+      ---
+      description: Reviews the notes.
+      context: fork
+      agent: demo:reviewer
+      background: false
+      ---
+
+      Check the notes.
+      """
+    Given the user has run "/claude:plugin reinstall demo@fixtures --scope project", which did not fail
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply               |
+      | The notes are fine. |
+    When the user prompts "/demo:reviewer"
+    Then the model receives these calls:
+      | call | role | text                  |
+      | 1    | user | task Check the notes. |
+    Then the agent's model call 1 runs on the body of the agent file "pi-claude-marketplace-demo-reviewer.md" of the project scope, which reads:
+      """
+      Read first, then answer.
+      """
+    Then the agent's model call 1 is offered these of the tools an agent can name:
+      | tool |
+      | read |

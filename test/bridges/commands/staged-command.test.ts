@@ -699,6 +699,105 @@ for (const { form, limitLines } of [
   });
 }
 
+for (const { field, sourceLines, stagedLines, warnings, forks } of [
+  {
+    field: "agent",
+    sourceLines: "context: fork\nagent: acme:lint\n",
+    stagedLines: '"context": "fork"\n"agent": "acme:lint"\n',
+    warnings: [],
+    forks: { forks: true },
+  },
+  {
+    field: "agent, with lines that end in a lone CR,",
+    sourceLines: "context: fork\ragent: acme:lint\r",
+    stagedLines: '"context": "fork"\n"agent": "acme:lint"\n',
+    warnings: [],
+    forks: { forks: true },
+  },
+  {
+    field: "allowed-tools",
+    sourceLines: "allowed-tools: Agent(acme:lint), Read\n",
+    stagedLines: '"allowed-tools": "Agent(acme:lint), Read"\n',
+    warnings: [],
+    forks: {},
+  },
+  {
+    field: "arguments",
+    sourceLines: "arguments: [acme:lint]\n",
+    stagedLines: '"arguments": ["acme:lint"]\n',
+    warnings: [],
+    forks: {},
+  },
+  {
+    field: "hooks",
+    sourceLines: "hooks: { SubagentStop: [{ matcher: acme:lint }] }\n",
+    stagedLines: '"hooks": {"SubagentStop":[{"matcher":"acme:lint"}]}\n',
+    warnings: ["[deploy] dropped fields: hooks"],
+    forks: {},
+  },
+  {
+    field: "model",
+    sourceLines: "model: acme:lint\n",
+    stagedLines: '"model": "acme:lint"\n',
+    warnings: [],
+    forks: {},
+  },
+  {
+    field: "metadata",
+    sourceLines: "metadata: acme:lint\n",
+    stagedLines: '"metadata": "acme:lint"\n',
+    warnings: [],
+    forks: {},
+  },
+]) {
+  test(`D-RG6-03 stages the ${field} of a command as the author wrote it when a command has the same name`, async (t) => {
+    // arrange
+    const command = await commandWithSource(
+      t,
+      `---\ndescription: Runs acme:lint.\n${sourceLines}---\nRun acme:lint.\n`,
+    );
+    const referenceNames = {
+      skills: [],
+      skillsByFolderName: new Map<string, string>(),
+      commands: ["acme:lint"],
+      workflows: [],
+    };
+
+    // act
+    const staged = await buildStagedCommand(command, { ...context, referenceNames });
+
+    // assert
+    assert.deepStrictEqual(staged, {
+      text: `---\n"description": "Runs /acme:lint."\n${stagedLines}${RECORD_LINE}---\nRun /acme:lint.\n`,
+      fieldWarnings: warnings,
+      ...forks,
+    });
+  });
+}
+
+test("SKTK-01 rewrites a reference in the when_to_use and the argument hint of a command", async (t) => {
+  // arrange
+  const command = await commandWithSource(
+    t,
+    "---\ndescription: Deploys.\nwhen_to_use: Before acme:lint\nargument-hint: for acme:lint\n---\nShip it.\n",
+  );
+  const referenceNames = {
+    skills: [],
+    skillsByFolderName: new Map<string, string>(),
+    commands: ["acme:lint"],
+    workflows: [],
+  };
+
+  // act
+  const staged = await buildStagedCommand(command, { ...context, referenceNames });
+
+  // assert
+  assert.deepStrictEqual(staged, {
+    text: `---\n"description": "Deploys."\n"when_to_use": "Before /acme:lint"\n"argument-hint": "for /acme:lint"\n${RECORD_LINE}---\nShip it.\n`,
+    fieldWarnings: [],
+  });
+});
+
 test("CMD-01 keeps the tool limit of the block that follows a malformed one", async (t) => {
   // arrange
   const command = await commandWithSource(
