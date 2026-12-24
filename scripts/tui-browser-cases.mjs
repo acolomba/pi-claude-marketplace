@@ -999,6 +999,18 @@ cases.push(
     ],
     "The prototype has three more tabs, so only Pi clicks a tab that is not a neighbor.",
   ),
+  route(
+    "P7-notice",
+    searchable,
+    [
+      "X Enter Enter Enter",
+      // The press clears the notice of one row, and no other row moves.
+      pointer("press", "Uninstall"),
+      pointer("release", "Uninstall"),
+      "Back Exit",
+    ],
+    "The prototype has no companion probe, so only Pi shows a notice of two rows.",
+  ),
   route("P9", longCatalog, [
     "X Right Right Enter Enter",
     pointer("wheel up", undefined, true),
@@ -2053,6 +2065,11 @@ const branches = [
   ["pointer", "A checkbox and its row are separate targets", [["P5", [], 20, "lost focus"]]],
   ["pointer", "A click on the search field starts typing at the end", [["P6", [], 17, "lost cut"]]],
   ["pointer", "Titles, menus, choices and buttons take clicks", [["P7", [], 38, "lost focus"]]],
+  [
+    "pointer",
+    "A click works while an install notice of two rows shows",
+    [["P7-notice", [], 12, "lost focus"]],
+  ],
   ["pointer", "The scrollbar and the wheel move a long catalog", [["P9", [], 21, "wrong range"]]],
   ["pointer", "Long Info scrolls by wheel, scrollbar and keys", [["P18", [], 14, "wrong range"]]],
   ["text-editing", "A cut is restored in another search field", [["T10", [], 15, "lost cut"]]],

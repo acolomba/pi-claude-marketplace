@@ -1716,6 +1716,7 @@ const lengths = {
   P6: 14,
   P7: 35,
   P8: 12,
+  "P7-notice": 8,
   P9: 24,
   P15: 15,
   "P15-mixed": 11,

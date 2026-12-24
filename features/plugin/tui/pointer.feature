@@ -311,6 +311,25 @@ Feature: Plugin TUI pointer
     Then the plugin picker is closed without a duplicate notice
     Then both scopes' declarations and staged files are unchanged
 
+  Scenario: A click works while an install notice of two rows shows
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers "app" with a description of 4 numbered words
+    Given the published plugin "app" of the marketplace "tools" has the agent "helper" described as "Helps with the task." with this body:
+      """
+      Help with the task.
+      """
+    Given the marketplace "tools" is added to the project scope
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user resizes pi's terminal to 60 columns and 20 rows
+    When the user presses "Enter Enter" in the plugin browser
+    Then the browser reports "❯ Install" and "Agents · supported" without reload
+    When the user presses "Enter" in the plugin browser
+    Then the browser reports "✓ Installed app." and "❯ Info" with reload
+    When the user clicks "Uninstall" in the plugin browser while a notice shows
+    Then the plugin browser marks the row "Uninstall"
+    When the user presses "Escape Escape" in the plugin browser
+    Then the plugin picker is closed without a duplicate notice
+
   Scenario: The scrollbar and the wheel move a long catalog
     Given the marketplace "tools" is published as a dir source
     Given the marketplace "tools" offers 40 numbered plugins

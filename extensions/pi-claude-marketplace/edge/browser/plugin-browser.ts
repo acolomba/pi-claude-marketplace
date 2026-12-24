@@ -285,6 +285,8 @@ export class PluginBrowser {
   private writing = false;
   private pending: Promise<void> | undefined;
   private notice: { readonly lines: string[]; presented: boolean } | undefined;
+  /** The rows that the last frame gave to the notice. */
+  private noticeRows = 0;
   private reload = false;
   // The rows of a page that is not a list.
   private items: Item[] = [];
@@ -1922,6 +1924,13 @@ export class PluginBrowser {
     }
 
     const notices = this.feedback().slice(0, Math.min(6, height - 17));
+    // A press clears the notice. Its rows stay free until the release, so that the
+    // release finds the same target (TUI-S81).
+    while (this.pointer.capturing && notices.length < this.noticeRows) {
+      notices.push("");
+    }
+
+    this.noticeRows = notices.length;
     const page = this.page;
     const lines: Line[] = this.header();
     if (page.kind !== "root") {

@@ -680,6 +680,11 @@ const firstOnlyInPi = new Map([
     "Long Info scrolls by wheel, scrollbar and keys",
     'the user presses "Escape Up Enter" in the plugin browser',
   ],
+  // The pin has no companion probe, so its notice takes one row.
+  [
+    "A click works while an install notice of two rows shows",
+    'the browser reports "✓ Installed app." and "❯ Info" with reload',
+  ],
   // The pin moves by the plugins of the shown page, so it skips some where the next
   // page has room for fewer of them.
   [

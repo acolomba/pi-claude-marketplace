@@ -126,6 +126,7 @@
   ["P5","adapter","1d5f0aae55aa4002da47b018015d60f58e1b27243ce8ca30148d653d2f0327a0",20,"the plugin browser marks the row \"[x] Unavailable\"","lost focus","plugin/picker-input.steps.ts:170",27],
   ["P6","adapter","fedc9c8489d61580900552f87b48dcfe3df6efa1a15912c968cec6877b5a07d2",17,"the search field shows \"lint app|\"","lost cut","plugin/picker-input.steps.ts:175",19],
   ["P7","adapter","75300ab1bf7fdb36d4d28f0bcbbe97c61afd3b916afb5f7c4f4c2798de8209b2",38,"the plugin browser marks the row \"○ lint (available)  @tools  [project]\"","lost focus","plugin/picker-input.steps.ts:170",48],
+  ["P7-notice","adapter","0adab76bf904f4b70dd4b55e310bf5bb9e7e058edfd66d4e0f568e4ff93691cc",12,"the plugin browser marks the row \"Uninstall\"","lost focus","plugin/picker-input.steps.ts:170",14],
   ["P9","adapter","99ff60048c514489dd0edeaaca78016bff145f8c036257d51f50ed66f618a0ae",21,"the list shows the range \"28\\u201340 of 40\"","wrong range","plugin/picker-input.steps.ts:166",31],
   ["P18","adapter","60dc6a58f9853f09f6fe1e7045c6153450bc38273cb2aa1570a7581a6d16a9ff",14,"the list shows the range \"13\\u201324 of 24\"","wrong range","plugin/picker-input.steps.ts:166",28],
   ["S1","adapter","11e60ff702073949336a94edc2a27684a292f2bccf771453ae1a7304313ea83f",9,"the plugin browser shows these rows:","ignored query","plugin/picker.steps.ts:353",20],

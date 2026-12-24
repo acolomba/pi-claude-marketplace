@@ -19,7 +19,7 @@ A scenario that the pin cannot run goes into the `onlyInPi` list of `scripts/tui
 | [search.feature](../../../features/plugin/tui/search.feature) | S1, S2, S3, S4, S6, S9, S11, S20, S24, N3, N9, N14, N18, P8 |
 | [text-editing.feature](../../../features/plugin/tui/text-editing.feature) | T2, T6, T10, T11, T12, T14, T15, T16, T17 |
 | [filters.feature](../../../features/plugin/tui/filters.feature) | F1, F8, F9, F12, F15, F19, F20, F21, N12, N17, N20 |
-| [pointer.feature](../../../features/plugin/tui/pointer.feature) | P1, P2, P5, P6, P7, P9, P15, P15-mixed, P18 |
+| [pointer.feature](../../../features/plugin/tui/pointer.feature) | P1, P2, P5, P6, P7, P7-notice, P9, P15, P15-mixed, P18 |
 | [plugin-info.feature](../../../features/plugin/tui/plugin-info.feature) | D6, D7, D8, D9, D10, D11 |
 | [terminal.feature](../../../features/plugin/tui/terminal.feature) | L5, L6 |
 
@@ -169,6 +169,7 @@ Cucumber sends the mouse reports of a real terminal to Pi. A click is a press an
 | P5 | A checkbox and its row are separate targets | `tools` is in the user scope and `extras` in the project scope. A click chooses User. A press on one option and a release on another choose nothing. In Filters a click on a label marks its row, the next one checks it, and a click on a box checks it at once. Pi only: a click on the word Scope does nothing. |
 | P6 | A click on the search field starts typing at the end | `lint` is committed. A click opens the field with the caret after the text. After a cut, a click on the field changes nothing, so the next cut joins the first, and Ctrl+Y restores `lint app`. |
 | P7 | Titles, menus, choices and buttons take clicks | `app` is installed and `lint` is available. Clicks use a tab, both arrows of the compact strip, Filters, two page titles, the rows of a menu, `( ) Local` and Cancel. Pi only: a click on Browse from a nested page, and from Filters with a committed search, which stays. |
+| P7-notice | A click works while an install notice of two rows shows | `app` has a description and an agent, and pi-subagents is not loaded. After the install at 60 by 20, the notice takes two rows. The press clears it, and the release still finds Uninstall and marks it. Pi only from the notice on, because the pin has no companion probe. |
 | P9 | The scrollbar and the wheel move a long catalog | The catalog has 40 plugins and shows 13. An arrow cell and a wheel step move one row. The marker moves only when its row leaves the view. The thumb reaches both ends. A press on the middle of the track jumps there and marks the first visible row. |
 | P15 | Page keys reach the first and the last plugin | Browse has 40 plugins and shows 14. PgDn shows 1–14, 15–28 and 27–40 and then marks `lib-40`. PgUp goes back to `lib-01`. A search with ten matches shows no page hint. |
 | P15-mixed | Page keys leave out no plugin where only some have a description | Browse has 60 plugins, and `lib-21` to `lib-40` have a description, which takes a row. PgDn shows 1–14, 15–24, 25–31, 32–38, 39–50 and 47–60, and PgUp shows 37–46, 30–36, 23–29, 11–22 and 1–14. Pi only from the first PgDn, because the pin leaves out plugins there. |
@@ -176,7 +177,7 @@ Cucumber sends the mouse reports of a real terminal to Pi. A click is a press an
 
 One route runs at six sizes, so a pointer event of the comparison names its target. The comparison finds that target in the last frame of the side that gets the report, and checks the report against the saved frame afterwards. A target that is missing or stands twice fails the case before a report is sent.
 
-P9 and P15 use the catalog of P8, where only eight plugins can be installed, so that Browse fits on both sides at 60 and 61 columns. P15 has the page keys in that catalog and not in Browse for the same reason. In the catalog of P15-mixed, `lib-01` to `lib-04` can be installed and have a description, and the other 36 plugins have no files. Its two PgDn start with the marker on the first row of a page, where the pin leaves out no plugin, so the comparison shows a list of mixed heights at every size. P18 has 500 words there, so the text is too long for 120 by 40 too. P2 turns the wheel up in the comparison, so it changes nothing also where the question does not fit.
+P9 and P15 use the catalog of P8, where only eight plugins can be installed, so that Browse fits on both sides at 60 and 61 columns. P15 has the page keys in that catalog and not in Browse for the same reason. In the catalog of P15-mixed, `lib-01` to `lib-04` can be installed and have a description, and the other 36 plugins have no files. Its two PgDn start with the marker on the first row of a page, where the pin leaves out no plugin, so the comparison shows a list of mixed heights at every size. P18 has 500 words there, so the text is too long for 120 by 40 too. The comparison of P7-notice installs a plugin without an agent, so its notice takes one row, and clicks Uninstall. P2 turns the wheel up in the comparison, so it changes nothing also where the question does not fit.
 
 ### Fault runs
 
@@ -187,6 +188,7 @@ P9 and P15 use the catalog of P8, where only eight plugins can be installed, so 
 | P5 | 20 | lost focus | Unavailable has no marker |
 | P6 | 17 | lost cut | The field is empty |
 | P7 | 38 | lost focus | `lint` has no marker |
+| P7-notice | 12 | lost focus | Uninstall has no marker |
 | P9 | 21 | wrong range | 28–39 of 40 |
 | P15 | 12 | wrong range | 27–39 of 40 |
 | P15-mixed | 10 | wrong range | 15–23 of 60 |
@@ -349,6 +351,7 @@ In a terminal without inverse styling, the full tab strip from 80 columns does n
 | The pin lists the marketplaces of Filters in the order of their records, Pi by name | All lists of Pi are in the order of their names. The fixtures of F12, F15 and N20 have their marketplaces in that order, so no frame shows this difference. |
 | Escape from a search of Filters keeps the marker on its row in Pi. The pin moves it to the first status unless a marketplace has it | TUI-S46. No case presses Escape there on a status or a bulk row. |
 | P8, P9, P15 and P15-mixed: until Phase 4 the reference loses the unused checkbox columns of a row, also when the marker is on it | The rule "Unused selection gutter" of P8, for the same catalog. The pointer and the page keys put the marker on unavailable plugins, which P8 never did. |
+| P7-notice: when a press clears a notice of two rows, the pin moves the rows of the page at once and loses the click. Pi keeps the rows of the notice free until the release, a key, a wheel step or a new size ends the press | TUI-S81: a press belongs to the target under it, so the press and the release must see the same rows. A notice of one row leaves the same frames on both sides, and the comparison clicks there. No case of the comparison clicks while a notice of two rows shows. |
 | P15-mixed: the pin moves the marker and the view by the number of plugins on the shown page, so it leaves out plugins where the next page has room for fewer. Pi starts the next page after the last plugin shown, and ends the page before at the first one | TUI-S18: a page key moves by one visible page. Where all rows have one height, both sides show the same pages. The route of the comparison pages only where the pin leaves out nothing. |
 | D8: the pin says `{options not set} token. Partial installation leaves these options unset.` and Pi shows the note of `/claude:plugin info` | The browser and the typed command use one wording. The route of the comparison ends before Info. |
 | D10 and R13-overflow: the pin has no line for dependencies | PBC-04. The comparison writes the line from the fixture onto the blank rows below the last line of the pin's Info. This rule has no end date. |

@@ -205,3 +205,14 @@ Then("the plugin browser has no scrollbar", async function (this: ScenarioWorld)
   const { events } = await this.requireTuiSession().snapshot();
   assert.equal(await scrollbar(events), "");
 });
+
+// The press alone clears the notice and draws a frame. The release stays on the same cell.
+When(
+  "the user clicks {string} in the plugin browser while a notice shows",
+  async function (this: ScenarioWorld, text: string) {
+    const tui = this.requireTuiSession();
+    const cell = pointerCell(tui.screenLines(), text);
+    await sendIgnoredInput(tui, pointerReport(pointerCodes.left, cell));
+    await sendIgnoredInput(tui, pointerReport(pointerCodes.left, cell, "release"));
+  },
+);

@@ -4373,3 +4373,91 @@ describe("the first frame of a Result page", () => {
     });
   }
 });
+
+describe("a click while a notice of two rows shows", () => {
+  const smallest = { columns: 60, rows: 20 };
+  async function openNotice() {
+    const view = setup([market([installed()])], {
+      perform: ({ action }) =>
+        Promise.resolve(outcome(action === "uninstall" ? {} : { notes: [warning] })),
+    });
+    Object.assign(view.terminal, smallest);
+    await view.press(right, enter, enter);
+    return view;
+  }
+
+  test("TUI-S81: marks the action that the press was on", async () => {
+    // arrange
+    const view = await openNotice();
+    const before = view.screen();
+
+    // act
+    const after = click(view, "Uninstall");
+
+    // assert
+    assert.match(before, /✓ Disabled fmt\. Running agents[^\n]*\n/u);
+    assert.equal(focusedRow(after), "❯ Uninstall");
+  });
+
+  test("TUI-S81: marks the plugin that the press was on in a list at its end", async () => {
+    // arrange
+    const plugins = Array.from({ length: 40 }, (_, i) =>
+      installed({ name: "lib-" + String(i + 1).padStart(2, "0"), description: undefined }),
+    );
+    const view = setup([market(plugins)], {
+      perform: (result) =>
+        result.action === "info" ? answer(result) : Promise.resolve(outcome({ notes: [warning] })),
+    });
+    Object.assign(view.terminal, smallest);
+    const list = await view.press(right, end, " ");
+
+    // act
+    const after = click(view, "lib-38");
+
+    // assert
+    assert.match(list, /✓ Disabled lib-40\. Running agents/u);
+    assert.match(String(focusedRow(after)), /lib-38/u);
+  });
+
+  test("keeps the notice that the action sets", async () => {
+    // arrange
+    const view = await openNotice();
+
+    // act
+    click(view, "Disable plugin");
+    await setImmediate();
+    const after = view.screen();
+
+    // assert
+    assert.equal(view.calls.filter(({ action }) => action === "disable").length, 2);
+    assert.match(after, /✓ Disabled fmt\. Running agents/u);
+  });
+
+  for (const { title, end: finish } of [
+    { title: "a release elsewhere", end: (view: View) => point(view, "release", { x: 4, y: 3 }) },
+    {
+      title: "a key",
+      end: (view: View) => {
+        view.browser.handleInput(down);
+      },
+    },
+  ]) {
+    test("gives the rows of the notice back after " + title, async () => {
+      // arrange
+      const view = await openNotice();
+      const cell = cellOf(view, "Uninstall");
+
+      // act
+      point(view, "press", cell);
+      const pressed = view.screen();
+      const held = cellOf(view, "Uninstall");
+      finish(view);
+      const ended = cellOf(view, "Uninstall");
+
+      // assert
+      assert.doesNotMatch(pressed, /Disabled fmt|pi-subagents/u);
+      assert.deepStrictEqual(held, cell);
+      assert.ok(ended.y > cell.y);
+    });
+  }
+});
