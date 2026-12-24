@@ -92,9 +92,6 @@ jobs:
           NODE_OPTIONS: --max-old-space-size=6144
         run: npm run check:static
 
-      - name: Run the unit tests that have no source pair
-        run: npm run test:unpaired
-
   integration:
     name: integration tests (Node 24)
     runs-on: ubuntu-latest
@@ -116,6 +113,11 @@ jobs:
 
       - name: Show the git version
         run: git --version
+
+      # These tests run in this short job, so they do not lengthen the static
+      # job.
+      - name: Run the unit tests that have no source pair
+        run: npm run test:unpaired
 
       # npm run test:integration first runs scripts/install-test-peers.mjs,
       # which installs pi-mcp-adapter, pi-subagents, and pi-dynamic-workflows
@@ -286,9 +288,14 @@ jobs:
           overwrite: true
           retention-days: 7
 
+  # npm pack needs no installed dependency, so this job waits for no other
+  # job and installs nothing. publish.yml waits for the whole workflow, so the
+  # release path does not depend on the order of the jobs. The Node setup has
+  # no npm cache: this job is now the fastest, so on a new lockfile it would
+  # save an almost empty npm cache under the key that every other job
+  # restores.
   package:
     name: package manifest
-    needs: [static, integration, behavioral, e2e-tests, direct-coverage]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -301,10 +308,6 @@ jobs:
         uses: actions/setup-node@v7
         with:
           node-version: "24"
-          cache: "npm"
-
-      - name: Install dependencies
-        run: npm ci --ignore-scripts
 
       - name: Validate package manifest
         run: npm pack --dry-run
