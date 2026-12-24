@@ -21,6 +21,20 @@ Use these terms in code, messages, docs, and planning (user decisions 2026-10-17
 - **Declaration:** an entry in a layer. **Installation:** the plugin's artifacts and record in a scope.
 - **Effective configuration:** a scope's two layers merged field by field, local winning on conflicts. The same intent may be declared in both layers.
 
+## Current Milestone: foreground-child-hooks -- Foreground Child Hooks
+
+**Goal:** Run a plugin's hooks inside a subagent that the main session waits
+for, as Claude Code does. Started 2026-12-24 on branch `features/runtime-gaps`,
+and it ships in the same pull request as runtime-gaps (D-RG17-16).
+
+**Target features:**
+
+- `PreToolUse`, `PostToolUse` and `PostToolUseFailure` hooks see the child's
+  tool calls, and a guard can block them.
+- `SubagentStart` context reaches the child, and a `SubagentStop` block keeps
+  it running.
+- Tool limits of a fork still hold, and the main session's state stays its own.
+
 ## Previous Milestone: runtime-gaps -- Claude Code Run-time Parity Gaps (branch: features/runtime-gaps, started 2026-12-14, completed 2026-12-24)
 
 **Goal:** Run the Claude Code run-time capabilities that an installed plugin
@@ -1491,7 +1505,8 @@ window ledger is fully disposed at `.planning/WINDOWS.md`. PR #181 merged on 202
 
 ### Active
 
-No milestone is active.
+The ten FCH requirements of foreground-child-hooks are in
+[REQUIREMENTS.md](REQUIREMENTS.md).
 
 The 45 runtime-gaps requirements are closed and archived in
 [milestones/runtime-gaps-REQUIREMENTS.md](milestones/runtime-gaps-REQUIREMENTS.md).

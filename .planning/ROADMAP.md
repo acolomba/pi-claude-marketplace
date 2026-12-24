@@ -2,7 +2,26 @@
 
 ## Milestones
 
-No milestone is in progress.
+### In progress foreground-child-hooks -- Foreground Child Hooks
+
+- [ ] **Phase 1: Hooks in Foreground Children** - A plugin's hooks run inside a subagent that the main session waits for
+
+#### Phase Details
+
+### Phase 1: Hooks in Foreground Children
+
+**Goal**: A plugin's guard, start and stop hooks work inside a subagent that the main session waits for, as they do in Claude Code
+**Depends on**: Nothing
+**Requirements**: FCH-01, FCH-02, FCH-03, FCH-04, FCH-05, FCH-06, FCH-07, FCH-08, FCH-09, FCH-10
+**Success Criteria** (what must be TRUE):
+
+1. A plugin's `PreToolUse` guard blocks a tool call of a waiting fork, of a plugin agent and of an in-process workflow child, and the hook's input names the child.
+2. `SubagentStart` context appears in the child's first model request, and a `SubagentStop` block makes the child go on.
+3. No event of a child runs twice, and a child that cannot run its own hooks is still observed by the main session.
+4. A limited fork still refuses a forbidden tool, also when a hook fails, and the main session's environment and hook state do not change.
+5. The documents say which children run hooks and which do not, with evidence.
+
+**Plans**: TBD
 
 ### Completed milestones
 

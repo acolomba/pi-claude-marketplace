@@ -1,20 +1,16 @@
 ---
 gsd_state_version: "1.0"
-milestone: runtime-gaps
-milestone_name: Claude Code Run-time Parity Gaps
-status: completed
-stopped_at: Phase 17 complete — all phases complete
-last_updated: "2026-12-24T11:43:29.058Z"
+milestone: foreground-child-hooks
+milestone_name: Foreground Child Hooks
+status: planning
+last_updated: "2026-12-24T16:50:27.128Z"
 last_activity: 2026-12-24
-last_activity_desc: Milestone runtime-gaps completed and archived
-state_head: f624a1b61420fc2fc07840fe563dd27706df3f1e
 progress:
-  total_phases: 17
-  completed_phases: 17
-  total_plans: 166
-  completed_plans: 166
-  percent: 100
-current_phase: 17
+  total_phases: 0
+  completed_phases: 0
+  total_plans: 0
+  completed_plans: 0
+  percent: 0
 ---
 
 # Project State
@@ -30,10 +26,11 @@ component as a working Pi artifact.
 
 ## Current Position
 
-Phase: Milestone runtime-gaps complete
+Phase: Not started (defining requirements)
 Plan: —
-Status: Awaiting next milestone
-Last activity: 2026-12-24 — Milestone runtime-gaps completed and archived
+Status: Defining requirements
+Last activity: 2026-12-24 — Milestone foreground-child-hooks started
+
 
 ## Known Snags for the Next Close
 
