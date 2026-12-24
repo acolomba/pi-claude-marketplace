@@ -2961,6 +2961,11 @@ if (mode === "--negative") {
       line: "        ⊘ lib-08 (unavailable)  [project]",
     },
     {
+      control: "gutter for an unavailable plugin of a mixed list",
+      id: "P15-mixed",
+      line: "        ⊘ lib-05 (unavailable)  [project]",
+    },
+    {
       control: "gutter for a plugin without its files",
       id: "D7",
       line: "        ⊘ lib (unavailable)  [project]",
@@ -3028,6 +3033,26 @@ if (mode === "--negative") {
     assert.deepEqual([kind, row, column], ["cell", 8, 7]);
     const other = await frame(lines.with(3, "\x1b[8;1H          Reviews code by hand."));
     assert.throws(() => staged(other, context), /Runs a code review/u);
+  });
+  test("a description beside a scrollbar keeps each scrollbar cell in its column", async () => {
+    const frame = await replay([
+      { kind: "resize", columns: 60, rows: 20 },
+      {
+        kind: "output",
+        text:
+          "\x1b[2;1H  Plugins  Browse\x1b[7;1H    [ ] ○ app (available)  @tools  [project]" +
+          "\x1b[8;1H          Runs a code review on every file.\x1b[8;57H┃",
+      },
+    ]);
+    const context = { id: "S1", phase: 2, step: { exit: true } };
+    const { frame: approved } = staged(frame, context);
+    const text = "      Runs a code review on every file.";
+    assert.equal(rowText(approved.rows[7]), text.padEnd(56) + "┃");
+    assert.equal(compareCells(frame, approved, context).failure, undefined);
+    const wrong = structuredClone(approved);
+    wrong.rows[7].cells[56][0] = "│";
+    const { kind, row, column } = compareCells(frame, wrong, context).failure;
+    assert.deepEqual([kind, row, column], ["cell", 8, 57]);
   });
   test("a caret one cell away from its place fails the comparison", async () => {
     const frame = (field) =>
