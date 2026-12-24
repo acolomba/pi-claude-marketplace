@@ -8,3 +8,4 @@
 - **Evidence:** `/var/tmp/pbt/browser-cases.3Hvwnv/green-adapter.log` (seed 790910) and `/var/tmp/pbt/cold/`.
 - **Possible fix:** warm the cache of the run before the first scenario, or link it to the cache that the shared Pi warms. A longer limit is not enough alone, because the step limit is 30 seconds.
 - **Why not now:** the code came with #332 and is on `main`, and a change would have ended the freeze of the full comparison.
+- **Resolved:** 2026-12-24, commit cc806850. `prepareTemporaryDirectory` in `features/support/world.ts` links the cache of every test Pi to the one that the shared Pi warms. No time limit changed.
