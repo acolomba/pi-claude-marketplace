@@ -116,6 +116,71 @@ All checks ran in this checkout on branch `features/tui`, at commit 101e6fec. No
 - WR-01 and IN-02 extended the scenarios of R13-overflow and T6. Only WR-02 and WR-03 have new scenarios.
 - The comparison rule for the unused checkbox columns now also accepts a description row that has the scrollbar at its end, and it covers `lib-05` to `lib-07` and `lib-40` in case P15-mixed only. Phase 4 removes the rule.
 
+## Findings on the server facts
+
+A later review of what Info says about MCP servers gave these three findings. They are not in 02-REVIEW.md.
+
+### SF-01: Info is stale after an action from Browse or Installed
+
+**Status:** fixed: requires human verification
+**Commits:** ed315a96 (code and unit tests), c687cd2b (scenario and case D9-disable)
+**Files modified:** `plugin-browser.ts`, `info-rows.ts` (one comment), `plugin-browser.test.ts`, `browse.test.ts`, `plugin-info.feature`, the `tui-*` scripts, `tui-browser-evidence.json`, `02-CASES.md`
+
+**Applied fix:** `reconcile` reads Info again on every path. Before, it did so only on a page from a marketplace catalog. After an install the marker is still on Info. After every other action it is where the page had it before.
+
+If that read fails, Info shows the reason, the result of the action stays below it, and Escape goes back to the list. No blank page stays.
+
+**Red:** the unit tests titled "PBC-04: Info shows what the typed command reads after Disable / Enable / Install" kept `needs authentication` after Disable and had no `not loaded` after Enable and Install. The two tests titled "keeps the result of an action when the next read stops / reports a failure" showed the old page. In Cucumber, the scenario "Disabling a plugin takes the state of its server out of Info (BLT-05)" failed at its step 13 with one extra row, `Runtime: MCP server: web · not loaded`. The comparison case D9-disable failed at its tenth transition, on that row.
+
+**Green:** all of them pass. Eight older unit tests listed the calls of the browser and now list the added `info` call. The helper of `browse.test.ts` now waits for the read as well as the action.
+
+### SF-02: The server of a plugin with a colon in its name has the wrong name
+
+**Status:** fixed: requires human verification
+**Commit:** 3260de90
+**Files modified:** `info-rows.ts`, `info-rows.test.ts`
+
+**Applied fix:** both uses cut the known prefix `plugin:<plugin name>:`.
+
+**Red:** the new row for plugin `a:b` read `b:api` and `b:live:1`. **Green:** it reads `api` and `live:1`. The rows for a server name with a colon did not change.
+
+### SF-03: The scenario runner gives every installed server the state of `api`
+
+**Status:** fixed: requires human verification
+**Commit:** c687cd2b
+**Files modified:** `tui-scenarios.mjs`
+
+**Applied fix:** `writtenServer` gives the state line with the name of the server, and only when its address reads an unset variable.
+
+**Red:** the new scenario has a server named `web`, and the prototype said `api · not loaded`. A changed copy of the D9-state scenario, with the unset variable in a header, also failed because of a `not loaded` line that Pi does not give. **Green:** both pass. The changed copy is not committed.
+
+### Checks
+
+All checks ran in this checkout on branch `features/tui`, at commit c687cd2b. No separate worktree was used.
+
+| Check | Result |
+| --- | --- |
+| Direct coverage of `plugin-browser.ts`, `info-rows.ts` and `browse.ts` | exit 0 for each pair, 100% |
+| `npm run test:modules` | exit 0, 22,256 of 22,256 |
+| `npm run check:static` | exit 0, 7 of 7 checks |
+| `tui-scenarios.mjs` | exit 0, 146 of 146 |
+| `tui-compare.mjs --self-test` | exit 0, 34 of 34 |
+| Cucumber adapter, `features/plugin/tui` | exit 0, 181 of 181 scenarios, 4,437 steps |
+| Cucumber builtin, `features/plugin/tui` | exit 0, 6 of 6 scenarios, 113 steps |
+| `tui-compare.mjs --case`, 85 cases with an action, a refusal or Info after an action, at every size and theme | exit 0, 1,376 of 1,376 cells, 14,603 of 14,603 steps. Report `/var/tmp/pbt/pi-tui-compare-YOPvds` |
+| `tui-browser-cases.mjs --test-audit` and `--audit-cases` | exit 0 and exit 0 |
+
+`npm run check` and `tui-compare.mjs --all` did not run on these commits.
+
+New totals: 146 shared scenarios on the prototype, 170 comparison cases, 187 ledger rows (181 adapter and 6 builtin).
+
+### Decisions to revisit
+
+- The exception for `installs disabled` stays in `shownReasons`, because it is not dead. For a plugin installed in one scope, the install form for the other scope reads an offer, and that offer can have this reason. The exception hides a true fact there, so a follow-up could remove it.
+- The prototype keeps server facts as text and has no server state. The fixture code in `tui-reference.mjs` gives a plugin the lines of its offer when it becomes disabled. The comparison therefore proves the page and its rows, and the scenario in Pi proves that the state goes away.
+- Each action from a list now runs one more offline `info`. Between the action and that read, the page shows `Working…` for one frame or more.
+- After an action whose next read fails, Info opens with the reason and Escape goes to the list. The plugin page with its actions does not come back by itself.
+
 ---
 
 _Fixed: 2026-12-24T08:30:53Z_
