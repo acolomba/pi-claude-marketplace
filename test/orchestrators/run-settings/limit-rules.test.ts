@@ -29,6 +29,7 @@ function shapeOf(limit: ToolLimit): Record<string, unknown> {
     case "agent":
     case "mcp":
     case "workflow":
+    case "every":
       return { ...limit };
   }
 }
@@ -134,6 +135,42 @@ test("D-RG5-04: reads each rule as the limit that its Claude Code name gives it"
   ]);
   verify(ctx);
 });
+
+const EVERY_TOOL_LIMITS = [
+  { kind: "tool", claudeName: "Bash", piName: "bash" },
+  { kind: "tool", claudeName: "PowerShell", piName: "powershell" },
+  { kind: "tool", claudeName: "Read", piName: "read" },
+  { kind: "tool", claudeName: "Edit", piName: "edit" },
+  { kind: "tool", claudeName: "Write", piName: "write" },
+  { kind: "tool", claudeName: "Grep", piName: "grep" },
+  { kind: "tool", claudeName: "Glob", piName: "find" },
+  { kind: "tool", claudeName: "LS", piName: "ls" },
+  { kind: "agent", rule: "Agent", agentType: undefined, names: [] },
+  { kind: "skill", whole: true },
+  { kind: "workflow" },
+  { kind: "mcp", rule: "mcp__*", server: "*", tool: undefined },
+];
+
+for (const { rules, limits } of [
+  { rules: ["*"], limits: [...EVERY_TOOL_LIMITS, { kind: "every" }] },
+  {
+    rules: ["*", "Bash"],
+    limits: [
+      ...EVERY_TOOL_LIMITS,
+      { kind: "tool", claudeName: "Bash", piName: "bash" },
+      { kind: "every" },
+    ],
+  },
+  { rules: ["(*)", "*(x)", "B*"], limits: [] },
+]) {
+  test(`D-RG17-06: reads the rules ${JSON.stringify(rules)} as ${String(limits.length)} limits`, () => {
+    // act
+    const compiled = createLimitCompiler([])(rules, quietContext());
+
+    // assert
+    assert.deepStrictEqual(compiled.limits.map(shapeOf), limits);
+  });
+}
 
 for (const { rule, claudeName, accepted } of [
   { rule: "Skill(demo:review)", claudeName: "demo:review", accepted: true },
@@ -269,6 +306,17 @@ for (const { rule, ctx, specifier } of [
     assert.strictEqual(answer, specifier);
   });
 }
+
+test("D-RG17-06: no limit of the rule * reads a specifier", () => {
+  // arrange
+  const { limits } = createLimitCompiler([])(["*"], quietContext());
+
+  // act
+  const answers = limits.map(hasSpecifier);
+
+  // assert
+  assert.deepStrictEqual(answers, new Array(13).fill(false));
+});
 
 test("D-RG5-07: the limit of a run whose limits cannot reach a child is a whole Agent limit", () => {
   // act

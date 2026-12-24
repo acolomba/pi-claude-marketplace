@@ -2,9 +2,13 @@
 //
 // D-RG5-04: the rules of a run's tool limits, read as limits. A rule names a
 // tool by Claude Code's name, case-sensitive. The Pi tool comes from
-// `CLAUDE_TO_PI_TOOL_NAMES`, and an unknown name limits nothing. A rule with
-// a specifier is read by the hooks' `if` compiler; a rule that it cannot read
-// limits the whole tool, because a limit must not fail open.
+// `CLAUDE_TO_PI_TOOL_NAMES`. A rule with a specifier is read by the hooks'
+// `if` compiler; a rule that it cannot read limits the whole tool, because a
+// limit must not fail open.
+//
+// D-RG17-06: `*` limits every tool. It stands for the rule of each tool that
+// has one, so a call gets the text of its own rule, and one more limit holds
+// for the tools that no rule names. Any other unknown name limits nothing.
 //
 // `Agent` and `Task`, bare, with `*`, or with an empty or unclosed specifier,
 // limit every agent type; `Agent(<type>)` limits that type, and a plugin
@@ -12,7 +16,8 @@
 // with no name limits the whole tool, and `Skill(<name>)` the plugin skills
 // and commands that `<name>` names. `Workflow`, with or without a specifier,
 // limits pi-dynamic-workflows' `workflow` tool. `mcp__<server>__<tool>`
-// limits one tool, and `mcp__<server>` and `mcp__<server>__*` a whole server.
+// limits one tool, `mcp__<server>` and `mcp__<server>__*` a whole server, and
+// `mcp__*` the tools of every server.
 
 import { homedir } from "node:os";
 
@@ -90,8 +95,20 @@ export interface WorkflowLimit {
   readonly kind: "workflow";
 }
 
+/** D-RG17-06: the limit of `*` on the tools that no other rule names. */
+export interface EveryToolLimit {
+  readonly kind: "every";
+}
+
 export type ToolLimit =
-  WholeToolLimit | CommandLimit | PathLimit | AgentLimit | McpLimit | SkillLimit | WorkflowLimit;
+  | WholeToolLimit
+  | CommandLimit
+  | PathLimit
+  | AgentLimit
+  | McpLimit
+  | SkillLimit
+  | WorkflowLimit
+  | EveryToolLimit;
 
 /** The reads of Pi's tools and commands that the judges make. */
 export type PiTools = Pick<ExtensionAPI, "getActiveTools" | "getAllTools" | "getCommands">;
@@ -111,6 +128,21 @@ export const WORKFLOW_TOOL = "Workflow";
 const PI_TOOL_NAMES: ReadonlyMap<string, PiToolName> = new Map(
   Object.entries(CLAUDE_TO_PI_TOOL_NAMES),
 );
+
+const EVERY_TOOL_RULE = "*";
+
+const RULES_OF_EVERY_TOOL: readonly string[] = [
+  ...PI_TOOL_NAMES.keys(),
+  "Agent",
+  SKILL_TOOL,
+  WORKFLOW_TOOL,
+  `${MCP_TOOL_PREFIX}*`,
+];
+
+/** D-RG17-06: `rules` with each `*` replaced by the rules that it stands for. */
+function namedRules(rules: readonly string[]): string[] {
+  return rules.flatMap((rule) => (rule === EVERY_TOOL_RULE ? RULES_OF_EVERY_TOOL : [rule]));
+}
 
 /** Claude Code's text for a call of a tool that a limit names. */
 export function denied(claudeName: string): ToolCallEventResult {
@@ -288,8 +320,10 @@ export function createLimitCompiler(
       return last;
     }
 
-    const compile = (list: readonly string[]): ToolLimit[] =>
-      list.flatMap((rule) => compileLimit(rule, anchorsOf) ?? []);
+    const compile = (list: readonly string[]): ToolLimit[] => [
+      ...namedRules(list).flatMap((rule) => compileLimit(rule, anchorsOf) ?? []),
+      ...(list.includes(EVERY_TOOL_RULE) ? [{ kind: "every" } as const] : []),
+    ];
     const limits = compile(rules);
     const inheritedLimits = compile(inherited);
     last = { key, anchors, limits, inheritedLimits };
@@ -313,6 +347,7 @@ export function hasSpecifier(limit: ToolLimit): boolean {
     case "tool":
     case "mcp":
     case "workflow":
+    case "every":
       return false;
   }
 }

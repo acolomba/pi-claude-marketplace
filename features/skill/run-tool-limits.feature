@@ -1103,3 +1103,75 @@ Feature: Skill run tool limits
       | user        | Write the notes.                                         |
       | assistant   | tool call write {"path":"notes.txt","content":"changed"} |
       | tool result | write returned: Successfully wrote to notes.txt          |
+
+  Scenario: A skill that limits every tool has each call of its run refused, and the next prompt calls them again
+    Given pi runs with the scripted model
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the skill "guard" with this skill file:
+      """
+      ---
+      name: guard
+      description: Guards the notes.
+      disallowed-tools: "*"
+      ---
+
+      Touch nothing.
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project", which did not fail
+    Given the user has reloaded pi
+    Given the project holds the file "notes.txt" with the text "kept" for a tool hook
+    Given the scripted model plays these steps:
+      | reply | tool                       | arguments              |
+      |       | read                       | {"path":"notes.txt"}   |
+      |       | bash                       | {"command":"echo one"} |
+      |       | pi_claude_marketplace_list | {}                     |
+      | Kept. |                            |                        |
+      |       | bash                       | {"command":"echo one"} |
+      | Done. |                            |                        |
+    Given the user has prompted "/skill:demo-guard"
+    When the user prompts "Go on."
+    Then the model call 6 receives these messages:
+      | role        | text                                                                                                                                                                                                                                           |
+      | user        | <skill name="demo-guard" location="{project dir}/.pi/pi-claude-marketplace/resources/skills/demo-guard/SKILL.md">\nReferences are relative to {project dir}/.pi/pi-claude-marketplace/resources/skills/demo-guard.\n\nTouch nothing.\n</skill> |
+      | assistant   | tool call read {"path":"notes.txt"}                                                                                                                                                                                                            |
+      | tool result | read failed: Permission to use Read has been denied.                                                                                                                                                                                           |
+      | assistant   | tool call bash {"command":"echo one"}                                                                                                                                                                                                          |
+      | tool result | bash failed: Permission to use Bash has been denied.                                                                                                                                                                                           |
+      | assistant   | tool call pi_claude_marketplace_list {}                                                                                                                                                                                                        |
+      | tool result | pi_claude_marketplace_list failed: Permission to use pi_claude_marketplace_list has been denied.                                                                                                                                               |
+      | assistant   | Kept.                                                                                                                                                                                                                                          |
+      | user        | Go on.                                                                                                                                                                                                                                         |
+      | assistant   | tool call bash {"command":"echo one"}                                                                                                                                                                                                          |
+      | tool result | bash returned: one\n                                                                                                                                                                                                                           |
+
+  Scenario: A background child that inherits a limit on every tool has a call refused before its PreToolUse hooks
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has these hooks, each recording its runs:
+      | name       | event      | matcher |
+      | read-guard | PreToolUse | Read    |
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the project holds the file "notes.txt" with the text "kept" for a tool hook
+    Given pi runs with the scripted model as a pi-subagents background child that inherits this tool limits value:
+      """
+      ["*"]
+      """
+    Given the scripted model plays these steps:
+      | reply | tool | arguments            |
+      |       | read | {"path":"notes.txt"} |
+      | Done. |      |                      |
+    When the user prompts "read the notes"
+    Then the model receives these calls:
+      | call | role        | text                                                                                                               |
+      | 1    | user        | read the notes                                                                                                     |
+      | 2    | user        | read the notes                                                                                                     |
+      | 2    | assistant   | tool call read {"path":"notes.txt"}                                                                                |
+      | 2    | tool result | read failed: Error: No such tool available: read. read is disabled for this session, in subagents as well as here. |
+    Then the hooks record no runs
