@@ -24,47 +24,47 @@ Feature: Agent lifecycle
     Given the user has run "/claude:plugin disable demo@fixtures --scope user"
     Given the user has reloaded pi
     Given the scripted model plays these steps:
-      | reply               | tool     | arguments         |
-      |                     | subagent | {"action":"list"} |
-      | No agent is listed. |          |                   |
+      | reply               | tool            | arguments |
+      |                     | subagent_agents | {}        |
+      | No agent is listed. |                 |           |
     When the user prompts "List the agents."
     Then the model receives these calls:
-      | call | role        | text                                 |
-      | 1    | user        | List the agents.                     |
-      | 2    | user        | List the agents.                     |
-      | 2    | assistant   | tool call subagent {"action":"list"} |
-      | 2    | tool result | subagent returned: no agents         |
+      | call | role        | text                                |
+      | 1    | user        | List the agents.                    |
+      | 2    | user        | List the agents.                    |
+      | 2    | assistant   | tool call subagent_agents {}        |
+      | 2    | tool result | subagent_agents returned: no agents |
 
   Scenario: Enabling a disabled plugin lists its agent again
     Given the user has run "/claude:plugin disable demo@fixtures --scope user"
     Given the user has run "/claude:plugin enable demo@fixtures --scope user"
     Given the user has reloaded pi
     Given the scripted model plays these steps:
-      | reply                | tool     | arguments         |
-      |                      | subagent | {"action":"list"} |
-      | One agent is listed. |          |                   |
+      | reply                | tool            | arguments |
+      |                      | subagent_agents | {}        |
+      | One agent is listed. |                 |           |
     When the user prompts "List the agents."
     Then the model receives these calls:
-      | call | role        | text                                                                                                                |
-      | 1    | user        | List the agents.                                                                                                    |
-      | 2    | user        | List the agents.                                                                                                    |
-      | 2    | assistant   | tool call subagent {"action":"list"}                                                                                |
-      | 2    | tool result | subagent returned: agent demo:reviewer, aliases pi-claude-marketplace-demo-reviewer: Reviews the files it is given. |
+      | call | role        | text                                                                                                                       |
+      | 1    | user        | List the agents.                                                                                                           |
+      | 2    | user        | List the agents.                                                                                                           |
+      | 2    | assistant   | tool call subagent_agents {}                                                                                               |
+      | 2    | tool result | subagent_agents returned: agent demo:reviewer, aliases pi-claude-marketplace-demo-reviewer: Reviews the files it is given. |
 
   Scenario: Uninstalling a plugin removes its agent from the list
     Given the user has run "/claude:plugin uninstall demo@fixtures --scope user"
     Given the user has reloaded pi
     Given the scripted model plays these steps:
-      | reply               | tool     | arguments         |
-      |                     | subagent | {"action":"list"} |
-      | No agent is listed. |          |                   |
+      | reply               | tool            | arguments |
+      |                     | subagent_agents | {}        |
+      | No agent is listed. |                 |           |
     When the user prompts "List the agents."
     Then the model receives these calls:
-      | call | role        | text                                 |
-      | 1    | user        | List the agents.                     |
-      | 2    | user        | List the agents.                     |
-      | 2    | assistant   | tool call subagent {"action":"list"} |
-      | 2    | tool result | subagent returned: no agents         |
+      | call | role        | text                                |
+      | 1    | user        | List the agents.                    |
+      | 2    | user        | List the agents.                    |
+      | 2    | assistant   | tool call subagent_agents {}        |
+      | 2    | tool result | subagent_agents returned: no agents |
 
   Scenario: Updating a plugin lists the new description of its agent
     Given the marketplace "fixtures" offers these plugins:
@@ -76,16 +76,16 @@ Feature: Agent lifecycle
     Given the user has run "/claude:plugin update demo@fixtures --scope user"
     Given the user has reloaded pi
     Given the scripted model plays these steps:
-      | reply                | tool     | arguments         |
-      |                      | subagent | {"action":"list"} |
-      | One agent is listed. |          |                   |
+      | reply                | tool            | arguments |
+      |                      | subagent_agents | {}        |
+      | One agent is listed. |                 |           |
     When the user prompts "List the agents."
     Then the model receives these calls:
-      | call | role        | text                                                                                                             |
-      | 1    | user        | List the agents.                                                                                                 |
-      | 2    | user        | List the agents.                                                                                                 |
-      | 2    | assistant   | tool call subagent {"action":"list"}                                                                             |
-      | 2    | tool result | subagent returned: agent demo:reviewer, aliases pi-claude-marketplace-demo-reviewer: Reviews every changed file. |
+      | call | role        | text                                                                                                                    |
+      | 1    | user        | List the agents.                                                                                                        |
+      | 2    | user        | List the agents.                                                                                                        |
+      | 2    | assistant   | tool call subagent_agents {}                                                                                            |
+      | 2    | tool result | subagent_agents returned: agent demo:reviewer, aliases pi-claude-marketplace-demo-reviewer: Reviews every changed file. |
 
   Scenario: An update refuses to replace an agent file that only a release before 0.10 marked (AG-5)
     Given the marketplace "fixtures" offers these plugins:
@@ -142,16 +142,16 @@ Feature: Agent lifecycle
     Given the user has run "/claude:plugin disable demo@fixtures --scope user"
     Given the user has reloaded pi
     Given the scripted model plays these steps:
-      | reply                | tool     | arguments         |
-      |                      | subagent | {"action":"list"} |
-      | One agent is listed. |          |                   |
+      | reply                | tool            | arguments |
+      |                      | subagent_agents | {}        |
+      | One agent is listed. |                 |           |
     When the user prompts "List the agents."
     Then the model receives these calls:
-      | call | role        | text                                                                                                   |
-      | 1    | user        | List the agents.                                                                                       |
-      | 2    | user        | List the agents.                                                                                       |
-      | 2    | assistant   | tool call subagent {"action":"list"}                                                                   |
-      | 2    | tool result | subagent returned: agent tools:auditor, aliases pi-claude-marketplace-tools-auditor: Audits the build. |
+      | call | role        | text                                                                                                          |
+      | 1    | user        | List the agents.                                                                                              |
+      | 2    | user        | List the agents.                                                                                              |
+      | 2    | assistant   | tool call subagent_agents {}                                                                                  |
+      | 2    | tool result | subagent_agents returned: agent tools:auditor, aliases pi-claude-marketplace-tools-auditor: Audits the build. |
 
   @mcp
   Scenario: An install that fails in its mcp phase leaves no agent of the plugin in the list
@@ -168,13 +168,13 @@ Feature: Agent lifecycle
     Given the user has run "/claude:plugin install tools@fixtures --scope user", which failed
     Given the user has reloaded pi
     Given the scripted model plays these steps:
-      | reply                | tool     | arguments         |
-      |                      | subagent | {"action":"list"} |
-      | One agent is listed. |          |                   |
+      | reply                | tool            | arguments |
+      |                      | subagent_agents | {}        |
+      | One agent is listed. |                 |           |
     When the user prompts "List the agents."
     Then the model receives these calls:
-      | call | role        | text                                                                                                                |
-      | 1    | user        | List the agents.                                                                                                    |
-      | 2    | user        | List the agents.                                                                                                    |
-      | 2    | assistant   | tool call subagent {"action":"list"}                                                                                |
-      | 2    | tool result | subagent returned: agent demo:reviewer, aliases pi-claude-marketplace-demo-reviewer: Reviews the files it is given. |
+      | call | role        | text                                                                                                                       |
+      | 1    | user        | List the agents.                                                                                                           |
+      | 2    | user        | List the agents.                                                                                                           |
+      | 2    | assistant   | tool call subagent_agents {}                                                                                               |
+      | 2    | tool result | subagent_agents returned: agent demo:reviewer, aliases pi-claude-marketplace-demo-reviewer: Reviews the files it is given. |

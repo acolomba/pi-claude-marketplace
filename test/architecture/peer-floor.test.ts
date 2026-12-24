@@ -97,7 +97,7 @@ test("devDependencies pins pi-coding-agent and pi-tui at ^1.11.0 and pi-ai at ex
   });
 });
 
-test("package.json declares the optional pi-subagents peer at >=0.89.2 and the lock root mirrors it (PIFL-02, VER-02, D-CPR-01)", async () => {
+test("package.json declares the optional pi-subagents peer at >=0.91.0 and the lock root mirrors it (PIFL-02, VER-02, D-CPR-01, D-CPR-03)", async () => {
   // arrange
   const [pkg, lock] = await Promise.all([readPackageJson(), readPackageLock()]);
 
@@ -107,7 +107,7 @@ test("package.json declares the optional pi-subagents peer at >=0.89.2 and the l
   const meta = pkg.peerDependenciesMeta?.[SUBAGENTS_PEER];
 
   // assert
-  assert.equal(pkgRange, ">=0.89.2");
+  assert.equal(pkgRange, ">=0.91.0");
   assert.equal(lockRange, pkgRange);
   assert.deepStrictEqual(meta, { optional: true });
 });
@@ -153,7 +153,7 @@ test("package.json declares the optional pi-dynamic-workflows peer at >=3.15.0 w
   assert.deepStrictEqual(meta, { optional: true });
 });
 
-test("the suites run pi-subagents 0.89.2, a version the declared range admits, and no other companion names a suite version (D-PG1-02)", async () => {
+test("the suites run pi-subagents 0.91.0, a version the declared range admits, and no other companion names a suite version (D-PG1-02, D-CPR-03)", async () => {
   // arrange
   const pkg = await readPackageJson();
   const suiteVersions = JSON.parse(
@@ -164,7 +164,7 @@ test("the suites run pi-subagents 0.89.2, a version the declared range admits, a
   const range = pkg.peerDependencies?.[SUBAGENTS_PEER];
 
   // assert
-  assert.deepStrictEqual(suiteVersions, { "pi-subagents": "0.89.2" });
+  assert.deepStrictEqual(suiteVersions, { "pi-subagents": "0.91.0" });
   assert.ok(range);
   assert.ok(satisfies(suiteVersions[SUBAGENTS_PEER], range));
 });
