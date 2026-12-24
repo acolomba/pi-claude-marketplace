@@ -26,6 +26,7 @@ import {
   scrollbar,
   scrollbarCell,
   searchField,
+  stripMessages,
 } from "../features/lib/plugin-picker.ts";
 
 import { catalogSource, referenceDescription } from "./tui-browser-cases.mjs";
@@ -390,6 +391,7 @@ function sharedRows(app) {
   const hidden = new Set([
     "Add marketplace ^N   Actions ^A   Bootstrap ^B",
     "Bootstrap ^B",
+    "Clear messages ^L",
     "Update marketplace",
     "Update plugins",
     "Reinstall plugins",
@@ -1240,6 +1242,20 @@ function checkMarkedRow(app, text) {
   return true;
 }
 
+function checkStrip(app, text) {
+  const [, label] = /^the tab strip names "(.+)"$/u.exec(text) ?? [];
+  if (!label) {
+    return false;
+  }
+
+  assert.equal(stripMessages(plainLines(app)), label);
+  return true;
+}
+
+/** Checks a step about one row of the browser. */
+const checkRow = (app, text) =>
+  checkMarkedRow(app, text) || checkStrip(app, text) || checkRange(app, text);
+
 function productionBoundary(fixture, setup, text, keys, checked) {
   if (text.startsWith("the stored project source token")) {
     // Only Pi can replace the persisted token and reject the pending confirmation.
@@ -1475,8 +1491,7 @@ async function replayEntry(Browser, fixture, size, steps, setup, palette) {
       } else if (
         checkTerminal(app, size, text) ||
         ignoredInput(app, text) ||
-        checkMarkedRow(app, text) ||
-        checkRange(app, text) ||
+        checkRow(app, text) ||
         (!closed && (await checkSearch(app, size, text, argument))) ||
         checkQuoted(app, text, argument)
       ) {
@@ -1618,9 +1633,9 @@ function stepToInfo(app) {
   }
 }
 
-/** Takes the pin past Pending and Messages, and in Settings to the one item that Pi has. */
+/** Takes the pin past Pending, and in Settings to the one item that Pi has. */
 function passHiddenTabs(app, input) {
-  while (app.page === "root" && [3, 4].includes(app.tab)) {
+  while (app.page === "root" && app.tab === 3) {
     app.handleInput(input);
     app.render();
   }

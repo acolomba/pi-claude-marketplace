@@ -5,13 +5,31 @@ import { isKeyRelease, parseKey, visibleWidth, wrapTextWithAnsi } from "@earendi
 
 import { marketplaceDescription } from "../marketplace-counts.ts";
 
-import { createBrowserList, emptyText, firstFilters, nearestAction } from "./browser-list.ts";
+import {
+  createBrowserList,
+  emptyText,
+  firstFilters,
+  keepLast,
+  nearestAction,
+} from "./browser-list.ts";
 import { caption, clean, cleanLine, cut, plain, proseRows, safeProse } from "./browser-text.ts";
 import { componentSummary, infoRows, marks, pageNote, pluginId, statusWords } from "./info-rows.ts";
+import { messagePage, messageRows, messagesIn, perWidth } from "./message-rows.ts";
 import { PointerTracker } from "./pointer.ts";
+import { shownCommand, shownText } from "./shown-command.ts";
 import { tabAfter, tabs, tabStrip } from "./tab-strip.ts";
 import { CutRing, SearchEditor, typedText } from "./text-editor.ts";
-import { offsetAt, pageMove, rangeText, scrollGlyph, thumbOf, windowOf } from "./viewport.ts";
+import {
+  offsetAt,
+  pageMove,
+  rangeText,
+  scrollGlyph,
+  sheetPage,
+  sheetStep,
+  sheetView,
+  thumbOf,
+  windowOf,
+} from "./viewport.ts";
 
 import type { RemovalExpectation } from "../../orchestrators/plugin/uninstall.ts";
 import type { Theme } from "../../platform/pi-api.ts";
@@ -25,12 +43,12 @@ import type {
   MarketPage,
   ScopeChoice,
 } from "./browser-list.ts";
-import type { BrowserSession } from "./browser-session.ts";
+import type { BrowserSession, Message } from "./browser-session.ts";
 import type { DocumentLine } from "./browser-text.ts";
 import type { InspectedPlugin } from "./info-rows.ts";
 import type { Button, HitTarget } from "./pointer.ts";
 import type { Tab } from "./tab-strip.ts";
-import type { ListWindow, ScrollState } from "./viewport.ts";
+import type { ListWindow, ScrollState, Sheet, SheetPlace } from "./viewport.ts";
 import type { TuiMouseEvent, TuiMouseEventResult } from "@earendil-works/pi-tui";
 
 export type PickerAction = "install" | "uninstall" | "info" | "enable" | "disable";
@@ -117,8 +135,9 @@ type Page =
   | { readonly kind: "catalog"; readonly market: MarketplaceEntry; query: string }
   | Detail
   | Form
+  | { readonly kind: "message"; readonly message: Message }
   | { kind: "document"; lines: DocumentLine[]; result?: boolean };
-type ListRecord = PluginEntry | MarketPage | FilterRow;
+type ListRecord = PluginEntry | MarketPage | FilterRow | Message;
 interface Position {
   readonly page: Page;
   cursor: number;
@@ -160,6 +179,7 @@ const nouns: Record<Tab, string> = {
   Browse: "plugins",
   Installed: "installed plugins",
   Marketplaces: "marketplaces",
+  Messages: "messages",
   Settings: "settings",
 };
 const past = {
@@ -266,6 +286,14 @@ function isFilter(record: ListRecord): record is FilterRow {
   return "kind" in record && record.kind === "filter";
 }
 
+function isPlugin(record: ListRecord): record is PluginEntry {
+  return "toggleLocal" in record;
+}
+
+function isMessage(record: ListRecord): record is Message {
+  return "commands" in record;
+}
+
 /** The control callbacks hold raw scoped records, never labels recovered from cells. */
 export class PluginBrowser {
   readonly capturesViewportInput = true;
@@ -280,15 +308,20 @@ export class PluginBrowser {
     Browse: "",
     Installed: "",
     Marketplaces: "",
+    Messages: "",
     Settings: "",
   };
   private readonly scopes: Record<Tab, ScopeChoice> = {
     Browse: "all",
     Installed: "all",
     Marketplaces: "all",
+    Messages: "all",
     Settings: "all",
   };
   private filters: Filters = firstFilters;
+  private readonly messagesIn = keepLast(messagesIn);
+  private readonly messageRows = perWidth(messageRows);
+  private readonly messagePage = perWidth(messagePage);
   /** The search of the marketplaces in Filters. */
   private checklistQuery = "";
   private readonly ring = new CutRing();
@@ -306,6 +339,8 @@ export class PluginBrowser {
   private noticeRows = 0;
   // The rows of a page that is not a list.
   private items: Item[] = [];
+  /** The page of a message as the last frame drew it. */
+  private sheet: Sheet | undefined;
   private range = "";
   /** What the last frame can scroll: a list, a text or the Info of the install form. */
   private scroller: ScrollState | undefined;
@@ -349,6 +384,7 @@ export class PluginBrowser {
     this.items = [];
     this.hits = [];
     this.scroller = undefined;
+    this.sheet = undefined;
     this.columns = 0;
     this.pointer.cancel();
   }
@@ -412,6 +448,8 @@ export class PluginBrowser {
       entries = this.lists.checklist(this.query, this.filters);
     } else if (page.kind !== "root" || this.tab === "Settings") {
       return [];
+    } else if (this.tab === "Messages") {
+      entries = this.messagesIn(this.options.session.messages, this.scope);
     } else if (this.tab === "Marketplaces") {
       entries = this.lists.marketplaces(this.query, this.scope);
     } else {
@@ -455,16 +493,22 @@ export class PluginBrowser {
       return false;
     }
 
+    if (tab === "Messages") {
+      return this.options.session.messages.length > 0;
+    }
+
     return tab === "Marketplaces"
       ? this.markets.length > 0
       : this.markets.some(({ plugins }) => plugins.some((p) => tab === "Browse" || p.installed));
   }
   /** TUI-S113: a list has a search field only while it has a record. */
   private hasField(): boolean {
-    const { page } = this;
-    return page.kind === "catalog"
-      ? page.market.plugins.length > 0
-      : page.kind === "filters" || (page.kind === "root" && this.hasRecords(this.tab));
+    const { page, tab } = this;
+    if (page.kind === "root") {
+      return tab !== "Messages" && this.hasRecords(tab);
+    }
+
+    return page.kind === "filters" || (page.kind === "catalog" && page.market.plugins.length > 0);
   }
   /** The search of the current list, or an empty text on every other page. */
   private get query(): string {
@@ -549,7 +593,12 @@ export class PluginBrowser {
       this.searchTyped();
     }
   }
-  private open(record: PluginEntry | MarketPage): void {
+  private open(record: PluginEntry | MarketPage | Message): void {
+    if (isMessage(record)) {
+      this.push({ kind: "message", message: record });
+      return;
+    }
+
     if (isMarket(record)) {
       this.push(record);
       return;
@@ -757,8 +806,21 @@ export class PluginBrowser {
     });
     return items;
   }
+  private messageItems({ id }: Message): Item[] {
+    return [
+      {
+        label: "Dismiss message",
+        run: () => {
+          this.options.session.dismiss(id);
+          this.back();
+        },
+      },
+    ];
+  }
   private actions(page: Page): Item[] {
     switch (page.kind) {
+      case "message":
+        return this.messageItems(page.message);
       case "market":
         return this.marketItems(page);
       case "root":
@@ -833,23 +895,12 @@ export class PluginBrowser {
       };
     }
 
-    // A change needs its reload also when the browser closed before the result came.
-    if (result.reload) {
-      this.options.session.changed();
-    }
-
+    const lines = this.report(selection, form, result);
     if (this.closed) {
       return;
     }
 
-    const prefix = result.declaration === "added" ? "✓ " : "⊘ ";
-    const summary = result.success
-      ? "✓ " + past[operation] + " " + clean(selection.plugin) + this.resultTarget(form) + "."
-      : prefix + clean(result.text);
-    const notes = (result.notes ?? []).flatMap((note) =>
-      note.split("\n").map(clean).filter(Boolean),
-    );
-    this.notice = { lines: [summary, ...notes], presented: false };
+    this.notice = { lines, presented: false };
     try {
       const markets = await this.options.refresh();
       if (this.isOpen()) {
@@ -870,6 +921,34 @@ export class PluginBrowser {
       });
       this.notice = undefined;
     }
+  }
+  /**
+   * PBO-04: the session gets one message for each operation and the reload that
+   * it needs, also when the browser closed before the result came.
+   */
+  private report(selection: PickerResult, form: Form, result: BrowserResult): string[] {
+    const { session } = this.options;
+    if (result.reload) {
+      session.changed();
+    }
+
+    const summary = result.success
+      ? past[form.operation] + " " + clean(selection.plugin) + this.resultTarget(form) + "."
+      : clean(result.text);
+    const notes = (result.notes ?? []).flatMap((note) =>
+      note.split("\n").map(clean).filter(Boolean),
+    );
+    const isError = !result.success && result.declaration !== "added";
+    const { action, plugin, marketplace, scope, local = false } = selection;
+    session.add({
+      lines: [[summary, ...notes].map(shownText).join(" ")],
+      isError,
+      scopes: [scope],
+      commands: [shownText(shownCommand(selection))],
+      selection: { action, plugin, marketplace, scope, local },
+      from: form.detail.plugin.scope,
+    });
+    return [(isError ? "⊘ " : "✓ ") + summary, ...notes];
   }
   private restoreList(root: Position, catalog: Position | undefined): boolean {
     if (catalog?.page.kind !== "catalog") {
@@ -1078,7 +1157,10 @@ export class PluginBrowser {
   private isText(): boolean {
     const { kind } = this.page;
     return (
-      kind === "document" || kind === "remove" || (kind === "form" && this.scroller !== undefined)
+      kind === "document" ||
+      kind === "message" ||
+      kind === "remove" ||
+      (kind === "form" && this.scroller !== undefined)
     );
   }
   private dismissNotice(): void {
@@ -1190,14 +1272,14 @@ export class PluginBrowser {
   private select(key: string, horizontal: boolean): void {
     const pos = this.position;
     const record = this.entries()[pos.cursor]?.record;
-    const item = this.items[pos.cursor];
+    const item = this.markedItem();
     if (record && isFilter(record)) {
       this.selectFilter(record, key);
     } else if (record && key === "enter") {
       this.open(record);
     } else if (key === "enter" || ((horizontal || key === "space") && item?.options)) {
       item?.run();
-    } else if (key === "space" && this.tab === "Installed" && record && !isMarket(record)) {
+    } else if (key === "space" && this.tab === "Installed" && record && isPlugin(record)) {
       this.toggle(record);
     } else {
       this.move(key);
@@ -1225,12 +1307,28 @@ export class PluginBrowser {
       });
     });
   }
+  /** The item with the marker. On the page of a message, only an action in view has it. */
+  private markedItem(): Item | undefined {
+    const { position: pos, sheet } = this;
+    const { cursor, isMarked } = sheet ? sheetView(pos, sheet) : { ...pos, isMarked: true };
+    return isMarked ? this.items[cursor] : undefined;
+  }
+  /** Takes a new place on the page of a message and keeps it inside the page. */
+  private place(next: SheetPlace, sheet: Sheet): void {
+    const { cursor, offset } = sheetView(next, sheet);
+    this.position.cursor = cursor;
+    this.position.offset = offset;
+  }
   private move(key: string): void {
-    const { cursor, offset, page } = this.position;
+    const { sheet, position: pos } = this;
+    const { cursor, offset, page } = pos;
     const deltas: Record<string, number> = { down: 1, up: -1, home: -Infinity, end: Infinity };
     const delta = deltas[key] ?? 0;
     const direction = pageSteps[key];
-    if (direction) {
+    if (sheet) {
+      const next = direction ? sheetPage(pos, sheet, direction) : sheetStep(pos, sheet, delta);
+      this.place(next, sheet);
+    } else if (direction) {
       this.turnPage(direction);
     } else if (page.kind === "document" || page.kind === "remove") {
       this.scrollTo(offset + delta);
@@ -1277,7 +1375,7 @@ export class PluginBrowser {
 
     const strip = rowOf(
       "  " + theme.bold("Plugins") + " ",
-      ...tabStrip({ tab, width, theme, open }),
+      ...tabStrip({ tab, width, messages: this.options.session.messages.length, theme, open }),
     );
     const rows: Row[] = [{ text: "" }, strip, { text: "" }];
     if (width >= 80 && width < 88) {
@@ -1301,6 +1399,8 @@ export class PluginBrowser {
     switch (page.kind) {
       case "filters":
         return "Filters";
+      case "message":
+        return "Message";
       case "document":
         return page.result ? "Result" : "Info";
       case "detail":
@@ -1376,7 +1476,7 @@ export class PluginBrowser {
     return [...start, ...body.map((line) => "  " + line), ...end, ...below];
   }
   /** Cuts out the visible part of a text and keeps its range and what can scroll. */
-  private textWindow(rows: readonly string[], room: number): string[] {
+  private rowWindow<T>(rows: readonly T[], room: number): T[] {
     const lastOffset = Math.max(0, rows.length - room);
     const offset = Math.min(this.position.offset, lastOffset);
     this.position.offset = offset;
@@ -1385,7 +1485,10 @@ export class PluginBrowser {
       this.range = rangeText(offset, offset + room, rows.length);
     }
 
-    return rows.slice(offset, offset + room).map((line) => "    " + line);
+    return rows.slice(offset, offset + room);
+  }
+  private textWindow(rows: readonly string[], room: number): string[] {
+    return this.rowWindow(rows, room).map((line) => "    " + line);
   }
   private installInfo(lines: DocumentLine[], room: number): string[] {
     const rows = lines.flatMap((line) => proseRows(cleanLine(line), this.width - 7));
@@ -1431,7 +1534,6 @@ export class PluginBrowser {
 
     return [...lines, ...trust, ...fixed, ...buttons];
   }
-  /** The items of the page. Each option of a choice is a target of its own (TUI-S83). */
   /** PBO-06: a reload also takes up what another program changed, so it needs no change here. */
   private reloadItem(): Item {
     return {
@@ -1443,6 +1545,7 @@ export class PluginBrowser {
     };
   }
 
+  /** The items of the page. Each option of a choice is a target of its own (TUI-S83). */
   private buttons(): Row[] {
     const pos = this.position;
     return this.items.flatMap(({ label, options, note, run }, index) => {
@@ -1528,6 +1631,15 @@ export class PluginBrowser {
     const visible = this.textWindow(rows, room);
     return this.scroller ? this.withScrollbar(visible, this.scroller) : visible;
   }
+  private message(message: Message, room: number): Line[] {
+    const text = this.messagePage(message, this.width - 9);
+    const sheet = { text: text.length, actions: this.items.length, room };
+    this.sheet = sheet;
+    this.place(this.position, sheet);
+    const rows = [...text.map((line) => "    " + line), ...this.buttons()];
+    const visible = this.rowWindow(rows, room);
+    return this.scroller ? this.withScrollbar(visible, this.scroller) : visible;
+  }
   private withScrollbar(rows: readonly Line[], state: ScrollState): Row[] {
     const thumb = thumbOf(state);
     return Array.from({ length: state.room }, (_, index) => {
@@ -1549,6 +1661,8 @@ export class PluginBrowser {
       case "filters":
       case "catalog":
         return this.list(space);
+      case "message":
+        return this.message(page.message, space);
       case "document":
         return this.document(page.lines.map(cleanLine), space, page.result);
       case "detail":
@@ -1586,6 +1700,14 @@ export class PluginBrowser {
     const { query, scope } = this;
     if (this.page.kind === "catalog") {
       return emptyText({ place: "catalog", query });
+    }
+
+    if (this.tab === "Messages") {
+      return emptyText({
+        place: "messages",
+        query,
+        scope: this.hasRecords(this.tab) ? scope : "all",
+      });
     }
 
     if (this.tab === "Installed") {
@@ -1652,9 +1774,29 @@ export class PluginBrowser {
     const text = box + cut(clean(label), this.width - 9 - visibleWidth(box + tail)) + tail;
     return [selected ? "  " + this.accent("❯ " + text) : "    " + text];
   }
+  /** Only the mark of an error has the danger color, also with the marker. */
+  private messageLines(message: Message, selected: boolean): string[] {
+    const { result, command } = this.messageRows(message, this.width - 9);
+    const paint = (text: string) => (selected ? this.accent(text) : text);
+    const lines = result.map((row, index) => {
+      if (index > 0) {
+        return "    " + row;
+      }
+
+      const lead = selected ? "  " + this.accent("❯ ") : "    ";
+      return message.isError
+        ? lead + this.options.theme.fg("error", row.slice(0, 1)) + paint(row.slice(1))
+        : lead + paint(row);
+    });
+    return [...lines, ...command.map((row) => "      " + this.muted(row))];
+  }
   private entryLines({ record, tall }: ListEntry<ListRecord>, selected: boolean): string[] {
     if (isFilter(record)) {
       return this.filterLines(record, selected);
+    }
+
+    if (isMessage(record)) {
+      return this.messageLines(record, selected);
     }
 
     const prefix = selected ? "  " + this.accent("❯ ") : "    ";
@@ -1744,7 +1886,7 @@ export class PluginBrowser {
     }
 
     const pos = this.position;
-    const room = pos.tall ? free - (free % 2) : free;
+    const room = this.hasPairs(free) ? free - (free % 2) : free;
     const { offset, end, lastOffset } = windowOf(this.windowIn(room));
     pos.offset = offset;
     const shown = end - offset;
@@ -1764,11 +1906,27 @@ export class PluginBrowser {
     this.scroller = { room, shown, total, offset, lastOffset };
     return [...lines, ...this.withScrollbar(rows, this.scroller)];
   }
-  // Only the sentence of a search that found no marketplace can take more rows.
-  private heightOf(entry: ListEntry<ListRecord>): number {
-    return isFilter(entry.record)
-      ? this.filterLines(entry.record, false).length
-      : 1 + Number(entry.tall);
+  /**
+   * Whether every shown entry takes two rows, so that an odd row would hold only
+   * the scrollbar. Of the messages it looks at the shown ones alone (PBC-07).
+   */
+  private hasPairs(room: number): boolean {
+    const { shown, tall } = this.position;
+    if (this.page.kind !== "root" || this.tab !== "Messages") {
+      return tall;
+    }
+
+    const { offset, end } = windowOf(this.windowIn(room));
+    return shown.slice(offset, end).every((entry) => this.heightOf(entry) === 2);
+  }
+  // Only a message and the sentence of a search that found no marketplace can take more rows.
+  private heightOf({ record, tall }: ListEntry<ListRecord>): number {
+    if (isMessage(record)) {
+      const { result, command } = this.messageRows(record, this.width - 9);
+      return result.length + command.length;
+    }
+
+    return isFilter(record) ? this.filterLines(record, false).length : 1 + Number(tall);
   }
   private toggleHint(record: PluginEntry | MarketPage): string {
     if (this.tab !== "Installed" || isMarket(record)) {
@@ -1809,7 +1967,8 @@ export class PluginBrowser {
       return " · " + use + search + (wide ? " marketplaces" : "");
     }
 
-    return this.toggleHint(record) + " · Enter " + (wide ? "details" : "open") + search;
+    const enter = " · Enter " + (wide ? "details" : "open");
+    return isMessage(record) ? enter : this.toggleHint(record) + enter + search;
   }
   private hint(): string {
     const wide = this.width >= 70;
@@ -1824,18 +1983,19 @@ export class PluginBrowser {
       return arrows + this.recordHint(record, wide);
     }
 
-    const current = this.items[pos.cursor];
+    const current = this.markedItem();
     if (!current || this.page.kind === "remove") {
-      if (!this.scroller) {
-        return this.emptyHint();
-      }
-
-      return wide
-        ? "↑ ↓ scroll · PgUp/PgDn page · Home/End"
-        : "↑↓ scroll · PgUp/Dn page · Home/End";
+      return this.scroller ? this.scrollHint(wide) : this.emptyHint();
     }
 
     return arrows + (current.options ? " · ← → choose · Space/Enter next" : " · Enter select");
+  }
+  private scrollHint(wide: boolean): string {
+    if (this.sheet) {
+      return wide ? "↑ ↓ scroll · Home/End bounds" : "↑↓ scroll · Home/End";
+    }
+
+    return wide ? "↑ ↓ scroll · PgUp/PgDn page · Home/End" : "↑↓ scroll · PgUp/Dn page · Home/End";
   }
   private escapeHint(wide: boolean): string {
     if (this.editing && !this.editor.text) {
@@ -1871,7 +2031,7 @@ export class PluginBrowser {
     }
 
     // Only a list that does not fit has more than one page (TUI-S41).
-    if (this.scroller && this.position.shown.length && !this.editing) {
+    if (this.scroller && (this.sheet ?? this.position.shown.length) && !this.editing) {
       help.push(wide ? "PgUp/PgDn page" : "PgUp/Dn");
     }
 
@@ -1977,6 +2137,7 @@ export class PluginBrowser {
 
     this.range = "";
     this.scroller = undefined;
+    this.sheet = undefined;
     this.items = this.actions(page);
     this.entries();
     this.focus(this.position.cursor);

@@ -266,7 +266,10 @@ function marketEntries(
     }));
 }
 
-function keepLast<A extends readonly unknown[], T>(build: (...input: A) => T): (...input: A) => T {
+/** Builds again only for another input. */
+export function keepLast<A extends readonly unknown[], T>(
+  build: (...input: A) => T,
+): (...input: A) => T {
   let last: { readonly input: A; readonly built: T } | undefined;
   return (...input) => {
     if (!last?.input.every((value, index) => value === input[index])) {
@@ -319,7 +322,7 @@ export function createBrowserList(markets: readonly MarketplaceEntry[]): Browser
 
 /** An empty list and what can have emptied it. */
 export interface EmptyList {
-  readonly place: "browse" | "installed" | "marketplaces" | "catalog";
+  readonly place: "browse" | "installed" | "marketplaces" | "messages" | "catalog";
   readonly query: string;
   /** The chosen scope, where the page has a Scope control. */
   readonly scope?: ScopeChoice;
@@ -340,6 +343,10 @@ const nouns = {
 export function emptyText(list: EmptyList): string {
   const { place, query, scope = "all" } = list;
   const where = scope === "all" ? "" : " in " + caption(scope) + " scope";
+  if (place === "messages") {
+    return "No messages" + where + ". Operation results appear here.";
+  }
+
   if (list.filtered) {
     return "No plugins match the filters" + where + ". Ctrl+F changes them.";
   }

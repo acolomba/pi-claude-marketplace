@@ -1,0 +1,84 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+
+import {
+  commandArgs,
+  shownCommand,
+  shownText,
+} from "../../../extensions/pi-claude-marketplace/edge/browser/shown-command.ts";
+
+const base = { action: "install", plugin: "app", marketplace: "tools", scope: "project" } as const;
+
+for (const { title, selection, expected } of [
+  { title: "a Base target", selection: base, expected: "app@tools --scope project" },
+  {
+    title: "an explicit Base target in User",
+    selection: { ...base, scope: "user", local: false },
+    expected: "app@tools --scope user",
+  },
+  {
+    title: "a Local target",
+    selection: { ...base, local: true },
+    expected: "app@tools --scope project --local",
+  },
+] as const) {
+  test("names " + title + " in the arguments of its command", () => {
+    // act
+    const args = commandArgs(selection);
+
+    // assert
+    assert.equal(args, expected);
+  });
+}
+
+test("PBO-04: shows the command that a user could type, with the same arguments", () => {
+  // act
+  const commands = (["install", "uninstall", "enable", "disable"] as const).map((action) =>
+    shownCommand({ ...base, action, local: true }),
+  );
+
+  // assert
+  assert.deepStrictEqual(
+    commands,
+    ["install", "uninstall", "enable", "disable"].map(
+      (action) => "/claude:plugin " + action + " app@tools --scope project --local",
+    ),
+  );
+});
+
+for (const { title, line, expected } of [
+  { title: "plain text", line: "Installed app.", expected: "Installed app." },
+  {
+    title: "a command",
+    line: "/claude:plugin install app@tools --scope project",
+    expected: "/claude:plugin install app@tools --scope project",
+  },
+  {
+    title: "a password in an address",
+    line: "Cannot clone https://alice:demo@example.test/m.git now",
+    expected: "Cannot clone https://***@example.test/m.git now",
+  },
+  {
+    title: "a token in a query",
+    line: "Cannot read https://example.test/catalog.json?token=demo",
+    expected: "Cannot read https://example.test/catalog.json?token=***",
+  },
+  {
+    title: "a path in the home folder",
+    line: "Cannot read /home/alice/tools/plugin.json",
+    expected: "Cannot read plugin.json",
+  },
+  {
+    title: "control and direction characters",
+    line: " \u001b[31mred\u202e and\u2028blue\n",
+    expected: "[31mred  and blue",
+  },
+]) {
+  test("PBO-04: a kept line holds nothing unsafe from " + title, () => {
+    // act
+    const text = shownText(line);
+
+    // assert
+    assert.equal(text, expected);
+  });
+}

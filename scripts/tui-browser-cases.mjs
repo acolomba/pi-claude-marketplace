@@ -319,6 +319,17 @@ const everyStatus = catalog(
   installedApp,
 );
 
+const fmt = { market: "extras", name: "fmt", version: "1.0.0" };
+const twoLayers = ["base", "local"];
+const twoResults = catalog(
+  [
+    { name: "extras", scope: user },
+    { ...tools(project), layers: twoLayers },
+  ],
+  [app, fmt],
+  [{ ...held(project), layers: twoLayers }, held(user, false, fmt)],
+);
+
 const half = catalog(offers.markets, offers.plugins, [held(user)]);
 const siblings = catalog([tools(user)], [app, { ...app, name: "lib" }]);
 
@@ -1263,6 +1274,15 @@ cases.push(
     "Right Right Right Right Exit",
   ]),
   route("Z4-busy", installedRepository, "X Right Enter Enter Back Exit"),
+  route("G1-empty", repository, "X Right Right Right Exit"),
+  route("G2-list", twoResults, [
+    "X Right Enter End Up Enter End Enter Right Enter Back",
+    "Down Space Right Right Down Up End Home Exit",
+  ]),
+  route("G3-scope", twoResults, [
+    "X Right Down Space Right Right Ctrl+S Left Left",
+    "Enter End Up Enter End Enter Right Enter Back Right Right Ctrl+S Ctrl+S Exit",
+  ]),
   {
     ...route("L5", searchable, ["X", typed("lint"), "Enter Enter Enter Home Back Back Back Exit"]),
     unstyled: true,
@@ -2239,6 +2259,7 @@ const branches = [
     "A refused reload keeps the notice and says what to do",
     [["Z4-busy", [], 12, "lost notice"]],
   ],
+  ["messages", "Messages says that there are none yet", [["G1-empty", [], 8, "lost row"]]],
 ];
 
 function profilesOf(id) {

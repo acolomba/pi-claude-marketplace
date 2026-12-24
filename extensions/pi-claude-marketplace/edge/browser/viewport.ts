@@ -98,6 +98,59 @@ export function pageMove(list: ListWindow, direction: 1 | -1): { cursor: number;
   return { cursor: Math.min(page.end - 1, Math.max(page.offset, target)), offset: page.offset };
 }
 
+/** A text with actions of one row each below it. They scroll together. */
+export interface Sheet {
+  readonly text: number;
+  readonly actions: number;
+  readonly room: number;
+}
+
+/** The view of a sheet and the action that has the marker when it is in view. */
+export interface SheetPlace {
+  readonly cursor: number;
+  readonly offset: number;
+}
+
+/** Keeps the view inside the sheet, and the marker on the nearest action in view. */
+export function sheetView(
+  { cursor, offset }: SheetPlace,
+  { text, actions, room }: Sheet,
+): SheetPlace & { readonly isMarked: boolean } {
+  const top = Math.max(0, Math.min(offset, text + actions - room));
+  const last = Math.min(actions, top + room - text) - 1;
+  const first = Math.max(0, top - text);
+  return {
+    offset: top,
+    cursor: Math.max(first, Math.min(last, cursor)),
+    isMarked: last >= 0,
+  };
+}
+
+/**
+ * Moves by one row. The next action takes the marker, and only without one the
+ * view moves. Home and End are moves without an end.
+ */
+export function sheetStep(place: SheetPlace, sheet: Sheet, delta: number): SheetPlace {
+  const { cursor, offset, isMarked } = sheetView(place, sheet);
+  const next = cursor + delta;
+  if (isMarked && next >= 0 && next < sheet.actions) {
+    const row = sheet.text + next;
+    return { cursor: next, offset: Math.min(row, Math.max(offset, row - sheet.room + 1)) };
+  }
+
+  return { cursor: Number.isFinite(delta) ? cursor : next, offset: offset + delta };
+}
+
+/** Moves by one page. The marker goes to the action at the end that the view reached. */
+export function sheetPage(place: SheetPlace, sheet: Sheet, direction: 1 | -1): SheetPlace {
+  const { cursor, offset, isMarked } = sheetView(place, sheet);
+  const isAtEnd = direction > 0 ? isMarked : offset === 0;
+  return {
+    cursor: isAtEnd ? direction * Infinity : cursor,
+    offset: offset + direction * sheet.room,
+  };
+}
+
 /** Draws one row of a scrollbar: an arrow at each end, and the thumb on its track. */
 export function scrollGlyph(
   row: number,

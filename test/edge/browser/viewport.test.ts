@@ -7,8 +7,16 @@ import {
   pageMove,
   rangeText,
   scrollGlyph,
+  sheetPage,
+  sheetStep,
+  sheetView,
   thumbOf,
   windowOf,
+} from "../../../extensions/pi-claude-marketplace/edge/browser/viewport.ts";
+
+import type {
+  Sheet,
+  SheetPlace,
 } from "../../../extensions/pi-claude-marketplace/edge/browser/viewport.ts";
 
 describe("windowOf", () => {
@@ -337,4 +345,90 @@ test("rangeText counts from one", () => {
 
   // assert
   assert.equal(text, "1\u201314 of 40");
+});
+
+/** A place as `cursor`, `offset` and a star while an action in view has the marker. */
+function placeOf(place: SheetPlace, sheet: Sheet): string {
+  const { cursor, offset, isMarked } = sheetView(place, sheet);
+  return `${cursor}@${offset}` + (isMarked ? "*" : "");
+}
+
+/** Every place on the way from the start of a sheet, in moves of one kind. */
+function walk(sheet: Sheet, start: SheetPlace, move: typeof sheetPage, delta: 1 | -1) {
+  const seen = [placeOf(start, sheet)];
+  let place = start;
+  for (;;) {
+    place = sheetView(move(place, sheet, delta), sheet);
+    const now = placeOf(place, sheet);
+    if (now === seen.at(-1)) {
+      return seen;
+    }
+
+    seen.push(now);
+  }
+}
+
+describe("a sheet with actions below its text", () => {
+  const start = { cursor: 0, offset: 0 };
+  const ends = { cursor: 1, offset: 99 };
+
+  for (const { title, sheet, down, up } of [
+    {
+      title: "that fits",
+      sheet: { text: 3, actions: 2, room: 5 },
+      down: ["0@0*", "1@0*"],
+      up: ["1@0*", "0@0*"],
+    },
+    {
+      title: "whose first action is in view",
+      sheet: { text: 3, actions: 2, room: 4 },
+      down: ["0@0*", "1@1*"],
+      up: ["1@1*", "0@1*", "0@0*"],
+    },
+    {
+      title: "whose actions start below the view",
+      sheet: { text: 4, actions: 2, room: 3 },
+      down: ["0@0", "0@1", "0@2*", "1@3*"],
+      up: ["1@3*", "0@3*", "0@2*", "0@1", "0@0"],
+    },
+  ]) {
+    test("TUI-S26: Down and Up reach every row and action of a sheet " + title, () => {
+      // act
+      const forward = walk(sheet, start, sheetStep, 1);
+      const back = walk(sheet, ends, sheetStep, -1);
+
+      // assert
+      assert.deepStrictEqual(forward, down);
+      assert.deepStrictEqual(back, up);
+    });
+  }
+
+  test("PgDn and PgUp move by the room and mark the action at the end they reach", () => {
+    // arrange
+    const sheet = { text: 8, actions: 2, room: 4 };
+
+    // act
+    const forward = walk(sheet, start, sheetPage, 1);
+    const back = walk(sheet, ends, sheetPage, -1);
+
+    // assert
+    assert.deepStrictEqual(forward, ["0@0", "0@4", "0@6*", "1@6*"]);
+    assert.deepStrictEqual(back, ["1@6*", "0@2", "0@0"]);
+  });
+
+  test("Home and End reach the bounds and mark an action in view there", () => {
+    // arrange
+    const long = { text: 8, actions: 2, room: 4 };
+    const short = { text: 2, actions: 2, room: 4 };
+
+    // act
+    const places = [long, short].flatMap((sheet) =>
+      [Infinity, -Infinity].map((delta) =>
+        placeOf(sheetStep({ cursor: 1, offset: 6 }, sheet, delta), sheet),
+      ),
+    );
+
+    // assert
+    assert.deepStrictEqual(places, ["1@6*", "0@0", "1@0*", "0@0*"]);
+  });
 });

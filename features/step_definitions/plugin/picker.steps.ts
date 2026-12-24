@@ -520,8 +520,8 @@ Then(
     assert.equal(
       lines[1]?.trim(),
       compact
-        ? "Plugins  ‹ Browse 1/4 ›" + " ".repeat(45) + "⡇⠶⢿⡾⢷⡿⠉⢸"
-        : "Plugins  Browse  Installed  Marketplaces  Settings",
+        ? "Plugins  ‹ Browse 1/5 ›" + " ".repeat(45) + "⡇⠶⢿⡾⢷⡿⠉⢸"
+        : "Plugins  Browse  Installed  Marketplaces  Messages  Settings",
     );
     assert.deepStrictEqual(currentPickerScreen(tui), [
       compact ? "❯ ○ app  @tools  [project]" : "❯ ○ app (available)  @tools  [project]",

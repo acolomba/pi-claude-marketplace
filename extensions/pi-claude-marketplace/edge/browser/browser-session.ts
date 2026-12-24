@@ -1,24 +1,59 @@
 /** @fileoverview What the browsers of one extension load share, also after one of them closes. */
 
+import type { Scope } from "../../shared/types.ts";
+import type { PickerResult } from "./plugin-browser.ts";
+
+/** What an operation was asked to do, without the preview that the user confirmed. */
+export type Selection = Omit<PickerResult, "expectedRemoval">;
+
+/** The result of one operation. Its texts are safe to show. */
+export interface Message {
+  readonly id: number;
+  /** The first line is the result. The others say more on the page of the message. */
+  readonly lines: readonly string[];
+  readonly isError: boolean;
+  readonly scopes: readonly Scope[];
+  /** The typed form, to read only. An operation uses `selection`. */
+  readonly commands: readonly string[];
+  readonly selection: Selection;
+  /** The scope of the row that the user started from. */
+  readonly from: Scope;
+}
+
 export interface BrowserSession {
   /** Whether a change waits for a reload of Pi. */
   readonly reloadDue: boolean;
+  /** Every result, newest first. Each change makes a new list. */
+  readonly messages: readonly Message[];
   changed(): void;
+  add(message: Omit<Message, "id">): void;
+  dismiss(id: number): void;
 }
 
 /**
  * PBO-06: nothing clears a due reload. Pi reports neither a refused nor a
  * failed reload, and one that succeeds loads the extension again, which makes
- * a new session.
+ * a new session. PBO-04: the messages live in memory only.
  */
 export function createBrowserSession(): BrowserSession {
   let reloadDue = false;
+  let messages: readonly Message[] = [];
+  let nextId = 0;
   return {
     get reloadDue() {
       return reloadDue;
     },
+    get messages() {
+      return messages;
+    },
     changed() {
       reloadDue = true;
+    },
+    add(message) {
+      messages = [{ ...message, id: nextId++ }, ...messages];
+    },
+    dismiss(id) {
+      messages = messages.filter((message) => message.id !== id);
     },
   };
 }

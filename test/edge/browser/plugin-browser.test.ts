@@ -16,6 +16,7 @@ import {
   type PluginBrowserOptions,
 } from "../../../extensions/pi-claude-marketplace/edge/browser/plugin-browser.ts";
 
+import type { Message } from "../../../extensions/pi-claude-marketplace/edge/browser/browser-session.ts";
 import type { McpServerStatus } from "../../../extensions/pi-claude-marketplace/shared/notification-types.ts";
 
 const enter = "\r",
@@ -277,7 +278,7 @@ for (const { due, footer } of [
     const page = "❯ Reload now\nReload Pi even when no plugin changes are pending" + footer;
     assert.ok(wide.endsWith(page + "\n↑ ↓ navigate · Enter select\n← → tabs · Esc close"), wide);
     assert.deepStrictEqual(ignored, Array(6).fill(wide));
-    assert.match(narrow, /‹ Settings 4\/4 ›/u);
+    assert.match(narrow, /‹ Settings 5\/5 ›/u);
     assert.ok(narrow.endsWith(page + "\n↑↓ move · Enter select\n←→ tabs · Esc close"), narrow);
   });
 
@@ -1622,10 +1623,22 @@ test("sorts identical marketplace labels by scope and suppresses the logo at eig
 });
 
 for (const { columns, strip, hasLogo } of [
-  { columns: 79, strip: "  Plugins  ‹ Browse 1/4 ›", hasLogo: true },
-  { columns: 80, strip: "  Plugins  Browse  Installed  Marketplaces  Settings ", hasLogo: false },
-  { columns: 87, strip: "  Plugins  Browse  Installed  Marketplaces  Settings ", hasLogo: false },
-  { columns: 88, strip: "  Plugins  Browse  Installed  Marketplaces  Settings ", hasLogo: true },
+  { columns: 79, strip: "  Plugins  ‹ Browse 1/5 ›", hasLogo: true },
+  {
+    columns: 80,
+    strip: "  Plugins  Browse  Installed  Marketplaces  Messages  Settings ",
+    hasLogo: false,
+  },
+  {
+    columns: 87,
+    strip: "  Plugins  Browse  Installed  Marketplaces  Messages  Settings ",
+    hasLogo: false,
+  },
+  {
+    columns: 88,
+    strip: "  Plugins  Browse  Installed  Marketplaces  Messages  Settings ",
+    hasLogo: true,
+  },
 ]) {
   test("TUI-S30: the tab strip and the logo fit " + String(columns) + " columns", () => {
     // arrange
@@ -2909,7 +2922,7 @@ test("TUI-S47: tab keys switch root tabs from a list and from an empty field onl
   const fields = (...inputs: string[]) => inputs.map((input) => fieldRow(view.key(input)));
 
   // act
-  const fromList = fields(tab, tab, tab, tab, shiftTab, shiftTab);
+  const fromList = fields(tab, tab, tab, tab, tab, shiftTab, shiftTab, shiftTab);
   const fromField = fields("/", shiftTab, "/", left, "/", right);
   const withText = fields("a", "p", left, tab, shiftTab, right, "p");
 
@@ -2918,7 +2931,9 @@ test("TUI-S47: tab keys switch root tabs from a list and from an empty field onl
     "⌕ Search installed plugins…",
     "⌕ Search marketplaces…",
     undefined,
+    undefined,
     "⌕ Search plugins…",
+    undefined,
     undefined,
     "⌕ Search marketplaces…",
   ]);
@@ -3859,6 +3874,9 @@ async function openRoute(keys: readonly string[], columns = 100): Promise<View> 
 const toRemoval = [right, enter, end, up, enter, enter];
 // The last key clears the result, and the reload stays due.
 const toReload = [enter, enter, enter, up];
+// An installation leaves one message.
+const toMessages = [enter, enter, enter, escape, right, right, right];
+const toMessage = [...toMessages, enter];
 
 // Each control with the way to its page, and the keys that do what a click on it does.
 const pointerTargets = [
@@ -3880,6 +3898,16 @@ const pointerTargets = [
   { title: "Uninstall button", text: "Uninstall \n", route: toRemoval, keys: [right, enter] },
   { title: "marked item of Settings", text: "Reload now", route: [left], keys: [enter] },
   { title: "note of that item", text: "Reload Pi even", route: [left], keys: [enter] },
+  {
+    title: "number of messages in the compact strip",
+    text: "Messages (1)",
+    route: toReload,
+    columns: 60,
+    keys: [escape, right, right, right],
+  },
+  { title: "message row", text: "✓ Installed", route: toMessages, keys: [enter] },
+  { title: "command of a message", text: "/claude:plugin", route: toMessages, keys: [enter] },
+  { title: "action of a message", text: "Dismiss message", route: toMessage, keys: [end, enter] },
   { title: "reload notice", text: reloadNotice, route: toReload, keys: [reloadKey] },
   {
     title: "reload notice at 60 columns",
@@ -4897,4 +4925,296 @@ describe("a control key in the search field", () => {
       assert.equal(fieldRow(view.screen()), field);
     });
   }
+});
+
+/** A result as `mutate` leaves it. */
+function kept(line: string, changes: Partial<Omit<Message, "id">> = {}): Omit<Message, "id"> {
+  return {
+    lines: [line],
+    isError: false,
+    scopes: ["project"],
+    commands: ["/claude:plugin enable fmt@tools --scope project"],
+    selection: { action: "enable", plugin: "fmt", marketplace: "tools", scope: "project" },
+    from: "project",
+    ...changes,
+  };
+}
+
+/** The browser on the tab Messages. The last line is the newest message. */
+function messagesView(messages: readonly Omit<Message, "id">[], markets = [market()]) {
+  const view = setup(markets);
+  for (const message of messages) {
+    view.session.add(message);
+  }
+
+  for (const input of [right, right, right]) {
+    view.key(input);
+  }
+
+  return view;
+}
+
+/** The screen below the logo. */
+const bodyOf = (screen: string) => screen.split("\n").slice(3).join("\n");
+
+describe("Messages", () => {
+  test("TUI-S27: says that there are none, without a control or a hint", () => {
+    // arrange
+    const view = messagesView([]);
+
+    // act
+    const screen = view.screen();
+    const ignored = [scopeKey, filtersKey, "a", "/", " ", down, enter].map((input) =>
+      view.key(input),
+    );
+
+    // assert
+    assert.equal(
+      bodyOf(screen),
+      "No messages. Operation results appear here.\n← → tabs · Esc close",
+    );
+    assert.deepStrictEqual(ignored, Array(7).fill(screen));
+  });
+
+  test("TUI-S15: lists the newest result first, with its scope and command", () => {
+    // arrange
+    const view = messagesView([
+      kept("Enabled fmt."),
+      kept("Disable failed.", { isError: true, scopes: ["user"], commands: ["first", "second"] }),
+    ]);
+
+    // act
+    const screen = view.screen();
+    view.terminal.columns = 60;
+    const narrow = view.screen();
+
+    // assert
+    assert.equal(
+      bodyOf(screen),
+      [
+        "Scope ^S: (x) All  ( ) Project  ( ) User",
+        "❯ ⊘ Disable failed.  [user]",
+        "first  +1 more",
+        "✓ Enabled fmt.  [project]",
+        "/claude:plugin enable fmt@tools --scope project",
+        "1\u20132 of 2",
+        "↑ ↓ navigate · Enter details",
+        "← → tabs · Esc close",
+      ].join("\n"),
+    );
+    assert.match(narrow, /‹ Messages \(2\) 4\/5 ›/u);
+    assert.match(narrow, /↑↓ move · Enter open/u);
+  });
+
+  test("TUI-S15: the scope narrows the list, and the strip counts every message", () => {
+    // arrange
+    const view = messagesView([kept("Enabled fmt.")]);
+
+    // act
+    const project = view.key(scopeKey);
+    const user = view.key(scopeKey);
+
+    // assert
+    assert.match(project, /❯ ✓ Enabled fmt/u);
+    assert.match(user, /No messages in User scope\. Operation results appear here\./u);
+    assert.match(user, /Messages \(1\)/u);
+    assert.match(user, /\(x\) User/u);
+  });
+
+  test("the danger color is only on the mark of an error, also with the marker", () => {
+    // arrange
+    const codes: Record<string, number> = { accent: 36, error: 31, muted: 90 };
+    const theme = {
+      fg: (color: string, text: string) => `\x1b[${codes[color] ?? 39}m${text}\x1b[39m`,
+      bold: (text: string) => text,
+      inverse: (text: string) => text,
+    };
+    const view = setup(undefined, { theme });
+    const long = "Enabled " + "word ".repeat(20).trim() + ".";
+    for (const message of [
+      kept(long, { commands: ["c"] }),
+      kept("Failed.", { isError: true, commands: ["b"] }),
+    ]) {
+      view.session.add(message);
+    }
+
+    view.terminal.columns = 60;
+    view.key(left);
+    const first = view.key(left);
+
+    // act
+    const second = view.key(down);
+
+    // assert
+    const [accent, error, muted, plain] = [36, 31, 90, 39].map((code) => `\x1b[${code}m`);
+    assert.ok(first.includes(`${accent}❯ ${plain}${error}⊘${plain}${accent} Failed.  [project]`));
+    assert.ok(first.includes("\n✓ Enabled word"), first);
+    assert.ok(second.includes(`${error}⊘${plain} Failed.  [project]\n`), second);
+    assert.ok(second.includes(`${muted}b${plain}`), second);
+    assert.ok(second.includes(`${accent}❯ ${plain}${accent}✓ Enabled word`), second);
+    const rest = second
+      .split("\n")
+      .filter((row) => stripVTControlCharacters(row).startsWith("word"));
+    assert.match(rest.at(-1)!, /^word .*\[project\]$/u);
+  });
+
+  test("PBO-04: a result that arrives leaves the marker on its message", () => {
+    // arrange
+    const view = messagesView(["first", "second", "third"].map((line) => kept(line)));
+    view.key(down);
+
+    // act
+    view.session.add(kept("fourth"));
+    const list = view.screen();
+    const page = view.key(enter);
+    view.session.add(kept("fifth"));
+    const later = view.screen();
+
+    // assert
+    assert.equal(focusedRow(list), "❯ ✓ second  [project]");
+    assert.equal(bodyOf(later), bodyOf(page));
+    assert.match(page, /‹ Message\nsecond\n/u);
+  });
+
+  test("a list of messages leaves out an odd row only while each shown one has two", () => {
+    // arrange
+    const view = messagesView([
+      kept("word ".repeat(18).trim()),
+      ...Array.from({ length: 29 }, (_, i) => kept("result " + String(i))),
+    ]);
+    Object.assign(view.terminal, { columns: 80, rows: 24 });
+
+    // act
+    const pairs = { range: rangeOf(view.screen()), rows: barOf(view).glyphs.length };
+    const odd = { range: rangeOf(view.key(end)), rows: barOf(view).glyphs.length };
+
+    // assert
+    assert.deepStrictEqual(pairs, { range: "1\u20137 of 30", rows: 14 });
+    assert.deepStrictEqual(odd, { range: "24\u201330 of 30", rows: 15 });
+  });
+
+  for (const key of [down, pageDown, end]) {
+    test("PBC-07: " + JSON.stringify(key) + " reads as many texts of 2,000 as of 100", () => {
+      // arrange
+      const counts = [100, 2000].map((count) => {
+        const view = messagesView(Array.from({ length: count }, (_, i) => kept("r" + String(i))));
+        let reads = 0;
+        for (const message of view.session.messages) {
+          const { lines } = message;
+          Object.defineProperty(message, "lines", {
+            get: () => {
+              reads++;
+              return lines;
+            },
+          });
+        }
+
+        // act
+        view.browser.handleInput(key);
+        view.screen();
+        return reads;
+      });
+
+      // assert
+      assert.equal(counts[1], counts[0]);
+      assert.ok(counts[0]! <= 40, String(counts[0]));
+    });
+  }
+});
+
+describe("the page of a message", () => {
+  for (const [columns, rows] of [
+    [80, 24],
+    [60, 20],
+  ] as const) {
+    test(`PBO-04: draws each line from its own row at ${columns}x${rows}`, () => {
+      // arrange
+      const view = messagesView([
+        kept("Enabled fmt.", {
+          lines: [
+            "Enabled fmt.",
+            "❯ Uninstall is no control here",
+            "one long line " + "word ".repeat(12).trim(),
+            "⊘ Skipped lib",
+          ],
+        }),
+      ]);
+      Object.assign(view.terminal, { columns, rows });
+
+      // act
+      const page = view.key(enter);
+
+      // assert
+      const text = page.split("\n");
+      const starts = [
+        "‹ Message",
+        "Enabled fmt.",
+        "│ ❯ Uninstall is no control here",
+        "one long line word",
+        "│ ⊘ Skipped lib",
+        "Scope: [project]",
+        "/claude:plugin enable",
+        "❯ Dismiss message",
+      ].map((start) => text.findIndex((row) => row.startsWith(start)));
+      assert.ok(!starts.includes(-1), page);
+      assert.deepStrictEqual(
+        starts,
+        [...starts].sort((a, b) => a - b),
+      );
+      assert.equal(text.filter((row) => row.startsWith("❯ ")).length, 1);
+    });
+  }
+
+  test("PBC-07: wraps a long text once for each size and not for each key", () => {
+    // arrange
+    const view = messagesView([kept("word ".repeat(2000).trim())]);
+    let reads = 0;
+    const [message] = view.session.messages;
+    const { lines } = message!;
+    view.key(enter);
+    Object.defineProperty(message, "lines", {
+      get: () => {
+        reads++;
+        return lines;
+      },
+    });
+
+    // act
+    const moved = [down, down, pageDown, end, home, up].map((input) => view.key(input));
+    const before = reads;
+    view.terminal.columns = 80;
+    view.key(down);
+    view.key(down);
+
+    // assert
+    assert.equal(new Set(moved).size, 5);
+    assert.equal(before, 0);
+    assert.equal(reads, 1);
+  });
+
+  test("TUI-S39: scrolls its text to the actions and marks only one in view", () => {
+    // arrange
+    const view = messagesView([kept("word ".repeat(600).trim())]);
+    Object.assign(view.terminal, { columns: 80, rows: 24 });
+    const first = view.key(enter);
+
+    // act
+    const ignored = view.key(enter);
+    const next = view.key(down);
+    const last = view.key(end);
+    const wheeled = wheel(view, -3);
+    view.terminal.columns = 60;
+    const narrow = view.key(home);
+
+    // assert
+    assert.equal(ignored, first);
+    assert.equal(focusedRow(first), undefined);
+    assert.match(first, /^1\u2013\d+ of \d+$/mu);
+    assert.match(first, /↑ ↓ scroll · Home\/End bounds/u);
+    assert.match(next, /^2\u2013\d+ of \d+$/mu);
+    assert.match(last, /❯ Dismiss message/u);
+    assert.match(last, /Enter select/u);
+    assert.equal(focusedRow(wheeled), undefined);
+    assert.match(narrow, /↑↓ scroll · Home\/End/u);
+  });
 });

@@ -5,6 +5,7 @@ import { describe, test } from "node:test";
 import {
   createBrowserList,
   emptyText,
+  keepLast,
   firstFilters,
   nearestAction,
 } from "../../../extensions/pi-claude-marketplace/edge/browser/browser-list.ts";
@@ -713,6 +714,11 @@ describe("emptyText", () => {
       { place: "marketplaces", query: "x", scope: "user", unrecorded: true },
       "No marketplaces match " + search + " in User scope. Esc clears the search.",
     ],
+    [{ place: "messages", query: "", scope: "all" }, "No messages. Operation results appear here."],
+    [
+      { place: "messages", query: "", scope: "user" },
+      "No messages in User scope. Operation results appear here.",
+    ],
     [{ place: "catalog", query: "" }, "No plugins in this marketplace."],
     [{ place: "catalog", query: "x" }, "No plugins match " + search + ". Esc clears the search."],
   ] as const satisfies readonly (readonly [EmptyList, string])[]) {
@@ -732,4 +738,29 @@ describe("emptyText", () => {
     // assert
     assert.equal(sentence, "No plugins match \u201ca [2J b\u201d. Esc clears the search.");
   });
+});
+
+test("PBC-07: keepLast builds again only for another input", () => {
+  // arrange
+  const built: number[][] = [];
+  const list = keepLast((from: readonly number[], limit: number) => {
+    built.push([...from, limit]);
+    return from.filter((n) => n < limit);
+  });
+  const numbers = [1, 2, 3];
+
+  // act
+  const first = list(numbers, 3);
+  const second = list(numbers, 3);
+  list(numbers, 2);
+  list([...numbers], 2);
+
+  // assert
+  assert.deepStrictEqual(first, [1, 2]);
+  assert.equal(second, first);
+  assert.deepStrictEqual(built, [
+    [1, 2, 3, 3],
+    [1, 2, 3, 2],
+    [1, 2, 3, 2],
+  ]);
 });

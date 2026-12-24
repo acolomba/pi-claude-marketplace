@@ -31,6 +31,7 @@ import {
   type BrowserResult,
   type PickerResult,
 } from "../../browser/plugin-browser.ts";
+import { commandArgs } from "../../browser/shown-command.ts";
 import { offeredPluginCount } from "../../marketplace-counts.ts";
 import { runThroughStateGenerationGate } from "../../state-generation-gate.ts";
 
@@ -159,16 +160,6 @@ function pluginLayer({ current, other }: Layers, key: string) {
   return { layer: base ? "base" : "none", toggleLocal: false } as const;
 }
 
-/**
- * Build the arg string the typed subcommand handler expects. Every action
- * targets a single `<plugin>@<marketplace>` in the marketplace's scope,
- * with optional `--local` targeting `claude-plugins.local.json`.
- */
-function actionArgs(result: PickerResult): string {
-  const local = result.local === true ? " --local" : "";
-  return `${result.plugin}@${result.marketplace} --scope ${result.scope}${local}`;
-}
-
 function selectedHandler(
   handlers: BrowseActionHandlers,
   selection: PickerResult,
@@ -199,7 +190,7 @@ async function runSelection(
 ): Promise<readonly TuiPresentation[]> {
   const { action, plugin, marketplace } = selection;
   const handler = selectedHandler(handlers, selection, offerOnly);
-  const args = actionArgs(selection);
+  const args = commandArgs(selection);
   return captureTuiPresentations(ctx, run, async (derived) => {
     // The parser splits on the first @ and treats quotes and spaces as syntax.
     if (

@@ -299,7 +299,9 @@ export function pickerControls(lines: readonly string[]): string[] {
   return lines
     .filter((line) => isControlRow(line) && !/^ {2}[❯ ] ⌕ /u.test(line))
     .map((line) =>
-      line.replace(/ {3}(?:Add marketplace \^N|Actions \^A|Bootstrap \^B).*$/u, "").trim(),
+      line
+        .replace(/ {3}(?:Add marketplace \^N|Actions \^A|Bootstrap \^B|Clear messages \^L).*$/u, "")
+        .trim(),
     );
 }
 
@@ -377,6 +379,12 @@ export function pickerHints(tui: PickerTerminal): string[] {
 export function pickerRange(lines: readonly string[]): string {
   assert.ok(isBrowser(lines), "expected the open browser:\n" + lines.join("\n"));
   return lines.at(-3)?.trim() ?? "";
+}
+
+/** How the tab strip names Messages, in its full and in its compact form. */
+export function stripMessages(lines: readonly string[]): string | undefined {
+  assert.ok(isBrowser(lines), "expected the open browser:\n" + lines.join("\n"));
+  return /Messages(?: \(\d+\+?\))?/u.exec(lines[1] ?? "")?.[0];
 }
 
 /** All content rows but the controls, including the focus marker, notice and range. */

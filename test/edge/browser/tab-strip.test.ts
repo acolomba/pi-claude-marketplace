@@ -15,9 +15,15 @@ const theme = {
 };
 
 /** Draws the strip and runs each of its targets once. */
-function draw(tab: Tab, width: number) {
+function draw(tab: Tab, width: number, messages = 0) {
   const opened: Tab[] = [];
-  const pieces = tabStrip({ tab, width, theme, open: (name) => opened.push(name) });
+  const pieces = tabStrip({
+    tab,
+    width,
+    messages,
+    theme,
+    open: (name) => opened.push(name),
+  });
   for (const piece of pieces) {
     if (typeof piece !== "string") {
       piece.run();
@@ -47,16 +53,23 @@ for (const width of [80, 120]) {
     const { text, opened } = draw("Installed", width);
 
     // assert
-    assert.deepStrictEqual(text, [" Browse ", "[ Installed ]", " Marketplaces ", " Settings "]);
-    assert.deepStrictEqual(opened, ["Browse", "Installed", "Marketplaces", "Settings"]);
+    assert.deepStrictEqual(text, [
+      " Browse ",
+      "[ Installed ]",
+      " Marketplaces ",
+      " Messages ",
+      " Settings ",
+    ]);
+    assert.deepStrictEqual(opened, tabs);
   });
 }
 
 for (const [tab, place, before, after] of [
-  ["Browse", "1/4", "Settings", "Installed"],
-  ["Installed", "2/4", "Browse", "Marketplaces"],
-  ["Marketplaces", "3/4", "Installed", "Settings"],
-  ["Settings", "4/4", "Marketplaces", "Browse"],
+  ["Browse", "1/5", "Settings", "Installed"],
+  ["Installed", "2/5", "Browse", "Marketplaces"],
+  ["Marketplaces", "3/5", "Installed", "Messages"],
+  ["Messages", "4/5", "Marketplaces", "Settings"],
+  ["Settings", "5/5", "Messages", "Browse"],
 ] as const) {
   test(`shows only ${tab} below 80 columns, between arrows to its neighbors`, () => {
     // act
@@ -65,5 +78,24 @@ for (const [tab, place, before, after] of [
     // assert
     assert.deepStrictEqual(text, [" ", "<muted>\u2039 ", `[${tab}] ${place}`, "<muted> \u203a"]);
     assert.deepStrictEqual(opened, [before, after]);
+  });
+}
+
+for (const [count, label] of [
+  [1, "Messages (1)"],
+  [100, "Messages (100)"],
+  [101, "Messages (100+)"],
+] as const) {
+  test(`TUI-S15: the strip counts ${count} messages as ${label}`, () => {
+    // act
+    const full = draw("Browse", 80, count);
+    const beside = draw("Browse", 79, count);
+    const current = draw("Messages", 79, count);
+
+    // assert
+    assert.equal(full.text[3], ` ${label} `);
+    assert.deepStrictEqual(beside.text.slice(-2), ["  ", `<muted>${label}`]);
+    assert.deepStrictEqual(beside.opened, ["Settings", "Installed", "Messages"]);
+    assert.deepStrictEqual(current.text.slice(-2), [`[${label}] 4/5`, "<muted> \u203a"]);
   });
 }

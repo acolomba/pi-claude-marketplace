@@ -292,6 +292,7 @@ const controls = [
   { due: 8, label: "? help", find: " · ? help", line: -1 },
   { due: 4, label: "Space select", find: " · Space select", line: -2, before: " · Enter details" },
   { due: 4, label: "Space select", find: " · Space select", line: -2, before: " · Enter open" },
+  { due: 4, label: "Clear messages ^L", find: "   Clear messages ^L", line: 3 },
 ];
 
 const blank = [" ", 1, "", 0, -1, 0, -1];
@@ -347,15 +348,12 @@ function applyControl(frame, rule, context) {
 const pinTabs = ["Browse", "Installed", "Marketplaces", "Pending", "Messages", "Settings"];
 
 // Tabs whose pages come later. Until then only the pin shows them.
-const hiddenTabs = [
-  { tab: "Pending", due: 7 },
-  { tab: "Messages", due: 4 },
-];
+const hiddenTabs = [{ tab: "Pending", due: 7 }];
 const tabLogo = "⡇⠶⢿⡾⢷⡿⠉⢸";
 const fullStrip =
   /^ {2}Plugins {2}Browse {2}Installed {2}Marketplaces {2}Pending {2}Messages( \(\d+\+?\))? {2}Settings(?: +⡇⠶⢿⡾⢷⡿⠉⢸)?$/u;
 const compactStrip =
-  /^( {2}Plugins {2}‹ (\w+)(?: \(\d+\+?\))? )(\d\/6) ›(?: {2}(Messages \(\d+\+?\)))?(?: +⡇⠶⢿⡾⢷⡿⠉⢸)?$/u;
+  /^( {2}Plugins {2}‹ (\w+)(?: \(\d+\+?\))? )(\d\/6) ›(?: {2}Messages \(\d+\+?\))?(?: +⡇⠶⢿⡾⢷⡿⠉⢸)?$/u;
 
 /** The selected tab, or nothing in a terminal that is too small for a page. */
 function selectedTab({ rows: [, row] }) {
@@ -402,13 +400,7 @@ function hideFromCompact(row, hidden, save) {
     return;
   }
 
-  const [, lead, current, place, count] = strip;
-  const messages = hidden.find(({ tab }) => tab === "Messages");
-  if (count && messages) {
-    const start = (lead + place + " ›  ").length;
-    save(messages, start, takeFromStrip(row, start, count.length));
-  }
-
+  const [, lead, current, place] = strip;
   const numbers = [shown.indexOf(current) + 1, shown.length].join("/");
   const removed = row.cells.slice(lead.length, lead.length + place.length);
   const inserted = [...numbers].map((glyph, i) => [glyph, ...removed[i].slice(1)]);
@@ -458,6 +450,7 @@ function hideTabs(frame, context, changes) {
 }
 
 const hiddenRows = [
+  [4, "    Clear messages ^L"],
   [4, "    [ ] Partial (omit unsupported components)"],
   [4, "    [ ] Map model (Claude to Pi)"],
   [5, "    Update now"],
@@ -1900,6 +1893,9 @@ const lengths = {
   "Z2-click": 4,
   "Z3-settings": 8,
   "Z4-busy": 6,
+  "G1-empty": 5,
+  "G2-list": 20,
+  "G3-scope": 23,
 };
 for (const [target, install, second, pending] of [
   ["user-base", 7, 9, 10],
@@ -2394,9 +2390,9 @@ async function stagedControls(folder, scenario, frames) {
   const allowance = result.changes.find(({ control }) => control === label);
   assert.ok(allowance);
   const text = approved.raw.rows.map(rowText).join("\n");
-  assert.doesNotMatch(text, /\? help|Bootstrap|Pending|Messages|Space select|\[ \]/);
+  assert.doesNotMatch(text, /\? help|Bootstrap|Pending|Space select|\[ \]/);
   const content = {
-    E1: /1\/4 .*\n.*\n.*No marketplaces.*\n.*marketplace add <source>/,
+    E1: /1\/5 .*\n.*\n.*No marketplaces.*\n.*marketplace add <source>/,
     "C9-start": /❯ ○ app.*\n {6}│ ❯ Install/u,
     I1: /❯ ○ formatter/,
   };
@@ -2686,19 +2682,19 @@ if (mode === "--negative") {
       form: "full",
       columns: 80,
       tabs: "\x1b[7m Browse \x1b[0m Installed  Marketplaces  Pending  Messages (2)  Settings ",
-      shown: "Browse  Installed  Marketplaces  Settings",
+      shown: "Browse  Installed  Marketplaces  Messages (2)  Settings",
     },
     {
       form: "full strip beside the logo",
       columns: 100,
       tabs: "\x1b[7m Browse \x1b[0m Installed  Marketplaces  Pending  Messages  Settings ",
-      shown: "Browse  Installed  Marketplaces  Settings",
+      shown: "Browse  Installed  Marketplaces  Messages  Settings",
     },
     {
       form: "compact",
       columns: 61,
       tabs: " ‹ \x1b[7mInstalled\x1b[0m 2/6 ›  Messages (2)",
-      shown: "‹ Installed 2/4 ›",
+      shown: "‹ Installed 2/5 ›  Messages (2)",
     },
   ]) {
     test("hidden tabs leave the " + form + " strip and no other cell (D-PBT-02)", async () => {
@@ -2734,7 +2730,7 @@ if (mode === "--negative") {
     const { frame } = staged(full, context);
     assert.equal(
       rowText(frame.rows[1]),
-      "  Plugins  Browse  Installed  Marketplaces  Pending  Settings",
+      "  Plugins  Browse  Installed  Marketplaces  Pending  Messages  Settings",
     );
     const compact = await draw(60, 20, ["  Plugins  ‹ \x1b[7mPending\x1b[0m 4/6 ›  Messages (2)"]);
     assert.deepEqual(staged(compact, context), { frame: compact, changes: [] });
@@ -2780,8 +2776,8 @@ if (mode === "--negative") {
     const next = async (lines, step = right, phase = 3) =>
       stepToShown(await draw(80, 24, lines), step, phase)?.name;
     assert.equal(await next([select("Pending")]), "Right");
-    assert.equal(await next([select("Messages")]), "Right");
-    assert.equal(await next([select("Messages")], right, 4), undefined);
+    assert.equal(await next([select("Pending")], right, 7), undefined);
+    assert.equal(await next([select("Messages")]), undefined);
     assert.equal(await next([select("Marketplaces")]), undefined);
     assert.equal(await next([select("Settings"), "", "  ❯ Autoapply"]), "Down");
     assert.equal(await next([select("Settings"), "", "  ❯ Reload now"]), undefined);
@@ -3538,6 +3534,9 @@ if (mode === "--negative") {
       "Z2",
       "Z3",
       "Z4",
+      "G1",
+      "G2",
+      "G3",
     ]) {
       const examples = cases.filter(({ id }) => id.split("-")[0] === route);
       assert.ok(examples.length, `missing route ${route}`);
