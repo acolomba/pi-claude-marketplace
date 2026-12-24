@@ -8,16 +8,19 @@ import { test } from "node:test";
 import { pathToFileURL } from "node:url";
 import { isDeepStrictEqual, stripVTControlCharacters } from "node:util";
 
-import { numberedPlugins } from "../features/lib/path-marketplace.ts";
+import { numberedPlugins, numberedWords } from "../features/lib/path-marketplace.ts";
 import {
   isControlRow,
   markedRows,
   pickerControls,
   pickerKeys,
   pickerPaste,
+  pickerRange,
   pickerText,
+  pointerCell,
   removalChoice,
   scrollbar,
+  scrollbarCell,
   searchField,
 } from "../features/lib/plugin-picker.ts";
 
@@ -62,6 +65,12 @@ function readOffer(offers, name, step) {
   const numbered = / offers (\d+) numbered plugins$/u.exec(text);
   if (numbered) {
     offers.set(name, numberedPlugins(Number(numbered[1])));
+  }
+
+  const worded = / offers "([^"]+)" with a description of (\d+) numbered words$/u.exec(text);
+  if (worded) {
+    const description = numberedWords(Number(worded[2]));
+    offers.set(name, [{ name: worded[1], version: "1.0.0", description }]);
   }
 
   if (text.endsWith("offers these plugins with dependencies:")) {
@@ -600,6 +609,11 @@ async function replay(Browser, scenario, ansiPalette) {
 // From these steps on, only Pi can run the scenario. The pin has more tabs, a
 // Help page and no typed command.
 const firstOnlyInPi = new Map([
+  // The install form of the pin has two more choices, so its Info has less room.
+  [
+    "Long Info scrolls by wheel, scrollbar and keys",
+    'the user presses "Escape Up Enter" in the plugin browser',
+  ],
   // The next key hides the plugin with the marker. Pi then marks the row that
   // takes its place, and the pin marks the first row.
   [
@@ -931,6 +945,86 @@ function typeInput(app, text) {
   return true;
 }
 
+/** Sends one pointer event to the pin. A press or a release alone changes no text here. */
+function pointAt(app, cell, type, button = "left", wheelDelta) {
+  app.handleMouse({ type, button, ...cell, wheelDelta });
+  // The pin acts on the targets of its last frame.
+  app.render();
+}
+
+function clickAt(app, cell, button) {
+  // Pi adds the click after a release that did not move.
+  for (const type of ["press", "release", "click"]) {
+    pointAt(app, cell, type, button);
+  }
+}
+
+function useScrollbar(app, size, part, to) {
+  const lines = plainLines(app);
+  const from = scrollbarCell(lines, size.columns, part);
+  const last = to ? scrollbarCell(lines, size.columns, to) : from;
+  pointAt(app, from, "press");
+  if (to) {
+    pointAt(app, last, "drag");
+  }
+
+  pointAt(app, last, "release");
+}
+
+const plainLines = (app) => app.render().map(stripVTControlCharacters);
+
+// Each pattern stands with what it does to the pin. The last group of a pattern
+// is set when the step says that nothing changes.
+const pointerSteps = [
+  [
+    /^the user clicks "(.+)"(?: in the plugin browser| with the (\w+) button)(, which changes nothing)?$/u,
+    (app, _size, text, button) => clickAt(app, pointerCell(plainLines(app), text), button),
+  ],
+  [
+    /^the user moves the pointer over "(.+)"(, which changes nothing)$/u,
+    (app, _size, text) => pointAt(app, pointerCell(plainLines(app), text), "move", "none"),
+  ],
+  [
+    /^the user (presses|drags|releases) the pointer (?:on|to) "(.+)"(, which changes nothing)?$/u,
+    (app, _size, verb, text) => {
+      const type = { presses: "press", drags: "drag", releases: "release" }[verb];
+      pointAt(app, pointerCell(plainLines(app), text), type);
+    },
+  ],
+  [
+    /^the user turns the wheel (up|down) over the plugin browser(, which changes nothing)?$/u,
+    (app, size, way) =>
+      pointAt(app, { x: 8, y: size.rows >> 1 }, "wheel", "none", way === "up" ? -1 : 1),
+  ],
+  [
+    /^the user drags the scrollbar thumb to the (\w+)(, which changes nothing)?$/u,
+    (app, size, to) => useScrollbar(app, size, "thumb", to),
+  ],
+  [
+    /^the user presses the scrollbar (\S+)(, which changes nothing)?$/u,
+    (app, size, part) => useScrollbar(app, size, part),
+  ],
+];
+
+/** Replays a pointer step and says whether the step was one. */
+function pointerInput(app, size, text) {
+  for (const [pattern, run] of pointerSteps) {
+    const match = pattern.exec(text);
+    if (match) {
+      const before = plainLines(app);
+      run(app, size, ...match.slice(1));
+      const single = text.includes(" the pointer ") && !match.at(-1);
+      if (!single) {
+        assert.equal(isDeepStrictEqual(plainLines(app), before), match.at(-1) !== undefined, text);
+      }
+
+      return true;
+    }
+  }
+
+  return false;
+}
+
 function hints(app) {
   return app
     .render()
@@ -970,6 +1064,16 @@ async function checkSearch(app, size, text, argument) {
     return false;
   }
 
+  return true;
+}
+
+function checkRange(app, text) {
+  const [, range] = /^the list shows the range "(.+)"$/u.exec(text) ?? [];
+  if (!range) {
+    return false;
+  }
+
+  assert.equal(pickerRange(plainLines(app)), pickerText(range));
   return true;
 }
 
@@ -1147,6 +1251,7 @@ function inspectionInput(app, fixture, isClosed) {
 function effectCheck(app, fixture, steps) {
   const layered = fixture.installations[0]?.enabledLayers;
   const removal =
+    !steps.some((s) => s.text.includes(" the pointer ")) &&
     steps.some((s) => s.text === 'the removal question highlights "Uninstall"') &&
     steps.some((s) => s.text === "the installation record of the project scope holds no plugins");
   const cancellation = steps.some((s) => s.text.startsWith("the removal question highlights"));
@@ -1194,7 +1299,11 @@ async function replayEntry(Browser, fixture, size, steps, setup) {
 
       if (resizeTerminal(size, text)) {
         app.render();
-      } else if (typeInput(app, text) || input(text, press?.[1], checked)) {
+      } else if (
+        typeInput(app, text) ||
+        pointerInput(app, size, text) ||
+        input(text, press?.[1], checked)
+      ) {
         continue;
       } else if (focus) {
         assert.equal(closed, false);
@@ -1212,6 +1321,7 @@ async function replayEntry(Browser, fixture, size, steps, setup) {
         checkTerminal(app, size, text) ||
         ignoredInput(app, text) ||
         checkMarkedRow(app, text) ||
+        checkRange(app, text) ||
         (!closed && (await checkSearch(app, size, text, argument))) ||
         checkQuoted(app, text, argument)
       ) {
@@ -1443,6 +1553,8 @@ function checkCancellation(app, text, argument, before) {
     assert.equal(installed[0].local, false);
   } else if (text === "both scopes' declarations and staged files are unchanged") {
     assert.deepEqual([app.installations, app.declarations], before);
+  } else if (text === "the installation record of the project scope holds no plugins") {
+    assert.deepEqual([app.installations.size, app.declarations.size], [0, 0]);
   } else {
     // Only Pi owns the saved files.
     assert.equal(text, 'the data directory of "app@tools" in the project scope holds these files:');

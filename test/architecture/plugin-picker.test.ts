@@ -10,12 +10,16 @@ import {
   pickerControls,
   pickerHints,
   pickerPaste,
+  pickerRange,
   type PickerTerminal,
   pickerText,
+  pointerCell,
+  pointerReport,
   pressFieldKey,
   pressPickerKey,
   removalChoice,
   scrollbar,
+  scrollbarCell,
   searchField,
   typePickerText,
   waitForInspectionCompletion,
@@ -469,6 +473,98 @@ describe("scrollbar", () => {
       assert.equal(read, glyphs);
     });
   }
+});
+
+describe("pointerCell", () => {
+  test("counts the columns of wide characters before the text", () => {
+    // act
+    const cell = pointerCell(["", "  漢字 lint"], "lint");
+
+    // assert
+    assert.deepStrictEqual(cell, { x: 7, y: 1 });
+  });
+
+  test("finds a button of the removal question on its own row", () => {
+    // arrange
+    const lines = [
+      "  ‹ Uninstall app?",
+      "",
+      "  Cancel removes nothing.",
+      "    Cancel    Uninstall",
+    ];
+
+    // act
+    const cells = ["Cancel", "Uninstall"].map((text) => pointerCell(lines, text));
+
+    // assert
+    assert.deepStrictEqual(cells, [
+      { x: 4, y: 3 },
+      { x: 14, y: 3 },
+    ]);
+  });
+
+  for (const { title, lines } of [
+    { title: "is missing", lines: ["app"] },
+    { title: "stands on two rows", lines: ["lint", "lint"] },
+    { title: "stands twice on a row", lines: ["lint lint"] },
+  ]) {
+    test("rejects a text that " + title, () => {
+      // act and assert
+      assert.throws(() => pointerCell(lines, "lint"), /expected lint once/u);
+    });
+  }
+});
+
+describe("scrollbarCell", () => {
+  const lines = [
+    "  Plugins",
+    ...["↑", "│", "┃", "│", "│", "↓"].map((glyph) => "  app " + glyph),
+    "",
+  ];
+
+  for (const { part, y } of [
+    { part: "↑", y: 1 },
+    { part: "start", y: 2 },
+    { part: "thumb", y: 3 },
+    { part: "middle", y: 4 },
+    { part: "end", y: 5 },
+    { part: "↓", y: 6 },
+  ]) {
+    test("finds the part " + part, () => {
+      // act
+      const cell = scrollbarCell(lines, 10, part);
+
+      // assert
+      assert.deepStrictEqual(cell, { x: 6, y });
+    });
+  }
+
+  test("rejects a part of a page without a scrollbar", () => {
+    // act and assert
+    assert.throws(() => scrollbarCell(["  Plugins"], 10, "thumb"), /scrollbar part thumb/u);
+  });
+});
+
+test("pointerReport counts cells from one and ends a press with a small letter", () => {
+  // arrange
+  const cell = { x: 4, y: 9 };
+
+  // act
+  const reports = [pointerReport(0, cell), pointerReport(0, cell, "release")];
+
+  // assert
+  assert.deepStrictEqual(reports, ["\x1b[<0;5;10M", "\x1b[<0;5;10m"]);
+});
+
+test("pickerRange reads the row above the hints", () => {
+  // arrange
+  const lines = [...BROWSER.slice(0, -2), "  1\u201314 of 40", ...BROWSER.slice(-2)];
+
+  // act
+  const range = pickerRange(lines);
+
+  // assert
+  assert.equal(range, "1\u201314 of 40");
 });
 
 describe("removalChoice", () => {

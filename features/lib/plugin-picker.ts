@@ -8,6 +8,7 @@ import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { isDeepStrictEqual, promisify } from "node:util";
 
+import { visibleWidth } from "@earendil-works/pi-tui";
 import xterm from "@xterm/headless";
 
 import { hasTuiFrame, type PiTuiSession } from "./pi-tui.ts";
@@ -34,6 +35,8 @@ export const pickerKeys = {
   "Ctrl+C": "\x03",
   Home: "\x1b[H",
   End: "\x1b[F",
+  PgUp: "\x1b[5~",
+  PgDn: "\x1b[6~",
   Space: " ",
   Tab: "\t",
   "Shift+Tab": "\x1b[Z",
@@ -66,6 +69,88 @@ export function pickerText(text: string): string {
 /** The bytes that a terminal sends for one paste, with its line endings as they are. */
 export function pickerPaste(text: string): string {
   return "\x1b[200~" + text + "\x1b[201~";
+}
+
+/** A place on the screen, in zero-based cells. */
+export interface PointerCell {
+  readonly x: number;
+  readonly y: number;
+}
+
+/**
+ * Finds the first cell of a text that the user aims at. The text must stand on the
+ * screen once. A button of the removal question is looked up on its own row.
+ */
+export function pointerCell(lines: readonly string[], text: string): PointerCell {
+  const buttons = lines.findIndex((line) => isRemovalButtonRow(line));
+  const onButtons = buttons >= 0 && /^(?:Cancel|Uninstall)$/u.test(text);
+  const cells: PointerCell[] = [];
+  for (const [y, line] of lines.entries()) {
+    if (onButtons && y !== buttons) {
+      continue;
+    }
+
+    for (let at = line.indexOf(text); at >= 0; at = line.indexOf(text, at + 1)) {
+      cells.push({ x: visibleWidth(line.slice(0, at)), y });
+    }
+  }
+
+  const [cell] = cells;
+  assert.ok(cell && cells.length === 1, targetProblem(text, cells.length, lines));
+  return cell;
+}
+
+function targetProblem(text: string, found: number, lines: readonly string[]): string {
+  return "expected " + text + " once, found it " + String(found) + " times:\n" + lines.join("\n");
+}
+
+/** An arrow, the thumb, or a cell of the track: its first, its middle or its last one. */
+type ScrollbarPart = "↑" | "↓" | "thumb" | "start" | "middle" | "end";
+
+/** Finds a cell of the scrollbar, which stands four columns before the right edge. */
+// fallow-ignore-next-line unused-export -- the driver tests and the prototype replay read it.
+export function scrollbarCell(
+  lines: readonly string[],
+  columns: number,
+  part: string,
+): PointerCell {
+  const x = columns - 4;
+  const bar = [...lines.entries()].filter(([, line]) => {
+    const row = line.trimEnd();
+    return /[↑┃│↓]$/u.test(row) && visibleWidth(row) === x + 1;
+  });
+  const rows = new Map<string, number | undefined>([
+    ["↑", bar[0]?.[0]],
+    ["start", bar[1]?.[0]],
+    ["middle", bar[Math.floor(bar.length / 2)]?.[0]],
+    ["end", bar.at(-2)?.[0]],
+    ["↓", bar.at(-1)?.[0]],
+    ["thumb", bar.find(([, line]) => line.trimEnd().endsWith("┃"))?.[0]],
+  ] satisfies [ScrollbarPart, number | undefined][]);
+  const y = rows.get(part);
+  assert.ok(y !== undefined, targetProblem("the scrollbar part " + part, 0, lines));
+  return { x, y };
+}
+
+/** The codes of a terminal's mouse reports. */
+export const pointerCodes = {
+  left: 0,
+  middle: 1,
+  right: 2,
+  drag: 32,
+  motion: 35,
+  "wheel up": 64,
+  "wheel down": 65,
+};
+
+/** The report that a terminal sends for one pointer event. Its cells count from one. */
+export function pointerReport(
+  code: number,
+  { x, y }: PointerCell,
+  end: "press" | "release" = "press",
+): string {
+  const place = [code, x + 1, y + 1].join(";");
+  return "\x1b[<" + place + (end === "press" ? "M" : "m");
 }
 
 // Parse all output at a given size in one write. Input bytes never reach the screen.
@@ -287,6 +372,12 @@ export function pickerHints(tui: PickerTerminal): string[] {
   return lines.slice(-2).map((line) => line.trim());
 }
 
+/** The visible part of the list or text, as the row above the hints names it. */
+export function pickerRange(lines: readonly string[]): string {
+  assert.ok(isBrowser(lines), "expected the open browser:\n" + lines.join("\n"));
+  return lines.at(-3)?.trim() ?? "";
+}
+
 /** All content rows but the controls, including the focus marker, notice and range. */
 export function currentPickerScreen(tui: PiTuiSession): string[] {
   const lines = tui.screenLines();
@@ -478,13 +569,13 @@ export function checkPickerClosed(tui: PiTuiSession): void {
 }
 
 /** Observes ignored input for a bounded interval because Pi can discard it without a redraw. */
-export async function sendIgnoredInput(tui: PiTuiSession, input: string): Promise<void> {
+export async function sendIgnoredInput(tui: PickerTerminal, input: string): Promise<void> {
   tui.typeText(input);
   await tui.waitForQuiet(300, deadline);
 }
 
 /** Types text that has nothing to do and requires the same screen text afterwards. */
-export async function typeIgnoredText(tui: PiTuiSession, text: string): Promise<void> {
+export async function typeIgnoredText(tui: PickerTerminal, text: string): Promise<void> {
   const before = tui.screenLines();
   await sendIgnoredInput(tui, text);
   assert.deepStrictEqual(tui.screenLines(), before);
@@ -494,6 +585,70 @@ export async function typeIgnoredText(tui: PiTuiSession, text: string): Promise<
 export async function pressIgnoredKey(tui: PiTuiSession, key: string): Promise<void> {
   assert.ok(Object.hasOwn(pickerKeys, key), key);
   await typeIgnoredText(tui, pickerKeys[key as keyof typeof pickerKeys]);
+}
+
+/** Presses and releases the left button on a text and waits for what the click did. */
+export async function clickPicker(tui: PickerTerminal, text: string): Promise<void> {
+  const before = tui.screenLines();
+  const cell = pointerCell(before, text);
+  await sendIgnoredInput(tui, pointerReport(pointerCodes.left, cell));
+  assert.deepStrictEqual(tui.screenLines(), before, "the press alone changed the screen");
+  await send(
+    tui,
+    pointerReport(pointerCodes.left, cell, "release"),
+    "plugin browser after a click on " + text,
+    (lines) => readyBrowser(lines) && !isDeepStrictEqual(lines, before),
+  );
+}
+
+/** Clicks where a click has nothing to do and requires the same screen text afterwards. */
+export async function clickIgnored(
+  tui: PickerTerminal,
+  text: string,
+  button: "left" | "middle" | "right" = "left",
+): Promise<void> {
+  const cell = pointerCell(tui.screenLines(), text);
+  const code = pointerCodes[button];
+  await typeIgnoredText(tui, pointerReport(code, cell));
+  await typeIgnoredText(tui, pointerReport(code, cell, "release"));
+}
+
+/** Turns the wheel by one step in the middle of the screen. */
+export async function turnWheel(
+  tui: PickerTerminal,
+  direction: string,
+  changes = true,
+): Promise<void> {
+  assert.ok(direction === "up" || direction === "down", direction);
+  const before = tui.screenLines();
+  const cell = { x: 8, y: Math.floor(before.length / 2) };
+  const report = pointerReport(pointerCodes[("wheel " + direction) as "wheel up"], cell);
+  if (!changes) {
+    await typeIgnoredText(tui, report);
+    return;
+  }
+
+  await send(
+    tui,
+    report,
+    "plugin browser after turning the wheel " + direction,
+    (lines) => readyBrowser(lines) && !isDeepStrictEqual(lines, before),
+  );
+}
+
+/** Presses a part of the scrollbar, moves to another one if there is one, and releases there. */
+export async function useScrollbar(tui: PickerTerminal, part: string, to?: string): Promise<void> {
+  const { columns } = await tui.snapshot();
+  const before = tui.screenLines();
+  const from = scrollbarCell(before, columns, part);
+  const last = to === undefined ? from : scrollbarCell(before, columns, to);
+  await sendIgnoredInput(tui, pointerReport(pointerCodes.left, from));
+  if (to !== undefined) {
+    await sendIgnoredInput(tui, pointerReport(pointerCodes.drag, last));
+  }
+
+  await sendIgnoredInput(tui, pointerReport(pointerCodes.left, last, "release"));
+  assert.notDeepStrictEqual(tui.screenLines(), before, "the scrollbar changed nothing");
 }
 
 /** Holds one actual file read and restores the path before letting a competing Pi run. */

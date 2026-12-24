@@ -56,6 +56,14 @@ export function numberedPlugins(count: number): OfferedPlugin[] {
   }));
 }
 
+/** Words from `word-001` onward, for a text of a chosen length. */
+export function numberedWords(count: number): string {
+  return Array.from(
+    { length: count },
+    (_, index) => "word-" + String(index + 1).padStart(3, "0"),
+  ).join(" ");
+}
+
 /**
  * One element of a `dependencies` cell: `lib (>=2.0.0)` is the object form
  * `{ "name": "lib", "version": ">=2.0.0" }`, for a range the string form

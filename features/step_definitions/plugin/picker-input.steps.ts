@@ -1,22 +1,31 @@
-/** @fileoverview Typing, pasting and searching in the browser, keys that change nothing, and what the field, hints and scrollbar show. */
+/** @fileoverview Typing, pasting, searching and pointing in the browser, input that changes nothing, and what the field, hints, range and scrollbar show. */
 
 import assert from "node:assert/strict";
 
 import { Then, When } from "@cucumber/cucumber";
 
 import {
+  clickIgnored,
+  clickPicker,
   currentPickerScreen,
   markedRows,
   pickerControls,
   pickerHints,
   pickerPaste,
+  pickerRange,
   pickerText,
+  pointerCell,
+  pointerCodes,
+  pointerReport,
   pressFieldKey,
   pressIgnoredKey,
   scrollbar,
   searchField,
+  sendIgnoredInput,
+  turnWheel,
   typeIgnoredText,
   typePickerText,
+  useScrollbar,
 } from "../../lib/plugin-picker.ts";
 
 import type { ScenarioWorld } from "../../support/world.ts";
@@ -71,6 +80,91 @@ When(
     await pressFieldKey(this.requireTuiSession(), key);
   },
 );
+
+When(
+  "the user clicks {string} in the plugin browser",
+  async function (this: ScenarioWorld, text: string) {
+    await clickPicker(this.requireTuiSession(), text);
+  },
+);
+
+When(
+  "the user clicks {string} in the plugin browser, which changes nothing",
+  async function (this: ScenarioWorld, text: string) {
+    await clickIgnored(this.requireTuiSession(), text);
+  },
+);
+
+When(
+  "the user clicks {string} with the {word} button, which changes nothing",
+  async function (this: ScenarioWorld, text: string, button: string) {
+    assert.ok(button === "middle" || button === "right", button);
+    await clickIgnored(this.requireTuiSession(), text, button);
+  },
+);
+
+When(
+  "the user moves the pointer over {string}, which changes nothing",
+  async function (this: ScenarioWorld, text: string) {
+    const tui = this.requireTuiSession();
+    const cell = pointerCell(tui.screenLines(), text);
+    await typeIgnoredText(tui, pointerReport(pointerCodes.motion, cell));
+  },
+);
+
+// These three send one report each, so a scenario can put another event between them.
+When(
+  "the user presses the pointer on {string}",
+  async function (this: ScenarioWorld, text: string) {
+    const tui = this.requireTuiSession();
+    const cell = pointerCell(tui.screenLines(), text);
+    await typeIgnoredText(tui, pointerReport(pointerCodes.left, cell));
+  },
+);
+
+When("the user drags the pointer to {string}", async function (this: ScenarioWorld, text: string) {
+  const tui = this.requireTuiSession();
+  const cell = pointerCell(tui.screenLines(), text);
+  await sendIgnoredInput(tui, pointerReport(pointerCodes.drag, cell));
+});
+
+When(
+  "the user releases the pointer on {string}",
+  async function (this: ScenarioWorld, text: string) {
+    const tui = this.requireTuiSession();
+    const cell = pointerCell(tui.screenLines(), text);
+    await sendIgnoredInput(tui, pointerReport(pointerCodes.left, cell, "release"));
+  },
+);
+
+When(
+  "the user turns the wheel {word} over the plugin browser",
+  async function (this: ScenarioWorld, direction: string) {
+    await turnWheel(this.requireTuiSession(), direction);
+  },
+);
+
+When(
+  "the user turns the wheel {word} over the plugin browser, which changes nothing",
+  async function (this: ScenarioWorld, direction: string) {
+    await turnWheel(this.requireTuiSession(), direction, false);
+  },
+);
+
+When(
+  "the user drags the scrollbar thumb to the {word}",
+  async function (this: ScenarioWorld, place: string) {
+    await useScrollbar(this.requireTuiSession(), "thumb", place);
+  },
+);
+
+When("the user presses the scrollbar {word}", async function (this: ScenarioWorld, part: string) {
+  await useScrollbar(this.requireTuiSession(), part);
+});
+
+Then("the list shows the range {string}", function (this: ScenarioWorld, range: string) {
+  assert.equal(pickerRange(this.requireTuiSession().screenLines()), pickerText(range));
+});
 
 Then("the plugin browser marks the row {string}", function (this: ScenarioWorld, row: string) {
   assert.deepStrictEqual(markedRows(currentPickerScreen(this.requireTuiSession())), ["❯ " + row]);

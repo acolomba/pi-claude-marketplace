@@ -40,6 +40,7 @@ import {
 import { runGit } from "../../lib/hermetic-git.ts";
 import {
   numberedPlugins,
+  numberedWords,
   readOfferedPlugins,
   readOfferedPluginsWithDependencies,
   readOfferedPluginsWithDescriptions,
@@ -192,6 +193,15 @@ Given(
   "the marketplace {string} offers {int} numbered plugins",
   async function (this: ScenarioWorld, name: string, count: number) {
     await offer(this, name, numberedPlugins(count));
+  },
+);
+
+Given(
+  "the marketplace {string} offers {string} with a description of {int} numbered words",
+  async function (this: ScenarioWorld, name: string, plugin: string, count: number) {
+    await offer(this, name, [
+      { name: plugin, version: "1.0.0", description: numberedWords(count) },
+    ]);
   },
 );
 
