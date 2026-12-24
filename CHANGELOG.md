@@ -14,6 +14,7 @@
   - Tool hooks for `Agent` or `Task` now run when pi-subagents starts a subagent.
   - A skill's own `hooks` now run after the skill starts.
   - `effort` and `disallowed-tools` now apply while a skill or command runs. `model` applies when you type it.
+  - A plugin does not install when one of its option values would change the fields or the tool limits of a skill or command.
   - A skill or command with `context: fork` now runs in a pi-subagents child.
   - An agent with `memory: user` or `memory: project` now keeps its notes from run to run.
   - In an agent's `disallowedTools`, `mcp__*` now removes every tool whose name starts with `mcp__`, and `*` cancels the list, as in Claude Code.

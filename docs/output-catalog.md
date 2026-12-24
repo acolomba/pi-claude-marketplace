@@ -1137,6 +1137,8 @@ A plugin operation has failed.
 
 A command whose scope state lock is lost while it runs (another process removed or took the lock, or its refresh failed) fails the same way instead of crashing Pi. Its cause reads `The <scope> scope state lock (<lock path>) was lost before the operation finished. Run the command again.`, and the command does not save `state.json` after the loss (D-06).
 
+A skill or command whose frontmatter a filled value would change fails the same way, and nothing of the plugin is installed (D-RG17-09). The value is a plugin option or a path. Its cause reads `skill "<name>" cannot be staged, because writing plugin options, paths and names into its frontmatter would change its keys or its tool limits`, or `command "<name>"` in place of the skill. For a command, the link `command "<name>" of plugin "<plugin>" could not be staged` stands before it. When the filled frontmatter does not parse, the YAML error stands in place of this text. `fillSkillSource` in `extensions/pi-claude-marketplace/domain/skill-source-frontmatter.ts` builds the text, and `test/domain/skill-source-frontmatter.test.ts` locks it.
+
 ### Failure with rollback-partial children
 
 <!-- catalog-state: failure-rollback-partial -->
