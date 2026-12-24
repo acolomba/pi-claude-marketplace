@@ -328,7 +328,9 @@ export class UnsetPluginOptionError extends Error {
  * D-PG10-25: an exec-form hook names `${user_config.KEY}`, and the install
  * record's stored `userConfig` does not parse, so no option has a value and
  * the run fails before the spawn. `plugin` is `<plugin>@<marketplace>`.
- * Claude Code has no install record, so the text is this extension's.
+ * Claude Code has no install record, so the text is this extension's. It
+ * stays short because the hook notice cuts it, and the load's `{unreadable}`
+ * row gives the full commands.
  */
 export class UnreadablePluginOptionsError extends Error {
   readonly plugin: string;
@@ -336,7 +338,7 @@ export class UnreadablePluginOptionsError extends Error {
   constructor(plugin: string, key: string) {
     super(
       `Plugin option "${key}" can't be read: the options in the install record of ${plugin} ` +
-        `do not parse. Run /claude:plugin reinstall ${plugin} to restore them.`,
+        `do not parse. Disable and enable the plugin to restore them.`,
     );
     this.name = "UnreadablePluginOptionsError";
     this.plugin = plugin;

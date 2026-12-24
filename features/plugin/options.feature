@@ -3,8 +3,8 @@ Feature: Plugin options
   A plugin's userConfig options take their declared default. A plugin whose options all have
   one installs without --partial, and one with a required option that has no default stays
   partially available (PG-CORE-03). Options that an install record holds in a form that does not
-  parse are reported as unreadable until a reinstall (D-PG10-25). A local marketplace stands in
-  for a published one.
+  parse are reported as unreadable until the plugin is enabled or reinstalled again (D-PG10-25).
+  A local marketplace stands in for a published one.
 
   Background:
     Given the marketplace "fixtures" is published as a dir source
@@ -272,8 +272,8 @@ Feature: Plugin options
       | kind                      | severity | needs reload | summary                             | tally label | tally failures | tally warnings |
       | reconcile-applied-cascade | warning  | false        | A plugin operation needs attention. | Reconcile   | 0              | 1              |
     Then the results list these marketplaces and plugins:
-      | marketplace name | marketplace scope | id            | name | status | reasons    | scope   | cause chain                                                                                                                                                       | cause truncated | leaks | rollback partial |
-      | fixtures         | project           | demo@fixtures | demo | failed | unreadable | project | The plugin options in the install record of demo@fixtures do not parse (userConfig is not an object). Run /claude:plugin reinstall demo@fixtures to restore them. | false           |       |                  |
+      | marketplace name | marketplace scope | id            | name | status | reasons    | scope   | cause chain                                                                                                                                                                                                                                  | cause truncated | leaks | rollback partial |
+      | fixtures         | project           | demo@fixtures | demo | failed | unreadable | project | The plugin options in the install record of demo@fixtures do not parse (userConfig is not an object). Run /claude:plugin disable demo@fixtures --scope project and then /claude:plugin enable demo@fixtures --scope project to restore them. | false           |       |                  |
 
   Scenario: The plugin list shows a plugin whose recorded options do not parse as unreadable (D-PG10-25)
     Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
@@ -342,3 +342,26 @@ Feature: Plugin options
     Given the user has run "/claude:plugin reinstall demo@fixtures --scope project"
     When the user reloads pi
     Then the session reports no results
+
+  Scenario: Disabling and enabling a plugin restores its recorded options and keeps its data (D-PG10-25)
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {
+        "name": "demo",
+        "version": "1.0.0",
+        "userConfig": {
+          "mode": { "type": "string", "title": "Mode", "description": "The mode.", "default": "fast" }
+        }
+      }
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the plugin "demo@fixtures" has written the file "notes.txt" with the text "Kept by the user." to its data directory in the project scope
+    Given the installation record of the plugin "demo@fixtures" in the project scope holds plugin options that do not parse
+    Given the user has run "/claude:plugin disable demo@fixtures --scope project"
+    Given the user has run "/claude:plugin enable demo@fixtures --scope project"
+    When the user reloads pi
+    Then the session reports no results
+    Then the data directory of "demo@fixtures" in the project scope holds these files:
+      | file      | text              |
+      | notes.txt | Kept by the user. |

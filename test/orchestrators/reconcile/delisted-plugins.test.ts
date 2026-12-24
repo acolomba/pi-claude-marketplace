@@ -551,7 +551,8 @@ describe("reportUnreadableOptions", () => {
         reason: "unreadable",
         cause: new Error(
           "The plugin options in the install record of bad@mp do not parse " +
-            "(userConfig is not an object). Run /claude:plugin reinstall bad@mp to restore them.",
+            "(userConfig is not an object). Run /claude:plugin disable bad@mp --scope project " +
+            "and then /claude:plugin enable bad@mp --scope project to restore them.",
         ),
       },
     ]);

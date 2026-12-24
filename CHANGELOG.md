@@ -18,6 +18,8 @@
   - An agent with `memory: user` or `memory: project` now keeps its notes from run to run.
   - In an agent's `disallowedTools`, `mcp__*` now removes every tool whose name starts with `mcp__`, and `*` cancels the list, as in Claude Code.
   - Typing a skill or command with `user-invocable: false` now shows Claude Code's refusal.
+  - The warning about unreadable plugin options now names `disable` and `enable`, which keep the plugin's data.
+  - The missing-script notice of a hook now says that the reinstall it names deletes the plugin's data.
 
 - If the project and user scopes share a folder, `/claude:plugin` lists plugins once under the user scope and blocks changes. (#380)
 
@@ -53,7 +55,7 @@
 
   - Under Pi's built-in MCP, a plugin tool with a parameter name that model providers reject no longer makes every request fail.
   - Under Pi's built-in MCP, `/reload` and exit no longer hang on a plugin stdio server whose launcher exited but left a process running.
-  - Under pi-mcp-adapter, a plugin MCP server's tools no longer open an MCP App UI, and they return their results in the chat. Run `/claude:plugin reinstall` once to apply this to an installed plugin.
+  - Under pi-mcp-adapter, a plugin MCP server's tools no longer open an MCP App UI, and they return their results in the chat. The reinstall that the first entry names applies this to installed plugins.
   - pi-mcp-adapter then asks for project server approval again after the reinstall.
 
 - Internal: a SessionEnd hook test no longer starts an extra session first. (#360)

@@ -307,12 +307,15 @@ export interface FailedHook {
 
 // D-PG5-08 / D-PG5-11: Claude Code's text for the exit 2 of a missing
 // script, with this extension's reinstall command for the hook's own plugin
-// and scope in place of upstream's `/plugin` sentence.
+// and scope in place of upstream's `/plugin` sentence. An enable keeps the
+// recorded commit (GIT-01), so it cannot bring back a script that only a newer
+// commit holds. A reinstall can, and the text says what it deletes.
 function missingScriptMessage(stderr: string, hook: FailedHook): string {
   return (
     `Hook script appears to be missing ${MISSING_SCRIPT_DASH} "${hook.command}" exited 2 with: ` +
     `${stderr.trim()}. Treating as non-blocking. Run /claude:plugin reinstall ` +
-    `${hook.plugin}@${hook.marketplace} --scope ${hook.scope} to reinstall it.`
+    `${hook.plugin}@${hook.marketplace} --scope ${hook.scope} to reinstall it. ` +
+    `This deletes the plugin's data.`
   );
 }
 

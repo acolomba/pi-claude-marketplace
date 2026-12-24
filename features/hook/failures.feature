@@ -80,8 +80,8 @@ Feature: Hook failures
       | call | role | text     |
       | 1    | user | say done |
     Then the hooks show the user these messages:
-      | severity | text                                                                                                                                                                                                                                                                                                            |
-      | info     | UserPromptSubmit hook error: Hook script appears to be missing {em dash} "${CLAUDE_PLUGIN_ROOT}/hooks/gone.sh" exited 2 with: python3: can't open file '/x/gone.py': [Errno 2] No such file or directory. Treating as non-blocking. Run /claude:plugin reinstall demo@fixtures --scope project to reinstall it. |
+      | severity | text                                                                                                                                                                                                                                                                                                                                            |
+      | info     | UserPromptSubmit hook error: Hook script appears to be missing {em dash} "${CLAUDE_PLUGIN_ROOT}/hooks/gone.sh" exited 2 with: python3: can't open file '/x/gone.py': [Errno 2] No such file or directory. Treating as non-blocking. Run /claude:plugin reinstall demo@fixtures --scope project to reinstall it. This deletes the plugin's data. |
 
   Scenario: A stop hook whose script is missing lets the run end and shows its error
     Given pi runs with the scripted model
@@ -106,8 +106,8 @@ Feature: Hook failures
       | call | role | text      |
       | 1    | user | finish up |
     Then the hooks show the user these messages:
-      | severity | text                                                                                                                                                                                                                                                                                                |
-      | info     | Stop hook error: Hook script appears to be missing {em dash} "${CLAUDE_PLUGIN_ROOT}/hooks/gone.sh" exited 2 with: python3: can't open file '/x/gone.py': [Errno 2] No such file or directory. Treating as non-blocking. Run /claude:plugin reinstall demo@fixtures --scope project to reinstall it. |
+      | severity | text                                                                                                                                                                                                                                                                                                                                |
+      | info     | Stop hook error: Hook script appears to be missing {em dash} "${CLAUDE_PLUGIN_ROOT}/hooks/gone.sh" exited 2 with: python3: can't open file '/x/gone.py': [Errno 2] No such file or directory. Treating as non-blocking. Run /claude:plugin reinstall demo@fixtures --scope project to reinstall it. This deletes the plugin's data. |
 
   Scenario: A succeeding prompt hook with onFailure block lets the prompt through
     Given pi runs with the scripted model
@@ -239,8 +239,8 @@ Feature: Hook failures
       | kind                      | severity | needs reload | summary                             | tally label | tally failures | tally warnings |
       | reconcile-applied-cascade | warning  | false        | A plugin operation needs attention. | Reconcile   | 0              | 1              |
     Then the results list these marketplaces and plugins:
-      | marketplace name | marketplace scope | id            | name | status | reasons    | scope   | cause chain                                                                                                                                                       | cause truncated | leaks | rollback partial |
-      | fixtures         | project           | demo@fixtures | demo | failed | unreadable | project | The plugin options in the install record of demo@fixtures do not parse (userConfig is not an object). Run /claude:plugin reinstall demo@fixtures to restore them. | false           |       |                  |
+      | marketplace name | marketplace scope | id            | name | status | reasons    | scope   | cause chain                                                                                                                                                                                                                                  | cause truncated | leaks | rollback partial |
+      | fixtures         | project           | demo@fixtures | demo | failed | unreadable | project | The plugin options in the install record of demo@fixtures do not parse (userConfig is not an object). Run /claude:plugin disable demo@fixtures --scope project and then /claude:plugin enable demo@fixtures --scope project to restore them. | false           |       |                  |
     When the user prompts "say done"
     Then the hooks record these runs:
       | event            | session | prompt   | cwd           | transcript path | arguments | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                        | CLAUDE_PLUGIN_DATA                                         | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE | CLAUDE_CODE_CHILD_SESSION | CLAUDE_PID |
@@ -249,8 +249,8 @@ Feature: Hook failures
       | call | role | text     |
       | 1    | user | say done |
     Then the hooks show the user these messages:
-      | severity | text                                                                                                                                                                                                          |
-      | info     | UserPromptSubmit hook error: Failed to run: Plugin option "token" can't be read: the options in the install record of demo@fixtures do not parse. Run /claude:plugin reinstall demo@fixtures to restore them. |
+      | severity | text                                                                                                                                                                                             |
+      | info     | UserPromptSubmit hook error: Failed to run: Plugin option "token" can't be read: the options in the install record of demo@fixtures do not parse. Disable and enable the plugin to restore them. |
 
   Scenario: A shell-form hook that names a plugin option is not run, with Claude Code's message (D-PG10-10)
     Given pi runs with the scripted model

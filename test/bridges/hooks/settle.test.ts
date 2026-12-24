@@ -2148,7 +2148,7 @@ const MISSING_SCRIPT_STDERR =
   "python3: can't open file '/x/gone.py': [Errno 2] No such file or directory";
 // The em dash (U+2014) of the missing-script notice, escaped because the
 // fix-unicode-dashes hook rewrites a literal one.
-const MISSING_SCRIPT_NOTICE = `Stop hook error: Hook script appears to be missing \u2014 "echo gone" exited 2 with: ${MISSING_SCRIPT_STDERR}. Treating as non-blocking. Run /claude:plugin reinstall gone@catalog --scope user to reinstall it.`;
+const MISSING_SCRIPT_NOTICE = `Stop hook error: Hook script appears to be missing \u2014 "echo gone" exited 2 with: ${MISSING_SCRIPT_STDERR}. Treating as non-blocking. Run /claude:plugin reinstall gone@catalog --scope user to reinstall it. This deletes the plugin's data.`;
 
 // An executor that answers each Stop hook with its plugin's result.
 function resultsExecutor(results: Readonly<Record<string, HookExecResult>>): HookExecutor {

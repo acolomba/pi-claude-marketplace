@@ -522,7 +522,7 @@ export const RECONCILE_APPLIED_FIXTURES: FixtureMap = {
     },
 
     // D-PG10-25: an enabled plugin whose install record holds options that do
-    // not parse. Its option-dependent parts are refused until a reinstall.
+    // not parse. Its option-dependent parts are refused until the record is written again.
     "reconcile-plugin-options-unreadable": {
       pi: piWithBothLoaded(),
       expectedSeverity: "warning",
@@ -540,7 +540,7 @@ export const RECONCILE_APPLIED_FIXTURES: FixtureMap = {
                 name: "deploy-kit",
                 reasons: ["unreadable"],
                 cause: new Error(
-                  "The plugin options in the install record of deploy-kit@mp do not parse (userConfig is not an object). Run /claude:plugin reinstall deploy-kit@mp to restore them.",
+                  "The plugin options in the install record of deploy-kit@mp do not parse (userConfig is not an object). Run /claude:plugin disable deploy-kit@mp --scope project and then /claude:plugin enable deploy-kit@mp --scope project to restore them.",
                 ),
                 severity: "warning",
                 needsReload: false,
