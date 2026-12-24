@@ -230,6 +230,15 @@ const withAgent = {
   agents: ["helper"],
   runtimeRequirements: ["pi-subagents"],
 };
+
+// Pi reads the server from its files. The pin gets the same facts as text.
+const withServer = (headers, url, facts) => ({
+  ...app,
+  components: ["Skills", "MCP servers"].map((kind) => ({ kind, state: "supported" })),
+  mcpImplementation: "builtin",
+  mcpServers: { api: { type: "http", url, ...(headers && { headers }) } },
+  runtimeWarnings: facts.map((fact) => "MCP server: api \u00b7 " + fact),
+});
 const numberedLibraries = (length) =>
   Array.from({ length }, (_, i) => ({ ...lib, name: "lib-" + String(i + 1).padStart(2, "0") }));
 const libraries = numberedLibraries(11);
@@ -691,6 +700,35 @@ cases.push(
     "The pin words unset options differently, so the comparison ends before Info.",
   ),
   route("D9", catalog([tools(project)], [withAgent]), form + " Back End Enter " + cancel),
+  route(
+    "D9-variables",
+    catalog(
+      [tools(project)],
+      [
+        withServer(
+          { "X-Key": "${ANTHROPIC_API_KEY}", "X-Token": "${PI_CM_UNSET_TOKEN}" },
+          "http://127.0.0.1:9/mcp",
+          ["variables not set: PI_CM_UNSET_TOKEN", "credentials it never gets: ANTHROPIC_API_KEY"],
+        ),
+      ],
+    ),
+    "X Enter End Enter " + cancel,
+    "The form of the pin has two more choices, so only the shared scenario compares its lines.",
+  ),
+  route(
+    "D9-state",
+    catalog(
+      [tools(project)],
+      [
+        withServer(undefined, "http://127.0.0.1:${PI_CM_UNSET_PORT}/mcp", [
+          "not loaded",
+          "variables not set: PI_CM_UNSET_PORT",
+        ]),
+      ],
+      [held(project)],
+    ),
+    "X Right Enter End Enter " + cancel,
+  ),
   route(
     "D10",
     catalog([tools(project)], [{ ...app, dependencies: ["lint", "lib"] }, lib, lintOffer]),
@@ -2121,6 +2159,16 @@ const branches = [
     "Info marks a companion extension that is not loaded",
     [["D9", [], 7, "missing fact"]],
   ],
+  [
+    "plugin-info",
+    "Info names the variables that a server does not get",
+    [["D9-variables", [], 8, "missing fact"]],
+  ],
+  [
+    "plugin-info",
+    "Info names the state of an installed server (BLT-05)",
+    [["D9-state", [], 9, "missing fact"]],
+  ],
   ["plugin-info", "Info lists the declared dependencies", [["D10", [], 9, "missing fact"]]],
   [
     "plugin-info",
@@ -2136,6 +2184,14 @@ const branches = [
   ["filters", "A reopened browser starts with its first view", [["N20", [], 18, "lost row"]]],
 ];
 
+function profilesOf(id) {
+  if (id === "D9-state") {
+    return ["builtin"];
+  }
+
+  return ["R6", "I10", "D6", "D9-variables"].includes(id) ? ["adapter", "builtin"] : ["adapter"];
+}
+
 export const productionCases = branches.flatMap(([file, name, examples]) =>
   examples.map(([id, example, step, fault]) => ({
     id,
@@ -2144,7 +2200,7 @@ export const productionCases = branches.flatMap(([file, name, examples]) =>
     example,
     step,
     fault,
-    profiles: ["R6", "I10", "D6"].includes(id) ? ["adapter", "builtin"] : ["adapter"],
+    profiles: profilesOf(id),
   })),
 );
 

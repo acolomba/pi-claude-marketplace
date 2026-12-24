@@ -1000,6 +1000,27 @@ function nameDependencies({ columns, rows }, context, changes) {
   });
 }
 
+// PBC-04: the pin names the MCP implementation where Pi names the companion.
+function nameCompanion({ columns, rows }, context, changes) {
+  const before = "    MCP implementation: builtin";
+  const line = rows.findIndex((row) => rowText(row) === before);
+  if (line < 0 || rowText(rows[3]) !== "  ‹ Info") {
+    return;
+  }
+
+  const after = "    Requires mcp";
+  rows[line] = plainRow(after, columns);
+  changes.push({
+    ...context,
+    decision: "PBC-04",
+    control: "MCP implementation",
+    row: line + 1,
+    before,
+    after,
+    due: "companions in the prototype",
+  });
+}
+
 function stageLocal(frame, context, changes) {
   alphabeticalSummary(frame, context, changes);
   // At 60 and 61 columns Filters with a count starts the second row of controls.
@@ -1029,6 +1050,7 @@ function stageLocal(frame, context, changes) {
   omitOffer(frame, context, changes);
   revealCompanion(frame, context, changes);
   nameDependencies(frame, context, changes);
+  nameCompanion(frame, context, changes);
   revealDescription(frame, context, changes);
   spaceAboveWarning(frame, context, changes);
 
@@ -1658,6 +1680,8 @@ const lengths = {
   D7: 13,
   D8: 4,
   D9: 9,
+  "D9-variables": 7,
+  "D9-state": 8,
   D10: 7,
   D11: 6,
   "R14-control": 13,
@@ -2951,6 +2975,29 @@ if (mode === "--negative") {
     const wrong = await draw(60, 20, lines.with(3, "    ○ lib@tools [project]"));
     assert.throws(() => staged(wrong, context), assert.AssertionError);
     assert.equal(staged(frame, { ...context, id: "D9" }).changes.length, 0);
+  });
+  test("the companion replaces only the row that names the MCP implementation", async () => {
+    const lines = [
+      "  Plugins  Browse",
+      "",
+      "  ‹ Info",
+      "    ● app@tools [project]",
+      "    MCP servers · supported",
+      "    MCP implementation: builtin",
+      "    Runtime: MCP server: api · not loaded",
+    ];
+    const context = { id: "D9-state", phase: 9, step: {} };
+    const { frame: approved, changes } = staged(await draw(60, 20, lines), context);
+    const pi = lines.with(5, "    Requires mcp".padEnd(60));
+    assert.equal(difference(await draw(60, 20, pi), approved), undefined);
+    assert.deepEqual(
+      changes.map(({ decision, control, row }) => [decision, control, row]),
+      [["PBC-04", "MCP implementation", 7]],
+    );
+    const wrong = await draw(60, 20, pi.with(6, "    Runtime: MCP server: api · failed"));
+    assert.equal(difference(wrong, approved).row, 8);
+    const form = await draw(60, 20, lines.with(2, "  ‹ Install · app"));
+    assert.deepEqual(staged(form, context).changes, []);
   });
   for (const { control, id, line } of [
     { control: "checkbox", id: "I1", line: "    [ ] ○ lint (available)  [project]" },

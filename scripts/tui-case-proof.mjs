@@ -161,7 +161,8 @@ const factFaults = {
     ),
   "missing fact": (lines) =>
     lines.filter(
-      (line) => !/ (?:⊘ source missing|required option |\{requires |Dependencies: )/u.test(line),
+      (line) =>
+        !/ (?:⊘ source missing|required option |\{requires |Runtime: |Dependencies: )/u.test(line),
     ),
 };
 

@@ -511,9 +511,12 @@ async function setup({ tui, sandbox }, fixture) {
       await publishComponents(folder, plugin);
       if (plugin.components?.some((component) => component.kind === "MCP servers")) {
         const { stubMcpFileText } = await import("../features/lib/mcp-server-files.ts");
+        const { mcpServers } = plugin;
         await writeFile(
           path.join(folder, "plugins", plugin.name, ".mcp.json"),
-          stubMcpFileText({ plugin: plugin.name, server: "stub" }),
+          mcpServers
+            ? JSON.stringify({ mcpServers })
+            : stubMcpFileText({ plugin: plugin.name, server: "stub" }),
         );
       }
     }

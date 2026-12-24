@@ -11,6 +11,8 @@ import {
 import type { PluginEntry } from "../../../extensions/pi-claude-marketplace/edge/browser/plugin-browser.ts";
 import type { HookSummaryEntry } from "../../../extensions/pi-claude-marketplace/shared/concerns/hooks.ts";
 import type {
+  McpServerStatus,
+  McpServerSummaryEntry,
   PluginInfoComponentsResolved,
   PluginInfoRow,
 } from "../../../extensions/pi-claude-marketplace/shared/notification-types.ts";
@@ -239,19 +241,125 @@ describe("infoRows", () => {
     { companion: "pi-dynamic-workflows", missing: true },
     { companion: "pi-subagents", missing: true },
   ] as const;
-  test("Info names the missing companions before the loaded one and the dependencies", () => {
+  const lacking: McpServerSummaryEntry = {
+    name: "plugin:app:api",
+    unsetVariables: ["API_TOKEN"],
+  };
+  test("Info names the companions, then what a server lacks, then the dependencies", () => {
     // arrange
-    const info = resolved({}, { requires: companions, dependencies: ["lib@tools"] });
+    const info = resolved(
+      { mcp: [lacking] },
+      { requires: companions, dependencies: ["lib@tools"] },
+    );
 
     // act
     const lines = facts(info);
 
     // assert
     assert.deepStrictEqual(lines, [
+      "MCP servers · supported",
       "{requires pi-dynamic-workflows} Runtime requirement; installation can proceed.",
       "{requires pi-subagents} Runtime requirement; installation can proceed.",
       "Requires mcp",
+      "Runtime: MCP server: api · variables not set: API_TOKEN",
       "Dependencies: lib@tools",
+    ]);
+  });
+
+  const stateRows: Record<McpServerStatus, readonly string[]> = {
+    connected: [],
+    "cached, connects on first use": [],
+    "needs authentication": ["Runtime: MCP server: api · needs authentication"],
+    "pending approval": ["Runtime: MCP server: api · pending approval"],
+    disabled: ["Runtime: MCP server: api · disabled"],
+    "not connected": ["Runtime: MCP server: api · not connected"],
+    failed: ["Runtime: MCP server: api · failed"],
+    "status unknown": ["Runtime: MCP server: api · status unknown"],
+    "not loaded": ["Runtime: MCP server: api · not loaded"],
+    "overridden by project scope": ["Runtime: MCP server: api · overridden by project scope"],
+    "overridden by mcp.json": ["Runtime: MCP server: api · overridden by mcp.json"],
+    "project not trusted": ["Runtime: MCP server: api · project not trusted"],
+  };
+  for (const [status, rows] of Object.entries(stateRows) as [
+    McpServerStatus,
+    readonly string[],
+  ][]) {
+    test(`PBC-04: Info gives a server in the state "${status}" ${rows.length} line(s)`, () => {
+      // arrange
+      const info = resolved({ mcp: [{ name: "plugin:app:api", status }] });
+
+      // act
+      const lines = facts(info, { status: "installed", installed: true });
+
+      // assert
+      assert.deepStrictEqual(lines, ["MCP servers · supported", ...rows]);
+    });
+  }
+
+  const api = { name: "plugin:app:api" };
+  const unsetVariables = ["API_HOST", "API_TOKEN"];
+  const withheldVariables = ["ANTHROPIC_API_KEY"];
+  for (const { title, mcp, rows } of [
+    { title: "a server that lacks nothing", mcp: [api], rows: [] },
+    {
+      title: "variables that are not set",
+      mcp: [{ ...api, unsetVariables }],
+      rows: ["Runtime: MCP server: api · variables not set: API_HOST, API_TOKEN"],
+    },
+    {
+      title: "withheld credentials",
+      mcp: [{ ...api, withheldVariables }],
+      rows: ["Runtime: MCP server: api · credentials it never gets: ANTHROPIC_API_KEY"],
+    },
+    {
+      title: "both kinds of variables",
+      mcp: [{ ...api, unsetVariables, withheldVariables }],
+      rows: [
+        "Runtime: MCP server: api · variables not set: API_HOST, API_TOKEN",
+        "Runtime: MCP server: api · credentials it never gets: ANTHROPIC_API_KEY",
+      ],
+    },
+    {
+      title: "all facts of one server before those of the next",
+      mcp: [
+        { ...api, status: "not loaded" as const, unsetVariables, withheldVariables },
+        { name: "plugin:app:a:b", status: "failed" as const, unsetVariables: ["PORT"] },
+      ],
+      rows: [
+        "Runtime: MCP server: api · not loaded",
+        "Runtime: MCP server: api · variables not set: API_HOST, API_TOKEN",
+        "Runtime: MCP server: api · credentials it never gets: ANTHROPIC_API_KEY",
+        "Runtime: MCP server: a:b · failed",
+        "Runtime: MCP server: a:b · variables not set: PORT",
+      ],
+    },
+  ]) {
+    test("PBC-04: Info states " + title, () => {
+      // arrange
+      const info = resolved({ mcp });
+
+      // act
+      const lines = facts(info);
+
+      // assert
+      assert.deepStrictEqual(lines, ["MCP servers · supported", ...rows]);
+    });
+  }
+
+  test("a server that Pi leaves out gets no Runtime line beside one that Pi writes", () => {
+    // arrange
+    const info = resolved({
+      mcp: [lacking, { name: "plugin:app:live", unsupportedFeature: "ws" }],
+    });
+
+    // act
+    const lines = facts(info);
+
+    // assert
+    assert.deepStrictEqual(lines, [
+      "MCP servers · supported",
+      "⊖ MCP server: live · unsupported \u2014 ws",
+      "Runtime: MCP server: api · variables not set: API_TOKEN",
     ]);
   });
 
@@ -290,10 +398,10 @@ describe("infoRows", () => {
     ]);
   });
 
-  test("the install form shows a missing companion and no loaded one, reason or dependency", () => {
+  test("the install form names what is missing, but no loaded companion, reason or dependency", () => {
     // arrange
     const info = resolved(
-      { skills: ["app-skill"] },
+      { skills: ["app-skill"], mcp: [lacking] },
       {
         description: "Runs.",
         notes: ["A note."],
@@ -311,9 +419,11 @@ describe("infoRows", () => {
       "○ app@tools",
       "Status: available · Version: 1.0.0",
       "Skills · supported",
+      "MCP servers · supported",
       "A note.",
       "{requires pi-dynamic-workflows} Runtime requirement; installation can proceed.",
       "{requires pi-subagents} Runtime requirement; installation can proceed.",
+      "Runtime: MCP server: api · variables not set: API_TOKEN",
       "Runs.",
     ]);
   });
@@ -337,6 +447,29 @@ describe("infoRows", () => {
       "⊖ MCP server: " + harmless + " · unsupported \u2014 " + harmless,
       'required option "' + harmless + '" has no default',
       "Dependencies: " + harmless,
+    ]);
+  });
+
+  test("T-02-21: names of a server and its variables stay harmless text on one line", () => {
+    // arrange
+    const info = resolved({
+      mcp: [
+        {
+          name: "plugin:app:" + hostile,
+          unsetVariables: [hostile, "API_TOKEN"],
+          withheldVariables: [hostile],
+        },
+      ],
+    });
+
+    // act
+    const lines = facts(info);
+
+    // assert
+    assert.deepStrictEqual(lines, [
+      "MCP servers · supported",
+      "Runtime: MCP server: " + harmless + " · variables not set: " + harmless + ", API_TOKEN",
+      "Runtime: MCP server: " + harmless + " · credentials it never gets: " + harmless,
     ]);
   });
 });

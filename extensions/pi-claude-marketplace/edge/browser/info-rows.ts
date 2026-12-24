@@ -2,7 +2,7 @@
 import { caption, clean } from "./browser-text.ts";
 
 import type { HookSummaryEntry } from "../../shared/concerns/hooks.ts";
-import type { PluginInfoRow } from "../../shared/notification-types.ts";
+import type { McpServerStatus, PluginInfoRow } from "../../shared/notification-types.ts";
 import type { DocumentLine } from "./browser-text.ts";
 import type { PluginEntry } from "./plugin-browser.ts";
 
@@ -60,6 +60,11 @@ function isLeftOut(hook: HookSummaryEntry, { reasons }: PluginInfoRow): boolean 
   return "kind" in hook && (!hook.supported || reasons?.includes("unsupported hooks") === true);
 }
 
+/** Names a server as its plugin does. The info command writes `plugin:<plugin>:<server>`. */
+function serverName(name: string): string {
+  return "MCP server: " + clean(name.split(":").slice(2).join(":"));
+}
+
 /** The hooks and servers that Pi leaves out, with the feature that blocks a server. */
 function leftOut(info: PluginInfoRow): { readonly name: string; readonly feature?: string }[] {
   if (!info.componentsResolved) {
@@ -72,13 +77,11 @@ function leftOut(info: PluginInfoRow): { readonly name: string; readonly feature
       const matcher = "matcher" in hook && hook.matcher ? "(" + clean(hook.matcher) + ")" : "";
       return { name: "Hook: " + clean(hook.event) + matcher };
     });
-  const servers = (info.components.mcp ?? []).flatMap(({ name, unsupportedFeature }) => {
-    // The info command writes `plugin:<plugin>:<server>`.
-    const server = name.split(":").slice(2).join(":");
-    return unsupportedFeature === undefined
+  const servers = (info.components.mcp ?? []).flatMap(({ name, unsupportedFeature }) =>
+    unsupportedFeature === undefined
       ? []
-      : [{ name: "MCP server: " + clean(server), feature: clean(unsupportedFeature) }];
-  });
+      : [{ name: serverName(name), feature: clean(unsupportedFeature) }],
+  );
   return [...hooks, ...servers];
 }
 
@@ -134,6 +137,21 @@ function companionRows(info: PluginInfoRow, missing: boolean): string[] {
     );
 }
 
+/** The states in which a server needs nothing from the user. */
+const healthy = new Set<McpServerStatus>(["connected", "cached, connects on first use"]);
+
+/** What each server that Pi writes lacks: a connection, or the value of a variable. */
+function runtimeRows(info: PluginInfoRow): string[] {
+  const servers = info.componentsResolved ? (info.components.mcp ?? []) : [];
+  return servers.flatMap(({ name, status, unsetVariables, withheldVariables }) =>
+    [
+      ...(status === undefined || healthy.has(status) ? [] : [status]),
+      ...(unsetVariables ? ["variables not set: " + unsetVariables.join(", ")] : []),
+      ...(withheldVariables ? ["credentials it never gets: " + withheldVariables.join(", ")] : []),
+    ].map((fact) => "Runtime: " + serverName(name) + " · " + clean(fact)),
+  );
+}
+
 /** The sentence above the description on the page of a plugin, if it needs one. */
 export function pageNote({ plugin, info }: InspectedPlugin): string {
   if (plugin.status === "unavailable") {
@@ -164,8 +182,9 @@ export function infoRows(detail: InspectedPlugin, mode: "info" | "install"): Doc
     clean(info.description ?? plugin.description ?? "") || "No description provided.";
   const supported = supportedKinds(info).map((kind) => kind + " · supported");
   const needs = [...(info.notes ?? []).map(clean), ...companionRows(info, true)];
+  const runtime = runtimeRows(info);
   if (mode === "install") {
-    return [title, state + " · " + version, ...supported, ...needs, description];
+    return [title, state + " · " + version, ...supported, ...needs, ...runtime, description];
   }
 
   const dependencies = (info.dependencies ?? []).map(clean).join(", ");
@@ -178,6 +197,7 @@ export function infoRows(detail: InspectedPlugin, mode: "info" | "install"): Doc
     ...problemRows(detail),
     ...needs,
     ...companionRows(info, false),
+    ...runtime,
     ...(dependencies ? ["Dependencies: " + dependencies] : []),
     ...limitRows(plugin),
   ];

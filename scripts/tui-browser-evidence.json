@@ -117,6 +117,7 @@
   ["D7","adapter","53ba7a8c06b59e060040f58d94897bd9768d9161a524f909bab0a31834e06efe",11,"the plugin browser shows these rows:","missing fact","plugin/picker.steps.ts:353",16],
   ["D8","adapter","c3c6801c6dcc317d6bf6755f79974f0dc65f6714b90e0af5f82626fbf11278ff",10,"the plugin browser shows these rows:","missing fact","plugin/picker.steps.ts:353",12],
   ["D9","adapter","63ea95a37a935d5cd6664e34aa5d120d0329cc1e7afb288617de38632e8aeca0",7,"the plugin browser shows these rows:","missing fact","plugin/picker.steps.ts:353",14],
+  ["D9-variables","adapter","008a4f85c3d9a18b597972a78cc2fd60f21e8b6f4e80f22b7d616c8ed9b46328",8,"the plugin browser shows these rows:","missing fact","plugin/picker.steps.ts:353",15],
   ["D10","adapter","98e7afe9af9b92abae44b5f290d2a5b6d7c3dce85e8824b308b415f5a4f0287a",9,"the plugin browser shows these rows:","missing fact","plugin/picker.steps.ts:353",11],
   ["D11","adapter","c0ec1c98dd4b2cd14cc72d99232e9b5573501617d6c1969158ba5a100179e2d3",9,"the plugin browser shows these rows:","false support","plugin/picker.steps.ts:353",17],
   ["P15","adapter","c7bc33dbc48132c75920c1c06580bc524a2aa6de2204e857570d229a5932202f",12,"the list shows the range \"27\\u201340 of 40\"","wrong range","plugin/picker-input.steps.ts:166",39],
@@ -180,5 +181,7 @@
   ["N19","adapter","fb845f6e9fb177d23b212591bb7075536c9d6aa64bba0f5140a2ebede2066c29",8,"the plugin browser marks the row \"○ lib-08 (available)  @tools  [project]\"","lost focus","plugin/picker-input.steps.ts:170",8],
   ["R6","builtin","8bb03d22547a96f74740907fb627cc4c9e748075690b071d6d7273cee6100ef5",8,"the browser reports \"Install failed for app\" and \"EISDIR\" without reload","lost result","plugin/picker.steps.ts:682",14],
   ["I10","builtin","86a875539e272f06ef39f03c11f4339e11779238d6f8c633e7e2cc71d9168cd7",16,"the browser saves the stub server for the active mcp implementation","absent server","plugin/picker.steps.ts:538",17],
-  ["D6","builtin","d73ec480455e6d14ecaf8b06a193aff3ae1541b41e61e4e494fdffc8916e038d",12,"the plugin browser shows these rows:","false support","plugin/picker.steps.ts:353",17]
+  ["D6","builtin","d73ec480455e6d14ecaf8b06a193aff3ae1541b41e61e4e494fdffc8916e038d",12,"the plugin browser shows these rows:","false support","plugin/picker.steps.ts:353",17],
+  ["D9-variables","builtin","008a4f85c3d9a18b597972a78cc2fd60f21e8b6f4e80f22b7d616c8ed9b46328",8,"the plugin browser shows these rows:","missing fact","plugin/picker.steps.ts:353",15],
+  ["D9-state","builtin","645ca1a50b66d9947ac10ed6c10ec515dd2cfc66bc1b8cc21ec6419a8c90b212",9,"the plugin browser shows these rows:","missing fact","plugin/picker.steps.ts:353",14]
 ]

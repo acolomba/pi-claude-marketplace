@@ -218,6 +218,129 @@ Feature: Plugin TUI plugin info
     When the user presses "Escape Escape" in the plugin browser
     Then the plugin picker is closed without a duplicate notice
 
+  @mcp
+  Scenario: Info names the variables that a server does not get
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | app  | 1.0.0   |
+    Given the published plugin "app" of the marketplace "tools" has the file ".mcp.json" with this text:
+      """
+      {
+        "mcpServers": {
+          "api": {
+            "type": "http",
+            "url": "http://127.0.0.1:9/mcp",
+            "headers": { "X-Key": "${ANTHROPIC_API_KEY}", "X-Token": "${PI_CM_UNSET_TOKEN}" }
+          }
+        }
+      }
+      """
+    Given the marketplace "tools" is added to the project scope
+    Given the browser terminal uses the active mcp implementation
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Enter End Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Info
+      ○ app@tools [project]
+      Version: 1.0.0
+      Status: available
+      No description provided.
+      Skills · supported
+      MCP servers · supported
+      Requires mcp
+      Runtime: MCP server: api · variables not set: PI_CM_UNSET_TOKEN
+      Runtime: MCP server: api · credentials it never gets: ANTHROPIC_API_KEY
+      """
+    When the user presses "Escape Up Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Install · app
+      ○ app@tools
+      Status: available · Version: 1.0.0
+      Skills · supported
+      MCP servers · supported
+      Runtime: MCP server: api · variables not set: PI_CM_UNSET_TOKEN
+      Runtime: MCP server: api · credentials it never gets: ANTHROPIC_API_KEY
+      No description provided.
+      ⚠ Plugins can run code on your computer.
+      Install only plugins that you trust.
+      Scope: Project (this repository)
+      Configuration: (x) Base  ( ) Local
+      ❯ Install
+      """
+    When the user presses "Escape Escape Escape" in the plugin browser
+    Then the plugin picker is closed without a duplicate notice
+    When the user quits pi after browsing
+    When the user runs "/claude:plugin info app@tools"
+    Then the result has these fields, apart from the registered server names:
+      | kind                           | plugin-info                                                                                                  |
+      | marketplace details autoupdate | false                                                                                                        |
+      | marketplace name               | tools                                                                                                        |
+      | marketplace scope              | project                                                                                                      |
+      | needs reload                   | false                                                                                                        |
+      | plugin components mcp          | [{"name":"plugin:app:api","unsetVariables":["PI_CM_UNSET_TOKEN"],"withheldVariables":["ANTHROPIC_API_KEY"]}] |
+      | plugin components resolved     | true                                                                                                         |
+      | plugin components skills       | app-skill                                                                                                    |
+      | plugin id                      | app@tools                                                                                                    |
+      | plugin name                    | app                                                                                                          |
+      | plugin reasons                 |                                                                                                              |
+      | plugin requires                | [{"companion":"mcp","missing":false}]                                                                        |
+      | plugin status                  | available                                                                                                    |
+      | plugin version                 | 1.0.0                                                                                                        |
+      | severity                       | info                                                                                                         |
+
+  @builtin-only
+  Scenario: Info names the state of an installed server (BLT-05)
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | app  | 1.0.0   |
+    Given the published plugin "app" of the marketplace "tools" has the file ".mcp.json" with this text:
+      """
+      {"mcpServers": {"api": {"type": "http", "url": "http://127.0.0.1:${PI_CM_UNSET_PORT}/mcp"}}}
+      """
+    Given the marketplace "tools" is added to the project scope
+    Given the user has run "/claude:plugin install app@tools --scope project", which did not fail
+    Given the browser terminal uses the active mcp implementation
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Right Enter End Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Info
+      ● app@tools [project]
+      Version: 1.0.0
+      Status: installed
+      No description provided.
+      Skills · supported
+      MCP servers · supported
+      Requires mcp
+      Runtime: MCP server: api · not loaded
+      Runtime: MCP server: api · variables not set: PI_CM_UNSET_PORT
+      """
+    When the user presses "Escape Escape Escape" in the plugin browser
+    Then the plugin picker is closed without a duplicate notice
+    When the user quits pi after browsing
+    When the user runs "/claude:plugin info app@tools"
+    Then the result has these fields, apart from the registered server names:
+      | kind                           | plugin-info                                                                              |
+      | marketplace details autoupdate | false                                                                                    |
+      | marketplace name               | tools                                                                                    |
+      | marketplace scope              | project                                                                                  |
+      | needs reload                   | false                                                                                    |
+      | plugin components mcp          | [{"name":"plugin:app:api","unsetVariables":["PI_CM_UNSET_PORT"],"status":"not loaded"}] |
+      | plugin components resolved     | true                                                                                     |
+      | plugin components skills       | app-skill                                                                                |
+      | plugin id                      | app@tools                                                                                |
+      | plugin name                    | app                                                                                      |
+      | plugin reasons                 |                                                                                          |
+      | plugin requires                | [{"companion":"mcp","missing":false}]                                                    |
+      | plugin scope                   | project                                                                                  |
+      | plugin status                  | installed                                                                                |
+      | plugin version                 | 1.0.0                                                                                    |
+      | severity                       | info                                                                                     |
+
   Scenario: Info lists the declared dependencies
     Given the marketplace "tools" is published as a dir source
     Given the marketplace "tools" offers these plugins with dependencies:
