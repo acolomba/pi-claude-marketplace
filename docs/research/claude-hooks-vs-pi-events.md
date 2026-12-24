@@ -1,10 +1,10 @@
 # Claude Code hooks vs Pi extension events
 
-Status: research note, not a decision. Date: 2026-06-12; amended 2026-07-31 to reconcile the `Stop`/`StopFailure` mapping with shipped behavior (see [issue-103](issue-103-stop-stopfailure-promotion.md)); amended 2026-11-15 to correct the Pi event count and the first-party hook use (see the [2026-11-15 amendment](#amendment-2026-11-15)); amended 2026-12-16 for `SubagentStart` and `SubagentStop`, which run since runtime-gaps (see the [2026-12-16 amendment](#amendment-2026-12-16)); amended 2026-12-19 for `Notification`, which runs for `idle_prompt` since runtime-gaps (see the [2026-12-19 amendment](#amendment-2026-12-19)); amended 2026-12-23 to correct the note on `user_bash` (see the [2026-12-23 amendment](#amendment-2026-12-23)). Authors: research transcript.
+Status: research note, not a decision. Date: 2026-06-12; amended 2026-07-31 to reconcile the `Stop`/`StopFailure` mapping with shipped behavior (see [issue-103](issue-103-stop-stopfailure-promotion.md)); amended 2026-11-15 to correct the Pi event count and the first-party hook use (see the [2026-11-15 amendment](#amendment-2026-11-15)); amended 2026-12-16 for `SubagentStart` and `SubagentStop`, which run since runtime-gaps (see the [2026-12-16 amendment](#amendment-2026-12-16)); amended 2026-12-19 for `Notification`, which runs for `idle_prompt` since runtime-gaps (see the [2026-12-19 amendment](#amendment-2026-12-19)); amended 2026-12-23 to correct the count of hook events, the note on `user_bash` and the statements about `SessionStart`, `UserPromptExpansion` and `Stop` (see the [2026-12-23 amendment](#amendment-2026-12-23)). Authors: research transcript.
 
 ## Executive summary
 
-- **Surface comparison.** Claude Code has 30 hook events. Pi 1.5.0 and Pi 1.5.2 each have 41 extension events: the installed Pi 1.5.0 declares 41 `on(event)` overloads in `dist/core/extensions/types.d.ts`, counted on 2026-11-15, and the [hooks report](parity-gaps/hooks.md) counted 41 in Pi 1.5.2. The June 2026 count of 31 was for Pi 0.73.x (see the [2026-11-15 amendment](#amendment-2026-11-15)). Both use a string-match scoping primitive (Claude uses a `matcher` field; Pi uses an in-handler branch).
+- **Surface comparison.** Claude Code 2.1.357 has 35 hook events. The tables of this note hold the 30 of June 2026 (see the [2026-12-23 amendment](#amendment-2026-12-23)). Pi 1.5.0 and Pi 1.5.2 each have 41 extension events: the installed Pi 1.5.0 declares 41 `on(event)` overloads in `dist/core/extensions/types.d.ts`, counted on 2026-11-15, and the [hooks report](parity-gaps/hooks.md) counted 41 in Pi 1.5.2. The June 2026 count of 31 was for Pi 0.73.x (see the [2026-11-15 amendment](#amendment-2026-11-15)). Both use a string-match scoping primitive (Claude uses a `matcher` field; Pi uses an in-handler branch).
 - **Naive 1:1 mapping is misleading.** Direct correspondence: 10 exact, 7 partial, 13 with no Pi analog. The 13 ○ events conflate four different situations -- see [Perfect-fidelity feasibility](#perfect-fidelity-feasibility).
 - **What the bridge can actually ship today.** With synthesis inside the bridge plus the **`pi-subagents` soft dep** (a background child runs the two subagent events itself, and the main session observes a foreground child from its tool events, with the gaps that [`docs/hooks-compatibility.md`](../hooks-compatibility.md#subagent-hooks) names), **16 of 30 events become supportable at perfect or near-perfect fidelity with zero upstream PRs**. Buckets A + B + D cover 14 events directly; `SubagentStart` and `SubagentStop` lift from bucket F to A/B when `pi-subagents` is installed (see [Soft-dep extension event surfaces](#soft-dep-extension-event-surfaces)). Bucket C is empty in this scope -- the events that fit it structurally (Task and Worktree pairs) all failed the "would-anybody-naturally-invoke-this" test.
 - **Nine events are blocked on upstream PRs that may or may not happen**, and the project is not committed to sending them: 4 events need pi-coding-agent to expose internal state (`Notification`, `PermissionRequest`, `PermissionDenied`, `MessageDisplay`), of which `Notification` runs for `idle_prompt` since runtime-gaps (see the [2026-12-19 amendment](#amendment-2026-12-19)); 1 event (`TeammateIdle`) needs Pi to add an agent-team primitive; 2 events (`Elicitation`, `ElicitationResult`) are blocked on two specific PRs to `pi-mcp-adapter`; 2 events (`WorktreeCreate`, `WorktreeRemove`) are blocked on a PR to `pi-worktrees` to publish events on `pi.events`. These are **structurally distinct from the pi-subagents pattern**: pi-mcp-adapter and pi-worktrees both need a PR before the bridge can observe anything; installing them today doesn't help.
@@ -33,6 +33,10 @@ First-party hook use: the [hooks report](parity-gaps/hooks.md) parsed the seven 
 ## Amendment 2026-12-23
 
 The table under "Pi events outside the cross-mapping" said that Claude Code has nothing like Pi's `!` line. That was wrong. Claude Code has the same `!` line in its terminal, and it runs no hook for it, so the bridge does not subscribe to `user_bash` (D-RG16-01). Only `!!` is Pi's own. The note is corrected. The evidence is in [`docs/research/claude-typed-shell-lines.md`](claude-typed-shell-lines.md), and the rules are in [`docs/hooks-compatibility.md`](../hooks-compatibility.md#typed-shell-lines).
+
+Claude Code 2.1.357 has 35 hook events, and the tables of this note hold the 30 of June 2026. They lack `PreModelSwitch`, `PostModelSwitch`, `DirectoryAdded`, `Interrupt` and `PreSkillShellCommand`. `PostModelSwitch` runs since runtime-gaps, on Pi's `model_select` event and on a resume (D-RG3-04, D-RG3-05). `PreModelSwitch` and `DirectoryAdded` have no event in Pi. The other two have a section of their own, [Two events outside the scope](#two-events-outside-the-scope).
+
+The statements about `Stop` that still named `agent_settled` and a new turn are corrected: the hook runs before the run settles, and a block continues the same run (D-PG5-01). The rows of `SessionStart` and `UserPromptExpansion` are corrected too.
 
 ## Purpose
 
@@ -141,10 +145,10 @@ Color key: ● exact · ◐ partial · ○ none.
 
 | Claude event          | Pi equivalent                                                                                                        | Fidelity | Adaptation notes                                                                                                                                                                                                                                                                                                                             |
 | --------------------- | -------------------------------------------------------------------------------------------------------------------- | -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `SessionStart`        | `session_start`                                                                                                      | ●        | Both have `reason` discriminator. Pi has no `clear`/`compact` reason. `additionalContext` injection has no return-shape equivalent; bridge re-emits via `before_agent_start`.                                                                                                                                                                |
+| `SessionStart`        | `session_start`                                                                                                      | ●        | Both have `reason` discriminator. Pi has no `clear`/`compact` reason. `additionalContext` injection has no return-shape equivalent, so the bridge sends the context as one hidden message when the hooks finish (HKRL-03).                                                                                                                   |
 | `Setup`               | --                                                                                                                   | ○        | No `--init-only` mode in Pi. **Bucket H** (semantically inapplicable, silently dropped). No upstream PR planned.                                                                                                                                                                                                                             |
 | `UserPromptSubmit`    | `input`                                                                                                              | ●+       | Pi is strictly stronger: `continue`/`transform`/`handled`. Block maps to `{ action: "handled" }`.                                                                                                                                                                                                                                            |
-| `UserPromptExpansion` | `input` (filter by `startsWith("/")`)                                                                                | ◐        | Pi's `input` fires **before** skill/template expansion. Bridge would need its own command-name detection.                                                                                                                                                                                                                                    |
+| `UserPromptExpansion` | `input` (filter by `startsWith("/")`)                                                                                | ◐        | Pi's `input` fires **before** skill/template expansion. The bridge knows the names of the installed skills and commands, so the event runs (D-PG6-18).                                                                                                                                                                                       |
 | `PreToolUse`          | `tool_call`                                                                                                          | ●        | Both block; both modify input. Pi mutates `event.input` in place; bridge writes parsed `updatedInput` back onto it.                                                                                                                                                                                                                          |
 | `PermissionRequest`   | --                                                                                                                   | ○        | No permission-dialog event in Pi.                                                                                                                                                                                                                                                                                                            |
 | `PermissionDenied`    | --                                                                                                                   | ○        | No auto-mode classifier in Pi.                                                                                                                                                                                                                                                                                                               |
@@ -182,7 +186,7 @@ This is the naive view -- what maps directly without any synthesis work inside t
 | ◐ Partial / lossy mapping        | 7     | UserPromptExpansion, PostToolBatch, MessageDisplay, FileChanged, SubagentStart, SubagentStop, Notification                                                                                         |
 | ○ No mapping (drop with warning) | 13    | Setup, PermissionRequest, PermissionDenied, TaskCreated, TaskCompleted, TeammateIdle, InstructionsLoaded, ConfigChange, CwdChanged, WorktreeCreate, WorktreeRemove, Elicitation, ElicitationResult |
 
-Note: earlier drafts split `Stop` across the ● and ◐ rows because the two plugin-author intents Claude wraps in the same event -- "observe that the agent stopped" and "veto the stop and feed back into the conversation" -- looked separable, with only the observe half mapping to the then-current `agent_end`. Both intents now ship: `Stop` is dispatched off `agent_settled` with full block-to-continue decision control, so it sits in the ● row (see [issue-103](issue-103-stop-stopfailure-promotion.md)). `StopFailure` -- earlier grouped in the ◐ row as an `after_provider_response` synthesis -- also now ships off `agent_settled`, classifying error/length endings from the settle-time `stopReason`, so it joins the ● row alongside `Stop`.
+Note: earlier drafts split `Stop` across the ● and ◐ rows because the two plugin-author intents Claude wraps in the same event -- "observe that the agent stopped" and "veto the stop and feed back into the conversation" -- looked separable, with only the observe half mapping to the then-current `agent_end`. Both intents now ship: `Stop` is dispatched off `agent_before_settle`, before the run settles, with full block-to-continue decision control (D-PG5-01), so it sits in the ● row (see [issue-103](issue-103-stop-stopfailure-promotion.md)). `StopFailure` -- earlier grouped in the ◐ row as an `after_provider_response` synthesis -- now ships off `agent_settled`, classifying error/length endings from the settle-time `stopReason`, so it joins the ● row alongside `Stop`.
 
 ## Pi events outside the cross-mapping
 
@@ -206,6 +210,120 @@ These Pi events are not in the cross-mapping above. All but `model_select` have 
 | `session_before_switch`   | Closest is `SessionEnd` with `clear`/`resume` reason, but Pi's variant is cancelable.                                                                                             |
 | `session_before_fork`     | No analog.                                                                                                                                                                        |
 | `session_before_tree`     | Pi has tree navigation; Claude does not.                                                                                                                                          |
+
+## Two events outside the scope
+
+Claude Code added `PreSkillShellCommand` in 2.1.332 and `Interrupt` in 2.1.335. The bridge runs neither, so a plugin that hooks one of them is reported as `{unsupported hooks}` (D-CF5-19). This section records what each event does. No draft for a change in Pi follows from either (D-RG17-04).
+
+`[probe]` marks a run of Claude Code 2.1.357 on 2026-12-23. `[docs]` marks Claude Code's [hooks page](https://code.claude.com/docs/en/hooks), read on the same day. Each run had its own network namespace with loopback only, a temporary home and a stub model, and it used `claude -p` with streamed JSON input. No run used the interactive terminal.
+
+### `Interrupt`
+
+`[docs]` The event runs when an interrupt ends the turn of the main conversation. It does not run while Claude Code exits, or when the user sends queued messages with `Ctrl+Enter`.
+
+`[probe]` It ran for an interrupt request during a slow Bash call, during a slow answer of the model, and during a Bash call of a foreground subagent. In the last case it ran once, for the main turn. It did not run when no turn was open, or when a `PreToolUse` hook ended the turn with `continue: false`. `Stop`, `StopFailure` and `PostToolUseFailure` did not run for the interrupted turn.
+
+The matcher tests the field `source`, which is `user`, `session` or `system` `[docs]`. For a `user` interrupt, no matcher, `*`, `user`, `user|system` and `us.*` ran. `session`, `system`, `stop` and `Bash` did not. `[probe]`
+
+The input has the common fields and these `[docs]`:
+
+| Field    | Values                                         |
+| -------- | ---------------------------------------------- |
+| `source` | `user`, `session`, `system`                    |
+| `reason` | `stop`, `permission_denied`, `rewind`, `other` |
+| `via`    | `terminal` or `client`, and it can be absent   |
+
+`[probe]` An interrupt request gave this input. A `PermissionRequest` hook that denied with `"interrupt": true` gave the source `system`, the reason `permission_denied` and no `via`.
+
+```json
+{
+  "session_id": "<id>",
+  "transcript_path": "<config>/projects/<project>/<id>.jsonl",
+  "cwd": "<project>",
+  "prompt_id": "<id>",
+  "permission_mode": "default",
+  "effort": { "level": "high" },
+  "model": "claude-opus-4-6",
+  "context_window": { "context_window_size": 200000 },
+  "hook_event_name": "Interrupt",
+  "source": "user",
+  "reason": "stop",
+  "via": "client"
+}
+```
+
+The event takes the handler types `command`, `http` and `mcp_tool` `[docs]`, and all three ran. A `prompt` hook and an `agent` hook did not run, made no model request and left no line in the debug log. `[probe]`
+
+The hook only observes. Its output is ignored, except `terminalSequence` `[docs]`. In the runs, `systemMessage`, `decision: "block"`, `continue: false`, plain text, exit 1, exit 2, and exit 1 with `onFailure: "block"` changed nothing: no text reached the model or the output stream, and the next turn ran. An answer with `hookSpecificOutput` for this event is refused in the debug log. `[probe]`
+
+The default timeout is 30 seconds `[docs]`, and a hook of 60 seconds was stopped after 30.05 seconds `[probe]`. The next prompt does not wait for the hook: with a hook of 8 seconds, the next model request went out about 8 seconds before the hook ended `[probe]`. `async` and `asyncRewake` are ignored `[docs]`, and an `asyncRewake` hook that exited with 2 woke nobody `[probe]`. The option `--include-hook-events` reports nothing for this event `[probe]`.
+
+These points were not verified:
+
+- the keys `Esc` and `Ctrl+C`
+- the source `session`, the reasons `rewind` and `other`, and `via` with the value `terminal`
+- `terminalSequence`
+- an interrupt while Claude Code exits
+
+Pi has no event of this name. When the user stops a run, its last assistant message ends as aborted, and that message could stand for the source `user`. No signal was found for the sources `session` and `system`.
+
+### `PreSkillShellCommand`
+
+`[docs]` A skill or command can hold `!` commands, inline or in a fenced block. Claude Code runs them before the model reads the text. This event runs once for each such command, after the permission check and before any of them runs.
+
+`[probe]` Three commands gave three hook runs. `PreToolUse` and `PostToolUse` did not run for them. When one command failed the permission check, the whole start failed, and the hook still ran for the other two.
+
+`[probe]` A hook of one plugin ran for the skills and commands of that plugin, of another plugin and of the project, and also for a `context: fork` skill. It ran for a typed start, for a start through the Skill tool, and for a skill that an agent preloads. A hook in the skill's own frontmatter did not run on the first load of the skill, and ran on the second.
+
+The matcher tests the name of the tool, `Bash` or `PowerShell` `[docs]`. No matcher, an empty one, `*`, `Bash` and `Bash|PowerShell` ran. `PowerShell`, `echo`, `.*INJ.*`, `sh1` and `p1:sh1` did not, so the matcher tests neither the command nor the skill. The field `if` tests the command: `Bash(echo *)` ran, and `Bash(ls *)` did not. `[probe]`
+
+`[probe]` The input has the common fields and these. In the preload of a subagent, `agent_id` and `agent_type` come too.
+
+```json
+{
+  "hook_event_name": "PreSkillShellCommand",
+  "tool_name": "Bash",
+  "tool_input": { "command": "echo INJ-P1SK-A" },
+  "tool_use_id": "<id>:inner:preamble-1",
+  "command_name": "p1:sh1",
+  "command_source": "plugin",
+  "invoked_by": "user"
+}
+```
+
+`[probe]` `command_source` was `projectSettings` for a project skill. `invoked_by` was `user` for a typed start, `claude` for the Skill tool and `other` for a preload. For a call of the Skill tool, `tool_use_id` is the id of that call with `:preamble-<n>` after it. The arguments that the user typed are already filled in.
+
+The event takes the handler types `command`, `http` and `mcp_tool` `[docs]`. `command` and `mcp_tool` ran `[probe]`.
+
+`[probe]` This is what each answer did. The skill had other commands too, and those ran in every case except `continue: false`.
+
+| Answer                                                                     | Command   | What the model reads in its place                                                                                                     |
+| -------------------------------------------------------------------------- | --------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| exit 0, plain text, `permissionDecision: "allow"` or `decision: "approve"` | runs      | its output                                                                                                                            |
+| `additionalContext`                                                        | runs      | its output, and the context is lost                                                                                                   |
+| `systemMessage`                                                            | runs      | its output, and the user sees `PreSkillShellCommand:Bash says: <text>`                                                                |
+| exit 2                                                                     | blocked   | `[not run: blocked by hook: <stderr> This hook comes from the p1@inline plugin.]`                                                     |
+| `permissionDecision: "deny"` or `decision: "block"`                        | blocked   | `[not run: blocked by hook: <reason>]`                                                                                                |
+| `"ask"` or `"defer"`                                                       | blocked   | the same; for `defer` the reason is `the hook asked for approval, which a skill can't wait for`                                       |
+| `updatedInput`, also with `"allow"`                                        | blocked   | `[not run: blocked by hook: the hook changed the command, which isn't supported here]`                                                |
+| `continue: false`                                                          | none runs | nothing: the turn ends with `Operation stopped by hook: <stopReason>`                                                                 |
+| exit 1, or a timeout                                                       | runs      | its output, and the user sees `Ran anyway in /p1:sh1: <command> (hook failed: <stderr>)` or `(hook timed out)`                        |
+| exit 1 or a timeout, with `onFailure: "block"`                             | blocked   | `[not run: blocked by hook: [<hook>]: failed; blocking because onFailure is "block" <stderr>]`, or `timed out;` in place of `failed;` |
+| a `prompt` or `agent` hook                                                 | blocked   | `[not run: blocked by hook: prompt and agent hooks don't run on PreSkillShellCommand]`                                                |
+| `async: true` with exit 2                                                  | runs      | its output, and a later note says that the hook "didn't block anything"                                                               |
+
+For a blocked command, the user also sees `Not run in /p1:sh1: <command> (blocked by hook: <reason>)`. So a hook can block a command, but it cannot change one and it cannot add context.
+
+`[docs]` The hooks page names no default timeout for this event, so the general 600 seconds apply.
+
+These points were not verified:
+
+- an `http` hook
+- auto mode and `bypassPermissions`
+- PowerShell
+- the 600 seconds
+
+This extension runs the `!` commands of a plugin's skills and commands itself ([`prompt-shell.ts`](../../extensions/pi-claude-marketplace/platform/prompt-shell.ts), D-CF1-02). So nothing is missing in Pi, and the event is work that nobody built.
 
 ## Perfect-fidelity feasibility
 
@@ -254,13 +372,13 @@ Bucket C remains a valid theoretical category for future events that might land 
 
 **D -- Synthesize, lossy or future-fragile:**
 
-| Claude event               | Synthesis approach                                                                                                                                                                                                                                                                                                                                                                                                          | Loss mode                                                                                                                                                                                                                                                           |
-| -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `CwdChanged`               | Watch `tool_result` for `bash` tool calls matching `cd` patterns; compare resulting `ctx.cwd` against last known. Today bash is the only cwd-changing tool in Pi.                                                                                                                                                                                                                                                           | **Future-fragile + parse-fragile.** False negatives if Pi grows non-bash cwd-changing tools (silent miss). Also fails for `cd` chained in compound shell commands the bridge doesn't parse. Plugin author would see hooks silently not firing for some cwd changes. |
-| `PostToolBatch`            | Count `tool_execution_end` events against the assistant message's tool-call count; fire when the count is reached and before the next LLM call (catch with `turn_start` or `before_provider_request`). Fire from `turn_end` as a safety net.                                                                                                                                                                                | **Timing approximate + future-fragile.** Races if a tool errors out before emitting `tool_execution_end` (the count never reaches expected; safety-net fire covers it). Future parallel-execution patterns could break the count.                                   |
-| `UserPromptExpansion`      | Capture `input` event's `text` field; compare against `before_agent_start.prompt`; if they differ AND `input.text` started with `/`, an expansion happened. Fire the synthesized event between the two.                                                                                                                                                                                                                     | **False positive + future-fragile.** Fires for ANY prompt rewrite (e.g., another extension's `input` transform), not just slash-command expansion. Future input-transform stages could mask real expansions.                                                        |
-| `Stop` (block-to-continue) | **Promoted to bucket A -- shipped, not synthesized.** Dispatched off `agent_settled`: a `{"decision": "block", "reason": ...}` (or exit-2) re-enters via `sendMessage(..., { deliverAs: "followUp", triggerTurn: true })` with the reason as content; `continue: false` takes precedence; an 8-block cap bounds the loop. See [issue-103](issue-103-stop-stopfailure-promotion.md).                                         | **Timing shift only (not hook-observable).** Upstream folds the continuation into the same turn; under Pi re-entry starts a new turn. Same payload, flag cadence, and cap; the transcript shows one extra turn boundary.                                            |
-| `StopFailure`              | **Promoted to bucket A -- shipped, not synthesized.** Rides the same `agent_settled` subscriber, gated on the final assistant message's `stopReason` (`error`/`length`); the error type is classified from `errorMessage` into the closed 10-value vocabulary (`length` → `max_output_tokens`), not from `after_provider_response` HTTP status. Observation-only. See [issue-103](issue-103-stop-stopfailure-promotion.md). | **None.** No decision control to lose; the `stopReason` contract is a documented provider protocol, not a fragile synthesis.                                                                                                                                        |
+| Claude event               | Synthesis approach                                                                                                                                                                                                                                                                                                                                                                                               | Loss mode                                                                                                                                                                                                                                                           |
+| -------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `CwdChanged`               | Watch `tool_result` for `bash` tool calls matching `cd` patterns; compare resulting `ctx.cwd` against last known. Today bash is the only cwd-changing tool in Pi.                                                                                                                                                                                                                                                | **Future-fragile + parse-fragile.** False negatives if Pi grows non-bash cwd-changing tools (silent miss). Also fails for `cd` chained in compound shell commands the bridge doesn't parse. Plugin author would see hooks silently not firing for some cwd changes. |
+| `PostToolBatch`            | Count `tool_execution_end` events against the assistant message's tool-call count; fire when the count is reached and before the next LLM call (catch with `turn_start` or `before_provider_request`). Fire from `turn_end` as a safety net.                                                                                                                                                                     | **Timing approximate + future-fragile.** Races if a tool errors out before emitting `tool_execution_end` (the count never reaches expected; safety-net fire covers it). Future parallel-execution patterns could break the count.                                   |
+| `UserPromptExpansion`      | Capture `input` event's `text` field; compare against `before_agent_start.prompt`; if they differ AND `input.text` started with `/`, an expansion happened. Fire the synthesized event between the two.                                                                                                                                                                                                          | **False positive + future-fragile.** Fires for ANY prompt rewrite (e.g., another extension's `input` transform), not just slash-command expansion. Future input-transform stages could mask real expansions.                                                        |
+| `Stop` (block-to-continue) | **Promoted to bucket A -- shipped, not synthesized.** Dispatched off `agent_before_settle`: a `{"decision": "block", "reason": ...}` (or exit-2) continues the same run with one hidden message that holds the reason (D-PG5-01). `continue: false` takes precedence, and an 8-block cap bounds the loop. See [issue-103](issue-103-stop-stopfailure-promotion.md).                                              | **None.** A run that a hook blocks settles once, as upstream keeps the turn open.                                                                                                                                                                                   |
+| `StopFailure`              | **Promoted to bucket A -- shipped, not synthesized.** Dispatched off `agent_settled`, gated on the final assistant message's `stopReason` (`error`/`length`); the error type is classified from `errorMessage` into the closed 10-value vocabulary (`length` → `max_output_tokens`), not from `after_provider_response` HTTP status. Observation-only. See [issue-103](issue-103-stop-stopfailure-promotion.md). | **None.** No decision control to lose; the `stopReason` contract is a documented provider protocol, not a fragile synthesis.                                                                                                                                        |
 
 ### Upstream-fixable blockers
 
@@ -326,7 +444,7 @@ These are the same failure modes recorded in the bucket-D table above; this sect
 Assuming we don't want to wait on Pi upstream:
 
 1. **V1 bridge ships buckets A + B + D + soft-dep `SubagentStart` / `SubagentStop`.** That's **16 of 30 Claude events** at perfect or near-perfect fidelity. (Bucket C is empty.) The empirical marketplace audit (next section) shows the first-party catalog uses only 5 distinct events -- all in A or D -- so even a minimum-viable V1 limited to `SessionStart`, `UserPromptSubmit`, `PreToolUse`, `PostToolUse`, and `Stop` covers 100% of Anthropic's plugins. That was the June 2026 state: the [2026-11-15 amendment](#amendment-2026-11-15) counts nine events in first-party use, one of them not supported. Shipping all of A + B + D + soft-dep buys forward-compatibility for third-party plugins at modest extra cost.
-2. **`Stop` ships as bucket A with full decision control.** Three first-party plugins hook it and depend on the block-to-continue JSON contract; the shipped `agent_settled` dispatcher round-trips `{"decision": "block", "reason": "..."}` (with exit-2, `continue: false` precedence, and the 8-block cap). `ralph-wiggum` is the canary -- if it works, the contract holds. See [issue-103](issue-103-stop-stopfailure-promotion.md).
+2. **`Stop` ships as bucket A with full decision control.** Three first-party plugins hook it and depend on the block-to-continue JSON contract; the shipped dispatcher runs on `agent_before_settle` and round-trips `{"decision": "block", "reason": "..."}` (with exit-2, `continue: false` precedence, and the 8-block cap). A block continues the same run with a hidden message (D-PG5-01). `ralph-wiggum` is the canary -- if it works, the contract holds. See [issue-103](issue-103-stop-stopfailure-promotion.md).
 3. **5 bucket-H events are silently dropped** (`ConfigChange`, `Setup`, `InstructionsLoaded`, `TaskCreated`, `TaskCompleted`). Debug-log only at parse time; no install warning. Don't burn implementation effort here; document the rationale in the bridge README.
 4. **9 upstream-fixable events are documented as known limitations** in the bridge README. Plugin authors are told: if your plugin hooks `Notification` / `PermissionRequest` / `PermissionDenied` / `MessageDisplay` / `TeammateIdle` / `Elicitation` / `ElicitationResult` / `WorktreeCreate` / `WorktreeRemove`, that hook will not fire under Pi today. The marketplace audit shows zero first-party plugins use any of these, so the documentation matters more than the runtime impact in the short term. This was the June 2026 state: `claude-security` now uses `PermissionRequest` (see the [2026-11-15 amendment](#amendment-2026-11-15)).
 5. **E-bucket events stay blocked indefinitely; this project is not committed to sending PRs.** The 4 events (`Notification`, `PermissionRequest`, `PermissionDenied`, `MessageDisplay`) each correspond to a small-to-medium patch in `pi-coding-agent`. Sending those PRs is not committed by v1.13 or this project. If somebody does land them later (us, upstream, or a third party), the bridge can move events out of the blocker list version-by-version, gated on the peer-dep floor. Urgency stays low until a third-party plugin actually exercises one.
@@ -374,7 +492,7 @@ Of 13 first-party plugins, 5 ship hooks. Under the bucket scheme above, **4 of 5
 - **Hooks used:** `Stop`
 - **Buckets:** Stop → A
 - **Verdict:** FULL SUPPORT
-- **Notes:** Uses `Stop`'s block-to-continue semantics to drive a self-referential loop where Claude re-runs the same task until completion. The shipped `Stop` dispatcher surfaces the `{"decision": "block", "reason": "..."}` JSON contract off `agent_settled`; `ralph-wiggum` is the canary for that contract.
+- **Notes:** Uses `Stop`'s block-to-continue semantics to drive a self-referential loop where Claude re-runs the same task until completion. The shipped `Stop` dispatcher surfaces the `{"decision": "block", "reason": "..."}` JSON contract off `agent_before_settle`, and a block continues the same run (D-PG5-01). `ralph-wiggum` is the canary for that contract.
 
 #### hookify
 
@@ -396,15 +514,15 @@ Of 13 first-party plugins, 5 ship hooks. Under the bucket scheme above, **4 of 5
 | ------------------------ | ---------- | ------------ | ------- | ----------------------------- |
 | explanatory-output-style | 1          | A            | FULL    | none                          |
 | learning-output-style    | 1          | A            | FULL    | none                          |
-| ralph-wiggum             | 1          | A            | FULL    | none (timing shift)           |
-| hookify                  | 4          | A            | FULL    | none (timing shift)           |
+| ralph-wiggum             | 1          | A            | FULL    | none                          |
+| hookify                  | 4          | A            | FULL    | none                          |
 | security-guidance        | 4          | A            | PARTIAL | asyncRewake payload extension |
 
 ### Findings
 
 - **The first-party catalog exercises only 5 distinct hook events:** SessionStart, UserPromptSubmit, PreToolUse, PostToolUse, Stop. All five are in bucket A -- i.e. supportable with no Pi runtime changes. The [2026-11-15 amendment](#amendment-2026-11-15) counts nine in November 2026.
 - **None of the 9 upstream-fixable blocker events are used, and none of the 5 H-bucket silently-dropped events are used either.** Notification, PermissionRequest, PermissionDenied, MessageDisplay, TeammateIdle, Elicitation, ElicitationResult, WorktreeCreate, WorktreeRemove (E + F + G); ConfigChange, Setup, InstructionsLoaded, TaskCreated, TaskCompleted (H): all zero usage in the first-party marketplace. The unsupported events exist but the official catalog doesn't surface any of them as user-visible breakage. This was the June 2026 state: `claude-security` now uses `PermissionRequest` (see the [2026-11-15 amendment](#amendment-2026-11-15)).
-- **`Stop` ships as bucket A with full decision control.** 3 of 5 hook-using plugins (`ralph-wiggum`, `hookify`, `security-guidance`) hook Stop; the `agent_settled` dispatcher honors the block-to-continue contract, so it is no longer a lossy synthesis. See [issue-103](issue-103-stop-stopfailure-promotion.md).
+- **`Stop` ships as bucket A with full decision control.** 3 of 5 hook-using plugins (`ralph-wiggum`, `hookify`, `security-guidance`) hook Stop; the hook runs before the run settles, and a block continues the same run with a hidden message (D-PG5-01), so it is no longer a lossy synthesis. See [issue-103](issue-103-stop-stopfailure-promotion.md).
 - **Matcher complexity is bounded.** Only `security-guidance` uses matchers; all are pipe-alternation literals or prefix-glob `if` conditions. No full regex appears in the first-party marketplace. A literal-OR + prefix-glob matcher implementation gives 100% first-party coverage; full regex can be deferred.
 - **Near-misses: none.** No plugin is "one event away" from working. Removing the `asyncRewake` payload from `security-guidance` would move it to FULL SUPPORT with the only loss being async-injection UX.
 - **Manifest-shape edge case:** `plugin-dev` has no `plugin.json` in tree but is listed in the marketplace. The bridge's resolver should handle this case (probably falls under "metadata implicitly from marketplace entry").

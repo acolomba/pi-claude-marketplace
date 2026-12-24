@@ -14,6 +14,90 @@ interface WarningRow {
   readonly warnings: readonly string[];
 }
 
+interface FieldRow {
+  readonly field: string;
+  readonly value: unknown;
+  readonly skill: readonly string[];
+  readonly command: readonly string[];
+}
+
+// The fields of Claude Code's skills page, each with a valid value and every
+// line that install prints for it (D-RG17-02).
+const FIELD_ROWS: readonly FieldRow[] = [
+  { field: "name", value: "greet", skill: [], command: [] },
+  { field: "description", value: "Greets.", skill: [], command: [] },
+  { field: "when_to_use", value: "When a user says hello.", skill: [], command: [] },
+  { field: "argument-hint", value: "[name]", skill: [], command: [] },
+  { field: "arguments", value: "name tone", skill: [], command: [] },
+  { field: "disable-model-invocation", value: true, skill: [], command: [] },
+  { field: "user-invocable", value: false, skill: [], command: [] },
+  { field: "allowed-tools", value: "Bash", skill: [], command: [] },
+  { field: "disallowed-tools", value: "Bash", skill: [], command: [] },
+  { field: "model", value: "opus", skill: [], command: [] },
+  { field: "effort", value: "high", skill: [], command: [] },
+  { field: "context", value: "fork", skill: [], command: [] },
+  { field: "agent", value: "Explore", skill: [], command: [] },
+  { field: "background", value: false, skill: [], command: [] },
+  {
+    field: "hooks",
+    value: { PreToolUse: [{ matcher: "Bash", hooks: [{ type: "command", command: "true" }] }] },
+    skill: [],
+    command: ["[greet] dropped fields: hooks"],
+  },
+  {
+    field: "paths",
+    value: "src/**",
+    skill: ["[greet] dropped fields: paths"],
+    command: ["[greet] dropped fields: paths"],
+  },
+  { field: "shell", value: "bash", skill: [], command: [] },
+  { field: "metadata", value: { author: "Ada" }, skill: [], command: [] },
+  { field: "license", value: "MIT", skill: [], command: [] },
+  { field: "compatibility", value: "Needs git.", skill: [], command: [] },
+];
+
+const INVOCATION_KINDS: readonly InvocationKind[] = ["skill", "command"];
+
+for (const row of FIELD_ROWS) {
+  for (const kind of INVOCATION_KINDS) {
+    test(`D-RG17-02: gives a ${kind} that sets only ${row.field} the lines of its table row`, () => {
+      // act
+      const fieldWarnings = invocationFieldWarnings("greet", { [row.field]: row.value }, kind);
+
+      // assert
+      assert.deepStrictEqual(fieldWarnings, row[kind]);
+    });
+  }
+}
+
+test("D-RG17-02: the field table holds each of Claude Code's 20 frontmatter fields once", () => {
+  assert.deepStrictEqual(
+    FIELD_ROWS.map(({ field }) => field),
+    [
+      "name",
+      "description",
+      "when_to_use",
+      "argument-hint",
+      "arguments",
+      "disable-model-invocation",
+      "user-invocable",
+      "allowed-tools",
+      "disallowed-tools",
+      "model",
+      "effort",
+      "context",
+      "agent",
+      "background",
+      "hooks",
+      "paths",
+      "shell",
+      "metadata",
+      "license",
+      "compatibility",
+    ],
+  );
+});
+
 const DROPPED_ROWS: readonly WarningRow[] = [
   {
     kind: "command",
@@ -56,21 +140,6 @@ const DROPPED_ROWS: readonly WarningRow[] = [
     warnings: ["[greet] dropped fields: paths, hooks"],
   },
   {
-    kind: "skill",
-    behavior: "drops only paths alongside run settings and empty hooks",
-    frontmatter: {
-      paths: "src/**",
-      background: true,
-      hooks: {},
-      "disallowed-tools": "Bash",
-      context: "fork",
-      model: "x",
-      agent: "a",
-      effort: "high",
-    },
-    warnings: ["[greet] dropped fields: paths"],
-  },
-  {
     kind: "command",
     behavior: "leaves out agent, context fork, and background, which apply in a fork (D-RG6-07)",
     frontmatter: {
@@ -81,42 +150,6 @@ const DROPPED_ROWS: readonly WarningRow[] = [
       paths: "src/**",
     },
     warnings: ["[greet] dropped fields: hooks, paths"],
-  },
-  {
-    kind: "skill",
-    behavior: "drops only paths alongside fork settings and empty hooks",
-    frontmatter: {
-      hooks: {},
-      agent: "a",
-      context: "fork",
-      background: false,
-      paths: "src/**",
-    },
-    warnings: ["[greet] dropped fields: paths"],
-  },
-  {
-    kind: "skill",
-    behavior: "gives no warning for model, which applies when the user types the skill (D-RG7-07)",
-    frontmatter: { model: "opus", effort: "high", "disallowed-tools": "Bash" },
-    warnings: [],
-  },
-  {
-    kind: "skill",
-    behavior: "gives no warning for effort and disallowed-tools, which apply during the run",
-    frontmatter: { effort: "high", "disallowed-tools": "Bash" },
-    warnings: [],
-  },
-  {
-    kind: "skill",
-    behavior: "gives no warning for fields Pi reads or the bridge honors",
-    frontmatter: {
-      arguments: "a b",
-      shell: "bash",
-      "user-invocable": false,
-      "argument-hint": "x",
-      "disable-model-invocation": true,
-    },
-    warnings: [],
   },
   {
     kind: "skill",

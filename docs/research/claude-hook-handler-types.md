@@ -11,7 +11,7 @@ This file records what Claude Code does with each type of hook handler. The code
 
 ## The five handler types
 
-Claude Code knows five handler types: `command`, `http`, `mcp_tool`, `prompt`, and `agent`. Each event takes some of them. The table lists the 11 events that this extension admits. A tick means that Claude Code runs a handler of that type on that event. A dash means that it does not.
+Claude Code knows five handler types: `command`, `http`, `mcp_tool`, `prompt`, and `agent`. Each event takes some of them. The table lists the 15 events that this extension admits. A tick means that Claude Code runs a handler of that type on that event. A dash means that it does not.
 
 | Event                 | `command` | `http` | `mcp_tool` | `prompt` | `agent` |
 | --------------------- | --------- | ------ | ---------- | -------- | ------- |
@@ -26,6 +26,10 @@ Claude Code knows five handler types: `command`, `http`, `mcp_tool`, `prompt`, a
 | `Stop`                | ✓         | ✓      | ✓          | ✓        | ✓       |
 | `StopFailure`         | ✓         | ✓      | ✓          | --       | --      |
 | `UserPromptExpansion` | ✓         | ✓      | ✓          | ✓        | ✓       |
+| `PostModelSwitch`     | ✓         | ✓      | ✓          | --       | --      |
+| `SubagentStart`       | ✓         | ✓      | ✓          | --       | --      |
+| `SubagentStop`        | ✓         | ✓      | ✓          | ✓        | ✓       |
+| `Notification`        | ✓         | ✓      | ✓          | --       | --      |
 
 Note that `http` on `SessionStart` is a dash too, not only `prompt` and `agent`.
 
@@ -87,6 +91,8 @@ The binary's schema strings name the same fields: `"Shell command hook type"`, `
 
 Added on 2026-12-23: `onFailure` on `mcp_tool` came in Claude Code 2.1.328. A word that Claude Code does not know acts as `"block"` there ([the runs](claude-mcp-tool-hooks.md#an-unknown-onfailure-word)).
 
+On a `command` or `http` hook, a word that Claude Code does not know makes the entry a wrong one, so the hook does not load ([the faults](claude-mcp-tool-hooks.md#a-wrong-entry-by-event)). This extension loads such a hook and runs it without the block (HOOKSRCLENIENT-01).
+
 A handler of a known type that lacks its required field makes the hooks file malformed. The plugin is then `unavailable`, as for a `command` handler with no `command`.
 
 ## A type that is none of the five
@@ -106,7 +112,7 @@ Hook event "
 
 The changelog says: "Fixed a malformed hooks entry in `settings.json` no longer invalidating the entire file", and "an unrecognized hook event name in `settings.json` no longer causes the entire file to be ignored".
 
-What this suggests: Claude Code skips an entry whose type it does not know, shows a warning, and loads the rest of the file. This is medium evidence. The strings do not prove that the loader of a plugin's `hooks.json` uses them, and not only the loader of `settings.json`.
+Corrected on 2026-12-23: the first version of this page guessed from these strings that Claude Code skips the entry and loads the rest of the file. Runs of Claude Code 2.1.357 on that day measured the rule for a plugin's `hooks.json`, and it depends on the event. A type that Claude Code does not know is a wrong entry. On `PreToolUse`, the whole plugin does not load. On the other events tried with this fault, only the entry is ignored, and the other hooks and the plugin's skill work. For the events and the text in the debug log, see [A wrong entry, by event](claude-mcp-tool-hooks.md#a-wrong-entry-by-event). Nobody tried whether a settings file or a skill's frontmatter follows the same rule.
 
 What this extension does: it keeps such a handler dropped, with `{unsupported hooks}`, so the plugin needs `--partial`. A type that this table does not know can be a type that a newer Claude Code runs, so the plugin must not look fully installed. The maintainer reviews this choice.
 
