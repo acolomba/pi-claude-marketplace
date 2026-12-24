@@ -16,7 +16,7 @@ A scenario that the pin cannot run goes into the `onlyInPi` list of `scripts/tui
 | Feature | Cases |
 | --- | --- |
 | [view-state.feature](../../../features/plugin/tui/view-state.feature) | N13, N19 |
-| [search.feature](../../../features/plugin/tui/search.feature) | S1, S2, S3, S4, S6, S9, S11, S20, S24, N3, N9, N14, N18, P8 |
+| [search.feature](../../../features/plugin/tui/search.feature) | S1, S2, S3, S4, S6, S9, S11, S20, S20-long, S24, N3, N9, N14, N18, P8 |
 | [text-editing.feature](../../../features/plugin/tui/text-editing.feature) | T2, T6, T10, T11, T12, T14, T15, T16, T17 |
 | [filters.feature](../../../features/plugin/tui/filters.feature) | F1, F8, F9, F12, F15, F19, F20, F21, N12, N17, N20 |
 | [pointer.feature](../../../features/plugin/tui/pointer.feature) | P1, P2, P5, P6, P7, P7-notice, P9, P15, P15-mixed, P18 |
@@ -48,12 +48,15 @@ Unless a row says otherwise, Project `tools` offers the plugins. A caret is writ
 | S9 | A slash starts an empty search and Up returns to the current one | After `app` and Enter, Up shows `app\|` and Up again changes nothing. Down returns to the row. `/` shows `\|Search plugins…` over all rows. |
 | S11 | Typing and Enter in one write open the best match | `app` says `Runs before lint.`, so it matches too, but `lint` ranks first. `lint` and two Enters open the page of `lint`. Pi only: all keys arrive in one write. |
 | S20 | A search without a match names what is empty | `zzz` in Browse, Installed, Marketplaces and a catalog shows the sentence of that list. After Enter there is no marker, and Enter and Space do nothing. |
+| S20-long | A long search without a match keeps the hints on the screen | At 60 by 20 a paste of 80 numbered words fills the search of the catalog. The sentence takes the eleven free rows, up to `word-053`, and the hints stay below it. |
 | S24 | Uninstalling the last plugin clears the search of the installed list | Installed has `app` as its search and its one record. After Uninstall the tab has no field. After an install of `lint` its field is empty. |
 | N3 | An empty search field passes the tab keys to the tabs | Right, Left, Tab and Shift+Tab leave an empty field for the next tab. With `li`, Left and Right move the caret and Tab does nothing. Pi only: both ends of the tab strip wrap, because the pin has three more tabs. |
 | N9 | Escape clears the search before it closes the browser | From a field with text, Escape clears it, leaves it and closes. From a committed search with the marker on `lint`, Escape clears it with the marker still on `lint`, then closes. |
 | N14 | A resize keeps the search text and the caret | `lint`, then Left. At 60 by 20 and again at 120 by 40 the field shows `lin\|t` over the same row. |
 | N18 | A question mark on a list starts no search | `a? i1`, one key at a time, is text in a field. Pi only: `?` on a list changes nothing. The pin opens Help. |
 | P8 | A long catalog shows a scrollbar and reaches its last plugin | The catalog has 40 numbered plugins. End reaches `lib-40` with the thumb at the bottom. A search for `lib-40` leaves one row and no scrollbar. |
+
+The comparison of S20-long pastes 400 words, because 80 words fit in a large terminal. Like the pin, Pi puts no mark where the sentence is cut. In Filters a sentence that does not fit below the choices is out of view, on the pin and in Pi, and the hints stay there too.
 
 The comparison sends the text and each Enter as separate events, because the pin acts on the items of its last frame.
 
@@ -75,6 +78,7 @@ Each fault changes what the result step reads, after the real keys. Production s
 | S9 | 20 | wrong caret | `S\|earch plugins…` |
 | S11 | 6 | stale offer | The page shows version 2.0.0 |
 | S20 | 7 | ignored query | `lint` is back above the sentence |
+| S20-long | 9 | lost hints | The last two rows of the screen are empty |
 | S24 | 11 | unexpected field | The emptied tab still has a field |
 | N3 | 9 | lost focus | No row of Installed has the marker |
 | N9 | 19 | lost row | `app` is missing after the search was cleared |
@@ -300,7 +304,7 @@ In a terminal without inverse styling, the full tab strip from 80 columns does n
 | S16 | Case S3. Unit in `browser-list.test.ts`, titled `TUI-S101`. |
 | S17 | Enter in cases S1 and S11, Down in case S9. Cases F8 and F15 for Filters. |
 | S19 | Cases S2 and S9. |
-| S20 | Case S20. |
+| S20 | Cases S20 and S20-long. Unit in `plugin-browser.test.ts`, titled `PBN-08`: a search of many rows in all five lists. |
 | S24 | Case S24. Unit in `plugin-browser.test.ts`, titled `TUI-S113`. |
 | S8, T14 | Case T14. Unit in `text-editor.test.ts` and `plugin-browser.test.ts`, titled `TUI-S111`. |
 | T1 | Cases T2 and T16. Unit in `text-editor.test.ts`, the table of key forms. |
@@ -375,7 +379,7 @@ In a terminal without inverse styling, the full tab strip from 80 columns does n
 | L6 | Case L6. Unit in `plugin-browser.test.ts`: "keeps the text, the caret and the row through a frame that is too small", and in the tests titled `TUI-S81` a press that a small terminal takes back. |
 | L7 | Unit in `plugin-browser.test.ts`, titled `TUI-S30`: the strip and the logo at 79, 80, 87 and 88 columns. |
 | L2 | The frames of the 14 search cases at 60 by 20 without the blank row, and from 24 rows with it. |
-| L4 | The hint steps of S9, S20 and N3, and the frames of the 14 cases at 60 to 120 columns. The hint that TUI-S87 drops on a narrow row is not proved. No current hint is too wide, so that rule is not written. |
+| L4 | The hint steps of S9, S20, S20-long and N3, and the frames of the 15 cases at 60 to 120 columns. The hint that TUI-S87 drops on a narrow row is not proved. No current hint is too wide, so that rule is not written. |
 | N13 | Case N13. The unit tests of `plugin-browser.ts` titled `PBN-04` use one plugin name in both scopes and in two marketplaces. |
 | N19, bottom end | Case N19. Up on the first row belongs to S10. |
 | PBC-07, pointer | Unit in `plugin-browser.test.ts`, titled `PBC-07`: a wheel step, an arrow cell and a thumb drag read as many descriptions at 100 as at 2,000 plugins. |
@@ -437,7 +441,7 @@ This is the audit table of [02-08-PLAN.md](02-08-PLAN.md), checked row by row ag
 | Requirement | PBN-05 | Scope order and memory | Covered | F1, F21, N12, P5 |
 | Requirement | PBN-06 | Paging, bounds, mouse | Covered | N19, P1 to P19 |
 | Requirement | PBN-07 | Editing with Unicode | Covered | S11, T1 to T18, P6 |
-| Requirement | PBN-08 | Fit, hints, monochrome, recovery | Covered for each hint that exists. TUI-S87 is open | S9, F9, F20, L5, L6, K4, the full matrix |
+| Requirement | PBN-08 | Fit, hints, monochrome, recovery | Covered for each hint that exists. TUI-S87 is open | S9, S20-long, F9, F20, L5, L6, K4, the full matrix |
 | Requirement | PBC-02 | Matching, order, no limit | Covered | S1, S11, P8 |
 | Requirement | PBC-03 | Statuses and marketplace checklist | Covered | S3, F9 to F22 |
 | Requirement | PBC-04 | Rows and Info with unknowns | Covered. "Facts of the typed command" accounts for every field of the info command | D1 to D12 |

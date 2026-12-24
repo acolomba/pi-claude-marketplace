@@ -1715,13 +1715,13 @@ export class PluginBrowser {
       lines.push("");
     }
 
+    const free = space - lines.length;
     if (!entries.length) {
-      const text = proseRows(this.empty(), this.width - 9);
+      const text = proseRows(this.empty(), this.width - 9).slice(0, free);
       return [...lines, ...text.map((line) => "  " + this.muted("  " + line))];
     }
 
     const pos = this.position;
-    const free = space - lines.length;
     const room = pos.tall ? free - (free % 2) : free;
     const { offset, end, lastOffset } = windowOf(this.windowIn(room));
     pos.offset = offset;

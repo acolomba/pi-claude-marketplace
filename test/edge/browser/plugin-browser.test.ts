@@ -2899,6 +2899,50 @@ test("wraps the sentence of a long search and drops its control characters", () 
   );
 });
 
+for (const { title, keys, shown, hint } of [
+  { title: "Browse", keys: [], shown: "No plugins match \u201cword-001", hint: "" },
+  {
+    title: "Installed",
+    keys: [right],
+    shown: "No installed plugins match \u201cword-001",
+    hint: "",
+  },
+  {
+    title: "Marketplaces",
+    keys: [right, right],
+    shown: "No marketplaces match \u201cword-001",
+    hint: "",
+  },
+  {
+    title: "a catalog",
+    keys: [right, right, enter, enter],
+    shown: "No plugins match \u201cword-001",
+    hint: "",
+  },
+  // The sentence does not fit below the choices, so it is out of view.
+  { title: "Filters", keys: [filtersKey], shown: "1\u20137 of 8", hint: " · ↓ / Enter filters" },
+]) {
+  test("PBN-08: a search of many rows keeps the hints at the end of " + title, () => {
+    // arrange
+    const view = setup([market([plugin({ name: "lint" }), installed()])]);
+    view.terminal.columns = 60;
+    view.terminal.rows = 20;
+    for (const input of keys) {
+      view.key(input);
+    }
+
+    const words = Array.from({ length: 80 }, (_, i) => "word-" + String(i + 1).padStart(3, "0"));
+
+    // act
+    const found = view.key("\x1b[200~" + words.join(" ") + "\x1b[201~");
+
+    // assert
+    assert.ok(found.includes(shown), found);
+    assert.ok(found.endsWith("\nType to search · ← → caret" + hint + "\nEsc clear"), found);
+    assert.equal(view.browser.render(60).length, 20);
+  });
+}
+
 test("draws the scrollbar at one column from the first to the last row", () => {
   // arrange
   const view = setup([

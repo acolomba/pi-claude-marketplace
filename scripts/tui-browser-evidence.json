@@ -138,6 +138,7 @@
   ["S9","adapter","1922243ce3d40df45e4a6d48f1e6c44de29d7513672256c4a0701e41586d76d5",20,"the search field shows \"|Search plugins…\"","wrong caret","plugin/picker-input.steps.ts:175",24],
   ["S11","adapter","5cda7f1904f92f867fd34f2a046105441d82f20708f37556efa187e54f837ae3",6,"the plugin browser shows these rows:","stale offer","plugin/picker.steps.ts:353",11],
   ["S20","adapter","5d6900d7d80530f9e4082ad47e820f9f1f50f66df423ca69f69dc1f68f01a32d",7,"the plugin browser shows these rows:","ignored query","plugin/picker.steps.ts:353",30],
+  ["S20-long","adapter","e8bd9126bb747277f184cc06729569be5c9856d0f4e965e2ce6a483463ed9763",9,"the plugin browser shows these hints:","lost hints","plugin/picker-input.steps.ts:196",11],
   ["S24","adapter","67e8e1ef316e14d6589fbb6ef58b78490866077723de82bec03ab19c86ce5006",11,"the plugin browser has no search field","unexpected field","plugin/picker-input.steps.ts:185",19],
   ["N3","adapter","c039b3531f7505c065c971e51c9a4a2a6210e40067993bfc1dce360be97b2059",9,"the plugin browser marks the row \"● app (installed)  @tools  [project]\"","lost focus","plugin/picker-input.steps.ts:170",36],
   ["N9","adapter","511c6ffb7205863a045016ca0870fda52197cfe392d533867db6d936f064d9df",19,"the plugin browser shows these rows:","lost row","plugin/picker.steps.ts:353",21],

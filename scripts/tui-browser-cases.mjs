@@ -902,6 +902,11 @@ cases.push(
     typed("zzz"),
     "Enter Ignore Back Back Back Exit",
   ]),
+  route("S20-long", catalog([tools(project)], [app]), [
+    "X Right Right Enter Enter",
+    pasted(numberedWords(400)),
+    "Enter Back Back Back Exit",
+  ]),
   route(
     "S24",
     searchableInstalled,
@@ -2070,6 +2075,11 @@ const branches = [
   ],
   ["search", "Typing and Enter in one write open the best match", [["S11", [], 6, "stale offer"]]],
   ["search", "A search without a match names what is empty", [["S20", [], 7, "ignored query"]]],
+  [
+    "search",
+    "A long search without a match keeps the hints on the screen",
+    [["S20-long", [], 9, "lost hints"]],
+  ],
   [
     "search",
     "Uninstalling the last plugin clears the search of the installed list",

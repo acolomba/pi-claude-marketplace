@@ -151,8 +151,8 @@ async function changeRecord(root, fault) {
   await replace(file, state);
 }
 
-// Each fault makes Info say what the plugin's files do not.
-const factFaults = {
+// The first two faults make Info say what the plugin's files do not.
+const rowFaults = {
   "false support": (lines) =>
     lines.map((line) =>
       line
@@ -164,6 +164,7 @@ const factFaults = {
       (line) =>
         !/ (?:⊘ source missing|required option |\{requires |Runtime: |Dependencies: )/u.test(line),
     ),
+  "lost hints": (lines) => lines.toSpliced(-2, 2, "", ""),
 };
 
 function alterRows(lines, fault) {
@@ -425,7 +426,7 @@ function alterTerminal(tui, fault, text, observe) {
     return;
   }
 
-  tui.screenLines = () => (factFaults[fault] ?? alterRows)(read(), fault);
+  tui.screenLines = () => (rowFaults[fault] ?? alterRows)(read(), fault);
 }
 
 async function alterScreen(world, fault, text) {

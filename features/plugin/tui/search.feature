@@ -361,6 +361,39 @@ Feature: Plugin TUI search
     When the user presses "Escape Escape Escape Escape" in the plugin browser
     Then the plugin picker is closed without a duplicate notice
 
+  Scenario: A long search without a match keeps the hints on the screen
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | app  | 1.0.0   |
+    Given the marketplace "tools" is added to the project scope
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user resizes pi's terminal to 60 columns and 20 rows
+    When the user presses "Right Right Enter Enter" in the plugin browser
+    When the user pastes "word-001 word-002 word-003 word-004 word-005 word-006 word-007 word-008 word-009 word-010 word-011 word-012 word-013 word-014 word-015 word-016 word-017 word-018 word-019 word-020 word-021 word-022 word-023 word-024 word-025 word-026 word-027 word-028 word-029 word-030 word-031 word-032 word-033 word-034 word-035 word-036 word-037 word-038 word-039 word-040 word-041 word-042 word-043 word-044 word-045 word-046 word-047 word-048 word-049 word-050 word-051 word-052 word-053 word-054 word-055 word-056 word-057 word-058 word-059 word-060 word-061 word-062 word-063 word-064 word-065 word-066 word-067 word-068 word-069 word-070 word-071 word-072 word-073 word-074 word-075 word-076 word-077 word-078 word-079 word-080" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ tools [project]
+      No plugins match \u201cword-001 word-002 word-003
+      word-004 word-005 word-006 word-007 word-008
+      word-009 word-010 word-011 word-012 word-013
+      word-014 word-015 word-016 word-017 word-018
+      word-019 word-020 word-021 word-022 word-023
+      word-024 word-025 word-026 word-027 word-028
+      word-029 word-030 word-031 word-032 word-033
+      word-034 word-035 word-036 word-037 word-038
+      word-039 word-040 word-041 word-042 word-043
+      word-044 word-045 word-046 word-047 word-048
+      word-049 word-050 word-051 word-052 word-053
+      """
+    Then the plugin browser shows these hints:
+      """
+      Type to search · ← → caret
+      Esc clear
+      """
+    When the user presses "Escape Escape Escape Escape Escape" in the plugin browser
+    Then the plugin picker is closed without a duplicate notice
+
   Scenario: Uninstalling the last plugin clears the search of the installed list
     Given the marketplace "tools" is published as a dir source
     Given the marketplace "tools" offers these plugins:
