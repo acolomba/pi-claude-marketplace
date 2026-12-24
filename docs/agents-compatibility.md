@@ -1,6 +1,6 @@
 # Agent compatibility
 
-This page compares how Claude Code and this extension run an agent of a plugin. It covers `memory`, which lets an agent keep notes from one run to the next, and three settings that have no effect in Pi: `memory: local`, `maxTurns` and `isolation: worktree`. The requirements document lists every other field of an agent file, under [AG-7 detail](prd/pi-claude-marketplace-prd.md#ag-7-detail----frontmatter-field-mappings).
+This page compares how Claude Code and this extension run an agent of a plugin. It covers `memory`, which lets an agent keep notes from one run to the next, two entries of `disallowedTools` that work on more than one tool, and three settings that have no effect in Pi: `memory: local`, `maxTurns` and `isolation: worktree`. The requirements document lists every other field of an agent file, under [AG-7 detail](prd/pi-claude-marketplace-prd.md#ag-7-detail----frontmatter-field-mappings).
 
 Legend: `✓` supported, `✗` not supported, `⚠` partial (see notes).
 
@@ -13,7 +13,7 @@ The Claude Code column reflects its published [subagents](https://code.claude.co
 | `memory: project`       | `✓`         | `⚠` | The agent keeps notes for this project, in Pi's folder (D-RG15-01).      |
 | `memory: user`          | `✓`         | `⚠` | The agent keeps notes for all your projects, in Pi's folder (D-RG15-01). |
 
-pi-subagents puts the notes into the agent's prompt at each start. The agent adds to them with its own tools. If you installed a plugin with an earlier release, its agents get their memory after `/claude:plugin reinstall <plugin>@<marketplace>` or an update to a new version, and then a `/reload`.
+pi-subagents puts the notes into the agent's prompt at each start. The agent adds to them with its own tools. The agents of a plugin that an earlier release installed get their memory when the plugin is staged again. See [Plugins that an earlier release installed](hooks-compatibility.md#plugins-that-an-earlier-release-installed).
 
 ### Where the notes are
 
@@ -58,6 +58,31 @@ pi-subagents puts the project's notes into the prompt also when you do not trust
 
 An agent with `memory: user` takes its notes from one project into all the others. If such an agent worked in a repository that you do not trust, look into its folder under `agent-memory/` in Pi's agent folder afterwards.
 
+## Tools that an agent cannot use
+
+An agent's `disallowedTools` field names the tools that the agent must not get. Two entries work on more than the one tool that they name (D-RG17-08):
+
+| In `disallowedTools`       | Claude Code                    | Pi                                                           | Notes                                                      |
+| -------------------------- | ------------------------------ | ------------------------------------------------------------ | ---------------------------------------------------------- |
+| `*`, alone or beside names | `✓` The whole list is ignored. | `✓` The same.                                                | With `disallowedTools: "*, Read"`, the agent keeps `read`. |
+| `mcp__*`                   | `✓` Every MCP tool goes.       | `⚠` The same, except for some tools of your own MCP servers. | See below.                                                 |
+
+So `*` takes no tool away. To hold an agent to a few tools, give it a `tools` list. When `*` cancels a list, the generated agent file holds this warning, because the tools that the author named beside `*` come back:
+
+```text
+disallowedTools lists *, so the whole list is ignored, as in Claude Code -- no tool is removed
+```
+
+The commands that name [fields with no effect](#fields-that-have-no-effect) in a note print this warning too. A direct `install`, `update` or `reinstall` of the plugin does not print it.
+
+`mcp__*` works with and without a `tools` list, and under pi-mcp-adapter it also takes away the `mcp` tool, which can call any tool of any server. One kind of tool stays. pi-mcp-adapter can offer the tools of an MCP server that you configured yourself directly, and their names then have no `mcp__` by default, such as `srv_echo`. An agent with no `tools` list keeps such a tool. A skill's `disallowed-tools` does not have this gap: there, `mcp__*` [refuses such a tool too](skills-commands-compatibility.md#disallowed-tools). Pi's built-in MCP has three tools for the resources of a server, such as `read_mcp_resource`. Their names do not match `mcp__*` either, and no run tried them in an agent.
+
+An agent with no `tools` list also keeps an MCP server that it denies by name, such as `mcp__srv` (AGTSERVERDENY-01, an open item of this project). It keeps a single tool that it denies too, such as `mcp__srv__echo`, when the server is your own and not one of the plugin's. The generated file then holds a warning that the entry is ignored.
+
+If a deny list takes away every tool of the agent's `tools` list, the install refuses the agent (AG-11). Claude Code runs such an agent with no tools.
+
+The [evidence page](research/claude-agent-tool-lists.md) has the runs. The scenarios are in [`features/agent/invocation.feature`](../features/agent/invocation.feature), [`features/mcp-server/agent-grants.feature`](../features/mcp-server/agent-grants.feature) and [`features/plugin/subagent-child.feature`](../features/plugin/subagent-child.feature).
+
 ## Fields that have no effect
 
 | Field                 | Claude Code                                                                         | Pi                                                              | Reason                                                                                                                                                     |
@@ -81,6 +106,7 @@ If you want a worktree for one run, ask the model to start the agent with `workt
 ## Further reading
 
 - [Claude Code agent memory, turns, and worktrees](research/claude-agent-memory.md) -- the evidence for this page: the runs, the tables of tools, names and values, the decisions, and what was not verified.
+- [Claude Code agent deny lists](research/claude-agent-tool-lists.md) -- the evidence for `*` and `mcp__*` in `disallowedTools`: the runs, how Pi and pi-subagents read an exclude list, and what was not verified.
 - [Claude Code subagents reference](https://code.claude.com/docs/en/sub-agents) -- the upstream reference for agent files.
 - [`features/agent/invocation.feature`](../features/agent/invocation.feature) -- the scenarios that run an agent with memory in pi-subagents.
 - [Skill and command compatibility](skills-commands-compatibility.md#the-agent) -- how a skill or command with `context: fork` uses an agent.
