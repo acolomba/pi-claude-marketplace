@@ -970,7 +970,7 @@ cases.push(
       ignored("Tab"),
       "Right Back Back Exit",
     ],
-    "The prototype has two more tabs, so Z3-settings compares both ends of the tab strip.",
+    "The prototype has one more tab, so Z3-settings compares both ends of the tab strip.",
   ),
   route("N9", catalog([tools(project)], [app, formatter, lib, lintOffer]), [
     "X",

@@ -474,6 +474,11 @@ Feature: Plugin TUI search
     Then the plugin browser has no search field
     Then the plugin browser marks the row "Reload now"
     When the user presses "Shift+Tab" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      No messages. Operation results appear here.
+      """
+    When the user presses "Shift+Tab" in the plugin browser
     Then the search field keeps "Search marketplaces…"
     When the user presses "Escape" in the plugin browser
     Then the plugin picker is closed without a duplicate notice
