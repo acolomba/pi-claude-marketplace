@@ -51,7 +51,10 @@ import type { ClaudeSessionEndEvent } from "../../../extensions/pi-claude-market
 import type { ClaudeSessionStartEvent } from "../../../extensions/pi-claude-marketplace/bridges/hooks/payloads/session-start.ts";
 import type { UserPromptExpansionEvent } from "../../../extensions/pi-claude-marketplace/bridges/hooks/payloads/user-prompt-expansion.ts";
 import type { RoutingEntry } from "../../../extensions/pi-claude-marketplace/bridges/hooks/routing-state.ts";
-import type { HooksRuntime } from "../../../extensions/pi-claude-marketplace/bridges/hooks/runtime.ts";
+import type {
+  HooksHost,
+  HooksRuntime,
+} from "../../../extensions/pi-claude-marketplace/bridges/hooks/runtime.ts";
 import type { SkillHooksInput } from "../../../extensions/pi-claude-marketplace/bridges/hooks/skill-hook-overlay.ts";
 import type {
   BucketAEvent,
@@ -6197,6 +6200,127 @@ const MISSING_SCRIPT_STDERR =
 // fix-unicode-dashes hook rewrites a literal one.
 const MISSING_SCRIPT_NOTICE = `UserPromptSubmit hook error: Hook script appears to be missing \u2014 "printf gone" exited 2 with: ${MISSING_SCRIPT_STDERR.trim()}. Treating as non-blocking. Run /claude:plugin reinstall gone@dispatch-catalog --scope user to reinstall it. This deletes the plugin's data.`;
 
+// The runtime of a foreground child whose main session is `main` (D-FCH-02).
+function foregroundRuntime(main?: HooksHost): HooksRuntime {
+  const runtime = createHooksRuntime({
+    foreground: {
+      root: { sessionId: "main-session", transcriptPath: "/sessions/main.jsonl" },
+      projectFolder: "/workspace/main",
+      claudeAgent: () => "Explore",
+      host: () => main,
+      isOpen: () => true,
+      marks: { started: false, ended: false },
+    },
+  });
+  runtime.advanceGeneration();
+  return runtime;
+}
+
+describe("notices of a foreground child (D-FCH-02)", () => {
+  const SPOKEN = "PreToolUse:Bash says: checked";
+  const FAILED = "PreToolUse:Bash hook error: Failed with non-blocking status code: boom";
+
+  // Runs a hook that speaks and a hook that fails before a call of the child.
+  function callWithNotices(
+    runtime: HooksRuntime,
+    child: Pick<HooksHost, "pi"> & { readonly context: ExtensionContext },
+  ): Promise<CompositeReturnFor<"PreToolUse">> {
+    runtime.setRoutingBucket(
+      "PreToolUse",
+      ["speaker", "failer"].map((pluginId, declarationIndex) =>
+        createRoutingEntry({
+          pluginId,
+          claudeEvent: "PreToolUse",
+          rawMatcher: "Bash",
+          declarationIndex,
+        }),
+      ),
+    );
+    return compositeHandlerFor(
+      runtime,
+      "PreToolUse",
+      runtime.currentGeneration(),
+      child.pi,
+      createRecordingExecutor(
+        { speaker: { kind: "noop", systemMessage: "checked" }, failer: EXIT_FAILURE },
+        [],
+      ),
+    )(createToolCallEvent(), child.context);
+  }
+
+  const notified = [SPOKEN, FAILED].map((text) => ({ text, severity: "info" }));
+  const entries = [SPOKEN, FAILED].map((text) => hookNoticeEntry(text));
+  for (const { mode, shown } of [
+    { mode: "tui", shown: { notified, entries: [] } },
+    { mode: "print", shown: { notified, entries: [] } },
+    { mode: "json", shown: { notified: [], entries } },
+    { mode: "rpc", shown: { notified: [], entries } },
+  ]) {
+    test(`D-FCH-02: a child's tool hooks show each notice once in a main session in ${mode} mode`, async () => {
+      // arrange
+      const mainNotified: unknown[] = [];
+      const main = createNoticeHost("/workspace/main");
+      const child = createNoticeHost("/workspace/child");
+      const mainContext = {
+        mode,
+        ui: {
+          notify(text: string, severity?: string): void {
+            mainNotified.push({ text, severity });
+          },
+        },
+      } as unknown as ExtensionContext;
+      const runtime = foregroundRuntime({ pi: main.pi, ctx: mainContext });
+
+      // act
+      const output = await callWithNotices(runtime, child);
+
+      // assert
+      assert.strictEqual(output, undefined);
+      assert.deepStrictEqual({ notified: mainNotified, entries: main.capture.entries }, shown);
+      assert.deepStrictEqual(child.capture.entries, []);
+      child.capture.assertValid();
+    });
+  }
+
+  for (const { title, lost, main } of [
+    {
+      title: "the main session's context is stale",
+      lost: "main session replaced",
+      main: {
+        pi: { getAllTools: () => [], getCommands: () => [] },
+        ctx: {
+          get mode(): never {
+            throw new Error("main session replaced");
+          },
+        },
+      } as unknown as HooksHost,
+    },
+    { title: "the main session closed", lost: "no ui in the child", main: undefined },
+  ]) {
+    test(`D-FCH-02: a child's call goes on and loses its notices with one debug line when ${title}`, async (t) => {
+      // arrange
+      const diagnostics = captureDebugLog(t);
+      const child = {
+        pi: { getAllTools: () => [], getCommands: () => [] } as unknown as ExtensionAPI,
+        context: Object.defineProperties(createExtensionContext("/workspace/child"), {
+          ui: {
+            get: (): never => {
+              throw new Error("no ui in the child");
+            },
+          },
+        }),
+      };
+
+      // act
+      const output = await callWithNotices(foregroundRuntime(main), child);
+
+      // assert
+      assert.strictEqual(output, undefined);
+      assert.deepStrictEqual(diagnostics, [`[hooks] dispatch: hook notice failed: ${lost}`]);
+    });
+  }
+});
+
 describe("missing-script notices (D-PG5-08 / D-PG5-11)", () => {
   const missing = {
     kind: "noop",
@@ -7061,6 +7185,44 @@ describe("agent registration during dispatch", () => {
       entries.map((entry) => ({ entry, result: { kind: "noop" } })),
     );
     assert.deepStrictEqual(diagnostics, ["[hooks] agent: skipped check in a background child"]);
+  });
+
+  test("D-FCH-05: a foreground child skips agent hooks with one debug line per event and runs the others", async (t) => {
+    // arrange
+    const runtime = foregroundRuntime();
+    const command = createRoutingEntry({
+      pluginId: "command",
+      claudeEvent: "PreToolUse",
+      rawMatcher: "",
+      declarationIndex: 0,
+    });
+    setModelBucket(runtime, "PreToolUse", [agentCheck("first"), agentCheck("second"), command]);
+    const calls: RecordedCall[] = [];
+    const diagnostics = captureDebugLog(t);
+    const handler = compositeHandlerFor(
+      runtime,
+      "PreToolUse",
+      runtime.currentGeneration(),
+      createPiInventory(),
+      createRecordingExecutor({ command: { kind: "noop" } }, calls),
+    );
+
+    // act
+    const outputs = [
+      await handler(createToolCallEvent(), createExtensionContext("/workspace/child")),
+      await handler(createToolCallEvent(), createExtensionContext("/workspace/child")),
+    ];
+
+    // assert
+    assert.deepStrictEqual(outputs, [undefined, undefined]);
+    assert.deepStrictEqual(
+      calls.map(({ pluginId }) => pluginId),
+      ["command", "command"],
+    );
+    assert.deepStrictEqual(diagnostics, [
+      "[hooks] agent: skipped check in a foreground child",
+      "[hooks] agent: skipped check in a foreground child",
+    ]);
   });
 
   test("skips an expired skill start and a previously aborted caller before launch", async () => {

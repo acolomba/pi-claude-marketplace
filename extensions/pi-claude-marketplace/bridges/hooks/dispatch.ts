@@ -400,7 +400,7 @@ function eventExecutor(
 ) {
   const generation = runtime.currentGeneration();
   const reserve = modelSlots();
-  let reportedBackground = false;
+  let reportedSkip = false;
   let pending: ReturnType<typeof readHttpPolicy> | undefined;
   function readHttpLists() {
     pending ??= readHttpPolicy(runtime, ctx.cwd);
@@ -462,10 +462,15 @@ function eventExecutor(
   }
 
   return (entry: RoutingEntry, event: unknown) => {
-    if (entry.handlerDecl.type === "agent" && runtime.backgroundChild) {
-      if (!reportedBackground) {
-        hookDebugLog("agent: skipped check in a background child");
-        reportedBackground = true;
+    // D-RG13-04, D-FCH-05: no agent check starts inside a child.
+    if (
+      entry.handlerDecl.type === "agent" &&
+      (runtime.backgroundChild || runtime.foregroundChild)
+    ) {
+      if (!reportedSkip) {
+        const lane = runtime.backgroundChild ? "background" : "foreground";
+        hookDebugLog(`agent: skipped check in a ${lane} child`);
+        reportedSkip = true;
       }
 
       return Promise.resolve<HookExecResult>({ kind: "noop" });
@@ -1134,7 +1139,8 @@ function hookNotices(
  * never to the model. With no Pi API there is no run to open, so the notices
  * are dropped with a debug line; a notice that fails to show is debug-logged
  * and never fails the event. A start failure is recorded only once shown
- * (D-PG5-12).
+ * (D-PG5-12). The main session shows the notices of a foreground child
+ * (D-FCH-02).
  */
 function showHookNotices(
   runtime: HooksRuntime,
@@ -1152,10 +1158,11 @@ function showHookNotices(
   }
 
   try {
-    const run = openNotificationRun(pi, { kind: "hook" });
+    const host = runtime.host({ pi, ctx });
+    const run = openNotificationRun(host.pi, { kind: "hook" });
     for (const notice of notices) {
       showHookNotice(runtime, typeof notice === "string" ? { text: notice } : notice, (text) => {
-        notifyHookNotice(ctx, run, text);
+        notifyHookNotice(host.ctx, run, text);
       });
     }
   } catch (error: unknown) {
