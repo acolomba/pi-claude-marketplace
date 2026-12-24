@@ -67,6 +67,7 @@ import { hasMcpToolHook, profileFor } from "../../domain/mcp-implementation.ts";
 import { type DroppedMcpServer } from "../../domain/mcp-server-features.ts";
 import { assertRecordedMarketplaceName, mcpServerDisplayName } from "../../domain/name.ts";
 import { resolutionFor, resolveStrict } from "../../domain/plugin-resolver.ts";
+import { parseSkillSourceFrontmatter } from "../../domain/skill-source-frontmatter.ts";
 import {
   parsePluginSource,
   type GitBackedSource,
@@ -88,7 +89,6 @@ import {
 } from "../../persistence/state-io.ts";
 import { workflowDirsRelation } from "../../persistence/workflow-dirs.ts";
 import { mcpStatusLookup } from "../../platform/mcp-status.ts";
-import { parseFrontmatter } from "../../platform/pi-api.ts";
 import { stripBom } from "../../shared/bom.ts";
 import { companionRequirements, type McpDependency } from "../../shared/concerns/soft-dep.ts";
 import { hookDebugLog } from "../../shared/debug-log.ts";
@@ -502,7 +502,9 @@ function componentNames(files: ReadonlyMap<string, string>): readonly string[] {
  */
 async function fileForks(reader: PluginInfoReader, file: string): Promise<boolean> {
   try {
-    const { frontmatter } = parseFrontmatter(stripBom(await reader.readTextFile(file)));
+    const { frontmatter } = parseSkillSourceFrontmatter(
+      stripBom(await reader.readTextFile(file)),
+    ).parsed;
     return forkFrontmatterOf(frontmatter) !== undefined;
   } catch {
     return false;

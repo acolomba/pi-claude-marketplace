@@ -816,7 +816,7 @@ for (const { sourceCase, source } of [
   },
   {
     sourceCase: "a frontmatter that does not parse",
-    source: "---\nname: [baz\ndescription: d\n---\n\nBody.\n",
+    source: "---\nname: 'baz' tool\ndescription: d\n---\n\nBody.\n",
   },
   { sourceCase: "no frontmatter", source: "Body.\n" },
 ]) {

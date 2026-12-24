@@ -101,10 +101,15 @@ function withoutMatchingQuotes(value: string): string {
  * the list is split as a string is, so an item whose parenthesis is not
  * closed does not take in the next item, as in Claude Code. Any other value,
  * and an item of a list that is no string, lists none.
+ *
+ * D-RG17-09: YAML refuses `[*]`, so it arrives here as text. Claude Code
+ * splits that text without unwrapping it, and `[*]` names no tool. So a `*`
+ * lists only where it stands alone in the text, as in `[Read, *, Bash]`.
  */
 export function toolListEntries(value: unknown): readonly string[] {
   if (typeof value === "string") {
-    return splitToolList(value);
+    const entries = splitToolList(value);
+    return topLevelParts(value).includes("*") ? entries : entries.filter((entry) => entry !== "*");
   }
 
   if (Array.isArray(value)) {

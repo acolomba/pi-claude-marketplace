@@ -1287,3 +1287,78 @@ Feature: Skill run tool limits
       | user        | <skill name="demo-guard" location="{agent dir}/pi-claude-marketplace/resources/skills/demo-guard/SKILL.md">\nReferences are relative to {agent dir}/pi-claude-marketplace/resources/skills/demo-guard.\n\nLeave the stub alone.\n</skill> |
       | assistant   | tool call srv_echo {"text":"ping"}                                                                                                                                                                                                        |
       | tool result | srv_echo failed: Error: No such tool available: srv_echo                                                                                                                                                                                  |
+
+  Scenario: A skill that limits every tool with a bare * has each call of its run refused (D-RG17-09)
+    Given pi runs with the scripted model
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the skill "guard" with this skill file:
+      """
+      ---
+      name: guard
+      description: Guards the notes.
+      disallowed-tools: *
+      ---
+
+      Touch nothing.
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project", which did not fail
+    Given the user has reloaded pi
+    Given the project holds the file "notes.txt" with the text "kept" for a tool hook
+    Given the scripted model plays these steps:
+      | reply | tool                       | arguments              |
+      |       | read                       | {"path":"notes.txt"}   |
+      |       | bash                       | {"command":"echo one"} |
+      |       | pi_claude_marketplace_list | {}                     |
+      | Kept. |                            |                        |
+    When the user prompts "/skill:demo-guard"
+    Then the model call 4 receives these messages:
+      | role        | text                                                                                                                                                                                                                                           |
+      | user        | <skill name="demo-guard" location="{project dir}/.pi/pi-claude-marketplace/resources/skills/demo-guard/SKILL.md">\nReferences are relative to {project dir}/.pi/pi-claude-marketplace/resources/skills/demo-guard.\n\nTouch nothing.\n</skill> |
+      | assistant   | tool call read {"path":"notes.txt"}                                                                                                                                                                                                            |
+      | tool result | read failed: Permission to use Read has been denied.                                                                                                                                                                                           |
+      | assistant   | tool call bash {"command":"echo one"}                                                                                                                                                                                                          |
+      | tool result | bash failed: Permission to use Bash has been denied.                                                                                                                                                                                           |
+      | assistant   | tool call pi_claude_marketplace_list {}                                                                                                                                                                                                        |
+      | tool result | pi_claude_marketplace_list failed: Permission to use pi_claude_marketplace_list has been denied.                                                                                                                                               |
+
+  Scenario: A skill whose argument hint YAML refuses still limits each tool of its list (D-RG17-09)
+    Given pi runs with the scripted model
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the skill "guard" with this skill file:
+      """
+      ---
+      name: guard
+      description: Guards the notes.
+      argument-hint: [file] [note]
+      disallowed-tools: [Read, Bash]
+      ---
+
+      Keep the notes as they are.
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project", which did not fail
+    Given the user has reloaded pi
+    Given the project holds the file "notes.txt" with the text "kept" for a tool hook
+    Given the scripted model plays these steps:
+      | reply    | tool  | arguments                            |
+      |          | read  | {"path":"notes.txt"}                 |
+      |          | bash  | {"command":"echo one"}               |
+      |          | write | {"path":"notes.txt","content":"new"} |
+      | Written. |       |                                      |
+    When the user prompts "/skill:demo-guard"
+    Then the model call 4 receives these messages:
+      | role        | text                                                                                                                                                                                                                                                        |
+      | user        | <skill name="demo-guard" location="{project dir}/.pi/pi-claude-marketplace/resources/skills/demo-guard/SKILL.md">\nReferences are relative to {project dir}/.pi/pi-claude-marketplace/resources/skills/demo-guard.\n\nKeep the notes as they are.\n</skill> |
+      | assistant   | tool call read {"path":"notes.txt"}                                                                                                                                                                                                                         |
+      | tool result | read failed: Permission to use Read has been denied.                                                                                                                                                                                                        |
+      | assistant   | tool call bash {"command":"echo one"}                                                                                                                                                                                                                       |
+      | tool result | bash failed: Permission to use Bash has been denied.                                                                                                                                                                                                        |
+      | assistant   | tool call write {"path":"notes.txt","content":"new"}                                                                                                                                                                                                        |
+      | tool result | write returned: Successfully wrote to notes.txt                                                                                                                                                                                                             |

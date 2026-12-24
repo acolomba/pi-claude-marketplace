@@ -35,7 +35,10 @@ import { parseFrontmatter } from "../../platform/pi-api.ts";
 import { stripBom } from "../../shared/bom.ts";
 import { SkillFrontmatterNodeError } from "../../shared/errors-bridges.ts";
 import { appendLeakToError, errorMessage } from "../../shared/errors.ts";
-import { extractBodyAfterFrontmatter } from "../../shared/frontmatter-repair.ts";
+import {
+  extractBodyAfterFrontmatter,
+  frontmatterBlockEnd,
+} from "../../shared/frontmatter-repair.ts";
 import { cleanupStaging } from "../../shared/fs-utils.ts";
 import { assertPathInside } from "../../shared/path-safety.ts";
 import { discoveryWarning } from "../../shared/staging-warnings.ts";
@@ -183,6 +186,20 @@ interface ParsedSkillSource {
 }
 
 /**
+ * D-RG17-09: the text to stage for a source that only the repair makes
+ * readable. The repair puts a value in quote marks, where the backslash of a
+ * Windows path starts an escape, so the frontmatter's variables are filled
+ * first and the repair escapes their values. The body keeps its variables for
+ * the reference rewrites that run before the substitution.
+ */
+function repairedSkillText(content: string, substitute: (text: string) => string): string {
+  const lines = content.split("\n");
+  const blockEnd = frontmatterBlockEnd(lines);
+  const frontmatter = substitute(lines.slice(0, blockEnd).join("\n"));
+  return parseSkillSourceFrontmatter([frontmatter, ...lines.slice(blockEnd)].join("\n")).content;
+}
+
+/**
  * PARSE-01: parse the SOURCE frontmatter BEFORE any rewrite/substitution to
  * establish attribution ground truth and the degrade trigger. A THROW means a
  * closed `---` block whose inner YAML is malformed (an author defect) and that
@@ -191,9 +208,18 @@ interface ParsedSkillSource {
  * DEFINED and nothing is degraded. The parse is READ-ONLY -- validate, never
  * eval (preserves T-03-17).
  */
-function parseSkillSource(content: string, generatedName: string): ParsedSkillSource {
+function parseSkillSource(
+  content: string,
+  generatedName: string,
+  substitute: (text: string) => string,
+): ParsedSkillSource {
   try {
-    return { ...parseSkillSourceFrontmatter(content), degraded: undefined };
+    const source = parseSkillSourceFrontmatter(content);
+    return {
+      content: source.content === content ? content : repairedSkillText(content, substitute),
+      parsed: source.parsed,
+      degraded: undefined,
+    };
   } catch (parseErr) {
     // SKILL-01 / D-86-02: unparseable source -> synthesize a known-good
     // `disable-model-invocation` block (body preserved verbatim) so the skill
@@ -314,6 +340,7 @@ async function stageSkill(
   const source = parseSkillSource(
     stripBom(await readFile(skillMdPath, "utf8")),
     skill.generatedName,
+    (text) => substituteClaudeContent(text, skillVars, context.options),
   );
   let content = source.content;
   const { parsed } = source;

@@ -1,14 +1,13 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
+import { parseFrontmatter } from "../../extensions/pi-claude-marketplace/platform/pi-api.ts";
 import {
-  blankEarlierDuplicateKeys,
-  colonRepairTrigger,
   emitSafeDoubleQuotedScalar,
   extractBodyAfterFrontmatter,
   frontmatterBlockEnd,
   keyValueEnd,
-  repairSingleLineScalars,
+  repairFrontmatter,
 } from "../../extensions/pi-claude-marketplace/shared/frontmatter-repair.ts";
 
 describe("frontmatterBlockEnd", () => {
@@ -191,7 +190,7 @@ describe("keyValueEnd", () => {
   }
 });
 
-describe("repairSingleLineScalars", () => {
+describe("repairFrontmatter", () => {
   for (const { description, sourceContent } of [
     {
       description: "a document with no opening fence",
@@ -255,7 +254,7 @@ describe("repairSingleLineScalars", () => {
       const expectedContent = sourceContent;
 
       // act
-      const skillContent = repairSingleLineScalars(sourceContent, colonRepairTrigger);
+      const skillContent = repairFrontmatter(sourceContent, parseFrontmatter);
 
       // assert
       assert.strictEqual(skillContent, expectedContent);
@@ -299,95 +298,82 @@ describe("repairSingleLineScalars", () => {
       const expectedSkillContent = expectedContent;
 
       // act
-      const skillContent = repairSingleLineScalars(sourceContent, colonRepairTrigger);
+      const skillContent = repairFrontmatter(sourceContent, parseFrontmatter);
 
       // assert
       assert.strictEqual(skillContent, expectedSkillContent);
     });
   }
 
-  for (const { description, sourceContent } of [
-    {
-      description: "an empty value",
-      sourceContent: "---\ndescription: \n---\n",
-    },
-    {
-      description: "a double-quoted value",
-      sourceContent: '---\ndescription: "Reviews"\n---\n',
-    },
-    {
-      description: "a single-quoted value",
-      sourceContent: "---\ndescription: 'Reviews'\n---\n",
-    },
-    {
-      description: "a flow sequence",
-      sourceContent: "---\ntools: [Read, Grep]\n---\n",
-    },
-    {
-      description: "a flow mapping",
-      sourceContent: "---\nmeta: {alpha: 1}\n---\n",
-    },
-    {
-      description: "a literal block header",
-      sourceContent: "---\ndescription: |\n  Reviews\n---\n",
-    },
-    {
-      description: "a folded block header",
-      sourceContent: "---\ndescription: >\n  Reviews\n---\n",
-    },
-    {
-      description: "a scalar that continues on an indented line",
-      sourceContent: "---\ndescription: Reviews\n  pull requests\n---\n",
-    },
-    {
-      description: "a document with no opening fence",
-      sourceContent: "description: Reviews\n---\n",
-    },
-    {
-      description: "an opening fence with no closing fence",
-      sourceContent: "---\ndescription: Reviews\n",
-    },
+  for (const { value, quoted } of [
+    { value: "*", quoted: '"*"' },
+    { value: "*, Bash", quoted: '"*, Bash"' },
+    { value: "* # every tool", quoted: '"* # every tool"' },
+    { value: "&all", quoted: '"&all"' },
+    { value: "!all", quoted: '"!all"' },
+    { value: "%all", quoted: '"%all"' },
+    { value: "@all", quoted: '"@all"' },
+    { value: "`all`", quoted: '"`all`"' },
+    { value: "[*]", quoted: '"[*]"' },
+    { value: "[file] [note]", quoted: '"[file] [note]"' },
+    { value: "[Read, Bash", quoted: '"[Read, Bash"' },
+    { value: "{file} or all", quoted: '"{file} or all"' },
   ]) {
-    test(`D-PG7-02 an always-true trigger returns ${description} byte-for-byte`, () => {
+    test(`D-RG17-09 quotes the value ${value}`, () => {
       // arrange
-      const expectedContent = sourceContent;
+      const sourceContent = `---\nname: helper\nkey: ${value}\n---\n\nBody prose.\n`;
 
       // act
-      const repairedContent = repairSingleLineScalars(sourceContent, () => true);
+      const repairedContent = repairFrontmatter(sourceContent, parseFrontmatter);
 
       // assert
-      assert.strictEqual(repairedContent, expectedContent);
+      assert.strictEqual(
+        repairedContent,
+        `---\nname: helper\nkey: ${quoted}\n---\n\nBody prose.\n`,
+      );
     });
   }
 
-  test("D-PG7-02 quotes a value the trigger accepts", () => {
-    // arrange
-    const sourceContent = "---\nname: helper\ntools: *\n---\n";
+  for (const { description, siblings } of [
+    { description: "a list on one line", siblings: "disallowed-tools: [Read, Bash]" },
+    {
+      description: "a list on one line before a comment",
+      siblings: "disallowed-tools: [Read, Bash] # both",
+    },
+    {
+      description: "a mapping on one line",
+      siblings: 'hooks: {Stop: [{hooks: [{type: "command", command: "true"}]}]}',
+    },
+    {
+      description: "a nested block that holds refused values",
+      siblings: "hooks:\n  Stop:\n    - matcher: *\n      command: [a] [b]",
+    },
+    { description: "a list item that YAML refuses", siblings: "disallowed-tools:\n  - *" },
+    { description: "a quote mark that closes early", siblings: "name: 'one' two" },
+  ]) {
+    test(`D-RG17-09 leaves ${description} as it is beside a value it quotes`, () => {
+      // arrange
+      const sourceContent = `---\nargument-hint: [a] [b]\n${siblings}\n---\n`;
 
+      // act
+      const repairedContent = repairFrontmatter(sourceContent, parseFrontmatter);
+
+      // assert
+      assert.strictEqual(repairedContent, `---\nargument-hint: "[a] [b]"\n${siblings}\n---\n`);
+    });
+  }
+
+  test("D-RG17-09 keeps the last copy of a repeated key and quotes its value", () => {
     // act
-    const repairedContent = repairSingleLineScalars(sourceContent, (value) =>
-      value.startsWith("*"),
+    const repairedContent = repairFrontmatter(
+      "---\ndisallowed-tools: Bash\ndisallowed-tools: *\n---\n",
+      parseFrontmatter,
     );
 
     // assert
-    assert.strictEqual(repairedContent, '---\nname: helper\ntools: "*"\n---\n');
+    assert.strictEqual(repairedContent, '---\n\ndisallowed-tools: "*"\n---\n');
   });
 
-  test("D-PG7-02 leaves a line the trigger refuses byte-for-byte", () => {
-    // arrange
-    const sourceContent = "---\nname: helper\ndescription: Use this: when reviewing\n---\n";
-
-    // act
-    const repairedContent = repairSingleLineScalars(sourceContent, (value) =>
-      value.startsWith("*"),
-    );
-
-    // assert
-    assert.strictEqual(repairedContent, sourceContent);
-  });
-});
-
-describe("blankEarlierDuplicateKeys", () => {
   for (const { description, sourceContent, expectedContent } of [
     {
       description: "blanks the earlier copy of a repeated key",
@@ -487,34 +473,10 @@ describe("blankEarlierDuplicateKeys", () => {
   ]) {
     test(`D-PG7-19 ${description}`, () => {
       // act
-      const dedupedContent = blankEarlierDuplicateKeys(sourceContent);
+      const dedupedContent = repairFrontmatter(sourceContent, parseFrontmatter);
 
       // assert
       assert.strictEqual(dedupedContent, expectedContent);
-    });
-  }
-});
-
-describe("colonRepairTrigger", () => {
-  for (const { description, value, expected } of [
-    {
-      description: "accepts a value with a colon inside",
-      value: "Use this: carefully",
-      expected: true,
-    },
-    { description: "accepts a value that ends with a colon", value: "Note:", expected: true },
-    {
-      description: "refuses a value with no colon",
-      value: "Reviews pull requests",
-      expected: false,
-    },
-  ]) {
-    test(description, () => {
-      // act
-      const triggered = colonRepairTrigger(value);
-
-      // assert
-      assert.strictEqual(triggered, expected);
     });
   }
 });

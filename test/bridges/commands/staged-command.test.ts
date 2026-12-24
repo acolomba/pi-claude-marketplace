@@ -478,11 +478,76 @@ for (const { sets, source, text } of [
   });
 }
 
+for (const { title, sourceLines, stagedLines } of [
+  {
+    title: "a bare * in a tool list",
+    sourceLines: "disallowed-tools: *\n",
+    stagedLines: '"disallowed-tools": "*"\n',
+  },
+  {
+    title: "an argument hint of two brackets beside a tool list",
+    sourceLines: "argument-hint: [a] [b]\ndisallowed-tools: [Read, Bash]\n",
+    stagedLines: '"argument-hint": "[a] [b]"\n"disallowed-tools": ["Read","Bash"]\n',
+  },
+  {
+    title: "a repeated key",
+    sourceLines: "disallowed-tools: Read\ndisallowed-tools: Bash\n",
+    stagedLines: '"disallowed-tools": "Bash"\n',
+  },
+]) {
+  const source = `---\ndescription: Deploys.\n${sourceLines}---\nShip it.\n`;
+
+  test(`D-RG17-09 stages the repaired frontmatter of a command file with ${title}`, async (t) => {
+    // arrange
+    const command = await commandWithSource(t, source);
+
+    // act
+    const staged = await buildStagedCommand(command, context);
+
+    // assert
+    assert.deepStrictEqual(staged, {
+      text: `---\n"description": "Deploys."\n${stagedLines}${RECORD_LINE}---\nShip it.\n`,
+      fieldWarnings: [],
+    });
+  });
+
+  test(`D-RG17-09 stages the repaired frontmatter of inline content with ${title}`, async () => {
+    // act
+    const staged = await buildStagedCommand(inlineCommand(source), context);
+
+    // assert
+    assert.deepStrictEqual(staged, {
+      text: `---\n"description": "Deploys."\n${stagedLines}${INLINE_RECORD_LINE}---\nShip it.\n`,
+      fieldWarnings: [],
+    });
+  });
+}
+
+test("D-RG17-09 escapes a plugin path that the repair puts in quote marks", async (t) => {
+  // arrange
+  const command = await commandWithSource(
+    t,
+    "---\ndescription: Use this: ${CLAUDE_PLUGIN_ROOT}\n---\nIn ${CLAUDE_PLUGIN_ROOT}.\n",
+  );
+
+  // act
+  const staged = await buildStagedCommand(command, { ...context, pluginRoot: "C:\\new" });
+
+  // assert
+  assert.deepStrictEqual(staged, {
+    text:
+      '---\n"description": "Use this: C:\\\\new"\n' +
+      '"pi-claude-marketplace": {"pluginRoot":"C:\\\\new","pluginData":"/data/acme","claudeName":"acme:deploy"}\n' +
+      "---\nIn C:\\new.\n",
+    fieldWarnings: [],
+  });
+});
+
 test("D-CF3-09 reports no dropped field for a source whose frontmatter does not parse", async (t) => {
   // arrange
   const command = await commandWithSource(
     t,
-    "---\nmodel: opus\ntitle: Deploy: the whole thing\n---\nRun the deployment.\n",
+    "---\nmodel: opus\ntitle: 'Deploy' the whole thing\n---\nRun the deployment.\n",
   );
 
   // act
@@ -493,8 +558,8 @@ test("D-CF3-09 reports no dropped field for a source whose frontmatter does not 
     text:
       '---\n"description": "Run the deployment."\n' + RECORD_LINE + "---\nRun the deployment.\n",
     parseError:
-      "Nested mappings are not allowed in compact mappings at line 2, column 8:\n\n" +
-      "title: Deploy: the whole thing\n       ^\n",
+      "Unexpected scalar at node end at line 2, column 17:\n\n" +
+      "title: 'Deploy' the whole thing\n                ^^^^^^^^^^^^^^^\n",
     fieldWarnings: [],
   });
 });
@@ -503,7 +568,7 @@ test("CMD-01 neutralizes a malformed frontmatter and describes the remaining bod
   // arrange
   const command = await commandWithSource(
     t,
-    "---\ntitle: Deploy: the whole thing\ndescription: never reached\n---\n\nRun the deployment.\n",
+    "---\ntitle: 'Deploy' the whole thing\ndescription: never reached\n---\n\nRun the deployment.\n",
   );
 
   // act
@@ -514,27 +579,27 @@ test("CMD-01 neutralizes a malformed frontmatter and describes the remaining bod
     text:
       '---\n"description": "Run the deployment."\n' + RECORD_LINE + "---\n\nRun the deployment.\n",
     parseError:
-      "Nested mappings are not allowed in compact mappings at line 1, column 8:\n\n" +
-      "title: Deploy: the whole thing\n       ^\n",
+      "Unexpected scalar at node end at line 1, column 17:\n\n" +
+      "title: 'Deploy' the whole thing\n                ^^^^^^^^^^^^^^^\n",
     fieldWarnings: [],
   });
 });
 
 for (const { source, text } of [
   {
-    source: "---\ralpha: one: two\r---\r\rLone CR body.\r",
+    source: "---\ralpha: 'one' two\r---\r\rLone CR body.\r",
     text: '---\n"description": "Lone CR body."\n' + RECORD_LINE + "---\n\nLone CR body.\n",
   },
   {
-    source: "---\nalpha: one: two\n---\n---\nbeta: three: four\n---\nRepeated body.\n",
+    source: "---\nalpha: 'one' two\n---\n---\nbeta: 'three' four\n---\nRepeated body.\n",
     text: '---\n"description": "Repeated body."\n' + RECORD_LINE + "---\nRepeated body.\n",
   },
   {
-    source: "---\nalpha: one: two\n---\n---\ndescription: Kept.\n---\nKept body.\n",
+    source: "---\nalpha: 'one' two\n---\n---\ndescription: Kept.\n---\nKept body.\n",
     text: '---\n"description": "Kept."\n' + RECORD_LINE + "---\nKept body.\n",
   },
   {
-    source: "---\nalpha: one: two\n---",
+    source: "---\nalpha: 'one' two\n---",
     text: '---\n"description": "Plugin command"\n' + RECORD_LINE + "---\n",
   },
 ]) {
@@ -549,8 +614,8 @@ for (const { source, text } of [
     assert.deepStrictEqual(staged, {
       text,
       parseError:
-        "Nested mappings are not allowed in compact mappings at line 1, column 8:\n\n" +
-        "alpha: one: two\n       ^\n",
+        "Unexpected scalar at node end at line 1, column 14:\n\n" +
+        "alpha: 'one' two\n             ^^^\n",
       fieldWarnings: [],
     });
   });
@@ -558,8 +623,8 @@ for (const { source, text } of [
 
 test("propagates Pi's parse error when a repeated malformed block passes the opening check", async (t) => {
   // arrange
-  const remainder = "---\nbeta: three: four\n---\nPlain body.\n";
-  const command = await commandWithSource(t, `---\nalpha: one: two\n---\n${remainder}`);
+  const remainder = "---\nbeta: 'three' four\n---\nPlain body.\n";
+  const command = await commandWithSource(t, `---\nalpha: 'one' two\n---\n${remainder}`);
   let openingChecks = 0;
   t.mock.method(
     String.prototype,
@@ -593,8 +658,8 @@ test("propagates Pi's parse error when a repeated malformed block passes the ope
 
 test("propagates Pi's parse error when a repeated malformed block passes the closing check", async (t) => {
   // arrange
-  const remainder = "---\nbeta: three: four\n---\nPlain body.\n";
-  const command = await commandWithSource(t, `---\nalpha: one: two\n---\n${remainder}`);
+  const remainder = "---\nbeta: 'three' four\n---\nPlain body.\n";
+  const command = await commandWithSource(t, `---\nalpha: 'one' two\n---\n${remainder}`);
   let closeSearches = 0;
   t.mock.method(
     String.prototype,
@@ -771,7 +836,7 @@ test("D-RG7-07 writes a manifest model over the command's own model, in its plac
 
 test("D-RG7-07 stages the manifest model of malformed inline content and reports no dropped field", async () => {
   // arrange
-  const command = inlineCommand("---\nkey: [unclosed\n---\nBody.", { model: "opus" });
+  const command = inlineCommand("---\nkey: 'one' two\n---\nBody.", { model: "opus" });
 
   // act
   const staged = await buildStagedCommand(command, context);
@@ -780,7 +845,7 @@ test("D-RG7-07 stages the manifest model of malformed inline content and reports
   assert.deepStrictEqual(staged, {
     text: '---\n"description": "Body."\n"model": "opus"\n' + INLINE_RECORD_LINE + "---\nBody.",
     parseError:
-      "Flow sequence in block collection must be sufficiently indented and end with a ] at line 1, column 15:\n\nkey: [unclosed\n              ^\n",
+      "Unexpected scalar at node end at line 1, column 12:\n\nkey: 'one' two\n           ^^^\n",
     fieldWarnings: [],
   });
 });
@@ -810,7 +875,7 @@ for (const { label, source } of [
   { label: "a context other than fork", source: "---\ncontext: Fork\n---\nScan.\n" },
   {
     label: "a fork whose frontmatter does not parse",
-    source: "---\ncontext: fork\nkey: [x\n---\nScan.\n",
+    source: "---\ncontext: fork\nkey: 'one' two\n---\nScan.\n",
   },
 ]) {
   test(`D-RG6-07 says nothing of a fork for ${label}`, async (t) => {

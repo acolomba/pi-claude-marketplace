@@ -11285,7 +11285,7 @@ test("MENV-04: project-scope update re-derives ${CLAUDE_PLUGIN_ROOT} in mcp.json
  * the record's degraded state one command later, and a bare `(updated)` row
  * would contradict it.
  */
-const UNPARSEABLE_FRONTMATTER = "---\nname: [unterminated\n---\n\n# Bad\nBody.\n";
+const UNPARSEABLE_FRONTMATTER = "---\nname: 'one' two\n---\n\n# Bad\nBody.\n";
 
 test("WR-12: an update whose new source skill will not parse names the kind on the `(updated)` row and takes the warning raise", async () => {
   await withHermeticHome(async () => {

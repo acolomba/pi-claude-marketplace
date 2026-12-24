@@ -188,7 +188,7 @@ describe("missing dependency transaction", () => {
       const { cwd, marketplaceRoot } = await catalog(t, owner.root, { dep: { version: "1.0.0" } });
       await writeFile(
         path.join(marketplaceRoot, "plugins", "dep", "skills", "tool", "SKILL.md"),
-        "---\nname: [unterminated\n---\n",
+        "---\nname: 'one' two\n---\n",
       );
       const commands = path.join(marketplaceRoot, "plugins", "dep", "commands");
       await mkdir(path.join(commands, "dep-tools"), { recursive: true });

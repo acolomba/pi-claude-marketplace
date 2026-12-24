@@ -226,8 +226,8 @@ Feature: Hook agent install
     Given the published plugin "demo" of the marketplace "fixtures" has the file "extra/<spare folder>/SKILL.md" with this text:
       """
       ---
-      description: Stays unused.
-      hooks: {"PreToolUse": [{"hooks": [{"type": "<spare type>", "command": "true", "prompt": "[[spare]] $ARGUMENTS", "model": "faux/faux-1"}]}]<spare end>
+      description: <spare description>
+      hooks: {"PreToolUse": [{"hooks": [{"type": "<spare type>", "command": "true", "prompt": "[[spare]] $ARGUMENTS", "model": "faux/faux-1"}]}]}
       ---
 
       Stay unused.
@@ -257,16 +257,16 @@ Feature: Hook agent install
     Then the installed agent checks that asked a child are "<asked>"
 
     Examples:
-      | declaration                         | plugin event | plugin type | skill event  | skill type | spare folder | spare type | spare end | target            | requires              | status              | reasons               | list reasons          | asked         |
-      | a skill's check                     | PreToolUse   | command     | PreToolUse   | agent      | spare        | command    | }         | project           | pi-subagents, missing | installed           | requires pi-subagents | requires pi-subagents | skill         |
-      | a plugin's check                    | PreToolUse   | agent       | PreToolUse   | command    | spare        | command    | }         | project           | pi-subagents, missing | installed           | requires pi-subagents | requires pi-subagents | plugin        |
-      | a check of each                     | PreToolUse   | agent       | PreToolUse   | agent      | spare        | command    | }         | project           | pi-subagents, missing | installed           | requires pi-subagents | requires pi-subagents | plugin, skill |
-      | a skill's check on SubagentStop     | PreToolUse   | command     | SubagentStop | agent      | spare        | command    | }         | project           |                       | installed           |                       |                       |               |
-      | a plugin's check on SessionStart    | SessionStart | agent       | PreToolUse   | command    | spare        | command    | }         | project           |                       | installed           | hook type mismatch    |                       |               |
-      | a check of a skill with a used name | PreToolUse   | command     | PreToolUse   | command    | guard        | agent      | }         | project           |                       | installed           |                       |                       |               |
-      | a check of a malformed skill        | PreToolUse   | command     | PreToolUse   | command    | spare        | agent      | ]         | project           |                       | installed           | malformed skill       |                       |               |
-      | a plugin's check on SubagentStop    | SubagentStop | agent       | PreToolUse   | command    | spare        | command    | }         | project --partial |                       | partially-installed | unsupported hooks     | unsupported hooks     |               |
-      | a plugin's hook of an unknown type  | PreToolUse   | future_type | PreToolUse   | command    | spare        | command    | }         | project --partial |                       | partially-installed | unsupported hooks     | unsupported hooks     |               |
+      | declaration                         | plugin event | plugin type | skill event  | skill type | spare folder | spare type | spare description | target            | requires              | status              | reasons               | list reasons          | asked         |
+      | a skill's check                     | PreToolUse   | command     | PreToolUse   | agent      | spare        | command    | Stays unused.     | project           | pi-subagents, missing | installed           | requires pi-subagents | requires pi-subagents | skill         |
+      | a plugin's check                    | PreToolUse   | agent       | PreToolUse   | command    | spare        | command    | Stays unused.     | project           | pi-subagents, missing | installed           | requires pi-subagents | requires pi-subagents | plugin        |
+      | a check of each                     | PreToolUse   | agent       | PreToolUse   | agent      | spare        | command    | Stays unused.     | project           | pi-subagents, missing | installed           | requires pi-subagents | requires pi-subagents | plugin, skill |
+      | a skill's check on SubagentStop     | PreToolUse   | command     | SubagentStop | agent      | spare        | command    | Stays unused.     | project           |                       | installed           |                       |                       |               |
+      | a plugin's check on SessionStart    | SessionStart | agent       | PreToolUse   | command    | spare        | command    | Stays unused.     | project           |                       | installed           | hook type mismatch    |                       |               |
+      | a check of a skill with a used name | PreToolUse   | command     | PreToolUse   | command    | guard        | agent      | Stays unused.     | project           |                       | installed           |                       |                       |               |
+      | a check of a malformed skill        | PreToolUse   | command     | PreToolUse   | command    | spare        | agent      | 'Stays' unused.   | project           |                       | installed           | malformed skill       |                       |               |
+      | a plugin's check on SubagentStop    | SubagentStop | agent       | PreToolUse   | command    | spare        | command    | Stays unused.     | project --partial |                       | partially-installed | unsupported hooks     | unsupported hooks     |               |
+      | a plugin's hook of an unknown type  | PreToolUse   | future_type | PreToolUse   | command    | spare        | command    | Stays unused.     | project --partial |                       | partially-installed | unsupported hooks     | unsupported hooks     |               |
 
   Scenario: A check in a skipped skill leaves only the warning about its skill
     Given the marketplace "fixtures" is published as a dir source
@@ -293,8 +293,8 @@ Feature: Hook agent install
     Given the published plugin "demo" of the marketplace "fixtures" has the skill "broken" with this skill file:
       """
       ---
-      description: Stays unused.
-      hooks: {"PreToolUse": [{"hooks": [{"type": "agent", "prompt": "Check $ARGUMENTS"}]}]]
+      description: 'Stays' unused.
+      hooks: {"PreToolUse": [{"hooks": [{"type": "agent", "prompt": "Check $ARGUMENTS"}]}]}
       ---
 
       Stay unused.

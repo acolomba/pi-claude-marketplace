@@ -5630,9 +5630,22 @@ Noted 2026-11-15 (parity-gaps, Phase 6 re-review IN2-01). `mcpServerEntries` (`b
 
 Noted 2026-11-15 (parity-gaps, Phase 6 review IN-02). `orchestrators/typed-expansion.ts` copies the token pattern and the order in which `edge/skill-aliases.ts` and `edge/command-invocation.ts` take a line. Nothing ties the copies together, so a change to one handler can leave `UserPromptExpansion` hooks told a different command than the line expands to (T-06-27).
 
-## AGTREPAIRSET-01: widen the agents frontmatter repair to Claude Code's full retry set
+## AGTREPAIRSET-01: widen the frontmatter repair to Claude Code's full retry set
 
-Noted 2026-11-14 (parity-gaps, Phase 7, D-PG7-02 residual). The agents repair quotes a single-line plain value with an unquoted `: `, or one that starts with `*`, `&`, `!`, `%`, `@`, or a backtick. Claude Code 2.1.323's retry also quotes a value that holds any of ``{}[]*&#!|>%@` `` anywhere and turns leading tabs into spaces. Widening it needs a split trigger in `shared/frontmatter-repair.ts`, so the skills bridge keeps its colon rule.
+Noted 2026-11-14 (parity-gaps, Phase 7, D-PG7-02 residual). Amended 2026-12-23 (runtime-gaps, Phase 17, D-RG17-09): agents, skills, and commands now share one repair, `repairFrontmatter` in `shared/frontmatter-repair.ts`. It keeps the last copy of a repeated key. It quotes a one-line plain value that holds a colon, or that starts with `*`, `&`, `!`, `%`, `@`, or a backtick, and a value that starts with `[` or `{` when YAML refuses that value alone.
+
+What remains of Claude Code's retry, for all three kinds:
+
+- It quotes a value that holds any of ``{}[]*&#!|>%@` `` anywhere. So a value that starts with `]`, `}`, `|`, or `>` and that YAML refuses is read there, and the block stays unreadable here. A `#` comment beside a refused value becomes text there, so `disallowed-tools: Read # Write` also limits `Write`. Here it stays a comment, unless the line holds a colon or starts with a refused character.
+- It turns leading tabs into spaces, by the strings of the 2.1.323 binary. A run of 2.1.357 with a line indented by a tab applied no limit, so measure this before building it.
+- Its YAML reader keeps the last copy of a repeated key in forms that the repair does not find: an explicit key (`? tools`), a key repeated inside a nested mapping, and a quoted key with an escape.
+
+Two results of the text form of a list differ:
+
+- A list in quote marks, such as `disallowed-tools: "[Read, Write, Bash]"`, limits every named tool here and only `Write` in Claude Code, because the first and last names keep a bracket there. The stricter reading stays, because a limit must not fail open (D-RG5-04).
+- An agent's `tools: [*]` without quote marks, and `"[*]"`, grant every tool here. Claude Code 2.1.357 refuses to launch that agent, because the list names no tool.
+
+An agent's `tools: [Read`, with no closing bracket, is text too, and it names no tool. So the install of its plugin is refused, as for each agent whose list maps to no tool (AG-11). Before D-RG17-09 the agent loaded with every tool.
 
 ## AGTWORKFLOWAMBIENT-01: a no-tools agent's child is offered the engine's workflow tools
 

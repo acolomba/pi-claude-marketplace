@@ -554,7 +554,7 @@ test("neutralizes malformed frontmatter and preserves exact substituted body byt
   // The fallback description is the first body line, cut at 100 characters,
   // so that line names no path: a temporary directory can be longer.
   const malformedSource =
-    "---\ntitle: Deploy: the whole thing\ndescription: never reached\n---\n\n" +
+    "---\ntitle: 'Deploy' the whole thing\ndescription: never reached\n---\n\n" +
     "Run the deployment.\n\nRoot: ${CLAUDE_PLUGIN_ROOT}\n";
   const expectedBytes =
     '---\n"description": "Run the deployment."\n' +
@@ -566,8 +566,8 @@ test("neutralizes malformed frontmatter and preserves exact substituted body byt
     "---\n" +
     `\nRun the deployment.\n\nRoot: ${pluginRoot}\n`;
   const expectedParseError =
-    "Nested mappings are not allowed in compact mappings at line 1, column 8:\n\n" +
-    "title: Deploy: the whole thing\n       ^\n";
+    "Unexpected scalar at node end at line 1, column 17:\n\n" +
+    "title: 'Deploy' the whole thing\n                ^^^^^^^^^^^^^^^\n";
   await mkdir(commandsRoot, { recursive: true });
   await writeFile(path.join(commandsRoot, "bad-command.md"), malformedSource);
 
@@ -1158,9 +1158,10 @@ test("normalizes lone-CR and repeated malformed blocks to exact body bytes", asy
   const locations = await createProjectLocations(t, "commands-stage-malformed-rows-");
   const pluginRoot = await createPluginRoot(t, "commands-malformed-rows-source-");
   const commandsRoot = path.join(pluginRoot, "commands");
-  const loneCrSource = "---\rbad: one: two\r---\r\rLone CR body.\r";
-  const repeatedSource = "---\nalpha: one: two\n---\n---\nbeta: three: four\n---\nRepeated body.\n";
-  const frontmatterOnlySource = "---\nbad: one: two\n---";
+  const loneCrSource = "---\rbad: 'one' two\r---\r\rLone CR body.\r";
+  const repeatedSource =
+    "---\nalpha: 'one' two\n---\n---\nbeta: 'three' four\n---\nRepeated body.\n";
+  const frontmatterOnlySource = "---\nbad: 'one' two\n---";
   await mkdir(commandsRoot, { recursive: true });
   await writeFile(path.join(commandsRoot, "lone-cr.md"), loneCrSource);
   await writeFile(path.join(commandsRoot, "repeated.md"), repeatedSource);
@@ -1221,8 +1222,8 @@ test("cleans staging when a repeated malformed block reaches the no-opening safe
   const locations = await createProjectLocations(t, "commands-stage-no-opening-");
   const pluginRoot = await createPluginRoot(t, "commands-no-opening-source-");
   const commandsRoot = path.join(pluginRoot, "commands");
-  const repeatedRemainder = "---\nbeta: three: four\n---\nPlain body.\n";
-  const commandSource = `---\nalpha: one: two\n---\n${repeatedRemainder}`;
+  const repeatedRemainder = "---\nbeta: 'three' four\n---\nPlain body.\n";
+  const commandSource = `---\nalpha: 'one' two\n---\n${repeatedRemainder}`;
   let remainderOpeningChecks = 0;
   t.mock.method(
     String.prototype,
@@ -1269,8 +1270,8 @@ test("cleans staging when a repeated malformed block reaches the no-close safegu
   const locations = await createProjectLocations(t, "commands-stage-no-close-");
   const pluginRoot = await createPluginRoot(t, "commands-no-close-source-");
   const commandsRoot = path.join(pluginRoot, "commands");
-  const repeatedRemainder = "---\nbeta: three: four\n---\nPlain body.\n";
-  const commandSource = `---\nalpha: one: two\n---\n${repeatedRemainder}`;
+  const repeatedRemainder = "---\nbeta: 'three' four\n---\nPlain body.\n";
+  const commandSource = `---\nalpha: 'one' two\n---\n${repeatedRemainder}`;
   let remainderCloseSearches = 0;
   t.mock.method(
     String.prototype,
