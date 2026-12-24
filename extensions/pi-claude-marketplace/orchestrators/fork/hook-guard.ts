@@ -2,7 +2,7 @@ import { statSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { createLimitCompiler } from "../run-settings/limit-rules.ts";
+import { createLimitCompiler, namedRules } from "../run-settings/limit-rules.ts";
 
 import {
   deleteForkLaunch,
@@ -81,7 +81,10 @@ export function createAgentGuard(
 
       const active = snapshot(openLimits);
       const native = inspectionTools(active, ctx);
-      const rules = [...new Set([...active, "Agent", "Workflow"])];
+      // D-RG17-06: the launch holds the rules that `*` stands for and not `*`,
+      // under which the child's judge would refuse the result tool too, so the
+      // hook would give no verdict.
+      const rules = [...new Set([...namedRules(active), "Agent", "Workflow"])];
       if (setForkLaunch(name, { rules }, slot) !== "set") {
         return undefined;
       }

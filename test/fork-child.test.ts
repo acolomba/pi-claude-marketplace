@@ -45,12 +45,20 @@ interface LoadedChild {
   readonly agentStart: StartListener;
 }
 
+/** How often a case's judge reads Pi's tools and Pi's commands. */
+interface PiReads {
+  readonly tools: number;
+  readonly commands: number;
+}
+
 // A Pi on which the entry may register exactly two listeners, which it
-// records in order; `tools` is the tool list the judge may read.
+// records in order; `tools` is the tool list the judge may read, beside an
+// empty list of commands.
 function piWithTools(
   registered: string[],
   listeners: Map<string, unknown>,
   tools?: readonly string[],
+  reads: PiReads = { tools: 1, commands: 0 },
 ): ExtensionAPI {
   const pi = mock<ExtensionAPI>({ exactParams: true, name: "extension API" });
   // eslint-disable-next-line @typescript-eslint/unbound-method -- strong-mock records the order of the registrations through the method reference
@@ -68,16 +76,26 @@ function piWithTools(
           sourceInfo: { ...toolInfo(name).sourceInfo, path: "<inline:pi-subagents:fanout-child>" },
         })),
       )
-      .times(1);
+      .times(reads.tools);
+  }
+
+  if (reads.commands > 0) {
+    when(() => pi.getCommands())
+      .thenReturn([])
+      .times(reads.commands);
   }
 
   return pi;
 }
 
-function loadChild(slot: object, tools?: readonly string[]): LoadedChild & { pi: ExtensionAPI } {
+function loadChild(
+  slot: object,
+  tools?: readonly string[],
+  reads?: PiReads,
+): LoadedChild & { pi: ExtensionAPI } {
   const registered: string[] = [];
   const listeners = new Map<string, unknown>();
-  const pi = piWithTools(registered, listeners, tools);
+  const pi = piWithTools(registered, listeners, tools, reads);
   forkChild(pi, slot);
   return {
     pi,
@@ -498,6 +516,79 @@ for (const { tool, input, denied } of [
       reason: `Permission to use ${denied} has been denied.`,
     });
     verify(child.pi);
+  });
+}
+
+test("D-RG17-06: a hook child under the rule * keeps its result tool and loses every other tool", async (t) => {
+  // arrange
+  setChildMarker(t, undefined);
+  const slot = {};
+  const guard = createAgentGuard(() => ["*"], { slot })(AGENT, CTX);
+  assert.ok(guard);
+  const child = loadChild(slot, ["read", "bash", "structured_output"], { tools: 4, commands: 4 });
+  child.agentStart(TAGGED, CTX);
+
+  // act
+  const answer = await child.toolCall(toolCall("structured_output", { value: { ok: true } }), CTX);
+  const read = await child.toolCall(toolCall("read", { path: "private.txt" }), CTX);
+  const bash = await child.toolCall(toolCall("bash", { command: "echo ok" }), CTX);
+
+  // assert
+  assert.strictEqual(answer, undefined);
+  assert.deepStrictEqual(read, {
+    block: true,
+    reason: "Permission to use Read has been denied.",
+  });
+  assert.deepStrictEqual(bash, {
+    block: true,
+    reason: "Permission to use Bash has been denied.",
+  });
+  verify(child.pi);
+});
+
+for (const { rule, call, reads, verdict } of [
+  {
+    rule: "*",
+    call: toolCall("read", { path: "notes.txt" }),
+    reads: { tools: 1, commands: 1 },
+    verdict: { block: true, reason: "Permission to use Read has been denied." },
+  },
+  {
+    rule: "*",
+    call: toolCall("pi_claude_marketplace_list", {}),
+    reads: { tools: 2, commands: 2 },
+    verdict: {
+      block: true,
+      reason: "Permission to use pi_claude_marketplace_list has been denied.",
+    },
+  },
+  {
+    rule: "mcp__*",
+    call: toolCall("mcp__srv__echo", {}),
+    reads: { tools: 2, commands: 0 },
+    verdict: { block: true, reason: "Error: No such tool available: mcp__srv__echo" },
+  },
+  {
+    rule: "mcp__*",
+    call: toolCall("read", { path: "notes.txt" }),
+    reads: { tools: 2, commands: 2 },
+    verdict: undefined,
+  },
+]) {
+  test(`D-RG17-06: a waiting fork's child under the rule ${rule} judges a ${call.toolName} call`, async (t) => {
+    // arrange
+    setChildMarker(t, undefined);
+    const slot = {};
+    setForkLaunch(AGENT, { rules: [rule] }, slot);
+    const { agentStart, toolCall: onToolCall, pi } = loadChild(slot, [call.toolName], reads);
+    agentStart(TAGGED, CTX);
+
+    // act
+    const judged = await onToolCall(call, CTX);
+
+    // assert
+    assert.deepStrictEqual(judged, verdict);
+    verify(pi);
   });
 }
 

@@ -140,7 +140,7 @@ const RULES_OF_EVERY_TOOL: readonly string[] = [
 ];
 
 /** D-RG17-06: `rules` with each `*` replaced by the rules that it stands for. */
-function namedRules(rules: readonly string[]): string[] {
+export function namedRules(rules: readonly string[]): string[] {
   return rules.flatMap((rule) => (rule === EVERY_TOOL_RULE ? RULES_OF_EVERY_TOOL : [rule]));
 }
 

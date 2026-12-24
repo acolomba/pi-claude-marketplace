@@ -28,6 +28,7 @@ for (const { rules, tools, excludeTools } of [
     tools: [],
     excludeTools: ["read", "grep", "find", "ls"],
   },
+  { rules: ["*"], tools: [], excludeTools: ["read", "grep", "find", "ls"] },
 ]) {
   test(`a child without a loaded entry receives only the tools allowed by ${JSON.stringify(rules)}`, () => {
     // arrange
@@ -73,6 +74,41 @@ test("a hook guard snapshots the active rules when the child launches", () => {
     launch: { rules: ["Read", "Agent", "Workflow"] },
   });
   assert.strictEqual(guard.loaded(), false);
+});
+
+test("D-RG17-06: the launch of a check under the rule * holds the rules that it stands for", () => {
+  // arrange
+  const slot = {};
+  const limits = ["*"];
+  const guard = createAgentGuard(() => limits, { slot })(NAME, quietContext());
+
+  // act
+  const registered = readForkLaunch(NAME, slot);
+  const current = guard?.current();
+  limits.push("Read");
+
+  // assert
+  assert.deepStrictEqual(registered, {
+    kind: "launch",
+    launch: {
+      rules: [
+        "Bash",
+        "PowerShell",
+        "Read",
+        "Edit",
+        "Write",
+        "Grep",
+        "Glob",
+        "LS",
+        "Agent",
+        "Skill",
+        "Workflow",
+        "mcp__*",
+      ],
+    },
+  });
+  assert.strictEqual(current, true);
+  assert.strictEqual(guard?.current(), false);
 });
 
 test("a path-specific Read rule excludes every inspection tool before the guard loads", () => {
