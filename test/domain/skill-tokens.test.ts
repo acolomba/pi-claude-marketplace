@@ -4,6 +4,7 @@ import { describe, test } from "node:test";
 import {
   resolveSkillReference,
   rewriteMarkdownReferences,
+  rewriteSourceReferences,
 } from "../../extensions/pi-claude-marketplace/domain/skill-tokens.ts";
 import { setCasePlatform } from "../platform/case-platform.ts";
 
@@ -622,6 +623,76 @@ describe("rewriteMarkdownReferences", () => {
 
       // assert
       assert.strictEqual(rewritten, "Use /skill:acme-baz when linting.\n");
+    });
+  }
+});
+
+describe("rewriteSourceReferences", () => {
+  const names = {
+    skills: ["acme-foo"],
+    skillsByFolderName: new Map(),
+    commands: ["acme:lint"],
+    workflows: [],
+  };
+
+  test("SKTK-01: rewrites the body and the fields that a model or a user reads as text", () => {
+    // arrange
+    const content = [
+      "---",
+      "description: |",
+      "  Runs before acme:lint.",
+      "",
+      "  Then acme:foo.",
+      'when_to_use: "Before acme:lint"',
+      "argument-hint: acme:foo",
+      "---",
+      "agent: acme:lint",
+      "",
+    ].join("\n");
+
+    // act
+    const rewritten = rewriteSourceReferences(content, "acme", names);
+
+    // assert
+    assert.strictEqual(
+      rewritten,
+      [
+        "---",
+        "description: |",
+        "  Runs before /acme:lint.",
+        "",
+        "  Then /skill:acme-foo.",
+        'when_to_use: "Before /acme:lint"',
+        "argument-hint: /skill:acme-foo",
+        "---",
+        "agent: /acme:lint",
+        "",
+      ].join("\n"),
+    );
+  });
+
+  for (const line of [
+    "agent: acme:lint",
+    "agent: acme:foo",
+    "allowed-tools: Skill(acme:lint)",
+    "arguments: [acme:lint]",
+    "disallowed-tools: Skill(acme:foo)",
+    "hooks: { PreToolUse: [{ matcher: Skill, hooks: [{ if: Skill(acme:foo) }] }] }",
+    "metadata: acme:lint",
+    "model: acme:lint",
+    "name: acme:foo",
+    "paths: acme:lint",
+  ]) {
+    test(`D-RG6-03: keeps the field ${JSON.stringify(line)} after a rewritten description`, () => {
+      // act
+      const rewritten = rewriteSourceReferences(
+        `---\ndescription: Runs acme:lint.\n${line}\n---\n`,
+        "acme",
+        names,
+      );
+
+      // assert
+      assert.strictEqual(rewritten, `---\ndescription: Runs /acme:lint.\n${line}\n---\n`);
     });
   }
 });

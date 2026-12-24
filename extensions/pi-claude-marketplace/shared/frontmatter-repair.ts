@@ -252,6 +252,9 @@ const TOP_LEVEL_KEY_NAME = /^("[^"\\]*"|'[^']*'|[^\s:#"'][^\s:#]*)[ \t]*:(?=\s|$
  */
 const OPEN_VALUE_LINE = /^(?:\s|[\]}]|-(?:\s|$))/;
 
+/** A top-level line whose value starts with an anchor, as in `a: &x b`. */
+const ANCHORED_VALUE = /^[^:]*:\s+&/;
+
 /**
  * The key a top-level line writes, without its quote marks, and whether its
  * value is empty on the key line, which leaves room for a list whose items
@@ -329,6 +332,39 @@ export function topLevelNodeSpan(
   return start === -1
     ? undefined
     : { start, end: duplicateKeySpanEnd(lines, start, blockEnd, true) };
+}
+
+/**
+ * D-RG6-03: `content` with `change` applied to each line of its body and of the
+ * top-level nodes of `keys` in its frontmatter block. Every other line of the
+ * block stays as it is, so a key in a form that `topLevelKey` does not read
+ * keeps its value. So does a node whose value has an anchor on the key line,
+ * because an alias can make it the value of another key. A lone CR ends a
+ * line, as it does for Pi.
+ */
+export function mapBodyAndNodes(
+  content: string,
+  keys: ReadonlySet<string>,
+  change: (line: string) => string,
+): string {
+  const lines = content.split(/(?<=\n|\r(?!\n))/);
+  const closing = content.startsWith("---") ? frontmatterBlockEnd(lines) : lines.length;
+  const bodyStart = closing === lines.length ? 0 : closing;
+  let inNode = false;
+  return lines
+    .map((line, index) => {
+      if (index >= bodyStart) {
+        return change(line);
+      }
+
+      if (!OPEN_VALUE_LINE.test(line) && !line.startsWith("#")) {
+        const key = topLevelKey(line)?.key;
+        inNode = key !== undefined && keys.has(key) && !ANCHORED_VALUE.test(line);
+      }
+
+      return inNode ? change(line) : line;
+    })
+    .join("");
 }
 
 /**

@@ -8,6 +8,7 @@ import {
   fillQuotedLine,
   frontmatterBlockEnd,
   keyValueEnd,
+  mapBodyAndNodes,
   repairFrontmatter,
   topLevelNodeSpan,
 } from "../../extensions/pi-claude-marketplace/shared/frontmatter-repair.ts";
@@ -239,6 +240,75 @@ describe("topLevelNodeSpan", () => {
 
       // assert
       assert.strictEqual(nodeSpan, undefined);
+    });
+  }
+});
+
+describe("mapBodyAndNodes", () => {
+  for (const { form, content, mapped } of [
+    {
+      form: "the named node and the body",
+      content: "---\nk: x\na: x\n---\nx\n",
+      mapped: "---\nk: X\na: x\n---\nX\n",
+    },
+    {
+      form: "each copy of a repeated key",
+      content: "---\nk: x\na: x\nk: x\n---\n",
+      mapped: "---\nk: X\na: x\nk: X\n---\n",
+    },
+    {
+      form: "every line of a block scalar",
+      content: "---\nk: |\n  x\n\n  x\na:\n  - x\n---\n",
+      mapped: "---\nk: |\n  X\n\n  X\na:\n  - x\n---\n",
+    },
+    {
+      form: "a list that goes on after a column-0 comment",
+      content: "---\nk:\n- x\n# note\n- x\n---\n",
+      mapped: "---\nk:\n- X\n# note\n- X\n---\n",
+    },
+    {
+      form: "no explicit key after the named node",
+      content: "---\nk: x\n? a\n: x\n---\n",
+      mapped: "---\nk: X\n? a\n: x\n---\n",
+    },
+    {
+      form: "no value that another key takes through an alias",
+      content: "---\nk: &l x\na: *l\n---\n",
+      mapped: "---\nk: &l x\na: *l\n---\n",
+    },
+    {
+      form: "no line of an indented block",
+      content: "---\n  k: x\n  a: x\n---\nx\n",
+      mapped: "---\n  k: x\n  a: x\n---\nX\n",
+    },
+    {
+      form: "the lines that a CRLF ends",
+      content: "---\r\nk: x\r\na: x\r\n---\r\nx\r\n",
+      mapped: "---\r\nk: X\r\na: x\r\n---\r\nX\r\n",
+    },
+    {
+      form: "the lines that a lone CR ends",
+      content: "---\rk: x\ra: x\r---\rx\r",
+      mapped: "---\rk: X\ra: x\r---\rX\r",
+    },
+    {
+      form: "a whole text with no closing fence",
+      content: "---\nk: x\na: x\n",
+      mapped: "---\nk: X\na: X\n",
+    },
+    {
+      form: "a whole text with no opening fence",
+      content: "x\n---\na: x\n---\n",
+      mapped: "X\n---\na: X\n---\n",
+    },
+    { form: "an empty text", content: "", mapped: "" },
+  ]) {
+    test(`changes ${form}`, () => {
+      // act
+      const text = mapBodyAndNodes(content, new Set(["k"]), (line) => line.replaceAll("x", "X"));
+
+      // assert
+      assert.strictEqual(text, mapped);
     });
   }
 });

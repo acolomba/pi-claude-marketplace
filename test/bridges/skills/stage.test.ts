@@ -1246,8 +1246,12 @@ describe("prepareStageSkills", () => {
     {
       form: "that is the alias of another field",
       sourceLines: "metadata: &l Skill(acme:helper)\ndisallowed-tools: *l\n",
-      stagedLines:
-        'metadata: &l Skill(/skill:acme-helper)\ndisallowed-tools: "Skill(acme:helper)"\n',
+      stagedLines: "metadata: &l Skill(acme:helper)\ndisallowed-tools: *l\n",
+    },
+    {
+      form: "behind an explicit key",
+      sourceLines: "? disallowed-tools\n: Skill(acme:helper)\n",
+      stagedLines: "? disallowed-tools\n: Skill(acme:helper)\n",
     },
   ]) {
     test(`D-RG5-04 keeps the Claude Code name of a tool limit ${form}`, async (t) => {
@@ -1268,15 +1272,82 @@ describe("prepareStageSkills", () => {
     });
   }
 
-  test("D-RG17-09 refuses a skill whose tool limit would be renamed in a form that no line can replace", async (t) => {
-    // act & assert
-    await assert.rejects(
-      stageSingleSkill(
-        t,
-        "helper",
-        "---\nname: helper\ndescription: Helps\n? disallowed-tools\n: Skill(acme:helper)\n---\nBody.\n",
-      ),
-      { message: /^skill "acme-helper" cannot be staged, because / },
+  for (const { field, sourceLines } of [
+    { field: "agent", sourceLines: "context: fork\nagent: acme:helper\n" },
+    { field: "allowed-tools", sourceLines: "allowed-tools: Agent(acme:helper), Read\n" },
+    { field: "arguments", sourceLines: "arguments: [acme:helper]\n" },
+    { field: "model", sourceLines: "model: acme:helper\n" },
+    { field: "metadata", sourceLines: "metadata: acme:helper\n" },
+  ]) {
+    test(`D-RG6-03 stages the ${field} of a skill as the author wrote it when a skill has the same name`, async (t) => {
+      // arrange
+      const files = {
+        "caller/SKILL.md": `---\nname: caller\ndescription: Runs acme:helper.\n${sourceLines}---\nRun acme:helper.\n`,
+        "helper/SKILL.md": "---\nname: helper\ndescription: Helps\n---\n",
+      };
+
+      // act
+      const { prepared } = await stageSkillFiles(t, files);
+      const staged = await readFile(
+        path.join(prepared.stagingRoot, "acme-caller", "SKILL.md"),
+        "utf8",
+      );
+
+      // assert
+      assert.strictEqual(
+        staged.replace(/^pi-claude-marketplace: .*\n/m, ""),
+        `---\nname: acme-caller\ndescription: Runs /skill:acme-helper.\n${sourceLines}---\nRun /skill:acme-helper.\n`,
+      );
+    });
+  }
+
+  test("D-RG10-02 keeps the names in a skill's hooks as the author wrote them, in the staged field and in the record", async (t) => {
+    // arrange
+    const hooksLines =
+      "hooks:\n" +
+      "  PreToolUse:\n" +
+      "    - matcher: mcp__x|acme:helper\n" +
+      "      hooks:\n" +
+      "        - { type: command, if: Skill(acme:helper), command: run acme:helper }\n" +
+      "        - { type: prompt, prompt: Judge acme:helper }\n" +
+      "        - { type: mcp_tool, server: s, tool: t, input: { name: acme:helper } }\n";
+    const recordedHooks =
+      '{"PreToolUse":[{"matcher":"mcp__x|acme:helper","hooks":[' +
+      '{"type":"command","if":"Skill(acme:helper)","command":"run acme:helper"},' +
+      '{"type":"prompt","prompt":"Judge acme:helper"},' +
+      '{"type":"mcp_tool","server":"s","tool":"t","input":{"name":"acme:helper"}}]}]}';
+
+    // act
+    const { stagedBytes, pluginRoot, pluginDataDir } = await stageSingleSkill(
+      t,
+      "helper",
+      `---\nname: helper\ndescription: Runs acme:helper.\n${hooksLines}---\nBody.\n`,
+    );
+
+    // assert
+    assert.strictEqual(
+      stagedBytes,
+      `---\nname: acme-helper\ndescription: Runs /skill:acme-helper.\n${hooksLines}` +
+        `pi-claude-marketplace: {"names":["acme:helper","helper"],"pluginRoot":${JSON.stringify(pluginRoot)},` +
+        `"pluginData":${JSON.stringify(pluginDataDir)},"hooks":${recordedHooks}}\n---\nBody.\n`,
+    );
+  });
+
+  test("SKTK-01 rewrites a reference in the when_to_use and the argument hint of a skill", async (t) => {
+    // act
+    const { stagedBytes, pluginRoot, pluginDataDir } = await stageSingleSkill(
+      t,
+      "helper",
+      "---\nname: helper\ndescription: Helps\nwhen_to_use: Before acme:helper\nargument-hint: for acme:helper\n---\nBody.\n",
+    );
+
+    // assert
+    assert.strictEqual(
+      stagedBytes,
+      '---\nname: acme-helper\ndescription: "Helps Before /skill:acme-helper"\n' +
+        "when_to_use: Before /skill:acme-helper\nargument-hint: for /skill:acme-helper\n" +
+        recordLine(["acme:helper", "helper"], pluginRoot, pluginDataDir) +
+        "---\nBody.\n",
     );
   });
 
