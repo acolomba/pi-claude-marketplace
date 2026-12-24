@@ -26,6 +26,13 @@
 // stated, and the background update's two listeners are the SIXTH `input` and
 // the SECOND `session_shutdown` expectation.
 //
+// D-FCH-01, D-FCH-02: the offer of the hooks to foreground children registers
+// a `tool_call` and a `session_shutdown` listener after all others, and none
+// in a background child. The context of the notification boundary has no
+// session manager, so an offer from it fails and leaves nothing behind. The
+// cases about the offer load the factory on `makeMockPi` with a real session
+// manager, because they run the listeners of an event in order, as Pi does.
+//
 // This suite reads `createNotificationBoundary` from `test/edge/`, so it is a
 // cross-tier consumer of that helper alongside the four already recorded ones.
 // Duplicating the helper per tier is what the single definition exists to
@@ -61,12 +68,15 @@ import { SessionManager } from "@earendil-works/pi-coding-agent";
 import { It, mock, UnexpectedProperty, verify, when } from "strong-mock";
 
 import { createHooksRuntime } from "../extensions/pi-claude-marketplace/bridges/hooks/runtime.ts";
+import childHooks from "../extensions/pi-claude-marketplace/child-hooks.ts";
 import claudeMarketplaceExtension from "../extensions/pi-claude-marketplace/index.ts";
 import * as entryModule from "../extensions/pi-claude-marketplace/index.ts";
+import { readForkLaunch } from "../extensions/pi-claude-marketplace/orchestrators/fork/fork-launch.ts";
 import {
   loadState,
   STATE_SCHEMA_VERSION,
 } from "../extensions/pi-claude-marketplace/persistence/state-io.ts";
+import { publishChildHooks } from "../extensions/pi-claude-marketplace/shared/child-hooks-slot.ts";
 import { scopeRootsSharedText } from "../extensions/pi-claude-marketplace/shared/notification-grammar.ts";
 
 import {
@@ -78,6 +88,7 @@ import { createNotificationBoundary, expectSoftDepProbes } from "./edge/notifica
 import { retryTree } from "./orchestrators/plugin/scope-tree-inventory.ts";
 import { captureDebugLog } from "./platform/debug-log-capture.ts";
 import { createHermeticEnvironment } from "./platform/hermetic-environment.ts";
+import { makeCtx, makeMockPi } from "./platform/mock-pi.ts";
 
 import type {
   AgentBeforeSettleEvent,
@@ -103,6 +114,7 @@ import type {
   ToolResultEvent,
   ToolResultEventResult,
 } from "../extensions/pi-claude-marketplace/platform/pi-api.ts";
+import type { ChildHooksOffer } from "../extensions/pi-claude-marketplace/shared/child-hooks-slot.ts";
 import type { Notification } from "./edge/notification-boundary.ts";
 import type {
   AgentStartEvent,
@@ -234,6 +246,9 @@ const CWD_READ_MCP_SERVER_REFRESH = 5;
 const CWD_READ_PLUGIN_PATH_RECOMPUTE = 6;
 const CWD_READ_PLUGIN_OPTIONS = 7;
 const CWD_READS_PER_DISCOVER = 8;
+
+const CHILD_HOOKS_SLOT = Symbol.for("pi-claude-marketplace.child-hooks.v1");
+const REQUIRED_CHILD_EXTENSIONS = Symbol.for("pi-subagents.required-child-extensions.v1");
 
 /** The start of every option variable name the extension owns (D-PG10-23). */
 const OWNED_OPTION_PREFIX = "PI_CLAUDE_MARKETPLACE_OPTION_";
@@ -377,6 +392,10 @@ async function createHermeticScope(t: TestContext, label: string): Promise<Herme
       restoreEnv(key, previous);
     }
 
+    // D-FCH-01, D-FCH-02: what a load offers to its children outlives the case.
+    Reflect.deleteProperty(globalThis, CHILD_HOOKS_SLOT);
+    Reflect.deleteProperty(globalThis, REQUIRED_CHILD_EXTENSIONS);
+
     await rm(processRoot, { recursive: true, force: true });
   });
   process.chdir(processRoot);
@@ -422,6 +441,29 @@ function expectIdleClockListeners(pi: ExtensionAPI): void {
       "session_shutdown",
       It.willCapture<EventListener<SessionShutdownEvent>>("idle clock shutdown"),
     );
+  })
+    .thenReturn()
+    .times(1);
+}
+
+// D-FCH-01, D-FCH-02: the two listeners of the offer to foreground children,
+// which the factory registers last, and none in a pi-subagents child.
+function expectChildHooksListeners(
+  pi: ExtensionAPI,
+  toolCall: EventListener<ToolCallEvent>,
+  shutdown: EventListener<SessionShutdownEvent>,
+): void {
+  if (process.env.PI_SUBAGENT_CHILD === "1") {
+    return;
+  }
+
+  when(() => {
+    pi.on("tool_call", toolCall);
+  })
+    .thenReturn()
+    .times(1);
+  when(() => {
+    pi.on("session_shutdown", shutdown);
   })
     .thenReturn()
     .times(1);
@@ -795,6 +837,10 @@ async function loadExtension(
   })
     .thenReturn()
     .times(1);
+  const childHooksToolCall = It.willCapture<EventListener<ToolCallEvent>>("child hooks tool call");
+  const childHooksShutdown =
+    It.willCapture<EventListener<SessionShutdownEvent>>("child hooks shutdown");
+  expectChildHooksListeners(pi, childHooksToolCall, childHooksShutdown);
 
   await claudeMarketplaceExtension(pi, buildRuntime);
 
@@ -1825,7 +1871,7 @@ test("constructs one runtime, completion cache, reconcile operation and reset op
 
   // act
   const hydrationConstruction = source.match(
-    /createHooksHydration\(hooksRuntime, \{\s*loadState,\s*readHooksJson,\s*readMcpServerNames: recordedMcpServerNames,\s*\}\)/g,
+    /HOOKS_HYDRATION = \{[^}]*\}|createHooksHydration\([^)]*\)|hydration: HOOKS_HYDRATION/g,
   );
 
   // assert
@@ -1833,7 +1879,7 @@ test("constructs one runtime, completion cache, reconcile operation and reset op
   assert.deepStrictEqual(
     runtimeConstructions.map((construction) => construction.replaceAll(/\s+/g, " ")),
     [
-      'buildRuntime({ claudeAgent: typeof binding === "object" ? binding.claudeAgent : undefined, backgroundChild: child, acquireAgentGuard, })',
+      'buildRuntime({ claudeAgent: typeof binding === "object" ? binding.claudeAgent : undefined, backgroundChild: child, acquireAgentGuard, childReports, })',
     ],
   );
   assert.deepStrictEqual(cacheConstructions, ["createCompletionCache()"]);
@@ -1846,7 +1892,9 @@ test("constructs one runtime, completion cache, reconcile operation and reset op
   assert.deepStrictEqual(
     hydrationConstruction?.map((construction) => construction.replaceAll(/\s+/g, " ")),
     [
-      "createHooksHydration(hooksRuntime, { loadState, readHooksJson, readMcpServerNames: recordedMcpServerNames, })",
+      "HOOKS_HYDRATION = { loadState, readHooksJson, readMcpServerNames: recordedMcpServerNames }",
+      "hydration: HOOKS_HYDRATION",
+      "createHooksHydration(hooksRuntime, HOOKS_HYDRATION)",
     ],
   );
   assert.deepStrictEqual(reconcileConstructions, ["createApplyReconcile({ loadState })"]);
@@ -3756,4 +3804,378 @@ test("D-RG7-05: the factory gives the hooks bridge the run record's mark, so the
   // assert
   verifyBoundary();
   verify(switchContext);
+});
+
+/** What pi-subagents reads as the entries that a session requires in its children. */
+const CHILD_HOOKS_ENTRY = [
+  {
+    id: "pi-claude-marketplace",
+    path: path.join(import.meta.dirname, "../extensions/pi-claude-marketplace/child-hooks.ts"),
+  },
+];
+
+const BASH_TOOL_CALL = { type: "tool_call", toolName: "bash", input: { command: "date" } };
+const SUBAGENT_TOOL_CALL = { type: "tool_call", toolName: "subagent", input: {} };
+
+const FORK_SKILL = "hook-owner-scan";
+const FORK_SKILL_TEXT = `---\nname: ${FORK_SKILL}\ncontext: fork\n---\nScan.`;
+
+function forkSkillFile(cwd: string): string {
+  const skills = path.join(cwd, ".pi", "pi-claude-marketplace", "resources", "skills");
+  return path.join(skills, FORK_SKILL, "SKILL.md");
+}
+
+function requiredEntries(): unknown {
+  const registry = Reflect.get(globalThis, REQUIRED_CHILD_EXTENSIONS) as
+    { readonly bySession: ReadonlyMap<string, unknown> } | undefined;
+  return registry && Object.fromEntries(registry.bySession);
+}
+
+/** One load of the whole extension, with its own session, in this process. */
+interface OfferingSession {
+  readonly runtime: ReturnType<typeof createHooksRuntime>;
+  /** Runs the load's handlers of `payload.type` in order, as Pi does, and gives their answers. */
+  readonly fire: (payload: { readonly type: string }) => Promise<unknown[]>;
+  /** Starts the session and loads its resources. */
+  readonly start: () => Promise<void>;
+  /** Has the model read the skill that forks, and gives the launch and the entries of that moment. */
+  readonly fork: () => Promise<{ readonly launch: unknown; readonly entries: unknown }[]>;
+  /** Makes each read of the session's context fail, as Pi does once it replaced the session. */
+  readonly replace: () => void;
+}
+
+async function offeringSession(
+  t: TestContext,
+  cwd: string,
+  sessionId: string,
+): Promise<OfferingSession> {
+  const sourceInfo = {
+    path: forkSkillFile(cwd),
+    source: "extension",
+    scope: "temporary",
+    origin: "top-level",
+  };
+  const commands = [{ name: `skill:${FORK_SKILL}`, source: "skill", sourceInfo }];
+  const { pi, events } = makeMockPi([], commands);
+  Object.assign(pi, { getThinkingLevel: () => "off" });
+  const sessionManager = SessionManager.inMemory(cwd, { id: sessionId });
+  let replaced = false;
+  const ctx = Object.defineProperty(
+    Object.assign(makeCtx(cwd).ctx, { mode: "print" }),
+    "sessionManager",
+    {
+      get: () => {
+        if (replaced) {
+          throw new Error("the session was replaced");
+        }
+
+        return sessionManager;
+      },
+    },
+  );
+  const buildRuntime = t.mock.fn(createHooksRuntime);
+  await claudeMarketplaceExtension(pi, buildRuntime);
+  const runtime = buildRuntime.mock.calls[0]?.result;
+  assert.ok(runtime);
+
+  const fire: OfferingSession["fire"] = async (payload) => {
+    const answers: unknown[] = [];
+    for (const handler of events.get(payload.type) ?? []) {
+      answers.push(await handler(payload, ctx));
+    }
+
+    return answers.filter((answer) => answer !== undefined);
+  };
+
+  const launches: { readonly launch: unknown; readonly entries: unknown }[] = [];
+  pi.events.on("pi-subagents:runtime-agent-register:v1", (request) => {
+    const { name } = request as { readonly name: string };
+    launches.push({ launch: readForkLaunch(name), entries: requiredEntries() });
+  });
+  return {
+    runtime,
+    fire,
+    start: async () => {
+      await fire(Object.assign({ type: "session_start" }, { reason: "startup" }));
+      await fire(discoverEvent(cwd));
+    },
+    fork: async () => {
+      const content = [{ type: "text", text: FORK_SKILL_TEXT }];
+      const input = { path: forkSkillFile(cwd) };
+      await fire(
+        Object.assign(
+          { type: "tool_result" },
+          { toolCallId: "read-1", toolName: "read", input, content, isError: false },
+        ),
+      );
+      return launches.splice(0);
+    },
+    replace: () => {
+      replaced = true;
+    },
+  };
+}
+
+/** A project whose plugin blocks every Bash call and has a skill that forks. */
+async function offeringProject(t: TestContext): Promise<string> {
+  const { cwd } = await createHermeticScope(t, "child-hooks");
+  setEnvForCase(t, { PI_SUBAGENT_CHILD: undefined, PI_CLAUDE_MARKETPLACE_RUN_SETTINGS: undefined });
+  await seedBlockingHookPlugin(cwd, [FORK_SKILL]);
+  await mkdir(path.dirname(forkSkillFile(cwd)), { recursive: true });
+  await writeFile(forkSkillFile(cwd), FORK_SKILL_TEXT);
+  return cwd;
+}
+
+/** Loads the child `sessionId` through the slot, starts its run, and gives the answers to its Bash call. */
+async function childCall(cwd: string, sessionId: string): Promise<unknown[]> {
+  const { pi, events } = makeMockPi([]);
+  const ctx = Object.assign(makeCtx(cwd).ctx, {
+    mode: "print",
+    sessionManager: SessionManager.inMemory(cwd, { id: sessionId }),
+  });
+  await childHooks(pi, globalThis, {});
+  const answers: unknown[] = [];
+  for (const payload of [
+    { type: "session_start", reason: "startup" },
+    {
+      type: "before_agent_start",
+      systemPromptOptions: { customPrompt: '<active_agent name="demo:runner"/>\n\n' },
+    },
+    BASH_TOOL_CALL,
+  ]) {
+    for (const handler of events.get(payload.type) ?? []) {
+      answers.push(await handler(payload, ctx));
+    }
+  }
+
+  return answers.filter((answer) => answer !== undefined);
+}
+
+const OWNED_BLOCK = { block: true, reason: "PreToolUse:Bash hook error: owned hook" };
+
+/** The launch of the skill that forks, with the permission to run the session's hooks. */
+const HOOKED_LAUNCH = {
+  kind: "launch",
+  launch: { rules: [], hooks: { claudeAgent: "general-purpose" } },
+};
+
+const PLAIN_LAUNCH = { kind: "launch", launch: { rules: [] } };
+
+test("D-FCH-01: a load offers its hooks to its children and names their entry to pi-subagents", async (t) => {
+  // arrange
+  const cwd = await offeringProject(t);
+  const main = await offeringSession(t, cwd, "main-session");
+  const beforeLoad = { entries: requiredEntries(), answers: await childCall(cwd, "early") };
+
+  // act
+  await main.start();
+  const answers = await childCall(cwd, "child-1");
+
+  // assert
+  assert.deepStrictEqual(beforeLoad, { entries: undefined, answers: [] });
+  assert.deepStrictEqual(requiredEntries(), { "main-session": CHILD_HOOKS_ENTRY });
+  assert.deepStrictEqual(answers, [OWNED_BLOCK]);
+});
+
+/** The launches that the main session can see, each with its outcome and the entries it finds. */
+const VISIBLE_LAUNCHES: ReadonlyArray<{
+  readonly label: string;
+  readonly launch: (
+    session: OfferingSession,
+    ctx: ExtensionContext,
+  ) => Promise<{ readonly outcome: unknown; readonly entries: unknown }>;
+  readonly outcome: unknown;
+  readonly unofferedOutcome: unknown;
+}> = [
+  {
+    label: "a subagent call",
+    launch: async ({ fire }) => ({
+      outcome: await fire(SUBAGENT_TOOL_CALL),
+      entries: requiredEntries(),
+    }),
+    outcome: [],
+    unofferedOutcome: [],
+  },
+  {
+    label: "a fork",
+    launch: async ({ fork }) => {
+      const [first, ...rest] = await fork();
+      return { outcome: [first?.launch, ...rest], entries: first?.entries };
+    },
+    outcome: [HOOKED_LAUNCH],
+    unofferedOutcome: [PLAIN_LAUNCH],
+  },
+  {
+    label: "an agent check",
+    launch: ({ runtime }, ctx) => {
+      const guard = runtime.acquireAgentGuard?.("pcm-hook-1", ctx);
+      const outcome = guard?.current();
+      guard?.release();
+      return Promise.resolve({ outcome, entries: requiredEntries() });
+    },
+    outcome: true,
+    unofferedOutcome: true,
+  },
+];
+
+for (const { label, launch, outcome } of VISIBLE_LAUNCHES) {
+  test(`D-FCH-01: ${label} refreshes the offer before the child starts`, async (t) => {
+    // arrange
+    const cwd = await offeringProject(t);
+    const main = await offeringSession(t, cwd, "main-session");
+    await main.start();
+    Reflect.deleteProperty(globalThis, REQUIRED_CHILD_EXTENSIONS);
+
+    // act
+    const launched = await launch(main, hookContext(cwd, "main-session"));
+
+    // assert
+    assert.deepStrictEqual(launched, { outcome, entries: { "main-session": CHILD_HOOKS_ENTRY } });
+  });
+}
+
+test("D-FCH-01: a call of another tool does not refresh the offer", async (t) => {
+  // arrange
+  const cwd = await offeringProject(t);
+  const main = await offeringSession(t, cwd, "main-session");
+  await main.start();
+  Reflect.deleteProperty(globalThis, REQUIRED_CHILD_EXTENSIONS);
+
+  // act
+  const answers = await main.fire(BASH_TOOL_CALL);
+
+  // assert
+  assert.deepStrictEqual(answers, [OWNED_BLOCK]);
+  assert.strictEqual(requiredEntries(), undefined);
+});
+
+for (const { label, launch, unofferedOutcome } of VISIBLE_LAUNCHES) {
+  test(`D-FCH-01: ${label} goes on when the offer fails, with one debug line`, async (t) => {
+    // arrange
+    const cwd = await offeringProject(t);
+    const main = await offeringSession(t, cwd, "main-session");
+    publishChildHooks({
+      attach: () => Promise.resolve(),
+      reports: { expected: () => false, of: () => undefined },
+      isOpen: () => true,
+    });
+    const logged = captureDebugLog(t);
+
+    // act
+    const launched = await launch(main, hookContext(cwd, "main-session"));
+
+    // assert
+    assert.deepStrictEqual(launched, { outcome: unofferedOutcome, entries: undefined });
+    assert.deepStrictEqual(
+      logged.filter((line) => line.includes("offer")),
+      [
+        "[hooks] this session does not offer its hooks to its children: another open session of this process offers its own",
+      ],
+    );
+  });
+}
+
+test("D-FCH-02: the end of the session takes the offer back, and no later launch of that load repeats it", async (t) => {
+  // arrange
+  const cwd = await offeringProject(t);
+  const main = await offeringSession(t, cwd, "main-session");
+  await main.start();
+  const held = Reflect.get(globalThis, CHILD_HOOKS_SLOT) as ChildHooksOffer;
+  const lateChild = makeMockPi([]);
+
+  // act
+  await main.fire({ type: "session_shutdown" });
+  await main.fire(SUBAGENT_TOOL_CALL);
+  const forks = await main.fork();
+  main.runtime.acquireAgentGuard?.("pcm-hook-1", hookContext(cwd, "main-session"))?.release();
+  await held.attach(lateChild.pi, "child");
+
+  // assert
+  assert.deepStrictEqual(forks, [{ launch: PLAIN_LAUNCH, entries: {} }]);
+  assert.strictEqual(Reflect.get(globalThis, CHILD_HOOKS_SLOT), undefined);
+  assert.deepStrictEqual(requiredEntries(), {});
+  assert.deepStrictEqual([held.isOpen(), [...lateChild.events.keys()]], [false, []]);
+});
+
+test("FCH-05: a second load in the process changes nothing of the open session's offer", async (t) => {
+  // arrange
+  const cwd = await offeringProject(t);
+  const main = await offeringSession(t, cwd, "main-session");
+  await main.start();
+  const held: unknown = Reflect.get(globalThis, CHILD_HOOKS_SLOT);
+  const inner = await offeringSession(t, cwd, "inner-session");
+
+  // act
+  await inner.start();
+  await inner.fire(SUBAGENT_TOOL_CALL);
+  const forks = await inner.fork();
+  await inner.fire({ type: "session_shutdown" });
+  const answers = await childCall(cwd, "child-1");
+
+  // assert
+  const entries = { "main-session": CHILD_HOOKS_ENTRY };
+  assert.deepStrictEqual(forks, [{ launch: PLAIN_LAUNCH, entries }]);
+  assert.strictEqual(Reflect.get(globalThis, CHILD_HOOKS_SLOT), held);
+  assert.deepStrictEqual(requiredEntries(), entries);
+  assert.deepStrictEqual(answers, [OWNED_BLOCK]);
+  const report = { sessionId: "child-1", marks: { started: true, ended: false } };
+  assert.deepStrictEqual(
+    [main, inner].map(({ runtime }) => runtime.childReports?.of("child-1")),
+    [report, report],
+  );
+});
+
+for (const { label, end } of [
+  {
+    label: "closed",
+    end: async (session: OfferingSession): Promise<void> => {
+      await session.fire({ type: "session_shutdown" });
+    },
+  },
+  {
+    label: "was replaced without its shutdown event",
+    end: (session: OfferingSession): Promise<void> => {
+      session.replace();
+      return Promise.resolve();
+    },
+  },
+]) {
+  test(`FCH-05: the offer of the next load stands once the first session ${label}`, async (t) => {
+    // arrange
+    const cwd = await offeringProject(t);
+    const first = await offeringSession(t, cwd, "first-session");
+    await first.start();
+    const next = await offeringSession(t, cwd, "next-session");
+
+    // act
+    await end(first);
+    await next.start();
+
+    // assert
+    assert.deepStrictEqual(
+      (await next.fork()).map(({ launch }) => launch),
+      [HOOKED_LAUNCH],
+    );
+    assert.deepStrictEqual(
+      Object.entries(requiredEntries() ?? {}).filter(([session]) => session === "next-session"),
+      [["next-session", CHILD_HOOKS_ENTRY]],
+    );
+    assert.deepStrictEqual(await childCall(cwd, "child-1"), [OWNED_BLOCK]);
+  });
+}
+
+test("D-FCH-02: a pi-subagents background child offers nothing and reads no reports", async (t) => {
+  // arrange
+  const cwd = await offeringProject(t);
+  setEnvForCase(t, { PI_SUBAGENT_CHILD: "1" });
+  const child = await offeringSession(t, cwd, "background-child");
+
+  // act
+  await child.start();
+  await child.fire(SUBAGENT_TOOL_CALL);
+
+  // assert
+  assert.strictEqual(Reflect.get(globalThis, CHILD_HOOKS_SLOT), undefined);
+  assert.strictEqual(requiredEntries(), undefined);
+  assert.strictEqual(child.runtime.childReports, undefined);
 });

@@ -687,7 +687,7 @@ Feature: Plugin subagent child
       | Stop             |           | none           |
 
   @mcp
-  Scenario: A real foreground child of an ordinary agent runs no plugin hook for its tool calls
+  Scenario: A real foreground child of an ordinary agent hooks its tools with its own identity, between its SubagentStart and its SubagentStop
     Given the plugin of the real children also has these hooks, each recording its runs:
       | name        | event         | matcher    | form | on reentry | output |
       | child-start | SubagentStart | demo:plain |      |            |        |
@@ -699,25 +699,33 @@ Feature: Plugin subagent child
       | agent      | mode       | state | runner process | session |
       | demo:plain | foreground |       | none           | first   |
     Then the plugin's hooks record these runs in order:
-      | session | event            | tool name | child identity |
-      | startup | SessionEnd       |           | none           |
-      | main    | SessionStart     |           | none           |
-      | main    | UserPromptSubmit |           | none           |
-      | main    | PreToolUse       | Bash      | none           |
-      | main    | PostToolUse      | Bash      | none           |
-      | main    | Stop             |           | none           |
-      | main    | Stop             |           | none           |
-      | main    | UserPromptSubmit |           | none           |
-      | main    | PreToolUse       | Agent     | none           |
-      | main    | SubagentStart    |           | named          |
-      | main    | SubagentStop     |           | named          |
-      | main    | PostToolUse      | Agent     | none           |
-      | main    | Stop             |           | none           |
-      | main    | Stop             |           | none           |
+      | session | event              | tool name | child identity |
+      | startup | SessionEnd         |           | none           |
+      | main    | SessionStart       |           | none           |
+      | main    | UserPromptSubmit   |           | none           |
+      | main    | PreToolUse         | Bash      | none           |
+      | main    | PostToolUse        | Bash      | none           |
+      | main    | Stop               |           | none           |
+      | main    | Stop               |           | none           |
+      | main    | UserPromptSubmit   |           | none           |
+      | main    | PreToolUse         | Agent     | none           |
+      | main    | SubagentStart      |           | named          |
+      | main    | PreToolUse         | Bash      | named          |
+      | main    | PostToolUse        | Bash      | named          |
+      | main    | PreToolUse         | Read      | named          |
+      | main    | PostToolUseFailure | Read      | named          |
+      | main    | SubagentStop       |           | named          |
+      | main    | PostToolUse        | Agent     | none           |
+      | main    | Stop               |           | none           |
+      | main    | Stop               |           | none           |
     Then the real children's hooks record these runs in any order, and no main-session run names a child:
-      | session | event         | tool name | agent type | agent id | transcript path      | CLAUDE_CODE_SESSION_ID | last assistant message | stop hook active | agent transcript path |
-      | main    | SubagentStart |           | demo:plain | first    | session file of main | main                   |                        |                  |                       |
-      | main    | SubagentStop  |           | demo:plain | first    | session file of main | main                   | Done.                  | false            | session file of first |
+      | session | event              | tool name | agent type | agent id | transcript path      | CLAUDE_CODE_SESSION_ID | last assistant message | stop hook active | agent transcript path |
+      | main    | SubagentStart      |           | demo:plain | first    | session file of main | main                   |                        |                  |                       |
+      | main    | PreToolUse         | Bash      | demo:plain | first    | session file of main | main                   |                        |                  |                       |
+      | main    | PostToolUse        | Bash      | demo:plain | first    | session file of main | main                   |                        |                  |                       |
+      | main    | PreToolUse         | Read      | demo:plain | first    | session file of main | main                   |                        |                  |                       |
+      | main    | PostToolUseFailure | Read      | demo:plain | first    | session file of main | main                   |                        |                  |                       |
+      | main    | SubagentStop       |           | demo:plain | first    | session file of main | main                   | Done.                  | false            | session file of first |
 
   @mcp
   Scenario: A real foreground child whose model call fails runs SubagentStart, StopFailure, and PostToolUseFailure in order

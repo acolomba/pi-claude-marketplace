@@ -1,7 +1,9 @@
 import { randomUUID } from "node:crypto";
 import { homedir } from "node:os";
+import { fileURLToPath } from "node:url";
 
 import {
+  createChildHooks,
   createHooksHydration,
   createForkHookObserver,
   createHooksRouting,
@@ -23,6 +25,7 @@ import { aggregateDiscoveredResources } from "./orchestrators/discover.ts";
 import {
   markForkBindingJudged,
   readForkBinding,
+  readForkLaunch,
   withForkRules,
 } from "./orchestrators/fork/fork-launch.ts";
 import { createAgentGuard } from "./orchestrators/fork/hook-guard.ts";
@@ -73,8 +76,14 @@ import { loadState } from "./persistence/state-io.ts";
 import { workflowDirsRelation } from "./persistence/workflow-dirs.ts";
 import { createBuiltinMcpStatusReader } from "./platform/mcp-builtin-status.ts";
 import { createMcpStatusTracker } from "./platform/mcp-status.ts";
+import { createRequiredChildExtension } from "./platform/required-child-extensions.ts";
 import { createSubagentBus } from "./platform/subagent-bus.ts";
 import { isSubagentChild } from "./platform/subagent-child.ts";
+import {
+  offeredReports,
+  publishChildHooks,
+  withdrawChildHooks,
+} from "./shared/child-hooks-slot.ts";
 import { createCompletionCache } from "./shared/completion-cache.ts";
 import { hookDebugLog } from "./shared/debug-log.ts";
 import { errorMessage } from "./shared/errors.ts";
@@ -84,6 +93,7 @@ import { createOwnModelSwitches } from "./shared/own-model-switch.ts";
 import { applyMcpAdapterEnv, applySessionEnv } from "./shared/session-env.ts";
 
 import type { ForkBinding } from "./orchestrators/fork/fork-launch.ts";
+import type { ForkRunner } from "./orchestrators/fork/run-fork.ts";
 import type { ScopeRootsRelation } from "./orchestrators/scope-roots.ts";
 import type { DirectoryRelation } from "./platform/directory-identity.ts";
 import type {
@@ -92,6 +102,114 @@ import type {
   ResourcesDiscoverEvent,
   ResourcesDiscoverResult,
 } from "./platform/pi-api.ts";
+import type { ChildHooksOffer } from "./shared/child-hooks-slot.ts";
+
+// D-PG6-07 / MREC-01: the hooks bridge names a record's MCP servers through
+// the one reader of its stored servers.
+const HOOKS_HYDRATION = { loadState, readHooksJson, readMcpServerNames: recordedMcpServerNames };
+
+/** D-FCH-01, D-FCH-02: one load's offer of its hooks to the children that run in Pi's process. */
+interface ChildHooksOffering {
+  /** Offers the hooks for the session of `ctx`, or refreshes the offer. It never throws. */
+  readonly offer: (ctx: ExtensionContext) => void;
+  /** `launch`, with the offer in front of each call. */
+  readonly offeredFirst: <S, R>(
+    launch: (subject: S, ctx: ExtensionContext) => R,
+  ) => (subject: S, ctx: ExtensionContext) => R;
+  /** Whether this load's own offer stands. */
+  readonly stands: () => boolean;
+  /** Ends all offers of this load. */
+  readonly withdraw: () => void;
+}
+
+/**
+ * D-FCH-01, D-FCH-02: puts this load's hooks bridge where a child in Pi's
+ * process finds it, and names the entry that finds it to pi-subagents.
+ * `hooked` gives the keys of the plugins whose hooks this load holds.
+ */
+function createChildHooksOffering(
+  pi: ExtensionAPI,
+  hooked: () => Iterable<string>,
+): ChildHooksOffering {
+  const entry = createRequiredChildExtension({
+    id: "pi-claude-marketplace",
+    path: fileURLToPath(new URL("child-hooks.ts", import.meta.url)),
+  });
+  let session: { readonly pi: ExtensionAPI; readonly ctx: ExtensionContext } | undefined;
+  let withdrawn = false;
+
+  // A context throws once Pi replaced or disposed of its session.
+  function host(): typeof session {
+    try {
+      session?.ctx.sessionManager.getSessionId();
+      return session;
+    } catch {
+      return undefined;
+    }
+  }
+
+  function stands(): boolean {
+    return host() !== undefined;
+  }
+
+  const own: ChildHooksOffer = {
+    ...createChildHooks({
+      hydration: HOOKS_HYDRATION,
+      host,
+      expected: entry.registered,
+      hooked,
+      readLaunch: readForkLaunch,
+    }),
+    isOpen: stands,
+  };
+
+  // Pi loads the extension again for each session, so a late offer of an
+  // ended load would take the place of the new one's. Pi blocks a tool call
+  // whose handler throws, so a failure leaves only a debug line.
+  function offer(ctx: ExtensionContext): void {
+    if (withdrawn) {
+      return;
+    }
+
+    try {
+      const sessionId = ctx.sessionManager.getSessionId();
+      if (!publishChildHooks(own)) {
+        throw new Error("another open session of this process offers its own");
+      }
+
+      session = { pi, ctx };
+      entry.refresh(sessionId);
+    } catch (error: unknown) {
+      hookDebugLog(`this session does not offer its hooks to its children: ${errorMessage(error)}`);
+    }
+  }
+
+  return {
+    offer,
+    offeredFirst: (launch) => (subject, ctx) => {
+      offer(ctx);
+      return launch(subject, ctx);
+    },
+    stands,
+    withdraw: () => {
+      withdrawn = true;
+      session = undefined;
+      withdrawChildHooks(own);
+      entry.withdraw();
+    },
+  };
+}
+
+// Pi runs a tool only after all `tool_call` handlers of the call, so the
+// offer is fresh when pi-subagents launches the child.
+function registerChildHooksOffering(pi: ExtensionAPI, childHooks: ChildHooksOffering): void {
+  pi.on("tool_call", ({ toolName }, ctx) => {
+    if (toolName === "subagent") {
+      childHooks.offer(ctx);
+    }
+  });
+  pi.on("session_shutdown", childHooks.withdraw);
+}
 
 /**
  * AVAR-01 / AVAR-03: sets pi-mcp-adapter's variables from the given working
@@ -204,13 +322,26 @@ export default async function claudeMarketplaceExtension(
   // its own model_select changes nothing.
   const ownModelSwitches = createOwnModelSwitches();
   const runRecord = createRunRecord(pi, { env: process.env, child, ownSwitches: ownModelSwitches });
-  const acquireAgentGuard = child ? undefined : createAgentGuard(runRecord.limits);
+  // D-FCH-01, D-FCH-02: a background child offers nothing, because each child
+  // has a Pi of its own there.
+  const childHooks = child ? undefined : createChildHooksOffering(pi, hookedPlugins);
+  const acquireAgentGuard = childHooks?.offeredFirst(createAgentGuard(runRecord.limits));
+  // D-FCH-04: a load inside a child has its offer refused, so it reads the main
+  // session's reports. The children that it starts leave theirs there.
+  const childReports = childHooks && offeredReports();
   // D-RG6-03: a fork's child names its agent to its hooks by Claude Code's name.
   const hooksRuntime = buildRuntime({
     claudeAgent: typeof binding === "object" ? binding.claudeAgent : undefined,
     backgroundChild: child,
     acquireAgentGuard,
+    childReports,
   });
+
+  // The offer is made before the runtime, and a child asks only later.
+  function hookedPlugins(): Iterable<string> {
+    return hooksRuntime.parsedConfigEntries().keys();
+  }
+
   const hooksRouting = createHooksRouting(hooksRuntime, { readHooksJson });
   // D-RG10-01: a pi-subagents child starts no skill hook.
   const skillHookSession = child
@@ -238,13 +369,18 @@ export default async function claudeMarketplaceExtension(
   // emits nothing and subscribes to nothing. A waiting fork's child judges
   // the tool limits of the skill and of the run open at the fork's start
   // (D-RG6-04). The main session runs the subagent events of a waiting fork
-  // (D-RG6-03). In a fork's child, a start of the binding's own skill ends
-  // refused (D-RG6-06).
-  const forks = createForkRunner(pi.events, {
+  // (D-RG6-03) that the fork's child did not run itself (D-FCH-04). In a
+  // fork's child, a start of the binding's own skill ends refused (D-RG6-06).
+  const forkRunner = createForkRunner(pi.events, {
     openLimits: runRecord.limits,
     hooks: createForkHookObserver(hooksRuntime, pi),
     binding,
+    offersHooks: childHooks?.stands,
   });
+  const forks: ForkRunner =
+    childHooks === undefined
+      ? forkRunner
+      : { ...forkRunner, run: childHooks.offeredFirst(forkRunner.run) };
   // D-PG6-18: one plugin name cache, which the bridge's resolver of a typed
   // line, the typed refusal, the skill alias handler, and the tool limit
   // judge share, so all see the same table. Creating it calls nothing on Pi.
@@ -260,13 +396,7 @@ export default async function claudeMarketplaceExtension(
   const toolLimitJudge = createToolLimitJudge(pi, pluginNames, inheritedLimits);
   registerRunSettingsEarly(pi, runRecord, toolLimitJudge);
   const pluginUpdateOperations = createUpdateOperations(hooksRouting, completionCache);
-  // D-PG6-07 / MREC-01: the hooks bridge names a record's MCP servers through
-  // the one reader of its stored servers.
-  const hooksHydration = createHooksHydration(hooksRuntime, {
-    loadState,
-    readHooksJson,
-    readMcpServerNames: recordedMcpServerNames,
-  });
+  const hooksHydration = createHooksHydration(hooksRuntime, HOOKS_HYDRATION);
   // RECON-01..05: one reconcile apply operation and one load reconcile step
   // per extension load, both bound to the production state reader.
   // `/claude:plugin apply` (APL-01) drives the apply operation; the
@@ -461,6 +591,10 @@ export default async function claudeMarketplaceExtension(
         hookDebugLog(`load preparation skipped: ${errorMessage(err)}`, "resources");
       }
 
+      // D-FCH-01: at the end of the load, every extension of the session has
+      // registered with pi-subagents what it wants to.
+      childHooks?.offer(ctx);
+
       try {
         // T-02-17: Pi withholds an untrusted project's own `.pi/skills` and
         // `.pi/prompts`, and Claude Code loads no project-scope plugin
@@ -603,6 +737,12 @@ export default async function claudeMarketplaceExtension(
   // D-RG5-03: its `tool_call` handler comes after the bridge's PreToolUse
   // handler, so a limit judges the input that the hooks left.
   registerRunSettings(pi, runRecord, toolLimitJudge);
+  // D-FCH-01, D-FCH-04: last, so the hooks of a session's end still find what
+  // its children reported.
+  if (childHooks !== undefined) {
+    registerChildHooksOffering(pi, childHooks);
+  }
+
   // D-RG6-04: in a pi-subagents child, the child entry of a limited fork
   // refuses every tool call until this mark says that the whole extension
   // judges there. It comes last, so a factory that throws leaves no mark.

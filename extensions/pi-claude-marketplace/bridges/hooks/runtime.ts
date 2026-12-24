@@ -511,7 +511,7 @@ export function createHooksRuntime({
   readonly backgroundChild?: boolean;
   readonly acquireAgentGuard?: HooksRuntime["acquireAgentGuard"];
   readonly foreground?: ForegroundChild;
-  readonly childReports?: ChildReports;
+  readonly childReports?: HooksRuntime["childReports"];
 } = {}): HooksRuntime {
   const parsedConfigCache = new Map<string, CacheEntry>();
   const skillHookShares = new Map<string, SkillHookShare>();

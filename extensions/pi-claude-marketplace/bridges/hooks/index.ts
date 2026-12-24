@@ -18,6 +18,7 @@ import { createWriteHookConfig } from "./stage.ts";
 import type { HooksTreeInspector } from "./stage.ts";
 import type { Dirent, Stats } from "node:fs";
 
+export { createChildHooks } from "./child-lane.ts";
 export { createHooksHydration, createHooksRouting } from "./event-router.ts";
 
 export type { HooksRouting, TypedExpansion, TypedExpansionResolver } from "./event-router.ts";

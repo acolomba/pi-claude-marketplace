@@ -2,23 +2,7 @@
   "entry": [
     "extensions/pi-claude-marketplace/index.ts",
     "extensions/pi-claude-marketplace/fork-child.ts",
-    "extensions/pi-claude-marketplace/child-hooks.ts",
-    "extensions/pi-claude-marketplace/bridges/hooks/child-lane.ts",
-    "extensions/pi-claude-marketplace/platform/required-child-extensions.ts"
-  ],
-  "ignoreExports": [
-    {
-      "file": "extensions/pi-claude-marketplace/bridges/hooks/child-lane.ts",
-      "exports": ["createChildHooks"]
-    },
-    {
-      "file": "extensions/pi-claude-marketplace/shared/child-hooks-slot.ts",
-      "exports": ["publishChildHooks", "withdrawChildHooks", "offeredReports"]
-    },
-    {
-      "file": "extensions/pi-claude-marketplace/platform/required-child-extensions.ts",
-      "exports": ["createRequiredChildExtension"]
-    }
+    "extensions/pi-claude-marketplace/child-hooks.ts"
   ],
   "rulePacks": ["rule-packs/architecture.json"],
   "ignorePatterns": [".pi/**", ".planning/**"],

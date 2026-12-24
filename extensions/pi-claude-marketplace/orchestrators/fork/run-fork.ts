@@ -169,7 +169,7 @@ export interface ForkRunnerOptions {
    * themselves now. An absent option means no. Do not ask the slot of the offer
    * instead: with several sessions in one process it can hold another one's.
    */
-  readonly offersHooks?: () => boolean;
+  readonly offersHooks?: (() => boolean) | undefined;
   /** The holder of the launches that the children read; `globalThis` in production. */
   readonly slot?: object;
   /** Whether the child entry's file is there; production checks the file. */
