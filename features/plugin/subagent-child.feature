@@ -952,3 +952,45 @@ Feature: Plugin subagent child
       | PostToolUse      | Bash      | none           |
       | Stop             |           | none           |
       | Stop             |           | none           |
+
+  @adapter-only
+  Scenario: A real background child whose agent disallows every MCP tool is offered none (D-RG17-08)
+    When pi-subagents, with its async-by-default setting false, launches from a main pi session a real child of each of these agents of a plugin with a stub mcp server whose tools always load, whose hooks record every event and whose stop hook would send a main session back:
+      | name   | background | tools | disallowed tools | tool calls |
+      | open   | true       |       |                  | bash       |
+      | denied | true       |       | mcp__*           | bash       |
+    Then pi-subagents ran the real children like this:
+      | agent       | mode       | state    | runner process | session |
+      | demo:open   | background | complete | recorded       | first   |
+      | demo:denied | background | complete | recorded       | second  |
+    Then each real child's first request offers mcp tools like this:
+      | session | mcp tool |
+      | first   | offered  |
+      | second  | none     |
+    Then the real children's hooks record these runs in any order, and no main-session run names a child:
+      | session | event       | tool name | agent type  | agent id | transcript path      | CLAUDE_CODE_SESSION_ID |
+      | main    | PreToolUse  | Bash      | demo:open   | first    | session file of main | main                   |
+      | main    | PostToolUse | Bash      | demo:open   | first    | session file of main | main                   |
+      | main    | PreToolUse  | Bash      | demo:denied | second   | session file of main | main                   |
+      | main    | PostToolUse | Bash      | demo:denied | second   | session file of main | main                   |
+
+  @mcp
+  Scenario: A real background child whose agent disallows every MCP tool loses the one that its tools list grants
+    When pi-subagents, with its async-by-default setting false, launches from a main pi session a real child of each of these agents of a plugin with a stub mcp server, whose hooks record every event and whose stop hook would send a main session back:
+      | name   | background | tools                             | disallowed tools | tool calls |
+      | open   | true       | Bash, mcp__plugin_demo_stub__echo |                  | bash       |
+      | denied | true       | Bash, mcp__plugin_demo_stub__echo | mcp__*           | bash       |
+    Then pi-subagents ran the real children like this:
+      | agent       | mode       | state    | runner process | session |
+      | demo:open   | background | complete | recorded       | first   |
+      | demo:denied | background | complete | recorded       | second  |
+    Then each real child's first request offers mcp tools like this:
+      | session | mcp tool |
+      | first   | offered  |
+      | second  | none     |
+    Then the real children's hooks record these runs in any order, and no main-session run names a child:
+      | session | event       | tool name | agent type  | agent id | transcript path      | CLAUDE_CODE_SESSION_ID |
+      | main    | PreToolUse  | Bash      | demo:open   | first    | session file of main | main                   |
+      | main    | PostToolUse | Bash      | demo:open   | first    | session file of main | main                   |
+      | main    | PreToolUse  | Bash      | demo:denied | second   | session file of main | main                   |
+      | main    | PostToolUse | Bash      | demo:denied | second   | session file of main | main                   |

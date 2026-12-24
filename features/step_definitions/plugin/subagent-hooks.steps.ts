@@ -144,6 +144,8 @@ interface RealChildSession {
   readonly lastUserTexts?: readonly string[];
   // Every tool result text of the child's last request, when the run kept them.
   readonly lastToolResults?: readonly string[];
+  // The tool names of the child's first request, when the run kept them.
+  readonly firstTools?: readonly string[];
 }
 
 // The main session as a run of real children records it in the turn, and
@@ -296,6 +298,7 @@ function childSessions(observed: RealChildObservation): RealChildSession[] {
       firstUserTexts,
       lastUserTexts,
       lastToolResults,
+      firstTools,
     }) => ({
       generation: 1,
       agent: agent ?? "",
@@ -307,6 +310,7 @@ function childSessions(observed: RealChildObservation): RealChildSession[] {
       ...(firstUserTexts === undefined ? {} : { firstUserTexts }),
       ...(lastUserTexts === undefined ? {} : { lastUserTexts }),
       ...(lastToolResults === undefined ? {} : { lastToolResults }),
+      ...(firstTools === undefined ? {} : { firstTools }),
     }),
   );
 }
@@ -685,14 +689,35 @@ When(
   "pi-subagents, with its async-by-default setting {word}, launches from a main pi session a real child of each of these agents of a plugin with a stub mcp server, whose hooks record every event and whose stop hook would send a main session back:",
   { timeout: FIXTURE_TIMEOUT_MS },
   async function (this: ScenarioWorld, asyncByDefault: string, table: DataTable) {
-    const observed = await runRealSubagentChild({
-      ...(await realChildFixture(this)),
-      agents: parseRealChildAgents(table.raw()),
-      ...asyncByDefaultOption(asyncByDefault),
-    });
-    recordRealChildren(this, "real children", observed, childSessions(observed));
+    await runRealChildren(this, asyncByDefault, table);
   },
 );
+
+// D-RG17-08: the same run with an MCP server whose tools the model is offered
+// by name, beside the gateway tool of pi-mcp-adapter.
+When(
+  "pi-subagents, with its async-by-default setting {word}, launches from a main pi session a real child of each of these agents of a plugin with a stub mcp server whose tools always load, whose hooks record every event and whose stop hook would send a main session back:",
+  { timeout: FIXTURE_TIMEOUT_MS },
+  async function (this: ScenarioWorld, asyncByDefault: string, table: DataTable) {
+    await runRealChildren(this, asyncByDefault, table, { mcpAlwaysLoad: true });
+  },
+);
+
+// Launches a real child of each agent of `table` and keeps the run.
+async function runRealChildren(
+  world: ScenarioWorld,
+  asyncByDefault: string,
+  table: DataTable,
+  server: { readonly mcpAlwaysLoad?: true } = {},
+): Promise<void> {
+  const observed = await runRealSubagentChild({
+    ...(await realChildFixture(world)),
+    agents: parseRealChildAgents(table.raw()),
+    ...asyncByDefaultOption(asyncByDefault),
+    ...server,
+  });
+  recordRealChildren(world, "real children", observed, childSessions(observed));
+}
 
 // Runs one foreground workflow call of the shape `shape` over the agents of
 // `table` and keeps it as the last turn. A child session reads as its
@@ -998,6 +1023,27 @@ Then(
   function (this: ScenarioWorld, table: DataTable) {
     assert.deepStrictEqual(
       requestTextRows(this, ({ lastToolResults }) => lastToolResults, "result"),
+      table.raw(),
+    );
+  },
+);
+
+// D-RG17-08: whether each child's first request to the provider offers an MCP
+// tool: pi-mcp-adapter's gateway `mcp`, or a tool named with the prefix `mcp__`.
+Then(
+  "each real child's first request offers mcp tools like this:",
+  function (this: ScenarioWorld, table: DataTable) {
+    assert.deepStrictEqual(
+      requestTextRows(
+        this,
+        ({ firstTools }) =>
+          firstTools && [
+            firstTools.some((name) => name === "mcp" || name.startsWith("mcp__"))
+              ? "offered"
+              : "none",
+          ],
+        "mcp tool",
+      ),
       table.raw(),
     );
   },
