@@ -1,8 +1,8 @@
 ---
 phase: 17-close
-reviewed: 2026-12-24T04:11:07Z
+reviewed: 2026-12-24T05:05:41Z
 depth: standard
-files_reviewed: 69
+files_reviewed: 70
 files_reviewed_list:
   - docs/research/claude-agent-tool-lists.md
   - docs/research/claude-hook-config-syntax.md
@@ -19,6 +19,7 @@ files_reviewed_list:
   - extensions/pi-claude-marketplace/bridges/commands/staged-command.ts
   - extensions/pi-claude-marketplace/bridges/hooks/dispatch-prompt.ts
   - extensions/pi-claude-marketplace/bridges/hooks/exec-result.ts
+  - extensions/pi-claude-marketplace/bridges/skills/frontmatter-degrade.ts
   - extensions/pi-claude-marketplace/bridges/skills/stage.ts
   - extensions/pi-claude-marketplace/domain/invocation-frontmatter.ts
   - extensions/pi-claude-marketplace/domain/skill-source-frontmatter.ts
@@ -75,9 +76,9 @@ files_reviewed_list:
   - test/shared/frontmatter-repair.test.ts
 findings:
   critical: 3
-  warning: 2
+  warning: 4
   info: 2
-  total: 7
+  total: 9
   necessity: 0
 status: issues_found
 ---
@@ -289,5 +290,72 @@ The skill is staged with no limit. The same text as a command refuses the instal
 ---
 
 _Second pass: 2026-12-24T04:11:07Z_
+_Reviewer: Claude (gsd-code-reviewer)_
+_Depth: standard_
+
+---
+
+## Third pass
+
+**Reviewed:** 2026-12-24T05:05:41Z
+**Range:** `759b4bea..d13f80da`, the fix of CR-02, CR-03, WR-01, WR-02 and IN-02 (D-RG17-09)
+
+CR-01, CR-02, CR-03, WR-01, WR-02, IN-01 and IN-02 are closed. WR-03 and WR-04 are open. The counts at the top hold all three passes.
+
+No critical finding is left. The inputs of CR-02 and CR-03 now give the right result for a skill and for a command: each limit holds, or the install is refused.
+
+**How it was checked:** The two stage functions ran in three copies of the tree: the base of the phase (`503da0b9`), the commit before the fix (`759b4bea`), and `29200669`, whose source is that of the fix. They read about 2,400 pairs of a source and a filled value, each as a skill and as a command. The sources covered CRLF and lone-CR files, anchors and aliases, no frontmatter, no closing fence, a byte order mark, hooks, lists, block scalars and repeated keys. The values covered line breaks, a lone CR, `#`, quote marks, YAML markers, backslashes and sensitive options. Plugin folders with unusual names were used too.
+
+- No source that installed with its frontmatter read before is now staged as malformed. A repaired source whose filling fails refuses the install, as D-RG17-09 says.
+- No value changed `context`, `background`, `user-invocable`, `disable-model-invocation` or `hooks` on another line of a source that writes them.
+- A line that equals a quoted line by chance was only read in the code. It would have to stand at column 0 of the block, where a second copy of its key is refused or blanked, so no user can reach it.
+- 264 tests of four test files passed, and the two scenarios of the fix passed under the `adapter` profile. `npm run check` and lint were not run.
+
+### WR-03: A filled value can still drop a limit that has a variable of its own
+
+**Classification:** WARNING
+
+**File:** `extensions/pi-claude-marketplace/domain/skill-source-frontmatter.ts:98-101`
+
+**Issue:** `keepsLimits` skips every entry of the source that holds a variable (`fill(entry) !== entry`). So when a value cuts off the rest of the line, such an entry disappears and the install goes through:
+
+```yaml
+disallowed-tools: Edit(${user_config.folder}/**), Write(${user_config.folder}/**)
+```
+
+With the option value `docs #1`, the staged value is `Edit(docs`, and the `Write` limit is gone. A scenario installed this command with no warning, and `write` to `docs #1/a.txt` succeeded. The same scenario with the value `docs` was refused. `${CLAUDE_PLUGIN_ROOT}` gives the same staged value when the plugin folder is `client #2`, and so must `${CLAUDE_PROJECT_DIR}`, which is filled in the same way. A skill gives the same staged value as a command.
+
+A line that the author put in double quotes can lose the path of a limit. With `"Edit(${CLAUDE_PLUGIN_ROOT}/**), Write"` and a folder named `a\b`, YAML reads `\b` as a control character, so the `Edit` limit names another path.
+
+The limit was lost at the base commit too, and the input is rare: a folder name or an option with ` #`, and a limit after it on the same line. So this is not a regression. But D-RG17-09 says that a filled value never removes a limit. When the entry after it holds no variable, the install is refused as intended.
+
+**Fix:** Write the value of `disallowed-tools` as the description is written: take the parsed value, fill it, and put it in quote marks. Then the limit is right and the install is not refused. The smaller step is to compare each entry as filled:
+
+```ts
+(entry) => toolListEntries(fill(entry)).every((filled) => limits.has(filled))
+```
+
+That was tried in a copy. It refuses every case above, and the 165 tests of three test files pass. It also refuses a plugin whose only limit is `Edit(${CLAUDE_PLUGIN_ROOT}/**)` in such a folder. Today that one limits every `Edit` call.
+
+### WR-04: A value that YAML reads as a mapping refuses a plugin that installed before
+
+**Classification:** WARNING
+
+**File:** `extensions/pi-claude-marketplace/domain/skill-source-frontmatter.ts:84-87`
+
+**Issue:** `keepsKeys` compares the keys at every depth. So a value that stays inside one field, and changes no key of the frontmatter itself, now refuses the whole plugin. Both rows installed at the base of the phase and at `759b4bea`, as a skill and as a command:
+
+| Source | Option value | Now |
+| --- | --- | --- |
+| `argument-hint: ${user_config.x}` | `{"level": 2}` | install refused |
+| `allowed-tools:`, then `  - Bash(echo ${user_config.x})` | `Note: hi` | install refused |
+
+A plugin folder with `: ` in its name does the same to an item of an `allowed-tools` list. The refusal follows the text of D-RG17-09 ("has other keys"), but no limit and no top-level key is at risk here. A JSON list in the same field installs. No published plugin with such a source was looked for.
+
+**Fix:** Compare the top-level keys, and the nested keys only under `hooks`. Do this together with WR-03, because an item such as `- Edit(${user_config.x}/**)` with `: ` in the value turns into a mapping, and only the key check refuses it today. If the refusal is wanted, keep the code and state it in D-RG17-09 and in the guide.
+
+---
+
+_Third pass: 2026-12-24T05:05:41Z_
 _Reviewer: Claude (gsd-code-reviewer)_
 _Depth: standard_
