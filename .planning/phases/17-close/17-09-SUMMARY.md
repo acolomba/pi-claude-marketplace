@@ -19,12 +19,12 @@ key-files:
 key-decisions: []
 requirements-completed: []
 actuals:
-  tokens: 1420
+  tokens: 1481
   tasks: 1
   commits: 1
 plan_head_before: ccd0b3b306135404cd9d2d48f802099b951f352a
 plan_head_after: 06677937ff1a6d11cc4770fd37fdfd2a5a43b12e
-duration: 15min
+duration: 10min
 completed: 2026-12-23
 status: complete
 ---
@@ -78,7 +78,7 @@ No file outside the plan's list changed.
 
 ## Known limits
 
-The section "Not checked" of the result file lists them. A switch to another session during a skill has no terminal case, and `run-effort.feature` and `run-model.feature` have no scenario for it either.
+The section "Not checked" of the result file lists them. A new session during a skill has no terminal case. `features/skill/run-tool-limits.feature` covers its level and its limits over RPC.
 
 ## Threat Flags
 
