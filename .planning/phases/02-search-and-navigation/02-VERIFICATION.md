@@ -1,6 +1,6 @@
 ---
 phase: 02-search-and-navigation
-verified: 2026-12-24T15:56:28Z
+verified: 2026-12-24T20:03:00Z
 status: human_needed
 score: 13/13 must-haves verified
 covered_files:
@@ -68,16 +68,16 @@ covered_files:
   - "test/edge/browser/viewport.test.ts"
   - "test/edge/handlers/plugin/browse.test.ts"
   - "test/edge/register.test.ts"
-covered_digest: "v4:sha256:36906797f2d74bebace8edc316b64c94d4da048ff9a4413480473a0a3aedf939"
+covered_digest: "v4:sha256:3960b3cb359a5d42e8c57a6b99285fc92c90f47629d8184416464be614195425"
 behavior_unverified: 0
 overrides_applied: 0
 re_verification:
-  previous_status: gaps_found
-  previous_score: 12/13
+  previous_status: human_needed
+  previous_score: 13/13
   gaps_closed:
-    - "PBC-04: Info and the install form name the unset and withheld variables of each MCP server, and Info of an installed plugin names the state of each server that is not healthy"
-    - "W1: a search of any length leaves the field and the hints on a 60x20 screen"
-    - "W2: ROADMAP.md Phase 4 criterion 5 names TUI-S87"
+    - "SF-01: Info is read again after an action from Browse or Installed (3260de90..c687cd2b, review of the server facts)"
+    - "SF-02: the server of a plugin with a colon in its name has the right name"
+    - "SF-03: the scenario runner gives each installed server its own state"
   gaps_remaining: []
   regressions: []
 deferred:
@@ -103,7 +103,7 @@ human_verification:
   - test: "PBC-02. Review browser-list.ts and cases T14, T15, F9 and D11."
     expected: "A search uses no network, writes no file and changes no installation state."
     why_human: "Judgment-tier prohibition."
-  - test: "PBN-08. Review the comparison rules of scripts/tui-compare.mjs, with the new nameCompanion."
+  - test: "PBN-08. Review the comparison rules of scripts/tui-compare.mjs, with nameCompanion, and the rule of scripts/tui-reference.mjs for a disabled plugin (case D9-disable)."
     expected: "No rule takes an expected cell from the output of Pi."
     why_human: "Judgment-tier prohibition. Not every rule was read."
   - test: "PBN-07. Review CutRing and case T12."
@@ -147,23 +147,41 @@ human_verification:
 # Phase 2: Search and Navigation Verification Report
 
 **Phase Goal:** Users can find and inspect any matching plugin offline, even in a large catalog or a small terminal.
-**Verified:** 2026-12-24T15:56:28Z
+**Verified:** 2026-12-24T20:03:00Z
 **Status:** human_needed
-**Re-verification:** Yes, after gap closure
+**Re-verification:** Yes, after the fixes for the server facts
 
 No gap and no warning is left. The status is `human_needed` only because the 16 prohibitions of the plans are judgment-tier. A person must accept them.
 
 ## Re-verification
 
-The check ran on `a4131847`. Since `84fd8a10`, the revision of the full evidence, only `.planning/` files changed. Since the previous verification, two source files changed: `info-rows.ts` and two lines of `plugin-browser.ts`.
+The check ran on `ce58e64f`. Since `1e685d35`, the revision of the full evidence, only `.planning/` files changed. Since the previous verification (`a4131847`), two source files changed: `info-rows.ts` and `plugin-browser.ts` (commits `3260de90`, `ed315a96`, `c687cd2b`).
 
 | Item | Result | Evidence |
 | --- | --- | --- |
-| Gap: Info leaves out MCP server facts | Closed | `info-rows.ts` 140-153 writes one `Runtime:` line for each state, list of unset names and list of withheld names. `infoRows` 176-204 puts the lines in Info and in the install form. D9-variables passed here on both profiles, and D9-state on the builtin profile. Both compare the typed command with the same facts. Unit tests cover all 12 states. |
-| W1: a long search pushes the hints off the screen | Closed | `plugin-browser.ts` 1718-1723 keeps only the free rows of the sentence. A probe here drew 2,100 frames: five sizes, seven searches up to 20,000 characters (with CJK and emoji), five lists, two scopes, typed and committed, with and without a broken marketplace. Each frame had the height of the terminal and ended with the hints. |
-| W2: TUI-S87 has no roadmap entry | Closed | ROADMAP.md Phase 4 criterion 5 names it. |
-| Previous missing item: comparison rule for the new lines | Closed | The pin's fixture takes the `Runtime:` text, and `nameCompanion` replaces the one row about the implementation. 02-CASES.md records the difference. |
-| Previous missing item: facts of the typed command | Closed | The table in 02-CASES.md agrees with `renderPluginInfo` and `mcpEntryText` in `notification-grammar.ts`. |
+| SF-01: Info was stale after an action from a list | Closed | `plugin-browser.ts` `reconcile` (865) now always reads Info through `inspect` (352), on the path from a list and from a catalog. The unit tests titled "PBC-04: Info shows what the typed command reads after ..." and the builtin scenario "Disabling a plugin takes the state of its server out of Info" passed here. |
+| SF-02: wrong server name for a plugin with a colon | Closed | `info-rows.ts` 64-66 cuts the prefix `plugin:<name>:`. The info command builds the name with the same plugin name (`mcpServerDisplayName`). The unit test passed here. |
+| SF-03: the scenario runner gave each server the state of `api` | Closed | `tui-scenarios.mjs` `writtenServer` writes the state line with the server's own name. The case D9-disable is in the matrix and the ledger. |
+
+### The changed `reconcile`
+
+A temporary script drove `PluginBrowser` through each path below. It was deleted after the run.
+
+| Path | Result |
+| --- | --- |
+| Enable, disable and install from a marketplace catalog | The page is read again. The marker is on the first action, or on Info after an install. Escape returns to the catalog. |
+| Uninstall from a catalog | No second read. The catalog shows with the result. |
+| Layered removal that keeps the other layer | The page is read again, and the marker stays on Uninstall. |
+| Failed install from Browse | The page of the offer shows again with the result. Escape returns to the list on the same plugin. |
+| One name in two scopes | The action and the read keep the scope of the record. The other record does not change. |
+| Install in Project from a User installation | The User page is read again, with the marker on Info. |
+| Failed read after an action | The reason shows above the result. Escape returns to the list, and Enter opens the page again. |
+| Keys during the read | Ignored, except Escape and Ctrl+C. |
+| Escape during the read | Returns to the list or the catalog. The late answer changes nothing. |
+| Ctrl+C during the read, or Escape in a small terminal | The browser closes, and the late answer draws nothing. |
+| Close during the write | The command waits for the write and starts no read. |
+| A result of more than two rows | It opens its own page after the read. Escape returns to the plugin page. |
+| Space on Installed | One read and one write. The list stays. |
 
 ## Goal Achievement
 
@@ -171,18 +189,18 @@ The check ran on `a4131847`. Since `84fd8a10`, the revision of the full evidence
 
 | # | Truth | Status | Evidence |
 | --- | --- | --- | --- |
-| 1 | SC1: keys and pointer reach Browse, Installed and Marketplaces; Escape clears, returns, closes; views keep search, filters and focus | VERIFIED | Regression: unit tests, N13 |
+| 1 | SC1: keys and pointer reach Browse, Installed and Marketplaces; Escape clears, returns, closes; views keep search, filters and focus | VERIFIED | Regression: 802 unit tests, N13, navigation scenarios |
 | 2 | SC2: All, Project, User; a record keeps its scope; editing, cut, restore and paste without submit | VERIFIED | Regression: unit tests, "A pasted search never submits" |
-| 3 | SC3: search agrees with the command, filters, and Rows and Info facts | VERIFIED | Previously failed. See Re-verification. S1, F19, D6, D9 and D11 passed here |
-| 4 | SC4: paging, bounds, mouse, range, bounded formatting | VERIFIED | Regression: unit tests, P15-mixed |
-| 5 | SC5: fits at 60x20 and above; no hidden action; recovery | VERIFIED | W1 closed. The long-search scenario, L6 and P2 passed here |
-| 6 | 02-01: comparison passes; focus never moves to a plugin by name alone | VERIFIED | `matrix.json` on `84fd8a10` |
-| 7 | 02-02: order and ties, no result limit, hidden source text never matches, empty list has no action | VERIFIED | Unit tests, S1 |
-| 8 | 02-03 and 02-08: Pi matches the pin cell by cell, each scenario has a failing and a passing run | VERIFIED | 2,698 of 2,698 cells, 28,643 of 28,643 steps. Adapter 181 and builtin 5, green and red. The ledger equals a new recording (186 rows) |
+| 3 | SC3: search agrees with the command, filters, and Rows and Info facts | VERIFIED | Info now reads fresh facts after each action. D9-disable, D9-state, D9-variables, D6, D9 and D11 passed here |
+| 4 | SC4: paging, bounds, mouse, range, bounded formatting | VERIFIED | Regression: unit tests; `viewport.ts` and `pointer.ts` unchanged |
+| 5 | SC5: fits at 60x20 and above; no hidden action; recovery | VERIFIED | The long-search, small-terminal and canceled-press scenarios passed here. A failed or slow read after an action leaves a way back |
+| 6 | 02-01: comparison passes; focus never moves to a plugin by name alone | VERIFIED | `matrix.json` on `1e685d35`; N13 and the two-scope actions passed here |
+| 7 | 02-02: order and ties, no result limit, hidden source text never matches, empty list has no action | VERIFIED | Unit tests; `browser-list.ts` unchanged |
+| 8 | 02-03 and 02-08: Pi matches the pin cell by cell, each scenario has a failing and a passing run | VERIFIED | 2,714 of 2,714 cells, 28,869 of 28,869 steps. Adapter 181 and builtin 6, green and red. The ledger (187 rows) equals the new recording |
 | 9 | 02-04: whole characters, ten cuts in memory only, safe paste | VERIFIED | Unit tests; source unchanged |
-| 10 | 02-05: status filters, one box for a duplicate name, empty sentences, dim bulk rows | VERIFIED | Unit tests, F19 |
+| 10 | 02-05: status filters, one box for a duplicate name, empty sentences, dim bulk rows | VERIFIED | Unit tests; source unchanged |
 | 11 | 02-06: press and release on one target; drag, wheel, key, resize cancel | VERIFIED | Unit tests, P2 |
-| 12 | 02-07: unknown version and description, remote unknowns, companion sentence, no network for Info | VERIFIED | Unit tests, D11 |
+| 12 | 02-07: unknown version and description, remote unknowns, companion sentence, no network for Info | VERIFIED | Unit tests, D11. The read after an action sends no `--fetch` |
 | 13 | 02-08: docs in both languages; strip of three tabs; logo from 88 columns | VERIFIED | Files unchanged since the previous check |
 
 **Score:** 13/13 truths verified (0 present, behavior-unverified). The four truths of plan 02-09 are part of truths 3 and 5.
@@ -204,37 +222,40 @@ None.
 
 | Artifact | Status | Details |
 | --- | --- | --- |
-| `edge/browser/info-rows.ts` | VERIFIED | Has `runtimeRows`; used by `plugin-browser.ts` for Info and the install form |
-| `edge/browser/plugin-browser.ts` | VERIFIED | `list` cuts the empty sentence to the free rows |
-| `02-CASES.md` | VERIFIED | Has "Facts of the typed command" |
-| Other browser modules and feature files | VERIFIED | Unchanged, or extended with the three new scenarios |
+| `edge/browser/info-rows.ts` | VERIFIED | `serverName` (64), `runtimeRows` (143), `infoRows` (175); used by `plugin-browser.ts` for Info and the install form |
+| `edge/browser/plugin-browser.ts` | VERIFIED | `reconcile` reads Info on every path to a plugin page; `list` still cuts the empty sentence to the free rows (1708-1710) |
+| `02-CASES.md` | VERIFIED | Has case D9-disable and the repeated checks |
+| Other browser modules and feature files | VERIFIED | Unchanged, or extended with the new scenario |
 
 ### Key Link Verification
 
 | From | To | Status |
 | --- | --- | --- |
+| `reconcile` | `inspect`, then the typed info handler through `perform` | WIRED |
 | `info-rows.ts` `runtimeRows` | typed fields of `McpServerSummaryEntry` | WIRED |
-| `plugin-browser.ts` | `infoRows` | WIRED |
 | `browse.ts` | typed info handler and `PluginBrowser.handleMouse` | WIRED |
 
 ### Data-Flow Trace (Level 4)
 
 | Artifact | Source | Status |
 | --- | --- | --- |
-| Runtime lines | `scanClaudeServerVariables` and `withMcpServerStatus`, through the typed info handler that the browser captures | FLOWING |
+| Plugin page and Info after an action | A new offline `info` of the record in its scope, with the refreshed list entry | FLOWING |
+| Runtime lines | `scanClaudeServerVariables` and the server status, through the typed info handler | FLOWING |
 | List rows | Marketplace records, list payload, config layers | FLOWING |
 
 ### Behavioral Spot-Checks
 
+All runs were on `ce58e64f`, with `TMPDIR=/var/tmp/pbt`.
+
 | Behavior | Command | Result | Status |
 | --- | --- | --- | --- |
-| Browser unit tests | `node --test test/edge/browser/*.test.ts test/edge/handlers/plugin/browse.test.ts` | 796 passed, 0 failed | PASS |
-| D9-variables, long search, N13, S1, F19, P2, P15-mixed, D11, T14, L6, D6, D9 | Named scenarios, adapter profile | 12 scenarios, 304 steps passed | PASS |
-| D9-variables, D9-state, D6 | Named scenarios, builtin profile | 3 scenarios, 55 steps passed | PASS |
-| Frame height with long searches | Temporary script on `PluginBrowser` | 2,100 frames, 0 too high | PASS |
-| No variable value in Info | Temporary script: set values, a withheld key and a `:-` default go through the scan and `infoRows` | Names only, in both modes | PASS |
+| Browser unit tests | `node --test test/edge/browser/*.test.ts test/edge/handlers/plugin/browse.test.ts` | 802 of 802 | PASS |
+| Case inventory | `node --test test/architecture/plugin-picker.test.ts` | 93 of 93 | PASS |
+| Actions, refusals, two scopes, Info, paste, long search, small terminal, canceled press | 48 named scenarios, adapter profile | 48 of 48, 1,324 steps | PASS |
+| Info after Disable, state and variables of a server | 3 named scenarios, builtin profile | 3 of 3, 56 steps | PASS |
+| Paths of `reconcile` | Temporary script on `PluginBrowser` | All as in the table above | PASS |
 
-`npm run check`, `tui-compare.mjs --all` and the whole Cucumber profiles were not run again. Their records in `/var/tmp/pbt/browser-cases.F2FWzK` and `/var/tmp/pbt/pi-tui-compare-QfvU6E` were read, on revision `84fd8a10`.
+`npm run check`, `tui-compare.mjs --all` and the whole Cucumber profiles were not run again. The records in `/var/tmp/pbt/browser-cases.Go4hjo` and `/var/tmp/pbt/pi-tui-compare-4BcEgV` were read, on revision `1e685d35`.
 
 ### Probe Execution
 
@@ -263,20 +284,20 @@ These verdicts come from an LLM reading code and tests. They are not authoritati
 
 | Rule | Verdict | Basis |
 | --- | --- | --- |
-| PBN-04, no focus or action by name alone | Holds | Ids are scope, marketplace and name |
-| PBC-02, search never confirms hidden text | Holds | Marketplace match reads the redacted source |
+| PBN-04, no focus or action by name alone | Holds | Ids are scope, marketplace and name. The read after an action takes the record of one scope |
+| PBC-02, search never confirms hidden text | Holds | Source unchanged |
 | PBC-02, search uses no network and writes nothing | Holds | `browser-list.ts` is unchanged and pure |
-| PBN-08, no comparison rule takes its cell from Pi | Holds for the rules read | `nameCompanion` writes a constant from the decision. `writtenServer` builds the fixture from the published file. Self-test 34 of 34 is recorded |
-| PBN-07, cuts and search text stay in memory | Holds | `CutRing` has no output |
+| PBN-08, no comparison rule takes its cell from Pi | Holds for the rules read | `nameCompanion` writes a constant from the decision. The new rule in `tui-reference.mjs` (175-187) copies the hand-written lines of the offer when a plugin becomes disabled. `writtenServer` derives `not loaded` from the published file. Neither reads output of Pi. 02-CASES.md records the rule, and the scenario in Pi compares the typed command |
+| PBN-07, cuts and search text stay in memory | Holds | Source unchanged |
 | PBN-07, a paste never runs an action | Holds | T14 run here |
 | PBC-03, an empty list never hides its cause | Holds, two limits | A search among partly filtered rows names the search only. A very long search cuts off the scope words; the Scope control still shows the choice. The pin does the same |
 | PBN-05, scope and filters change no record | Holds | Source unchanged |
 | PBN-06, no action by pointer only | Holds | Source unchanged |
 | PBN-06, a canceled press changes nothing | Holds | P2 run here |
 | PBC-04, unknown or unsupported never reads as supported | Holds | `supportedKinds` is unchanged; D11 run here |
-| PBC-04, Info never starts a download | Holds | No `--fetch` in `actionArgs` |
-| PBC-04, Info never shows a variable value | Holds | The scan returns names only, `info-rows.ts` reads no environment and prints no server config. Probe above |
-| PBC-04, a Runtime line never says the plugin cannot be installed | Holds | The lines are a state word, `variables not set:` and `credentials it never gets:`. D9-variables offers Install under them |
+| PBC-04, Info never starts a download | Holds | `actionArgs` sends no `--fetch`, also for the new read after an action. The info orchestrator is outside `NETWORK_SEAMS` |
+| PBC-04, Info never shows a variable value | Holds | Only the server name changed in `info-rows.ts`. It reads no environment and prints no server config |
+| PBC-04, a Runtime line never says the plugin cannot be installed | Holds | The text of the lines is unchanged |
 | PBN-08, a small terminal acts on nothing hidden | Holds | L6 run here |
 | PBN-08, focus is never color alone | Holds | Source markers unchanged |
 
@@ -286,20 +307,24 @@ No `TBD`, `FIXME`, `XXX`, `TODO` or `HACK` marker is in a file changed since the
 
 ### Notes (not gaps, not warnings)
 
-- Info names the kinds of components and not each skill, command, agent or workflow, which the typed command lists. CONTEXT asks for "components with their support", and the pin does the same. The plan lists this under "Decisions to revisit".
-- The state of an installed server has a scenario under the built-in MCP only. With pi-mcp-adapter the unit tests cover the rows, and the data path is the same.
-- `02-REVIEW.md` is older than plan 02-09, so its two source changes had no separate code review.
+- Between an action from a list and the end of the new read, the screen shows a page titled `Info` with `Working…` (`plugin-browser.ts` 889-890).
+- When that read fails, the page with the actions does not come back by itself. Escape and Enter open it again.
+- `settle` (`plugin-browser.ts` 314) waits for a write and not for a read. A close during the read lets the read end after the command. It writes nothing and draws nothing, as every page read before.
+- 02-REVIEW-FIX.md marks SF-01 to SF-03 "requires human verification". Unit tests and scenarios exercise each one, so this report adds no human item for them.
+- The first faulted adapter run on `1e685d35` failed case I1 for the wrong reason (Pi was not ready within 15 seconds). 02-CASES.md records it and the full repeat.
+- Info names the kinds of components and not each skill, command, agent or workflow, which the typed command lists. CONTEXT asks for "components with their support", and the pin does the same.
+- The state of an installed server has its scenarios under the built-in MCP only. With pi-mcp-adapter the unit tests cover the rows.
 - `deferred-items.md` records a Cucumber harness timeout that can fail any run, also in CI. The code is on `main`.
 
 ### Human Verification Required
 
-The 16 items in the frontmatter, one for each prohibition. The new ones are the two PBC-04 rows of plan 02-09 and the cut sentence under PBC-03. No other human test is open.
+The 16 items in the frontmatter, one for each prohibition. Item 4 now also names the comparison rule for a disabled plugin (case D9-disable). 02-UAT.md still has the old text of that item. No other human test is open.
 
 ### Gaps Summary
 
-No gap. Info and the install form now tell a user what an MCP server lacks, and no search hides the hints. The phase goal is met in the code and in the runs. It waits for a person to accept the judgment prohibitions.
+No gap. Info now shows fresh facts after an action from any page, and a server keeps its declared name. The phase goal is met in the code and in the runs. It waits for a person to accept the judgment prohibitions.
 
 ---
 
-_Verified: 2026-12-24T15:56:28Z_
+_Verified: 2026-12-24T20:03:00Z_
 _Verifier: Claude (gsd-verifier)_

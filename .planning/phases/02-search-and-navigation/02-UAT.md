@@ -3,7 +3,7 @@ status: testing
 phase: 02-search-and-navigation
 source: [02-VERIFICATION.md]
 started: 2026-12-24T15:58:14.000Z
-updated: 2026-12-24T15:58:14.000Z
+updated: 2026-12-24T20:03:24.000Z
 ---
 
 ## Independent review
@@ -35,7 +35,7 @@ result: [pending]
 expected: A search uses no network, writes no file and changes no installation state.
 result: [pending]
 
-### 4. PBN-08. Review the comparison rules of scripts/tui-compare.mjs, with the new nameCompanion.
+### 4. PBN-08. Review the comparison rules of scripts/tui-compare.mjs, with nameCompanion, and the rule of scripts/tui-reference.mjs for a disabled plugin (case D9-disable).
 expected: No rule takes an expected cell from the output of Pi.
 result: [pending]
 
