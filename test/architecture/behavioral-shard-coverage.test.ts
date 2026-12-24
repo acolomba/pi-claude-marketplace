@@ -1,89 +1,81 @@
 import assert from "node:assert/strict";
-import { readdir, readFile } from "node:fs/promises";
+import { readFile } from "node:fs/promises";
 import path from "node:path";
 import test from "node:test";
 
 import { REPO_ROOT } from "./source-scan.ts";
 
-// D-CF1-16, DUAL-03: CI runs the behavioral tests as path shards of each
-// cucumber profile, while a local `npm run test:cucumber` runs every feature
-// file under every profile. A feature file outside every shard of a profile
-// passes locally and never runs under that profile on a pull request, and one
-// inside two shards of a profile runs twice. A profile with no shard never
-// runs in CI at all.
+// D-CF1-16, DUAL-03: CI runs the behavioral tests as cucumber-js scenario
+// shards of each profile, while a local `npm run test:cucumber` runs every
+// scenario under every profile. cucumber-js passes a shard past the total
+// without running a scenario, so a missing or mistyped shard drops scenarios
+// from CI without a failure, and a local run does not show it. A profile with
+// no leg never runs in CI at all.
 
-const CI_WORKFLOW_REL = ".github/workflows/ci.yml";
 const CUCUMBER_CONFIG_REL = "cucumber.json";
-const FEATURES_REL = "features";
 
 // cucumber's own name for the profile a run without `--profile` uses, which
-// repeats the adapter profile and gets no CI job of its own.
+// repeats the adapter profile and gets no CI leg of its own.
 const DEFAULT_PROFILE = "default";
 
-interface Shard {
+// A matrix item that names no shard.
+const NO_SHARD = "(no shard)";
+
+const EXPECTED_COMMAND =
+  'npm run test:cucumber:profile -- --profile "$PROFILE" --shard "$SHARD" features';
+
+interface Leg {
   readonly profile: string;
-  readonly name: string;
-  readonly paths: readonly string[];
+  readonly shard: string;
 }
 
-function indentOf(line: string): number {
-  return line.length - line.trimStart().length;
-}
-
-// The lines of the `behavioral` job, up to the next job.
-function behavioralJobLines(workflow: string): readonly string[] {
+// The lines of one job, up to the next job.
+function jobLines(workflow: string, workflowRel: string, jobId: string): readonly string[] {
   const lines = workflow.split("\n");
-  const start = lines.indexOf("  behavioral:");
-  assert.notEqual(start, -1, `${CI_WORKFLOW_REL} has no behavioral job`);
+  const start = lines.indexOf(`  ${jobId}:`);
+  assert.notEqual(start, -1, `${workflowRel} has no ${jobId} job`);
   const end = lines.findIndex((line, index) => index > start && /^ {2}\S/.test(line));
   return lines.slice(start + 1, end === -1 ? lines.length : end);
 }
 
-// A matrix `paths` value: inline, or a folded block on the lines indented under it.
-function pathsValue(lines: readonly string[], index: number): string {
-  const line = lines[index] ?? "";
-  const value = line.slice(line.indexOf("paths:") + "paths:".length).trim();
-  if (!/^[>|]-?$/.test(value)) {
-    return value;
-  }
-
-  const block: string[] = [];
-  for (const next of lines.slice(index + 1)) {
-    if (indentOf(next) <= indentOf(line)) {
-      break;
+// Each matrix item with a `profile:` line is a leg, and the `shard:` line after
+// it names its shard. A new matrix item or another profile ends the leg, so a
+// leg without a shard shows up as one.
+function behavioralLegs(lines: readonly string[]): readonly Leg[] {
+  const legs: Leg[] = [];
+  let profile: string | undefined;
+  const endLeg = (shard: string): void => {
+    if (profile !== undefined) {
+      legs.push({ profile, shard });
     }
 
-    block.push(next.trim());
+    profile = undefined;
+  };
+
+  for (const line of lines) {
+    const item = /^\s*- /.test(line);
+    const profileMatch = /^\s*(?:- )?profile: (\S+)$/.exec(line);
+    const shardMatch = /^\s*(?:- )?shard: (\S+)$/.exec(line);
+    if (item || profileMatch !== null) {
+      endLeg(NO_SHARD);
+    }
+
+    if (profileMatch !== null) {
+      profile = profileMatch[1];
+    } else if (shardMatch?.[1] !== undefined) {
+      endLeg(shardMatch[1]);
+    }
   }
 
-  return block.join(" ");
+  endLeg(NO_SHARD);
+  return legs;
 }
 
-// Each matrix item starts with its `- profile:` key and names its `shard:` and
-// `paths:` below it.
-function behavioralShards(workflow: string): readonly Shard[] {
-  const lines = behavioralJobLines(workflow);
-  const shards: Shard[] = [];
-  let profile: string | undefined;
-  let name: string | undefined;
-  lines.forEach((line, index) => {
-    const item = /^\s*- profile: (\S+)$/.exec(line);
-    const shard = /^\s*shard: (\S+)$/.exec(line);
-    if (item !== null) {
-      profile = item[1];
-      name = undefined;
-    } else if (shard !== null) {
-      name = shard[1];
-    } else if (/^\s*paths:/.test(line) && profile !== undefined && name !== undefined) {
-      shards.push({
-        profile,
-        name,
-        paths: pathsValue(lines, index).split(/\s+/).filter(Boolean),
-      });
-    }
+function cucumberCommands(lines: readonly string[]): readonly string[] {
+  return lines.flatMap((line) => {
+    const run = /^\s*run: (.*cucumber.*)$/.exec(line);
+    return run?.[1] === undefined ? [] : [run[1].trim()];
   });
-
-  return shards;
 }
 
 async function cucumberProfiles(): Promise<readonly string[]> {
@@ -99,53 +91,56 @@ async function cucumberProfiles(): Promise<readonly string[]> {
     .sort();
 }
 
-async function featureFiles(): Promise<readonly string[]> {
-  const entries = await readdir(path.join(REPO_ROOT, FEATURES_REL), {
-    recursive: true,
-    withFileTypes: true,
+function shardsByProfile(legs: readonly Leg[]): Record<string, readonly string[]> {
+  const shards: Record<string, string[]> = {};
+  for (const { profile, shard } of legs) {
+    (shards[profile] ??= []).push(shard);
+  }
+
+  return Object.fromEntries(
+    Object.entries(shards).map(([profile, names]) => [profile, names.sort()]),
+  );
+}
+
+// Exactly 1/n to n/n for each profile, with n the number of its legs. A
+// profile without a leg expects one, so it shows up as a difference too.
+function completeShards(
+  profiles: readonly string[],
+  legs: readonly Leg[],
+): Record<string, readonly string[]> {
+  return Object.fromEntries(
+    profiles.map((profile) => {
+      const total = Math.max(1, legs.filter((leg) => leg.profile === profile).length);
+      const names = Array.from({ length: total }, (_, index) => `${index + 1}/${total}`);
+      return [profile, names.sort()];
+    }),
+  );
+}
+
+for (const { workflowRel, jobId } of [
+  { workflowRel: ".github/workflows/ci.yml", jobId: "behavioral" },
+  { workflowRel: ".github/workflows/canary-pi.yml", jobId: "canary" },
+]) {
+  test(`D-CF1-16, DUAL-03: the ${jobId} job of ${workflowRel} runs the shards 1/n to n/n of each profile over features`, async () => {
+    // arrange
+    const workflow = await readFile(path.join(REPO_ROOT, workflowRel), "utf8");
+    const lines = jobLines(workflow, workflowRel, jobId);
+    const profiles = await cucumberProfiles();
+
+    // act
+    const legs = behavioralLegs(lines);
+    const commands = cucumberCommands(lines);
+
+    // assert
+    assert.deepStrictEqual(
+      shardsByProfile(legs),
+      completeShards(profiles, legs),
+      `the ${jobId} matrix of ${workflowRel} must run exactly the shards 1/n to n/n of each profile of ${CUCUMBER_CONFIG_REL}`,
+    );
+    assert.deepStrictEqual(
+      commands,
+      [EXPECTED_COMMAND],
+      `the ${jobId} job of ${workflowRel} must run its cucumber profile and shard over features`,
+    );
   });
-  return entries
-    .filter((entry) => entry.isFile() && entry.name.endsWith(".feature"))
-    .map((entry) =>
-      path.relative(REPO_ROOT, path.join(entry.parentPath, entry.name)).split(path.sep).join("/"),
-    )
-    .sort();
 }
-
-function shardsHolding(file: string, profile: string, shards: readonly Shard[]): readonly string[] {
-  return shards
-    .filter(
-      (shard) => shard.profile === profile && shard.paths.some((dir) => file.startsWith(`${dir}/`)),
-    )
-    .map((shard) => shard.name);
-}
-
-test("D-CF1-16, DUAL-03: every feature file is in exactly one CI behavioral shard of each profile", async () => {
-  // arrange
-  const workflow = await readFile(path.join(REPO_ROOT, CI_WORKFLOW_REL), "utf8");
-  const shards = behavioralShards(workflow);
-  const profiles = await cucumberProfiles();
-  const files = await featureFiles();
-
-  // act
-  const shardedProfiles = [...new Set(shards.map((shard) => shard.profile))].sort();
-  const misplaced = profiles.flatMap((profile) =>
-    files
-      .map((file) => ({ profile, file, shards: shardsHolding(file, profile, shards) }))
-      .filter((entry) => entry.shards.length !== 1),
-  );
-
-  // assert
-  assert.ok(profiles.length > 0, `${CUCUMBER_CONFIG_REL} names no profile besides default`);
-  assert.ok(files.length > 0, `${FEATURES_REL}/ holds no feature file`);
-  assert.deepStrictEqual(
-    shardedProfiles,
-    profiles,
-    `the behavioral matrix in ${CI_WORKFLOW_REL} must have shards for exactly the profiles of ${CUCUMBER_CONFIG_REL}`,
-  );
-  assert.deepStrictEqual(
-    misplaced,
-    [],
-    `each feature file must be in exactly one shard of each profile in the behavioral matrix of ${CI_WORKFLOW_REL}`,
-  );
-});

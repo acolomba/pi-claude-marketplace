@@ -22,6 +22,7 @@ npm test                 # test/{architecture,bridges,domain,edge,orchestrators,
 npm run test:unpaired    # test/architecture/**/*.test.ts plus test/{domain,platform}/**/*-fake.test.ts (the tests with no source pair)
 npm run test:modules     # the paired module suites only (no architecture)
 npm run test:coverage:direct -- <paths>   # one or more pairs, each run alone
+npm run test:coverage:direct:all -- --shard <i>/<n>   # every n-th pair of the sorted list, starting at pair i; CI runs the shards 1/n to n/n, one per matrix leg
 npm run test:coverage:direct:commit       # --staged: pairs of the staged files; every pair when shared test support, package.json, package-lock.json, tsconfig.json, scripts/test-coverage-direct.mjs, or scripts/test-reporter.mjs is staged
 npm run check:commit     # pre-commit gate: check:static && test:unpaired && test:coverage:direct:commit
 npm run test:integration # scripts/install-test-peers.mjs, then test/integration/**/*.test.ts
@@ -176,6 +177,8 @@ Every git operation of the extension runs the user's system git (D-SG-01), so th
 ## Coverage
 
 **Requirements:** There is no whole-suite unit coverage run. `npm run check:merge`, and so `npm run check`, gates `test:coverage:direct:all` (`scripts/test-coverage-direct.mjs --all --lcov coverage/direct.lcov`): each source-test pair (`extensions/pi-claude-marketplace/<path>.ts` to `test/<path>.test.ts`, checked by `test:corresponding` / `scripts/check-corresponding-tests.mjs`; `test/{architecture,e2e,integration}` are non-corresponding roots) runs alone and must reach 100% lines, functions, and branches of its own source. The merged per-pair records form `coverage/direct.lcov`, the only report SonarCloud reads. The pre-commit `check:commit` runs `test:coverage:direct:commit`, which measures only the pairs of staged files and escalates to every pair when a non-`.test.ts` file under `test/`, `package.json`, `package-lock.json`, `tsconfig.json`, or either test script is staged. Tests with no source pair (`test/architecture/**`, the `*-fake.test.ts` supplements) run through `test:unpaired`, in `check:merge` and `check:commit`. `coverage/integration.lcov` and `coverage/e2e.lcov` are partial-surface reports kept out of Sonar.
+
+**CI shards:** The `direct-coverage` job of `ci.yml` runs `npm run test:coverage:direct:all -- --shard <i>/<n>`, one shard per matrix leg. Shard `<i>/<n>` takes every n-th pair of the sorted list, starting at pair i, so the shards `1/n` to `n/n` hold each pair exactly once. `--shard` is valid only with `--all`. Each leg checks that its own pairs all left a record, and `sonarcloud.yml` joins the reports of the legs into `coverage/direct.lcov`. The `behavioral` job splits the scenarios in the same way, with cucumber-js `--shard <i>/<n>` over `features`. `test/architecture/behavioral-shard-coverage.test.ts` requires that the shards of each profile are exactly `1/n` to `n/n`, in `ci.yml` and in `canary-pi.yml`.
 
 **View Coverage:**
 
