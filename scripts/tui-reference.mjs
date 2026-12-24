@@ -424,11 +424,39 @@ async function publishComponents(folder, plugin) {
     );
   }
 
+  // The labels of the pin name the parts that Pi leaves out.
+  const partOf = (prefix) =>
+    plugin.components?.find(({ kind }) => kind.startsWith(prefix))?.kind.slice(prefix.length);
+  const server = partOf("MCP server: ");
+  if (server) {
+    const mcpServers = { [server]: { type: "ws", url: "ws://127.0.0.1:9/" } };
+    await writeFile(path.join(root, ".mcp.json"), JSON.stringify({ mcpServers }));
+  }
+
+  const event = partOf("Hook: ");
+  if (event) {
+    await mkdir(path.join(root, "hooks"), { recursive: true });
+    const hooks = { [event]: [{ hooks: [{ type: "command", command: "true" }] }] };
+    await writeFile(path.join(root, "hooks", "hooks.json"), JSON.stringify({ hooks }));
+  }
+
+  if (plugin.optionsUnset) {
+    const file = path.join(root, ".claude-plugin", "plugin.json");
+    const manifest = JSON.parse(await readFile(file, "utf8"));
+    manifest.userConfig = Object.fromEntries(
+      plugin.optionsUnset.map((name) => [
+        name,
+        { type: "string", title: name, description: "The " + name + ".", required: true },
+      ]),
+    );
+    await writeFile(file, JSON.stringify(manifest));
+  }
+
   if (plugin.reasons?.includes("source missing")) {
     await rm(root, { recursive: true });
   }
 
-  if (plugin.partial) {
+  if (plugin.partial && !server && !event && !plugin.optionsUnset) {
     await publishOutputStyle({ kind: "dir", root: folder }, plugin.name);
   }
 

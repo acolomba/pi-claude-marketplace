@@ -7,7 +7,7 @@ import path from "node:path";
 import { test } from "node:test";
 import { isDeepStrictEqual as equal, stripVTControlCharacters } from "node:util";
 
-import { truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";
+import { truncateToWidth, visibleWidth, wrapTextWithAnsi } from "@earendil-works/pi-tui";
 import xterm from "@xterm/headless";
 
 import { launchedPiVersion } from "../features/lib/pi-rpc.ts";
@@ -544,11 +544,72 @@ function revealLongOffer(frame, context, changes) {
   );
 }
 
-function agentForm(rows, context) {
-  return (
-    ["R11-agent", "R13-overflow", "R14-control", "R14-short", "R14-long"].includes(context.id) &&
-    rowText(rows[7]) === "    Agents · supported"
-  );
+const agentCases = ["D9", "R11-agent", "R13-overflow", "R14-control", "R14-short", "R14-long"];
+
+// Text without a style, at the columns of a line of Info.
+function plainRow(text, columns) {
+  const cells = Array(columns).fill(blank);
+  cells.splice(0, text.length, ...[...text].map((glyph) => [glyph, ...blank.slice(1)]));
+  return { wrapped: false, cells };
+}
+
+// The pin gives two rows of a short form to Partial and Map model. Without them
+// the next two lines of its own text fit: the companion and the description.
+function revealCompanion(frame, context, changes) {
+  const { rows, columns } = frame;
+  const compact = columns === 60 && rows.length === 20;
+  const at = compact ? 8 : 9;
+  if (
+    context.phase >= 4 ||
+    !agentCases.includes(context.id) ||
+    !(compact || (columns === 61 && rows.length === 21)) ||
+    rowText(rows[7]) !== "    Agents · supported" ||
+    rowText(rows[at]) !== "    ⚠ Plugins can run code on your computer." ||
+    rowText(rows.at(-3)) !== "  Info 1\u2013" + String(at - 4) + " of 7" ||
+    !changes.some((c) => c.control === "[ ] Map model (Claude to Pi)") ||
+    !changes.some((c) => c.control === "[ ] Partial (omit unsupported components)")
+  ) {
+    return;
+  }
+
+  const inserted = [
+    "    {requires pi-subagents} Runtime requirement;",
+    "    installation can proceed.",
+    "    No description provided.",
+  ]
+    .slice(at - 8, at - 6)
+    .map((text) => plainRow(text, columns));
+  const free = rows.splice(rows.length - 6, 2);
+  assert.equal(free.map(rowText).join(""), "");
+  rows.splice(at, 0, ...inserted);
+  const removed = structuredClone(rows.at(-3));
+  if (compact) {
+    const last = rows.at(-3).cells["  Info 1\u2013".length];
+    assert.equal(last[0], "4");
+    last[0] = "6";
+  } else {
+    // The whole text is in view, so the range and its keys go.
+    rows.splice(-3, 1, free[0]);
+    const hint = applyControl(
+      frame,
+      { due: 4, label: "PgUp/PgDn info", line: -1, find: "PgUp/PgDn info · ", before: "Esc back" },
+      context,
+    );
+    assert.ok(hint);
+    changes.push(hint);
+  }
+
+  changes.push({
+    ...context,
+    decision,
+    control: "Partial and Map model (companion)",
+    due: 4,
+    row: at + 1,
+    through: rows.length - 4,
+    shiftRows: 2,
+    removed,
+    inserted,
+  });
 }
 
 const continuation = {
@@ -560,9 +621,8 @@ function revealDescription(frame, context, changes) {
   revealLongOffer(frame, context, changes);
   const rows = frame.rows;
   const wrapped = continuation[context.id];
-  const extended = wrapped || agentForm(rows, context);
-  const at = extended ? 8 : 7;
-  const rangeText = extended ? "  Info 1\u20134 of 5" : "  Info 1\u20133 of 4";
+  const at = wrapped ? 8 : 7;
+  const rangeText = wrapped ? "  Info 1\u20134 of 5" : "  Info 1\u20133 of 4";
   if (
     context.phase >= 4 ||
     frame.columns !== 60 ||
@@ -618,14 +678,13 @@ function revealDescription(frame, context, changes) {
 function spaceAboveWarning(frame, context, changes) {
   const quote = continuation[context.id];
   const wrapped = quote && rowText(frame.rows[8]) === "    " + quote;
-  const extended = wrapped || agentForm(frame.rows, context);
-  const at = extended ? 9 : 8;
+  const at = wrapped ? 9 : 8;
   if (
     context.phase < 4 &&
     ((frame.columns === 60 && frame.rows.length === 20) ||
       (frame.columns === 61 &&
         frame.rows.length === 21 &&
-        (extended ||
+        (wrapped ||
           /^ {2}(?: {2}|❯ )Scope: \([ x]\) Project \(this repository\)$/u.test(
             rowText(frame.rows[11]),
           )))) &&
@@ -761,6 +820,7 @@ function stageCatalog(frame, context, changes) {
     ![
       "C1",
       "C3",
+      "D7",
       "K10-install",
       "K10-reopen",
       "K10-fresh",
@@ -783,6 +843,8 @@ function stageCatalog(frame, context, changes) {
       (/^ {2}[❯ ] {5}● (app|lint)( \(installed\))? {2}\[(user|project)\]$/u.test(text) ||
         (["K10-reopen", "K10-fresh"].includes(context.id) &&
           /^ {8}● lib( \(installed\))? {2}\[project\]$/u.test(text)) ||
+        (context.id === "D7" &&
+          /^ {2}[❯ ] {5}⊘ lib( \(unavailable\))? {2}\[project\]$/u.test(text)) ||
         (context.id === "R14-long" &&
           /^ {8}● lib-(?:0[1-9]|1[01])( \(installed\))? {2}\[project\]$/u.test(text)) ||
         (browsedStatuses.includes(context.id) &&
@@ -880,6 +942,58 @@ function alphabeticalSummary(frame, { id }, changes) {
   });
 }
 
+// Pi offers Info alone on the page of a partial or a remote plugin. The pin
+// starts on Install, so the reference goes to Info before the comparison.
+const laterOffer = /^ {2}Status: +(?:⊖ partially available|◌ remote)(?: |$)/u;
+
+function startsOnInstall(lines, phase) {
+  return phase < 4 && lines.includes("  ❯ Install") && lines.some((line) => laterOffer.test(line));
+}
+
+function omitOffer(frame, context, changes) {
+  const { rows } = frame;
+  if (!rows.some((row) => laterOffer.test(rowText(row)))) {
+    return;
+  }
+
+  omitRow(frame, "    Install", 4, context, changes);
+  omitRow(frame, "    Fetch", 3, context, changes);
+  const note = "  Install shows what Partial will omit.";
+  const y = rows.findIndex((row) => rowText(row) === note);
+  omitRow(frame, note, 4, context, changes);
+  if (y > 0 && context.phase < 4 && !rowText(rows[y])) {
+    // The gap below the note goes with it. The free row lands above the footer.
+    rows.splice(rows.length - 3, 0, ...rows.splice(y, 1));
+    changes.push({ ...context, decision, control: "Partial note (gap)", due: 4, row: y + 1 });
+  }
+}
+
+// PBC-04: the pin does not say what a plugin depends on, so the line comes from the fixture.
+function nameDependencies({ columns, rows }, context, changes) {
+  const [plugin] = cases.find((c) => c.id === context.id)?.fixture.plugins ?? [];
+  if (!plugin?.dependencies || rowText(rows[3]) !== "  ‹ Info") {
+    return;
+  }
+
+  assert.ok(rowText(rows[rows.length >= 24 ? 5 : 4]).includes(" " + plugin.name + "@"));
+  const names = plugin.dependencies.map((name) => name + "@" + plugin.market).sort();
+  const lines = wrapTextWithAnsi("Dependencies: " + names.join(", "), columns - 9);
+  const start = rows.slice(0, -3).findLastIndex((row) => rowText(row)) + 1;
+  for (const [i, line] of lines.entries()) {
+    assert.equal(rowText(rows[start + i]), "");
+    rows[start + i] = plainRow("    " + line, columns);
+  }
+
+  changes.push({
+    ...context,
+    decision: "PBC-04",
+    control: "Dependencies",
+    row: start + 1,
+    inserted: lines,
+    due: "dependencies in the prototype",
+  });
+}
+
 function stageLocal(frame, context, changes) {
   alphabeticalSummary(frame, context, changes);
   // At 60 and 61 columns Filters with a count starts the second row of controls.
@@ -906,6 +1020,9 @@ function stageLocal(frame, context, changes) {
   stageCatalog(frame, context, changes);
   stageDetails(frame, context, changes);
   stageNoOffers(frame, context, changes);
+  omitOffer(frame, context, changes);
+  revealCompanion(frame, context, changes);
+  nameDependencies(frame, context, changes);
   revealDescription(frame, context, changes);
   spaceAboveWarning(frame, context, changes);
 
@@ -1372,6 +1489,14 @@ async function live(folder, scenario, pair, report) {
       a.normalized = end.normalized;
     }
 
+    if (startsOnInstall(a.raw.rows.map(rowText), scenario.phase)) {
+      const info = { name: "End", text: "\x1b[F" };
+      const end = await record(expected, info, index, true, leftHost);
+      await save(folder, index + "-info", end);
+      assert.equal(checkTransition(end, info, index, true), undefined);
+      a.normalized = end.normalized;
+    }
+
     if (overflowCases.has(scenario.id) && scenario.events[index + 1]?.name === "End") {
       a.normalized = await resultDocument(folder, scenario, index, pair, leftHost, a, report);
     }
@@ -1523,6 +1648,12 @@ const lengths = {
   "R11-dependent": 10,
   "R12-disabled": 8,
   "R13-overflow": 10,
+  D6: 6,
+  D7: 13,
+  D8: 4,
+  D9: 9,
+  D10: 7,
+  D11: 6,
   "R14-control": 13,
   "R14-short": 13,
   "R14-long": 15,
@@ -2325,6 +2456,14 @@ async function selfTest(folder, source, context) {
   );
 }
 
+// Draws `lines` from the second row of an empty terminal.
+function draw(columns, rows, lines) {
+  return replay([
+    { kind: "resize", columns, rows },
+    { kind: "output", text: lines.map((line, i) => `\x1b[${i + 2};1H` + line).join("") },
+  ]);
+}
+
 const [mode, id, extra] = process.argv.slice(2);
 assert.ok(
   extra === undefined &&
@@ -2694,6 +2833,112 @@ if (mode === "--negative") {
       assert.deepEqual([failure.kind, failure.row, failure.column], ["cell", 16, column + 1]);
     }
   });
+  test("the page of a later offer keeps every row but the offer", async () => {
+    const page = (status, rows) => [
+      "  Plugins  Browse",
+      "",
+      "  ‹ app",
+      "  Status:       " + status,
+      "  Version:      1.0.0",
+      "",
+      ...rows,
+    ];
+    const note = ["  Install shows what Partial will omit.", ""];
+    for (const { status, rows, kept, controls: expected } of [
+      {
+        status: "⊖ partially available",
+        rows: [...note, "  Components: Skills", "", "    Install", "  ❯ Info"],
+        kept: ["  Components: Skills", "", "  ❯ Info"],
+        controls: ["Install", "Install shows what Partial will omit.", "Partial note (gap)"],
+      },
+      {
+        status: "◌ remote",
+        rows: ["    Install", "    Fetch", "  ❯ Info"],
+        kept: ["  ❯ Info"],
+        controls: ["Install", "Fetch"],
+      },
+      { status: "○ available", rows: ["    Install", "  ❯ Info"], controls: [] },
+    ]) {
+      const lines = page(status, rows);
+      const frame = await draw(60, 20, lines);
+      const { frame: approved, changes } = staged(frame, { id: "D6", phase: 2 });
+      assert.deepEqual(
+        changes.map(({ control }) => control),
+        expected,
+      );
+      const wanted = page(status, kept ?? rows);
+      assert.deepEqual(approved.rows.slice(1).map(rowText), [
+        ...wanted,
+        ...Array(19 - wanted.length).fill(""),
+      ]);
+    }
+
+    const opened = page("◌ remote", ["  ❯ Install", "    Fetch", "    Info"]);
+    assert.equal(startsOnInstall(opened, 2), true);
+    assert.equal(startsOnInstall(opened, 4), false);
+    assert.equal(startsOnInstall(page("○ available", ["  ❯ Install"]), 2), false);
+  });
+  test("a companion fills the two rows of a short form that later controls take", async () => {
+    for (const [columns, rows, last] of [
+      [60, 20, 4],
+      [61, 21, 5],
+    ]) {
+      const form = [
+        "  Plugins  Browse",
+        "",
+        "  ‹ Install · app",
+        "    ○ app@tools",
+        "    Status: available · Version: 1.0.0",
+        "    Skills · supported",
+        "    Agents · supported",
+        ...(columns === 61 ? ["    {requires pi-subagents} Runtime requirement;"] : []),
+        "    ⚠ Plugins can run code on your computer.",
+        "",
+        "    [ ] Partial (omit unsupported components)",
+        "    [ ] Map model (Claude to Pi)",
+        "  ❯ Install",
+      ];
+      const lines = [
+        ...form,
+        ...Array(rows - 4 - form.length).fill(""),
+        "  Info 1\u2013" + last + " of 7",
+        "  Enter select",
+        "  PgUp/PgDn info · Esc back · ? help",
+      ];
+      const context = { id: "D9", phase: 2, step: {} };
+      const { frame: approved, changes } = staged(await draw(columns, rows, lines), context);
+      const texts = approved.rows.map(rowText);
+      const sentence = [
+        "    {requires pi-subagents} Runtime requirement;",
+        "    installation can proceed.",
+      ];
+      assert.deepEqual(texts.slice(8, columns === 60 ? 11 : 12), [
+        ...sentence,
+        ...(columns === 60 ? [] : ["    No description provided."]),
+        "    ⚠ Plugins can run code on your computer.",
+      ]);
+      assert.equal(texts.at(-3), columns === 60 ? "  Info 1\u20136 of 7" : "");
+      assert.equal(texts.length, rows);
+      assert.ok(changes.some((c) => c.control === "Partial and Map model (companion)"));
+      const later = staged(await draw(columns, rows, lines), { ...context, phase: 4 });
+      assert.equal(later.frame.rows.map(rowText)[columns === 60 ? 8 : 9], form.at(-5));
+      const other = staged(await draw(columns, rows, lines), { ...context, id: "I1" });
+      assert.ok(!other.frame.rows.map(rowText).includes("    installation can proceed."));
+    }
+  });
+  test("the line of dependencies comes from the fixture and hides no other row", async () => {
+    const lines = ["  Plugins  Browse", "", "  ‹ Info", "    ○ app@tools [project]", "    Skills"];
+    const frame = await draw(60, 20, lines);
+    const context = { id: "D10", phase: 9, step: {} };
+    const { frame: approved } = staged(frame, context);
+    assert.equal(rowText(approved.rows[6]), "    Dependencies: lib@tools, lint@tools");
+    assert.equal(difference(frame, approved).row, 7);
+    approved.rows[6] = frame.rows[6];
+    assert.equal(difference(frame, approved), undefined);
+    const wrong = await draw(60, 20, lines.with(3, "    ○ lib@tools [project]"));
+    assert.throws(() => staged(wrong, context), assert.AssertionError);
+    assert.equal(staged(frame, { ...context, id: "D9" }).changes.length, 0);
+  });
   for (const { control, id, line } of [
     { control: "checkbox", id: "I1", line: "    [ ] ○ lint (available)  [project]" },
     { control: "gutter", id: "C1", line: "        ● app (installed)  [project]" },
@@ -2701,6 +2946,11 @@ if (mode === "--negative") {
       control: "gutter for an unavailable plugin",
       id: "P8",
       line: "        ⊘ lib-08 (unavailable)  [project]",
+    },
+    {
+      control: "gutter for a plugin without its files",
+      id: "D7",
+      line: "        ⊘ lib (unavailable)  [project]",
     },
     {
       control: "checkbox before a partial mark",
@@ -2954,6 +3204,7 @@ if (mode === "--negative") {
     );
     const searches = "S1 S2 S3 S4 S6 S9 S11 S20 S24 N3 N9 N14 N18 P8".split(" ");
     const pointing = "P1 P2 P5 P6 P7 P9 P15 P18".split(" ");
+    const facts = "D6 D7 D8 D9 D10 D11".split(" ");
     const editing = "T2 T6 T10 T11 T12 T14 T15 T16 T17".split(" ");
     const filters = "F1 F8 F9 F12 F15 F19 F20 F21 N12 N17 N20".split(" ");
     for (const route of [
@@ -2961,6 +3212,7 @@ if (mode === "--negative") {
       "N13",
       "N19",
       ...searches,
+      ...facts,
       ...editing,
       ...filters,
       ...pointing,

@@ -20,6 +20,7 @@ A scenario that the pin cannot run goes into the `onlyInPi` list of `scripts/tui
 | [text-editing.feature](../../../features/plugin/tui/text-editing.feature) | T2, T6, T10, T11, T12, T14, T15, T16, T17 |
 | [filters.feature](../../../features/plugin/tui/filters.feature) | F1, F8, F9, F12, F15, F19, F20, F21, N12, N17, N20 |
 | [pointer.feature](../../../features/plugin/tui/pointer.feature) | P1, P2, P5, P6, P7, P9, P15, P18 |
+| [plugin-info.feature](../../../features/plugin/tui/plugin-info.feature) | D6, D7, D8, D9, D10, D11 |
 
 Two older scenarios show the sentence of F20 for an empty Browse since Filters ships: "A shared marketplace keeps each scope's installation and availability" in browse.feature (C3) and "A project installation uses a user marketplace only when the project lacks it" in install-scope.feature. Their other steps did not change.
 
@@ -188,6 +189,34 @@ P9 and P15 use the catalog of P8, where only eight plugins can be installed, so 
 | P15 | 12 | wrong range | 27–39 of 40 |
 | P18 | 14 | wrong range | 13–23 of 24 |
 
+## Rows and Info
+
+Project `tools` offers the plugins. Info shows its facts in this order: identity, version, status, description, supported kinds, left-out hooks and servers, reasons, notes, companions, dependencies, and the sentence about a remote or an unavailable plugin. In D6, D7 and D11 Pi also runs `/claude:plugin info` for the same plugin and checks every field of its result.
+
+| ID | Scenario title | Initial facts, keys and observable result |
+| --- | --- | --- |
+| D6 | Info shows which components Pi leaves out | `app` has a skill, a hook on `Notification` and the server `live` over `ws`. The page names the hook and the server as unsupported. Info says that Skills are supported, gives the hook and the server a line of their own, and lists both reasons. Runs with each MCP implementation. |
+| D7 | Info names the reasons of an unavailable plugin | The files of `lib` are gone. Its page says `source missing`, and Info adds that Partial cannot override the result. |
+| D8 | Info names the options that are not set | `app` has a required option `token` without a default. Info says so in one line, without a second line for the reason. |
+| D9 | Info marks a companion extension that is not loaded | `app` has an agent, and pi-subagents is not loaded. Info and the install form say that it is a runtime requirement and that the installation can proceed. The install then succeeds. |
+| D10 | Info lists the declared dependencies | `app` depends on `lint` and `lib`. Info lists both addresses. |
+| D11 | Info of a plugin that was not fetched says what is unknown | `lib` and `lint` have GitHub sources. Info says that their compatibility is unknown, names no kind as supported, and lists the dependency that the catalog gives `lint`. Pi only: the git host receives no request. |
+
+The pin opens the page of a partial or a remote plugin on `Install`, and Pi hides `Install` there until Phase 4. The scenario runner and the comparison send one more `End` to the pin alone. The comparison saves both frames of the pin and uses the second one.
+
+Until Phase 4 the pin gives two rows of a short install form to Partial and Map model. At 60 by 20 and at 61 by 21 the comparison fills those two rows with the next two lines of the pin's own text, in D9, R11-agent, R13-overflow and R14.
+
+### Fault runs
+
+| ID | Step | Fault | What the step then reads |
+| --- | --- | --- | --- |
+| D6 | 12 | false support | `Hook: Notification · supported` and `MCP server: live · supported` |
+| D7 | 11 | missing fact | Info without `⊘ source missing` |
+| D8 | 10 | missing fact | Info without the line about `token` |
+| D9 | 7 | missing fact | Info without the line about pi-subagents |
+| D10 | 9 | missing fact | Info without its dependencies |
+| D11 | 9 | false support | `Skills · supported` in place of the sentence about unknown compatibility |
+
 ## Inventory rows
 
 "Unit" means a test in `test/edge/browser/`. A case proves its row with its scenario, its fault run and its frames.
@@ -254,7 +283,17 @@ P9 and P15 use the catalog of P8, where only eight plugins can be installed, so 
 | N12, N17, N20 | The cases of the same name. |
 | S5 | Case F15. Unit in `browser-list.test.ts`, titled `TUI-S101`. |
 | S21 | Case F21. Unit in `browser-list.test.ts`, titled `TUI-S27`. |
+| D1, D2 | The rows of cases F9, P8 and I1 at 60 to 120 columns. Unit in `plugin-browser.test.ts`, titled `PBN-08`: 60, 61 and 62 columns. |
+| D3 | Cases S3 and M1 at 60 to 120 columns. |
 | D4 | Cases F9 and F20. Unit in `plugin-browser.test.ts`: a shown installed or unavailable plugin opens the same page from Browse as from its catalog. |
+| D5 | Cases D6 to D11. Unit in `info-rows.test.ts`: a plugin without a version and one without a description. |
+| D6 | Case D6 with both MCP implementations. Unit in `info-rows.test.ts`: a kind with kept and left-out entries, and hooks that nobody checked. |
+| D7 | Cases D6 and D7. Unit in `info-rows.test.ts`: `installs disabled` before and after an install, and `source missing` on a disabled plugin. |
+| D8 | Case D8. Unit in `info-rows.test.ts`: the note about one option, the note about several, and no note. |
+| D9 | Case D9. Unit in `info-rows.test.ts`: missing companions stand before the loaded one. |
+| D10 | Case D10. Unit in `info-rows.test.ts`: an available and an unavailable plugin, and an empty list. |
+| D11 | Case D11. Unit in `plugin-browser.test.ts`, titled `PBC-04`: opening Info runs the offline info command alone. |
+| D12 | Unit in `plugin-browser.test.ts`, titled `PBC-04`: an unreadable catalog keeps its warning during a search, and the hits of the other marketplace stay. |
 | L1, L3 | Case F9 at 60 and 61 columns. Unit in `plugin-browser.test.ts`, titled `PBN-08`: 60, 61 and 62 columns with eight plugins. |
 | P1, P3, P4 | Case P1. Unit in `pointer.test.ts` and in `plugin-browser.test.ts`, titled `TUI-S83`: each kind of target with the keys that do the same. |
 | P2 | Case P2. Unit in `plugin-browser.test.ts`, titled `TUI-S81`: each kind of target with each way to take a press back. |
@@ -283,3 +322,5 @@ P9 and P15 use the catalog of P8, where only eight plugins can be installed, so 
 | The pin lists the marketplaces of Filters in the order of their records, Pi by name | All lists of Pi are in the order of their names. The fixtures of F12, F15 and N20 have their marketplaces in that order, so no frame shows this difference. |
 | Escape from a search of Filters keeps the marker on its row in Pi. The pin moves it to the first status unless a marketplace has it | TUI-S46. No case presses Escape there on a status or a bulk row. |
 | P8, P9 and P15: until Phase 4 the reference loses the unused checkbox columns of a row, also when the marker is on it | The rule "Unused selection gutter" of P8, for the same catalog. The pointer and the page keys put the marker on unavailable plugins, which P8 never did. |
+| D8: the pin says `{options not set} token. Partial installation leaves these options unset.` and Pi shows the note of `/claude:plugin info` | The browser and the typed command use one wording. The route of the comparison ends before Info. |
+| D10 and R13-overflow: the pin has no line for dependencies | PBC-04. The comparison writes the line from the fixture onto the blank rows below the last line of the pin's Info. This rule has no end date. |

@@ -228,6 +228,7 @@ const withAgent = {
   ...app,
   components: ["Skills", "Agents"].map((kind) => ({ kind, state: "supported" })),
   agents: ["helper"],
+  runtimeRequirements: ["pi-subagents"],
 };
 const numberedLibraries = (length) =>
   Array.from({ length }, (_, i) => ({ ...lib, name: "lib-" + String(i + 1).padStart(2, "0") }));
@@ -649,6 +650,50 @@ cases.push(
     overflow,
     scopedDetail + " Enter Enter End Back Back Back Back Exit",
     "Only Pi holds the read and acknowledges Down. D-PBT-05 opens the full result until Phase 3.",
+  ),
+  route(
+    "D6",
+    catalog(
+      [tools(project)],
+      [
+        {
+          ...app,
+          partial: true,
+          components: [
+            { kind: "Skills", state: "supported" },
+            { kind: "Hook: Notification", state: "unsupported" },
+            { kind: "MCP server: live", state: "unsupported", reason: "ws" },
+          ],
+          reasons: ["unsupported mcp", "unsupported hooks"],
+        },
+      ],
+    ),
+    form + " " + cancel,
+  ),
+  route(
+    "D7",
+    catalog([tools(project)], [app, { ...lib, ...missing }]),
+    "X Right Right Enter Enter Down Enter Enter Back Back Back Back Exit",
+  ),
+  route(
+    "D8",
+    catalog([tools(project)], [{ ...app, partial: true, optionsUnset: ["token"] }]),
+    "X Enter Back Exit",
+    "The pin words unset options differently, so the comparison ends before Info.",
+  ),
+  route("D9", catalog([tools(project)], [withAgent]), form + " Back End Enter " + cancel),
+  route(
+    "D10",
+    catalog([tools(project)], [{ ...app, dependencies: ["lint", "lib"] }, lib, lintOffer]),
+    "X Enter Down Enter " + cancel,
+  ),
+  route(
+    "D11",
+    catalog(
+      [tools(project)],
+      [{ ...app, name: "lib", remote: true, components: [], version: undefined }],
+    ),
+    form + " " + cancel,
   ),
   route("K1", half, form + " Home Right " + cancel),
   route("K2", half, "B Exit"),
@@ -1993,6 +2038,24 @@ const branches = [
     "Clearing a zero-match filter restores the choices and the row",
     [["F19", [], 22, "lost focus"]],
   ],
+  ["plugin-info", "Info shows which components Pi leaves out", [["D6", [], 12, "false support"]]],
+  [
+    "plugin-info",
+    "Info names the reasons of an unavailable plugin",
+    [["D7", [], 11, "missing fact"]],
+  ],
+  ["plugin-info", "Info names the options that are not set", [["D8", [], 10, "missing fact"]]],
+  [
+    "plugin-info",
+    "Info marks a companion extension that is not loaded",
+    [["D9", [], 7, "missing fact"]],
+  ],
+  ["plugin-info", "Info lists the declared dependencies", [["D10", [], 9, "missing fact"]]],
+  [
+    "plugin-info",
+    "Info of a plugin that was not fetched says what is unknown",
+    [["D11", [], 9, "false support"]],
+  ],
   ["filters", "A catalog with nothing to install points to Filters", [["F20", [], 6, "lost row"]]],
   [
     "filters",
@@ -2010,7 +2073,7 @@ export const productionCases = branches.flatMap(([file, name, examples]) =>
     example,
     step,
     fault,
-    profiles: id === "R6" || id === "I10" ? ["adapter", "builtin"] : ["adapter"],
+    profiles: ["R6", "I10", "D6"].includes(id) ? ["adapter", "builtin"] : ["adapter"],
   })),
 );
 

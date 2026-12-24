@@ -151,6 +151,20 @@ async function changeRecord(root, fault) {
   await replace(file, state);
 }
 
+// Each fault makes Info say what the plugin's files do not.
+const factFaults = {
+  "false support": (lines) =>
+    lines.map((line) =>
+      line
+        .replace(/⊖ (.+) · unsupported.*$/u, "$1 · supported")
+        .replace(/Compatibility unknown.*$/u, "Skills · supported"),
+    ),
+  "missing fact": (lines) =>
+    lines.filter(
+      (line) => !/ (?:⊘ source missing|required option |\{requires |Dependencies: )/u.test(line),
+    ),
+};
+
 function alterRows(lines, fault) {
   const result = lines.slice();
   const first = result.findIndex((line, i) => i >= 3 && line.trim() && !isControlRow(line));
@@ -410,7 +424,7 @@ function alterTerminal(tui, fault, text, observe) {
     return;
   }
 
-  tui.screenLines = () => alterRows(read(), fault);
+  tui.screenLines = () => (factFaults[fault] ?? alterRows)(read(), fault);
 }
 
 async function alterScreen(world, fault, text) {
