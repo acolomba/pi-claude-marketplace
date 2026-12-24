@@ -2,8 +2,11 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import {
+  assertLimitsAndAgent,
   fillSkillSource,
+  mapLimitsAndAgent,
   parseSkillSourceFrontmatter,
+  withoutLoneCr,
 } from "../../extensions/pi-claude-marketplace/domain/skill-source-frontmatter.ts";
 
 test("parses a well-formed source without changing its bytes", () => {
@@ -258,6 +261,36 @@ for (const { title, content, value, filled } of [
     filled: '---\ndisallowed-tools: ["Read","Edit(a\\"b/**)"]\n\n\n\nname: x\n---\n',
   },
   {
+    title: "keeps the anchor of a tool limit that another field uses",
+    content: "---\ndisallowed-tools: &n Edit(<v>/**)\nallowed-tools: *n\n---\n",
+    value: "docs",
+    filled: "---\ndisallowed-tools: &n Edit(docs/**)\nallowed-tools: *n\n---\n",
+  },
+  {
+    title: "quotes an agent whose value holds a comment mark",
+    content: "---\ndisallowed-tools: &n Read\nagent: x:<v>\nallowed-tools: *n\n---\n",
+    value: "a #1",
+    filled: '---\ndisallowed-tools: &n Read\nagent: "x:a #1"\nallowed-tools: *n\n---\n',
+  },
+  {
+    title: "quotes the tool limits and the agent when the value breaks both",
+    content: "---\ndisallowed-tools: Edit(<v>)\nagent: <v>\n---\n",
+    value: "a #1",
+    filled: '---\ndisallowed-tools: "Edit(a #1)"\nagent: "a #1"\n---\n',
+  },
+  {
+    title: "keeps an agent whose value ends in a space",
+    content: "---\nagent: x:<v>\n---\n",
+    value: "a ",
+    filled: "---\nagent: x:a \n---\n",
+  },
+  {
+    title: "keeps an agent with an empty value, which names none",
+    content: "---\nagent: <v>\n---\n",
+    value: "",
+    filled: "---\nagent: \n---\n",
+  },
+  {
     title: "keeps the lines of a tool limit with a variable in its comment alone",
     content: "---\ndisallowed-tools: [Read, Bash] # <v>\nargument-hint: <v>\n---\n",
     value: "file",
@@ -281,7 +314,12 @@ for (const { title, content, value, filled } of [
     const source = parseSkillSourceFrontmatter(content);
 
     // act
-    const text = fillSkillSource('skill "acme-x"', source, fillWith(value));
+    const text = fillSkillSource(
+      'skill "acme-x"',
+      source,
+      source.parsed.frontmatter,
+      fillWith(value),
+    );
 
     // assert
     assert.strictEqual(text, filled);
@@ -355,6 +393,16 @@ for (const { title, content, value } of [
     value: "docs #1",
   },
   {
+    title: "changes an agent whose key has a form that no line can replace",
+    content: "---\n? agent\n: x:<v>\n---\nBody.\n",
+    value: "a #1",
+  },
+  {
+    title: "cuts a tool limit whose anchor another field uses",
+    content: "---\ndisallowed-tools: &n Edit(<v>/**)\nallowed-tools: *n\n---\nBody.\n",
+    value: "docs #1",
+  },
+  {
     title: "adds a frontmatter to a body",
     content: "<v>\nBody.\n",
     value: "---\ncontext: fork\n---",
@@ -365,11 +413,138 @@ for (const { title, content, value } of [
     const source = parseSkillSourceFrontmatter(content);
 
     // act & assert
-    assert.throws(() => fillSkillSource('skill "acme-x"', source, fillWith(value)), {
+    const act = (): string =>
+      fillSkillSource('skill "acme-x"', source, source.parsed.frontmatter, fillWith(value));
+    assert.throws(act, {
       name: "BridgeStagingError",
       message:
-        'skill "acme-x" cannot be staged, because writing plugin options, paths and names into its frontmatter would change its keys or its tool limits',
+        'skill "acme-x" cannot be staged, because writing plugin options, paths and names into its frontmatter would change its keys, its tool limits or its agent',
     });
+  });
+}
+
+test("D-RG17-09 writes the author's tool limits and agent over the aliases of a source that reads others", () => {
+  // arrange
+  const source = {
+    content: "---\na: &x Read\ndisallowed-tools: *x\nagent: *x\n---\n",
+    quotedLines: [],
+  };
+  const authored = { "disallowed-tools": ["Bash", "Edit(<v>)"], agent: "Plan" };
+
+  // act
+  const text = fillSkillSource('skill "acme-x"', source, authored, fillWith("docs"));
+
+  // assert
+  assert.strictEqual(
+    text,
+    '---\na: &x Read\ndisallowed-tools: ["Bash","Edit(docs)"]\nagent: "Plan"\n---\n',
+  );
+});
+
+test("D-RG17-09 writes the author's tool limits over an alias that has no anchor", () => {
+  // arrange
+  const source = { content: "---\ndisallowed-tools: *x\n---\n", quotedLines: [] };
+
+  // act
+  const text = fillSkillSource(
+    'skill "acme-x"',
+    source,
+    { "disallowed-tools": "Edit(<v>)" },
+    fillWith("docs"),
+  );
+
+  // assert
+  assert.strictEqual(text, '---\ndisallowed-tools: "Edit(docs)"\n---\n');
+});
+
+test("D-RG17-09 throws the parse error of another field whose alias has no anchor", () => {
+  // arrange
+  const source = {
+    content: "---\ndisallowed-tools: *x\nlicense: *x\n---\n",
+    quotedLines: [],
+  };
+
+  // act & assert
+  assert.throws(
+    () =>
+      fillSkillSource('skill "acme-x"', source, { "disallowed-tools": "Read" }, fillWith("docs")),
+    { name: "ReferenceError", message: /^Unresolved alias / },
+  );
+});
+
+test("reads each lone CR as a line end and keeps a CRLF", () => {
+  // act
+  const text = withoutLoneCr("a\rb\r\nc\r\r\nd\r");
+
+  // assert
+  assert.strictEqual(text, "a\nb\r\nc\n\r\nd\n");
+});
+
+test("D-RG17-09 repairs a source whose lines end in a lone CR", () => {
+  // act
+  const source = parseSkillSourceFrontmatter("---\rdisallowed-tools: *\r---\rBody.\r");
+
+  // assert
+  assert.deepStrictEqual(source, {
+    content: '---\ndisallowed-tools: "*"\n---\nBody.\n',
+    quotedLines: ['disallowed-tools: "*"'],
+    parsed: { frontmatter: { "disallowed-tools": "*" }, body: "Body." },
+  });
+});
+
+for (const { title, fields, mapped } of [
+  {
+    title: "changes the tool limits and the agent alone",
+    fields: { name: "x", "disallowed-tools": ["Read", 7, "Bash"], agent: "Plan" },
+    mapped: { "disallowed-tools": ["<Read>", "<Bash>"], agent: "<Plan>" },
+  },
+  {
+    title: "gives no value for a limit and an agent that are no text",
+    fields: { "disallowed-tools": 7, agent: ["Plan"] },
+    mapped: { "disallowed-tools": undefined, agent: undefined },
+  },
+]) {
+  test(`D-RG17-09 ${title}`, () => {
+    // act
+    const result = mapLimitsAndAgent(fields, (text) => `<${text}>`);
+
+    // assert
+    assert.deepStrictEqual(result, mapped);
+  });
+}
+
+test("D-RG17-09 accepts a staged frontmatter with the author's tool limits and agent, each filled", () => {
+  // arrange
+  const staged = { "disallowed-tools": "Edit(docs), Read", agent: "x:docs" };
+  const authored = { "disallowed-tools": ["Edit(<v>)", "Read"], agent: "x:<v>" };
+
+  // act & assert
+  assert.doesNotThrow(() => {
+    assertLimitsAndAgent('skill "acme-x"', staged, authored, fillWith("docs"));
+  });
+});
+
+for (const { title, staged } of [
+  { title: "no tool limit", staged: { agent: "Plan" } },
+  { title: "another tool limit", staged: { "disallowed-tools": "Read", agent: "Plan" } },
+  { title: "no agent", staged: { "disallowed-tools": "Bash" } },
+  { title: "another agent", staged: { "disallowed-tools": "Bash", agent: "Explore" } },
+]) {
+  test(`D-RG17-09 refuses a staged frontmatter with ${title}`, () => {
+    // arrange
+    const authored = { "disallowed-tools": "Bash", agent: "Plan" };
+
+    // act & assert
+    assert.throws(
+      () => {
+        assertLimitsAndAgent('skill "acme-x"', staged, authored, fillWith(""));
+      },
+      {
+        name: "BridgeStagingError",
+        message:
+          'skill "acme-x" cannot be staged, because writing plugin options, paths and names into its frontmatter would change its keys, its tool limits or its agent',
+      },
+    );
   });
 }
 
@@ -392,7 +567,9 @@ for (const { title, content, value, message } of [
     const source = parseSkillSourceFrontmatter(content);
 
     // act & assert
-    assert.throws(() => fillSkillSource('skill "acme-x"', source, fillWith(value)), {
+    const act = (): string =>
+      fillSkillSource('skill "acme-x"', source, source.parsed.frontmatter, fillWith(value));
+    assert.throws(act, {
       name: "YAMLParseError",
       message,
     });

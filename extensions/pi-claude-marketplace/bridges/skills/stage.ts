@@ -30,8 +30,11 @@ import {
 } from "../../domain/skill-discovery.ts";
 import { rewriteSiblingSkillPaths } from "../../domain/skill-sibling-paths.ts";
 import {
+  assertLimitsAndAgent,
   fillSkillSource,
+  mapLimitsAndAgent,
   parseSkillSourceFrontmatter,
+  withoutLoneCr,
 } from "../../domain/skill-source-frontmatter.ts";
 import { rewriteMarkdownReferences, rewriteSourceReferences } from "../../domain/skill-tokens.ts";
 import { parseFrontmatter } from "../../platform/pi-api.ts";
@@ -52,7 +55,12 @@ import {
   truncate1536,
 } from "./frontmatter-degrade.ts";
 import { rewriteFrontmatterName } from "./rewrite-frontmatter.ts";
-import { createSkillNameClaims, frontmatterNameAliases, writeSkillRecord } from "./skill-names.ts";
+import {
+  createSkillNameClaims,
+  frontmatterNameAliases,
+  withoutSkillRecord,
+  writeSkillRecord,
+} from "./skill-names.ts";
 
 import type { DiscoverPluginSkillsResult } from "../../domain/skill-discovery.ts";
 import type {
@@ -312,8 +320,9 @@ async function stageSkill(
   // block in the body and drops its `description`. This same `content` is
   // what `writeFile` emits below, so one strip keeps the parse, the
   // rewrite, the augment and the staged bytes in agreement.
+  // The line writers below split on LF alone, so each lone CR becomes one here.
   const source = parseSkillSource(
-    stripBom(await readFile(skillMdPath, "utf8")),
+    withoutLoneCr(stripBom(await readFile(skillMdPath, "utf8"))),
     skill.generatedName,
   );
   const { parsed } = source;
@@ -371,20 +380,27 @@ async function stageSkill(
     frontmatterAliases,
   );
 
+  // D-RG17-09: the limits and the agent come from the author's file, because
+  // each line that install writes can change what an alias in the staged text
+  // reads. For the same reason, a record that the author wrote goes out before
+  // the check in `fillSkillSource`.
+  const label = `skill "${skill.generatedName}"`;
+  const authored = mapLimitsAndAgent(parsed?.frontmatter ?? {}, (text) =>
+    rewriteSiblingPaths(text, stagedDir),
+  );
+
   // D-CF2-02 / D-CF2-06 / T-02-02: the record goes in last, after every
   // rewrite, so no reference rewrite reads its names. Its `pluginRoot` and
   // `pluginData` are the values the SK-4 substitution used. D-RG10-02: it
   // also keeps the raw hooks, read from the source frontmatter above, which
   // the substitution of the staged `hooks:` key does not reach.
-  const content = writeSkillRecord(
-    fillSkillSource(`skill "${skill.generatedName}"`, staged, fill),
-    {
-      names,
-      pluginRoot: context.pluginRoot,
-      pluginData: context.pluginDataDir,
-      ...rawHooks,
-    },
-  );
+  staged = { ...staged, content: withoutSkillRecord(staged.content) };
+  const content = writeSkillRecord(fillSkillSource(label, staged, authored, fill), {
+    names,
+    pluginRoot: context.pluginRoot,
+    pluginData: context.pluginDataDir,
+    ...rawHooks,
+  });
   await writeFile(skillMdPath, content, "utf8");
   await rewriteSupportingMarkdown(stagedDir, skillMdPath, rewriteMarkdown);
 
@@ -393,7 +409,9 @@ async function stageSkill(
   // bytes Pi would reject -- our defect, not the author's. Throw loudly so
   // it rides the caller's cleanup catch; never mask it as author degradation.
   // D-RG6-07: the same parse tells whether the staged skill forks.
-  const forks = forkFrontmatterOf(parseFrontmatter(content).frontmatter) !== undefined;
+  const stagedFrontmatter = parseFrontmatter(content).frontmatter;
+  assertLimitsAndAgent(label, stagedFrontmatter, authored, fill);
+  const forks = forkFrontmatterOf(stagedFrontmatter) !== undefined;
 
   return { stagedDir, targetDir, degraded: source.degraded, fieldWarnings, forks };
 }

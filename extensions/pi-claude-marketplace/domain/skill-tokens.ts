@@ -12,11 +12,14 @@
 // `Workflow({ name: "plugin:wf" })` must stay the saved name the workflow
 // engine loads, which holds no slash, while `/plugin:wf` stays the command.
 
+import { isDeepStrictEqual } from "node:util";
+
 import { errorMessage } from "../shared/errors.ts";
 import { mapBodyAndNodes, topLevelNodeSpan } from "../shared/frontmatter-repair.ts";
 import { escapeRegExp } from "../shared/regexp.ts";
 
 import { generatedCommandName, generatedSkillName, generatedWorkflowName } from "./name.ts";
+import { parseSkillSourceFrontmatter } from "./skill-source-frontmatter.ts";
 
 /** The frontmatter fields of a skill or command whose value a model or a user reads as text. */
 const PROSE_FIELDS: ReadonlySet<string> = new Set(["description", "when_to_use", "argument-hint"]);
@@ -153,20 +156,43 @@ function referenceRewrite(
     });
 }
 
+/** What Pi reads in the fields of a source that are not `PROSE_FIELDS`. */
+function keptFields(content: string): readonly (readonly [string, unknown])[] {
+  return Object.entries(parseSkillSourceFrontmatter(content).parsed.frontmatter).filter(
+    ([key]) => !PROSE_FIELDS.has(key),
+  );
+}
+
+/** Whether `rewritten` parses and keeps every field of `content` that is not text. */
+function keepsFields(content: string, rewritten: string): boolean {
+  try {
+    return isDeepStrictEqual(keptFields(rewritten), keptFields(content));
+  } catch {
+    // YAML refuses the rewritten text, so the rewrite does not hold.
+    return false;
+  }
+}
+
 /**
  * Rewrites the known references of a skill's or command's source in its body
  * and in the frontmatter fields that a model or a user reads as text. Every
  * other field keeps the names that the plugin wrote, because code compares its
  * value with Claude Code's names: `agent` names an agent, also when a skill or
  * command has the same name, and `disallowed-tools` names what a tool limit
- * refuses (D-RG5-04, D-RG6-03).
+ * refuses (D-RG5-04, D-RG6-03). A YAML alias can give another field the value
+ * of a text field, so a text field whose rewrite changes what Pi reads in
+ * another field keeps its names too.
  */
 export function rewriteSourceReferences(
   content: string,
   pluginName: string,
   names: InstalledReferenceNames,
 ): string {
-  return mapBodyAndNodes(content, PROSE_FIELDS, referenceRewrite(pluginName, names));
+  const change = referenceRewrite(pluginName, names);
+  const rewritable = [...PROSE_FIELDS].filter((field) =>
+    keepsFields(content, mapBodyAndNodes(content, new Set([field]), change)),
+  );
+  return mapBodyAndNodes(content, new Set(rewritable), change);
 }
 
 /**

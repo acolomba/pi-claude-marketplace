@@ -775,6 +775,72 @@ for (const { field, sourceLines, stagedLines, warnings, forks } of [
   });
 }
 
+for (const { form, sourceLines, stagedLines, x, forks } of [
+  {
+    form: "whose limit is the alias of a tagged argument hint",
+    sourceLines:
+      "description: Runs acme:lint.\nargument-hint: !!str &x Skill(acme:lint)\ndisallowed-tools: *x\n",
+    stagedLines:
+      '"description": "Runs /acme:lint."\n"argument-hint": "Skill(acme:lint)"\n"disallowed-tools": "Skill(acme:lint)"\n',
+    x: "",
+    forks: {},
+  },
+  {
+    form: "whose agent is the alias of a later line of its description",
+    sourceLines: "description:\n  &x acme:lint\ncontext: fork\nagent: *x\n",
+    stagedLines: '"description": "acme:lint"\n"context": "fork"\n"agent": "acme:lint"\n',
+    x: "",
+    forks: { forks: true },
+  },
+  {
+    form: "whose agent is the alias of an item of its argument hint",
+    sourceLines:
+      "description: Deploys.\nargument-hint:\n  - &x acme:lint\ncontext: fork\nagent: *x\n",
+    stagedLines:
+      '"description": "Deploys."\n"argument-hint": ["acme:lint"]\n"context": "fork"\n"agent": "acme:lint"\n',
+    x: "",
+    forks: { forks: true },
+  },
+  {
+    form: "whose limit has an anchor that a later field uses",
+    sourceLines:
+      "description: Deploys.\ndisallowed-tools: &n Edit(${user_config.x}/y)\nallowed-tools: *n\n",
+    stagedLines:
+      '"description": "Deploys."\n"disallowed-tools": "Edit(/a/y)"\n"allowed-tools": "Edit(/a/y)"\n',
+    x: "/a",
+    forks: {},
+  },
+  {
+    form: "whose agent stands under a comment that an option value breaks",
+    sourceLines: "description: Deploys.\ncontext: fork\nagent: # ${user_config.x}\n  acme:lint\n",
+    stagedLines: '"description": "Deploys."\n"context": "fork"\n"agent": "acme:lint"\n',
+    x: "a\n  b",
+    forks: { forks: true },
+  },
+]) {
+  test(`D-RG17-09 keeps the tool limits and the agent of a command ${form}`, async (t) => {
+    // arrange
+    const command = await commandWithSource(t, `---\n${sourceLines}---\nRun acme:lint.\n`);
+    const referenceNames = {
+      skills: [],
+      skillsByFolderName: new Map<string, string>(),
+      commands: ["acme:lint"],
+      workflows: [],
+    };
+    const options = { values: new Map([["x", x]]), sensitive: new Set<string>() };
+
+    // act
+    const staged = await buildStagedCommand(command, { ...context, referenceNames, options });
+
+    // assert
+    assert.deepStrictEqual(staged, {
+      text: `---\n${stagedLines}${RECORD_LINE}---\nRun /acme:lint.\n`,
+      fieldWarnings: [],
+      ...forks,
+    });
+  });
+}
+
 test("SKTK-01 rewrites a reference in the when_to_use and the argument hint of a command", async (t) => {
   // arrange
   const command = await commandWithSource(

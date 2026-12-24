@@ -6,6 +6,7 @@ import {
   declaresFrontmatterName,
   frontmatterNameAliases,
   readSkillRecord,
+  withoutSkillRecord,
   writeSkillRecord,
 } from "../../../extensions/pi-claude-marketplace/bridges/skills/skill-names.ts";
 import { parseFrontmatter } from "../../../extensions/pi-claude-marketplace/platform/pi-api.ts";
@@ -126,6 +127,30 @@ const record = {
 const recordText =
   'pi-claude-marketplace: {"names":["demo:review","demo:fancy","fancy"],' +
   '"pluginRoot":"/plugins/demo","pluginData":"/data/demo"}';
+
+describe("withoutSkillRecord", () => {
+  for (const { label, content, expectedContent } of [
+    {
+      label: "removes the node of the record key and keeps the body",
+      content:
+        "---\nname: demo-review\npi-claude-marketplace:\n  names: [x]\nlicense: MIT\n---\npi-claude-marketplace: body\n",
+      expectedContent: "---\nname: demo-review\nlicense: MIT\n---\npi-claude-marketplace: body\n",
+    },
+    {
+      label: "keeps a frontmatter that has no record",
+      content: "---\nname: demo-review\n---\nBody.\n",
+      expectedContent: "---\nname: demo-review\n---\nBody.\n",
+    },
+  ]) {
+    test(label, () => {
+      // act
+      const remaining = withoutSkillRecord(content);
+
+      // assert
+      assert.strictEqual(remaining, expectedContent);
+    });
+  }
+});
 
 describe("writeSkillRecord", () => {
   for (const { label, content, expectedContent } of [

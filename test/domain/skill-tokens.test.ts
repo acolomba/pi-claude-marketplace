@@ -697,6 +697,59 @@ describe("rewriteSourceReferences", () => {
   }
 });
 
+describe("rewriteSourceReferences with an alias", () => {
+  for (const { title, fields, rewritten } of [
+    {
+      title: "keeps a text whose anchor another field uses, and rewrites the text beside it",
+      fields: "description: Runs acme:lint.\nargument-hint: &x acme:lint\nagent: *x\n",
+      rewritten: "description: Runs /acme:lint.\nargument-hint: &x acme:lint\nagent: *x\n",
+    },
+    {
+      title: "keeps a text whose tagged anchor a tool limit uses",
+      fields: "argument-hint: !!str &x Skill(acme:lint)\ndisallowed-tools: *x\n",
+      rewritten: "argument-hint: !!str &x Skill(acme:lint)\ndisallowed-tools: *x\n",
+    },
+    {
+      title: "keeps a text whose anchor on a later line another field uses",
+      fields: "description:\n  &x acme:lint\nmodel: *x\n",
+      rewritten: "description:\n  &x acme:lint\nmodel: *x\n",
+    },
+    {
+      title: "keeps an anchor that a reference names",
+      fields: "description: &acme:lint x\nlicense: *acme:lint\n",
+      rewritten: "description: &acme:lint x\nlicense: *acme:lint\n",
+    },
+    {
+      title: "keeps an anchor that a reference names when a list uses it",
+      fields: "description: &acme:lint x\nlicense:\n  - *acme:lint\n",
+      rewritten: "description: &acme:lint x\nlicense:\n  - *acme:lint\n",
+    },
+    {
+      title: "rewrites a text whose anchor only another text uses",
+      fields: "description: &x Runs acme:lint.\nwhen_to_use: *x\n",
+      rewritten: "description: &x Runs /acme:lint.\nwhen_to_use: *x\n",
+    },
+    {
+      title: "rewrites a text beside hooks that hold themselves",
+      fields: "description: Runs acme:lint.\nhooks: &h\n  self: *h\n",
+      rewritten: "description: Runs /acme:lint.\nhooks: &h\n  self: *h\n",
+    },
+  ]) {
+    test(`D-RG6-03 ${title}`, () => {
+      // act
+      const result = rewriteSourceReferences(`---\n${fields}---\nRun acme:lint.\n`, "acme", {
+        skills: [],
+        skillsByFolderName: new Map(),
+        commands: ["acme:lint"],
+        workflows: [],
+      });
+
+      // assert
+      assert.strictEqual(result, `---\n${rewritten}---\nRun /acme:lint.\n`);
+    });
+  }
+});
+
 describe("resolveSkillReference", () => {
   for (const reference of ["bar", "acme:bar", "baz", "acme:baz"]) {
     test(`D-SKN-01 maps ${JSON.stringify(reference)} to the skill that folder bar holds and its frontmatter names baz`, () => {

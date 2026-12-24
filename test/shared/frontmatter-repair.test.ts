@@ -272,11 +272,6 @@ describe("mapBodyAndNodes", () => {
       mapped: "---\nk: X\n? a\n: x\n---\n",
     },
     {
-      form: "no value that another key takes through an alias",
-      content: "---\nk: &l x\na: *l\n---\n",
-      mapped: "---\nk: &l x\na: *l\n---\n",
-    },
-    {
       form: "no line of an indented block",
       content: "---\n  k: x\n  a: x\n---\nx\n",
       mapped: "---\n  k: x\n  a: x\n---\nX\n",
@@ -285,11 +280,6 @@ describe("mapBodyAndNodes", () => {
       form: "the lines that a CRLF ends",
       content: "---\r\nk: x\r\na: x\r\n---\r\nx\r\n",
       mapped: "---\r\nk: X\r\na: x\r\n---\r\nX\r\n",
-    },
-    {
-      form: "the lines that a lone CR ends",
-      content: "---\rk: x\ra: x\r---\rx\r",
-      mapped: "---\rk: X\ra: x\r---\rX\r",
     },
     {
       form: "a whole text with no closing fence",

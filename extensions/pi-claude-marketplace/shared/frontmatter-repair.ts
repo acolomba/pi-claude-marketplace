@@ -247,13 +247,10 @@ function quoteRefusedValues(content: string, parse: (content: string) => unknown
 const TOP_LEVEL_KEY_NAME = /^("[^"\\]*"|'[^']*'|[^\s:#"'][^\s:#]*)[ \t]*:(?=\s|$)/;
 
 /**
- * A line that continues a value: indented, a column-0 `- ` item of a compact
- * list, or the column-0 bracket that closes a list or a mapping.
+ * A line that continues a value: empty, indented, a column-0 `- ` item of a
+ * compact list, or the column-0 bracket that closes a list or a mapping.
  */
-const OPEN_VALUE_LINE = /^(?:\s|[\]}]|-(?:\s|$))/;
-
-/** A top-level line whose value starts with an anchor, as in `a: &x b`. */
-const ANCHORED_VALUE = /^[^:]*:\s+&/;
+const OPEN_VALUE_LINE = /^(?:\s|$|[\]}]|-(?:\s|$))/;
 
 /**
  * The key a top-level line writes, without its quote marks, and whether its
@@ -338,16 +335,15 @@ export function topLevelNodeSpan(
  * D-RG6-03: `content` with `change` applied to each line of its body and of the
  * top-level nodes of `keys` in its frontmatter block. Every other line of the
  * block stays as it is, so a key in a form that `topLevelKey` does not read
- * keeps its value. So does a node whose value has an anchor on the key line,
- * because an alias can make it the value of another key. A lone CR ends a
- * line, as it does for Pi.
+ * keeps its value. An alias can make the value of such a node the value of
+ * another key too, which the caller must check.
  */
 export function mapBodyAndNodes(
   content: string,
   keys: ReadonlySet<string>,
   change: (line: string) => string,
 ): string {
-  const lines = content.split(/(?<=\n|\r(?!\n))/);
+  const lines = content.split("\n");
   const closing = content.startsWith("---") ? frontmatterBlockEnd(lines) : lines.length;
   const bodyStart = closing === lines.length ? 0 : closing;
   let inNode = false;
@@ -359,12 +355,12 @@ export function mapBodyAndNodes(
 
       if (!OPEN_VALUE_LINE.test(line) && !line.startsWith("#")) {
         const key = topLevelKey(line)?.key;
-        inNode = key !== undefined && keys.has(key) && !ANCHORED_VALUE.test(line);
+        inNode = key !== undefined && keys.has(key);
       }
 
       return inNode ? change(line) : line;
     })
-    .join("");
+    .join("\n");
 }
 
 /**
