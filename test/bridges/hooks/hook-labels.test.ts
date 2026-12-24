@@ -672,19 +672,19 @@ describe("hookFailureText", () => {
       name: "the trimmed stderr and the reinstall command of a user-scope hook",
       stderr: `\n  ${MISSING_STDERR}  \n`,
       hook: FAILED_HOOK,
-      text: `Stop hook error: Hook script appears to be missing ${EM_DASH} "${GUARD_COMMAND}" exited 2 with: ${MISSING_STDERR}. Treating as non-blocking. Run /claude:plugin reinstall demo@fixtures --scope user to reinstall it.`,
+      text: `Stop hook error: Hook script appears to be missing ${EM_DASH} "${GUARD_COMMAND}" exited 2 with: ${MISSING_STDERR}. Treating as non-blocking. Run /claude:plugin reinstall demo@fixtures --scope user to reinstall it. This deletes the plugin's data.`,
     },
     {
       name: "the plugin, marketplace, and scope of a project-scope hook",
       stderr: "no such file",
       hook: { command: "./run.sh", plugin: "lint", marketplace: "tools", scope: "project" },
-      text: `Stop hook error: Hook script appears to be missing ${EM_DASH} "./run.sh" exited 2 with: no such file. Treating as non-blocking. Run /claude:plugin reinstall lint@tools --scope project to reinstall it.`,
+      text: `Stop hook error: Hook script appears to be missing ${EM_DASH} "./run.sh" exited 2 with: no such file. Treating as non-blocking. Run /claude:plugin reinstall lint@tools --scope project to reinstall it. This deletes the plugin's data.`,
     },
     {
       name: "a stderr of 400 characters whole",
       stderr: "n".repeat(400),
       hook: FAILED_HOOK,
-      text: `Stop hook error: Hook script appears to be missing ${EM_DASH} "${GUARD_COMMAND}" exited 2 with: ${"n".repeat(400)}. Treating as non-blocking. Run /claude:plugin reinstall demo@fixtures --scope user to reinstall it.`,
+      text: `Stop hook error: Hook script appears to be missing ${EM_DASH} "${GUARD_COMMAND}" exited 2 with: ${"n".repeat(400)}. Treating as non-blocking. Run /claude:plugin reinstall demo@fixtures --scope user to reinstall it. This deletes the plugin's data.`,
     },
   ] satisfies { name: string; stderr: string; hook: FailedHook; text: string }[]) {
     test(`writes the missing-script notice with ${name} (D-PG5-08, D-PG5-11)`, () => {

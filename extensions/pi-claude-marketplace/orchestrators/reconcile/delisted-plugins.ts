@@ -22,8 +22,10 @@
 // reported, as upstream skips the disabled ones.
 //
 // D-PG10-25: an enabled record whose stored `userConfig` does not parse gets
-// an `{unreadable}` warning on every load, until a reinstall or an update
-// writes the options again. Its option-dependent parts are refused meanwhile.
+// an `{unreadable}` warning on every load, until an enable, a reinstall, or an
+// update writes the options again. The row names disable and enable, because a
+// reinstall deletes the plugin's data. Its option-dependent parts are refused
+// meanwhile.
 
 import { lookupDeclaredPlugin } from "../../domain/manifest-lookup.ts";
 import { loadMarketplaceManifest } from "../../domain/manifest.ts";
@@ -303,7 +305,8 @@ export function reportUnreadableOptions(
           reason: "unreadable",
           cause: new Error(
             `The plugin options in the install record of ${id} do not parse (${detail}). ` +
-              `Run /claude:plugin reinstall ${id} to restore them.`,
+              `Run /claude:plugin disable ${id} --scope ${scope} and then ` +
+              `/claude:plugin enable ${id} --scope ${scope} to restore them.`,
           ),
         });
       }

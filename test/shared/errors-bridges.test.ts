@@ -791,7 +791,7 @@ describe("UnsetPluginOptionError", () => {
 });
 
 describe("UnreadablePluginOptionsError", () => {
-  test("D-PG10-25: names the key and the plugin, states the reinstall remedy, and keeps both", () => {
+  test("D-PG10-25: names the key and the plugin, states a remedy that keeps the plugin's data, and keeps both", () => {
     // act
     const error = new UnreadablePluginOptionsError("demo@fixtures", "token");
 
@@ -803,7 +803,7 @@ describe("UnreadablePluginOptionsError", () => {
         name: "UnreadablePluginOptionsError",
         message:
           `Plugin option "token" can't be read: the options in the install record of ` +
-          `demo@fixtures do not parse. Run /claude:plugin reinstall demo@fixtures to restore them.`,
+          `demo@fixtures do not parse. Disable and enable the plugin to restore them.`,
         plugin: "demo@fixtures",
         key: "token",
       },
