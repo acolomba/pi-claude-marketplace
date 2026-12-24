@@ -1,6 +1,8 @@
 # pi-subagents guard and hook lifecycle
 
-Local draft for pi-subagents 0.89.2 under [D-RG-02, D-RG13-01 and D-RG13-04](../PROJECT.md). Nothing sent.
+Local draft for pi-subagents 0.89.2 under [D-RG-02, D-RG4-04, D-RG13-01 and D-RG13-04](../PROJECT.md). Nothing sent.
+
+It would unblock a plugin's tool hooks inside a foreground child, `SubagentStart` context for that child, and a `SubagentStop` hook that keeps it running. It would also let an agent hook confirm its guard before the child's first tool call.
 
 ## What the user sees
 
@@ -14,9 +16,12 @@ A background child has no delegation listener. The extension skips the check and
 
 - Let a delegation require a child guard. Before exposing tools, bind the guard to the exact request and active agent. Acknowledge readiness only after the guard has installed. Refuse the launch before any tool can run if the entry is absent, fails or identifies a different request.
 - Offer a scoped foreground path for an explicitly selected child entry to receive tool calls and results with child identity and inherited restrictions. Keep unrelated ambient extensions unloaded. Suppress the originating hook and nested checks. Remove the handlers when that delegation ends.
+- SAGAP-01: let the parent add context to the first request of a foreground child, and let it keep the child running at its end. A start hook for each child can return the context, and a hook before the child settles can return `continue`, as Pi's own `before_agent_start` and `agent_before_settle` do in a session.
 - Expose a background capability flag or immediately return an explicit refusal for unsupported delegation. Callers should be able to distinguish an unsupported context from a slow start.
 
 [FGCHILDHOOK-01](../BACKLOG.md) remains a separate extension issue. Missing ambient propagation does not rule out dispatching selected plugin hooks from a child-only entry. The existing fork entry checks tool limits. The [P2 experiment](../../docs/research/claude-agent-hooks.md) demonstrated a child-only guard. It did not establish full plugin hook or MCP support.
+
+A part of SAGAP-01 is work of this project. pi-subagents loads a file that an agent names in `subagentOnlyExtensions` in that agent's children only, and in a run of 2026-12-16 both of Pi's events fired there. This project has not built such a file for plugin agents. The [fork evidence](../../docs/research/claude-forked-skills.md#the-child-only-entry) has the run.
 
 ## Isolated reproduction
 
