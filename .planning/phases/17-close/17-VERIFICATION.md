@@ -1,6 +1,6 @@
 ---
 phase: 17-close
-verified: 2026-12-24T10:28:53Z
+verified: 2026-12-24T11:41:28Z
 status: passed
 score: 77/77 must-haves verified
 covered_files:
@@ -8,6 +8,7 @@ covered_files:
   - .planning/milestones/withdrawn-pi-requests/pi-extension-trust-paths.md
   - .planning/milestones/withdrawn-pi-requests/pi-input-transform-expand.md
   - .planning/milestones/withdrawn-pi-requests/pi-input-transform-expand.patch
+  - .planning/phases/10-skill-frontmatter-hooks/10-REPORTING-FIX.md
   - .planning/phases/17-close/17-01-PLAN.md
   - .planning/phases/17-close/17-01-SUMMARY.md
   - .planning/phases/17-close/17-02-PLAN.md
@@ -39,8 +40,6 @@ covered_files:
   - .planning/upstream/pi-subagents-hook-lifecycle.md
   - .planning/upstream/pi-subagents-launch-approval.md
   - .planning/upstream/pi-subagents-runtime-agent-collision.md
-  - README.es.md
-  - README.md
   - docs/agents-compatibility.md
   - docs/competitive-analysis/pi-code.md
   - docs/dependency-resolution.md
@@ -73,7 +72,9 @@ covered_files:
   - extensions/pi-claude-marketplace/bridges/skills/frontmatter-degrade.ts
   - extensions/pi-claude-marketplace/bridges/skills/skill-names.ts
   - extensions/pi-claude-marketplace/bridges/skills/stage.ts
+  - extensions/pi-claude-marketplace/domain/components/hooks/pi-subagents-need.ts
   - extensions/pi-claude-marketplace/domain/invocation-frontmatter.ts
+  - extensions/pi-claude-marketplace/domain/skill-hooks-resolution.ts
   - extensions/pi-claude-marketplace/domain/skill-source-frontmatter.ts
   - extensions/pi-claude-marketplace/domain/skill-tokens.ts
   - extensions/pi-claude-marketplace/domain/tool-list.ts
@@ -119,6 +120,7 @@ covered_files:
   - test/bridges/hooks/settle.test.ts
   - test/bridges/skills/skill-names.test.ts
   - test/bridges/skills/stage.test.ts
+  - test/domain/components/hooks/pi-subagents-need.test.ts
   - test/domain/invocation-frontmatter.test.ts
   - test/domain/skill-discovery.test.ts
   - test/domain/skill-hooks-resolution.test.ts
@@ -142,7 +144,7 @@ covered_files:
   - test/orchestrators/run-settings/tool-limits.test.ts
   - test/shared/errors-bridges.test.ts
   - test/shared/frontmatter-repair.test.ts
-covered_digest: "v4:sha256:fed8991172b5eb26f09e493ba86ddf864b8bcd874dfb1f6e80c9b606f6320ef5"
+covered_digest: "v4:sha256:49baa728d93f8a6ad0990eb2128ba73bec66598f311d74a728f9951b2483094a"
 behavior_unverified: 0
 overrides_applied: 0
 re_verification:
@@ -160,15 +162,28 @@ deferred:
 # Phase 17: Close Verification Report
 
 **Phase goal:** The milestone's closing fixes and evidence pages: an earlier install gets its hooks back, install warns only for fields it does not honor, every requirement has a closing state, the documents describe what ships, and floors are raised where a capability needs it.
-**Verified:** 2026-12-24T10:28:53Z, at `5b4ab53c`
+**Verified:** 2026-12-24T11:41:28Z, at `cc5382c3`
 **Status:** passed, 77/77, with 19 flagged prohibitions (see below)
-**Re-verification:** Yes, the fourth one, for what changed after `0a9bfbaf`. Earlier runs were at `222c0896`, `fadbd537`, `1bdeafbf` and `0a9bfbaf`
+**Re-verification:** Yes, the fifth one, for what changed after `5b4ab53c`. Earlier runs were at `222c0896`, `fadbd537`, `1bdeafbf`, `0a9bfbaf` and `5b4ab53c`
 
 The goal still holds on the current tree. The milestone summary half of SC3 and GAPS-01 waits for the milestone close (see `deferred`).
 
-D-RG17-01 to D-RG17-11 were settled autonomously and wait for the maintainer's review. So do the accepted risks T-17-06, T-17-07, T-17-09 and T-17-25 of 17-SECURITY.md. This report does not treat any of them as approved.
+D-RG17-01 to D-RG17-12 were settled autonomously and wait for the maintainer's review. So do the accepted risks T-17-06, T-17-07, T-17-09 and T-17-25 of 17-SECURITY.md. This report does not treat any of them as approved.
 
 ## Re-verification
+
+**The fifth run, after `5b4ab53c`:** one source fix, `3dea803b` (D-RG17-12), with its documents, tests and records. A skill's `PostModelSwitch` matcher that matches no Claude Code model name now gives `{hook matcher mismatch}` and an `info` note, and a skill's tool hook on only `Agent` or `Task` gives `{requires pi-subagents}`. Both hold.
+
+**Traced again:** SC3 (the HEVT-02 row), SC4, and the truths of 17-04 (state generation), 17-06, 17-08 and 17-10. Every other truth is carried over.
+
+| Item | Result on the current tree |
+| --- | --- |
+| Three new scenarios of `features/skill/hooks.feature` | They pass in the full run. With `extensions/` of `5b4ab53c` all three fail at the asserted field: the second note, the reason, and the severity of the missing companion |
+| HEVT-02 closing row | It cites the two scenarios of `model-switch.feature` and the new skill scenario, and D-RG17-12. All exist. All 45 rows still cite things that exist |
+| Guide and catalog | The new sentences match `skill-hooks-resolution.ts` and `pi-subagents-need.ts`, and the three line references of the guide point to the scenarios they name |
+| Records | D-RG17-12 is in PROJECT.md, pending review, and the rows of D-RG3-02, D-RG4-01 and D-RG13-04 say it amends them |
+| State generation | `STATE_SCHEMA_VERSION` is 4 before and after. Only a comment changed in `state-io.ts`. D-RG17-12 records that an earlier install shows the companion marker after a reinstall, an update to a new version, or a disable and enable |
+| Full check at `cc5382c3` (`p17g/`) | Integration, static, unpaired, direct coverage and cucumber exited 0; 3,464 adapter and 271 builtin scenarios passed. It includes the scenario of `cba8ecf1` |
 
 **The fourth run, after `0a9bfbaf`:** `cba8ecf1` adds one scenario for `6303b5e1`, and `5b4ab53c` commits the records. No source changed. The scenario passes, and on the source of `57b64762` it fails because the limited command runs. The "Final evidence" note of 17-VALIDATION.md now matches the commits and the logs. D-RG17-11, RUNFIELDALIAS-01 and the FMRUN-01 and FMRUN-05 rows now name `model` and `effort`, and FMRUN-05 reads `1 + 2 + 3`. All 45 rows still cite things that exist. The three warnings and notes of the third run on these points are closed.
 
@@ -195,13 +210,13 @@ D-RG17-01 to D-RG17-11 were settled autonomously and wait for the maintainer's r
 | --- | --- | --- | --- |
 | SC1 | A plugin installed by an earlier release without its hooks gets them through the recorded command, and the README and the hook guide name it | VERIFIED | `features/plugin/reinstall-earlier-installation.feature:7` passes, and fails when the `reinstall` step is removed. README.md and README.es.md (`plugin reinstall`) and `docs/hooks-compatibility.md`, "Plugins that an earlier release installed", name `/claude:plugin reinstall` and `/reload`, warn that the data folder is deleted, and give disable and enable as the way to keep it |
 | SC2 | Install warns for each skill and command field that is not honored and for none that is. The model's own read is a named Pi gap | VERIFIED | The two fixes left the call of `invocationFieldWarnings` as it was. `invocation-frontmatter.ts` `UNHONORED_FIELDS` is `paths` for a skill and `hooks`, `paths` for a command, called from `bridges/skills/stage.ts` and `bridges/commands/staged-command.ts`. The 20-field table test passes. SKILLMODEL-01 and the skills guide name the gap |
-| SC3 | Every requirement has a closing state, and each drafted request is a file under `.planning/upstream/` that names the companion, the missing API and the capability; none names Pi | VERIFIED, summary half deferred | 45 requirements, 45 rows, no difference between the two sets; each scenario title, evidence path, decision ID, draft and backlog ID that a row cites exists. No file under `.planning/upstream/` asks for a change to Pi. The milestone summary does not exist yet (see `deferred`) |
+| SC3 | Every requirement has a closing state, and each drafted request is a file under `.planning/upstream/` that names the companion, the missing API and the capability; none names Pi | VERIFIED, summary half deferred | 45 requirements, 45 rows, no difference between the two sets; each scenario title, evidence path, decision ID, draft and backlog ID that a row cites exists, the added HEVT-02 one too. No file under `.planning/upstream/` asks for a change to Pi. The milestone summary does not exist yet (see `deferred`) |
 | SC4 | The documents describe what the milestone delivered, the BACKLOG entries say how they closed, and `Interrupt` and `PreSkillShellCommand` have entries | VERIFIED | All of it holds. The six backlog entries and INTERRUPTHOOK-01 and SKILLSHELLHOOK-01 are in place |
 | SC5 | A raised companion floor is raised everywhere, by an amendment of D-CPR-01 or D-CPR-02 | VERIFIED | No floor rose in this phase (D-RG17-05). `package.json`, the lock and `optional-peer-suite-versions.json` are unchanged since the merge base, and `test/architecture/peer-floor.test.ts` passes |
 | 17-01 (6) | A skill's `once` prompt hook stops after `ok: true` or an impossible Stop, and stays after a denial, a failure or an unreadable reply | VERIFIED | `features/skill/hooks.feature` "... that allows a call checks the first tool call only" and "... that finds the stop condition impossible ..." pass, and fail on the base source. `dispatch-prompt.test.ts` pins the decisions with and without `succeeded` |
 | 17-02 (9) | `*` and `mcp__*` limit every tool and every MCP tool, in the session, a fork, a child and an agent check | VERIFIED | The staging that writes these limits changed; the full run at `ed2064a1` passes. The new limit scenarios of `features/skill`, `features/slash-command`, `features/hook/agent-isolation.feature` and `features/plugin/subagent-child.feature` pass and fail on the base source. `limit-rules`, `tool-limits`, `mcp-limits`, `hook-guard` and `fork-child` tests pass |
 | 17-03 (7) | An agent's deny list with `*` or `mcp__*` | VERIFIED | The agent, grant and workflow-note scenarios pass and fail on the base source. `convert.test.ts` D-RG17-08 blocks pass |
-| 17-04 (7) | Reinstall with no name restores hooks in both scopes; dropped-field lines; research pages | VERIFIED | SC1 and SC2 evidence. No change to `STATE_SCHEMA_VERSION` |
+| 17-04 (7) | Reinstall with no name restores hooks in both scopes; dropped-field lines; research pages | VERIFIED | SC1 and SC2 evidence. `STATE_SCHEMA_VERSION` is still 4 |
 | 17-05 (7) | Drafts and backlog entries | VERIFIED | Each pi-subagents and pi-mcp-adapter draft says nothing was sent. The three Pi requests are under `.planning/milestones/withdrawn-pi-requests/` |
 | 17-06 (8) | The hook guide | VERIFIED | One section for earlier installs with 9 links to it; the check keeps only its result tool; `once: true`; links to the drafts; `Interrupt` and `PreSkillShellCommand` rows |
 | 17-07 (8) | Skills, agents and MCP guides, READMEs, changelog | VERIFIED | Rows for `*` and `mcp__*`, the server-rule exception, the model-read gap, `metadata`, `license`, `compatibility`. Both commits that touch README.md also touch README.es.md |
@@ -300,6 +315,14 @@ Added at `5b4ab53c`:
 | The same scenario with `extensions/` of `57b64762`, in the scratch copy | Failed: `run_plugin_command returned: Lint the branch.` |
 | Citation check of the 45 closing rows | No missing scenario, decision, file or backlog ID |
 
+Added at `cc5382c3`:
+
+| Check | Result |
+| --- | --- |
+| Logs in `p17g/`, read and not run by me | All five exit 0, `head` is `cc5382c3` |
+| The three scenarios of `3dea803b` with `extensions/` of `5b4ab53c`, in the scratch copy | 3 of 3 failed at the asserted field |
+| Citation check of the 45 closing rows | No missing scenario, decision, file or backlog ID |
+
 No plan names a shell probe. I ran no full suite.
 
 ## Fixes after the summaries
@@ -313,6 +336,7 @@ No plan names a shell probe. I ran no full suite.
 | `1bdeafbf` | The paragraph says what each command shows | The third run |
 | `f4480939` | References are rewritten in the body and three text fields only (D-RG17-10) | The new scenario, seen to fail on the old modules |
 | `6303b5e1` | The staged file holds the author's tool limits and `agent` | Unit tests, two review passes (06-STAGING-REVIEW.md), and the scenario of `cba8ecf1`, seen to fail |
+| `3dea803b` | A skill's hooks get the matcher mismatch reason and the companion marker (D-RG17-12) | 10-REPORTING-FIX.md, and the three scenarios, seen to fail |
 
 ## Flagged prohibitions
 
@@ -337,7 +361,7 @@ No plan names a shell probe. I ran no full suite.
 | 17-09 | Never report a case that did not hold as passed | test, no test wired | Cannot be checked again | The record only |
 | 17-09 | Never signal a program the driver did not start | judgment | Cannot be checked | The driver is not committed |
 | 17-09 | Never commit the driver, a picture or a recording | judgment | Holds | No such file is tracked |
-| 17-10 | Never give a requirement a state its evidence does not support | judgment | Holds | The closing table at `5b4ab53c` |
+| 17-10 | Never give a requirement a state its evidence does not support | judgment | Holds | The closing table at `cc5382c3` |
 | 17-10 | Never tick a requirement by hand | judgment | Holds as far as git shows | The ticks of `bed8b0a9` change the list and the traceability table together. GAPS-01 is unticked |
 
 The other five test-tier prohibitions (17-01, two of 17-02, 17-03, and the floors of 17-10) are enforced by unit tests, scenarios, types or `peer-floor.test.ts`.
@@ -365,8 +389,8 @@ I did not tick or edit them.
 | Line | Judgment | Note |
 | --- | --- | --- |
 | Each task has an automated or justified manual check | Supported | 27 of 27 tasks have an automated block; the manual checks are listed in the test map |
-| Each new scenario was seen to fail without its change | Supported | See Failing controls. Two of the scenarios guard behavior that no source change made. The fork scenario added later was also seen to fail |
-| Each wave passes the combined `npm run check` | Not supported as written; left unticked with a note | After the first wave (`ccd0b3b3`) one integration test timed out and cucumber was stopped, so that wave has no passing combined check. The later tree at `ed2064a1` passed every part on the first run |
+| Each new scenario was seen to fail without its change | Supported | See Failing controls. Two of the scenarios guard behavior that no source change made. The fork scenario and the three skill hook scenarios added later were also seen to fail |
+| Each wave passes the combined `npm run check` | Not supported as written; left unticked with a note | After the first wave (`ccd0b3b3`) one integration test timed out and cucumber was stopped, so that wave has no passing combined check. The later trees at `ed2064a1` and `cc5382c3` passed every part |
 | Every requirement has a closing state with evidence that exists | Supported | 45 of 45 rows, each cited item exists. The GAPS-01 row says 1, and its summary half is written at close |
 
 ## Warnings and notes
@@ -375,6 +399,7 @@ I did not tick or edit them.
 2. **Warning, for the maintainer to judge.** A refused `reinstall` shows only `{unreadable}`, and a refused `update` shows `{unreadable manifest}`. Neither token names the cause, and `reinstall` prints no cause line. Both come from the existing fallbacks for an unclassified error.
 3. **Note.** 17-REVIEW-FIX.md says some first test runs of the second review pass did not load the isolated home. It says no file under `~/.pi` changed and that a real `ssh -T` could have started, which was not checked.
 4. **Note.** The text of D-RG5-07 names the in-process children of pi-subagents. The FMRUN-02 row also puts the agents of pi-dynamic-workflows under it, which only its heading ("a child in pi's own process gets none") covers.
+5. **Note.** "Final evidence" in 17-VALIDATION.md stops at `ed2064a1` and `cba8ecf1`. It does not name the later fix `3dea803b` or the check at `cc5382c3`.
 
 ## Human verification required
 
@@ -388,9 +413,9 @@ Open, and not a gap of this phase:
 
 - The milestone summary and the milestone audit (GAPS-01). Do not tick GAPS-01 before the close.
 - The sign-off line "Each wave passes the combined `npm run check`" of 17-VALIDATION.md, unticked because the first wave has no passing run.
-- The maintainer's review of D-RG17-01 to D-RG17-11, the accepted risks, and the 19 flagged prohibitions.
+- The maintainer's review of D-RG17-01 to D-RG17-12, the accepted risks, and the 19 flagged prohibitions.
 
 ---
 
-_Verified: 2026-12-24T10:28:53Z_
+_Verified: 2026-12-24T11:41:28Z_
 _Verifier: Claude (gsd-verifier)_

@@ -1,10 +1,10 @@
 ---
 phase: 12-prompt-hooks
-verified: 2026-12-24T07:34:52Z
+verified: 2026-12-24T11:40:07Z
 status: passed
 score: 17/17 must-haves verified
 covered_files: [".planning/phases/12-prompt-hooks/12-01-PLAN.md",".planning/phases/12-prompt-hooks/12-01-SUMMARY.md",".planning/phases/12-prompt-hooks/12-02-PLAN.md",".planning/phases/12-prompt-hooks/12-02-SUMMARY.md",".planning/phases/12-prompt-hooks/12-03-PLAN.md",".planning/phases/12-prompt-hooks/12-03-SUMMARY.md",".planning/phases/12-prompt-hooks/12-04-PLAN.md",".planning/phases/12-prompt-hooks/12-04-SUMMARY.md",".planning/phases/12-prompt-hooks/12-05-PLAN.md",".planning/phases/12-prompt-hooks/12-05-SUMMARY.md",".planning/phases/12-prompt-hooks/12-06-PLAN.md",".planning/phases/12-prompt-hooks/12-06-SUMMARY.md",".planning/phases/12-prompt-hooks/12-07-PLAN.md",".planning/phases/12-prompt-hooks/12-07-SUMMARY.md",".planning/phases/12-prompt-hooks/12-08-PLAN.md",".planning/phases/12-prompt-hooks/12-08-SUMMARY.md",".planning/phases/12-prompt-hooks/12-09-PLAN.md",".planning/phases/12-prompt-hooks/12-09-SUMMARY.md",".planning/phases/12-prompt-hooks/12-10-PLAN.md",".planning/phases/12-prompt-hooks/12-10-SUMMARY.md",".planning/phases/12-prompt-hooks/12-11-PLAN.md",".planning/phases/12-prompt-hooks/12-11-SUMMARY.md",".planning/phases/12-prompt-hooks/12-12-PLAN.md",".planning/phases/12-prompt-hooks/12-12-SUMMARY.md",".planning/phases/12-prompt-hooks/12-13-PLAN.md",".planning/phases/12-prompt-hooks/12-13-SUMMARY.md",".planning/phases/12-prompt-hooks/12-CONTEXT.md",".planning/phases/12-prompt-hooks/12-RESEARCH.md",".planning/phases/12-prompt-hooks/12-REVIEW-FIX.md",".planning/phases/12-prompt-hooks/12-REVIEW.md",".planning/phases/12-prompt-hooks/12-SECURITY.md",".planning/phases/12-prompt-hooks/12-UPSTREAM-PROBE.md",".planning/phases/12-prompt-hooks/12-VALIDATION.md","docs/hooks-compatibility.md","docs/research/claude-prompt-hooks.md","extensions/pi-claude-marketplace/bridges/hooks/dispatch-prompt.ts","extensions/pi-claude-marketplace/bridges/hooks/dispatch.ts","extensions/pi-claude-marketplace/bridges/hooks/event-adapters.ts","extensions/pi-claude-marketplace/bridges/hooks/exec-result.ts","extensions/pi-claude-marketplace/bridges/hooks/handler-router.ts","extensions/pi-claude-marketplace/bridges/hooks/hook-labels.ts","extensions/pi-claude-marketplace/bridges/hooks/hook-model.ts","extensions/pi-claude-marketplace/bridges/hooks/http-exec.ts","extensions/pi-claude-marketplace/bridges/hooks/observed-subagent.ts","extensions/pi-claude-marketplace/bridges/hooks/prompt-request.ts","extensions/pi-claude-marketplace/bridges/hooks/settle.ts","extensions/pi-claude-marketplace/bridges/hooks/skill-hook-overlay.ts","extensions/pi-claude-marketplace/bridges/hooks/subagent-lifecycle.ts","extensions/pi-claude-marketplace/bridges/hooks/timeout.ts","extensions/pi-claude-marketplace/domain/components/hooks/handler-types.ts","extensions/pi-claude-marketplace/domain/components/hooks/hook-verdict.ts","extensions/pi-claude-marketplace/orchestrators/plugin/update-swap.ts","extensions/pi-claude-marketplace/platform/pi-api.ts","features/hook/handler-types.feature","features/hook/prompt-failures.feature","features/hook/prompt-hooks.feature","features/hook/prompt-offline.feature","features/hook/prompt-outcomes.feature","features/hook/prompt-stops.feature","features/lib/hook-files.ts","features/lib/real-subagent-child.ts","features/lib/scripted-model/extension.ts","features/lib/scripted-model/script.ts","features/plugin/subagent-child.feature","features/skill/hooks.feature","features/step_definitions/hook/prompt-failures.steps.ts","features/step_definitions/hook/prompt-hooks.steps.ts","features/step_definitions/hook/prompt-install.steps.ts","features/step_definitions/hook/prompt-offline.steps.ts","features/step_definitions/hook/prompt-outcomes.steps.ts","features/step_definitions/hook/prompt-stops.steps.ts","features/step_definitions/plugin/subagent-hooks.steps.ts","rule-packs/architecture.json","test/architecture/pi-ai-chokepoint.test.ts","test/bridges/hooks/dispatch-prompt.test.ts","test/bridges/hooks/dispatch.test.ts","test/bridges/hooks/event-adapters.test.ts","test/bridges/hooks/event-router.test.ts","test/bridges/hooks/exec-result.test.ts","test/bridges/hooks/handler-router.test.ts","test/bridges/hooks/hook-labels.test.ts","test/bridges/hooks/hook-model.test.ts","test/bridges/hooks/http-exec.test.ts","test/bridges/hooks/observed-subagent.test.ts","test/bridges/hooks/prompt-registry.ts","test/bridges/hooks/prompt-request.test.ts","test/bridges/hooks/settle.test.ts","test/bridges/hooks/subagent-lifecycle.test.ts","test/bridges/hooks/timeout.test.ts","test/domain/components/hooks/handler-types.test.ts","test/domain/components/hooks/hook-verdict.test.ts","test/domain/components/hooks/partition.test.ts","test/domain/hooks-resolution.test.ts","test/domain/skill-hooks-resolution.test.ts","test/orchestrators/plugin/info.test.ts","test/orchestrators/plugin/update-swap.test.ts","test/platform/pi-api.test.ts"]
-covered_digest: "v4:sha256:b5988a664a433a0ccd1a034253ac2d82d193408938912e0791d83b98e87caae4"
+covered_digest: "v4:sha256:2ad4505f364a2e7c2459b9ba18aa11a0a9026fa52c86397da93085fe6367ac86"
 behavior_unverified: 0
 overrides_applied: 0
 decision_coverage: {honored: 0, total: 0, not_honored: []}
@@ -18,13 +18,13 @@ re_verification:
 
 # Phase 12 prompt hooks verification
 
-**Passed** at `bed8b0a9`. HTYP-05 still holds on the current code. D-RG12-01 through D-RG12-05 and the later D-RG13 and D-RG17 rows were settled autonomously and await maintainer review. This note is not an approval.
+**Passed** at `cc5382c3`. HTYP-05 still holds on the current code. D-RG12-01 through D-RG12-05 and the later D-RG13 and D-RG17 rows were settled autonomously and await maintainer review. This note is not an approval.
 
 **Goal.** If the maintainer accepts it, a `prompt` hook sends its prompt and the hook input to a model, and its `{ok, reason, impossible}` answer acts for each event as in Claude Code.
 
 ## Re-verification
 
-The previous report passed at `1abde297` and was written in `ad268dbe`. Later phases changed 39 of its covered files. The last source change is in `222c0896`. `222c0896..bed8b0a9` changes no file under `extensions/`, `test/`, `features/`, `scripts/` or `rule-packs/`.
+The previous report passed at `1abde297` and was written in `ad268dbe`. Later phases changed 39 of its covered files. At the refresh at `bed8b0a9`, the last source change was in `222c0896`. `222c0896..bed8b0a9` changes no file under `extensions/`, `test/`, `features/`, `scripts/` or `rule-packs/`.
 
 What changed for this phase:
 
@@ -43,6 +43,12 @@ What I ran, all exit 0:
 | Adapter cucumber: `skill/hooks`, `subagent-child` and `handler-types`, filtered to the prompt, `once` prompt and child prompt names | 19 scenarios passed |
 
 I did not run the full suites. The logs of the gate at `222c0896` (`/home/acolomba/.claude/jobs/cfe5edaa/tmp/p17c/`) show integration, unpaired, static and coverage runs at exit 0 and a second cucumber run with exit 0.
+
+### Third refresh, `bed8b0a9` to `cc5382c3`
+
+Among the phase's covered files, only `docs/hooks-compatibility.md`, `features/skill/hooks.feature` and `test/domain/skill-hooks-resolution.test.ts` differ. No file under `bridges/hooks` changed. The five changed lines of the guide are outside its prompt hook section, and the other two files only gain cases (D-RG17-12). So I traced again 12-13 and the two D-RG17-07 behaviors. Both still hold, and the cited line numbers are unchanged. All other rows are carried over from the refresh at `bed8b0a9`.
+
+I ran no test. The gate logs at `cc5382c3` (`/home/acolomba/.claude/jobs/cfe5edaa/tmp/p17g/`) show integration, unpaired, coverage, static and cucumber at exit 0, with 3464 of 3464 adapter and 271 of 271 builtin scenarios passed. That covers `features/skill/hooks.feature:838,878`.
 
 ## Goal achievement
 
@@ -133,4 +139,4 @@ No debt markers in the prompt hook sources I checked. No human check is needed. 
 
 No implementation gaps.
 
-_Verified 2026-12-24T07:34:52Z by gsd-verifier._
+_Verified 2026-12-24T11:40:07Z by gsd-verifier._

@@ -1,6 +1,6 @@
 ---
 phase: 14-mcp-tool-hooks
-verified: 2026-12-24T10:12:54Z
+verified: 2026-12-24T11:39:57Z
 status: passed
 score: 20/20 must-haves verified
 covered_files:
@@ -163,7 +163,7 @@ covered_files:
   - test/orchestrators/reconcile/convergence.test.ts
   - test/persistence/state-io.test.ts
   - test/platform/mcp-tool-call.test.ts
-covered_digest: "v4:sha256:e5751ca80a5f5d9ba0236488e5522a8ba27e091639521d58601472cb4403d289"
+covered_digest: "v4:sha256:bacdca246969f0c40b0aec1bf11570e3c2e190d35166a29bc8a43ed293f8626d"
 behavior_unverified: 0
 overrides_applied: 0
 re_verification:
@@ -177,13 +177,26 @@ re_verification:
 # Phase 14: MCP Tool Hooks Verification Report
 
 **Phase goal:** An `mcp_tool` hook calls the named tool of the named plugin server on each route that lets an extension call an MCP tool. A route that has no such call is a named Pi gap.
-**Verified:** 2026-12-24T10:12:54Z, at `0a9bfbaf`
+**Verified:** 2026-12-24T11:39:57Z, at `cc5382c3`
 **Status:** passed, 20/20, with 11 flagged prohibitions (see below)
 **Re-verification:** Yes. Later phases changed covered files. The previous report (`8743ef68`) passed with no gap.
 
 The goal still holds. No source file that makes or reads an `mcp_tool` call changed since the previous report.
 
 D-RG14-01 to D-RG14-05 and the D-RG17 rows that this report cites were settled autonomously and wait for the maintainer's review. So do the three accepted risks of 14-SECURITY.md. This report does not treat any of them as approved.
+
+## Third refresh, at `cc5382c3`
+
+Since `0a9bfbaf`, eight covered files changed, for the fix `3dea803b` (D-RG17-12): a skill's `PostModelSwitch` matcher mismatch is now reported, and a skill's tool hook on only `Agent` or `Task` gives the pi-subagents marker. I traced again only what they touch. Every other row is carried over.
+
+| Changed file | Change | Truths traced again |
+| --- | --- | --- |
+| `domain/skill-hooks-resolution.ts` | Collects the parsed skill hooks and records matcher mismatches | 14-06 and 14-08: the `recordMcpToolHook` call for `skillMcpToolHook` is unchanged. Both hold |
+| `domain/hooks-resolution.ts`, `domain/resolver-types.ts`, `persistence/state-io.ts` | Comments only | None |
+| `docs/hooks-compatibility.md`, `docs/output-catalog.md` | The marker and mismatch passages | 14-15: the "MCP tool hooks" section of the guide is unchanged. It holds |
+| `features/skill/hooks.feature`, `test/domain/skill-hooks-resolution.test.ts` | New cases only | None |
+
+I ran no test for this refresh. The logs of the full check at `cc5382c3` show exit 0 for integration, static checks, unpaired tests, direct coverage and cucumber, with 3,464 adapter and 271 builtin scenarios passed.
 
 ## Second refresh, at `0a9bfbaf`
 
@@ -343,5 +356,5 @@ No gaps.
 
 ---
 
-_Verified: 2026-12-24T10:12:54Z_
+_Verified: 2026-12-24T11:39:57Z_
 _Verifier: Claude (gsd-verifier)_

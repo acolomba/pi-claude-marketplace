@@ -1,6 +1,6 @@
 ---
 phase: 08-typed-command-refusal
-verified: 2026-12-24T10:12:46Z
+verified: 2026-12-24T11:40:54Z
 status: passed
 score: 15/15 must-haves verified
 behavior_unverified: 0
@@ -48,7 +48,7 @@ covered_files:
   - test/orchestrators/skill-alias-state.test.ts
   - test/orchestrators/skill-invocation.test.ts
   - test/orchestrators/typed-expansion.test.ts
-covered_digest: "v4:sha256:b7d1ff9c51e39458ba4e776c6e09b6fc7577c6ded2ffa7e419e6c5472d90ed7d"
+covered_digest: "v4:sha256:64dc4b4230ce277a5de2312908cf74512b67a575717e3b3609e4567325d2771e"
 re_verification:
   previous_status: passed
   previous_score: 15/15
@@ -60,7 +60,7 @@ re_verification:
 # Phase 8: Typed Command Refusal Verification Report
 
 **Phase Goal:** If the maintainer accepts it, a typed call of a skill or command with `user-invocable: false` is refused with Claude Code's message, and the model can still run it.
-**Verified:** 2026-12-24, HEAD 0a9bfbaf, branch features/runtime-gaps
+**Verified:** 2026-12-24, HEAD cc5382c3, branch features/runtime-gaps
 **Status:** passed
 **Re-verification:** Yes, because later phases changed covered files. The previous report had no gaps.
 
@@ -107,7 +107,15 @@ The verifier's judgment is that this does not fail a truth of the phase:
 - The file needs two anchors of one name, the second on the `name` line. The backlog entry says that no published plugin with such a file is known.
 - The failure lets the user type a skill that the author hid. It gives the model nothing that the user did not ask for.
 
-It is not an approved exception. Only `BACKLOG.md` records it: no `PROJECT.md` row, and no override. The compatibility page says that a value that is not true makes an item for the model only, and `08-SECURITY.md` assumes that the staged value is the author's. Both are wrong for this file. The maintainer decides whether to fix it or to record it as a decision. The backlog entry says that the same form can turn `disable-model-invocation` around; this verifier did not run that case.
+At cc5382c3 it is a recorded exception: D-RG17-11 in `PROJECT.md` names `user-invocable`, and the closing row of FMRUN-07 adds state 2 for it. D-RG17-11 was settled autonomously and awaits the maintainer's review, so it is not an approval. There is no override. The compatibility page says that a value that is not true makes an item for the model only, and `08-SECURITY.md` assumes that the staged value is the author's. Both are still wrong for this file. The maintainer decides whether to keep the decision or to fix it. The backlog entry says that the same form can turn `disable-model-invocation` around; this verifier did not run that case.
+
+## Third refresh (0a9bfbaf to cc5382c3)
+
+One source fix landed, 3dea803b: install reports a skill's hook matcher mismatch and its need for pi-subagents (D-RG17-12). It changes nothing that the refusal reads or that writes a staged file. Of the covered files, only `docs/hooks-compatibility.md` changed, outside the line that this phase cites.
+
+- Traced again: truth 9 (the hooks page), and SC1 and the FMRUN-07 row, whose records changed.
+- Carried over: all other truths.
+- Full check at cc5382c3 (logs in `p17g`): all five parts at exit 0, with 3,464 adapter and 271 builtin scenarios. No test was run here.
 
 ## Goal Achievement
 
@@ -115,7 +123,7 @@ It is not an approved exception. Only `BACKLOG.md` records it: no `PROJECT.md` r
 
 | #   | Truth | Status | Evidence |
 | --- | ----- | ------ | -------- |
-| SC1 | The decision is recorded with an ID before the plan, and FMRUN-07 closes in one of the three states | ✓ VERIFIED | `08-CONTEXT.md` commit 986b0e6c is an ancestor of the first plan commit a9c58790. The `PROJECT.md` rows D-RG8-01 to D-RG8-06 and the amendments of D-CF1-09, D-CF2-09, and D-CF3-02 are present. The closing table of REQUIREMENTS.md holds FMRUN-07 in state 1. |
+| SC1 | The decision is recorded with an ID before the plan, and FMRUN-07 closes in one of the three states | ✓ VERIFIED | `08-CONTEXT.md` commit 986b0e6c is an ancestor of the first plan commit a9c58790. The `PROJECT.md` rows D-RG8-01 to D-RG8-06 and the amendments of D-CF1-09, D-CF2-09, and D-CF3-02 are present. The closing table of REQUIREMENTS.md holds FMRUN-07 in states 1, 2 (D-RG17-11), and 3. |
 | SC2 | A typed `user-invocable: false` skill or command shows Claude Code's refusal and its body is not sent | ✓ VERIFIED | Truth 1. |
 | SC3 | The model still runs the same command through `run_plugin_command` | ✓ VERIFIED | Truth 5. |
 | SC4 | Each behavior has a cucumber scenario that fails without the change | ✓ VERIFIED | Truth 10, with the red run above. |
@@ -178,7 +186,7 @@ Probe execution: the phase declares no probe.
 
 | Requirement | Source Plan | Description | Status | Evidence |
 | ----------- | ----------- | ----------- | ------ | -------- |
-| FMRUN-07 | 08-01 to 08-04 | A typed call of a skill or command with `user-invocable: false` is refused with Claude Code's message, and the model can still run it | ✓ SATISFIED | Truths 1 to 11. The closing row (state 1 + 3, two named scenarios, D-RG8-01 to D-RG8-06, the Pi gaps of print mode and the menu rows) is supported: both scenarios exist, pass, and fail without the refusal. No other requirement maps to Phase 8. |
+| FMRUN-07 | 08-01 to 08-04 | A typed call of a skill or command with `user-invocable: false` is refused with Claude Code's message, and the model can still run it | ✓ SATISFIED | Truths 1 to 11. The closing row (state 1 + 2 + 3, two named scenarios, D-RG8-01 to D-RG8-06, the exception of D-RG17-11, the Pi gaps of print mode and the menu rows) is supported: both scenarios exist, pass, and fail without the refusal. No other requirement maps to Phase 8. |
 
 ### Anti-Patterns Found
 
@@ -197,9 +205,9 @@ None. The terminal scenario is automated through a pty.
 
 ### Gaps Summary
 
-No gaps. The refusal is still the first `input` handler of the extension, refuses every typed form with Claude Code's text, starts nothing, and leaves the model's starts working. One hand-made YAML form defeats it through the install (RUNFIELDALIAS-01), which waits for the maintainer.
+No gaps. The refusal is still the first `input` handler of the extension, refuses every typed form with Claude Code's text, starts nothing, and leaves the model's starts working. One hand-made YAML form defeats it through the install (RUNFIELDALIAS-01). D-RG17-11 records it, and it awaits the maintainer's review.
 
 ---
 
-_Verified: 2026-12-24T10:12:46Z_
+_Verified: 2026-12-24T11:40:54Z_
 _Verifier: Claude (gsd-verifier)_

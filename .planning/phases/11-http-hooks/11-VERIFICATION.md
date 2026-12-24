@@ -1,10 +1,10 @@
 ---
 phase: 11-http-hooks
-verified: 2026-12-24T07:34:31Z
+verified: 2026-12-24T11:40:02Z
 status: passed
 score: 20/20 must-haves verified
 covered_files: [".planning/phases/11-http-hooks/11-01-PLAN.md",".planning/phases/11-http-hooks/11-01-SUMMARY.md",".planning/phases/11-http-hooks/11-02-PLAN.md",".planning/phases/11-http-hooks/11-02-SUMMARY.md",".planning/phases/11-http-hooks/11-03-PLAN.md",".planning/phases/11-http-hooks/11-03-SUMMARY.md",".planning/phases/11-http-hooks/11-04-PLAN.md",".planning/phases/11-http-hooks/11-04-SUMMARY.md",".planning/phases/11-http-hooks/11-05-PLAN.md",".planning/phases/11-http-hooks/11-05-SUMMARY.md",".planning/phases/11-http-hooks/11-06-PLAN.md",".planning/phases/11-http-hooks/11-06-SUMMARY.md",".planning/phases/11-http-hooks/11-07-PLAN.md",".planning/phases/11-http-hooks/11-07-SUMMARY.md",".planning/phases/11-http-hooks/11-08-PLAN.md",".planning/phases/11-http-hooks/11-08-SUMMARY.md",".planning/phases/11-http-hooks/11-09-PLAN.md",".planning/phases/11-http-hooks/11-09-SUMMARY.md",".planning/phases/11-http-hooks/11-10-PLAN.md",".planning/phases/11-http-hooks/11-10-SUMMARY.md",".planning/phases/11-http-hooks/11-11-PLAN.md",".planning/phases/11-http-hooks/11-11-SUMMARY.md",".planning/phases/11-http-hooks/11-12-PLAN.md",".planning/phases/11-http-hooks/11-12-SUMMARY.md",".planning/phases/11-http-hooks/11-13-PLAN.md",".planning/phases/11-http-hooks/11-13-SUMMARY.md",".planning/phases/11-http-hooks/11-14-PLAN.md",".planning/phases/11-http-hooks/11-14-SUMMARY.md",".planning/phases/11-http-hooks/11-15-PLAN.md",".planning/phases/11-http-hooks/11-15-SUMMARY.md",".planning/phases/11-http-hooks/11-16-PLAN.md",".planning/phases/11-http-hooks/11-16-SUMMARY.md",".planning/phases/11-http-hooks/11-CONTEXT.md",".planning/phases/11-http-hooks/11-RESEARCH.md",".planning/phases/11-http-hooks/11-UPSTREAM-PROBE.md",".planning/phases/11-http-hooks/11-VALIDATION.md","docs/env-vars.md","docs/hooks-compatibility.md","docs/research/claude-http-hooks.md","extensions/pi-claude-marketplace/bridges/hooks/abort.ts","extensions/pi-claude-marketplace/bridges/hooks/dispatch.ts","extensions/pi-claude-marketplace/bridges/hooks/ended-result.ts","extensions/pi-claude-marketplace/bridges/hooks/event-adapters.ts","extensions/pi-claude-marketplace/bridges/hooks/event-router.ts","extensions/pi-claude-marketplace/bridges/hooks/exec-result.ts","extensions/pi-claude-marketplace/bridges/hooks/handler-router.ts","extensions/pi-claude-marketplace/bridges/hooks/hook-labels.ts","extensions/pi-claude-marketplace/bridges/hooks/http-exec.ts","extensions/pi-claude-marketplace/bridges/hooks/http-headers.ts","extensions/pi-claude-marketplace/bridges/hooks/model-switch.ts","extensions/pi-claude-marketplace/bridges/hooks/on-failure.ts","extensions/pi-claude-marketplace/bridges/hooks/payloads/post-compact.ts","extensions/pi-claude-marketplace/bridges/hooks/runtime.ts","extensions/pi-claude-marketplace/bridges/hooks/settle.ts","extensions/pi-claude-marketplace/bridges/hooks/subagent-start.ts","extensions/pi-claude-marketplace/bridges/hooks/wire-protocol.ts","extensions/pi-claude-marketplace/domain/components/hooks/handler-types.ts","extensions/pi-claude-marketplace/domain/components/hooks/http-address.ts","extensions/pi-claude-marketplace/domain/components/hooks/http-allowlist.ts","extensions/pi-claude-marketplace/domain/components/hooks/schema.ts","extensions/pi-claude-marketplace/domain/hooks-resolution.ts","extensions/pi-claude-marketplace/domain/plugin-resolver.ts","extensions/pi-claude-marketplace/domain/resolver-types.ts","extensions/pi-claude-marketplace/domain/skill-hooks-resolution.ts","extensions/pi-claude-marketplace/orchestrators/plugin/info.ts","extensions/pi-claude-marketplace/persistence/config-io.ts","extensions/pi-claude-marketplace/persistence/config-merge.ts","extensions/pi-claude-marketplace/platform/hosted-manifest-fetch.ts","extensions/pi-claude-marketplace/platform/http-hook-request.ts","extensions/pi-claude-marketplace/shared/ipv6.ts","extensions/pi-claude-marketplace/shared/redact-credentials.ts","features/hook/agent-tool.feature","features/hook/compaction.feature","features/hook/handler-types.feature","features/hook/http-answers.feature","features/hook/http-info.feature","features/hook/http-sessions.feature","features/hook/http-settings.feature","features/hook/http.feature","features/hook/model-switch.feature","features/lib/hook-files.ts","features/lib/http-hook-network.ts","features/lib/http-hook-server.ts","features/skill/hooks.feature","features/step_definitions/hook/http-answers.steps.ts","features/step_definitions/hook/http-sessions.steps.ts","features/step_definitions/hook/http-settings.steps.ts","features/step_definitions/hook/http.steps.ts","features/step_definitions/skill/frontmatter-hooks.steps.ts","features/support/world.ts","rule-packs/architecture.json","test/bridges/hooks/abort.test.ts","test/bridges/hooks/dispatch.test.ts","test/bridges/hooks/ended-result.test.ts","test/bridges/hooks/event-adapters.test.ts","test/bridges/hooks/event-router.test.ts","test/bridges/hooks/exec-result.test.ts","test/bridges/hooks/handler-router.test.ts","test/bridges/hooks/hook-labels.test.ts","test/bridges/hooks/http-exec.test.ts","test/bridges/hooks/http-headers.test.ts","test/bridges/hooks/model-switch.test.ts","test/bridges/hooks/on-failure.test.ts","test/bridges/hooks/runtime.test.ts","test/bridges/hooks/settle.test.ts","test/bridges/hooks/subagent-start.test.ts","test/bridges/hooks/wire-protocol.test.ts","test/domain/components/hooks.test.ts","test/domain/components/hooks/handler-types.test.ts","test/domain/components/hooks/http-address.test.ts","test/domain/components/hooks/http-allowlist.test.ts","test/domain/components/hooks/partition.test.ts","test/domain/components/hooks/schema.test.ts","test/domain/hooks-resolution.test.ts","test/domain/plugin-resolver.test.ts","test/domain/resolver-types.test.ts","test/domain/skill-hooks-resolution.test.ts","test/orchestrators/plugin/info.test.ts","test/persistence/config-io.test.ts","test/persistence/config-merge.test.ts","test/persistence/config-write-back.test.ts","test/platform/hosted-manifest-fetch.test.ts","test/platform/http-hook-request.test.ts","test/shared/ipv6.test.ts"]
-covered_digest: "v4:sha256:2efa0d302f34287d2ce7d0174674ed23740b3ba0b04f3cb4acd434429b6f54dd"
+covered_digest: "v4:sha256:5aea0f1c5a3a2a2139d678aa7b8ad7d3174d7349462265a2c3615d3b0e68b438"
 behavior_unverified: 0
 overrides_applied: 0
 decision_coverage: {honored: 0, total: 0, not_honored: []}
@@ -20,7 +20,7 @@ re_verification:
 
 **Goal** — If the maintainer accepts it, an `http` hook sends its input to its URL and reads the response as Claude Code does, under a recorded network policy, one sanctioned request module, and a URL allowlist.
 
-Reverified `bed8b0a9` on 2026-12-24. The goal, the four success criteria, HTYP-03 and HTYP-04 hold on the current code. The decisions D-RG11-01 to D-RG11-06 and their later amendments were settled autonomously and still await the maintainer's review. This report records no approval.
+Reverified `bed8b0a9` on 2026-12-24 and refreshed at `cc5382c3`. The goal, the four success criteria, HTYP-03 and HTYP-04 hold on the current code. The decisions D-RG11-01 to D-RG11-06 and their later amendments were settled autonomously and still await the maintainer's review. This report records no approval.
 
 ## Re-verification
 
@@ -45,6 +45,14 @@ The previous report (2026-12-21, `6d9fd61a`, passed 20/20) went stale because la
 
 `11-CONTEXT.md` still says that `once` has no effect. It is the record of the phase. The row in PROJECT.md holds.
 
+### Third refresh at cc5382c3
+
+The fix `3dea803b` (D-RG17-12) reports a skill's `PostModelSwitch` matcher mismatch and a skill's need for pi-subagents. Of the covered files, `skill-hooks-resolution.ts`, two comments in `hooks-resolution.ts` and `resolver-types.ts`, `docs/hooks-compatibility.md`, `features/skill/hooks.feature` and the resolution test changed since `bed8b0a9`.
+
+Traced again: truth 12 (skill HTTP hosts are still collected and listed), the `once` part of truth 11 (the HTTP scenario did not change) and truth 16 (the changed documentation lines do not describe HTTP hooks). All three hold. The other truths carry over.
+
+At `cc5382c3` the logs of the full check show exit 0 for integration, unpaired tests, direct coverage, static checks and Cucumber, with 3,464 adapter and 271 builtin scenarios passed. No test ran again for this refresh.
+
 ## Goal achievement
 
 ### Observable truths
@@ -68,7 +76,7 @@ The first four rows cover the roadmap. The remaining rows group the checks from 
 | 09 | SessionStart reports mismatch without a POST, unsupported handlers retain consent rules, and each scenario owns its request history. | VERIFIED | http.feature:6, handler-types.feature and partition tests passed. The server fixture is unchanged. |
 | 10 | Only permitted noncredential variables expand. Object answers reach the reader, large context is saved, and cancellations discard stale effects. | VERIFIED | http-headers.ts unchanged. http-exec.ts `withCappedContext` and the two `stale()` checks. http-settings.feature:302–386 and http-answers.feature:176,202 passed. |
 | 11 | HTTP-only installs can deny Bash. The typed table admits 14 events. Duplicates retain their first position and last fields. Conditions, roots and queries remain distinct. A plugin hook ignores `async` and `once`, and a skill hook honors `once` (amended D-RG11-04). | VERIFIED | handler-types.ts, handler-router.ts, dispatch.ts:237–262. http.feature:30–192 and skill/hooks.feature:807 passed. Named ordering test passed. |
-| 12 | Info lists sorted, unique eligible plugin and skill hosts before and after install. Reinstall restores previously omitted hooks. | VERIFIED | hooks-resolution.ts:71, skill-hooks-resolution.ts:90, plugin-resolver.ts:212, info.ts:1212–1216. http-info.feature:13,51,91,132 passed. |
+| 12 | Info lists sorted, unique eligible plugin and skill hosts before and after install. Reinstall restores previously omitted hooks. | VERIFIED | hooks-resolution.ts:71, skill-hooks-resolution.ts:110, plugin-resolver.ts:212, info.ts:1212–1216. http-info.feature:13,51,91,132 passed. |
 | 13 | Policy edits take effect immediately, metadata is refused, loopback bypasses the proxy and only approved headers arrive. | VERIFIED | http-settings.feature:112–386 passed. |
 | 14 | The results of denial, rewriting, context, prompt suppression, post-tool feedback and Stop differ by event. Redirects produce no second request. | VERIFIED | http-answers.feature:46–751 passed. |
 | 15 | Ordinary shutdown is bounded and observational. Reload sends nothing. Child and unattended sessions enforce the policy and exclude untrusted project hooks. | VERIFIED | http-sessions.feature:57–113,190–266 passed. Named deadline and reload tests passed. |
@@ -107,7 +115,7 @@ GSD `verify.artifacts` returned 58/58 across the 16 plans. `verify.key-links` fo
 
 ### Behavioral spot-checks
 
-Both runs were made on `bed8b0a9` inside a network namespace that has a loopback interface only, so no test could reach a real host.
+These runs were made on `bed8b0a9` inside a network namespace that has a loopback interface only, so no test could reach a real host.
 
 | Run | Result |
 |---|---|
@@ -117,7 +125,7 @@ Both runs were made on `bed8b0a9` inside a network namespace that has a loopback
 
 The unit run includes the seven named tests of the previous report: the once-only turn claim after reload, the first position with the last skill fields, the 1500 ms shutdown limit, the ignored late denial, and the three long refusal reasons.
 
-No full suite ran here. The last source change is at `222c0896`. The logs of that commit show exit 0 for integration, static checks, unpaired tests and direct coverage. The first Cucumber run had one failure, a 25-second limit at `features/marketplace/failure-messages.feature:169`, which is not an HTTP scenario. The second run passed. Later commits changed documents only.
+No full suite ran in this verification. The full-check results at `cc5382c3` are under [Third refresh](#third-refresh-at-cc5382c3).
 
 ### Probe execution
 
@@ -152,4 +160,4 @@ No `TBD`, `FIXME` or `XXX` marker was found in the covered source and test files
 
 No remaining gaps or manual tests.
 
-_Verified 2026-12-24T07:34:31Z by gsd-verifier._
+_Verified 2026-12-24T11:40:02Z by gsd-verifier._

@@ -1,6 +1,6 @@
 ---
 phase: 09-idle-notification-hook
-verified: 2026-12-24T07:28:22Z
+verified: 2026-12-24T11:39:51Z
 status: passed
 score: 15/15 must-haves verified
 behavior_unverified: 0
@@ -53,7 +53,7 @@ covered_files:
   - test/domain/components/hooks/partition.test.ts
   - test/index.test.ts
   - test/platform/subagent-bus.test.ts
-covered_digest: "v4:sha256:b260f1e7e1bcf51085dd8fa794c502b97a52d49169e74149c2fd3daa16a5253f"
+covered_digest: "v4:sha256:725954c2534e31a8a6f066623087a50fb1caf78019c422514f395c5a9d8cdedb"
 re_verification:
   previous_status: passed
   previous_score: 15/15
@@ -65,7 +65,7 @@ re_verification:
 # Phase 9: Idle Notification Hook Verification Report
 
 **Phase Goal:** If the maintainer accepts it, a `Notification` hook whose matcher admits `idle_prompt` runs once after a run has ended and the session has stayed idle for Claude Code's delay.
-**Verified:** 2026-12-24, HEAD bed8b0a9, branch features/runtime-gaps
+**Verified:** 2026-12-24, HEAD cc5382c3, branch features/runtime-gaps
 **Status:** passed
 **Re-verification:** Yes. Later phases of the milestone edited covered files after the report of 2026-12-20.
 
@@ -93,6 +93,16 @@ re_verification:
 **Not run here:** the full gates. The orchestrator's logs at 222c0896 show exit 0 for integration, static checks, unpaired tests, and direct coverage, and a second cucumber run with 3,459 adapter and 271 builtin scenarios passed. Later commits changed documents only.
 
 Decision status: D-RG9-01 to D-RG9-04 were settled autonomously and wait for the maintainer's review. The roadmap goal starts "If the maintainer accepts it". The autonomous run built the accepting branch. That is a note, not an approval, and not a gap of this phase.
+
+### Refresh at cc5382c3
+
+One fix (3dea803b, `10-REPORTING-FIX.md`) came after the check at bed8b0a9. It reports a skill's `PostModelSwitch` matcher mismatch and a skill's need for pi-subagents. In the covered files, `name-verdicts.ts` changed only in comments, and `hooks-compatibility.md` changed five lines.
+
+- **Traced again:** truth 7 (matcher report) and the `Notification` sentence about the shared time limit. A plugin's own `Notification` and `PostModelSwitch` matchers still go through `matcherMismatchedHooks` in one run (`hooks-composition.ts:422`). The new call in `skill-hooks-resolution.ts` passes only `PostModelSwitch` groups, and `skill-hooks.ts` still excludes `Notification`. So a skill adds no `Notification` reason or note. Truth 7 holds.
+- **Carried over:** the other 14 truths, with their evidence and the runs listed above.
+- **Full check at cc5382c3** (orchestrator's logs, read, not re-run): integration, unpaired tests, static checks, direct coverage, and cucumber exit 0, with 3,464 adapter and 271 builtin scenarios. This verifier ran no test for this refresh.
+
+No code line of a covered file moved since bed8b0a9, so the line numbers in this report still apply.
 
 ## Goal Achievement
 
@@ -199,9 +209,9 @@ None. The terminal scenarios drive Pi's real terminal through a pty with a short
 
 ### Gaps Summary
 
-No gap. The four roadmap success criteria and HEVT-09 hold at HEAD bed8b0a9.
+No gap. The four roadmap success criteria and HEVT-09 hold at HEAD cc5382c3.
 
 ---
 
-_Verified: 2026-12-24T07:28:22Z_
+_Verified: 2026-12-24T11:39:51Z_
 _Verifier: Claude (gsd-verifier)_

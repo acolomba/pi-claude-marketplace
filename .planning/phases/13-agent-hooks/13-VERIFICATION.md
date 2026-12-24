@@ -1,6 +1,6 @@
 ---
 phase: 13-agent-hooks
-verified: 2026-12-24T10:12:20Z
+verified: 2026-12-24T11:40:45Z
 status: passed
 score: 21/21 must-haves verified
 covered_files:
@@ -150,7 +150,7 @@ covered_files:
   - test/orchestrators/run-settings/tool-limits.test.ts
   - test/persistence/state-io.test.ts
   - test/platform/subagent-bus.test.ts
-covered_digest: "v4:sha256:ac047e2e41adbf532145aa66b415cd4281c44e5799eef7298bbc231f104dab6d"
+covered_digest: "v4:sha256:d21f099013bdd8228cbd25870472dd5d0c680cddf177c5a8f3ff2a5f2dbf6f28"
 behavior_unverified: 0
 overrides_applied: 0
 overrides:
@@ -169,7 +169,7 @@ re_verification:
 # Phase 13: Agent Hooks Verification Report
 
 **Phase goal:** If the maintainer accepts it, an `agent` hook runs its prompt as a pi-subagents child with a limited tool set, and its answer acts as a `prompt` hook's answer does.
-**Verified:** 2026-12-24T10:12:20Z, at `0a9bfbaf`
+**Verified:** 2026-12-24T11:40:45Z, at `cc5382c3`
 **Status:** passed, 21/21
 **Re-verification:** Yes. Later phases of the milestone and a merge from `main` changed covered files after the report of 2026-12-22 (`33e8a5aa`).
 
@@ -184,6 +184,14 @@ Two fixes and some documents changed after `bed8b0a9`. Of the covered files, onl
 The fixes `f4480939` and `6303b5e1` changed no covered file. One reaches this phase's code path: `skill-hooks-resolution.ts`, which records `skillAgentHook`, reads a skill through `parseSkillSourceFrontmatter`, which now reads a lone carriage return as a line end. Truths 13-06, 13-08 and 13-16 still hold. The HTYP-06 and HTYP-08 closing rows did not change.
 
 No test was run for this refresh. The logs of the full check at `ed2064a1` show exit 0 for integration, unpaired tests, direct coverage, static checks and cucumber, with 3,460 adapter and 271 builtin scenarios passed. Later commits changed records only. All other truths, and the results below, carry over from `bed8b0a9`.
+
+## Third refresh
+
+One fix, `3dea803b` (D-RG17-12, amends D-RG13-04), changed covered files after `0a9bfbaf`. `skillAgentHook` now also records a skill's tool hook whose matcher is an exact list of only `Agent` and `Task`, and a skill's `PostModelSwitch` matcher mismatch is reported. D-RG17-12 was settled autonomously and waits for the maintainer's review.
+
+Traced again: 13-06, 13-08, 13-16, SC3 and HTYP-06. They hold. The new test reads the same partitioned config as the agent hook test, so a dropped, mismatched, forked or never-run declaration adds no requirement. The only reader of the flag that interprets it is `needsPiSubagents`; `info`, install and update pass it on, and no bridge reads it, so the wider meaning starts no check. The two changed documents keep the agent hook rule. A plugin that an earlier build installed shows the marker for such a skill tool hook only after a reinstall, an update to a new version, or a disable and enable.
+
+No test was run for this refresh. The logs of the full check at `cc5382c3` show exit 0 for integration, unpaired tests, direct coverage, static checks and cucumber, with 3,464 adapter and 271 builtin scenarios passed. All other truths and results carry over.
 
 ## Re-verification
 
@@ -220,7 +228,7 @@ No test was run for this refresh. The logs of the full check at `ed2064a1` show 
 | 13-03 | The guard and the session own each child | VERIFIED | `hook-guard.ts`, `fork-child.ts`, `runtime.cancelAgentChecks()`. The guard conformance test passes |
 | 13-04 | Failure notices without child details, and per-event deadlines | VERIFIED | `hook-labels.ts`, `timeout.ts`, `agent-failures.feature` |
 | 13-05 | Scripted children in the harness | VERIFIED | The agent scenarios run on `features/lib/scripted-model/` |
-| 13-06 | The inventory flags eligible hooks only | VERIFIED | `recordAgentHook` in `hooks-resolution.ts:134` and `skill-hooks-resolution.ts:68` |
+| 13-06 | The inventory flags eligible hooks only | VERIFIED | `recordAgentHook` in `hooks-resolution.ts:134` and `skill-hooks-resolution.ts:86` |
 | 13-07 | Agent and prompt checks share 12 slots | VERIFIED | `dispatch.ts` changed only its failure notices. `agent-limits.feature` passes |
 | 13-08 | Install and update keep the requirement per committed source | VERIFIED | `install-outcome.ts` and `replaceHookFacts` in `update-swap.ts`, with passing unit tests |
 | 13-09 | Guarded evaluation and one usage report | VERIFIED | `dispatch-agent.ts` and `agent-usage.ts`, unchanged, with passing unit tests |
@@ -292,5 +300,5 @@ No gaps remain.
 
 ---
 
-_Verified: 2026-12-24T10:12:20Z_
+_Verified: 2026-12-24T11:40:45Z_
 _Verifier: Claude (gsd-verifier)_

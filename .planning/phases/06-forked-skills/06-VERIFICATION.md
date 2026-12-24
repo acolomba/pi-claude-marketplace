@@ -1,6 +1,6 @@
 ---
 phase: 06-forked-skills
-verified: 2026-12-24T10:17:10Z
+verified: 2026-12-24T11:39:55Z
 status: passed
 score: 8/8 must-haves verified
 covered_files:
@@ -103,7 +103,7 @@ covered_files:
   - "test/orchestrators/fork/plugin-agent.test.ts"
   - "test/orchestrators/fork/run-fork.test.ts"
   - "test/shared/frontmatter-repair.test.ts"
-covered_digest: "v4:sha256:be730c34aa18b1c6f08b31cca05fe6004e05f0f978af7ddaa5952516d40bbb1d"
+covered_digest: "v4:sha256:c3803fecf22e6080097586f3c6d82569a6bab853ffca2a6875b8f8dbfade6055"
 behavior_unverified: 0
 overrides_applied: 1
 overrides:
@@ -128,7 +128,7 @@ deferred:
 # Phase 6: Forked Skills Verification Report
 
 **Phase Goal:** With pi-subagents loaded, a skill with `context: fork` runs its body in a child of the agent type that it names, in the background by default, or in the same run with `background: false`. A child that a skill starts cannot start further children without limit.
-**Verified:** 2026-12-24, at commit 0a9bfbaf
+**Verified:** 2026-12-24, at commit cc5382c3
 **Status:** passed
 **Re-verification:** Yes. The report at bed8b0a9 was `gaps_found`, 6/8. f4480939 and 6303b5e1 fixed its cause.
 
@@ -140,6 +140,12 @@ Both gaps are closed. A forked skill or command keeps the `agent` that its autho
 - **What was traced again.** Truths 1 and 7 in full, truth 5 (the `forks` flag now reads the staged frontmatter that the new check also reads), and the data flow of the child's agent.
 - **What is carried over.** Truths 2, 3, 4, 6, and 8, the required artifacts, and the key links, from the report at bed8b0a9.
 - **What was run.** The new scenario and three probes, on the current code and, for the first two, on a copy of bed8b0a9. The full check at ed2064a1 (the last source change) is not mine. Its logs show exit 0 for the static checks, unpaired tests, integration, and direct coverage, and 3460 of 3460 adapter and 271 of 271 builtin scenarios.
+
+## Third refresh: cc5382c3
+
+- **What changed in covered files since 0a9bfbaf.** `pi-subagents-need.ts` now also gives a plugin the pi-subagents marker for a skill's tool hook on only `Agent` or `Task` (3dea803b, D-RG17-12), and `state-io.ts` changed in a comment only.
+- **What was traced again.** Truth 5. `needsPiSubagents` still counts `forkCount` as before, and the change only sets `skillAgentHook` in more cases, so the fork marker holds. Truths 1 to 4 and 6 to 8 are carried over.
+- **What was run.** Nothing of mine. The full check at cc5382c3 is not mine. Its logs show exit 0 for the static checks, unpaired tests, integration, and direct coverage, and 3464 of 3464 adapter and 271 of 271 builtin scenarios.
 
 ## Goal Achievement
 
@@ -219,7 +225,7 @@ Step 7c: SKIPPED. The plans declare no probe script.
 | FMRUN-04 | 06-01 to 06-10 | ✓ SATISFIED, with the RUNFIELDALIAS-01 limit | Truths 1, 2, and 7 |
 | HTYP-08 | 06-01, 06-05, 06-06, 06-09 | ✓ SATISFIED for a child that a skill starts, with the accepted waiting-lane difference | Truths 3 and 4 |
 
-**Closing states.** The HTYP-08 row holds. State 1 of the FMRUN-04 row is now supported: its scenario in `features/slash-command/fork.feature` passes and fails on the old code. State 1 alone does not say all of it. D-RG17-11 records an open case under FMRUN-04 (RUNFIELDALIAS-01), and the row, as it reads now, neither carries a 2 nor names that decision. The FMRUN-02 row writes such a case as `1 + 2` with "recorded and open in this project"; the FMRUN-04 row should do the same.
+**Closing states.** The HTYP-08 row holds. The FMRUN-04 row now reads `1 + 2` and names D-RG17-11 and RUNFIELDALIAS-01, which this evidence supports: the state 1 scenario in `features/slash-command/fork.feature` passes and fails on the old code, and the open case is the one I reproduced.
 
 ### Anti-Patterns Found
 
@@ -243,5 +249,5 @@ None.
 
 ---
 
-_Verified: 2026-12-24T10:17:10Z_
+_Verified: 2026-12-24T11:39:55Z_
 _Verifier: Claude (gsd-verifier)_

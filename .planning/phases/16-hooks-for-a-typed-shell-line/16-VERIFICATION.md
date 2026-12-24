@@ -1,6 +1,6 @@
 ---
 phase: 16-hooks-for-a-typed-shell-line
-verified: 2026-12-24T07:47:09Z
+verified: 2026-12-24T11:40:31Z
 status: passed
 score: 7/7 must-haves verified
 covered_files:
@@ -17,7 +17,7 @@ covered_files:
   - "docs/research/claude-typed-shell-lines.md"
   - "features/hook/shell-line.feature"
   - "features/step_definitions/session.steps.ts"
-covered_digest: "v4:sha256:a410fa189b340f4b88155bb7b5af046f8f1d714779673836bfb744d2788bf7ac"
+covered_digest: "v4:sha256:515a9a8cee34a89f78903e4b1f9e613bbfcbb2c4b0012482bed69b298d19d4e2"
 behavior_unverified: 0
 overrides_applied: 0
 re_verification:
@@ -31,7 +31,7 @@ re_verification:
 # Phase 16: Hooks for a Typed Shell Line Verification Report
 
 **Phase goal:** Evidence settles whether Claude Code runs `PreToolUse` and `PostToolUse` hooks for a shell line that the user types with `!`, and the extension does the same.
-**Verified:** 2026-12-24T07:47:09Z, at `bed8b0a9`
+**Verified:** 2026-12-24T11:40:31Z, at `cc5382c3`
 **Status:** passed, 7/7, with 3 flagged prohibitions (see below)
 **Re-verification:** Yes, because later phases edited covered files
 
@@ -44,6 +44,12 @@ D-RG16-01 was settled autonomously and waits for the maintainer's review. This r
 **What changed** between the previous report (`7ad8e8ac`) and `bed8b0a9`: three covered documents, `docs/hooks-compatibility.md`, `docs/research/claude-hooks-vs-pi-events.md` and `docs/competitive-analysis/pi-code.md`. The guide's "Typed shell lines" section is the same text. The scenario, its step file, the evidence page and the upstream probe did not change. No later decision amends D-RG16-01.
 
 **Traced again:** SC3 and P1 on the current source, and P5 and P6 on the changed documents. The other truths got a check that their evidence still exists.
+
+## Third refresh (`bed8b0a9` to `cc5382c3`)
+
+One covered file changed, `docs/hooks-compatibility.md`: five paragraphs, mostly on the install reports for a skill's hooks (`3dea803b`, D-RG17-12). Fixes also changed extension files outside the covered list.
+
+**Traced again:** SC3 and P1 (no file under `extensions/` names `user_bash`, and no changed line there adds a `pi.on` call), and P5 and P6 (no changed hunk is in "Typed shell lines", and no changed line under `docs/` names a `!` line or HEVT-10). The other truths and the three prohibition verdicts carry over from `bed8b0a9`. I ran no test: the full check at `cc5382c3`, run by the caller, includes the scenario.
 
 ## Goal achievement
 
@@ -91,6 +97,7 @@ This is from the previous run. I did not run it again, because the scenario, its
 | `features/hook/shell-line.feature`, adapter profile | 1 scenario passed, 14 steps |
 | `verify.artifacts`, `verify.key-links` | 6/6 and 4/4 |
 | Full checks at `222c0896`, run by the caller, logs read | integration, unpaired, static and coverage exit 0. Second cucumber run: 3,459 adapter and 271 builtin passed. The first had 1 failure in `failure-messages.feature`. Later commits changed documents only |
+| Full check at `cc5382c3`, run by the caller, logs read | integration, unpaired, static, coverage and cucumber exit 0: 3,464 adapter and 271 builtin scenarios passed |
 
 No plan names a shell probe. I did not run Claude Code again: criterion 1 asks for a recorded probe, and this run made no model call.
 
@@ -132,5 +139,5 @@ No gaps.
 
 ---
 
-_Verified: 2026-12-24T07:47:09Z_
+_Verified: 2026-12-24T11:40:31Z_
 _Verifier: Claude (gsd-verifier)_

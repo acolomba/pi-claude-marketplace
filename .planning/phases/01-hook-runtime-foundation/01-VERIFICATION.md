@@ -1,6 +1,6 @@
 ---
 phase: 01-hook-runtime-foundation
-verified: 2026-12-24T10:11:37Z
+verified: 2026-12-24T11:40:14Z
 status: passed
 score: 5/5 must-haves verified
 covered_files:
@@ -58,7 +58,7 @@ covered_files:
   - "features/hook/mcp-tool-install.feature"
   - "features/hook/process.feature"
   - "features/lib/hook-run-tokens.ts"
-covered_digest: "v4:sha256:10f7e6747674f4347a1855b308c45142415a6be6bd125510f746012e0899f0ce"
+covered_digest: "v4:sha256:02e4c7b8523a08b7efdd7d24f003bb415f132bf0a612684cb9e50f72f6438f9c"
 behavior_unverified: 0
 overrides_applied: 0
 re_verification:
@@ -72,7 +72,7 @@ re_verification:
 # Phase 1: Hook Runtime Foundation Verification Report
 
 **Phase Goal:** Every plugin hook runs through one router. The router admits a handler type only on the events where Claude Code 2.1.346 runs it, gives each type Claude Code's default timeout, and returns one decision model for every type. Every hook command also gets the Claude Code variables that have a documented contract.
-**Verified:** 2026-12-24 at HEAD 0a9bfbaf
+**Verified:** 2026-12-24 at HEAD cc5382c3
 **Status:** passed
 **Re-verification:** Yes. The covered files changed after the report of 2026-12-14. There were no earlier gaps.
 
@@ -97,6 +97,12 @@ re_verification:
 `git diff bed8b0a9 HEAD` over the covered files shows one change: `docs/research/claude-hook-handler-types.md` now lists three events with their own default timeout, `PostModelSwitch` included. This matches `timeout.ts` and closes the one warning. The source fixes f4480939 and 6303b5e1 change skill and command staging and no covered file.
 
 **Traced again:** the timeout evidence of truth 2. All other truths and results are carried over from the run at bed8b0a9, which the notes above describe. No test was run again. The logs of the full check at ed2064a1 show exit 0 for integration, static checks, unpaired tests, direct coverage, and cucumber (3,460 adapter and 271 builtin scenarios pass). No file other than Markdown changed after ed2064a1.
+
+### Third refresh (HEAD cc5382c3)
+
+`git diff 0a9bfbaf HEAD` over the covered files shows three changes, all from 3dea803b (D-RG17-12). `skill-hooks-resolution.ts` now also reports a skill's `PostModelSwitch` matcher that matches no Claude Code model name, `hooks-resolution.ts` changes one comment, and `docs/hooks-compatibility.md` says the same. The fix only adds to `hookMatcherMismatches`. It does not touch the drop or type-mismatch paths, and the hook stays staged, so truth 1 holds.
+
+**Traced again:** the install reports for skill hooks in truth 1. All other truths and results are carried over. No test was run here. The logs of the full check at cc5382c3 show exit 0 for integration, static checks, unpaired tests, direct coverage, and cucumber (3,464 adapter and 271 builtin scenarios pass).
 
 ## Goal Achievement
 
@@ -187,7 +193,7 @@ None.
 
 ### Gaps Summary
 
-No gaps. The goal holds at HEAD 0a9bfbaf.
+No gaps. The goal holds at HEAD cc5382c3.
 
 ---
 
