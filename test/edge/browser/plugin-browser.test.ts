@@ -5129,13 +5129,13 @@ describe("Messages", () => {
 
         // act
         view.browser.handleInput(key);
-        view.screen();
-        return reads;
+        const visible = view.screen().match(/✓ r\d/gu)?.length ?? 0;
+        return { reads, visible };
       });
 
       // assert
-      assert.equal(counts[1], counts[0]);
-      assert.ok(counts[0]! <= 40, String(counts[0]));
+      assert.deepStrictEqual(counts[1], counts[0]);
+      assert.ok(counts[0]!.reads <= counts[0]!.visible + 2, JSON.stringify(counts[0]));
     });
   }
 });
