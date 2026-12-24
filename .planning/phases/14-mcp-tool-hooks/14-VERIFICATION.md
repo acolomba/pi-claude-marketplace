@@ -1,12 +1,9 @@
 ---
 phase: 14-mcp-tool-hooks
-verified: 2026-12-23T22:44:41Z
+verified: 2026-12-24T07:53:10Z
 status: passed
 score: 20/20 must-haves verified
 covered_files:
-  - .planning/codebase/ARCHITECTURE.md
-  - .planning/codebase/INTEGRATIONS.md
-  - .planning/codebase/STACK.md
   - .planning/phases/14-mcp-tool-hooks/14-01-PLAN.md
   - .planning/phases/14-mcp-tool-hooks/14-01-SUMMARY.md
   - .planning/phases/14-mcp-tool-hooks/14-02-PLAN.md
@@ -49,8 +46,6 @@ covered_files:
   - .planning/upstream/pi-mcp-adapter-call-cancel.md
   - .planning/upstream/pi-mcp-adapter-calls-during-startup.md
   - .planning/upstream/pi-mcp-adapter-tool-error-text.md
-  - AGENTS.md
-  - CHANGELOG.md
   - docs/competitive-analysis/README.md
   - docs/competitive-analysis/anthara-pi-claude.md
   - docs/competitive-analysis/one-code-extension.md
@@ -75,6 +70,7 @@ covered_files:
   - extensions/pi-claude-marketplace/bridges/hooks/handler-router.ts
   - extensions/pi-claude-marketplace/bridges/hooks/hook-labels.ts
   - extensions/pi-claude-marketplace/bridges/hooks/http-exec.ts
+  - extensions/pi-claude-marketplace/bridges/hooks/idle-notification.ts
   - extensions/pi-claude-marketplace/bridges/hooks/late-session-start.ts
   - extensions/pi-claude-marketplace/bridges/hooks/mcp-server-table.ts
   - extensions/pi-claude-marketplace/bridges/hooks/mcp-tool-exec.ts
@@ -95,6 +91,7 @@ covered_files:
   - extensions/pi-claude-marketplace/domain/plugin-resolver.ts
   - extensions/pi-claude-marketplace/domain/resolver-types.ts
   - extensions/pi-claude-marketplace/domain/skill-hooks-resolution.ts
+  - extensions/pi-claude-marketplace/domain/skill-source-frontmatter.ts
   - extensions/pi-claude-marketplace/index.ts
   - extensions/pi-claude-marketplace/orchestrators/plugin/enable-disable.ts
   - extensions/pi-claude-marketplace/orchestrators/plugin/info.ts
@@ -166,21 +163,64 @@ covered_files:
   - test/orchestrators/reconcile/convergence.test.ts
   - test/persistence/state-io.test.ts
   - test/platform/mcp-tool-call.test.ts
-covered_digest: "v4:sha256:369149eaac403a160304bc642480024147a5f622488424064b677a4ba99249af"
+covered_digest: "v4:sha256:251ea9b6a33e6390c3823648ef854883e50f376da859ac212933d9d53ef217f0"
 behavior_unverified: 0
 overrides_applied: 0
+re_verification:
+  previous_status: passed
+  previous_score: 20/20
+  gaps_closed: []
+  gaps_remaining: []
+  regressions: []
 ---
 
 # Phase 14: MCP Tool Hooks Verification Report
 
 **Phase goal:** An `mcp_tool` hook calls the named tool of the named plugin server on each route that lets an extension call an MCP tool. A route that has no such call is a named Pi gap.
-**Verified:** 2026-12-23T22:44:41Z, at `e01e7fe9`
+**Verified:** 2026-12-24T07:53:10Z, at `bed8b0a9`
 **Status:** passed, 20/20, with 11 flagged prohibitions (see below)
-**Re-verification:** No, this is the first verification
+**Re-verification:** Yes. Later phases changed covered files. The previous report (`8743ef68`) passed with no gap.
 
-The goal is met. Under pi-mcp-adapter the hook calls the tool, and its answer acts on the session. Under Pi's built-in MCP the plugin reports the hook as unsupported. Changes that break the behavior in a scratch copy make the scenarios fail.
+The goal still holds. No source file that makes or reads an `mcp_tool` call changed since the previous report.
 
-D-RG14-01 to D-RG14-05 were settled autonomously and wait for the maintainer's review. So do the three accepted risks of 14-SECURITY.md. This report does not treat any of them as approved.
+D-RG14-01 to D-RG14-05 and the D-RG17 rows that this report cites were settled autonomously and wait for the maintainer's review. So do the three accepted risks of 14-SECURITY.md. This report does not treat any of them as approved.
+
+## Re-verification
+
+**What changed.** 28 covered files differ from `8743ef68`: documents, two feature files, some unit tests, and three source files.
+
+| Changed source | Change | Effect on this phase |
+| --- | --- | --- |
+| `exec-result.ts` | A `stop` can carry `succeeded` (D-RG17-07, with `dispatch-prompt.ts`) | None. Only a prompt hook sets it on a `stop`. `ended-result.ts`, which ends an MCP tool hook, did not change |
+| `hook-labels.ts` | The missing-script notice says that a reinstall deletes data | None. The text is for command hooks |
+| `info.ts` | The fork check reads frontmatter through `parseSkillSourceFrontmatter` | None on the `mcp_tool` note. The install scenarios that read the note pass |
+
+`domain/skill-source-frontmatter.ts` also changed, and the previous report did not cover it. It now repairs frontmatter that YAML refuses (D-RG17-09). So `skill-hooks-resolution.ts` can read the hooks, `mcp_tool` hooks included, of a skill that it could not read before. This adds coverage and changes no truth of this phase.
+
+D-RG17-06 (`*` and `mcp__*` tool limits) does not reach the hook's own call, which runs no tool hook and no tool limit.
+
+**What a later change amended.** Two statements of the previous report are no longer exact.
+
+| Statement | Now | Source |
+| --- | --- | --- |
+| 14-01: the NFR-5 lines of PROJECT.md and `AGENTS.md` are identical | They differ in one clause. PROJECT.md says that the adapter "connects the server when needed". `AGENTS.md` still says "a connected MCP server" | Changed on purpose by Phase 17, plan 17-08 (`b045b76f`). That plan bars an edit of `AGENTS.md`, and `17-08-SUMMARY.md` leaves the words to the maintainer |
+| Warning 1: no policy line says that the call connects the server | PROJECT.md, row D-RG14-01 and `docs/mcp-compatibility.md` now say it. Only `AGENTS.md` does not | The same commit |
+
+**What was run.**
+
+| Check | Result |
+| --- | --- |
+| 45 unit test files: the 42 of the phase, `dispatch-prompt`, `settle`, `idle-notification` | 4,746 passed, 0 failed |
+| `test/integration/mcp-tool-call-conformance.test.ts` | 1 passed |
+| The four `mcp-tool-hooks`, `-failures`, `-sessions` and `-install` features, adapter profile | 48 scenarios passed |
+| `mcp-tool-install.feature`, builtin profile | 6 scenarios passed |
+| A scratch terminal scenario for `Notification`, outside the repository | Passed, and failed under one breaking change (see "The `Notification` question") |
+| `verify.artifacts` over 16 plans | 47 of 47 |
+| `verify.key-links` over 16 plans | 6 of 43 recognized, as before |
+
+The caller ran the full checks at `222c0896`, and I read the logs' exit lines and scenario counts. Integration, static checks, unpaired tests and direct coverage exited 0. The first cucumber run had 1 failure of 3,459 adapter scenarios, and the second run passed 3,459 adapter and 271 builtin scenarios. `extensions/`, `features/`, `test/`, `scripts/` and `package.json` have no change from `222c0896` to `bed8b0a9`.
+
+I did not repeat the failing controls of the previous report. They ran at `e01e7fe9`, and the code and features that they broke and ran are unchanged in what they assert.
 
 ## Goal achievement
 
@@ -190,46 +230,36 @@ D-RG14-01 to D-RG14-05 were settled autonomously and wait for the maintainer's r
 
 | # | Truth | Status | Evidence |
 | --- | --- | --- | --- |
-| SC1 | A research report names each route with its evidence, and HTYP-07 closes in the state that the evidence gives | VERIFIED | `docs/research/claude-mcp-tool-hooks.md`, "Routes from a Pi event handler to an MCP tool". The adapter listens for `pi-mcp-adapter:runtime-tool-call:v1` (installed `index.ts:168`). In the installed Pi 1.9.1 types, `executeTool` exists on `ExtensionToolContext` only, which only a tool's `execute` gets |
-| SC2 | On each confirmed route the hook calls the named tool of the named plugin server, and its answer acts as in Claude Code | VERIFIED | `handler-router.ts` runs `dispatchMcpToolHook`, which finds the adapter's key in `mcp-server-table.ts`, calls through `platform/mcp-tool-call.ts`, and reads the answer with the command hook reader. 43 scenarios of three feature files passed, and each failed under at least one breaking change |
-| SC3 | Under an implementation with no route the plugin reports the hook as unsupported, and the named Pi gap states the missing API with no request to Pi | VERIFIED | `effectiveMcpCompatibility` adds the kind `hooks` under the built-in MCP. `mcp-tool-install.feature` shows the refusal, `--partial`, the list and the `info` note. The research page names the missing API. The only new drafts under `.planning/upstream/` are three for pi-mcp-adapter |
-| SC4 | Each behavior has a scenario that fails without the change, under the profile that its outcome needs | VERIFIED | See "Failing controls". Calls are `@adapter-only`, the unsupported report is `@builtin-only` |
-| 14-01 | Decisions, the NFR-5 text, the route report and three unsent requests | VERIFIED | Five D-RG14 rows in PROJECT.md. The NFR-5 lines of PROJECT.md and `AGENTS.md` are identical. See warning 1 on their wording |
-| 14-02 | A non-object `input` is malformed, and the unsupported examples use another hook | VERIFIED | `schema.ts` refines `mcp_tool` `input`. `c2b0a981` changes the examples only |
-| 14-03 | One end for each hook, HTTP `once` and the `/compact` notice | VERIFIED | `ended-result.ts` serves the command, HTTP and MCP executors, and `dispatch.ts` reads `succeeded` and `postCompactRun` |
+| SC1 | A research report names each route with its evidence, and HTYP-07 closes in the state that the evidence gives | VERIFIED | `docs/research/claude-mcp-tool-hooks.md` names the adapter event and the missing built-in call. It now also lists the session scenarios |
+| SC2 | On each confirmed route the hook calls the named tool of the named plugin server, and its answer acts as in Claude Code | VERIFIED | `handler-router.ts` to `mcp-tool-exec.ts` to `platform/mcp-tool-call.ts`, unchanged. The adapter scenarios and the conformance test pass |
+| SC3 | Under an implementation with no route the plugin reports the hook as unsupported, and the named Pi gap states the missing API with no request to Pi | VERIFIED | The builtin profile run passes. MCPTOOLHOOK-04 is in `.planning/BACKLOG.md`. The `.planning/upstream/` drafts of this phase are the three for pi-mcp-adapter |
+| SC4 | Each behavior has a scenario that fails without the change, under the profile that its outcome needs | VERIFIED | Calls are `@adapter-only`, the unsupported report is `@builtin-only`. The failing controls are those of the previous report |
+| 14-01 | Decisions, the NFR-5 text, the route report and three unsent requests | VERIFIED, with the change above | Five D-RG14 rows and three drafts are present. Both NFR-5 lines name D-RG14-01 and D-RG14-05. They are no longer the same line |
+| 14-02 | A non-object `input` is malformed, and the unsupported examples use another hook | VERIFIED | `schema.ts` unchanged, its tests pass |
+| 14-03 | One end for each hook, HTTP `once` and the `/compact` notice | VERIFIED | `ended-result.ts` unchanged. `dispatch.ts` still spends a `once` hook on `succeeded` |
 | 14-04 | Server names and the moments that stay offline | VERIFIED | `hookMcpServerKey` and `usesNetwork`, read by `runtime.ts` and `model-switch.ts` |
-| 14-05 | The label `<server>/<tool>` and the line of an unchecked action | VERIFIED | `hook-labels.ts` and `dispatch.ts`, shown once per bridge load |
-| 14-06 | The verdict per implementation and two record facts | VERIFIED | `withMcpToolHooks`, and two optional literals in `state-io.ts` with no generation change |
-| 14-07 | A deny stops a Bash call, with filled input and no equal calls | VERIFIED | `mcp-tool-input.ts` and `mcp-tool-hooks.feature` |
-| 14-08 | The facts are written, and each row can name the adapter | VERIFIED | `install-outcome.ts` writes the facts after the commit, `update-swap.ts` replaces them, and `mcpDependencyOf` requires them |
-| 14-09 | Failures, answers and order | VERIFIED | `failed()` in `mcp-tool-exec.ts` carries fixed text only. The unit table of `mcp-tool-exec.test.ts` covers each event |
+| 14-05 | The label `<server>/<tool>` and the line of an unchecked action | VERIFIED | `hook-labels.test.ts` passes after the reinstall wording change |
+| 14-06 | The verdict per implementation and two record facts | VERIFIED | Source unchanged, tests pass |
+| 14-07 | A deny stops a Bash call, with filled input and no equal calls | VERIFIED | `mcp-tool-hooks.feature` passes |
+| 14-08 | The facts are written, and each row can name the adapter | VERIFIED | Source unchanged, tests pass |
+| 14-09 | Failures, answers and order | VERIFIED | `mcp-tool-failures.feature` and the event table of `mcp-tool-exec.test.ts` pass |
 | 14-10 | Install, list and update for each implementation | VERIFIED | `mcp-tool-install.feature` under both profiles |
-| 14-11 | The client against the installed adapter in a real Pi | VERIFIED | `mcp-tool-call-conformance.test.ts` passed in this run against pi-mcp-adapter 7.0.1 |
-| 14-12 | Session starts, session ends and child sessions | VERIFIED | `late-session-start.ts`, `event-router.ts`, and `index.ts` calls `runLateSessionStart` as the last stage of a load. 10 session scenarios passed |
-| 14-13 | `onFailure: "block"`, cut answers and late answers | VERIFIED | `blocksOnFailure`, `mcpAnswerText`, and the `owner.current()` checks. The WR-01 fix is present in `mcp-tool-answer.ts` |
-| 14-14 | Consent for a real loss, the `info` note and a switch of implementation | VERIFIED | `newlyDroppedKinds` counts a stored `hooks` kind only. After a removal of the adapter, a restart skips the hook. The row reads partial only after the user also turns the built-in MCP on |
-| 14-15 | Guides, maps, backlog and changelog | VERIFIED | "MCP tool hooks" in `docs/hooks-compatibility.md` states the Pi gap, the missing guard and the uncovered cases |
+| 14-11 | The client against the installed adapter in a real Pi | VERIFIED | The conformance test passed |
+| 14-12 | Session starts, session ends and child sessions | VERIFIED | `mcp-tool-sessions.feature` passes |
+| 14-13 | `onFailure: "block"`, cut answers and late answers | VERIFIED | Source unchanged, scenarios and tests pass |
+| 14-14 | Consent for a real loss, the `info` note and a switch of implementation | VERIFIED | Source unchanged apart from the fork check in `info.ts`. Scenarios pass |
+| 14-15 | Guides, maps, backlog and changelog | VERIFIED | "MCP tool hooks" in `docs/hooks-compatibility.md` changed in two sentences: the review note, and the repair step for an earlier installation, whose link target exists |
 | 14-16 | Research pages, PRD and comparisons | VERIFIED | HOOK-20 is closed, and the comparisons name the types that run |
 
 **Score:** 20/20 truths verified. None failed, none is uncertain, and none is present with its behavior unverified.
 
 ### Required artifacts
 
-`verify.artifacts` exits 0 for all 16 plans, with 47 of 47 artifacts passed. I read the new source files, and none is a stub.
+`verify.artifacts` passes 47 of 47 artifacts.
 
 ### Key link verification
 
-The plans declare 43 links. `verify.key-links` recognizes 6, because it looks for full paths. I traced the other 37.
-
-| Group | Count | Result |
-| --- | --- | --- |
-| Recognized by the tool | 6 | WIRED |
-| Source file names the target file | 31 | WIRED |
-| `ended-result.ts` to `dispatch.ts`, and `on-failure.ts` to `mcp-tool-exec.ts` | 2 | WIRED in the reverse direction, through `succeeded`, `postCompactRun` and `strict` |
-| `schema.ts` to `hooks.ts` | 1 | WIRED, `hooks.ts` imports `HOOKS_VALIDATOR` |
-| `index.ts` to `event-router.ts` | 1 | WIRED, `hooksBridge.runLateSessionStart` |
-| `state-io.ts` to `mcp-implementation.ts` | 1 | WIRED, `mcp-verdict-read.ts` passes the record itself |
-| Stub server and hook table of the harness | 1 | WIRED through the step files, the scenarios run |
+The plans declare 43 links. `verify.key-links` recognizes 6, because it looks for full paths. The previous report traced the other 37. The source files of those links did not change, apart from the three above, and no import of a phase module was removed by them.
 
 ### Data-flow trace
 
@@ -239,55 +269,35 @@ The plans declare 43 links. `verify.key-links` recognizes 6, because it looks fo
 | `mcp-server-table.ts` | The server key | The recorded servers of the enabled records of both scopes | FLOWING |
 | `list-installed-row.ts`, `info.ts` | The reason, marker and note | `mcpToolHook` and `skillMcpToolHook` in `state.json`, and the active implementation | FLOWING |
 
-## Failing controls
+## The `Notification` question
 
-I changed one thing at a time in a copy of `e01e7fe9` outside the repository, ran the named features, and restored the file.
+**This phase's criteria need no `Notification` scenario.**
 
-| Change | Features and profile | Result |
-| --- | --- | --- |
-| `mcp_tool` is not a runnable type | hooks, failures, sessions; adapter | 43 of 43 failed, at the install |
-| The executor sends nothing | hooks, failures, sessions; adapter | 40 of 43 failed. The other three assert no call, and fail under the launch, offline and no-adapter changes |
-| No rule for the built-in MCP | install; builtin | 5 of 6 failed |
-| No `info` note | install; builtin | 2 of 6 failed |
-| No run is owed after a session start | sessions; adapter | 4 of 10 failed |
-| A launch owes the run too | sessions; adapter | 5 of 10 failed |
-| `mcp_tool` counts as offline | sessions; adapter | 2 of 10 failed: no turn, restored model |
-| Only the word `block` blocks | failures; adapter | 1 failed |
-| No answer from the bus is a failure | failures; adapter | 1 failed: the skip with no MCP implementation |
-| Equal hooks do not merge | hooks; adapter | 1 failed |
-| A refused server name passes | hooks, failures; adapter | 2 failed |
+- SC2 is about each route that reaches an MCP tool. The route is pi-mcp-adapter's event, not a hook event.
+- SC4 asks for a scenario for each behavior, under the profile that its outcome needs. The behaviors are the call and the unsupported report. Both have scenarios.
+- All events go through one executor, and `mcp-tool-exec.test.ts` covers `Notification`.
 
-## Checks run
+`Notification` does differ in one way. The idle clock's timer starts its hooks, not a Pi event handler, and no committed test sends a real adapter call from there. So I ran one scratch terminal scenario in a copy of `bed8b0a9`. A `Notification` hook for `idle_prompt` called `plugin:demo:guard/echo`, and the stub server got `{"text":"idle idle_prompt"}`. The scenario failed when the copy left `mcp_tool` entries out of the idle run. The behavior works, and it is still not covered in the repository.
 
-| Check | Result |
-| --- | --- |
-| Full `npm run check` at `91eb68d0`, run by the caller | Exit 0 for each part. 3,427 adapter and 268 builtin scenarios, 497 coverage pairs. Only documents changed since |
-| 42 unit test files of the phase | 4,561 passed, 0 failed |
-| `mcp-tool-call-conformance.test.ts` | 1 passed |
-| The four `mcp-tool-*.feature` files, adapter profile | 48 scenarios passed |
-| `mcp-tool-install.feature`, builtin profile | 6 scenarios passed |
-| `verify.commits` over the commits that the summaries name | All valid |
-| `TBD`, `FIXME`, `XXX`, `TODO` and skipped scenarios in added lines outside `docs/` | None |
-
-No plan names a shell probe.
+A committed scenario is a cheap follow-up, not a gap. A `Notification` hook's answer is discarded (D-RG9-02), so the server call is its only effect. The idle terminal session does not load pi-mcp-adapter, so the scenario needs a step that adds the adapter to it.
 
 ## Flagged prohibitions
 
-**11 prohibitions are unverified-prohibition: human review recommended.** No test enforces them. The verdict is mine from reading, and it is not authoritative.
+**11 prohibitions are unverified-prohibition: human review recommended.** No test enforces them. The verdict is from reading, and it is not authoritative. The verdicts of the previous report stand. They are about what the commits of this phase did, and later commits did not break them.
 
-| Plan | Prohibition | Tier | Verdict | What I read |
-| --- | --- | --- | --- | --- |
-| 14-01 | No request, draft or report to Pi | test, no test wired | Holds | The new files under `.planning/upstream/` are three for pi-mcp-adapter |
-| 14-01 | No row or evidence page says that the hook runs under the built-in MCP | judgment | Holds | The research page, the guides and the changelog say that it does not |
-| 14-01 | No unverified item is shown as measured | judgment | Holds, spot check only | Both "Not verified" lists |
-| 14-02 | No assertion changes while an example changes | judgment | Holds | The diff of `c2b0a981` changes hooks files and one table row |
-| 14-11 | The conformance test installs and fetches nothing | judgment | Holds | It reads the peer cache through `resolveCompanion` |
-| 14-15 | No guide says that the hook runs under the built-in MCP or protects with no adapter | judgment | Holds | "MCP tool hooks" says the opposite of both |
-| 14-15 | Nothing addressed to Pi | judgment | Holds | As the first row |
-| 14-15 | No behavior is called tested without a scenario, test or run | judgment | Holds, spot check only | The guide names three uncovered cases |
-| 14-16 | No statement about another project, its version or date changes | judgment | Holds | The diff of `docs/competitive-analysis/` changes the columns about this project and its conclusions |
-| 14-16 | No dated finding is rewritten | judgment | Holds, spot check only | New findings carry their own date |
-| 14-16 | Nothing addressed to Pi | judgment | Holds | As the first row |
+| Plan | Prohibition | Tier | Verdict |
+| --- | --- | --- | --- |
+| 14-01 | No request, draft or report to Pi | test, no test wired | Holds |
+| 14-01 | No row or evidence page says that the hook runs under the built-in MCP | judgment | Holds |
+| 14-01 | No unverified item is shown as measured | judgment | Holds, spot check only. The new table of the research page names its scenario file |
+| 14-02 | No assertion changes while an example changes | judgment | Holds |
+| 14-11 | The conformance test installs and fetches nothing | judgment | Holds |
+| 14-15 | No guide says that the hook runs under the built-in MCP or protects with no adapter | judgment | Holds |
+| 14-15 | Nothing addressed to Pi | judgment | Holds |
+| 14-15 | No behavior is called tested without a scenario, test or run | judgment | Holds, spot check only |
+| 14-16 | No statement about another project, its version or date changes | judgment | Holds |
+| 14-16 | No dated finding is rewritten | judgment | Holds, spot check only |
+| 14-16 | Nothing addressed to Pi | judgment | Holds |
 
 ## Requirements coverage
 
@@ -295,18 +305,19 @@ No plan names a shell probe.
 | --- | --- | --- | --- |
 | HTYP-07 | All 16 plans | SATISFIED | SC1 to SC4 |
 
-All 16 plans declare `[HTYP-07]` and no other ID, and REQUIREMENTS.md maps no other ID to this phase. The line that marks HTYP-07 complete is an uncommitted change in the working tree.
+The "Closing states" row of HTYP-07 (state 1 + 3) is supported. Both scenarios that it names exist and passed. MCPTOOLHOOK-04 and the two adapter drafts that it names exist.
 
 ## Warnings and notes
 
 None blocks the goal.
 
-1. **Warning, wording of the network policy.** `AGENTS.md:67` and `.planning/PROJECT.md:2308` allow a call to "a connected MCP server", and `docs/mcp-compatibility.md:403` says the same. The adapter also connects a server that is not connected (`handler-types.ts`, comment on `usesNetwork`). The guide says so since the security audit, and the policy lines do not.
+1. **Warning, `AGENTS.md:67`.** It allows a call to "a connected MCP server". The adapter also connects a server that is not connected, as PROJECT.md now says. The maintainer can copy the PROJECT.md clause.
 2. **Warning, a design for the maintainer to judge.** A loaded adapter that does not answer skips a strict guard with one debug line (14-SECURITY.md U-2). It follows D-RG14-04.
-3. **Note.** The research page lists `SessionStart` after a resume or a fork under the adapter as not run. Scenarios for both now pass.
-4. **Note.** No scenario calls a tool from `UserPromptExpansion`, `PostToolUseFailure`, `StopFailure` or `Notification`. The router is the same for all events, and the unit table of `mcp-tool-exec.test.ts` covers them.
-5. **Note.** The roadmap asks about the answer in 2.1.346. The measurements are of 2.1.348 and 2.1.357, and the raw output of the 2.1.348 runs is gone.
-6. **Note.** The documented limits stand: MCPTOOLHOOK-01 to 05, and no scenario for the exit of Pi, for `/new` with the adapter loaded first, or for `SessionStart` after a compaction.
+3. **Note.** No committed scenario calls a tool from `UserPromptExpansion`, `PostToolUseFailure`, `StopFailure` or `Notification`.
+4. **Note.** The roadmap asks about the answer in 2.1.346. The measurements are of 2.1.348 and 2.1.357, and the raw output of the 2.1.348 runs is gone.
+5. **Note.** The documented limits stand: MCPTOOLHOOK-01 to 05, and no scenario for the exit of Pi, for `/new` with the adapter loaded first, or for `SessionStart` after a compaction.
+
+The previous report's note on the research page is closed: the page no longer lists `SessionStart` after a resume or a fork as not run.
 
 ## Human verification required
 
@@ -318,5 +329,5 @@ No gaps.
 
 ---
 
-_Verified: 2026-12-23T22:44:41Z_
+_Verified: 2026-12-24T07:53:10Z_
 _Verifier: Claude (gsd-verifier)_

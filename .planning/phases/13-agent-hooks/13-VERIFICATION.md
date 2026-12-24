@@ -1,12 +1,9 @@
 ---
 phase: 13-agent-hooks
-verified: 2026-12-22T18:12:40Z
+verified: 2026-12-24T07:40:00Z
 status: passed
 score: 21/21 must-haves verified
 covered_files:
-  - .planning/codebase/ARCHITECTURE.md
-  - .planning/codebase/INTEGRATIONS.md
-  - .planning/codebase/STACK.md
   - .planning/phases/13-agent-hooks/13-01-PLAN.md
   - .planning/phases/13-agent-hooks/13-01-SUMMARY.md
   - .planning/phases/13-agent-hooks/13-02-PLAN.md
@@ -49,7 +46,6 @@ covered_files:
   - .planning/phases/13-agent-hooks/13-UPSTREAM-PROBE.md
   - .planning/upstream/pi-subagents-delegation-limits.md
   - .planning/upstream/pi-subagents-hook-lifecycle.md
-  - AGENTS.md
   - docs/hooks-compatibility.md
   - docs/output-catalog.md
   - docs/research/claude-agent-hooks.md
@@ -88,6 +84,9 @@ covered_files:
   - extensions/pi-claude-marketplace/orchestrators/plugin/install-outcome.ts
   - extensions/pi-claude-marketplace/orchestrators/plugin/list-installed-row.ts
   - extensions/pi-claude-marketplace/orchestrators/plugin/update-swap.ts
+  - extensions/pi-claude-marketplace/orchestrators/run-settings/limit-rules.ts
+  - extensions/pi-claude-marketplace/orchestrators/run-settings/mcp-limits.ts
+  - extensions/pi-claude-marketplace/orchestrators/run-settings/tool-limits.ts
   - extensions/pi-claude-marketplace/persistence/state-io.ts
   - extensions/pi-claude-marketplace/platform/subagent-bus.ts
   - features/hook/agent-failures.feature
@@ -146,21 +145,23 @@ covered_files:
   - test/orchestrators/plugin/install-outcome.test.ts
   - test/orchestrators/plugin/list-installed-row.test.ts
   - test/orchestrators/plugin/update-swap.test.ts
+  - test/orchestrators/run-settings/limit-rules.test.ts
+  - test/orchestrators/run-settings/mcp-limits.test.ts
+  - test/orchestrators/run-settings/tool-limits.test.ts
   - test/persistence/state-io.test.ts
   - test/platform/subagent-bus.test.ts
-covered_digest: "v4:sha256:7e0f986a19abf7abc72ea0bcadb40739e897d17cbb964388fbdce571f18868a4"
+covered_digest: "v4:sha256:c4edc9aa001032e4c1d5c4346e96b8d8b427e50f79e1dfd01b59a2ed6df957a6"
 behavior_unverified: 0
-overrides_applied: 1
+overrides_applied: 0
 overrides:
   - must_have: "Without pi-subagents, the hook is reported as unsupported"
     reason: "The maintainer accepts that the {requires pi-subagents} marker reports it and that the hook is skipped without forcing --partial (D-RG13-04). The criterion and HTYP-06 now say so."
     accepted_by: "acolomba"
     accepted_at: "2026-12-22T18:15:14Z"
 re_verification:
-  previous_status: gaps_found
-  previous_score: 19/21
-  gaps_closed:
-    - "SC4: each behavior has a cucumber scenario that fails without the change"
+  previous_status: passed
+  previous_score: 21/21
+  gaps_closed: []
   gaps_remaining: []
   regressions: []
 ---
@@ -168,13 +169,33 @@ re_verification:
 # Phase 13: Agent Hooks Verification Report
 
 **Phase goal:** If the maintainer accepts it, an `agent` hook runs its prompt as a pi-subagents child with a limited tool set, and its answer acts as a `prompt` hook's answer does.
-**Verified:** 2026-12-22T18:12:40Z, at `7881710c`
-**Status:** passed, 21/21, after the maintainer answered the one human item on 2026-12-22. The text below is the verifier's report from before that answer.
-**Re-verification:** Yes, after the gap closure in `7881710c`. The first verification was at `d25d62d1`
+**Verified:** 2026-12-24T07:40:00Z, at `bed8b0a9`
+**Status:** passed, 21/21
+**Re-verification:** Yes. Later phases of the milestone and a merge from `main` changed covered files after the report of 2026-12-22 (`33e8a5aa`).
 
-The feature works. Agent hooks run on six events, their answers act as designed, and the child is held to its limits. The gap in success criterion 4 is closed: two new scenarios cover the `Stop` denial and Escape, and both fail without the behavior. One item stays open. The maintainer must decide whether the code meets the wording of criterion 3.
+The phase goal still holds on the current code. Agent hooks run on six events, their answers act as designed, and the child is held to its limits, also under the new `*` tool limit.
 
-D-RG13-01 to D-RG13-04 were settled autonomously and wait for the maintainer's review. This report does not treat them as approved. The one part that the maintainer decided is the amendment of D-RG13-04: an `agent` hook on `SubagentStop` is unsupported and needs `--partial`. Plan text that lists seven eligible events predates it.
+D-RG13-01 to D-RG13-04, D-RG15-01 to D-RG15-03 and D-RG17-06 were settled autonomously and wait for the maintainer's review. This report does not treat them as approved. The maintainer did decide two parts of D-RG13-04: an `agent` hook on `SubagentStop` is unsupported and needs `--partial`, and a missing pi-subagents is reported with the marker.
+
+## Re-verification
+
+### What changed and was traced again
+
+| Change | Effect on this phase | Result |
+| --- | --- | --- |
+| D-RG17-06: `*` and `mcp__*` tool limits | `hook-guard.ts:87` puts `namedRules(active)` in the child's launch, so the launch holds the rules that `*` stands for and not `*`. The four inspection tools are removed, and `structured_output` stays callable | Holds. `agent-isolation.feature:274` shows that the child is offered only `structured_output` and gives its verdict. With `namedRules` removed in a scratch copy, that scenario fails: the delegation ends `failed` |
+| Phase 14: `mcp_tool` hooks | `mcp_tool` joins the runnable types, `usesNetwork` and a dedupe key. A failed `mcp_tool` guard adds a notice line. The `agent` entry, the 12 slots and the failure notices of agent checks are unchanged | Holds. `dispatch-agent.ts` and `agent-delegation.ts` are unchanged. Agent hooks do not call `onFailureBlock`, so `onFailure: "block"` still denies nothing |
+| Phase 14: record facts for MCP tool hooks | `replaceAgentHook` became `replaceHookFacts` and `addHookFacts`, which handle `agentHook` and `skillAgentHook` with the new facts | Holds. A failed skills commit still adds the facts of the new staging (WR-02, `update-swap.ts`) |
+| Phase 15: agent memory (D-RG15) | It changes the agent files that the extension converts. The hook's runtime agent registers no memory field, and `subagent-bus.ts` and `agent-delegation.ts` are unchanged | No effect. The child still has no Write or Edit tool |
+| D-RG17-07: a `once` prompt hook on an impossible stop condition | Prompt hooks only. An agent check still ignores `impossible` (D-RG13-03) and counts as a success only on `ok: true` | No effect |
+| Scope-root and workflow-folder work merged from `main` | The session-start hydrate takes the project scope only when it is trusted and distinct from the user scope (D-SI-01). The agent hook's own trust check is unchanged | Holds. The offline and isolation scenarios pass |
+
+### Truths that a later decision changed
+
+| Old truth | New truth | Decision |
+| --- | --- | --- |
+| Plan 13-03 and D-RG5-04: an unknown name in `disallowed-tools`, `*` included, limits nothing in the child's guard | `*` removes all four inspection tools and `mcp__*` refuses every MCP tool. The child keeps `structured_output` | D-RG17-06 |
+| Plans 13-12 and 13-17: seven eligible events and eight mismatches | Six eligible events, eight mismatches, and `SubagentStop` unsupported | D-RG13-04, amended by the maintainer on 2026-12-22 |
 
 ## Goal achievement
 
@@ -182,47 +203,37 @@ D-RG13-01 to D-RG13-04 were settled autonomously and wait for the maintainer's r
 
 | # | Truth | Status | Evidence |
 | --- | --- | --- | --- |
-| SC1 | The decision has an ID before the plan, and HTYP-06 closes in one of the three states | VERIFIED | `13-CONTEXT.md` held D-RG13-01 to 04 in `69566b80` (2026-12-16). The plans came in `b9d7b86a` (2026-12-22). The PROJECT.md rows and the NFR-5 amendment came in `2a56d04b`, an ancestor of the admission commit `17a76495`. The state sought is state 1. SC4 now supports it, and the wording in SC3 is still open |
-| SC2 | With pi-subagents loaded, the hook runs as a child with a limited tool set, and its answer acts for each event | VERIFIED | `dispatch-agent.ts` maps the answer, `agent-delegation.ts` runs one guarded child, and `hook-guard.ts` limits it to `read`, `grep`, `find`, `ls` and the result tool. Scenarios cover the denial on all six events. `SubagentStop` is unsupported by the maintainer's decision |
-| SC3 | Without pi-subagents the hook is reported as unsupported, and each thing that pi-subagents cannot give is a named gap with a drafted request | UNCERTAIN | The second half holds. The first half holds in intent but not in its words. See Human verification |
-| SC4 | A hook's child carries the HTYP-08 marker, cannot start children without limit, and each behavior has a scenario that fails without the change | VERIFIED | The marker and the depth limit hold. `agent-outcomes.feature:328` and `:377` close the gap. See Gap closure |
-| 13-01 | Policy, evidence and unsent requests exist before the code | VERIFIED | Four decision rows, the NFR-5 text identical in `AGENTS.md` and PROJECT.md, and two drafts under `.planning/upstream/` |
-| 13-02 | Structured delegation with checked answers and terminal usage | VERIFIED | `platform/subagent-bus.ts` with a fresh context, a budget of 50, and the supervisor bridge off |
-| 13-03 | The guard and the session own each child | VERIFIED | `hook-guard.ts`, `fork-child.ts`, and `runtime.cancelAgentChecks()` at `session_shutdown`. The guard conformance test runs against the real peer |
-| 13-04 | Failure notices without child details, and per-event deadlines | VERIFIED | `hook-labels.ts`, `timeout.ts`, and `agent-failures.feature` |
-| 13-05 | Scripted children in the harness | VERIFIED | `features/lib/scripted-model/`. The agent scenarios run on it |
-| 13-06 | The inventory flags eligible hooks only | VERIFIED | `recordAgentHook` is called by `hooks-resolution.ts:131` and `skill-hooks-resolution.ts:67` |
-| 13-07 | Agent and prompt checks share 12 slots | VERIFIED | `dispatch.ts`. The CR-01 fix is present |
-| 13-08 | Install and update keep the requirement per committed source | VERIFIED | `install-outcome.ts:1334` and `:1496`, and `update-swap.ts:912-950`. The WR-02 fix is present at `:913` |
-| 13-09 | Guarded evaluation and one usage report | VERIFIED | `dispatch-agent.ts` and `agent-usage.ts`, with passing unit tests |
-| 13-10 | Install and enable rows show the requirement | VERIFIED | `needsPiSubagents` is used in the install, cascade and enable projections |
-| 13-11 | List and info show the requirement | VERIFIED | `list-installed-row.ts:68`, `info.ts:3771`, and `agent-install.feature:156` |
-| 13-12 | An agent-only plugin installs without consent, and a denial reaches the model | VERIFIED | `agent-hooks.feature`. The count of seven events is now six |
-| 13-13 | Outcomes for input, tool and Stop events, and safe failures | VERIFIED | `agent-outcomes.feature` and `agent-failures.feature`. `dispatch-agent.test.ts` holds the Stop answer with `impossible` ignored. `agent-outcomes.feature:328` shows the continuation and its cap |
-| 13-14 | The child is isolated, and other sessions start no check | VERIFIED | `agent-isolation.feature` and `agent-offline.feature` |
-| 13-15 | One usage record, 12 slots, 50 calls | VERIFIED | `agent-usage.feature`, `agent-limits.feature`, and the budget conformance test |
-| 13-16 | The marker, activation after reload, and recovery | VERIFIED | `agent-install.feature`. I ran two of its scenarios after the full check |
-| 13-17 | The guide and the evidence index | VERIFIED | `docs/hooks-compatibility.md`, "Agent hooks", states the limits, the charges and the open cases |
+| SC1 | The decision has an ID before the plan, and HTYP-06 closes in one of the three states | VERIFIED | D-RG13-01 to 04 are in PROJECT.md. HTYP-06 closes as 1 + 3 in "Closing states" (D-RG17-03) |
+| SC2 | With pi-subagents loaded, the hook runs as a child with a limited tool set, and its answer acts for each event | VERIFIED | `dispatch-agent.ts` maps the answer, `agent-delegation.ts` runs one guarded child, and `hook-guard.ts` limits it to `read`, `grep`, `find`, `ls` and the result tool. The agent scenarios pass. `SubagentStop` is unsupported by the maintainer's decision |
+| SC3 | Without pi-subagents the row says `{requires pi-subagents}`, the plugin installs without `--partial`, the hook is skipped, and each thing that pi-subagents cannot give is a named gap with a drafted request | VERIFIED | `agent-install.feature:7` and `:43`. The criterion's wording now matches the code. The drafts are `pi-subagents-delegation-limits.md` and `pi-subagents-hook-lifecycle.md`, both still present and unsent |
+| SC4 | A hook's child carries the HTYP-08 marker, cannot start children without limit, and each behavior has a scenario that fails without the change | VERIFIED | `allowNestedSubagents: false` (`agent-delegation.ts:177`), the launch always holds `Agent` and `Workflow`, and `agent-isolation.feature:132` passes. The `Stop` denial and Escape scenarios (`agent-outcomes.feature:328`, `:377`) pass |
+| 13-01 | Policy, evidence and unsent requests exist before the code | VERIFIED | Four decision rows. The agent-hook sentence of NFR-5 is identical in `AGENTS.md` and PROJECT.md |
+| 13-02 | Structured delegation with checked answers and terminal usage | VERIFIED | `platform/subagent-bus.ts`, unchanged. Its unit tests pass |
+| 13-03 | The guard and the session own each child | VERIFIED | `hook-guard.ts`, `fork-child.ts`, `runtime.cancelAgentChecks()`. The guard conformance test passes |
+| 13-04 | Failure notices without child details, and per-event deadlines | VERIFIED | `hook-labels.ts`, `timeout.ts`, `agent-failures.feature` |
+| 13-05 | Scripted children in the harness | VERIFIED | The agent scenarios run on `features/lib/scripted-model/` |
+| 13-06 | The inventory flags eligible hooks only | VERIFIED | `recordAgentHook` in `hooks-resolution.ts:134` and `skill-hooks-resolution.ts:68` |
+| 13-07 | Agent and prompt checks share 12 slots | VERIFIED | `dispatch.ts` changed only its failure notices. `agent-limits.feature` passes |
+| 13-08 | Install and update keep the requirement per committed source | VERIFIED | `install-outcome.ts` and `replaceHookFacts` in `update-swap.ts`, with passing unit tests |
+| 13-09 | Guarded evaluation and one usage report | VERIFIED | `dispatch-agent.ts` and `agent-usage.ts`, unchanged, with passing unit tests |
+| 13-10 | Install and enable rows show the requirement | VERIFIED | `needsPiSubagents` in `install-outcome.ts`, `install-cascade.ts` and `enable-disable.ts` |
+| 13-11 | List and info show the requirement | VERIFIED | `list-installed-row.ts:70`, `info.ts:3849`, `agent-install.feature` |
+| 13-12 | An agent-only plugin installs without consent, and a denial reaches the model | VERIFIED | `agent-hooks.feature`. The event count is the amended one above |
+| 13-13 | Outcomes for input, tool and Stop events, and safe failures | VERIFIED | `agent-outcomes.feature`, `agent-failures.feature` |
+| 13-14 | The child is isolated, and other sessions start no check | VERIFIED | `agent-isolation.feature`, `agent-offline.feature` |
+| 13-15 | One usage record, 12 slots, 50 calls | VERIFIED | `agent-usage.feature`, `agent-limits.feature`, the budget conformance test |
+| 13-16 | The marker, activation after reload, and recovery | VERIFIED | `agent-install.feature` |
+| 13-17 | The guide and the evidence index | VERIFIED | `docs/hooks-compatibility.md`, "Agent hooks", now also states the behavior under `*` |
 
-**Score:** 20/21 truths verified. None failed, and one is uncertain. No truth is present with its behavior unverified.
+**Score:** 21/21 truths verified. No truth is present with its behavior unverified.
 
 ### Required artifacts
 
-`verify.artifacts` exits 0 for all 17 plans, with 63 of 63 artifacts passed. I read the core source files, and none is a stub. `CHANGELOG.md`, which plan 13-17 lists in its files, is unchanged because no pull request number exists yet.
+`verify.artifacts` exits 0 for all 17 plans, with 63 of 63 artifacts passed.
 
 ### Key link verification
 
-The plans declare 59 links. `verify.key-links` recognizes 6, because it looks for full paths. I traced the rest by hand.
-
-| Group | Count | Result |
-| --- | --- | --- |
-| Recognized by the tool | 6 | WIRED |
-| Source file names the target file | 38 | WIRED |
-| Feature files to step files, bound by step text | 11 | WIRED, the scenarios run |
-| `handler-types.ts` and `handler-router.ts` | 1 | WIRED in the reverse direction |
-| `pi-subagents-need.ts` to the hooks schema | 1 | WIRED through `./schema.ts` |
-| `plugin-resolver.ts` to `pi-subagents-need.ts` | 1 | WIRED through `agentHookFlags` from `hooks-resolution.ts` |
-| `INTEGRATIONS.md` to the usage record | 1 | The document describes `pi.appendUsage` and does not name the file |
+The plans declare 59 links. `verify.key-links` recognizes 6, as before, because it looks for full paths. The first report traced the rest by hand. This pass traced again only the links that a later change touched: guard to limit compiler, launch to `fork-child.ts`, delegation to guard, record facts to list and info rows. All are wired.
 
 ### Data-flow trace
 
@@ -232,17 +243,18 @@ The plans declare 59 links. `verify.key-links` recognizes 6, because it looks fo
 | `agent-usage.ts` | The usage | The child's terminal report, recorded once in the session file | FLOWING |
 | `list-installed-row.ts`, `info.ts` | The marker | `agentHook` and `skillAgentHook` in `state.json`, and the live companion probe | FLOWING |
 
-### Checks run
+### Behavioral spot-checks
 
 | Check | Result |
 | --- | --- |
-| Full `npm run check` of `7881710c`, run by the caller, log `.gsd/check-7881710c.log` | Passed, exit 0. 3,181 adapter scenarios and 262 builtin scenarios |
-| Both new scenarios in a scratch copy of `7881710c` | 2 passed, 34 steps |
-| The same scenarios with the `Stop` denial ignored and the caller's abort signal dropped | 2 failed, each at its own assertion |
-| Focused unit tests of seven agent hook test files, at `d25d62d1` | 199 passed, 0 failed, 0 skipped. The full check covers them at `7881710c` |
-| `agent-install.feature`, filtered by name, at `d25d62d1` | 2 scenarios passed, 30 steps |
-| `verify.commits` over the commits that the summaries name | All valid |
-| Debt markers and skipped tests in the changed files | None |
+| 8 agent hook feature files, `adapter` profile, at `bed8b0a9` | 88 scenarios and 1,836 steps passed |
+| Failing control: `agent-isolation.feature:274` in a scratch copy with `namedRules` removed from the guard | 1 scenario failed, as expected |
+| Unit tests: guard, fork child, agent dispatch, delegation, usage, model, request, observer, deadline, companion need, event bus | 429 passed, 0 failed, 0 skipped |
+| Unit tests: dispatch, handler router, runtime, labels, handler types, hook resolution, list rows, tool limits | 1,004 passed, 0 failed, 0 skipped |
+| Unit tests: install, update, enable, cascade, info, state, resolver, event router, extension entry | 2,622 passed, 0 failed, 0 skipped |
+| `agent-hook-budget-conformance` and `agent-hook-guard-conformance` | 5 passed |
+
+The full suites were not run in this pass. The caller's logs for `222c0896` show exit 0 for integration, static checks, unpaired tests and direct coverage, and a second cucumber run with 3,459 adapter and 271 builtin scenarios passed. The first cucumber run exited 1. No file outside documents and planning records changed after that commit.
 
 No plan names a shell probe.
 
@@ -250,60 +262,27 @@ No plan names a shell probe.
 
 | Requirement | Source | Status | Evidence |
 | --- | --- | --- | --- |
-| HTYP-06 | All 17 plans | NEEDS HUMAN | The feature ships, with scenarios that fail without the change. The sentence "Without pi-subagents, the hook is reported as unsupported" needs the maintainer's reading. REQUIREMENTS.md still says Pending |
-| HTYP-08 | Phase 6, named by SC4 | SATISFIED for hook children | `allowNestedSubagents: false`, a launch entry that `fork-child.ts` must read before any call, limits on `Agent` and `Workflow`, and no check in a background child. `agent-isolation.feature` covers these |
+| HTYP-06 | All 17 plans | SATISFIED | The feature ships with scenarios. The turn limit is a named companion gap with a drafted request. The closing row (1 + 3) and its four named scenarios exist and pass |
+| HTYP-08 | Phase 6, named by SC4 | SATISFIED for hook children | `allowNestedSubagents: false`, a launch entry that `fork-child.ts` must read before any call, limits on `Agent` and `Workflow`, and no check in a background child |
 
 REQUIREMENTS.md maps no other requirement to this phase.
 
 ### Anti-patterns found
 
-The stale text that the first verification listed is corrected in `timeout.ts`, `docs/output-catalog.md` and `docs/research/claude-agent-hooks.md`. The new code has no debt markers. Two items remain, for information only:
+No debt markers in the covered source, feature or test files. The stale sentence about duplicate keys in `docs/research/claude-hook-handler-types.md`, listed by the last report, is now correct.
 
-- `docs/research/claude-hook-handler-types.md:113` still says that no duplicate key is known for `agent` and other types.
-- The guide states two edge cases that no scenario covers. pi-subagents can apply an `ask` rule through its watchdog model, which the guide itself says is not covered. Pi skips waiting checks when stopped checks hold all 12 slots, and unit tests in `dispatch.test.ts` cover that. The first is behavior of pi-subagents, and the second is a failure limit, so I do not count either as a gap.
+Two items are for information only:
+
+- Outside this phase: the MCP tool sentence of NFR-5 differs between `AGENTS.md` ("a tool of a connected MCP server") and PROJECT.md ("a tool of an MCP server ... which connects the server when needed"). It came with Phase 14. The agent hook sentence agrees.
+- Under `*`, the child's own judge has no rule for a tool that no rule names, because the launch leaves out `*`. The empty tool list of the runtime agent keeps such tools away. `agent-isolation.feature:274` shows that pi-subagents 0.89.2 offers only `structured_output`.
 
 ## Human verification required
 
-### 1. The wording of success criterion 3
-
-**Test:** Decide whether `{requires pi-subagents}` counts as "reported as unsupported".
-
-**What the code does without pi-subagents:**
-
-- `info` shows the plugin as available, with the marker and no unsupported reason.
-- `install` succeeds without `--partial`. Its row has severity `warning` and `{requires pi-subagents}`.
-- `list` and `info` keep the marker.
-- When the event fires, the action proceeds, no child starts, and no notice appears.
-
-**My reading:** the intent is met, because the user is told and the hook does not run. The words are not met. In this project "unsupported" means `{unsupported hooks}` and a required `--partial`, and an agent hook gets that result only on `SubagentStop`. D-RG13-04 chose the marker on purpose. That choice matches the project's rule that a missing companion never blocks an install. The decision still awaits review.
-
-**Expected:** if the maintainer accepts the marker, correct the criterion and the HTYP-06 text, or record an override like this one. I have not applied it.
-
-```yaml
-overrides:
-  - must_have: "Without pi-subagents, the hook is reported as unsupported"
-    reason: "D-RG13-04: the {requires pi-subagents} marker reports it, and the hook is skipped without forcing --partial"
-    accepted_by: "<maintainer>"
-    accepted_at: "<timestamp>"
-```
-
-**Why human:** it is a choice about the contract, and the decision behind it is not approved.
-
-## Gap closure
-
-Both new scenarios prove the behavior that they name.
-
-**"Denials on Stop continue the run eight times before the ninth is overridden"** (`agent-outcomes.feature:328`). It requires nine different children. Each child reads the current reply and the correct `stop_hook_active` value, and gets no history. Every main model call must hold all earlier replies and the feedback `[agent hook]: Try again.` The run ends after the ninth reply with one cap notice.
-
-**"Escape in the terminal cancels a running check and the action"** (`agent-outcomes.feature:377`). It runs Pi in a terminal and presses Escape only after the child's first model call. Pi must show `aborted`, and the check must end as `cancelled` with one cancel request on the event bus. The Bash command must leave no file.
-
-**Failing controls.** The caller ran one for each scenario, and I read both logs. I also ran my own in a scratch copy outside the repository. With the denial ignored only on `Stop`, the first scenario failed with 1 child instead of 9. With the caller's abort signal dropped, the second failed because `aborted` did not appear within 15 seconds. With the code restored, both passed.
-
-The guide no longer says that the `Stop` denial lacks a scenario, and item 13 of 13-SECURITY.md is closed.
+None. The one item of the earlier report, the wording of criterion 3, was answered by the maintainer on 2026-12-22.
 
 No gaps remain.
 
 ---
 
-_Verified: 2026-12-22T18:12:40Z_
+_Verified: 2026-12-24T07:40:00Z_
 _Verifier: Claude (gsd-verifier)_

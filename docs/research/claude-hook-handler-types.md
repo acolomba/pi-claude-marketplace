@@ -67,9 +67,10 @@ The hooks document, section "Timeouts", gives one default timeout for each type:
 | `prompt`   | 30 seconds      |
 | `agent`    | 60 seconds      |
 
-A hook that blocks the turn has its own default on two of the admitted events:
+A hook that blocks the turn has its own default on three of the admitted events:
 
 - `UserPromptSubmit`: 30 seconds.
+- `PostModelSwitch`: 30 seconds.
 - `SessionEnd`: 1.5 seconds, one budget that all `SessionEnd` hooks share.
 
 A declared `timeout` wins over every default. It is not known which default a `prompt` or `agent` hook gets on an event that has its own default.
