@@ -1899,6 +1899,7 @@ const lengths = {
   "Z1-key": 6,
   "Z2-click": 4,
   "Z3-settings": 8,
+  "Z4-busy": 6,
 };
 for (const [target, install, second, pending] of [
   ["user-base", 7, 9, 10],
@@ -3536,6 +3537,7 @@ if (mode === "--negative") {
       "Z1",
       "Z2",
       "Z3",
+      "Z4",
     ]) {
       const examples = cases.filter(({ id }) => id.split("-")[0] === route);
       assert.ok(examples.length, `missing route ${route}`);

@@ -1262,6 +1262,7 @@ cases.push(
     ignored("Ctrl+R"),
     "Right Right Right Right Exit",
   ]),
+  route("Z4-busy", installedRepository, "X Right Enter Enter Back Exit"),
   {
     ...route("L5", searchable, ["X", typed("lint"), "Enter Enter Enter Home Back Back Back Exit"]),
     unstyled: true,
@@ -2232,6 +2233,11 @@ const branches = [
     "reload-now",
     "Settings offers Reload now when nothing has changed",
     [["Z3-settings", [], 10, "lost row"]],
+  ],
+  [
+    "reload-now",
+    "A refused reload keeps the notice and says what to do",
+    [["Z4-busy", [], 12, "lost notice"]],
   ],
 ];
 

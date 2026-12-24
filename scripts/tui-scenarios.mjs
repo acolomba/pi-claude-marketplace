@@ -1506,6 +1506,7 @@ const onlyInPi = new Set([
   "A failed refresh cannot erase the installation result",
   "A missing offer in an existing project marketplace prevents fallback",
   "A no-op never reports a new installation",
+  "A refused reload keeps the notice and says what to do",
   "A pending declaration survives installation in another configuration",
   "An install warning stays with the installed plugin",
   "An unreadable catalog leaves the other offers usable",

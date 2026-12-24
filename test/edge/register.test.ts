@@ -1956,6 +1956,7 @@ function reloadingContext(
 function browserHost(cwd: string, idle: boolean, reload: () => Promise<void>) {
   type Factory = Parameters<ExtensionCommandContext["ui"]["custom"]>[0];
   let reloads = 0;
+  const notices: string[] = [];
   const theme = {
     fg: (_color: string, text: string) => text,
     bold: (text: string) => text,
@@ -1987,7 +1988,7 @@ function browserHost(cwd: string, idle: boolean, reload: () => Promise<void>) {
       mode: "tui",
       hasUI: true,
       cwd,
-      ui: { custom, notify: () => undefined },
+      ui: { custom, notify: (message: string) => notices.push(message) },
       isIdle: () => idle,
       isProjectTrusted: () => true,
       reload: () => {
@@ -2013,7 +2014,7 @@ function browserHost(cwd: string, idle: boolean, reload: () => Promise<void>) {
     return { command, screen, press };
   }
 
-  return { open, reloads: () => reloads };
+  return { open, notices, reloads: () => reloads };
 }
 
 test("RELOADCMD-D1: a registered reload runs Pi's reload after the foreground runner returned", async (t) => {
@@ -2642,10 +2643,12 @@ describe("registerClaudePluginCommand", () => {
     verifyRegistrar();
   });
 
-  for (const [reply, idle, reload, calls, failure] of [
-    ["refuses", false, () => Promise.resolve(), 0, undefined],
-    ["rejects", true, () => Promise.reject(new Error("no reload")), 1, /no reload/u],
-    ["resolves without a new load", true, () => Promise.resolve(), 1, undefined],
+  const refusal =
+    "The session is busy, so plugins were not reloaded. Wait until it is idle, then use Reload now or /reload.";
+  for (const [reply, idle, reload, calls, failure, notices] of [
+    ["refuses", false, () => Promise.resolve(), 0, undefined, [refusal]],
+    ["rejects", true, () => Promise.reject(new Error("no reload")), 1, /no reload/u, []],
+    ["resolves without a new load", true, () => Promise.resolve(), 1, undefined, []],
   ] as const) {
     test(`PBO-06: the reload stays due in every browser of its registration when Pi ${reply}`, async (t) => {
       // arrange
@@ -2683,6 +2686,7 @@ describe("registerClaudePluginCommand", () => {
       assert.match(none, /⌕ Search plugins…/u);
       assert.doesNotMatch(none, /Reload now/u);
       assert.equal(host.reloads(), calls);
+      assert.deepStrictEqual(host.notices, notices);
       owner.verifyRegistrar();
       other.verifyRegistrar();
     });

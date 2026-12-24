@@ -201,11 +201,20 @@ export function registerClaudePluginCommand(
   // (`core/agent-session.js:1791`), so a context names one invocation, and the
   // set holds the invocations that asked for a reload.
   const reloadRequests = new WeakSet<ExtensionCommandContext>();
-  const reload = makeReloadHandler((ctx) => {
+  const requestReload = (ctx: ExtensionCommandContext) => {
     reloadRequests.add(ctx);
-  });
+  };
+
+  const reload = makeReloadHandler(requestReload);
   const browse = makeBrowseHandler(
-    { install, uninstall, pluginInfo, enable, disable, reload },
+    {
+      install,
+      uninstall,
+      pluginInfo,
+      enable,
+      disable,
+      reload: makeReloadHandler(requestReload, "browser"),
+    },
     createBrowserSession(),
     deps.completionCache,
   );

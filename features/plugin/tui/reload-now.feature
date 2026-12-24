@@ -1,7 +1,8 @@
 Feature: Plugin TUI reload now
 
   Reload now makes Pi load what the browser changed, with no typed command and no restart.
-  The scenarios install local plugins in a real Pi terminal and ask that Pi which skills it has.
+  The scenarios install local plugins in a real Pi terminal and ask that Pi which skills it has. One of them reloads
+  while a prompt runs, which Pi cannot do.
 
   Scenario: Reload now activates the plugin that the browser installed
     Given the marketplace "tools" is published as a dir source
@@ -83,3 +84,40 @@ Feature: Plugin TUI reload now
     When the user presses "Enter" in the plugin browser, which reloads pi
     Then the plugin picker is closed without a duplicate notice
     Then the running pi has the skill "app-skill"
+
+  Scenario: A refused reload keeps the notice and says what to do
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | app  | 1.0.0   |
+    Given the marketplace "tools" is added to the project scope
+    Given pi runs with the scripted model
+    Given the scripted model plays these steps:
+      | reply | tool | arguments                                                    |
+      |       | bash | {"command": "until [ -e tool-may-end ]; do sleep 0.1; done"} |
+      | Done. |      |                                                              |
+    Given the user starts the prompt "Wait for the file" in pi's terminal, whose tool keeps running
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Enter Enter Enter" in the plugin browser
+    When the user presses "Ctrl+R" in the plugin browser, which pi refuses with this message:
+      """
+      The session is busy, so plugins were not reloaded. Wait until it is idle, then use Reload now or /reload.
+      """
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Right" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ❯ ● app (installed)  @tools  [project]
+      1\u20131 of 1   Changes applied. Reload now ^R
+      """
+    When the user presses "Escape" in the plugin browser
+    When the tool of the running prompt ends
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Ctrl+R" in the plugin browser, which reloads pi
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Right" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ❯ ● app (installed)  @tools  [project]
+      1\u20131 of 1
+      """

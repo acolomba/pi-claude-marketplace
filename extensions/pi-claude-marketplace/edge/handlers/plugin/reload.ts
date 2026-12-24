@@ -7,7 +7,9 @@
 //
 // Pi cannot reload while a run streams or Pi compacts, and the context is not
 // idle then, so the command refuses with Claude Code's busy words. This is a
-// Pi gap: Claude Code serves the reload in the turn.
+// Pi gap: Claude Code serves the reload in the turn. From the plugin browser the
+// refusal names Reload now, which stands in the browser as long as a reload is
+// due (PBO-06).
 //
 // Pi makes the command's context stale once it reloads, so the handler reports
 // `reload-started` first and asks the registration, through `requestReload`,
@@ -26,15 +28,20 @@ const USAGE = "Usage: /claude:plugin reload";
 const ONE_SHOT_REFUSAL =
   "Reload is unavailable: this Pi run does not accept later commands, so the next run loads the changes.";
 
-const BUSY_REFUSAL =
-  "The session is busy, so plugins were not reloaded. Ask again once it is idle.";
+const BUSY_REFUSALS = {
+  command: "The session is busy, so plugins were not reloaded. Ask again once it is idle.",
+  browser:
+    "The session is busy, so plugins were not reloaded. Wait until it is idle, then use Reload now or /reload.",
+};
 
 /**
  * RELOADCMD-D1: the `reload` handler. `requestReload` receives the context of
  * a command that passed every check, after its `reload-started` outcome.
+ * `place` is where the user asked for the reload.
  */
 export function makeReloadHandler(
   requestReload: (ctx: ExtensionCommandContext) => void,
+  place: keyof typeof BUSY_REFUSALS = "command",
 ): SubcommandHandler {
   return (args, ctx, run): Promise<void> => {
     if (!acceptsLaterCommands(ctx)) {
@@ -47,7 +54,7 @@ export function makeReloadHandler(
     }
 
     if (!ctx.isIdle()) {
-      notifyUsageError(ctx, run, { message: BUSY_REFUSAL, usage: "" });
+      notifyUsageError(ctx, run, { message: BUSY_REFUSALS[place], usage: "" });
       return Promise.resolve();
     }
 

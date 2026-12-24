@@ -621,6 +621,19 @@ export async function reloadFromPicker(
   checkPickerClosed(tui);
 }
 
+/** Sends a key that closes the browser, and waits until Pi says why it does not reload. */
+export async function refuseReloadFromPicker(
+  tui: PiTuiSession,
+  key: string,
+  message: string,
+): Promise<void> {
+  assert.ok(Object.hasOwn(pickerKeys, key), key);
+  const mark = tui.markOutput();
+  tui.typeText(pickerKeys[key as keyof typeof pickerKeys]);
+  await tui.waitForTextAfter(message, mark, deadline);
+  checkPickerClosed(tui);
+}
+
 /** Clicks where a click has nothing to do and requires the same screen text afterwards. */
 export async function clickIgnored(
   tui: PickerTerminal,
