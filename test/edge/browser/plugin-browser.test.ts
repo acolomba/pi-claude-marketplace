@@ -3917,6 +3917,45 @@ describe("a list that does not fit", () => {
     assert.equal(rangeOf(view.screen()), "1\u201314 of 40");
   });
 
+  for (const { title, keys, change } of [
+    { title: "the end of a search", keys: [...Array.from("lib-01"), enter], change: escape },
+    { title: "a change of scope", keys: [scopeKey, scopeKey], change: scopeKey },
+  ]) {
+    test(
+      "TUI-S18: a page key does nothing before the longer list has a frame after " + title,
+      () => {
+        // arrange
+        const view = longList();
+        for (const input of keys) {
+          view.key(input);
+        }
+
+        // act
+        view.browser.handleInput(change);
+        view.browser.handleInput(pageDown);
+
+        // assert
+        assert.match(String(focusedRow(view.screen())), /lib-01/u);
+        assert.equal(rangeOf(view.screen()), "1\u201314 of 40");
+      },
+    );
+  }
+
+  test("the wheel does nothing before the shorter list has a frame", () => {
+    // arrange
+    const view = longList();
+    view.browser.handleInput(scopeKey);
+    view.browser.handleInput(scopeKey);
+    view.browser.handleInput(down);
+
+    // act
+    const result = point(view, "wheel", { x: 8, y: 9 }, { wheelDelta: 1 });
+
+    // assert
+    assert.deepStrictEqual(result, { handled: true });
+    assert.match(view.screen(), /No marketplaces in User scope/u);
+  });
+
   test("the wheel does nothing before the new page has a frame", () => {
     // arrange
     const view = longList();

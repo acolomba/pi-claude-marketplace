@@ -400,6 +400,8 @@ export class PluginBrowser {
     // TUI-S46: focus follows the item. Its neighbor takes the place of one that is gone.
     if (entries !== pos.shown) {
       const index = entries.findIndex(({ id }) => id === pos.id);
+      // The last frame shows another list, so its room and its rows say nothing here.
+      this.columns = 0;
       pos.shown = entries;
       pos.tall = entries.every(({ tall }) => tall);
       this.focus(index < 0 ? pos.cursor : index);
