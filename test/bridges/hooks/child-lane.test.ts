@@ -1,0 +1,656 @@
+import assert from "node:assert/strict";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { homedir } from "node:os";
+import path from "node:path";
+import { describe, test, type TestContext } from "node:test";
+
+import { SessionManager } from "@earendil-works/pi-coding-agent";
+
+import { createChildHooks } from "../../../extensions/pi-claude-marketplace/bridges/hooks/child-lane.ts";
+import { createHooksHydration } from "../../../extensions/pi-claude-marketplace/bridges/hooks/event-router.ts";
+import { readHooksJson } from "../../../extensions/pi-claude-marketplace/bridges/hooks/index.ts";
+import { createHooksRuntime } from "../../../extensions/pi-claude-marketplace/bridges/hooks/runtime.ts";
+import { locationsFor } from "../../../extensions/pi-claude-marketplace/persistence/locations.ts";
+import { loadState } from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
+import { pluginRecord, seedState, stateFor } from "../../orchestrators/scope-state-seeds.ts";
+import { captureDebugLog } from "../../platform/debug-log-capture.ts";
+import { createHermeticEnvironment } from "../../platform/hermetic-environment.ts";
+import { makeCtx, makeMockPi } from "../../platform/mock-pi.ts";
+import { adapterCommand } from "../../platform/pi-inventory-seed.ts";
+import { restoreEnvironmentAfter } from "../../platform/process-environment.ts";
+
+import type {
+  ChildHooks,
+  ChildHooksDeps,
+  ChildLaunchRead,
+} from "../../../extensions/pi-claude-marketplace/bridges/hooks/child-lane.ts";
+import type { HooksHost } from "../../../extensions/pi-claude-marketplace/bridges/hooks/runtime.ts";
+import type { ExtensionContext } from "../../../extensions/pi-claude-marketplace/platform/pi-api.ts";
+import type { ChildHooksAsker } from "../../../extensions/pi-claude-marketplace/shared/child-hooks-slot.ts";
+
+type HooksJson = Readonly<Record<string, readonly unknown[]>>;
+
+const BASH_CALL = { type: "tool_call", toolName: "bash", input: { command: "date" } } as const;
+
+const READ_CALL = { type: "tool_call", toolName: "read", input: { path: "a.txt" } } as const;
+
+const GUARD_COMMAND = "echo 'not here' >&2; exit 2";
+
+// A plugin that blocks every Bash call and writes each start's input to `log`.
+function guardHooks(log: string): HooksJson {
+  return {
+    PreToolUse: [{ matcher: "Bash", hooks: [{ type: "command", command: GUARD_COMMAND }] }],
+    SubagentStart: [{ hooks: [{ type: "command", command: `cat >> '${log}'; echo >> '${log}'` }] }],
+  };
+}
+
+const BLOCKED = {
+  block: true,
+  reason: `PreToolUse:Bash hook error: [${GUARD_COMMAND}]: not here`,
+};
+
+function hooksFile(scope: "user" | "project", cwd: string, plugin: string): string {
+  return path.join(locationsFor(scope, cwd).hooksDir, plugin, "hooks.json");
+}
+
+function stateFile(scope: "user" | "project", cwd: string): string {
+  return path.join(locationsFor(scope, cwd).extensionRoot, "state.json");
+}
+
+// Installs `plugins` in one scope of the project at `cwd`.
+async function install(
+  scope: "user" | "project",
+  cwd: string,
+  plugins: Readonly<Record<string, HooksJson>>,
+): Promise<void> {
+  const records: Parameters<typeof stateFor>[2] = {};
+  for (const [plugin, hooks] of Object.entries(plugins)) {
+    const file = hooksFile(scope, cwd, plugin);
+    await mkdir(path.dirname(file), { recursive: true });
+    await writeFile(file, JSON.stringify(hooks));
+    const record = pluginRecord(path.join(cwd, "plugins", plugin), true);
+    records[plugin] = { ...record, resources: { ...record.resources, hooks: [plugin] } };
+  }
+
+  await seedState(locationsFor(scope, cwd).extensionRoot, stateFor(scope, cwd, records));
+}
+
+function sessionContext(cwd: string, sessionId: string): ExtensionContext {
+  return Object.assign(makeCtx(cwd).ctx, {
+    mode: "print",
+    sessionManager: SessionManager.inMemory(cwd, { id: sessionId }),
+  });
+}
+
+function runStart(agentTag: string): unknown {
+  return {
+    type: "before_agent_start",
+    messageType: "user",
+    prompt: "Secret task text.",
+    systemPrompt: "agent body",
+    systemPromptOptions: { customPrompt: `${agentTag}agent body` },
+  };
+}
+
+function tagOf(agent: string): string {
+  return `<active_agent name="${agent}"/>\n\n`;
+}
+
+interface Child {
+  readonly pi: ReturnType<typeof makeMockPi>["pi"];
+  readonly registered: () => string[];
+  /** Runs the child's handlers of `event` in order and gives their answers. */
+  readonly fire: (event: string, payload: unknown) => Promise<unknown[]>;
+  /** Loads the child's hooks and starts its session, as pi-subagents does. */
+  readonly load: (asker?: ChildHooksAsker) => Promise<void>;
+  /** Starts a run of the child, under the agent of `agentTag`. */
+  readonly run: (agentTag?: string) => Promise<unknown[]>;
+  readonly shutdown: () => Promise<unknown[]>;
+}
+
+function childOf(
+  hooks: ChildHooks,
+  cwd: string,
+  sessionId: string,
+  inventory: { readonly tools?: readonly unknown[]; readonly commands?: readonly unknown[] } = {},
+): Child {
+  const { pi, events } = makeMockPi(inventory.tools ?? [], inventory.commands ?? []);
+  const context = sessionContext(cwd, sessionId);
+  async function fire(event: string, payload: unknown): Promise<unknown[]> {
+    const answers: unknown[] = [];
+    for (const handler of events.get(event) ?? []) {
+      answers.push(await handler(payload, context));
+    }
+
+    return answers.filter((answer) => answer !== undefined);
+  }
+
+  return {
+    pi,
+    registered: () => [...events.keys()],
+    fire,
+    async load(asker = "child") {
+      await hooks.attach(pi, asker);
+      await fire("session_start", { type: "session_start", reason: "startup" });
+    },
+    run: (agentTag = tagOf("demo:runner")) => fire("before_agent_start", runStart(agentTag)),
+    shutdown: () => fire("session_shutdown", { type: "session_shutdown", reason: "quit" }),
+  };
+}
+
+interface MainSession {
+  readonly cwd: string;
+  readonly childFolder: string;
+  readonly log: string;
+  /** The inputs that the SubagentStart hook of `guardHooks` read. */
+  readonly starts: () => Promise<Record<string, unknown>[]>;
+  /** Reads the installed hooks as the main session's own load does. */
+  readonly readHooks: () => Promise<void>;
+  readonly hooks: ChildHooks;
+}
+
+// A main session at `cwd` in a home folder of its own.
+async function mainSession(
+  t: TestContext,
+  overrides: Partial<ChildHooksDeps> = {},
+): Promise<MainSession> {
+  const { root, cwd } = await createHermeticEnvironment(t, "child-lane-");
+  restoreEnvironmentAfter(t, ["PI_SUBAGENT_CHILD"]);
+  delete process.env.PI_SUBAGENT_CHILD;
+  const childFolder = path.join(root, "elsewhere");
+  await mkdir(childFolder);
+  const log = path.join(root, "starts.log");
+  const hydration = { loadState, readHooksJson, readMcpServerNames: () => Promise.resolve([]) };
+  const runtime = createHooksRuntime();
+  const host: HooksHost = { pi: makeMockPi([]).pi, ctx: sessionContext(cwd, "main-session") };
+  return {
+    cwd,
+    childFolder,
+    log,
+    starts: async () =>
+      (await readFile(log, "utf8").catch(() => ""))
+        .split("\n")
+        .filter((line) => line !== "")
+        .map((line) => JSON.parse(line) as Record<string, unknown>),
+    readHooks: async () => {
+      const hooks = createHooksHydration(runtime, hydration);
+      await hooks.registerHooksBridge(makeMockPi([]).pi, { cwd: homedir() });
+      await hooks.hydrateProjectScopeForCwd(cwd, true);
+    },
+    hooks: createChildHooks({
+      hydration,
+      host: () => host,
+      expected: () => true,
+      hooked: () => runtime.parsedConfigEntries().keys(),
+      readLaunch: () => ({ kind: "missing" }),
+      ...overrides,
+    }),
+  };
+}
+
+const LANE_LINE = "[hooks] a child runs without its own plugin hooks: ";
+
+interface ClosedLane {
+  readonly title: string;
+  readonly asker: ChildHooksAsker;
+  readonly tag?: string;
+  readonly launch?: ChildLaunchRead;
+  readonly commands?: readonly { readonly name: string }[];
+  readonly lines: readonly string[];
+}
+
+const CLOSED_LANES: readonly ClosedLane[] = [
+  {
+    title: "whose agent's name has a launch",
+    asker: "child",
+    launch: { kind: "launch", launch: { hooks: { claudeAgent: "Explore" } } },
+    lines: [],
+  },
+  {
+    title: "whose launch cannot be read",
+    asker: "child",
+    launch: { kind: "unreadable" },
+    lines: [`${LANE_LINE}its launch cannot be read`],
+  },
+  {
+    title: "of an agent hook whose launch is gone",
+    asker: "child",
+    tag: tagOf("pcm-hook-0f7c"),
+    lines: [],
+  },
+  {
+    title: "with no agent name",
+    asker: "child",
+    tag: "",
+    lines: [`${LANE_LINE}the name of its agent cannot be read`],
+  },
+  {
+    title: "with a malformed agent name",
+    asker: "child",
+    tag: "<active_agent name=runner/>\n\n",
+    lines: [`${LANE_LINE}the name of its agent cannot be read`],
+  },
+  {
+    title: "that loads this whole extension",
+    asker: "child",
+    commands: [{ name: "claude:plugin" }],
+    lines: [],
+  },
+  {
+    title: "that loads this whole extension twice",
+    asker: "child",
+    commands: [{ name: "claude:plugin:1" }, { name: "claude:plugin:2" }],
+    lines: [],
+  },
+  { title: "of a fork with no launch", asker: "fork", lines: [] },
+  {
+    title: "of a fork whose launch holds no hooks",
+    asker: "fork",
+    launch: { kind: "launch", launch: {} },
+    lines: [],
+  },
+  {
+    title: "of a fork whose launch cannot be read",
+    asker: "fork",
+    launch: { kind: "unreadable" },
+    lines: [`${LANE_LINE}its launch cannot be read`],
+  },
+];
+
+describe("attach", () => {
+  test("D-FCH-02: an installed guard blocks a child's call from its first run on, and SubagentStart runs once", async (t) => {
+    // arrange
+    const { cwd, childFolder, log, starts, readHooks, hooks } = await mainSession(t);
+    await install("project", cwd, { guard: guardHooks(log) });
+    await readHooks();
+    const child = childOf(hooks, childFolder, "child-1");
+
+    // act
+    await child.load();
+    const callBeforeRun = await child.fire("tool_call", BASH_CALL);
+    const startsBeforeRun = await starts();
+    await child.run();
+    const callInRun = await child.fire("tool_call", BASH_CALL);
+    await child.run();
+
+    // assert
+    assert.deepStrictEqual(
+      { callBeforeRun, startsBeforeRun },
+      { callBeforeRun: [], startsBeforeRun: [] },
+    );
+    assert.deepStrictEqual(callInRun, [BLOCKED]);
+    assert.deepStrictEqual(
+      (await starts()).map(({ session_id, agent_id, agent_type }) => ({
+        session_id,
+        agent_id,
+        agent_type,
+      })),
+      [{ session_id: "main-session", agent_id: "child-1", agent_type: "demo:runner" }],
+    );
+  });
+
+  test("D-FCH-04: a child's report exists from its first run on, and a reader gets a copy of its marks", async (t) => {
+    // arrange
+    const { cwd, hooks } = await mainSession(t);
+    const child = childOf(hooks, cwd, "child-1");
+    await child.load();
+    const reportBeforeRun = hooks.reports.of("child-1");
+
+    // act
+    await child.run();
+    const report = hooks.reports.of("child-1");
+    Object.assign(report?.marks ?? {}, { ended: true });
+
+    // assert
+    assert.strictEqual(reportBeforeRun, undefined);
+    assert.deepStrictEqual(hooks.reports.of("child-1"), {
+      sessionId: "child-1",
+      marks: { started: true, ended: false },
+    });
+  });
+
+  test("D-FCH-02: a fork's child runs its hooks as Claude Code's agent and reports under its agent's name", async (t) => {
+    // arrange
+    const { cwd, log, starts, hooks } = await mainSession(t, {
+      readLaunch: (agent) =>
+        agent === "demo-fork-1"
+          ? { kind: "launch", launch: { hooks: { claudeAgent: "Explore" } } }
+          : { kind: "missing" },
+    });
+    await install("user", cwd, { guard: guardHooks(log) });
+    const child = childOf(hooks, cwd, "child-1");
+    await child.load("fork");
+
+    // act
+    await child.run(tagOf("demo-fork-1"));
+
+    // assert
+    assert.deepStrictEqual(
+      (await starts()).map(({ agent_type }) => agent_type),
+      ["Explore"],
+    );
+    assert.deepStrictEqual(hooks.reports.of("demo-fork-1"), {
+      sessionId: "child-1",
+      marks: { started: true, ended: false },
+    });
+  });
+
+  for (const { title, asker, tag, launch, commands, lines } of CLOSED_LANES) {
+    test(`D-FCH-05: a child ${title} runs no hook when the entry of a ${asker} asks`, async (t) => {
+      // arrange
+      const { cwd, log, starts, hooks } = await mainSession(t, {
+        readLaunch: () => launch ?? { kind: "missing" },
+      });
+      await install("user", cwd, { guard: guardHooks(log) });
+      const child = childOf(hooks, cwd, "child-1", { commands: commands ?? [] });
+      await child.load(asker);
+      const logged = captureDebugLog(t);
+
+      // act
+      await child.run(tag);
+      const answers = await child.fire("tool_call", BASH_CALL);
+
+      // assert
+      assert.deepStrictEqual({ answers, starts: await starts() }, { answers: [], starts: [] });
+      assert.deepStrictEqual(
+        [hooks.reports.of("child-1"), hooks.reports.of("demo:runner")],
+        [undefined, undefined],
+      );
+      assert.deepStrictEqual(logged, lines);
+    });
+  }
+
+  for (const asker of ["child", "fork"] as const) {
+    for (const { title, breakRead } of [
+      {
+        title: "the state of the user scope",
+        breakRead: ({ cwd }: MainSession) => writeFile(stateFile("user", cwd), "{"),
+      },
+      {
+        title: "the state of the project scope",
+        breakRead: ({ cwd }: MainSession) => writeFile(stateFile("project", cwd), "{"),
+      },
+      {
+        title: "one hooks file",
+        breakRead: ({ cwd }: MainSession) => writeFile(hooksFile("project", cwd, "other"), "{"),
+      },
+    ]) {
+      test(`D-FCH-04: a child that cannot read ${title} runs no hook when the entry of a ${asker} asks`, async (t) => {
+        // arrange
+        const main = await mainSession(t, {
+          readLaunch: () =>
+            asker === "fork"
+              ? { kind: "launch", launch: { hooks: { claudeAgent: "Explore" } } }
+              : { kind: "missing" },
+        });
+        const { cwd, log, starts, readHooks, hooks } = main;
+        await install("user", cwd, { guard: guardHooks(log) });
+        await install("project", cwd, { guard: guardHooks(log), other: guardHooks(log) });
+        await readHooks();
+        await breakRead(main);
+        const child = childOf(hooks, cwd, "child-1");
+        const logged = captureDebugLog(t);
+
+        // act
+        await child.load(asker);
+        await child.run();
+        const answers = await child.fire("tool_call", BASH_CALL);
+
+        // assert
+        assert.deepStrictEqual({ answers, starts: await starts() }, { answers: [], starts: [] });
+        assert.deepStrictEqual(
+          [hooks.reports.of("child-1"), hooks.reports.of("demo:runner")],
+          [undefined, undefined],
+        );
+        assert.strictEqual(logged.filter((line) => line.startsWith(LANE_LINE)).length, 1);
+      });
+    }
+  }
+
+  test("D-FCH-04: a plugin that neither session could read leaves a child the hooks of the others", async (t) => {
+    // arrange
+    const { cwd, log, readHooks, hooks } = await mainSession(t);
+    await install("user", cwd, { broken: guardHooks(log), guard: guardHooks(log) });
+    await writeFile(hooksFile("user", cwd, "broken"), "{");
+    await readHooks();
+    const child = childOf(hooks, cwd, "child-1");
+    await child.load();
+
+    // act
+    await child.run();
+    const answers = await child.fire("tool_call", BASH_CALL);
+
+    // assert
+    assert.deepStrictEqual(answers, [BLOCKED]);
+  });
+
+  test("D-FCH-02: a child whose hooks do not register runs none and leaves no report", async (t) => {
+    // arrange
+    const { cwd, log, starts, hooks } = await mainSession(t);
+    await install("user", cwd, { guard: guardHooks(log) });
+    const child = childOf(hooks, cwd, "child-1");
+    const register = child.pi.on.bind(child.pi) as (event: string, handler: unknown) => void;
+    t.mock.method(child.pi, "on", (event: string, handler: unknown) => {
+      if (event === "tool_result") {
+        throw new Error("no more handlers");
+      }
+
+      register(event, handler);
+    });
+
+    // act
+    await assert.rejects(hooks.attach(child.pi, "child"), { message: "no more handlers" });
+    await child.run();
+    const answers = await child.fire("tool_call", BASH_CALL);
+
+    // assert
+    assert.deepStrictEqual({ answers, starts: await starts() }, { answers: [], starts: [] });
+    assert.strictEqual(hooks.reports.of("child-1"), undefined);
+  });
+
+  test("D-FCH-02: a child gets nothing without a main session", async (t) => {
+    // arrange
+    const { cwd, hooks } = await mainSession(t, { host: () => undefined });
+    const child = childOf(hooks, cwd, "child-1");
+
+    // act
+    await hooks.attach(child.pi, "child");
+
+    // assert
+    assert.deepStrictEqual(child.registered(), []);
+  });
+
+  test("D-FCH-02: a child whose reads fail still starts its session", async (t) => {
+    // arrange
+    const { cwd, hooks } = await mainSession(t, {
+      hydration: {
+        loadState: () => Promise.reject(new Error("no state")),
+        readHooksJson: () => Promise.reject(new Error("no hooks")),
+        readMcpServerNames: () => Promise.reject(new Error("no servers")),
+      },
+    });
+    const child = childOf(hooks, cwd, "child-1");
+
+    // act
+    const loading = child.load();
+
+    // assert
+    await assert.doesNotReject(loading);
+  });
+
+  test("D-FCH-02: after the main session closed, a child still runs its command hooks and skips its MCP tool hooks", async (t) => {
+    // arrange
+    const main = makeMockPi([], [adapterCommand()]).pi;
+    const calls: unknown[] = [];
+    main.events.on("pi-mcp-adapter:runtime-tool-call:v1", (call) => calls.push(call));
+    let host: HooksHost | undefined;
+    const { cwd, log, hooks } = await mainSession(t, { host: () => host });
+    host = { pi: main, ctx: sessionContext(cwd, "main-session") };
+    await install("user", cwd, {
+      guard: {
+        ...guardHooks(log),
+        PreToolUse: [
+          ...(guardHooks(log).PreToolUse ?? []),
+          { matcher: "Read", hooks: [{ type: "mcp_tool", server: "guard", tool: "check" }] },
+        ],
+      },
+    });
+    const child = childOf(hooks, cwd, "child-1");
+    await child.load();
+    await child.run();
+    host = undefined;
+
+    // act
+    const bashAnswers = await child.fire("tool_call", BASH_CALL);
+    const readAnswers = await child.fire("tool_call", READ_CALL);
+
+    // assert
+    assert.deepStrictEqual(
+      { bashAnswers, readAnswers },
+      { bashAnswers: [BLOCKED], readAnswers: [] },
+    );
+    assert.deepStrictEqual(calls, []);
+  });
+});
+
+describe("reports", () => {
+  test("D-FCH-04: a report is expected from each child of the main session and of its children until the lane decides", async (t) => {
+    // arrange
+    const { cwd, hooks } = await mainSession(t);
+    const open = childOf(hooks, cwd, "open-child");
+    const closed = childOf(hooks, cwd, "closed-child", { commands: [{ name: "claude:plugin" }] });
+    await open.load();
+    await closed.load();
+    const { expected } = hooks.reports;
+    const before = [
+      expected("open-child", "main-session"),
+      expected("closed-child", "main-session"),
+      expected("grandchild", "open-child"),
+    ];
+
+    // act
+    await open.run();
+    await closed.run();
+
+    // assert
+    assert.deepStrictEqual(before, [true, true, false]);
+    assert.deepStrictEqual(
+      [
+        expected("open-child", "main-session"),
+        expected("closed-child", "main-session"),
+        expected("grandchild", "open-child"),
+        expected("grandchild", "closed-child"),
+        expected("grandchild", "another-session"),
+      ],
+      [false, false, true, true, false],
+    );
+  });
+
+  test("D-FCH-04: no report is expected while pi-subagents does not load the entry", async (t) => {
+    // arrange
+    const { hooks } = await mainSession(t, { expected: () => false });
+
+    // act
+    const answer = hooks.reports.expected("child-1", "main-session");
+
+    // assert
+    assert.strictEqual(answer, false);
+  });
+
+  test("D-FCH-04: no report is expected from a child of a main session that closed", async (t) => {
+    // arrange
+    const { hooks } = await mainSession(t, { host: () => undefined });
+
+    // act
+    const answer = hooks.reports.expected("child-1", "main-session");
+
+    // assert
+    assert.strictEqual(answer, false);
+  });
+
+  test("D-FCH-04: a report outlives its child, and only a new load of the session replaces it", async (t) => {
+    // arrange
+    const { cwd, hooks } = await mainSession(t);
+    const first = childOf(hooks, cwd, "child-1");
+    await first.load();
+    await first.run();
+    await first.shutdown();
+    const afterShutdown = hooks.reports.of("child-1");
+    const second = childOf(hooks, cwd, "child-1");
+
+    // act
+    await second.load();
+    const afterNewLoad = hooks.reports.of("child-1");
+    const expectedAgain = hooks.reports.expected("child-1", "main-session");
+    await second.run();
+    await first.shutdown();
+
+    // assert
+    assert.deepStrictEqual(afterShutdown, {
+      sessionId: "child-1",
+      marks: { started: true, ended: false },
+    });
+    assert.deepStrictEqual(
+      { afterNewLoad, expectedAgain },
+      { afterNewLoad: undefined, expectedAgain: true },
+    );
+    assert.deepStrictEqual(hooks.reports.of("child-1"), afterShutdown);
+  });
+
+  test("D-FCH-04: a new load of a session keeps the reports of the other children", async (t) => {
+    // arrange
+    const { cwd, hooks } = await mainSession(t);
+    const other = childOf(hooks, cwd, "child-1");
+    await other.load();
+    await other.run();
+
+    // act
+    await childOf(hooks, cwd, "child-2").load();
+
+    // assert
+    assert.strictEqual(hooks.reports.of("child-1")?.sessionId, "child-1");
+  });
+
+  test("D-FCH-04: a child that never ran closes no report", async (t) => {
+    // arrange
+    const { cwd, hooks } = await mainSession(t);
+    const child = childOf(hooks, cwd, "child-1");
+    await child.load();
+
+    // act
+    await child.shutdown();
+
+    // assert
+    assert.strictEqual(hooks.reports.of("child-1"), undefined);
+  });
+
+  test("D-FCH-04: the 256 newest closed reports stay beside every open one", async (t) => {
+    // arrange
+    const { cwd, hooks } = await mainSession(t);
+    const open = childOf(hooks, cwd, "open-child");
+    await open.load();
+    await open.run();
+
+    // act
+    for (let index = 0; index <= 256; index += 1) {
+      const child = childOf(hooks, cwd, `child-${index}`);
+      await child.load();
+      await child.run();
+      await child.shutdown();
+    }
+
+    // assert
+    assert.deepStrictEqual(
+      ["open-child", "child-0", "child-1", "child-256"].map(
+        (key) => hooks.reports.of(key) !== undefined,
+      ),
+      [true, false, true, true],
+    );
+    assert.deepStrictEqual(
+      ["child-0", "child-1", "child-256"].map((launcher) =>
+        hooks.reports.expected("grandchild", launcher),
+      ),
+      [false, true, true],
+    );
+  });
+});

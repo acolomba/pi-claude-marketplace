@@ -1,0 +1,267 @@
+// bridges/hooks/child-lane.ts
+//
+// D-FCH-02: the main session's hooks for a child that runs in Pi's own
+// process. The child's entry calls `attach` with the child's Pi API, and the
+// child gets the hooks bridge of every other session, with a runtime of its
+// own.
+//
+// The bridge registers while the child loads, but nobody knows yet which child
+// it is. So its hooks stay closed until the child's first run starts. There
+// the lane decides once whether this child runs its own hooks. It stays closed
+// in these children, and they keep only what the main session runs for them:
+//
+//   - The child of an agent hook. Otherwise a hook could start itself
+//     (D-FCH-05).
+//   - A fork, for the entry of an ordinary child. The fork's own entry asks
+//     for itself, so that a limit check follows the hooks (D-FCH-03).
+//   - A child that loads this whole extension, because it has a bridge already.
+//   - A child that could not read the hooks of a plugin whose hooks the main
+//     session has. A read that fails leaves only a debug line and a smaller
+//     table, so the lane compares the two tables. A plugin that neither side
+//     could read closes nothing, or one broken plugin would take the guards of
+//     all others from every child.
+//   - A child whose agent or launch cannot be read.
+//
+// D-FCH-04: an open lane leaves a report of what the child did itself, and
+// only that report makes the main session skip an event. A child ends before
+// the main session handles its result, so a closed report stays for a while.
+
+import { homedir } from "node:os";
+
+import { createSubagentBus } from "../../platform/subagent-bus.ts";
+import { activeAgentName } from "../../platform/subagent-child.ts";
+import { hookDebugLog } from "../../shared/debug-log.ts";
+import { errorMessage } from "../../shared/errors.ts";
+
+import { HOOK_AGENT_PREFIX } from "./agent-delegation.ts";
+import { createHooksHydration } from "./event-router.ts";
+import { createHooksRuntime } from "./runtime.ts";
+
+import type {
+  BeforeAgentStartEvent,
+  ExtensionAPI,
+  ExtensionContext,
+} from "../../platform/pi-api.ts";
+import type { AttachChildHooks, ChildHooksAsker } from "../../shared/child-hooks-slot.ts";
+import type { HooksHydrationDeps } from "./event-router.ts";
+import type { ChildMarks, ChildReports, HooksHost, HooksRuntime } from "./runtime.ts";
+
+/** What a child reads under its agent's name. */
+export type ChildLaunchRead =
+  | {
+      readonly kind: "launch";
+      readonly launch: { readonly hooks?: { readonly claudeAgent: string } };
+    }
+  | { readonly kind: "missing" }
+  | { readonly kind: "unreadable" };
+
+/** What the hooks of the children take from the main session. */
+export interface ChildHooksDeps {
+  /** The main session's own readers. */
+  readonly hydration: HooksHydrationDeps;
+  /** The main session, or `undefined` once it closed. */
+  readonly host: () => HooksHost | undefined;
+  /** Whether pi-subagents loads this extension's entry in a child that starts now. */
+  readonly expected: () => boolean;
+  /** The keys of the plugins whose hooks the main session holds. */
+  readonly hooked: () => Iterable<string>;
+  readonly readLaunch: (agent: string) => ChildLaunchRead;
+}
+
+/** The hooks that a main session gives its children, and what the children report. */
+export interface ChildHooks {
+  readonly attach: AttachChildHooks;
+  readonly reports: ChildReports;
+}
+
+// D-FCH-04: how many closed reports and decided lanes stay, the newest ones.
+const MAX_KEPT = 256;
+
+// The command of this whole extension. A child that has it loaded a second
+// copy, whose own bridge runs the child's tool hooks as those of a session of
+// its own. A lane beside that copy would run them twice, and after the copy's
+// last limit check, so a rewrite could pass a limit (T-06-12). Pi numbers a
+// name that two extensions register.
+const EXTENSION_COMMAND = /^claude:plugin(?::\d+)?$/;
+
+interface KeptReport {
+  readonly sessionId: string;
+  readonly marks: ChildMarks;
+  closed: boolean;
+}
+
+// Who a child with an open lane is: the key of its report, and Claude Code's
+// name of a fork's agent.
+interface LaneOwner {
+  readonly reportKey: string;
+  readonly claudeAgent: string | undefined;
+}
+
+interface OpenLane extends LaneOwner {
+  readonly report: KeptReport;
+}
+
+/**
+ * Creates the hooks of one main session's children. `attach` rejects when the
+ * bridge does not register, and the child then runs no hook.
+ */
+export function createChildHooks(deps: ChildHooksDeps): ChildHooks {
+  const kept = new Map<string, KeptReport>();
+  const decided = new Set<string>();
+
+  const reports: ChildReports = {
+    expected(child, launcher) {
+      return (
+        deps.expected() &&
+        !decided.has(child) &&
+        (decided.has(launcher) || launcher === deps.host()?.ctx.sessionManager.getSessionId())
+      );
+    },
+    of(key) {
+      const report = kept.get(key);
+      return report && { sessionId: report.sessionId, marks: { ...report.marks } };
+    },
+  };
+
+  function recordDecision(sessionId: string): void {
+    decided.add(sessionId);
+    for (const oldest of [...decided].slice(0, -MAX_KEPT)) {
+      decided.delete(oldest);
+    }
+  }
+
+  // The newest closed report goes last. Another load of the session can have
+  // taken the key.
+  function closeReport({ reportKey, report }: OpenLane): void {
+    if (kept.get(reportKey) !== report) {
+      return;
+    }
+
+    report.closed = true;
+    kept.delete(reportKey);
+    kept.set(reportKey, report);
+    const closed = [...kept].filter(([, { closed: isClosed }]) => isClosed);
+    for (const [oldest] of closed.slice(0, -MAX_KEPT)) {
+      kept.delete(oldest);
+    }
+  }
+
+  // Answers `undefined` for a child that another entry, another bridge, or
+  // nobody serves, and throws for a child whose facts are missing.
+  function laneOwner(
+    pi: ExtensionAPI,
+    asker: ChildHooksAsker,
+    runtime: HooksRuntime,
+    event: BeforeAgentStartEvent,
+    sessionId: string,
+  ): LaneOwner | undefined {
+    const agent = activeAgentName(event.systemPromptOptions);
+    if (typeof agent !== "string") {
+      throw new Error("the name of its agent cannot be read");
+    }
+
+    if (
+      agent.startsWith(HOOK_AGENT_PREFIX) ||
+      pi.getCommands().some(({ name }) => EXTENSION_COMMAND.test(name))
+    ) {
+      return undefined;
+    }
+
+    const read = deps.readLaunch(agent);
+    if (read.kind === "unreadable") {
+      throw new Error("its launch cannot be read");
+    }
+
+    const claudeAgent = read.kind === "launch" ? read.launch.hooks?.claudeAgent : undefined;
+    if (asker === "fork" ? claudeAgent === undefined : read.kind === "launch") {
+      return undefined;
+    }
+
+    const own = runtime.parsedConfigEntries();
+    for (const key of deps.hooked()) {
+      if (!own.has(key)) {
+        throw new Error(`it could not read the hooks of ${key.replaceAll("\0", "/")}`);
+      }
+    }
+
+    return { reportKey: asker === "fork" ? agent : sessionId, claudeAgent };
+  }
+
+  async function attach(pi: ExtensionAPI, asker: ChildHooksAsker): Promise<void> {
+    const host = deps.host();
+    if (host === undefined) {
+      return;
+    }
+
+    const { cwd, sessionManager } = host.ctx;
+    const marks: ChildMarks = { started: false, ended: false };
+    let registered = false;
+    let decidedOnce = false;
+    let lane: OpenLane | undefined;
+    const runtime = createHooksRuntime({
+      foreground: {
+        root: {
+          sessionId: sessionManager.getSessionId(),
+          transcriptPath: sessionManager.getSessionFile() ?? "",
+        },
+        projectFolder: cwd,
+        claudeAgent: () => lane?.claudeAgent,
+        host: deps.host,
+        isOpen: () => lane !== undefined,
+        marks,
+      },
+      childReports: reports,
+    });
+
+    // A child's session can load again under its id. What the former load left
+    // does not answer for the new one.
+    function forgetFormerLoad(_event: unknown, ctx: ExtensionContext): void {
+      const sessionId = ctx.sessionManager.getSessionId();
+      decided.delete(sessionId);
+      for (const [key, report] of kept) {
+        if (report.sessionId === sessionId) {
+          kept.delete(key);
+        }
+      }
+    }
+
+    function decide(event: BeforeAgentStartEvent, ctx: ExtensionContext): void {
+      if (decidedOnce) {
+        return;
+      }
+
+      decidedOnce = true;
+      try {
+        const sessionId = ctx.sessionManager.getSessionId();
+        recordDecision(sessionId);
+        if (!registered) {
+          throw new Error("its hooks did not register");
+        }
+
+        const owner = laneOwner(pi, asker, runtime, event, sessionId);
+        if (owner !== undefined) {
+          const report: KeptReport = { sessionId, marks, closed: false };
+          kept.set(owner.reportKey, report);
+          lane = { ...owner, report };
+        }
+      } catch (error: unknown) {
+        hookDebugLog(`a child runs without its own plugin hooks: ${errorMessage(error)}`);
+      }
+    }
+
+    pi.on("session_start", forgetFormerLoad);
+    pi.on("before_agent_start", decide);
+    await createHooksHydration(runtime, deps.hydration).registerHooksBridge(pi, {
+      cwd: homedir(),
+      isBackgroundRun: createSubagentBus(pi.events).isBackgroundRun,
+    });
+    pi.on("session_shutdown", () => {
+      if (lane !== undefined) {
+        closeReport(lane);
+      }
+    });
+    registered = true;
+  }
+
+  return { attach, reports };
+}

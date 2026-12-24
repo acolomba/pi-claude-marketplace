@@ -19,6 +19,9 @@ const SCHEMA = {
   },
 };
 
+/** D-FCH-05: how the agent name of each hook check starts. A child under such a name runs no hook. */
+export const HOOK_AGENT_PREFIX = "pcm-hook-";
+
 /** A prepared foreground check and the authority to act on its result. */
 export interface AgentCheck {
   readonly task: string;
@@ -158,7 +161,7 @@ export async function delegateAgent(
   runtime: HooksRuntime,
   check: AgentCheck,
 ): Promise<AgentFailureCause | { readonly value: unknown } | undefined> {
-  const agent = `pcm-hook-${randomUUID()}`;
+  const agent = `${HOOK_AGENT_PREFIX}${randomUUID()}`;
   const guard = runtime.acquireAgentGuard?.(agent, ctx);
   if (!guard) {
     return "guard";
