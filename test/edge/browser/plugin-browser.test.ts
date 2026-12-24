@@ -1624,26 +1624,25 @@ test("sorts identical marketplace labels by scope and suppresses the logo at eig
 
 for (const { columns, strip, hasLogo } of [
   { columns: 79, strip: "  Plugins  ‹ Browse 1/5 ›", hasLogo: true },
-  {
-    columns: 80,
-    strip: "  Plugins  Browse  Installed  Marketplaces  Messages  Settings ",
-    hasLogo: false,
-  },
-  {
-    columns: 87,
-    strip: "  Plugins  Browse  Installed  Marketplaces  Messages  Settings ",
-    hasLogo: false,
-  },
-  {
-    columns: 88,
-    strip: "  Plugins  Browse  Installed  Marketplaces  Messages  Settings ",
-    hasLogo: true,
-  },
-]) {
-  test("TUI-S30: the tab strip and the logo fit " + String(columns) + " columns", () => {
+  { columns: 80, hasLogo: false },
+  { columns: 87, hasLogo: false },
+  { columns: 88, hasLogo: true },
+  { columns: 60, strip: "  Plugins  ‹ Browse 1/5 ›  Messages (100+)", hasLogo: true },
+  { columns: 79, strip: "  Plugins  ‹ Browse 1/5 ›  Messages (100+)", hasLogo: true },
+  { columns: 80, label: "Messages (100+)", hasLogo: false },
+  { columns: 87, label: "Messages (100+)", hasLogo: false },
+  { columns: 88, label: "Messages (100+)", hasLogo: true },
+].map(({ label = "Messages", ...rest }) => ({
+  strip: `  Plugins  Browse  Installed  Marketplaces  ${label}  Settings `,
+  ...rest,
+}))) {
+  test(`TUI-S30: ${strip.trim()} and the logo at ${columns} columns`, () => {
     // arrange
     const view = setup();
     view.terminal.columns = columns;
+    for (let i = strip.includes("100+") ? 101 : 0; i > 0; i--) {
+      view.session.add(kept("Done."));
+    }
 
     // act
     const header = view.browser.render(columns).slice(0, 3);
@@ -4965,6 +4964,18 @@ function messagesView(messages: readonly Omit<Message, "id">[], markets = [marke
 const bodyOf = (screen: string) => screen.split("\n").slice(3).join("\n");
 
 describe("Messages", () => {
+  test("TUI-S83: Settings takes a click behind the longest count at 80 columns", () => {
+    // arrange
+    const view = messagesView(Array.from({ length: 101 }, () => kept("Done.")));
+    view.terminal.columns = 80;
+
+    // act
+    const screen = click(view, "Settings");
+
+    // assert
+    assert.match(screen, /Messages \(100\+\)[\s\S]*❯ Reload now/u);
+  });
+
   test("TUI-S27: says that there are none, without a control or a hint", () => {
     // arrange
     const view = messagesView([]);

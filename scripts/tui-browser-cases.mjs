@@ -1298,6 +1298,12 @@ cases.push(
     "X Right Space Down Space Down Space Right Right",
     "Down Enter End Enter Enter End Enter Exit",
   ]),
+  // The pin has one row less for a long list of Messages, because Clear messages
+  // comes later. The scenario checks the end of the list.
+  route("G7-many", catalog([tools(project)], [lib], [held(project, false, lib)]), [
+    "X Right " + Array(101).fill("Space").join(" ") + " Exit",
+  ]),
+  route("G8-reopen", repository, "X Enter Enter Enter Back Exit"),
   {
     ...route("L5", searchable, ["X", typed("lint"), "Enter Enter Enter Home Back Back Back Exit"]),
     unstyled: true,
@@ -2275,6 +2281,37 @@ const branches = [
     [["Z4-busy", [], 12, "lost notice"]],
   ],
   ["messages", "Messages says that there are none yet", [["G1-empty", [], 8, "lost row"]]],
+  [
+    "messages",
+    "Messages lists results with their scope and command",
+    [["G2-list", [], 15, "wrong total"]],
+  ],
+  [
+    "messages",
+    "The scope of Messages narrows the list and not the count",
+    [["G3-scope", [], 21, "wrong scope"]],
+  ],
+  ["messages", "A message opens the plugin it is about", [["G4-page", [], 16, "lost row"]]],
+  [
+    "messages",
+    "Open plugin is gone when the catalog lost the plugin",
+    [["G5-gone", [], 15, "lost row"]],
+  ],
+  [
+    "messages",
+    "Dismissing a message removes that one alone",
+    [["G6-dismiss", [], 13, "lost sibling"]],
+  ],
+  [
+    "messages",
+    "Messages keeps every result and counts more than a hundred as 100+",
+    [["G7-many", [], 10, "wrong total"]],
+  ],
+  [
+    "messages",
+    "Messages survive closing the browser and end with a reload",
+    [["G8-reopen", [], 11, "lost result"]],
+  ],
 ];
 
 function profilesOf(id) {

@@ -6,14 +6,28 @@ import path from "node:path";
 
 import { Then, When } from "@cucumber/cucumber";
 
-import { stripMessages } from "../../lib/plugin-picker.ts";
+import { pressPickerKey, stripMessages } from "../../lib/plugin-picker.ts";
 import { rewritePublishedManifest } from "../../lib/published-marketplace.ts";
 
 import type { ScenarioWorld } from "../../support/world.ts";
 
+/** One step can wait for the results of a hundred operations. */
+const PRESSES_STEP_TIMEOUT_MS = 120_000;
+
 Then("the tab strip names {string}", function (this: ScenarioWorld, label: string) {
   assert.equal(stripMessages(this.requireTuiSession().screenLines()), label);
 });
+
+When(
+  "the user presses {string} {int} times in the plugin browser",
+  { timeout: PRESSES_STEP_TIMEOUT_MS },
+  async function (this: ScenarioWorld, key: string, count: number) {
+    for (let i = 0; i < count; i++) {
+      // Each press changes the result of the one before, so none is lost.
+      await pressPickerKey(this.requireTuiSession(), key);
+    }
+  },
+);
 
 When(
   "the marketplace {string} stops offering the plugin {string}",

@@ -749,6 +749,11 @@ const firstOnlyInPi = new Map([
     "Open plugin is gone when the catalog lost the plugin",
     'the marketplace "tools" stops offering the plugin "app"',
   ],
+  // The pin makes its catalog and its messages anew for each browser.
+  [
+    "Messages survive closing the browser and end with a reload",
+    'the user runs "/claude:plugin list --installed" in the same terminal after closing the plugin picker',
+  ],
   ["Info shows which components Pi leaves out", "the user quits pi after browsing"],
   ["Info names the variables that a server does not get", "the user quits pi after browsing"],
   ["Info names the state of an installed server (BLT-05)", "the user quits pi after browsing"],
@@ -1256,6 +1261,14 @@ function checkStrip(app, text) {
   return true;
 }
 
+/** Writes out a step that presses one key many times. */
+const repeatedKeys = (text) =>
+  text.replace(
+    /^(the user presses ")(\S+)(") (\d+) times( in the plugin browser)$/u,
+    (_, start, key, quote, count, end) =>
+      start + Array(Number(count)).fill(key).join(" ") + quote + end,
+  );
+
 /** Checks a step about one row of the browser. */
 const checkRow = (app, text) =>
   checkMarkedRow(app, text) || checkStrip(app, text) || checkRange(app, text);
@@ -1464,7 +1477,8 @@ async function replayEntry(Browser, fixture, size, steps, setup, palette) {
     const checkEffect = effectCheck(app, fixture, steps);
     let checked = 0;
     const input = inspectionInput(app, fixture, () => closed);
-    for (const { text, argument } of steps) {
+    for (const { text: written, argument } of steps) {
+      const text = repeatedKeys(written);
       const press = /^the user presses "(.+)" in the plugin browser$/.exec(text);
       const focus = /^the removal question highlights "(Cancel|Uninstall)"$/.exec(text);
       if (productionBoundary(fixture, setup, text, press?.[1], checked)) {

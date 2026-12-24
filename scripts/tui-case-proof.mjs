@@ -42,6 +42,9 @@ BeforeStep(async function ({ pickle, pickleStep }) {
 
   if (id === "M3-plain-cancel" || id === "M3-plain-confirm") {
     await changeRemovalFootprint(this, fault);
+  } else if (id === "G6-dismiss") {
+    // A message is on the screen only. The other siblings are in a file.
+    await alterScreen(this, fault, pickleStep.text);
   } else {
     await inject(this, fault, pickleStep.text);
   }
@@ -169,6 +172,13 @@ const rowFaults = {
       (line) =>
         !/ (?:⊘ source missing|required option |\{requires |Runtime: |Dependencies: )/u.test(line),
     ),
+  "wrong total": (lines) =>
+    lines.map((line) => line.replace(/Messages \(\d+\+?\)/u, "Messages (9)")),
+  "lost sibling": (lines) => {
+    const row = lines.findIndex((line) => line.includes("✓ Disabled lint."));
+    assert.ok(row >= 0, "missing message");
+    return lines.toSpliced(row, 2);
+  },
   "lost hints": (lines) => lines.toSpliced(-2, 2, "", ""),
   "lost notice": (lines) =>
     lines.with(-3, lines.at(-3).replace("Changes applied. Reload now ^R", "").trimEnd()),
@@ -199,7 +209,11 @@ function alterRows(lines, fault) {
     case "missing diagnostic":
       return result.filter((line) => !line.includes("Cannot read "));
     case "wrong scope":
-      return result.map((line) => line.replace("User (all projects)", "Project (this repository)"));
+      return result.map((line) =>
+        line
+          .replace("User (all projects)", "Project (this repository)")
+          .replace("too.  [project]", "too.  [user]"),
+      );
     case "wrong description":
       result.splice(first + 1, 0, "  stale catalog description");
       break;

@@ -234,3 +234,51 @@ Feature: Plugin TUI messages
       /claude:plugin disable lint@tools --scope project
       1\u20131 of 1   Changes applied. Reload now ^R
       """
+
+  Scenario: Messages keeps every result and counts more than a hundred as 100+
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | lib  | 1.0.0   |
+    Given the marketplace "tools" is added to the project scope
+    Given the user has run "/claude:plugin install lib@tools --scope project"
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Right" in the plugin browser
+    When the user presses "Space" 100 times in the plugin browser
+    Then the tab strip names "Messages (100)"
+    When the user presses "Space" 1 times in the plugin browser
+    Then the tab strip names "Messages (100+)"
+    When the user presses "Right Right End" in the plugin browser
+    Then the plugin browser marks the row "✓ Disabled lib.  [project]"
+    Then the list shows the range "87\u2013101 of 101   Changes applied. Reload now ^R"
+
+  Scenario: Messages survive closing the browser and end with a reload
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | app  | 1.0.0   |
+    Given the marketplace "tools" is added to the project scope
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Enter Enter Enter" in the plugin browser
+    Then the tab strip names "Messages (1)"
+    When the user presses "Escape Escape" in the plugin browser
+    Then the plugin picker is closed without a duplicate notice
+    When the user runs "/claude:plugin list --installed" in the same terminal after closing the plugin picker
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    Then the tab strip names "Messages (1)"
+    When the user presses "Right Right Right" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ❯ ✓ Installed app.  [project]
+      /claude:plugin install app@tools --scope project
+      1\u20131 of 1   Changes applied. Reload now ^R
+      """
+    When the user presses "Escape" in the plugin browser
+    When the user reloads the closed browser's terminal
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Right Right Right" in the plugin browser
+    Then the tab strip names "Messages"
+    Then the plugin browser shows these rows:
+      """
+      No messages. Operation results appear here.
+      """
