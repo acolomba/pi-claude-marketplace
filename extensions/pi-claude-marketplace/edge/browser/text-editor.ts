@@ -181,6 +181,11 @@ export class SearchEditor {
   open(text: string): void {
     this.value = text;
     this.at = text.length;
+    this.endChain();
+  }
+
+  /** Makes the next cut a new one, and leaves the restored text as it is. */
+  endChain(): void {
     this.restored = undefined;
     this.ring.endChain();
   }

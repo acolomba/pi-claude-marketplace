@@ -1071,6 +1071,7 @@ export class PluginBrowser {
     if (key === "escape") {
       this.escape();
     } else if (control) {
+      this.editor.endChain();
       control.run();
     } else if (this.editing) {
       this.edit(data, key);

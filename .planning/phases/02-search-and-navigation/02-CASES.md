@@ -91,7 +91,7 @@ Project `tools` offers `app` and `lint`. A caret is written as a bar before its 
 | ID | Scenario title | Initial facts, keys and observable result |
 | --- | --- | --- |
 | T10 | A cut is restored in another search field | `app` is installed and says `Runs before lint.` Browse has `lint`. Ctrl+U empties the field, and the hints name Ctrl+Y. On the list of Installed, Ctrl+Y changes nothing. In its field it shows `lint\|` and finds `app`. |
-| T6 | Word cuts join in reading order | `one two three`, then Ctrl+W twice, leaves `one \|`. Ctrl+Y brings back `two three`. Home and Alt+D twice leave `\| three`, and Ctrl+Y gives `one two\| three`. |
+| T6 | Word cuts join in reading order | `one two three`, then Ctrl+W twice, leaves `one \|`. Ctrl+Y brings back `two three`. Home and Alt+D twice leave `\| three`, and Ctrl+Y gives `one two\| three`. A Ctrl+S between two more Ctrl+W ends the chain, so Ctrl+Y restores only the last cut, `one \| three`. |
 | T11 | Alt+Y steps through older cuts | `lint` and then `app` are cut. Ctrl+Y shows `app\|`, Alt+Y `lint\|` with its row, and a second Alt+Y `app\|`. After Left, Alt+Y changes nothing. |
 | T2 | Home, End and word keys move the caret | In the catalog of `tools`, with `code review app`: Home, Ctrl+Right, End, Ctrl+A, Alt+F, Ctrl+E, Alt+B, Ctrl+B, Ctrl+F and Delete, each with its caret position. |
 | T16 | Wide and combined characters stay whole in a search | `東京` and a decomposed `é`, one key at a time. Left stands before the letter with its mark. Backspace removes `京`. Delete removes the letter with its mark. |
@@ -272,7 +272,7 @@ In a terminal without inverse styling, the full tab strip from 80 columns does n
 | T8 | Case T10 for Ctrl+U. Unit in the same table for both keys. |
 | T9 | Case T6. Unit in `text-editor.test.ts`: cuts in opposite directions, and each key that ends a chain. |
 | T10 | Case T10. Unit in `plugin-browser.test.ts`, titled `TUI-S92`. |
-| T11 | Case T11. Unit in `text-editor.test.ts`, titled `TUI-S94`. |
+| T11 | Case T11. Unit in `text-editor.test.ts` and in `plugin-browser.test.ts`, titled `TUI-S94`. |
 | T12 | Case T12. Unit in `text-editor.test.ts`: the eleventh cut drops the oldest. |
 | T13 | Case P6. Unit in `plugin-browser.test.ts` and `text-editor.test.ts`, titled `TUI-S96`. |
 | T15 | Case T15. Unit in `text-editor.test.ts`: `typedText` refuses a tab, a bell, an escape code, a C1 control and an inner line ending. |

@@ -4461,3 +4461,31 @@ describe("a click while a notice of two rows shows", () => {
     });
   }
 });
+
+describe("a control key in the search field", () => {
+  for (const { title, keys, field } of [
+    {
+      title: "TUI-S92: ends a chain of cuts",
+      keys: [...Array.from("lint app"), "\x17", scopeKey, "\x17", restore],
+      field: "❯ ⌕ lint",
+    },
+    {
+      title: "TUI-S94: leaves a restored cut as it is",
+      keys: ["a", cutToStart, "b", cutToStart, restore, scopeKey, "\x1by"],
+      field: "❯ ⌕ b",
+    },
+  ]) {
+    test(title, () => {
+      // arrange
+      const view = setup();
+
+      // act
+      for (const input of keys) {
+        view.key(input);
+      }
+
+      // assert
+      assert.equal(fieldRow(view.screen()), field);
+    });
+  }
+});

@@ -1056,7 +1056,7 @@ cases.push(
   route("T6", searchable, [
     "X",
     typed("one two three"),
-    "Ctrl+W Ctrl+W Ctrl+Y Home Alt+D Alt+D Ctrl+Y Back Back Exit",
+    "Ctrl+W Ctrl+W Ctrl+Y Home Alt+D Alt+D Ctrl+Y Ctrl+W Ctrl+S Ctrl+W Ctrl+Y Back Back Exit",
   ]),
   route(
     "T10",

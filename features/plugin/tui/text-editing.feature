@@ -55,6 +55,12 @@ Feature: Plugin TUI text editing
     Then the search field shows "| three"
     When the user presses "Ctrl+Y" in the search field
     Then the search field shows "one two| three"
+    When the user presses "Ctrl+W" in the search field
+    When the user presses "Ctrl+S" in the search field
+    When the user presses "Ctrl+W" in the search field
+    Then the search field shows "| three"
+    When the user presses "Ctrl+Y" in the search field
+    Then the search field shows "one | three"
     When the user presses "Escape Escape Escape" in the plugin browser
     Then the plugin picker is closed without a duplicate notice
 

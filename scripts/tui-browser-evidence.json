@@ -153,7 +153,7 @@
   ["L6","adapter","e65ed295385b9d787a1502d370e0db9a7298371ba0aca3ff9486c7a953e56ddf",19,"the search field shows \"lin|t\"","wrong caret","plugin/picker-input.steps.ts:175",36],
   ["L5","adapter","a064833a8a7eafd434c3d41323f9befff82a61505f14bfdbc10d9eb713ba4ad8",11,"the plugin browser marks the row \"○ lint (available)  @tools  [project]\"","lost focus","plugin/picker-input.steps.ts:170",18],
   ["T10","adapter","63f1e38bd3412f140160b5d24d7a65ebee0dc69cef8dd5f23617a676cf1ea2da",15,"the search field shows \"lint|\"","lost cut","plugin/picker-input.steps.ts:175",18],
-  ["T6","adapter","059bd059d7f0a141dbe5f90afdf93e9ab79b8b24509e2bb9396f66eec7282891",16,"the search field shows \"one two| three\"","lost cut","plugin/picker-input.steps.ts:175",18],
+  ["T6","adapter","b1df9579170b3f242eba62f1247277e30d715b4b9a3e2cea6f67f6ae5ab933a8",16,"the search field shows \"one two| three\"","lost cut","plugin/picker-input.steps.ts:175",24],
   ["T11","adapter","3f68b265a4e8d98dc7bbf4c760e336230621c213373c54c7ef4357cba4b4fd84",13,"the search field shows \"lint|\"","lost cut","plugin/picker-input.steps.ts:175",22],
   ["T2","adapter","1815a13ca5c64c6f1c5db852790bb4816c2cb93eb4bd3a0e7609d4b4a11dd4d9",10,"the search field shows \"code| review app\"","wrong caret","plugin/picker-input.steps.ts:175",28],
   ["T16","adapter","d464ee6aff5f68984e7f342f4c8c01eaf4edb0a4f6d3e8e4c8f29274d29e7eda",8,"the search field shows \"東京|e\\u0301\"","wrong caret","plugin/picker-input.steps.ts:175",14],
