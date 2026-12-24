@@ -31,6 +31,30 @@ Feature: Hook failures
       |           |                                                                            |            | 1       | 3     | UserPromptSubmit operation blocked by hook:\n[${CLAUDE_PLUGIN_ROOT}/hooks/guard.sh]: timed out; blocking because onFailure is "block" |
       | 2         | python3: can't open file '/x/gone.py': [Errno 2] No such file or directory |            |         |       | UserPromptSubmit operation blocked by hook:\n[${CLAUDE_PLUGIN_ROOT}/hooks/guard.sh]: failed; blocking because onFailure is "block"\npython3: can't open file '/x/gone.py': [Errno 2] No such file or directory |
 
+  Scenario: A failing prompt hook with a misspelled onFailure stops the prompt (D-RG17-13)
+    Given pi runs with the scripted model
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the file "hooks/hooks.json" with this text:
+      """
+      {
+        "hooks": {
+          "UserPromptSubmit": [{
+            "hooks": [{ "type": "command", "command": "exit 1", "onFailure": "Block" }]
+          }]
+        }
+      }
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the user has reloaded pi
+    When the user prompts "say done"
+    Then the hooks show the user these messages:
+      | severity | text                                                                                                       |
+      | info     | UserPromptSubmit operation blocked by hook:\n[exit 1]: failed; blocking because onFailure is "block" |
+
   Scenario: A failing prompt hook without onFailure lets the prompt through and shows its error
     Given pi runs with the scripted model
     Given the marketplace "fixtures" is published as a dir source

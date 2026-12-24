@@ -53,6 +53,7 @@ import { createCompletionCache } from "../../../extensions/pi-claude-marketplace
 import { AgentTargetOccupiedError } from "../../../extensions/pi-claude-marketplace/shared/errors-bridges.ts";
 import {
   BridgeStagingError,
+  StagedFrontmatterChangedError,
   McpConfigFileError,
   McpServerCollisionError,
   WorkflowTargetOccupiedError,
@@ -3894,7 +3895,9 @@ test("WR-01: a CLEANLY-UPDATED predecessor before a phase-3a abort stays visible
         `expected 2 notifications, got ${notifications.length.toString()}: ${notifications.map((n) => n.message).join("\n---\n")}`,
       );
       const failure = notifications.find((n) =>
-        n.message.includes("Run /claude:plugin reinstall zzz@mp to repair it."),
+        n.message.includes(
+          "Run /claude:plugin reinstall zzz@mp to repair it. This deletes the plugin's data.",
+        ),
       );
       assert.ok(failure !== undefined, "the zzz phase-3a failure notification must be present");
       const cascade = notifications.find((n) =>
@@ -12641,7 +12644,7 @@ test("D-PL10-12: a phase-3 update failure retains dependency diagnostics before 
               "",
               "● mp [project]",
               "  ⊘ zzz v1.0.0 → v1.0.1 (failed) {rollback partial}",
-              `    cause: Plugin "zzz" failed during physical replace. Run /claude:plugin reinstall zzz@mp to repair it. -> ${rename}`,
+              `    cause: Plugin "zzz" failed during physical replace. Run /claude:plugin reinstall zzz@mp to repair it. This deletes the plugin's data. -> ${rename}`,
               "    [skills] (rollback failed)",
               `      cause: ${rename}`,
               "",
@@ -14621,7 +14624,7 @@ test("AFILE-04: an update that fails after its MCP commit still reports the remo
             "A plugin operation has failed.\n\n" +
             "● mp [project]\n" +
             "  ⊘ hello v1.0.0 → v1.0.1 (failed) {workflow name taken}\n" +
-            `    cause: Plugin "hello" failed during physical replace. Run /claude:plugin reinstall hello@mp to repair it. -> ${refusal}`,
+            `    cause: Plugin "hello" failed during physical replace. Run /claude:plugin reinstall hello@mp to repair it. This deletes the plugin's data. -> ${refusal}`,
           severity: "error",
         },
         PROJECT_COMMENTS_DROPPED_NOTICE,
@@ -15618,6 +15621,48 @@ test("GLK-02 / D-13: a direct update whose staging error wraps EACCES reads perm
         {
           message:
             "A plugin operation has failed.\n\n● mp [project]\n  ⊘ hello v1.0.0 → v1.1.0 (failed) {permission denied}\n    cause: could not stage hello.md -> EACCES: permission denied",
+          severity: "error",
+        },
+      ]);
+    } finally {
+      await rm(cwd, { recursive: true, force: true });
+    }
+  });
+});
+
+test("D-RG17-15: a direct update refused for a skill's frontmatter reads unreadable and names the skill", async () => {
+  await withHermeticHome(async () => {
+    // arrange
+    const cwd = await createCaseDir("update-direct-frontmatter-");
+    try {
+      await seedPathMarketplace({
+        cwd,
+        marketplaceRoot: path.join(cwd, "mp-src"),
+        marketplaceName: "mp",
+        manifestPlugins: { hello: { version: "1.1.0", hasSkill: true } },
+        installedVersions: { hello: "1.0.0" },
+      });
+      const staging = new StagedFrontmatterChangedError('skill "hello-greet"');
+      const operations = convergeOperations({
+        loadState,
+        saveState: () => Promise.reject(staging),
+      });
+      const { ctx, run, notifications } = makeCtx();
+
+      // act
+      await operations.updatePlugins({
+        ctx,
+        run,
+        scope: "project",
+        cwd,
+        target: { kind: "plugin", plugin: "hello", marketplace: "mp" },
+      });
+
+      // assert
+      assert.deepStrictEqual(notifications, [
+        {
+          message:
+            'A plugin operation has failed.\n\n● mp [project]\n  ⊘ hello v1.0.0 → v1.1.0 (failed) {unreadable}\n    cause: skill "hello-greet" cannot be staged, because writing plugin options, paths and names into its frontmatter would change its keys, its tool limits or its agent',
           severity: "error",
         },
       ]);

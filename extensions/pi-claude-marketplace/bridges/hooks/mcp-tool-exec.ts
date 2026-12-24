@@ -15,6 +15,7 @@ import {
 import { locationsFor } from "../../persistence/locations.ts";
 import { callMcpTool, type McpToolAnswer } from "../../platform/mcp-tool-call.ts";
 import { hookDebugLog } from "../../shared/debug-log.ts";
+import { openNotificationSnapshot } from "../../shared/notification-run.ts";
 import { redactShownText } from "../../shared/redact-absolute-paths.ts";
 
 import { withHookDeadline } from "./abort.ts";
@@ -115,6 +116,9 @@ function captureOwner(
   const generation = runtime.currentGeneration();
   return {
     bus: pi.events,
+    /** Read when a call got no answer, so a hook that got one probes nothing. */
+    adapterLoaded: (): boolean =>
+      openNotificationSnapshot(pi).softDeps.mcpImplementation === "adapter",
     session,
     cwd,
     signal,
@@ -208,6 +212,11 @@ async function askServer(
     case "failed":
       return failed(hook, answer.cause, answer.code);
     case "unanswered":
+      // D-RG17-13: a loaded adapter that does not answer is a failed call.
+      if (owner.adapterLoaded()) {
+        return failed(hook, "call-failed", "unanswered");
+      }
+
       // D-RG14-04: with no adapter the hook is skipped, whatever `onFailure` says.
       logCode(hook, "unanswered");
       return { kind: "noop" };

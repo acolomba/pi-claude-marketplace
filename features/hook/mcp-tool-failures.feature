@@ -325,3 +325,30 @@ Feature: Hook MCP tool failures
       | 2    | tool result | bash returned: (no output)                     |
     Then the project file "marker" has the text "ran\n" after a tool hook
     Then the hooks show the user no messages
+
+  @own-implementation
+  Scenario: A strict guard refuses the Bash call when a loaded pi-mcp-adapter does not answer (D-RG17-13)
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has these hooks, each recording its runs:
+      | name  | event      | matcher | type     | server | tool | input            | on failure |
+      | guard | PreToolUse | Bash    | mcp_tool | guard  | echo | {"text":"check"} | block      |
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope user"
+    Given the user's pi settings turn off pi's built-in mcp
+    Given pi runs with the scripted model and a pi-mcp-adapter that answers no hook
+    Given the scripted model plays these steps:
+      | reply | tool | arguments                       |
+      |       | bash | {"command":"echo ran > marker"} |
+      | Done. |      |                                 |
+    When the user prompts "create the file"
+    Then the model receives these calls:
+      | call | role        | text                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+      | 1    | user        | create the file                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+      | 2    | user        | create the file                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+      | 2    | assistant   | tool call bash {"command":"echo ran > marker"}                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+      | 2    | tool result | bash failed: PreToolUse:Bash hook error: [guard/echo]: failed; blocking because onFailure is "block" and the hook got no usable answer from its MCP server. The user needs to fix the cause (in a session, /mcp shows the server's state) or ask whoever manages the hook; Claude should not change the hook or work around it.\nThe call to the MCP server failed. Details are left out of this message, since the MCP server may have written them. To see the failure code, start Pi with PI_CLAUDE_MARKETPLACE_DEBUG=1 and try again. |
+    Then the project has no file "marker" after a tool hook
+    Then the hooks show the user no messages

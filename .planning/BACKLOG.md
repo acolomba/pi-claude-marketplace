@@ -5785,7 +5785,7 @@ Noted 2026-12-14 (runtime-gaps, Phase 2, D-RG2-02). Claude Code 2.1.346 keeps a 
 - On `PreToolUse`, `PermissionRequest` and `PreSkillShellCommand`, Claude Code does not load the plugin at all. None of its hooks runs, and its skills are gone.
 - On every other event, Claude Code ignores that entry alone. The other hooks and the skills work. Here an entry that fails the hook schema, such as a `command` hook with no `command`, makes the whole plugin unavailable on every event. So this extension is stricter there.
 
-Two of these wrong entries pass the hook schema here. One has a `timeout` that is not a number. The other is a `command` or `http` hook whose `onFailure` is an unknown word: Claude Code takes only `"continue"` and `"block"` there. This extension runs that second hook, and a failure of it does not block. On an `mcp_tool` hook, both programs read any other word as `"block"`.
+Two of these wrong entries pass the hook schema here. One has a `timeout` that is not a number. The other is a `command` or `http` hook whose `onFailure` is an unknown word: Claude Code takes only `"continue"` and `"block"` there. This extension runs that second hook, and a failure of it blocks (D-RG17-13). On an `mcp_tool` hook, both programs read any other word as `"block"`.
 
 ## HOOKBAREFILE-01: refuse a `hooks/hooks.json` that is a bare event map
 
@@ -5935,7 +5935,9 @@ Drafted only; nothing sent (D-RG-02).
 
 Noted 2026-12-16. Not from this milestone. The cucumber step "the tui session reports no notice" (`features/step_definitions/marketplace/background-update.steps.ts`) takes 2 seconds with no terminal output as the end of the background update. The next step, "the git host receives these requests:", reads the request list at once. On a busy machine, the second `ls-remote` request of the pass can come later. So "The background update of a private GitHub marketplace with no stored credential shows no notice and asks for nothing" failed once on 2026-12-16 with one request of two. It passed three times alone. The fix waits for the expected number of requests, or for the git host to settle, before it compares.
 
-## STOPFAILTYPE-01: an HTTP 400 gives `StopFailure` the type `invalid_request` where Claude Code gives `unknown`
+## ~~STOPFAILTYPE-01: an HTTP 400 gives `StopFailure` the type `invalid_request` where Claude Code gives `unknown`~~ -- CLOSED
+
+Closed 2026-12-24 by D-RG17-14.
 
 Noted 2026-12-16 (runtime-gaps, Phase 4, probes p14 to p17 in `04-UPSTREAM-PROBE.md`). Claude Code 2.1.347 gave `error: "unknown"` for an HTTP 400 with the body form of the Anthropic API and the message `probe stub error`, in a main session and in a subagent. `classifyStopFailure` (`bridges/hooks/payloads/stop-failure.ts`) gives `invalid_request` for every message that holds `400`, so a hook with the matcher `invalid_request` runs here and not there, and a hook with the matcher `unknown` the other way round. The difference is older than this milestone: D-88-02 set the table, and D-BG-304 pinned `Invalid request (400)`. The probe covers one message. Before a change, find in the Claude Code binary which 400 responses get `invalid_request`, then amend D-88-02 and D-BG-304.
 
@@ -5951,7 +5953,26 @@ Noted 2026-12-17 (runtime-gaps, Phase 5, ruling R11, D-RG5-07). This is our own 
 
 ## FGCHILDHOOK-01: a waiting fork's child runs no plugin hook and has no plugin MCP tool
 
+Scheduled 2026-12-24: the maintainer decided that this ships with `features/runtime-gaps`, in a phase of its own (D-RG17-16).
+
 Noted 2026-12-17 (runtime-gaps, Phase 6, D-RG6-03, D-RG6-04). This is our own open item, not a request to pi-subagents. A waiting fork's child runs in Pi's process and loads only `fork-child.ts` of this extension, which judges its tool limits. So these do not happen in the child, where Claude Code runs them: `PreToolUse` and `PostToolUse` of the child's tool calls with the child's identity, `SubagentStart` context, a `SubagentStop` block, and the plugin's MCP tools. The main session runs the fork's `SubagentStart` and `SubagentStop` as an observer. Candidate direction: the child entry takes the hooks lane. Its `tool_call` and `tool_result` handlers could dispatch the plugin's tool hooks, its `before_agent_start` could add `SubagentStart` context, and its `agent_before_settle` with `continue: true` could run a `SubagentStop` block. A probe showed that the last of these makes the child run once more (research run bind). Plugin MCP tools have no proved lane: pi-mcp-adapter loads in no foreground child, and whether the entry can register Pi's built-in MCP servers there is not known.
+
+## AGTWORKTREE-01: `isolation: worktree` of a plugin agent has no effect
+
+Noted 2026-12-24 (runtime-gaps review, D-RG15-04). The maintainer keeps the field ignored for now and wants this examined later. Claude Code runs such an agent in a git worktree of its own, also when the project has uncommitted changes. pi-subagents ignores the field in an agent file, and a call with `worktree: true` is refused while the project has uncommitted changes.
+
+What was found, in pi-subagents 0.89.2 and in the source of 0.91.0:
+
+- The refusal is one `git status` check in `probeWorktreeSource` (`src/runs/shared/worktree.ts`). With the check off in a scratch copy of 0.89.2, `createWorktrees` started from the commit with untracked, modified and staged files. The child's patch held only the child's work and applied to the project, and the project's own changes stayed. This called the worktree functions directly. No real child ran.
+- The check also refuses a call that names its own `baseRef`. It does prevent one surprise: a child that does not see the uncommitted changes and does not say so.
+- `VISION.md` of pi-subagents refuses a second path to an outcome that one ordinary action already gives, and the refusal names that action: commit or stash. The best argument against it is that one memory note of an agent blocks that agent's next run. A search on 2026-12-24 found no issue that asks to relax the check. Their #3277 improved the message and kept the refusal.
+
+Candidate directions:
+
+1. Two separate changes to pi-subagents: first an option that starts with uncommitted changes and says so in the result, then a field in the agent file that also covers the children of a workflow. The [draft](upstream/pi-subagents-agent-worktree-default.md) asks for both. This extension can pass `baseRef` for Claude Code's base, the default branch of `origin`. One difference stays: pi-subagents returns a patch, and keeps the branch only when the child commits.
+2. This extension makes the worktree and sets the child's `cwd` to it. That could match the branch and the base with no change to pi-subagents. It needs a decision about NFR-10, because it writes outside the allowed roots, and it needs its own cleanup. It misses the children of a workflow. Not probed.
+
+Recommended on 2026-12-24: direction 1, with the field ignored until both changes ship. Nothing was sent (D-RG-02).
 
 ## SAGAP-08: an RPC spawn always wakes the model at its end
 

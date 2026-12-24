@@ -2,7 +2,7 @@
  * @fileoverview Steps about the calls that a hook of the type `mcp_tool` makes
  * to a stub MCP server: the server that a user configured, whose records name
  * the plugin `user`, a hook whose input no table can show, a Pi that also
- * counts its run starts, the answers a server gives, and the tool calls it
+ * counts its run starts, a pi-mcp-adapter that answers no hook, the answers a server gives, and the tool calls it
  * received.
  */
 
@@ -22,6 +22,7 @@ import { writeMcpAdapterOverride } from "../../lib/mcp-server-files.ts";
 import { readStubRequests } from "../../lib/mcp-stub-server.ts";
 import { writePublishedPluginFiles } from "../../lib/published-marketplace.ts";
 import { RUN_START_PROBE_EXTENSION } from "../../lib/run-start-probe.ts";
+import { SILENT_MCP_ADAPTER_EXTENSION } from "../../lib/silent-mcp-adapter.ts";
 import { PROFILE_PI_START_TIMEOUT_MS } from "../../support/world.ts";
 
 import type { ScenarioWorld } from "../../support/world.ts";
@@ -78,6 +79,17 @@ async function toolCalls(
       return [name, JSON.stringify(input)];
     });
 }
+
+Given(
+  "pi runs with the scripted model and a pi-mcp-adapter that answers no hook",
+  { timeout: PROFILE_PI_START_TIMEOUT_MS },
+  async function (this: ScenarioWorld): Promise<void> {
+    await this.usePiWithProfile({
+      companions: [],
+      extraExtensions: [SILENT_MCP_ADAPTER_EXTENSION],
+    });
+  },
+);
 
 Given(
   "the user has configured the hooks' stub mcp server {string} in the mcp-adapter.json file of the {word} scope",

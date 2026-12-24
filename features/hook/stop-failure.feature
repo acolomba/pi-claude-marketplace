@@ -51,7 +51,8 @@ Feature: Hook stop failure
       | Rate limit reached (429)                                                                                                 | rate_limit            | overloaded            |
       | Overloaded (529)                                                                                                         | overloaded            | rate_limit            |
       | Internal server error (500)                                                                                              | server_error          | unknown               |
-      | Invalid request (400)                                                                                                    | invalid_request       | model_not_found       |
+      | Prompt is too long (413)                                                                                                 | invalid_request       | unknown               |
+      | Invalid request (400)                                                                                                    | unknown               | invalid_request       |
       | Model not found (404)                                                                                                    | model_not_found       | invalid_request       |
       | Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits. | billing_error         | rate_limit            |
       | The provider closed the connection                                                                                       | unknown               | server_error          |

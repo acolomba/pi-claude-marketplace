@@ -15,7 +15,7 @@
 // as Pi reads both, so no line of the source needs a rule of its own for them.
 
 import { parseFrontmatter } from "../platform/pi-api.ts";
-import { BridgeStagingError } from "../shared/errors-bridges.ts";
+import { StagedFrontmatterChangedError } from "../shared/errors-bridges.ts";
 import {
   fillQuotedLine,
   frontmatterBlockEnd,
@@ -172,16 +172,9 @@ function keepsLimitsAndAgent(
   );
 }
 
-/** The refusal of the skill or command that `label` names. */
-function changedFrontmatterError(label: string): BridgeStagingError {
-  return new BridgeStagingError(
-    `${label} cannot be staged, because writing plugin options, paths and names into its frontmatter would change its keys, its tool limits or its agent`,
-  );
-}
-
 /**
- * D-RG17-09: throws a `BridgeStagingError` unless the `staged` frontmatter
- * holds the tool limits and the agent of `authored`, each filled once. `label`
+ * D-RG17-09: throws a `StagedFrontmatterChangedError` unless the `staged`
+ * frontmatter holds the tool limits and the agent of `authored`, each filled once. `label`
  * names the skill or command in the refusal.
  */
 export function assertLimitsAndAgent(
@@ -191,7 +184,7 @@ export function assertLimitsAndAgent(
   fill: (text: string) => string,
 ): void {
   if (!keepsLimitsAndAgent(staged, authored, fill)) {
-    throw changedFrontmatterError(label);
+    throw new StagedFrontmatterChangedError(label);
   }
 }
 
@@ -255,8 +248,9 @@ function variants(
  * can, because another field can use an anchor in them.
  *
  * A filled value never adds, removes, repeats, or ends a key. When no variant
- * holds, this throws Pi's parse error of the filled text, or a
- * `BridgeStagingError` when that text parses. Either one refuses the install.
+ * holds, this throws a `StagedFrontmatterChangedError`, which refuses the
+ * install. Its cause is Pi's parse error of the filled text, if any. A source
+ * that does not parse on its own throws Pi's parse error as it is.
  */
 export function fillSkillSource(
   label: string,
@@ -294,8 +288,13 @@ export function fillSkillSource(
 
   const staged = variants(filledLines, nodes).find((candidate) => holds(candidate));
   if (staged === undefined) {
-    parseFrontmatter(filledLines.join("\n"));
-    throw changedFrontmatterError(label);
+    try {
+      parseFrontmatter(filledLines.join("\n"));
+    } catch (cause) {
+      throw new StagedFrontmatterChangedError(label, { cause });
+    }
+
+    throw new StagedFrontmatterChangedError(label);
   }
 
   return staged.join("\n");

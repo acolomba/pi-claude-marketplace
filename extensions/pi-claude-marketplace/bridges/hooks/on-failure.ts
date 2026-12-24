@@ -115,14 +115,13 @@ function ignoredLane(entry: RoutingEntry): string | undefined {
 }
 
 /**
- * Whether `onFailure` asks for a block. D-RG14-05: on an MCP tool hook, Claude
- * Code reads each value but `"continue"` as `"block"`. On the other types only
- * `"block"` blocks.
+ * Whether `onFailure` asks for a block: each value but `"continue"` does, so a
+ * misspelled guard still guards. Claude Code reads an MCP tool hook the same
+ * way (D-RG14-05) and refuses a command or HTTP hook with such a value
+ * (D-RG17-13).
  */
-export function blocksOnFailure({ type, onFailure }: HookHandlerEntry): boolean {
-  return type === "mcp_tool"
-    ? onFailure !== undefined && onFailure !== "continue"
-    : onFailure === "block";
+export function blocksOnFailure({ onFailure }: HookHandlerEntry): boolean {
+  return onFailure !== undefined && onFailure !== "continue";
 }
 
 /**

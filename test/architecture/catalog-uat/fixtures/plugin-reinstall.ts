@@ -557,7 +557,7 @@ export const PLUGIN_REINSTALL_FIXTURES: FixtureMap = {
                 version: "1.0.0",
                 reasons: ["rollback partial"],
                 cause: new Error(
-                  'Plugin "hello" failed during physical replace. Run /claude:plugin reinstall hello@mp to repair it.',
+                  'Plugin "hello" failed during physical replace. Run /claude:plugin reinstall hello@mp to repair it. This deletes the plugin\'s data.',
                   { cause: new Error("EACCES: permission denied, rename") },
                 ),
                 rollbackPartial: [

@@ -19,6 +19,7 @@ import { resolveOptions } from "../../../extensions/pi-claude-marketplace/domain
 import { captureDebugLog } from "../../platform/debug-log-capture.ts";
 import { createHermeticEnvironment } from "../../platform/hermetic-environment.ts";
 import { makeCtx, makeMockPi } from "../../platform/mock-pi.ts";
+import { adapterCommand } from "../../platform/pi-inventory-seed.ts";
 
 import type { RoutingEntry } from "../../../extensions/pi-claude-marketplace/bridges/hooks/routing-state.ts";
 import type { ExtensionContext } from "../../../extensions/pi-claude-marketplace/platform/pi-api.ts";
@@ -78,8 +79,8 @@ function textAnswer(...texts: string[]) {
 
 // One hook that names the server `guard` of its own plugin, and a bus on which
 // `answer` stands in for pi-mcp-adapter.
-function setup(answer: () => unknown, cwd = "/project") {
-  const { pi } = makeMockPi([]);
+function setup(answer: () => unknown, cwd = "/project", slashCommands: readonly unknown[] = []) {
+  const { pi } = makeMockPi([], slashCommands);
   const requests: unknown[] = [];
   pi.events.on(CHANNEL, (request) => {
     requests.push({ ...(request as object) });
@@ -412,6 +413,37 @@ test("D-RG14-04: a hook that nobody answers is skipped, also with onFailure bloc
   // assert
   assert.deepStrictEqual(decision, { kind: "noop" });
   assert.deepStrictEqual(logged, ["[hooks] mcp: PreToolUse plugin:policy:guard/check: unanswered"]);
+});
+
+test("D-RG17-13: a strict hook blocks when a loaded adapter does not answer", async (t) => {
+  // arrange
+  const logged = captureDebugLog(t);
+  const { run } = setup(() => undefined, "/project", [adapterCommand()]);
+
+  // act
+  const decision = await run({ fields: { onFailure: "block" } });
+
+  // assert
+  assert.deepStrictEqual(decision, {
+    kind: "block",
+    reason: `[plugin:policy:guard/check]: failed; blocking because onFailure is "block"${TAIL}\nThe call to the MCP server failed.${DETAILS}`,
+    suppressOriginalPrompt: true,
+  });
+  assert.deepStrictEqual(logged, ["[hooks] mcp: PreToolUse plugin:policy:guard/check: unanswered"]);
+});
+
+test("D-RG17-13: a hook without onFailure reports that a loaded adapter does not answer", async () => {
+  // arrange
+  const { run } = setup(() => undefined, "/project", [adapterCommand()]);
+
+  // act
+  const decision = await run();
+
+  // assert
+  assert.deepStrictEqual(decision, {
+    kind: "noop",
+    failure: { kind: "mcp", error: "The call to the MCP server failed." },
+  });
 });
 
 test("D-RG14-03: a denial that arrives after the timeout changes nothing", async (t) => {

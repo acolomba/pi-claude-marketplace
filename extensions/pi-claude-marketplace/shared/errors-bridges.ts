@@ -224,6 +224,21 @@ export class BridgeStagingError extends Error {
 }
 
 /**
+ * D-RG17-09: the filled frontmatter of a skill or command does not parse, or
+ * it reads other keys, tool limits or another agent than the author wrote.
+ * The message names the component and no path. `cause` is the parse error.
+ */
+export class StagedFrontmatterChangedError extends BridgeStagingError {
+  constructor(label: string, options?: ErrorOptions) {
+    super(
+      `${label} cannot be staged, because writing plugin options, paths and names into its frontmatter would change its keys, its tool limits or its agent`,
+      options,
+    );
+    this.name = "StagedFrontmatterChangedError";
+  }
+}
+
+/**
  * CM-4: one command file whose relative path does not produce a valid
  * generated name (RN-2). `domain/name.ts` knows the failing segment but not
  * the directory the file came from, so the throw site and the call site each

@@ -334,21 +334,30 @@ describe("onFailureBlock for MCP tool hooks", () => {
       suppressOriginalPrompt: true,
     });
   });
+});
 
+describe("onFailureBlock with an unknown onFailure", () => {
   for (const handler of [
     { type: "command", command: COMMAND },
     { type: "http", url: "https://hooks.example/guard" },
   ]) {
-    test(`D-RG14-05: changes nothing for a failed ${handler.type} hook with an unknown onFailure`, () => {
-      // arrange
-      const entry = guardEntry({ ...handler, onFailure: "bogus" });
+    for (const onFailure of ["Block", "", 1, null]) {
+      test(`D-RG17-13: blocks a failed ${handler.type} hook whose onFailure is ${JSON.stringify(onFailure)}`, () => {
+        // arrange
+        const entry = guardEntry({ ...handler, onFailure });
+        const name = handler.type === "http" ? handler.url : COMMAND;
 
-      // act
-      const block = onFailureBlock(entry, { ...CLEAN_EXIT, exitCode: 1 }, NOOP);
+        // act
+        const block = onFailureBlock(entry, { ...CLEAN_EXIT, exitCode: 1, stderr: "" }, NOOP);
 
-      // assert
-      assert.strictEqual(block, undefined);
-    });
+        // assert
+        assert.deepStrictEqual(block, {
+          kind: "block",
+          reason: `[${name}]: failed; blocking because onFailure is "block"`,
+          suppressOriginalPrompt: true,
+        });
+      });
+    }
   }
 });
 
@@ -356,7 +365,6 @@ describe("onFailureBlock without onFailure block", () => {
   for (const { name, handler } of [
     { name: "no onFailure", handler: {} },
     { name: "onFailure continue", handler: { onFailure: "continue" } },
-    { name: "an unknown onFailure", handler: { onFailure: "stop" } },
   ] as const) {
     test(`changes nothing for a failing hook with ${name}`, () => {
       // act

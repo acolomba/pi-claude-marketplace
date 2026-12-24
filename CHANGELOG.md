@@ -20,6 +20,9 @@
   - In an agent's `disallowedTools`, `mcp__*` now removes every tool whose name starts with `mcp__`, and `*` cancels the list, as in Claude Code.
   - Typing a skill or command with `user-invocable: false` now shows Claude Code's refusal.
   - The warning about unreadable plugin options now names `disable` and `enable`, which keep the plugin's data.
+  - A `command` or `http` hook with an unknown `onFailure` word now blocks when it fails, as with `"block"`.
+  - `StopFailure` hooks now get `unknown` for most HTTP 400 errors, as in Claude Code.
+  - The repair hint of a half-failed update now says that the reinstall deletes the plugin's data.
   - The missing-script notice of a hook now says that the reinstall it names deletes the plugin's data.
 
 - If the project and user scopes share a folder, `/claude:plugin` lists plugins once under the user scope and blocks changes. (#380)

@@ -74,6 +74,7 @@ import {
   reasoningModelPath,
 } from "../lib/scripted-model/extension.ts";
 import { readModelCalls, readModelScript } from "../lib/scripted-model/script.ts";
+import { SILENT_MCP_ADAPTER_EXTENSION } from "../lib/silent-mcp-adapter.ts";
 import { assertStandInsStopped, harnessDirectory } from "../lib/turn-records.ts";
 
 import { currentRun } from "./pi-process.ts";
@@ -1939,7 +1940,7 @@ export class ScenarioWorld extends World {
     }
 
     const expected = expectedMcpImplementation({
-      adapterLoaded,
+      adapterLoaded: showsAdapter(launch),
       noMcp: launch.noMcp === true,
       builtinTurnedOff: await readBuiltinTurnedOff(sandbox.agentDir, sandbox.cwd),
     });
@@ -2012,6 +2013,13 @@ export class ScenarioWorld extends World {
       `the profile Pi runs the MCP implementation ${actual}, but its launch implies ${expected}`,
     );
   }
+}
+
+// Whether `launch` loads pi-mcp-adapter or its stand-in that answers no hook.
+function showsAdapter({ companions, extraExtensions = [] }: ProfileLaunch): boolean {
+  return (
+    companions.includes("pi-mcp-adapter") || extraExtensions.includes(SILENT_MCP_ADAPTER_EXTENSION)
+  );
 }
 
 // The settings object of the Pi settings file `file`, or none when the file

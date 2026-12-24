@@ -11,6 +11,7 @@ import {
   McpServerKeyCollisionError,
   ShellFormOptionReferenceError,
   SkillFrontmatterNodeError,
+  StagedFrontmatterChangedError,
   SkillHookDataReferenceError,
   UnreadablePluginOptionsError,
   UnsetPluginOptionError,
@@ -602,6 +603,28 @@ describe("BridgeStagingError", () => {
         name: "BridgeStagingError",
         message: "plain message",
         cause: undefined,
+      },
+    );
+  });
+});
+
+describe("StagedFrontmatterChangedError", () => {
+  test("D-RG17-09: names the component and carries the parse error", () => {
+    // arrange
+    const cause = new Error("Map keys must be unique");
+
+    // act
+    const error = new StagedFrontmatterChangedError('command "acme:deploy"', { cause });
+
+    // assert
+    assert.ok(error instanceof BridgeStagingError);
+    assert.deepStrictEqual(
+      { name: error.name, message: error.message, cause: error.cause },
+      {
+        name: "StagedFrontmatterChangedError",
+        message:
+          'command "acme:deploy" cannot be staged, because writing plugin options, paths and names into its frontmatter would change its keys, its tool limits or its agent',
+        cause,
       },
     );
   });

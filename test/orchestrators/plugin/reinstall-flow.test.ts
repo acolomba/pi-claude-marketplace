@@ -1940,7 +1940,7 @@ test("UPR-03: a reinstall whose finalize fails after moving its version names th
         {
           message:
             "A plugin operation has failed.\n\n● mp [project]\n  ⊘ hello v1.0.0 → v1.1.0 (failed) {rollback partial}\n" +
-            '    cause: Plugin "hello" failed during physical replace. Run /claude:plugin reinstall hello@mp to repair it. -> finalize refused\n' +
+            '    cause: Plugin "hello" failed during physical replace. Run /claude:plugin reinstall hello@mp to repair it. This deletes the plugin\'s data. -> finalize refused\n' +
             "    [mcp] (rollback failed)\n      cause: finalize refused",
           severity: "error",
         },
@@ -8533,7 +8533,7 @@ test("retry proof: reinstall: a refused finalize save after every commit fails r
       // D-18-10: every commit landed, so the refused finalize is a phase-3
       // failure, not a rollback; the swap reports it against its last bridge.
       const aggregate =
-        'Plugin "hello" failed during physical replace. Run /claude:plugin reinstall hello@mp to repair it.';
+        'Plugin "hello" failed during physical replace. Run /claude:plugin reinstall hello@mp to repair it. This deletes the plugin\'s data.';
       assert.ok(first.partition === "failed");
       const { cause, rollbackPartial, ...firstRest } = first;
       assert.deepStrictEqual(firstRest, {
@@ -10156,7 +10156,7 @@ test("AFILE-06: a disabled plugin MCP server stays disabled through reinstall", 
 /** The failed row of a reinstall of `hello@mp` whose finalize save was refused. */
 const FINALIZE_FAILED_ROW =
   "A plugin operation has failed.\n\n● mp [project]\n  ⊘ hello v1.0.0 (failed) {rollback partial}\n" +
-  '    cause: Plugin "hello" failed during physical replace. Run /claude:plugin reinstall hello@mp to repair it. -> finalize refused\n' +
+  '    cause: Plugin "hello" failed during physical replace. Run /claude:plugin reinstall hello@mp to repair it. This deletes the plugin\'s data. -> finalize refused\n' +
   "    [mcp] (rollback failed)\n      cause: finalize refused";
 
 /** AFILE-04: the exact comments-dropped notice for the project-scope adapter file. */

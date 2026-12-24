@@ -6,7 +6,10 @@ import { test, type TestContext } from "node:test";
 
 import { buildStagedCommand } from "../../../extensions/pi-claude-marketplace/bridges/commands/staged-command.ts";
 import { parseFrontmatter } from "../../../extensions/pi-claude-marketplace/platform/pi-api.ts";
-import { BridgeStagingError } from "../../../extensions/pi-claude-marketplace/shared/errors-bridges.ts";
+import {
+  BridgeStagingError,
+  StagedFrontmatterChangedError,
+} from "../../../extensions/pi-claude-marketplace/shared/errors-bridges.ts";
 
 import type { StagedCommandContext } from "../../../extensions/pi-claude-marketplace/bridges/commands/staged-command.ts";
 import type {
@@ -584,7 +587,8 @@ for (const { title, sourceLines, value, message } of [
     title: "repeats the limit of a source that parses",
     sourceLines: "disallowed-tools: Read\nargument-hint: ${user_config.x}\n",
     value: "a\ndisallowed-tools: Foo",
-    message: /^Map keys must be unique at line /,
+    message:
+      /^command "acme:deploy" cannot be staged, because .* -> Map keys must be unique at line /s,
   },
   {
     title: "adds a key to a repaired source",
@@ -603,13 +607,15 @@ for (const { title, sourceLines, value, message } of [
     sourceLines:
       "argument-hint: [a] [b]\nwhen_to_use: 'in ${user_config.x}'\ndisallowed-tools: Read\n",
     value: "/o'b",
-    message: /^Unexpected scalar at node end at line /,
+    message:
+      /^command "acme:deploy" cannot be staged, because .* -> Unexpected scalar at node end at line /s,
   },
   {
     title: "is a mapping entry in place of a text",
     sourceLines: "argument-hint: ${user_config.x}\ndisallowed-tools: Read\n",
     value: "a: b",
-    message: /^Nested mappings are not allowed in compact mappings at line /,
+    message:
+      /^command "acme:deploy" cannot be staged, because .* -> Nested mappings are not allowed in compact mappings at line /s,
   },
   {
     title: "adds a tool limit",
@@ -627,7 +633,16 @@ for (const { title, sourceLines, value, message } of [
     const options = { values: new Map([["x", value]]), sensitive: new Set<string>() };
 
     // act & assert
-    await assert.rejects(buildStagedCommand(command, { ...context, options }), { message });
+    await assert.rejects(buildStagedCommand(command, { ...context, options }), (error: unknown) => {
+      assert.ok(error instanceof StagedFrontmatterChangedError);
+      assert.match(
+        [error.message, ...(error.cause instanceof Error ? [error.cause.message] : [])].join(
+          " -> ",
+        ),
+        message,
+      );
+      return true;
+    });
   });
 }
 

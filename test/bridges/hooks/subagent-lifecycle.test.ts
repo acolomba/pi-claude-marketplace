@@ -1191,7 +1191,7 @@ describe("a failed child (HEVT-07)", () => {
       {
         pluginId: "failure",
         event: {
-          error: "invalid_request",
+          error: "unknown",
           last_assistant_message: "400: Secret detail",
           agent_id: "child-1",
           agent_type: "demo:plain",
@@ -1382,7 +1382,7 @@ describe("a failed child (HEVT-07)", () => {
         }),
       [
         ["child-2", "rate_limit"],
-        ["child-1", "invalid_request"],
+        ["child-1", "unknown"],
       ],
     );
   });
@@ -1679,7 +1679,7 @@ describe("a workflow child (HEVT-07)", () => {
     {
       label: "an error",
       ending: { error: " 400: Secret detail \n" },
-      failure: { error: "invalid_request", last_assistant_message: "400: Secret detail" },
+      failure: { error: "unknown", last_assistant_message: "400: Secret detail" },
     },
     { label: "a non-zero exit code", ending: { exitCode: 1 }, failure: { error: "unknown" } },
     { label: "a time-out", ending: { timedOut: true }, failure: { error: "unknown" } },
@@ -2159,7 +2159,7 @@ describe("a workflow child that ends at an update (HEVT-07)", () => {
       {
         pluginId: "failure",
         event: {
-          error: "invalid_request",
+          error: "unknown",
           last_assistant_message: "400: Secret detail",
           agent_id: "child-1",
           agent_type: "demo:plain",
@@ -3266,7 +3266,7 @@ describe("a child of a background workflow (HEVT-07)", () => {
       {
         pluginId: "failure",
         event: {
-          error: "invalid_request",
+          error: "unknown",
           last_assistant_message: "400: Secret detail",
           agent_id: "child-1",
           agent_type: "demo:plain",

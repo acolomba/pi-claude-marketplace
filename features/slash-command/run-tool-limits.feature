@@ -163,8 +163,8 @@ Feature: Slash command run tool limits
       | needs reload | false                          |
       | summary      | A plugin operation has failed. |
     Then the result lists these plugins:
-      | marketplace name | marketplace scope | id            | name | status | reasons | scope   | version | cause chain                                                                                                                                             | cause truncated | leaks | rollback partial |
-      | fixtures         | project           | demo@fixtures | demo | failed |         | project | 1.0.0   | command "demo:guard" of plugin "demo" could not be staged, Map keys must be unique at line 4, column 1:\n\nargument-hint: a\ndisallowed-tools: Foo\n^\n | false           |       |                  |
+      | marketplace name | marketplace scope | id            | name | status | reasons | scope   | version | cause chain                                                                                                                                                                                                                                                   | cause truncated | leaks | rollback partial |
+      | fixtures         | project           | demo@fixtures | demo | failed |         | project | 1.0.0   | command "demo:guard" cannot be staged, because writing plugin options, paths and names into its frontmatter would change its keys, its tool limits or its agent, Map keys must be unique at line 4, column 1:\n\nargument-hint: a\ndisallowed-tools: Foo\n^\n | false           |       |                  |
     Then the project scope has no installed plugins
 
   Scenario: A command whose two limits name a folder with a # from an option refuses a write into it (D-RG17-09)

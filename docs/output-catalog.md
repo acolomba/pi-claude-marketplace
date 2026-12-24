@@ -1137,7 +1137,7 @@ A plugin operation has failed.
 
 A command whose scope state lock is lost while it runs (another process removed or took the lock, or its refresh failed) fails the same way instead of crashing Pi. Its cause reads `The <scope> scope state lock (<lock path>) was lost before the operation finished. Run the command again.`, and the command does not save `state.json` after the loss (D-06).
 
-A skill or command is refused when the staged file would not hold the author's frontmatter keys, tool limits and `agent` (D-RG17-09). Install writes plugin options, paths and names into the file, and one of them can change a key, or change what a YAML alias in the block reads. Its cause reads `skill "<name>" cannot be staged, because writing plugin options, paths and names into its frontmatter would change its keys, its tool limits or its agent`, or `command "<name>"` in place of the skill. When the filled frontmatter does not parse, the YAML error stands in place of this text, and for a command the link `command "<name>" of plugin "<plugin>" could not be staged` stands before it. `install` fails the same way as above, and nothing of the plugin is installed. `enable` fails the same way, and the plugin stays disabled. `update` shows `(failed) {unreadable manifest}` with the cause, and `reinstall` shows `(failed) {unreadable}` with no cause line. Both keep the earlier install. `fillSkillSource` in `extensions/pi-claude-marketplace/domain/skill-source-frontmatter.ts` builds the text, and `test/domain/skill-source-frontmatter.test.ts` locks it.
+A skill or command is refused when the staged file would not hold the author's frontmatter keys, tool limits and `agent` (D-RG17-09). Install writes plugin options, paths and names into the file, and one of them can change a key, or change what a YAML alias in the block reads. Its cause reads `skill "<name>" cannot be staged, because writing plugin options, paths and names into its frontmatter would change its keys, its tool limits or its agent`, or `command "<name>"` in place of the skill. When the filled frontmatter does not parse, the YAML error follows this text as the next link of the chain. `install` fails the same way as above, and nothing of the plugin is installed. `enable` fails the same way, and the plugin stays disabled. `update` and `reinstall` show `(failed) {unreadable}` with the same cause, and both keep the earlier install (D-RG17-15). `fillSkillSource` in `extensions/pi-claude-marketplace/domain/skill-source-frontmatter.ts` builds the text, and `test/domain/skill-source-frontmatter.test.ts` locks it.
 
 ### Failure with rollback-partial children
 
@@ -2371,7 +2371,7 @@ A plugin operation has failed.
 
 ● mp [project]
   ⊘ hello v1.0.0 (failed) {rollback partial}
-    cause: Plugin "hello" failed during physical replace. Run /claude:plugin reinstall hello@mp to repair it. -> EACCES: permission denied, rename
+    cause: Plugin "hello" failed during physical replace. Run /claude:plugin reinstall hello@mp to repair it. This deletes the plugin's data. -> EACCES: permission denied, rename
     [agents] (rollback failed)
       cause: EACCES: permission denied, rename
 ```

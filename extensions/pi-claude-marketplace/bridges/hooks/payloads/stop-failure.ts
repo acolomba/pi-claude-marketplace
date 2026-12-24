@@ -128,7 +128,21 @@ const CLASSIFIER_TABLE: ReadonlyArray<
     ],
   ],
   ["model_not_found", ["model not found", "model_not_found"]],
-  ["invalid_request", ["invalid request", /\b400\b/]],
+  // D-RG17-14: Claude Code names this type only for these API messages. Every
+  // other HTTP 400 is `unknown` there.
+  [
+    "invalid_request",
+    [
+      "prompt is too long",
+      /maximum of \d+ pdf pages/,
+      "the pdf specified is password protected",
+      "the pdf specified was not valid",
+      /image dimensions exceed[^]*many-image/,
+      "`tool_use` ids were found without `tool_result` blocks immediately after",
+      "`tool_use` ids must be unique",
+      /\b413\b/,
+    ],
+  ],
 ];
 
 /**

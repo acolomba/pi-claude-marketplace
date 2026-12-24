@@ -13,7 +13,10 @@ import {
 } from "../../../extensions/pi-claude-marketplace/bridges/skills/stage.ts";
 import { locationsFor } from "../../../extensions/pi-claude-marketplace/persistence/locations.ts";
 import { parseFrontmatter } from "../../../extensions/pi-claude-marketplace/platform/pi-api.ts";
-import { SkillFrontmatterNodeError } from "../../../extensions/pi-claude-marketplace/shared/errors-bridges.ts";
+import {
+  SkillFrontmatterNodeError,
+  StagedFrontmatterChangedError,
+} from "../../../extensions/pi-claude-marketplace/shared/errors-bridges.ts";
 import { createRemovalOps } from "../../../extensions/pi-claude-marketplace/shared/fs-utils.ts";
 import { SymlinkRefusedError } from "../../../extensions/pi-claude-marketplace/shared/path-safety.ts";
 import { createHermeticEnvironment } from "../../platform/hermetic-environment.ts";
@@ -1152,7 +1155,8 @@ describe("prepareStageSkills", () => {
       title: "repeats the limit of a source that parses",
       sourceLines: "disallowed-tools: Read\nargument-hint: ${user_config.x}\n",
       value: "a\ndisallowed-tools: Foo",
-      message: /^Map keys must be unique at line /,
+      message:
+        /^skill "acme-helper" cannot be staged, because .* -> Map keys must be unique at line /s,
     },
     {
       title: "adds a key to a repaired source",
@@ -1171,13 +1175,15 @@ describe("prepareStageSkills", () => {
       sourceLines:
         "argument-hint: [a] [b]\nwhen_to_use: 'in ${user_config.x}'\ndisallowed-tools: Read\n",
       value: "/o'b",
-      message: /^Unexpected scalar at node end at line /,
+      message:
+        /^skill "acme-helper" cannot be staged, because .* -> Unexpected scalar at node end at line /s,
     },
     {
       title: "is a mapping entry in place of a text",
       sourceLines: "argument-hint: ${user_config.x}\ndisallowed-tools: Read\n",
       value: "a: b",
-      message: /^Nested mappings are not allowed in compact mappings at line /,
+      message:
+        /^skill "acme-helper" cannot be staged, because .* -> Nested mappings are not allowed in compact mappings at line /s,
     },
     {
       title: "adds a tool limit",
@@ -1195,7 +1201,16 @@ describe("prepareStageSkills", () => {
           `---\nname: helper\ndescription: Helps\n${sourceLines}---\nBody.\n`,
           { values: new Map([["x", value]]), sensitive: new Set<string>() },
         ),
-        { message },
+        (error: unknown) => {
+          assert.ok(error instanceof StagedFrontmatterChangedError);
+          assert.match(
+            [error.message, ...(error.cause instanceof Error ? [error.cause.message] : [])].join(
+              " -> ",
+            ),
+            message,
+          );
+          return true;
+        },
       );
     });
   }
@@ -1427,7 +1442,7 @@ describe("prepareStageSkills", () => {
 
     // act & assert
     await assert.rejects(stageSingleSkill(t, "helper", source), {
-      name: "BridgeStagingError",
+      name: "StagedFrontmatterChangedError",
       message:
         'skill "acme-explore" cannot be staged, because writing plugin options, paths and names into its frontmatter would change its keys, its tool limits or its agent',
     });
@@ -2319,12 +2334,11 @@ describe("prepareStageSkills", () => {
       "---\nname: invalid\ndescription: static\nlicense: ${CLAUDE_PLUGIN_DATA}\n---\n",
     );
     const resolved = installableSkillsPlugin(pluginRoot, [skillsDirectory]);
-    const expectedPrepareError = {
+    const expectedCause = {
       name: "YAMLParseError",
       message:
         "Flow sequence in block collection must be sufficiently indented and end with a ] at line 3, column 23:\n\n" +
         "license: [unterminated\n                      ^\n",
-      cause: undefined,
     };
 
     // act
@@ -2345,14 +2359,11 @@ describe("prepareStageSkills", () => {
     }
 
     // assert
-    assert.ok(prepareError instanceof Error);
+    assert.ok(prepareError instanceof StagedFrontmatterChangedError);
+    assert.ok(prepareError.cause instanceof Error);
     assert.deepStrictEqual(
-      {
-        name: prepareError.name,
-        message: prepareError.message,
-        cause: prepareError.cause,
-      },
-      expectedPrepareError,
+      { name: prepareError.cause.name, message: prepareError.cause.message },
+      expectedCause,
     );
     assert.deepStrictEqual(await readdir(locations.skillsStagingDir), []);
   });

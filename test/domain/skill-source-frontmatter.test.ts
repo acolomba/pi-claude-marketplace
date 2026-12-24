@@ -8,6 +8,7 @@ import {
   parseSkillSourceFrontmatter,
   withoutLoneCr,
 } from "../../extensions/pi-claude-marketplace/domain/skill-source-frontmatter.ts";
+import { StagedFrontmatterChangedError } from "../../extensions/pi-claude-marketplace/shared/errors-bridges.ts";
 
 test("parses a well-formed source without changing its bytes", () => {
   // arrange
@@ -416,7 +417,7 @@ for (const { title, content, value } of [
     const act = (): string =>
       fillSkillSource('skill "acme-x"', source, source.parsed.frontmatter, fillWith(value));
     assert.throws(act, {
-      name: "BridgeStagingError",
+      name: "StagedFrontmatterChangedError",
       message:
         'skill "acme-x" cannot be staged, because writing plugin options, paths and names into its frontmatter would change its keys, its tool limits or its agent',
     });
@@ -540,7 +541,7 @@ for (const { title, staged } of [
         assertLimitsAndAgent('skill "acme-x"', staged, authored, fillWith(""));
       },
       {
-        name: "BridgeStagingError",
+        name: "StagedFrontmatterChangedError",
         message:
           'skill "acme-x" cannot be staged, because writing plugin options, paths and names into its frontmatter would change its keys, its tool limits or its agent',
       },
@@ -562,16 +563,23 @@ for (const { title, content, value, message } of [
     message: /^Unexpected scalar at node end at line 2, column 21:/,
   },
 ]) {
-  test(`D-RG17-09 throws the parse error of a filled value that ${title}`, () => {
+  test(`D-RG17-09 refuses with the parse error of a filled value that ${title}`, () => {
     // arrange
     const source = parseSkillSourceFrontmatter(content);
 
     // act & assert
     const act = (): string =>
       fillSkillSource('skill "acme-x"', source, source.parsed.frontmatter, fillWith(value));
-    assert.throws(act, {
-      name: "YAMLParseError",
-      message,
+    assert.throws(act, (error: unknown) => {
+      assert.ok(error instanceof StagedFrontmatterChangedError);
+      assert.strictEqual(
+        error.message,
+        'skill "acme-x" cannot be staged, because writing plugin options, paths and names into its frontmatter would change its keys, its tool limits or its agent',
+      );
+      assert.ok(error.cause instanceof Error);
+      assert.strictEqual(error.cause.name, "YAMLParseError");
+      assert.match(error.cause.message, message);
+      return true;
     });
   });
 }
