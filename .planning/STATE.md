@@ -3,10 +3,10 @@ gsd_state_version: "1.0"
 milestone: scope-isolation
 status: Awaiting next milestone
 stopped_at: "Milestone scope-isolation closed and merged (PR #380)"
-last_updated: "2026-12-22T13:37:13.180Z"
+last_updated: "2026-12-24T18:11:18.877Z"
 last_activity: 2026-12-22
 last_activity_desc: "Recorded PR #380 for scope-isolation"
-state_head: 0951267b8f2713218a74638c982500fd34652a41
+state_head: 82b45e4473779c71424337dd0bdd9c2b64af6236
 milestone_name: Scope Isolation
 current_phase: null
 current_phase_name: null
@@ -34,7 +34,7 @@ component as a working Pi artifact.
 Phase: Milestone scope-isolation complete
 Plan: —
 Status: Awaiting next milestone
-Last activity: 2026-12-22 — Archived closed-milestone records and triaged the broken-windows ledger
+Last activity: 2026-12-24 — Completed quick task 261224-o6l: Shard the slow CI jobs
 
 ## Known Snags for the Next Close
 
@@ -89,6 +89,7 @@ Earlier quick tasks are in [STATE-ARCHIVE.md](STATE-ARCHIVE.md).
 
 | # | Description | Date | Commit | Status | Directory |
 | --- | --- | --- | --- | --- | --- |
+| 261224-o6l | Shard the slow CI jobs | 2026-12-24 | 82b45e44 | — | [261224-o6l-shard-the-slow-ci-jobs](./quick/261224-o6l-shard-the-slow-ci-jobs/) |
 
 ## Operator Next Steps
 
