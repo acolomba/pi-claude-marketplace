@@ -14,7 +14,9 @@
  * id reads as its `{tool use <n>}` token from `features/lib/hook-run-tokens.ts`
  * (D-PG6-12). A `transcript_path` that names the saved session file of the
  * run's own session reads as `{session file}` from
- * `features/lib/saved-sessions.ts` (D-PG6-16). An `error` reads with the
+ * `features/lib/saved-sessions.ts` (D-PG6-16), and an `agent_transcript_path`
+ * that names the session file of the run's child as `{child session file}`
+ * (D-FCH-02). An `error` reads with the
  * tokens of `projectHookError` (D-RG4-03). A turn that ran no hook is stated
  * by the no-runs step.
  *
@@ -49,7 +51,7 @@ import {
   projectPiPid,
 } from "../../lib/hook-run-tokens.ts";
 import { projectTokens } from "../../lib/run-tokens.ts";
-import { projectSessionFile } from "../../lib/saved-sessions.ts";
+import { projectChildSessionFile, projectSessionFile } from "../../lib/saved-sessions.ts";
 import { isRunning } from "../../lib/turn-records.ts";
 
 import type { HookLifecycleEvent, HookRun } from "../../lib/hook-recorder.ts";
@@ -113,6 +115,24 @@ function cell(value: unknown, tokens: RunTokens, ordinals: ReadonlyMap<string, s
   return projectTokens("text", embedded, tokens);
 }
 
+// The value of the stdin member `key`, with a session file that the run
+// names read as its token.
+function statedPath(
+  key: string,
+  value: unknown,
+  stdin: HookRun["stdin"],
+  tokens: RunTokens,
+): unknown {
+  switch (key) {
+    case "transcript_path":
+      return projectSessionFile(value, stdin.session_id, tokens);
+    case "agent_transcript_path":
+      return projectChildSessionFile(value, stdin.agent_id);
+    default:
+      return value;
+  }
+}
+
 function runRecord(
   run: HookRun,
   tokens: RunTokens,
@@ -123,8 +143,7 @@ function runRecord(
   assert.strictEqual(run.event, run.stdin.hook_event_name, "the recorded event is the stdin's");
   return fieldRecord([
     ...Object.entries(run.stdin).map(([key, value]) => {
-      const stated =
-        key === "transcript_path" ? projectSessionFile(value, run.stdin.session_id, tokens) : value;
+      const stated = statedPath(key, value, run.stdin, tokens);
       const shown = tokenOf(key, stated) ?? cell(stated, tokens, ordinals);
       const projected = key === "tool_response" ? projectAgentTotals(shown) : shown;
       return [

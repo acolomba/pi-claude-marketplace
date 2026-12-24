@@ -12,9 +12,14 @@
  * `--continue` opens the file of that folder with the newest modification
  * time, whatever its name says. Each line of the file is one session entry,
  * and a user message's entry has `type` `message` and the message.
+ *
+ * pi-subagents keeps the session file of a child under a random folder, so
+ * the `{child session file}` token stands for that file when its first line
+ * names the child's session (D-FCH-02).
  */
 
 import assert from "node:assert/strict";
+import { existsSync, readFileSync } from "node:fs";
 import { readdir, readFile, stat } from "node:fs/promises";
 import path from "node:path";
 
@@ -22,6 +27,9 @@ import type { RunTokens } from "./run-tokens.ts";
 
 // The token that stands for the saved session file of a run's own session.
 const SESSION_FILE_TOKEN = "{session file}";
+
+// The token that stands for the session file of the child that a run names.
+const CHILD_SESSION_FILE_TOKEN = "{child session file}";
 
 // The header timestamp as Pi writes it in a session file's name.
 const FILE_TIMESTAMP = /^\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}-\d{3}Z$/u;
@@ -53,6 +61,21 @@ export function projectSessionFile(
     name.endsWith(suffix) &&
     FILE_TIMESTAMP.test(name.slice(0, -suffix.length));
   return named ? SESSION_FILE_TOKEN : value;
+}
+
+/**
+ * Returns `{child session file}` when `value` is the path of a session file
+ * whose first line names the session `childId`, and `value` unchanged
+ * otherwise.
+ */
+export function projectChildSessionFile(value: unknown, childId: unknown): unknown {
+  if (typeof value !== "string" || typeof childId !== "string" || !existsSync(value)) {
+    return value;
+  }
+
+  const [header = ""] = readFileSync(value, "utf8").split("\n");
+  const { type, id } = JSON.parse(header) as { readonly type?: unknown; readonly id?: unknown };
+  return type === "session" && id === childId ? CHILD_SESSION_FILE_TOKEN : value;
 }
 
 // The session files of `folder`.

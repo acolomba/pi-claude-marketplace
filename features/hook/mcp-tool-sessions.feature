@@ -253,7 +253,7 @@ Feature: Hook MCP tool sessions
       | echo | {"text":"touch blocked"} |
 
   @adapter-only
-  Scenario: The start and the end of a foreground child call the MCP tool from the main session
+  Scenario: The start and the end of a foreground child call the MCP tool
     Given the marketplace "fixtures" is published as a dir source
     Given the marketplace "fixtures" offers these plugins:
       | name | version |

@@ -441,6 +441,8 @@ Feature: Agent frontmatter
       | main    | PostToolUse        | mcp__plugin_demo_stub__echo | demo:granted       | second   | session file of main | main                   |
       | main    | PreToolUse         | mcp__plugin_demo_stub__echo | demo:granted-false | third    | session file of main | main                   |
       | main    | PostToolUse        | mcp__plugin_demo_stub__echo | demo:granted-false | third    | session file of main | main                   |
+      | main    | PreToolUse         | Bash                        | demo:plain         | fourth   | session file of main | main                   |
+      | main    | PostToolUse        | Bash                        | demo:plain         | fourth   | session file of main | main                   |
 
   Scenario: Effort levels are listed as the thinking levels pi-subagents runs
     Given pi runs with the scripted model and these companions:
