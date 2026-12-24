@@ -825,7 +825,7 @@ export class PluginBrowser {
     try {
       const markets = await this.options.refresh();
       if (this.isOpen()) {
-        this.reconcile(markets, selection, result, detail);
+        this.reconcile(markets, selection, result);
       }
     } catch {
       if (!this.isOpen()) {
@@ -866,7 +866,6 @@ export class PluginBrowser {
     markets: readonly MarketplaceEntry[],
     selection: PickerResult,
     result: BrowserResult,
-    inspected: Detail,
   ): void {
     const route = [...this.stack, this.position];
     const previous = route.find(({ page }) => page.kind === "detail");
@@ -881,30 +880,21 @@ export class PluginBrowser {
       return;
     }
 
-    const original = previous.page;
-    const p = original.plugin;
-    const keepOriginal = p.installed || !result.success;
-    const scope = keepOriginal ? p.scope : selection.scope;
-    const current = this.find(p, scope);
+    const p = previous.page.plugin;
+    const current = this.find(p, p.installed || !result.success ? p.scope : selection.scope);
     if (!current || (selection.action === "uninstall" && !current.installed)) {
       return;
     }
 
-    const show = (detail: Detail) => {
+    this.push({ kind: "document", lines: [] });
+    this.inspect(current, (detail) => {
       const cursor = result.declaration === "removed" ? previous.cursor : 0;
       const focus =
         result.success && selection.action === "install"
           ? this.detailItems(detail).length - 1
           : cursor;
       this.position = newPosition(detail, focus);
-    };
-
-    this.push({ kind: "document", lines: [] });
-    if (catalog) {
-      this.inspect(current, show);
-    } else {
-      show({ ...(keepOriginal ? original : inspected), plugin: current });
-    }
+    });
   }
   private undersized(): boolean {
     const { terminal } = this.options.tui;

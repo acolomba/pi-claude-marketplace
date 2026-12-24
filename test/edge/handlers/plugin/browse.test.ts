@@ -450,13 +450,15 @@ async function mount(
   }
 
   async function choose() {
-    const rows = press(enter);
-    if (rows.includes("Working…")) {
+    let rows = press(enter);
+    // An action draws a frame before the read that follows it.
+    while (rows.includes("Working…")) {
       frame = deferred<undefined>();
       await frame.promise;
+      rows = screen();
     }
 
-    return screen();
+    return rows;
   }
 
   async function close() {

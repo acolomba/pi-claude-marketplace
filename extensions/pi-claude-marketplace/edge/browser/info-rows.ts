@@ -102,14 +102,13 @@ export function componentSummary({ plugin, info }: InspectedPlugin): string {
 /** The sentence that the info command writes about required options without a default. */
 const optionNote = /^required options? "/u;
 
-/** Drops what another line says better, and what an install has made untrue. */
+/** Drops what another line says better, and what belongs to an offer for another scope. */
 function shownReasons({ plugin, info }: InspectedPlugin): readonly string[] {
   return (info.reasons ?? []).filter((reason) => {
     if (reason === "options not set") {
       return info.notes?.some((note) => optionNote.test(note)) !== true;
     }
 
-    // After an install the page keeps what was read about the offer.
     return reason !== "installs disabled" || !plugin.installed;
   });
 }

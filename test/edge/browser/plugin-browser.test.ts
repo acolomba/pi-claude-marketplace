@@ -15,6 +15,8 @@ import {
   type PluginBrowserOptions,
 } from "../../../extensions/pi-claude-marketplace/edge/browser/plugin-browser.ts";
 
+import type { McpServerStatus } from "../../../extensions/pi-claude-marketplace/shared/notification-types.ts";
+
 const enter = "\r",
   escape = "\x1b",
   right = "\x1b[C",
@@ -330,13 +332,11 @@ test("installs into the selected scope and layer and reloads both lists", async 
   // assert
   assert.match(form, /Install only plugins that you trust/u);
   assert.match(scope, /❯ Scope: \(x\) Project/u);
-  assert.deepStrictEqual(view.calls.at(-1), {
-    action: "install",
-    plugin: "fmt",
-    marketplace: "tools",
-    scope: "project",
-    local: true,
-  });
+  const target = { plugin: "fmt", marketplace: "tools", scope: "project" };
+  assert.deepStrictEqual(view.calls.slice(-2), [
+    { action: "install", ...target, local: true },
+    { action: "info", ...target },
+  ]);
   assert.match(success, /❯ Info\n✓ Installed fmt.\nRun \/reload/u);
   assert.match(root, /No plugins to install/u);
 });
@@ -351,7 +351,13 @@ test("keeps a Local-only target fixed and shows a refusal without success feedba
   const response = await view.press(enter);
   // assert
   assert.match(form, /Configuration: Local\n❯ Install/u);
-  assert.equal(view.calls.at(-1)?.local, true);
+  assert.deepStrictEqual(
+    view.calls.slice(-2).map(({ action, local }) => [action, local]),
+    [
+      ["install", true],
+      ["info", undefined],
+    ],
+  );
   assert.match(response, /⊘ Refused/u);
   assert.doesNotMatch(response, /reload/u);
 });
@@ -526,14 +532,12 @@ for (const action of ["enable", "disable"] as const) {
     const detail = await view.press(right, enter, enter);
     // assert
     assert.match(detail, /‹ fmt/u);
-    assert.equal(view.calls.length, 2);
-    assert.deepStrictEqual(view.calls.at(-1), {
-      action,
-      scope: "project",
-      marketplace: "tools",
-      plugin: "fmt",
-      local: true,
-    });
+    const target = { plugin: "fmt", marketplace: "tools", scope: "project" };
+    assert.deepStrictEqual(view.calls, [
+      { action: "info", ...target },
+      { action, ...target, local: true },
+      { action: "info", ...target },
+    ]);
   });
   test("Space invokes " + action + " once on the focused Installed record", async () => {
     // arrange
@@ -1206,6 +1210,117 @@ test("keeps a failed action in the browser without leaking error details", async
   assert.match(lines, /Command failed unexpectedly/u);
   assert.doesNotMatch(lines, /write failed/u);
 });
+
+const offered = plugin({ version: "1.0.0" });
+const enabled = installed({ version: "1.0.0" });
+const disabled = installed({ version: "1.0.0", status: "disabled" });
+for (const { title, list, before, after, focus, toInfo, status, runtime } of [
+  {
+    title: "Disable",
+    list: [right],
+    before: { entry: enabled, state: "needs authentication" },
+    after: { entry: disabled, state: undefined },
+    focus: "❯ Enable plugin\nUninstall\nInfo\n✓ Disabled fmt.",
+    toInfo: [end, enter],
+    status: "Status: disabled",
+    runtime: [],
+  },
+  {
+    title: "Enable",
+    list: [right],
+    before: { entry: disabled, state: undefined },
+    after: { entry: enabled, state: "not loaded" },
+    focus: "❯ Disable plugin\nUninstall\nInfo\n✓ Enabled fmt.",
+    toInfo: [end, enter],
+    status: "Status: installed",
+    runtime: ["Runtime: MCP server: api · not loaded"],
+  },
+  {
+    title: "Install",
+    list: [enter],
+    before: { entry: offered, state: undefined },
+    after: { entry: enabled, state: "not loaded" },
+    focus: "Disable plugin\nUninstall\n❯ Info\n✓ Installed fmt.",
+    toInfo: [enter],
+    status: "Status: installed",
+    runtime: ["Runtime: MCP server: api · not loaded"],
+  },
+] as const) {
+  test("PBC-04: Info shows what the typed command reads after " + title, async () => {
+    // arrange
+    let now: { entry: PluginEntry; state: McpServerStatus | undefined } = before;
+    const view = setup([market([before.entry])], {
+      refresh: () => Promise.resolve([market([now.entry])]),
+      perform: ({ action }) => {
+        if (action !== "info") {
+          now = after;
+        }
+
+        const { state } = now;
+        const mcp = [{ name: "plugin:fmt:api", ...(state && { status: state }) }];
+        return Promise.resolve(
+          outcome({
+            info: {
+              name: "fmt",
+              status: "available",
+              componentsResolved: true,
+              components: { mcp },
+            },
+          }),
+        );
+      },
+    });
+
+    // act
+    const page = await view.press(...list, enter, enter);
+    const info = await view.press(...toInfo);
+
+    // assert
+    assert.ok(page.includes(focus), page);
+    const facts = [status, "Code formatter", "MCP servers · supported", ...runtime];
+    assert.ok(info.includes([...facts, "Run /reload after closing."].join("\n")), info);
+    assert.deepStrictEqual(view.calls.at(-1), {
+      action: "info",
+      plugin: "fmt",
+      marketplace: "tools",
+      scope: "project",
+    });
+  });
+}
+
+for (const { title, read, reason } of [
+  {
+    title: "stops",
+    read: () => Promise.reject(new Error("read failed")),
+    reason: "│ ⊘ Cannot inspect this plugin.",
+  },
+  {
+    title: "reports a failure",
+    read: () => Promise.resolve(outcome({ info: undefined, text: "Cannot read state.json." })),
+    reason: "Cannot read state.json.",
+  },
+]) {
+  test("keeps the result of an action when the next read " + title, async () => {
+    // arrange
+    let isDone = false;
+    const view = setup([market([installed()])], {
+      refresh: () => Promise.resolve([market([installed({ status: "disabled" })])]),
+      perform: ({ action }) => {
+        const answer = isDone ? read() : Promise.resolve(outcome());
+        isDone ||= action === "disable";
+        return answer;
+      },
+    });
+
+    // act
+    const page = await view.press(right, enter, enter);
+    const list = view.key(escape);
+
+    // assert
+    assert.ok(page.includes("‹ Info\n" + reason + "\n✓ Disabled fmt.\nRun /reload"), page);
+    assert.match(list, /❯ ◍ fmt \(disabled\) {2}@tools {2}\[project\]/u);
+  });
+}
 
 test("rejects repeated confirmation while a write is outstanding", async () => {
   // arrange
@@ -1931,13 +2046,11 @@ test("keeps canonically equivalent identities separate after clipping the market
 
   // assert
   assert.match(rows, /❯ ○ é {2}@catalog[a-z]+… {2}\[project\]/u);
-  assert.deepStrictEqual(view.calls.at(-1), {
-    action: "install",
-    plugin: "é",
-    marketplace,
-    scope: "project",
-    local: false,
-  });
+  const target = { plugin: "é", marketplace, scope: "project" };
+  assert.deepStrictEqual(view.calls.slice(-2), [
+    { action: "install", ...target, local: false },
+    { action: "info", ...target },
+  ]);
 });
 
 test("checks the live viewport between renders and restores the focused choice", async () => {
@@ -2255,6 +2368,7 @@ test("confirms only the displayed Local removal during repeated Enter", async ()
         prune: false,
       },
     },
+    { action: "info", plugin: "fmt", marketplace: "tools", scope: "project" },
   ]);
   assert.match(after, /Uninstall preview changed/u);
   assert.match(retry, /❯ Uninstall/u);
@@ -2336,7 +2450,7 @@ test("pages the entire result and returns to Info on the refreshed disabled plug
   assert.doesNotMatch(restored + info, /✓ Installed|Last warning/u);
   assert.deepStrictEqual(
     view.calls.map((call) => call.action),
-    ["info", "info", "install"],
+    ["info", "info", "install", "info"],
   );
   assert.ok(last.split("\n").every((line) => visibleWidth(line) < 60));
 });
@@ -2561,9 +2675,14 @@ test("starts a search with a character that has no key name", () => {
   assert.match(found, /○ app [\s\S]*1\u20131 of 1/u);
 });
 
-for (const { title, held, keys } of [
-  { title: "a page reads", held: "info", keys: [enter] },
-  { title: "an operation writes", held: "install", keys: [enter, enter, enter] },
+for (const { title, held, keys, calls } of [
+  { title: "a page reads", held: "info", keys: [enter], calls: ["info"] },
+  {
+    title: "an operation writes",
+    held: "install",
+    keys: [enter, enter, enter],
+    calls: ["info", "info", "install", "info"],
+  },
 ] as const) {
   test("drops text typed while " + title, async () => {
     // arrange
@@ -2581,7 +2700,10 @@ for (const { title, held, keys } of [
     const list = await view.press(escape);
 
     // assert
-    assert.equal(view.calls.at(-1)?.action, held);
+    assert.deepStrictEqual(
+      view.calls.map(({ action }) => action),
+      calls,
+    );
     assert.match(waiting, /Working…/u);
     assert.equal(typed, waiting);
     assert.equal(fieldRow(list), "⌕ Search plugins…");
