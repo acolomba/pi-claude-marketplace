@@ -459,7 +459,24 @@ The comparison has 164 cases. Each runs at 60 by 20, 61 by 21, 79 by 24, 80 by 2
 
 ### Changes after these runs
 
-The review found five faults, and their fixes came after the runs above. They added cases P7-notice and P15-mixed and more steps to R13-overflow and T6. The ledger now has 182 rows. [02-REVIEW-FIX.md](02-REVIEW-FIX.md) lists the checks of the fixes. The full comparison did not run again.
+The review found five faults, and their fixes came after the runs above. They added cases P7-notice and P15-mixed and more steps to R13-overflow and T6. The ledger now has 182 rows. [02-REVIEW-FIX.md](02-REVIEW-FIX.md) lists the checks of the fixes.
+
+### Repeat after the review fixes
+
+All checks in this table ran on revision `cf9772ee34b2c0abb40d82cd5bfad73fda875fec` on 2026-12-24. No file under test changed between them.
+
+| Check | Result |
+| --- | --- |
+| `tui-scenarios.mjs` | 142 of 142 shared scenarios on the pin |
+| `tui-compare.mjs --self-test` | 33 of 33 |
+| `npm run test:tui` | 2 of 2, dark and light |
+| `tui-compare.mjs --all` | 2,650 of 2,650 cells, 28,173 of 28,173 steps, none missing, none failed. Report `/var/tmp/pbt/pi-tui-compare-IyIrCj` |
+| Cucumber with faults | adapter 179 of 179 and builtin 3 of 3 fail with an assertion at their named step |
+| Cucumber without faults | adapter 179 of 179 scenarios and 4,584 steps, builtin 3 of 3 and 60. Reports `/var/tmp/pbt/browser-cases.j9Nx9P` |
+| Ledger | 182 rows. A newly recorded ledger is identical to the committed one |
+| `npm run check` | exit 0 |
+
+The comparison now has 166 cases. Of these, 160 run at 120 by 40 too.
 
 ### One failed Cucumber run
 

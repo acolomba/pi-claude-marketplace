@@ -1,9 +1,9 @@
 ---
 phase: "02"
 slug: search-and-navigation
-status: draft
-nyquist_compliant: false
-wave_0_complete: false
+status: validated
+nyquist_compliant: true
+wave_0_complete: true
 created: "2026-12-23"
 ---
 
@@ -30,27 +30,31 @@ Set `TMPDIR=/var/tmp/pbt` before a heavy command.
 
 | Requirement | Risk to detect | Test | Status |
 | --- | --- | --- | --- |
-| PBN-03 | A tab out of reach, or a wrong Escape level | `search.feature`, `pointer.feature` | Pending |
-| PBN-04 | Focus lands on another plugin after Back, refresh or resize | `plugin-browser.test.ts`, `view-state.feature` | Pending |
-| PBN-05 | Wrong scope order, default or memory | `browser-list.test.ts`, `filters.feature` | Pending |
-| PBN-06 | A canceled click acts, or a row cannot be reached | `viewport.test.ts`, `pointer.test.ts`, `pointer.feature` | Pending |
-| PBN-07 | A split character, or a paste that submits | `text-editor.test.ts`, `text-editing.feature` | Pending |
-| PBN-08 | Clipped controls or hints, or a hidden action | `tui-compare.mjs --all`, `terminal.feature` | Pending |
-| PBC-02 | Order differs from `/claude:plugin search` | `browser-list.test.ts`, `search.feature` | Pending |
-| PBC-03 | A cleared filter loses marketplace choices or the row | `browser-list.test.ts`, `filters.feature` | Pending |
-| PBC-04 | Info disagrees with `/claude:plugin info`, or hides an unknown | `info-rows.test.ts`, `plugin-info.feature` | Pending |
-| PBC-07 | Work for a cursor move grows with the catalog | `plugin-browser.test.ts`, records read at two sizes | Pending |
+| PBN-03 | A tab out of reach, or a wrong Escape level | `search.feature`, `pointer.feature` | Passed |
+| PBN-04 | Focus lands on another plugin after Back, refresh or resize | `plugin-browser.test.ts`, `view-state.feature` | Passed |
+| PBN-05 | Wrong scope order, default or memory | `browser-list.test.ts`, `filters.feature` | Passed |
+| PBN-06 | A canceled click acts, or a row cannot be reached | `viewport.test.ts`, `pointer.test.ts`, `pointer.feature` | Passed |
+| PBN-07 | A split character, or a paste that submits | `text-editor.test.ts`, `text-editing.feature` | Passed |
+| PBN-08 | Clipped controls or hints, or a hidden action | `tui-compare.mjs --all`, `terminal.feature` | Passed |
+| PBC-02 | Order differs from `/claude:plugin search` | `browser-list.test.ts`, `search.feature` | Passed |
+| PBC-03 | A cleared filter loses marketplace choices or the row | `browser-list.test.ts`, `filters.feature` | Passed |
+| PBC-04 | Info disagrees with `/claude:plugin info`, or hides an unknown | `info-rows.test.ts`, `plugin-info.feature` | Passed |
+| PBC-07 | Work for a cursor move grows with the catalog | `plugin-browser.test.ts`, records read at two sizes | Passed |
 
 ## Wave 0 Requirements
 
 The first plan fills these gaps before any search code:
 
-- [ ] `scripts/tui-compare.mjs` and `scripts/tui-scenarios.mjs`: restage the expired rules
-- [ ] `features/lib/plugin-picker.ts`: keys, pointer, and readers for hints, controls, scrollbar and caret
-- [ ] `features/step_definitions/plugin/picker-input.steps.ts`: typing, paste, pointer and unchanged input
-- [ ] `features/lib/path-marketplace.ts`: many numbered plugins, and a plugin with an unset option
-- [ ] `02-CASES.md`
+- [x] `scripts/tui-compare.mjs` and `scripts/tui-scenarios.mjs`: restage the expired rules
+- [x] `features/lib/plugin-picker.ts`: keys, pointer, and readers for hints, controls, scrollbar and caret
+- [x] `features/step_definitions/plugin/picker-input.steps.ts`: typing, paste, pointer and unchanged input
+- [x] `features/lib/path-marketplace.ts`: many numbered plugins, and a plugin with an unset option
+- [x] `02-CASES.md`
 
 ## Manual-Only Verifications
 
 None planned. Every behavior has an automated check.
+
+## Result
+
+The phase gate passed on `cf9772ee` on 2026-12-24. [02-CASES.md](02-CASES.md) has the numbers under "Repeat after the review fixes".
