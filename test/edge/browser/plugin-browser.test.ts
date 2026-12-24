@@ -217,6 +217,30 @@ test("distinguishes empty, unreadable and uninstalled catalogs", async () => {
   assert.match(source, /‹ Info\ntools \[project\]\nSource:\n\/long/u);
 });
 
+test("TUI-S100: Browse plugins takes the marker when a wider terminal shows the whole source", () => {
+  // arrange
+  const source = "/" + "long".repeat(16);
+  const view = setup([market([plugin()], { source })]);
+  view.terminal.columns = 80;
+  for (const input of [right, right, enter, down]) {
+    view.key(input);
+  }
+
+  const narrow = view.screen();
+
+  // act
+  view.terminal.columns = 81;
+  const wide = view.screen();
+  const opened = view.key(enter);
+
+  // assert
+  assert.match(narrow, /…[\s\S]*Browse plugins \(1\)\n❯ Info/u);
+  assert.ok(wide.includes(source), wide);
+  assert.match(wide, /❯ Browse plugins \(1\)/u);
+  assert.doesNotMatch(wide, /Info/u);
+  assert.match(opened, /❯ ○ fmt/u);
+});
+
 test("keeps a missing source in Installed and in its scoped marketplace", async () => {
   // arrange
   const view = setup([market([installed({ version: undefined })])]);
