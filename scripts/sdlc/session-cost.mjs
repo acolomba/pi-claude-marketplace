@@ -53,6 +53,7 @@ function newSummary(label) {
     injected: new Map(),
     reads: [],
     checks: [],
+    compactions: [],
     toolSeconds: 0,
   };
 }
@@ -123,6 +124,10 @@ function summarize(label, text, since) {
       noteAttachment(summary, entry.attachment);
     }
 
+    if (entry.subtype === "compact_boundary") {
+      summary.compactions.push(entry.compactMetadata);
+    }
+
     // One request spans several transcript lines, and the last line holds its final usage.
     if (entry.type === "assistant" && entry.message.usage !== undefined) {
       summary.requests.set(entry.requestId, entry.message.usage);
@@ -153,6 +158,13 @@ function agentLines(summary) {
       `${thousands(total((usage) => usage.cache_read_input_tokens))} cached input, ` +
       `${thousands(total((usage) => usage.output_tokens))} output`,
   ];
+  for (const { preTokens, durationMs } of summary.compactions) {
+    lines.push(
+      `  compacted at ${thousands(preTokens)} tokens in ${(durationMs / 1000).toFixed(0)} s, ` +
+        "which injects the files below again",
+    );
+  }
+
   for (const [name, characters] of summary.injected) {
     lines.push(`  injected ${name}: ${thousands(characters)} characters`);
   }
