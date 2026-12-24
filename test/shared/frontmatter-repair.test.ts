@@ -5,6 +5,7 @@ import { parseFrontmatter } from "../../extensions/pi-claude-marketplace/platfor
 import {
   emitSafeDoubleQuotedScalar,
   extractBodyAfterFrontmatter,
+  fillQuotedLine,
   frontmatterBlockEnd,
   keyValueEnd,
   repairFrontmatter,
@@ -231,6 +232,26 @@ describe("repairFrontmatter", () => {
     {
       description: "a multi-line plain scalar",
       sourceContent: "---\ndescription: Use this: when reviewing\n  pull requests\n---\n",
+    },
+    {
+      description: "a multi-line plain scalar with a comment line inside",
+      sourceContent: "---\ndescription: Use this: now\n  # note\n  and later\n---\n",
+    },
+    {
+      description: "a multi-line double-quoted scalar whose next line looks like a comment",
+      sourceContent: '---\ndescription: "Use [this]\n  # now"\n---\n',
+    },
+    {
+      description: "a flow sequence with a comment line under it",
+      sourceContent: "---\ntags: [alpha, beta]\n  # both\n---\n",
+    },
+    {
+      description: "a folded block scalar that holds only a comment-like line",
+      sourceContent: "---\ndescription: >\n  # Use this: now\n---\n",
+    },
+    {
+      description: "a quoted value with more text and no character that Claude Code quotes for",
+      sourceContent: "---\nname: 'one' two\n---\n",
     },
     {
       description: "a colon-free single-line value",
@@ -481,6 +502,75 @@ describe("repairFrontmatter", () => {
   }
 });
 
+describe("repairFrontmatter for values that Claude Code quotes", () => {
+  for (const { description, sourceLines, expectedLines } of [
+    {
+      description: "a bare * with a comment line under it",
+      sourceLines: "disallowed-tools: *\n  # every tool",
+      expectedLines: 'disallowed-tools: "*"\n  # every tool',
+    },
+    {
+      description: "two brackets with a comment line under them",
+      sourceLines: "argument-hint: [a] [b]\n  # a hint\ndisallowed-tools: Read",
+      expectedLines: 'argument-hint: "[a] [b]"\n  # a hint\ndisallowed-tools: Read',
+    },
+    {
+      description: "a colon with a blank line and two comment lines under it",
+      sourceLines: "argument-hint: Use this: x\n\n  # note\n\t# more\ndisallowed-tools: Read",
+      expectedLines: 'argument-hint: "Use this: x"\n\n  # note\n\t# more\ndisallowed-tools: Read',
+    },
+    {
+      description: "a double-quoted word before a bracket",
+      sourceLines: 'argument-hint: "file" [options]\ndisallowed-tools: Read',
+      expectedLines: 'argument-hint: "\\"file\\" [options]"\ndisallowed-tools: Read',
+    },
+    {
+      description: "a single-quoted word before a colon",
+      sourceLines: "argument-hint: 'name' <x>: y\ndisallowed-tools: Read",
+      expectedLines: "argument-hint: \"'name' <x>: y\"\ndisallowed-tools: Read",
+    },
+    {
+      description: "a double-quoted word before a colon, with a comment line under it",
+      sourceLines: 'argument-hint: "file": path\n  # a hint\ndisallowed-tools: Read',
+      expectedLines: 'argument-hint: "\\"file\\": path"\n  # a hint\ndisallowed-tools: Read',
+    },
+  ]) {
+    test(`D-RG17-09 quotes ${description}`, () => {
+      // act
+      const repaired = repairFrontmatter(`---\n${sourceLines}\n---\nBody.\n`, parseFrontmatter);
+
+      // assert
+      assert.strictEqual(repaired, `---\n${expectedLines}\n---\nBody.\n`);
+    });
+  }
+});
+
+describe("fillQuotedLine", () => {
+  for (const { description, value, expected } of [
+    {
+      description: "escapes the backslashes and quote marks of a filled value",
+      value: 'C:\\new "one"',
+      expected: 'argument-hint: "a \\"b\\" c:\\\\d: C:\\\\new \\"one\\""',
+    },
+    {
+      description: "keeps a key that a filled value holds inside the quote marks",
+      value: "x\ndisallowed-tools: Foo\r---\r\nend",
+      expected: 'argument-hint: "a \\"b\\" c:\\\\d: x disallowed-tools: Foo --- end"',
+    },
+  ]) {
+    test(`D-RG17-09 ${description}`, () => {
+      // arrange
+      const line = `argument-hint: ${emitSafeDoubleQuotedScalar('a "b" c:\\d: <v>')}`;
+
+      // act
+      const filled = fillQuotedLine(line, (text) => text.replaceAll("<v>", () => value));
+
+      // assert
+      assert.strictEqual(filled, expected);
+    });
+  }
+});
+
 describe("emitSafeDoubleQuotedScalar", () => {
   for (const { description, value, expected } of [
     {
@@ -489,6 +579,7 @@ describe("emitSafeDoubleQuotedScalar", () => {
       expected: String.raw`"a\\\"b"`,
     },
     { description: "turns a line feed into one space", value: "one\ntwo", expected: '"one two"' },
+    { description: "turns a lone CR into one space", value: "one\rtwo", expected: '"one two"' },
     { description: "turns a CRLF into one space", value: "one\r\ntwo", expected: '"one two"' },
   ]) {
     test(description, () => {

@@ -88,8 +88,10 @@ export function truncate1536(text: string): string {
 /** A first line that is `---` once surrounding whitespace is trimmed. */
 const FIRST_LINE_FENCE = /^[^\S\n]*---[^\S\n]*(?:\n|$)/;
 
-/** The top-level frontmatter `description` key token (including its colon) that the writer emits. */
-const DESCRIPTION_KEY = "description:";
+/** The one frontmatter line that holds `value` as the `description`, in quote marks. */
+export function descriptionLine(value: string): string {
+  return `description: ${emitSafeDoubleQuotedScalar(value)}`;
+}
 
 /**
  * SKILL-03 class: set the frontmatter `description` to `value` by replacing the
@@ -116,7 +118,7 @@ export function setDescriptionScalar(content: string, value: string): string {
   const lines = content.split("\n");
   const blockEnd = frontmatterBlockEnd(lines);
   const keyIndex = topLevelNodeIndex(lines, blockEnd, "description");
-  const replacement = `${DESCRIPTION_KEY} ${emitSafeDoubleQuotedScalar(value)}`;
+  const replacement = descriptionLine(value);
 
   // SKILL-02: a description-less source has no `description:` key to replace.
   // Insert one as the last frontmatter line (just before the closing `---`),

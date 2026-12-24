@@ -86,3 +86,83 @@ Feature: Slash command run tool limits
       | tool result | bash failed: Permission to use Bash has been denied.                                             |
       | assistant   | tool call pi_claude_marketplace_list {}                                                          |
       | tool result | pi_claude_marketplace_list failed: Permission to use pi_claude_marketplace_list has been denied. |
+
+  Scenario: A command whose bare * has a comment on the next line has each call of its run refused (D-RG17-09)
+    Given pi runs with the scripted model
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the slash command "guard" with this command file:
+      """
+      ---
+      description: Guards the notes.
+      disallowed-tools: *
+        # every tool
+      ---
+
+      Touch nothing.
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project", which did not fail
+    Given the user has reloaded pi
+    Given the project holds the file "notes.txt" with the text "kept" for a tool hook
+    Given the scripted model plays these steps:
+      | reply | tool                       | arguments              |
+      |       | read                       | {"path":"notes.txt"}   |
+      |       | bash                       | {"command":"echo one"} |
+      |       | pi_claude_marketplace_list | {}                     |
+      | Kept. |                            |                        |
+    When the user prompts "/demo:guard"
+    Then the model call 4 receives these messages:
+      | role        | text                                                                                             |
+      | user        | Touch nothing.                                                                                   |
+      | assistant   | tool call read {"path":"notes.txt"}                                                              |
+      | tool result | read failed: Permission to use Read has been denied.                                             |
+      | assistant   | tool call bash {"command":"echo one"}                                                            |
+      | tool result | bash failed: Permission to use Bash has been denied.                                             |
+      | assistant   | tool call pi_claude_marketplace_list {}                                                          |
+      | tool result | pi_claude_marketplace_list failed: Permission to use pi_claude_marketplace_list has been denied. |
+
+  Scenario: Installing a command whose limit an option value would replace is refused (D-RG17-09)
+    Given pi runs with the scripted model
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {
+        "name": "demo",
+        "version": "1.0.0",
+        "userConfig": {
+          "mode": {
+            "type": "string",
+            "title": "Mode",
+            "description": "The mode.",
+            "default": "a\ndisallowed-tools: Foo"
+          }
+        }
+      }
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has the slash command "guard" with this command file:
+      """
+      ---
+      description: Guards the notes.
+      disallowed-tools: "*"
+      argument-hint: ${user_config.mode}
+      ---
+
+      Touch nothing.
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    When the user runs "/claude:plugin install demo@fixtures --scope project"
+    Then the result has these fields:
+      | kind         | cascade                        |
+      | severity     | error                          |
+      | needs reload | false                          |
+      | summary      | A plugin operation has failed. |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id            | name | status | reasons | scope   | version | cause chain                                                                                                                                             | cause truncated | leaks | rollback partial |
+      | fixtures         | project           | demo@fixtures | demo | failed |         | project | 1.0.0   | command "demo:guard" of plugin "demo" could not be staged, Map keys must be unique at line 4, column 1:\n\nargument-hint: a\ndisallowed-tools: Foo\n^\n | false           |       |                  |
+    Then the project scope has no installed plugins

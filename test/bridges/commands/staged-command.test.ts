@@ -485,6 +485,11 @@ for (const { title, sourceLines, stagedLines } of [
     stagedLines: '"disallowed-tools": "*"\n',
   },
   {
+    title: "a bare * above a comment line",
+    sourceLines: "disallowed-tools: *\n  # every tool\n",
+    stagedLines: '"disallowed-tools": "*"\n',
+  },
+  {
     title: "an argument hint of two brackets beside a tool list",
     sourceLines: "argument-hint: [a] [b]\ndisallowed-tools: [Read, Bash]\n",
     stagedLines: '"argument-hint": "[a] [b]"\n"disallowed-tools": ["Read","Bash"]\n',
@@ -542,6 +547,89 @@ test("D-RG17-09 escapes a plugin path that the repair puts in quote marks", asyn
     fieldWarnings: [],
   });
 });
+
+for (const { title, value, hint } of [
+  { title: "a repeated key", value: "a\ndisallowed-tools: Foo", hint: "a disallowed-tools: Foo" },
+  { title: "a closing fence", value: "a\n---\nb", hint: "a --- b" },
+  { title: "a new key", value: "a\ncontext: fork", hint: "a context: fork" },
+  { title: "a reference to another option", value: "${user_config.y}", hint: "${user_config.y}" },
+]) {
+  test(`D-RG17-09 keeps the limit of a repaired command whose hint gets ${title}`, async (t) => {
+    // arrange
+    const command = await commandWithSource(
+      t,
+      "---\ndescription: Deploys.\nargument-hint: Use: ${user_config.x}\ndisallowed-tools: Read\n---\nShip it.\n",
+    );
+    const options = {
+      values: new Map([
+        ["x", value],
+        ["y", 'q"q\n'],
+      ]),
+      sensitive: new Set<string>(),
+    };
+
+    // act
+    const staged = await buildStagedCommand(command, { ...context, options });
+
+    // assert
+    assert.deepStrictEqual(staged, {
+      text: `---\n"description": "Deploys."\n"argument-hint": "Use: ${hint}"\n"disallowed-tools": "Read"\n${RECORD_LINE}---\nShip it.\n`,
+      fieldWarnings: [],
+    });
+  });
+}
+
+for (const { title, sourceLines, value, message } of [
+  {
+    title: "repeats the limit of a source that parses",
+    sourceLines: "disallowed-tools: Read\nargument-hint: ${user_config.x}\n",
+    value: "a\ndisallowed-tools: Foo",
+    message: /^Map keys must be unique at line /,
+  },
+  {
+    title: "adds a key to a repaired source",
+    sourceLines: "argument-hint: [a] [b]\nlicense: ${user_config.x}\n",
+    value: "a\ncontext: fork",
+    message: /^command "acme:deploy" cannot be staged, because /,
+  },
+  {
+    title: "ends the block of a source that parses",
+    sourceLines: "argument-hint: ${user_config.x}\ndisallowed-tools: Read\n",
+    value: "a\n---\nb",
+    message: /^command "acme:deploy" cannot be staged, because /,
+  },
+  {
+    title: "ends the author's quote marks in a repaired source",
+    sourceLines:
+      "argument-hint: [a] [b]\nwhen_to_use: 'in ${user_config.x}'\ndisallowed-tools: Read\n",
+    value: "/o'b",
+    message: /^Unexpected scalar at node end at line /,
+  },
+  {
+    title: "is a mapping entry in place of a text",
+    sourceLines: "argument-hint: ${user_config.x}\ndisallowed-tools: Read\n",
+    value: "a: b",
+    message: /^Nested mappings are not allowed in compact mappings at line /,
+  },
+  {
+    title: "is a bare * in place of a text",
+    sourceLines: "disallowed-tools: ${user_config.x}\n",
+    value: "*",
+    message: /^Alias cannot be an empty string at line /,
+  },
+]) {
+  test(`D-RG17-09 refuses a command when an option value ${title}`, async (t) => {
+    // arrange
+    const command = await commandWithSource(
+      t,
+      `---\ndescription: Deploys.\n${sourceLines}---\nShip it.\n`,
+    );
+    const options = { values: new Map([["x", value]]), sensitive: new Set<string>() };
+
+    // act & assert
+    await assert.rejects(buildStagedCommand(command, { ...context, options }), { message });
+  });
+}
 
 test("D-CF3-09 reports no dropped field for a source whose frontmatter does not parse", async (t) => {
   // arrange

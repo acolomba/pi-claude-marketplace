@@ -93,3 +93,80 @@ PASSED. The commits `20cde773` (code) and `2e47b5f0` (one corrected test row) ar
 | cucumber, `builtin` profile, the five changed feature files | 0 |
 
 `npm run check` and the whole cucumber suite did not run here. They run after the merge.
+
+## Second pass
+
+This section covers CR-02, CR-03, WR-01, WR-02 and IN-02 of the second pass in `17-REVIEW.md`. It corrects the first part of this file in two points. The variables are no longer filled before the repair. And a source with an indented comment line, or with a value that starts with a quoted word, no longer stays broken when Claude Code repairs it. D-RG17-09 still waits for the maintainer's review.
+
+### What changed
+
+- **CR-02, IN-02:** `domain/skill-source-frontmatter.ts` has a new function, `fillSkillSource`, that both kinds use. The source is read and repaired first, and only then filled, once. A line that the repair quoted gets its value filled and quoted again, so a line break or a quote mark in it is escaped. Every other line is filled as text. Then the filled frontmatter is parsed and compared with the source. The install is refused when it does not parse, when it has other keys, when it closes earlier, or when a name in `disallowed-tools` is gone.
+- **CR-03:** `shared/frontmatter-repair.ts` reads a value as one line when only blank lines and indented comment lines follow it. A value that starts with a quoted word is quoted when YAML refuses it alone and it holds one of the characters for which Claude Code quotes a value. `"a" b` holds none, so it stays unreadable, as in Claude Code. The tests that use `name: 'one' two` as unreadable input did not change.
+- **WR-01:** the filling runs outside the step that writes the `malformed` placeholder, so a failure after it refuses the install.
+- **WR-02:** a skill fills its text once. The skill's `description` was filled twice before the first fix too, and it is now filled once.
+- A lone CR in a value becomes a space inside quote marks, because Pi reads it as a line break.
+
+The check on names in `disallowed-tools` goes further than a comparison of keys. In `disallowed-tools: ${user_config.x}, Read`, the value `Bash #` keeps the key but turns `Read` into a comment.
+
+### Results
+
+The rows of the review, now the same for a skill and a command:
+
+| Source and option value | Result |
+| --- | --- |
+| a source that parses, limit `Read`, value `a\ndisallowed-tools: Foo` | install refused, `Map keys must be unique` |
+| `argument-hint: Use: ${user_config.x}` after or before the limit, with that value, `a\n---\nb`, or `a\ncontext: fork` | limit `Read` holds, and the value is text of the hint |
+| `argument-hint: [a] [b]` and `when_to_use: 'in <value>'`, value `/o'b` | install refused |
+| the same hint, `x` = `${user_config.y}` | `${user_config.y}` stays text |
+| `argument-hint: ${user_config.x}`, value `a: b` | install refused |
+| `disallowed-tools: ${user_config.x}`, value `*` | install refused |
+| the five forms of CR-03 | repaired, and the limit holds |
+
+### Red output
+
+Both scenarios are in `features/slash-command/run-tool-limits.feature`. They ran against the source of the base commit and failed, with exit code 1 (`3 scenarios (1 passed, 2 failed)`):
+
+- "A command whose bare \* has a comment on the next line has each call of its run refused (D-RG17-09)": `read returned: kept` in place of `read failed: Permission to use Read has been denied.`, and the same for `bash` and `pi_claude_marketplace_list`.
+- "Installing a command whose limit an option value would replace is refused (D-RG17-09)": severity `info` in place of `error`, because the install went through.
+
+The new unit rows ran against the same source. In the two stage test files, 20 new rows failed. Four passed, because the base commit already gave the right result: a command keeps `${user_config.y}` as text, and a skill refuses a repeated key, `a: b`, and `*` when its source parses. The rows for the repair failed for each form of CR-03.
+
+### Agents
+
+The agents bridge fills variables only in an agent's body and in the bodies of its preloaded skills (`bridges/agents/convert.ts`, `bridges/agents/skill-preload.ts`). Its frontmatter is never filled, so CR-02, WR-01 and WR-02 do not apply. It gets the fix of CR-03 through the shared repair.
+
+### Changed test
+
+`cleans the partial staging tree when substituted frontmatter is invalid` in `test/bridges/skills/stage.test.ts` expects another line number in the YAML error, because the text is now checked before the record line is added.
+
+### Left for the executor of the planning files and guides
+
+- `.planning/PROJECT.md`: the row for D-RG17-09 needs the rule about filled values and the two forms of CR-03.
+- `.planning/codebase/ARCHITECTURE.md` and `STRUCTURE.md`: `domain/skill-source-frontmatter.ts` also fills the variables. In `bridges/skills/stage.ts`, the reference rewrites now run before the name and description, and the filling runs last.
+- `docs/skills-commands-compatibility.md`: say that a filled value that would change the frontmatter refuses the install. The divergence table's row for frontmatter that does not parse can name it too.
+- `docs/mcp-compatibility.md`: "quotes each one-line value that is not quoted" leaves out a value such as `"file" [options]`, and the list of what stays unreadable names every value with text after its closing quote mark. Only one with none of Claude Code's characters stays unreadable.
+- `CHANGELOG.md`: check whether the entry describes option values in frontmatter.
+
+### Notes
+
+- A command still rewrites `<plugin>:<skill>` references after the filling, as before, so an option value that spells one is rewritten. A skill rewrites them before the filling.
+- `"a" [b] "c"`, which starts and ends with a quote mark, is quoted here. Claude Code was not measured for it.
+
+## Threat Flags (second pass)
+
+None -- no security-relevant surface outside the findings was introduced. A filled value is checked against the author's source before anything is staged.
+
+## Self-Check (second pass)
+
+PASSED, with one deviation. The commit `610c55c7` holds the code, the tests and the two scenarios. Its hook ran `npm run check:commit`.
+
+| Check | Exit code |
+| --- | --- |
+| `npm run check:static`, first run | 1: ESLint named one source line and one test title. After the two edits, `npm run lint` passes, and the commit hook ran the whole static check again |
+| `npm run test:coverage:direct -- <module>` for each of the five changed modules | 0 |
+| the unit tests of `test/bridges`, `test/domain`, `test/shared`, `test/orchestrators` and `test/edge`, 474 files, 25,540 tests | 0 |
+| cucumber, `adapter` profile: `features/skill`, `features/slash-command` and `features/agent`, 478 scenarios | 0 |
+
+Deviation: the first run of the 474 unit test files, and the smaller runs before it, did not load `scripts/isolated-pi-home.mjs`, so they saw the real home folder. 20 tests of `workflow-claims.test.ts` failed for that reason, and all pass with the preload. No file under `~/.pi` changed. The preload also replaces `ssh`, so a test that reaches the ssh probe without a double could have started the real `ssh -T git@github.com`. That was not checked.
+
+The `builtin` profile, `npm run check` and the whole cucumber suite did not run here.
