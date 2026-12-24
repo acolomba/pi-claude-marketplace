@@ -181,7 +181,7 @@ The [case inventory](phases/01-persistent-browser-and-first-install/01-CASES.md)
   4. Keyboard paging, bounds and mouse controls reach the first and last rows of the full sorted or filtered list and show the visible range. With a fixed viewport, navigation formats only visible rows and a bounded margin as catalogs and histories grow.
   5. At 60×20 and above, the logo, glyphs, wrapped controls, focus and hints fit, including in monochrome. Empty lists, canceled clicks, drags, key releases and undersized terminals cannot activate hidden actions. Resizing restores the usable view.
 
-**Plans**: 6/8 plans executed in 8 waves
+**Plans**: 7/8 plans executed in 8 waves
 **UI hint**: yes
 
 Plans:
@@ -204,7 +204,7 @@ Plans:
 - [x] 02-06-PLAN.md — Page, scroll, click and drag through long lists.
 
 **Wave 7** *(blocked on Wave 6 completion)*
-- [ ] 02-07-PLAN.md — Show complete plugin facts in rows and Info.
+- [x] 02-07-PLAN.md — Show complete plugin facts in rows and Info.
 
 **Wave 8** *(blocked on Wave 7 completion)*
 - [ ] 02-08-PLAN.md — Run the full comparison and production audit on one tree.
@@ -309,7 +309,7 @@ the same Inherit choice as the prototype’s Autoapply matrix.
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
 | 1. Persistent Browser and First Install | 17/17 | Complete    | 2026-12-23 |
-| 2. Search and Navigation | 6/8 | In Progress | - |
+| 2. Search and Navigation | 7/8 | In Progress | - |
 | 3. Fetch, Messages and Reload | 0/TBD | Not started | - |
 | 4. Compatibility and Batch Installs | 0/TBD | Not started | - |
 | 5. Installed Plugin Management | 0/TBD | Not started | - |
