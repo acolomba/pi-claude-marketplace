@@ -5,10 +5,17 @@
 // typed skill or command (D-RG6-03). Both run SubagentStop through
 // `runObservedSubagentStop`, with Claude Code's payload (HEVT-06, D-RG4-05).
 //
-// A fork's child is pi-subagents' own, so its SubagentStart runs once the
-// delegation is answered, when its additional context can no longer reach the
-// child. `agent_id` is the fork's request id in both events, the one id that
-// pi-subagents' `started` event and its response share.
+// D-FCH-04: a child that runs its own hooks marks each event that it ran. The
+// main session runs only the events of a fork that have no mark, when the
+// fork's runner reports them. The additional context of a SubagentStart hook
+// can then no longer reach the child. `agent_id` is the id of the child's
+// session when the child left a report, so its start and its end name the same
+// child whoever runs them. Without a report it is the fork's request id, the
+// one id that pi-subagents' `started` event and its response share.
+//
+// The observer of `subagent` calls checks the marks before it comes here, and
+// finds a report by the child's session id. So the check is in the fork's
+// observer, and not in `runObservedSubagentStop`.
 
 import path from "node:path";
 
@@ -24,7 +31,7 @@ import { runSubagentStart } from "./subagent-start.ts";
 import type { ExtensionAPI, ExtensionContext } from "../../platform/pi-api.ts";
 import type { HookExecutor } from "./dispatch.ts";
 import type { SubagentStopEvent } from "./payloads/subagent-stop.ts";
-import type { HooksRuntime } from "./runtime.ts";
+import type { ChildMarks, HooksRuntime } from "./runtime.ts";
 import type { StopLane } from "./settle.ts";
 
 /** A child the main session observes, as its subagent events name it. */
@@ -89,7 +96,16 @@ export async function runObservedSubagentStop(
     return;
   }
 
-  showStopNotices(runtime, ctx, openNotificationRun(pi, { kind: "hook" }), lane, outcomes);
+  // D-FCH-02: the main session shows the notices of a child, also of one that
+  // another child observes.
+  const host = runtime.host({ pi, ctx });
+  showStopNotices(
+    runtime,
+    host.ctx,
+    openNotificationRun(host.pi, { kind: "hook" }),
+    lane,
+    outcomes,
+  );
   const unreached = outcomes.filter(
     ({ result }) =>
       result.kind === "block" ||
@@ -121,17 +137,40 @@ function forkTranscriptPath(
   return path.join(runs, runId, "run-0", "session.jsonl");
 }
 
-/** The subagent events of a waiting fork, which the fork's runner calls. */
+/**
+ * The child of a waiting fork, as the fork's runner reports it. Its `agentId`
+ * is the fork's request id, and its `agentType` is Claude Code's name of the
+ * agent.
+ */
+export interface ForkChild extends ObservedChild {
+  /** pi-subagents' name of the fork's agent, the key of the child's own report (D-FCH-04). */
+  readonly agent: string;
+}
+
+/** Takes the reports of a waiting fork's start and end, which the fork's runner makes. */
 export interface ForkHookObserver {
-  readonly started: (ctx: ExtensionContext, child: ObservedChild) => Promise<void>;
+  readonly started: (ctx: ExtensionContext, child: ForkChild) => Promise<void>;
   readonly stopped: (
     ctx: ExtensionContext,
-    child: ObservedChild & { readonly finalOutput: string; readonly runId: string | undefined },
+    child: ForkChild & { readonly finalOutput: string; readonly runId: string | undefined },
   ) => Promise<void>;
   readonly failed: (
     ctx: ExtensionContext,
-    child: ObservedChild & { readonly error: string },
+    child: ForkChild & { readonly error: string },
   ) => Promise<void>;
+}
+
+// D-FCH-04: the child whose `event` the main session runs, or undefined when
+// the child ran that event itself.
+function unmarkedChild(
+  runtime: HooksRuntime,
+  { agent, agentId, agentType }: ForkChild,
+  event: keyof ChildMarks,
+): ObservedChild | undefined {
+  const report = runtime.childReports?.of(agent);
+  return report?.marks[event] === true
+    ? undefined
+    : { agentId: report?.sessionId ?? agentId, agentType };
 }
 
 /**
@@ -147,14 +186,25 @@ export function createForkHookObserver(
 ): ForkHookObserver {
   return {
     started: async (ctx, child) => {
-      const contexts = await runSubagentStart(runtime, pi, ctx, executor, child);
+      const observed = unmarkedChild(runtime, child, "started");
+      if (observed === undefined) {
+        return;
+      }
+
+      const contexts = await runSubagentStart(runtime, pi, ctx, executor, observed);
       if (contexts.length > 0) {
         hookDebugLog(
           `SubagentStart: ${contexts.length} additionalContext value(s) cannot reach the child of fork ${child.agentId}`,
         );
       }
     },
-    stopped: async (ctx, { agentId, agentType, finalOutput, runId }) => {
+    stopped: async (ctx, child) => {
+      const observed = unmarkedChild(runtime, child, "ended");
+      if (observed === undefined) {
+        return;
+      }
+
+      const { finalOutput, runId } = child;
       const generation = runtime.currentGeneration();
       const file = forkTranscriptPath(ctx.sessionManager.getSessionFile(), runId);
       const transcriptPath = file !== undefined && (await fileExists(file)) ? file : undefined;
@@ -163,18 +213,24 @@ export function createForkHookObserver(
         pi,
         ctx,
         executor,
-        { agentId, agentType, transcriptPath, finalOutput },
+        { ...observed, transcriptPath, finalOutput },
         () => runtime.currentGeneration() === generation,
-        `fork ${agentId}`,
+        `fork ${child.agentId}`,
       );
     },
-    failed: async (ctx, { agentId, agentType, error }) => {
+    failed: async (ctx, child) => {
+      const observed = unmarkedChild(runtime, child, "ended");
+      if (observed === undefined) {
+        return;
+      }
+
+      const { error } = child;
       await runStopFailureEvent(
         {
           error: classifyStopFailure(error, "error"),
           ...(error === "" ? {} : { last_assistant_message: error }),
-          agent_id: agentId,
-          agent_type: agentType,
+          agent_id: observed.agentId,
+          agent_type: observed.agentType,
         },
         runtime,
         runtime.currentGeneration(),

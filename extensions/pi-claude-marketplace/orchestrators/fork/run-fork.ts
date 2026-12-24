@@ -55,11 +55,21 @@
 // `<provider>/<id>`, never as the author wrote it, and a start with no model
 // keeps the agent's own.
 //
-// D-RG6-03 / HEVT-06: the main session runs SubagentStart once pi-subagents
-// answers the delegation, then SubagentStop for a completed fork or
-// StopFailure for a failed one, with Claude Code's name of the fork's agent.
-// A cancelled fork, one that runs in the session, and one that the shutdown
-// ends run neither.
+// D-RG6-03 / HEVT-06: the runner reports the start of a waiting fork, then the
+// end of a completed or a failed one, with Claude Code's name of the fork's
+// agent. The observer of `bridges/hooks/observed-subagent.ts` runs
+// SubagentStart, SubagentStop and StopFailure for these reports. A cancelled
+// fork and one that the shutdown ends report no end, and one that runs in the
+// session reports nothing.
+//
+// D-FCH-03 / D-FCH-04: while this session offers its hooks, the launch lets the
+// child run them itself, and the observer leaves the events to the child that
+// marked them. So the runner reports the start at the first update that shows
+// the child's work. By then the child's first run has begun, so its mark exists
+// if it ever will. A child that showed no work has its start reported at its
+// end. Without the offer no child can leave a mark, and the runner reports the
+// start once pi-subagents answers the delegation. In both cases the report of
+// the end waits for that of the start.
 //
 // T-06-02 / T-06-21: a wait ends only on pi-subagents' answer, at the session's
 // shutdown, which cancels each open delegation first, or at the start's stop
@@ -92,6 +102,7 @@ import {
 } from "./fork-launch.ts";
 import { resolveForkAgent } from "./plugin-agent.ts";
 
+import type { ForkChild, ForkHookObserver } from "../../bridges/hooks/observed-subagent.ts";
 import type { ModelRef } from "../../domain/claude-model.ts";
 import type { ForkAgentDefinition } from "../../domain/fork-agent.ts";
 import type { ForkFrontmatter, ForkToolEnd } from "../../domain/fork-plan.ts";
@@ -139,25 +150,6 @@ export type ForkEnd =
 
 type ForkResult = Extract<ForkEnd, { readonly kind: "result" }>;
 
-/** A fork's child as its subagent events name it: the request id and Claude Code's agent name. */
-export interface ForkChild {
-  readonly agentId: string;
-  readonly agentType: string;
-}
-
-/** The subagent events of a waiting fork, which the main session runs. */
-export interface ForkHooks {
-  readonly started: (ctx: ExtensionContext, child: ForkChild) => Promise<void>;
-  readonly stopped: (
-    ctx: ExtensionContext,
-    child: ForkChild & { readonly finalOutput: string; readonly runId: string | undefined },
-  ) => Promise<void>;
-  readonly failed: (
-    ctx: ExtensionContext,
-    child: ForkChild & { readonly error: string },
-  ) => Promise<void>;
-}
-
 /** The forks of one extension load. */
 export interface ForkRunner {
   readonly run: (start: ForkStart, ctx: ExtensionContext) => Promise<ForkEnd>;
@@ -170,7 +162,14 @@ export interface ForkRunnerOptions {
   readonly createRequestId?: () => string;
   /** The tool limits of the session's open run now; none while no run is open. */
   readonly openLimits: () => readonly string[];
-  readonly hooks: ForkHooks;
+  /** Takes the reports of a waiting fork's start and end. */
+  readonly hooks: ForkHookObserver;
+  /**
+   * D-FCH-03: whether the children of this session can run its hooks
+   * themselves now. An absent option means no. Do not ask the slot of the offer
+   * instead: with several sessions in one process it can hold another one's.
+   */
+  readonly offersHooks?: () => boolean;
   /** The holder of the launches that the children read; `globalThis` in production. */
   readonly slot?: object;
   /** Whether the child entry's file is there; production checks the file. */
@@ -372,7 +371,32 @@ function stopped(
 }
 
 async function noHooks(): Promise<void> {
-  // A background launch runs no hook in the main session.
+  // A background launch reports no start, and a child that may run its own
+  // hooks has its start reported later.
+}
+
+/** D-FCH-04: how the runner reports the start of a fork's child. */
+interface StartReport {
+  /** Whether the child may run its own hooks, so that its start is reported once it shows work. */
+  readonly hooked: boolean;
+  /** Reports the start at the first call; each call gives the promise of that report. */
+  readonly report: () => Promise<void>;
+}
+
+// `task`, run at the first call only.
+function once(task: () => Promise<void>): () => Promise<void> {
+  let run: Promise<void> | undefined;
+  return () => (run ??= task());
+}
+
+// `response`, once the start of its child is reported.
+async function reportedAfter(
+  response: Promise<DelegationResponse>,
+  report: () => Promise<void>,
+): Promise<DelegationResponse> {
+  const answer = await response;
+  await report();
+  return answer;
 }
 
 // NFR-2: a hook run that fails leaves the fork's end as it is.
@@ -393,6 +417,7 @@ export function createForkRunner(
     createRequestId = randomUUID,
     openLimits,
     hooks,
+    offersHooks = () => false,
     slot = globalThis,
     entryExists = () => pathExists(FORK_CHILD_ENTRY),
     binding,
@@ -429,17 +454,19 @@ export function createForkRunner(
   };
 
   // The response, or the end of a shutdown or a stop that comes first. The
-  // wait is open while SubagentStart runs, so a shutdown or a stop then
-  // cancels it too.
+  // hooks of the fork's start run inside the wait, so a shutdown or a stop then
+  // ends it too: at its opening, or after the response of a child that may run
+  // its own hooks.
   const wait = (
     delegation: Extract<Delegation, { kind: "answered" }>,
-    ctx: ExtensionContext,
-    child: ForkChild,
+    { hooked, report }: StartReport,
     stop: AbortSignal | undefined,
-  ): Promise<DelegationResponse | typeof SHUTDOWN | typeof STOPPED> =>
-    race(delegation.cancel, stop, delegation.response, () =>
-      runHooks("SubagentStart", () => hooks.started(ctx, child)),
-    );
+  ): Promise<DelegationResponse | typeof SHUTDOWN | typeof STOPPED> => {
+    const { cancel, response } = delegation;
+    return hooked
+      ? race(cancel, stop, reportedAfter(response, report), noHooks)
+      : race(cancel, stop, response, report);
+  };
 
   const ended = async (
     ctx: ExtensionContext,
@@ -466,9 +493,10 @@ export function createForkRunner(
     ctx: ExtensionContext,
     child: ForkChild,
     watch: MarkWatch,
+    start: StartReport,
     stop: AbortSignal | undefined,
   ): Promise<ForkEnd> => {
-    const waitEnd = await wait(delegation, ctx, child, stop);
+    const waitEnd = await wait(delegation, start, stop);
     // A shutdown or a stop has a kind, and pi-subagents' response has none.
     if ("kind" in waitEnd) {
       return waitEnd;
@@ -487,12 +515,12 @@ export function createForkRunner(
   const delegated = async (
     start: ForkStart,
     ctx: ExtensionContext,
-    requestId: string,
-    agent: string,
-    claudeName: string,
+    child: ForkChild,
     definition: ForkAgentDefinition,
     watch: MarkWatch,
+    hooked: boolean,
   ): Promise<ForkEnd> => {
+    const { agentId: requestId, agent } = child;
     const registration = registerRuntimeAgent(events, agent, definition);
     if (registration.kind === "no-owner") {
       return { kind: "inline", reason: "not-loaded" };
@@ -502,6 +530,7 @@ export function createForkRunner(
       return { kind: "result", status: "failed", text: registration.reason };
     }
 
+    const report = once(() => runHooks("SubagentStart", () => hooks.started(ctx, child)));
     let delegation: Delegation = { kind: "unanswered" };
     try {
       delegation = delegate(
@@ -514,16 +543,15 @@ export function createForkRunner(
           task: start.task,
           cwd: start.cwd,
         },
-        watch.onUpdate,
+        (update, cancel) => {
+          watch.onUpdate(update, cancel);
+          if (hooked && showsWork(update)) {
+            void report();
+          }
+        },
       );
       return delegation.kind === "answered"
-        ? await waited(
-            delegation,
-            ctx,
-            { agentId: requestId, agentType: claudeName },
-            watch,
-            start.stop,
-          )
+        ? await waited(delegation, ctx, child, watch, { hooked, report }, start.stop)
         : { kind: "inline", reason: "not-loaded" };
     } finally {
       registration.dispose();
@@ -626,8 +654,10 @@ export function createForkRunner(
       hookDebugLog("fork child entry missing", "fork");
     }
 
+    const hooked = offersHooks();
+    const launch = { rules, ...(hooked ? { hooks: { claudeAgent: claudeName } } : {}) };
     // T-06-16: two forks never share a launch.
-    if (setForkLaunch(agent, { rules }, slot) === "taken") {
+    if (setForkLaunch(agent, launch, slot) === "taken") {
       return { kind: "result", status: "failed", text: LAUNCH_TAKEN };
     }
 
@@ -636,11 +666,10 @@ export function createForkRunner(
       return await delegated(
         start,
         ctx,
-        requestId,
-        agent,
-        claudeName,
+        { agentId: requestId, agentType: claudeName, agent },
         childDefinition(definition, start, thinking, withEntry),
         markWatch(agent, slot, withEntry ? check : "none"),
+        hooked,
       );
     } finally {
       deleteForkLaunch(agent, slot);

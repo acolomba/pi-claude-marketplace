@@ -19,7 +19,10 @@ import { createHermeticEnvironment } from "../../platform/hermetic-environment.t
 
 import type { HookExecutor } from "../../../extensions/pi-claude-marketplace/bridges/hooks/dispatch.ts";
 import type { HookExecResult } from "../../../extensions/pi-claude-marketplace/bridges/hooks/exec-result.ts";
-import type { HooksRuntime } from "../../../extensions/pi-claude-marketplace/bridges/hooks/runtime.ts";
+import type {
+  ChildReports,
+  HooksRuntime,
+} from "../../../extensions/pi-claude-marketplace/bridges/hooks/runtime.ts";
 import type {
   ExtensionAPI,
   ExtensionContext,
@@ -27,11 +30,19 @@ import type {
 
 type ObservedEvent = "SubagentStart" | "SubagentStop" | "StopFailure";
 
-const FORK = { agentId: "1a2b3c4d-request", agentType: "Explore" } as const;
+const FORK = {
+  agentId: "1a2b3c4d-request",
+  agentType: "Explore",
+  agent: "Explore-fork-1a2b3c4d",
+} as const;
 
-// A runtime whose buckets each hold one hook per plugin named.
-function runtimeOf(buckets: Partial<Record<ObservedEvent, readonly string[]>>): HooksRuntime {
-  const runtime = createHooksRuntime();
+// A runtime whose buckets each hold one hook per plugin named; `childReports`
+// answers for the children that run their own hooks.
+function runtimeOf(
+  buckets: Partial<Record<ObservedEvent, readonly string[]>>,
+  childReports?: ChildReports,
+): HooksRuntime {
+  const runtime = createHooksRuntime(childReports === undefined ? {} : { childReports });
   for (const [claudeEvent, plugins] of Object.entries(buckets) as [ObservedEvent, string[]][]) {
     runtime.setRoutingBucket(
       claudeEvent,
@@ -163,7 +174,7 @@ for (const { title, current, onlyPrompt, fork } of [
     // act
     if (fork) {
       const observer = createForkHookObserver(runtime, session.pi, executor);
-      await observer.stopped(session.ctx, { ...child, finalOutput: "Done.", runId: undefined });
+      await observer.stopped(session.ctx, { ...FORK, finalOutput: "Done.", runId: undefined });
     } else {
       await runObservedSubagentStop(
         runtime,
@@ -602,4 +613,132 @@ test("D-RG6-03: a fork's failure with no error text leaves the message out", asy
       event: { error: "unknown", agent_id: FORK.agentId, agent_type: "Explore" },
     },
   ]);
+});
+
+const EVERY_EVENT = {
+  SubagentStart: ["starter"],
+  SubagentStop: ["stopper"],
+  StopFailure: ["failure"],
+} as const;
+
+// The report of the child of `FORK`, under its agent's name.
+function reportOf(marks: { readonly started: boolean; readonly ended: boolean }): ChildReports {
+  return {
+    expected: () => false,
+    of: (key) => (key === FORK.agent ? { sessionId: "child-session", marks } : undefined),
+  };
+}
+
+for (const { marks, seen } of [
+  {
+    marks: { started: true, ended: true },
+    seen: [],
+  },
+  {
+    marks: { started: true, ended: false },
+    seen: [
+      ["stopper", "child-session"],
+      ["failure", "child-session"],
+    ],
+  },
+  {
+    marks: { started: false, ended: true },
+    seen: [["starter", "child-session"]],
+  },
+  {
+    marks: { started: false, ended: false },
+    seen: [
+      ["starter", "child-session"],
+      ["stopper", "child-session"],
+      ["failure", "child-session"],
+    ],
+  },
+]) {
+  test(`D-FCH-04: with the marks ${JSON.stringify(marks)} the main session runs ${JSON.stringify(seen.map(([hook]) => hook))}, under the child's session id`, async () => {
+    // arrange
+    const { executor, observed } = hookRecorder();
+    const session = mainSession(undefined);
+    const observer = createForkHookObserver(
+      runtimeOf(EVERY_EVENT, reportOf(marks)),
+      session.pi,
+      executor,
+    );
+
+    // act
+    await observer.started(session.ctx, FORK);
+    await observer.stopped(session.ctx, { ...FORK, finalOutput: "Done.", runId: undefined });
+    await observer.failed(session.ctx, { ...FORK, error: "boom" });
+
+    // assert
+    assert.deepStrictEqual(
+      observed.map(({ pluginId, event }) => [
+        pluginId,
+        (event as { readonly agent_id: string }).agent_id,
+      ]),
+      seen,
+    );
+  });
+}
+
+test("D-FCH-04: a fork whose child left no report keeps its request id in each event", async () => {
+  // arrange
+  const { executor, observed } = hookRecorder();
+  const session = mainSession(undefined);
+  const observer = createForkHookObserver(
+    runtimeOf(EVERY_EVENT, reportOf({ started: true, ended: true })),
+    session.pi,
+    executor,
+  );
+  const other = { ...FORK, agent: "Explore-fork-5e6f7081" };
+
+  // act
+  await observer.started(session.ctx, other);
+  await observer.stopped(session.ctx, { ...other, finalOutput: "Done.", runId: undefined });
+  await observer.failed(session.ctx, { ...other, error: "boom" });
+
+  // assert
+  assert.deepStrictEqual(
+    observed.map(({ pluginId, event }) => [
+      pluginId,
+      (event as { readonly agent_id: string }).agent_id,
+    ]),
+    [
+      ["starter", FORK.agentId],
+      ["stopper", FORK.agentId],
+      ["failure", FORK.agentId],
+    ],
+  );
+});
+
+test("D-FCH-02: the notice of a child that a foreground child observes shows in the main session", async () => {
+  // arrange
+  const main = mainSession(undefined);
+  const child = mainSession(undefined);
+  const base = runtimeOf({ SubagentStop: ["stopper"] });
+  const runtime = createHooksRuntime({
+    foreground: {
+      root: { sessionId: "main-session", transcriptPath: "" },
+      projectFolder: "/project",
+      claudeAgent: () => undefined,
+      host: () => ({ pi: main.pi, ctx: main.ctx }),
+      isOpen: () => true,
+      marks: { started: true, ended: false },
+    },
+  });
+  runtime.setRoutingBucket("SubagentStop", base.getRoutingBucket("SubagentStop"));
+
+  // act
+  await runObservedSubagentStop(
+    runtime,
+    child.pi,
+    child.ctx,
+    hookRecorder({ stopper: NOTICE }).executor,
+    { ...FORK, transcriptPath: undefined, finalOutput: "Done." },
+    () => true,
+    "tool call subagent-1",
+  );
+
+  // assert
+  assert.deepStrictEqual(main.shown(), ["SubagentStop:Explore says: Checked the files."]);
+  assert.deepStrictEqual(child.shown(), []);
 });
