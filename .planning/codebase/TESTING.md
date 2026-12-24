@@ -57,12 +57,13 @@ test/
 ├── shared/
 ├── transaction/
 ├── chmod-denial.ts   # support module: whether a chmod mode denies this process (suites provoke EACCES with it)
+├── fork-child.test.ts # the fork child entry; only direct coverage runs it
 └── index.test.ts     # top-level suite for the extension factory; named as its own glob argument
 ```
 
 There is **no `test/docs` directory** — do not reference one. `test/fixtures/` and `test/live-uat/` hold zero `.test.ts` suites; `live-uat/*.mjs` are standalone command-line drivers, each invoked directly with `node test/live-uat/<file>.mjs`, never imported by any module (each carries a `fallow-ignore-file unused-file` marker for that reason).
 
-`npm test`, `npm run test:integration`, and `npm run test:e2e` partition the `.test.ts` files under `test/` with nothing left over. `npm test` takes the directories `architecture,bridges,domain,edge,orchestrators,persistence,platform,shared,transaction` plus the separately-named `test/index.test.ts`, and the other two take `test/integration/` and `test/e2e/`.
+`npm test`, `npm run test:integration`, and `npm run test:e2e` share out the `.test.ts` files under `test/`, all but `test/fork-child.test.ts`. No script names that file: direct coverage runs it with its source, so `npm run check` does. `npm test` takes the directories `architecture,bridges,domain,edge,orchestrators,persistence,platform,shared,transaction` plus the separately-named `test/index.test.ts`, and the other two take `test/integration/` and `test/e2e/`.
 
 **Naming:**
 - `<subject>.test.ts`, e.g. `atomic-json.test.ts` for `shared/atomic-json.ts`, `reconcile-planner-purity.test.ts` for the architecture gate it enforces
@@ -152,7 +153,7 @@ export interface GitOpsFake {
 ## Fixtures and Factories
 
 **Test Data:**
-- Static JSON/data fixtures live under `test/fixtures/` (e.g. `test/fixtures/hookify-hooks.json`, `test/fixtures/hooks-notification-only.json`, `test/fixtures/ralph-wiggum-hooks.json`), plus nested fixture directories like `test/fixtures/bad-imports/` and `test/fixtures/import-command/`
+- Static JSON/data fixtures live under `test/fixtures/` (e.g. `test/fixtures/hookify-hooks.json`, `test/fixtures/hooks-permission-request-only.json`, `test/fixtures/ralph-wiggum-hooks.json`), plus nested fixture directories like `test/fixtures/import-command/`
 - Programmatic seed helpers, e.g. `test/edge/handlers/marketplace-seed.ts`, build in-memory or on-disk marketplace/plugin structures for a test to install/reconcile against
 
 **Location:**
