@@ -458,7 +458,7 @@ YAML also refuses these forms, and the repair does not change them:
 
 Claude Code reads frontmatter with `Bun.YAML.parse`. In Bun 1.4.4 it refuses a block indented with tabs too, and it keeps the last copy of a repeated key. The Bun inside Claude Code may be a different version.
 
-The repair also skips a file whose lines end in a lone carriage return, as the skills bridge's repair does, so such a file with a colon in a value loads with no fields and the note below. The repair keeps the bytes of every other line, and the skills bridge stages those bytes, so changing it there is a separate decision (D-PG7-02).
+The repair also skips an agent file whose lines end in a lone carriage return, so such a file with a colon in a value loads with no fields and the note below (D-PG7-02). In a skill or command file, a lone carriage return counts as a line end, so the repair reads that file (D-RG17-09).
 
 Pi's YAML reader reports a tag it does not know, such as `tools: !Read`, as a Node warning on standard error, and the skills bridge has the same exposure. Pi's `parseFrontmatter` takes no option to turn the warning off. This is a Pi capability gap.
 
