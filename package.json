@@ -16,9 +16,9 @@
   "devDependencies": {
     "@colbymchenry/codegraph": "^1.6.2",
     "@cucumber/cucumber": "^13.3.0",
-    "@earendil-works/pi-ai": "1.9.1",
-    "@earendil-works/pi-coding-agent": "^1.9.1",
-    "@earendil-works/pi-tui": "^1.9.1",
+    "@earendil-works/pi-ai": "1.11.0",
+    "@earendil-works/pi-coding-agent": "^1.11.0",
+    "@earendil-works/pi-tui": "^1.11.0",
     "@eslint/js": "^10.0.1",
     "@stylistic/eslint-plugin": "^6.0.1",
     "@types/proper-lockfile": "^4.1.4",
@@ -62,11 +62,11 @@
   "license": "MIT",
   "name": "pi-claude-marketplace",
   "peerDependencies": {
-    "@earendil-works/pi-coding-agent": ">=1.9.1",
+    "@earendil-works/pi-coding-agent": ">=1.11.0",
     "@earendil-works/pi-tui": "*",
     "@quintinshaw/pi-dynamic-workflows": ">=3.15.0",
     "pi-mcp-adapter": ">=7.0.1",
-    "pi-subagents": ">=0.89.2",
+    "pi-subagents": ">=0.91.0",
     "typebox": "*"
   },
   "peerDependenciesMeta": {

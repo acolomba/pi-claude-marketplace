@@ -21,18 +21,18 @@ Feature: Agent project trust
     Given the user has run "/claude:plugin install demo@fixtures --scope project"
     Given the user has started a new pi session
     Given the scripted model plays these steps:
-      | reply                           | tool     | arguments                                                                                  |
-      |                                 | subagent | {"agent":"demo:reviewer","agentScope":"project","task":"Review the README.","async":false} |
-      | The README has no problems.     |          |                                                                                            |
-      | The reviewer found no problems. |          |                                                                                            |
+      | reply                           | tool     | arguments                                                                                              |
+      |                                 | subagent | {"agent":"demo:reviewer","task":"Review the README.","async":false,"options":{"agentScope":"project"}} |
+      | The README has no problems.     |          |                                                                                                        |
+      | The reviewer found no problems. |          |                                                                                                        |
     When the user prompts "Ask the reviewer to check the README."
     Then the model receives these calls:
-      | call | role        | text                                                                                                          |
-      | 1    | user        | Ask the reviewer to check the README.                                                                         |
-      | 2    | user        | task Review the README.                                                                                       |
-      | 3    | user        | Ask the reviewer to check the README.                                                                         |
-      | 3    | assistant   | tool call subagent {"agent":"demo:reviewer","agentScope":"project","task":"Review the README.","async":false} |
-      | 3    | tool result | subagent returned: The README has no problems.                                                                |
+      | call | role        | text                                                                                                                      |
+      | 1    | user        | Ask the reviewer to check the README.                                                                                     |
+      | 2    | user        | task Review the README.                                                                                                   |
+      | 3    | user        | Ask the reviewer to check the README.                                                                                     |
+      | 3    | assistant   | tool call subagent {"agent":"demo:reviewer","task":"Review the README.","async":false,"options":{"agentScope":"project"}} |
+      | 3    | tool result | subagent returned: The README has no problems.                                                                            |
 
   Scenario: An untrusted project does not run its plugin agent
     Given the project holds a pi settings file
@@ -51,16 +51,16 @@ Feature: Agent project trust
     Given the user has run "/claude:plugin install demo@fixtures --scope project"
     Given the user has started a new pi session
     Given the scripted model plays these steps:
-      | reply                                 | tool     | arguments                                                                                  |
-      |                                       | subagent | {"agent":"demo:reviewer","agentScope":"project","task":"Review the README.","async":false} |
-      | The reviewer needs a trusted project. |          |                                                                                            |
+      | reply                                 | tool     | arguments                                                                                              |
+      |                                       | subagent | {"agent":"demo:reviewer","task":"Review the README.","async":false,"options":{"agentScope":"project"}} |
+      | The reviewer needs a trusted project. |          |                                                                                                        |
     When the user prompts "Ask the reviewer to check the README."
     Then the model receives these calls:
-      | call | role        | text                                                                                                          |
-      | 1    | user        | Ask the reviewer to check the README.                                                                         |
-      | 2    | user        | Ask the reviewer to check the README.                                                                         |
-      | 2    | assistant   | tool call subagent {"agent":"demo:reviewer","agentScope":"project","task":"Review the README.","async":false} |
-      | 2    | tool result | subagent failed: error                                                                                        |
+      | call | role        | text                                                                                                                      |
+      | 1    | user        | Ask the reviewer to check the README.                                                                                     |
+      | 2    | user        | Ask the reviewer to check the README.                                                                                     |
+      | 2    | assistant   | tool call subagent {"agent":"demo:reviewer","task":"Review the README.","async":false,"options":{"agentScope":"project"}} |
+      | 2    | tool result | subagent failed: error                                                                                                    |
 
   Scenario: A trusted project runs its plugin agent with the default agent scope
     Given the project holds a pi settings file

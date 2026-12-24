@@ -22,30 +22,30 @@ Feature: Agent frontmatter
     Given the user has run "/claude:plugin install demo@fixtures --scope user"
     Given the user has reloaded pi
     Given the scripted model plays these steps:
-      | reply                 | tool     | arguments                                  |
-      |                       | subagent | {"action":"get","agent":"demo:plain"}      |
-      |                       | subagent | {"action":"get","agent":"demo:background"} |
-      |                       | subagent | {"action":"get","agent":"demo:quoted"}     |
-      | The agents are shown. |          |                                            |
+      | reply                 | tool            | arguments                   |
+      |                       | subagent_agents | {"agent":"demo:plain"}      |
+      |                       | subagent_agents | {"agent":"demo:background"} |
+      |                       | subagent_agents | {"agent":"demo:quoted"}     |
+      | The agents are shown. |                 |                             |
     When the user prompts "Show the agents."
     Then the model receives these calls:
-      | call | role        | text                                                                                                                                                                                                                                                                                                                         |
-      | 1    | user        | Show the agents.                                                                                                                                                                                                                                                                                                             |
-      | 2    | user        | Show the agents.                                                                                                                                                                                                                                                                                                             |
-      | 2    | assistant   | tool call subagent {"action":"get","agent":"demo:plain"}                                                                                                                                                                                                                                                                     |
-      | 2    | tool result | subagent returned: agent demo:plain\npath {agent dir}/agents/pi-claude-marketplace-demo-plain.md\ndescription Runs when it is asked.\naliases pi-claude-marketplace-demo-plain\nsystem prompt mode replace\ninherit project context true\ninherit skills true\nsystem prompt:\nAnswer the task.                              |
-      | 3    | user        | Show the agents.                                                                                                                                                                                                                                                                                                             |
-      | 3    | assistant   | tool call subagent {"action":"get","agent":"demo:plain"}                                                                                                                                                                                                                                                                     |
-      | 3    | tool result | subagent returned: agent demo:plain\npath {agent dir}/agents/pi-claude-marketplace-demo-plain.md\ndescription Runs when it is asked.\naliases pi-claude-marketplace-demo-plain\nsystem prompt mode replace\ninherit project context true\ninherit skills true\nsystem prompt:\nAnswer the task.                              |
-      | 3    | assistant   | tool call subagent {"action":"get","agent":"demo:background"}                                                                                                                                                                                                                                                                |
-      | 3    | tool result | subagent returned: agent demo:background\npath {agent dir}/agents/pi-claude-marketplace-demo-background.md\ndescription Runs in the background.\naliases pi-claude-marketplace-demo-background\nsystem prompt mode replace\ninherit project context true\ninherit skills true\nasync true\nsystem prompt:\nWork in the back. |
-      | 4    | user        | Show the agents.                                                                                                                                                                                                                                                                                                             |
-      | 4    | assistant   | tool call subagent {"action":"get","agent":"demo:plain"}                                                                                                                                                                                                                                                                     |
-      | 4    | tool result | subagent returned: agent demo:plain\npath {agent dir}/agents/pi-claude-marketplace-demo-plain.md\ndescription Runs when it is asked.\naliases pi-claude-marketplace-demo-plain\nsystem prompt mode replace\ninherit project context true\ninherit skills true\nsystem prompt:\nAnswer the task.                              |
-      | 4    | assistant   | tool call subagent {"action":"get","agent":"demo:background"}                                                                                                                                                                                                                                                                |
-      | 4    | tool result | subagent returned: agent demo:background\npath {agent dir}/agents/pi-claude-marketplace-demo-background.md\ndescription Runs in the background.\naliases pi-claude-marketplace-demo-background\nsystem prompt mode replace\ninherit project context true\ninherit skills true\nasync true\nsystem prompt:\nWork in the back. |
-      | 4    | assistant   | tool call subagent {"action":"get","agent":"demo:quoted"}                                                                                                                                                                                                                                                                    |
-      | 4    | tool result | subagent returned: agent demo:quoted\npath {agent dir}/agents/pi-claude-marketplace-demo-quoted.md\ndescription Runs behind quoted words.\naliases pi-claude-marketplace-demo-quoted\nsystem prompt mode replace\ninherit project context true\ninherit skills true\nasync true\nsystem prompt:\nWork behind quote.          |
+      | call | role        | text                                                                                                                                                                                                                                                                                                                                |
+      | 1    | user        | Show the agents.                                                                                                                                                                                                                                                                                                                    |
+      | 2    | user        | Show the agents.                                                                                                                                                                                                                                                                                                                    |
+      | 2    | assistant   | tool call subagent_agents {"agent":"demo:plain"}                                                                                                                                                                                                                                                                                    |
+      | 2    | tool result | subagent_agents returned: agent demo:plain\npath {agent dir}/agents/pi-claude-marketplace-demo-plain.md\ndescription Runs when it is asked.\naliases pi-claude-marketplace-demo-plain\nsystem prompt mode replace\ninherit project context true\ninherit skills true\nsystem prompt:\nAnswer the task.                              |
+      | 3    | user        | Show the agents.                                                                                                                                                                                                                                                                                                                    |
+      | 3    | assistant   | tool call subagent_agents {"agent":"demo:plain"}                                                                                                                                                                                                                                                                                    |
+      | 3    | tool result | subagent_agents returned: agent demo:plain\npath {agent dir}/agents/pi-claude-marketplace-demo-plain.md\ndescription Runs when it is asked.\naliases pi-claude-marketplace-demo-plain\nsystem prompt mode replace\ninherit project context true\ninherit skills true\nsystem prompt:\nAnswer the task.                              |
+      | 3    | assistant   | tool call subagent_agents {"agent":"demo:background"}                                                                                                                                                                                                                                                                               |
+      | 3    | tool result | subagent_agents returned: agent demo:background\npath {agent dir}/agents/pi-claude-marketplace-demo-background.md\ndescription Runs in the background.\naliases pi-claude-marketplace-demo-background\nsystem prompt mode replace\ninherit project context true\ninherit skills true\nasync true\nsystem prompt:\nWork in the back. |
+      | 4    | user        | Show the agents.                                                                                                                                                                                                                                                                                                                    |
+      | 4    | assistant   | tool call subagent_agents {"agent":"demo:plain"}                                                                                                                                                                                                                                                                                    |
+      | 4    | tool result | subagent_agents returned: agent demo:plain\npath {agent dir}/agents/pi-claude-marketplace-demo-plain.md\ndescription Runs when it is asked.\naliases pi-claude-marketplace-demo-plain\nsystem prompt mode replace\ninherit project context true\ninherit skills true\nsystem prompt:\nAnswer the task.                              |
+      | 4    | assistant   | tool call subagent_agents {"agent":"demo:background"}                                                                                                                                                                                                                                                                               |
+      | 4    | tool result | subagent_agents returned: agent demo:background\npath {agent dir}/agents/pi-claude-marketplace-demo-background.md\ndescription Runs in the background.\naliases pi-claude-marketplace-demo-background\nsystem prompt mode replace\ninherit project context true\ninherit skills true\nasync true\nsystem prompt:\nWork in the back. |
+      | 4    | assistant   | tool call subagent_agents {"agent":"demo:quoted"}                                                                                                                                                                                                                                                                                   |
+      | 4    | tool result | subagent_agents returned: agent demo:quoted\npath {agent dir}/agents/pi-claude-marketplace-demo-quoted.md\ndescription Runs behind quoted words.\naliases pi-claude-marketplace-demo-quoted\nsystem prompt mode replace\ninherit project context true\ninherit skills true\nasync true\nsystem prompt:\nWork behind quote.          |
     Then the agents folder of the user scope holds the file "pi-claude-marketplace-demo-plain.md" with this text:
       """
       ---
@@ -93,16 +93,16 @@ Feature: Agent frontmatter
     Given the user has run "/claude:plugin install demo@fixtures --scope user"
     Given the user has reloaded pi
     Given the scripted model plays these steps:
-      | reply               | tool     | arguments                               |
-      |                     | subagent | {"action":"get","agent":"demo:doubled"} |
-      | The agent is shown. |          |                                         |
+      | reply               | tool            | arguments                |
+      |                     | subagent_agents | {"agent":"demo:doubled"} |
+      | The agent is shown. |                 |                          |
     When the user prompts "Show the agent."
     Then the model receives these calls:
-      | call | role        | text                                                                                                                                                                                                                                                                                                   |
-      | 1    | user        | Show the agent.                                                                                                                                                                                                                                                                                        |
-      | 2    | user        | Show the agent.                                                                                                                                                                                                                                                                                        |
-      | 2    | assistant   | tool call subagent {"action":"get","agent":"demo:doubled"}                                                                                                                                                                                                                                             |
-      | 2    | tool result | subagent returned: agent demo:doubled\npath {agent dir}/agents/pi-claude-marketplace-demo-doubled.md\ndescription Quotes its quote marks.\naliases pi-claude-marketplace-demo-doubled\nsystem prompt mode replace\ninherit project context true\ninherit skills true\nsystem prompt:\nAnswer the task. |
+      | call | role        | text                                                                                                                                                                                                                                                                                                          |
+      | 1    | user        | Show the agent.                                                                                                                                                                                                                                                                                               |
+      | 2    | user        | Show the agent.                                                                                                                                                                                                                                                                                               |
+      | 2    | assistant   | tool call subagent_agents {"agent":"demo:doubled"}                                                                                                                                                                                                                                                            |
+      | 2    | tool result | subagent_agents returned: agent demo:doubled\npath {agent dir}/agents/pi-claude-marketplace-demo-doubled.md\ndescription Quotes its quote marks.\naliases pi-claude-marketplace-demo-doubled\nsystem prompt mode replace\ninherit project context true\ninherit skills true\nsystem prompt:\nAnswer the task. |
 
   Scenario: A user-scope agent's staged body keeps the project directory variable as written (PG-CORE-05)
     Given pi runs with the scripted model and these companions:
@@ -461,16 +461,24 @@ Feature: Agent frontmatter
     Given the user has run "/claude:plugin install demo@fixtures --scope user"
     Given the user has reloaded pi
     Given the scripted model plays these steps:
-      | reply                  | tool     | arguments                             |
-      |                        | subagent | {"action":"list","capabilities":true} |
-      | The agents are listed. |          |                                       |
+      | reply                  | tool            | arguments                |
+      |                        | subagent_agents | {"agent":"demo:loud"}    |
+      |                        | subagent_agents | {"agent":"demo:maximal"} |
+      |                        | subagent_agents | {"agent":"demo:mid"}     |
+      |                        | subagent_agents | {"agent":"demo:numeric"} |
+      | The agents are listed. |                 |                          |
     When the user prompts "List the agents."
-    Then the model receives these calls:
-      | call | role        | text                                                                                                                                                                                                                                                                                                                                                                                 |
-      | 1    | user        | List the agents.                                                                                                                                                                                                                                                                                                                                                                     |
-      | 2    | user        | List the agents.                                                                                                                                                                                                                                                                                                                                                                     |
-      | 2    | assistant   | tool call subagent {"action":"list","capabilities":true}                                                                                                                                                                                                                                                                                                                             |
-      | 2    | tool result | subagent returned: agent demo:loud, aliases pi-claude-marketplace-demo-loud: Thinks at HIGH.; thinking high\nagent demo:maximal, aliases pi-claude-marketplace-demo-maximal: Thinks at max.; thinking max\nagent demo:mid, aliases pi-claude-marketplace-demo-mid: Thinks at med.; thinking medium\nagent demo:numeric, aliases pi-claude-marketplace-demo-numeric: Thinks at 32000. |
+    Then the model call 5 receives these messages:
+      | role        | text                                                                                                                                                                                                                                                                                                               |
+      | user        | List the agents.                                                                                                                                                                                                                                                                                                   |
+      | assistant   | tool call subagent_agents {"agent":"demo:loud"}                                                                                                                                                                                                                                                                    |
+      | tool result | subagent_agents returned: agent demo:loud\npath {agent dir}/agents/pi-claude-marketplace-demo-loud.md\ndescription Thinks at HIGH.\naliases pi-claude-marketplace-demo-loud\nthinking high\nsystem prompt mode replace\ninherit project context true\ninherit skills true\nsystem prompt:\nAnswer the task.        |
+      | assistant   | tool call subagent_agents {"agent":"demo:maximal"}                                                                                                                                                                                                                                                                 |
+      | tool result | subagent_agents returned: agent demo:maximal\npath {agent dir}/agents/pi-claude-marketplace-demo-maximal.md\ndescription Thinks at max.\naliases pi-claude-marketplace-demo-maximal\nthinking max\nsystem prompt mode replace\ninherit project context true\ninherit skills true\nsystem prompt:\nAnswer the task. |
+      | assistant   | tool call subagent_agents {"agent":"demo:mid"}                                                                                                                                                                                                                                                                     |
+      | tool result | subagent_agents returned: agent demo:mid\npath {agent dir}/agents/pi-claude-marketplace-demo-mid.md\ndescription Thinks at med.\naliases pi-claude-marketplace-demo-mid\nthinking medium\nsystem prompt mode replace\ninherit project context true\ninherit skills true\nsystem prompt:\nAnswer the task.          |
+      | assistant   | tool call subagent_agents {"agent":"demo:numeric"}                                                                                                                                                                                                                                                                 |
+      | tool result | subagent_agents returned: agent demo:numeric\npath {agent dir}/agents/pi-claude-marketplace-demo-numeric.md\ndescription Thinks at 32000.\naliases pi-claude-marketplace-demo-numeric\nsystem prompt mode replace\ninherit project context true\ninherit skills true\nsystem prompt:\nAnswer the task.             |
 
   Scenario: With --map-model Claude Code's model names are listed as the models they select
     Given pi runs with the scripted model and these companions:
@@ -497,16 +505,42 @@ Feature: Agent frontmatter
     Given the user has run "/claude:plugin install demo@fixtures --scope user --map-model"
     Given the user has reloaded pi
     Given the scripted model plays these steps:
-      | reply                  | tool     | arguments                             |
-      |                        | subagent | {"action":"list","capabilities":true} |
-      | The agents are listed. |          |                                       |
+      | reply                  | tool            | arguments                  |
+      |                        | subagent_agents | {"agent":"demo:best"}      |
+      |                        | subagent_agents | {"agent":"demo:fable"}     |
+      |                        | subagent_agents | {"agent":"demo:full-id"}   |
+      |                        | subagent_agents | {"agent":"demo:haiku"}     |
+      |                        | subagent_agents | {"agent":"demo:inherit"}   |
+      |                        | subagent_agents | {"agent":"demo:opus"}      |
+      |                        | subagent_agents | {"agent":"demo:opusplan"}  |
+      |                        | subagent_agents | {"agent":"demo:sonnet"}    |
+      |                        | subagent_agents | {"agent":"demo:sonnet-1m"} |
+      |                        | subagent_agents | {"agent":"demo:unknown"}   |
+      | The agents are listed. |                 |                            |
     When the user prompts "List the agents."
-    Then the model receives these calls:
-      | call | role        | text                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
-      | 1    | user        | List the agents.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
-      | 2    | user        | List the agents.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
-      | 2    | assistant   | tool call subagent {"action":"list","capabilities":true}                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
-      | 2    | tool result | subagent returned: agent demo:best, aliases pi-claude-marketplace-demo-best: Runs on best.; model claude-opus-5-5\nagent demo:fable, aliases pi-claude-marketplace-demo-fable: Runs on fable.; model claude-fable-5-2\nagent demo:full-id, aliases pi-claude-marketplace-demo-full-id: Runs on claude-opus-4-7.; model claude-opus-4-7\nagent demo:haiku, aliases pi-claude-marketplace-demo-haiku: Runs on haiku.; model claude-haiku-5-5\nagent demo:inherit, aliases pi-claude-marketplace-demo-inherit: Runs on inherit.\nagent demo:opus, aliases pi-claude-marketplace-demo-opus: Runs on opus.; model claude-opus-5-5\nagent demo:opusplan, aliases pi-claude-marketplace-demo-opusplan: Runs on opusplan.; model claude-sonnet-5-5\nagent demo:sonnet, aliases pi-claude-marketplace-demo-sonnet: Runs on sonnet.; model claude-sonnet-5-5\nagent demo:sonnet-1m, aliases pi-claude-marketplace-demo-sonnet-1m: Runs on sonnet[1m].; model claude-sonnet-5-5\nagent demo:unknown, aliases pi-claude-marketplace-demo-unknown: Runs on gpt-5. |
+    Then the model call 11 receives these messages:
+      | role        | text                                                                                                                                                                                                                                                                                                                                     |
+      | user        | List the agents.                                                                                                                                                                                                                                                                                                                         |
+      | assistant   | tool call subagent_agents {"agent":"demo:best"}                                                                                                                                                                                                                                                                                          |
+      | tool result | subagent_agents returned: agent demo:best\npath {agent dir}/agents/pi-claude-marketplace-demo-best.md\ndescription Runs on best.\naliases pi-claude-marketplace-demo-best\nmodel claude-opus-5-5\nsystem prompt mode replace\ninherit project context true\ninherit skills true\nsystem prompt:\nAnswer the task.                        |
+      | assistant   | tool call subagent_agents {"agent":"demo:fable"}                                                                                                                                                                                                                                                                                         |
+      | tool result | subagent_agents returned: agent demo:fable\npath {agent dir}/agents/pi-claude-marketplace-demo-fable.md\ndescription Runs on fable.\naliases pi-claude-marketplace-demo-fable\nmodel claude-fable-5-2\nsystem prompt mode replace\ninherit project context true\ninherit skills true\nsystem prompt:\nAnswer the task.                   |
+      | assistant   | tool call subagent_agents {"agent":"demo:full-id"}                                                                                                                                                                                                                                                                                       |
+      | tool result | subagent_agents returned: agent demo:full-id\npath {agent dir}/agents/pi-claude-marketplace-demo-full-id.md\ndescription Runs on claude-opus-4-7.\naliases pi-claude-marketplace-demo-full-id\nmodel claude-opus-4-7\nsystem prompt mode replace\ninherit project context true\ninherit skills true\nsystem prompt:\nAnswer the task.    |
+      | assistant   | tool call subagent_agents {"agent":"demo:haiku"}                                                                                                                                                                                                                                                                                         |
+      | tool result | subagent_agents returned: agent demo:haiku\npath {agent dir}/agents/pi-claude-marketplace-demo-haiku.md\ndescription Runs on haiku.\naliases pi-claude-marketplace-demo-haiku\nmodel claude-haiku-5-5\nsystem prompt mode replace\ninherit project context true\ninherit skills true\nsystem prompt:\nAnswer the task.                   |
+      | assistant   | tool call subagent_agents {"agent":"demo:inherit"}                                                                                                                                                                                                                                                                                       |
+      | tool result | subagent_agents returned: agent demo:inherit\npath {agent dir}/agents/pi-claude-marketplace-demo-inherit.md\ndescription Runs on inherit.\naliases pi-claude-marketplace-demo-inherit\nsystem prompt mode replace\ninherit project context true\ninherit skills true\nsystem prompt:\nAnswer the task.                                   |
+      | assistant   | tool call subagent_agents {"agent":"demo:opus"}                                                                                                                                                                                                                                                                                          |
+      | tool result | subagent_agents returned: agent demo:opus\npath {agent dir}/agents/pi-claude-marketplace-demo-opus.md\ndescription Runs on opus.\naliases pi-claude-marketplace-demo-opus\nmodel claude-opus-5-5\nsystem prompt mode replace\ninherit project context true\ninherit skills true\nsystem prompt:\nAnswer the task.                        |
+      | assistant   | tool call subagent_agents {"agent":"demo:opusplan"}                                                                                                                                                                                                                                                                                      |
+      | tool result | subagent_agents returned: agent demo:opusplan\npath {agent dir}/agents/pi-claude-marketplace-demo-opusplan.md\ndescription Runs on opusplan.\naliases pi-claude-marketplace-demo-opusplan\nmodel claude-sonnet-5-5\nsystem prompt mode replace\ninherit project context true\ninherit skills true\nsystem prompt:\nAnswer the task.      |
+      | assistant   | tool call subagent_agents {"agent":"demo:sonnet"}                                                                                                                                                                                                                                                                                        |
+      | tool result | subagent_agents returned: agent demo:sonnet\npath {agent dir}/agents/pi-claude-marketplace-demo-sonnet.md\ndescription Runs on sonnet.\naliases pi-claude-marketplace-demo-sonnet\nmodel claude-sonnet-5-5\nsystem prompt mode replace\ninherit project context true\ninherit skills true\nsystem prompt:\nAnswer the task.              |
+      | assistant   | tool call subagent_agents {"agent":"demo:sonnet-1m"}                                                                                                                                                                                                                                                                                     |
+      | tool result | subagent_agents returned: agent demo:sonnet-1m\npath {agent dir}/agents/pi-claude-marketplace-demo-sonnet-1m.md\ndescription Runs on sonnet[1m].\naliases pi-claude-marketplace-demo-sonnet-1m\nmodel claude-sonnet-5-5\nsystem prompt mode replace\ninherit project context true\ninherit skills true\nsystem prompt:\nAnswer the task. |
+      | assistant   | tool call subagent_agents {"agent":"demo:unknown"}                                                                                                                                                                                                                                                                                       |
+      | tool result | subagent_agents returned: agent demo:unknown\npath {agent dir}/agents/pi-claude-marketplace-demo-unknown.md\ndescription Runs on gpt-5.\naliases pi-claude-marketplace-demo-unknown\nsystem prompt mode replace\ninherit project context true\ninherit skills true\nsystem prompt:\nAnswer the task.                                     |
 
   Scenario: Without --map-model every agent inherits the session's model
     Given pi runs with the scripted model and these companions:
@@ -526,16 +560,21 @@ Feature: Agent frontmatter
     Given the user has run "/claude:plugin install demo@fixtures --scope user"
     Given the user has reloaded pi
     Given the scripted model plays these steps:
-      | reply                  | tool     | arguments                             |
-      |                        | subagent | {"action":"list","capabilities":true} |
-      | The agents are listed. |          |                                       |
+      | reply                  | tool            | arguments               |
+      |                        | subagent_agents | {"agent":"demo:fable"}  |
+      |                        | subagent_agents | {"agent":"demo:opus"}   |
+      |                        | subagent_agents | {"agent":"demo:sonnet"} |
+      | The agents are listed. |                 |                         |
     When the user prompts "List the agents."
-    Then the model receives these calls:
-      | call | role        | text                                                                                                                                                                                                                                                  |
-      | 1    | user        | List the agents.                                                                                                                                                                                                                                      |
-      | 2    | user        | List the agents.                                                                                                                                                                                                                                      |
-      | 2    | assistant   | tool call subagent {"action":"list","capabilities":true}                                                                                                                                                                                              |
-      | 2    | tool result | subagent returned: agent demo:fable, aliases pi-claude-marketplace-demo-fable: Runs on fable.\nagent demo:opus, aliases pi-claude-marketplace-demo-opus: Runs on opus.\nagent demo:sonnet, aliases pi-claude-marketplace-demo-sonnet: Runs on sonnet. |
+    Then the model call 4 receives these messages:
+      | role        | text                                                                                                                                                                                                                                                                                               |
+      | user        | List the agents.                                                                                                                                                                                                                                                                                   |
+      | assistant   | tool call subagent_agents {"agent":"demo:fable"}                                                                                                                                                                                                                                                   |
+      | tool result | subagent_agents returned: agent demo:fable\npath {agent dir}/agents/pi-claude-marketplace-demo-fable.md\ndescription Runs on fable.\naliases pi-claude-marketplace-demo-fable\nsystem prompt mode replace\ninherit project context true\ninherit skills true\nsystem prompt:\nAnswer the task.     |
+      | assistant   | tool call subagent_agents {"agent":"demo:opus"}                                                                                                                                                                                                                                                    |
+      | tool result | subagent_agents returned: agent demo:opus\npath {agent dir}/agents/pi-claude-marketplace-demo-opus.md\ndescription Runs on opus.\naliases pi-claude-marketplace-demo-opus\nsystem prompt mode replace\ninherit project context true\ninherit skills true\nsystem prompt:\nAnswer the task.         |
+      | assistant   | tool call subagent_agents {"agent":"demo:sonnet"}                                                                                                                                                                                                                                                  |
+      | tool result | subagent_agents returned: agent demo:sonnet\npath {agent dir}/agents/pi-claude-marketplace-demo-sonnet.md\ndescription Runs on sonnet.\naliases pi-claude-marketplace-demo-sonnet\nsystem prompt mode replace\ninherit project context true\ninherit skills true\nsystem prompt:\nAnswer the task. |
 
   Scenario: A run of an agent whose model --map-model mapped reports the model pi does not know
     Given pi runs with the scripted model and these companions:
@@ -584,16 +623,27 @@ Feature: Agent frontmatter
     Given the user has run "/claude:plugin install demo@fixtures --scope user"
     Given the user has reloaded pi
     Given the scripted model plays these steps:
-      | reply                  | tool     | arguments                             |
-      |                        | subagent | {"action":"list","capabilities":true} |
-      | The agents are listed. |          |                                       |
+      | reply                  | tool            | arguments                  |
+      |                        | subagent_agents | {"agent":"demo:excluded"}  |
+      |                        | subagent_agents | {"agent":"demo:narrowed"}  |
+      |                        | subagent_agents | {"agent":"demo:patterned"} |
+      |                        | subagent_agents | {"agent":"demo:spaced"}    |
+      |                        | subagent_agents | {"agent":"demo:starred"}   |
+      | The agents are listed. |                 |                            |
     When the user prompts "List the agents."
-    Then the model receives these calls:
-      | call | role        | text                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
-      | 1    | user        | List the agents.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
-      | 2    | user        | List the agents.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
-      | 2    | assistant   | tool call subagent {"action":"list","capabilities":true}                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
-      | 2    | tool result | subagent returned: agent demo:excluded, aliases pi-claude-marketplace-demo-excluded: Uses the excluded tools.; excluded tools bash, edit\nagent demo:narrowed, aliases pi-claude-marketplace-demo-narrowed: Uses the narrowed tools.; tools read, grep\nagent demo:patterned, aliases pi-claude-marketplace-demo-patterned: Uses the patterned tools.; tools bash, read\nagent demo:spaced, aliases pi-claude-marketplace-demo-spaced: Uses the spaced tools.; tools read, grep\nagent demo:starred, aliases pi-claude-marketplace-demo-starred: Uses the starred tools. |
+    Then the model call 6 receives these messages:
+      | role        | text                                                                                                                                                                                                                                                                                                                                         |
+      | user        | List the agents.                                                                                                                                                                                                                                                                                                                             |
+      | assistant   | tool call subagent_agents {"agent":"demo:excluded"}                                                                                                                                                                                                                                                                                          |
+      | tool result | subagent_agents returned: agent demo:excluded\npath {agent dir}/agents/pi-claude-marketplace-demo-excluded.md\ndescription Uses the excluded tools.\naliases pi-claude-marketplace-demo-excluded\nexcluded tools bash, edit\nsystem prompt mode replace\ninherit project context true\ninherit skills true\nsystem prompt:\nAnswer the task. |
+      | assistant   | tool call subagent_agents {"agent":"demo:narrowed"}                                                                                                                                                                                                                                                                                          |
+      | tool result | subagent_agents returned: agent demo:narrowed\npath {agent dir}/agents/pi-claude-marketplace-demo-narrowed.md\ndescription Uses the narrowed tools.\naliases pi-claude-marketplace-demo-narrowed\ntools read, grep\nsystem prompt mode replace\ninherit project context true\ninherit skills false\nsystem prompt:\nAnswer the task.         |
+      | assistant   | tool call subagent_agents {"agent":"demo:patterned"}                                                                                                                                                                                                                                                                                         |
+      | tool result | subagent_agents returned: agent demo:patterned\npath {agent dir}/agents/pi-claude-marketplace-demo-patterned.md\ndescription Uses the patterned tools.\naliases pi-claude-marketplace-demo-patterned\ntools bash, read\nsystem prompt mode replace\ninherit project context true\ninherit skills false\nsystem prompt:\nAnswer the task.     |
+      | assistant   | tool call subagent_agents {"agent":"demo:spaced"}                                                                                                                                                                                                                                                                                            |
+      | tool result | subagent_agents returned: agent demo:spaced\npath {agent dir}/agents/pi-claude-marketplace-demo-spaced.md\ndescription Uses the spaced tools.\naliases pi-claude-marketplace-demo-spaced\ntools read, grep\nsystem prompt mode replace\ninherit project context true\ninherit skills false\nsystem prompt:\nAnswer the task.                 |
+      | assistant   | tool call subagent_agents {"agent":"demo:starred"}                                                                                                                                                                                                                                                                                           |
+      | tool result | subagent_agents returned: agent demo:starred\npath {agent dir}/agents/pi-claude-marketplace-demo-starred.md\ndescription Uses the starred tools.\naliases pi-claude-marketplace-demo-starred\nsystem prompt mode replace\ninherit project context true\ninherit skills true\nsystem prompt:\nAnswer the task.                                |
 
   Scenario: A Skill entry with a pattern grants or disallows the skills as the Skill tool does
     Given pi runs with the scripted model and these companions:
@@ -612,22 +662,22 @@ Feature: Agent frontmatter
     Given the user has run "/claude:plugin install demo@fixtures --scope user"
     Given the user has reloaded pi
     Given the scripted model plays these steps:
-      | reply                 | tool     | arguments                               |
-      |                       | subagent | {"action":"get","agent":"demo:granted"} |
-      |                       | subagent | {"action":"get","agent":"demo:denied"}  |
-      | The agents are shown. |          |                                         |
+      | reply                 | tool            | arguments                |
+      |                       | subagent_agents | {"agent":"demo:granted"} |
+      |                       | subagent_agents | {"agent":"demo:denied"}  |
+      | The agents are shown. |                 |                          |
     When the user prompts "Show the agents."
     Then the model receives these calls:
-      | call | role        | text                                                                                                                                                                                                                                                                                                               |
-      | 1    | user        | Show the agents.                                                                                                                                                                                                                                                                                                   |
-      | 2    | user        | Show the agents.                                                                                                                                                                                                                                                                                                   |
-      | 2    | assistant   | tool call subagent {"action":"get","agent":"demo:granted"}                                                                                                                                                                                                                                                         |
-      | 2    | tool result | subagent returned: agent demo:granted\npath {agent dir}/agents/pi-claude-marketplace-demo-granted.md\ndescription Uses the granted skill.\naliases pi-claude-marketplace-demo-granted\ntools read\nsystem prompt mode replace\ninherit project context true\ninherit skills true\nsystem prompt:\nAnswer the task. |
-      | 3    | user        | Show the agents.                                                                                                                                                                                                                                                                                                   |
-      | 3    | assistant   | tool call subagent {"action":"get","agent":"demo:granted"}                                                                                                                                                                                                                                                         |
-      | 3    | tool result | subagent returned: agent demo:granted\npath {agent dir}/agents/pi-claude-marketplace-demo-granted.md\ndescription Uses the granted skill.\naliases pi-claude-marketplace-demo-granted\ntools read\nsystem prompt mode replace\ninherit project context true\ninherit skills true\nsystem prompt:\nAnswer the task. |
-      | 3    | assistant   | tool call subagent {"action":"get","agent":"demo:denied"}                                                                                                                                                                                                                                                          |
-      | 3    | tool result | subagent returned: agent demo:denied\npath {agent dir}/agents/pi-claude-marketplace-demo-denied.md\ndescription Has no skills.\naliases pi-claude-marketplace-demo-denied\nsystem prompt mode replace\ninherit project context true\ninherit skills false\nsystem prompt:\nAnswer the task.                        |
+      | call | role        | text                                                                                                                                                                                                                                                                                                                      |
+      | 1    | user        | Show the agents.                                                                                                                                                                                                                                                                                                          |
+      | 2    | user        | Show the agents.                                                                                                                                                                                                                                                                                                          |
+      | 2    | assistant   | tool call subagent_agents {"agent":"demo:granted"}                                                                                                                                                                                                                                                                        |
+      | 2    | tool result | subagent_agents returned: agent demo:granted\npath {agent dir}/agents/pi-claude-marketplace-demo-granted.md\ndescription Uses the granted skill.\naliases pi-claude-marketplace-demo-granted\ntools read\nsystem prompt mode replace\ninherit project context true\ninherit skills true\nsystem prompt:\nAnswer the task. |
+      | 3    | user        | Show the agents.                                                                                                                                                                                                                                                                                                          |
+      | 3    | assistant   | tool call subagent_agents {"agent":"demo:granted"}                                                                                                                                                                                                                                                                        |
+      | 3    | tool result | subagent_agents returned: agent demo:granted\npath {agent dir}/agents/pi-claude-marketplace-demo-granted.md\ndescription Uses the granted skill.\naliases pi-claude-marketplace-demo-granted\ntools read\nsystem prompt mode replace\ninherit project context true\ninherit skills true\nsystem prompt:\nAnswer the task. |
+      | 3    | assistant   | tool call subagent_agents {"agent":"demo:denied"}                                                                                                                                                                                                                                                                         |
+      | 3    | tool result | subagent_agents returned: agent demo:denied\npath {agent dir}/agents/pi-claude-marketplace-demo-denied.md\ndescription Has no skills.\naliases pi-claude-marketplace-demo-denied\nsystem prompt mode replace\ninherit project context true\ninherit skills false\nsystem prompt:\nAnswer the task.                        |
 
   Scenario: Apply reports each plugin agent field Claude Code also ignores
     Given the marketplace "fixtures" is published as a dir source
@@ -698,16 +748,21 @@ Feature: Agent frontmatter
     Given the user has run "/claude:plugin install demo@fixtures --scope user --map-model"
     Given the user has reloaded pi
     Given the scripted model plays these steps:
-      | reply                  | tool     | arguments                             |
-      |                        | subagent | {"action":"list","capabilities":true} |
-      | The agents are listed. |          |                                       |
+      | reply                  | tool            | arguments              |
+      |                        | subagent_agents | {"agent":"demo:colon"} |
+      |                        | subagent_agents | {"agent":"demo:mixed"} |
+      |                        | subagent_agents | {"agent":"demo:x"}     |
+      | The agents are listed. |                 |                        |
     When the user prompts "List the agents."
-    Then the model receives these calls:
-      | call | role        | text                                                                                                                                                                                                                                                                                     |
-      | 1    | user        | List the agents.                                                                                                                                                                                                                                                                         |
-      | 2    | user        | List the agents.                                                                                                                                                                                                                                                                         |
-      | 2    | assistant   | tool call subagent {"action":"list","capabilities":true}                                                                                                                                                                                                                                 |
-      | 2    | tool result | subagent returned: agent demo:colon, aliases pi-claude-marketplace-demo-colon: Reviews: code.\nagent demo:mixed, aliases pi-claude-marketplace-demo-mixed: Reviews: code and tests; model claude-sonnet-5-5\nagent demo:x, aliases pi-claude-marketplace-demo-x: Names itself in quotes. |
+    Then the model call 4 receives these messages:
+      | role        | text                                                                                                                                                                                                                                                                                                                             |
+      | user        | List the agents.                                                                                                                                                                                                                                                                                                                 |
+      | assistant   | tool call subagent_agents {"agent":"demo:colon"}                                                                                                                                                                                                                                                                                 |
+      | tool result | subagent_agents returned: agent demo:colon\npath {agent dir}/agents/pi-claude-marketplace-demo-colon.md\ndescription Reviews: code.\naliases pi-claude-marketplace-demo-colon\nsystem prompt mode replace\ninherit project context true\ninherit skills true\nsystem prompt:\nAnswer the task.                                   |
+      | assistant   | tool call subagent_agents {"agent":"demo:mixed"}                                                                                                                                                                                                                                                                                 |
+      | tool result | subagent_agents returned: agent demo:mixed\npath {agent dir}/agents/pi-claude-marketplace-demo-mixed.md\ndescription Reviews: code and tests\naliases pi-claude-marketplace-demo-mixed\nmodel claude-sonnet-5-5\nsystem prompt mode replace\ninherit project context true\ninherit skills true\nsystem prompt:\nAnswer the task. |
+      | assistant   | tool call subagent_agents {"agent":"demo:x"}                                                                                                                                                                                                                                                                                     |
+      | tool result | subagent_agents returned: agent demo:x\npath {agent dir}/agents/pi-claude-marketplace-demo-x.md\ndescription Names itself in quotes.\naliases pi-claude-marketplace-demo-x\nsystem prompt mode replace\ninherit project context true\ninherit skills true\nsystem prompt:\nAnswer the task.                                      |
 
   Scenario: A comment after a frontmatter value is not part of the value
     Given pi runs with the scripted model and these companions:
@@ -726,16 +781,18 @@ Feature: Agent frontmatter
     Given the user has run "/claude:plugin install demo@fixtures --scope user"
     Given the user has reloaded pi
     Given the scripted model plays these steps:
-      | reply                  | tool     | arguments                             |
-      |                        | subagent | {"action":"list","capabilities":true} |
-      | The agents are listed. |          |                                       |
+      | reply                  | tool            | arguments               |
+      |                        | subagent_agents | {"agent":"demo:hidden"} |
+      |                        | subagent_agents | {"agent":"demo:noted"}  |
+      | The agents are listed. |                 |                         |
     When the user prompts "List the agents."
-    Then the model receives these calls:
-      | call | role        | text                                                                                                                                                                                                                  |
-      | 1    | user        | List the agents.                                                                                                                                                                                                      |
-      | 2    | user        | List the agents.                                                                                                                                                                                                      |
-      | 2    | assistant   | tool call subagent {"action":"list","capabilities":true}                                                                                                                                                              |
-      | 2    | tool result | subagent returned: agent demo:hidden, aliases pi-claude-marketplace-demo-hidden: Hides a tool in a comment.; tools read\nagent demo:noted, aliases pi-claude-marketplace-demo-noted: Notes its tool list.; tools read |
+    Then the model call 3 receives these messages:
+      | role        | text                                                                                                                                                                                                                                                                                                                       |
+      | user        | List the agents.                                                                                                                                                                                                                                                                                                           |
+      | assistant   | tool call subagent_agents {"agent":"demo:hidden"}                                                                                                                                                                                                                                                                          |
+      | tool result | subagent_agents returned: agent demo:hidden\npath {agent dir}/agents/pi-claude-marketplace-demo-hidden.md\ndescription Hides a tool in a comment.\naliases pi-claude-marketplace-demo-hidden\ntools read\nsystem prompt mode replace\ninherit project context true\ninherit skills false\nsystem prompt:\nAnswer the task. |
+      | assistant   | tool call subagent_agents {"agent":"demo:noted"}                                                                                                                                                                                                                                                                           |
+      | tool result | subagent_agents returned: agent demo:noted\npath {agent dir}/agents/pi-claude-marketplace-demo-noted.md\ndescription Notes its tool list.\naliases pi-claude-marketplace-demo-noted\ntools read\nsystem prompt mode replace\ninherit project context true\ninherit skills false\nsystem prompt:\nAnswer the task.          |
     Then the agents folder of the user scope holds the file "pi-claude-marketplace-demo-noted.md" with this text:
       """
       ---
@@ -784,16 +841,15 @@ Feature: Agent frontmatter
     Given the user has run "/claude:plugin install demo@fixtures --scope user"
     Given the user has reloaded pi
     Given the scripted model plays these steps:
-      | reply                  | tool     | arguments                             |
-      |                        | subagent | {"action":"list","capabilities":true} |
-      | The agents are listed. |          |                                       |
+      | reply                  | tool            | arguments              |
+      |                        | subagent_agents | {"agent":"demo:twice"} |
+      | The agents are listed. |                 |                        |
     When the user prompts "List the agents."
-    Then the model receives these calls:
-      | call | role        | text                                                                                                                    |
-      | 1    | user        | List the agents.                                                                                                        |
-      | 2    | user        | List the agents.                                                                                                        |
-      | 2    | assistant   | tool call subagent {"action":"list","capabilities":true}                                                                |
-      | 2    | tool result | subagent returned: agent demo:twice, aliases pi-claude-marketplace-demo-twice: Lists its tools twice.; tools read, grep |
+    Then the model call 2 receives these messages:
+      | role        | text                                                                                                                                                                                                                                                                                                                      |
+      | user        | List the agents.                                                                                                                                                                                                                                                                                                          |
+      | assistant   | tool call subagent_agents {"agent":"demo:twice"}                                                                                                                                                                                                                                                                          |
+      | tool result | subagent_agents returned: agent demo:twice\npath {agent dir}/agents/pi-claude-marketplace-demo-twice.md\ndescription Lists its tools twice.\naliases pi-claude-marketplace-demo-twice\ntools read, grep\nsystem prompt mode replace\ninherit project context true\ninherit skills false\nsystem prompt:\nAnswer the task. |
 
   Scenario Outline: An earlier copy of a key that lists its items at column 0 gives way to the last copy
     Given pi runs with the scripted model and these companions:
@@ -822,16 +878,15 @@ Feature: Agent frontmatter
     Given the user has run "/claude:plugin install demo@fixtures --scope user"
     Given the user has reloaded pi
     Given the scripted model plays these steps:
-      | reply                  | tool     | arguments                             |
-      |                        | subagent | {"action":"list","capabilities":true} |
-      | The agents are listed. |          |                                       |
+      | reply                  | tool            | arguments              |
+      |                        | subagent_agents | {"agent":"demo:twice"} |
+      | The agents are listed. |                 |                        |
     When the user prompts "List the agents."
-    Then the model receives these calls:
-      | call | role        | text                                                                                                                    |
-      | 1    | user        | List the agents.                                                                                                        |
-      | 2    | user        | List the agents.                                                                                                        |
-      | 2    | assistant   | tool call subagent {"action":"list","capabilities":true}                                                                |
-      | 2    | tool result | subagent returned: agent demo:twice, aliases pi-claude-marketplace-demo-twice: Lists its tools twice.; tools read, grep |
+    Then the model call 2 receives these messages:
+      | role        | text                                                                                                                                                                                                                                                                                                                      |
+      | user        | List the agents.                                                                                                                                                                                                                                                                                                          |
+      | assistant   | tool call subagent_agents {"agent":"demo:twice"}                                                                                                                                                                                                                                                                          |
+      | tool result | subagent_agents returned: agent demo:twice\npath {agent dir}/agents/pi-claude-marketplace-demo-twice.md\ndescription Lists its tools twice.\naliases pi-claude-marketplace-demo-twice\ntools read, grep\nsystem prompt mode replace\ninherit project context true\ninherit skills false\nsystem prompt:\nAnswer the task. |
 
     Examples:
       | earlier key line          | middle line         |
@@ -937,16 +992,15 @@ Feature: Agent frontmatter
     Given the user has run "/claude:plugin install demo@fixtures --scope user", which did not fail
     Given the user has reloaded pi
     Given the scripted model plays these steps:
-      | reply                  | tool     | arguments                             |
-      |                        | subagent | {"action":"list","capabilities":true} |
-      | The agents are listed. |          |                                       |
+      | reply                  | tool            | arguments               |
+      |                        | subagent_agents | {"agent":"demo:broken"} |
+      | The agents are listed. |                 |                         |
     When the user prompts "List the agents."
-    Then the model receives these calls:
-      | call | role        | text                                                                                                    |
-      | 1    | user        | List the agents.                                                                                        |
-      | 2    | user        | List the agents.                                                                                        |
-      | 2    | assistant   | tool call subagent {"action":"list","capabilities":true}                                                |
-      | 2    | tool result | subagent returned: agent demo:broken, aliases pi-claude-marketplace-demo-broken: Agent from demo plugin |
+    Then the model call 2 receives these messages:
+      | role        | text                                                                                                                                                                                                                                                                                                      |
+      | user        | List the agents.                                                                                                                                                                                                                                                                                          |
+      | assistant   | tool call subagent_agents {"agent":"demo:broken"}                                                                                                                                                                                                                                                         |
+      | tool result | subagent_agents returned: agent demo:broken\npath {agent dir}/agents/pi-claude-marketplace-demo-broken.md\ndescription Agent from demo plugin\naliases pi-claude-marketplace-demo-broken\nsystem prompt mode replace\ninherit project context true\ninherit skills true\nsystem prompt:\nAnswer the task. |
     Then the agents folder of the user scope holds the file "pi-claude-marketplace-demo-broken.md" with this text:
       """
       ---
@@ -997,16 +1051,16 @@ Feature: Agent frontmatter
     Given the user has run "/claude:plugin install demo@fixtures --scope user"
     Given the user has reloaded pi
     Given the scripted model plays these steps:
-      | reply               | tool     | arguments                             |
-      |                     | subagent | {"action":"get","agent":"demo:block"} |
-      | The agent is shown. |          |                                       |
+      | reply               | tool            | arguments              |
+      |                     | subagent_agents | {"agent":"demo:block"} |
+      | The agent is shown. |                 |                        |
     When the user prompts "Show the agent."
     Then the model receives these calls:
-      | call | role        | text                                                                                                                                                                                                                                                                                                                                     |
-      | 1    | user        | Show the agent.                                                                                                                                                                                                                                                                                                                          |
-      | 2    | user        | Show the agent.                                                                                                                                                                                                                                                                                                                          |
-      | 2    | assistant   | tool call subagent {"action":"get","agent":"demo:block"}                                                                                                                                                                                                                                                                                 |
-      | 2    | tool result | subagent returned: agent demo:block\npath {agent dir}/agents/pi-claude-marketplace-demo-block.md\ndescription Reviews the change.\nThen it reports each finding.\naliases pi-claude-marketplace-demo-block\ntools read\nsystem prompt mode replace\ninherit project context true\ninherit skills false\nsystem prompt:\nAnswer the task. |
+      | call | role        | text                                                                                                                                                                                                                                                                                                                                            |
+      | 1    | user        | Show the agent.                                                                                                                                                                                                                                                                                                                                 |
+      | 2    | user        | Show the agent.                                                                                                                                                                                                                                                                                                                                 |
+      | 2    | assistant   | tool call subagent_agents {"agent":"demo:block"}                                                                                                                                                                                                                                                                                                |
+      | 2    | tool result | subagent_agents returned: agent demo:block\npath {agent dir}/agents/pi-claude-marketplace-demo-block.md\ndescription Reviews the change.\nThen it reports each finding.\naliases pi-claude-marketplace-demo-block\ntools read\nsystem prompt mode replace\ninherit project context true\ninherit skills false\nsystem prompt:\nAnswer the task. |
     Then the agents folder of the user scope holds the file "pi-claude-marketplace-demo-block.md" with this text:
       """
       ---
@@ -1279,16 +1333,16 @@ Feature: Agent frontmatter
     Given the user has run "/claude:plugin install demo@fixtures --scope user"
     Given the user has reloaded pi
     Given the scripted model plays these steps:
-      | reply               | tool     | arguments                            |
-      |                     | subagent | {"action":"get","agent":"demo:lead"} |
-      | The agent is shown. |          |                                      |
+      | reply               | tool            | arguments             |
+      |                     | subagent_agents | {"agent":"demo:lead"} |
+      | The agent is shown. |                 |                       |
     When the user prompts "Show the agent."
     Then the model receives these calls:
-      | call | role        | text                                                                                                                                                                                                                                                                                                              |
-      | 1    | user        | Show the agent.                                                                                                                                                                                                                                                                                                   |
-      | 2    | user        | Show the agent.                                                                                                                                                                                                                                                                                                   |
-      | 2    | assistant   | tool call subagent {"action":"get","agent":"demo:lead"}                                                                                                                                                                                                                                                           |
-      | 2    | tool result | subagent returned: agent demo:lead\npath {agent dir}/agents/pi-claude-marketplace-demo-lead.md\ndescription Delegates the tasks.\naliases pi-claude-marketplace-demo-lead\ntools read, subagent\nsystem prompt mode replace\ninherit project context true\ninherit skills false\nsystem prompt:\nAnswer the task. |
+      | call | role        | text                                                                                                                                                                                                                                                                                                                     |
+      | 1    | user        | Show the agent.                                                                                                                                                                                                                                                                                                          |
+      | 2    | user        | Show the agent.                                                                                                                                                                                                                                                                                                          |
+      | 2    | assistant   | tool call subagent_agents {"agent":"demo:lead"}                                                                                                                                                                                                                                                                          |
+      | 2    | tool result | subagent_agents returned: agent demo:lead\npath {agent dir}/agents/pi-claude-marketplace-demo-lead.md\ndescription Delegates the tasks.\naliases pi-claude-marketplace-demo-lead\ntools read, subagent\nsystem prompt mode replace\ninherit project context true\ninherit skills false\nsystem prompt:\nAnswer the task. |
 
     Examples:
       | grant              |
@@ -1314,22 +1368,22 @@ Feature: Agent frontmatter
     Given the user has run "/claude:plugin install demo@fixtures --scope user"
     Given the user has reloaded pi
     Given the scripted model plays these steps:
-      | reply                 | tool     | arguments                             |
-      |                       | subagent | {"action":"get","agent":"demo:agent"} |
-      |                       | subagent | {"action":"get","agent":"demo:task"}  |
-      | The agents are shown. |          |                                       |
+      | reply                 | tool            | arguments              |
+      |                       | subagent_agents | {"agent":"demo:agent"} |
+      |                       | subagent_agents | {"agent":"demo:task"}  |
+      | The agents are shown. |                 |                        |
     When the user prompts "Show the agents."
     Then the model receives these calls:
-      | call | role        | text                                                                                                                                                                                                                                                                                               |
-      | 1    | user        | Show the agents.                                                                                                                                                                                                                                                                                   |
-      | 2    | user        | Show the agents.                                                                                                                                                                                                                                                                                   |
-      | 2    | assistant   | tool call subagent {"action":"get","agent":"demo:agent"}                                                                                                                                                                                                                                           |
-      | 2    | tool result | subagent returned: agent demo:agent\npath {agent dir}/agents/pi-claude-marketplace-demo-agent.md\ndescription Denies Task.\naliases pi-claude-marketplace-demo-agent\ntools read\nsystem prompt mode replace\ninherit project context true\ninherit skills false\nsystem prompt:\nAnswer the task. |
-      | 3    | user        | Show the agents.                                                                                                                                                                                                                                                                                   |
-      | 3    | assistant   | tool call subagent {"action":"get","agent":"demo:agent"}                                                                                                                                                                                                                                           |
-      | 3    | tool result | subagent returned: agent demo:agent\npath {agent dir}/agents/pi-claude-marketplace-demo-agent.md\ndescription Denies Task.\naliases pi-claude-marketplace-demo-agent\ntools read\nsystem prompt mode replace\ninherit project context true\ninherit skills false\nsystem prompt:\nAnswer the task. |
-      | 3    | assistant   | tool call subagent {"action":"get","agent":"demo:task"}                                                                                                                                                                                                                                            |
-      | 3    | tool result | subagent returned: agent demo:task\npath {agent dir}/agents/pi-claude-marketplace-demo-task.md\ndescription Denies Agent.\naliases pi-claude-marketplace-demo-task\ntools read\nsystem prompt mode replace\ninherit project context true\ninherit skills false\nsystem prompt:\nAnswer the task.   |
+      | call | role        | text                                                                                                                                                                                                                                                                                                      |
+      | 1    | user        | Show the agents.                                                                                                                                                                                                                                                                                          |
+      | 2    | user        | Show the agents.                                                                                                                                                                                                                                                                                          |
+      | 2    | assistant   | tool call subagent_agents {"agent":"demo:agent"}                                                                                                                                                                                                                                                          |
+      | 2    | tool result | subagent_agents returned: agent demo:agent\npath {agent dir}/agents/pi-claude-marketplace-demo-agent.md\ndescription Denies Task.\naliases pi-claude-marketplace-demo-agent\ntools read\nsystem prompt mode replace\ninherit project context true\ninherit skills false\nsystem prompt:\nAnswer the task. |
+      | 3    | user        | Show the agents.                                                                                                                                                                                                                                                                                          |
+      | 3    | assistant   | tool call subagent_agents {"agent":"demo:agent"}                                                                                                                                                                                                                                                          |
+      | 3    | tool result | subagent_agents returned: agent demo:agent\npath {agent dir}/agents/pi-claude-marketplace-demo-agent.md\ndescription Denies Task.\naliases pi-claude-marketplace-demo-agent\ntools read\nsystem prompt mode replace\ninherit project context true\ninherit skills false\nsystem prompt:\nAnswer the task. |
+      | 3    | assistant   | tool call subagent_agents {"agent":"demo:task"}                                                                                                                                                                                                                                                           |
+      | 3    | tool result | subagent_agents returned: agent demo:task\npath {agent dir}/agents/pi-claude-marketplace-demo-task.md\ndescription Denies Agent.\naliases pi-claude-marketplace-demo-task\ntools read\nsystem prompt mode replace\ninherit project context true\ninherit skills false\nsystem prompt:\nAnswer the task.   |
 
   Scenario: An agent that grants Workflow gets no workflow tool, as Claude Code gives the tool to no subagent
     Given pi runs with the scripted model and these companions:
@@ -1349,16 +1403,16 @@ Feature: Agent frontmatter
     Given the user has run "/claude:plugin install demo@fixtures --scope user"
     Given the user has reloaded pi
     Given the scripted model plays these steps:
-      | reply               | tool     | arguments                            |
-      |                     | subagent | {"action":"get","agent":"demo:lead"} |
-      | The agent is shown. |          |                                      |
+      | reply               | tool            | arguments             |
+      |                     | subagent_agents | {"agent":"demo:lead"} |
+      | The agent is shown. |                 |                       |
     When the user prompts "Show the agent."
     Then the model receives these calls:
-      | call | role        | text                                                                                                                                                                                                                                                                                                        |
-      | 1    | user        | Show the agent.                                                                                                                                                                                                                                                                                             |
-      | 2    | user        | Show the agent.                                                                                                                                                                                                                                                                                             |
-      | 2    | assistant   | tool call subagent {"action":"get","agent":"demo:lead"}                                                                                                                                                                                                                                                     |
-      | 2    | tool result | subagent returned: agent demo:lead\npath {agent dir}/agents/pi-claude-marketplace-demo-lead.md\ndescription Delegates the tasks.\naliases pi-claude-marketplace-demo-lead\ntools read\nsystem prompt mode replace\ninherit project context true\ninherit skills false\nsystem prompt:\nAnswer the task. |
+      | call | role        | text                                                                                                                                                                                                                                                                                                           |
+      | 1    | user        | Show the agent.                                                                                                                                                                                                                                                                                                |
+      | 2    | user        | Show the agent.                                                                                                                                                                                                                                                                                                |
+      | 2    | assistant   | tool call subagent_agents {"agent":"demo:lead"}                                                                                                                                                                                                                                                                |
+      | 2    | tool result | subagent_agents returned: agent demo:lead\npath {agent dir}/agents/pi-claude-marketplace-demo-lead.md\ndescription Delegates the tasks.\naliases pi-claude-marketplace-demo-lead\ntools read\nsystem prompt mode replace\ninherit project context true\ninherit skills false\nsystem prompt:\nAnswer the task. |
 
   Scenario: An agent without a tools list that disallows Agent or Task shows the subagent tool as excluded
     Given pi runs with the scripted model and these companions:
@@ -1377,22 +1431,22 @@ Feature: Agent frontmatter
     Given the user has run "/claude:plugin install demo@fixtures --scope user"
     Given the user has reloaded pi
     Given the scripted model plays these steps:
-      | reply                 | tool     | arguments                             |
-      |                       | subagent | {"action":"get","agent":"demo:agent"} |
-      |                       | subagent | {"action":"get","agent":"demo:task"}  |
-      | The agents are shown. |          |                                       |
+      | reply                 | tool            | arguments              |
+      |                       | subagent_agents | {"agent":"demo:agent"} |
+      |                       | subagent_agents | {"agent":"demo:task"}  |
+      | The agents are shown. |                 |                        |
     When the user prompts "Show the agents."
     Then the model receives these calls:
-      | call | role        | text                                                                                                                                                                                                                                                                                                            |
-      | 1    | user        | Show the agents.                                                                                                                                                                                                                                                                                                |
-      | 2    | user        | Show the agents.                                                                                                                                                                                                                                                                                                |
-      | 2    | assistant   | tool call subagent {"action":"get","agent":"demo:agent"}                                                                                                                                                                                                                                                        |
-      | 2    | tool result | subagent returned: agent demo:agent\npath {agent dir}/agents/pi-claude-marketplace-demo-agent.md\ndescription Denies Agent.\naliases pi-claude-marketplace-demo-agent\nexcluded tools subagent\nsystem prompt mode replace\ninherit project context true\ninherit skills true\nsystem prompt:\nAnswer the task. |
-      | 3    | user        | Show the agents.                                                                                                                                                                                                                                                                                                |
-      | 3    | assistant   | tool call subagent {"action":"get","agent":"demo:agent"}                                                                                                                                                                                                                                                        |
-      | 3    | tool result | subagent returned: agent demo:agent\npath {agent dir}/agents/pi-claude-marketplace-demo-agent.md\ndescription Denies Agent.\naliases pi-claude-marketplace-demo-agent\nexcluded tools subagent\nsystem prompt mode replace\ninherit project context true\ninherit skills true\nsystem prompt:\nAnswer the task. |
-      | 3    | assistant   | tool call subagent {"action":"get","agent":"demo:task"}                                                                                                                                                                                                                                                         |
-      | 3    | tool result | subagent returned: agent demo:task\npath {agent dir}/agents/pi-claude-marketplace-demo-task.md\ndescription Denies Task.\naliases pi-claude-marketplace-demo-task\nexcluded tools subagent\nsystem prompt mode replace\ninherit project context true\ninherit skills true\nsystem prompt:\nAnswer the task.     |
+      | call | role        | text                                                                                                                                                                                                                                                                                                                   |
+      | 1    | user        | Show the agents.                                                                                                                                                                                                                                                                                                       |
+      | 2    | user        | Show the agents.                                                                                                                                                                                                                                                                                                       |
+      | 2    | assistant   | tool call subagent_agents {"agent":"demo:agent"}                                                                                                                                                                                                                                                                       |
+      | 2    | tool result | subagent_agents returned: agent demo:agent\npath {agent dir}/agents/pi-claude-marketplace-demo-agent.md\ndescription Denies Agent.\naliases pi-claude-marketplace-demo-agent\nexcluded tools subagent\nsystem prompt mode replace\ninherit project context true\ninherit skills true\nsystem prompt:\nAnswer the task. |
+      | 3    | user        | Show the agents.                                                                                                                                                                                                                                                                                                       |
+      | 3    | assistant   | tool call subagent_agents {"agent":"demo:agent"}                                                                                                                                                                                                                                                                       |
+      | 3    | tool result | subagent_agents returned: agent demo:agent\npath {agent dir}/agents/pi-claude-marketplace-demo-agent.md\ndescription Denies Agent.\naliases pi-claude-marketplace-demo-agent\nexcluded tools subagent\nsystem prompt mode replace\ninherit project context true\ninherit skills true\nsystem prompt:\nAnswer the task. |
+      | 3    | assistant   | tool call subagent_agents {"agent":"demo:task"}                                                                                                                                                                                                                                                                        |
+      | 3    | tool result | subagent_agents returned: agent demo:task\npath {agent dir}/agents/pi-claude-marketplace-demo-task.md\ndescription Denies Task.\naliases pi-claude-marketplace-demo-task\nexcluded tools subagent\nsystem prompt mode replace\ninherit project context true\ninherit skills true\nsystem prompt:\nAnswer the task.     |
 
   Scenario: A source model of inherit runs the child on the session's model over pi-subagents' default model without --map-model
     Given pi runs with the scripted model and these companions:

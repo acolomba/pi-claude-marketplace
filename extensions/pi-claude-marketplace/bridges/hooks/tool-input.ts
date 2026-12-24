@@ -13,29 +13,38 @@ export type DecodedToolInput =
 
 const UNSAFE_KEYS = new Set(["__proto__", "constructor", "prototype"]);
 const MAX_TIMEOUT_SECONDS = 2_147_483.647;
-const UNICODE_SPACES = /[\u00a0\u2000-\u200a\u202f\u205f\u3000]/g;
 
 function record(input: unknown): input is Input {
   return input !== null && typeof input === "object" && !Array.isArray(input);
 }
 
+function expandedPath(input: string, home: string): string {
+  if (input === "~") {
+    return home;
+  }
+
+  if (input.startsWith("~/")) {
+    return path.join(home, input.slice(2));
+  }
+
+  if (input.startsWith("file://")) {
+    return fileURLToPath(input);
+  }
+
+  return input;
+}
+
+/**
+ * The absolute path a Pi file tool uses for `input`, as Pi's `resolvePath`
+ * computes it: `~` and a `~/` prefix expand to `home`, a `file://` URL is
+ * decoded, and a relative path is placed in `cwd`. A leading `@` and Unicode
+ * spaces stay as written (D-PFL-02). That is the path `write` opens and the
+ * one the other file tools try first. When Pi finds an existing file only by
+ * a variant spelling, the hook still names the spelling the model wrote, as
+ * Claude Code passes the tool input as written.
+ */
 export function requestedPath(input: string, cwd: string, home: string): string {
-  let normalized = input.replace(UNICODE_SPACES, " ");
-  if (normalized.startsWith("@")) {
-    normalized = normalized.slice(1);
-  }
-
-  if (normalized === "~") {
-    normalized = home;
-  } else if (normalized.startsWith("~/")) {
-    normalized = path.join(home, normalized.slice(2));
-  }
-
-  if (normalized.startsWith("file://")) {
-    normalized = fileURLToPath(normalized);
-  }
-
-  return path.resolve(cwd, normalized);
+  return path.resolve(cwd, expandedPath(input, home));
 }
 
 function toHookFileInput(tool: "read" | "write", input: Input, cwd: string, home: string): Input {
