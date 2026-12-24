@@ -530,3 +530,28 @@ Feature: Agent invocation
       | grep |
       | edit |
       | read |
+
+  Scenario: An agent whose deny list also holds * is offered the tools that its list names
+    Given pi runs with the scripted model and these companions:
+      | companion    |
+      | pi-subagents |
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has these agents:
+      | file      | name   | description      | tools      | disallowedTools | body                          |
+      | reader.md | reader | Reads the files. | Grep, Read | "*, Read"       | Read the files you are given. |
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope user"
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply                | tool     | arguments                                                        |
+      |                      | subagent | {"agent":"demo:reader","task":"Say what you see.","async":false} |
+      | Nothing yet.         |          |                                                                  |
+      | The reader answered. |          |                                                                  |
+    When the user prompts "Ask the reader."
+    Then the agent's model call 2 is offered these of the tools an agent can name:
+      | tool |
+      | grep |
+      | read |

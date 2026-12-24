@@ -223,6 +223,8 @@ export interface RealChildFixtureOptions {
   readonly piPath: string;
   /** pi-subagents' `asyncByDefault`, written to its configuration when set. */
   readonly asyncByDefault?: boolean;
+  /** Gives the plugin's MCP server `alwaysLoad: true`, so its tools are direct ones. */
+  readonly mcpAlwaysLoad?: true;
   /** Turns pi-subagents' workflow scripts off, so that one call can hold a `chain`. */
   readonly workflowScripts?: false;
   /** A directory that holds the compile cache of every Pi of the run. */
@@ -299,6 +301,8 @@ export interface DetachedChildObservation {
   readonly lastUserTexts?: readonly string[];
   /** The text of each tool result of the child's last request, in order. */
   readonly lastToolResults?: readonly string[];
+  /** The names of the tools that the child's first request offers its model. */
+  readonly firstTools?: readonly string[];
 }
 
 /** What the concurrent runner reported about one child session. */
@@ -657,7 +661,15 @@ async function createFixture(
     PLUGIN,
     parseRecordingHooks(hooksTable(options.extraHooks ?? [])),
   );
-  await publishStubMcpServer(published, { plugin: PLUGIN, server: MCP_SERVER });
+  const mcpFile = await publishStubMcpServer(published, { plugin: PLUGIN, server: MCP_SERVER });
+  if (options.mcpAlwaysLoad === true) {
+    const { mcpServers } = JSON.parse(await readFile(mcpFile, "utf8")) as {
+      readonly mcpServers: Readonly<Record<string, object>>;
+    };
+    const server = { ...mcpServers[MCP_SERVER], alwaysLoad: true };
+    await writeFile(mcpFile, JSON.stringify({ mcpServers: { [MCP_SERVER]: server } }));
+  }
+
   const agentsDir = path.join(marketplace, "plugins", PLUGIN, "agents");
   await mkdir(agentsDir, { recursive: true });
   for (const agent of agents) {
@@ -1145,9 +1157,10 @@ function assertCallsAnswered(
 
 // Has the main Pi's model call `subagent` for `agent`, and returns what
 // pi-subagents reported of the child once the main Pi settled, with the user
-// texts of the child's first and last requests, after asserting that the
-// child was offered and answered each of its `calls`. A foreground child's
-// agent and session file are the ones the tool result names.
+// texts of the child's first and last requests and the tools of its first,
+// after asserting that the child was offered and answered each of its `calls`.
+// A foreground child's agent and session file are the ones the tool result
+// names.
 async function launchChild(
   run: MainRun,
   { agent, calls, prompt }: PromptedLaunch,
@@ -1184,6 +1197,7 @@ async function launchChild(
         firstUserTexts: first.userTexts,
         lastUserTexts: last.userTexts,
         lastToolResults: last.toolResultTexts,
+        firstTools: first.tools,
       };
 }
 
@@ -1574,6 +1588,9 @@ function namedCalls(cell: string): ScriptedToolCall[] {
   return cell.split(",").map((name) => namedCall(name.trim()));
 }
 
+// The optional column of an agents table that denies the agent tools.
+const DISALLOWED_TOOLS_COLUMN = "disallowed tools";
+
 // The optional column of an agents table that types a skill to launch the child.
 const LAUNCHING_SKILL_COLUMN = "launching skill limits";
 
@@ -1593,10 +1610,12 @@ function tableRecords(
 
 /**
  * Reads an agents table with the columns `name`, `background`, `tools`, an
- * optional `body`, `tool calls`, and an optional `final model call`, in that
- * order. Any other header throws. An empty `background` or `tools` cell
- * leaves that line out of the agent's frontmatter. A `body` cell is the
- * agent's whole body, so an empty cell gives an agent with an empty body. A
+ * optional `disallowed tools`, an optional `body`, `tool calls`, and an
+ * optional `final model call`, in that order. Any other header throws. An
+ * empty `background`, `tools`, or `disallowed tools` cell leaves that line out
+ * of the agent's frontmatter. A `disallowed tools` cell is the agent's
+ * `disallowedTools`. A `body` cell is the agent's whole body, so an empty cell
+ * gives an agent with an empty body. A
  * table without the `body` column gives every agent the body "Run the tools
  * the task names.". `tool calls` names the calls the agent's child makes, from
  * `bash`, `failing read`, `stub mcp tool`, and `write <file>`, separated by
@@ -1608,6 +1627,7 @@ function tableRecords(
  */
 export function parseRealChildAgents(rows: readonly (readonly string[])[]): RealChildAgent[] {
   const header = rows[0] ?? [];
+  const withDisallowed = header.includes(DISALLOWED_TOOLS_COLUMN);
   const withBody = header.includes("body");
   const withFinal = header.includes("final model call");
   const withSkill = header.includes(LAUNCHING_SKILL_COLUMN);
@@ -1615,6 +1635,7 @@ export function parseRealChildAgents(rows: readonly (readonly string[])[]): Real
     "name",
     "background",
     "tools",
+    ...(withDisallowed ? [DISALLOWED_TOOLS_COLUMN] : []),
     ...(withBody ? ["body"] : []),
     "tool calls",
     ...(withFinal ? ["final model call"] : []),
@@ -1622,15 +1643,21 @@ export function parseRealChildAgents(rows: readonly (readonly string[])[]): Real
   ];
   return tableRecords(rows, columns).map((row) => ({
     name: row.name ?? "",
-    frontmatter: (["background", "tools"] as const).flatMap((key) => {
-      const value = row[key] ?? "";
-      return value === "" ? [] : [[key, value] as const];
-    }),
+    frontmatter: [
+      ...frontmatterLine("background", row.background),
+      ...frontmatterLine("tools", row.tools),
+      ...frontmatterLine("disallowedTools", row[DISALLOWED_TOOLS_COLUMN]),
+    ],
     body: withBody ? (row.body ?? "") : "Run the tools the task names.",
     calls: namedCalls(row["tool calls"] ?? ""),
     ...(finalCallFails(row["final model call"] ?? "answers") ? { finalCallFails: true } : {}),
     ...launchingSkill(row[LAUNCHING_SKILL_COLUMN] ?? ""),
   }));
+}
+
+// The frontmatter line of `key`, or none for an empty or absent cell.
+function frontmatterLine(key: string, cell = ""): (readonly [string, string])[] {
+  return cell === "" ? [] : [[key, cell]];
 }
 
 function launchingSkill(cell: string): { readonly launchingSkillLimits?: string } {

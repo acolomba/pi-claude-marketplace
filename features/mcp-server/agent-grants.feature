@@ -727,3 +727,77 @@ Feature: MCP server agent grants
     When the user restarts pi twice with this profile's mcp implementation
     Then the session reports no results
     Then the installed mcp agent file and index remain byte identical
+
+  @mcp
+  Scenario: An agent that disallows every MCP tool keeps its other tools
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the stub mcp server "stub"
+    Given the published plugin "demo" of the marketplace "fixtures" has these agents:
+      | file      | name   | description              | tools                             | disallowedTools | body                           |
+      | reader.md | reader | Reads files.             | Read, mcp__plugin_demo_stub__echo | mcp__*          | Read the files the task names. |
+      | runner.md | runner | Uses every tool but MCP. |                                   | mcp__*          | Call the tools the task names. |
+    Given the marketplace "fixtures" is added to the user scope
+    Given pi-subagents hides its builtin agents
+    Given pi runs with the scripted model, pi-subagents, and the mcp implementation
+    Given the user has run "/claude:plugin install demo@fixtures --scope user", which did not fail
+    Given the scripted model plays these steps:
+      | reply                  | tool     | arguments                             |
+      |                        | subagent | {"action":"list","capabilities":true} |
+      | The agents are listed. |          |                                       |
+    When the user prompts "List the agents."
+    Then the agents folder of the user scope holds the file "pi-claude-marketplace-demo-reader.md" with this text:
+      """
+      ---
+      name: demo:reader
+      description: Reads files.
+      aliases: pi-claude-marketplace-demo-reader
+      tools: read
+      systemPromptMode: replace
+      inheritProjectContext: true
+      inheritSkills: false
+      advertise: true
+      provenance:
+        generatedBy: pi-claude-marketplace
+        sourcePlugin: demo
+        sourceAgent: reader
+        sourcePath: {home}/marketplaces/fixtures/plugins/demo/agents/reader.md
+        droppedFields: []
+        droppedTools: []
+        warnings: []
+      ---
+
+      Read the files the task names.
+      """
+    Then the agents folder of the user scope holds the file "pi-claude-marketplace-demo-runner.md" with this text:
+      """
+      ---
+      name: demo:runner
+      description: Uses every tool but MCP.
+      aliases: pi-claude-marketplace-demo-runner
+      excludeTools: mcp,mcp__*
+      allowNestedSubagents: true
+      systemPromptMode: replace
+      inheritProjectContext: true
+      inheritSkills: true
+      advertise: true
+      provenance:
+        generatedBy: pi-claude-marketplace
+        sourcePlugin: demo
+        sourceAgent: runner
+        sourcePath: {home}/marketplaces/fixtures/plugins/demo/agents/runner.md
+        droppedFields: []
+        droppedTools: []
+        warnings: []
+      ---
+
+      Call the tools the task names.
+      """
+    Then the model receives these calls:
+      | call | role        | text                                                                                                                                                                                                                          |
+      | 1    | user        | List the agents.                                                                                                                                                                                                              |
+      | 2    | user        | List the agents.                                                                                                                                                                                                              |
+      | 2    | assistant   | tool call subagent {"action":"list","capabilities":true}                                                                                                                                                                      |
+      | 2    | tool result | subagent returned: agent demo:reader, aliases pi-claude-marketplace-demo-reader: Reads files.; tools read\nagent demo:runner, aliases pi-claude-marketplace-demo-runner: Uses every tool but MCP.; excluded tools mcp, mcp__* |

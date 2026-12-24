@@ -466,6 +466,11 @@ for (const { shape, frontmatter, script, otherNotes = [] } of [
     script: `export const meta = { name: "scan", description: "d" };\n${agentCall("acme:reader")}`,
   },
   {
+    shape: "an agent whose deny list also holds *",
+    frontmatter: { disallowedTools: '"*, Read"' },
+    script: `export const meta = { name: "scan", description: "d" };\n${agentCall("acme:reader")}`,
+  },
+  {
     shape: "an agent that denies only a tool that is not a built-in",
     frontmatter: { disallowedTools: "Grep" },
     script: `export const meta = { name: "scan", description: "d" };\n${agentCall("acme:reader")}`,
