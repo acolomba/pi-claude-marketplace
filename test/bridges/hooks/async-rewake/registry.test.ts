@@ -40,7 +40,10 @@ import type {
 } from "../../../../extensions/pi-claude-marketplace/bridges/hooks/async-rewake/registry.ts";
 import type { UserPromptExpansionEvent } from "../../../../extensions/pi-claude-marketplace/bridges/hooks/payloads/user-prompt-expansion.ts";
 import type { RoutingEntry } from "../../../../extensions/pi-claude-marketplace/bridges/hooks/routing-state.ts";
-import type { HooksRuntime } from "../../../../extensions/pi-claude-marketplace/bridges/hooks/runtime.ts";
+import type {
+  HooksHost,
+  HooksRuntime,
+} from "../../../../extensions/pi-claude-marketplace/bridges/hooks/runtime.ts";
 import type {
   BucketAEvent,
   SessionStartSource,
@@ -6655,7 +6658,8 @@ test("keeps every character of an async rewake hook's stderr past the plain lane
 
 // D-FCH-02: the hooks runtime of a foreground child of a main session at
 // `projectFolder`. The child runs in Pi's own process, so no marker is set.
-function foregroundRuntime(t: TestContext, projectFolder: string): HooksRuntime {
+// `main` is the main session while it is open.
+function foregroundRuntime(t: TestContext, projectFolder: string, main?: HooksHost): HooksRuntime {
   const previousMarker = process.env.PI_SUBAGENT_CHILD;
   delete process.env.PI_SUBAGENT_CHILD;
   t.after(() => {
@@ -6668,7 +6672,7 @@ function foregroundRuntime(t: TestContext, projectFolder: string): HooksRuntime 
       root: { sessionId: "main-session", transcriptPath: "/sessions/main.jsonl" },
       projectFolder,
       claudeAgent: () => "Explore",
-      host: () => undefined,
+      host: () => main,
       isOpen: () => true,
       marks: { started: false, ended: false },
     },
@@ -6792,3 +6796,79 @@ test(
     assert.deepStrictEqual(probed, []);
   },
 );
+
+for (const { title, notifyError, summaries, debug } of [
+  {
+    title: "shows its summary in the main session",
+    notifyError: undefined,
+    summaries: [{ text: "scan complete", severity: "info" }],
+    debug: [],
+  },
+  {
+    title: "loses its summary when the main session is stale",
+    notifyError: new Error("main session replaced"),
+    summaries: [],
+    debug: ["[hooks] async-rewake: notify failed (plugin-lifecycle): main session replaced"],
+  },
+]) {
+  test(
+    `D-FCH-02: an asyncRewake hook of a foreground child ${title}, and wakes the child`,
+    { concurrency: false },
+    async (t) => {
+      // arrange
+      const root = await mkdtemp(path.join(tmpdir(), "async-foreground-wake-"));
+      const mainPi = createPi();
+      const main = createContext(root, "main-session", true, notifyError);
+      const childPi = createPi();
+      const context = createContext(root, "child-session", true);
+      const runtime = foregroundRuntime(t, root, {
+        pi: { ...mainPi.pi, getCommands: () => [] },
+        ctx: main.context,
+      });
+      const child = createChild(29_162);
+      t.after(async () => {
+        await shutdownInMemoryChildren(runtime);
+        destroyChild(child);
+        await rm(root, { recursive: true, force: true });
+      });
+      await spawnAndRegister(
+        runtime,
+        createEntry(root),
+        bashToolCall(),
+        context.context,
+        childPi.pi,
+        locationsFor("project", root),
+        {
+          spawnImpl: createSpawn(child.child, []),
+          dispatchId: () => "wake-dispatch",
+          pidTableWriter: () => Promise.resolve(),
+        },
+      );
+      child.stderr.end("finding");
+      child.stdout.end();
+      await Promise.all([once(child.stderr, "end"), once(child.stdout, "end")]);
+      const diagnostics = captureDebugLog(t);
+
+      // act
+      child.emitExit(2);
+      child.emitClose(2);
+
+      // assert
+      assert.deepStrictEqual(main.notifications, summaries);
+      assert.deepStrictEqual(context.notifications, []);
+      assert.deepStrictEqual(diagnostics, debug);
+      assert.deepStrictEqual(mainPi.messages, []);
+      assert.deepStrictEqual(childPi.messages, [
+        {
+          message: {
+            customType: "claude-hook-rewake",
+            content: "Review finding: finding",
+            display: false,
+            details: { pluginId: "plugin-lifecycle", dispatchId: "wake-dispatch" },
+          },
+          options: { triggerTurn: true, deliverAs: "steer" },
+        },
+      ]);
+    },
+  );
+}

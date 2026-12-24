@@ -34,7 +34,8 @@
 // on the child's agent type (HEVT-08), and sends the child's fields, while
 // the block, the cap, the continuation, and the held stop reason stay shared.
 // Its `additionalContext` goes back as `SubagentStop hook additional context:
-// <text>`, and its notices carry the label `SubagentStop:<agent type>`.
+// <text>`, and its notices carry the label `SubagentStop:<agent type>`. The
+// main session shows the notices of a foreground child (D-FCH-02).
 //
 // Every handler carries the captured-generation guard so a stale closure from
 // a prior `/reload` cannot fire against rebuilt routing tables;
@@ -109,10 +110,26 @@ export type StopLane =
       readonly agentTranscriptPath?: string;
     };
 
+/** The context and the run that show the notices of a boundary. */
+interface NoticeTarget {
+  readonly ctx: ExtensionContext;
+  readonly run: NotificationRun;
+}
+
 /** The feedback a Stop run sends back, and the plugin it names. */
 interface StopContinuation {
   readonly parts: PiTextContentBlock[];
   readonly pluginId: string;
+}
+
+// D-FCH-02: the main session shows the notices of a foreground child.
+function noticeTarget(
+  runtime: HooksRuntime,
+  ctx: ExtensionContext,
+  pi: ExtensionAPI,
+): NoticeTarget {
+  const host = runtime.host({ pi, ctx });
+  return { ctx: host.ctx, run: openNotificationRun(host.pi, { kind: "hook" }) };
 }
 
 /**
@@ -239,6 +256,13 @@ export function beforeSettleHandlerFor(
       return undefined;
     }
 
+    // D-FCH-04: pi-subagents gives a finished child only a short time for its
+    // last handlers. The mark stands before the hooks run, so the main session
+    // does not run the event again for a hook that was cut short.
+    if (lane.event === "SubagentStop") {
+      runtime.recordSubagentEnd(true);
+    }
+
     try {
       const continuation = await runStopBoundary(
         runtime,
@@ -268,10 +292,10 @@ async function runStopBoundary(
   pi: ExtensionAPI,
   executor?: HookExecutor,
 ): Promise<StopContinuation | undefined> {
-  const run = openNotificationRun(pi, { kind: "hook" });
+  const target = noticeTarget(runtime, ctx, pi);
   runtime.openStopBoundary();
   try {
-    return await runStopBucket(runtime, ending, capturedGeneration, ctx, pi, run, executor);
+    return await runStopBucket(runtime, ending, capturedGeneration, ctx, pi, target, executor);
   } finally {
     runtime.closeStopBoundary();
   }
@@ -323,7 +347,8 @@ export function settleHandlerFor(
 
     const heldNotice = runtime.takeHeldStopReason();
     if (heldNotice !== undefined) {
-      showStopNotice(ctx, openNotificationRun(pi, { kind: "hook" }), heldNotice);
+      const target = noticeTarget(runtime, ctx, pi);
+      showStopNotice(target.ctx, target.run, heldNotice);
     }
 
     // One-shot consumption: clear the cache so a spurious second `agent_settled`
@@ -342,6 +367,8 @@ export function settleHandlerFor(
 
       case "error":
       case "length": {
+        // D-FCH-04: before the hooks, as at the SubagentStop boundary.
+        runtime.recordSubagentEnd(true);
         const stopErrorMessage = last.errorMessage ?? "";
         const errorType = classifyStopFailure(stopErrorMessage, last.stopReason);
         if (errorType === "unknown") {
@@ -582,7 +609,7 @@ async function runStopBucket(
   capturedGeneration: number,
   ctx: ExtensionContext,
   pi: ExtensionAPI,
-  run: NotificationRun,
+  target: NoticeTarget,
   executor: HookExecutor = routeHookHandler,
 ): Promise<StopContinuation | undefined> {
   const { lane } = ending;
@@ -611,7 +638,7 @@ async function runStopBucket(
     return undefined;
   }
 
-  showStopNotices(runtime, ctx, run, lane, outcomes);
+  showStopNotices(runtime, target.ctx, target.run, lane, outcomes);
 
   // STOP-06 / D-88-05: any continue:false suppresses continuation. This is a
   // non-continuation outcome, so it resets the consecutive continuation
@@ -633,7 +660,7 @@ async function runStopBucket(
   // STOP-07 cap alike (D-88-08).
   const { parts, pluginId } = stopFeedback(lane, outcomes);
   if (pluginId !== undefined) {
-    return continuesBounded(runtime, ctx, run, pluginId) ? { parts, pluginId } : undefined;
+    return continuesBounded(runtime, target, pluginId) ? { parts, pluginId } : undefined;
   }
 
   // noop: the agent genuinely settled with no continuing hook -- a
@@ -738,8 +765,7 @@ export async function runStopFailureEvent(
  */
 function continuesBounded(
   runtime: HooksRuntime,
-  ctx: ExtensionContext,
-  run: NotificationRun,
+  { ctx, run }: NoticeTarget,
   pluginId: string,
 ): boolean {
   const transition = runtime.recordStopReentry();

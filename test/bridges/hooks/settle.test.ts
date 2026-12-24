@@ -13,7 +13,9 @@ import {
   beforeSettleHandlerFor,
   inputResetHandlerFor,
   resetSettleState,
+  runStopFailureEvent,
   settleHandlerFor,
+  showStopNotices,
   type StopLane,
 } from "../../../extensions/pi-claude-marketplace/bridges/hooks/settle.ts";
 import {
@@ -22,6 +24,7 @@ import {
 } from "../../../extensions/pi-claude-marketplace/domain/components/hooks.ts";
 import { asAbsolutePluginRoot } from "../../../extensions/pi-claude-marketplace/domain/plugin-root.ts";
 import { resolveOptions } from "../../../extensions/pi-claude-marketplace/domain/user-config.ts";
+import { openNotificationRun } from "../../../extensions/pi-claude-marketplace/shared/notification-run.ts";
 import { createJsonCapture } from "../../edge/json-capture.ts";
 import { piModel } from "../../platform/pi-model-seed.ts";
 
@@ -29,7 +32,11 @@ import { createPromptRegistry } from "./prompt-registry.ts";
 
 import type { HookExecutor } from "../../../extensions/pi-claude-marketplace/bridges/hooks/dispatch.ts";
 import type { HookExecResult } from "../../../extensions/pi-claude-marketplace/bridges/hooks/exec-result.ts";
-import type { HooksRuntime } from "../../../extensions/pi-claude-marketplace/bridges/hooks/runtime.ts";
+import type {
+  ChildMarks,
+  HooksHost,
+  HooksRuntime,
+} from "../../../extensions/pi-claude-marketplace/bridges/hooks/runtime.ts";
 import type { StopReason } from "../../../extensions/pi-claude-marketplace/platform/pi-api.ts";
 import type {
   AgentBeforeSettleEvent,
@@ -2681,6 +2688,267 @@ test("HEVT-06: the SubagentStop notices carry the label of the child's agent typ
     hookNoticeEntry("SubagentStop:demo:runner hook stopped continuation: done for today"),
   ]);
   host.capture.assertValid();
+});
+
+// The runtime of a foreground child, with the marks that the main session
+// reads. `main` is the main session while it is open (D-FCH-02, D-FCH-04).
+function foregroundChild(main?: HooksHost): {
+  readonly runtime: HooksRuntime;
+  readonly marks: ChildMarks;
+} {
+  const marks: ChildMarks = { started: true, ended: false };
+  const runtime = createHooksRuntime({
+    foreground: {
+      root: { sessionId: "main-session", transcriptPath: "/sessions/main.jsonl" },
+      projectFolder: "/workspace",
+      claudeAgent: () => undefined,
+      host: () => main,
+      isOpen: () => true,
+      marks,
+    },
+  });
+  runtime.advanceGeneration();
+  return { runtime, marks };
+}
+
+test("D-FCH-02: eight SubagentStop blocks in a row send a foreground child back, and the ninth ends it with the cap notice in the main session", async () => {
+  // arrange
+  const main = makeContext();
+  const child = makeContext();
+  const { runtime } = foregroundChild({ pi: makePi().pi, ctx: main.ctx });
+  runtime.setRoutingBucket("SubagentStop", [subagentStopEntry("guard")]);
+  const { pi } = makePi();
+  const callers: boolean[] = [];
+  const executor: HookExecutor = (_entry, _event, context, api) => {
+    callers.push(context === child.ctx && api === pi);
+    return Promise.resolve({ kind: "block", reason: "again" });
+  };
+
+  // act
+  const results = await runStops(9, runtime, pi, child.ctx, executor, CHILD_LANE);
+
+  // assert
+  assert.deepStrictEqual(results, [
+    ...Array.from({ length: 8 }, () => continuation("guard", "again")),
+    undefined,
+  ]);
+  assert.deepStrictEqual(main.notified, [
+    {
+      text: "Stop hook override cap reached.\n\n`guard`'s Stop hook blocked 8 times in a row; the turn ended despite its active block.",
+      severity: "warning",
+    },
+  ]);
+  assert.deepStrictEqual(child.notified, []);
+  assert.deepStrictEqual(
+    callers,
+    Array.from({ length: 9 }, () => true),
+  );
+});
+
+test("D-FCH-02: the main session shows a foreground child's SubagentStop messages, failures and held stop reason", async () => {
+  // arrange
+  const main = makeNoticeHost();
+  const child = makeNoticeHost();
+  const { runtime } = foregroundChild(main);
+  runtime.setRoutingBucket("SubagentStop", [
+    subagentStopEntry("speaker"),
+    subagentStopEntry("failer"),
+    subagentStopEntry("halt"),
+  ]);
+  const executor = resultsExecutor({
+    speaker: { kind: "noop", systemMessage: "said" },
+    failer: BOOM_FAILURE,
+    halt: { kind: "stop", stopReason: "done for today" },
+  });
+
+  // act
+  await runStop(runtime, child.pi, child.ctx, executor, CHILD_LANE);
+  await settleHandlerFor(
+    runtime,
+    runtime.currentGeneration(),
+    child.pi,
+    executor,
+  )(settledEvent, child.ctx);
+
+  // assert
+  assert.deepStrictEqual(main.capture.entries, [
+    hookNoticeEntry("SubagentStop:demo:runner says: said"),
+    hookNoticeEntry(
+      "SubagentStop:demo:runner hook error: Failed with non-blocking status code: boom",
+    ),
+    hookNoticeEntry("SubagentStop:demo:runner hook stopped continuation: done for today"),
+  ]);
+  assert.deepStrictEqual(child.capture.entries, []);
+  main.capture.assertValid();
+});
+
+test("D-FCH-02: a foreground child ends as its hooks say when the main session's context is stale", async (t) => {
+  // arrange
+  const debugLines = observeHookDebug(t);
+  const staleContext = {
+    get mode(): never {
+      throw new Error("main session replaced");
+    },
+  } as unknown as ExtensionContext;
+  const { runtime } = foregroundChild({ pi: makePi().pi, ctx: staleContext });
+  runtime.setRoutingBucket("SubagentStop", [subagentStopEntry("guard")]);
+  const { pi } = makePi();
+  const child = makeContext();
+  const answer = (result: HookExecResult): HookExecutor => resultsExecutor({ guard: result });
+
+  // act
+  const blocked = await runStop(
+    runtime,
+    pi,
+    child.ctx,
+    answer({ kind: "block", reason: "again", systemMessage: "said" }),
+    CHILD_LANE,
+  );
+  const stopped = await runStop(
+    runtime,
+    pi,
+    child.ctx,
+    answer({ kind: "stop", stopReason: "done" }),
+    CHILD_LANE,
+  );
+  await settleHandlerFor(runtime, runtime.currentGeneration(), pi)(settledEvent, child.ctx);
+
+  // assert
+  assert.deepStrictEqual([blocked, stopped], [continuation("guard", "again"), undefined]);
+  assert.deepStrictEqual(child.notified, []);
+  assert.deepStrictEqual(debugLines(), [
+    "[hooks] settle: Stop notice failed: main session replaced",
+    "[hooks] settle: continue:false from guard suppresses Stop continuation; stopReason=done",
+    "[hooks] settle: Stop notice failed: main session replaced",
+  ]);
+});
+
+/** Runs both end handlers of a child, in Pi's order, after `ending`. */
+async function endChild(
+  runtime: HooksRuntime,
+  ending: AgentEndEvent,
+  executor: HookExecutor,
+): Promise<void> {
+  const { pi } = makePi();
+  const generation = runtime.currentGeneration();
+  agentEndCacheHandler(runtime, generation)(ending);
+  const beforeSettle = beforeSettleHandlerFor(runtime, generation, pi, executor);
+  await beforeSettle(boundaryEvent, emptyContext, CHILD_LANE);
+  await settleHandlerFor(runtime, generation, pi, executor)(settledEvent, emptyContext);
+}
+
+const CHILD_ENDINGS = [
+  { stopReason: "stop", ending: agentEnd("stop"), entry: subagentStopEntry("guard") },
+  {
+    stopReason: "error",
+    ending: failureEnd("error", "rate limit exceeded"),
+    entry: failureEntry("guard"),
+  },
+  { stopReason: "length", ending: failureEnd("length"), entry: failureEntry("guard") },
+];
+
+for (const { stopReason, ending, entry } of CHILD_ENDINGS) {
+  test(`D-FCH-04: a foreground child has the mark of its end while its ${entry.claudeEvent} hook runs after ${stopReason}, and keeps it after a late answer`, async () => {
+    // arrange
+    const { runtime, marks } = foregroundChild();
+    runtime.setRoutingBucket(entry.claudeEvent, [entry]);
+    const whileRunning: boolean[] = [];
+    const executor: HookExecutor = () => {
+      whileRunning.push(marks.ended);
+      runtime.advanceGeneration();
+      return Promise.resolve({ kind: "block", reason: "late" });
+    };
+
+    // act
+    await endChild(runtime, ending, executor);
+
+    // assert
+    assert.deepStrictEqual(
+      { whileRunning, marks },
+      {
+        whileRunning: [true],
+        marks: { started: true, ended: true },
+      },
+    );
+  });
+
+  test(`D-FCH-04: a foreground child with no ${entry.claudeEvent} hook has the mark of its end after ${stopReason}`, async () => {
+    // arrange
+    const { runtime, marks } = foregroundChild();
+
+    // act
+    await endChild(runtime, ending, () => assert.fail("no hook runs"));
+
+    // assert
+    assert.deepStrictEqual(marks, { started: true, ended: true });
+  });
+}
+
+test("D-FCH-04: a block that sends a foreground child back leaves the mark of its end for the next turn to clear", async () => {
+  // arrange
+  const { runtime, marks } = foregroundChild();
+  runtime.setRoutingBucket("SubagentStop", [subagentStopEntry("guard")]);
+  const executor = resultsExecutor({ guard: { kind: "block", reason: "again" } });
+
+  // act
+  const boundaryResult = await runStop(runtime, makePi().pi, emptyContext, executor, CHILD_LANE);
+
+  // assert
+  assert.deepStrictEqual(boundaryResult, continuation("guard", "again"));
+  assert.deepStrictEqual(marks, { started: true, ended: true });
+});
+
+test("D-FCH-04: an aborted foreground child has no mark of its end", async () => {
+  // arrange
+  const { runtime, marks } = foregroundChild();
+
+  // act
+  await endChild(runtime, agentEnd("aborted"), () => assert.fail("no hook runs"));
+
+  // assert
+  assert.deepStrictEqual(marks, { started: true, ended: false });
+});
+
+test("D-FCH-04: a foreground child that no SubagentStop boundary served has no mark of its end", async () => {
+  // arrange
+  const { runtime, marks } = foregroundChild();
+  const generation = runtime.currentGeneration();
+  agentEndCacheHandler(runtime, generation)(agentEnd("stop"));
+
+  // act
+  await settleHandlerFor(runtime, generation, makePi().pi)(settledEvent, emptyContext);
+
+  // assert
+  assert.deepStrictEqual(marks, { started: true, ended: false });
+});
+
+test("D-FCH-04: a foreground child that runs the end events of a child it observes keeps its own mark unset", async () => {
+  // arrange
+  const { runtime, marks } = foregroundChild();
+  runtime.setRoutingBucket("StopFailure", [failureEntry("observer")]);
+  const { executor, runs } = recordingExecutor({});
+  const { pi } = makePi();
+  const child = makeContext();
+
+  // act
+  await runStopFailureEvent(
+    { error: "rate_limit" },
+    runtime,
+    runtime.currentGeneration(),
+    child.ctx,
+    pi,
+    executor,
+  );
+  showStopNotices(runtime, child.ctx, openNotificationRun(pi, { kind: "hook" }), CHILD_LANE, [
+    { entry: subagentStopEntry("observer"), result: { kind: "noop", systemMessage: "said" } },
+  ]);
+
+  // assert
+  assert.strictEqual(runs.length, 1);
+  assert.deepStrictEqual(child.notified, [
+    { text: "SubagentStop:demo:runner says: said", severity: "info" },
+  ]);
+  assert.deepStrictEqual(marks, { started: true, ended: false });
 });
 
 function promptBoundary(content: string): AgentBeforeSettleEvent {

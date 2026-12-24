@@ -805,6 +805,8 @@ function answerDetails(
  * precedes the woken run's. Any other exit shows and sends nothing. A wake
  * sent while the Stop hooks run at the boundary continues that run, so the
  * runtime records the sent wake for `stop_hook_active` (D-BG-210, D-PG5-06).
+ * The main session shows the summary of a foreground child, and the wake goes
+ * to the child itself (D-FCH-02).
  *
  * IL-2 EXEMPTION (T-62-09): `rewakeSummary` is the single sanctioned runtime
  * notify call originating from `bridges/hooks/async-rewake/`, routed through
@@ -815,8 +817,9 @@ function wakeOnExitTwo(
   { ctx, pi, runtime, label }: RewakeExit,
 ): void {
   try {
-    const run = openNotificationRun(pi, { kind: "hook" });
-    notifyAsyncRewakeSummary(ctx, run, rewakeSummaryText(entry.rewakeSummary));
+    const host = runtime.host({ pi, ctx });
+    const run = openNotificationRun(host.pi, { kind: "hook" });
+    notifyAsyncRewakeSummary(host.ctx, run, rewakeSummaryText(entry.rewakeSummary));
   } catch (err) {
     hookDebugLog(`async-rewake: notify failed (${entry.pluginId}): ${errorMessage(err)}`);
   }
