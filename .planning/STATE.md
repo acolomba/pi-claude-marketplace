@@ -2,14 +2,19 @@
 gsd_state_version: "1.0"
 milestone: foreground-child-hooks
 milestone_name: Foreground Child Hooks
-status: planning
-last_updated: "2026-12-24T16:50:27.128Z"
+current_phase: "01"
+current_phase_name: hooks-in-foreground-children
+status: executing
+stopped_at: Completed 01-01-PLAN.md
+last_updated: "2026-12-24T20:53:26.749Z"
 last_activity: 2026-12-24
+last_activity_desc: Completed 01-01-PLAN.md
+state_head: dd6ebedf125da795b69db927078bf955fb2c6b53
 progress:
-  total_phases: 0
+  total_phases: 1
   completed_phases: 0
-  total_plans: 0
-  completed_plans: 0
+  total_plans: 9
+  completed_plans: 1
   percent: 0
 ---
 
@@ -22,14 +27,14 @@ See: `.planning/PROJECT.md` (updated 2026-12-24 after the runtime-gaps milestone
 **Core value:** A Pi user can install a Claude plugin and load each supported
 component as a working Pi artifact.
 
-**Current focus:** Planning the next milestone
+**Current focus:** Phase 01, hooks in foreground children
 
 ## Current Position
 
-Phase: Not started (defining requirements)
-Plan: —
-Status: Defining requirements
-Last activity: 2026-12-24 — Milestone foreground-child-hooks started
+Phase: 01 (hooks-in-foreground-children) — EXECUTING
+Plan: 2 of 9
+Status: Executing Phase 01
+Last activity: 2026-12-24 — Completed 01-01-PLAN.md
 
 
 ## Known Snags for the Next Close
@@ -188,6 +193,7 @@ Entries of closed milestones are in [STATE-ARCHIVE.md](STATE-ARCHIVE.md).
 | Phase 10 P06 | 70min | 2 tasks | 3 files |
 | Phase 10 P07 | 61min | 2 tasks | 8 files |
 | Phase 10 P08 | 63min | 2 tasks | 11 files |
+| Phase 01 P01 | 24 min | 3 tasks | 12 files |
 
 ## Decisions
 
@@ -404,6 +410,6 @@ None.
 
 ## Session Continuity
 
-Last session: 2026-12-22T14:48:39.683987Z
-Stopped at: Phase 17 complete — all phases complete
+Last session: 2026-12-24T20:53:26.639Z
+Stopped at: Completed 01-01-PLAN.md
 Resume file: None
