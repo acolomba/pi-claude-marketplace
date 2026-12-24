@@ -146,6 +146,12 @@ function withoutRecordNode(lines: readonly string[], blockEnd: number): readonly
     : [...lines.slice(0, first), ...lines.slice(keyValueEnd(lines, first, blockEnd) + 1)];
 }
 
+/** `content` without the node of the record key in its frontmatter. */
+export function withoutSkillRecord(content: string): string {
+  const lines = content.split("\n");
+  return withoutRecordNode(lines, frontmatterBlockEnd(lines)).join("\n");
+}
+
 /**
  * The JSON text of `record`. JSON leaves out an undefined `hooks`, so a record
  * without hooks keeps the line it had before D-RG10-02. A `hooks` value that

@@ -46,6 +46,7 @@ import { forkFrontmatterOf } from "../../domain/fork-plan.ts";
 import { invocationFieldWarnings } from "../../domain/invocation-frontmatter.ts";
 import { claudeCommandName } from "../../domain/name.ts";
 import {
+  assertLimitsAndAgent,
   fillSkillSource,
   parseSkillSourceFrontmatter,
 } from "../../domain/skill-source-frontmatter.ts";
@@ -99,8 +100,12 @@ export interface StagedCommandText {
 type Frontmatter = Readonly<Record<string, unknown>>;
 
 /** A source of one command after the PARSE-01 gate. */
-type CommandSource = Pick<ReadableSkillSource, "content" | "quotedLines"> &
-  ({ readonly frontmatter: Frontmatter } | { readonly parseError: string });
+interface CommandSource extends Pick<ReadableSkillSource, "content" | "quotedLines"> {
+  /** What Pi reads in the frontmatter of `content`. */
+  readonly frontmatter: Frontmatter;
+  /** Present when `content` is neutralized: the parse error of the source itself. */
+  readonly parseError?: string;
+}
 
 /**
  * A parsed frontmatter as keys; a list or a scalar holds no keys Pi reads, so
@@ -188,9 +193,11 @@ async function readCommandSource(command: DiscoveredCommand): Promise<CommandSou
     const { parsed, ...source } = parseSkillSourceFrontmatter(content);
     return { ...source, frontmatter: frontmatterKeys(parsed.frontmatter) };
   } catch (parseErr) {
+    const neutralized = neutralizeCommandFrontmatter(content);
     return {
-      content: neutralizeCommandFrontmatter(content),
+      content: neutralized,
       quotedLines: [],
+      frontmatter: frontmatterKeys(parseFrontmatter(neutralized).frontmatter),
       parseError: errorMessage(parseErr),
     };
   }
@@ -296,9 +303,9 @@ export async function buildStagedCommand(
     pluginData: context.pluginDataDir,
     projectDir: context.projectDir,
   };
-  const filled = fillSkillSource(`command "${command.generatedName}"`, source, (text) =>
-    substituteClaudeContent(text, vars, context.options),
-  );
+  const fill = (text: string): string => substituteClaudeContent(text, vars, context.options);
+  const label = `command "${command.generatedName}"`;
+  const filled = fillSkillSource(label, source, source.frontmatter, fill);
   const substituted = rewriteSourceReferences(filled, context.pluginName, context.referenceNames);
   const parsed = parseFrontmatter(substituted);
   const body = parsed.body.trim();
@@ -312,7 +319,8 @@ export async function buildStagedCommand(
   );
   const text = rebuildCommandText(substituted, frontmatter);
   assertReadsBack(command.generatedName, text, frontmatter, body);
-  if ("parseError" in source) {
+  assertLimitsAndAgent(label, frontmatter, source.frontmatter, fill);
+  if (source.parseError !== undefined) {
     return { text, parseError: source.parseError, fieldWarnings: [] };
   }
 

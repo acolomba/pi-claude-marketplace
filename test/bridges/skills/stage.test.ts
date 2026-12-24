@@ -161,12 +161,13 @@ async function writeSkillFiles(
 /** Stages the skills of the plugin `acme` that `writeSkillFiles` wrote. */
 async function stageWrittenSkills(
   paths: SkillCasePaths,
+  options?: StageSkillsInput["options"],
 ): Promise<Extract<PreparedSkillsStaging, { kind: "staged" }>> {
   const prepared = await prepareStageSkills(createRemovalOps(), {
     locations: paths.locations,
     cwd: paths.scopeRoot,
     knownWorkflowNames: [],
-    options: undefined,
+    options,
     pluginName: "acme",
     pluginRoot: paths.pluginRoot,
     pluginDataDir: paths.pluginDataDir,
@@ -183,9 +184,10 @@ async function stageWrittenSkills(
 async function stageSkillFiles(
   t: TestContext,
   files: Readonly<Record<string, string>>,
+  options?: StageSkillsInput["options"],
 ): Promise<SkillCasePaths & { prepared: Extract<PreparedSkillsStaging, { kind: "staged" }> }> {
   const paths = await writeSkillFiles(t, files);
-  return { ...paths, prepared: await stageWrittenSkills(paths) };
+  return { ...paths, prepared: await stageWrittenSkills(paths, options) };
 }
 
 /**
@@ -493,9 +495,9 @@ describe("prepareStageSkills", () => {
     assert.deepStrictEqual(
       alphaBytes,
       Buffer.from(
-        '---\nname: acme-alpha\ndescription: Alpha\ndisallowed-tools: "Edit(' +
+        "---\nname: acme-alpha\ndescription: Alpha\ndisallowed-tools: Edit(" +
           path.join(locations.skillsTargetDir, "acme-alpha") +
-          '/../acme-beta/**), Skill(acme:beta)"\n' +
+          "/../acme-beta/**), Skill(acme:beta)\n" +
           recordLine(["acme:alpha", "alpha"], pluginRoot, pluginDataDir) +
           "---\n",
       ),
@@ -1300,6 +1302,136 @@ describe("prepareStageSkills", () => {
       );
     });
   }
+
+  for (const { form, source, staged, x } of [
+    {
+      form: "whose last line ends in a lone CR",
+      source:
+        "---\ndescription: Helps\nwhen_to_use: Now\ncontext: fork\nagent: acme:helper\ndisallowed-tools: Bash\r---\nBody.\n",
+      staged:
+        '---\nname: acme-caller\ndescription: "Helps Now"\nwhen_to_use: Now\ncontext: fork\nagent: acme:helper\ndisallowed-tools: Bash\n---\nBody.\n',
+      x: "",
+    },
+    {
+      form: "whose lines all end in a lone CR",
+      source:
+        "---\rdescription: Helps\rwhen_to_use: Now\ragent: acme:helper\rdisallowed-tools: Bash\r---\rBody.\r",
+      staged:
+        '---\nname: acme-caller\ndescription: "Helps Now"\nwhen_to_use: Now\nagent: acme:helper\ndisallowed-tools: Bash\n---\nBody.\n',
+      x: "",
+    },
+    {
+      form: "whose limit is the alias of its name",
+      source: "---\na: &x Read\nname: &x Bash\ndescription: Helps\ndisallowed-tools: *x\n---\n",
+      staged:
+        '---\na: &x Read\nname: acme-bash\ndescription: Helps\ndisallowed-tools: "Bash"\n---\n',
+      x: "",
+    },
+    {
+      form: "whose limit is the alias of its description",
+      source:
+        "---\na: &x Read\ndescription: &x Bash\nwhen_to_use: Now\ndisallowed-tools: *x\n---\n",
+      staged:
+        '---\nname: acme-caller\na: &x Read\ndescription: "Bash Now"\nwhen_to_use: Now\ndisallowed-tools: "Bash"\n---\n',
+      x: "",
+    },
+    {
+      form: "whose limit is the alias of the field that install writes over",
+      source:
+        "---\nname: caller\ndescription: Helps\na: &x Read\npi-claude-marketplace: &x Bash\ndisallowed-tools: *x\n---\n",
+      staged:
+        '---\nname: acme-caller\ndescription: Helps\na: &x Read\ndisallowed-tools: "Bash"\n---\n',
+      x: "",
+    },
+    {
+      form: "whose limit is the only alias of its description",
+      source:
+        "---\nname: caller\ndescription: &x Bash\nwhen_to_use: Now\ndisallowed-tools: *x\n---\n",
+      staged:
+        '---\nname: acme-caller\ndescription: "Bash Now"\nwhen_to_use: Now\ndisallowed-tools: "Bash"\n---\n',
+      x: "",
+    },
+    {
+      form: "whose agent is the alias of its name",
+      source:
+        "---\na: &x acme:helper\nname: &x Explore\ndescription: Helps\ncontext: fork\nagent: *x\n---\n",
+      staged:
+        '---\na: &x acme:helper\nname: acme-explore\ndescription: Helps\ncontext: fork\nagent: "Explore"\n---\n',
+      x: "",
+    },
+    {
+      form: "whose limit is the alias of a tagged argument hint",
+      source:
+        "---\nname: caller\ndescription: Runs acme:helper.\nargument-hint: !!str &x Skill(acme:helper)\ndisallowed-tools: *x\n---\n",
+      staged:
+        "---\nname: acme-caller\ndescription: Runs /skill:acme-helper.\nargument-hint: !!str &x Skill(acme:helper)\ndisallowed-tools: *x\n---\n",
+      x: "",
+    },
+    {
+      form: "whose agent is the alias of a later line of its description",
+      source:
+        "---\nname: caller\ndescription:\n  &x acme:helper\ncontext: fork\nagent: *x\n---\nRun acme:helper.\n",
+      staged:
+        "---\nname: acme-caller\ndescription:\n  &x acme:helper\ncontext: fork\nagent: *x\n---\nRun /skill:acme-helper.\n",
+      x: "",
+    },
+    {
+      form: "whose agent is the alias of an item of its argument hint",
+      source:
+        "---\nname: caller\ndescription: Helps\nargument-hint:\n  - &x acme:helper\ncontext: fork\nagent: *x\n---\n",
+      staged:
+        "---\nname: acme-caller\ndescription: Helps\nargument-hint:\n  - &x acme:helper\ncontext: fork\nagent: *x\n---\n",
+      x: "",
+    },
+    {
+      form: "whose limit has an anchor that a later field uses",
+      source:
+        "---\nname: caller\ndescription: Helps\ndisallowed-tools: &n Edit(${user_config.x}/y)\nallowed-tools: *n\n---\n",
+      staged:
+        "---\nname: acme-caller\ndescription: Helps\ndisallowed-tools: &n Edit(/a/y)\nallowed-tools: *n\n---\n",
+      x: "/a",
+    },
+    {
+      form: "whose agent stands under a comment that an option value breaks",
+      source:
+        "---\nname: caller\ndescription: Helps\ncontext: fork\nagent: # ${user_config.x}\n  acme:helper\n---\n",
+      staged:
+        '---\nname: acme-caller\ndescription: Helps\ncontext: fork\nagent: "acme:helper"\n\n---\n',
+      x: "a\n  b",
+    },
+  ]) {
+    test(`D-RG17-09 keeps the tool limits and the agent of a skill ${form}`, async (t) => {
+      // arrange
+      const files = {
+        "caller/SKILL.md": source,
+        "helper/SKILL.md": "---\nname: helper\ndescription: Helps\n---\n",
+      };
+      const options = { values: new Map([["x", x]]), sensitive: new Set<string>() };
+
+      // act
+      const { prepared } = await stageSkillFiles(t, files, options);
+      const stagedBytes = await readFile(
+        path.join(prepared.stagingRoot, String(prepared.result.stagedNames[0]), "SKILL.md"),
+        "utf8",
+      );
+
+      // assert
+      assert.strictEqual(stagedBytes.replace(/^pi-claude-marketplace: .*\n/m, ""), staged);
+    });
+  }
+
+  test("D-RG17-09 refuses a skill whose agent, in a form that no line can replace, is the alias of its name", async (t) => {
+    // arrange
+    const source =
+      "---\na: &x acme:helper\nname: &x Explore\ndescription: Helps\ncontext: fork\n? agent\n: *x\n---\n";
+
+    // act & assert
+    await assert.rejects(stageSingleSkill(t, "helper", source), {
+      name: "BridgeStagingError",
+      message:
+        'skill "acme-explore" cannot be staged, because writing plugin options, paths and names into its frontmatter would change its keys, its tool limits or its agent',
+    });
+  });
 
   test("D-RG10-02 keeps the names in a skill's hooks as the author wrote them, in the staged field and in the record", async (t) => {
     // arrange
