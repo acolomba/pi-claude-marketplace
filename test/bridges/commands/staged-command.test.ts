@@ -612,10 +612,10 @@ for (const { title, sourceLines, value, message } of [
     message: /^Nested mappings are not allowed in compact mappings at line /,
   },
   {
-    title: "is a bare * in place of a text",
-    sourceLines: "disallowed-tools: ${user_config.x}\n",
-    value: "*",
-    message: /^Alias cannot be an empty string at line /,
+    title: "adds a tool limit",
+    sourceLines: "disallowed-tools: Edit(${user_config.x}/**)\n",
+    value: "a), Read",
+    message: /^command "acme:deploy" cannot be staged, because /,
   },
 ]) {
   test(`D-RG17-09 refuses a command when an option value ${title}`, async (t) => {
@@ -630,6 +630,93 @@ for (const { title, sourceLines, value, message } of [
     await assert.rejects(buildStagedCommand(command, { ...context, options }), { message });
   });
 }
+
+for (const { title, sourceLines, value, stagedLines } of [
+  {
+    title: "a folder with a comment mark in two tool limits",
+    sourceLines: "disallowed-tools: Edit(${user_config.x}/**), Write(${user_config.x}/**)\n",
+    value: "docs #1",
+    stagedLines: '"disallowed-tools": "Edit(docs #1/**), Write(docs #1/**)"\n',
+  },
+  {
+    title: "a bare * as its tool limit",
+    sourceLines: "disallowed-tools: ${user_config.x}\n",
+    value: "*",
+    stagedLines: '"disallowed-tools": "*"\n',
+  },
+  {
+    title: "a mapping as its argument hint",
+    sourceLines: "argument-hint: ${user_config.x}\n",
+    value: '{"level": 2}',
+    stagedLines: '"argument-hint": {"level":2}\n',
+  },
+]) {
+  test(`D-RG17-09 stages a command that an option value gives ${title}`, async (t) => {
+    // arrange
+    const command = await commandWithSource(
+      t,
+      `---\ndescription: Deploys.\n${sourceLines}---\nShip it.\n`,
+    );
+    const options = { values: new Map([["x", value]]), sensitive: new Set<string>() };
+
+    // act
+    const staged = await buildStagedCommand(command, { ...context, options });
+
+    // assert
+    assert.deepStrictEqual(staged, {
+      text: `---\n"description": "Deploys."\n${stagedLines}${RECORD_LINE}---\nShip it.\n`,
+      fieldWarnings: [],
+    });
+  });
+}
+
+for (const { form, limitLines } of [
+  { form: "behind a quoted key", limitLines: '"disallowed-tools": Skill(acme:lint)\n' },
+  { form: "behind an explicit key", limitLines: "? disallowed-tools\n: Skill(acme:lint)\n" },
+  { form: "after a blank line", limitLines: "disallowed-tools:\n\n  Skill(acme:lint)\n" },
+]) {
+  test(`D-RG5-04 keeps the Claude Code name of a tool limit ${form}`, async (t) => {
+    // arrange
+    const command = await commandWithSource(
+      t,
+      `---\ndescription: Runs acme:lint.\n${limitLines}---\nShip it.\n`,
+    );
+    const referenceNames = {
+      skills: [],
+      skillsByFolderName: new Map<string, string>(),
+      commands: ["acme:lint"],
+      workflows: [],
+    };
+
+    // act
+    const staged = await buildStagedCommand(command, { ...context, referenceNames });
+
+    // assert
+    assert.deepStrictEqual(staged, {
+      text: `---\n"description": "Runs /acme:lint."\n"disallowed-tools": "Skill(acme:lint)"\n${RECORD_LINE}---\nShip it.\n`,
+      fieldWarnings: [],
+    });
+  });
+}
+
+test("CMD-01 keeps the tool limit of the block that follows a malformed one", async (t) => {
+  // arrange
+  const command = await commandWithSource(
+    t,
+    "---\ntitle: 'Deploy' it\n---\n---\ndescription: Deploys.\ndisallowed-tools: Read\n---\nShip it.\n",
+  );
+
+  // act
+  const staged = await buildStagedCommand(command, context);
+
+  // assert
+  assert.deepStrictEqual(staged, {
+    text: `---\n"description": "Deploys."\n"disallowed-tools": "Read"\n${RECORD_LINE}---\nShip it.\n`,
+    parseError:
+      "Unexpected scalar at node end at line 1, column 17:\n\ntitle: 'Deploy' it\n                ^^\n",
+    fieldWarnings: [],
+  });
+});
 
 test("D-CF3-09 reports no dropped field for a source whose frontmatter does not parse", async (t) => {
   // arrange

@@ -18,12 +18,17 @@ import {
   fillQuotedLine,
   frontmatterBlockEnd,
   repairFrontmatter,
+  topLevelNodeSpan,
 } from "../shared/frontmatter-repair.ts";
 
-import { toolListEntries } from "./tool-list.ts";
+import { mapToolListText, toolListEntries } from "./tool-list.ts";
 
 /** The frontmatter and body Pi's own `parseFrontmatter` yields for a source. */
 export type ParsedSkillFrontmatter = ReturnType<typeof parseFrontmatter>;
+
+type Frontmatter = ParsedSkillFrontmatter["frontmatter"];
+
+const LIMIT_KEY = "disallowed-tools";
 
 /** A source whose frontmatter parses: the bytes that parse, and what they parse to. */
 export interface ReadableSkillSource {
@@ -67,6 +72,13 @@ export function parseSkillSourceFrontmatter(content: string): ReadableSkillSourc
   }
 }
 
+/** The keys of `value`, or none when it is no mapping. */
+function ownKeys(value: unknown): readonly string[] {
+  return typeof value === "object" && value !== null && !Array.isArray(value)
+    ? Object.keys(value)
+    : [];
+}
+
 /** The keys of `value` and of every mapping inside it, each mapping once. */
 function keysOf(value: unknown, seen: Set<unknown> = new Set<unknown>()): readonly string[] {
   if (typeof value !== "object" || value === null || seen.has(value)) {
@@ -74,30 +86,33 @@ function keysOf(value: unknown, seen: Set<unknown> = new Set<unknown>()): readon
   }
 
   seen.add(value);
-  return [
-    ...(Array.isArray(value) ? [] : Object.keys(value)),
-    ...Object.values(value).flatMap((item) => keysOf(item, seen)),
-  ];
+  return [...ownKeys(value), ...Object.values(value).flatMap((item) => keysOf(item, seen))];
 }
 
-/** Whether `filled` has the keys of `source`, each filled as the text was. */
-function keepsKeys(source: unknown, filled: unknown, fill: (text: string) => string): boolean {
-  const expected = keysOf(source).map((key) => fill(key));
-  return JSON.stringify(keysOf(filled)) === JSON.stringify(expected);
+/** Whether two lists hold the same texts in the same order. */
+function sameTexts(left: readonly string[], right: readonly string[]): boolean {
+  return JSON.stringify(left) === JSON.stringify(right);
 }
 
 /**
- * Whether `filled` limits each tool that `source` names with no variable. A
- * filled value such as `Read #` turns the names after it into a comment.
+ * Whether `filled` has the top-level keys of `source`, and the keys at every
+ * depth of its `hooks`, each filled as the text was. A value may change the
+ * keys inside any other field, because that field stays one field.
  */
-function keepsLimits(
-  source: ParsedSkillFrontmatter,
-  filled: ParsedSkillFrontmatter,
+function keepsKeys(
+  source: Frontmatter,
+  filled: Frontmatter,
   fill: (text: string) => string,
 ): boolean {
-  const limits = new Set(toolListEntries(filled.frontmatter["disallowed-tools"]));
-  return toolListEntries(source.frontmatter["disallowed-tools"]).every(
-    (entry) => limits.has(entry) || fill(entry) !== entry,
+  return (
+    sameTexts(
+      ownKeys(filled),
+      ownKeys(source).map((key) => fill(key)),
+    ) &&
+    sameTexts(
+      keysOf(filled.hooks),
+      keysOf(source.hooks).map((key) => fill(key)),
+    )
   );
 }
 
@@ -112,31 +127,56 @@ function fenceCount(lines: readonly string[]): number {
  * `quotedLines` is filled and then quoted, and every other line is filled as
  * text. `label` names the skill or command in the refusal.
  *
+ * `limit` is the `disallowed-tools` value that the author wrote, as Pi parses
+ * it. A caller that rewrote names in `source` passes it, and otherwise the
+ * value of `source` counts. When a filled value or that rewrite changes one of
+ * its entries, the node is written again from `limit` as one line of JSON,
+ * which YAML reads back as the same value. Any other node keeps its lines.
+ *
  * A filled value never adds, removes, repeats, or ends a key. When the filled
  * frontmatter does not parse, this throws Pi's parse error. When it parses to
- * other keys, closes earlier, or loses a tool limit of the source, this throws
- * a `BridgeStagingError`. Either one refuses the install.
+ * other keys, closes earlier, or limits other tools than the entries of `limit`,
+ * each filled, this throws a `BridgeStagingError`. Either one refuses the
+ * install.
  */
 export function fillSkillSource(
   label: string,
   source: Pick<ReadableSkillSource, "content" | "quotedLines">,
   fill: (text: string) => string,
+  limit?: unknown,
 ): string {
   const lines = source.content.split("\n");
   const blockEnd = lines[0]?.startsWith("---") === true ? frontmatterBlockEnd(lines) : 0;
-  const filledLines = lines.map((line, index) =>
-    index < blockEnd && source.quotedLines.includes(line) ? fillQuotedLine(line, fill) : fill(line),
-  );
+  const before = parseFrontmatter(source.content).frontmatter;
+  const authored = limit ?? before[LIMIT_KEY];
+  const limits = toolListEntries(authored)
+    .map((entry) => fill(entry).trim())
+    .filter((entry) => entry !== "");
+  const node = sameTexts(toolListEntries(before[LIMIT_KEY]), limits)
+    ? undefined
+    : topLevelNodeSpan(lines, LIMIT_KEY);
+  const filledLines = lines.map((line, index) => {
+    if (index === node?.start) {
+      return `${LIMIT_KEY}: ${JSON.stringify(mapToolListText(authored, fill))}`;
+    }
+
+    if (node !== undefined && index > node.start && index <= node.end) {
+      return "";
+    }
+
+    return index < blockEnd && source.quotedLines.includes(line)
+      ? fillQuotedLine(line, fill)
+      : fill(line);
+  });
   const content = filledLines.join("\n");
-  const before = parseFrontmatter(source.content);
-  const after = parseFrontmatter(content);
+  const after = parseFrontmatter(content).frontmatter;
   if (
     fenceCount(filledLines.slice(0, blockEnd)) !== fenceCount(lines.slice(0, blockEnd)) ||
-    !keepsKeys(before.frontmatter, after.frontmatter, fill) ||
-    !keepsLimits(before, after, fill)
+    !keepsKeys(before, after, fill) ||
+    !sameTexts(toolListEntries(after[LIMIT_KEY]), limits)
   ) {
     throw new BridgeStagingError(
-      `${label} cannot be staged, because a plugin option or a path that fills its frontmatter would change the frontmatter's keys or remove a tool limit`,
+      `${label} cannot be staged, because writing plugin options, paths and names into its frontmatter would change its keys or its tool limits`,
     );
   }
 

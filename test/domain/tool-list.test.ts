@@ -3,6 +3,7 @@ import { describe, test } from "node:test";
 
 import {
   disallowedToolTokens,
+  mapToolListText,
   memoryTools,
   splitToolList,
   toolListEntries,
@@ -102,6 +103,35 @@ describe("memoryTools", () => {
 
       // assert
       assert.deepStrictEqual(added, tools);
+    });
+  }
+});
+
+describe("mapToolListText", () => {
+  for (const { label, value, changed } of [
+    { label: "a text", value: "Read, Bash", changed: "<Read, Bash>" },
+    {
+      label: "each text of a list and drops its other items",
+      value: ["Read", 7, "Bash(ls, x)", null, { Write: "x" }],
+      changed: ["<Read>", "<Bash(ls, x)>"],
+    },
+  ]) {
+    test(`changes ${label}`, () => {
+      // act
+      const mapped = mapToolListText(value, (text) => `<${text}>`);
+
+      // assert
+      assert.deepStrictEqual(mapped, changed);
+    });
+  }
+
+  for (const value of [undefined, null, 7, { Read: "x" }]) {
+    test(`returns ${JSON.stringify(value)} as it is`, () => {
+      // act
+      const mapped = mapToolListText(value, (text) => `<${text}>`);
+
+      // assert
+      assert.strictEqual(mapped, value);
     });
   }
 });

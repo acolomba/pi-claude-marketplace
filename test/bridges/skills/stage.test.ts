@@ -477,6 +477,31 @@ describe("prepareStageSkills", () => {
     );
   });
 
+  test("PG-SKILL-04: points the paths of a tool limit at the staged folder of the sibling and keeps its names", async (t) => {
+    // arrange
+    const files = {
+      "alpha/SKILL.md":
+        "---\nname: alpha\ndescription: Alpha\ndisallowed-tools: Edit(${CLAUDE_SKILL_DIR}/../beta/**), Skill(acme:beta)\n---\n",
+      "beta/SKILL.md": "---\nname: beta\ndescription: Beta\n---\n",
+    };
+
+    // act
+    const { prepared, pluginRoot, pluginDataDir, locations } = await stageSkillFiles(t, files);
+    const alphaBytes = await readFile(path.join(prepared.stagingRoot, "acme-alpha", "SKILL.md"));
+
+    // assert
+    assert.deepStrictEqual(
+      alphaBytes,
+      Buffer.from(
+        '---\nname: acme-alpha\ndescription: Alpha\ndisallowed-tools: "Edit(' +
+          path.join(locations.skillsTargetDir, "acme-alpha") +
+          '/../acme-beta/**), Skill(acme:beta)"\n' +
+          recordLine(["acme:alpha", "alpha"], pluginRoot, pluginDataDir) +
+          "---\n",
+      ),
+    );
+  });
+
   test("PG-SKILL-04: leaves a SKILL.md link to a skill that discovery dropped as written", async (t) => {
     // arrange
     const files = {
@@ -1153,10 +1178,10 @@ describe("prepareStageSkills", () => {
       message: /^Nested mappings are not allowed in compact mappings at line /,
     },
     {
-      title: "is a bare * in place of a text",
-      sourceLines: "disallowed-tools: ${user_config.x}\n",
-      value: "*",
-      message: /^Alias cannot be an empty string at line /,
+      title: "adds a tool limit",
+      sourceLines: "disallowed-tools: Edit(${user_config.x}/**)\n",
+      value: "a), Read",
+      message: /^skill "acme-helper" cannot be staged, because /,
     },
   ]) {
     test(`D-RG17-09 refuses a skill when an option value ${title}`, async (t) => {
@@ -1172,6 +1197,88 @@ describe("prepareStageSkills", () => {
       );
     });
   }
+
+  for (const { title, sourceLines, value, stagedLines } of [
+    {
+      title: "a folder with a comment mark in two tool limits",
+      sourceLines: "disallowed-tools: Edit(${user_config.x}/**), Write(${user_config.x}/**)\n",
+      value: "docs #1",
+      stagedLines: 'disallowed-tools: "Edit(docs #1/**), Write(docs #1/**)"\n',
+    },
+    {
+      title: "a bare * as its tool limit",
+      sourceLines: "disallowed-tools: ${user_config.x}\n",
+      value: "*",
+      stagedLines: 'disallowed-tools: "*"\n',
+    },
+    {
+      title: "a mapping as an item of its allowed tools",
+      sourceLines: "allowed-tools:\n  - Bash(echo ${user_config.x})\n",
+      value: "Note: hi",
+      stagedLines: "allowed-tools:\n  - Bash(echo Note: hi)\n",
+    },
+  ]) {
+    test(`D-RG17-09 stages a skill that an option value gives ${title}`, async (t) => {
+      // act
+      const { stagedBytes, pluginRoot, pluginDataDir } = await stageSingleSkill(
+        t,
+        "helper",
+        `---\nname: helper\ndescription: Helps\n${sourceLines}---\nBody.\n`,
+        { values: new Map([["x", value]]), sensitive: new Set<string>() },
+      );
+
+      // assert
+      assert.strictEqual(
+        stagedBytes,
+        `---\nname: acme-helper\ndescription: Helps\n${stagedLines}` +
+          recordLine(["acme:helper", "helper"], pluginRoot, pluginDataDir) +
+          "---\nBody.\n",
+      );
+    });
+  }
+
+  for (const { form, sourceLines, stagedLines } of [
+    {
+      form: "on a plain line, which keeps its bytes",
+      sourceLines: "disallowed-tools: Skill(acme:helper) # itself\n",
+      stagedLines: "disallowed-tools: Skill(acme:helper) # itself\n",
+    },
+    {
+      form: "that is the alias of another field",
+      sourceLines: "metadata: &l Skill(acme:helper)\ndisallowed-tools: *l\n",
+      stagedLines:
+        'metadata: &l Skill(/skill:acme-helper)\ndisallowed-tools: "Skill(acme:helper)"\n',
+    },
+  ]) {
+    test(`D-RG5-04 keeps the Claude Code name of a tool limit ${form}`, async (t) => {
+      // act
+      const { stagedBytes, pluginRoot, pluginDataDir } = await stageSingleSkill(
+        t,
+        "helper",
+        `---\nname: helper\ndescription: Helps\n${sourceLines}---\nBody.\n`,
+      );
+
+      // assert
+      assert.strictEqual(
+        stagedBytes,
+        `---\nname: acme-helper\ndescription: Helps\n${stagedLines}` +
+          recordLine(["acme:helper", "helper"], pluginRoot, pluginDataDir) +
+          "---\nBody.\n",
+      );
+    });
+  }
+
+  test("D-RG17-09 refuses a skill whose tool limit would be renamed in a form that no line can replace", async (t) => {
+    // act & assert
+    await assert.rejects(
+      stageSingleSkill(
+        t,
+        "helper",
+        "---\nname: helper\ndescription: Helps\n? disallowed-tools\n: Skill(acme:helper)\n---\nBody.\n",
+      ),
+      { message: /^skill "acme-helper" cannot be staged, because / },
+    );
+  });
 
   test("T-03-01 fills the description of a skill once", async (t) => {
     // act
