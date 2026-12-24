@@ -4879,7 +4879,7 @@ Update 2026-11-15 (parity-gaps, Phase 6, D-PG6-21): an installed plugin whose `U
 
 Deferred by component-features Phase 5 (D-CF5-08). An install made before the session matcher change dropped these groups, and only `/claude:plugin reinstall` restores them. Add a growth move to `pending` and `apply` (the BFILL-01 planner) so reconcile heals such a plugin.
 
-**Note 2026-12-23** (runtime-gaps, D-RG17-01). One command now repairs an earlier installation: `/claude:plugin reinstall` with no name, then `/reload`. It stages the hooks of every enabled plugin again, in both scopes, so it restores such groups too. The scenario in `features/plugin/reinstall-earlier-installation.feature` shows it for two plugins that lack hooks, one in each scope. The idea of this entry, a repair through `pending` and `apply`, stays open.
+**Note 2026-12-23** (runtime-gaps, D-RG17-01). One command now repairs an earlier installation: `/claude:plugin reinstall` with no name, then `/reload`. It stages the hooks of every enabled plugin again, in both scopes, so it restores such groups too. It also deletes each plugin's data folder, and `disable`, then `enable`, repairs one plugin and keeps the folder. The scenario in `features/plugin/reinstall-earlier-installation.feature` shows it for two plugins that lack hooks, one in each scope, and a second scenario shows the way that keeps the data. The idea of this entry, a repair through `pending` and `apply`, stays open.
 
 ## HOOKENV-01: the remaining Claude Code hook variables
 
@@ -6120,6 +6120,8 @@ This extension runs these `!` commands itself, so Pi lacks nothing for this even
 ## AGTSERVERDENY-01: an agent without a `tools` list keeps an MCP server that it denies
 
 Noted 2026-12-23 (runtime-gaps, Phase 17, D-RG17-08). An agent can deny one whole server with `disallowedTools: mcp__<server>`. When the agent has no `tools` list, it keeps that server here, and the conversion prints the warning `disallowedTools entries with no Pi tool mapping (mcp__<server>) cannot narrow the default tool set -- ignored`. A deny of one tool of a plugin's server works, and so does the deny of every server with `mcp__*` (D-RG17-08).
+
+The same agent also keeps a single tool that it denies, such as `mcp__srv__echo`, when `srv` is the user's own server and not one of the plugin's. The generated file then holds the same warning. This was read in `omittedToolMapping` of `bridges/agents/convert.ts`, and no scenario runs it.
 
 Under Pi's built-in MCP, a pattern in the generated `excludeTools` list could take the server's tools away, as D-RG17-08 does for every server. Under pi-mcp-adapter, the agent could still reach the server through the shared gateway tool `mcp`, so a pattern is not enough there.
 
