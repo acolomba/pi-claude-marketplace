@@ -1645,6 +1645,70 @@ test("quotes a marker after controls and wraps the extra cells without losing te
   assert.ok(info.includes("│ ✓ " + "界".repeat(23) + "\n界a"));
 });
 
+/** What the info command reads about a plugin that Pi runs only in part. */
+const inPart = (status: "partially-available" | "partially-installed") =>
+  outcome({
+    info: {
+      name: "fmt",
+      status,
+      componentsResolved: true,
+      components: {
+        mcp: [{ name: "plugin:fmt:live", unsupportedFeature: "ws" }],
+        skills: ["format"],
+      },
+      reasons: ["unsupported mcp"],
+    },
+  });
+
+for (const { status, held, summary } of [
+  { status: "partially-available", held: plugin(), summary: "Components: " },
+  { status: "partially-installed", held: installed(), summary: "Installed components: " },
+] as const) {
+  test("PBC-04: the page and Info of a plugin name what Pi leaves out, " + status, async () => {
+    // arrange
+    const view = setup([market([{ ...held, status }])], {
+      perform: () => Promise.resolve(inPart(status)),
+    });
+    await view.press(...(held.installed ? [right] : []), enter);
+
+    // act
+    const page = view.screen();
+    const info = await view.press(end, enter);
+
+    // assert
+    assert.ok(page.includes(summary + "Skills · unsupported: MCP server: live\n"), page);
+    assert.match(
+      info,
+      /\nSkills · supported\n⊖ MCP server: live · unsupported \u2014 ws\n⊘ unsupported mcp\n/u,
+    );
+  });
+}
+
+test("PBC-04: a long component row is cut to the width of the page", async () => {
+  // arrange
+  const servers = Array.from({ length: 9 }, (_, i) => ({ name: "plugin:fmt:server-" + String(i) }));
+  const view = setup(undefined, {
+    perform: () =>
+      Promise.resolve(
+        outcome({
+          info: {
+            name: "fmt",
+            status: "available",
+            componentsResolved: true,
+            components: { mcp: servers.map((s) => ({ ...s, unsupportedFeature: "ws" })) },
+          },
+        }),
+      ),
+  });
+
+  // act
+  const page = await view.press(enter);
+
+  // assert
+  const row = page.split("\n").find((line) => line.startsWith("Unsupported components: "));
+  assert.match(stripVTControlCharacters(String(row)), /server-2, MCP se…$/u);
+});
+
 test("keeps the component summary below a visibly clipped description", async () => {
   // arrange
   const description = "東京 é ".repeat(70) + "finish";

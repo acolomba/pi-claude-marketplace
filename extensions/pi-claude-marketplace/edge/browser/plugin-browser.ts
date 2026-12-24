@@ -7,6 +7,7 @@ import { marketplaceDescription } from "../marketplace-counts.ts";
 
 import { createBrowserList, emptyText, firstFilters, nearestAction } from "./browser-list.ts";
 import { caption, clean, cleanLine, cut, plain, proseRows, safeProse } from "./browser-text.ts";
+import { componentSummary, infoRows, marks, pluginId, statusWords } from "./info-rows.ts";
 import { PointerTracker } from "./pointer.ts";
 import { CutRing, SearchEditor, typedText } from "./text-editor.ts";
 import { offsetAt, pageMove, rangeText, scrollGlyph, thumbOf, windowOf } from "./viewport.ts";
@@ -24,6 +25,7 @@ import type {
   ScopeChoice,
 } from "./browser-list.ts";
 import type { DocumentLine } from "./browser-text.ts";
+import type { InspectedPlugin } from "./info-rows.ts";
 import type { HitTarget } from "./pointer.ts";
 import type { ScrollState } from "./viewport.ts";
 import type { TuiMouseEvent, TuiMouseEventResult } from "@earendil-works/pi-tui";
@@ -38,17 +40,6 @@ export interface PickerResult {
   readonly expectedRemoval?: RemovalExpectation;
 }
 
-const marks = {
-  available: "○",
-  remote: "◌",
-  "partially-available": "⊖",
-  unavailable: "⊘",
-  installed: "●",
-  disabled: "◍",
-  upgradable: "●",
-  "partially-installed": "◉",
-  "partially-upgradable": "●",
-};
 const layerLabels = { none: "", base: "", local: " (Local)", both: " (Base, Local)" };
 export interface PluginEntry {
   readonly name: string;
@@ -101,10 +92,8 @@ export interface PluginBrowserOptions {
 }
 
 type Operation = Exclude<PickerAction, "info">;
-interface Detail {
+interface Detail extends InspectedPlugin {
   readonly kind: "detail";
-  readonly plugin: PluginEntry;
-  readonly info: PluginInfoRow;
 }
 type Form = {
   readonly operation: Operation;
@@ -181,64 +170,6 @@ function at<T>(items: readonly T[], index: number): T {
 
 function same(a: PluginEntry, b: PluginEntry): boolean {
   return a.name === b.name && a.marketplace === b.marketplace;
-}
-
-function kinds(info: PluginInfoRow): string[] {
-  return info.componentsResolved
-    ? Object.entries(info.components)
-        .filter(([, values]) => values.length)
-        .sort(([a], [b]) => Number(b === "skills") - Number(a === "skills"))
-        .map(([key]) => (key === "mcp" ? "MCP servers" : caption(key)))
-    : [];
-}
-
-function status(p: PluginEntry): string {
-  return p.status.replaceAll("-", " ");
-}
-
-function id(p: PluginEntry): string {
-  return clean(p.name) + "@" + clean(p.marketplace);
-}
-
-function infoRows(
-  { plugin: p, info }: Detail,
-  mode: "info" | "install" | "blocked",
-): DocumentLine[] {
-  const version = "Version: " + clean(p.version ?? "unknown");
-  const state = "Status: " + status(p);
-  const title = marks[p.status] + " " + id(p);
-  const description = clean(info.description ?? p.description ?? "") || "No description provided.";
-  const support: DocumentLine[] = kinds(info).map((kind) => kind + " · supported");
-  if (mode === "blocked") {
-    for (const reason of info.reasons ?? []) {
-      support.push({ inspection: "⊘ " + clean(reason) });
-    }
-  }
-
-  for (const note of info.notes ?? []) {
-    support.push(clean(note));
-  }
-
-  if (p.status === "remote") {
-    support.push("Compatibility unknown until the source is fetched.");
-  }
-
-  if (mode === "blocked" && p.status === "unavailable") {
-    support.push("Partial cannot override this unavailable result.");
-  }
-
-  if (mode === "install") {
-    return [title, state + " · " + version, ...support, description];
-  }
-
-  const header = title + " [" + p.scope + "]";
-  return [
-    mode === "blocked" ? { inspection: header } : header,
-    version,
-    state,
-    description,
-    ...support,
-  ];
 }
 
 function keyFor(plugin: PluginEntry, action: PickerAction): PickerResult {
@@ -719,7 +650,7 @@ export class PluginBrowser {
             version: info.version,
             description: info.description,
           };
-          const lines = infoRows({ ...detail, plugin }, "blocked");
+          const lines = infoRows({ ...detail, plugin }, "info");
           this.position = newPosition({ kind: "document", lines });
           return;
         }
@@ -1391,7 +1322,7 @@ export class PluginBrowser {
   private details(detail: Detail, space: number): string[] {
     const { plugin: p, info } = detail;
     const fields: [string, string][] = [
-      ["Status", marks[p.status] + " " + status(p)],
+      ["Status", marks[p.status] + " " + statusWords(p)],
       ["Marketplace", p.marketplace],
     ];
     if (p.installed) {
@@ -1400,7 +1331,7 @@ export class PluginBrowser {
 
     fields.push(["Version", p.version ?? "unknown"]);
     const description = clean(info.description ?? p.description ?? "");
-    const summary = kinds(info).join(", ");
+    const summary = componentSummary(detail);
     const width = this.width - 3;
     const body = description ? proseRows(description, width) : [];
     const room = space - this.items.length - 1;
@@ -1426,7 +1357,7 @@ export class PluginBrowser {
     }
 
     if (summary) {
-      lines.push("  " + (p.installed ? "Installed components: " : "Components: ") + summary);
+      lines.push("  " + cut(summary, width));
     }
 
     return [...lines, ""];
@@ -1544,13 +1475,13 @@ export class PluginBrowser {
       lines.push(
         "Remove only this declaration. The other configuration still declares this plugin\u003b its installation and saved data remain. Pruning is skipped.",
         "Will retain:",
-        "  " + id(plugin),
+        "  " + pluginId(plugin),
       );
     } else {
       lines.push(
         "Delete saved plugin data.",
         "Will uninstall:",
-        "  " + id(plugin),
+        "  " + pluginId(plugin),
         "Any plugins that require this plugin will be disabled on the next load.",
         "Leave unused dependency installations in place.",
         "Reload after removal to update the active session.",
