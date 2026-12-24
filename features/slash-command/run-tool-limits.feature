@@ -213,3 +213,41 @@ Feature: Slash command run tool limits
       | tool result | write failed: File is in a directory that is denied by your permission settings. |
       | assistant   | tool call write {"path":"notes.txt","content":"new"}                             |
       | tool result | write returned: Successfully wrote to notes.txt                                  |
+
+  Scenario: A command whose limit is a YAML alias of its argument hint refuses the plugin command that the hint names (D-RG17-09)
+    Given pi runs with the scripted model
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the slash command "guard" with this command file:
+      """
+      ---
+      description: Guards the branch.
+      argument-hint: !!str &rule Skill(demo:lint)
+      disallowed-tools: *rule
+      ---
+
+      Leave the branch as it is.
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has the slash command "lint" with this command file:
+      """
+      ---
+      description: Lints the branch.
+      ---
+
+      Lint the branch.
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project", which did not fail
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply | tool               | arguments               |
+      |       | run_plugin_command | {"command":"demo:lint"} |
+      | Kept. |                    |                         |
+    When the user prompts "/demo:guard"
+    Then the model call 2 receives these messages:
+      | role        | text                                                                   |
+      | user        | Leave the branch as it is.                                             |
+      | assistant   | tool call run_plugin_command {"command":"demo:lint"}                   |
+      | tool result | run_plugin_command failed: Skill execution blocked by permission rules |
