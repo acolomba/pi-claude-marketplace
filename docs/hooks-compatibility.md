@@ -129,7 +129,7 @@ A hook on an event that the bridge does not support is never dropped silently. I
 
 `UserPromptExpansion` groups install with no `--partial`. A plugin that you installed with an earlier release dropped those groups at install, so its `UserPromptExpansion` hooks do not run. After the upgrade, run `/claude:plugin reset` once, then `/reload` (see [Upgrading](../README.md#reset)). Reset installs each declared plugin again with this release, so the groups install (RST-03). Reset deletes the data of each plugin unless you add `--keep-data` (RST-04). Until you run reset, every `/claude:plugin` command except `reset`, `help`, and `reload` refuses (GEN-03). A load does not restore the groups (D-PG6-21).
 
-`Notification` groups install with no `--partial` too. A plugin that you installed with an earlier release dropped those groups at install, so its `Notification` hooks do not run. Run `/claude:plugin reinstall` for the plugin to stage them. `/claude:plugin update` stages them too, when the marketplace has a new version of the plugin: an update to the same version changes nothing (D-RG9-03).
+`Notification` groups install with no `--partial` too (D-RG9-03). If an earlier release installed the plugin, its `Notification` hooks do not run yet. See [Plugins that an earlier release installed](#plugins-that-an-earlier-release-installed).
 
 ### Session events
 
@@ -337,7 +337,7 @@ These behaviors stay different from Claude Code:
 - A model switch in a pi-subagents child runs no `PostModelSwitch` hook. Upstream runs the event for the session's model only, and a subagent's own model runs none.
 - `/reload` drops the text of a switch whose hooks have not sent it yet.
 
-A plugin that you installed with an earlier release keeps a staged hooks copy without its `PostModelSwitch` groups, so its `PostModelSwitch` hooks do not run. Run `/claude:plugin reinstall` for the plugin to stage them. `/claude:plugin update` stages them too, when the marketplace has a new version of the plugin: an update to the same version changes nothing.
+If an earlier release installed the plugin, its `PostModelSwitch` hooks do not run yet. See [Plugins that an earlier release installed](#plugins-that-an-earlier-release-installed).
 
 The scenarios in [`features/hook/model-switch.feature`](../features/hook/model-switch.feature) prove each source, the resume, the cost fields, the matcher, each answer, and the install report. The [name tests](../test/domain/components/hooks/claude-model-names.test.ts) cover all 289 model ids of the research appendix.
 
@@ -448,7 +448,7 @@ A plugin that blocks or rewrites `Agent` calls guards each `subagent` call that 
 
 A plugin row says `{requires pi-subagents}` while pi-subagents is not loaded and a staged hook can run only with it: a hook on `SubagentStart` or `SubagentStop`, a tool hook whose matcher is an exact list of only `Agent` and `Task`, or an [agent hook](#agent-hooks) of the plugin or of one of its skills. A matcher that names another tool too, or a regular expression, does not count. The marker shows on the rows of `install`, `list`, `info`, `enable`, `update`, and `reinstall`. The plugin installs without `--partial` either way, because pi-subagents can be installed later with no plugin command.
 
-A plugin that you installed with an earlier release keeps a staged hooks copy without its `SubagentStart`, `SubagentStop`, `Agent`, and `Task` groups, so those hooks do not run and its rows show no marker for them. Run `/claude:plugin reinstall` for the plugin to stage them. `/claude:plugin update` stages them too, when the marketplace has a new version of the plugin: an update to the same version changes nothing.
+If an earlier release installed the plugin, its hooks on `SubagentStart`, `SubagentStop`, `Agent` and `Task` do not run yet, and its rows show no marker for them. See [Plugins that an earlier release installed](#plugins-that-an-earlier-release-installed).
 
 #### Gaps in pi-subagents
 
@@ -719,7 +719,7 @@ A handler whose `type` is none of the five gets the second result, `{unsupported
 
 These rows carry `{hook type mismatch}`, and `{hook matcher mismatch}` of a `PostModelSwitch` matcher (see [PostModelSwitch](#postmodelswitch), D-RG3-02) or a `Notification` matcher (see [Notification](#notification), D-RG9-03): install, a member of an install cascade, enable, update, import's enable row, and the install, enable, and backfill rows of `apply`. The reinstall row and import's install row do not carry them, as they do not carry `{orphan rewake}`. When `apply` installs a missing dependency, each plugin that it installs names the reasons on its own row.
 
-If you installed a plugin with `--partial` before this release only because of such a hook, it stays `(partially-installed)` until you update or reinstall it. `apply` moves a plugin only when its supported set grows, and the set of this plugin did not grow.
+If you installed a plugin with `--partial` in an earlier release only because of such a hook, it stays `(partially-installed)` until you reinstall it. See [Plugins that an earlier release installed](#plugins-that-an-earlier-release-installed). At the same version, `apply` moves a plugin only when its supported set grows, and the set of this plugin did not grow.
 
 `info` names such a hook for a plugin that is not installed and for an installed one. It reads the current hooks file of the plugin and no record. There is one limit. For an installed plugin from a git source, `info` names the hook only when the cached copy of the plugin resolves as installable. When the cached copy resolves as `partially-available`, or the extension has no cached copy, `info` shows the recorded status without a mismatch note. A partially available cached source can still supply [HTTP hook hosts](#installation-and-upgrades). `info` also still lists the event of such a hook on its `hooks:` line.
 
@@ -855,9 +855,7 @@ The probe also confirmed that `SessionStart` skips HTTP. It did not measure HTTP
 
 A URL that fails to parse in the plugin hook file makes the plugin unavailable even with `--partial` (D-RG11-06). A parseable URL with another scheme fails at dispatch with `Unsupported HTTP hook protocol`. A malformed skill declaration follows the [skill warning rules](#install-and-info).
 
-If an earlier `--partial` install omitted HTTP hooks, `/reload` still reads the old staged copy. The recorded status can stay `(partially-installed)` even when `info` lists the current hosts. If the plugin already had command hooks, its supported component kinds did not grow. `apply` can miss that change.
-
-Run `/claude:plugin update demo@fixtures` or `/claude:plugin reinstall demo@fixtures` with your plugin and marketplace names. Then run `/reload`. See the [reinstall scenario](../features/hook/http-info.feature).
+If an earlier release left the HTTP hooks out of a `--partial` install, they do not run yet. The recorded status can stay `(partially-installed)` even when `info` lists the current hosts. See [Plugins that an earlier release installed](#plugins-that-an-earlier-release-installed). The [reinstall scenario](../features/hook/http-info.feature) shows an HTTP hook that runs after the reinstall.
 
 ## Prompt hooks
 
@@ -951,7 +949,7 @@ After you review the plugin, run `/claude:plugin install demo@fixtures` with its
 
 Pi checks project trust, the event matcher and `if` before calling a model. For each invocation, matching copies with the same plugin root, rule, model and `if` run once. Each Edit pair can trigger a separate invocation. An untrusted project's hooks never run. `list`, `info` without `--fetch`, `uninstall`, `marketplace remove` and a load without `autoapply` stay offline. Reload, model restoration on resume and shutdown after only plugin commands make no prompt request.
 
-If an older `--partial` installation omitted prompt hooks, `info` and `/reload` alone cannot restore them. The staged copy can still lack the hook even if the plugin already runs other hooks. Run `/claude:plugin update demo@fixtures` or `/claude:plugin reinstall demo@fixtures` with your plugin and marketplace names. Then run `/reload`.
+If an earlier release left the prompt hooks out of a `--partial` install, they do not run yet, even if the plugin already runs other hooks. See [Plugins that an earlier release installed](#plugins-that-an-earlier-release-installed).
 
 The scenarios cover [installation and recovery](../features/hook/handler-types.feature), [requests and charges](../features/hook/prompt-hooks.feature), [input and tool outcomes](../features/hook/prompt-outcomes.feature), [Stop](../features/hook/prompt-stops.feature), [children](../features/plugin/subagent-child.feature), [failures](../features/hook/prompt-failures.feature) and [offline commands](../features/hook/prompt-offline.feature).
 
@@ -1053,7 +1051,7 @@ There is one exception. If pi-subagents is not loaded, Pi skips the check with n
 
 An agent hook installs without `--partial`, except on `SubagentStop`. While pi-subagents is not loaded, the plugin's row shows `{requires pi-subagents}`. Add pi-subagents to Pi and run `/reload`. The staged hook then runs, with no reinstall and no restart of Pi.
 
-If an older `--partial` installation omitted an agent hook, `list`, `info` and `/reload` do not restore it. Run `/claude:plugin reinstall demo@fixtures` with your plugin and marketplace names. `/claude:plugin update demo@fixtures` also restores the hook when the marketplace has a new version. Then run `/reload`.
+If an earlier release left an agent hook out of a `--partial` install, the hook does not run yet. See [Plugins that an earlier release installed](#plugins-that-an-earlier-release-installed).
 
 The scenarios cover [checks and duplicates](../features/hook/agent-hooks.feature), [outcomes](../features/hook/agent-outcomes.feature), [failures](../features/hook/agent-failures.feature), [limits](../features/hook/agent-limits.feature), [isolation](../features/hook/agent-isolation.feature), [charges](../features/hook/agent-usage.feature), [installation and recovery](../features/hook/agent-install.feature) and [offline commands](../features/hook/agent-offline.feature). The [unverified cases](research/claude-agent-hooks.md#not-verified) include the latency of real models.
 
@@ -1229,7 +1227,7 @@ If you add pi-mcp-adapter and restart Pi, the staged hook runs. You need no plug
 
 `apply` does not ask again for a hook that the plugin already has. It does ask when a new version adds a hook that Pi cannot run. Under Pi's built-in MCP, the plugin's first `mcp_tool` hook counts as one. The row is then `(partially-upgradable)`, and the plugin stays at its version until you update it with `--partial`.
 
-If an earlier release installed the plugin without this hook, run `/claude:plugin reinstall demo@fixtures` with your plugin and marketplace names, then `/reload`.
+If an earlier release installed the plugin without this hook, see [Plugins that an earlier release installed](#plugins-that-an-earlier-release-installed).
 
 A hook without `server` or `tool`, or with an `input` that is not an object, makes the plugin `(unavailable)`. See [Install-time disposition](#install-time-disposition).
 
@@ -1573,7 +1571,7 @@ A skill hook that Claude Code would run but Pi cannot run makes the plugin parti
 - Install names what does not run so you can spot a missing hook. Claude Code showed no warning in the output of the recorded runs (D-RG10-04).
 - Pi puts plugin hooks first in routing order so that a shared handler takes the skill's environment. Matching hooks still start in parallel. Claude Code's log order varied (D-RG10-03, `features/skill/hooks.feature:58`).
 
-A skill that an earlier release installed starts no hooks until `/claude:plugin reinstall`, or an `update` that installs a new version.
+If an earlier release installed the plugin, its skills start no hooks yet. See [Plugins that an earlier release installed](#plugins-that-an-earlier-release-installed).
 
 #### Not verified
 
@@ -1634,6 +1632,41 @@ The bridge picks one of seven responses when a plugin declares a hook feature th
 - `initialUserMessage`, `sessionTitle`, `watchPaths`, `reloadSkills` on `SessionStart`
 - `once` on a plugin hook, as upstream (D-CF5-17)
 - `async` on an HTTP hook or an MCP tool hook, including one from a skill (D-RG11-04, D-RG14-03)
+
+## Plugins that an earlier release installed
+
+Pi runs a plugin's hooks from a copy that the install made. An earlier release left the hooks that it could not run out of that copy. So such a hook does not run after you upgrade this extension, even when `info` names it. `/reload` alone changes nothing, because it reads the same copy again.
+
+To get these hooks, reinstall your plugins with no name and then reload (D-RG17-01). The reinstall also deletes each plugin's data folder, and no option keeps it. If a plugin holds data that you need, copy its folder first. By default, the folder is `~/.pi/agent/pi-claude-marketplace/data/<marketplace>/<plugin>` for a user plugin and `<project>/.pi/pi-claude-marketplace/data/<marketplace>/<plugin>` for a project plugin.
+
+```text
+/claude:plugin reinstall
+/reload
+```
+
+With no name, the command reinstalls every enabled plugin of the user scope and of the current project. If other projects have plugins too, run it in each of them. The [scenario](../features/plugin/reinstall-earlier-installation.feature) shows one plugin of each scope whose missing hooks run after the reload. The result has a row for each plugin. A plugin whose row says that it was skipped or that it failed is not repaired.
+
+The command does more than the repair:
+
+- It installs the version that your local copy of the marketplace offers now, so it can move a plugin to a newer version.
+- It never asks for `--partial`. If Pi cannot run a part of that version, the command leaves the part out and names it on the plugin's row.
+- It writes the plugin's agent files again and replaces your edits in them.
+
+These parts of a plugin work after the reinstall and the reload:
+
+- the hooks from every [hook source](#hook-sources)
+- the hooks on `PostModelSwitch`, `SubagentStart`, `SubagentStop` and `Notification`
+- the tool hooks with the matcher `Agent` or `Task`
+- the hooks of the types `http`, `prompt`, `agent` and `mcp_tool`
+- the [hooks of a skill](#skill-hooks)
+- the [memory of an agent](agents-compatibility.md#memory)
+- the [`model`](skills-commands-compatibility.md#model) that the plugin's manifest gives to a command
+
+Read the hooks of your plugins before you run the command. A hook that calls a URL, a model or an MCP tool, or that starts an agent, runs from that reload on. It can send your data to another server or cost money.
+
+`/claude:plugin update` repairs a plugin only when it installs a new version, because an update to the same version changes nothing. At the same version, `/claude:plugin apply` repairs a plugin only when the earlier install left out a whole kind of component, such as all of its hooks. If the plugin already runs one hook, `apply` does not see that another one is missing. The reinstall skips a disabled plugin, which gets its hooks when you enable it.
+
+If Pi shows a warning at its start that asks for `/claude:plugin reset`, that is a different case, and `reinstall` refuses until you run the reset. See [Reset](../README.md#reset).
 
 ## Further reading
 
