@@ -92,7 +92,7 @@ test("tracks the provider result before it settles", async () => {
   const decision = await pending;
 
   // assert
-  assert.deepStrictEqual(decision, { kind: "noop" });
+  assert.deepStrictEqual(decision, { kind: "noop", succeeded: true });
   assert.deepStrictEqual(started, [answer.promise]);
   assert.deepStrictEqual(tracked, [answer.promise]);
 });
@@ -143,7 +143,7 @@ test("sends one tool-free request with literal input and accepts combined text",
   const decision = await run();
 
   // assert
-  assert.deepStrictEqual(decision, { kind: "noop" });
+  assert.deepStrictEqual(decision, { kind: "noop", succeeded: true });
   assert.strictEqual(calls.length, 1);
   const call = calls[0];
   assert.ok(call);
@@ -564,7 +564,7 @@ test("chooses a local Haiku for the child session", async (t) => {
   const decision = await run();
 
   // assert
-  assert.deepStrictEqual(decision, { kind: "noop" });
+  assert.deepStrictEqual(decision, { kind: "noop", succeeded: true });
   assert.deepStrictEqual(
     calls.map(([model]) => [model.provider, model.id]),
     [["child", "claude-haiku-5-5"]],
@@ -724,7 +724,7 @@ test("accepts an answer without inventing missing usage", async () => {
   const decision = await run();
 
   // assert
-  assert.deepStrictEqual(decision, { kind: "noop" });
+  assert.deepStrictEqual(decision, { kind: "noop", succeeded: true });
   assert.deepStrictEqual(reports, []);
 });
 
@@ -760,7 +760,7 @@ test("releases the joined signal and clears the timer on success", async (t) => 
   t.mock.timers.tick(1250);
 
   // assert
-  assert.deepStrictEqual(decision, { kind: "noop" });
+  assert.deepStrictEqual(decision, { kind: "noop", succeeded: true });
   assert.deepStrictEqual(getEventListeners(controller.signal, "abort"), []);
   assert.strictEqual(calls[0]?.[2]?.signal?.aborted, false);
   assert.strictEqual(calls[0]?.[2]?.timeoutMs, 1250);
@@ -891,7 +891,7 @@ for (const [claudeEvent, event] of [
   ["PostToolUseFailure", { ...EVENT, content: [{ type: "text", text: "failed" }], isError: true }],
 ] as const) {
   for (const [label, text, expected] of [
-    ["approval", '{"ok":true}', { kind: "noop" }],
+    ["approval", '{"ok":true}', { kind: "noop", succeeded: true }],
     [
       "invalid reply",
       "broken",
@@ -1109,6 +1109,7 @@ test("lets a child end on an impossible condition and uses its own provider", as
   assert.deepStrictEqual(result, {
     kind: "stop",
     stopReason: "The prompt hook condition is impossible.",
+    succeeded: true,
   });
   assert.strictEqual(calls[0]?.[0].provider, "child-provider");
   const messages = calls[0]?.[1].messages;

@@ -127,5 +127,6 @@ void ({ kind: "mutate", additionalContext: "set up", succeeded: true } satisfies
 void ({ kind: "noop", succeeded: false } satisfies HookExecResult);
 // @ts-expect-error a block is never the success that removes a once hook
 void ({ kind: "block", succeeded: true } satisfies HookExecResult);
-// @ts-expect-error a stop is never the success that removes a once hook
 void ({ kind: "stop", succeeded: true } satisfies HookExecResult);
+// @ts-expect-error a stop that is no success carries no mark
+void ({ kind: "stop", succeeded: false } satisfies HookExecResult);
