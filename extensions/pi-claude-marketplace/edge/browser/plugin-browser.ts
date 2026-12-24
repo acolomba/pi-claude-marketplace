@@ -27,7 +27,7 @@ import type {
 import type { DocumentLine } from "./browser-text.ts";
 import type { InspectedPlugin } from "./info-rows.ts";
 import type { HitTarget } from "./pointer.ts";
-import type { ScrollState } from "./viewport.ts";
+import type { ListWindow, ScrollState } from "./viewport.ts";
 import type { TuiMouseEvent, TuiMouseEventResult } from "@earendil-works/pi-tui";
 
 export type PickerAction = "install" | "uninstall" | "info" | "enable" | "disable";
@@ -1012,6 +1012,12 @@ export class PluginBrowser {
 
     this.pointer.hold(Math.min(thumb.size - 1, Math.max(0, row - thumb.start)));
   }
+  /** The current list and its place in a room of so many rows. */
+  private windowIn(room: number): ListWindow {
+    const { shown, cursor, offset } = this.position;
+    const heightAt = (index: number) => this.heightOf(at(shown, index));
+    return { length: shown.length, heightAt, room, cursor, offset };
+  }
   /** Moves the view. The cursor moves only to stay in it (TUI-S18). */
   private scrollTo(to: number): void {
     const { scroller, position: pos } = this;
@@ -1025,13 +1031,7 @@ export class PluginBrowser {
       return;
     }
 
-    const { end } = windowOf({
-      length: pos.shown.length,
-      heightAt: (index) => this.heightOf(at(pos.shown, index)),
-      room: scroller.room,
-      cursor: offset,
-      offset,
-    });
+    const { end } = windowOf({ ...this.windowIn(scroller.room), cursor: offset, offset });
     if (pos.cursor < offset) {
       this.showFrom(offset, offset);
     } else if (pos.cursor >= end) {
@@ -1219,12 +1219,13 @@ export class PluginBrowser {
     }
 
     const { scroller } = this;
-    const { cursor, offset } = this.position;
-    const length = this.count();
-    if (scroller || length) {
-      const { shown: capacity = length, lastOffset = 0 } = scroller ?? {};
-      const next = pageMove({ cursor, offset, capacity, lastOffset, length }, direction);
+    if (this.isText()) {
+      this.scrollTo(this.position.offset + direction * (scroller?.room ?? 0));
+    } else if (scroller) {
+      const next = pageMove(this.windowIn(scroller.room), direction);
       this.showFrom(next.offset, next.cursor);
+    } else {
+      this.moveTo(direction * Infinity);
     }
   }
   private moveTo(index: number, delta = 0): void {
@@ -1719,13 +1720,7 @@ export class PluginBrowser {
     const pos = this.position;
     const free = space - lines.length;
     const room = pos.tall ? free - (free % 2) : free;
-    const { offset, end, lastOffset } = windowOf({
-      length: entries.length,
-      heightAt: (index) => this.heightOf(at(entries, index)),
-      room,
-      cursor: pos.cursor,
-      offset: pos.offset,
-    });
+    const { offset, end, lastOffset } = windowOf(this.windowIn(room));
     pos.offset = offset;
     const shown = end - offset;
     const total = entries.length;

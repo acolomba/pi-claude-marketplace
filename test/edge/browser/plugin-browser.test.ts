@@ -3867,6 +3867,24 @@ test("TUI-S16: the page keys go to the ends of a list that fits", () => {
   assert.match(String(focusedRow(first)), /app/u);
 });
 
+test("a page key on a removal question that fits keeps Cancel selected", async () => {
+  // arrange
+  const view = await openRoute(toRemoval);
+  const before = view.screen();
+
+  // act
+  const paged = view.key(pageDown);
+  const after = await view.press(enter);
+
+  // assert
+  assert.equal(paged, before);
+  assert.match(after, /‹ Uninstall · held/u);
+  assert.deepStrictEqual(
+    view.calls.map(({ action }) => action),
+    ["info"],
+  );
+});
+
 test("PBC-03: a page key on an emptied list keeps the place in the full one", () => {
   // arrange
   const view = setup([names("app", "lib", "lint")]);
@@ -3903,6 +3921,66 @@ describe("a list that does not fit", () => {
       ["1\u201314 of 40", "lib-01"],
     ]);
   });
+
+  for (const { key, start, ranges, marks } of [
+    {
+      key: pageDown,
+      start: Array<string>(13).fill(down),
+      ranges: [
+        "1\u201314",
+        "15\u201324",
+        "25\u201331",
+        "32\u201338",
+        "39\u201350",
+        "47\u201360",
+        "47\u201360",
+      ],
+      marks: ["14", "24", "31", "38", "45", "57", "60"],
+    },
+    {
+      key: pageUp,
+      start: [end, ...Array<string>(13).fill(up)],
+      ranges: [
+        "47\u201360",
+        "37\u201346",
+        "30\u201336",
+        "23\u201329",
+        "11\u201322",
+        "1\u201314",
+        "1\u201314",
+      ],
+      marks: ["47", "37", "30", "23", "16", "04", "01"],
+    },
+  ]) {
+    test(
+      "TUI-S18: " + (key === pageUp ? "PgUp" : "PgDn") + " leaves out no plugin of a mixed list",
+      () => {
+        // arrange
+        const offers = numbered(60).plugins.map((entry, i) =>
+          i < 20 || i >= 40 ? entry : { ...entry, description: "Code formatter" },
+        );
+        const view = setup([market(offers)]);
+        Object.assign(view.terminal, { columns: 80, rows: 24 });
+        for (const input of start) {
+          view.key(input);
+        }
+
+        // act
+        const pages = [view.screen(), ...Array.from({ length: 6 }, () => view.key(key))];
+
+        // assert
+        assert.deepStrictEqual(
+          pages.map(rangeOf),
+          ranges.map((range) => range + " of 60"),
+        );
+        assert.deepStrictEqual(
+          pages.map((screen) => /lib-(\d+)/u.exec(String(focusedRow(screen)))?.[1]),
+          marks,
+        );
+        assert.equal(new Set(pages.join("\n").match(/lib-\d+/gu)).size, 60);
+      },
+    );
+  }
 
   test("a page key does nothing before the new page has a frame", () => {
     // arrange

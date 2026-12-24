@@ -8,7 +8,11 @@ import { test } from "node:test";
 import { pathToFileURL } from "node:url";
 import { isDeepStrictEqual, stripVTControlCharacters } from "node:util";
 
-import { numberedPlugins, numberedWords } from "../features/lib/path-marketplace.ts";
+import {
+  numberedPlugins,
+  numberedPluginsDescribed,
+  numberedWords,
+} from "../features/lib/path-marketplace.ts";
 import {
   isControlRow,
   markedRows,
@@ -110,6 +114,13 @@ function readOffer(offers, name, step) {
   const numbered = / offers (\d+) numbered plugins$/u.exec(text);
   if (numbered) {
     offers.set(name, numberedPlugins(Number(numbered[1])));
+  }
+
+  const mixed = / offers (\d+) numbered plugins, and (\d+) to (\d+) have a description$/u.exec(
+    text,
+  );
+  if (mixed) {
+    offers.set(name, numberedPluginsDescribed(...mixed.slice(1).map(Number)));
   }
 
   const worded = / offers "([^"]+)" with a description of (\d+) numbered words$/u.exec(text);
@@ -668,6 +679,12 @@ const firstOnlyInPi = new Map([
   [
     "Long Info scrolls by wheel, scrollbar and keys",
     'the user presses "Escape Up Enter" in the plugin browser',
+  ],
+  // The pin moves by the plugins of the shown page, so it skips some where the next
+  // page has room for fewer of them.
+  [
+    "Page keys leave out no plugin where only some have a description",
+    'the user presses "PgDn" in the plugin browser',
   ],
   // The next key hides the plugin with the marker. Pi then marks the row that
   // takes its place, and the pin marks the first row.

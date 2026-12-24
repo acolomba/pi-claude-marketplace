@@ -52,6 +52,42 @@ Feature: Plugin TUI pointer
     When the user presses "Escape Escape" in the plugin browser
     Then the plugin picker is closed without a duplicate notice
 
+  Scenario: Page keys leave out no plugin where only some have a description
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers 60 numbered plugins, and 21 to 40 have a description
+    Given the marketplace "tools" is added to the project scope
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user resizes pi's terminal to 80 columns and 24 rows
+    Then the list shows the range "1\u201314 of 60"
+    When the user clicks "lib-14" in the plugin browser
+    Then the plugin browser marks the row "○ lib-14 (available)  @tools  [project]"
+    When the user presses "PgDn" in the plugin browser
+    Then the list shows the range "15\u201324 of 60"
+    Then the plugin browser marks the row "○ lib-24 (available)  @tools  [project]"
+    When the user presses "PgDn" in the plugin browser
+    Then the list shows the range "25\u201331 of 60"
+    When the user presses "PgDn" in the plugin browser
+    Then the list shows the range "32\u201338 of 60"
+    When the user presses "PgDn" in the plugin browser
+    Then the list shows the range "39\u201350 of 60"
+    When the user presses "PgDn" in the plugin browser
+    Then the list shows the range "47\u201360 of 60"
+    When the user presses "PgDn" in the plugin browser
+    Then the plugin browser marks the row "○ lib-60 (available)  @tools  [project]"
+    When the user presses "PgUp" in the plugin browser
+    Then the list shows the range "37\u201346 of 60"
+    Then the plugin browser marks the row "○ lib-46 (available)  @tools  [project]"
+    When the user presses "PgUp" in the plugin browser
+    Then the list shows the range "30\u201336 of 60"
+    When the user presses "PgUp" in the plugin browser
+    Then the list shows the range "23\u201329 of 60"
+    When the user presses "PgUp" in the plugin browser
+    Then the list shows the range "11\u201322 of 60"
+    When the user presses "PgUp" in the plugin browser
+    Then the list shows the range "1\u201314 of 60"
+    When the user presses "Escape" in the plugin browser
+    Then the plugin picker is closed without a duplicate notice
+
   Scenario: A click focuses a plugin and a second click opens it
     Given the marketplace "tools" is published as a dir source
     Given the marketplace "tools" offers these plugins:

@@ -186,7 +186,7 @@ describe("offsetAt", () => {
 describe("pageMove", () => {
   test("TUI-S39: pages down and up through 40 entries to both ends", () => {
     // arrange
-    const list = { capacity: 14, lastOffset: 26, length: 40 };
+    const list = { length: 40, heightAt: () => 1, room: 14 };
     const places = [{ cursor: 0, offset: 0 }];
 
     // act
@@ -208,15 +208,15 @@ describe("pageMove", () => {
     ]);
   });
 
-  for (const { length, capacity, down, up } of [
-    { length: 0, capacity: 0, down: { cursor: 0, offset: 0 }, up: { cursor: 0, offset: 0 } },
-    { length: 1, capacity: 1, down: { cursor: 0, offset: 0 }, up: { cursor: 0, offset: 0 } },
-    { length: 14, capacity: 14, down: { cursor: 13, offset: 0 }, up: { cursor: 0, offset: 0 } },
-    { length: 15, capacity: 14, down: { cursor: 14, offset: 1 }, up: { cursor: 0, offset: 0 } },
+  for (const { length, down, up } of [
+    { length: 0, down: { cursor: 0, offset: 0 }, up: { cursor: 0, offset: 0 } },
+    { length: 1, down: { cursor: 0, offset: 0 }, up: { cursor: 0, offset: 0 } },
+    { length: 14, down: { cursor: 13, offset: 0 }, up: { cursor: 0, offset: 0 } },
+    { length: 15, down: { cursor: 14, offset: 1 }, up: { cursor: 0, offset: 0 } },
   ]) {
     test("reaches both ends of " + String(length) + " entries", () => {
       // arrange
-      const list = { length, capacity, lastOffset: length - capacity };
+      const list = { length, heightAt: () => 1, room: 14 };
 
       // act
       const last = pageMove({ ...list, cursor: 0, offset: 0 }, 1);
@@ -226,6 +226,96 @@ describe("pageMove", () => {
       assert.deepStrictEqual([last, first], [down, up]);
     });
   }
+
+  for (const { title, heights, down, up } of [
+    {
+      title: "a short entry before tall ones",
+      heights: [1, 1, 1, 1, 2, 2, 2, 2],
+      down: ["0-3", "4-5", "6-7"],
+      up: ["6-7", "4-5", "0-3"],
+    },
+    {
+      title: "tall entries before short ones",
+      heights: [2, 2, 2, 2, 1, 1, 1, 1],
+      down: ["0-1", "2-3", "4-7"],
+      up: ["4-7", "2-3", "0-1"],
+    },
+    {
+      title: "tall and short entries in turn",
+      heights: [2, 1, 2, 1, 2, 1, 2, 1],
+      down: ["0-1", "2-3", "4-5", "5-7"],
+      up: ["5-7", "3-5", "1-3", "0-1"],
+    },
+    {
+      title: "an entry taller than the room",
+      heights: [1, 1, 9, 1, 9, 9, 1, 1],
+      down: ["0-1", "2-2", "3-3", "4-4", "5-5", "6-7"],
+      up: ["6-7", "5-5", "4-4", "3-3", "2-2", "0-1"],
+    },
+    {
+      title: "short entries between tall ones",
+      heights: [2, 2, 1, 1, 1, 2, 2],
+      down: ["0-1", "2-4", "5-6"],
+      up: ["5-6", "2-4", "0-1"],
+    },
+  ]) {
+    const last = heights.length - 1;
+    for (const { direction, key, from, to, pages } of [
+      { direction: 1, key: "PgDn", from: 0, to: last, pages: down },
+      { direction: -1, key: "PgUp", from: last, to: 0, pages: up },
+    ] as const) {
+      for (const { place, mark } of [
+        { place: "first", mark: ({ offset }: { offset: number }) => offset },
+        { place: "last", mark: ({ end }: { end: number }) => end - 1 },
+      ]) {
+        test(`TUI-S18: ${key} from the ${place} row of a page shows ${title}, and leaves none out`, () => {
+          // arrange
+          const list = { length: heights.length, heightAt: (i: number) => heights[i]!, room: 4 };
+          let page = windowOf({ ...list, cursor: from, offset: from });
+          let cursor = mark(page);
+          const seen: string[] = [];
+
+          // act
+          for (const _ of pages) {
+            seen.push(String(page.offset) + "-" + String(page.end - 1));
+            const next = pageMove({ ...list, cursor, offset: page.offset }, direction);
+            page = windowOf({ ...list, ...next });
+            cursor = next.cursor;
+          }
+
+          // assert
+          assert.deepStrictEqual(seen, pages);
+          assert.equal(cursor, to);
+        });
+      }
+    }
+  }
+
+  test("PBC-07: reads the heights of a few pages, however long the list is", () => {
+    // arrange
+    const reads = [100, 10_000].map((length) => {
+      let count = 0;
+      const list = {
+        length,
+        heightAt: (i: number) => {
+          count++;
+          return 1 + (i % 2);
+        },
+        room: 14,
+        cursor: 50,
+        offset: 48,
+      };
+
+      // act
+      pageMove(list, 1);
+      pageMove(list, -1);
+      return count;
+    });
+
+    // assert
+    assert.equal(reads[1], reads[0]);
+    assert.ok(reads[0]! < 200);
+  });
 });
 
 for (const { place, start, glyphs } of [

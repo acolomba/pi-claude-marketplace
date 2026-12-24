@@ -268,6 +268,15 @@ const longCatalog = catalog(
   numberedLibraries(40).map((p, i) => (i < 7 || i === 39 ? p : { ...p, ...missing })),
 );
 
+// The first page mixes plugins with and without a description, and every later page has
+// only plugins without one. There the prototype leaves out no plugin.
+const mixedCatalog = catalog(
+  [tools(project)],
+  numberedLibraries(40).map((p, i) =>
+    i < 4 ? { ...p, description: "Checks the code." } : { ...p, ...missing },
+  ),
+);
+
 // Both scopes offer app and lint, so each record of the marketplace has its own entry.
 const twoScopes = catalog(
   [{ name: "extras", scope: project }, tools(project), tools(user)],
@@ -1007,6 +1016,12 @@ cases.push(
   route("P15", longCatalog, [
     "X Right Right Enter Enter PgDn PgDn PgUp PgUp End PgUp Home Back Back Exit",
   ]),
+  route(
+    "P15-mixed",
+    mixedCatalog,
+    "X Right Right Enter Enter PgDn PgDn Home Back Back Exit",
+    "The prototype skips plugins where the next page has room for fewer, so only Pi pages through such a list.",
+  ),
   route(
     "P18",
     described(numberedWords(500)),
@@ -2024,6 +2039,11 @@ const branches = [
     [["P8", [], 9, "lost focus"]],
   ],
   ["pointer", "Page keys reach the first and the last plugin", [["P15", [], 12, "wrong range"]]],
+  [
+    "pointer",
+    "Page keys leave out no plugin where only some have a description",
+    [["P15-mixed", [], 10, "wrong range"]],
+  ],
   [
     "pointer",
     "A click focuses a plugin and a second click opens it",

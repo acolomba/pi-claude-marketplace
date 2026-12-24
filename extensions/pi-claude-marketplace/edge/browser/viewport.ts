@@ -19,16 +19,6 @@ export interface ScrollState {
   readonly lastOffset: number;
 }
 
-/** A list with the page that it shows. */
-export interface PagedList {
-  readonly cursor: number;
-  readonly offset: number;
-  /** The number of entries on the page. */
-  readonly capacity: number;
-  readonly lastOffset: number;
-  readonly length: number;
-}
-
 /**
  * Finds the whole entries to draw, from `offset` up to but not including `end`.
  * The cursor stays in view, and no row stays free while an earlier entry fits.
@@ -89,15 +79,23 @@ export function offsetAt(row: number, grab: number, state: ScrollState): number 
 }
 
 /**
- * Moves the view and the cursor by one page. A view at its end stays, and the
- * cursor then goes to the first or the last entry.
+ * Moves the view and the cursor by one page. The new page ends or starts beside
+ * the shown one, so no entry is left out where the heights differ (TUI-S18). A
+ * view at its end stays, and the cursor then goes to the first or the last entry.
  */
-export function pageMove(list: PagedList, direction: 1 | -1): { cursor: number; offset: number } {
-  const { capacity, lastOffset, length } = list;
-  const step = direction * capacity;
-  const offset = Math.min(lastOffset, Math.max(0, list.offset + step));
-  const target = offset === list.offset ? direction * length : list.cursor + step;
-  return { cursor: Math.max(0, Math.min(length - 1, target)), offset };
+export function pageMove(list: ListWindow, direction: 1 | -1): { cursor: number; offset: number } {
+  const { length, cursor } = list;
+  const { offset, end } = windowOf(list);
+  if (direction > 0 ? end === length : offset === 0) {
+    return { cursor: direction > 0 ? Math.max(0, length - 1) : 0, offset };
+  }
+
+  const page = windowOf({
+    ...list,
+    ...(direction > 0 ? { cursor: end, offset: end } : { cursor: offset - 1, offset: 0 }),
+  });
+  const target = cursor + direction * (end - offset);
+  return { cursor: Math.min(page.end - 1, Math.max(page.offset, target)), offset: page.offset };
 }
 
 /** Draws one row of a scrollbar: an arrow at each end, and the thumb on its track. */

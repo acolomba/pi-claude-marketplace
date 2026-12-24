@@ -326,6 +326,14 @@ function refill(row, columns) {
   row.cells.splice(at, 0, ...Array(columns - row.cells.length).fill(blank));
 }
 
+// Takes the four blank cells of the unused checkbox out of a row.
+function dropGutter(row, at, columns) {
+  const removed = row.cells.splice(at, 4);
+  assert.ok(removed.every((cell) => equal(cell, blank)));
+  refill(row, columns);
+  return removed;
+}
+
 function matchesTail(rule, tail) {
   if (rule.line === 1) {
     // The prototype leaves the logo anchored to the right of the tab strip.
@@ -747,7 +755,7 @@ function stageNoOffers(frame, context, changes) {
 function extendCut(row, text, columns) {
   const cut = (width) => stripVTControlCharacters(truncateToWidth(text, width, "…"));
   const original = cut(columns - 15);
-  assert.equal(rowText(row), "          " + original);
+  assert.equal(rowText(row).replace(/ +[↑┃│↓]$/u, ""), "          " + original);
   if (!original.endsWith("…")) {
     return [];
   }
@@ -795,9 +803,7 @@ function shiftDescription(frame, line, context, changes) {
 
   const row = frame.rows[line + 1];
   const inserted = extendCut(row, text, frame.columns);
-  const removed = row.cells.splice(6, 4);
-  assert.ok(removed.every((cell) => equal(cell, blank)));
-  row.cells.push(blank, blank, blank, blank);
+  const removed = dropGutter(row, 6, frame.columns);
   changes.push({
     ...context,
     decision,
@@ -813,7 +819,7 @@ function shiftDescription(frame, line, context, changes) {
 
 // Filters lets Browse show rows that nobody can select for installation.
 const browsedStatuses = ["F9", "F20"];
-const longCatalogs = ["P8", "P9", "P15"];
+const longCatalogs = ["P8", "P9", "P15", "P15-mixed"];
 
 function stageCatalog(frame, context, changes) {
   if (
@@ -852,12 +858,12 @@ function stageCatalog(frame, context, changes) {
             text,
           )) ||
         (longCatalogs.includes(context.id) &&
-          /^ {2}[❯ ] {5}⊘ lib-(?:0[89]|[123]\d)( \(unavailable\))? {2}\[project\]$/u.test(text))) &&
+          /^ {2}[❯ ] {5}⊘ lib-(?:0[89]|[123]\d)( \(unavailable\))? {2}\[project\]$/u.test(text)) ||
+        (context.id === "P15-mixed" &&
+          /^ {2}[❯ ] {5}⊘ lib-(?:0[5-7]|40)( \(unavailable\))? {2}\[project\]$/u.test(text))) &&
       context.phase < 4
     ) {
-      const removed = row.cells.splice(4, 4);
-      assert.ok(removed.every((cell) => equal(cell, blank)));
-      refill(row, frame.columns);
+      const removed = dropGutter(row, 4, frame.columns);
       changes.push({
         ...context,
         decision,
@@ -1712,6 +1718,7 @@ const lengths = {
   P8: 12,
   P9: 24,
   P15: 15,
+  "P15-mixed": 11,
   P18: 16,
   S1: 7,
   S2: 10,

@@ -56,6 +56,19 @@ export function numberedPlugins(count: number): OfferedPlugin[] {
   }));
 }
 
+/** Numbered plugins of which those from `first` to `last` have a description. */
+export function numberedPluginsDescribed(
+  count: number,
+  first: number,
+  last: number,
+): OfferedPlugin[] {
+  return numberedPlugins(count).map((plugin, index) =>
+    index + 1 >= first && index + 1 <= last
+      ? { ...plugin, description: "Checks the code." }
+      : plugin,
+  );
+}
+
 /** Words from `word-001` onward, for a text of a chosen length. */
 export function numberedWords(count: number): string {
   return Array.from(

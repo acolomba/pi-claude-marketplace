@@ -19,7 +19,7 @@ A scenario that the pin cannot run goes into the `onlyInPi` list of `scripts/tui
 | [search.feature](../../../features/plugin/tui/search.feature) | S1, S2, S3, S4, S6, S9, S11, S20, S24, N3, N9, N14, N18, P8 |
 | [text-editing.feature](../../../features/plugin/tui/text-editing.feature) | T2, T6, T10, T11, T12, T14, T15, T16, T17 |
 | [filters.feature](../../../features/plugin/tui/filters.feature) | F1, F8, F9, F12, F15, F19, F20, F21, N12, N17, N20 |
-| [pointer.feature](../../../features/plugin/tui/pointer.feature) | P1, P2, P5, P6, P7, P9, P15, P18 |
+| [pointer.feature](../../../features/plugin/tui/pointer.feature) | P1, P2, P5, P6, P7, P9, P15, P15-mixed, P18 |
 | [plugin-info.feature](../../../features/plugin/tui/plugin-info.feature) | D6, D7, D8, D9, D10, D11 |
 | [terminal.feature](../../../features/plugin/tui/terminal.feature) | L5, L6 |
 
@@ -171,11 +171,12 @@ Cucumber sends the mouse reports of a real terminal to Pi. A click is a press an
 | P7 | Titles, menus, choices and buttons take clicks | `app` is installed and `lint` is available. Clicks use a tab, both arrows of the compact strip, Filters, two page titles, the rows of a menu, `( ) Local` and Cancel. Pi only: a click on Browse from a nested page, and from Filters with a committed search, which stays. |
 | P9 | The scrollbar and the wheel move a long catalog | The catalog has 40 plugins and shows 13. An arrow cell and a wheel step move one row. The marker moves only when its row leaves the view. The thumb reaches both ends. A press on the middle of the track jumps there and marks the first visible row. |
 | P15 | Page keys reach the first and the last plugin | Browse has 40 plugins and shows 14. PgDn shows 1–14, 15–28 and 27–40 and then marks `lib-40`. PgUp goes back to `lib-01`. A search with ten matches shows no page hint. |
+| P15-mixed | Page keys leave out no plugin where only some have a description | Browse has 60 plugins, and `lib-21` to `lib-40` have a description, which takes a row. PgDn shows 1–14, 15–24, 25–31, 32–38, 39–50 and 47–60, and PgUp shows 37–46, 30–36, 23–29, 11–22 and 1–14. Pi only from the first PgDn, because the pin leaves out plugins there. |
 | P18 | Long Info scrolls by wheel, scrollbar and keys | The description has 100 numbered words. At 60 by 20 the Info page scrolls by wheel, arrow cell, thumb and page keys. Pi only: in the install form the wheel and the page keys scroll the Info and leave the marker on Install. |
 
 One route runs at six sizes, so a pointer event of the comparison names its target. The comparison finds that target in the last frame of the side that gets the report, and checks the report against the saved frame afterwards. A target that is missing or stands twice fails the case before a report is sent.
 
-P9 and P15 use the catalog of P8, where only eight plugins can be installed, so that Browse fits on both sides at 60 and 61 columns. P15 has the page keys in that catalog and not in Browse for the same reason. P18 has 500 words there, so the text is too long for 120 by 40 too. P2 turns the wheel up in the comparison, so it changes nothing also where the question does not fit.
+P9 and P15 use the catalog of P8, where only eight plugins can be installed, so that Browse fits on both sides at 60 and 61 columns. P15 has the page keys in that catalog and not in Browse for the same reason. In the catalog of P15-mixed, `lib-01` to `lib-04` can be installed and have a description, and the other 36 plugins have no files. Its two PgDn start with the marker on the first row of a page, where the pin leaves out no plugin, so the comparison shows a list of mixed heights at every size. P18 has 500 words there, so the text is too long for 120 by 40 too. P2 turns the wheel up in the comparison, so it changes nothing also where the question does not fit.
 
 ### Fault runs
 
@@ -188,6 +189,7 @@ P9 and P15 use the catalog of P8, where only eight plugins can be installed, so 
 | P7 | 38 | lost focus | `lint` has no marker |
 | P9 | 21 | wrong range | 28–39 of 40 |
 | P15 | 12 | wrong range | 27–39 of 40 |
+| P15-mixed | 10 | wrong range | 15–23 of 60 |
 | P18 | 14 | wrong range | 13–23 of 24 |
 
 ## Rows and Info
@@ -325,7 +327,7 @@ In a terminal without inverse styling, the full tab strip from 80 columns does n
 | P9, P10, P11, P12 | Case P9. Unit in `viewport.test.ts` (`offsetAt`) and in `plugin-browser.test.ts`, titled `TUI-S16` and `TUI-S18`. |
 | P13 | Unit in `plugin-browser.test.ts`, titled `TUI-S88`. Cases P1 and P2 in Pi for the buttons and the motion. |
 | P14 | Unit in `plugin-browser.test.ts`: "ignores the pointer in a terminal that is too small" and "the wheel moves nothing behind the message of a small terminal". |
-| P15, P16, P17, P19 | Case P15. Unit in `viewport.test.ts` (`pageMove`) for 0, 1, 14, 15 and 40 entries. |
+| P15, P16, P17, P19 | Cases P15 and P15-mixed. Unit in `viewport.test.ts` (`pageMove`) for 0, 1, 14, 15 and 40 entries of one height, and for lists of mixed heights, titled `TUI-S18`. |
 | P18 | Case P18. Unit in `plugin-browser.test.ts`, titled `TUI-S119`. |
 | N8 | The scenario "Catalog text fits the terminal cell boundary" in catalog.feature at 79 and 80 columns. |
 | L5 | Case L5. Every cell in the monochrome theme, which keeps inverse styling, needs a marker or an inverse cell on both sides. |
@@ -336,7 +338,7 @@ In a terminal without inverse styling, the full tab strip from 80 columns does n
 | N13 | Case N13. The unit tests of `plugin-browser.ts` titled `PBN-04` use one plugin name in both scopes and in two marketplaces. |
 | N19, bottom end | Case N19. Up on the first row belongs to S10. |
 | PBC-07, pointer | Unit in `plugin-browser.test.ts`, titled `PBC-07`: a wheel step, an arrow cell and a thumb drag read as many descriptions at 100 as at 2,000 plugins. |
-| PBC-07, keys | The unit tests of `plugin-browser.ts` titled `PBC-07` count the names and descriptions that Down, PgDn and End read at 100 and at 2,000 plugins. The tests of `browser-list.ts` and `viewport.ts` check that lists are reused and that pages have no gap and no overlap. |
+| PBC-07, keys | The unit tests of `plugin-browser.ts` titled `PBC-07` count the names and descriptions that Down, PgDn and End read at 100 and at 2,000 plugins. The tests of `browser-list.ts` and `viewport.ts` check that lists are reused and that a page key reads the heights of a few pages only. No page key leaves out an entry (TUI-S18). Two pages have entries in common only at an end of the list, or where a tall entry does not fit whole. |
 
 ## Reviewed differences
 
@@ -346,7 +348,8 @@ In a terminal without inverse styling, the full tab strip from 80 columns does n
 | F19: after a filter that hid everything, the pin marks the first row and Pi the plugin that had the marker | Criterion 3 of ROADMAP.md asks for the earlier row. The route of the comparison ends before that part. |
 | The pin lists the marketplaces of Filters in the order of their records, Pi by name | All lists of Pi are in the order of their names. The fixtures of F12, F15 and N20 have their marketplaces in that order, so no frame shows this difference. |
 | Escape from a search of Filters keeps the marker on its row in Pi. The pin moves it to the first status unless a marketplace has it | TUI-S46. No case presses Escape there on a status or a bulk row. |
-| P8, P9 and P15: until Phase 4 the reference loses the unused checkbox columns of a row, also when the marker is on it | The rule "Unused selection gutter" of P8, for the same catalog. The pointer and the page keys put the marker on unavailable plugins, which P8 never did. |
+| P8, P9, P15 and P15-mixed: until Phase 4 the reference loses the unused checkbox columns of a row, also when the marker is on it | The rule "Unused selection gutter" of P8, for the same catalog. The pointer and the page keys put the marker on unavailable plugins, which P8 never did. |
+| P15-mixed: the pin moves the marker and the view by the number of plugins on the shown page, so it leaves out plugins where the next page has room for fewer. Pi starts the next page after the last plugin shown, and ends the page before at the first one | TUI-S18: a page key moves by one visible page. Where all rows have one height, both sides show the same pages. The route of the comparison pages only where the pin leaves out nothing. |
 | D8: the pin says `{options not set} token. Partial installation leaves these options unset.` and Pi shows the note of `/claude:plugin info` | The browser and the typed command use one wording. The route of the comparison ends before Info. |
 | D10 and R13-overflow: the pin has no line for dependencies | PBC-04. The comparison writes the line from the fixture onto the blank rows below the last line of the pin's Info. This rule has no end date. |
 
@@ -371,7 +374,7 @@ Three rules have no end, because each is a decided difference and not a hidden c
 ### Where the two sides are not compared
 
 - F17 is proved in Pi only, by case P7 and a unit test. The comparison ends that route before the click.
-- A long Browse list, P9 and P15 have no comparison in Browse. At 60 and 61 columns the pin gives `Bootstrap ^B` a row of its own, so its list has one row less until Bootstrap ships in Phase 6. The catalog of a marketplace is compared at every size. For Browse, only the Cucumber scenario of P15 has a list that does not fit.
+- A long Browse list, P9, P15 and P15-mixed have no comparison in Browse. At 60 and 61 columns the pin gives `Bootstrap ^B` a row of its own, so its list has one row less until Bootstrap ships in Phase 6. The catalog of a marketplace is compared at every size. For Browse, only the Cucumber scenarios of P15 and P15-mixed have a list that does not fit.
 - TUI-S87 is not written and not proved. It drops the search hint and then the movement hint when the footer is too wide, and no hint of today is that wide. Phase 4 must write it with its test, because `i install N` is the first wider hint and because the rest of TUI-S87 is about that key.
 
 ## Source audit
@@ -383,7 +386,7 @@ This is the audit table of [02-08-PLAN.md](02-08-PLAN.md), checked row by row ag
 | Goal | 1 | Tabs by key and mouse, Escape, independent views, focus | Covered | N3, N9, N13, F1, P7 |
 | Goal | 2 | Scope order, field editing, a paste cannot submit | Covered | F1, T2, T6, T14, T16 |
 | Goal | 3 | Search equals the command, filters, rows and Info | Covered | S1, F12, F19, D6 to D11 |
-| Goal | 4 | Paging, mouse, range, bounded work | Covered | P8, P9, P15, the tests titled `PBC-07` |
+| Goal | 4 | Paging, mouse, range, bounded work | Covered | P8, P9, P15, P15-mixed, the tests titled `PBC-07` |
 | Goal | 5 | 60 by 20 and above, monochrome, no hidden action | Covered | P2, K4, L5, L6, the full matrix |
 | Requirement | PBN-03 | Tabs and Escape | Covered | N3, N9, N17, P7 |
 | Requirement | PBN-04 | View state and focus | Covered. F17 in Pi only | N13, N14, S24, F17, F19 |

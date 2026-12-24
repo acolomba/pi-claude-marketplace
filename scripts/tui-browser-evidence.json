@@ -120,6 +120,7 @@
   ["D10","adapter","98e7afe9af9b92abae44b5f290d2a5b6d7c3dce85e8824b308b415f5a4f0287a",9,"the plugin browser shows these rows:","missing fact","plugin/picker.steps.ts:353",11],
   ["D11","adapter","c0ec1c98dd4b2cd14cc72d99232e9b5573501617d6c1969158ba5a100179e2d3",9,"the plugin browser shows these rows:","false support","plugin/picker.steps.ts:353",17],
   ["P15","adapter","c7bc33dbc48132c75920c1c06580bc524a2aa6de2204e857570d229a5932202f",12,"the list shows the range \"27\\u201340 of 40\"","wrong range","plugin/picker-input.steps.ts:166",39],
+  ["P15-mixed","adapter","40bebd5790518fa7508b6ce22d605eef32df9b89ba59495743c180bbd35fdbe0",10,"the list shows the range \"15\\u201324 of 60\"","wrong range","plugin/picker-input.steps.ts:166",34],
   ["P1","adapter","de7b79e4e8f23de8987b3c43bd8ea91a0c44fe62c4e785e323224283a3740dcc",12,"the plugin browser shows these rows:","lost focus","plugin/picker.steps.ts:353",18],
   ["P2","adapter","4f5ccb8242172484daab9c850b6b2714c8cc7584854039988f21ace7f32fa208",13,"both scopes' declarations and staged files are unchanged","write on cancel","plugin/picker.steps.ts:603",41],
   ["P5","adapter","1d5f0aae55aa4002da47b018015d60f58e1b27243ce8ca30148d653d2f0327a0",20,"the plugin browser marks the row \"[x] Unavailable\"","lost focus","plugin/picker-input.steps.ts:170",27],
