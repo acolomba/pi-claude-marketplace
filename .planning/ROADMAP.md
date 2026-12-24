@@ -2,7 +2,7 @@
 
 ## Milestones
 
-### In progress foreground-child-hooks -- Foreground Child Hooks
+### In progress milestone foreground-child-hooks -- Foreground Child Hooks
 
 - [ ] **Phase 1: Hooks in Foreground Children** - A plugin's hooks run inside a subagent that the main session waits for
 
