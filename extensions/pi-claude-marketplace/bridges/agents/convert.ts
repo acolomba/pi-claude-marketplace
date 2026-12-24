@@ -91,6 +91,17 @@ const TOOL_MAP: ReadonlyMap<string, string> = new Map([
   ["Task", "subagent"],
 ]);
 
+/** D-RG17-08: the `disallowedTools` entry that takes every MCP tool away. */
+const EVERY_MCP_TOOL = "mcp__*";
+
+/**
+ * D-RG17-08: the `excludeTools` names that take every MCP tool from an agent
+ * with no `tools` list. Pi reads `*` in an exclude list as any characters, so
+ * `mcp__*` covers each tool that an implementation names after its server.
+ * pi-mcp-adapter also registers the gateway `mcp`, which reaches every server.
+ */
+const EVERY_MCP_TOOL_EXCLUDES: readonly string[] = ["mcp", EVERY_MCP_TOOL];
+
 /**
  * ANAME-02 / MGRT-01: one MCP server the rendered form maps. `selector` is the
  * pi-subagents `mcp:` entry for every tool of the server under the form's MCP
@@ -187,7 +198,8 @@ interface OmittedToolMapping extends ToolMappingBase {
    * Names for `excludeTools:`: source disallowedTools via TOOL_MAP, plus each
    * per-tool MCP name of a written server as the form's implementation names
    * the registered tool (MGRT-01, D-PG1-10). pi-mcp-adapter replaces
-   * each `.` with `_` and cuts a name over 64 characters.
+   * each `.` with `_` and cuts a name over 64 characters. A denied `mcp__*`
+   * gives `EVERY_MCP_TOOL_EXCLUDES` (D-RG17-08).
    */
   readonly excludeTools: string[];
   /**
@@ -439,13 +451,16 @@ function cancelledDenyWarnings(rawDisallowed: string | undefined): readonly stri
  * Disallowed values are Claude-side names. A TOOL_MAP name and a written
  * server's MCP name have a pi-subagents spelling to filter by; any other
  * name has nothing to filter from an explicit allowlist (ANAME-02).
+ * D-RG17-08: `mcp__*` disallows every written server.
  */
 function explicitDisallow(
   disallowedTokens: readonly string[],
   grants: readonly McpGrant[],
 ): ExplicitDisallow {
-  const exact = new Set<string>();
-  const servers = new Set<string>();
+  const servers = new Set(
+    disallowedTokens.includes(EVERY_MCP_TOOL) ? grants.map(({ selector }) => selector) : [],
+  );
+  const exact = new Set(servers);
   const perTool: { server: string; excludeName: string }[] = [];
   for (const token of disallowedTokens) {
     const name = mapToolName(token, grants);
@@ -493,7 +508,7 @@ function explicitExcludeTools(kept: readonly string[], disallow: ExplicitDisallo
  * ANAME-02 / MGRT-01 / D-PG1-10: the `excludeTools` name of a per-tool MCP
  * disallow is the name its form's MCP implementation registers. pi-mcp-adapter
  * replaces each `.` with `_` and cuts names over 64 characters. A
- * whole-server name has no `excludeTools` form.
+ * whole-server name gets no `excludeTools` name, so its deny only warns.
  */
 function perToolMcpName(token: string, grants: readonly McpGrant[]): string | undefined {
   const match = matchMcpGrant(token, grants);
@@ -509,10 +524,10 @@ function perToolMcpName(token: string, grants: readonly McpGrant[]): string | un
  * excludeTools, which every pi-subagents version at the declared floor
  * applies, so an emitted excludeTools warns of nothing (D-PG7-13). A per-tool
  * MCP name of a written server joins excludeTools in the form's spelling
- * (ANAME-02, MGRT-01). excludeTools takes exact names, so a disallow token
- * with no such mapping, such as a pattern or a whole server, cannot narrow
- * anything and warns: an author-written restriction must not weaken without
- * a trace (D-PG7-14).
+ * (ANAME-02, MGRT-01), and `mcp__*` joins it as the names that cover every
+ * MCP tool (D-RG17-08). A disallow token with no such mapping, such as another
+ * pattern or a whole server, narrows nothing and warns: an author-written
+ * restriction must not weaken without a trace (D-PG7-14).
  *
  * D-PG7-09 / PG-AGENT-03: every tool in Claude Code includes `Agent`, so the
  * mapping grants nested delegation, which the emitter writes as
@@ -528,6 +543,11 @@ function omittedToolMapping(
   for (const token of disallowedTokens) {
     // Skill is excluded: it maps to inheritSkills below, not to a Pi tool.
     if (isSkillToken(token)) {
+      continue;
+    }
+
+    if (token === EVERY_MCP_TOOL) {
+      excluded.push(...EVERY_MCP_TOOL_EXCLUDES);
       continue;
     }
 
@@ -1080,14 +1100,15 @@ function isTrueBackground(rawBackground: unknown): boolean {
 
 /**
  * An explicit list that maps an `mcp:` entry, or an omitted list, which
- * grants the ambient tools, in a plugin that writes MCP servers.
+ * grants the ambient tools, in a plugin that writes MCP servers, unless the
+ * agent denies every MCP tool (D-RG17-08).
  */
 function runsMcpTools(
   toolsResult: ToolMappingResult,
   mcpServerNames: readonly string[] | undefined,
 ): boolean {
   if (toolsResult.omitted) {
-    return (mcpServerNames ?? []).length > 0;
+    return (mcpServerNames ?? []).length > 0 && !toolsResult.excludeTools.includes(EVERY_MCP_TOOL);
   }
 
   return toolsResult.mapped.some((name) => name.startsWith("mcp:"));

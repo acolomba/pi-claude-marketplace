@@ -29,7 +29,7 @@ import { discoverPluginCommands } from "../../bridges/commands/index.ts";
 import { discoverPluginWorkflows } from "../../bridges/workflows/index.ts";
 import { declaredAgentName } from "../../domain/name.ts";
 import { discoverPluginSkills } from "../../domain/skill-discovery.ts";
-import { memoryTools } from "../../domain/tool-list.ts";
+import { disallowedToolTokens, memoryTools, toolNameOf } from "../../domain/tool-list.ts";
 import { forMessage } from "../../domain/workflow-script.ts";
 
 import type { MaterializablePlugin } from "../../domain/resolver-types.ts";
@@ -102,12 +102,13 @@ const ENGINE_BUILTIN_TOOLS: readonly (readonly [pi: string, claude: string])[] =
  * `disallowedTools` denies, which the agent may get anyway. An absent
  * `tools`, or one that lists `*`, allows every tool, and a blank one allows
  * none, as in Claude Code. A `tools` value also allows the tools that the
- * agent's memory adds (D-RG15-01).
+ * agent's memory adds (D-RG15-01). A `disallowedTools` that lists `*` denies
+ * none (D-RG17-08).
  */
 function unkeptBuiltinTools(agent: WorkflowNoteAgent): readonly string[] {
   const allowed = listedToolNames(agent.raw.tools);
   const added = memoryTools(agent.raw.memory);
-  const denied = new Set(listedToolNames(agent.raw.disallowedTools));
+  const denied = new Set(disallowedToolTokens(agent.raw.disallowedTools).map(toolNameOf));
   const allowsAll = agent.raw.tools === undefined || allowed.includes("*");
   return ENGINE_BUILTIN_TOOLS.filter(
     ([, claude]) =>

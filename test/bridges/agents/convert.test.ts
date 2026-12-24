@@ -3074,13 +3074,13 @@ describe("D-PG7-13 disallowedTools without a tools list", () => {
   test("D-PG7-14: denies with no exact Pi name keep the cannot-narrow warning", () => {
     // act
     const agent = convertMcpAgent(
-      { description: "d", disallowedTools: "WebFetch, mcp__*, mcp__plugin_acme_db" },
+      { description: "d", disallowedTools: "WebFetch, mcp__plugin_acme_db" },
       ["db"],
     );
 
     // assert
     assert.deepStrictEqual(agent.warnings, [
-      "disallowedTools entries with no Pi tool mapping (WebFetch, mcp__*, mcp__plugin_acme_db) cannot narrow the default tool set -- ignored",
+      "disallowedTools entries with no Pi tool mapping (WebFetch, mcp__plugin_acme_db) cannot narrow the default tool set -- ignored",
       MCP_ASYNC_WARNING,
     ]);
   });
@@ -3165,6 +3165,133 @@ describe("D-RG17-08 a deny list that holds *", () => {
       assert.strictEqual(agent.fileContent, expectedFileContent);
     });
   }
+});
+
+describe("D-RG17-08 a deny list that holds mcp__*", () => {
+  for (const mcpImplementation of ["adapter", "builtin"] as const) {
+    for (const { grant, disallowedTools } of [
+      { grant: "mcp__plugin_acme_db__query", disallowedTools: "mcp__*" },
+      { grant: "mcp__plugin_acme_db", disallowedTools: "mcp__plugin_acme_db__query, mcp__*" },
+    ]) {
+      test(`${disallowedTools} takes the ${mcpImplementation} grant ${grant} from a tools list`, () => {
+        // arrange
+        const expectedFileContent = expectedMcpAgentFile({
+          toolsField: "tools: read",
+          inheritSkills: false,
+          droppedTools: [],
+          warnings: [],
+        });
+
+        // act
+        const agent = convertMcpAgent(
+          { description: "d", tools: `Read, ${grant}`, disallowedTools },
+          ["db"],
+          mcpImplementation,
+        );
+
+        // assert
+        assert.strictEqual(agent.fileContent, expectedFileContent);
+      });
+    }
+
+    test(`with no tools list it excludes the gateway and every mcp__ tool under ${mcpImplementation}, with no forced background`, () => {
+      // arrange
+      const expectedFileContent = expectedMcpAgentFile({
+        toolsField: "excludeTools: mcp,mcp__*\nallowNestedSubagents: true",
+        inheritSkills: true,
+        droppedTools: [],
+        warnings: [],
+      });
+
+      // act
+      const agent = convertMcpAgent(
+        { description: "d", disallowedTools: "mcp__*" },
+        ["db"],
+        mcpImplementation,
+      );
+
+      // assert
+      assert.strictEqual(agent.fileContent, expectedFileContent);
+    });
+  }
+
+  test("the names beside it that Pi cannot exclude still warn", () => {
+    // arrange
+    const unmappedWarning =
+      "disallowedTools entries with no Pi tool mapping (WebFetch, mcp__plugin_acme_db) cannot narrow the default tool set -- ignored";
+    const expectedFileContent = expectedMcpAgentFile({
+      toolsField: "excludeTools: mcp,mcp__*\nallowNestedSubagents: true",
+      inheritSkills: true,
+      droppedTools: [],
+      warnings: [unmappedWarning],
+    });
+
+    // act
+    const agent = convertMcpAgent(
+      { description: "d", disallowedTools: "WebFetch, mcp__*, mcp__plugin_acme_db" },
+      ["db"],
+    );
+
+    // assert
+    assert.strictEqual(agent.fileContent, expectedFileContent);
+  });
+
+  test("another pattern over MCP names excludes nothing and warns", () => {
+    // arrange
+    const expectedFileContent = expectedMcpAgentFile({
+      toolsField: "allowNestedSubagents: true",
+      inheritSkills: true,
+      async: true,
+      droppedTools: [],
+      warnings: [
+        "disallowedTools entries with no Pi tool mapping (mcp__*__query) cannot narrow the default tool set -- ignored",
+        MCP_ASYNC_WARNING_ITEM,
+      ],
+    });
+
+    // act
+    const agent = convertMcpAgent({ description: "d", disallowedTools: "mcp__*__query" }, ["db"]);
+
+    // assert
+    assert.strictEqual(agent.fileContent, expectedFileContent);
+  });
+
+  test("a * beside it cancels it", () => {
+    // arrange
+    const expectedFileContent = expectedMcpAgentFile({
+      toolsField: "allowNestedSubagents: true",
+      inheritSkills: true,
+      async: true,
+      droppedTools: [],
+      warnings: [
+        "disallowedTools lists *, so the whole list is ignored, as in Claude Code -- no tool is removed",
+        MCP_ASYNC_WARNING_ITEM,
+      ],
+    });
+
+    // act
+    const agent = convertMcpAgent({ description: "d", disallowedTools: "mcp__*, *" }, ["db"]);
+
+    // assert
+    assert.strictEqual(agent.fileContent, expectedFileContent);
+  });
+
+  test("a tools list that it leaves empty refuses the conversion", () => {
+    // act
+    const convert = (): ConvertedAgent =>
+      convertMcpAgent(
+        { description: "d", tools: "mcp__plugin_acme_db", disallowedTools: "mcp__*" },
+        ["db"],
+      );
+
+    // assert
+    assert.throws(convert, {
+      message:
+        'Cannot convert agent "bot" in plugin "acme": the mapped tool list is empty ' +
+        '(pi-subagents has no safe representation of "no tools"). ' +
+        "Source tools: mcp__plugin_acme_db; disallowedTools: mcp__*.",
+    });
+  });
 });
 
 describe("listedToolNames", () => {
