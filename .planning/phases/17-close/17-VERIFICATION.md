@@ -1,6 +1,6 @@
 ---
 phase: 17-close
-verified: 2026-12-24T10:21:09Z
+verified: 2026-12-24T10:28:53Z
 status: passed
 score: 77/77 must-haves verified
 covered_files:
@@ -142,7 +142,7 @@ covered_files:
   - test/orchestrators/run-settings/tool-limits.test.ts
   - test/shared/errors-bridges.test.ts
   - test/shared/frontmatter-repair.test.ts
-covered_digest: "v4:sha256:5518b1d8e8e5c28c7e92ba5723d88ee4cc0c5a50a8a790a6bdc7f6f9679c2a85"
+covered_digest: "v4:sha256:fed8991172b5eb26f09e493ba86ddf864b8bcd874dfb1f6e80c9b606f6320ef5"
 behavior_unverified: 0
 overrides_applied: 0
 re_verification:
@@ -160,9 +160,9 @@ deferred:
 # Phase 17: Close Verification Report
 
 **Phase goal:** The milestone's closing fixes and evidence pages: an earlier install gets its hooks back, install warns only for fields it does not honor, every requirement has a closing state, the documents describe what ships, and floors are raised where a capability needs it.
-**Verified:** 2026-12-24T10:21:09Z, at `0a9bfbaf` with the uncommitted `REQUIREMENTS.md` and `PROJECT.md`
+**Verified:** 2026-12-24T10:28:53Z, at `5b4ab53c`
 **Status:** passed, 77/77, with 19 flagged prohibitions (see below)
-**Re-verification:** Yes, the third one, for what changed after `1bdeafbf`. Earlier runs were at `222c0896`, `fadbd537` and `1bdeafbf`
+**Re-verification:** Yes, the fourth one, for what changed after `0a9bfbaf`. Earlier runs were at `222c0896`, `fadbd537`, `1bdeafbf` and `0a9bfbaf`
 
 The goal still holds on the current tree. The milestone summary half of SC3 and GAPS-01 waits for the milestone close (see `deferred`).
 
@@ -170,7 +170,9 @@ D-RG17-01 to D-RG17-11 were settled autonomously and wait for the maintainer's r
 
 ## Re-verification
 
-**What changed after `1bdeafbf`:** two source fixes, `f4480939` (install rewrites references only in the body and three text fields, D-RG17-10) and `6303b5e1` (the staged file must hold the author's tool limits and `agent`, and a lone CR is a line end, D-RG17-09 as amended), with their documents and the closing table. The table and the new D-RG17-11 row are still uncommitted, and I judged them as they are.
+**The fourth run, after `0a9bfbaf`:** `cba8ecf1` adds one scenario for `6303b5e1`, and `5b4ab53c` commits the records. No source changed. The scenario passes, and on the source of `57b64762` it fails because the limited command runs. The "Final evidence" note of 17-VALIDATION.md now matches the commits and the logs. D-RG17-11, RUNFIELDALIAS-01 and the FMRUN-01 and FMRUN-05 rows now name `model` and `effort`, and FMRUN-05 reads `1 + 2 + 3`. All 45 rows still cite things that exist. The three warnings and notes of the third run on these points are closed.
+
+**The third run. What changed after `1bdeafbf`:** two source fixes, `f4480939` (install rewrites references only in the body and three text fields, D-RG17-10) and `6303b5e1` (the staged file must hold the author's tool limits and `agent`, and a lone CR is a line end, D-RG17-09 as amended), with their documents and the closing table.
 
 **Traced again:** SC2, SC3, SC4, and the truths of 17-02, 17-07, 17-08.1 and 17-10. Every other truth is carried over.
 
@@ -179,9 +181,9 @@ D-RG17-01 to D-RG17-11 were settled autonomously and wait for the maintainer's r
 | Refusal text and catalog paragraph | The text in the catalog equals the one in `skill-source-frontmatter.ts`: it now ends "its keys, its tool limits or its agent". The new refusal path in the bridges throws the same error class, and no orchestrator changed, so the outcomes of `install`, `enable`, `update` and `reinstall` observed earlier still apply. I did not run those scenarios again |
 | Guide sentences about names and agents | True. A probe of the command staging kept `agent`, `model` and `disallowed-tools` as written while the three text fields and the body were rewritten; an alias of `description` in `agent` kept both names; a file with lone CRs kept its limit and agent; a shared anchor kept its names. The unit tests cover the refusal for another agent. "Only a fork" gets the skill's effort: `run-fork.ts` passes it as the child's `thinking` |
 | New fork scenario (D-RG6-03) | With the six changed modules of `1bdeafbf` it fails: the child runs as `general-purpose`, without the agent's body. It passes in the full run |
-| Closing table | 45 rows, one per requirement, and every cited scenario, decision, file and backlog ID exists. FMRUN-02 is `1 + 2`: no row now calls the missing limits of an in-process child a companion gap, which `SAGAP-01` denies. FMRUN-05 cites D-RG7-04, which is the row that records both differences. FMRUN-04 and FMRUN-07 gained a 2 that D-RG17-11 records. FMRUN-01 (`1 + 2`), HTYP-05 (`1 + 3`), HEVT-05 and HEVT-06 (`1 + 2`) match their decisions |
+| Closing table | 45 rows, one per requirement, and every cited scenario, decision, file and backlog ID exists. FMRUN-02 is `1 + 2`: no row now calls the missing limits of an in-process child a companion gap, which `SAGAP-01` denies. FMRUN-05 cites D-RG7-04, which is the row that records both differences. FMRUN-04, FMRUN-05 and FMRUN-07 have a 2 that D-RG17-11 records. FMRUN-01 (`1 + 2`), HTYP-05 (`1 + 3`), HEVT-05 and HEVT-06 (`1 + 2`) match their decisions |
 | `PostModelSwitch` default of 30 seconds | Matches `bridges/hooks/timeout.ts`. What Claude Code does I cannot check here |
-| Full check at `ed2064a1` (`p17e/`) | Integration, static, unpaired and direct coverage exited 0; 3,460 adapter and 271 builtin scenarios passed, on the first run. No source, test or scenario changed after that commit |
+| Full check at `ed2064a1` (`p17e/`) | Integration, static, unpaired and direct coverage exited 0; 3,460 adapter and 271 builtin scenarios passed, on the first run. Only `cba8ecf1` changed a scenario after that commit, and no full run includes it |
 
 ## Goal achievement
 
@@ -206,7 +208,7 @@ D-RG17-01 to D-RG17-11 were settled autonomously and wait for the maintainer's r
 | 17-08.1 | The catalog holds each notice, install line and refusal of this milestone | VERIFIED | The D-RG17-09 refusal is listed with its current text, source and test. D-RG17-09, as amended, added "its agent" to what a refusal protects |
 | 17-08.2 to 17-08.7 | Catalog states, PROJECT.md rows, codebase maps, table encoding | VERIFIED | Each D-RG17 row says pending review. The paths the maps name exist. All texts of the 28-row non-notification table are in the source |
 | 17-09 (6) | The footer in a real terminal, and the `http` hook | VERIFIED on a recorded run | 17-TERMINAL-CHECK.md records two runs on `ccd0b3b3`. I did not repeat them, and the driver is not committed. `orchestrators/run-settings/` did not change after `ccd0b3b3`, and scenarios in `features/skill/run-model.feature` and `run-effort.feature` cover the return after Escape, a failure and a killed Pi |
-| 17-10 (7) | 45 rows with their states, floors unchanged, nothing ticked early | VERIFIED | The script check of SC3, on the uncommitted table. The only state-3 label I could not support, on FMRUN-02, is gone there. `bed8b0a9` ticked HSRC-06, FMRUN-08 and GAPS-02 to GAPS-05 after this report passed; GAPS-01 is unticked |
+| 17-10 (7) | 45 rows with their states, floors unchanged, nothing ticked early | VERIFIED | The script check of SC3. The state-3 label that I could not support, on FMRUN-02, is gone. `bed8b0a9` ticked HSRC-06, FMRUN-08 and GAPS-02 to GAPS-05 after this report passed; GAPS-01 is unticked |
 
 **Score:** 77/77.
 
@@ -290,6 +292,14 @@ Added at `0a9bfbaf`:
 | Probe of four command sources through `buildStagedCommand` | The results of the Re-verification table |
 | Citation check of the 45 closing rows | No missing scenario, decision, file or backlog ID |
 
+Added at `5b4ab53c`:
+
+| Check | Result |
+| --- | --- |
+| The scenario of `cba8ecf1`, adapter profile | Passed, 14 steps |
+| The same scenario with `extensions/` of `57b64762`, in the scratch copy | Failed: `run_plugin_command returned: Lint the branch.` |
+| Citation check of the 45 closing rows | No missing scenario, decision, file or backlog ID |
+
 No plan names a shell probe. I ran no full suite.
 
 ## Fixes after the summaries
@@ -302,7 +312,7 @@ No plan names a shell probe. I ran no full suite.
 | `fadbd537` | Catalog paragraph, CHANGELOG line, three rows as `1 + 2` | The second run |
 | `1bdeafbf` | The paragraph says what each command shows | The third run |
 | `f4480939` | References are rewritten in the body and three text fields only (D-RG17-10) | The new scenario, seen to fail on the old modules |
-| `6303b5e1` | The staged file holds the author's tool limits and `agent` | Unit tests and two review passes (06-STAGING-REVIEW.md). No scenario |
+| `6303b5e1` | The staged file holds the author's tool limits and `agent` | Unit tests, two review passes (06-STAGING-REVIEW.md), and the scenario of `cba8ecf1`, seen to fail |
 
 ## Flagged prohibitions
 
@@ -327,7 +337,7 @@ No plan names a shell probe. I ran no full suite.
 | 17-09 | Never report a case that did not hold as passed | test, no test wired | Cannot be checked again | The record only |
 | 17-09 | Never signal a program the driver did not start | judgment | Cannot be checked | The driver is not committed |
 | 17-09 | Never commit the driver, a picture or a recording | judgment | Holds | No such file is tracked |
-| 17-10 | Never give a requirement a state its evidence does not support | judgment | Holds | The uncommitted table. In the committed one, FMRUN-02 reads `1 + 2 + 3`, and its 3 is not supported |
+| 17-10 | Never give a requirement a state its evidence does not support | judgment | Holds | The closing table at `5b4ab53c` |
 | 17-10 | Never tick a requirement by hand | judgment | Holds as far as git shows | The ticks of `bed8b0a9` change the list and the traceability table together. GAPS-01 is unticked |
 
 The other five test-tier prohibitions (17-01, two of 17-02, 17-03, and the floors of 17-10) are enforced by unit tests, scenarios, types or `peer-floor.test.ts`.
@@ -364,10 +374,7 @@ I did not tick or edit them.
 1. **Warning.** One failure message of `update-swap.ts` still says to run `/claude:plugin reinstall` with no data warning, and so does a debug line of `skill-hooks.ts`. 17-SECURITY.md and 17-REINSTALL-DATA.md record them.
 2. **Warning, for the maintainer to judge.** A refused `reinstall` shows only `{unreadable}`, and a refused `update` shows `{unreadable manifest}`. Neither token names the cause, and `reinstall` prints no cause line. Both come from the existing fallbacks for an unclassified error.
 3. **Note.** 17-REVIEW-FIX.md says some first test runs of the second review pass did not load the isolated home. It says no file under `~/.pi` changed and that a real `ssh -T` could have started, which was not checked.
-4. **Warning.** The "Final evidence" note of 17-VALIDATION.md is out of date. It says `222c0896` holds the last source change and that later commits changed documents only. `f4480939` and `6303b5e1` changed source after it, and the check at `ed2064a1` is not named.
-5. **Warning.** `6303b5e1` changes what a user sees (limits that hold, and a refusal) with no cucumber scenario, which AGENTS.md asks for. 06-STAGING-FIX.md says it wrote none because a normal plugin has none of these file forms.
-6. **Note.** D-RG17-11 covers every other run field. By 06-STAGING-FIX.md, the same YAML alias can also change `model` and `effort`, which the FMRUN-05 and FMRUN-01 rows do not say.
-7. **Note.** The text of D-RG5-07 names the in-process children of pi-subagents. The FMRUN-02 row also puts the agents of pi-dynamic-workflows under it, which only its heading ("a child in pi's own process gets none") covers.
+4. **Note.** The text of D-RG5-07 names the in-process children of pi-subagents. The FMRUN-02 row also puts the agents of pi-dynamic-workflows under it, which only its heading ("a child in pi's own process gets none") covers.
 
 ## Human verification required
 
@@ -381,11 +388,9 @@ Open, and not a gap of this phase:
 
 - The milestone summary and the milestone audit (GAPS-01). Do not tick GAPS-01 before the close.
 - The sign-off line "Each wave passes the combined `npm run check`" of 17-VALIDATION.md, unticked because the first wave has no passing run.
-- Commit of the edited `REQUIREMENTS.md` and `PROJECT.md`. The committed closing table is not the one judged here.
-- The out-of-date note in 17-VALIDATION.md (warning 4).
 - The maintainer's review of D-RG17-01 to D-RG17-11, the accepted risks, and the 19 flagged prohibitions.
 
 ---
 
-_Verified: 2026-12-24T10:21:09Z_
+_Verified: 2026-12-24T10:28:53Z_
 _Verifier: Claude (gsd-verifier)_

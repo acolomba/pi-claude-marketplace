@@ -179,7 +179,7 @@ Filled by the roadmap.
 
 Each requirement ends in one of the three states that "How a requirement closes" defines, or in more than one of them (D-RG17-03). In a row with more than one state, the last column says which part has which state. The five GAPS requirements are about documents and files, so their evidence is a file and not a scenario.
 
-The milestone summary takes over each row that holds a 2 or a 3. It also names the work of this project that stays open under HEVT-05, HEVT-06, HEVT-07 and FMRUN-02.
+The milestone summary takes over each row that holds a 2 or a 3. It also names the work of this project that stays open under HEVT-05, HEVT-06, HEVT-07, FMRUN-01 and FMRUN-02.
 
 | Requirement | State | Evidence | Gap or decision |
 | --- | --- | --- | --- |

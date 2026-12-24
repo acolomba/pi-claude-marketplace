@@ -1,6 +1,6 @@
 ---
 phase: 05-skill-effort-and-tool-limits
-verified: 2026-12-24T10:13:37Z
+verified: 2026-12-24T10:29:12Z
 status: passed
 score: 4/4 must-haves verified
 covered_files:
@@ -52,7 +52,7 @@ covered_files:
   - "features/slash-command/frontmatter.feature"
   - "features/slash-command/run-effort.feature"
   - "features/slash-command/run-tool-limits.feature"
-covered_digest: "v4:sha256:9ed57532a7fd16b74e70f4c764ff8b3dabb7ee42f39292c587900c8c6d56692e"
+covered_digest: "v4:sha256:69c08c722601b768e44709814127fe9896ca0e4d497ef1d4c13c40e55de8d1d6"
 behavior_unverified: 0
 overrides_applied: 0
 re_verification:
@@ -68,7 +68,7 @@ deferred: []
 # Phase 5: Skill Effort and Tool Limits Verification Report
 
 **Phase Goal:** A skill or command whose frontmatter sets `effort` or `disallowed-tools` runs with that setting, and the session gets its own setting back on every way the run can end.
-**Verified:** 2026-12-24, second refresh at HEAD `0a9bfbaf` (the first refresh judged `bed8b0a9`)
+**Verified:** 2026-12-24, third refresh at HEAD `5b4ab53c` (the earlier ones judged `bed8b0a9` and `0a9bfbaf`)
 **Status:** passed
 **Re-verification:** Yes. The covered files changed after the report of 2026-12-17 (`286db247`).
 
@@ -91,6 +91,12 @@ Source changed in two fixes: `f4480939` (D-RG17-10: install rewrites references 
 **Traced again:** only the parts of truth 2 that run through install (the rows "A refused line does not drop the limit" and "A filled value or a rewrite cannot change the limits"), and the closing rows of FMRUN-01 and FMRUN-02 with the document sentence on a child's effort. `bridges/skills/stage.ts` and `bridges/commands/staged-command.ts` both call `fillSkillSource` with the author's values and then `assertLimitsAndAgent` on the final staged frontmatter, so a staged file with other limits refuses the install. `rewriteSourceReferences` leaves `disallowed-tools` and `agent` as written. Truths 1, 3 and 4 are carried over: no file that sets the level, restores settings or words the install warnings changed.
 
 **Run:** no test of my own. The full check at `ed2064a1` (logs in `/home/acolomba/.claude/jobs/cfe5edaa/tmp/p17e/`): integration, static, unpaired and direct coverage exit 0, cucumber 3460 adapter and 271 builtin scenarios passed. `git diff ed2064a1..HEAD` of `extensions`, `test`, `features`, `scripts` and `docs` is empty. The unit tests and probe listed below are from the first refresh.
+
+### Third refresh (`0a9bfbaf` to `5b4ab53c`)
+
+One change in the covered files: `cba8ecf1` adds the scenario "A command whose limit is a YAML alias of its argument hint refuses the plugin command that the hint names (D-RG17-09)" to `features/slash-command/run-tool-limits.feature`. No source changed.
+
+**Judged:** it proves truth 2 through install and a run. It passes at HEAD. On the source of `57b64762` (a copy in `/var/tmp/rg/reverify/5/old57/`, with the new feature file) it fails: the plugin command runs where the limit must refuse it. Both runs are mine, `adapter` profile, that scenario only. The closing rows of FMRUN-01 and FMRUN-02 were read again.
 
 ## Goal Achievement
 
@@ -141,10 +147,10 @@ Probe of the source reading and staging (`/var/tmp/rg/reverify/5/probe.mjs`): a 
 
 No orphaned requirement for this phase.
 
-**Closing states (REQUIREMENTS.md).** The rows were rewritten after the first refresh and read again.
+**Closing states (REQUIREMENTS.md).** Read again in the third refresh.
 
-- FMRUN-01 (states 1 + 2): supported. The row now names the missing effort of a child that is no fork (`SKEFFCHILD-01`).
-- FMRUN-02 (states 1 + 2 + 3): the facts are supported, and the row now names the children that get no limits. **The label "3" for them is not.** `BACKLOG.md` SAGAP-01 (corrected under D-RG6-04) says the missing part is not a gap of pi-subagents, because a child-only entry for plugin agents could be built and is not, and the HEVT-05 and HEVT-06 rows call the same item open work of this project. So that part reads as state 2, at least for plugin agents. No draft under `.planning/upstream/` asks pi-dynamic-workflows to pass a run's limits to its agents (the existing draft is about an agent type's tool policy).
+- FMRUN-01 (states 1 + 2): supported. The row names the missing effort of a child that is no fork (`SKEFFCHILD-01`) and the alias of the `name` line that can change `effort` (D-RG17-11; read from the code, not run).
+- FMRUN-02 (states 1 + 2): supported. The children without limits are now state 2. One imprecision: the row says D-RG5-07 records the agents of a pi-dynamic-workflows workflow too, and that decision names only pi-subagents' own children. The compatibility document records the workflow agents.
 - FMRUN-03 (state 1): supported.
 
 ### Required Artifacts and Wiring
@@ -221,7 +227,7 @@ None.
 
 No gap. Items for the orchestrator and maintainer, none blocking:
 
-1. The FMRUN-02 closing row labels the children without limits as state 3, while `BACKLOG.md` SAGAP-01 calls the plugin-agent lane this project's own open work (see Requirements Coverage).
+1. The FMRUN-02 closing row cites D-RG5-07 for the agents of a pi-dynamic-workflows workflow, which that decision does not name.
 2. Under `*` and `mcp__*`, the waiting fork's child is proven by unit tests only, with no scenario. The compatibility document says so.
 3. RUNFIELDALIAS-01 (backlog, and D-RG17-11 in the uncommitted `PROJECT.md`): install compares only the limits and `agent` of a staged skill, so a YAML anchor on the `name` line can still change another field that decides how it runs. "No other run field" includes `effort`, which the row does not list; I did not run it. No published plugin with such a file is known.
 
