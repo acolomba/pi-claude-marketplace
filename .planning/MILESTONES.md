@@ -1,5 +1,56 @@
 # Milestones: pi-claude-marketplace
 
+## runtime-gaps Claude Code Run-time Parity Gaps (Completed: 2026-12-24)
+
+**Branch:** `features/runtime-gaps` (not pushed, no pull request yet, version not raised).
+
+**Phases completed:** 17 phases, 166 plans
+
+**Key accomplishments:**
+
+- Hooks of all five Claude Code handler types run: `command`, `http`, `prompt`, `agent` (through pi-subagents), and `mcp_tool` (through pi-mcp-adapter).
+- Hooks in `plugin.json` and in a marketplace entry run together with those in `hooks/hooks.json`.
+- `PostModelSwitch`, `SubagentStart`, `SubagentStop`, and the `idle_prompt` `Notification` hooks run, and the matchers `Agent` and `Task` name the tool of pi-subagents.
+- A skill or command can set `effort`, `disallowed-tools`, `model`, `context: fork`, and `hooks`. Typing one with `user-invocable: false` shows Claude Code's refusal.
+- An agent with `memory: user` or `memory: project` keeps its notes from run to run.
+- Install and `info` name what a plugin loses, and the compatibility guides say the same.
+
+**Requirements that did not ship:**
+
+| Requirement | Reason |
+| --- | --- |
+| HEVT-04 | Pi gap: Pi has no event before a model change that a handler can cancel (HKMS-01) |
+| HEVT-10 | D-RG16-01: no hook runs for a typed `!` line |
+| HVAR-03 | D-RG1-01: the extension never sets `CLAUDE_CODE_SESSION_ATTENDED`, because Claude Code documents no contract for it. A value that Pi inherits passes through |
+| AGFD-02 | `isolation`: D-RG15-04. `maxTurns`: D-RG15-03, because pi-subagents has no turn limit |
+| GAPS-05 | D-RG17-05: no capability needs a newer companion, so no floor rises |
+
+**Requirements that shipped with a limit:**
+
+| Requirement | What is missing |
+| --- | --- |
+| HMAT-03 | pi-subagents starts some children with no approval call, so no hook can stop them (SAGAP-03, SAGAP-07) |
+| HEVT-01 | Pi has no automatic model switch, so the source `auto` never comes |
+| HEVT-05 | A foreground child gets no start context. Open work of this project (D-RG4-04, SAGAP-01) |
+| HEVT-06 | A block cannot keep a foreground child running. Open work of this project (D-RG4-04, SAGAP-01) |
+| HEVT-07 | pi-subagents does not report the end of every workflow child, and a delegation names no child session (SAGAP-02, SAGAP-04). A child that moves to the background gets no end event, which is open work of this project (SAGAP-06) |
+| HTYP-05 | Pi cannot end the turn from a result after a tool (D-RG12-04) |
+| HTYP-06 | A delegation of pi-subagents has no turn limit, so the check counts 50 tool calls (D-RG13-01 to D-RG13-04) |
+| HTYP-07 | Pi's built-in MCP gives an extension no tool call (MCPTOOLHOOK-04). pi-mcp-adapter cannot cancel a call and drops the text of a failed tool |
+| FMRUN-01 | A child that is no fork does not get the skill's effort. Open work of this project (D-RG5-07, SKEFFCHILD-01) |
+| FMRUN-02 | A rule for one of the user's own MCP servers misses some calls (D-RG17-06, OWNSERVERLIMIT-01). A child in Pi's own process and an agent of a pi-dynamic-workflows workflow get no limits (D-RG5-07, SAGAP-01). Both are open work of this project |
+| FMRUN-01, FMRUN-04, FMRUN-05, FMRUN-07 | A YAML alias of the `name` line can change `effort`, `context`, `model`, or `user-invocable` (D-RG17-11, RUNFIELDALIAS-01) |
+| FMRUN-05 | Pi cannot run a line that you send during a run as a turn of its own, and it sends no event when you pick the model already in use (D-RG7-04) |
+| FMRUN-07 | Pi's print mode draws no message of an extension (D-RG8-01), and Pi keeps its own menu rows (D-RG8-04) |
+| FMRUN-08 | Pi has no event for a skill whose file the model reads itself, so its arguments and `!` commands do not apply (SKILLMODEL-01) |
+| AGFD-01 | pi-subagents has no `local` memory scope (D-RG15-02, AGTMEM-01) |
+
+The other 25 requirements shipped in full. The table "Closing states" in [the archived requirements](milestones/runtime-gaps-REQUIREMENTS.md) names the evidence of all 45. Drafted requests to the companion projects are in `.planning/upstream/`. None was sent.
+
+**Closeout:** Audit `tech_debt`, no blockers: 45/45 requirements have a closing state, 17/17 phases passed, 7/7 integration seams, 9/9 flows. Every part of `npm run check` passes at `cc5382c3` (3,464 adapter and 271 builtin scenarios). The close ran unattended: the maintainer has not yet reviewed decisions D-RG1-01 to D-RG17-12 or the accepted risks. The open-item scan also lists one dormant seed that this milestone does not touch (SEED-261212-hfz).
+
+---
+
 ## scope-isolation Scope Isolation (Shipped: 2026-12-19)
 
 **Branch:** `features/scope-isolation` (PR [#380](https://github.com/acolomba/pi-claude-marketplace/pull/380), version not raised).

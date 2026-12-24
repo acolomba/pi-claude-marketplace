@@ -2,7 +2,7 @@
 
 An agent hook asks a model to check a rule. It can inspect files and make several model requests before it returns a verdict. Read access can disclose files outside the project. A missing verdict leaves the action unchecked.
 
-This page separates the [December 16 probes](../../.planning/phases/13-agent-hooks/13-UPSTREAM-PROBE.md), the [December 22 supplement](../../.planning/phases/13-agent-hooks/13-RESEARCH.md), installed source and [project decisions](../../.planning/PROJECT.md). All dates are in 2026. The probes used local scripted responses in isolated environments. No model account received a request.
+This page separates the [December 16 probes](../../.planning/milestones/runtime-gaps-phases/13-agent-hooks/13-UPSTREAM-PROBE.md), the [December 22 supplement](../../.planning/milestones/runtime-gaps-phases/13-agent-hooks/13-RESEARCH.md), installed source and [project decisions](../../.planning/PROJECT.md). All dates are in 2026. The probes used local scripted responses in isolated environments. No model account received a request.
 
 ## Claude Code on December 16
 
@@ -47,7 +47,7 @@ The initial tool list included `contact_supervisor` alongside the four read tool
 The response had status `completed`, a structured result containing that value and a usage report.
 
 - In `d-loop-t`, a read loop ran 129 turns in 1.5 seconds before `timed_out`. In `d-loop-b`, a hard tool budget of three blocked the fourth read. The final submission yielded `tool_budget_exhausted` without a result. The companion removed assistant turn budgets (`CHANGELOG.md:1420`). Its `docs/tool-reference.md:109-113` describes separate time, tool and usage limits.
-- In `bg`, a background child with `PI_SUBAGENT_CHILD=1` had no delegation listener. Each of four requests waited for the probe's own three-second timeout. None received a start or answer. The [earlier fork probe](../../.planning/phases/06-forked-skills/06-UPSTREAM-PROBE.md) also found that session shutdown can drop a pending request without a reply.
+- In `bg`, a background child with `PI_SUBAGENT_CHILD=1` had no delegation listener. Each of four requests waited for the probe's own three-second timeout. None received a start or answer. The [earlier fork probe](../../.planning/milestones/runtime-gaps-phases/06-forked-skills/06-UPSTREAM-PROBE.md) also found that session shutdown can drop a pending request without a reply.
 
 ### P1-P3 on December 22
 
@@ -68,11 +68,11 @@ The response had status `completed`, a structured result containing that value a
 | Pi 1.9.1 `dist/core/agent-session.js:3598-3625`                | Parent statistics count usage entries and message usage, including stored summaries and tool results.                                                                      |
 | Pi 1.9.1 `dist/core/extensions/types.d.ts:1327-1331`           | `appendUsage` accounts for work in a separate child session in the footer and totals without sending it to the model.                                                      |
 
-Under R4, [plan 13-09](../../.planning/phases/13-agent-hooks/13-09-PLAN.md) assigns the append to this extension. Record one valid terminal report from a real attempt in its originating live session, even for a failed check, invalid answer or overrun. Check session ID, generation and lifetime. A verdict and a usage entry have separate acceptance rules. Never bill a replacement session, retry an append or retain a listener just for late usage. Progress, duplicate responses, skipped checks and absent reports add nothing.
+Under R4, [plan 13-09](../../.planning/milestones/runtime-gaps-phases/13-agent-hooks/13-09-PLAN.md) assigns the append to this extension. Record one valid terminal report from a real attempt in its originating live session, even for a failed check, invalid answer or overrun. Check session ID, generation and lifetime. A verdict and a usage entry have separate acceptance rules. Never bill a replacement session, retry an append or retain a listener just for late usage. Progress, duplicate responses, skipped checks and absent reports add nothing.
 
 Use `kind: "claude_hook"`, a bounded plugin and event note and the effective provider and model when clear. Otherwise use the selected identity. Sum safe nonnegative integer `input`, `output`, `cacheRead` and `cacheWrite` into `totalTokens`. Use the finite nonnegative reported cost as `cost.total`. The required zero category values indicate that the companion supplied no breakdown. Turns, tool calls and elapsed time add no tokens. This total cannot establish the provider's final charge.
 
-[Plan 13-15](../../.planning/phases/13-agent-hooks/13-15-PLAN.md) specifies a saved-session control. Select the root by its unique prompt. Compare all rows and totals with the independently observed terminal report. A read followed by a wrapped submission must produce one parent entry across two child model calls. A reported failure counts once, a prompt sibling separately and an unmatched rule zero times. Check for leaked child content, a parent subagent tool result and extra progress entries. Removing or duplicating the append must each fail the control. `features/hook/agent-usage.feature` holds the saved-session checks.
+[Plan 13-15](../../.planning/milestones/runtime-gaps-phases/13-agent-hooks/13-15-PLAN.md) specifies a saved-session control. Select the root by its unique prompt. Compare all rows and totals with the independently observed terminal report. A read followed by a wrapped submission must produce one parent entry across two child model calls. A reported failure counts once, a prompt sibling separately and an unmatched rule zero times. Check for leaked child content, a parent subagent tool result and extra progress entries. Removing or duplicating the append must each fail the control. `features/hook/agent-usage.feature` holds the saved-session checks.
 
 ## Local policy pending maintainer review
 

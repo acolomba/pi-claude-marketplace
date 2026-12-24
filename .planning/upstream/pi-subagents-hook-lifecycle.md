@@ -25,7 +25,7 @@ A part of SAGAP-01 is work of this project. pi-subagents loads a file that an ag
 
 ## Isolated reproduction
 
-Use Pi 1.9.1 and the cached companion in an isolated network namespace with a clean environment, a disposable home and Pi directory, `PI_OFFLINE=1`, a local faux provider and an outer process timeout. Use synthetic files only. Follow the [P1 and P2 setup](../phases/13-agent-hooks/13-RESEARCH.md) and the [background probe](../phases/13-agent-hooks/13-UPSTREAM-PROBE.md).
+Use Pi 1.9.1 and the cached companion in an isolated network namespace with a clean environment, a disposable home and Pi directory, `PI_OFFLINE=1`, a local faux provider and an outer process timeout. Use synthetic files only. Follow the [P1 and P2 setup](../milestones/runtime-gaps-phases/13-agent-hooks/13-RESEARCH.md) and the [background probe](../milestones/runtime-gaps-phases/13-agent-hooks/13-UPSTREAM-PROBE.md).
 
 1. Log parent `tool_call` events. From a parent read callback emit `prompt-template:subagent:request` for a uniquely registered foreground verifier. Script a child read and a wrapped structured result. The parent saw no child call.
 2. Load a child-only entry through `subagentOnlyExtensions`. Refuse the read and permit the result. The guard saw `<active_agent name="pcm-judge-1"/>` without `PI_SUBAGENT_CHILD`. Compare with a missing entry. Under the requested contract, a required guard that fails to load must prevent even a first read.

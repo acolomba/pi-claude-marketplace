@@ -28,7 +28,7 @@ pi-subagents had turn budgets and removed them in 0.59.0. An agent file with `ma
 
 ## Isolated reproduction
 
-Use Pi 1.9.1 and the cached pi-subagents 0.89.2 with a temporary home, Pi directory and project. Clear inherited credentials, isolate networking, set `PI_OFFLINE=1` and use only a scripted in-process faux provider. Limit the whole process to 18 seconds. See the [December 22 procedure](../phases/13-agent-hooks/13-RESEARCH.md) for the invocation.
+Use Pi 1.9.1 and the cached pi-subagents 0.89.2 with a temporary home, Pi directory and project. Clear inherited credentials, isolate networking, set `PI_OFFLINE=1` and use only a scripted in-process faux provider. Limit the whole process to 18 seconds. See the [December 22 procedure](../milestones/runtime-gaps-phases/13-agent-hooks/13-RESEARCH.md) for the invocation.
 
 1. Register a fresh foreground agent with the four read tools and a structured boolean result. Disable nesting and supervisor contact. Log request IDs, guard calls and terminal reports. Use one synthetic file.
 2. Repeat P1 with 50 reads followed by `structured_output` with `{"value":{"ok":true}}`. With the hard limit at 50 and all tools covered, call 51 was blocked and the run ended in `structured_output_failed`.

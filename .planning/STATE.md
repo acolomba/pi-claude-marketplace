@@ -2,40 +2,38 @@
 gsd_state_version: "1.0"
 milestone: runtime-gaps
 milestone_name: Claude Code Run-time Parity Gaps
-current_phase: 17
 status: completed
 stopped_at: Phase 17 complete — all phases complete
-last_updated: "2026-12-24T07:11:40.305Z"
+last_updated: "2026-12-24T11:43:29.058Z"
 last_activity: 2026-12-24
-last_activity_desc: "Phase 17 is complete, and its verification passed. GAPS-01 stays open until the milestone summary exists. Next: refresh the stale verifications of phases 1 and 5 to 16, then the milestone audit."
-state_head: 1bdeafbf32a3d459d159fbee89425b0bfc2657bb
+last_activity_desc: Milestone runtime-gaps completed and archived
+state_head: f624a1b61420fc2fc07840fe563dd27706df3f1e
 progress:
   total_phases: 17
   completed_phases: 17
   total_plans: 166
   completed_plans: 166
   percent: 100
+current_phase: 17
 ---
 
 # Project State
 
 ## Project Reference
 
-See: `.planning/PROJECT.md` (updated 2026-12-23 after runtime-gaps Phase 16)
+See: `.planning/PROJECT.md` (updated 2026-12-24 after the runtime-gaps milestone)
 
 **Core value:** A Pi user can install a Claude plugin and load each supported
 component as a working Pi artifact.
 
-**Current focus:** Phase 17 — Close
+**Current focus:** Planning the next milestone
 
 ## Current Position
 
-Phase: 17 (Close) — COMPLETE
-Plan: 10 of 10
-Status: Phase 17 is complete, and its verification passed. GAPS-01 stays open until the milestone summary exists. Next: refresh the stale verifications of phases 1 and 5 to 16, then the milestone audit.
-Last activity: 2026-12-24 — Phase 17 complete
-
-Progress: [██████████] 100%
+Phase: Milestone runtime-gaps complete
+Plan: —
+Status: Awaiting next milestone
+Last activity: 2026-12-24 — Milestone runtime-gaps completed and archived
 
 ## Known Snags for the Next Close
 
@@ -99,7 +97,9 @@ Earlier quick tasks are in [STATE-ARCHIVE.md](STATE-ARCHIVE.md).
 
 ## Operator Next Steps
 
-- Continue with Phase 14: /gsd-discuss-phase 14
+- Review the runtime-gaps decisions (D-RG1-01 to D-RG17-12) and the accepted
+  risks, then open the pull request for `features/runtime-gaps`
+- Start the next milestone with /new-gsd-milestone <name>
 
 ## Performance Metrics
 
@@ -395,19 +395,14 @@ Entries of closed milestones are in [STATE-ARCHIVE.md](STATE-ARCHIVE.md).
 
 ### Roadmap Evolution
 
-None in the runtime-gaps milestone.
+None.
 
 ### Blockers/Concerns
 
-- [runtime-gaps Phase 1] Both timeout call sites pass `handlerType: "command"`
-  (`bridges/hooks/dispatch-exec.ts`, `bridges/hooks/async-rewake/registry.ts`).
-  The first of Phases 11 to 14 that adds an executor must pass the entry's own
-  type, and must give the router's `executors` seam a type that is not the
-  command executor's (review finding IN-05).
-- [runtime-gaps Phase 1] Open for the maintainer: the reinstall row and
+- [runtime-gaps `01/`] Open for the maintainer: the reinstall row and
   import's install row carry no `{hook type mismatch}` (IN-01); no scenario
   pins `CLAUDE_PID` in a pi-subagents child (IN-06); threat T-01-22 (low) is
-  open below the gate in `01-SECURITY.md`; D-RG1-01 to D-RG1-03 wait for
+  open below the gate in `01-SECURITY.md`; D-RG1-01 to D-RG17-12 wait for
   review.
 
 ## Session Continuity
