@@ -27,6 +27,7 @@ Feature: Plugin TUI install results
       Status: available · Version: 1.0.0
       Skills · supported
       Agents · supported
+      {requires pi-subagents} Runtime requirement; installation can proceed.
       No description provided.
       ⚠ Plugins can run code on your computer.
       Install only plugins that you trust.
@@ -516,6 +517,7 @@ Feature: Plugin TUI install results
       Status: available · Version: 1.0.0
       Skills · supported
       Agents · supported
+      {requires pi-subagents} Runtime requirement; installation can proceed.
       No description provided.
       ⚠ Plugins can run code on your computer.
       Install only plugins that you trust.
@@ -687,6 +689,7 @@ Feature: Plugin TUI install results
       Status: available · Version: 1.0.0
       Skills · supported
       Agents · supported
+      {requires pi-subagents} Runtime requirement; installation can proceed.
       No description provided.
       ⚠ Plugins can run code on your computer.
       Install only plugins that you trust.
@@ -900,6 +903,7 @@ Feature: Plugin TUI install results
       Status: available · Version: 1.0.0
       Skills · supported
       Agents · supported
+      {requires pi-subagents} Runtime requirement; installation can proceed.
       No description provided.
       ⚠ Plugins can run code on your computer.
       Install only plugins that you trust.
@@ -916,12 +920,14 @@ Feature: Plugin TUI install results
       Status: available · Version: 1.0.0
       Skills · supported
       Agents · supported
-      No description provided.
+      {requires pi-subagents} Runtime requirement;
+      installation can proceed.
       ⚠ Plugins can run code on your computer.
       Install only plugins that you trust.
       Scope: Project (this repository)
       Configuration: (x) Base  ( ) Local
       ❯ Install
+      Info 1\u20136 of 7
       """
     When the user confirms the installation and presses "Down" during the marketplace refresh
     Then the browser reports "✓ Installed app." and "‹ Result" with reload

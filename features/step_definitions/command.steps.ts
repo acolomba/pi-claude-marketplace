@@ -259,13 +259,28 @@ Then(
   },
 );
 
-Then("the result has these fields:", function (this: ScenarioWorld, table: DataTable) {
+function compareFields(world: ScenarioWorld, table: DataTable, read = (value?: string) => value) {
   const stated = table.raw().map(([name]) => String(name));
-  const fields = envelopeFields(this.lastResult(), this.tokens);
-  const rows = namesLike(stated, new Set(fields.keys())).map((name) => [name, fields.get(name)]);
-  assert.deepStrictEqual(rows, table.raw());
-  this.markResultsCompared();
+  const fields = envelopeFields(world.lastResult(), world.tokens);
+  const names = namesLike(stated, new Set(fields.keys()));
+  assert.deepStrictEqual(
+    names.map((name) => [name, read(fields.get(name))]),
+    table.raw(),
+  );
+  world.markResultsCompared();
+}
+
+Then("the result has these fields:", function (this: ScenarioWorld, table: DataTable) {
+  compareFields(this, table);
 });
+
+// Each MCP implementation registers a server under a name of its own.
+Then(
+  "the result has these fields, apart from the registered server names:",
+  function (this: ScenarioWorld, table: DataTable) {
+    compareFields(this, table, (value) => value?.replaceAll(/"registeredName":"[^"]*",?/gu, ""));
+  },
+);
 
 Then("the result lists these plugins:", function (this: ScenarioWorld, table: DataTable) {
   const [stated = []] = table.raw();

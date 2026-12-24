@@ -48,8 +48,53 @@ function readStatus(offers, name, text) {
   }
 
   if (missing) {
-    offers.get(name).find((p) => p.name === missing).blocked = true;
+    Object.assign(
+      offers.get(name).find((p) => p.name === missing),
+      { blocked: true, components: [], reasons: ["source missing"] },
+    );
   }
+}
+
+/** Marks what a published plugin holds that Pi leaves out or does not set. */
+function readLeftOut(offers, step) {
+  const [, name, market, part] =
+    /^the published plugin "([^"]+)" of the marketplace "([^"]+)" has (these hooks|the file "[^"]+")/u.exec(
+      step.text,
+    ) ?? [];
+  if (!part) {
+    return;
+  }
+
+  const plugin = offers.get(market).find((p) => p.name === name);
+  const leave = (component, reason) => {
+    plugin.partial = true;
+    plugin.components ??= [{ kind: "Skills", state: "supported" }];
+    plugin.components.push({ state: "unsupported", ...component });
+    // Pi names its reasons in a fixed order: MCP before hooks.
+    plugin.reasons = [...(plugin.reasons ?? []), reason].sort().reverse();
+  };
+
+  if (part === "these hooks") {
+    const [{ event, matcher }, ...others] = table(step);
+    assert.deepEqual([event, matcher, others], ["Notification", "", []]);
+    leave({ kind: "Hook: " + event }, "unsupported hooks");
+    return;
+  }
+
+  const file = JSON.parse(step.argument.docString.content);
+  if (part === 'the file ".mcp.json"') {
+    const [[server, { type }], ...others] = Object.entries(file.mcpServers);
+    assert.deepEqual([type, others], ["ws", []]);
+    leave({ kind: "MCP server: " + server, reason: type }, "unsupported mcp");
+    return;
+  }
+
+  assert.equal(part, 'the file ".claude-plugin/plugin.json"');
+  plugin.partial = true;
+  plugin.optionsUnset = Object.entries(file.userConfig)
+    .filter(([, option]) => option.required && option.default === undefined)
+    .map(([key]) => key);
+  assert.ok(plugin.optionsUnset.length);
 }
 
 function readOffer(offers, name, step) {
@@ -107,9 +152,11 @@ function readOffer(offers, name, step) {
   if (agent) {
     const app = offers.get("tools").find((p) => p.name === "app");
     app.components = ["Skills", "Agents"].map((kind) => ({ kind, state: "supported" }));
+    app.runtimeRequirements = ["pi-subagents"];
   }
 
   readStatus(offers, name, text);
+  readLeftOut(offers, step);
   const mcp =
     /the published plugin "([^"]+)" of the marketplace "([^"]+)" has the stub mcp server/.exec(
       text,
@@ -295,6 +342,10 @@ function populatePlugins(fixture, offers, perRecord) {
   }
 }
 
+// Pi offers Info alone on these pages. Fetch and an install of what Pi supports
+// only in part come in later phases.
+const laterOffer = /^ {2}Status: +(⊖ partially available|◌ remote) *$/u;
+
 function sharedRows(app) {
   const hidden = new Set([
     "Add marketplace ^N   Actions ^A   Bootstrap ^B",
@@ -311,10 +362,14 @@ function sharedRows(app) {
     "[ ] Keep data",
     "[ ] Prune unused dependencies",
   ]);
-  const rows = app
-    .render()
-    .slice(3, -2)
-    .map(stripVTControlCharacters)
+  const lines = app.render().slice(3, -2).map(stripVTControlCharacters);
+  if (lines.some((line) => laterOffer.test(line))) {
+    for (const label of ["Install", "Fetch", "Install shows what Partial will omit."]) {
+      hidden.add(label);
+    }
+  }
+
+  const rows = lines
     .filter((line) => !isControlRow(line))
     .map((line) => line.trim())
     .filter((line) => line && !hidden.has(line))
@@ -388,6 +443,7 @@ function checkDelayedFixture(fixture, overflow) {
       version: "1.0.0",
       market: "tools",
       components: ["Skills", "Agents"].map((kind) => ({ kind, state: "supported" })),
+      runtimeRequirements: ["pi-subagents"],
       ...(overflow && { dependencies: libraries.map((name) => name + "@tools") }),
     },
     ...libraries.map((name) => ({ name, version: "1.0.0", market: "tools", dependencies: [] })),
@@ -410,10 +466,13 @@ async function replayDelayed(Browser, fixture, size, steps, setup, name) {
     // Partial and Map model occupy two rows on the pin until Phase 4.
     // The compact Pi form has room for the complete offer from the wide form.
     const form = steps[submit - 1];
-    assert.deepEqual(form.argument, steps[submit - 4].argument);
-    const compact = form.argument.docString.content.split("\n");
-    assert.equal(compact.splice(5, 1)[0], "No description provided.");
-    compact.push("Info 1\u20134 of 5");
+    const compact = pickerText(form.argument.docString.content).split("\n");
+    assert.deepEqual(compact.splice(5, 2), [
+      "{requires pi-subagents} Runtime requirement;",
+      "installation can proceed.",
+    ]);
+    assert.equal(compact.pop(), "Info 1\u20136 of 7");
+    compact.push("Info 1\u20134 of 7");
     steps[submit - 1] = { ...form, argument: { docString: { content: compact.join("\n") } } };
     assert.deepEqual(
       steps.slice(submit + 1, detail).map((s) => s.text),
@@ -624,6 +683,21 @@ const firstOnlyInPi = new Map([
   [
     "Clearing a zero-match filter restores the choices and the row",
     'the user presses "Down Ctrl+F End Up Enter Escape" in the plugin browser',
+  ],
+  ["Info shows which components Pi leaves out", "the user quits pi after browsing"],
+  ["Info names the reasons of an unavailable plugin", "the user quits pi after browsing"],
+  // The pin words this note differently.
+  ["Info names the options that are not set", 'the user clicks "Info" in the plugin browser'],
+  // The pin has no companion probe, so its result names none.
+  [
+    "Info marks a companion extension that is not loaded",
+    'the browser reports "requires pi-subagents" and "Install pi-subagents" with reload',
+  ],
+  // The pin does not list what a plugin depends on.
+  ["Info lists the declared dependencies", 'the user presses "End Enter" in the plugin browser'],
+  [
+    "Info of a plugin that was not fetched says what is unknown",
+    'the user presses "Escape Escape Down Enter Enter" in the plugin browser',
   ],
   [
     "A quoted search lists the same plugins in the same order as the search command",
@@ -1453,12 +1527,22 @@ function referenceKeys(app, fixture, sequence) {
   return sequence;
 }
 
+/** The pin opens the page of a partial or a remote plugin on Install, and Pi on Info. */
+function stepToInfo(app) {
+  const lines = plainLines(app).map((line) => line.trimEnd());
+  if (lines.includes("  ❯ Install") && lines.some((line) => laterOffer.test(line))) {
+    app.handleInput(pickerKeys.End);
+    app.render();
+  }
+}
+
 function pressKeys(app, sequence, isClosed, record) {
   for (const key of sequence.split(" ")) {
     assert.ok(!isClosed() && Object.hasOwn(pickerKeys, key), key);
     app.handleInput(pickerKeys[key]);
     app.render();
     record?.(key);
+    stepToInfo(app);
     if (sharedRows(app).includes("❯ [ ] Keep data")) {
       assert.match(sequence, /^(Right Enter )?End Up Enter( |$)/);
       assert.equal(key, "Enter");
