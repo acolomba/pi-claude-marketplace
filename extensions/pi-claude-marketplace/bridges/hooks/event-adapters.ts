@@ -395,17 +395,19 @@ async function startsUnseenAgentCall(
   );
 }
 
-// Shows one hook notice from an adapter. With no Pi API there is no run to
-// open, so it shows nothing; a notice that fails to show is debug-logged
-// after `failed` and never fails the event.
+// Shows one hook notice from an adapter, a foreground child's in the main
+// session (D-FCH-02). With no Pi API there is no run to open, so it shows
+// nothing; a notice that fails to show is debug-logged after `failed` and
+// never fails the event.
 function showAdapterNotice(context: HookAdapterContext, notice: string, failed: string): void {
   if (context.pi === undefined) {
     return;
   }
 
   try {
-    const run = openNotificationRun(context.pi, { kind: "hook" });
-    notifyHookNotice(context.ctx, run, notice);
+    const host = context.runtime.host({ pi: context.pi, ctx: context.ctx });
+    const run = openNotificationRun(host.pi, { kind: "hook" });
+    notifyHookNotice(host.ctx, run, notice);
   } catch (error: unknown) {
     hookDebugLog(`${failed}: ${errorMessage(error)}`);
   }

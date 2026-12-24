@@ -3306,6 +3306,99 @@ describe("stop notices (D-PG5-13)", () => {
     ]);
   });
 
+  // The context `child` as that of a foreground child, whose main session has the
+  // second context's Pi API and context.
+  function childContext(
+    child: HookAdapterContext,
+    { pi, ctx }: HookAdapterContext,
+  ): HookAdapterContext {
+    return {
+      ...child,
+      runtime: createHooksRuntime({
+        foreground: {
+          root: { sessionId: "main-session", transcriptPath: "" },
+          projectFolder: "/workspace",
+          claudeAgent: () => undefined,
+          host: () => (pi === undefined ? undefined : { pi, ctx }),
+          isOpen: () => true,
+          marks: { started: false, ended: false },
+        },
+      }),
+    };
+  }
+
+  for (const { name, outcome, decision, notice } of [
+    {
+      name: "a discarded input rewrite",
+      outcome: { kind: "mutate", updatedInput: { command: 5 } } as const,
+      decision: undefined,
+      notice: "PreToolUse:Bash ignored input rewrite (value)",
+    },
+    {
+      name: "a continue false",
+      outcome: { kind: "stop", stopReason: "halt" } as const,
+      decision: { block: true, reason: "halt", terminate: true },
+      notice: "PreToolUse:Bash hook stopped continuation: halt",
+    },
+  ]) {
+    test(`D-FCH-02: ${name} of a foreground child shows its notice in the main session`, async () => {
+      // arrange
+      const mainCapture = createJsonCapture();
+      const childCapture = createJsonCapture();
+      const context = childContext(noticeContext(childCapture), noticeContext(mainCapture));
+
+      // act
+      const adaptation = await adaptToolCallResult(outcome, structuredClone(BASH_CALL), context);
+
+      // assert
+      assert.deepStrictEqual(adaptation, decision);
+      assert.deepStrictEqual(mainCapture.entries, [noticeEntry(notice)]);
+      assert.deepStrictEqual(childCapture.entries, []);
+      mainCapture.assertValid();
+    });
+  }
+
+  test("D-FCH-02: a foreground child without a Pi API shows no notice in the main session", async () => {
+    // arrange
+    const mainCapture = createJsonCapture();
+    const context = childContext(
+      { ...noticeContext(createJsonCapture()), pi: undefined },
+      noticeContext(mainCapture),
+    );
+
+    // act
+    const adaptation = await adaptToolCallResult(
+      { kind: "stop", stopReason: "halt" },
+      structuredClone(BASH_CALL),
+      context,
+    );
+
+    // assert
+    assert.deepStrictEqual(adaptation, { block: true, reason: "halt", terminate: true });
+    assert.deepStrictEqual(mainCapture.entries, []);
+  });
+
+  test("D-FCH-02: a notice that fails in the main session is debug-logged and the child's turn still ends", async (t) => {
+    // arrange
+    const lines = captureDebugLog(t);
+    const childCapture = createJsonCapture();
+    const context = childContext(noticeContext(childCapture), failingNoticeContext());
+
+    // act
+    const adaptation = await adaptToolCallResult(
+      { kind: "stop", stopReason: "halt" },
+      structuredClone(BASH_CALL),
+      context,
+    );
+
+    // assert
+    assert.deepStrictEqual(adaptation, { block: true, reason: "halt", terminate: true });
+    assert.deepStrictEqual(childCapture.entries, []);
+    assert.deepStrictEqual(lines, [
+      "[hooks] adaptToolCall: stop notice failed: notice transport failed",
+    ]);
+  });
+
   for (const isError of [false, true]) {
     test(`shows no stop notice for a stopped ${isError ? "PostToolUseFailure" : "PostToolUse"} result`, () => {
       // arrange

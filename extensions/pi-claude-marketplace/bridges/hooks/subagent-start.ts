@@ -49,6 +49,7 @@ function startNotices(label: string, outcomes: readonly BucketOutcome[]): HookNo
   return [...exitTwos, ...failureNotices("SubagentStart", label, outcomes)];
 }
 
+// D-FCH-02: the main session shows the notices of a foreground child.
 function showStartNotices(
   runtime: HooksRuntime,
   ctx: ExtensionContext,
@@ -60,10 +61,11 @@ function showStartNotices(
   }
 
   try {
-    const run = openNotificationRun(pi, { kind: "hook" });
+    const host = runtime.host({ pi, ctx });
+    const run = openNotificationRun(host.pi, { kind: "hook" });
     for (const notice of notices) {
       showHookNotice(runtime, notice, (text) => {
-        notifyHookNotice(ctx, run, text);
+        notifyHookNotice(host.ctx, run, text);
       });
     }
   } catch (error: unknown) {

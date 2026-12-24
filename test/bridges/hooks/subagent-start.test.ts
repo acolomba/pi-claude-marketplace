@@ -14,7 +14,10 @@ import { captureDebugLog } from "../../platform/debug-log-capture.ts";
 import type { HookExecutor } from "../../../extensions/pi-claude-marketplace/bridges/hooks/dispatch.ts";
 import type { HookExecResult } from "../../../extensions/pi-claude-marketplace/bridges/hooks/exec-result.ts";
 import type { RoutingEntry } from "../../../extensions/pi-claude-marketplace/bridges/hooks/routing-state.ts";
-import type { HooksRuntime } from "../../../extensions/pi-claude-marketplace/bridges/hooks/runtime.ts";
+import type {
+  ForegroundChild,
+  HooksRuntime,
+} from "../../../extensions/pi-claude-marketplace/bridges/hooks/runtime.ts";
 import type {
   ExtensionAPI,
   ExtensionContext,
@@ -39,8 +42,8 @@ function startEntry(pluginId: string, rawMatcher = ""): RoutingEntry {
   };
 }
 
-function runtimeWith(entries: readonly RoutingEntry[]): HooksRuntime {
-  const runtime = createHooksRuntime();
+function runtimeWith(entries: readonly RoutingEntry[], foreground?: ForegroundChild): HooksRuntime {
+  const runtime = createHooksRuntime(foreground === undefined ? {} : { foreground });
   runtime.setRoutingBucket("SubagentStart", entries);
   return runtime;
 }
@@ -271,6 +274,63 @@ test("NFR-2: a notice that fails to show writes a debug line and the run still g
     },
   );
 });
+
+for (const { title, mainCtx, notices, debug } of [
+  {
+    title: "shows its notice in the main session",
+    mainCtx: { mode: "rpc" },
+    notices: ["SubagentStart:demo:runner hook error: Failed with non-blocking status code: boom"],
+    debug: [],
+  },
+  {
+    title: "loses its notice when the main session's context is stale",
+    mainCtx: {
+      get mode(): never {
+        throw new Error("main session replaced");
+      },
+    },
+    notices: [],
+    debug: ["[hooks] SubagentStart: hook notice failed: main session replaced"],
+  },
+]) {
+  test(`D-FCH-02: a failed start hook of a foreground child ${title}, and the child gets the other hooks' context`, async (t) => {
+    // arrange
+    const logged = captureDebugLog(t);
+    const main = noticeHost();
+    const child = noticeHost();
+    const mainPi = {
+      getAllTools: () => [],
+      getCommands: () => [],
+      appendEntry: main.capture.entrySink.appendEntry,
+    } as unknown as ExtensionAPI;
+    const runtime = runtimeWith([startEntry("failer"), startEntry("speaker")], {
+      root: { sessionId: "main-session", transcriptPath: "" },
+      projectFolder: "/workspace",
+      claudeAgent: () => undefined,
+      host: () => ({ pi: mainPi, ctx: mainCtx as unknown as ExtensionContext }),
+      isOpen: () => true,
+      marks: { started: false, ended: false },
+    });
+    const { executor } = recordingExecutor({
+      failer: { kind: "noop", failure: { kind: "exit", stderr: "boom" } },
+      speaker: { kind: "noop", additionalContext: "kept" },
+    });
+
+    // act
+    const contexts = await runSubagentStart(runtime, child.pi, child.context, executor, START);
+
+    // assert
+    assert.deepStrictEqual(
+      {
+        contexts,
+        main: noticeTexts(main.capture),
+        child: noticeTexts(child.capture),
+        logged,
+      },
+      { contexts: ["kept"], main: notices, child: [], logged: debug },
+    );
+  });
+}
 
 test("HEVT-05: a run whose bridge generation went stale gives no context and shows nothing", async () => {
   // arrange
