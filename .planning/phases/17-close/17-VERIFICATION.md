@@ -1,6 +1,6 @@
 ---
 phase: 17-close
-verified: 2026-12-24T06:55:42Z
+verified: 2026-12-24T07:05:27Z
 status: gaps_found
 score: 75/77 must-haves verified
 covered_files:
@@ -146,20 +146,28 @@ covered_files:
   - test/orchestrators/run-settings/tool-limits.test.ts
   - test/shared/errors-bridges.test.ts
   - test/shared/frontmatter-repair.test.ts
-covered_digest: "v4:sha256:e37985835c25ea5a8340bf78b05e4a750eb7a7edc4bf5891e62a0fe20531a198"
+covered_digest: "v4:sha256:1e59405dbe53c0159664e63c4328420cb6ebf5524f677862c66d8c895721a94c"
 behavior_unverified: 0
 overrides_applied: 0
+re_verification:
+  previous_status: gaps_found
+  previous_score: 75/77
+  gaps_closed: []
+  gaps_remaining:
+    - "The output catalog's account of the D-RG17-09 refusal (plan 17-08, SC4, GAPS-03)"
+  regressions: []
 gaps:
-  - truth: "The output catalog holds each notice, install line and refusal of this milestone, in the words of the code, with its source and its test (plan 17-08; SC4; GAPS-03, 'for each new or removed message')"
+  - truth: "The output catalog holds each notice, install line and refusal of this milestone, in the words of the code, with its source and its test (plan 17-08; SC4; GAPS-03)"
     status: partial
-    reason: "The install refusal of D-RG17-09 is not in docs/output-catalog.md. Commit 610c55c7 added it after plan 17-08 had written the catalog, and 1f96d986 reworded it. A search of the catalog for 'cannot be staged', 'would change its keys' and 'D-RG17-09' finds nothing. The catalog does hold the words of the other new refusals of this milestone."
+    reason: "fadbd537 added a paragraph with the right text, source and test, but it states a cause chain and outcomes that the code does not produce. The link 'command \"<name>\" of plugin \"<plugin>\" could not be staged' does not stand before this text. It stands only before the YAML error of a command. 'Nothing of the plugin is installed' is false for update and reinstall, where the earlier install stays, and reinstall shows {unreadable} with no cause line."
     artifacts:
       - path: "docs/output-catalog.md"
-        issue: "No entry for the refused install of a skill or command whose filled frontmatter would change its keys or its tool limits"
-      - path: "extensions/pi-claude-marketplace/domain/skill-source-frontmatter.ts"
-        issue: "Line 179 holds the text: <label> cannot be staged, because writing plugin options, paths and names into its frontmatter would change its keys or its tool limits"
+        issue: "The paragraph 'A skill or command whose frontmatter a filled value would change ...': the outer-link sentence is false, and the sentences before it hold for install only"
+      - path: "extensions/pi-claude-marketplace/bridges/commands/stage.ts"
+        issue: "contextualStagingError wraps only errors that have a string code. BridgeStagingError has none, so it passes through without the outer link"
     missing:
-      - "A catalog entry with that text, its failed row and cause line, its source, and its test (test/domain/skill-source-frontmatter.test.ts)"
+      - "Say that the outer link stands before the YAML error of a command, and not before the refusal text"
+      - "Limit 'nothing of the plugin is installed' to install, and say what enable, update and reinstall show (see Gaps summary)"
 deferred:
   - truth: "The milestone summary lists each requirement that closed in state 2 or 3 with its decision ID or its named gap (SC3, second half; GAPS-01)"
     addressed_in: "Milestone close of runtime-gaps"
@@ -169,13 +177,35 @@ deferred:
 # Phase 17: Close Verification Report
 
 **Phase goal:** The milestone's closing fixes and evidence pages: an earlier install gets its hooks back, install warns only for fields it does not honor, every requirement has a closing state, the documents describe what ships, and floors are raised where a capability needs it.
-**Verified:** 2026-12-24T06:55:42Z, at `222c0896`
+**Verified:** 2026-12-24T07:05:27Z, at `fadbd537`
 **Status:** gaps_found, 75/77, with 19 flagged prohibitions (see below)
-**Re-verification:** No, this is the first verification
+**Re-verification:** Yes, after `fadbd537`. The first run was at `222c0896`
 
-The behavior is in the code and runs. One document truth fails: the output catalog does not hold the new install refusal of D-RG17-09. The fix is one catalog entry.
+The behavior is in the code and runs. The gap stays open, smaller than before: the catalog now holds the refusal text, but two of the things it says about it are wrong.
 
 D-RG17-01 to D-RG17-09 were settled autonomously and wait for the maintainer's review. So do the accepted risks T-17-06, T-17-07, T-17-09 and T-17-25 of 17-SECURITY.md. This report does not treat any of them as approved.
+
+## Re-verification
+
+`fadbd537` changes `docs/output-catalog.md`, `CHANGELOG.md` and the closing table, and commits the first report. It changes no source and no test.
+
+Each statement of the new paragraph, against the code and real installs in a scratch copy:
+
+| Statement | Result | Evidence |
+| --- | --- | --- |
+| The text reads `skill "<name>" ...` or `command "<name>" ...` | True | Installs gave `skill "demo-guard" cannot be staged, ...` and `command "demo:guard" cannot be staged, ...` |
+| For a skill, no link stands before it | True | The same skill install; `stageNamedSkill` wraps only frontmatter node errors |
+| For a command, the link `... of plugin "<plugin>" could not be staged` stands before it | **False** | The command install, `enable` and `update` show the refusal text alone. `contextualStagingError` wraps only errors with a string `code`; `BridgeStagingError` has none |
+| When the filled frontmatter does not parse, the YAML error stands in place of this text | True, incomplete | For a command the outer link does stand before the YAML error, which has a `code`. For a skill it does not |
+| Nothing of the plugin is installed | True for install only | After a refused `update`, `list` shows the plugin `upgradable` at 1.0.0. After a refused `reinstall`, `installed` at 1.0.0 |
+| It fails the same way, with this cause | Not for `reinstall` | `reinstall` shows `(failed) {unreadable}` with no cause line: `isRenderedCause` in `reinstall-record.ts` leaves this error out. `update` shows `(failed) {unreadable manifest}` with the cause. `enable` shows the cause with no reason |
+| The value is a plugin option or a path; `fillSkillSource` builds the text; the test locks it | True | The code and `skill-source-frontmatter.test.ts` |
+
+The CHANGELOG line is true: an option value that would change the fields of a skill or command refuses the plugin.
+
+HEVT-05, HEVT-06 and FMRUN-02 now read `1 + 2`, which fits. State 2 is a recorded decision in PROJECT.md. D-RG4-04 records that the main session only observes a foreground child, and that no start context or block reaches it. D-RG17-06 records the server-rule gap under pi-mcp-adapter. Both decisions still wait for review.
+
+Other user-visible text of `20cde773`, `610c55c7`, `1f96d986` and `ac1c510c`: the refusal is the only new text. `ac1c510c` changed three messages. The catalog holds two of them (the missing-script notice and the unreadable-options load warning). The third, `Plugin option "<key>" can't be read: ... Disable and enable the plugin to restore them.` (`UnreadablePluginOptionsError`), is not in the catalog and never was. It is older than this milestone and neither new nor removed, so it is no gap.
 
 ## Goal achievement
 
@@ -188,7 +218,7 @@ D-RG17-01 to D-RG17-09 were settled autonomously and wait for the maintainer's r
 | SC1 | A plugin installed by an earlier release without its hooks gets them through the recorded command, and the README and the hook guide name it | VERIFIED | `features/plugin/reinstall-earlier-installation.feature:7` passes, and fails when the `reinstall` step is removed. README.md and README.es.md (`plugin reinstall`) and `docs/hooks-compatibility.md`, "Plugins that an earlier release installed", name `/claude:plugin reinstall` and `/reload`, warn that the data folder is deleted, and give disable and enable as the way to keep it |
 | SC2 | Install warns for each skill and command field that is not honored and for none that is. The model's own read is a named Pi gap | VERIFIED | `invocation-frontmatter.ts` `UNHONORED_FIELDS` is `paths` for a skill and `hooks`, `paths` for a command, called from `bridges/skills/stage.ts` and `bridges/commands/staged-command.ts`. The 20-field table test passes. SKILLMODEL-01 and the skills guide name the gap |
 | SC3 | Every requirement has a closing state, and each drafted request is a file under `.planning/upstream/` that names the companion, the missing API and the capability; none names Pi | VERIFIED, summary half deferred | 45 requirements, 45 rows, no difference between the two sets; each scenario title, evidence path, decision ID, draft and backlog ID that a row cites exists. No file under `.planning/upstream/` asks for a change to Pi. The milestone summary does not exist yet (see `deferred`) |
-| SC4 | The documents describe what the milestone delivered, the BACKLOG entries say how they closed, and `Interrupt` and `PreSkillShellCommand` have entries | FAILED | All of it holds except one message missing from `docs/output-catalog.md` (see Gaps summary). The six backlog entries and INTERRUPTHOOK-01 and SKILLSHELLHOOK-01 are in place |
+| SC4 | The documents describe what the milestone delivered, the BACKLOG entries say how they closed, and `Interrupt` and `PreSkillShellCommand` have entries | FAILED | All of it holds except the wrong account of one refusal in `docs/output-catalog.md` (see Gaps summary). The six backlog entries and INTERRUPTHOOK-01 and SKILLSHELLHOOK-01 are in place |
 | SC5 | A raised companion floor is raised everywhere, by an amendment of D-CPR-01 or D-CPR-02 | VERIFIED | No floor rose in this phase (D-RG17-05). `package.json`, the lock and `optional-peer-suite-versions.json` are unchanged since the merge base, and `test/architecture/peer-floor.test.ts` passes |
 | 17-01 (6) | A skill's `once` prompt hook stops after `ok: true` or an impossible Stop, and stays after a denial, a failure or an unreadable reply | VERIFIED | `features/skill/hooks.feature` "... that allows a call checks the first tool call only" and "... that finds the stop condition impossible ..." pass, and fail on the base source. `dispatch-prompt.test.ts` pins the decisions with and without `succeeded` |
 | 17-02 (9) | `*` and `mcp__*` limit every tool and every MCP tool, in the session, a fork, a child and an agent check | VERIFIED | The new limit scenarios of `features/skill`, `features/slash-command`, `features/hook/agent-isolation.feature` and `features/plugin/subagent-child.feature` pass and fail on the base source. `limit-rules`, `tool-limits`, `mcp-limits`, `hook-guard` and `fork-child` tests pass |
@@ -197,12 +227,16 @@ D-RG17-01 to D-RG17-09 were settled autonomously and wait for the maintainer's r
 | 17-05 (7) | Drafts and backlog entries | VERIFIED | Each pi-subagents and pi-mcp-adapter draft says nothing was sent. The three Pi requests are under `.planning/milestones/withdrawn-pi-requests/` |
 | 17-06 (8) | The hook guide | VERIFIED | One section for earlier installs with 9 links to it; the check keeps only its result tool; `once: true`; links to the drafts; `Interrupt` and `PreSkillShellCommand` rows |
 | 17-07 (8) | Skills, agents and MCP guides, READMEs, changelog | VERIFIED | Rows for `*` and `mcp__*`, the server-rule exception, the model-read gap, `metadata`, `license`, `compatibility`. Both commits that touch README.md also touch README.es.md |
-| 17-08.1 | The catalog holds each notice, install line and refusal of this milestone | FAILED | See Gaps summary |
+| 17-08.1 | The catalog holds each notice, install line and refusal of this milestone | FAILED | The refusal is listed, with a cause chain that the code does not produce. See Gaps summary |
 | 17-08.2 to 17-08.7 | Catalog states, PROJECT.md rows, codebase maps, table encoding | VERIFIED | Each D-RG17 row says pending review. The paths the maps name exist. All texts of the 28-row non-notification table are in the source |
 | 17-09 (6) | The footer in a real terminal, and the `http` hook | VERIFIED on a recorded run | 17-TERMINAL-CHECK.md records two runs on `ccd0b3b3`. I did not repeat them, and the driver is not committed. `orchestrators/run-settings/` did not change after `ccd0b3b3`, and scenarios in `features/skill/run-model.feature` and `run-effort.feature` cover the return after Escape, a failure and a killed Pi |
 | 17-10 (7) | 45 rows with their states, floors unchanged, nothing ticked early | VERIFIED | The script check of SC3. No requirement is ticked. See the warning about HEVT-05, HEVT-06 and FMRUN-02 |
 
 **Score:** 75/77.
+
+### Advisory (new scope, unevidenced)
+
+None. The one open finding is in a file that changed after the first report, and a run reproduces it.
 
 ### Required artifacts
 
@@ -256,6 +290,14 @@ So each of the 24 scenarios was seen to fail without its change or without the s
 | `TBD`, `FIXME`, `XXX`, `TODO`, `HACK`, skipped scenarios in added lines of `extensions`, `test`, `features`, `scripts` | None |
 | Plan tasks | All 27 carry an `<automated>` verify block; no `<human-check>` block |
 
+Added at `fadbd537`:
+
+| Check | Result |
+| --- | --- |
+| Throwaway scenarios in the scratch copy: a refused skill and command install (refusal text and YAML error), `enable`, `update`, `reinstall`, and `list` after the last two | The results of the Re-verification table |
+| `test/architecture/catalog-uat/*.test.ts` and `hooks-notice-notify.test.ts` | 89 passed |
+| `p17c/unp3.log`, `test:unpaired` run by the caller | It holds the command line only, as the quiet reporter leaves it, and no exit code. I did not run the whole set |
+
 No plan names a shell probe. I ran no full suite.
 
 ## Fixes after the summaries
@@ -264,7 +306,8 @@ No plan names a shell probe. I ran no full suite.
 | --- | --- | --- |
 | `20cde773`, `2e47b5f0`, `610c55c7` | Review findings on filled frontmatter | Unit tests and the two new scenarios, which pass |
 | `ac1c510c`, `e2b20ec2` | Messages and guides no longer cost a plugin's data without a warning | Catalog updated; the two guard scenarios pass |
-| `1f96d986` | Exactly the author's tool limits are staged | No formal review. My probe above and the unit tests. It reworded the refusal that the catalog misses |
+| `1f96d986` | Exactly the author's tool limits are staged | No formal review. My probe above and the unit tests. It reworded the refusal |
+| `fadbd537` | Catalog paragraph, CHANGELOG line, three rows as `1 + 2` | The Re-verification section |
 
 ## Flagged prohibitions
 
@@ -285,11 +328,11 @@ No plan names a shell probe. I ran no full suite.
 | 17-07 | Never change README.md without README.es.md | test, no test wired | Holds | Git history of the phase |
 | 17-08 | Never write that the maintainer approved an autonomous decision | test, no test wired | Holds | Each D-RG17 row says pending review |
 | 17-08 | Never edit AGENTS.md | judgment | Holds | No commit of this phase touches it |
-| 17-08 | Never write a text that the code does not produce | test, partly wired | Holds for the texts I checked | The non-notification table against the source |
+| 17-08 | Never write a text that the code does not produce | test, partly wired | **Does not hold** | The non-notification table holds. The new refusal paragraph states a link that the code does not add |
 | 17-09 | Never report a case that did not hold as passed | test, no test wired | Cannot be checked again | The record only |
 | 17-09 | Never signal a program the driver did not start | judgment | Cannot be checked | The driver is not committed |
 | 17-09 | Never commit the driver, a picture or a recording | judgment | Holds | No such file is tracked |
-| 17-10 | Never give a requirement a state its evidence does not support | judgment | Open | See warning 1 and the GAPS-03 row |
+| 17-10 | Never give a requirement a state its evidence does not support | judgment | Holds, except the GAPS-03 row until the gap is closed | The three rows of the first run now read `1 + 2` |
 | 17-10 | Never tick a requirement by hand | judgment | Holds | The seven are unticked |
 
 The other five test-tier prohibitions (17-01, two of 17-02, 17-03, and the floors of 17-10) are enforced by unit tests, scenarios, types or `peer-floor.test.ts`.
@@ -302,11 +345,11 @@ Every ID in the PLAN frontmatter is accounted for: HSRC-06, FMRUN-02, FMRUN-06, 
 | --- | --- | --- | --- |
 | HSRC-06 | 04, 06, 07, 10 | SATISFIED | SC1. Supports state 1 |
 | FMRUN-08 | 04, 07, 10 | SATISFIED | SC2. Supports `1 + 3`. `allowed-tools` gives no line because Pi asks for no permission, which the guide says |
-| FMRUN-02 (Phase 5) | 02 | SATISFIED with a recorded exception | This phase's change is verified. Under pi-mcp-adapter a rule for a user's own server or tool misses some calls (OWNSERVERLIMIT-01, D-RG17-06) |
+| FMRUN-02 (Phase 5) | 02 | SATISFIED with a recorded exception | This phase's change is verified. Supports `1 + 2`: under pi-mcp-adapter a rule for a user's own server or tool misses some calls (OWNSERVERLIMIT-01, D-RG17-06) |
 | FMRUN-06 (Phase 10) | 01 | SATISFIED | The `once` change is verified |
 | GAPS-01 | 01, 02, 09, 10 | PARTLY | The closing table is complete. Missing: the milestone summary, and the audit that fails on a requirement with no state. Do not tick before close |
 | GAPS-02 | 05, 10 | SATISFIED | SC3. A draft for pi-dynamic-workflows also exists, from before this milestone and not filed. The requirement names two companions; the third does not breach D-RG-02 |
-| GAPS-03 | 03, 04, 06, 07, 08, 10 | BLOCKED | Missing: the catalog entry for the D-RG17-09 refusal |
+| GAPS-03 | 03, 04, 06, 07, 08, 10 | BLOCKED | The catalog entry for the D-RG17-09 refusal exists and is partly wrong |
 | GAPS-04 | 05, 10 | SATISFIED | SC4, backlog part |
 | GAPS-05 | 10 | SATISFIED | SC5. State 2 with D-RG17-05 is supported |
 
@@ -319,15 +362,14 @@ I did not tick or edit them.
 | Each task has an automated or justified manual check | Supported | 27 of 27 tasks have an automated block; the manual checks are listed in the test map |
 | Each new scenario was seen to fail without its change | Supported | See Failing controls. Two of the scenarios guard behavior that no source change made |
 | Each wave passes the combined `npm run check` | Not supported as written | After the first wave (`ccd0b3b3`) one integration test timed out and cucumber was stopped. The final tree passed every part, but cucumber only on its second run. That load caused both timeouts is an inference; each test passed when I ran it alone |
-| Every requirement has a closing state with evidence that exists | Supported, with a label question | 45 of 45 rows, each cited item exists. See warning 1. The GAPS-03 row says 1, which holds only after the gap is closed |
+| Every requirement has a closing state with evidence that exists | Supported | 45 of 45 rows, each cited item exists. The label question of the first run is closed. The GAPS-03 row says 1, which holds only after the gap is closed |
 
 ## Warnings and notes
 
-1. **Warning, for the maintainer to judge.** HEVT-05 and HEVT-06 say state 1 and also "open work of this project" for a foreground child (SAGAP-01). FMRUN-02 says state 1 with "Open in this project". The three states have no "partly open" form. `1 + 2` with D-RG4-04 or D-RG17-06 would fit. The milestone summary must name the open work, as REQUIREMENTS.md says it will.
-2. **Warning.** One failure message of `update-swap.ts` still says to run `/claude:plugin reinstall` with no data warning, and so does a debug line of `skill-hooks.ts`. 17-SECURITY.md and 17-REINSTALL-DATA.md record them.
-3. **Warning.** The CHANGELOG entry does not name the new install refusal.
-4. **Note.** 17-REVIEW-FIX.md says some first test runs of the second review pass did not load the isolated home. It says no file under `~/.pi` changed and that a real `ssh -T` could have started, which was not checked.
-5. **Note.** ROADMAP.md still shows Phase 17 as not started.
+1. **Warning.** One failure message of `update-swap.ts` still says to run `/claude:plugin reinstall` with no data warning, and so does a debug line of `skill-hooks.ts`. 17-SECURITY.md and 17-REINSTALL-DATA.md record them.
+2. **Warning, for the maintainer to judge.** A refused `reinstall` shows only `{unreadable}`, and a refused `update` shows `{unreadable manifest}`. Neither token names the cause, and `reinstall` prints no cause line. Both come from the existing fallbacks for an unclassified error.
+3. **Note.** 17-REVIEW-FIX.md says some first test runs of the second review pass did not load the isolated home. It says no file under `~/.pi` changed and that a real `ssh -T` could have started, which was not checked.
+4. **Note.** ROADMAP.md still shows Phase 17 as not started.
 
 ## Human verification required
 
@@ -335,23 +377,15 @@ None. Each success criterion can be shown on this machine. The flagged prohibiti
 
 ## Gaps summary
 
-One gap. `docs/output-catalog.md` has no entry for the install that is refused because filled values would change the frontmatter keys or tool limits (D-RG17-09):
+One gap, in one paragraph of `docs/output-catalog.md`, the one that starts "A skill or command whose frontmatter a filled value would change". Its text, source and test are right. Its outer-link sentence is false, and "fails the same way, and nothing of the plugin is installed" holds for `install` only.
 
-`<label> cannot be staged, because writing plugin options, paths and names into its frontmatter would change its keys or its tool limits`
+A wording that matches what I observed:
 
-The catalog plan ran before the review fix that added the refusal. The behavior is described in `docs/skills-commands-compatibility.md`, and the scenario in `features/slash-command/run-tool-limits.feature` refuses such an install. Add the entry, then verify again.
+> A skill or command whose frontmatter a filled value would change is refused (D-RG17-09). The value is a plugin option or a path. Its cause reads `skill "<name>" cannot be staged, because writing plugin options, paths and names into its frontmatter would change its keys or its tool limits`, or `command "<name>"` in place of the skill. When the filled frontmatter does not parse, the YAML error stands in place of this text, and for a command the link `command "<name>" of plugin "<plugin>" could not be staged` stands before it. `install` fails the same way as above, and nothing of the plugin is installed. `enable` fails the same way, and the plugin stays disabled. `update` shows `(failed) {unreadable manifest}` with the cause, and `reinstall` shows `(failed) {unreadable}` with no cause line. Both keep the earlier install. `fillSkillSource` in `extensions/pi-claude-marketplace/domain/skill-source-frontmatter.ts` builds the text, and `test/domain/skill-source-frontmatter.test.ts` locks it.
 
-The catalog holds none of the other `BridgeStagingError` texts, two of which are older than this milestone. If the maintainer means the catalog to leave such cause texts out, this override accepts it:
-
-```yaml
-overrides:
-  - must_have: "The output catalog holds each notice, install line and refusal of this milestone, in the words of the code, with its source and its test"
-    reason: "The catalog does not list the cause texts of bridge staging errors; the skills guide describes the refusal"
-    accepted_by: "{name}"
-    accepted_at: "{ISO timestamp}"
-```
+I observed the `enable`, `update` and `reinstall` outcomes with a command and the refusal text, not with the YAML error or a skill.
 
 ---
 
-_Verified: 2026-12-24T06:55:42Z_
+_Verified: 2026-12-24T07:05:27Z_
 _Verifier: Claude (gsd-verifier)_
