@@ -3086,6 +3086,87 @@ describe("D-PG7-13 disallowedTools without a tools list", () => {
   });
 });
 
+describe("D-RG17-08 a deny list that holds *", () => {
+  const cancelledWarning =
+    "disallowedTools lists *, so the whole list is ignored, as in Claude Code -- no tool is removed";
+
+  for (const { toolsField, inheritSkills, ...raw } of [
+    {
+      tools: "Grep, Read",
+      disallowedTools: "*",
+      toolsField: "tools: grep,read",
+      inheritSkills: false,
+    },
+    {
+      tools: "Grep, Read",
+      disallowedTools: "*, Read",
+      toolsField: "tools: grep,read",
+      inheritSkills: false,
+    },
+    {
+      tools: "Read, Skill",
+      disallowedTools: "*, Skill",
+      toolsField: "tools: read",
+      inheritSkills: true,
+    },
+    {
+      disallowedTools: "*",
+      toolsField: "allowNestedSubagents: true",
+      inheritSkills: true,
+    },
+    {
+      disallowedTools: "*, Read",
+      toolsField: "allowNestedSubagents: true",
+      inheritSkills: true,
+    },
+    {
+      disallowedTools: "*, Skill",
+      toolsField: "allowNestedSubagents: true",
+      inheritSkills: true,
+    },
+  ]) {
+    test(`${JSON.stringify(raw)} removes nothing and warns`, () => {
+      // arrange
+      const expectedFileContent = expectedMcpAgentFile({
+        toolsField,
+        inheritSkills,
+        droppedTools: [],
+        warnings: [cancelledWarning],
+      });
+
+      // act
+      const agent = convertMcpAgent({ description: "d", ...raw }, undefined);
+
+      // assert
+      assert.strictEqual(agent.fileContent, expectedFileContent);
+      assert.deepStrictEqual(agent.warnings, [cancelledWarning]);
+    });
+  }
+
+  for (const name of ["*(*)", "G*"]) {
+    test(`${name} is another name, so the names beside it stay denied`, () => {
+      // arrange
+      const expectedFileContent = expectedMcpAgentFile({
+        toolsField: "excludeTools: read\nallowNestedSubagents: true",
+        inheritSkills: true,
+        droppedTools: [],
+        warnings: [
+          `disallowedTools entries with no Pi tool mapping (${name}) cannot narrow the default tool set -- ignored`,
+        ],
+      });
+
+      // act
+      const agent = convertMcpAgent(
+        { description: "d", disallowedTools: `${name}, Read` },
+        undefined,
+      );
+
+      // assert
+      assert.strictEqual(agent.fileContent, expectedFileContent);
+    });
+  }
+});
+
 describe("listedToolNames", () => {
   for (const { label, value, expected } of [
     { label: "an absent value", value: undefined, expected: [] },

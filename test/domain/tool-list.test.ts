@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
 import {
+  disallowedToolTokens,
   memoryTools,
   splitToolList,
   toolListEntries,
@@ -62,6 +63,27 @@ describe("toolNameOf", () => {
 
       // assert
       assert.strictEqual(toolName, name);
+    });
+  }
+});
+
+describe("disallowedToolTokens", () => {
+  for (const { label, value, tokens } of [
+    { label: "*", value: "*", tokens: [] },
+    { label: "*, Read", value: "*, Read", tokens: [] },
+    { label: "Read, *", value: "Read, *", tokens: [] },
+    { label: '[Read, "*"]', value: '[Read, "*"]', tokens: [] },
+    { label: "*(*), Read", value: "*(*), Read", tokens: ["*(*)", "Read"] },
+    { label: "G*, Read", value: "G*, Read", tokens: ["G*", "Read"] },
+    { label: "mcp__*, Read", value: "mcp__*, Read", tokens: ["mcp__*", "Read"] },
+    { label: "no value", value: undefined, tokens: [] },
+  ]) {
+    test(`D-RG17-08: a deny list of ${label} removes ${tokens.length} names`, () => {
+      // act
+      const denied = disallowedToolTokens(value);
+
+      // assert
+      assert.deepStrictEqual(denied, tokens);
     });
   }
 });

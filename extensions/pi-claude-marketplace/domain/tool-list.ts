@@ -64,6 +64,16 @@ export function toolNameOf(token: string): string {
 }
 
 /**
+ * D-RG17-08: the entries of an agent's `disallowedTools`. Claude Code ignores
+ * the whole list when one entry is exactly `*`, so such a list has none. An
+ * entry such as `*(*)` or `G*` is another name and cancels nothing.
+ */
+export function disallowedToolTokens(value: string | undefined): readonly string[] {
+  const tokens = splitToolList(value);
+  return tokens.includes("*") ? [] : tokens;
+}
+
+/**
  * D-RG15-01: the tools that Claude Code adds to the tools list of an agent
  * whose `memory` it keeps, which needs them for its notes. They are source
  * names, so `disallowedTools` takes each of them away as it does a listed one.

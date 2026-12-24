@@ -17,7 +17,12 @@ import { profileFor } from "../../domain/mcp-implementation.ts";
 import { agentMemoryPath, declaredAgentName, generatedMcpServerKey } from "../../domain/name.ts";
 import { effortWord } from "../../domain/run-settings.ts";
 import { resolveSkillReference, rewriteMarkdownReferences } from "../../domain/skill-tokens.ts";
-import { memoryTools, splitToolList, toolNameOf } from "../../domain/tool-list.ts";
+import {
+  disallowedToolTokens,
+  memoryTools,
+  splitToolList,
+  toolNameOf,
+} from "../../domain/tool-list.ts";
 import { hookDebugLog } from "../../shared/debug-log.ts";
 import { substituteClaudeContent } from "../../shared/vars.ts";
 
@@ -385,7 +390,7 @@ function mapTools(
   grants: readonly McpGrant[],
   addedTools: readonly string[],
 ): ToolMappingResult {
-  const disallowedTokens = splitToolList(rawDisallowed);
+  const disallowedTokens = disallowedToolTokens(rawDisallowed);
   const tokens = splitToolList(rawTools);
   // D-CF4-08 as amended: Claude Code reads a `*` entry as every tool, which
   // is what an omitted list grants.
@@ -416,6 +421,18 @@ function mapTools(
     warnings: [],
     inheritSkills,
   };
+}
+
+/**
+ * D-RG17-08: the warning of a deny list that `*` cancels, so the tools that
+ * the author named in it do not come back without a trace (D-PG7-14).
+ */
+function cancelledDenyWarnings(rawDisallowed: string | undefined): readonly string[] {
+  return splitToolList(rawDisallowed).includes("*")
+    ? [
+        "disallowedTools lists *, so the whole list is ignored, as in Claude Code -- no tool is removed",
+      ]
+    : [];
 }
 
 /**
@@ -909,7 +926,7 @@ function convertAgentOrEmpty(input: ConvertAgentInput): AgentConversion {
     return { kind: "empty-tools" };
   }
 
-  warnings.push(...toolsResult.warnings);
+  warnings.push(...cancelledDenyWarnings(raw.disallowedTools), ...toolsResult.warnings);
   const backgroundForMcp = runsMcpTools(toolsResult, mcpServerNames);
   if (backgroundForMcp) {
     warnings.push(mcpAsyncWarning(mcpImplementation));
