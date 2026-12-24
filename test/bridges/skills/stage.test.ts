@@ -1071,14 +1071,14 @@ describe("prepareStageSkills", () => {
     const { stagedBytes, pluginRoot, pluginDataDir } = await stageSingleSkill(
       t,
       "helper",
-      "---\nname: helper\ndescription: Use this: ${user_config.folder}\n---\n\nIn ${user_config.folder}.\n",
+      "---\nname: helper\ndescription: Helps\nargument-hint: Use this: ${user_config.folder}\n---\n\nIn ${user_config.folder}.\n",
       { values: new Map([["folder", 'C:\\new "one"']]), sensitive: new Set<string>() },
     );
 
     // assert
     assert.strictEqual(
       stagedBytes,
-      '---\nname: acme-helper\ndescription: "Use this: C:\\\\new \\"one\\""\n' +
+      '---\nname: acme-helper\ndescription: Helps\nargument-hint: "Use this: C:\\\\new \\"one\\""\n' +
         recordLine(["acme:helper", "helper"], pluginRoot, pluginDataDir) +
         '---\n\nIn C:\\new "one".\n',
     );
