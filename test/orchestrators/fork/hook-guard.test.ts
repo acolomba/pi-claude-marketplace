@@ -111,6 +111,29 @@ test("D-RG17-06: the launch of a check under the rule * holds the rules that it 
   assert.strictEqual(guard?.current(), false);
 });
 
+// The child that checks an agent hook's condition calls tools. With a
+// permission for hooks in its launch, such a call could run the same agent
+// hook, whose check starts the next child, and so on without an end.
+for (const { limits, rules } of [
+  { limits: [], rules: ["Agent", "Workflow"] },
+  { limits: ["Read"], rules: ["Read", "Agent", "Workflow"] },
+]) {
+  test(`D-FCH-05: under the limits ${JSON.stringify(limits)} the launch of an agent hook's child permits no hooks, and it is gone after the check`, () => {
+    // arrange
+    const slot = {};
+    const guard = createAgentGuard(() => limits, { slot })(NAME, quietContext());
+
+    // act
+    const during = readForkLaunch(NAME, slot);
+    guard?.release();
+    const after = readForkLaunch(NAME, slot);
+
+    // assert
+    assert.deepStrictEqual(during, { kind: "launch", launch: { rules } });
+    assert.deepStrictEqual(after, { kind: "missing" });
+  });
+}
+
 test("a path-specific Read rule excludes every inspection tool before the guard loads", () => {
   // arrange
   const slot = {};

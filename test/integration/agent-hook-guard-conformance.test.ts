@@ -1,12 +1,14 @@
 // test/integration/agent-hook-guard-conformance.test.ts
 //
 // Peer conformance (ITSCOPE-01). Public steps cannot make the host omit a prepared
-// extension before pi-subagents builds the foreground session.
+// extension before pi-subagents builds the foreground session. No step can show
+// either what the launch of an agent hook's child says while its check is open.
 
 import assert from "node:assert/strict";
 import { writeFile } from "node:fs/promises";
 import path from "node:path";
 import { test } from "node:test";
+import { fileURLToPath } from "node:url";
 
 import { createReadTool } from "@earendil-works/pi-coding-agent";
 
@@ -155,3 +157,50 @@ for (const { rule, tools } of [
     assert.deepStrictEqual(readForkLaunch(registration.name, slot), { kind: "missing" });
   });
 }
+
+function entryPath(name: string): string {
+  return fileURLToPath(new URL(`../../extensions/pi-claude-marketplace/${name}`, import.meta.url));
+}
+
+test("D-FCH-05: the child of an agent hook loads the guard and then a required entry, and its launch permits no hooks", async (t) => {
+  // arrange
+  const { cwd } = await createHermeticEnvironment(t, "agent-no-hooks-");
+  const planner = await importPeerModule<Planner>(
+    await findPiSubagentsPackage(),
+    "src",
+    "runs",
+    "shared",
+    "child-launch.js",
+  );
+  const { bus, run, slot } = prepare(cwd, "Read", true);
+  const pending = run();
+  const { name, definition } = bus.emitted[0]?.data as { name: string; definition: object };
+  const { requestId } = bus.emitted[1]?.data as { requestId: string };
+
+  // act
+  const { session } = planner.buildInProcessChildLaunch({
+    ...definition,
+    host: "parent",
+    cwd,
+    childAgentName: name,
+    childIndex: 0,
+    sessionEnabled: false,
+    requiredExtensions: [{ id: "demo-host", path: entryPath("child-hooks.ts") }],
+    structuredOutput: { schema: { type: "object" } },
+  });
+  const during = readForkLaunch(name, slot);
+  bus.respond(requestId, { status: "cancelled" });
+  await pending;
+  const after = readForkLaunch(name, slot);
+
+  // assert
+  assert.deepStrictEqual(session.extensionPaths, [
+    entryPath("fork-child.ts"),
+    entryPath("child-hooks.ts"),
+  ]);
+  assert.deepStrictEqual(during, {
+    kind: "launch",
+    launch: { rules: ["Read", "Agent", "Workflow"] },
+  });
+  assert.deepStrictEqual(after, { kind: "missing" });
+});
