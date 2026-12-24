@@ -524,6 +524,40 @@ describe("rewriteMarkdownReferences", () => {
     );
   });
 
+  for (const { form, limitLines } of [
+    { form: "a quoted key", limitLines: '"disallowed-tools": Skill(acme:acme-foo)' },
+    { form: "a blank before its colon", limitLines: "disallowed-tools : Skill(acme:acme-foo)" },
+    {
+      form: "a blank line in its list",
+      limitLines: "disallowed-tools:\n  - Read\n\n  - Skill(acme:acme-foo)",
+    },
+    {
+      form: "a comment at the start of a line in its list",
+      limitLines: "disallowed-tools:\n  - Read\n# note\n  - Agent(acme:acme-foo)",
+    },
+    {
+      form: "a bracketed list over several lines",
+      limitLines: "disallowed-tools: [\n  Read,\n# note\n  Skill(acme:acme-lint)\n]",
+    },
+  ]) {
+    test(`D-RG5-04: keeps the names of a disallowed-tools value with ${form}`, () => {
+      // act
+      const rewritten = rewriteMarkdownReferences(
+        `---\n${limitLines}\nargument-hint: acme:acme-lint\n---\n`,
+        "acme",
+        {
+          skills: ["acme-foo"],
+          skillsByFolderName: new Map(),
+          commands: ["acme:lint"],
+          workflows: [],
+        },
+      );
+
+      // assert
+      assert.strictEqual(rewritten, `---\n${limitLines}\nargument-hint: /acme:lint\n---\n`);
+    });
+  }
+
   test("D-RG5-04: rewrites a disallowed-tools line outside a leading frontmatter", () => {
     // arrange
     const content = "Intro.\n---\ndisallowed-tools: acme:acme-lint\n---\n";

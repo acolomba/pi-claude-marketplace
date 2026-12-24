@@ -230,6 +230,20 @@ function stagedFrontmatter(
 }
 
 /**
+ * D-RG5-04: `frontmatter` with the `disallowed-tools` value of `filled`, the
+ * text before the reference rewrite. The tool limit judge compares Claude Code
+ * names, so no name of a limit is rewritten, whatever YAML form it has.
+ */
+function withFilledLimit(frontmatter: Frontmatter, filled: string): Frontmatter {
+  return Object.hasOwn(frontmatter, "disallowed-tools")
+    ? {
+        ...frontmatter,
+        "disallowed-tools": parseFrontmatter(filled).frontmatter["disallowed-tools"],
+      }
+    : frontmatter;
+}
+
+/**
  * The fence, one JSON line per key, the closing fence, then
  * the text after the source's closing fence exactly as Pi's
  * `extractFrontmatter` finds it (first `\n---` after index 3, on the
@@ -296,17 +310,14 @@ export async function buildStagedCommand(
     pluginData: context.pluginDataDir,
     projectDir: context.projectDir,
   };
-  const substituted = rewriteMarkdownReferences(
-    fillSkillSource(`command "${command.generatedName}"`, source, (text) =>
-      substituteClaudeContent(text, vars, context.options),
-    ),
-    context.pluginName,
-    context.referenceNames,
+  const filled = fillSkillSource(`command "${command.generatedName}"`, source, (text) =>
+    substituteClaudeContent(text, vars, context.options),
   );
+  const substituted = rewriteMarkdownReferences(filled, context.pluginName, context.referenceNames);
   const parsed = parseFrontmatter(substituted);
   const body = parsed.body.trim();
   const frontmatter = withCommandRecord(
-    stagedFrontmatter(parsed.frontmatter, body, command.overrides),
+    withFilledLimit(stagedFrontmatter(parsed.frontmatter, body, command.overrides), filled),
     {
       pluginRoot: context.pluginRoot,
       pluginData: context.pluginDataDir,

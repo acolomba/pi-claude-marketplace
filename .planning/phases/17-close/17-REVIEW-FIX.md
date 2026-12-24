@@ -170,3 +170,76 @@ PASSED, with one deviation. The commit `610c55c7` holds the code, the tests and 
 Deviation: the first run of the 474 unit test files, and the smaller runs before it, did not load `scripts/isolated-pi-home.mjs`, so they saw the real home folder. 20 tests of `workflow-claims.test.ts` failed for that reason, and all pass with the preload. No file under `~/.pi` changed. The preload also replaces `ssh`, so a test that reaches the ssh probe without a double could have started the real `ssh -T git@github.com`. That was not checked.
 
 The `builtin` profile, `npm run check` and the whole cucumber suite did not run here.
+
+## Third pass
+
+This section covers WR-03 and WR-04 of the third pass in `17-REVIEW.md` and U-1 and residual risk 3 of `17-SECURITY.md`. D-RG17-09 still waits for the maintainer's review.
+
+### What changed in the third pass
+
+- **WR-03:** when filling would change an entry of `disallowed-tools`, `fillSkillSource` in `domain/skill-source-frontmatter.ts` takes the value that Pi parsed from the author's file, fills it, and writes it as one line of JSON. A text is then in quote marks, and a list is a JSON list of its strings. Pi reads back the same value. Then the staged entries are compared with the author's entries, each filled once. When they differ, the install is refused.
+- **WR-04:** the top-level keys are compared, and the nested keys only under `hooks`. Both rows of the review install again.
+- **U-1:** `topLevelNodeSpan` in `shared/frontmatter-repair.ts` finds the lines of a key's value with the helpers that the repair already used. The reference rewrite in `domain/skill-tokens.ts` leaves those lines alone, and its own line scanner is gone. The step of WR-03 uses the same function.
+- The step of WR-03 also covers a form that no line scan can follow, because it starts from the author's value. A skill writes the value again when the rewrite renamed an entry, for example through an alias of another field. A command takes the value from before the rewrite.
+- A path into a sibling skill, such as `Edit(${CLAUDE_SKILL_DIR}/../beta/**)`, still follows the sibling to its staged folder.
+- The text of the refusal changed, because the old one named only an option or a path: `cannot be staged, because writing plugin options, paths and names into its frontmatter would change its keys or its tool limits`.
+
+### Results of the third pass
+
+The rows are the same for a skill and a command, except where the table names one.
+
+| Source and value | Result |
+| --- | --- |
+| `Edit(<v>/**), Write(<v>/**)`, value `docs #1` | both limits hold |
+| `"Edit(<v>/**), Write"`, value `a\b` | both limits hold, with the backslash |
+| `Edit(<v>/**)`, value `a), Read` | install refused |
+| `Read(<v>/s/**)`, value `/a) b` | install refused |
+| `disallowed-tools: <v>`, value `*` | limits every tool; it was refused before |
+| `disallowed-tools: <v>`, value `Read, Bash` | install refused; it was installed before |
+| `disallowed-tools: <v>, Read`, empty value | `Read` holds, and the empty entry names no tool |
+| `argument-hint: <v>`, value `{"level": 2}` | installs |
+| `allowed-tools` with the item `- Bash(echo <v>)`, value `Note: hi` | installs |
+| `argument-hint: <v>`, value `a: b` | install refused, because the frontmatter does not parse |
+| a quoted key, `key :`, a blank line, a comment at column 0, or a bracketed list over several lines | the names stay as written, and the lines keep their bytes in a skill |
+| `? disallowed-tools` with a name of the plugin | holds in a command; the install of a skill is refused |
+
+A script ran the staging of the base commit and of this fix on 48,672 combinations of a source, a value, and a kind. For a skill it ran the rewrite and the filling, and for a command the whole writer. The sources had 26 forms of the limit, nine other fields, both orders, and LF or CRLF. In each result that was staged, the limits were exactly the author's entries, each filled once. No source without a variable or a plugin name in its limit got other bytes. The script is not in the repository.
+
+### Red output of the third pass
+
+Both scenarios ran against the source of the base commit and failed (`41 scenarios (39 passed, 2 failed)`, exit code 1):
+
+- "A command whose two limits name a folder with a # from an option refuses a write into it (D-RG17-09)" in `features/slash-command/run-tool-limits.feature`: `write returned: Successfully wrote to docs #1/a.txt` in place of `write failed: File is in a directory that is denied by your permission settings.`
+- "A Skill name limit refuses a plugin command under a quoted key and after a blank line of the list (D-RG17-09)" in `features/skill/run-tool-limits.feature`: `run_plugin_command returned: Lint the branch.` in place of `run_plugin_command failed: Skill execution blocked by permission rules`, and the same for `Ship the branch.`
+
+In the four test files of the staging, 43 of 249 tests failed against the same source. Eleven of them are refusals that the base commit made too, so they failed only for the new text.
+
+### Changed tests
+
+In `test/domain/skill-source-frontmatter.test.ts`, the rows for nested keys now use `hooks`, because a nested key of another field no longer refuses the install. The two rows that expected a refusal for the value `*` now expect a limit on every tool.
+
+### Notes on the third pass
+
+- The scenarios stand at the end of their files, because `docs/skills-commands-compatibility.md` names scenarios by line number.
+- One option cannot hold several entries any more. This follows the rule that a value must not change the list. No published plugin with such an option was looked for.
+- A command still rewrites `<plugin>:<skill>` references after the filling, outside `disallowed-tools`.
+
+## Threat Flags (third pass)
+
+None -- no security-relevant surface outside the findings was introduced. The change narrows what a filled value and the reference rewrite can do to a tool limit.
+
+## Self-Check (third pass)
+
+PASSED. The commit `1f96d986` holds the code, the tests, and the two scenarios. Every unit test ran with `scripts/isolated-pi-home.mjs`.
+
+| Check | Exit code |
+| --- | --- |
+| `npm run test:coverage:direct -- <module>` for each of the six changed modules | 0 |
+| the unit tests of `test/bridges`, `test/domain`, `test/shared`, `test/orchestrators` and `test/edge`, 474 files, 25,595 tests | 0 |
+| cucumber, `adapter` profile: `features/skill`, `features/slash-command` and `features/agent`, 480 scenarios | 0 |
+| the commit hook with `npm run check:commit`, first run | 1: Fallow named a private type in an exported signature |
+| the commit hook, second run | 0 |
+
+After the unit tests and the scenarios ran, the code changed once more: a type alias was written out, and one test got another title. Neither changes what the code does, and the second hook run checked the result, with direct coverage of the changed modules.
+
+The `builtin` profile, `npm run check` and the whole cucumber suite did not run here.

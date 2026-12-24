@@ -34,6 +34,7 @@ import {
   parseSkillSourceFrontmatter,
 } from "../../domain/skill-source-frontmatter.ts";
 import { rewriteMarkdownReferences } from "../../domain/skill-tokens.ts";
+import { mapToolListText } from "../../domain/tool-list.ts";
 import { parseFrontmatter } from "../../platform/pi-api.ts";
 import { stripBom } from "../../shared/bom.ts";
 import { SkillFrontmatterNodeError } from "../../shared/errors-bridges.ts";
@@ -214,26 +215,22 @@ function parseSkillSource(content: string, generatedName: string): ParsedSkillSo
 }
 
 /**
- * SKTK-01 references, then D-PG4-05 sibling paths, for a Markdown file of
- * `skill` staged under `stagedDir`. The copy keeps the source tree, so a
- * staged file's source folder is the same relative path under the skill's
- * source folder.
+ * D-PG4-05: rewrites the sibling paths of a Markdown file of `skill` staged
+ * under `stagedDir`. The copy keeps the source tree, so a staged file's source
+ * folder is the same relative path under the skill's source folder.
  */
-function skillMarkdownRewrite(
+function siblingPathRewrite(
   context: SkillStagingContext,
   skill: DiscoveredSkill,
   stagedDir: string,
 ): SkillMarkdownRewrite {
   const skillSourceDir = path.resolve(skill.skillDir);
   return (content, stagedFileDir) =>
-    rewriteSiblingSkillPaths(
-      rewriteMarkdownReferences(content, context.pluginName, context.referenceNames),
-      {
-        fileSourceDir: path.join(skillSourceDir, path.relative(stagedDir, stagedFileDir)),
-        skillSourceDir,
-        siblingSkills: context.siblingSkills,
-      },
-    );
+    rewriteSiblingSkillPaths(content, {
+      fileSourceDir: path.join(skillSourceDir, path.relative(stagedDir, stagedFileDir)),
+      skillSourceDir,
+      siblingSkills: context.siblingSkills,
+    });
 }
 
 /** What every skill of one `prepareStageSkills` call is staged with. */
@@ -328,7 +325,12 @@ async function stageSkill(
   // that could look like a reference. D-PG4-05: the sibling paths are
   // rewritten before it too, so a `${CLAUDE_SKILL_DIR}/../<sibling>/` path
   // still reads as a token.
-  const rewriteMarkdown = skillMarkdownRewrite(context, skill, stagedDir);
+  const rewriteSiblingPaths = siblingPathRewrite(context, skill, stagedDir);
+  const rewriteMarkdown: SkillMarkdownRewrite = (content, stagedFileDir) =>
+    rewriteSiblingPaths(
+      rewriteMarkdownReferences(content, pluginName, context.referenceNames),
+      stagedFileDir,
+    );
   let staged: SkillText = parseSkillSourceFrontmatter(rewriteMarkdown(source.content, stagedDir));
   const fill = (text: string): string => substituteClaudeContent(text, skillVars, context.options);
 
@@ -370,8 +372,13 @@ async function stageSkill(
   // `pluginData` are the values the SK-4 substitution used. D-RG10-02: it
   // also keeps the raw hooks, read from the source frontmatter above, which
   // the substitution of the staged `hooks:` key does not reach.
+  // D-RG17-09: a sibling path in a tool limit follows the sibling, and the
+  // names in the limit stay as the author wrote them.
+  const limit = mapToolListText(parsed?.frontmatter["disallowed-tools"], (text) =>
+    rewriteSiblingPaths(text, stagedDir),
+  );
   const content = writeSkillRecord(
-    fillSkillSource(`skill "${skill.generatedName}"`, staged, fill),
+    fillSkillSource(`skill "${skill.generatedName}"`, staged, fill, limit),
     {
       names,
       pluginRoot: context.pluginRoot,

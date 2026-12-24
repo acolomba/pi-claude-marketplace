@@ -246,8 +246,11 @@ function quoteRefusedValues(content: string, parse: (content: string) => unknown
  */
 const TOP_LEVEL_KEY_NAME = /^("[^"\\]*"|'[^']*'|[^\s:#"'][^\s:#]*)[ \t]*:(?=\s|$)/;
 
-/** A line that continues an empty-valued key: indented, or a column-0 `- ` item of a compact list. */
-const OPEN_VALUE_LINE = /^(?:\s|-(?:\s|$))/;
+/**
+ * A line that continues a value: indented, a column-0 `- ` item of a compact
+ * list, or the column-0 bracket that closes a list or a mapping.
+ */
+const OPEN_VALUE_LINE = /^(?:\s|[\]}]|-(?:\s|$))/;
 
 /**
  * The key a top-level line writes, without its quote marks, and whether its
@@ -302,6 +305,30 @@ function duplicateKeySpanEnd(
   }
 
   return end;
+}
+
+/**
+ * D-RG5-04 / D-RG17-09: the first and last line of the first top-level node of
+ * `key` in the frontmatter block of `lines`, or `undefined` when no line of a
+ * closed block writes the key as `topLevelKey` reads it. In a block that YAML
+ * accepts, every indented line, `- ` item, and closing bracket after a key
+ * belongs to its value, whatever blank or comment line stands between.
+ */
+export function topLevelNodeSpan(
+  lines: readonly string[],
+  key: string,
+): { readonly start: number; readonly end: number } | undefined {
+  const blockEnd = frontmatterBlockEnd(lines);
+  if (lines[0]?.startsWith("---") !== true || blockEnd === lines.length) {
+    return undefined;
+  }
+
+  const start = lines.findIndex(
+    (line, index) => index > 0 && index < blockEnd && topLevelKey(line)?.key === key,
+  );
+  return start === -1
+    ? undefined
+    : { start, end: duplicateKeySpanEnd(lines, start, blockEnd, true) };
 }
 
 /**

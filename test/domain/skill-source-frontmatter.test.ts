@@ -184,16 +184,90 @@ for (const { title, content, value, filled } of [
     filled: '---\nargument-hint: "Use: <v><v>"\n---\nAt <v><v>.\n',
   },
   {
-    title: "fills a key and a tool limit that the author wrote with a variable",
-    content: "---\nmetadata:\n  <v>: [x, {y: z}]\ndisallowed-tools: Read, <v>\n---\n",
-    value: "Bash",
-    filled: "---\nmetadata:\n  Bash: [x, {y: z}]\ndisallowed-tools: Read, Bash\n---\n",
+    title: "fills a hook event that the author wrote with a variable",
+    content: "---\nhooks:\n  <v>: [x, {y: z}]\n---\n",
+    value: "Stop",
+    filled: "---\nhooks:\n  Stop: [x, {y: z}]\n---\n",
   },
   {
-    title: "fills a frontmatter with a mapping that holds itself",
-    content: "---\nmetadata: &a\n  self: *a\nargument-hint: <v>\n---\n",
+    title: "fills a frontmatter with a hooks mapping that holds itself",
+    content: "---\nhooks: &a\n  self: *a\nargument-hint: <v>\n---\n",
     value: "[file]",
-    filled: "---\nmetadata: &a\n  self: *a\nargument-hint: [file]\n---\n",
+    filled: "---\nhooks: &a\n  self: *a\nargument-hint: [file]\n---\n",
+  },
+  {
+    title: "fills a one-line field with a value that YAML reads as a mapping",
+    content: "---\nargument-hint: <v>\n---\nBody.\n",
+    value: '{"level": 2}',
+    filled: '---\nargument-hint: {"level": 2}\n---\nBody.\n',
+  },
+  {
+    title: "fills an allowed-tools item with a value that turns it into a mapping",
+    content: "---\nallowed-tools:\n  - Bash(echo <v>)\ndisallowed-tools: Read\n---\nBody.\n",
+    value: "Note: hi",
+    filled: "---\nallowed-tools:\n  - Bash(echo Note: hi)\ndisallowed-tools: Read\n---\nBody.\n",
+  },
+  {
+    title: "fills a field that wants true or false as text",
+    content: "---\nuser-invocable: <v>\n---\nBody.\n",
+    value: "false",
+    filled: "---\nuser-invocable: false\n---\nBody.\n",
+  },
+  {
+    title: "quotes tool limits whose value holds a comment mark",
+    content: "---\ndisallowed-tools: Edit(<v>/**), Write(<v>/**)\n---\nAt <v>.\n",
+    value: "docs #1",
+    filled: '---\ndisallowed-tools: "Edit(docs #1/**), Write(docs #1/**)"\n---\nAt docs #1.\n',
+  },
+  {
+    title: "escapes a backslash in a tool limit that the author quoted",
+    content: '---\ndisallowed-tools: "Edit(<v>/**), Write"\n---\n',
+    value: "a\\b",
+    filled: '---\ndisallowed-tools: "Edit(a\\\\b/**), Write"\n---\n',
+  },
+  {
+    title: "keeps a line break of a value inside its tool limit",
+    content: "---\ndisallowed-tools: Edit(<v>/**)\n---\n",
+    value: "a\ndisallowed-tools: Foo",
+    filled: '---\ndisallowed-tools: "Edit(a\\ndisallowed-tools: Foo/**)"\n---\n',
+  },
+  {
+    title: "limits every tool when the value of the limit is *",
+    content: "---\ndisallowed-tools: <v>\n---\n",
+    value: "*",
+    filled: '---\ndisallowed-tools: "*"\n---\n',
+  },
+  {
+    title: "fills a tool limit with an empty value, which names no tool",
+    content: "---\ndisallowed-tools: <v>, Read\n---\n",
+    value: "",
+    filled: '---\ndisallowed-tools: ", Read"\n---\n',
+  },
+  {
+    title: "writes a list of tool limits on one line, and blanks its other lines",
+    content:
+      '---\n"disallowed-tools" : # both\n- Edit(<v>/**)\n\n# more\n  # than one\n- 7\n- Read\nargument-hint: x\n---\n',
+    value: "Note: hi",
+    filled:
+      '---\ndisallowed-tools: ["Edit(Note: hi/**)","Read"]\n\n\n\n\n\n\nargument-hint: x\n---\n',
+  },
+  {
+    title: "writes a bracketed list of tool limits that closes at the start of a line",
+    content: '---\ndisallowed-tools: [Read,\n# folder\n  "Edit(<v>/**)"\n]\nname: x\n---\n',
+    value: 'a"b',
+    filled: '---\ndisallowed-tools: ["Read","Edit(a\\"b/**)"]\n\n\n\nname: x\n---\n',
+  },
+  {
+    title: "keeps the lines of a tool limit with a variable in its comment alone",
+    content: "---\ndisallowed-tools: [Read, Bash] # <v>\nargument-hint: <v>\n---\n",
+    value: "file",
+    filled: "---\ndisallowed-tools: [Read, Bash] # file\nargument-hint: file\n---\n",
+  },
+  {
+    title: "fills a frontmatter that is only a text",
+    content: "---\nIn <v>.\n---\nBody.\n",
+    value: "docs",
+    filled: "---\nIn docs.\n---\nBody.\n",
   },
   {
     title: "fills a source without a frontmatter with a value that holds a fence",
@@ -221,9 +295,9 @@ for (const { title, content, value } of [
     value: "a\ncontext: fork",
   },
   {
-    title: "adds a key inside a mapping",
-    content: "---\nmetadata:\n  kind: <v>\n---\nBody.\n",
-    value: "a\n  other: b",
+    title: "adds a key inside the hooks",
+    content: "---\nhooks:\n  Stop: <v>\n---\nBody.\n",
+    value: "a\n  SessionEnd: b",
   },
   {
     title: "adds a key in a comment line of a repaired source",
@@ -231,8 +305,8 @@ for (const { title, content, value } of [
     value: "a\ndisallowed-tools: Foo",
   },
   {
-    title: "makes a comment of the keys after it",
-    content: "---\nmetadata: {a: <v>, b: c\n  }\n---\nBody.\n",
+    title: "makes a comment of the hooks after it",
+    content: "---\nhooks: {a: <v>, b: c\n  }\n---\nBody.\n",
     value: "x #",
   },
   {
@@ -251,9 +325,34 @@ for (const { title, content, value } of [
     value: "a: b #",
   },
   {
-    title: "makes a comment of a tool limit",
+    title: "adds a name to the tool limits",
     content: "---\ndisallowed-tools: <v>, Read\n---\nBody.\n",
     value: "Bash #",
+  },
+  {
+    title: "splits a tool limit in two",
+    content: "---\ndisallowed-tools: Edit(<v>/**)\n---\nBody.\n",
+    value: "a), Read",
+  },
+  {
+    title: "ends the parentheses of a tool limit",
+    content: "---\ndisallowed-tools: Read(<v>/s/**)\n---\nBody.\n",
+    value: "/a) b",
+  },
+  {
+    title: "takes the next tool limit into its own",
+    content: "---\ndisallowed-tools: Edit(<v>/**), Read\n---\nBody.\n",
+    value: "a(b",
+  },
+  {
+    title: "adds a tool limit through a key that the author wrote with a variable",
+    content: "---\n<v>: Read\n---\nBody.\n",
+    value: "disallowed-tools",
+  },
+  {
+    title: "cuts a tool limit whose key has a form that no line can replace",
+    content: "---\n? disallowed-tools\n: Edit(<v>/**), Write\n---\nBody.\n",
+    value: "docs #1",
   },
   {
     title: "adds a frontmatter to a body",
@@ -269,7 +368,7 @@ for (const { title, content, value } of [
     assert.throws(() => fillSkillSource('skill "acme-x"', source, fillWith(value)), {
       name: "BridgeStagingError",
       message:
-        'skill "acme-x" cannot be staged, because a plugin option or a path that fills its frontmatter would change the frontmatter\'s keys or remove a tool limit',
+        'skill "acme-x" cannot be staged, because writing plugin options, paths and names into its frontmatter would change its keys or its tool limits',
     });
   });
 }
@@ -297,5 +396,30 @@ for (const { title, content, value, message } of [
       name: "YAMLParseError",
       message,
     });
+  });
+}
+
+for (const { form, content, filled } of [
+  {
+    form: "on one line",
+    content: "---\ndisallowed-tools: Skill(/skill:acme-ask) # ask\n---\nBody.\n",
+    filled: '---\ndisallowed-tools: "Skill(acme:ask)"\n---\nBody.\n',
+  },
+  {
+    form: "as the alias of another field",
+    content: "---\nmetadata: &l Skill(/skill:acme-ask)\ndisallowed-tools: *l\n---\nBody.\n",
+    filled:
+      '---\nmetadata: &l Skill(/skill:acme-ask)\ndisallowed-tools: "Skill(acme:ask)"\n---\nBody.\n',
+  },
+]) {
+  test(`D-RG17-09 gives a renamed tool limit ${form} the name that the author wrote`, () => {
+    // arrange
+    const source = parseSkillSourceFrontmatter(content);
+
+    // act
+    const text = fillSkillSource('skill "acme-x"', source, fillWith(""), "Skill(acme:ask)");
+
+    // assert
+    assert.strictEqual(text, filled);
   });
 }

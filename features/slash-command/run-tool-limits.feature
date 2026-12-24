@@ -166,3 +166,50 @@ Feature: Slash command run tool limits
       | marketplace name | marketplace scope | id            | name | status | reasons | scope   | version | cause chain                                                                                                                                             | cause truncated | leaks | rollback partial |
       | fixtures         | project           | demo@fixtures | demo | failed |         | project | 1.0.0   | command "demo:guard" of plugin "demo" could not be staged, Map keys must be unique at line 4, column 1:\n\nargument-hint: a\ndisallowed-tools: Foo\n^\n | false           |       |                  |
     Then the project scope has no installed plugins
+
+  Scenario: A command whose two limits name a folder with a # from an option refuses a write into it (D-RG17-09)
+    Given pi runs with the scripted model
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {
+        "name": "demo",
+        "version": "1.0.0",
+        "userConfig": {
+          "folder": {
+            "type": "string",
+            "title": "Folder",
+            "description": "The folder to keep.",
+            "default": "docs #1"
+          }
+        }
+      }
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has the slash command "guard" with this command file:
+      """
+      ---
+      description: Guards a folder.
+      disallowed-tools: Edit(${user_config.folder}/**), Write(${user_config.folder}/**)
+      ---
+
+      Leave the folder as it is.
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project", which did not fail
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply | tool  | arguments                                |
+      |       | write | {"path":"docs #1/a.txt","content":"new"} |
+      |       | write | {"path":"notes.txt","content":"new"}     |
+      | Kept. |       |                                          |
+    When the user prompts "/demo:guard"
+    Then the model call 3 receives these messages:
+      | role        | text                                                                             |
+      | user        | Leave the folder as it is.                                                       |
+      | assistant   | tool call write {"path":"docs #1/a.txt","content":"new"}                         |
+      | tool result | write failed: File is in a directory that is denied by your permission settings. |
+      | assistant   | tool call write {"path":"notes.txt","content":"new"}                             |
+      | tool result | write returned: Successfully wrote to notes.txt                                  |

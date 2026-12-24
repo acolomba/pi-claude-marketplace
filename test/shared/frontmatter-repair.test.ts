@@ -9,6 +9,7 @@ import {
   frontmatterBlockEnd,
   keyValueEnd,
   repairFrontmatter,
+  topLevelNodeSpan,
 } from "../../extensions/pi-claude-marketplace/shared/frontmatter-repair.ts";
 
 describe("frontmatterBlockEnd", () => {
@@ -187,6 +188,57 @@ describe("keyValueEnd", () => {
 
       // assert
       assert.strictEqual(keyEnd, expectedFrontmatterKeyValueEnd);
+    });
+  }
+});
+
+describe("topLevelNodeSpan", () => {
+  for (const { form, lines, span } of [
+    {
+      form: "a value on its line",
+      lines: ["a: b", "k: x # y", "z: 1"],
+      span: { start: 2, end: 2 },
+    },
+    { form: "a quoted key", lines: ['"k": x'], span: { start: 1, end: 1 } },
+    { form: "a blank before its colon", lines: ["k : x"], span: { start: 1, end: 1 } },
+    {
+      form: "a list with a blank line and a column-0 comment, up to the blank line after it",
+      lines: ["k:", "  - x", "", "# note", "- y", "", "z: 1"],
+      span: { start: 1, end: 5 },
+    },
+    {
+      form: "a bracketed list over several lines",
+      lines: ["k: [", "  x,", "# note", "  y", "]", "z: 1"],
+      span: { start: 1, end: 5 },
+    },
+    {
+      form: "a key that a block scalar holds too",
+      lines: ["a: |", "  k: x", "k: y"],
+      span: { start: 3, end: 3 },
+    },
+  ]) {
+    test(`finds the lines of ${form}`, () => {
+      // act
+      const nodeSpan = topLevelNodeSpan(["---", ...lines, "---", "k: body"], "k");
+
+      // assert
+      assert.deepStrictEqual(nodeSpan, span);
+    });
+  }
+
+  for (const { form, lines } of [
+    { form: "an empty text", lines: [""] },
+    { form: "a text with no lines", lines: [] },
+    { form: "a block that writes only other keys", lines: ["---", "a: b", "---", "k: x"] },
+    { form: "a block with no closing fence", lines: ["---", "k: x"] },
+    { form: "a text with no opening fence", lines: ["Intro.", "k: x", "---"] },
+  ]) {
+    test(`finds no lines in ${form}`, () => {
+      // act
+      const nodeSpan = topLevelNodeSpan(lines, "k");
+
+      // assert
+      assert.strictEqual(nodeSpan, undefined);
     });
   }
 });

@@ -95,6 +95,24 @@ function withoutMatchingQuotes(value: string): string {
   return value;
 }
 
+/** Each string of a YAML list, in order. */
+function stringItems(value: readonly unknown[]): readonly string[] {
+  return value.filter((item): item is string => typeof item === "string");
+}
+
+/**
+ * D-RG17-09: a `disallowed-tools` value with `change` applied to each text that
+ * `toolListEntries` reads. A list keeps only its strings, because no other item
+ * lists a tool. A value that lists none is returned as it is.
+ */
+export function mapToolListText(value: unknown, change: (text: string) => string): unknown {
+  if (typeof value === "string") {
+    return change(value);
+  }
+
+  return Array.isArray(value) ? stringItems(value).map((item) => change(item)) : value;
+}
+
 /**
  * D-RG5-04: the entries of a skill's or command's `disallowed-tools` value.
  * Pi's frontmatter reader gives a YAML list as an array, and each string of
@@ -113,9 +131,7 @@ export function toolListEntries(value: unknown): readonly string[] {
   }
 
   if (Array.isArray(value)) {
-    return value
-      .filter((entry): entry is string => typeof entry === "string")
-      .flatMap((entry) => splitToolList(entry));
+    return stringItems(value).flatMap((item) => splitToolList(item));
   }
 
   return [];
