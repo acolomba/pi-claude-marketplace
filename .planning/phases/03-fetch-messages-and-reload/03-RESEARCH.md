@@ -23,18 +23,18 @@ The IDs D-01 to D-23 are local to this file. Do not cite them in source, tests o
 - **D-03:** After a fetch, rows, Info, Filters and counts are read again. Search, filters, marketplace choices and focus stay (PBN-04). A failed fetch keeps the last usable data on screen.
 
 #### Work in progress
-- **D-04:** One operation runs at a time. A row above the hints names it from start to end, as TUI-S11 says, and a bulk fetch adds how many targets are done.
+- **D-04:** One operation runs at a time. A row above the hints names it from start to end, as TUI-S11 says, and a bulk fetch adds how many targets are done. Only targets that use git count. After Cancel the row says that the fetch is being canceled, until the git command ends.
 - **D-05:** During an operation users can move, search, switch tabs and open Info. An action that would start another operation does nothing except say what is still running. Nothing is queued.
-- **D-06:** A result belongs to the operation and never to the page that is open when it arrives. It adds its message and refreshes the data. It moves neither the page nor the focus of a user who went elsewhere (TUI-S71 holds when they stayed). A closed browser ignores it.
+- **D-06:** A result belongs to the operation and never to the page that is open when it arrives. It adds its message and refreshes the data. It moves neither the page nor the focus of a user who went elsewhere (TUI-S71 holds when they stayed). After the browser closes, the result draws nothing, but the session still gets its message and its reload notice.
 - **D-07:** Only Fetch offers Cancel. It uses the abort scope that the background update already has (`runWithGitAbortSignal`). An install, an enable, a disable or an uninstall offers none, because it changes several files under a lock.
-- **D-08:** A canceled bulk fetch reports three groups: fetched, canceled while it ran, and not started. It claims no rollback. What was fetched stays in the cache.
+- **D-08:** A canceled bulk fetch reports three groups: fetched, canceled while it ran, and not started. It claims no rollback. What was fetched stays in the cache. Its message has the mark `⊘` and offers Retry for the unfinished targets.
 - **D-09:** Closing the browser during a fetch cancels the fetch. Closing it during a change to an installation keeps today's behavior.
 
 #### Feedback and Messages
 - **D-10:** A success clears on the next input or after 10 seconds. An error stays until its page changes or a new result replaces it (TUI-S28). A result takes at most two rows, and `See Messages.` goes first when space is short (TUI-S61). The temporary full view of D-PBT-05 goes away, with its tests and its allowance in the comparator.
 - **D-11:** Messages keeps every result of the session, newest first, successes and errors alike (TUI-S15). The tab shows the full count, `100+` above 100, whatever the scope filter says.
 - **D-12:** The history belongs to the Pi session, not to one opening of the browser: it survives closing and reopening. It is never written to disk, and a reload empties it.
-- **D-13:** A message shows its text, its scope, its time and the equivalent typed command. The command is data that was redacted and cleaned before storage. The browser never runs it: Retry uses the stored typed intent.
+- **D-13:** A message shows its text, its scope and the equivalent typed command. It shows no time, as in the prototype. The command is data that was redacted and cleaned before storage. The browser never runs it: Retry uses the stored typed intent.
 - **D-14:** Clear messages asks first, with Cancel selected (TUI-S44). A message can be dismissed alone.
 - **D-15:** The list formats only visible rows, also with thousands of messages. The bounded-work test of the plugin lists is repeated for it (PBC-07).
 
@@ -47,7 +47,7 @@ The IDs D-01 to D-23 are local to this file. Do not cite them in source, tests o
 - **D-19:** The notice `Changes applied. Reload now ^R` shows when something that runs has changed (TUI-S57), never for a fetch, and does not depend on Pending. It stays until the reload, also when the browser closes and opens again.
 - **D-20:** Settings joins the tab strip with one action, Reload now, which also works when nothing changed. The other Settings rows come with their phases.
 - **D-21:** Reload now closes the browser, then uses the code of `/claude:plugin reload`, with its checks for a busy session. The browser does not open again after the reload (TUI-S03 left that open).
-- **D-22:** When Pi refuses or fails the reload, the notice stays and the user reads what to do: wait until the session is idle, then use Reload now or `/reload`. No recovery needs a restart of Pi (NFR-2).
+- **D-22:** When Pi refuses or fails the reload, the notice stays and the user reads what to do: wait until the session is idle, then use Reload now or `/reload`. If a reload fails halfway, `/reload` recovers. No recovery needs a restart of Pi (NFR-2).
 - **D-23:** Messages and Settings join the tab strip in the prototype's order, after Marketplaces. Pending still waits for Phase 7.
 
 #### Decided autonomously
@@ -90,7 +90,7 @@ The key and the place of Cancel, which the prototype does not have: choose a key
 - NFR-1: disk changes are atomic. NFR-2: no recovery needs a restart of Pi. NFR-3: every operation can be repeated.
 - NFR-5 and BLOCK F of `eslint.config.js`: a module in `orchestrators/` or `domain/` outside `NETWORK_SEAMS` may not name git surfaces. `orchestrators/plugin/fetch.ts` is outside that list. `edge/` is not covered by the rule.
 - IL-2: no output except through the notification code. The browser draws through Pi's component contract.
-- IL-4: no telemetry. IL-1: English only, so a time has one fixed format.
+- IL-4: no telemetry. IL-1: English only.
 - Comments and test titles name durable IDs only. The IDs D-01 to D-23 of this phase must not appear in source, tests or commits.
 - Use `codegraph explore` before `grep`. Load the `fallow` skill before a deletion of an export.
 - Every plan SUMMARY has `## Threat Flags`, and here also "Decisions to revisit".
@@ -112,13 +112,13 @@ No decision is impossible. These points narrow one or need an answer.
 
 | Decision | Finding |
 | --- | --- |
-| D-01 | The prototype reaches the request for every plugin through the `Actions ^A` menu of Installed. That menu belongs to Phase 5 in `01-CASES.md`. Phase 3 needs its own entry. See Open Question 1. |
+| D-01 | The prototype reaches the request for every plugin through the `Actions ^A` menu of Installed. That menu belongs to Phase 5 in `01-CASES.md`. Phase 3 ships that menu now with `Fetch plugins` alone. See Open Question 1. |
 | D-04 | The fetch code also lists plugins that need no fetch, and answers them at once. A count over all listed targets would be misleading. Count only targets that will use git. |
-| D-06, D-11, D-19 | Today `mutate` returns before it stores the reload flag when the browser is closed. After this phase the history and the flag must be updated first, and the drawing skipped after. "A closed browser ignores it" must mean the screen only. Otherwise an install that ends after closing loses its reload notice. |
+| D-06, D-11, D-19 | Today `mutate` returns before it stores the reload flag when the browser is closed. After this phase the history and the flag are updated first, and only the drawing is skipped, as D-06 now says. Otherwise an install that ends after closing loses its reload notice. |
 | D-07 | The abort scope does not reach the ssh probe (3 seconds at most) or local git. Cancel waits for that step. It then ends, because the next network command fails at once. |
 | D-09 | `settle()` waits for the running action. Closing must abort first. Pi's prompt can stay blocked for about two seconds after the browser closes. |
-| D-13 | The prototype shows no time on a message. The time is a difference from the pin that needs an allowance. |
-| D-17, D-18 | A canceled fetch is not an error in the prototype, which has no cancel. Recommendation: a canceled or partly failed fetch can be retried, for the targets that are not done. The handler takes one plugin, one marketplace or everything, so the control needs a list of the targets to keep. |
+| D-13 | The prototype shows no time on a message, and D-13 now follows it. So no allowance is needed. |
+| D-17, D-18 | A canceled fetch is not an error in the prototype, which has no cancel. D-08 settles it: a canceled or partly failed fetch can be retried, for the targets that are not done. The handler takes one plugin, one marketplace or everything, so the control needs a list of the targets to keep. |
 | D-22 | Our code cannot see that Pi refused or failed a reload. The notice still stays, by ownership. After a failure in the middle of a reload, the old extension is already dead, so the way out is the typed `/reload`, not the browser. |
 | D-23 | With five tabs, the count and the positions differ from the six tabs of the pin until Phase 7. The two rules must be written with the due phase 7. |
 
@@ -462,7 +462,7 @@ The pin has Autoapply, Import, Reset, Reload now and Help (1167-1193). Phase 3 s
 
 ### What the prototype does not have
 
-Progress, Cancel, `Canceling…`, the time of a message, and a result that arrives late. The prototype ends every operation at once. These behaviors are proved in Pi only.
+Progress, Cancel, `Canceling…`, and a result that arrives late. The prototype ends every operation at once. These behaviors are proved in Pi only.
 
 ## Retry in Pi
 
@@ -681,7 +681,7 @@ A control type or a session method with no caller yet fails `npm run fallow`. La
 | `/6` to `/5`, and the position of Messages (5 to 4) and Settings (6 to 5) | 7 | |
 | Autoapply on Settings | 7 | `omitRow` |
 | Import, Reset, Help on Settings | 8 | `omitRow` |
-| the time of a message | the reason is D-13 | inserted row |
+| the time of a message | none: D-13 shows no time, as the pin | no rule |
 | ` · ? help` | 8 | exists, stays |
 
 **Ways to Messages in a route:** press Left twice from Browse. Both sides wrap around to Settings and then Messages. Right from Marketplaces goes to Pending on the pin only. For Reload now on Settings the pin needs three more Down keys. `startsOnInstall` (955) shows how to send an extra key to the pin and record it.
@@ -700,7 +700,7 @@ The page of a remote plugin still starts on another row than the pin, because In
 
 | Area | On both sides | In Pi only |
 | --- | --- | --- |
-| Messages | empty tab, one success, one error, scope filter, 105 messages, clear with Cancel and Clear, dismiss, both sizes of the strip | history after reopening, history after a reload, time |
+| Messages | empty tab, one success, one error, scope filter, 105 messages, clear with Cancel and Clear, dismiss, both sizes of the strip | history after reopening, history after a reload |
 | Message page | text, scope, command, Open plugin, plugin gone | a credential in the source |
 | Retry | retry gone after the target was resolved, Uninstall asks again | retry after a repaired git host |
 | Fetch | plugin page, marketplace page, scope page | progress, cancel between targets, cancel inside one, close during a fetch, result after a tab change, failed fetch keeps the rows |
@@ -809,20 +809,20 @@ Clear it on a new notice, on dismissal and in `dispose()`. Start it when the not
 | A6 | Pi's `Reload failed` can hardly be forced in a test without changing Pi | Scenarios that prove it | a missing scenario |
 | A7 | The browser's marker starts on Fetch for a remote plugin and the comparison can align it | Evidence tools | one more rule |
 
-## Open Questions
+## Open Questions (RESOLVED)
 
-1. **Where does a user start a fetch of every plugin in Phase 3?**
+1. **Where does a user start a fetch of every plugin in Phase 3?** (RESOLVED)
    - Known: the pin has it in `Actions ^A` on Installed. `01-CASES.md` gives that menu to Phase 5.
-   - Recommendation: ship `Actions ^A` on Installed in Phase 3 with `Fetch plugins` alone, and let Phase 5 add its rows. Then the page and its place match the pin. The other rows get rules with the due phase 5. The alternative, a control of our own, would be removed again later.
-2. **Does an operation that ends after closing add its message?**
-   - Recommendation: yes. The history belongs to the session. The reload flag must be stored in any case.
-3. **Can a canceled fetch be retried?**
-   - Recommendation: yes, for the targets that are not done.
-4. **Which sign does a canceled result have?**
-   - Recommendation: `⊘`, because the work is not complete. Example: `Fetch canceled: 1 fetched, 1 canceled, 2 not started.`
-5. **Which text does a refused reload show?** See "A busy session". The recommendation keeps the words of the typed command and gives the browser its own sentence.
-6. **Which format has the time?**
-   - Recommendation: `Time: 2026-12-24 14:05` in local time, on the message page only. The rows of the list stay as on the pin.
+   - Answer in CONTEXT.md: `Actions ^A` on Installed ships now with `Fetch plugins` alone, and Phase 5 adds its rows. Then the page and its place match the pin. The other rows get rules with the due phase 5.
+2. **Does an operation that ends after closing add its message?** (RESOLVED)
+   - Answer in CONTEXT.md (D-06): yes. The session gets its message and its reload notice.
+3. **Can a canceled fetch be retried?** (RESOLVED)
+   - Answer in CONTEXT.md (D-08): yes, for the targets that are not done.
+4. **Which sign does a canceled result have?** (RESOLVED)
+   - Answer in CONTEXT.md (D-08): `⊘`, because the request was not completed. Example: `Fetch canceled: 1 fetched, 1 canceled, 2 not started.`
+5. **Which text does a refused reload show?** (RESOLVED) D-22 says what the user must learn. The typed command keeps its words, and the browser gets a sentence of its own, which 03-01-PLAN.md gives. See "A busy session".
+6. **Which format has the time?** (RESOLVED)
+   - Answer in CONTEXT.md (D-13): none. A message shows no time, as in the prototype.
 
 ## Decisions to revisit
 
