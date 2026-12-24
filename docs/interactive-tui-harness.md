@@ -21,7 +21,7 @@ Run both fixture journeys and save their screenshots:
 npm run test:tui -- /tmp/tui-review
 ```
 
-This uses `node:test`. Each light and dark run adds the local marketplace through `/claude:plugin marketplace add`, then installs `lint` through the browser. It starts at 120 columns by 40 rows and resizes the open browser to 80 by 24. It checks focus, the visible install result, the project declaration, the installation record, the installed skill's contents, and unchanged user-scope files. A failed journey saves a diagnostic capture before cleanup.
+This uses `node:test`. Each light and dark run adds the local marketplace through `/claude:plugin marketplace add`, then installs `lint` through the browser. It starts at 120 columns by 40 rows and resizes the open browser to 80 by 24. It checks focus, the Scope row, the search field, the visible install result, the project declaration, the installation record, the installed skill's contents, and unchanged user-scope files. A failed journey saves a diagnostic capture before cleanup.
 
 The regular `npm run check` gate exercises the shared terminal buffer and the Cucumber browser journey. It does not need Chromium. Run `test:tui` separately when changing screenshot capture or inspecting the interface.
 
@@ -42,7 +42,11 @@ The first command after setup runs shared Gherkin examples on the archived rende
 
 The first JSON line gives the run directory under `$TMPDIR`. For a sweep, start with `matrix.json`. Use the failed folder name as the argument to `--case` to replay that size and theme. Read its `run.json` for revisions, ordered inputs, matched steps and the first difference. Compare `N-expected.json` with `N-actual.json` at that step. They retain the input, events, screen and raw cells. `hosts.json` records the underlying Pi screens.
 
-After exit, the comparison marks only cells that match that terminal's idle Pi screen at the same size. On the resize screen this rule applies only below the first four rows. It checks glyphs, widths, wrapping, attributes and colors. The monochrome projection drops foreground and background colors and keeps the other attributes. The [case record](../.planning/phases/01-persistent-browser-and-first-install/01-CASES.md) lists each temporary change to a control or its spacing and when it expires. Review the recorded changes alongside the raw frames. To check the diagnostics, run `node scripts/tui-compare.mjs --negative focus`, then repeat with `control` and `missing-transition`. Each must exit with code 1 and save both sides.
+After exit, the comparison marks only cells that match that terminal's idle Pi screen at the same size. On the resize screen this rule applies only below the first four rows. It checks glyphs, widths, wrapping, attributes and colors. The monochrome projection drops foreground and background colors and keeps the other attributes. The [case record](../.planning/phases/01-persistent-browser-and-first-install/01-CASES.md) lists each temporary change to a control or its spacing and when it expires. When a control ships, delete its rule from `scripts/tui-compare.mjs` and `scripts/tui-scenarios.mjs`. Scope, Filters and the search fields have no rule, so each of their cells must match. Review the recorded changes alongside the raw frames. To check the diagnostics, run `node scripts/tui-compare.mjs --negative focus`, then repeat with `control` and `missing-transition`. Each must exit with code 1 and save both sides.
+
+On the page of a partial or a remote plugin, the pin starts on `Install`, which Pi does not offer there yet. The driver sends one more End to the pin alone and saves the frame after it as `N-info.json`. The comparison uses that frame.
+
+A pointer event of a route names its target, for example a row, a checkbox or a part of the scrollbar. The driver finds that target in the last frame of each side, because one route runs at six sizes. A target that is missing or appears twice fails the case before any report is sent. `run.json` holds the reports that each side got.
 
 ### Check alphabetical order
 
@@ -79,6 +83,8 @@ Pi leaves unused dependencies installed while the Prune option is hidden. The pi
 For each removal form, `N-expected.json` shows the initial checked value. `N-removal-0.json` through `N-removal-2.json` record the three inputs and resulting frames. The `removal` entry in `run.json` links each input to its before and after frames. Retire these extra keys when the option ships in Phase 5. Check both choices then, with Prune on by default.
 
 To test a terminal without inverse styling, run `node scripts/tui-compare.mjs --case M3-plain-cancel,M3-plain-confirm`. Both hosts use `FORCE_COLOR=0` and `TERM=xterm-256color`. The ordinary monochrome comparison keeps inverse styling. On the plain prompt, the pin shows identical choices after each arrow key. Pi replaces one space with `❯` at column 3 for Cancel or column 13 for Uninstall. This is the only prompt difference that D-PBT-06 allows. Compare the raw frames before Enter and the destination after Enter. Left must restore Cancel.
+
+Case L5 uses the same terminal for a search, its result and the install form. Those parts have a marker on both sides, so the comparison allows no difference there. Neither side draws a caret in the field.
 
 ### Replay a changed case
 
@@ -122,7 +128,38 @@ Review the changed rows and the failures before you copy the candidate into the 
 
 ### Repeat the full comparison
 
-Before handoff, keep the code, fixtures and tests fixed. Run the full shared scenarios, probe, self-tests and `node scripts/tui-compare.mjs --all` from the comparison section. Check every planned transition in `matrix.json`. Repeat the production checks below in a new directory without a name filter. Never combine selected runs or reuse old reports. A matching fingerprint can still point to an old assertion line. Review the full candidate and audit the updated ledger against all four fresh reports.
+The full comparison takes about two hours, so start it in the background and keep its output. Before handoff, keep the code, fixtures and tests fixed. Run the full shared scenarios, probe, self-tests and `node scripts/tui-compare.mjs --all` from the comparison section. Check every planned transition in `matrix.json`. Repeat the production checks below in a new directory without a name filter. Never combine selected runs or reuse old reports. A matching fingerprint can still point to an old assertion line. Review the full candidate and audit the updated ledger against all four fresh reports.
+
+## Write a browser scenario
+
+The steps in `features/step_definitions/plugin/picker-input.steps.ts` work in Pi, and `scripts/tui-scenarios.mjs` replays the same steps on the pin.
+
+| To do this                                        | Use a step such as                                                                                       |
+| ------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| Press keys that redraw the browser                | `the user presses "Down Enter" in the plugin browser`                                                    |
+| Type into a search                                | `the user types "lint" in the plugin browser`                                                            |
+| Type text that needs a frame for each character   | `the user types "lint" one key at a time in the plugin browser`                                          |
+| Move the caret, which can leave the text as it is | `the user presses "Left" in the search field`                                                            |
+| Paste a text                                      | `the user pastes "app\u000a" in the plugin browser`                                                      |
+| Click, or press, drag and release one at a time   | `the user clicks "lint" in the plugin browser`, `the user presses the pointer on "Uninstall"`            |
+| Turn the wheel or use the scrollbar               | `the user turns the wheel down over the plugin browser`, `the user drags the scrollbar thumb to the end` |
+
+Several of these steps also exist with `, which changes nothing` at the end. They wait for a quiet terminal and require the same screen text. Use that form for input that has nothing to do, because the ordinary form waits for a change.
+
+The click steps find a text on the screen, and the text must appear there once. A small terminal draws the resize page over the browser, so a click on a word of that page can test the hidden control at the same place.
+
+The step `the plugin browser shows these rows` leaves out the Scope row, Filters and the search field. Check them with their own steps:
+
+| To check this                                     | Use a step such as                                                                                                       |
+| ------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| The Scope row and Filters                         | `the plugin browser shows these controls:`                                                                               |
+| A field with the keyboard, and its caret as a bar | `the search field shows "lin\|t"`                                                                                        |
+| A field without the keyboard                      | `the search field keeps "lint"`                                                                                          |
+| The two rows of hints                             | `the plugin browser shows these hints:`                                                                                  |
+| The scrollbar from top to bottom                  | `the scrollbar shows "↑┃┃│││↓"`                                                                                          |
+| The count row and the marked row                  | `the list shows the range "1\u201314 of 40"`, `the plugin browser marks the row "○ lint (available)  @tools  [project]"` |
+
+The commit hooks replace curly quotes and long dashes, so write them as `\u` escapes, as in the ranges above.
 
 ## Check production outcomes
 
@@ -178,15 +215,23 @@ Send one JSON object per line. Each command returns one JSON response with `ok` 
 {"op":"key","key":"down"}
 {"op":"wait","text":"❯ ○ lint (available)  @inspection-tools"}
 {"op":"capture","name":"lint-focused"}
+{"op":"type","text":"form"}
+{"op":"wait","text":"❯ ⌕ form"}
+{"op":"key","key":"enter"}
+{"op":"wait","text":"❯ ○ formatter-with-a-long-readable-name  @inspection-tools"}
+{"op":"key","key":"escape"}
+{"op":"wait","text":"⌕ Search plugins…"}
+{"op":"type","text":"\u0006"}
+{"op":"wait","text":"‹ Filters"}
 {"op":"screen"}
 {"op":"stop"}
 ```
 
-`start` returns the fixture paths. `type` expands `{marketplace}` to the local fixture path. It sends exactly the supplied characters; `\r` presses Enter. `key` accepts `up`, `down`, `left`, `right`, `enter`, `escape`, `tab`, `backspace`, and `ctrl-c`. `start` also accepts the `light` theme.
+`start` returns the fixture paths. `type` expands `{marketplace}` to the local fixture path. It sends exactly the supplied characters; `\r` presses Enter, `\u0006` presses Ctrl+F and `\u0013` presses Ctrl+S. Any other text on a list starts a search. `key` accepts `up`, `down`, `left`, `right`, `enter`, `escape`, `tab`, `backspace`, and `ctrl-c`. `start` also accepts the `light` theme.
 
 `screen` returns the current rows, dimensions, and zero-based cursor position. The cursor column can equal the width when a terminal wrap is pending. `wait` looks for a substring on the current screen, with a 20-second deadline. It never matches old scrollback. Wait for a loaded row instead of a title that also appears while loading. Include the focus mark and plugin name when checking the selection.
 
-`type` and `key` return after sending input. `resize` returns when the PTY acknowledges the new size. Wait for a row that identifies the new state before capturing it. For example, at 80 columns the formatter row drops `(available)` while the shorter `lint` row keeps it. The lower-level TypeScript API accepts screen predicates. `features/lib/plugin-picker.ts` supplies helpers for reading the current rows.
+`type` and `key` return after sending input. `resize` returns when the PTY acknowledges the new size. Wait for a row that identifies the new state before capturing it. For example, at 80 columns the formatter row drops `(available)` while the shorter `lint` row keeps it. The lower-level TypeScript API accepts screen predicates. `features/lib/plugin-picker.ts` supplies helpers for reading the current rows, the controls, the search field, the hints and the scrollbar.
 
 `stop`, stdin EOF, SIGINT, and SIGTERM release the session. The fixture directories are removed, so inspect installed files before stopping. Captures remain in the output directory.
 

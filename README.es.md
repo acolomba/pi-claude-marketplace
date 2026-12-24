@@ -449,6 +449,12 @@ Abre el explorador en la terminal de Pi con cualquiera de estos comandos.
 
 Usa las flechas izquierda y derecha para cambiar entre **Browse** (explorar), **Installed** (instalados) y **Marketplaces** (mercados). Desplázate con las flechas arriba y abajo. Pulsa Intro para abrir la fila seleccionada. Si no tienes mercados configurados, cierra el explorador y usa `/claude:plugin marketplace add <source>`.
 
+Para buscar en una lista, empieza a escribir. Un complemento debe coincidir con todas las palabras, y las comillas convierten varias palabras en una sola frase. La mejor coincidencia aparece primero. Pulsa `/` para empezar de nuevo con una búsqueda vacía. En una lista con una búsqueda, Esc borra primero la búsqueda.
+
+Pulsa Ctrl+S para cambiar el ámbito (**Scope**) de una lista: todos los ámbitos, el proyecto o el usuario. Al principio, **Browse** no muestra los complementos instalados ni los no disponibles. Para elegir los estados y los mercados que muestra, pulsa Ctrl+F para abrir los filtros (**Filters**) y marca o desmarca una casilla con la barra espaciadora. Cada pestaña conserva su propia búsqueda y su propio ámbito hasta que cierres el explorador.
+
+Re Pág y Av Pág recorren una lista o un texto largos. Si Pi se ejecuta en modo de pantalla completa, también puedes usar el ratón. Haz clic en una fila para seleccionarla, vuelve a hacer clic para abrirla y gira la rueda o arrastra la barra de desplazamiento para desplazarte.
+
 Los complementos pueden ejecutar código en tu equipo. Instala solo complementos de confianza. Abre un complemento, comprueba el mercado y la versión y elige **Install**.
 
 Si puedes elegir el ámbito (**Scope**) o la configuración (**Configuration**), ve a la fila correspondiente y usa las flechas izquierda y derecha para cambiar el valor. **Project** se aplica al repositorio actual y **User** a todos los proyectos. **Base** escribe en `claude-plugins.json` y **Local** en `claude-plugins.local.json`. Si cambias el ámbito, vuelve a revisar los datos del complemento. Selecciona **Install** y pulsa Intro para confirmar.

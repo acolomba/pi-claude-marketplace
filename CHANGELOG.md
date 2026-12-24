@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+- The `/claude:plugin` browser now stays open while you install, enable, disable, and uninstall plugins. Its tabs list what you can install, what is installed, and your marketplaces.
+
+  - Type on a list to search it, and choose the scopes, statuses, and marketplaces that it shows.
+  - The page keys move through long lists, and the mouse works when Pi runs in fullscreen mode.
+  - **Info** says which parts of a plugin Pi runs, which parts it leaves out, and why.
+
 - If the project and user scopes share a folder, `/claude:plugin` lists plugins once under the user scope and blocks changes. (#380)
 
   - If only the saved workflow folder is shared, the extension blocks project commands that put workflows there.

@@ -449,6 +449,12 @@ Open the browser in Pi's terminal with either command.
 
 Use Left and Right to switch between **Browse**, **Installed** and **Marketplaces**. Move with Up and Down. Press Enter to open the selected row. If you have no marketplaces, close the browser and use `/claude:plugin marketplace add <source>`.
 
+To search a list, start to type. A plugin must match every word, and quotes turn several words into one phrase. The best match comes first. Press `/` to start again with an empty search. On a list with a search, Esc clears the search first.
+
+Press Ctrl+S to change the **Scope** of a list: all scopes, the project, or the user. At first, **Browse** leaves out installed and unavailable plugins. To choose the statuses and the marketplaces that it shows, press Ctrl+F to open **Filters**, and check or clear a box with Space. Each tab keeps its own search and scope until you close the browser.
+
+Page Up and Page Down move through a long list or text. If Pi runs in fullscreen mode, you can also use the mouse. Click a row to select it, click it again to open it, and turn the wheel or drag the scrollbar to scroll.
+
 Plugins can run code on your computer. Only install plugins you trust. Open a plugin, check its marketplace and version, then choose **Install**.
 
 If you can choose the **Scope** or **Configuration**, move to that row and use Left or Right to change it. **Project** applies to this repository and **User** applies across projects. **Base** writes to `claude-plugins.json` and **Local** writes to `claude-plugins.local.json`. Review the offer again after changing scope. Select **Install** and press Enter to confirm.

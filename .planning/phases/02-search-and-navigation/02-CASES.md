@@ -349,3 +349,21 @@ In a terminal without inverse styling, the full tab strip from 80 columns does n
 | P8, P9 and P15: until Phase 4 the reference loses the unused checkbox columns of a row, also when the marker is on it | The rule "Unused selection gutter" of P8, for the same catalog. The pointer and the page keys put the marker on unavailable plugins, which P8 never did. |
 | D8: the pin says `{options not set} token. Partial installation leaves these options unset.` and Pi shows the note of `/claude:plugin info` | The browser and the typed command use one wording. The route of the comparison ends before Info. |
 | D10 and R13-overflow: the pin has no line for dependencies | PBC-04. The comparison writes the line from the fixture onto the blank rows below the last line of the pin's Info. This rule has no end date. |
+
+### Allowances that stay in the comparison
+
+I read every rule of `scripts/tui-compare.mjs` and `scripts/tui-scenarios.mjs` on 2026-12-23 and compared it with the table in [01-CASES.md](../01-persistent-browser-and-first-install/01-CASES.md). No rule for a control of this area was left, so none was deleted. Each remaining rule was used by at least one cell of the earlier runs of this area.
+
+| Rules | End |
+| --- | --- |
+| Pending, Messages and Settings tabs, the count of the compact strip, message counts, `Reload now ^R`, `Fetch`, the prompt of a long result (D-PBT-05) | Phase 3 (Pending: Phase 7) |
+| Selection checkbox and its columns, `Space select`, Partial, Map model and the rows that they take from the text of the install form, `Install` and the Partial note on the page of a partial or a remote plugin | Phase 4 |
+| `Actions ^A` on Installed, Update now, Reinstall, Update plugins, Reinstall plugins, Keep data, Prune | Phase 5 |
+| `Bootstrap ^B`, `Add marketplace ^N`, marketplace `Actions ^A`, Update marketplace, Enable autoupdate, Remove marketplace, and the sentences that name them | Phase 6 |
+| `? help` | Phase 8 |
+
+Three rules have no end, because each is a decided difference and not a hidden control:
+
+- D-PBT-06: the marker of the removal question in a terminal without inverse styling.
+- D-PBT-07: installed names in alphabetical order on the page of a marketplace.
+- PBC-04: the line `Dependencies:` in Info. The pin has no such line, and this area must show what a plugin needs.

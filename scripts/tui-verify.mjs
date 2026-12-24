@@ -10,6 +10,8 @@ import {
   checkPickerClosed,
   currentPickerScreen,
   openPicker,
+  pickerControls,
+  searchField,
 } from "../features/lib/plugin-picker.ts";
 import { captureTui } from "../features/lib/tui-capture.ts";
 import { startTuiFixture } from "../features/lib/tui-fixture.ts";
@@ -46,11 +48,19 @@ async function verify(theme) {
     const lint = "○ lint (available)  @inspection-tools  [project]";
     const key = async (name) => pressPickerKey(tui, name);
     const screen = () => currentPickerScreen(tui);
+    const scopes = "Scope ^S: (x) All  ( ) Project  ( ) User";
+    const checkControls = async (controls, hint) => {
+      const { events, lines } = await tui.snapshot();
+      assert.deepStrictEqual(pickerControls(lines), [controls]);
+      assert.deepStrictEqual(await searchField(events), { focused: false, text: hint });
+    };
+
     assert.deepStrictEqual(screen(), [
       "❯ " + formatter + " (available)  @inspection-tools  [project]",
       lint,
       "1\u20132 of 2",
     ]);
+    await checkControls(scopes + "   Filters ^F", "Search plugins…");
     await capture("plugins-120x40");
     await tui.resize(80, 24);
     await tui.waitForQuiet(250, 20000);
@@ -62,6 +72,7 @@ async function verify(theme) {
     await capture("plugins-80x24");
     await key("Down");
     assert.deepStrictEqual(screen(), [first, "❯ " + lint, "1\u20132 of 2"]);
+    await checkControls(scopes + "   Filters ^F", "Search plugins…");
     await capture("focus-80x24");
     await key("Enter");
     assert.deepStrictEqual(screen().slice(-2), ["❯ Install", "Info"]);
@@ -94,6 +105,7 @@ async function verify(theme) {
       "❯ ● lint (installed)  @inspection-tools  [project]",
       "1\u20131 of 1   Run /reload after closing.",
     ]);
+    await checkControls(scopes, "Search installed plugins…");
     await key("Escape");
     checkPickerClosed(tui);
     const mark = tui.markOutput();
