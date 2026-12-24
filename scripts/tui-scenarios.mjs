@@ -745,6 +745,10 @@ const firstOnlyInPi = new Map([
     "Clearing a zero-match filter restores the choices and the row",
     'the user presses "Down Ctrl+F End Up Enter Escape" in the plugin browser',
   ],
+  [
+    "Open plugin is gone when the catalog lost the plugin",
+    'the marketplace "tools" stops offering the plugin "app"',
+  ],
   ["Info shows which components Pi leaves out", "the user quits pi after browsing"],
   ["Info names the variables that a server does not get", "the user quits pi after browsing"],
   ["Info names the state of an installed server (BLT-05)", "the user quits pi after browsing"],

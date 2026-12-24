@@ -101,3 +101,136 @@ Feature: Plugin TUI messages
       /claude:plugin uninstall app@tools --scope project
       1\u20131 of 1   Changes applied. Reload now ^R
       """
+
+  Scenario: A message opens the plugin it is about
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | app  | 1.0.0   |
+    Given the marketplace "extras" is published as a dir source
+    Given the marketplace "extras" offers these plugins:
+      | name | version |
+      | fmt  | 1.0.0   |
+    Given the marketplace "tools" is added to the project scope
+    Given the marketplace "extras" is added to the user scope
+    Given the user has run "/claude:plugin install app@tools --scope project"
+    Given the user has run "/claude:plugin install app@tools --scope project --local"
+    Given the user has run "/claude:plugin install fmt@extras --scope user"
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Right Enter" in the plugin browser
+    When the user presses "End Up Enter" in the plugin browser
+    When the user presses "End Enter Right Enter" in the plugin browser
+    When the user presses "Escape Down Space" in the plugin browser
+    When the user presses "Right Right Down Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Message
+      app stays installed: uninstall it from Local too.
+      Scope: [project]
+      /claude:plugin uninstall app@tools --scope project
+      ❯ Open plugin
+      Dismiss message
+      Changes applied. Reload now ^R
+      """
+    Then the plugin browser shows these hints:
+      """
+      ↑ ↓ navigate · Enter select
+      Esc back
+      """
+    When the user presses "Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ app
+      Status:       ● installed
+      Marketplace:  tools
+      Scope:        project (Local)
+      Version:      1.0.0
+      Installed components: Skills
+      ❯ Disable plugin
+      Uninstall
+      Info
+      Changes applied. Reload now ^R
+      """
+    When the user presses "Escape" in the plugin browser
+    Then the plugin browser marks the row "Open plugin"
+    When the user presses "Escape" in the plugin browser
+    Then the plugin browser marks the row "⊘ app stays installed: uninstall it from Local too.  [project]"
+
+  Scenario: Open plugin is gone when the catalog lost the plugin
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | app  | 1.0.0   |
+      | lib  | 1.0.0   |
+    Given the marketplace "tools" is added to the project scope
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Enter Enter Enter" in the plugin browser
+    When the user presses "Escape Right Right Right Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Message
+      Installed app.
+      Scope: [project]
+      /claude:plugin install app@tools --scope project
+      ❯ Open plugin
+      Dismiss message
+      Changes applied. Reload now ^R
+      """
+    When the marketplace "tools" stops offering the plugin "app"
+    When the user presses "Escape Left Left Enter" in the plugin browser
+    When the user presses "End Up Enter" in the plugin browser
+    When the user presses "Enter Right Enter" in the plugin browser
+    When the user presses "Right Right Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Message
+      Uninstalled app.
+      Scope: [project]
+      /claude:plugin uninstall app@tools --scope project
+      ❯ Dismiss message
+      Changes applied. Reload now ^R
+      """
+    When the user presses "Escape Down Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Message
+      Installed app.
+      Scope: [project]
+      /claude:plugin install app@tools --scope project
+      ❯ Dismiss message
+      Changes applied. Reload now ^R
+      """
+
+  Scenario: Dismissing a message removes that one alone
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | app  | 1.0.0   |
+      | lib  | 1.0.0   |
+      | lint | 1.0.0   |
+    Given the marketplace "tools" is added to the project scope
+    Given the user has run "/claude:plugin install app@tools --scope project"
+    Given the user has run "/claude:plugin install lib@tools --scope project"
+    Given the user has run "/claude:plugin install lint@tools --scope project"
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Right Space Down Space Down Space" in the plugin browser
+    When the user presses "Right Right" in the plugin browser
+    Then the tab strip names "Messages (3)"
+    When the user presses "Down Enter End Enter" in the plugin browser
+    Then the tab strip names "Messages (2)"
+    Then the plugin browser shows these rows:
+      """
+      ✓ Disabled lint.  [project]
+      /claude:plugin disable lint@tools --scope project
+      ❯ ✓ Disabled app.  [project]
+      /claude:plugin disable app@tools --scope project
+      1\u20132 of 2   Changes applied. Reload now ^R
+      """
+    When the user presses "Enter End Enter" in the plugin browser
+    Then the tab strip names "Messages (1)"
+    Then the plugin browser shows these rows:
+      """
+      ❯ ✓ Disabled lint.  [project]
+      /claude:plugin disable lint@tools --scope project
+      1\u20131 of 1   Changes applied. Reload now ^R
+      """

@@ -1896,6 +1896,9 @@ const lengths = {
   "G1-empty": 5,
   "G2-list": 20,
   "G3-scope": 23,
+  "G4-page": 24,
+  "G5-gone": 11,
+  "G6-dismiss": 17,
 };
 for (const [target, install, second, pending] of [
   ["user-base", 7, 9, 10],
@@ -3537,6 +3540,9 @@ if (mode === "--negative") {
       "G1",
       "G2",
       "G3",
+      "G4",
+      "G5",
+      "G6",
     ]) {
       const examples = cases.filter(({ id }) => id.split("-")[0] === route);
       assert.ok(examples.length, `missing route ${route}`);

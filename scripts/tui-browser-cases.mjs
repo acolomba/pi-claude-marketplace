@@ -330,6 +330,12 @@ const twoResults = catalog(
   [{ ...held(project), layers: twoLayers }, held(user, false, fmt)],
 );
 
+const threeHeld = catalog(
+  [tools(project)],
+  [app, lib, lintOffer],
+  [app, lib, lintOffer].map((plugin) => held(project, false, plugin)),
+);
+
 const half = catalog(offers.markets, offers.plugins, [held(user)]);
 const siblings = catalog([tools(user)], [app, { ...app, name: "lib" }]);
 
@@ -1282,6 +1288,15 @@ cases.push(
   route("G3-scope", twoResults, [
     "X Right Down Space Right Right Ctrl+S Left Left",
     "Enter End Up Enter End Enter Right Enter Back Right Right Ctrl+S Ctrl+S Exit",
+  ]),
+  route("G4-page", twoResults, [
+    "X Right Enter End Up Enter End Enter Right Enter Back",
+    "Down Space Right Right Down Enter Down Up Enter Back Down Back Exit",
+  ]),
+  route("G5-gone", repository, "X Enter Enter Enter Back Right Right Right Enter Back Exit"),
+  route("G6-dismiss", threeHeld, [
+    "X Right Space Down Space Down Space Right Right",
+    "Down Enter End Enter Enter End Enter Exit",
   ]),
   {
     ...route("L5", searchable, ["X", typed("lint"), "Enter Enter Enter Home Back Back Back Exit"]),

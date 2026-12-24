@@ -195,7 +195,9 @@ function at<T>(items: readonly T[], index: number): T {
   return item;
 }
 
-function same(a: PluginEntry, b: PluginEntry): boolean {
+type PluginName = Pick<PluginEntry, "name" | "marketplace">;
+
+function same(a: PluginName, b: PluginName): boolean {
   return a.name === b.name && a.marketplace === b.marketplace;
 }
 
@@ -653,7 +655,7 @@ export class PluginBrowser {
 
     return targets;
   }
-  private find(plugin: PluginEntry, scope: Scope): PluginEntry | undefined {
+  private find(plugin: PluginName, scope: Scope): PluginEntry | undefined {
     return this.markets
       .find((m) => m.name === plugin.marketplace && m.scope === scope)
       ?.plugins.find((p) => same(plugin, p));
@@ -806,16 +808,29 @@ export class PluginBrowser {
     });
     return items;
   }
-  private messageItems({ id }: Message): Item[] {
-    return [
-      {
-        label: "Dismiss message",
-        run: () => {
-          this.options.session.dismiss(id);
-          this.back();
-        },
+  /** The plugin of a message in the scope of its operation, else in the one the user started from. */
+  private subjectOf({ selection, from }: Message): PluginEntry | undefined {
+    const key = { name: selection.plugin, marketplace: selection.marketplace };
+    return this.find(key, selection.scope) ?? this.find(key, from);
+  }
+  private messageItems(message: Message): Item[] {
+    const plugin = this.subjectOf(message);
+    const dismiss = {
+      label: "Dismiss message",
+      run: () => {
+        this.options.session.dismiss(message.id);
+        this.back();
       },
-    ];
+    };
+    if (!plugin) {
+      return [dismiss];
+    }
+
+    const openPlugin = () => {
+      this.open(plugin);
+    };
+
+    return [{ label: "Open plugin", run: openPlugin }, dismiss];
   }
   private actions(page: Page): Item[] {
     switch (page.kind) {
@@ -977,6 +992,7 @@ export class PluginBrowser {
     const route = [...this.stack, this.position];
     const previous = route.find(({ page }) => page.kind === "detail");
     const catalog = route.find(({ page }) => page.kind === "catalog");
+    const message = route.find(({ page }) => page.kind === "message");
     this.dropFrame();
     this.markets = markets;
     this.lists = createBrowserList(markets);
@@ -988,6 +1004,11 @@ export class PluginBrowser {
     this.position = at(route, 0);
     if (!this.restoreList(this.position, catalog) || previous?.page.kind !== "detail") {
       return;
+    }
+
+    if (message) {
+      this.stack.push(this.position);
+      this.position = message;
     }
 
     const p = previous.page.plugin;

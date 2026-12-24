@@ -3907,7 +3907,14 @@ const pointerTargets = [
   },
   { title: "message row", text: "✓ Installed", route: toMessages, keys: [enter] },
   { title: "command of a message", text: "/claude:plugin", route: toMessages, keys: [enter] },
-  { title: "action of a message", text: "Dismiss message", route: toMessage, keys: [end, enter] },
+  { title: "marked action of a message", text: "❯ Open plugin", route: toMessage, keys: [enter] },
+  { title: "action of a message", text: "Dismiss message", route: toMessage, keys: [down] },
+  {
+    title: "marked last action of a message",
+    text: "Dismiss message",
+    route: [...toMessage, down],
+    keys: [enter],
+  },
   { title: "reload notice", text: reloadNotice, route: toReload, keys: [reloadKey] },
   {
     title: "reload notice at 60 columns",
@@ -5154,7 +5161,8 @@ describe("the page of a message", () => {
         "│ ⊘ Skipped lib",
         "Scope: [project]",
         "/claude:plugin enable",
-        "❯ Dismiss message",
+        "❯ Open plugin",
+        "Dismiss message",
       ].map((start) => text.findIndex((row) => row.startsWith(start)));
       assert.ok(!starts.includes(-1), page);
       assert.deepStrictEqual(
@@ -5202,7 +5210,7 @@ describe("the page of a message", () => {
     const ignored = view.key(enter);
     const next = view.key(down);
     const last = view.key(end);
-    const wheeled = wheel(view, -3);
+    const wheeled = [wheel(view, -3), wheel(view, -3)];
     view.terminal.columns = 60;
     const narrow = view.key(home);
 
@@ -5212,9 +5220,219 @@ describe("the page of a message", () => {
     assert.match(first, /^1\u2013\d+ of \d+$/mu);
     assert.match(first, /↑ ↓ scroll · Home\/End bounds/u);
     assert.match(next, /^2\u2013\d+ of \d+$/mu);
-    assert.match(last, /❯ Dismiss message/u);
+    assert.match(last, /Open plugin +┃\n❯ Dismiss message/u);
     assert.match(last, /Enter select/u);
-    assert.equal(focusedRow(wheeled), undefined);
+    assert.match(focusedRow(wheeled[0]!)!, /^❯ Open plugin/u);
+    assert.equal(focusedRow(wheeled[1]!), undefined);
     assert.match(narrow, /↑↓ scroll · Home\/End/u);
+  });
+});
+
+describe("Open plugin", () => {
+  const both = ["project", "user"] as const;
+  const entryIn = (scope: "project" | "user") => plugin({ scope, description: "from " + scope });
+  const about = { action: "install", plugin: "fmt", marketplace: "tools" } as const;
+
+  for (const { title, offered, scope, from, opened } of [
+    { title: "in the scope of the operation", offered: both, scope: "user", from: "project" },
+    {
+      title: "where the user started when its scope has no entry",
+      offered: ["project"],
+      scope: "user",
+      from: "project",
+      opened: "project",
+    },
+  ] as const) {
+    test("PBO-04: opens the entry " + title, async () => {
+      // arrange
+      const markets = offered.map((name) => market([entryIn(name)], { scope: name }));
+      const view = messagesView([kept("Done.", { selection: { ...about, scope }, from })], markets);
+
+      // act
+      const page = await view.press(enter, enter);
+      const back = await view.press(escape);
+
+      // assert
+      assert.ok(page.includes("from " + (opened ?? scope)), page);
+      assert.match(back, /‹ Message\nDone\.[\s\S]*❯ Open plugin\nDismiss message/u);
+    });
+  }
+
+  test("PBO-04: is not there for a plugin that no catalog has", () => {
+    // arrange
+    const elsewhere = market([entryIn("project")], { name: "other" });
+    const markets = [market([plugin({ name: "lib" })]), elsewhere];
+    const view = messagesView([kept("Done.")], markets);
+
+    // act
+    const page = view.key(enter);
+
+    // assert
+    assert.doesNotMatch(page, /Open plugin/u);
+    assert.match(page, /❯ Dismiss message/u);
+  });
+
+  test("a change made from there keeps the message under the page of the plugin", async () => {
+    // arrange
+    const held = [market([installed()])];
+    let markets = held;
+    const view = setup(held, { refresh: () => Promise.resolve(markets) });
+    view.session.add(kept("Done."));
+    await view.press(right, right, right, enter, enter);
+
+    // act
+    const disabled = await view.press(enter);
+    const message = await view.press(escape);
+    const list = await view.press(escape);
+    markets = [market([plugin({ name: "lib" })])];
+    const gone = await view.press(enter, enter, end, up, enter, end, enter, right, enter);
+
+    // assert
+    assert.match(disabled, /‹ fmt\n/u);
+    assert.match(message, /‹ Message\nDone\.\n[\s\S]*❯ Open plugin/u);
+    assert.match(list, /✓ Disabled fmt\.[\s\S]*❯ ✓ Done\./u);
+    assert.match(gone, /‹ Message\nDone\.\n[\s\S]*❯ Dismiss message/u);
+    assert.doesNotMatch(gone, /Open plugin/u);
+  });
+});
+
+test("PBO-04: Dismiss message leaves the marker on the next message or on the last one", () => {
+  // arrange
+  const view = messagesView(["first", "second", "third"].map((line) => kept(line)));
+
+  // act
+  const lists = [
+    [down, enter, end, enter],
+    [enter, end, enter],
+    [enter, end, enter],
+  ].map((keys) => keys.map((input) => view.key(input)).at(-1)!);
+
+  // assert
+  assert.deepStrictEqual(lists.map(focusedRow), [
+    "❯ ✓ first  [project]",
+    "❯ ✓ third  [project]",
+    undefined,
+  ]);
+  assert.match(lists[2]!, /No messages\. Operation results appear here\./u);
+});
+
+describe("the messages of a session", () => {
+  const notInstalled = { success: false, reload: false };
+  const secret = "Cannot clone https://alice:demo@example.test/m.git into /home/alice/m";
+  const results: {
+    title: string;
+    perform: () => Promise<BrowserResult>;
+    line: string;
+    isError?: boolean;
+  }[] = [
+    {
+      title: "a success",
+      perform: () => Promise.resolve(outcome()),
+      line: "Installed fmt.",
+    },
+    {
+      title: "a success with notes",
+      perform: () => Promise.resolve(outcome({ notes: ["first\n\nsecond", "third"] })),
+      line: "Installed fmt. first second third",
+    },
+    {
+      title: "another declaration",
+      perform: () =>
+        Promise.resolve(outcome({ ...notInstalled, declaration: "added", text: "Added Base." })),
+      line: "Added Base.",
+    },
+    {
+      title: "no change",
+      perform: () => Promise.resolve(outcome({ ...notInstalled, text: "Nothing to change." })),
+      line: "Nothing to change.",
+      isError: true,
+    },
+    {
+      title: "a refusal with credentials and paths",
+      perform: () =>
+        Promise.resolve(outcome({ ...notInstalled, text: secret, notes: ["see /home/alice/log"] })),
+      line: "Cannot clone https://***@example.test/m.git into m see log",
+      isError: true,
+    },
+    {
+      title: "a failure of our own code",
+      perform: () => Promise.reject(new Error("broken")),
+      line: "Command failed unexpectedly.",
+      isError: true,
+    },
+  ];
+  for (const { title, perform, line, isError = false } of results) {
+    for (const isClosed of [false, true]) {
+      const state = isClosed ? "a closed" : "an open";
+      test(`PBO-04: ${title} in ${state} browser adds one message`, async () => {
+        // arrange
+        const go = delayedCommand();
+        const view = setup(undefined, {
+          perform: ({ action }) =>
+            action === "install" ? go.promise.then(perform) : Promise.resolve(outcome()),
+        });
+        await view.press(enter, enter, enter);
+        if (isClosed) {
+          view.browser.handleInput("\x03");
+        }
+
+        // act
+        go.resolve(outcome());
+        await view.browser.settle();
+
+        // assert
+        const [message, ...others] = view.session.messages;
+        assert.ok(message);
+        assert.deepStrictEqual(others, []);
+        assert.deepStrictEqual(message, {
+          id: message.id,
+          lines: [line],
+          isError,
+          scopes: ["project"],
+          commands: ["/claude:plugin install fmt@tools --scope project"],
+          selection: {
+            action: "install",
+            plugin: "fmt",
+            marketplace: "tools",
+            scope: "project",
+            local: false,
+          },
+          from: "project",
+        });
+        assert.equal(view.exits(), Number(isClosed));
+      });
+    }
+  }
+
+  test("PBO-04: an Info or an offer that cannot be read adds no message", async () => {
+    // arrange
+    const failed = { ...notInstalled, info: undefined, text: "Cannot read fmt." };
+    const info = setup(undefined, { perform: () => Promise.resolve(outcome(failed)) });
+    const offer = setup(undefined, {
+      perform: () => Promise.resolve(outcome(offer.calls.length > 1 ? failed : {})),
+    });
+
+    // act
+    const screens = [await info.press(enter), await offer.press(enter, enter)];
+
+    // assert
+    assert.ok(
+      screens.every((screen) => screen.includes("Cannot read fmt.")),
+      screens.join("\n"),
+    );
+    assert.deepStrictEqual([info.session.messages, offer.session.messages], [[], []]);
+  });
+
+  test("PBO-04: a request to reload adds no message", async () => {
+    // arrange
+    const view = setup();
+    view.session.changed();
+
+    // act
+    await view.press(reloadKey);
+
+    // assert
+    assert.equal(view.next(), "reload");
+    assert.deepStrictEqual(view.session.messages, []);
   });
 });
