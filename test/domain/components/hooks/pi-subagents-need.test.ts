@@ -8,6 +8,7 @@ import {
 
 const agent = { type: "agent", prompt: "Check the call." };
 const prompt = { type: "prompt", prompt: "Check the call." };
+const command = { type: "command", command: "check" };
 const http = { type: "http", url: "http://localhost/check" };
 
 test("an eligible skill keeps its own marker when a later skill has no agent hook", () => {
@@ -84,6 +85,68 @@ for (const { label, config, expected } of [
     assert.deepStrictEqual(resolution, expected);
   });
 }
+
+for (const { label, config, expected } of [
+  {
+    label: "a PreToolUse command hook on Agent",
+    config: { PreToolUse: [{ matcher: "Agent", hooks: [command] }] },
+    expected: { agentHookFlags: { skillAgentHook: true } },
+  },
+  {
+    label: "a PostToolUseFailure command hook on Task, Agent after a Bash hook",
+    config: {
+      PreToolUse: [{ matcher: "Bash", hooks: [command] }],
+      PostToolUseFailure: [
+        { matcher: "Read", hooks: [command] },
+        { matcher: "Task, Agent", hooks: [command] },
+      ],
+    },
+    expected: { agentHookFlags: { skillAgentHook: true } },
+  },
+  {
+    label: "a PreToolUse command hook on Agent|Bash",
+    config: { PreToolUse: [{ matcher: "Agent|Bash", hooks: [command] }] },
+    expected: {},
+  },
+  {
+    label: "a PreToolUse command hook on the regular expression ^Agent$",
+    config: { PreToolUse: [{ matcher: "^Agent$", hooks: [command] }] },
+    expected: {},
+  },
+  {
+    label: "a PreToolUse command hook with no matcher",
+    config: { PreToolUse: [{ hooks: [command] }] },
+    expected: {},
+  },
+  {
+    label: "a UserPromptExpansion command hook on Agent",
+    config: { UserPromptExpansion: [{ matcher: "Agent", hooks: [command] }] },
+    expected: {},
+  },
+  { label: "no hooks", config: undefined, expected: {} },
+]) {
+  test(`HMAT-02: records the skill requirement for ${label}`, () => {
+    // arrange
+    const resolution = {};
+
+    // act
+    recordAgentHook(resolution, config, "skillAgentHook");
+
+    // assert
+    assert.deepStrictEqual(resolution, expected);
+  });
+}
+
+test("a plugin's own command hook on Agent sets no flag, because its entry carries the matcher", () => {
+  // arrange
+  const resolution = {};
+
+  // act
+  recordAgentHook(resolution, { PreToolUse: [{ matcher: "Agent", hooks: [command] }] });
+
+  // assert
+  assert.deepStrictEqual(resolution, {});
+});
 
 for (const { label, flags, expected } of [
   { label: "neither source", flags: {}, expected: false },

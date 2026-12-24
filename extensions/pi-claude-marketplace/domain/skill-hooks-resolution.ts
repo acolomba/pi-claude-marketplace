@@ -7,6 +7,7 @@ import path from "node:path";
 import { stripBom } from "../shared/bom.ts";
 
 import { recordMcpToolHook } from "./components/hooks/mcp-tool-need.ts";
+import { matcherMismatchedHooks } from "./components/hooks/partition.ts";
 import { recordAgentHook } from "./components/hooks/pi-subagents-need.ts";
 import { forkFrontmatterOf } from "./fork-plan.ts";
 import { httpHookHosts, type HooksResolution } from "./hooks-resolution.ts";
@@ -15,6 +16,7 @@ import { readSkillHooks } from "./skill-hooks.ts";
 import { parseSkillSourceFrontmatter } from "./skill-source-frontmatter.ts";
 
 import type { ComponentPathResolution } from "./component-paths.ts";
+import type { HooksConfig } from "./components/hooks/schema.ts";
 
 async function skillHooksValue(
   skillDir: string,
@@ -31,6 +33,21 @@ async function skillHooksValue(
   } catch {
     // Staging reports unreadable or malformed skills.
     return undefined;
+  }
+}
+
+// HEVT-02 / D-RG3-02: one call for all skills, so their regular expressions
+// share one time limit. A skill never runs a Notification hook (D-RG10-03).
+function recordMatcherMismatches(
+  resolution: HooksResolution,
+  skillHooks: readonly HooksConfig[],
+): void {
+  const mismatched = matcherMismatchedHooks({
+    PostModelSwitch: skillHooks.flatMap((hooks) => hooks.PostModelSwitch ?? []),
+  });
+  if (mismatched.length > 0) {
+    resolution.hookMatcherMismatches ??= [];
+    resolution.hookMatcherMismatches.push(...mismatched);
   }
 }
 
@@ -55,6 +72,7 @@ export async function resolveSkillHooks(
   // Resolution needs the partition only. The runtime compiles the predicates.
   const context = { homedir: pluginRoot, cwd: pluginRoot, projectRoot: pluginRoot };
   const hosts = new Set<string>();
+  const skillHooks: HooksConfig[] = [];
   for (const hooks of values) {
     if (hooks === undefined) {
       continue;
@@ -67,6 +85,7 @@ export async function resolveSkillHooks(
 
     recordAgentHook(resolution, parsed.value, "skillAgentHook");
     recordMcpToolHook(resolution, parsed.value, "skillMcpToolHook");
+    skillHooks.push(parsed.value);
     for (const host of httpHookHosts(parsed.value)) {
       hosts.add(host);
     }
@@ -86,6 +105,7 @@ export async function resolveSkillHooks(
     }
   }
 
+  recordMatcherMismatches(resolution, skillHooks);
   if (hosts.size > 0) {
     resolution.skillHttpHookHosts = [...hosts];
   }

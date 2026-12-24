@@ -218,7 +218,8 @@ interface MaterializableFields {
   // source, present when it holds at least one event. It is staged, never
   // saved in the installation record.
   hooksValue: Type.TOptional<Type.TUnsafe<HooksConfig>>;
-  // Plugin and skill hooks can commit separately. Neither counts as a fork.
+  // Plugin and skill hooks can commit separately. Neither counts as a fork. The
+  // skill flag also covers a tool matcher that names only `Agent` or `Task`.
   agentHook: Type.TOptional<Type.TLiteral<true>>;
   skillAgentHook: Type.TOptional<Type.TLiteral<true>>;
   // D-RG14-04: the plugin's own hooks, and the hooks of its skills, hold an MCP

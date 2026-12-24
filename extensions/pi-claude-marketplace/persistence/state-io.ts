@@ -114,7 +114,9 @@ const PLUGIN_INSTALL_RECORD_SCHEMA = Type.Object({
   // fork marker until a reinstall or an update writes it.
   forkCount: Type.Optional(Type.Integer({ minimum: 1 })),
   // The hooks and skills bridges can commit independently. Each records
-  // whether its staged files contain a runnable agent hook.
+  // whether its staged files contain a runnable agent hook. The skill flag also
+  // records a skill hook whose tool matcher names only `Agent` or `Task`, because
+  // the record holds no matcher of a skill's hooks (HMAT-01).
   agentHook: Type.Optional(Type.Literal(true)),
   skillAgentHook: Type.Optional(Type.Literal(true)),
   // D-RG14-04: whether the staged hooks of the plugin, and of its skills, hold

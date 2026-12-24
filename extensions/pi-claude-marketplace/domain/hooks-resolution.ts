@@ -59,7 +59,8 @@ export interface HooksResolution extends Pick<ComponentPathResolution, "supporte
   hookTypeMismatches?: MismatchedHook[];
   /**
    * HEVT-02 / D-RG3-02: the running hooks under a PostModelSwitch matcher that
-   * matches no Claude Code model name, one per handler, in declaration order.
+   * matches no Claude Code model name, one per handler, in declaration order,
+   * those of the plugin's own hooks before those of its skills.
    * They are staged, so they never move the plugin to `partially-available`.
    */
   hookMatcherMismatches?: MatcherMismatchedHook[];
