@@ -102,7 +102,7 @@ import type {
   ResourcesDiscoverEvent,
   ResourcesDiscoverResult,
 } from "./platform/pi-api.ts";
-import type { ChildHooksOffer } from "./shared/child-hooks-slot.ts";
+import type { ChildHooksOffer, OfferedReports } from "./shared/child-hooks-slot.ts";
 
 // D-PG6-07 / MREC-01: the hooks bridge names a record's MCP servers through
 // the one reader of its stored servers.
@@ -118,6 +118,8 @@ interface ChildHooksOffering {
   ) => (subject: S, ctx: ExtensionContext) => R;
   /** Whether this load's own offer stands. */
   readonly stands: () => boolean;
+  /** What the children of this load did themselves, and those of the load that holds the offer. */
+  readonly reports: OfferedReports;
   /** Ends all offers of this load. */
   readonly withdraw: () => void;
 }
@@ -152,16 +154,15 @@ function createChildHooksOffering(
     return host() !== undefined;
   }
 
-  const own: ChildHooksOffer = {
-    ...createChildHooks({
-      hydration: HOOKS_HYDRATION,
-      host,
-      expected: entry.registered,
-      hooked,
-      readLaunch: readForkLaunch,
-    }),
-    isOpen: stands,
-  };
+  const children = createChildHooks({
+    hydration: HOOKS_HYDRATION,
+    host,
+    expected: entry.registered,
+    hooked,
+    readLaunch: readForkLaunch,
+  });
+  const own: ChildHooksOffer = { ...children, isOpen: stands };
+  const offered = offeredReports();
 
   // Pi loads the extension again for each session, so a late offer of an
   // ended load would take the place of the new one's. Pi blocks a tool call
@@ -191,6 +192,14 @@ function createChildHooksOffering(
       return launch(subject, ctx);
     },
     stands,
+    // D-FCH-04: a load inside a child has its offer refused, so the children
+    // that it starts report to the main session. A load's own reports answer
+    // first, because pi-subagents can still show a child or end a fork after
+    // the withdrawal, and the child's start would run again.
+    reports: {
+      expected: offered.expected,
+      of: (key) => children.reports.of(key) ?? offered.of(key),
+    },
     withdraw: () => {
       withdrawn = true;
       session = undefined;
@@ -326,15 +335,12 @@ export default async function claudeMarketplaceExtension(
   // has a Pi of its own there.
   const childHooks = child ? undefined : createChildHooksOffering(pi, hookedPlugins);
   const acquireAgentGuard = childHooks?.offeredFirst(createAgentGuard(runRecord.limits));
-  // D-FCH-04: a load inside a child has its offer refused, so it reads the main
-  // session's reports. The children that it starts leave theirs there.
-  const childReports = childHooks && offeredReports();
   // D-RG6-03: a fork's child names its agent to its hooks by Claude Code's name.
   const hooksRuntime = buildRuntime({
     claudeAgent: typeof binding === "object" ? binding.claudeAgent : undefined,
     backgroundChild: child,
     acquireAgentGuard,
-    childReports,
+    childReports: childHooks?.reports,
   });
 
   // The offer is made before the runtime, and a child asks only later.
