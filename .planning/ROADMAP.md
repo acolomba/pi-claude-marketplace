@@ -181,7 +181,7 @@ The [case inventory](phases/01-persistent-browser-and-first-install/01-CASES.md)
   4. Keyboard paging, bounds and mouse controls reach the first and last rows of the full sorted or filtered list and show the visible range. With a fixed viewport, navigation formats only visible rows and a bounded margin as catalogs and histories grow.
   5. At 60×20 and above, the logo, glyphs, wrapped controls, focus and hints fit, including in monochrome. Empty lists, canceled clicks, drags, key releases and undersized terminals cannot activate hidden actions. Resizing restores the usable view.
 
-**Plans**: 8/9 plans executed in 9 waves
+**Plans**: 9/9 plans executed in 9 waves
 **UI hint**: yes
 
 Plans:
@@ -210,7 +210,7 @@ Plans:
 - [x] 02-08-PLAN.md — Run the full comparison and production audit on one tree.
 
 **Wave 9** *(blocked on Wave 8 completion)*
-- [ ] 02-09-PLAN.md — Show what an MCP server lacks in Info, and keep the hints during a long search.
+- [x] 02-09-PLAN.md — Show what an MCP server lacks in Info, and keep the hints during a long search.
 
 For large-list virtualization, measure row formatting and navigation with
 a fixed viewport as data grows. Measure full-set filtering and ranking
@@ -313,7 +313,7 @@ the same Inherit choice as the prototype’s Autoapply matrix.
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
 | 1. Persistent Browser and First Install | 17/17 | Complete    | 2026-12-23 |
-| 2. Search and Navigation | 8/9 | In Progress | - |
+| 2. Search and Navigation | 9/9 | In Progress | - |
 | 3. Fetch, Messages and Reload | 0/TBD | Not started | - |
 | 4. Compatibility and Batch Installs | 0/TBD | Not started | - |
 | 5. Installed Plugin Management | 0/TBD | Not started | - |

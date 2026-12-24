@@ -525,6 +525,23 @@ All checks in this table ran on revision `cf9772ee34b2c0abb40d82cd5bfad73fda875f
 
 The comparison now has 166 cases. Of these, 160 run at 120 by 40 too.
 
+### Repeat after the server facts and long searches
+
+The verification found that Info left out facts about MCP servers, and that a very long search pushed the hints off a small screen. Both are fixed, with cases D9-variables, D9-state and S20-long. All checks in this table ran on revision `84fd8a109d22bb4570eef7a44e7f672b1f9f599c` on 2026-12-24. No file under test changed between them.
+
+| Check | Result |
+| --- | --- |
+| `tui-scenarios.mjs` | 145 of 145 shared scenarios on the pin |
+| `tui-compare.mjs --self-test` | 34 of 34 |
+| `npm run test:tui` | 2 of 2, dark and light |
+| `tui-compare.mjs --all` | 2,698 of 2,698 cells, 28,643 of 28,643 steps, none missing, none failed. Report `/var/tmp/pbt/pi-tui-compare-QfvU6E` |
+| Cucumber with faults | adapter 181 of 181 and builtin 5 of 5 fail with an assertion at their named step |
+| Cucumber without faults | adapter 181 of 181 scenarios and 4,618 steps, builtin 5 of 5 and 97. Reports `/var/tmp/pbt/browser-cases.F2FWzK` |
+| Ledger | 186 rows. A newly recorded ledger is identical to the committed one |
+| `npm run check` | exit 0 |
+
+The comparison now has 169 cases. Of these, 163 run at 120 by 40 too.
+
 ### One failed Cucumber run
 
 The first clean run of the adapter profile failed in 1 of 177 scenarios. Its reports are in `/var/tmp/pbt/browser-cases.3Hvwnv`. In "Noninteractive browse rejects arguments before opening the browser", Pi in print mode did not end within 25 seconds.

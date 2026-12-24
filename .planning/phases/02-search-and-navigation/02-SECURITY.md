@@ -20,7 +20,7 @@ created: "2026-12-24"
 
 ## Threat Register
 
-The eight plans share the dependency check. The table counts it once. [02-CASES.md](02-CASES.md) lists the cases and the final evidence.
+The nine plans share the dependency check. The table counts it once. [02-CASES.md](02-CASES.md) lists the cases and the final evidence.
 
 | Threat ID | Category | Component | Severity | Disposition | Mitigation | Status |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -43,6 +43,10 @@ The eight plans share the dependency check. The table counts it once. [02-CASES.
 | T-02-17 | Repudiation | Repaired comparator rules | medium | mitigate | A repaired rule still changes known cells of the pin's frame only. The self-test plants one wrong cell beside each of them and requires a failure. | closed |
 | T-02-18 | Repudiation | scripts/tui-browser-evidence.json | medium | mitigate | Each row needs a run that fails with an AssertionError at its result step and a clean run that passes. The audits refuse a missing, an extra and a stale row. The executor reads each failure message before the candidate replaces the ledger. | closed |
 | T-02-19 | Information disclosure | Checklist search | high | mitigate | It uses the predicate of 02-02, which reads only the redacted source of an entry. A unit test searches for a part of the hidden credential and finds nothing. | closed |
+| T-02-20 | Information disclosure | Variable lines of Info | high | mitigate | The typed row holds names only, and info-rows.ts reads no environment. D9-variables and D9-state show names without values. | closed |
+| T-02-21 | Tampering | Server and variable names | high | mitigate | Each line passes `clean`. A unit test puts an escape sequence, a line end and a bidi mark into both names. | closed |
+| T-02-22 | Repudiation | Comparator rule `nameCompanion` | medium | mitigate | It changes one exact row to a constant, and a self-test covers it. | closed |
+| T-02-23 | Denial of service | A pasted search of any length | medium | mitigate | The sentence takes only the free rows of the list. S20-long and unit tests cover it. | closed |
 | T-02-SC | Tampering | Package installs | high | mitigate | Keep the locked dependencies. No install is planned. Require a package legitimacy audit and a blocking human review for [ASSUMED] or [SUS] before any proposed installation. Exclude [SLOP]. | closed |
 
 ## Accepted Risks Log
@@ -57,6 +61,7 @@ The eight plans share the dependency check. The table counts it once. [02-CASES.
 | --- | --- | --- | --- | --- |
 | 2026-12-24 | 20 | 18 | 2, both below the blocking level | Security auditor, on `896d0d25` |
 | 2026-12-24 | 20 | 20 | 0 | Orchestrator, on `cf9772ee` |
+| 2026-12-24 | 24 | 24 | 0 | Orchestrator, on `84fd8a10`. The four new entries were read against the code, without a new security audit |
 
 The audit left two entries open. T-02-05 needed the entry in the log above. T-02-15 needed a full comparison and Cucumber streams from the revision after the review fixes, and the run on `cf9772ee` gave them. The audit also asked for self-tests of two comparator rules (T-02-17), and `cf9772ee` added them.
 

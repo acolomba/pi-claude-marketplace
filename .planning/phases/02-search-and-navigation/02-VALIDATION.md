@@ -57,4 +57,4 @@ None planned. Every behavior has an automated check.
 
 ## Result
 
-The phase gate passed on `cf9772ee` on 2026-12-24. [02-CASES.md](02-CASES.md) has the numbers under "Repeat after the review fixes".
+The phase gate passed on `84fd8a10` on 2026-12-24. [02-CASES.md](02-CASES.md) has the numbers under "Repeat after the server facts and long searches".
