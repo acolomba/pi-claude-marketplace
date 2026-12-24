@@ -21,7 +21,17 @@
 4. A limited fork still refuses a forbidden tool, also when a hook fails, and the main session's environment and hook state do not change.
 5. The documents say which children run hooks and which do not, with evidence.
 
-**Plans**: TBD
+**Plans**: 0/9 plans executed
+
+- [ ] 01-01-PLAN.md — The hooks bridge in a foreground child: its own session, its own hook processes (wave 1)
+- [ ] 01-02-PLAN.md — The way into a child: the child entry, the slot and pi-subagents' registry (wave 1)
+- [ ] 01-03-PLAN.md — Start, end and notices of a foreground child (wave 2)
+- [ ] 01-04-PLAN.md — One side runs each event: the child lane and the observer (wave 2)
+- [ ] 01-05-PLAN.md — Hooks between the tool limits of a waiting fork (wave 2)
+- [ ] 01-06-PLAN.md — Switch the hooks on and restate the scenarios that change (wave 3)
+- [ ] 01-07-PLAN.md — Scenarios with real children, failures included, each with a red control (wave 4)
+- [ ] 01-08-PLAN.md — User documents, research pages and changelog (wave 5)
+- [ ] 01-09-PLAN.md — Decision rows, backlog, unsent drafts and codebase maps (wave 5)
 
 ### Completed milestones
 
