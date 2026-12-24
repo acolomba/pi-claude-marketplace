@@ -36,6 +36,18 @@ A plugin's hooks run inside a subagent that runs in Pi's own process while the m
 - The main session stops observing a child only after proof that the child's entry runs its hooks. Otherwise it observes as today, so no event is lost and none runs twice.
 - An agent that no plugin installed, such as `delegate` or a user's own agent, is the open question. Look for a way that changes no file of the user and imports nothing of pi-subagents. With no way, document the limit with evidence.
 
+### Settled after the research (2026-12-24)
+
+These replace the parts of "Direction to prove first" that they contradict. `01-RESEARCH.md` has the evidence. The orchestrator chose them under the research recommendations, and the maintainer has not confirmed them yet. PROJECT.md records them.
+
+- **D-FCH-01, reach:** the main session adds a small `child-hooks.ts` to pi-subagents' registry of required child extensions, which lives on `globalThis`. So the hooks run in every in-process child, those of `delegate` and of the user's own agents included, and no agent file changes. The adapter follows all six rules in the research. A conformance test guards the undocumented registry shape. No code imports pi-subagents.
+- **D-FCH-02, dispatch:** the entry calls a factory that the main session puts on `globalThis`. The factory registers the existing hooks bridge on the child's `pi` with its own `HooksRuntime` of the kind "foreground child". It receives the main session's id, session file and event bus.
+- **D-FCH-03, order in a fork:** `fork-child.ts` registers the early judge, then the bridge, then the late judge. `child-hooks.ts` stands aside there. If the factory fails, both judges still stand.
+- **D-FCH-04, handshake:** the child leaves `ready`, `started` and `ended` marks. Without a mark the main session observes as today. Only a mark is proof.
+- **D-FCH-05, agent hooks:** the launch of an agent hook's child gives no permission for hooks, so none run there.
+- **Limits to document:** a foreground child inside a background child, children of pi-dynamic-workflows, a child under a ceiling with `denyExtensions`, async hooks that end with the child, a nested child that names its launcher as the session, and MCP tools of a plugin in a child.
+- **Notices of a child:** show them through the main session if that is small. Otherwise document the limit.
+
 ### Discretion
 
 - The shape of the handshake between the two sides, the names, the modules, and the split into plans.
