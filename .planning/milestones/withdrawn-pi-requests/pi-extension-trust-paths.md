@@ -1,5 +1,7 @@
 # Pi: an extension cannot make its project files require trust
 
+Withdrawn. This project proposes no change to Pi ([D-RG-02](../../PROJECT.md)). The file stays as a record of the missing API.
+
 Patch: no patch exists; this report is not filed.
 Repository: https://github.com/earendil-works/pi
 Package version: 1.5.2, read as source, 2026-11-14.

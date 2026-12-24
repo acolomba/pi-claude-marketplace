@@ -1,5 +1,7 @@
 # Upstream fix for Pi: let input transforms skip template expansion
 
+Withdrawn. This project proposes no change to Pi ([D-RG-02](../../PROJECT.md)). The file stays as a record of the missing API.
+
 Patch: `pi-input-transform-expand.patch` (one commit, made with `git format-patch`).
 Repository: https://github.com/earendil-works/pi
 Base commit: `c9f4c7b` (`main` on 2026-11-02). Local branch: `fix/input-transform-expand-opt-out`.
@@ -111,7 +113,7 @@ Closes #<issue>
 ```sh
 git clone https://github.com/<you>/pi && cd pi
 git switch -c fix/input-transform-expand-opt-out
-git am /path/to/pi-claude-marketplace/.planning/upstream/pi-input-transform-expand.patch
+git am /path/to/pi-claude-marketplace/.planning/milestones/withdrawn-pi-requests/pi-input-transform-expand.patch
 npm ci --ignore-scripts && npm run check && ./test.sh
 git push -u origin fix/input-transform-expand-opt-out
 ```
