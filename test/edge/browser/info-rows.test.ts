@@ -5,6 +5,7 @@ import { describe, test } from "node:test";
 import {
   componentSummary,
   infoRows,
+  pageNote,
 } from "../../../extensions/pi-claude-marketplace/edge/browser/info-rows.ts";
 
 import type { PluginEntry } from "../../../extensions/pi-claude-marketplace/edge/browser/plugin-browser.ts";
@@ -177,6 +178,99 @@ describe("infoRows", () => {
     assert.deepStrictEqual(lines, [{ inspection: "⊘ unreadable" }]);
   });
 
+  for (const { title, note, lines } of [
+    {
+      title: "stays without a note about the options",
+      note: "Some files skipped",
+      lines: [{ inspection: "⊘ options not set" }, "Some files skipped"],
+    },
+    {
+      title: "goes for the note about one option",
+      note: 'required option "token" has no default, so it is not set',
+      lines: ['required option "token" has no default, so it is not set'],
+    },
+    {
+      title: "goes for the note about several options",
+      note: 'required options "a", "b" have no default, so they are not set',
+      lines: ['required options "a", "b" have no default, so they are not set'],
+    },
+  ]) {
+    test("the reason about options " + title, () => {
+      // arrange
+      const info = resolved({}, { reasons: ["options not set"], notes: [note] });
+
+      // act
+      const actual = facts(info);
+
+      // assert
+      assert.deepStrictEqual(actual, lines);
+    });
+  }
+
+  for (const { status, installed, reasons, lines } of [
+    {
+      status: "available",
+      installed: false,
+      reasons: ["installs disabled"],
+      lines: [{ inspection: "⊘ installs disabled" }],
+    },
+    { status: "disabled", installed: true, reasons: ["installs disabled"], lines: [] },
+    {
+      status: "disabled",
+      installed: true,
+      reasons: ["source missing"],
+      lines: [{ inspection: "⊘ source missing" }],
+    },
+  ] as const) {
+    test("Info of a plugin that is " + status + " with the reason " + String(reasons), () => {
+      // arrange
+      const info = resolved({}, { reasons });
+
+      // act
+      const actual = facts(info, { status, installed });
+
+      // assert
+      assert.deepStrictEqual(actual, lines);
+    });
+  }
+
+  const companions = [
+    { companion: "mcp", missing: false },
+    { companion: "pi-dynamic-workflows", missing: true },
+    { companion: "pi-subagents", missing: true },
+  ] as const;
+  test("Info names the missing companions before the loaded one and the dependencies", () => {
+    // arrange
+    const info = resolved({}, { requires: companions, dependencies: ["lib@tools"] });
+
+    // act
+    const lines = facts(info);
+
+    // assert
+    assert.deepStrictEqual(lines, [
+      "{requires pi-dynamic-workflows} Runtime requirement; installation can proceed.",
+      "{requires pi-subagents} Runtime requirement; installation can proceed.",
+      "Requires mcp",
+      "Dependencies: lib@tools",
+    ]);
+  });
+
+  for (const status of ["available", "unavailable"] as const) {
+    test("Info of a plugin that is " + status + " lists its dependencies", () => {
+      // arrange
+      const detail = (dependencies: string[]) => resolved({}, { dependencies });
+
+      // act
+      const [some, none] = [["lib@tools", "lint@tools"], []].map((dependencies) =>
+        facts(detail(dependencies), { status }),
+      );
+
+      // assert
+      assert.equal(some?.[0], "Dependencies: lib@tools, lint@tools");
+      assert.deepStrictEqual(none, some?.slice(1));
+    });
+  }
+
   test("Info of an unavailable plugin ends with what Partial cannot do", () => {
     // arrange
     const info = unresolved({ status: "unavailable", reasons: ["source missing", "lsp"] });
@@ -196,11 +290,17 @@ describe("infoRows", () => {
     ]);
   });
 
-  test("the install form shows the offer without its reasons and dependencies", () => {
+  test("the install form shows a missing companion and no loaded one, reason or dependency", () => {
     // arrange
     const info = resolved(
       { skills: ["app-skill"] },
-      { description: "Runs.", notes: ["A note."], reasons: ["lsp"], dependencies: ["lib@tools"] },
+      {
+        description: "Runs.",
+        notes: ["A note."],
+        reasons: ["lsp"],
+        requires: companions,
+        dependencies: ["lib@tools"],
+      },
     );
 
     // act
@@ -212,6 +312,8 @@ describe("infoRows", () => {
       "Status: available · Version: 1.0.0",
       "Skills · supported",
       "A note.",
+      "{requires pi-dynamic-workflows} Runtime requirement; installation can proceed.",
+      "{requires pi-subagents} Runtime requirement; installation can proceed.",
       "Runs.",
     ]);
   });
@@ -223,7 +325,7 @@ describe("infoRows", () => {
         hooks: [lenient(hostile, false, hostile)],
         mcp: [{ name: "plugin:app:" + hostile, unsupportedFeature: hostile }],
       },
-      { dependencies: [hostile] },
+      { dependencies: [hostile], notes: [`required option "${hostile}" has no default`] },
     );
 
     // act
@@ -233,6 +335,7 @@ describe("infoRows", () => {
     assert.deepStrictEqual(lines, [
       "⊖ Hook: " + harmless + "(" + harmless + ") · unsupported",
       "⊖ MCP server: " + harmless + " · unsupported \u2014 " + harmless,
+      'required option "' + harmless + '" has no default',
       "Dependencies: " + harmless,
     ]);
   });
@@ -280,6 +383,31 @@ describe("componentSummary", () => {
 
       // assert
       assert.equal(summary, expected);
+    });
+  }
+});
+
+describe("pageNote", () => {
+  for (const { status, reasons, note } of [
+    { status: "unavailable", reasons: ["source missing", "lsp"], note: "source missing" },
+    { status: "unavailable", reasons: undefined, note: "Unavailable; see Info." },
+    {
+      status: "partially-installed",
+      reasons: ["lsp"],
+      note: "Installed without its unsupported content; see Info.",
+    },
+    { status: "partially-available", reasons: ["lsp"], note: "" },
+    { status: "installed", reasons: undefined, note: "" },
+  ] as const) {
+    test("a plugin that is " + status + " with " + String(reasons) + " says " + note, () => {
+      // arrange
+      const info = resolved({}, reasons && { reasons });
+
+      // act
+      const actual = pageNote({ plugin: plugin({ status }), info });
+
+      // assert
+      assert.equal(actual, note);
     });
   }
 });

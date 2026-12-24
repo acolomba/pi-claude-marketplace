@@ -96,15 +96,53 @@ export function componentSummary({ plugin, info }: InspectedPlugin): string {
   return lead + kept + (lost && " · unsupported: " + lost);
 }
 
-/** The hooks and servers that Pi leaves out, then every reason of the plugin's row. */
-function problemRows({ info }: InspectedPlugin): DocumentLine[] {
+/** The sentence that the info command writes about required options without a default. */
+const optionNote = /^required options? "/u;
+
+/** Drops what another line says better, and what an install has made untrue. */
+function shownReasons({ plugin, info }: InspectedPlugin): readonly string[] {
+  return (info.reasons ?? []).filter((reason) => {
+    if (reason === "options not set") {
+      return info.notes?.some((note) => optionNote.test(note)) !== true;
+    }
+
+    // After an install the page keeps what was read about the offer.
+    return reason !== "installs disabled" || !plugin.installed;
+  });
+}
+
+/** The hooks and servers that Pi leaves out, then the reasons of the plugin's row. */
+function problemRows(detail: InspectedPlugin): DocumentLine[] {
   return [
-    ...leftOut(info).map(
+    ...leftOut(detail.info).map(
       ({ name, feature }) =>
         "⊖ " + name + " · unsupported" + (feature === undefined ? "" : " \u2014 " + feature),
     ),
-    ...(info.reasons ?? []).map((reason) => ({ inspection: "⊘ " + clean(reason) })),
+    ...shownReasons(detail).map((reason) => ({ inspection: "⊘ " + clean(reason) })),
   ];
+}
+
+/** The companion extensions that a plugin needs and Pi has not loaded, or has. */
+function companionRows(info: PluginInfoRow, missing: boolean): string[] {
+  const requires = info.componentsResolved ? (info.requires ?? []) : [];
+  return requires
+    .filter((requirement) => requirement.missing === missing)
+    .map(({ companion }) =>
+      missing
+        ? "{requires " + companion + "} Runtime requirement; installation can proceed."
+        : "Requires " + companion,
+    );
+}
+
+/** The sentence above the description on the page of a plugin, if it needs one. */
+export function pageNote({ plugin, info }: InspectedPlugin): string {
+  if (plugin.status === "unavailable") {
+    return clean(info.reasons?.[0] ?? "Unavailable; see Info.");
+  }
+
+  return plugin.status === "partially-installed"
+    ? "Installed without its unsupported content; see Info."
+    : "";
 }
 
 /** What stays unknown before a fetch, and what an install cannot change. */
@@ -125,9 +163,9 @@ export function infoRows(detail: InspectedPlugin, mode: "info" | "install"): Doc
   const description =
     clean(info.description ?? plugin.description ?? "") || "No description provided.";
   const supported = supportedKinds(info).map((kind) => kind + " · supported");
-  const notes = (info.notes ?? []).map(clean);
+  const needs = [...(info.notes ?? []).map(clean), ...companionRows(info, true)];
   if (mode === "install") {
-    return [title, state + " · " + version, ...supported, ...notes, description];
+    return [title, state + " · " + version, ...supported, ...needs, description];
   }
 
   const dependencies = (info.dependencies ?? []).map(clean).join(", ");
@@ -138,7 +176,8 @@ export function infoRows(detail: InspectedPlugin, mode: "info" | "install"): Doc
     description,
     ...supported,
     ...problemRows(detail),
-    ...notes,
+    ...needs,
+    ...companionRows(info, false),
     ...(dependencies ? ["Dependencies: " + dependencies] : []),
     ...limitRows(plugin),
   ];

@@ -7,7 +7,7 @@ import { marketplaceDescription } from "../marketplace-counts.ts";
 
 import { createBrowserList, emptyText, firstFilters, nearestAction } from "./browser-list.ts";
 import { caption, clean, cleanLine, cut, plain, proseRows, safeProse } from "./browser-text.ts";
-import { componentSummary, infoRows, marks, pluginId, statusWords } from "./info-rows.ts";
+import { componentSummary, infoRows, marks, pageNote, pluginId, statusWords } from "./info-rows.ts";
 import { PointerTracker } from "./pointer.ts";
 import { CutRing, SearchEditor, typedText } from "./text-editor.ts";
 import { offsetAt, pageMove, rangeText, scrollGlyph, thumbOf, windowOf } from "./viewport.ts";
@@ -1332,35 +1332,32 @@ export class PluginBrowser {
     fields.push(["Version", p.version ?? "unknown"]);
     const description = clean(info.description ?? p.description ?? "");
     const summary = componentSummary(detail);
+    const note = pageNote(detail);
     const width = this.width - 3;
     const body = description ? proseRows(description, width) : [];
     const room = space - this.items.length - 1;
-    const least = Number(!!description) + Number(!!summary);
-    const packed = p.installed && description && room < fields.length + least + 2;
-    const lines = packed
+    const least = Number(!!note) + Number(!!description) + Number(!!summary);
+    const packed = p.installed && room < fields.length + least + (description ? 2 : 0);
+    const head = packed
       ? [this.packed(fields, 0, 3), this.packed(fields, 1, 2)]
       : this.fields(fields);
-    if (!packed && least && room - lines.length > least) {
-      lines.push("");
-    }
-
-    const gap = !packed && least === 2 && room - lines.length > least;
-    const limit = room - lines.length - Number(!!summary) - Number(gap);
+    let free = packed ? 0 : room - head.length - least;
+    const gap = (wanted: boolean) => (wanted && free-- > 0 ? [""] : []);
+    const above = gap(least > 0);
+    const aboveSummary = gap(!!summary && least > 1);
+    const belowNote = gap(!!note && !!description);
+    const row = (text: string) => (text ? ["  " + cut(text, width)] : []);
+    const start = [...head, ...above, ...row(note), ...belowNote];
+    const end = [...aboveSummary, ...row(summary)];
+    const limit = room - start.length - end.length;
     if (body.length > limit) {
       const remainder = body.splice(limit - 1);
       body.push(cut(remainder.join(" "), width));
     }
 
-    lines.push(...body.map((line) => "  " + line));
-    if (gap) {
-      lines.push("");
-    }
-
-    if (summary) {
-      lines.push("  " + cut(summary, width));
-    }
-
-    return [...lines, ""];
+    // A short screen has no free row to part the actions from the fields.
+    const below = least || this.height >= 24 ? [""] : [];
+    return [...start, ...body.map((line) => "  " + line), ...end, ...below];
   }
   /** Cuts out the visible part of a text and keeps its range and what can scroll. */
   private textWindow(rows: readonly string[], room: number): string[] {

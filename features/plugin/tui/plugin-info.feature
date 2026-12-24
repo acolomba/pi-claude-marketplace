@@ -117,7 +117,7 @@ Feature: Plugin TUI plugin info
       | marketplace name               | tools          |
       | marketplace scope              | project        |
       | needs reload                   | false          |
-      | plugin components resolved     | false          |
+      | plugin components resolved     | true           |
       | plugin id                      | lib@tools      |
       | plugin name                    | lib            |
       | plugin reasons                 | source missing |

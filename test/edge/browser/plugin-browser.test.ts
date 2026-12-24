@@ -1684,6 +1684,113 @@ for (const { status, held, summary } of [
   });
 }
 
+const fieldsOf = (status: string) => [
+  "Status:       " + status,
+  "Marketplace:  tools",
+  "Version:      1",
+];
+
+/** The rows of a page between its title and Info, with the blank ones. */
+function pageRows(view: View): string[] {
+  const rows = frameOf(view).map((row) => row.trim());
+  return rows.slice(rows.findIndex((row) => row.startsWith("‹ ")) + 1, rows.indexOf("❯ Info"));
+}
+
+const unavailable = { reasons: ["source missing"], componentsResolved: false } as const;
+for (const { title, rows, held, info, expected } of [
+  {
+    title: "parts the note from the description",
+    rows: 32,
+    held: plugin({ status: "unavailable" }),
+    info: unavailable,
+    expected: ["", ...fieldsOf("⊘ unavailable"), "", "source missing", "", "Code formatter", ""],
+  },
+  {
+    title: "ends with the note without a description",
+    rows: 32,
+    held: plugin({ status: "unavailable", description: undefined }),
+    info: unavailable,
+    expected: ["", ...fieldsOf("⊘ unavailable"), "", "source missing", ""],
+  },
+  {
+    title: "keeps a blank row above the actions from 24 rows",
+    rows: 24,
+    held: plugin({ status: "remote", description: undefined }),
+    info: { componentsResolved: false } as const,
+    expected: ["", ...fieldsOf("◌ remote"), ""],
+  },
+  {
+    title: "has no blank row above the actions below 24 rows",
+    rows: 23,
+    held: plugin({ status: "remote", description: undefined }),
+    info: { componentsResolved: false } as const,
+    expected: fieldsOf("◌ remote"),
+  },
+]) {
+  test("PBC-04: the page of a plugin " + title, async () => {
+    // arrange
+    const status = held.status === "remote" ? "remote" : "unavailable";
+    const view = setup([market([held, plugin({ name: "last" })])], {
+      perform: () => Promise.resolve(outcome({ info: { name: "fmt", status, ...info } })),
+    });
+    view.terminal.rows = rows;
+
+    // act
+    await view.press(right, right, enter, enter, enter);
+
+    // assert
+    assert.deepStrictEqual(pageRows(view), expected);
+  });
+}
+
+test("PBC-04: a crowded page of a partial installation keeps its last action in view", async () => {
+  // arrange
+  const held = installed({ scope: "user", status: "partially-installed", description: undefined });
+  const view = setup([market([held], { scope: "user" })], {
+    perform: ({ action }) =>
+      Promise.resolve(
+        action === "info"
+          ? inPart("partially-installed")
+          : outcome({ success: false, text: "Refused", notes: ["one", "two"] }),
+      ),
+  });
+  view.terminal.columns = 60;
+  view.terminal.rows = 20;
+
+  // act
+  const screen = await view.press(right, enter, enter);
+
+  // assert
+  assert.match(
+    screen,
+    /see Info\.\n(?:.+\n){1,2}.*Disable plugin\nUninstall\nInstall in Project scope\nInfo\n⊘ Refused/u,
+  );
+  assert.equal(view.browser.render(60).length, 20);
+});
+
+test("PBC-04: Info and its page run the offline info command alone", async () => {
+  // arrange
+  const remote = plugin({ status: "remote", version: undefined });
+  const view = setup([market([remote])], {
+    perform: () =>
+      Promise.resolve(
+        outcome({ info: { name: "fmt", status: "remote", componentsResolved: false } }),
+      ),
+  });
+
+  // act
+  const info = await view.press(enter, enter);
+
+  // assert
+  assert.match(
+    info,
+    /‹ Info\n◌ fmt@tools[\s\S]*Compatibility unknown until the source is fetched/u,
+  );
+  assert.deepStrictEqual(view.calls, [
+    { action: "info", plugin: "fmt", marketplace: "tools", scope: "project" },
+  ]);
+});
+
 test("PBC-04: a long component row is cut to the width of the page", async () => {
   // arrange
   const servers = Array.from({ length: 9 }, (_, i) => ({ name: "plugin:fmt:server-" + String(i) }));
@@ -2263,6 +2370,25 @@ function fieldRow(screen: string): string | undefined {
 function focusedRow(screen: string): string | undefined {
   return screen.split("\n").find((line) => line.startsWith("❯ "));
 }
+
+test("PBC-04: an unreadable catalog keeps its warning while a search is active", () => {
+  // arrange
+  const view = setup([
+    names("app", "lint"),
+    market([], { name: "broken", scope: "user", pluginCount: undefined }),
+  ]);
+
+  // act
+  for (const input of "lint") {
+    view.key(input);
+  }
+
+  // assert
+  const screen = view.key(enter);
+  assert.match(screen, /❯ ○ lint \(available\)/u);
+  assert.doesNotMatch(screen, /○ app/u);
+  assert.match(screen, /⊘ Cannot read broken \[user\]\./u);
+});
 
 test("TUI-S42: a search and two Enters without a frame between them open the best match", () => {
   // arrange
