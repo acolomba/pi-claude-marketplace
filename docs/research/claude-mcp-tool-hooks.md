@@ -379,6 +379,17 @@ So a wrong type in `reason` or `additionalContext` fails on both events. One in 
 
 `[probe]` In print mode, `SessionEnd` at process exit read `MCP server "srv" is not connected` (runs `allev` and `send`). The server got no call.
 
+In this extension under pi-mcp-adapter, the scenarios of [`features/hook/mcp-tool-sessions.feature`](../../features/hook/mcp-tool-sessions.feature) run a `SessionStart` hook of this type in a real Pi 1.9.1 session (D-RG14-05). These are the calls that the server got.
+
+| Step in Pi                  | Source that the hook sent |
+| --------------------------- | ------------------------- |
+| Pi starts                   | no call                   |
+| Pi starts with `--continue` | no call                   |
+| `/new`                      | `clear`                   |
+| a resume in the session     | `resume`                  |
+| a fork                      | `fork`                    |
+| `/reload`                   | no call                   |
+
 ### The lines after `/compact`
 
 `[probe]` In the run `once`, `/compact` answered with one text: the word `Compacted`, then one line for each `PostCompact` hook, HTTP hooks included. Nothing else was shown for these hooks. `<url>` stands for the hook's address on loopback.
@@ -563,6 +574,5 @@ Claude Code:
 pi-mcp-adapter:
 
 - Answers between 60 KB and 20 MB. Somewhere between them the result changes from cut text to `call_failed`.
-- `SessionStart` after a resume in the session or a fork. Only `/new` was run.
 - Servers with the `eager` and `keep-alive` lifecycles, and an HTTP server or a sign-in.
 - The code `connect_failed`. A server that did not start gave `server_backoff` in every run.
