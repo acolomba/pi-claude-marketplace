@@ -352,7 +352,7 @@ In a terminal without inverse styling, the full tab strip from 80 columns does n
 
 ### Allowances that stay in the comparison
 
-I read every rule of `scripts/tui-compare.mjs` and `scripts/tui-scenarios.mjs` on 2026-12-23 and compared it with the table in [01-CASES.md](../01-persistent-browser-and-first-install/01-CASES.md). No rule for a control of this area was left, so none was deleted. Each remaining rule was used by at least one cell of the earlier runs of this area.
+I read every rule of `scripts/tui-compare.mjs` and `scripts/tui-scenarios.mjs` on 2026-12-23 and compared it with the table in [01-CASES.md](../01-persistent-browser-and-first-install/01-CASES.md). No rule for a control of this area was left, so none was deleted. Each remaining rule was used in the full comparison below.
 
 | Rules | End |
 | --- | --- |
@@ -367,3 +367,106 @@ Three rules have no end, because each is a decided difference and not a hidden c
 - D-PBT-06: the marker of the removal question in a terminal without inverse styling.
 - D-PBT-07: installed names in alphabetical order on the page of a marketplace.
 - PBC-04: the line `Dependencies:` in Info. The pin has no such line, and this area must show what a plugin needs.
+
+### Where the two sides are not compared
+
+- F17 is proved in Pi only, by case P7 and a unit test. The comparison ends that route before the click.
+- A long Browse list, P9 and P15 have no comparison in Browse. At 60 and 61 columns the pin gives `Bootstrap ^B` a row of its own, so its list has one row less until Bootstrap ships in Phase 6. The catalog of a marketplace is compared at every size. For Browse, only the Cucumber scenario of P15 has a list that does not fit.
+- TUI-S87 is not written and not proved. It drops the search hint and then the movement hint when the footer is too wide, and no hint of today is that wide. Phase 4 must write it with its test, because `i install N` is the first wider hint and because the rest of TUI-S87 is about that key.
+
+## Source audit
+
+This is the audit table of [02-08-PLAN.md](02-08-PLAN.md), checked row by row against the proofs above. It stands in for the decision coverage of the GSD tools, which cannot read the decisions of 02-CONTEXT.md. Rows that I had to correct say so.
+
+| Source | ID | Required outcome | Status | Proof |
+| --- | --- | --- | --- | --- |
+| Goal | 1 | Tabs by key and mouse, Escape, independent views, focus | Covered | N3, N9, N13, F1, P7 |
+| Goal | 2 | Scope order, field editing, a paste cannot submit | Covered | F1, T2, T6, T14, T16 |
+| Goal | 3 | Search equals the command, filters, rows and Info | Covered | S1, F12, F19, D6 to D11 |
+| Goal | 4 | Paging, mouse, range, bounded work | Covered | P8, P9, P15, the tests titled `PBC-07` |
+| Goal | 5 | 60 by 20 and above, monochrome, no hidden action | Covered | P2, K4, L5, L6, the full matrix |
+| Requirement | PBN-03 | Tabs and Escape | Covered | N3, N9, N17, P7 |
+| Requirement | PBN-04 | View state and focus | Covered. F17 in Pi only | N13, N14, S24, F17, F19 |
+| Requirement | PBN-05 | Scope order and memory | Covered | F1, F21, N12, P5 |
+| Requirement | PBN-06 | Paging, bounds, mouse | Covered | N19, P1 to P19 |
+| Requirement | PBN-07 | Editing with Unicode | Covered | S11, T1 to T18, P6 |
+| Requirement | PBN-08 | Fit, hints, monochrome, recovery | Covered for each hint that exists. TUI-S87 is open | S9, F9, F20, L5, L6, K4, the full matrix |
+| Requirement | PBC-02 | Matching, order, no limit | Covered | S1, S11, P8 |
+| Requirement | PBC-03 | Statuses and marketplace checklist | Covered | S3, F9 to F22 |
+| Requirement | PBC-04 | Rows and Info with unknowns | Covered, with the assumption in [02-07-SUMMARY.md](02-07-SUMMARY.md): nothing proves that the list of facts is complete | D1 to D12 |
+| Requirement | PBC-07 | Work per key and per wheel step | Covered | The tests titled `PBC-07` at 100 and 2,000 plugins, and the timings below |
+| Research | Module split, cache rule | Six new modules, one kept result for each list | Covered | `browser-list`, `browser-text`, `info-rows`, `pointer`, `text-editor` and `viewport`, each with its test pair |
+| Research | Harness gaps, restaging | Keys, readers, pointer, expired rules | Covered | The self-test and both audits |
+| Research | Security patterns | Six threat patterns | Covered. Corrected: T-02-10 has two tests in place of the one that swaps a plugin under an open press, because no refresh can happen there | T-02-03, T-02-04, T-02-06 to T-02-14, T-02-19. T-02-05 is an accepted risk |
+| Research | Scale | Timings, and no test asserts a time | Covered | 02-01-SUMMARY.md and "Timings" below |
+| Research | Documentation | Guide, README, CHANGELOG | Covered | `docs/interactive-tui-harness.md`, both READMEs, `CHANGELOG.md` |
+| Context | Tabs and view state | TUI-S14, S23, S24, S46, S47, S53, S100, S105 | Corrected: partly covered | N rows, F1, F19. In TUI-S46 the focus after an add belongs to Phase 6, and in TUI-S105 the parts about Help, messages and Changes belong to later areas. TUI-S100 has one part without a committed test: when a resize makes the whole source of a marketplace fit, `Info` goes and `Browse plugins` gets the marker. I saw that work in a run by hand |
+| Context | Search | TUI-S27, S34, S42, S101, S113, D-PBT-07 | Covered | S rows, F12, F15, and the unit tests with these IDs |
+| Context | Search | TUI-S87 | Corrected: not covered | See the section above. Phase 4 |
+| Context | Scope and Filters | TUI-S09, S10, S25, S32, S40, S43, S118 | Covered. In TUI-S118 the parts about Reset and bulk actions belong to later areas | F rows |
+| Context | Text editing | TUI-S86, S92 to S94, S96 to S98, S111 | Covered | T rows |
+| Context | Pointer and scrolling | TUI-S16, S18, S81, S83, S88 | Covered | P rows |
+| Context | Rows and Info | PBC-04 order and wording | Covered | D rows |
+| Context | Structure, Scale, Evidence | Modules, counting tests, row step | Covered | The tests titled `PBC-07` and the scrollbar step of P8 |
+| Context | Verify what exists | TUI-S05, S12, S17, S26, S28 to S30, S39, S41, S49, S79, S102, S110 | Covered. The part of TUI-S79 that counts hidden checked rows belongs to Phase 4 | N8, P8, D1, D2, D3, L7, the unit tests titled `TUI-S30` and `TUI-S39`, the full matrix |
+| Context | D-PBT-01, D-PBT-02, D-PBT-04 to D-PBT-06 | The pin first, one area at a time, the result document, the marker | Covered | This file, and the rules that stay in the comparison |
+
+The tabs Pending, Messages and Settings, the Source field, the install checkboxes with `i`, and Help are not part of this area. D-PBT-03 belongs to the area of Autoapply.
+
+## Prohibitions that a person must judge
+
+No tool checks these sentences as a whole. Each row says where to look.
+
+| Rule | Where the proof is |
+| --- | --- |
+| PBN-04. The browser must never act on a plugin, or give it focus, only because its name equals the name of the item that had the focus | Case N13. The unit tests titled `PBN-04` |
+| PBC-02. A search must never confirm text that the browser hides, such as a credential in a marketplace source | Case S3. The unit tests titled `TUI-S101` |
+| PBC-02. A search must not use the network, write a file or change installation state | T14 and T15 compare the files of both scopes. F9 and D11 count the git requests. `browser-list.ts` has no input or output |
+| PBN-08. A comparison rule must never take its expected cell from the output of Pi | The rules of `scripts/tui-compare.mjs`, which change the frame of the pin. The self-test |
+| PBN-07. A cut or a search text must never reach the system clipboard, a file or a later browser | Case T12 for a later browser. `CutRing` in `text-editor.ts` has no output |
+| PBN-07. A paste must never run an action | Cases T14 and T15. The unit test titled `TUI-S111` |
+| PBC-03. An empty list must never hide that a filter, a scope or a search caused it | Cases S20, F19, F20 and F21. The unit tests titled `TUI-S27`, one for each sentence |
+| PBN-05. A scope choice or a filter must never change a record, or run an action in another scope than the row names | Cases F1, F12 and N12. The unit tests titled `PBN-05`, which press the key in one burst with Ctrl+S |
+| PBN-06. No action may be reachable by pointer only | The unit tests titled `TUI-S83`, one for each kind of target with the keys that do the same |
+| PBN-06. A press, a canceled click or an event of another button must never change an installation, a configuration or a choice | Case P2 compares the files of both scopes. The unit tests titled `TUI-S81` and `TUI-S88` |
+| PBC-04. An unknown or unsupported fact must never read as supported or compatible | Cases D6 and D11. The unit tests of `info-rows.ts` titled `PBC-04`. An unavailable plugin with readable files lists `Skills · supported` above its reasons, as the prototype does |
+| PBC-04. Info must never start a download to fill an unknown | Case D11: the git host receives no request. The unit test "Info and its page run the offline info command alone" |
+| PBN-08. A terminal below the minimum size must never act on input for a hidden control | Cases K4 and L6. L6 sends text, Enter and a click on a hidden option, then compares the files of both scopes. The unit test "ignores the pointer in a terminal that is too small" |
+| PBN-08. Focus must never be shown by color alone | Cases L5 and M3-plain, and every cell of the monochrome theme. Without inverse styling, the full tab strip does not show the open tab, on the pin and in Pi |
+
+## Final evidence
+
+All runs used revision `b37949377c83b33334a832ff78e0b65beac77a05` with Node v26.15.1 on Linux, on 2026-12-23 and 2026-12-24. Between the first run and the last one no file of the repository changed. The commit after it changes only the ledger and the planning files.
+
+| Check | Result |
+| --- | --- |
+| `tui-reference.mjs --probe` | 3 of 3 |
+| `tui-scenarios.mjs` | 140 of 140 shared scenarios on the pin |
+| `tui-compare.mjs --self-test` | 31 of 31 |
+| `npm run test:tui` | 2 of 2, dark and light |
+| `tui-compare.mjs --all` | 2,618 of 2,618 cells, 27,769 of 27,769 steps, none missing, none failed. 5,948 seconds. Report `/var/tmp/pbt/pi-tui-compare-OwtjrE` |
+| Cucumber with faults | adapter 177 of 177 and builtin 3 of 3 fail with an assertion at their named step |
+| Cucumber without faults | adapter 177 of 177 scenarios and 4,519 steps, builtin 3 of 3 and 60. Reports `/var/tmp/pbt/browser-cases.gLBDXM` |
+| Ledger | 180 rows. 115 of them changed, and only in the line number of the assertion |
+
+The comparison has 164 cases. Each runs at 60 by 20, 61 by 21, 79 by 24, 80 by 24 and 100 by 32 in dark, light and monochrome. 158 of them also run at 120 by 40 in dark. The five K4 cases and L6 do not, because they bring their own small terminal. I counted the cells from `matrix.json` and compared the number of steps with each `run.json`. 4,710 steps matched without any rule, and 23,059 matched after the rules above.
+
+### One failed Cucumber run
+
+The first clean run of the adapter profile failed in 1 of 177 scenarios. Its reports are in `/var/tmp/pbt/browser-cases.3Hvwnv`. In "Noninteractive browse rejects arguments before opening the browser", Pi in print mode did not end within 25 seconds.
+
+The cause is in the Cucumber harness and not in the browser. The harness gives a Pi for one command a compile cache that is empty at the start of each run, while a Pi in a terminal uses one that stays. The order of the scenarios is random. When a print-mode or json-mode command is the first user of that cache in a worker, Pi compiles the whole extension within the 25 seconds of the step. I ran that scenario alone twice, with four workers each. All eight commands were the first in their worker, and each took 21.8 to 22.7 seconds. In a warm worker they take about 2 seconds. A busy machine passes the limit.
+
+The runner for one command came with #332 and is on `main`. I did not change it, because the file is outside this work and a change would end the freeze. I ran all four streams again in a new folder on the same revision, and all passed. Until the harness is fixed, this failure can come back in any run, also in CI. It is recorded in [deferred-items.md](deferred-items.md).
+
+### Timings
+
+A script outside the repository called the browser and its list directly at 100 by 32, with one marketplace of available plugins. Each value is the median and the 95th percentile, in milliseconds. "Down" is one key and its frame, 60 times. "Search" is one filter and ranking of the whole set for a new query of three words, 40 times. The machine had other work at the time. No test checks a time.
+
+| Plugins | Down, median | Down, p95 | Descriptions read for each Down | Search, median | Search, p95 | Matches |
+| --- | --- | --- | --- | --- | --- | --- |
+| 100 | 0.46 | 0.85 | 11 | 0.21 | 0.52 | 36 |
+| 1,000 | 0.43 | 0.62 | 11 | 3.01 | 5.33 | 482 |
+| 10,000 | 0.44 | 0.62 | 11 | 49.01 | 93.62 | 5,805 |
+
+Moving in a list does not depend on its length. A letter typed in a search of 10,000 plugins takes about 50 milliseconds. An earlier run of the same script, a moment before, gave 0.40, 0.49 and 0.72 for Down and 0.17, 5.40 and 48.86 for the search.
