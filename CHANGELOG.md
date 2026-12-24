@@ -4,6 +4,7 @@
 
 - Plugins now run more of their Claude Code hooks, skill settings, and command settings in Pi. After you upgrade, run `/claude:plugin reinstall` once with no name, then `/reload`.
 
+  - The reinstall deletes each plugin's data folder. To keep a plugin's data, disable the plugin before the reinstall and enable it after.
   - Hooks in `plugin.json` and in a marketplace entry now run, together with those in `hooks/hooks.json`.
   - `http` hooks now send the event to their URL and act on the answer. Two settings limit the URLs and the header variables.
   - `prompt` hooks now ask a model and act on its answer. Each check costs a model call on your account.

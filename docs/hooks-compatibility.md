@@ -1648,7 +1648,7 @@ The bridge picks one of seven responses when a plugin declares a hook feature th
 
 Pi runs a plugin's hooks from a copy that the install made. An earlier release left the hooks that it could not run out of that copy. So such a hook does not run after you upgrade this extension, even when `info` names it. `/reload` alone changes nothing, because it reads the same copy again.
 
-To get these hooks, reinstall your plugins with no name and then reload (D-RG17-01). The reinstall also deletes each plugin's data folder, and no option keeps it. If a plugin holds data that you need, copy its folder first. By default, the folder is `~/.pi/agent/pi-claude-marketplace/data/<marketplace>/<plugin>` for a user plugin and `<project>/.pi/pi-claude-marketplace/data/<marketplace>/<plugin>` for a project plugin.
+To get these hooks, reinstall your plugins with no name and then reload (D-RG17-01). The reinstall also deletes each plugin's data folder, and no option keeps it. For a plugin whose data you need, follow the steps under [Keep a plugin's data](#keep-a-plugins-data) first. By default, the folder is `~/.pi/agent/pi-claude-marketplace/data/<marketplace>/<plugin>` for a user plugin and `<project>/.pi/pi-claude-marketplace/data/<marketplace>/<plugin>` for a project plugin.
 
 ```text
 /claude:plugin reinstall
@@ -1678,6 +1678,17 @@ Read the hooks of your plugins before you run the command. A hook that calls a U
 `/claude:plugin update` repairs a plugin only when it installs a new version, because an update to the same version changes nothing. At the same version, `/claude:plugin apply` repairs a plugin only when the earlier install left out a whole kind of component, such as all of its hooks. If the plugin already runs one hook, `apply` does not see that another one is missing. The reinstall skips a disabled plugin, which gets its hooks when you enable it.
 
 If Pi shows a warning at its start that asks for `/claude:plugin reset`, that is a different case, and `reinstall` refuses until you run the reset. See [Reset](../README.md#reset).
+
+### Keep a plugin's data
+
+If you disable a plugin and then enable it, the plugin gets the same missing parts as from a reinstall, and its data folder stays. This [scenario](../features/plugin/reinstall-earlier-installation.feature) shows a missing hook that runs after these steps and a data file that is still there.
+
+1. Disable the plugin with `/claude:plugin disable <plugin>@<marketplace>`. If another enabled plugin needs it, the command refuses, so disable that plugin first.
+2. If you also want to repair your other plugins, run `/claude:plugin reinstall` now. It skips each disabled plugin and leaves its data alone.
+3. Enable the plugin with `/claude:plugin enable <plugin>@<marketplace>`.
+4. Run `/reload`.
+
+If the plugin is installed in both scopes, disable and enable it in each scope, with `--scope user` and `--scope project`. These steps also replace your edits in the plugin's agent files.
 
 ## Further reading
 
