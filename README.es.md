@@ -531,6 +531,8 @@ Reinstala un complemento instalado, todos los complementos instalados de un merc
 
 La forma sin nombre también recupera los hooks y otras partes que una versión anterior de esta extensión dejó fuera de tus complementos. Después de actualizar la extensión, ejecuta esa forma una vez y luego `/reload`. Entonces pueden empezar a ejecutarse hooks que antes no lo hacían, así que lee primero [Complementos que instaló una versión anterior](docs/hooks-compatibility.md#plugins-that-an-earlier-release-installed).
 
+Una reinstalación borra la carpeta de datos del complemento, y ninguna opción la conserva. Para recuperar las partes que faltan de un complemento y conservar sus datos, en su lugar [desactiva y activa el complemento](docs/hooks-compatibility.md#keep-a-plugins-data).
+
 Limita la reinstalación a un ámbito con `--scope user` o `--scope project`. La opción puede aparecer antes o después del objetivo:
 
 ```text
