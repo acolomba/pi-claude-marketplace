@@ -466,6 +466,21 @@ describe("SearchEditor", () => {
     });
   }
 
+  test("TUI-S96: moving to the end keeps a chain of cuts unless the caret moves", () => {
+    // arrange
+    const still = editorWith("one two three", cutPath);
+    const moved = editorWith("one two three", cutPath, left);
+
+    // act
+    for (const editor of [still, moved]) {
+      editor.moveToEnd();
+      press(editor, cutPath, restore);
+    }
+
+    // assert
+    assert.deepStrictEqual([still.text, moved.text], ["one two three", "one two "]);
+  });
+
   test("ends a chain of cuts and a restored text when the field opens again", () => {
     // arrange
     const editor = editorWith("one", cutToStart);

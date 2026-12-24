@@ -189,6 +189,16 @@ export class SearchEditor {
     this.open("");
   }
 
+  /**
+   * Puts the caret after the text. When it stands there already, nothing changes,
+   * so a chain of cuts and the restored text stay (TUI-S96).
+   */
+  moveToEnd(): void {
+    if (this.at !== this.value.length) {
+      this.open(this.value);
+    }
+  }
+
   /** Applies one key and says whether the key belongs to a text field. */
   handle(data: string): boolean {
     const key = fieldKey(data);

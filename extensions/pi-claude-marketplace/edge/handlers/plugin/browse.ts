@@ -44,6 +44,7 @@ import type { PluginFailedMessage } from "../../../shared/notification-types.ts"
 import type { Scope } from "../../../shared/types.ts";
 import type { SubcommandHandler } from "../../router.ts";
 import type { UninstallHandler } from "./uninstall.ts";
+import type { TuiMouseEvent } from "@earendil-works/pi-tui";
 
 const USAGE = "Usage: /claude:plugin browse";
 
@@ -542,6 +543,7 @@ export function makeBrowseHandler(
             handleInput: (key: string) => {
               browser.handleInput(key);
             },
+            handleMouse: (event: TuiMouseEvent) => browser.handleMouse(event),
             invalidate: () => {
               browser.invalidate();
             },

@@ -1,10 +1,10 @@
 /** @fileoverview Drives the public Pi component with scoped catalog snapshots. */
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { describe, test } from "node:test";
 import { setImmediate } from "node:timers/promises";
 import { stripVTControlCharacters } from "node:util";
 
-import { visibleWidth } from "@earendil-works/pi-tui";
+import { type TuiMouseEvent, visibleWidth } from "@earendil-works/pi-tui";
 
 import {
   PluginBrowser,
@@ -168,14 +168,21 @@ function countedCatalog(count: number, query = "") {
     view.key(input);
   }
 
-  function press(input: string) {
+  function tally(act: () => void) {
     Object.assign(reads, { name: 0, description: 0 });
-    view.browser.handleInput(input);
+    act();
     const visible = view.screen().match(/○ lib-/gu)?.length ?? 0;
     return { ...reads, visible };
   }
 
-  return { press };
+  return {
+    view,
+    tally,
+    press: (input: string) =>
+      tally(() => {
+        view.browser.handleInput(input);
+      }),
+  };
 }
 
 test("offers a command to add the first marketplace and returns control on Escape", () => {
@@ -3199,3 +3206,780 @@ for (const { title, tab: keys } of [
     assert.equal(focusedRow(String(user)), undefined);
   });
 }
+
+type View = ReturnType<typeof setup>;
+interface Cell {
+  readonly x: number;
+  readonly y: number;
+}
+
+function frameOf(view: View): string[] {
+  return view.browser.render(view.terminal.columns).map(stripVTControlCharacters);
+}
+
+/** The first cell of a text that the frame shows once. A line break in it is the end of a row. */
+function cellOf(view: View, text: string): Cell {
+  const lines = frameOf(view).map((line) => line + "\n");
+  const found = lines.flatMap((line, y) =>
+    line.includes(text) ? [{ x: visibleWidth(line.slice(0, line.indexOf(text))), y }] : [],
+  );
+  assert.equal(found.length, 1, text + " in:\n" + lines.join(""));
+  return found[0]!;
+}
+
+function point(view: View, type: TuiMouseEvent["type"], cell: Cell, more = {}) {
+  const { columns: width, rows: height } = view.terminal;
+  return view.browser.handleMouse({
+    type,
+    button: type === "wheel" || type === "move" ? "none" : "left",
+    ...cell,
+    screenX: cell.x,
+    screenY: cell.y,
+    width,
+    height,
+    shift: false,
+    alt: false,
+    ctrl: false,
+    ...more,
+  });
+}
+
+/** Sends what Pi sends for a click: a press, a release and the click it adds. */
+function clickAt(view: View, cell: Cell): string {
+  for (const type of ["press", "release", "click"] as const) {
+    point(view, type, cell);
+    frameOf(view);
+  }
+
+  return view.screen();
+}
+
+const click = (view: View, text: string) => clickAt(view, cellOf(view, text));
+
+function wheel(view: View, delta: number): string {
+  frameOf(view);
+  point(view, "wheel", { x: 8, y: 9 }, { wheelDelta: delta });
+  return view.screen();
+}
+
+/** The cells of the scrollbar, from the upper arrow to the lower one. */
+function barOf(view: View) {
+  const x = view.terminal.columns - 4;
+  const rows = [...frameOf(view).entries()]
+    .filter(([, line]) => /[↑┃│↓]$/u.test(line) && visibleWidth(line) === x + 1)
+    .map(([y, line]) => ({ y, glyph: line.at(-1) }));
+  return {
+    glyphs: rows.map(({ glyph }) => glyph).join(""),
+    at: (index: number): Cell => ({ x, y: rows.at(index)!.y }),
+    thumb: (): Cell => ({ x, y: rows.find(({ glyph }) => glyph === "┃")!.y }),
+  };
+}
+
+const rangeOf = (screen: string) => /(?:Info )?\d+\u2013\d+ of \d+/u.exec(screen)?.[0];
+const numbered = (count: number) =>
+  market(
+    Array.from({ length: count }, (_, i) =>
+      plugin({ name: "lib-" + String(i + 1).padStart(2, "0"), description: undefined }),
+    ),
+  );
+
+/** A list of 40 plugins that shows 14 of them. */
+function longList() {
+  const view = setup([numbered(40)]);
+  view.terminal.columns = 80;
+  view.terminal.rows = 24;
+  view.screen();
+  return view;
+}
+
+async function openRoute(keys: readonly string[], columns = 100): Promise<View> {
+  const view = setup(mixed(["app", "lint"], ["held"]), { perform: answer });
+  view.terminal.columns = columns;
+  await view.press(...keys);
+  return view;
+}
+
+const toRemoval = [right, enter, end, up, enter, enter];
+
+// Each control with the way to its page, and the keys that do what a click on it does.
+const pointerTargets = [
+  { title: "tab", text: " Marketplaces ", route: [], keys: [right, right] },
+  { title: "arrow to the previous tab", text: "‹ ", route: [], columns: 60, keys: [left] },
+  { title: "arrow to the next tab", text: " ›", route: [], columns: 60, keys: [right] },
+  { title: "scope option", text: "( ) User", route: [], keys: [scopeKey, scopeKey] },
+  { title: "Filters control", text: "Filters ^F", route: [], keys: [filtersKey] },
+  { title: "search field", text: "⌕", route: ["a", enter], keys: [up] },
+  { title: "plugin row", text: "lint", route: [], keys: [down] },
+  { title: "marked plugin row", text: "app", route: [], keys: [enter] },
+  { title: "page title", text: "‹ app", route: [enter], keys: [escape] },
+  { title: "marked menu row", text: "❯ Install", route: [enter], keys: [enter] },
+  { title: "menu row", text: "Info", route: [enter], keys: [down] },
+  { title: "form choice", text: "( ) Local", route: [enter, enter], keys: [up, right] },
+  { title: "checkbox", text: "[ ] Unavailable", route: [filtersKey], keys: [down, down, " "] },
+  { title: "checkbox label", text: "Unavailable", route: [filtersKey], keys: [down, down] },
+  { title: "Cancel button", text: "Cancel", route: toRemoval, keys: [enter] },
+  { title: "Uninstall button", text: "Uninstall \n", route: toRemoval, keys: [right, enter] },
+];
+
+for (const { title, text, route, columns = 100, keys } of pointerTargets) {
+  test("TUI-S83: a click on a " + title + " does what its keys do", async () => {
+    // arrange
+    const clicked = await openRoute(route, columns);
+    const typed = await openRoute(route, columns);
+    const before = clicked.screen();
+
+    // act
+    click(clicked, text);
+    await setImmediate();
+    await typed.press(...keys);
+
+    // assert
+    assert.equal(clicked.screen(), typed.screen());
+    assert.notEqual(clicked.screen(), before);
+    assert.deepStrictEqual(clicked.calls, typed.calls);
+  });
+
+  for (const { name, cancel } of [
+    {
+      name: "a release beside it",
+      cancel: (view: View, { y }: Cell) => point(view, "release", { x: 0, y }),
+    },
+    {
+      name: "a drag",
+      cancel: (view: View, { x, y }: Cell) => point(view, "drag", { x, y: y + 1 }),
+    },
+    {
+      name: "a turn of the wheel",
+      cancel: (view: View, cell: Cell) => point(view, "wheel", cell, { wheelDelta: 1 }),
+    },
+    {
+      name: "a key",
+      cancel: (view: View) => {
+        view.browser.handleInput("\x1b[15~");
+      },
+    },
+    {
+      name: "a new size",
+      cancel: (view: View) => {
+        view.terminal.rows += 1;
+        view.screen();
+        view.terminal.rows -= 1;
+        view.screen();
+      },
+    },
+  ]) {
+    test("TUI-S81: " + name + " takes back a press on a " + title, async () => {
+      // arrange
+      const view = await openRoute(route, columns);
+      const cell = cellOf(view, text);
+      const before = view.screen();
+      const calls = view.calls.length;
+
+      // act
+      point(view, "press", cell);
+      cancel(view, cell);
+      view.screen();
+      point(view, "release", cell);
+      await setImmediate();
+
+      // assert
+      assert.equal(view.screen(), before);
+      assert.equal(view.calls.length, calls);
+    });
+  }
+}
+
+test("TUI-S35: the first click keeps the search and marks a plugin, the second opens it", async () => {
+  // arrange
+  const view = setup([names("app", "lib", "lint")], { perform: answer });
+  view.key("l");
+  view.key("i");
+
+  // act
+  const marked = click(view, "lint");
+  click(view, "lint");
+  await setImmediate();
+
+  // assert
+  assert.equal(focusedRow(marked), "❯ ○ lint (available)  @tools  [project]");
+  assert.equal(fieldRow(marked), "⌕ li");
+  assert.match(view.screen(), /‹ lint\n/u);
+  assert.deepStrictEqual(view.calls.length, 1);
+});
+
+test("TUI-S88: other buttons, bare motion and an added click change and redraw nothing", () => {
+  // arrange
+  const view = setup([names("app", "lint")]);
+  const cell = cellOf(view, "lint");
+  const before = view.screen();
+
+  // act
+  const results = [
+    point(view, "press", cell, { button: "middle" }),
+    point(view, "release", cell, { button: "middle" }),
+    point(view, "press", cell, { button: "right" }),
+    point(view, "release", cell, { button: "right" }),
+    point(view, "move", cell),
+    point(view, "click", cell),
+  ];
+
+  // assert
+  assert.deepStrictEqual(results, Array(6).fill({ handled: true }));
+  assert.equal(view.frames(), 0);
+  assert.equal(view.screen(), before);
+});
+
+test("asks Pi for the release of an open press, also from outside the browser", () => {
+  // arrange
+  const view = setup([names("app", "lint")]);
+  const cell = cellOf(view, "lint");
+
+  // act
+  const pressed = point(view, "press", cell);
+  const released = point(view, "release", { x: -4, y: 99 });
+  const beside = point(view, "press", { x: 0, y: 0 });
+
+  // assert
+  assert.deepStrictEqual([pressed.capture, released.capture, beside.capture], [true, false, false]);
+  assert.deepStrictEqual(released, { handled: true, capture: false, focus: true, render: true });
+});
+
+for (const { title, columns, rows } of [
+  { title: "a terminal that is too small", columns: 59, rows: 20 },
+  { title: "a size that no frame shows yet", columns: 90, rows: 30 },
+]) {
+  test("ignores the pointer in " + title, () => {
+    // arrange
+    const view = setup([names("app", "lint")]);
+    const cell = cellOf(view, "lint");
+    point(view, "press", cell);
+    Object.assign(view.terminal, { columns, rows });
+
+    // act
+    const results = (["release", "press", "release"] as const).map((type) =>
+      point(view, type, cell),
+    );
+
+    // assert
+    assert.deepStrictEqual(results, Array(3).fill({ handled: true }));
+    Object.assign(view.terminal, { columns: 100, rows: 32 });
+    assert.equal(focusedRow(view.screen()), "❯ ○ app (available)  @tools  [project]");
+  });
+}
+
+test("ignores the pointer after the browser closed", () => {
+  // arrange
+  const view = setup();
+  const cell = cellOf(view, "Filters");
+  view.key(escape);
+
+  // act
+  const pressed = point(view, "press", cell);
+  const released = point(view, "release", cell);
+
+  // assert
+  assert.deepStrictEqual([pressed, released], [{ handled: true }, { handled: true }]);
+  assert.equal(view.exits(), 1);
+});
+
+test("a press during an operation never runs the control that stands there afterwards", async () => {
+  // arrange
+  const pending = delayedCommand();
+  const markets = [market([installed()])];
+  const view = setup(markets, {
+    refresh: () => Promise.resolve([names("new")]),
+    perform: ({ action }) =>
+      action === "uninstall" ? pending.promise : Promise.resolve(outcome()),
+  });
+  await view.press(...toRemoval);
+  const cell = cellOf(view, "Uninstall \n");
+  view.key(right);
+  view.browser.handleInput(enter);
+
+  // act
+  const during = [point(view, "press", cell), point(view, "press", { x: 6, y: 8 })];
+  pending.resolve(outcome());
+  await setImmediate();
+  const unpresented = point(view, "release", { x: 6, y: 8 });
+  const after = view.screen();
+  point(view, "release", { x: 6, y: 8 });
+
+  // assert
+  assert.deepStrictEqual([...during, unpresented], Array(3).fill({ handled: true }));
+  assert.match(after, /✓ Uninstalled fmt/u);
+  assert.equal(view.screen(), after);
+  assert.deepStrictEqual(
+    view.calls.map(({ action }) => action),
+    ["info", "uninstall"],
+  );
+});
+
+test("a press clears the last result as a key does", async () => {
+  // arrange
+  const view = setup([market([installed()])]);
+  await view.press(...toRemoval, right, enter);
+  const before = view.screen();
+
+  // act
+  point(view, "press", { x: 0, y: 0 });
+
+  // assert
+  assert.match(before, /✓ Uninstalled fmt/u);
+  assert.doesNotMatch(view.screen(), /✓ Uninstalled fmt/u);
+});
+
+test("TUI-S83: labels, gaps and headings take no click", async () => {
+  // arrange
+  const list = setup([names("app")]);
+  const form = await openRoute([enter, enter]);
+  const filters = setup([names("app")]);
+  filters.key(filtersKey);
+  const places: [View, string][] = [
+    [list, "Scope ^S"],
+    [form, "Configuration:"],
+    [filters, "Status"],
+  ];
+
+  for (const [view, text] of places) {
+    const before = view.screen();
+
+    // act
+    const after = click(view, text);
+
+    // assert
+    assert.equal(after, before, text);
+  }
+});
+
+test("TUI-S83: a click on the chosen option only marks its row", async () => {
+  // arrange
+  const view = await openRoute([enter, enter]);
+
+  // act
+  const marked = click(view, "(x) Base");
+
+  // assert
+  assert.equal(focusedRow(marked), "❯ Configuration: (x) Base  ( ) Local");
+});
+
+test("takes a click on each row of a scope choice that needs two", async () => {
+  // arrange
+  const markets = [names("fmt"), market([plugin({ scope: "user" })], { scope: "user" })];
+  const view = setup(markets);
+  view.terminal.columns = 60;
+  await view.press(enter, enter);
+
+  // act
+  click(view, "( ) Project");
+  await setImmediate();
+  const project = view.screen();
+  click(view, "( ) User");
+  await setImmediate();
+  const user = view.screen();
+
+  // assert
+  assert.match(user, /❯ Scope: \( \) Project \(this repository\)\n\(x\) User \(all projects\)/u);
+  assert.match(project, /❯ Scope: \(x\) Project \(this repository\)\n\( \) User/u);
+});
+
+test("a click on a tab leaves the pages above it and keeps the searches", async () => {
+  // arrange
+  const view = await openRoute(["l", enter]);
+  for (const input of [filtersKey, "t", enter]) {
+    view.key(input);
+  }
+
+  // act
+  const list = click(view, " Browse ");
+  const filters = view.key(filtersKey);
+  click(view, " Browse ");
+  view.key(escape);
+  view.key(escape);
+
+  // assert
+  assert.equal(view.exits(), 1);
+  assert.equal(fieldRow(list), "⌕ l");
+  assert.equal(focusedRow(list), "❯ ○ lint (available)  @tools  [project]");
+  assert.equal(fieldRow(filters), "⌕ t");
+});
+
+test("TUI-S96: a click that moves no caret keeps the chain of cuts", () => {
+  // arrange
+  const view = setup([names("app")]);
+  for (const input of Array.from("one two")) {
+    view.key(input);
+  }
+
+  view.key("\x17");
+
+  // act
+  const same = click(view, "⌕");
+  view.key("\x17");
+  const restored = view.key(restore);
+  view.key(home);
+  const moved = click(view, "⌕");
+
+  // assert
+  assert.equal(fieldRow(same), "❯ ⌕ one");
+  assert.equal(fieldRow(restored), "❯ ⌕ one two");
+  assert.equal(fieldRow(moved), "❯ ⌕ one two");
+  assert.equal(fieldRow(view.key("x")), "❯ ⌕ one twox");
+});
+
+test("TUI-S16: the page keys go to the ends of a list that fits", () => {
+  // arrange
+  const view = setup([names("app", "lib", "lint")]);
+
+  // act
+  const last = view.key(pageDown);
+  const first = view.key(pageUp);
+
+  // assert
+  assert.match(String(focusedRow(last)), /lint/u);
+  assert.match(String(focusedRow(first)), /app/u);
+});
+
+test("PBC-03: a page key on an emptied list keeps the place in the full one", () => {
+  // arrange
+  const view = setup([names("app", "lib", "lint")]);
+  view.key(down);
+  for (const input of [scopeKey, scopeKey, pageDown, pageUp]) {
+    view.key(input);
+  }
+
+  // act
+  const full = view.key(scopeKey);
+
+  // assert
+  assert.match(String(focusedRow(full)), /lib/u);
+});
+
+describe("a list that does not fit", () => {
+  test("TUI-S39: the page keys reach each plugin and both ends", () => {
+    // arrange
+    const view = longList();
+
+    // act
+    const pages = [pageDown, pageDown, pageDown, pageUp, pageUp, pageUp].map((input) => {
+      const screen = view.key(input);
+      return [rangeOf(screen), /lib-\d+/u.exec(String(focusedRow(screen)))?.[0]];
+    });
+
+    // assert
+    assert.deepStrictEqual(pages, [
+      ["15\u201328 of 40", "lib-15"],
+      ["27\u201340 of 40", "lib-29"],
+      ["27\u201340 of 40", "lib-40"],
+      ["13\u201326 of 40", "lib-26"],
+      ["1\u201314 of 40", "lib-12"],
+      ["1\u201314 of 40", "lib-01"],
+    ]);
+  });
+
+  test("a page key does nothing before the new page has a frame", () => {
+    // arrange
+    const view = longList();
+
+    // act
+    view.browser.handleInput(right);
+    view.browser.handleInput(left);
+    view.browser.handleInput(pageDown);
+
+    // assert
+    assert.equal(rangeOf(view.screen()), "1\u201314 of 40");
+  });
+
+  test("the wheel does nothing before the new page has a frame", () => {
+    // arrange
+    const view = longList();
+    view.browser.handleInput(right);
+
+    // act
+    const result = point(view, "wheel", { x: 8, y: 9 }, { wheelDelta: 1 });
+
+    // assert
+    assert.deepStrictEqual(result, { handled: true });
+  });
+
+  for (const { title, delta, range, marked } of [
+    { title: "one step down", delta: 1, range: "2\u201315 of 40", marked: "lib-02" },
+    { title: "a delta of three", delta: 3, range: "2\u201315 of 40", marked: "lib-02" },
+    { title: "one step up at the top", delta: -1, range: "1\u201314 of 40", marked: "lib-01" },
+    { title: "no delta", delta: undefined, range: "1\u201314 of 40", marked: "lib-01" },
+  ]) {
+    test("TUI-S16: the wheel moves one row at most: " + title, () => {
+      // arrange
+      const view = longList();
+
+      // act
+      frameOf(view);
+      point(view, "wheel", { x: 8, y: 1 }, { wheelDelta: delta });
+
+      // assert
+      assert.equal(rangeOf(view.screen()), range);
+      assert.match(String(focusedRow(view.screen())), new RegExp(marked, "u"));
+    });
+  }
+
+  test("the wheel moves the cursor only to keep it in view", () => {
+    // arrange
+    const view = longList();
+    view.key(down);
+    view.key(down);
+
+    // act
+    const marks = [1, 1, 1].map((delta) => /lib-\d+/u.exec(focusedRow(wheel(view, delta))!)?.[0]);
+    view.key(end);
+    const above = focusedRow(wheel(view, -1));
+    view.key(end);
+    const atEnd = wheel(view, 1);
+
+    // assert
+    assert.deepStrictEqual(marks, ["lib-03", "lib-03", "lib-04"]);
+    assert.match(String(above), /lib-39/u);
+    assert.equal(rangeOf(atEnd), "27\u201340 of 40");
+  });
+
+  test("TUI-S18: an arrow of the scrollbar moves one row on the press", () => {
+    // arrange
+    const view = longList();
+
+    // act
+    const result = point(view, "press", barOf(view).at(-1));
+    const lower = rangeOf(view.screen());
+    point(view, "release", barOf(view).at(-1));
+    point(view, "press", barOf(view).at(0));
+
+    // assert
+    assert.deepStrictEqual([result.capture, lower], [false, "2\u201315 of 40"]);
+    assert.equal(rangeOf(view.screen()), "1\u201314 of 40");
+  });
+
+  test("TUI-S18: a dragged thumb keeps the grabbed cell and stops at both ends", () => {
+    // arrange
+    const view = longList();
+    const { y, x } = barOf(view).thumb();
+
+    // act
+    const held = point(view, "press", { x, y: y + 1 });
+    const unmoved = (point(view, "drag", { x: 0, y: y + 1 }), rangeOf(view.screen()));
+    const last = (point(view, "drag", { x: 0, y: 99 }), rangeOf(view.screen()));
+    const first = (point(view, "drag", { x: 0, y: -9 }), rangeOf(view.screen()));
+    const released = point(view, "release", { x: 0, y: -9 });
+    point(view, "drag", { x: 0, y: 99 });
+
+    // assert
+    assert.deepStrictEqual([held.capture, released.capture], [true, false]);
+    assert.deepStrictEqual(
+      [unmoved, last, first],
+      ["1\u201314 of 40", "27\u201340 of 40", "1\u201314 of 40"],
+    );
+    assert.equal(rangeOf(view.screen()), "1\u201314 of 40");
+    assert.match(String(focusedRow(view.screen())), /lib-14/u);
+  });
+
+  test("the wheel ends a drag of the thumb", () => {
+    // arrange
+    const view = longList();
+    point(view, "press", barOf(view).thumb());
+    frameOf(view);
+
+    // act
+    wheel(view, 1);
+    point(view, "drag", { x: 0, y: 99 });
+
+    // assert
+    assert.equal(rangeOf(view.screen()), "2\u201315 of 40");
+  });
+
+  test("TUI-S18: a press on the track jumps there and starts a drag", () => {
+    // arrange
+    const view = longList();
+
+    // act
+    const jumped = point(view, "press", barOf(view).at(-2));
+    const last = view.screen();
+    point(view, "drag", { x: 0, y: -9 });
+
+    // assert
+    assert.equal(jumped.capture, true);
+    assert.equal(rangeOf(last), "27\u201340 of 40");
+    assert.match(String(focusedRow(last)), /lib-27/u);
+    assert.equal(rangeOf(view.screen()), "1\u201314 of 40");
+  });
+
+  test("TUI-S18: a jump upwards marks the first visible row too", () => {
+    // arrange
+    const view = longList();
+    view.key(end);
+
+    // act
+    point(view, "press", barOf(view).at(3));
+
+    // assert
+    const [, first] = /^(\d+)/u.exec(String(rangeOf(view.screen())))!;
+    assert.ok(Number(first) > 1 && Number(first) < 27, first);
+    assert.match(
+      String(focusedRow(view.screen())),
+      new RegExp("lib-0?" + String(first) + " ", "u"),
+    );
+  });
+
+  test("the wheel moves nothing behind the message of a small terminal", () => {
+    // arrange
+    const view = longList();
+    view.terminal.rows = 19;
+    const message = view.screen();
+
+    // act
+    const result = point(view, "wheel", { x: 8, y: 9 }, { wheelDelta: 1 });
+
+    // assert
+    assert.deepStrictEqual(result, { handled: true });
+    assert.equal(view.screen(), message);
+    view.terminal.rows = 24;
+    assert.equal(rangeOf(view.screen()), "1\u201314 of 40");
+  });
+
+  test("the scrollbar column takes no press beside a list that fits", () => {
+    // arrange
+    const view = setup([names("app", "lint")]);
+    const { y } = cellOf(view, "lint");
+    const before = view.screen();
+
+    // act
+    const after = clickAt(view, { x: 96, y });
+
+    // assert
+    assert.equal(after, before);
+  });
+
+  test("PBC-07: the pointer formats as many plugins in a long list as in a short one", () => {
+    // arrange
+    const lists = [100, 2000].map((count) => countedCatalog(count));
+    type Bar = ReturnType<typeof barOf>;
+    const actions: ((view: View, bar: Bar) => void)[] = [
+      (view) => point(view, "wheel", { x: 8, y: 9 }, { wheelDelta: 1 }),
+      (view, bar) => point(view, "press", bar.at(-1)),
+      (view, bar) => {
+        point(view, "press", bar.thumb());
+        point(view, "drag", { x: 0, y: 99 });
+      },
+    ];
+
+    for (const act of actions) {
+      // act
+      const [short, long] = lists.map(({ view, tally }) => {
+        const bar = barOf(view);
+        return tally(() => {
+          act(view, bar);
+        });
+      });
+
+      // assert
+      assert.deepStrictEqual(long, short);
+      assert.ok(short!.description > 0);
+    }
+  });
+});
+
+test("TUI-S18: the view of Filters scrolls over its heading, and Up shows it again", () => {
+  // arrange
+  const markets = Array.from({ length: 30 }, (_, i) =>
+    market([plugin({ marketplace: "tools-" + String(i + 10) })], {
+      name: "tools-" + String(i + 10),
+    }),
+  );
+  const view = setup(markets);
+  view.terminal.rows = 20;
+  view.key(filtersKey);
+
+  // act
+  const scrolled = wheel(view, 1);
+  const heading = view.key(up);
+  const field = view.key(up);
+  view.key(down);
+  point(view, "press", barOf(view).at(-2));
+  const last = view.screen();
+
+  // assert
+  assert.doesNotMatch(scrolled, /^Status/mu);
+  assert.match(String(focusedRow(scrolled)), /^❯ \[ \] Installed/u);
+  assert.match(heading, /^Status/mu);
+  assert.equal(fieldRow(heading), "⌕ Search marketplaces…");
+  assert.equal(fieldRow(field), "❯ ⌕ Search marketplaces…");
+  assert.match(last, /tools-39/u);
+});
+
+describe("a text that does not fit", () => {
+  const words = Array.from({ length: 200 }, (_, i) => "word-" + String(i + 100)).join(" ");
+  async function openText(...keys: string[]) {
+    const view = setup([names("app")], {
+      perform: ({ plugin: name }) =>
+        Promise.resolve(
+          outcome({
+            info: {
+              name,
+              status: "available",
+              description: words,
+              componentsResolved: true,
+              components: {},
+            },
+          }),
+        ),
+    });
+    view.terminal.columns = 60;
+    view.terminal.rows = 20;
+    await view.press(enter, ...keys);
+    return view;
+  }
+
+  test("TUI-S119: Info scrolls by wheel, scrollbar and page keys", async () => {
+    // arrange
+    const view = await openText(end, enter);
+    const total = /of (\d+)/u.exec(view.screen())![1]!;
+
+    // act
+    const ranges = [
+      wheel(view, 1),
+      (point(view, "press", barOf(view).at(-1)), view.screen()),
+      (point(view, "press", barOf(view).at(-2)), view.screen()),
+      view.key(pageUp),
+      (point(view, "press", barOf(view).at(1)), view.screen()),
+      view.key(pageDown),
+    ].map(rangeOf);
+
+    // assert
+    const shown = 12;
+    const from = (first: number) =>
+      String(first) + "\u2013" + String(first + shown - 1) + " of " + total;
+    const last = Number(total) - shown + 1;
+    assert.deepStrictEqual(ranges, [
+      from(2),
+      from(3),
+      from(last),
+      from(last - shown),
+      from(1),
+      from(1 + shown),
+    ]);
+  });
+
+  test("TUI-S119: the wheel and page keys scroll the Info of the install form only", async () => {
+    // arrange
+    const view = await openText(enter);
+    const before = view.screen();
+
+    // act
+    const wheeled = wheel(view, 1);
+    const paged = view.key(pageUp);
+    const choice = view.key(up);
+
+    // assert
+    assert.match(String(rangeOf(before)), /^Info 1\u2013/u);
+    assert.match(String(rangeOf(wheeled)), /^Info 2\u2013/u);
+    assert.equal(paged, before);
+    assert.equal(focusedRow(wheeled), focusedRow(before));
+    assert.notEqual(focusedRow(choice), focusedRow(before));
+    assert.equal(rangeOf(choice), rangeOf(before));
+  });
+});

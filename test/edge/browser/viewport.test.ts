@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
 import {
+  offsetAt,
+  pageMove,
   rangeText,
   scrollGlyph,
   thumbOf,
@@ -143,6 +145,85 @@ describe("thumbOf", () => {
 
       // assert
       assert.deepStrictEqual(thumb, expected);
+    });
+  }
+});
+
+describe("offsetAt", () => {
+  // The thumb has 2 of the 8 cells between the arrows, so it travels 6 cells.
+  const state = { room: 10, shown: 10, total: 40, offset: 9, lastOffset: 30 };
+  for (const { title, row, grab, expected } of [
+    { title: "the first cell of the track is the first entry", row: 1, grab: 0, expected: 0 },
+    { title: "the last place of the thumb is the last page", row: 7, grab: 0, expected: 30 },
+    { title: "a cell between is in proportion", row: 4, grab: 0, expected: 15 },
+    { title: "the grabbed cell stays under the pointer", row: 5, grab: 1, expected: 15 },
+    { title: "a pointer above the scrollbar stops at the start", row: -9, grab: 1, expected: 0 },
+    { title: "a pointer below the scrollbar stops at the end", row: 99, grab: 0, expected: 30 },
+  ]) {
+    test(title, () => {
+      // act
+      const offset = offsetAt(row, grab, state);
+
+      // assert
+      assert.equal(offset, expected);
+    });
+  }
+
+  for (const { row, expected } of [
+    { row: 1, expected: 0 },
+    { row: 2, expected: 1 },
+  ]) {
+    test("a thumb that fills its track reaches offset " + String(expected), () => {
+      // act
+      const offset = offsetAt(row, 0, { room: 4, shown: 4, total: 4, offset: 0, lastOffset: 1 });
+
+      // assert
+      assert.equal(offset, expected);
+    });
+  }
+});
+
+describe("pageMove", () => {
+  test("TUI-S39: pages down and up through 40 entries to both ends", () => {
+    // arrange
+    const list = { capacity: 14, lastOffset: 26, length: 40 };
+    const places = [{ cursor: 0, offset: 0 }];
+
+    // act
+    for (const direction of [1, 1, 1, 1, -1, -1, -1, -1] as const) {
+      places.push(pageMove({ ...list, ...places.at(-1)! }, direction));
+    }
+
+    // assert
+    assert.deepStrictEqual(places, [
+      { cursor: 0, offset: 0 },
+      { cursor: 14, offset: 14 },
+      { cursor: 28, offset: 26 },
+      { cursor: 39, offset: 26 },
+      { cursor: 39, offset: 26 },
+      { cursor: 25, offset: 12 },
+      { cursor: 11, offset: 0 },
+      { cursor: 0, offset: 0 },
+      { cursor: 0, offset: 0 },
+    ]);
+  });
+
+  for (const { length, capacity, down, up } of [
+    { length: 0, capacity: 0, down: { cursor: 0, offset: 0 }, up: { cursor: 0, offset: 0 } },
+    { length: 1, capacity: 1, down: { cursor: 0, offset: 0 }, up: { cursor: 0, offset: 0 } },
+    { length: 14, capacity: 14, down: { cursor: 13, offset: 0 }, up: { cursor: 0, offset: 0 } },
+    { length: 15, capacity: 14, down: { cursor: 14, offset: 1 }, up: { cursor: 0, offset: 0 } },
+  ]) {
+    test("reaches both ends of " + String(length) + " entries", () => {
+      // arrange
+      const list = { length, capacity, lastOffset: length - capacity };
+
+      // act
+      const last = pageMove({ ...list, cursor: 0, offset: 0 }, 1);
+      const first = pageMove({ ...list, ...pageMove({ ...list, ...last }, -1) }, -1);
+
+      // assert
+      assert.deepStrictEqual([last, first], [down, up]);
     });
   }
 });

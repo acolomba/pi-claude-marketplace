@@ -7,8 +7,9 @@ import { marketplaceDescription } from "../marketplace-counts.ts";
 
 import { createBrowserList, emptyText, firstFilters, nearestAction } from "./browser-list.ts";
 import { caption, clean, cleanLine, cut, plain, proseRows, safeProse } from "./browser-text.ts";
+import { PointerTracker } from "./pointer.ts";
 import { CutRing, SearchEditor, typedText } from "./text-editor.ts";
-import { rangeText, scrollGlyph, thumbOf, windowOf } from "./viewport.ts";
+import { offsetAt, pageMove, rangeText, scrollGlyph, thumbOf, windowOf } from "./viewport.ts";
 
 import type { RemovalExpectation } from "../../orchestrators/plugin/uninstall.ts";
 import type { Theme } from "../../platform/pi-api.ts";
@@ -23,6 +24,9 @@ import type {
   ScopeChoice,
 } from "./browser-list.ts";
 import type { DocumentLine } from "./browser-text.ts";
+import type { HitTarget } from "./pointer.ts";
+import type { ScrollState } from "./viewport.ts";
+import type { TuiMouseEvent, TuiMouseEventResult } from "@earendil-works/pi-tui";
 
 export type PickerAction = "install" | "uninstall" | "info" | "enable" | "disable";
 export interface PickerResult {
@@ -133,17 +137,32 @@ interface Position {
 }
 interface Item {
   readonly label: string;
+  /** Does what Enter does. With two options, it takes the other one. */
   readonly run: () => void;
-  readonly choice?: boolean;
+  readonly options?: readonly { readonly name: string; readonly selected: boolean }[];
 }
+/** A text that takes a click. */
+interface Button {
+  readonly text: string;
+  readonly run: () => void;
+}
+/** A drawn row with its targets. Its place on the screen follows when the frame is complete. */
+interface Row {
+  readonly text: string;
+  readonly targets?: readonly Omit<HitTarget, "y">[];
+  /** Whether the row ends in a cell of the scrollbar. */
+  readonly bar?: boolean;
+}
+type Line = string | Row;
 /** A control above the list. Its key works on the list and in the search field (TUI-S32). */
 interface Control {
-  readonly label: string;
+  readonly pieces: readonly (string | Button)[];
   readonly key: string;
   readonly run: () => void;
 }
 const tabs = ["Browse", "Installed", "Marketplaces"];
 const scopeChoices = ["all", "project", "user"] as const;
+const pageSteps: Record<string, 1 | -1> = { pageDown: 1, pageUp: -1 };
 const tabSteps: Record<string, number> = { right: 1, tab: 1, left: -1, "shift+tab": -1 };
 const logo = ["⡏⠉⣉⣉⣉⣉⣉⢹", "⡇⠶⢿⡾⢷⡿⠉⢸", "⣇⣀⣘⣃⣘⣃⣀⣸"];
 const scopeNames = { project: "Project (this repository)", user: "User (all projects)" };
@@ -254,6 +273,30 @@ function choice(name: string, selected: boolean): string {
   return (selected ? "(x) " : "( ) ") + name;
 }
 
+function textOf(line: Line): string {
+  return typeof line === "string" ? line : line.text;
+}
+
+/** Joins the pieces of a row. A button takes the cells of its own text. */
+function rowOf(...pieces: readonly (string | Button)[]): Row {
+  const targets: Omit<HitTarget, "y">[] = [];
+  let text = "";
+  for (const piece of pieces) {
+    if (typeof piece === "string") {
+      text += piece;
+    } else {
+      targets.push({
+        x: visibleWidth(text),
+        width: visibleWidth(piece.text),
+        run: piece.run,
+      });
+      text += piece.text;
+    }
+  }
+
+  return { text, targets };
+}
+
 function labelFor(p: PluginEntry, width: number, showMarket: boolean) {
   const head = marks[p.status] + " ";
   const room = width - 9;
@@ -314,10 +357,14 @@ export class PluginBrowser {
   private reload = false;
   // The rows of a page that is not a list.
   private items: Item[] = [];
-  private capacity = 1;
   private range = "";
-  private documentEnd = 0;
-  private infoSize = 0;
+  /** What the last frame can scroll: a list, a text or the Info of the install form. */
+  private scroller: ScrollState | undefined;
+  private readonly pointer = new PointerTracker();
+  private hits: HitTarget[] = [];
+  private barTop: number | undefined;
+  /** The terminal's columns at the last frame, or 0 when that frame no longer holds. */
+  private columns = 0;
 
   constructor(options: PluginBrowserOptions) {
     this.options = options;
@@ -345,15 +392,23 @@ export class PluginBrowser {
   private get page() {
     return this.position.page;
   }
-  private push(page: Page, cursor = 0): void {
+  /** Forgets what the last frame could run. The next frame says what stands where. */
+  private dropFrame(): void {
     this.items = [];
+    this.hits = [];
+    this.scroller = undefined;
+    this.columns = 0;
+    this.pointer.cancel();
+  }
+  private push(page: Page, cursor = 0): void {
+    this.dropFrame();
     this.stack.push(this.position);
     this.position = newPosition(page, cursor);
   }
   private back(): void {
     this.epoch++;
     this.reading = false;
-    this.items = [];
+    this.dropFrame();
     const previous = this.stack.pop();
     if (previous === undefined) {
       this.close();
@@ -388,7 +443,7 @@ export class PluginBrowser {
       .finally(() => {
         if (epoch === this.epoch) {
           // Pi can deliver another key before repainting the new scope.
-          this.items = [];
+          this.dropFrame();
           this.reading = false;
           this.options.tui.requestRender();
         }
@@ -497,10 +552,19 @@ export class PluginBrowser {
     }
 
     const { scope } = this;
-    const options = scopeChoices.map((name) => choice(caption(name), name === scope)).join("  ");
+    // The label is no target. Each option is one (TUI-S83).
+    const options = scopeChoices.flatMap((name, index) => [
+      index ? "  " : "  Scope " + this.muted("^S") + ": ",
+      {
+        text: choice(caption(name), name === scope),
+        run: () => {
+          this.chooseScope(name);
+        },
+      },
+    ]);
     const controls: Control[] = [
       {
-        label: "Scope " + this.muted("^S") + ": " + options,
+        pieces: options,
         key: "ctrl+s",
         run: () => {
           this.chooseScope(at(scopeChoices, (scopeChoices.indexOf(scope) + 1) % 3));
@@ -509,14 +573,13 @@ export class PluginBrowser {
     ];
     if (this.tab === 0) {
       const active = this.lists.activeFilters(this.filters);
-      controls.push({
-        label: "Filters " + (active ? "(" + String(active) + ") " : "") + this.muted("^F"),
-        key: "ctrl+f",
-        run: () => {
-          this.editing = false;
-          this.push({ kind: "filters" });
-        },
-      });
+      const run = () => {
+        this.editing = false;
+        this.push({ kind: "filters" });
+      };
+
+      const text = "  Filters " + (active ? "(" + String(active) + ") " : "") + this.muted("^F");
+      controls.push({ pieces: [{ text, run }], key: "ctrl+f", run });
     }
 
     return controls;
@@ -702,8 +765,8 @@ export class PluginBrowser {
     const items: Item[] = [];
     if (scopes.length === 2) {
       items.push({
-        label: "Scope: " + scopes.map((s) => choice(scopeNames[s], s === scope)).join("  "),
-        choice: true,
+        label: "Scope",
+        options: scopes.map((s) => ({ name: scopeNames[s], selected: s === scope })),
         run: () => {
           const next = scope === "user" ? "project" : "user";
           this.inspectOffer({ ...form, scope: next }, true);
@@ -713,8 +776,11 @@ export class PluginBrowser {
 
     if (this.chooseLayer(form)) {
       items.push({
-        label: "Configuration: " + choice("Base", !form.local) + "  " + choice("Local", form.local),
-        choice: true,
+        label: "Configuration",
+        options: [
+          { name: "Base", selected: !form.local },
+          { name: "Local", selected: form.local },
+        ],
         run: () => {
           form.local = !form.local;
         },
@@ -774,7 +840,7 @@ export class PluginBrowser {
     };
     this.writing = true;
     this.pending = this.mutate(selection, form).finally(() => {
-      this.items = [];
+      this.dropFrame();
       this.writing = false;
       if (this.isOpen()) {
         this.options.tui.requestRender();
@@ -870,7 +936,7 @@ export class PluginBrowser {
     const route = [...this.stack, this.position];
     const previous = route.find(({ page }) => page.kind === "detail");
     const catalog = route.find(({ page }) => page.kind === "catalog");
-    this.items = [];
+    this.dropFrame();
     this.markets = markets;
     this.lists = createBrowserList(markets);
     this.queries = this.queries.map((query, tab) => (this.hasRecords(tab) ? query : ""));
@@ -914,6 +980,7 @@ export class PluginBrowser {
       return;
     }
 
+    this.pointer.cancel();
     const key = parseKey(data);
     if (key === "ctrl+c" || ((this.writing || this.undersized()) && key === "escape")) {
       this.close();
@@ -935,16 +1002,136 @@ export class PluginBrowser {
       return;
     }
 
+    this.hits = [];
     this.act(data, key);
     if (this.isOpen()) {
       this.options.tui.requestRender();
     }
   }
-  private act(data: string, key: string | undefined): void {
+  /** Takes the mouse events that Pi sends in its fullscreen mode. */
+  handleMouse(event: TuiMouseEvent): TuiMouseEventResult {
+    const { type, button } = event;
+    // Pi adds a click event after a release that did not move (TUI-S88).
+    const isOther =
+      type === "move" || type === "click" || button === "middle" || button === "right";
+    if (this.closed || isOther) {
+      return { handled: true };
+    }
+
+    if (this.isBlind()) {
+      this.pointer.cancel();
+      return { handled: true };
+    }
+
+    this.point(event);
+    if (type !== "press") {
+      this.hits = [];
+    }
+
+    if (this.isOpen()) {
+      this.options.tui.requestRender();
+    }
+
+    return { handled: true, capture: this.pointer.capturing, focus: true, render: true };
+  }
+  /** Whether the user points at a frame that no longer holds. */
+  private isBlind(): boolean {
+    const { terminal } = this.options.tui;
+    const isResized = terminal.columns !== this.columns || terminal.rows !== this.height;
+    const isBusy = this.writing || this.reading || this.notice?.presented === false;
+    return isResized || isBusy || this.undersized();
+  }
+  private point({ type, x, y, wheelDelta = 0 }: TuiMouseEvent): void {
+    const { scroller } = this;
+    const row = y - (this.barTop ?? Infinity);
+    if (type === "press") {
+      this.dismissNotice();
+      this.pointer.press(x, y, this.hits);
+      if (scroller && x === this.width - 4 && row >= 0 && row < scroller.room) {
+        this.pressScrollbar(row, scroller);
+      }
+    } else if (type === "release") {
+      this.pointer.release(x, y, this.hits)?.();
+    } else if (type === "drag" && scroller && this.pointer.grab !== undefined) {
+      this.scrollTo(offsetAt(row, this.pointer.grab, scroller));
+    } else {
+      this.pointer.cancel();
+      if (wheelDelta) {
+        this.dismissNotice();
+        this.scrollTo(this.position.offset + Math.sign(wheelDelta));
+      }
+    }
+  }
+  /** TUI-S18: the scrollbar acts on the press, and it changes only the view. */
+  private pressScrollbar(row: number, scroller: ScrollState): void {
+    const { offset } = this.position;
+    if (row === 0 || row === scroller.room - 1) {
+      this.scrollTo(offset + (row ? 1 : -1));
+      return;
+    }
+
+    let thumb = thumbOf({ ...scroller, offset });
+    if (row < thumb.start || row >= thumb.start + thumb.size) {
+      const jump = offsetAt(row, 0, scroller);
+      this.showFrom(jump, jump);
+      thumb = thumbOf({ ...scroller, offset: jump });
+    }
+
+    this.pointer.hold(Math.min(thumb.size - 1, Math.max(0, row - thumb.start)));
+  }
+  /** Moves the view. The cursor moves only to stay in it (TUI-S18). */
+  private scrollTo(to: number): void {
+    const { scroller, position: pos } = this;
+    if (!scroller) {
+      return;
+    }
+
+    const offset = Math.min(scroller.lastOffset, Math.max(0, to));
+    if (this.isText()) {
+      pos.offset = offset;
+      return;
+    }
+
+    const { end } = windowOf({
+      length: pos.shown.length,
+      heightAt: (index) => this.heightOf(at(pos.shown, index)),
+      room: scroller.room,
+      cursor: offset,
+      offset,
+    });
+    if (pos.cursor < offset) {
+      this.showFrom(offset, offset);
+    } else if (pos.cursor >= end) {
+      this.showFrom(offset, end - 1);
+    } else {
+      pos.offset = offset;
+    }
+  }
+  /** Shows a list or a text from an offset on, with the cursor of a list near an index in view. */
+  private showFrom(offset: number, index: number): void {
+    const pos = this.position;
+    pos.offset = offset;
+    if (!this.isText()) {
+      // A heading takes no cursor. At the top of the view only a later row is in view.
+      const delta = index === offset ? 1 : 0;
+      pos.cursor = index - delta;
+      this.focus(index, delta);
+    }
+  }
+  /** Whether scrolling moves a text, and no cursor with it. */
+  private isText(): boolean {
+    const { kind } = this.page;
+    return (
+      kind === "document" || kind === "remove" || (kind === "form" && this.scroller !== undefined)
+    );
+  }
+  private dismissNotice(): void {
     if (this.notice?.presented) {
       this.notice = undefined;
     }
-
+  }
+  private act(data: string, key: string | undefined): void {
+    this.dismissNotice();
     const control = this.controls().find((c) => c.key === key);
     if (key === "escape") {
       this.escape();
@@ -973,10 +1160,10 @@ export class PluginBrowser {
     if (key === "enter" || key === "down") {
       this.editing = false;
       if (this.page.kind === "filters") {
-        this.focus(this.firstMatch());
+        this.moveTo(this.firstMatch());
       }
     } else if (step !== undefined && this.page.kind === "root" && !this.editor.text) {
-      this.switchTab(step);
+      this.openTab(this.tab + step);
     } else if (this.editor.handle(data)) {
       this.searchTyped();
     }
@@ -998,11 +1185,22 @@ export class PluginBrowser {
     this.searchTyped();
     return true;
   }
-  private switchTab(step: number): void {
-    this.items = [];
+  /** Shows a tab. A click on one also leaves the pages above it. */
+  private openTab(index: number): void {
+    this.dropFrame();
     this.editing = false;
-    this.tab = (this.tab + step + tabs.length) % tabs.length;
+    this.stack.length = 0;
+    this.tab = (index + tabs.length) % tabs.length;
     this.position = newPosition({ kind: "root" });
+  }
+  /** Gives the keyboard to the search field, with the caret after its text (TUI-S86). */
+  private openField(): void {
+    if (this.editing) {
+      this.editor.moveToEnd();
+    } else {
+      this.editor.open(this.query);
+      this.editing = true;
+    }
   }
   private navigate(key: string): void {
     const pos = this.position;
@@ -1010,22 +1208,25 @@ export class PluginBrowser {
     const step = tabSteps[key];
 
     if (step !== undefined && pos.page.kind === "root") {
-      this.switchTab(step);
+      this.openTab(this.tab + step);
     } else if (pos.page.kind === "remove" && horizontal) {
       pos.cursor = key === "left" ? 0 : 1;
     } else if (pos.page.kind === "remove" && step !== undefined) {
       pos.cursor = 1 - pos.cursor;
     } else if (key === "up" && this.isAtTop() && this.hasField()) {
-      this.editor.open(this.query);
-      this.editing = true;
+      this.openField();
     } else {
       this.select(key, horizontal);
     }
   }
-  /** Whether no row above the cursor can take it. In Filters a heading stands on top. */
+  /** Whether the first row shows, and no row above the cursor can take it. */
   private isAtTop(): boolean {
+    return !this.entries().length || (this.isOnFirst() && this.position.offset === 0);
+  }
+  /** Whether the cursor is on the first row that takes it. In Filters a heading stands on top. */
+  private isOnFirst(): boolean {
     const { cursor, page } = this.position;
-    return !this.entries().length || cursor === (page.kind === "filters" ? 1 : 0);
+    return cursor === (page.kind === "filters" ? 1 : 0);
   }
   private select(key: string, horizontal: boolean): void {
     const pos = this.position;
@@ -1035,7 +1236,7 @@ export class PluginBrowser {
       this.selectFilter(record, key);
     } else if (record && key === "enter") {
       this.open(record);
-    } else if (key === "enter" || ((horizontal || key === "space") && item?.choice)) {
+    } else if (key === "enter" || ((horizontal || key === "space") && item?.options)) {
       item?.run();
     } else if (key === "space" && this.tab === 1 && record && !isMarket(record)) {
       this.toggle(record);
@@ -1066,25 +1267,38 @@ export class PluginBrowser {
     });
   }
   private move(key: string): void {
-    const pos = this.position;
-    const step = this.infoSize || this.capacity;
-    const deltas: Record<string, number> = {
-      down: 1,
-      up: -1,
-      pageDown: step,
-      pageUp: -step,
-      home: -Infinity,
-      end: Infinity,
-    };
+    const { cursor, offset, page } = this.position;
+    const deltas: Record<string, number> = { down: 1, up: -1, home: -Infinity, end: Infinity };
     const delta = deltas[key] ?? 0;
-    if (
-      this.page.kind === "document" ||
-      this.page.kind === "remove" ||
-      (this.infoSize && Math.abs(delta) === step)
-    ) {
-      pos.offset = Math.min(this.documentEnd, Math.max(0, pos.offset + delta));
+    const direction = pageSteps[key];
+    if (direction) {
+      this.turnPage(direction);
+    } else if (page.kind === "document" || page.kind === "remove") {
+      this.scrollTo(offset + delta);
     } else {
-      this.focus(pos.cursor + delta, delta);
+      this.moveTo(cursor + delta, delta);
+    }
+  }
+  private turnPage(direction: 1 | -1): void {
+    // The height of a page is unknown until the next frame.
+    if (!this.columns) {
+      return;
+    }
+
+    const { scroller } = this;
+    const { cursor, offset } = this.position;
+    const length = this.count();
+    if (scroller || length) {
+      const { shown: capacity = length, lastOffset = 0 } = scroller ?? {};
+      const next = pageMove({ cursor, offset, capacity, lastOffset, length }, direction);
+      this.showFrom(next.offset, next.cursor);
+    }
+  }
+  private moveTo(index: number, delta = 0): void {
+    this.focus(index, delta);
+    // The heading above the first box of Filters shows with that box.
+    if (this.isOnFirst()) {
+      this.position.offset = 0;
     }
   }
 
@@ -1094,28 +1308,47 @@ export class PluginBrowser {
   private muted(value: string): string {
     return this.options.theme.fg("muted", value);
   }
-  private header(): string[] {
-    const theme = this.options.theme;
-    const tab = at(tabs, this.tab);
-    const strip =
-      this.width < 80
-        ? " " +
-          this.muted("‹ ") +
-          theme.inverse(tab) +
-          " " +
-          String(this.tab + 1) +
-          "/3" +
-          this.muted(" ›")
-        : tabs.map((t) => (t === tab ? theme.inverse(" " + t + " ") : " " + t + " ")).join("");
-    const lines = ["", "  " + theme.bold("Plugins") + " " + strip, ""];
-    if (this.width >= 80 && this.width < 88) {
-      return lines;
+  private tabStrip(): (string | Button)[] {
+    const { theme } = this.options;
+    const button = (text: string, index: number) => ({
+      text,
+      run: () => {
+        this.openTab(index);
+      },
+    });
+    if (this.width >= 80) {
+      return tabs.map((name, index) => {
+        const text = " " + name + " ";
+        return button(index === this.tab ? theme.inverse(text) : text, index);
+      });
     }
 
-    return lines.map(
-      (line, i) =>
-        line + " ".repeat(this.width - 9 - visibleWidth(line)) + this.accent(at(logo, i)),
-    );
+    return [
+      " ",
+      button(this.muted("‹ "), this.tab - 1),
+      theme.inverse(at(tabs, this.tab)) + " " + String(this.tab + 1) + "/3",
+      button(this.muted(" ›"), this.tab + 1),
+    ];
+  }
+  private header(): Row[] {
+    const strip = rowOf("  " + this.options.theme.bold("Plugins") + " ", ...this.tabStrip());
+    const rows: Row[] = [{ text: "" }, strip, { text: "" }];
+    if (this.width >= 80 && this.width < 88) {
+      return rows;
+    }
+
+    return rows.map(({ text, targets = [] }, i) => ({
+      text: text + " ".repeat(this.width - 9 - visibleWidth(text)) + this.accent(at(logo, i)),
+      targets,
+    }));
+  }
+  /** A title or the field, which takes a click over the whole width. */
+  private wideRow(text: string, run: () => void): Row {
+    return { text, targets: [{ x: 2, width: this.width - 3, run }] };
+  }
+  /** A row of a list. It leaves out the column of the scrollbar. */
+  private listRow(text: string, part: string, run: () => void): Row {
+    return { text, targets: [{ x: 2, width: this.width - 6, part, run }] };
   }
   private title(page: Exclude<Page, { kind: "root" }>): string {
     switch (page.kind) {
@@ -1198,19 +1431,28 @@ export class PluginBrowser {
 
     return [...lines, ""];
   }
-  private installInfo(lines: DocumentLine[], room: number): string[] {
-    const all = lines.flatMap((line) => proseRows(cleanLine(line), this.width - 7));
-    this.documentEnd = Math.max(0, all.length - room);
-    const offset = Math.min(this.position.offset, this.documentEnd);
+  /** Cuts out the visible part of a text and keeps its range and what can scroll. */
+  private textWindow(rows: readonly string[], room: number): string[] {
+    const lastOffset = Math.max(0, rows.length - room);
+    const offset = Math.min(this.position.offset, lastOffset);
     this.position.offset = offset;
-    if (this.documentEnd) {
-      this.range = "Info " + rangeText(offset, offset + room, all.length);
-      this.infoSize = room;
+    if (lastOffset) {
+      this.scroller = { room, shown: room, total: rows.length, offset, lastOffset };
+      this.range = rangeText(offset, offset + room, rows.length);
     }
 
-    return all.slice(offset, offset + room).map((line) => "    " + line);
+    return rows.slice(offset, offset + room).map((line) => "    " + line);
   }
-  private form(form: Form, room: number): string[] {
+  private installInfo(lines: DocumentLine[], room: number): string[] {
+    const rows = lines.flatMap((line) => proseRows(cleanLine(line), this.width - 7));
+    const visible = this.textWindow(rows, room);
+    if (this.range) {
+      this.range = "Info " + this.range;
+    }
+
+    return visible;
+  }
+  private form(form: Form, room: number): Line[] {
     const fixed: string[] = [];
     if (form.scopes.length === 1) {
       fixed.push("    Scope: " + scopeNames[form.scope]);
@@ -1240,25 +1482,54 @@ export class PluginBrowser {
     }
 
     if (form.scopes.length > 1 && fixed.length) {
-      buttons.splice(-1, 0, ...fixed);
-      return [...lines, ...trust, ...buttons];
+      return [...lines, ...trust, ...buttons.slice(0, -1), ...fixed, ...buttons.slice(-1)];
     }
 
     return [...lines, ...trust, ...fixed, ...buttons];
   }
-  private buttons(): string[] {
-    return this.items.flatMap(({ label }, index) => {
-      const selected = index === this.position.cursor;
-      const pieces =
-        label.startsWith("Scope:") && visibleWidth(label) > this.width - 9
-          ? label.replace("  (", "\n       (").split("\n")
-          : [label];
-      return pieces.map((text, i) =>
-        selected && i === 0 ? "  " + this.accent("❯ " + text) : "    " + text,
-      );
+  /** The items of the page. Each option of a choice is a target of its own (TUI-S83). */
+  private buttons(): Row[] {
+    const pos = this.position;
+    return this.items.flatMap(({ label, options, run }, index) => {
+      const paint = (text: string) => (index === pos.cursor ? this.accent(text) : text);
+      const lead = "  " + paint(index === pos.cursor ? "❯ " : "  ");
+      if (!options) {
+        const click = () => {
+          if (pos.cursor === index) {
+            run();
+          } else {
+            pos.cursor = index;
+          }
+        };
+
+        return [this.listRow(lead + paint(label), label, click)];
+      }
+
+      const [first, second] = options.map(({ name, selected }) => ({
+        text: choice(name, selected),
+        run: () => {
+          pos.cursor = index;
+          if (!selected) {
+            run();
+          }
+        },
+      }));
+      assert.ok(first && second, "a choice has two options");
+      const title = label + ": ";
+      const painted = { ...first, text: paint(first.text) };
+      if (visibleWidth(title + first.text + "  " + second.text) > this.width - 9) {
+        return [
+          rowOf(lead + paint(title), painted),
+          rowOf("    " + " ".repeat(title.length), second),
+        ];
+      }
+
+      return [
+        rowOf(lead + paint(title), painted, paint("  "), { ...second, text: paint(second.text) }),
+      ];
     });
   }
-  private removal(form: Extract<Form, { kind: "remove" }>, room: number): string[] {
+  private removal(form: Extract<Form, { kind: "remove" }>, room: number): Line[] {
     const { expectedRemoval: preview } = form;
     const plugin = form.detail.plugin;
     const lines = [
@@ -1288,7 +1559,7 @@ export class PluginBrowser {
 
     return this.document(lines, room);
   }
-  private document(lines: DocumentLine[], room: number, result = false): string[] {
+  private document(lines: DocumentLine[], room: number, result = false): Line[] {
     const width = this.width - 9;
     const rows = lines.flatMap((line, index) => {
       if (result && index === 0 && typeof line === "string") {
@@ -1298,41 +1569,24 @@ export class PluginBrowser {
 
       return proseRows(line, width);
     });
-    this.documentEnd = Math.max(0, rows.length - room);
-    const offset = Math.min(this.position.offset, this.documentEnd);
-    this.position.offset = offset;
-    if (!this.documentEnd) {
-      return rows.map((line) => "    " + line);
-    }
-
-    this.infoSize = room;
-    this.range = rangeText(offset, offset + room, rows.length);
-    const thumb = thumbOf({
-      room,
-      shown: room,
-      total: rows.length,
-      offset,
-      lastOffset: this.documentEnd,
-    });
-    return this.withScrollbar(
-      rows.slice(offset, offset + room).map((line) => "    " + line),
-      room,
-      thumb,
-    );
+    const visible = this.textWindow(rows, room);
+    return this.scroller ? this.withScrollbar(visible, this.scroller) : visible;
   }
-  private withScrollbar(
-    rows: readonly string[],
-    room: number,
-    thumb: ReturnType<typeof thumbOf>,
-  ): string[] {
-    return Array.from({ length: room }, (_, index) => {
+  private withScrollbar(rows: readonly Line[], state: ScrollState): Row[] {
+    const thumb = thumbOf(state);
+    return Array.from({ length: state.room }, (_, index) => {
       const line = rows[index] ?? "";
-      const glyph = scrollGlyph(index, room, thumb);
+      const text = textOf(line);
+      const glyph = scrollGlyph(index, state.room, thumb);
       const bar = glyph === "┃" ? glyph : this.options.theme.fg("dim", glyph);
-      return line + " ".repeat(this.width - 4 - visibleWidth(line)) + bar;
+      return {
+        ...(typeof line !== "string" && line),
+        text: text + " ".repeat(this.width - 4 - visibleWidth(text)) + bar,
+        bar: true,
+      };
     });
   }
-  private body(page: Page, space: number): string[] {
+  private body(page: Page, space: number): Line[] {
     switch (page.kind) {
       case "root":
       case "filters":
@@ -1360,21 +1614,13 @@ export class PluginBrowser {
       case "form":
         return this.form(page, space);
       case "remove": {
-        const confirm = this.position.cursor === 1;
-        const button = (label: string, selected: boolean) => {
-          if (!selected) {
-            return " " + label;
-          }
-
-          const styled = this.options.theme.inverse(label);
-          return (styled === label ? "❯" : " ") + styled;
-        };
-
-        return [
-          ...this.removal(page, space - 2),
-          "",
-          "  " + button(" Cancel ", !confirm) + " " + button(" Uninstall ", confirm),
-        ];
+        const buttons = this.items.flatMap(({ label, run }, index) => {
+          const text = " " + label + " ";
+          const styled = index === this.position.cursor ? this.options.theme.inverse(text) : text;
+          const isPlain = index === this.position.cursor && styled === text;
+          return [(index ? " " : "  ") + (isPlain ? "❯" : " "), { text: styled, run }];
+        });
+        return [...this.removal(page, space - 2), "", rowOf(...buttons)];
       }
     }
   }
@@ -1403,20 +1649,20 @@ export class PluginBrowser {
     return this.lists.filtersHideAll(this.view);
   }
   /** Draws the controls. One that does not fit starts the next row, whole. */
-  private controlRows(): string[] {
-    const rows: string[] = [];
-    for (const { label } of this.controls()) {
-      const row = rows.at(-1);
-      if (row !== undefined && visibleWidth(row) + 3 + visibleWidth(label) <= this.width - 1) {
-        rows[rows.length - 1] = row + "   " + label;
+  private controlRows(): Row[] {
+    const rows: (string | Button)[][] = [];
+    for (const { pieces } of this.controls()) {
+      const joined = [...(rows.at(-1) ?? []), " ", ...pieces];
+      if (rows.length && visibleWidth(rowOf(...joined).text) <= this.width - 1) {
+        rows[rows.length - 1] = joined;
       } else {
-        rows.push("    " + label);
+        rows.push(["  ", ...pieces]);
       }
     }
 
-    return rows;
+    return rows.map((pieces) => rowOf(...pieces));
   }
-  private field(): string[] {
+  private field(): Row[] {
     if (!this.hasField()) {
       return [];
     }
@@ -1425,10 +1671,13 @@ export class PluginBrowser {
     const nouns = ["plugins", "installed plugins", "marketplaces"];
     const place = this.page.kind === "filters" ? 2 : this.tab;
     const hint = "Search " + (this.page.kind === "catalog" ? "plugins" : at(nouns, place)) + "…";
+    const text = this.editing
+      ? "  " + this.accent("❯ ⌕ ") + this.editor.render(this.width - 7, theme, hint)
+      : "    " + this.muted("⌕ ") + (plain(this.query) || this.muted(hint));
     return [
-      this.editing
-        ? "  " + this.accent("❯ ⌕ ") + this.editor.render(this.width - 7, theme, hint)
-        : "    " + this.muted("⌕ ") + (plain(this.query) || this.muted(hint)),
+      this.wideRow(text, () => {
+        this.openField();
+      }),
     ];
   }
   private filterLines(row: FilterRow, selected: boolean): string[] {
@@ -1473,9 +1722,61 @@ export class PluginBrowser {
 
     return lines;
   }
-  private list(space: number): string[] {
+  /** What Enter does with a row of a list. A heading has nothing to do. */
+  private useOf(record: ListRecord): (() => void) | undefined {
+    if (!isFilter(record)) {
+      return () => {
+        this.open(record);
+      };
+    }
+
+    const { use } = record;
+    return (
+      use &&
+      (() => {
+        this.filters = use();
+      })
+    );
+  }
+  private entryRows(entry: ListEntry<ListRecord>, index: number): Row[] {
+    const pos = this.position;
+    const { record, id } = entry;
+    const lines = this.entryLines(entry, !this.editing && index === pos.cursor);
+    const use = this.useOf(record);
+    if (!use) {
+      return lines.map((text) => ({ text }));
+    }
+
+    // TUI-S35: the first click only marks the row. It also ends typing (TUI-S42).
+    const click = () => {
+      const isMarked = !this.editing && index === pos.cursor;
+      this.editing = false;
+      this.focus(index);
+      if (isMarked) {
+        use();
+      }
+    };
+
+    const rows = lines.map((text) => this.listRow(text, id, click));
+    if (isFilter(record) && record.checked !== undefined) {
+      const box = {
+        x: 4,
+        width: 3,
+        part: id,
+        run: () => {
+          this.editing = false;
+          this.focus(index);
+          use();
+        },
+      };
+      return rows.map(({ text, targets = [] }) => ({ text, targets: [box, ...targets] }));
+    }
+
+    return rows;
+  }
+  private list(space: number): Line[] {
     const entries = this.entries();
-    const lines = [...this.controlRows(), ...this.field()];
+    const lines: Line[] = [...this.controlRows(), ...this.field()];
     if (lines.length && this.height >= 24) {
       lines.push("");
     }
@@ -1493,28 +1794,25 @@ export class PluginBrowser {
       heightAt: (index) => this.heightOf(at(entries, index)),
       room,
       cursor: pos.cursor,
-      // The heading above the first box of Filters shows with that box.
-      offset: this.isAtTop() ? 0 : pos.offset,
+      offset: pos.offset,
     });
     pos.offset = offset;
-    this.capacity = end - offset;
+    const shown = end - offset;
+    const total = entries.length;
     // Filters holds choices and no data, so its range shows only when the page scrolls.
-    if (this.page.kind !== "filters" || this.capacity < entries.length) {
-      this.range = rangeText(offset, end, entries.length);
+    if (this.page.kind !== "filters" || shown < total) {
+      this.range = rangeText(offset, end, total);
     }
 
     const rows = entries
       .slice(offset, end)
-      .flatMap((entry, index) =>
-        this.entryLines(entry, !this.editing && offset + index === pos.cursor),
-      );
-    if (this.capacity === entries.length) {
+      .flatMap((entry, index) => this.entryRows(entry, offset + index));
+    if (shown === total) {
       return [...lines, ...rows];
     }
 
-    const total = entries.length;
-    const thumb = thumbOf({ room, shown: this.capacity, total, offset, lastOffset });
-    return [...lines, ...this.withScrollbar(rows, room, thumb)];
+    this.scroller = { room, shown, total, offset, lastOffset };
+    return [...lines, ...this.withScrollbar(rows, this.scroller)];
   }
   // Only the sentence of a search that found no marketplace can take more rows.
   private heightOf(entry: ListEntry<ListRecord>): number {
@@ -1578,7 +1876,7 @@ export class PluginBrowser {
 
     const current = this.items[pos.cursor];
     if (!current || this.page.kind === "remove") {
-      if (!this.infoSize) {
+      if (!this.scroller) {
         return this.emptyHint();
       }
 
@@ -1587,7 +1885,7 @@ export class PluginBrowser {
         : "↑↓ scroll · PgUp/Dn page · Home/End";
     }
 
-    return arrows + (current.choice ? " · ← → choose · Space/Enter next" : " · Enter select");
+    return arrows + (current.options ? " · ← → choose · Space/Enter next" : " · Enter select");
   }
   private escapeHint(wide: boolean): string {
     if (this.editing && !this.editor.text) {
@@ -1603,11 +1901,12 @@ export class PluginBrowser {
   private footer(notices: string[]): string[] {
     const wide = this.width >= 70;
     const help: string[] = [];
-    if (this.infoSize && this.page.kind === "form") {
+    if (this.scroller && this.page.kind === "form") {
       help.push("PgUp/PgDn info");
     }
 
-    if (this.count() > this.capacity && !this.editing) {
+    // Only a list that does not fit has more than one page (TUI-S41).
+    if (this.scroller && this.position.shown.length && !this.editing) {
       help.push(wide ? "PgUp/PgDn page" : "PgUp/Dn");
     }
 
@@ -1677,9 +1976,16 @@ export class PluginBrowser {
       return [];
     }
 
+    const { columns, rows: height } = this.options.tui.terminal;
+    if (width !== this.width || height !== this.height) {
+      this.pointer.cancel();
+    }
+
     this.width = width;
-    const height = this.options.tui.terminal.rows;
     this.height = height;
+    this.columns = columns;
+    this.hits = [];
+    this.barTop = undefined;
     if (this.undersized()) {
       return [
         "",
@@ -1693,19 +1999,22 @@ export class PluginBrowser {
 
     const notices = this.feedback().slice(0, Math.min(6, height - 17));
     const page = this.page;
-    const lines = this.header();
+    const lines: Line[] = this.header();
     if (page.kind !== "root") {
-      lines.push("  " + this.accent("‹ " + this.title(page)));
+      lines.push(
+        this.wideRow("  " + this.accent("‹ " + this.title(page)), () => {
+          this.escape();
+        }),
+      );
       if (height >= 24) {
         lines.push("");
       }
     }
 
     this.range = "";
-    this.infoSize = 0;
+    this.scroller = undefined;
     this.items = this.actions(page);
     this.entries();
-    this.capacity = this.count();
     this.focus(this.position.cursor);
     const bottom = height - notices.length - 3;
     lines.push(...this.body(page, bottom - lines.length));
@@ -1713,6 +2022,15 @@ export class PluginBrowser {
       lines.push("");
     }
 
-    return [...lines, ...this.footer(notices)].map((line) => cut(line, width - 1));
+    this.placeTargets(lines);
+    return [...lines.map(textOf), ...this.footer(notices)].map((line) => cut(line, width - 1));
+  }
+  private placeTargets(lines: readonly Line[]): void {
+    for (const [y, line] of lines.entries()) {
+      if (typeof line !== "string") {
+        this.hits.push(...(line.targets ?? []).map((target) => ({ ...target, y })));
+        this.barTop ??= line.bar ? y : undefined;
+      }
+    }
   }
 }

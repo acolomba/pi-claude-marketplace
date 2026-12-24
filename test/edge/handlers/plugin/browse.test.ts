@@ -594,6 +594,36 @@ test("SCACHE-01: a plugin row comes from the cache that another handler left aft
   assert.deepStrictEqual(rows, expectedRows);
 });
 
+test("passes Pi's mouse events to the browser", async (t) => {
+  // arrange
+  const { cwd } = await createHermeticScope(t, "pointer");
+  const browser = await mount(cwd);
+  const lines = browser.view.render(240);
+  const y = lines.findIndex((line) => line.includes("Installed"));
+  const x = String(lines[y]).indexOf("Installed");
+
+  // act
+  for (const type of ["press", "release"] as const) {
+    browser.view.handleMouse?.({
+      type,
+      button: "left",
+      x,
+      y,
+      screenX: x,
+      screenY: y,
+      width: 240,
+      height: 40,
+      shift: false,
+      alt: false,
+      ctrl: false,
+    });
+  }
+
+  // assert
+  assert.match(browser.screen().join("\n"), /No plugins installed/u);
+  await browser.close();
+});
+
 test("opens an empty browser without calling any action", async (t) => {
   // arrange
   const { cwd } = await createHermeticScope(t, "empty");

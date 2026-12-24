@@ -19,6 +19,16 @@ export interface ScrollState {
   readonly lastOffset: number;
 }
 
+/** A list with the page that it shows. */
+export interface PagedList {
+  readonly cursor: number;
+  readonly offset: number;
+  /** The number of entries on the page. */
+  readonly capacity: number;
+  readonly lastOffset: number;
+  readonly length: number;
+}
+
 /**
  * Finds the whole entries to draw, from `offset` up to but not including `end`.
  * The cursor stays in view, and no row stays free while an earlier entry fits.
@@ -68,6 +78,26 @@ export function thumbOf({ room, shown, total, offset, lastOffset }: ScrollState)
   const size = Math.max(1, Math.floor(((room - 2) * shown) / total));
   const start = 1 + Math.round((offset / lastOffset) * (room - 2 - size));
   return { start, size };
+}
+
+/** Finds the offset that puts the cell `grab` of the thumb on a row of the scrollbar. */
+export function offsetAt(row: number, grab: number, state: ScrollState): number {
+  const { room, lastOffset } = state;
+  const travel = Math.max(1, room - 2 - thumbOf(state).size);
+  const offset = Math.round(((row - 1 - grab) / travel) * lastOffset);
+  return Math.min(lastOffset, Math.max(0, offset));
+}
+
+/**
+ * Moves the view and the cursor by one page. A view at its end stays, and the
+ * cursor then goes to the first or the last entry.
+ */
+export function pageMove(list: PagedList, direction: 1 | -1): { cursor: number; offset: number } {
+  const { capacity, lastOffset, length } = list;
+  const step = direction * capacity;
+  const offset = Math.min(lastOffset, Math.max(0, list.offset + step));
+  const target = offset === list.offset ? direction * length : list.cursor + step;
+  return { cursor: Math.max(0, Math.min(length - 1, target)), offset };
 }
 
 /** Draws one row of a scrollbar: an arrow at each end, and the thumb on its track. */
