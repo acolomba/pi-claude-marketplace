@@ -76,7 +76,7 @@ Feature: Plugin TUI install
       Uninstall
       ❯ Info
       ✓ Installed lint.
-      Run /reload after closing.
+      Changes applied. Reload now ^R
       """
     Then the git host receives no request
     Then the installation record of the project scope holds these plugins:
@@ -100,13 +100,13 @@ Feature: Plugin TUI install
       Status: installed
       No description provided.
       Skills · supported
-      Run /reload after closing.
+      Changes applied. Reload now ^R
       """
     When the user presses "Escape Escape Right" in the plugin browser
     Then the plugin browser shows these rows:
       """
       ❯ ● lint (installed)  @extras  [project]
-      1\u20131 of 1   Run /reload after closing.
+      1\u20131 of 1   Changes applied. Reload now ^R
       """
     When the user presses "Escape" in the plugin browser
     Then the plugin picker is closed without a duplicate notice
@@ -190,7 +190,7 @@ Feature: Plugin TUI install
       Uninstall
       ❯ Info
       ✓ Installed lint.
-      Run /reload after closing.
+      Changes applied. Reload now ^R
       """
     Then the git host receives no request
     Then the installation record of the project scope holds these plugins:
@@ -214,13 +214,13 @@ Feature: Plugin TUI install
       Status: installed
       No description provided.
       Skills · supported
-      Run /reload after closing.
+      Changes applied. Reload now ^R
       """
     When the user presses "Escape Escape Right" in the plugin browser
     Then the plugin browser shows these rows:
       """
       ❯ ● lint (installed)  @extras  [project]
-      1\u20131 of 1   Run /reload after closing.
+      1\u20131 of 1   Changes applied. Reload now ^R
       """
     When the user presses "Escape" in the plugin browser
     Then the plugin picker is closed without a duplicate notice
@@ -326,7 +326,7 @@ Feature: Plugin TUI install
       Install in Project scope
       ❯ Info
       ✓ Installed app.
-      Run /reload after closing.
+      Changes applied. Reload now ^R
       """
     When the user presses "Escape Escape" in the plugin browser
     Then the plugin picker is closed without a duplicate notice

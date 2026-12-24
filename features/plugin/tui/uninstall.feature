@@ -98,7 +98,7 @@ Feature: Plugin TUI uninstall
       """
       ❯ ● app (installed)  @tools  [user]
       ✓ Uninstalled app from Project scope.
-      1\u20131 of 1   Run /reload after closing.
+      1\u20131 of 1   Changes applied. Reload now ^R
       """
     When the user presses "Escape" in the plugin browser
     Then the plugin picker is closed without a duplicate notice
@@ -156,7 +156,7 @@ Feature: Plugin TUI uninstall
       ● lib (installed)  @tools  [project]
       ● lib (installed)  @tools  [user]
       ✓ Uninstalled app from Project scope.
-      1\u20133 of 3   Run /reload after closing.
+      1\u20133 of 3   Changes applied. Reload now ^R
       """
     When the user presses "Escape" in the plugin browser
     Then the plugin picker is closed without a duplicate notice
@@ -309,7 +309,7 @@ Feature: Plugin TUI uninstall
       """
       ❯ ● app (installed)  @tools  [user]
       ✓ Uninstalled app from Project scope.
-      1\u20131 of 1   Run /reload after closing.
+      1\u20131 of 1   Changes applied. Reload now ^R
       """
     When the user presses "Escape" in the plugin browser
     Then the plugin picker is closed without a duplicate notice

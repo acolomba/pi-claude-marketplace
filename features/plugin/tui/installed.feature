@@ -219,7 +219,7 @@ Feature: Plugin TUI installed
       Uninstall
       Info
       ✓ Disabled app in Project scope.
-      Run /reload after closing.
+      Changes applied. Reload now ^R
       """
     Then the installation record of the project scope holds these plugins:
       | id | version | enabled |
@@ -240,7 +240,7 @@ Feature: Plugin TUI installed
       Uninstall
       Info
       ✓ Enabled app in Project scope.
-      Run /reload after closing.
+      Changes applied. Reload now ^R
       """
     Then the installation record of the project scope holds these plugins:
       | id | version | enabled |
@@ -274,7 +274,7 @@ Feature: Plugin TUI installed
       ❯ ◍ app (disabled)  @tools  [project]
       ● app (installed)  @tools  [user]
       ✓ Disabled app in Project scope.
-      1\u20132 of 2   Run /reload after closing.
+      1\u20132 of 2   Changes applied. Reload now ^R
       """
     Then the installation record of the project scope holds these plugins:
       | id | version | enabled |
@@ -288,7 +288,7 @@ Feature: Plugin TUI installed
       ❯ ● app (installed)  @tools  [project]
       ● app (installed)  @tools  [user]
       ✓ Enabled app in Project scope.
-      1\u20132 of 2   Run /reload after closing.
+      1\u20132 of 2   Changes applied. Reload now ^R
       """
     Then the installation record of the project scope holds these plugins:
       | id | version | enabled |
@@ -342,7 +342,7 @@ Feature: Plugin TUI installed
       """
       ❯ <after>  @tools  [project]
       ✓ <action>d app in <layer>.
-      1\u20131 of 1   Run /reload after closing.
+      1\u20131 of 1   Changes applied. Reload now ^R
       """
     When the user presses "Escape" in the plugin browser
     Then the plugin picker is closed without a duplicate notice
@@ -413,7 +413,7 @@ Feature: Plugin TUI installed
       Uninstall
       Info
       ✓ <action>d app in <layer>.
-      Run /reload after closing.
+      Changes applied. Reload now ^R
       """
     When the user presses "Escape" in the plugin browser
     When the user presses "Escape" in the plugin browser

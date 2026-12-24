@@ -9,6 +9,7 @@ import { createBrowserList, emptyText, firstFilters, nearestAction } from "./bro
 import { caption, clean, cleanLine, cut, plain, proseRows, safeProse } from "./browser-text.ts";
 import { componentSummary, infoRows, marks, pageNote, pluginId, statusWords } from "./info-rows.ts";
 import { PointerTracker } from "./pointer.ts";
+import { tabAfter, tabs, tabStrip } from "./tab-strip.ts";
 import { CutRing, SearchEditor, typedText } from "./text-editor.ts";
 import { offsetAt, pageMove, rangeText, scrollGlyph, thumbOf, windowOf } from "./viewport.ts";
 
@@ -24,9 +25,11 @@ import type {
   MarketPage,
   ScopeChoice,
 } from "./browser-list.ts";
+import type { BrowserSession } from "./browser-session.ts";
 import type { DocumentLine } from "./browser-text.ts";
 import type { InspectedPlugin } from "./info-rows.ts";
-import type { HitTarget } from "./pointer.ts";
+import type { Button, HitTarget } from "./pointer.ts";
+import type { Tab } from "./tab-strip.ts";
 import type { ListWindow, ScrollState } from "./viewport.ts";
 import type { TuiMouseEvent, TuiMouseEventResult } from "@earendil-works/pi-tui";
 
@@ -88,7 +91,9 @@ export interface PluginBrowserOptions {
   readonly marketplaces: readonly MarketplaceEntry[];
   readonly refresh: () => Promise<readonly MarketplaceEntry[]>;
   readonly perform: (selection: PickerResult, offer?: OfferCheck) => Promise<BrowserResult>;
-  readonly exit: () => void;
+  readonly session: BrowserSession;
+  /** Closes the view. Its owner reloads Pi after the last operation ended. */
+  readonly exit: (next?: "reload") => void;
 }
 
 type Operation = Exclude<PickerAction, "info">;
@@ -130,11 +135,6 @@ interface Item {
   readonly run: () => void;
   readonly options?: readonly { readonly name: string; readonly selected: boolean }[];
 }
-/** A text that takes a click. */
-interface Button {
-  readonly text: string;
-  readonly run: () => void;
-}
 /** A drawn row with its targets. Its place on the screen follows when the frame is complete. */
 interface Row {
   readonly text: string;
@@ -149,12 +149,16 @@ interface Control {
   readonly key: string;
   readonly run: () => void;
 }
-const tabs = ["Browse", "Installed", "Marketplaces"];
 const scopeChoices = ["all", "project", "user"] as const;
 const pageSteps: Record<string, 1 | -1> = { pageDown: 1, pageUp: -1 };
-const tabSteps: Record<string, number> = { right: 1, tab: 1, left: -1, "shift+tab": -1 };
+const tabSteps: Record<string, 1 | -1> = { right: 1, tab: 1, left: -1, "shift+tab": -1 };
 const logo = ["⡏⠉⣉⣉⣉⣉⣉⢹", "⡇⠶⢿⡾⢷⡿⠉⢸", "⣇⣀⣘⣃⣘⣃⣀⣸"];
 const scopeNames = { project: "Project (this repository)", user: "User (all projects)" };
+const nouns: Record<Tab, string> = {
+  Browse: "plugins",
+  Installed: "installed plugins",
+  Marketplaces: "marketplaces",
+};
 const past = {
   install: "Installed",
   enable: "Enabled",
@@ -267,10 +271,14 @@ export class PluginBrowser {
   private lists: BrowserList;
   private position = newPosition({ kind: "root" });
   private readonly stack: Position[] = [];
-  private tab = 0;
+  private tab: Tab = "Browse";
   /** The search of each tab. */
-  private queries = tabs.map(() => "");
-  private readonly scopes = tabs.map((): ScopeChoice => "all");
+  private readonly queries: Record<Tab, string> = { Browse: "", Installed: "", Marketplaces: "" };
+  private readonly scopes: Record<Tab, ScopeChoice> = {
+    Browse: "all",
+    Installed: "all",
+    Marketplaces: "all",
+  };
   private filters: Filters = firstFilters;
   /** The search of the marketplaces in Filters. */
   private checklistQuery = "";
@@ -287,7 +295,6 @@ export class PluginBrowser {
   private notice: { readonly lines: string[]; presented: boolean } | undefined;
   /** The rows that the last frame gave to the notice. */
   private noticeRows = 0;
-  private reload = false;
   // The rows of a page that is not a list.
   private items: Item[] = [];
   private range = "";
@@ -318,9 +325,12 @@ export class PluginBrowser {
   private isOpen(): boolean {
     return !this.closed;
   }
-  private close(): void {
+  private close(next?: "reload"): void {
     this.dispose();
-    this.options.exit();
+    this.options.exit(next);
+  }
+  private reloadNow(): void {
+    this.close("reload");
   }
   private get page() {
     return this.position.page;
@@ -393,10 +403,10 @@ export class PluginBrowser {
       entries = this.lists.checklist(this.query, this.filters);
     } else if (page.kind !== "root") {
       return [];
-    } else if (this.tab === 2) {
+    } else if (this.tab === "Marketplaces") {
       entries = this.lists.marketplaces(this.query, this.scope);
     } else {
-      entries = this.lists.plugins({ installed: this.tab === 1, ...this.view });
+      entries = this.lists.plugins({ installed: this.tab === "Installed", ...this.view });
     }
 
     // TUI-S46: focus follows the item. Its neighbor takes the place of one that is gone.
@@ -431,10 +441,10 @@ export class PluginBrowser {
         : next;
     pos.id = pos.shown[pos.cursor]?.id;
   }
-  private hasRecords(tab: number): boolean {
-    return tab === 2
+  private hasRecords(tab: Tab): boolean {
+    return tab === "Marketplaces"
       ? this.markets.length > 0
-      : this.markets.some(({ plugins }) => plugins.some((p) => tab === 0 || p.installed));
+      : this.markets.some(({ plugins }) => plugins.some((p) => tab === "Browse" || p.installed));
   }
   /** TUI-S113: a list has a search field only while it has a record. */
   private hasField(): boolean {
@@ -454,10 +464,10 @@ export class PluginBrowser {
       return this.checklistQuery;
     }
 
-    return page.kind === "root" ? at(this.queries, this.tab) : "";
+    return page.kind === "root" ? this.queries[this.tab] : "";
   }
   private get scope(): ScopeChoice {
-    return at(this.scopes, this.tab);
+    return this.scopes[this.tab];
   }
   private get view() {
     return { query: this.query, scope: this.scope, filters: this.filters };
@@ -506,7 +516,7 @@ export class PluginBrowser {
         },
       },
     ];
-    if (this.tab === 0) {
+    if (this.tab === "Browse") {
       const active = this.lists.activeFilters(this.filters);
       const run = () => {
         this.editing = false;
@@ -809,11 +819,15 @@ export class PluginBrowser {
       };
     }
 
+    // A change needs its reload also when the browser closed before the result came.
+    if (result.reload) {
+      this.options.session.changed();
+    }
+
     if (this.closed) {
       return;
     }
 
-    this.reload ||= result.reload;
     const prefix = result.declaration === "added" ? "✓ " : "⊘ ";
     const summary = result.success
       ? "✓ " + past[operation] + " " + clean(selection.plugin) + this.resultTarget(form) + "."
@@ -873,7 +887,10 @@ export class PluginBrowser {
     this.dropFrame();
     this.markets = markets;
     this.lists = createBrowserList(markets);
-    this.queries = this.queries.map((query, tab) => (this.hasRecords(tab) ? query : ""));
+    for (const tab of tabs.filter((name) => !this.hasRecords(name))) {
+      this.queries[tab] = "";
+    }
+
     this.stack.length = 0;
     this.position = at(route, 0);
     if (!this.restoreList(this.position, catalog) || previous?.page.kind !== "detail") {
@@ -1060,6 +1077,8 @@ export class PluginBrowser {
     const control = this.controls().find((c) => c.key === key);
     if (key === "escape") {
       this.escape();
+    } else if (key === "ctrl+r" && this.options.session.reloadDue) {
+      this.reloadNow();
     } else if (control) {
       this.editor.endChain();
       control.run();
@@ -1089,7 +1108,7 @@ export class PluginBrowser {
         this.moveTo(this.firstMatch());
       }
     } else if (step !== undefined && this.page.kind === "root" && !this.editor.text) {
-      this.openTab(this.tab + step);
+      this.openTab(tabAfter(this.tab, step));
     } else if (this.editor.handle(data)) {
       this.searchTyped();
     }
@@ -1112,11 +1131,11 @@ export class PluginBrowser {
     return true;
   }
   /** Shows a tab. A click on one also leaves the pages above it. */
-  private openTab(index: number): void {
+  private openTab(tab: Tab): void {
     this.dropFrame();
     this.editing = false;
     this.stack.length = 0;
-    this.tab = (index + tabs.length) % tabs.length;
+    this.tab = tab;
     this.position = newPosition({ kind: "root" });
   }
   /** Gives the keyboard to the search field, with the caret after its text (TUI-S86). */
@@ -1134,7 +1153,7 @@ export class PluginBrowser {
     const step = tabSteps[key];
 
     if (step !== undefined && pos.page.kind === "root") {
-      this.openTab(this.tab + step);
+      this.openTab(tabAfter(this.tab, step));
     } else if (pos.page.kind === "remove" && horizontal) {
       pos.cursor = key === "left" ? 0 : 1;
     } else if (pos.page.kind === "remove" && step !== undefined) {
@@ -1164,7 +1183,7 @@ export class PluginBrowser {
       this.open(record);
     } else if (key === "enter" || ((horizontal || key === "space") && item?.options)) {
       item?.run();
-    } else if (key === "space" && this.tab === 1 && record && !isMarket(record)) {
+    } else if (key === "space" && this.tab === "Installed" && record && !isMarket(record)) {
       this.toggle(record);
     } else {
       this.move(key);
@@ -1235,37 +1254,24 @@ export class PluginBrowser {
   private muted(value: string): string {
     return this.options.theme.fg("muted", value);
   }
-  private tabStrip(): (string | Button)[] {
-    const { theme } = this.options;
-    const button = (text: string, index: number) => ({
-      text,
-      run: () => {
-        this.openTab(index);
-      },
-    });
-    if (this.width >= 80) {
-      return tabs.map((name, index) => {
-        const text = " " + name + " ";
-        return button(index === this.tab ? theme.inverse(text) : text, index);
-      });
-    }
-
-    return [
-      " ",
-      button(this.muted("‹ "), this.tab - 1),
-      theme.inverse(at(tabs, this.tab)) + " " + String(this.tab + 1) + "/3",
-      button(this.muted(" ›"), this.tab + 1),
-    ];
-  }
   private header(): Row[] {
-    const strip = rowOf("  " + this.options.theme.bold("Plugins") + " ", ...this.tabStrip());
+    const { tab, width } = this;
+    const { theme } = this.options;
+    const open = (name: Tab) => {
+      this.openTab(name);
+    };
+
+    const strip = rowOf(
+      "  " + theme.bold("Plugins") + " ",
+      ...tabStrip({ tab, width, theme, open }),
+    );
     const rows: Row[] = [{ text: "" }, strip, { text: "" }];
-    if (this.width >= 80 && this.width < 88) {
+    if (width >= 80 && width < 88) {
       return rows;
     }
 
     return rows.map(({ text, targets = [] }, i) => ({
-      text: text + " ".repeat(this.width - 9 - visibleWidth(text)) + this.accent(at(logo, i)),
+      text: text + " ".repeat(width - 9 - visibleWidth(text)) + this.accent(at(logo, i)),
       targets,
     }));
   }
@@ -1555,12 +1561,12 @@ export class PluginBrowser {
       return emptyText({ place: "catalog", query });
     }
 
-    if (this.tab === 1) {
+    if (this.tab === "Installed") {
       return emptyText({ place: "installed", query, scope });
     }
 
     const unrecorded = scope !== "all" && !this.markets.some((m) => m.scope === scope);
-    if (this.tab === 2 || !this.markets.length) {
+    if (this.tab === "Marketplaces" || !this.markets.length) {
       return emptyText({ place: "marketplaces", query, scope, unrecorded });
     }
 
@@ -1592,9 +1598,8 @@ export class PluginBrowser {
     }
 
     const { theme } = this.options;
-    const nouns = ["plugins", "installed plugins", "marketplaces"];
-    const place = this.page.kind === "filters" ? 2 : this.tab;
-    const hint = "Search " + (this.page.kind === "catalog" ? "plugins" : at(nouns, place)) + "…";
+    const place = this.page.kind === "filters" ? "Marketplaces" : this.tab;
+    const hint = "Search " + (this.page.kind === "catalog" ? "plugins" : nouns[place]) + "…";
     const text = this.editing
       ? "  " + this.accent("❯ ⌕ ") + this.editor.render(this.width - 7, theme, hint)
       : "    " + this.muted("⌕ ") + (plain(this.query) || this.muted(hint));
@@ -1739,7 +1744,7 @@ export class PluginBrowser {
       : 1 + Number(entry.tall);
   }
   private toggleHint(record: PluginEntry | MarketPage): string {
-    if (this.tab !== 1 || isMarket(record)) {
+    if (this.tab !== "Installed" || isMarket(record)) {
       return "";
     }
 
@@ -1767,7 +1772,7 @@ export class PluginBrowser {
       return "";
     }
 
-    const filters = this.page.kind === "root" && this.tab === 0;
+    const filters = this.page.kind === "root" && this.tab === "Browse";
     return filters && (!this.query || this.isFiltered()) ? "Ctrl+F filters" : "type to search";
   }
   private recordHint(record: ListRecord, wide: boolean): string {
@@ -1843,7 +1848,9 @@ export class PluginBrowser {
     help.push("Esc " + this.escapeHint(wide));
 
     const gap = this.range ? "   " : "";
-    const reload = this.reload ? gap + this.accent("Run /reload after closing.") : "";
+    const reload = this.options.session.reloadDue
+      ? gap + this.accent("Changes applied. Reload now ^R")
+      : "";
     return [
       ...notices,
       "  " + this.muted(this.range) + reload,
@@ -1873,7 +1880,7 @@ export class PluginBrowser {
       );
     }
 
-    if (this.page.kind === "root" && this.tab !== 2) {
+    if (this.page.kind === "root" && this.tab !== "Marketplaces") {
       const broken = this.markets.find((m) => m.pluginCount === undefined);
       if (broken) {
         return wrapTextWithAnsi(

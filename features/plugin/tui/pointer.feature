@@ -170,7 +170,7 @@ Feature: Plugin TUI pointer
       """
       No plugins installed. Install one from Browse.
       ✓ Uninstalled app.
-      Run /reload after closing.
+      Changes applied. Reload now ^R
       """
     Then the installation record of the project scope holds no plugins
     When the user presses "Escape" in the plugin browser

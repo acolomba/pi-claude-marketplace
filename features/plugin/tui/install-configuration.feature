@@ -31,7 +31,7 @@ Feature: Plugin TUI install configuration
     Then the plugin browser shows these rows:
       """
       ❯ ● app (installed)  @tools  [<scope>]
-      1\u20131 of 1   Run /reload after closing.
+      1\u20131 of 1   Changes applied. Reload now ^R
       """
     When the user presses "Escape" in the plugin browser
     Then the plugin picker is closed without a duplicate notice

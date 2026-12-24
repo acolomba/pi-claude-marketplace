@@ -10,6 +10,12 @@ export interface HitTarget {
   readonly run: () => void;
 }
 
+/** A text that takes a click. */
+export interface Button {
+  readonly text: string;
+  readonly run: () => void;
+}
+
 function targetAt(x: number, y: number, targets: readonly HitTarget[]): HitTarget | undefined {
   return targets.find((t) => t.y === y && x >= t.x && x < t.x + t.width);
 }

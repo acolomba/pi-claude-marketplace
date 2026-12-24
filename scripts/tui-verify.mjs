@@ -91,7 +91,7 @@ async function verify(theme) {
       "Uninstall",
       "❯ Info",
       "✓ Installed lint.",
-      "Run /reload after closing.",
+      "Changes applied. Reload now ^R",
     ]);
     await capture("installed-80x24");
     await key("Enter");
@@ -99,11 +99,14 @@ async function verify(theme) {
     await key("Escape");
     assert.ok(screen().includes("❯ Info"));
     await key("Escape");
-    assert.deepStrictEqual(screen(), ["❯ " + first, "1\u20131 of 1   Run /reload after closing."]);
+    assert.deepStrictEqual(screen(), [
+      "❯ " + first,
+      "1\u20131 of 1   Changes applied. Reload now ^R",
+    ]);
     await key("Right");
     assert.deepStrictEqual(screen(), [
       "❯ ● lint (installed)  @inspection-tools  [project]",
-      "1\u20131 of 1   Run /reload after closing.",
+      "1\u20131 of 1   Changes applied. Reload now ^R",
     ]);
     await checkControls(scopes, "Search installed plugins…");
     await key("Escape");

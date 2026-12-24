@@ -31,7 +31,7 @@ Feature: Plugin TUI install scope
     Then the plugin browser shows these rows:
       """
       No plugins to install. Ctrl+F shows installed and unavailable plugins.
-      Run /reload after closing.
+      Changes applied. Reload now ^R
       """
     When the user presses "Escape" in the plugin browser
     Then the plugin picker is closed without a duplicate notice
@@ -112,7 +112,7 @@ Feature: Plugin TUI install scope
       Install in User scope
       ❯ Info
       ✓ Installed app.
-      Run /reload after closing.
+      Changes applied. Reload now ^R
       """
     When the user presses "Escape Escape" in the plugin browser
     Then the plugin picker is closed without a duplicate notice
@@ -200,14 +200,14 @@ Feature: Plugin TUI install scope
       Uninstall
       ❯ Info
       ✓ Installed app in <destination> scope.
-      Run /reload after closing.
+      Changes applied. Reload now ^R
       """
     When the user presses "Escape" in the plugin browser
     Then the plugin browser shows these rows:
       """
       <project>
       <user>
-      1\u20132 of 2   Run /reload after closing.
+      1\u20132 of 2   Changes applied. Reload now ^R
       """
     When the user presses "Escape" in the plugin browser
     Then the plugin picker is closed without a duplicate notice

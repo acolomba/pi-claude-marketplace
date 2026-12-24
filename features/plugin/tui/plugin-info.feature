@@ -382,7 +382,7 @@ Feature: Plugin TUI plugin info
       Uninstall
       Info
       ✓ Disabled app.
-      Run /reload after closing.
+      Changes applied. Reload now ^R
       """
     When the user presses "End Enter" in the plugin browser
     Then the plugin browser shows these rows:
@@ -396,7 +396,7 @@ Feature: Plugin TUI plugin info
       MCP servers · supported
       Requires mcp
       Runtime: MCP server: web · variables not set: PI_CM_UNSET_PORT
-      Run /reload after closing.
+      Changes applied. Reload now ^R
       """
     When the user presses "Escape Escape Escape" in the plugin browser
     Then the plugin picker is closed without a duplicate notice

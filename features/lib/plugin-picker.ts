@@ -47,6 +47,7 @@ export const pickerKeys = {
   "Ctrl+E": "\x05",
   "Ctrl+F": "\x06",
   "Ctrl+K": "\x0b",
+  "Ctrl+R": "\x12",
   "Ctrl+S": "\x13",
   "Ctrl+U": "\x15",
   "Ctrl+W": "\x17",
@@ -599,6 +600,25 @@ export async function clickPicker(tui: PickerTerminal, text: string): Promise<vo
     "plugin browser after a click on " + text,
     (lines) => readyBrowser(lines) && !isDeepStrictEqual(lines, before),
   );
+}
+
+/** Sends a key or a click that closes the browser, and waits until Pi has reloaded. */
+export async function reloadFromPicker(
+  tui: PiTuiSession,
+  act: { readonly key: string } | { readonly click: string },
+): Promise<void> {
+  const mark = tui.markOutput();
+  if ("key" in act) {
+    assert.ok(Object.hasOwn(pickerKeys, act.key), act.key);
+    tui.typeText(pickerKeys[act.key as keyof typeof pickerKeys]);
+  } else {
+    const cell = pointerCell(tui.screenLines(), act.click);
+    tui.typeText(pointerReport(pointerCodes.left, cell));
+    tui.typeText(pointerReport(pointerCodes.left, cell, "release"));
+  }
+
+  await tui.waitForReload(mark);
+  checkPickerClosed(tui);
 }
 
 /** Clicks where a click has nothing to do and requires the same screen text afterwards. */

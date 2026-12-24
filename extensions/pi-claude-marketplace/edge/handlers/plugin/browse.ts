@@ -42,6 +42,7 @@ import type { ResolvedRow } from "../../../shared/notification-resolve.ts";
 import type { NotificationRun } from "../../../shared/notification-run.ts";
 import type { PluginFailedMessage } from "../../../shared/notification-types.ts";
 import type { Scope } from "../../../shared/types.ts";
+import type { BrowserSession } from "../../browser/browser-session.ts";
 import type { SubcommandHandler } from "../../router.ts";
 import type { UninstallHandler } from "./uninstall.ts";
 import type { TuiMouseEvent } from "@earendil-works/pi-tui";
@@ -60,6 +61,7 @@ export interface BrowseActionHandlers {
   readonly pluginInfo: (...params: [...Parameters<SubcommandHandler>, boolean?]) => Promise<void>;
   readonly enable: SubcommandHandler;
   readonly disable: SubcommandHandler;
+  readonly reload: SubcommandHandler;
 }
 
 type Layers = Extract<TargetLayers, { kind: "loaded" }>;
@@ -439,10 +441,12 @@ async function checkTarget(
  * Factory: returns the async handler closed over the action handlers. The
  * browser's own notifications render from the router's command run (D-05),
  * and the handler forwards that run to every action handler it calls. With a
- * cache, the plugin rows come from the facts that it holds (SCACHE-01).
+ * cache, the plugin rows come from the facts that it holds (SCACHE-01). All
+ * browsers of `session` share the reload that a change made due (PBO-06).
  */
 export function makeBrowseHandler(
   handlers: BrowseActionHandlers,
+  session: BrowserSession,
   completionCache?: CompletionCache,
 ): SubcommandHandler {
   return async (args, ctx, run): Promise<void> => {
@@ -491,7 +495,8 @@ export function makeBrowseHandler(
       return;
     }
 
-    let session: PluginBrowser | undefined;
+    let opened: PluginBrowser | undefined;
+    let next: "reload" | undefined;
     try {
       await ctx.ui.custom<null>(
         (tui, theme, _kb, done) => {
@@ -532,11 +537,13 @@ export function makeBrowseHandler(
 
               return resultFor(selection, await runSelection(handlers, selection, ctx, run));
             },
-            exit: () => {
+            session,
+            exit: (wish) => {
+              next = wish;
               done(null);
             },
           });
-          session = browser;
+          opened = browser;
           return {
             capturesViewportInput: browser.capturesViewportInput,
             render: (width: number) => browser.render(width),
@@ -555,7 +562,11 @@ export function makeBrowseHandler(
         { overlay: true, overlayOptions: { width: "100%", maxHeight: "100%", anchor: "top-left" } },
       );
     } finally {
-      await session?.settle();
+      await opened?.settle();
+    }
+
+    if (next === "reload") {
+      await handlers.reload("", ctx, run);
     }
   };
 }

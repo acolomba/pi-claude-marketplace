@@ -212,7 +212,7 @@ export async function confirmAndRefresh(
         (lines, output) =>
           hasTuiFrame(output, mark) &&
           lines.at(-4)?.trim() === "Working…" &&
-          lines.at(-3)?.trim() === "Run /reload after closing.",
+          lines.at(-3)?.trim() === "Changes applied. Reload now ^R",
         7000,
         "post-install inspection",
       );

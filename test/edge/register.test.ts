@@ -42,6 +42,7 @@ import https from "node:https";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, test, type TestContext } from "node:test";
+import { setTimeout } from "node:timers/promises";
 
 import lockfile from "proper-lockfile";
 import { It, mock, verify, when } from "strong-mock";
@@ -1951,6 +1952,70 @@ function reloadingContext(
   };
 }
 
+/** A terminal Pi that opens the browser of a registration and counts the reloads it is asked for. */
+function browserHost(cwd: string, idle: boolean, reload: () => Promise<void>) {
+  type Factory = Parameters<ExtensionCommandContext["ui"]["custom"]>[0];
+  let reloads = 0;
+  const theme = {
+    fg: (_color: string, text: string) => text,
+    bold: (text: string) => text,
+    inverse: (text: string) => text,
+  };
+
+  async function open(registration: CommandRegistration) {
+    let mounted!: (view: Awaited<ReturnType<Factory>>) => void;
+    const mounting = new Promise<Awaited<ReturnType<Factory>>>((resolve) => {
+      mounted = resolve;
+    });
+    const custom = (factory: Factory) =>
+      new Promise<null>((resolve, reject) => {
+        const tui = { terminal: { columns: 100, rows: 32 }, requestRender: () => undefined };
+        const done = () => {
+          resolve(null);
+        };
+
+        Promise.resolve(
+          factory(
+            tui as Parameters<Factory>[0],
+            theme as unknown as Parameters<Factory>[1],
+            {} as unknown as Parameters<Factory>[2],
+            done,
+          ),
+        ).then(mounted, reject);
+      });
+    const ctx = {
+      mode: "tui",
+      hasUI: true,
+      cwd,
+      ui: { custom, notify: () => undefined },
+      isIdle: () => idle,
+      isProjectTrusted: () => true,
+      reload: () => {
+        reloads++;
+        return reload();
+      },
+    };
+    const command = registration.handler("browse", ctx as unknown as ExtensionCommandContext);
+    const view = await mounting;
+    const screen = () => view.render(100).join("\n");
+    async function press(...keys: string[]) {
+      for (const key of keys) {
+        screen();
+        view.handleInput?.(key);
+        while (screen().includes("Working…")) {
+          await setTimeout(5);
+        }
+      }
+
+      return screen();
+    }
+
+    return { command, screen, press };
+  }
+
+  return { open, reloads: () => reloads };
+}
+
 test("RELOADCMD-D1: a registered reload runs Pi's reload after the foreground runner returned", async (t) => {
   // arrange
   const { cwd } = await createHermeticScope(t, "reload-rpc");
@@ -2576,6 +2641,52 @@ describe("registerClaudePluginCommand", () => {
     verify(ui);
     verifyRegistrar();
   });
+
+  for (const [reply, idle, reload, calls, failure] of [
+    ["refuses", false, () => Promise.resolve(), 0, undefined],
+    ["rejects", true, () => Promise.reject(new Error("no reload")), 1, /no reload/u],
+    ["resolves without a new load", true, () => Promise.resolve(), 1, undefined],
+  ] as const) {
+    test(`PBO-06: the reload stays due in every browser of its registration when Pi ${reply}`, async (t) => {
+      // arrange
+      const { cwd } = await createHermeticScope(t, "browse-reload");
+      await seedFactsMarketplace(cwd);
+      const owner = registerCommandUnderTest({ runs: 3 });
+      const other = registerCommandUnderTest({ runs: 1 });
+      const host = browserHost(cwd, idle, reload);
+
+      // act
+      const first = await host.open(owner.registration);
+      const installed = await first.press("\r", "\r", "\r");
+      await first.press("\x03");
+      await first.command;
+      const second = await host.open(owner.registration);
+      const due = second.screen();
+      const reloaded = failure
+        ? assert.rejects(second.command, failure)
+        : assert.doesNotReject(second.command);
+      await second.press("\x12");
+      await reloaded;
+      const third = await host.open(owner.registration);
+      const still = third.screen();
+      await third.press("\x03");
+      await third.command;
+      const fresh = await host.open(other.registration);
+      const none = fresh.screen();
+      await fresh.press("\x03");
+      await fresh.command;
+
+      // assert
+      assert.match(installed, /✓ Installed plain\.[\s\S]*Changes applied\. Reload now \^R/u);
+      assert.match(due, /Changes applied\. Reload now \^R/u);
+      assert.match(still, /Changes applied\. Reload now \^R/u);
+      assert.match(none, /⌕ Search plugins…/u);
+      assert.doesNotMatch(none, /Reload now/u);
+      assert.equal(host.reloads(), calls);
+      owner.verifyRegistrar();
+      other.verifyRegistrar();
+    });
+  }
 
   test("runs registered bootstrap through the supplied lifecycle cache and the real add", async (t) => {
     // arrange

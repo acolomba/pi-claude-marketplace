@@ -413,7 +413,7 @@ Feature: Plugin TUI search
       """
       No plugins installed. Install one from Browse.
       ✓ Uninstalled app.
-      Run /reload after closing.
+      Changes applied. Reload now ^R
       """
     When the user presses "Left Down Enter Enter Enter" in the plugin browser
     When the user presses "Escape Right" in the plugin browser
@@ -421,7 +421,7 @@ Feature: Plugin TUI search
     Then the plugin browser shows these rows:
       """
       ❯ ● lint (installed)  @tools  [project]
-      1\u20131 of 1   Run /reload after closing.
+      1\u20131 of 1   Changes applied. Reload now ^R
       """
     When the user presses "Escape" in the plugin browser
     Then the plugin picker is closed without a duplicate notice

@@ -105,7 +105,7 @@ Feature: Plugin TUI navigation
       Uninstall
       ❯ Info
       ✓ Installed app.
-      Run /reload after closing.
+      Changes applied. Reload now ^R
       """
     When the user presses "Escape" in the plugin browser
     Then the plugin browser shows these rows:
@@ -113,7 +113,7 @@ Feature: Plugin TUI navigation
       ‹ tools [project]
       ❯ ● app (installed)  [project]
       ○ lib (available)  [project]
-      1\u20132 of 2   Run /reload after closing.
+      1\u20132 of 2   Changes applied. Reload now ^R
       """
     When the user presses "Escape" in the plugin browser
     Then the plugin browser shows these rows:
@@ -124,7 +124,7 @@ Feature: Plugin TUI navigation
       Installed:   app
       Autoupdate:  off
       ❯ Browse plugins (2)
-      Run /reload after closing.
+      Changes applied. Reload now ^R
       """
     When the user presses "Escape" in the plugin browser
     Then the plugin browser shows these rows:
@@ -133,7 +133,7 @@ Feature: Plugin TUI navigation
       1 available -- {home}/marketplaces/extras
       ❯ tools [project]
       2 available • 1 installed -- {home}/marketplaces/tools
-      1\u20132 of 2   Run /reload after closing.
+      1\u20132 of 2   Changes applied. Reload now ^R
       """
     When the user presses "Escape" in the plugin browser
     Then the plugin picker is closed without a duplicate notice
@@ -298,7 +298,7 @@ Feature: Plugin TUI navigation
       Uninstall
       ❯ Info
       ✓ Installed app.
-      Run /reload after closing.
+      Changes applied. Reload now ^R
       """
     When the user presses "Escape" in the plugin browser
     Then the plugin browser shows these rows:
@@ -306,7 +306,7 @@ Feature: Plugin TUI navigation
       ‹ tools [project]
       ❯ ● app (installed)  [project]
       ● lib (installed)  [project]
-      1\u20132 of 2   Run /reload after closing.
+      1\u20132 of 2   Changes applied. Reload now ^R
       """
     When the user presses "Escape" in the plugin browser
     Then the plugin browser shows these rows:
@@ -317,7 +317,7 @@ Feature: Plugin TUI navigation
       Installed:   app, lib
       Autoupdate:  off
       ❯ Browse plugins (2)
-      Run /reload after closing.
+      Changes applied. Reload now ^R
       """
     When the user presses "Escape" in the plugin browser
     Then the plugin browser shows these rows:
@@ -326,7 +326,7 @@ Feature: Plugin TUI navigation
       1 available -- {home}/marketplaces/extras
       ❯ tools [project]
       2 available • 2 installed -- {home}/marketplaces/tools
-      1\u20132 of 2   Run /reload after closing.
+      1\u20132 of 2   Changes applied. Reload now ^R
       """
     When the user presses "Enter" in the plugin browser
     Then the plugin browser shows these rows:
@@ -337,7 +337,7 @@ Feature: Plugin TUI navigation
       Installed:   app, lib
       Autoupdate:  off
       ❯ Browse plugins (2)
-      Run /reload after closing.
+      Changes applied. Reload now ^R
       """
     When the user presses "Enter" in the plugin browser
     Then the plugin browser shows these rows:
@@ -345,7 +345,7 @@ Feature: Plugin TUI navigation
       ‹ tools [project]
       ❯ ● app (installed)  [project]
       ● lib (installed)  [project]
-      1\u20132 of 2   Run /reload after closing.
+      1\u20132 of 2   Changes applied. Reload now ^R
       """
     When the user presses "Escape" in the plugin browser
     Then the plugin browser shows these rows:
@@ -356,7 +356,7 @@ Feature: Plugin TUI navigation
       Installed:   app, lib
       Autoupdate:  off
       ❯ Browse plugins (2)
-      Run /reload after closing.
+      Changes applied. Reload now ^R
       """
     When the user presses "Escape" in the plugin browser
     Then the plugin browser shows these rows:
@@ -365,7 +365,7 @@ Feature: Plugin TUI navigation
       1 available -- {home}/marketplaces/extras
       ❯ tools [project]
       2 available • 2 installed -- {home}/marketplaces/tools
-      1\u20132 of 2   Run /reload after closing.
+      1\u20132 of 2   Changes applied. Reload now ^R
       """
     When the user presses "Escape" in the plugin browser
     Then the plugin picker is closed without a duplicate notice
@@ -492,7 +492,7 @@ Feature: Plugin TUI navigation
       ❯ ○ app (available)  [project]
       ○ lib (available)  [project]
       ✓ Uninstalled app.
-      1\u20132 of 2   Run /reload after closing.
+      1\u20132 of 2   Changes applied. Reload now ^R
       """
     When the user presses "Escape" in the plugin browser
     Then the plugin browser shows these rows:
@@ -503,7 +503,7 @@ Feature: Plugin TUI navigation
       Installed:   none
       Autoupdate:  off
       ❯ Browse plugins (2)
-      Run /reload after closing.
+      Changes applied. Reload now ^R
       """
     When the user presses "Escape" in the plugin browser
     Then the plugin browser shows these rows:
@@ -512,7 +512,7 @@ Feature: Plugin TUI navigation
       1 available -- {home}/marketplaces/extras
       ❯ tools [project]
       2 available -- {home}/marketplaces/tools
-      1\u20132 of 2   Run /reload after closing.
+      1\u20132 of 2   Changes applied. Reload now ^R
       """
     When the user presses "Escape" in the plugin browser
     Then the plugin picker is closed without a duplicate notice

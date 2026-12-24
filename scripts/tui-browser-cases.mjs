@@ -1253,6 +1253,8 @@ cases.push(
       "Enter Down Back Exit",
     ],
   ),
+  // The pin only closes at Reload now, so the comparison stops before it.
+  route("Z1-key", repository, "X Enter Enter Enter Back Exit"),
   {
     ...route("L5", searchable, ["X", typed("lint"), "Enter Enter Enter Home Back Back Back Exit"]),
     unstyled: true,
@@ -2213,6 +2215,11 @@ const branches = [
     [["N17", [], 17, "lingering overlay"]],
   ],
   ["filters", "A reopened browser starts with its first view", [["N20", [], 18, "lost row"]]],
+  [
+    "reload-now",
+    "Reload now activates the plugin that the browser installed",
+    [["Z1-key", [], 8, "lost notice"]],
+  ],
 ];
 
 function profilesOf(id) {

@@ -385,14 +385,19 @@ export class PiTuiSession {
     );
   }
 
+  /** Types `/reload` and waits until Pi reports the reload done. */
+  async reload(timeoutMs?: number): Promise<void> {
+    const mark = this.markOutput();
+    this.sendLine("/reload");
+    await this.waitForReload(mark, timeoutMs);
+  }
+
   /**
-   * Types `/reload` and waits until Pi reports the reload done, which it does
+   * Waits until Pi reports after `mark` that a reload is done, which it does
    * only after the new extensions' `session_start` and `resources_discover`
    * handlers ran.
    */
-  async reload(timeoutMs = DEFAULT_RELOAD_MS): Promise<void> {
-    const mark = this.markOutput();
-    this.sendLine("/reload");
+  async waitForReload(mark: number, timeoutMs = DEFAULT_RELOAD_MS): Promise<void> {
     await this.waitForTextAfter(RELOADED_TEXT, mark, timeoutMs);
   }
 

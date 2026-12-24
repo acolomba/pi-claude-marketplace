@@ -422,8 +422,7 @@ function sharedRows(app) {
           "$1○ formatter-with-a-long-readable-name (available)  @extras  [project]",
         )
         .replace("formatter-with-an-identical-…", "formatter-with-an-identical-pref…"),
-    )
-    .map((line) => line.replace("Changes applied. Reload now ^R", "Run /reload after closing."));
+    );
   if (rows[0] === "❯ Bootstrap ^B") {
     assert.deepEqual(rows, [
       "❯ Bootstrap ^B",
@@ -1048,6 +1047,24 @@ function ignoredInput(app, text) {
   return true;
 }
 
+/** Uses Reload now and says whether the step did. The pin only closes there. */
+function reloadInput(app, text, isClosed) {
+  const [, verb, target] =
+    /^the user (presses|clicks) "(.+)" in the plugin browser, which reloads pi$/u.exec(text) ?? [];
+  if (!verb) {
+    return false;
+  }
+
+  if (verb === "presses") {
+    pressKeys(app, target, isClosed);
+  } else {
+    clickAt(app, pointerCell(plainLines(app), target));
+  }
+
+  assert.ok(isClosed(), text);
+  return true;
+}
+
 /** Types or pastes a text and says whether the step did. */
 function typeInput(app, text) {
   const [step, verb, , typed, ignored] =
@@ -1401,7 +1418,7 @@ function effectCheck(app, fixture, steps) {
     } else {
       assert.match(
         text,
-        /^(the user starts tracing the confirmation|the terminal has exposed no source credentials|the installation record of |the config and installation record bytes of |the git host receives no request|the staged skills directory|the "claude-plugins|the browser and typed installations match before and after reload|the user runs "\/claude:plugin list --installed"|the result lists these plugins:|pi's terminal shows this result of the command:|the browser saves the stub server|both scopes' declarations and staged files are unchanged)/,
+        /^(the user starts tracing the confirmation|the terminal has exposed no source credentials|the installation record of |the config and installation record bytes of |the git host receives no request|the staged skills directory|the "claude-plugins|the browser and typed installations match before and after reload|the user runs "\/claude:plugin list --installed"|the result lists these plugins:|pi's terminal shows this result of the command:|the browser saves the stub server|the running pi has |both scopes' declarations and staged files are unchanged)/,
       );
     }
   };
@@ -1434,6 +1451,7 @@ async function replayEntry(Browser, fixture, size, steps, setup, palette) {
       if (resizeTerminal(size, text)) {
         app.render();
       } else if (
+        reloadInput(app, text, () => closed) ||
         typeInput(app, text) ||
         pointerInput(app, size, text) ||
         input(text, press?.[1], checked)
@@ -1513,7 +1531,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   assert.match(state, /^milestone: plugin-browser-tui$/m);
   assert.match(
     state,
-    /^current_phase: 0?2$/m,
+    /^current_phase: 0?3$/m,
     "review staged controls before replaying a later phase",
   );
   const all = await scenarios();

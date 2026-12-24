@@ -290,31 +290,8 @@ function checkRun(source, scenario, expected, actual) {
 const decision = "01-CASES.md#controls-that-span-phases (2026-12-20)";
 const controls = [
   { due: 8, label: "? help", find: " · ? help", line: -1 },
-  { due: 3, label: "Pending, Messages, Settings", find: " Pending  Messages  Settings", line: 1 },
-  {
-    due: 3,
-    label: "Pending, Messages (1), Settings",
-    find: " Pending  Messages (1)  Settings",
-    line: 1,
-  },
-  {
-    due: 3,
-    label: "Pending, Messages (2), Settings",
-    find: " Pending  Messages (2)  Settings",
-    line: 1,
-  },
-  { due: 3, label: "Messages (2)", find: "  Messages (2)", line: 1 },
-  { due: 3, label: "Messages (1)", find: "  Messages (1)", line: 1 },
-  { due: 3, label: "Compact tab count", find: "/6 ›", replacement: "/3 ›", line: 1 },
   { due: 4, label: "Space select", find: " · Space select", line: -2, before: " · Enter details" },
   { due: 4, label: "Space select", find: " · Space select", line: -2, before: " · Enter open" },
-  {
-    due: 3,
-    label: "Reload now ^R",
-    find: "Changes applied. Reload now ^R",
-    replacement: "Run /reload after closing.",
-    line: -3,
-  },
 ];
 
 const blank = [" ", 1, "", 0, -1, 0, -1];
@@ -334,15 +311,6 @@ function dropGutter(row, at, columns) {
   return removed;
 }
 
-function matchesTail(rule, tail) {
-  if (rule.line === 1) {
-    // The prototype leaves the logo anchored to the right of the tab strip.
-    return !tail.trim() || /^ +⡇⠶⢿⡾⢷⡿⠉⢸$/u.test(tail);
-  }
-
-  return rule.before ? tail.startsWith(rule.before) : !tail.trim();
-}
-
 function applyControl(frame, rule, context) {
   const row = frame.rows.at(rule.line);
   const text = rowText(row);
@@ -352,7 +320,8 @@ function applyControl(frame, rule, context) {
   }
 
   const end = start + rule.find.length;
-  if (!matchesTail(rule, text.slice(end))) {
+  const tail = text.slice(end);
+  if (rule.before ? !tail.startsWith(rule.before) : tail.trim()) {
     return undefined;
   }
 
@@ -361,13 +330,7 @@ function applyControl(frame, rule, context) {
     return undefined;
   }
 
-  const replacement = rule.replacement ?? "";
-  const insert = [...replacement].map((glyph, i) => [glyph, ...original[i].slice(1)]);
-  if (rule.line === 1 && !replacement) {
-    insert.push(...original.map(() => blank));
-  }
-
-  row.cells.splice(start, original.length, ...insert);
+  row.cells.splice(start, original.length);
   refill(row, frame.columns);
   return {
     ...context,
@@ -377,9 +340,93 @@ function applyControl(frame, rule, context) {
     row: frame.rows.indexOf(row) + 1,
     column: start + 1,
     removed: original,
-    inserted: insert,
-    shift: insert.length - original.length,
+    shift: -original.length,
   };
+}
+
+const pinTabs = ["Browse", "Installed", "Marketplaces", "Pending", "Messages", "Settings"];
+
+// Tabs whose pages come later. Until then only the pin shows them.
+const hiddenTabs = [
+  { tab: "Pending", due: 7 },
+  { tab: "Messages", due: 4 },
+  { tab: "Settings", due: 4 },
+];
+const tabLogo = "⡇⠶⢿⡾⢷⡿⠉⢸";
+const fullStrip =
+  /^ {2}Plugins {2}Browse {2}Installed {2}Marketplaces {2}Pending {2}Messages( \(\d+\+?\))? {2}Settings(?: +⡇⠶⢿⡾⢷⡿⠉⢸)?$/u;
+const compactStrip =
+  /^( {2}Plugins {2}‹ (\w+)(?: \(\d+\+?\))? )(\d\/6) ›(?: {2}(Messages \(\d+\+?\)))?(?: +⡇⠶⢿⡾⢷⡿⠉⢸)?$/u;
+
+// Takes cells out of the strip. The free cells land before the logo, or at the end of the row.
+function takeFromStrip(row, start, length) {
+  const text = rowText(row);
+  const end = text.endsWith(tabLogo) ? text.length - tabLogo.length : row.cells.length;
+  const removed = row.cells.splice(start, length);
+  row.cells.splice(end - length, 0, ...Array(length).fill(blank));
+  return removed;
+}
+
+function hideFromCompact(row, hidden, save) {
+  const strip = compactStrip.exec(rowText(row));
+  const shown = pinTabs.filter((name) => !hidden.some(({ tab }) => tab === name));
+  if (!strip || !hidden.length || !shown.includes(strip[2])) {
+    return;
+  }
+
+  const [, lead, current, place, count] = strip;
+  const messages = hidden.find(({ tab }) => tab === "Messages");
+  if (count && messages) {
+    const start = (lead + place + " ›  ").length;
+    save(messages, start, takeFromStrip(row, start, count.length));
+  }
+
+  const numbers = [shown.indexOf(current) + 1, shown.length].join("/");
+  const removed = row.cells.slice(lead.length, lead.length + place.length);
+  const inserted = [...numbers].map((glyph, i) => [glyph, ...removed[i].slice(1)]);
+  row.cells.splice(lead.length, place.length, ...inserted);
+  const due = Math.max(...hidden.map((tab) => tab.due));
+  save({ tab: "Tab position", due }, lead.length, removed, inserted);
+}
+
+// D-PBT-02: the strip shows a tab only when its page works. A selected tab always
+// stays, so a pin that stands on a hidden tab fails the comparison.
+function hideTabs(frame, context, changes) {
+  const row = frame.rows[1];
+  const hidden = hiddenTabs.filter(({ due }) => context.phase < due);
+  const save = ({ tab, due }, column, removed, inserted = []) => {
+    changes.push({
+      ...context,
+      decision: "D-PBT-02",
+      control: tab,
+      due,
+      row: 2,
+      column: column + 1,
+      removed,
+      inserted,
+    });
+  };
+
+  const strip = fullStrip.exec(rowText(row));
+  if (!strip) {
+    hideFromCompact(row, hidden, save);
+    return;
+  }
+
+  let end = "  Plugins ".length;
+  const places = pinTabs.map((name) => {
+    const start = end;
+    end += name.length + 2 + (name === "Messages" ? (strip[1] ?? "").length : 0);
+    return { name, start, length: end - start };
+  });
+  // From the right, so that the places of the other tabs still hold.
+  for (const { name, start, length } of places.reverse()) {
+    const tab = hidden.find((item) => item.tab === name);
+    const cells = row.cells.slice(start, start + length);
+    if (tab && !cells.some(([, , flags]) => flags.includes("Inverse"))) {
+      save(tab, start, takeFromStrip(row, start, length));
+    }
+  }
 }
 
 const hiddenRows = [
@@ -963,7 +1010,7 @@ function omitOffer(frame, context, changes) {
   }
 
   omitRow(frame, "    Install", 4, context, changes);
-  omitRow(frame, "    Fetch", 3, context, changes);
+  omitRow(frame, "    Fetch", 4, context, changes);
   const note = "  Install shows what Partial will omit.";
   const y = rows.findIndex((row) => rowText(row) === note);
   omitRow(frame, note, 4, context, changes);
@@ -1122,6 +1169,7 @@ function staged(expected, context) {
     frame.rows.length >= 20 &&
     rowText(frame.rows[1]).startsWith("  Plugins ")
   ) {
+    hideTabs(frame, context, changes);
     if (context.id !== "E1") {
       stageLocal(frame, context, changes);
     } else {
@@ -1378,7 +1426,7 @@ const overflowCases = new Set(["R13-overflow", "R14-long"]);
 
 function checkResultPrompt(scenario, index, lines, decisionRow) {
   assert.ok(overflowCases.has(scenario.id), "unexpected overflow route " + scenario.id);
-  assert.ok(scenario.phase < 3, "expired D-PBT-05");
+  assert.ok(scenario.phase < 4, "expired D-PBT-05");
   assert.ok(
     decisionRow?.includes("Temporary exception to D-PBT-01 for overflow only."),
     "missing D-PBT-05",
@@ -1420,7 +1468,7 @@ async function resultDocument(folder, scenario, index, pair, host, original, rep
   report.result = {
     index,
     decision: "D-PBT-05",
-    due: 3,
+    due: 4,
     before: index + "-expected",
     input: frame.input,
     after: index + "-document",
@@ -1778,6 +1826,7 @@ const lengths = {
   N20: 13,
   L5: 10,
   L6: 13,
+  "Z1-key": 6,
 };
 for (const [target, install, second, pending] of [
   ["user-base", 7, 9, 10],
@@ -2559,6 +2608,61 @@ if (mode === "--negative") {
     };
     await send(terminal, { kind: "input", text: "\r" });
   });
+  for (const { form, columns, tabs, shown } of [
+    {
+      form: "full",
+      columns: 80,
+      tabs: "\x1b[7m Browse \x1b[0m Installed  Marketplaces  Pending  Messages (2)  Settings ",
+      shown: "Browse  Installed  Marketplaces",
+    },
+    {
+      form: "full strip beside the logo",
+      columns: 100,
+      tabs: "\x1b[7m Browse \x1b[0m Installed  Marketplaces  Pending  Messages  Settings ",
+      shown: "Browse  Installed  Marketplaces",
+    },
+    {
+      form: "compact",
+      columns: 61,
+      tabs: " ‹ \x1b[7mInstalled\x1b[0m 2/6 ›  Messages (2)",
+      shown: "‹ Installed 2/3 ›",
+    },
+  ]) {
+    test("hidden tabs leave the " + form + " strip and no other cell (D-PBT-02)", async () => {
+      const hasLogo = columns !== 80;
+      const lines = [
+        "  Plugins " + tabs + (hasLogo ? `\x1b[2;${columns - 8}H` + tabLogo : ""),
+        "",
+        "    ○ lint (remote)  [project]",
+      ];
+      const frame = await draw(columns, 24, lines);
+      const context = { id: "I1", phase: 1, step: {} };
+      const { frame: approved, changes } = staged(frame, context);
+      const strip = rowText(approved.rows[1]);
+      const text = "  Plugins  " + shown;
+      assert.equal(strip, hasLogo ? text.padEnd(columns - 9) + tabLogo : text);
+      assert.deepEqual(approved.rows[3], frame.rows[3]);
+      assert.ok(changes.length && changes.every((c) => c.removed.length && c.due >= 4));
+      assert.equal(compareCells(frame, approved, context).failure, undefined);
+      const wrong = structuredClone(approved);
+      wrong.rows[1].cells[text.length - 2][0] = "x";
+      const { kind, row, column } = compareCells(frame, wrong, context).failure;
+      assert.deepEqual([kind, row, column], ["cell", 2, text.length - 1]);
+      const due = Math.max(...changes.map((c) => c.due));
+      assert.deepEqual(staged(frame, { ...context, phase: due }).frame, frame);
+    });
+  }
+
+  test("a selected tab stays in the strip while its page is hidden (D-PBT-02)", async () => {
+    const context = { id: "I1", phase: 1, step: {} };
+    const full = await draw(80, 24, [
+      "  Plugins  Browse  Installed  Marketplaces \x1b[7m Pending \x1b[0m Messages  Settings ",
+    ]);
+    const { frame } = staged(full, context);
+    assert.equal(rowText(frame.rows[1]), "  Plugins  Browse  Installed  Marketplaces  Pending");
+    const compact = await draw(60, 20, ["  Plugins  ‹ \x1b[7mPending\x1b[0m 4/6 ›  Messages (2)"]);
+    assert.deepEqual(staged(compact, context), { frame: compact, changes: [] });
+  });
   test("hiding an action leaves the retention warning on its original row", async () => {
     const warning = "  ⊘ app stays installed: uninstall it from Local too.";
     const frame = await replay([
@@ -2683,7 +2787,7 @@ if (mode === "--negative") {
     );
     assert.throws(() => checkRemovalForm(form, removalPath[1], 5), /expired/);
   });
-  test("only the approved overflow may open the result document before Phase 3", () => {
+  test("only the approved overflow may open the result document (D-PBT-05)", () => {
     const scenario = { ...cases.find((c) => c.id === "R13-overflow"), phase: 1 };
     const prompt = [
       "  ❯ Info",
@@ -2697,7 +2801,7 @@ if (mode === "--negative") {
     checkResultPrompt(scenario, 3, prompt, approval);
     assert.throws(() => checkResultPrompt(scenario, 3, prompt), /missing D-PBT-05/);
     assert.throws(
-      () => checkResultPrompt({ ...scenario, phase: 3 }, 3, prompt, approval),
+      () => checkResultPrompt({ ...scenario, phase: 4 }, 3, prompt, approval),
       /expired/,
     );
     assert.throws(
@@ -3303,6 +3407,7 @@ if (mode === "--negative") {
       ...editing,
       ...filters,
       ...pointing,
+      "Z1",
     ]) {
       const examples = cases.filter(({ id }) => id.split("-")[0] === route);
       assert.ok(examples.length, `missing route ${route}`);

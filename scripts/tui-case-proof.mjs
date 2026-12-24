@@ -170,6 +170,8 @@ const rowFaults = {
         !/ (?:⊘ source missing|required option |\{requires |Runtime: |Dependencies: )/u.test(line),
     ),
   "lost hints": (lines) => lines.toSpliced(-2, 2, "", ""),
+  "lost notice": (lines) =>
+    lines.with(-3, lines.at(-3).replace("Changes applied. Reload now ^R", "").trimEnd()),
 };
 
 function alterRows(lines, fault) {
@@ -401,7 +403,10 @@ function alterTerminal(tui, fault, text, observe) {
       const lines = read();
       const row = lines.findIndex((line) => line.includes(refusal));
       assert.ok(row >= 0, "missing stale offer refusal");
-      const accepted = lines[row].replace(refusal, "✓ Installed app. Run /reload after closing.");
+      const accepted = lines[row].replace(
+        refusal,
+        "✓ Installed app. Changes applied. Reload now ^R",
+      );
       observe(lines[row], accepted);
       return lines.with(row, accepted);
     };

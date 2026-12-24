@@ -57,6 +57,7 @@ import {
   requireNotificationMode,
 } from "../shared/notification-run.ts";
 
+import { createBrowserSession } from "./browser/browser-session.ts";
 import { runCommand } from "./command-run.ts";
 import {
   isClaudePluginCommandLine,
@@ -196,14 +197,18 @@ export function registerClaudePluginCommand(
   const enable = makeEnableDisableHandler(true, hooksRouting);
   const disable = makeEnableDisableHandler(false, hooksRouting);
   const list = makeListHandler(deps.completionCache);
-  const browse = makeBrowseHandler(
-    { install, uninstall, pluginInfo, enable, disable },
-    deps.completionCache,
-  );
   // RELOADCMD-D1: Pi makes a fresh command context for each invocation
   // (`core/agent-session.js:1791`), so a context names one invocation, and the
   // set holds the invocations that asked for a reload.
   const reloadRequests = new WeakSet<ExtensionCommandContext>();
+  const reload = makeReloadHandler((ctx) => {
+    reloadRequests.add(ctx);
+  });
+  const browse = makeBrowseHandler(
+    { install, uninstall, pluginInfo, enable, disable, reload },
+    createBrowserSession(),
+    deps.completionCache,
+  );
 
   const handlers: SubcommandHandlers = {
     bootstrap: makeBootstrapHandler(deps),
@@ -236,9 +241,7 @@ export function registerClaudePluginCommand(
     marketplaceAutoupdate: makeAutoupdateHandler(true),
     marketplaceNoautoupdate: makeAutoupdateHandler(false),
     browse,
-    reload: makeReloadHandler((ctx) => {
-      reloadRequests.add(ctx);
-    }),
+    reload,
     help: makeHelpHandler(),
   };
 

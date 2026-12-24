@@ -681,7 +681,7 @@ Then(
     const text = lines.join(" ");
     assert.equal(text.split(result).length, 2, text);
     assert.ok(text.includes(detail), text);
-    assert.equal(text.includes("Run /reload after closing."), mode === "with", text);
+    assert.equal(text.includes("Changes applied. Reload now ^R"), mode === "with", text);
     if (mode === "without") {
       assert.doesNotMatch(text, /✓ Installed|✓ Disabled/u);
     }
@@ -696,7 +696,7 @@ When("the user reads to the end of the installation result", async function (thi
 
 function resultPage(rows: string[]) {
   assert.equal(rows[0], "‹ Result");
-  const range = /^(\d+)\u2013(\d+) of (\d+) {3}Run \/reload after closing\.$/u.exec(
+  const range = /^(\d+)\u2013(\d+) of (\d+) {3}Changes applied\. Reload now \^R$/u.exec(
     rows.at(-1) ?? "",
   );
   assert.ok(range, rows.join("\n"));

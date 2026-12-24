@@ -6,6 +6,7 @@ import { stripVTControlCharacters } from "node:util";
 
 import { type TuiMouseEvent, visibleWidth } from "@earendil-works/pi-tui";
 
+import { createBrowserSession } from "../../../extensions/pi-claude-marketplace/edge/browser/browser-session.ts";
 import {
   PluginBrowser,
   type BrowserResult,
@@ -99,7 +100,8 @@ function setup(
 ) {
   const terminal = { columns: 100, rows: 32 };
   const calls: PickerResult[] = [];
-  let exits = 0;
+  const session = createBrowserSession();
+  const exits: ("reload" | undefined)[] = [];
   let frames = 0;
   const browser = new PluginBrowser({
     marketplaces: markets,
@@ -110,8 +112,9 @@ function setup(
         frames++;
       },
     },
-    exit: () => {
-      exits++;
+    session,
+    exit: (next) => {
+      exits.push(next);
     },
     refresh: () => Promise.resolve(markets),
     ...overrides,
@@ -144,7 +147,18 @@ function setup(
     return screen();
   }
 
-  return { browser, terminal, press, screen, key, calls, exits: () => exits, frames: () => frames };
+  return {
+    browser,
+    terminal,
+    press,
+    screen,
+    key,
+    calls,
+    session,
+    exits: () => exits.length,
+    next: () => exits.at(-1),
+    frames: () => frames,
+  };
 }
 
 function countedCatalog(count: number, query = "") {
@@ -201,6 +215,87 @@ test("offers a command to add the first marketplace and returns control on Escap
   assert.equal(view.exits(), 1);
   assert.equal(view.screen(), "");
 });
+
+const reloadKey = "\x12";
+const reloadNotice = "Changes applied. Reload now ^R";
+
+for (const [place, keys] of [
+  ["a list", []],
+  ["a search field", ["f"]],
+  ["a plugin page", [enter]],
+] as const) {
+  test("PBO-06: Ctrl+R on " + place + " closes the browser for a due reload", async () => {
+    // arrange
+    const view = setup();
+    view.session.changed();
+    const before = await view.press(...keys);
+
+    // act
+    await view.press(reloadKey);
+
+    // assert
+    assert.ok(before.includes(reloadNotice), before);
+    assert.equal(view.exits(), 1);
+    assert.equal(view.next(), "reload");
+  });
+
+  test("PBO-06: Ctrl+R on " + place + " does nothing before a change", async () => {
+    // arrange
+    const view = setup();
+    const before = await view.press(...keys);
+
+    // act
+    const after = await view.press(reloadKey);
+
+    // assert
+    assert.equal(after, before);
+    assert.doesNotMatch(after, /Reload now/u);
+    assert.equal(view.exits(), 0);
+  });
+}
+
+for (const [name, input] of [
+  ["Escape", escape],
+  ["Ctrl+C", "\x03"],
+] as const) {
+  test("PBO-06: " + name + " closes the browser without the due reload", () => {
+    // arrange
+    const view = setup();
+    view.session.changed();
+
+    // act
+    view.key(input);
+
+    // assert
+    assert.equal(view.exits(), 1);
+    assert.equal(view.next(), undefined);
+    assert.equal(view.session.reloadDue, true);
+  });
+}
+
+for (const reload of [true, false]) {
+  test(`PBO-06: a result with reload ${String(reload)} counts after the browser closed`, async () => {
+    // arrange
+    const pending = delayedCommand();
+    const view = setup([market()], {
+      perform: ({ action }) =>
+        action === "install" ? pending.promise : Promise.resolve(outcome({ reload: false })),
+    });
+    await view.press(enter, enter, enter);
+    view.browser.handleInput("\x03");
+
+    // act
+    pending.resolve(outcome({ reload }));
+    await view.browser.settle();
+
+    // assert
+    assert.deepStrictEqual(
+      view.calls.map(({ action }) => action),
+      ["info", "info", "install"],
+    );
+    assert.equal(view.session.reloadDue, reload);
+  });
+}
 
 test("distinguishes empty, unreadable and uninstalled catalogs", async () => {
   // arrange
@@ -337,7 +432,7 @@ test("installs into the selected scope and layer and reloads both lists", async 
     { action: "install", ...target, local: true },
     { action: "info", ...target },
   ]);
-  assert.match(success, /❯ Info\n✓ Installed fmt.\nRun \/reload/u);
+  assert.match(success, /❯ Info\n✓ Installed fmt.\nChanges applied\. Reload now \^R/u);
   assert.match(root, /No plugins to install/u);
 });
 
@@ -359,7 +454,7 @@ test("keeps a Local-only target fixed and shows a refusal without success feedba
     ],
   );
   assert.match(response, /⊘ Refused/u);
-  assert.doesNotMatch(response, /reload/u);
+  assert.doesNotMatch(response, /Reload now/u);
 });
 
 test("keeps the User catalog as source for a Project target without its own catalog", async () => {
@@ -507,7 +602,7 @@ for (const { status, version, lines } of [
       const focused = view.key(end);
       // assert
       assert.ok(info.includes(["‹ Info", ...lines].join("\n")), info);
-      assert.doesNotMatch(info, /❯ Install|Status: available|Code formatter|reload/u);
+      assert.doesNotMatch(info, /❯ Install|Status: available|Code formatter|Reload now/u);
       assert.equal(inert, info);
       assert.equal(parent, detail);
       assert.match(focused, /❯ Info/u);
@@ -952,7 +1047,7 @@ async function delayedInstall(notes: readonly string[]) {
   view.terminal.columns = 60;
   view.terminal.rows = 20;
   const working = await view.press(right, right, enter, enter, enter, enter, enter);
-  assert.match(working, /Working…\nRun \/reload/u);
+  assert.match(working, /Working…\nChanges applied\. Reload now \^R/u);
   assert.doesNotMatch(working, /Installed fmt|Last warning/u);
   assert.deepStrictEqual(
     view.calls.map(({ action, scope }) => [action, scope]),
@@ -1000,7 +1095,7 @@ for (const [timing, before, after] of [
     assert.match(result, /● installed[\s\S]*Scope: +project[\s\S]*❯ Info\n✓ Installed fmt\./u);
     assert.ok(result.replaceAll("\n", " ").includes("✓ Installed fmt. " + warning), result);
     assert.equal(result.split("Running agents").length, 2);
-    assert.match(next, /❯ Uninstall[\s\S]*Run \/reload/u);
+    assert.match(next, /❯ Uninstall[\s\S]*Changes applied\. Reload now \^R/u);
     assert.doesNotMatch(next, /Installed fmt|pi-subagents/u);
     assert.equal(view.calls.length, 4);
   });
@@ -1027,7 +1122,10 @@ for (const [timing, before, after] of [
     // assert
     assert.match(result, /‹ Result\n✓ Installed fmt\.[^\n]*\nSkipped lib-1\b/u);
     assert.doesNotMatch(result, /Last warning/u);
-    assert.match(last, /Skipped lib-16[^\n]*\n⚠ Last warning[\s\S]*Run \/reload/u);
+    assert.match(
+      last,
+      /Skipped lib-16[^\n]*\n⚠ Last warning[\s\S]*Changes applied\. Reload now \^R/u,
+    );
     assert.match(restored, /‹ fmt\n[\s\S]*● installed[\s\S]*Scope: +project[\s\S]*❯ Info/u);
     assert.doesNotMatch(restored, /Installed fmt|Last warning/u);
     assert.equal(view.calls.length, 4);
@@ -1062,7 +1160,7 @@ test("keeps a refusal in the error color until navigation without adding a reloa
   assert.match(first, /❯ Install[\s\S]*<error>⊘ Refused\.<\/error>/u);
   assert.match(next, /❯ Info/u);
   assert.doesNotMatch(next, /Refused/u);
-  assert.doesNotMatch(first + next, /reload/u);
+  assert.doesNotMatch(first + next, /Reload now/u);
 });
 
 test("keeps feedback through undersized frames and a release key", async () => {
@@ -1278,7 +1376,7 @@ for (const { title, list, before, after, focus, toInfo, status, runtime } of [
     // assert
     assert.ok(page.includes(focus), page);
     const facts = [status, "Code formatter", "MCP servers · supported", ...runtime];
-    assert.ok(info.includes([...facts, "Run /reload after closing."].join("\n")), info);
+    assert.ok(info.includes([...facts, "Changes applied. Reload now ^R"].join("\n")), info);
     assert.deepStrictEqual(view.calls.at(-1), {
       action: "info",
       plugin: "fmt",
@@ -1317,7 +1415,10 @@ for (const { title, read, reason } of [
     const list = view.key(escape);
 
     // assert
-    assert.ok(page.includes("‹ Info\n" + reason + "\n✓ Disabled fmt.\nRun /reload"), page);
+    assert.ok(
+      page.includes("‹ Info\n" + reason + "\n✓ Disabled fmt.\nChanges applied. Reload now ^R"),
+      page,
+    );
     assert.match(list, /❯ ◍ fmt \(disabled\) {2}@tools {2}\[project\]/u);
   });
 }
@@ -2190,7 +2291,7 @@ test("reports a declaration change without suggesting activation", async () => {
   const rows = await view.press(enter, enter, enter);
   // assert
   assert.match(rows, /✓ Added the Local declaration\./u);
-  assert.doesNotMatch(rows, /reload/u);
+  assert.doesNotMatch(rows, /Reload now/u);
 });
 
 for (const fails of [true, false]) {
@@ -2291,7 +2392,7 @@ test("a retained removal keeps focus and an earlier reload reminder", async () =
   // assert
   assert.match(
     detail,
-    /Scope: +project \(Local\)[\s\S]*❯ Uninstall[\s\S]*⊘ fmt stays installed: uninstall it from Local too\.[\s\S]*Run \/reload after closing\./u,
+    /Scope: +project \(Local\)[\s\S]*❯ Uninstall[\s\S]*⊘ fmt stays installed: uninstall it from Local too\.[\s\S]*Changes applied\. Reload now \^R/u,
   );
 });
 
@@ -2444,7 +2545,7 @@ test("pages the entire result and returns to Info on the refreshed disabled plug
   assert.match(last, /⚠ Last warning/u);
   assert.match(last, /PgUp\/Dn page · Home\/End\nEsc back/u);
   assert.match(top, /✓ Installed fmt\./u);
-  assert.doesNotMatch(top, /Last warning|Run \/reload/u);
+  assert.doesNotMatch(top, /Last warning|Changes applied\. Reload now \^R/u);
   assert.match(restored, /◍ disabled[\s\S]*❯ Info/u);
   assert.match(info, /‹ Info[\s\S]*Status: disabled/u);
   assert.doesNotMatch(restored + info, /✓ Installed|Last warning/u);
@@ -2477,7 +2578,7 @@ test("keeps an overflowing refusal read-only and restores the install action", a
   assert.match(refusal, /‹ Result\n⊘ Refused\.[\s\S]*Try again\./u);
   assert.equal(afterEnter, refusal);
   assert.match(restored, /❯ Install/u);
-  assert.doesNotMatch(restored, /Refused|Run \/reload/u);
+  assert.doesNotMatch(restored, /Refused|Changes applied\. Reload now \^R/u);
 });
 
 test("keeps the last warning and the refresh failure on one result page", async () => {
@@ -2497,7 +2598,10 @@ test("keeps the last warning and the refresh failure on one result page", async 
 
   // assert
   assert.match(first, /‹ Result\n✓ Installed fmt\./u);
-  assert.match(last, /⚠ Read the instructions\.[\s\S]*Could not refresh[\s\S]*Run \/reload/u);
+  assert.match(
+    last,
+    /⚠ Read the instructions\.[\s\S]*Could not refresh[\s\S]*Changes applied\. Reload now \^R/u,
+  );
   assert.doesNotMatch(last, /private/u);
   assert.equal(view.exits(), 1);
 });

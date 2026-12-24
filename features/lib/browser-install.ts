@@ -107,17 +107,18 @@ async function counterpart(
   return target;
 }
 
-async function checkRegistry(
+/** Asks the registry probe of a running Pi whether Pi has a skill. */
+export async function checkRegistry(
   tui: PiTuiSession,
   profile: McpProfile,
-  name: string,
+  skill: string,
   active: boolean,
-) {
+): Promise<void> {
   await tui.waitForQuiet(250, 20000);
   const mark = tui.markOutput();
-  tui.sendLine("/" + REGISTRY_PROBE_COMMAND + " browser " + name + "-skill");
+  tui.sendLine("/" + REGISTRY_PROBE_COMMAND + " browser " + skill);
   await tui.waitForTextAfter(
-    ["Browser registry", profile, name + "-skill", active ? "active" : "absent"].join(" "),
+    ["Browser registry", profile, skill, active ? "active" : "absent"].join(" "),
     mark,
     12000,
   );
@@ -212,9 +213,9 @@ export async function typedInstallation(
   const active = before[other].has(file);
   const profile = world.mcpProfile;
   async function activate(tui: PiTuiSession, home: string) {
-    await checkRegistry(tui, profile, name, active);
+    await checkRegistry(tui, profile, name + "-skill", active);
     await tui.reload();
-    await checkRegistry(tui, profile, name, active || enabled);
+    await checkRegistry(tui, profile, name + "-skill", active || enabled);
     if (server) {
       await callStub(tui, profile, home);
     }

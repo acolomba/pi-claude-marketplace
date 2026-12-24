@@ -6,6 +6,7 @@ import { test, type TestContext } from "node:test";
 
 import { It, mock, verify, when } from "strong-mock";
 
+import { createBrowserSession } from "../../../../extensions/pi-claude-marketplace/edge/browser/browser-session.ts";
 import {
   makeBrowseHandler,
   type BrowseActionHandlers,
@@ -115,6 +116,10 @@ function createMockActionHandlers(): {
     exactParams: true,
     name: "disable handler",
   });
+  const reloadHandler = mock<SubcommandHandler>({
+    exactParams: true,
+    name: "reload handler",
+  });
 
   return {
     handlers: {
@@ -123,6 +128,7 @@ function createMockActionHandlers(): {
       pluginInfo: pluginInfoHandler,
       enable: enableHandler,
       disable: disableHandler,
+      reload: reloadHandler,
     },
     installHandler,
     uninstallHandler,
@@ -148,7 +154,7 @@ test("browse rejects non-empty arguments with usage error", async () => {
     ui.notify("browse takes no arguments.\n\nUsage: /claude:plugin browse", "error");
   }).thenReturn();
 
-  const browseHandler = makeBrowseHandler(handlers);
+  const browseHandler = makeBrowseHandler(handlers, createBrowserSession());
 
   // act
   await browseHandler("foo", ctx, runWithNothingLoaded());
@@ -175,7 +181,7 @@ for (const { args, flag } of [
       ui.notify(`Unknown flag: "${flag}".\n\nUsage: /claude:plugin browse`, "error");
     }).thenReturn();
 
-    const browseHandler = makeBrowseHandler(handlers);
+    const browseHandler = makeBrowseHandler(handlers, createBrowserSession());
 
     // act
     await browseHandler(args, ctx, runWithNothingLoaded());
@@ -223,7 +229,7 @@ for (const mode of ["json", "rpc"] as const) {
     when(() => ctx.mode)
       .thenReturn(mode)
       .times(2);
-    const browseHandler = makeBrowseHandler(handlers);
+    const browseHandler = makeBrowseHandler(handlers, createBrowserSession());
 
     // act
     await browseHandler("", ctx, run);
@@ -265,7 +271,7 @@ test("refuses browse in print with only the error and remedy before state or pic
   })
     .thenReturn()
     .times(1);
-  const browseHandler = makeBrowseHandler(handlers);
+  const browseHandler = makeBrowseHandler(handlers, createBrowserSession());
 
   // act
   await browseHandler("", ctx, runWithNothingLoaded());
@@ -292,7 +298,7 @@ for (const { args, message } of [
     }).thenReturn();
 
     // act
-    await makeBrowseHandler(handlers)(args, ctx, runWithNothingLoaded());
+    await makeBrowseHandler(handlers, createBrowserSession())(args, ctx, runWithNothingLoaded());
 
     // assert
     verify(ctx);
@@ -318,7 +324,7 @@ async function openingError(cwd: string) {
     .thenReturn()
     .times(1);
 
-  const browseHandler = makeBrowseHandler(handlers);
+  const browseHandler = makeBrowseHandler(handlers, createBrowserSession());
 
   // act
   await browseHandler("", ctx, run);
@@ -387,6 +393,7 @@ async function mount(
   actions: Partial<BrowseActionHandlers> = {},
   run: NotificationRun = runWithNothingLoaded(),
   cache?: CompletionCache,
+  session = createBrowserSession(),
 ) {
   const opened = deferred<Factory>();
   const closed = deferred<null>();
@@ -409,7 +416,7 @@ async function mount(
     ),
   ).thenReturn(closed.promise);
   const handlers = { ...createMockActionHandlers().handlers, ...actions };
-  const command = makeBrowseHandler(handlers, cache)("", ctx, run);
+  const command = makeBrowseHandler(handlers, session, cache)("", ctx, run);
   const factory = await opened.promise;
   const theme = {
     fg: (_color: string, s: string) => s,
@@ -469,7 +476,14 @@ async function mount(
     verify(ui);
   }
 
-  return { screen, view, press, choose, close, command };
+  /** Lets Pi take the view away, as it does for another view. */
+  async function dismiss() {
+    view.dispose?.();
+    closed.resolve(null);
+    await command;
+  }
+
+  return { screen, view, press, choose, close, dismiss, command };
 }
 
 async function renderPluginRows(cwd: string, run: NotificationRun, cache?: CompletionCache) {
@@ -595,6 +609,84 @@ test("SCACHE-01: a plugin row comes from the cache that another handler left aft
   assert.deepStrictEqual(firstRows, expectedRows);
   assert.deepStrictEqual(rows, expectedRows);
 });
+
+test("PBO-06: Ctrl+R reloads once with the browser's own command, after the view is gone", async (t) => {
+  // arrange
+  const { cwd } = await createHermeticScope(t, "reload");
+  const session = createBrowserSession();
+  session.changed();
+  const run = runWithNothingLoaded();
+  const requests: { args: string; run: NotificationRun; view: readonly string[] }[] = [];
+  let shown: () => readonly string[] = () => ["not mounted"];
+  const reload: SubcommandHandler = (args, _ctx, received) => {
+    requests.push({ args, run: received, view: shown() });
+    return Promise.resolve();
+  };
+
+  const browser = await mount(cwd, { reload }, run, undefined, session);
+  shown = () => browser.view.render(240);
+
+  // act
+  browser.press("\x12");
+  const early = requests.length;
+  await browser.command;
+
+  // assert
+  assert.equal(early, 0);
+  assert.equal(requests.length, 1);
+  assert.equal(requests[0]?.args, "");
+  assert.equal(requests[0].run, run);
+  assert.deepStrictEqual(requests[0].view, []);
+});
+
+test("PBO-06: a reload that fails reaches the command that opened the browser", async (t) => {
+  // arrange
+  const { cwd } = await createHermeticScope(t, "reload-failure");
+  const session = createBrowserSession();
+  session.changed();
+  const reload = () => Promise.reject(new Error("no reload"));
+  const browser = await mount(cwd, { reload }, undefined, undefined, session);
+  const failure = assert.rejects(browser.command, /no reload/u);
+
+  // act
+  browser.press("\x12");
+  await failure;
+
+  // assert
+  assert.equal(session.reloadDue, true);
+});
+
+for (const [name, input] of [
+  ["Escape", "\x1b"],
+  ["Ctrl+C", "\x03"],
+  ["Pi", undefined],
+] as const) {
+  test("PBO-06: no reload runs when " + name + " closes the browser", async (t) => {
+    // arrange
+    const { cwd } = await createHermeticScope(t, "no-reload");
+    const session = createBrowserSession();
+    session.changed();
+    let reloads = 0;
+    const reload = () => {
+      reloads++;
+      return Promise.resolve();
+    };
+
+    const browser = await mount(cwd, { reload }, undefined, undefined, session);
+
+    // act
+    if (input) {
+      browser.press(input);
+      await browser.command;
+    } else {
+      await browser.dismiss();
+    }
+
+    // assert
+    assert.equal(reloads, 0);
+    assert.equal(session.reloadDue, true);
+  });
+}
 
 test("passes Pi's mouse events to the browser", async (t) => {
   // arrange
@@ -775,7 +867,7 @@ for (const local of [true, false]) {
       assert.deepStrictEqual(screen.slice(-3), [
         "❯ Info",
         "✓ Installed alpha.",
-        "Run /reload after closing.",
+        "Changes applied. Reload now ^R",
       ]);
       assert.ok(
         browser.press(escape, right).includes("❯ ● alpha (installed)  @official  [project]"),
@@ -1016,7 +1108,7 @@ for (const [keys, reason, notice] of [
 
       // assert
       assert.ok(rows.join(" ").includes(notice), rows.join("\n"));
-      assert.doesNotMatch(rows.join(" "), /reload|✓/u);
+      assert.doesNotMatch(rows.join(" "), /Reload now|✓/u);
       await browser.close();
     },
   );
@@ -1051,7 +1143,7 @@ test("a skipped disable cannot claim a declaration was added", async (t) => {
 
   // assert
   assert.match(rows.join(" "), /⊘ No change\./u);
-  assert.doesNotMatch(rows.join(" "), /Added|reload/u);
+  assert.doesNotMatch(rows.join(" "), /Added|Reload now/u);
   await browser.close();
 });
 
@@ -1203,7 +1295,7 @@ for (const [reason, message] of [
     const lines = await confirmWith(t, install);
     // assert
     assert.ok(lines.includes(message), lines);
-    assert.doesNotMatch(lines, /Installed alpha|reload/u);
+    assert.doesNotMatch(lines, /Installed alpha|Reload now/u);
   });
 }
 
@@ -1232,7 +1324,7 @@ for (const [row, message] of [
     const lines = await confirmWith(t, install);
     // assert
     assert.ok(lines.includes(message), lines);
-    assert.doesNotMatch(lines, /✓ Installed|reload/u);
+    assert.doesNotMatch(lines, /✓ Installed|Reload now/u);
   });
 }
 
@@ -1279,7 +1371,7 @@ for (const [name, scope, reason, committed] of [
       assert.doesNotMatch(lines, /✓ Installed/u);
     }
 
-    assert.doesNotMatch(lines, /Run \/reload/u);
+    assert.doesNotMatch(lines, /Changes applied\. Reload now \^R/u);
   });
 }
 
@@ -1321,7 +1413,7 @@ test("keeps the reload request and member order when the target installs disable
   // assert
   assert.match(
     lines,
-    /✓ Installed alpha\. lib@official installed This plugin installs disabled\. Check the catalog\. ⚠ Warning.*Skipped packages.*Run \/reload/u,
+    /✓ Installed alpha\. lib@official installed This plugin installs disabled\. Check the catalog\. ⚠ Warning.*Skipped packages.*Changes applied\. Reload now \^R/u,
   );
 });
 
@@ -1448,7 +1540,7 @@ test("keeps skipped dependencies, changed dependencies and diagnostics beside on
     lines,
     /✓ Installed alpha\. Skipped lib@official \(already installed\) other@official installed ⚠ Warning.*Skipped packages/u,
   );
-  assert.equal(lines.split("Run /reload").length, 2);
+  assert.equal(lines.split("Changes applied. Reload now").length, 2);
 });
 
 test("does not treat an empty no-op as a new installation", async (t) => {
@@ -1461,7 +1553,7 @@ test("does not treat an empty no-op as a new installation", async (t) => {
   // act
   const lines = await confirmWith(t, install);
   // assert
-  assert.doesNotMatch(lines, /✓ Installed|reload/u);
+  assert.doesNotMatch(lines, /✓ Installed|Reload now/u);
   assert.match(lines, /⊘/u);
 });
 
@@ -1494,7 +1586,7 @@ test("keeps a committed result when the handler throws after announcing a reload
   // assert
   assert.match(
     lines,
-    /✓ Installed alpha\. Command failed unexpectedly\. Run \/reload after closing\./u,
+    /✓ Installed alpha\. Command failed unexpectedly\. Changes applied\. Reload now \^R/u,
   );
   assert.doesNotMatch(lines, /private|undefined/u);
 });
@@ -1506,7 +1598,7 @@ test("keeps a silent handler from claiming activation", async (t) => {
   const lines = await confirmWith(t, silent);
   // assert
   assert.match(lines, /The command reported no outcome/u);
-  assert.doesNotMatch(lines, /✓ Installed|reload/u);
+  assert.doesNotMatch(lines, /✓ Installed|Reload now/u);
 });
 
 for (const [kind, raw, label] of [
