@@ -1911,7 +1911,6 @@ export class PluginBrowser {
 
     this.width = width;
     this.height = height;
-    this.columns = columns;
     this.hits = [];
     this.barTop = undefined;
     if (this.undersized()) {
@@ -1951,6 +1950,8 @@ export class PluginBrowser {
     }
 
     this.placeTargets(lines);
+    // Set last, because a long result opens its own page and drops the frame before it.
+    this.columns = columns;
     return [...lines.map(textOf), ...this.footer(notices)].map((line) => cut(line, width - 1));
   }
   private placeTargets(lines: readonly Line[]): void {

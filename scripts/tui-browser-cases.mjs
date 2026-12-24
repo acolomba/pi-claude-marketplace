@@ -1571,7 +1571,7 @@ const branches = [
   [
     "install-results",
     "A long installation result keeps its last warning reachable",
-    [["R13-overflow", [], 31, "lost result"]],
+    [["R13-overflow", [], 34, "lost result"]],
   ],
   [
     "install-results",

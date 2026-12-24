@@ -184,6 +184,9 @@ Feature: Plugin TUI install results
     Then the browser reports "❯ Install" and "Agents · supported" without reload
     When the user presses "Enter" in the plugin browser
     Then the browser reports "✓ Installed app." and "‹ Result" with reload
+    When the user presses "PgDn" in the plugin browser
+    Then the browser reports "‹ Result" and "⚠ Plugin \"app\" [project] installed" with reload
+    When the user presses "PgUp" in the plugin browser
     When the user reads to the end of the installation result
     Then the last warning about "agent source" completes this installation result:
       """

@@ -4211,3 +4211,48 @@ describe("a text that does not fit", () => {
     assert.equal(rangeOf(choice), rangeOf(before));
   });
 });
+
+describe("the first frame of a Result page", () => {
+  const cell = { x: 4, y: 3 };
+  for (const { title, act, range } of [
+    {
+      title: "a page key",
+      act: (view: View) => {
+        view.browser.handleInput(pageDown);
+      },
+      range: "24\u201346 of 61",
+    },
+    {
+      title: "a turn of the wheel",
+      act: (view: View) => point(view, "wheel", { x: 8, y: 9 }, { wheelDelta: 1 }),
+      range: "2\u201324 of 61",
+    },
+    {
+      title: "a click on its title",
+      act: (view: View) => {
+        point(view, "press", cell);
+        point(view, "release", cell);
+      },
+      range: undefined,
+    },
+  ]) {
+    test("TUI-S18: takes " + title + " at once", async () => {
+      // arrange
+      const notes = Array.from({ length: 60 }, (_, i) => "Note " + String(i + 1));
+      const view = setup([market([installed()])], {
+        perform: () => Promise.resolve(outcome({ notes })),
+      });
+      await view.press(right, enter);
+      view.browser.handleInput(enter);
+      await setImmediate();
+      const result = view.screen();
+
+      // act
+      act(view);
+
+      // assert
+      assert.match(result, /‹ Result\n✓ Disabled fmt\./u);
+      assert.equal(rangeOf(view.screen()), range);
+    });
+  }
+});
