@@ -61,8 +61,8 @@ function isLeftOut(hook: HookSummaryEntry, { reasons }: PluginInfoRow): boolean 
 }
 
 /** Names a server as its plugin does. The info command writes `plugin:<plugin>:<server>`. */
-function serverName(name: string): string {
-  return "MCP server: " + clean(name.split(":").slice(2).join(":"));
+function serverName(plugin: string, name: string): string {
+  return "MCP server: " + clean(name.slice(`plugin:${plugin}:`.length));
 }
 
 /** The hooks and servers that Pi leaves out, with the feature that blocks a server. */
@@ -80,7 +80,7 @@ function leftOut(info: PluginInfoRow): { readonly name: string; readonly feature
   const servers = (info.components.mcp ?? []).flatMap(({ name, unsupportedFeature }) =>
     unsupportedFeature === undefined
       ? []
-      : [{ name: serverName(name), feature: clean(unsupportedFeature) }],
+      : [{ name: serverName(info.name, name), feature: clean(unsupportedFeature) }],
   );
   return [...hooks, ...servers];
 }
@@ -148,7 +148,7 @@ function runtimeRows(info: PluginInfoRow): string[] {
       ...(status === undefined || healthy.has(status) ? [] : [status]),
       ...(unsetVariables ? ["variables not set: " + unsetVariables.join(", ")] : []),
       ...(withheldVariables ? ["credentials it never gets: " + withheldVariables.join(", ")] : []),
-    ].map((fact) => "Runtime: " + serverName(name) + " · " + clean(fact)),
+    ].map((fact) => "Runtime: " + serverName(info.name, name) + " · " + clean(fact)),
   );
 }
 

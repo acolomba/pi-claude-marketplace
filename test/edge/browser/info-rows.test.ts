@@ -346,6 +346,29 @@ describe("infoRows", () => {
     });
   }
 
+  test("a plugin name with a colon stays out of the names of its servers", () => {
+    // arrange
+    const info = resolved(
+      {
+        mcp: [
+          { name: "plugin:a:b:api", status: "not loaded" },
+          { name: "plugin:a:b:live:1", unsupportedFeature: "ws" },
+        ],
+      },
+      { name: "a:b" },
+    );
+
+    // act
+    const lines = facts(info, { name: "a:b" });
+
+    // assert
+    assert.deepStrictEqual(lines, [
+      "MCP servers · supported",
+      "⊖ MCP server: live:1 · unsupported \u2014 ws",
+      "Runtime: MCP server: api · not loaded",
+    ]);
+  });
+
   test("a server that Pi leaves out gets no Runtime line beside one that Pi writes", () => {
     // arrange
     const info = resolved({
