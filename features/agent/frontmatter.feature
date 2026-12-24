@@ -899,7 +899,7 @@ Feature: Agent frontmatter
       """
       ---
       description: Fixes: the code
-      tools: [Read
+      tools: 'Read' Grep
       ---
 
       Answer the task.
@@ -907,9 +907,9 @@ Feature: Agent frontmatter
     Given the marketplace "fixtures" is added to the user scope
     When the user runs "/claude:plugin install demo@fixtures --scope user"
     Then the command reports these results:
-      | kind       | severity | needs reload | summary                             | header                                                           | lines                                                                                                                                                                                                                                                                                   |
-      | cascade    | warning  | true         | A plugin operation needs attention. |                                                                  |                                                                                                                                                                                                                                                                                         |
-      | diagnostic | warning  | false        |                                     | Plugin "demo" [user] installed; 1 declared component has a note. | agent "demo:broken": its source frontmatter could not be parsed (Flow sequence in block collection must be sufficiently indented and end with a ] at line 2, column 13); the agent is loaded with no frontmatter fields, so its tools, model, and description settings are not applied. |
+      | kind       | severity | needs reload | summary                             | header                                                           | lines                                                                                                                                                                                                                                |
+      | cascade    | warning  | true         | A plugin operation needs attention. |                                                                  |                                                                                                                                                                                                                                      |
+      | diagnostic | warning  | false        |                                     | Plugin "demo" [user] installed; 1 declared component has a note. | agent "demo:broken": its source frontmatter could not be parsed (Unexpected scalar at node end at line 2, column 15); the agent is loaded with no frontmatter fields, so its tools, model, and description settings are not applied. |
     Then the results list these marketplaces and plugins:
       | marketplace name | marketplace scope | id            | name | status    | reasons               | scope | version |
       | fixtures         | user              | demo@fixtures | demo | installed | requires pi-subagents | user  | 1.0.0   |

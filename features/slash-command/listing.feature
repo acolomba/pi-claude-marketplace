@@ -80,7 +80,7 @@ Feature: Slash command listing
     Given the published plugin "demo" of the marketplace "fixtures" has the slash command "repair" with this command file:
       """
       ---
-      description: [unclosed
+      description: 'one' two
       ---
       Repair the build after a failed run and report which steps changed.
       """

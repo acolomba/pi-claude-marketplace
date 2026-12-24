@@ -873,7 +873,7 @@ describe("prepareStageSkills", () => {
     await mkdir(toolDirectory, { recursive: true });
     await writeFile(
       path.join(brokenDirectory, "SKILL.md"),
-      "---\nname: [unterminated\ndescription: discarded\n---\n\nRun acme:acme-tool after the break.\n",
+      "---\nname: 'one' two\ndescription: discarded\n---\n\nRun acme:acme-tool after the break.\n",
     );
     await writeFile(
       path.join(toolDirectory, "SKILL.md"),
@@ -924,8 +924,7 @@ describe("prepareStageSkills", () => {
     await mkdir(skillDirectory, { recursive: true });
     await writeFile(
       path.join(skillDirectory, "SKILL.md"),
-      "---\rname: [unterminated\rdescription: discarded\r---\r\r" +
-        "# Broken\r\rBody bytes survive.\r",
+      "---\rname: 'one' two\rdescription: discarded\r---\r\r" + "# Broken\r\rBody bytes survive.\r",
     );
     const resolved = installableSkillsPlugin(pluginRoot, [skillsDirectory]);
     const expectedBytes =
@@ -948,8 +947,8 @@ describe("prepareStageSkills", () => {
         {
           generatedName: "acme-broken",
           parseError:
-            "Flow sequence in block collection must be sufficiently indented and end with a ] at line 2, column 1:\n\n" +
-            "name: [unterminated\ndescription: discarded\n^\n",
+            "Unexpected scalar at node end at line 1, column 13:\n\n" +
+            "name: 'one' two\n            ^^^\n",
         },
       ],
     };
@@ -1030,6 +1029,61 @@ describe("prepareStageSkills", () => {
     assert.strictEqual(stagedBytes, expectedBytes);
   });
 
+  for (const { title, sourceLines, stagedLines } of [
+    {
+      title: "a bare * in a tool list",
+      sourceLines: "description: Helps\ndisallowed-tools: *\n",
+      stagedLines: 'description: Helps\ndisallowed-tools: "*"\n',
+    },
+    {
+      title: "an argument hint of two brackets beside a tool list",
+      sourceLines:
+        "description: Helps\nargument-hint: [a] [b]\ndisallowed-tools: [Read, Bash]\nmetadata:\n  kind: [a, b]\n",
+      stagedLines:
+        'description: Helps\nargument-hint: "[a] [b]"\ndisallowed-tools: [Read, Bash]\nmetadata:\n  kind: [a, b]\n',
+    },
+    {
+      title: "a repeated key",
+      sourceLines: "description: Helps\ndisallowed-tools: Read\ndisallowed-tools: Bash\n",
+      stagedLines: "description: Helps\n\ndisallowed-tools: Bash\n",
+    },
+  ]) {
+    test(`D-RG17-09 stages the repaired frontmatter of a skill with ${title}`, async (t) => {
+      // act
+      const { stagedBytes, pluginRoot, pluginDataDir } = await stageSingleSkill(
+        t,
+        "helper",
+        `---\nname: helper\n${sourceLines}---\n\nBody prose.\n`,
+      );
+
+      // assert
+      assert.strictEqual(
+        stagedBytes,
+        `---\nname: acme-helper\n${stagedLines}` +
+          recordLine(["acme:helper", "helper"], pluginRoot, pluginDataDir) +
+          "---\n\nBody prose.\n",
+      );
+    });
+  }
+
+  test("D-RG17-09 escapes an option value that the repair puts in quote marks", async (t) => {
+    // act
+    const { stagedBytes, pluginRoot, pluginDataDir } = await stageSingleSkill(
+      t,
+      "helper",
+      "---\nname: helper\ndescription: Use this: ${user_config.folder}\n---\n\nIn ${user_config.folder}.\n",
+      { values: new Map([["folder", 'C:\\new "one"']]), sensitive: new Set<string>() },
+    );
+
+    // assert
+    assert.strictEqual(
+      stagedBytes,
+      '---\nname: acme-helper\ndescription: "Use this: C:\\\\new \\"one\\""\n' +
+        recordLine(["acme:helper", "helper"], pluginRoot, pluginDataDir) +
+        '---\n\nIn C:\\new "one".\n',
+    );
+  });
+
   test("SKFM-01 degrades with the source error when the colon was not the only defect", async (t) => {
     // arrange
     const { locations, pluginDataDir, pluginRoot, scopeRoot } = await allocateCasePaths(
@@ -1041,7 +1095,7 @@ describe("prepareStageSkills", () => {
     await mkdir(skillDirectory, { recursive: true });
     await writeFile(
       path.join(skillDirectory, "SKILL.md"),
-      "---\nname: [unterminated\ndescription: Use this: when reviewing\n---\n\n" +
+      "---\nname: 'one' two\ndescription: Use this: when reviewing\n---\n\n" +
         "# Broken\n\nBody bytes survive.\n",
     );
     const resolved = installableSkillsPlugin(pluginRoot, [skillsDirectory]);
@@ -1065,8 +1119,8 @@ describe("prepareStageSkills", () => {
         {
           generatedName: "acme-broken",
           parseError:
-            "Flow sequence in block collection must be sufficiently indented and end with a ] at line 2, column 1:\n\n" +
-            "name: [unterminated\ndescription: Use this: when reviewing\n^\n",
+            "Unexpected scalar at node end at line 1, column 13:\n\n" +
+            "name: 'one' two\n            ^^^\n",
         },
       ],
     };
@@ -1474,7 +1528,7 @@ describe("prepareStageSkills", () => {
       "scan/SKILL.md": "---\nname: scan\ndescription: Scans\ncontext: fork\n---\nScan.\n",
       "plan/SKILL.md": "---\nname: plan\ndescription: Plans\ncontext: fork\nagent: Plan\n---\n",
       "tidy/SKILL.md": "---\nname: tidy\ndescription: Tidies\ncontext: inline\n---\n",
-      "broken/SKILL.md": "---\ncontext: fork\nkey: [unclosed\n---\nBody.\n",
+      "broken/SKILL.md": "---\ncontext: fork\nkey: 'one' two\n---\nBody.\n",
     });
 
     // assert
@@ -1530,7 +1584,7 @@ describe("prepareStageSkills", () => {
     await mkdir(skillDirectory, { recursive: true });
     await writeFile(
       path.join(skillDirectory, "SKILL.md"),
-      "---\nname: [unterminated\npaths: src\n---\n\nBody.\n",
+      "---\nname: 'one' two\npaths: src\n---\n\nBody.\n",
     );
     const resolved = installableSkillsPlugin(pluginRoot, [skillsDirectory]);
 
@@ -1562,8 +1616,8 @@ describe("prepareStageSkills", () => {
         {
           generatedName: "acme-broken",
           parseError:
-            "Flow sequence in block collection must be sufficiently indented and end with a ] at line 2, column 1:\n\n" +
-            "name: [unterminated\npaths: src\n^\n",
+            "Unexpected scalar at node end at line 1, column 13:\n\n" +
+            "name: 'one' two\n            ^^^\n",
         },
       ],
     });
@@ -1674,7 +1728,7 @@ describe("prepareStageSkills", () => {
     const { stagedBytes } = await stageSingleSkill(
       t,
       "broken",
-      "---\nname: [unterminated\nhooks: {Stop: []}\n---\n\nBody.\n",
+      "---\nname: 'one' two\nhooks: {Stop: []}\n---\n\nBody.\n",
     );
 
     // assert

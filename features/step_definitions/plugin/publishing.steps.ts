@@ -375,7 +375,7 @@ Given(
   async function (this: ScenarioWorld, plugin: string, name: string) {
     const published = this.requirePublished(name);
     const file = path.join("skills", `${plugin}-skill`, "SKILL.md");
-    const text = "---\nname: [unterminated\n---\nBody.\n";
+    const text = "---\nname: 'one' two\n---\nBody.\n";
     await writePublishedPluginFiles(published, plugin, { [file]: text });
     assert.strictEqual(
       await readFile(path.join(published.root, "plugins", plugin, file), "utf8"),

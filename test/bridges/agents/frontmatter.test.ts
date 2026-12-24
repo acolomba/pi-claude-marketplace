@@ -137,6 +137,14 @@ describe("readAgentFrontmatter", () => {
       },
     },
     {
+      description: "D-RG17-09: a tool list beside a hint whose brackets YAML refuses",
+      agentFile: "---\nargument-hint: [a] [b]\ntools: [Read, Grep]\n---\nBody.\n",
+      expectedAgentFile: {
+        raw: { "argument-hint": "[a] [b]", tools: "Read,Grep" },
+        body: "Body.",
+      },
+    },
+    {
       description: "D-PG7-19: the last value of a key written twice, as Claude Code keeps it",
       agentFile: "---\nname: a\ntools: Read\ntools: Read, Grep\n---\nBody.\n",
       expectedAgentFile: { raw: { name: "a", tools: "Read, Grep" }, body: "Body." },
@@ -237,12 +245,13 @@ describe("readAgentFrontmatter", () => {
 
   test("D-PG7-04: reports the defect the repair left when the repaired block fails too", () => {
     // arrange
-    const sourceAgentFile = "---\ndescription: Reviews: code\ntools: [Read\n---\nBody after.\n";
+    const sourceAgentFile =
+      "---\ndescription: Reviews: code\ntools: 'Read' Grep\n---\nBody after.\n";
     const expectedParsedAgentFile = {
       raw: {},
       body: "Body after.",
       parseError:
-        "Flow sequence in block collection must be sufficiently indented and end with a ] at line 2, column 13:\n\ntools: [Read\n            ^\n",
+        "Unexpected scalar at node end at line 2, column 15:\n\ntools: 'Read' Grep\n              ^^^^\n",
     };
 
     // act

@@ -17,7 +17,9 @@
 // replaced `description` can never sit beside a second one (Pi's YAML parser
 // refuses a duplicate key). The text after the source's closing fence is kept
 // byte for byte. CM-3 substitution, with the plugin options (D-PG10-13), and the
-// reference rewrite run on the source text before the rebuild.
+// reference rewrite run on the source text before the rebuild. They also run
+// before the repair of a frontmatter that YAML refuses (D-RG17-09), so the
+// repair escapes a path or an option value that it puts in quote marks.
 //
 // The rebuilt frontmatter ends with the install-time record (D-CF3-06,
 // `command-record.ts`). It is added after the substitution and the reference
@@ -43,6 +45,7 @@ import { descriptionFallback } from "../../domain/description-fallback.ts";
 import { forkFrontmatterOf } from "../../domain/fork-plan.ts";
 import { invocationFieldWarnings } from "../../domain/invocation-frontmatter.ts";
 import { claudeCommandName } from "../../domain/name.ts";
+import { parseSkillSourceFrontmatter } from "../../domain/skill-source-frontmatter.ts";
 import { rewriteMarkdownReferences } from "../../domain/skill-tokens.ts";
 import { parseFrontmatter } from "../../platform/pi-api.ts";
 import { stripBom } from "../../shared/bom.ts";
@@ -164,9 +167,10 @@ function neutralizeCommandFrontmatter(content: string): string {
 
 /**
  * PARSE-01: reads the source, drops one leading byte-order mark (FMBOM-01),
- * and parses its frontmatter before any substitution. A throw is an author
- * defect: the malformed block is neutralized and its message returned, so the
- * install reports `{malformed command}`. A parse that returns keeps the source
+ * and parses its frontmatter before any substitution, repaired when only the
+ * repair parses (D-RG17-09). A throw is an author defect: the malformed block
+ * is neutralized and its message returned, so the install reports
+ * `{malformed command}`. A parse that returns keeps the source text and its
  * frontmatter, which D-CF3-09 reads. The parse only validates; nothing in the
  * source is evaluated (T-03-17).
  *
@@ -178,7 +182,8 @@ async function readCommandSource(command: DiscoveredCommand): Promise<CommandSou
     command.kind === "file" ? await readFile(command.commandFile, "utf8") : command.content;
   const content = stripBom(text);
   try {
-    return { content, frontmatter: frontmatterKeys(parseFrontmatter(content).frontmatter) };
+    const { parsed } = parseSkillSourceFrontmatter(content);
+    return { content, frontmatter: frontmatterKeys(parsed.frontmatter) };
   } catch (parseErr) {
     return { content: neutralizeCommandFrontmatter(content), parseError: errorMessage(parseErr) };
   }
@@ -279,20 +284,21 @@ export async function buildStagedCommand(
   const source = await readCommandSource(command);
   // D-PG10-13: Claude Code's commands are skills, so command content gets each
   // `${user_config.KEY}` by the skills rule, in the same pass as the path variables.
-  const substituted = rewriteMarkdownReferences(
-    substituteClaudeContent(
-      source.content,
-      {
-        pluginRoot: context.pluginRoot,
-        pluginData: context.pluginDataDir,
-        projectDir: context.projectDir,
-      },
-      context.options,
+  const { content, parsed } = parseSkillSourceFrontmatter(
+    rewriteMarkdownReferences(
+      substituteClaudeContent(
+        source.content,
+        {
+          pluginRoot: context.pluginRoot,
+          pluginData: context.pluginDataDir,
+          projectDir: context.projectDir,
+        },
+        context.options,
+      ),
+      context.pluginName,
+      context.referenceNames,
     ),
-    context.pluginName,
-    context.referenceNames,
   );
-  const parsed = parseFrontmatter(substituted);
   const body = parsed.body.trim();
   const frontmatter = withCommandRecord(
     stagedFrontmatter(parsed.frontmatter, body, command.overrides),
@@ -302,7 +308,7 @@ export async function buildStagedCommand(
       claudeName: claudeCommandName(context.pluginName, command.sourceName),
     },
   );
-  const text = rebuildCommandText(substituted, frontmatter);
+  const text = rebuildCommandText(content, frontmatter);
   assertReadsBack(command.generatedName, text, frontmatter, body);
   if ("parseError" in source) {
     return { text, parseError: source.parseError, fieldWarnings: [] };

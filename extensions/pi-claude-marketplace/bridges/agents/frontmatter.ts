@@ -14,8 +14,8 @@
 // Pi's parseFrontmatter, as Claude Code reads it (D-PG7-01). A quoted value
 // loses its quote marks, a comment after a value is not part of it, and a YAML
 // list arrives as its items joined with a comma. When the first parse fails,
-// the shared single-line repair quotes the values YAML refuses and the block
-// is parsed once more, with only the last copy of a repeated key (D-PG7-19);
+// the shared repair quotes the one-line values YAML refuses and the block is
+// parsed once more, with only the last copy of a repeated key (D-PG7-19);
 // when that fails too, the agent has no fields (D-PG7-02, D-PG7-04). Every
 // value reaches the converter as a string (D-PG7-05).
 //
@@ -35,11 +35,9 @@ import { parseFrontmatter } from "../../platform/pi-api.ts";
 import { stripBom } from "../../shared/bom.ts";
 import { errorMessage } from "../../shared/errors.ts";
 import {
-  blankEarlierDuplicateKeys,
-  colonRepairTrigger,
   emitSafeDoubleQuotedScalar,
   extractBodyAfterFrontmatter,
-  repairSingleLineScalars,
+  repairFrontmatter,
 } from "../../shared/frontmatter-repair.ts";
 import { setOwn } from "../../shared/own-key.ts";
 
@@ -144,29 +142,7 @@ export interface ParsedFrontmatter {
   readonly parseError?: string;
 }
 
-/** D-PG7-02: the one-line plain values, besides a colon, that YAML refuses at their start. */
-const AGENT_REPAIR_OPENER = /^[*&!%@`]/;
-
-/**
- * D-PG7-02 as amended: the agents trigger of `repairSingleLineScalars`. It
- * adds the openers that make YAML refuse a plain value, so `tools: *` still
- * reads as every tool (D-CF4-08).
- */
-function agentRepairTrigger(value: string): boolean {
-  return colonRepairTrigger(value) || AGENT_REPAIR_OPENER.test(value);
-}
-
 type PiParsedFrontmatter = ReturnType<typeof parseFrontmatter>;
-
-/**
- * D-PG7-01: the text of the second parse. The repair keeps the last copy of a
- * repeated key, as Claude Code's YAML reader does (D-PG7-19), and quotes the
- * one-line values YAML refuses. Both change lines in place, so the repaired
- * text keeps the source's line count.
- */
-function repairedText(text: string): string {
-  return repairSingleLineScalars(blankEarlierDuplicateKeys(text), agentRepairTrigger);
-}
 
 /**
  * D-PG7-01: parse first, as Claude Code does, so a comment after a value is
@@ -184,7 +160,7 @@ function parseSource(
     return { parsed: parseFrontmatter(text) };
   } catch (error: unknown) {
     const unmarked = stripBom(text);
-    const repaired = repairedText(unmarked);
+    const repaired = repairFrontmatter(unmarked, parseFrontmatter);
     if (repaired === unmarked) {
       return { parseError: errorMessage(error) };
     }

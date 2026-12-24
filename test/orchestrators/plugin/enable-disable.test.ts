@@ -458,7 +458,7 @@ async function seedRealDisabledMarketplace(
     staleInstallableGate?: boolean;
     /**
      * WARN-01 / D-86-03: write the plugin's only skill with unparseable
-     * frontmatter (`name: [unterminated` -- a closed `---` block whose inner
+     * frontmatter (`name: 'one' two` -- a closed `---` block whose inner
      * YAML throws in `parseFrontmatter`), so the enable branch's ledger
      * degrades it into a synthesized `disable-model-invocation` block and still
      * installs it. Orthogonal to `unsupportedKind`: a DEGRADED component is
@@ -529,7 +529,7 @@ async function seedRealDisabledMarketplace(
   await writeFile(
     path.join(skillDir, "SKILL.md"),
     opts.malformedSkill === true
-      ? "---\nname: [unterminated\n---\n\nBody.\n"
+      ? "---\nname: 'one' two\n---\n\nBody.\n"
       : "---\nname: s1\n---\n\nBody.\n",
   );
   if (opts.unsupportedKind === "lspServers") {

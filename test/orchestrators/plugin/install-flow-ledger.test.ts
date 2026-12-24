@@ -2173,7 +2173,7 @@ test("OUT-04 / WARN-01 / FSTAT-07: the install-disabled row names the degradatio
         // facts are durable and both constrain what the advertised `enable`
         // will produce -- unlike the soft-dep markers, whose runtime concern is
         // suspended while the plugin is disabled.
-        skills: [{ sourceName: "bad", frontmatterName: "[unterminated", body: "# Bad\n" }],
+        skills: [{ sourceName: "bad", frontmatterName: "'one' two", body: "# Bad\n" }],
         experimental: { themes: "./themes", monitors: "./monitors.json" },
       });
 
@@ -5585,7 +5585,7 @@ test("SKILL-01 / WARN-01: standalone install of a plugin with one unparseable sk
     const cwd = await mkdtemp(path.join(tmpdir(), "install-malformed-skill-"));
     try {
       // arrange
-      // `name: [unterminated` is a closed `---` block whose inner YAML is
+      // `name: 'one' two` is a closed `---` block whose inner YAML is
       // malformed -> parseFrontmatter throws at gate 1 -> the skill is
       // synthesized into a disable-model-invocation block and still installs.
       await seedPathMarketplaceWithPlugin({
@@ -5594,7 +5594,7 @@ test("SKILL-01 / WARN-01: standalone install of a plugin with one unparseable sk
         marketplaceName: "mp",
         pluginName: "hello",
         pluginVersion: "1.0.0",
-        skills: [{ sourceName: "bad", frontmatterName: "[unterminated", body: "# Bad\nBody.\n" }],
+        skills: [{ sourceName: "bad", frontmatterName: "'one' two", body: "# Bad\nBody.\n" }],
       });
 
       const { ctx, run, notifications } = makeCtx();
@@ -5640,8 +5640,8 @@ test("CMD-01 / WARN-01: standalone install of a plugin with one unparseable comm
     const cwd = await mkdtemp(path.join(tmpdir(), "install-malformed-command-"));
     try {
       // arrange
-      // A closed `---` block whose inner YAML is malformed (`title: A: B` -> a
-      // mapping value where none is allowed) -> parseFrontmatter throws at gate 1
+      // A closed `---` block whose inner YAML is malformed (`title: 'A' B` -> text
+      // after a closed quote mark) -> parseFrontmatter throws at gate 1
       // -> the command frontmatter is neutralized (stripped) and it still installs.
       await seedPathMarketplaceWithPlugin({
         cwd,
@@ -5649,7 +5649,7 @@ test("CMD-01 / WARN-01: standalone install of a plugin with one unparseable comm
         marketplaceName: "mp",
         pluginName: "hello",
         pluginVersion: "1.0.0",
-        commands: [{ sourceName: "bad", body: "---\ntitle: A: B: C\n---\nRun it.\n" }],
+        commands: [{ sourceName: "bad", body: "---\ntitle: 'A' B C\n---\nRun it.\n" }],
       });
 
       const { ctx, run, notifications } = makeCtx();
@@ -16651,7 +16651,7 @@ for (const { title, file, partial, manifest, memberRow } of [
         const pluginRoot = path.join(marketplaceRoot, "plugins", "lib");
         const target = path.join(pluginRoot, file);
         await mkdir(path.dirname(target), { recursive: true });
-        await writeFile(target, "---\nname: [unterminated\n---\nBody.\n");
+        await writeFile(target, "---\nname: 'one' two\n---\nBody.\n");
         await writeFile(
           path.join(pluginRoot, ".claude-plugin", "plugin.json"),
           JSON.stringify({ name: "lib", version: "1.0.0", ...manifest }),
@@ -17924,7 +17924,7 @@ test("D-09-05: a malformed skill degrades the missing dependency and surfaces a 
         marketplaceRoot: path.join(cwd, "mp-src"),
         marketplaceName: "mp",
         pluginName: "secrets-vault",
-        skills: [{ sourceName: "bad", frontmatterName: "[unterminated", body: "# Bad\nBody.\n" }],
+        skills: [{ sourceName: "bad", frontmatterName: "'one' two", body: "# Bad\nBody.\n" }],
       });
       const { ctx, run } = makeCtx();
 

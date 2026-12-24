@@ -307,6 +307,27 @@ test("ignores a duplicate skill that loses to the conventional skills folder", a
   assert.deepStrictEqual(plugin.resolution, before);
 });
 
+test("D-RG17-09: collects the hosts of a skill whose frontmatter only the repair reads", async (t) => {
+  // arrange
+  const plugin = await guardSkill(t, {});
+  const hooks = { Stop: [{ hooks: [{ type: "http", url: "http://localhost:9001/" }] }] };
+  await writeFile(
+    path.join(plugin.pluginRoot, "skills", "guard", "SKILL.md"),
+    `---\ndisallowed-tools: *\nhooks: ${JSON.stringify(hooks)}\n---\n`,
+  );
+  const before = structuredClone(plugin.resolution);
+
+  // act
+  const dirty = await resolveSkillHooks(plugin, readers);
+
+  // assert
+  assert.strictEqual(dirty, false);
+  assert.deepStrictEqual(plugin.resolution, {
+    ...before,
+    skillHttpHookHosts: ["localhost:9001"],
+  });
+});
+
 for (const { title, readFileText } of [
   { title: "unreadable", readFileText: () => Promise.reject(new Error("unreadable")) },
   { title: "malformed", readFileText: () => Promise.resolve("---\nhooks: [\n---\n") },

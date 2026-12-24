@@ -460,7 +460,7 @@ async function writePluginTree(
     await writeUnder(
       path.join(pluginRoot, "skills", "tool", "SKILL.md"),
       tree.skill === "malformed"
-        ? "---\nname: [unterminated\n---\n\nbody\n"
+        ? "---\nname: 'one' two\n---\n\nbody\n"
         : "---\nname: tool\n---\n\nbody\n",
     );
   }
@@ -2967,10 +2967,10 @@ describe("applyReconcile", () => {
         message:
           "1 post-install warning surfaced from reconcile installs.\n" +
           "\n" +
-          "soft/soft-tool: Flow sequence in block collection must be sufficiently indented and end with a ] at line 1, column 20:\n" +
+          "soft/soft-tool: Unexpected scalar at node end at line 1, column 13:\n" +
           "\n" +
-          "name: [unterminated\n" +
-          "                   ^\n",
+          "name: 'one' two\n" +
+          "            ^^^\n",
         severity: "warning",
       },
     ]);

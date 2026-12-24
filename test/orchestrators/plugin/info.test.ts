@@ -4945,11 +4945,18 @@ for (const { label, files, lines } of [
     lines: ["    commands: plan", "    requires: pi-subagents (missing)"],
   },
   {
+    label: "a skill that forks beside a bare * names",
+    files: {
+      "skills/scan/SKILL.md": "---\nname: scan\ncontext: fork\ndisallowed-tools: *\n---\nScan.\n",
+    },
+    lines: ["    skills: scan", "    requires: pi-subagents (missing)"],
+  },
+  {
     label:
       "a skill with another context, a skill that does not parse, and one with no file name no",
     files: {
       "skills/tidy/SKILL.md": "---\nname: tidy\ncontext: inline\n---\nTidy.\n",
-      "skills/odd/SKILL.md": "---\ncontext: fork\nkey: [x\n---\nOdd.\n",
+      "skills/odd/SKILL.md": "---\ncontext: fork\nkey: 'one' two\n---\nOdd.\n",
       "skills/empty/notes.md": "Notes.\n",
     },
     lines: ["    skills: empty, odd, tidy"],

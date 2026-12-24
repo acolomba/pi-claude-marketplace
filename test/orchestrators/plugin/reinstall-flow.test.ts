@@ -5887,7 +5887,7 @@ test("WR-04: a reinstall whose source frontmatter no longer parses reports the d
       // named nothing would contradict the ledger that produced it.
       await writeFile(
         path.join(seeded.pluginRoot, "skills", "tool", "SKILL.md"),
-        "---\nname: [unterminated\n---\n\n# Bad\nBody.\n",
+        "---\nname: 'one' two\n---\n\n# Bad\nBody.\n",
       );
 
       // act
@@ -5924,7 +5924,7 @@ test("WR-04: a reinstall whose command frontmatter no longer parses reports the 
       });
       await writeFile(
         path.join(seeded.pluginRoot, "commands", "deploy.md"),
-        "---\ntitle: A: B: C\n---\nRun it.\n",
+        "---\ntitle: 'A' B C\n---\nRun it.\n",
       );
       const { ctx, run, notifications } = makeCtx();
 
@@ -5971,7 +5971,7 @@ test("WR-09: the standalone reinstall row names the degraded kind and takes the 
 
       await writeFile(
         path.join(seeded.pluginRoot, "skills", "tool", "SKILL.md"),
-        "---\nname: [unterminated\n---\n\n# Bad\nBody.\n",
+        "---\nname: 'one' two\n---\n\n# Bad\nBody.\n",
       );
 
       // act

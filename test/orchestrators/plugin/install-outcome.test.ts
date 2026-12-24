@@ -129,18 +129,18 @@ async function writeComponents(pluginRoot: string, components: SeededComponents)
     );
   }
 
-  // `name: [unterminated` closes its `---` block but is not parseable YAML.
+  // `name: 'one' two` closes its `---` block but is not parseable YAML.
   for (const skill of components.malformedSkills ?? []) {
     const skillDir = path.join(pluginRoot, "skills", skill);
     await mkdir(skillDir, { recursive: true });
-    await writeFile(path.join(skillDir, "SKILL.md"), `---\nname: [unterminated\n---\n\nBody.\n`);
+    await writeFile(path.join(skillDir, "SKILL.md"), `---\nname: 'one' two\n---\n\nBody.\n`);
   }
 
   for (const command of components.malformedCommands ?? []) {
     await mkdir(path.join(pluginRoot, "commands"), { recursive: true });
     await writeFile(
       path.join(pluginRoot, "commands", `${command}.md`),
-      `---\nname: [unterminated\n---\n\nBody.\n`,
+      `---\nname: 'one' two\n---\n\nBody.\n`,
     );
   }
 }
