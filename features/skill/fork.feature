@@ -892,3 +892,120 @@ Feature: Skill fork
       | ESC          |
       | ESC[27u      |
       | ESC[27;1;27~ |
+
+  Scenario: The hooks of a waiting fork's child name its agent by its Claude agent name
+    Given pi runs with the scripted model and these companions:
+      | companion    |
+      | pi-subagents |
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the skill "fork" with this skill file:
+      """
+      ---
+      name: fork
+      description: Find the files.
+      context: fork
+      agent: Explore
+      background: false
+      ---
+
+      Find the files.
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has these hooks, each recording its runs:
+      | name   | event       | matcher |
+      | before | PreToolUse  | Bash    |
+      | after  | PostToolUse | Bash    |
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project", which did not fail
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply           | tool | arguments               |
+      |                 | bash | {"command":"echo a.md"} |
+      | Found one file. |      |                         |
+    When the user prompts "/skill:demo-fork"
+    Then the hooks record these runs:
+      | event       | session | agent type | agent id | tool name | tool use id  | duration ms    | tool input              | tool response                                                                | cwd           | transcript path | arguments | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                        | CLAUDE_PLUGIN_DATA                                         | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE | CLAUDE_CODE_CHILD_SESSION | CLAUDE_PID |
+      | PreToolUse  | first   | Explore    | second   | Bash      | {tool use 1} |                | {"command":"echo a.md"} |                                                                              | {project dir} |                 | before    | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
+      | PostToolUse | first   | Explore    | second   | Bash      | {tool use 1} | {milliseconds} | {"command":"echo a.md"} | {"interrupted":false,"structuredContent":[{"type":"text","text":"a.md\\n"}]} | {project dir} |                 | after     | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
+
+  Scenario: A waiting fork refuses a call that a hook rewrote into one its disallowed-tools names
+    Given pi runs with the scripted model and these companions:
+      | companion    |
+      | pi-subagents |
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the skill "fork" with this skill file:
+      """
+      ---
+      name: fork
+      description: Show the notes.
+      context: fork
+      disallowed-tools: Bash(rm *)
+      background: false
+      ---
+
+      Show the notes.
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has these hooks, each recording its runs:
+      | name    | event      | matcher | form   | output                                                                                                                       |
+      | rewrite | PreToolUse | Bash    | script | {"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"allow","updatedInput":{"command":"rm notes.txt"}}} |
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project", which did not fail
+    Given the project holds the file "notes.txt" with the text "kept" for a tool hook
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply | tool | arguments                |
+      |       | bash | {"command":"echo notes"} |
+      | Done. |      |                          |
+    When the user prompts "/skill:demo-fork"
+    Then the model call 2 receives these messages:
+      | role        | text                                                                                                                      |
+      | user        | task Base directory for this skill: {project dir}/.pi/pi-claude-marketplace/resources/skills/demo-fork\n\nShow the notes. |
+      | assistant   | tool call bash {"command":"echo notes"}                                                                                   |
+      | tool result | bash failed: Permission to use Bash with command rm notes.txt has been denied.                                            |
+    Then the project file "notes.txt" has the text "kept" after a tool hook
+
+  Scenario: A waiting fork still refuses a tool that its disallowed-tools names when a hook fails
+    Given pi runs with the scripted model and these companions:
+      | companion    |
+      | pi-subagents |
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the skill "fork" with this skill file:
+      """
+      ---
+      name: fork
+      description: Write the notes.
+      context: fork
+      disallowed-tools: Write
+      background: false
+      ---
+
+      Write the notes.
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has these hooks, each recording its runs:
+      | name  | event      | matcher | form   | exit code | stderr |
+      | guard | PreToolUse | Write   | script | 1         | boom   |
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project", which did not fail
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply | tool  | arguments                              |
+      |       | write | {"path":"out.txt","content":"changed"} |
+      | Done. |       |                                        |
+    When the user prompts "/skill:demo-fork"
+    Then the model call 2 receives these messages:
+      | role        | text                                                                                                                       |
+      | user        | task Base directory for this skill: {project dir}/.pi/pi-claude-marketplace/resources/skills/demo-fork\n\nWrite the notes. |
+      | assistant   | tool call write {"path":"out.txt","content":"changed"}                                                                     |
+      | tool result | write failed: Permission to use Write has been denied.                                                                     |
+    Then the hooks show the user these messages:
+      | severity | text                                                                    |
+      | info     | PreToolUse:Write hook error: Failed with non-blocking status code: boom |
+    Then the project has no file "out.txt" after the fork

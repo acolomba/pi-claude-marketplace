@@ -165,3 +165,39 @@ Feature: Hook foreground children
       | user        | task Write the notes.                                 |
       | assistant   | tool call bash {"command":"echo changed > out.txt"}   |
       | tool result | bash failed: PreToolUse:Bash hook error: no new files |
+
+  Scenario: A subagent under a ceiling that denies extensions still starts, and the main session runs its start and stop hooks
+    Given pi runs with the scripted model and pi-subagents, and another extension denies extensions to its subagents
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the agent "reviewer" described as "Reviews the files it is given." with this body:
+      """
+      Review the files named in the task and report every problem you find.
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has these hooks, each recording its runs:
+      | name   | event         | matcher |
+      | start  | SubagentStart |         |
+      | before | PreToolUse    | Bash    |
+      | after  | PostToolUse   | Bash    |
+      | stop   | SubagentStop  |         |
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope user"
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply                       | tool     | arguments                                                          |
+      |                             | subagent | {"agent":"demo:reviewer","task":"Review the notes.","async":false} |
+      |                             | bash     | {"command":"echo from-model"}                                      |
+      | The notes have no problems. |          |                                                                    |
+      | The reviewer has ended.     |          |                                                                    |
+    When the user prompts "Have the notes reviewed."
+    Then the hooks record these runs:
+      | event         | session | agent type    | agent id | stop hook active | last assistant message      | cwd           | transcript path | agent transcript path | arguments | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                        | CLAUDE_PLUGIN_DATA                                   | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE | CLAUDE_CODE_CHILD_SESSION | CLAUDE_PID |
+      | SubagentStart | first   | demo:reviewer | second   |                  |                             | {project dir} |                 |                       | start     | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {agent dir}/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
+      | SubagentStop  | first   | demo:reviewer | second   | false            | The notes have no problems. | {project dir} |                 | {child session file}  | stop      | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {agent dir}/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
+    Then the model call 4 receives these messages:
+      | role        | text                                                                                  |
+      | user        | Have the notes reviewed.                                                              |
+      | assistant   | tool call subagent {"agent":"demo:reviewer","task":"Review the notes.","async":false} |
+      | tool result | subagent returned: The notes have no problems.                                        |
