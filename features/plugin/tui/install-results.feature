@@ -435,7 +435,11 @@ Feature: Plugin TUI install results
     Then the plugin picker is closed without a duplicate notice
     When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
     When the user presses "Right" in the plugin browser
-    Then the browser reports "app (installed)" and "[project]" without reload
+    Then the plugin browser shows these rows:
+      """
+      ❯ ● app (installed)  @tools  [project]
+      1\u20131 of 1   Changes applied. Reload now ^R
+      """
     When the user presses "Escape" in the plugin browser
     Then the plugin picker is closed without a duplicate notice
 
