@@ -287,3 +287,44 @@ Feature: Hook MCP tool sessions
       | tool | arguments                              |
       | echo | {"text":"SubagentStart demo:reviewer"} |
       | echo | {"text":"SubagentStop demo:reviewer"}  |
+
+  @adapter-only
+  Scenario: A foreground child's MCP tool hook refuses the child's own call
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the agent "reviewer" described as "Reviews the files it is given." with this body:
+      """
+      Review the files named in the task and report every problem you find.
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has these hooks, each recording its runs:
+      | name  | event      | matcher | type     | server            | tool | input                            |
+      | guard | PreToolUse | Bash    | mcp_tool | plugin:demo:guard | echo | {"text":"${tool_input.command}"} |
+    Given the published plugin "demo" of the marketplace "fixtures" has the rich stub mcp server "guard" for its hooks
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope user", which warned
+    Given pi runs with the scripted model and these companions:
+      | companion      |
+      | pi-subagents   |
+      | pi-mcp-adapter |
+    Given pi-mcp-adapter has listed the hooks' stub mcp server "guard" of the plugin "demo"
+    Given the hooks' stub mcp server "guard" of the plugin "demo" gives these answers:
+      | text                                                                                                                         | characters | error | delay seconds |
+      | {"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"policy denied"}} |            |       |               |
+    Given the scripted model plays these steps:
+      | reply                | tool     | arguments                                                         |
+      |                      | subagent | {"agent":"demo:reviewer","task":"Create the file.","async":false} |
+      |                      | bash     | {"command":"touch blocked"}                                       |
+      | The hook refused it. |          |                                                                   |
+      | There is no file.    |          |                                                                   |
+    When the user prompts "Have the file created."
+    Then the model call 3 receives these messages:
+      | role        | text                                                   |
+      | user        | task Create the file.                                  |
+      | assistant   | tool call bash {"command":"touch blocked"}             |
+      | tool result | bash failed: PreToolUse:Bash hook error: policy denied |
+    Then the project has no file "blocked" after a tool hook
+    Then the hooks' stub mcp server "guard" of the plugin "demo" has received these tool calls:
+      | tool | arguments                |
+      | echo | {"text":"touch blocked"} |

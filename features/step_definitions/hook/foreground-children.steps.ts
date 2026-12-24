@@ -8,20 +8,23 @@ import { Given } from "@cucumber/cucumber";
 
 import { userAgentPath } from "../../lib/agent-files.ts";
 import { EXTENSION_CEILING_EXTENSION } from "../../lib/extension-ceiling.ts";
+import { EXTENSION_ENTRY } from "../../lib/pi-rpc.ts";
 import { expandTokens } from "../../lib/run-tokens.ts";
 import { writeScenarioFile } from "../../lib/scenario-file.ts";
 import { PROFILE_PI_START_TIMEOUT_MS } from "../../support/world.ts";
 
 import type { ScenarioWorld } from "../../support/world.ts";
 
-// The doc string holds the text without the line feed that ends the file.
+// D-FCH-01: `{this extension}` in the text stands for the extension that Pi
+// loads here, so an agent of the user's own can list it for its subagents. The
+// doc string holds the text without the line feed that ends the file.
 Given(
   "the user has the agent {string} of their own with this file:",
   async function (this: ScenarioWorld, agent: string, text: string) {
     await writeScenarioFile(
       this,
       await userAgentPath(this.tokens, agent),
-      `${expandTokens(text, this.tokens)}\n`,
+      `${expandTokens(text.replaceAll("{this extension}", EXTENSION_ENTRY), this.tokens)}\n`,
     );
   },
 );

@@ -38,7 +38,14 @@ import type { ChildProcess, ChildProcessByStdio } from "node:child_process";
 import type { Readable, Writable } from "node:stream";
 
 const REPO_ROOT = fileURLToPath(new URL("../..", import.meta.url));
-const EXTENSION_ENTRY = path.join(REPO_ROOT, "extensions", "pi-claude-marketplace", "index.ts");
+
+/** The absolute path of the real extension's entry, which every Pi loads. */
+export const EXTENSION_ENTRY = path.join(
+  REPO_ROOT,
+  "extensions",
+  "pi-claude-marketplace",
+  "index.ts",
+);
 
 /** The disposable locations one Pi child runs in. */
 export interface RpcSandbox {

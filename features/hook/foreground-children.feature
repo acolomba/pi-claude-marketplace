@@ -201,3 +201,131 @@ Feature: Hook foreground children
       | user        | Have the notes reviewed.                                                              |
       | assistant   | tool call subagent {"agent":"demo:reviewer","task":"Review the notes.","async":false} |
       | tool result | subagent returned: The notes have no problems.                                        |
+
+  Scenario: A waiting subagent in an untrusted project runs the user's hooks and none of the project's
+    Given the project holds a pi settings file
+    Given pi runs with the scripted model and these companions in an untrusted project:
+      | companion    |
+      | pi-subagents |
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name  | version |
+      | demo  | 1.0.0   |
+      | local | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the agent "reviewer" described as "Reviews the files it is given." with this body:
+      """
+      Review the files named in the task and report every problem you find.
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has these hooks, each recording its runs:
+      | name  | event      | matcher |
+      | users | PreToolUse | Bash    |
+    Given the published plugin "local" of the marketplace "fixtures" has these hooks, each recording its runs:
+      | name     | event      | matcher |
+      | projects | PreToolUse | Bash    |
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope user"
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install local@fixtures --scope project"
+    Given the user has started a new pi session
+    Given the scripted model plays these steps:
+      | reply                       | tool     | arguments                                                          |
+      |                             | subagent | {"agent":"demo:reviewer","task":"Review the notes.","async":false} |
+      |                             | bash     | {"command":"echo from-model"}                                      |
+      | The notes have no problems. |          |                                                                    |
+      | The reviewer has ended.     |          |                                                                    |
+    When the user prompts "Have the notes reviewed."
+    Then the hooks record these runs:
+      | event      | session | agent type    | agent id | tool name | tool use id  | tool input                    | cwd           | transcript path | arguments | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                        | CLAUDE_PLUGIN_DATA                                   | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE | CLAUDE_CODE_CHILD_SESSION | CLAUDE_PID |
+      | PreToolUse | first   | demo:reviewer | second   | Bash      | {tool use 1} | {"command":"echo from-model"} | {project dir} |                 | users     | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {agent dir}/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
+
+  Scenario: A waiting subagent leaves the main session's background hook running
+    Given pi runs with the scripted model and these companions:
+      | companion    |
+      | pi-subagents |
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the agent "reviewer" described as "Reviews the files it is given." with this body:
+      """
+      Review the files named in the task and report every problem you find.
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has these hooks, each recording its runs:
+      | name   | event      | matcher | form   | async | waits | output                                   |
+      | note   | PreToolUse | Bash    | script | true  | true  | {"systemMessage":"The notes are ready."} |
+      | before | PreToolUse | Read    |        |       |       |                                          |
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope user"
+    Given the user has reloaded pi
+    Given the project holds the file "notes.txt" with the text "kept" for a tool hook
+    Given the scripted model plays these steps:
+      | reply                       | tool     | arguments                                                          |
+      |                             | bash     | {"command":"echo from-model"}                                      |
+      | Printed.                    |          |                                                                    |
+      |                             | subagent | {"agent":"demo:reviewer","task":"Review the notes.","async":false} |
+      | The notes have no problems. |          |                                                                    |
+      | The reviewer has ended.     |          |                                                                    |
+      |                             | read     | {"path":"notes.txt"}                                               |
+      | Done.                       |          |                                                                    |
+    Given the user has prompted "Print a line." and the hook "note" goes on in the background
+    When the user prompts "Have the notes reviewed."
+    Then the model call 4 receives these messages:
+      | role | text                   |
+      | user | task Review the notes. |
+    When the user releases the hook "note" and pi handles its exit
+    Then the hook processes record these lifecycle events:
+      | hook | phase | exit code |
+      | note | end   | 0         |
+    When the user prompts "Read the notes."
+    Then the hooks record these runs:
+      | event      | session | tool name | tool use id  | tool input                              | cwd           | transcript path | arguments | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                        | CLAUDE_PLUGIN_DATA                                   | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE | CLAUDE_CODE_CHILD_SESSION | CLAUDE_PID |
+      | PreToolUse | first   | Read      | {tool use 1} | {"file_path":"{project dir}/notes.txt"} | {project dir} |                 | before    | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {agent dir}/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
+
+  Scenario: A subagent whose agent lists this extension leaves the hooks of the next subagent alone
+    Given pi-subagents runs the children of a foreground workflow in pi's own process, with workflow scripts disabled
+    Given pi runs with the scripted model and these companions:
+      | companion    |
+      | pi-subagents |
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the agent "reviewer" described as "Reviews the files it is given." with this body:
+      """
+      Review the files named in the task and report every problem you find.
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has these hooks, each recording its runs:
+      | name   | event         | matcher |
+      | start  | SubagentStart |         |
+      | before | PreToolUse    | Bash    |
+      | after  | PostToolUse   | Bash    |
+      | stop   | SubagentStop  |         |
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope user"
+    Given the user has the agent "my-helper" of their own with this file:
+      """
+      ---
+      name: my-helper
+      description: Helps with small tasks.
+      extensions: {this extension}
+      ---
+
+      Do the task and answer in one line.
+      """
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply                       | tool     | arguments                                                                                                                     |
+      |                             | subagent | {"chain":[{"agent":"my-helper","task":"Name the notes."},{"agent":"demo:reviewer","task":"Review the notes."}],"async":false} |
+      | They are the release notes. |          |                                                                                                                               |
+      |                             | bash     | {"command":"echo from-model"}                                                                                                 |
+      | The notes have no problems. |          |                                                                                                                               |
+      | Both have ended.            |          |                                                                                                                               |
+    When the user prompts "Have the notes named and reviewed."
+    Then the hooks record these runs:
+      | event         | session | agent type    | agent id | tool name | tool use id  | duration ms    | tool input                    | tool response                                                                      | stop hook active | last assistant message      | cwd           | transcript path | agent transcript path | arguments | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                        | CLAUDE_PLUGIN_DATA                                   | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE | CLAUDE_CODE_CHILD_SESSION | CLAUDE_PID |
+      | SubagentStart | first   | my-helper     | second   |           |              |                |                               |                                                                                    |                  |                             | {project dir} |                 |                       | start     | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {agent dir}/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
+      | SubagentStop  | first   | my-helper     | second   |           |              |                |                               |                                                                                    | false            | They are the release notes. | {project dir} |                 | {child session file}  | stop      | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {agent dir}/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
+      | SubagentStart | first   | demo:reviewer | third    |           |              |                |                               |                                                                                    |                  |                             | {project dir} |                 |                       | start     | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {agent dir}/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
+      | PreToolUse    | first   | demo:reviewer | third    | Bash      | {tool use 1} |                | {"command":"echo from-model"} |                                                                                    |                  |                             | {project dir} |                 |                       | before    | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {agent dir}/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
+      | PostToolUse   | first   | demo:reviewer | third    | Bash      | {tool use 1} | {milliseconds} | {"command":"echo from-model"} | {"interrupted":false,"structuredContent":[{"type":"text","text":"from-model\\n"}]} |                  |                             | {project dir} |                 |                       | after     | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {agent dir}/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
+      | SubagentStop  | first   | demo:reviewer | third    |           |              |                |                               |                                                                                    | false            | The notes have no problems. | {project dir} |                 | {child session file}  | stop      | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {agent dir}/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
