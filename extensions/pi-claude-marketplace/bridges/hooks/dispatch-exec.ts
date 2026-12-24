@@ -173,7 +173,7 @@ export async function dispatchHookExec(
 
     let spawned = false;
     try {
-      const loc = locationsFor(entry.scope, ctx.cwd);
+      const loc = locationsFor(entry.scope, runtime.projectFolder(ctx.cwd));
       spawned = await spawnAndRegister(runtime, entry, event, ctx, pi, loc, deps);
     } catch (err) {
       hookDebugLog(
@@ -189,7 +189,9 @@ export async function dispatchHookExec(
     const transCtx = buildTranslationContext(ctx, childHookIdentityOf(identity));
     const stdinPayload = buildPayload(entry.claudeEvent, event, transCtx);
     const stdinJson = serializeWithTruncation(stdinPayload);
-    const loc = locationsFor(entry.scope, transCtx.cwd);
+    // D-FCH-02: a foreground child keeps its files in the main session's
+    // project. The hook itself still runs in the child's own folder.
+    const loc = locationsFor(entry.scope, runtime.projectFolder(transCtx.cwd));
     const env = await prepareHookEnv(entry, transCtx, loc);
     const vars = hookPathVars(entry, transCtx, loc);
     return await spawnAndCollect(entry, vars, env, stdinJson, loc, deps);

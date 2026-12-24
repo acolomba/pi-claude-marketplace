@@ -9,6 +9,7 @@ import test, { describe } from "node:test";
 import { SessionManager } from "@earendil-works/pi-coding-agent";
 import { mock, verify } from "strong-mock";
 
+import { shutdownInMemoryChildren } from "../../../extensions/pi-claude-marketplace/bridges/hooks/async-rewake/registry.ts";
 import { dispatchHookExec } from "../../../extensions/pi-claude-marketplace/bridges/hooks/dispatch-exec.ts";
 import { MATCH_ALL_IF } from "../../../extensions/pi-claude-marketplace/bridges/hooks/if-field/index.ts";
 import { PLUGIN_HOOK_ORIGIN } from "../../../extensions/pi-claude-marketplace/bridges/hooks/routing-state.ts";
@@ -3676,3 +3677,97 @@ describe("the 10,000-character context cap (D-PG5-14, D-PG5-15)", () => {
     });
   });
 });
+
+for (const lane of [
+  { title: "a synchronous hook", async: false },
+  { title: "a background hook", async: true },
+]) {
+  test(
+    `D-FCH-02: ${lane.title} of a foreground child keeps its files in the main session's project and runs in the child's folder`,
+    { concurrency: false },
+    async (t) => {
+      // arrange
+      const caseRoot = await makeCaseRoot(t, "dispatch-foreground-folder-");
+      const projectFolder = path.join(caseRoot, "main");
+      const childFolder = path.join(caseRoot, "elsewhere");
+      await Promise.all([mkdir(projectFolder), mkdir(childFolder)]);
+      const runtime = createHooksRuntime({
+        foreground: {
+          root: LAUNCHING_SESSION,
+          projectFolder,
+          claudeAgent: () => "Explore",
+          host: () => undefined,
+          isOpen: () => true,
+          marks: { started: false, ended: false },
+        },
+      });
+      t.after(() => shutdownInMemoryChildren(runtime));
+      const processChild = makeInjectedChild(t);
+      const processBoundary = observeSpawn(t, processChild);
+      const savedBelow: string[] = [];
+      let announceSave: () => void = () => undefined;
+      const saving = new Promise<void>((resolve) => {
+        announceSave = resolve;
+      });
+      const longContext = JSON.stringify({
+        hookSpecificOutput: {
+          hookEventName: "PostToolUse",
+          additionalContext: "x".repeat(12_000),
+        },
+      });
+
+      // act
+      const pendingOutcome = dispatchHookExec(
+        makeEntry(childFolder, { claudeEvent: "PostToolUse", async: lane.async }),
+        {
+          type: "tool_result",
+          toolCallId: "child-call",
+          toolName: "bash",
+          input: { command: "ls" },
+          content: [],
+          details: undefined,
+          isError: false,
+        } satisfies ToolResultEvent,
+        makeContext(childFolder, "child-session"),
+        { sendMessage: () => undefined } as unknown as ExtensionAPI,
+        runtime,
+        {
+          spawnImpl: processBoundary.spawnImpl,
+          saveHookOutput: (loc) => {
+            savedBelow.push(loc.dataRoot);
+            announceSave();
+            return Promise.resolve("/saved/hook.txt");
+          },
+        },
+      );
+      const call = await processBoundary.spawned;
+      processChild.stdout?.write(longContext);
+      await processChild.close(0);
+      await Promise.all([pendingOutcome, saving]);
+      const input = JSON.parse(Buffer.concat(processChild.stdinChunks).toString("utf8")) as {
+        cwd: string;
+      };
+
+      // assert
+      const dataRoot = path.join(projectFolder, ".pi", "pi-claude-marketplace", "data");
+      assert.deepStrictEqual(
+        {
+          processFolder: call.options.cwd,
+          inputFolder: input.cwd,
+          projectVariable: call.options.env?.CLAUDE_PROJECT_DIR,
+          dataVariable: call.options.env?.CLAUDE_PLUGIN_DATA,
+          savedBelow,
+          childFiles: await readdir(childFolder),
+        },
+        {
+          processFolder: childFolder,
+          inputFolder: childFolder,
+          projectVariable: childFolder,
+          dataVariable: path.join(dataRoot, "dispatch-marketplace", "dispatch-plugin"),
+          savedBelow: [dataRoot],
+          childFiles: [],
+        },
+      );
+    },
+  );
+}

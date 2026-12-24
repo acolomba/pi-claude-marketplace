@@ -51,7 +51,6 @@ import { createHash, randomUUID } from "node:crypto";
 import { open, opendir, readFile, rm } from "node:fs/promises";
 import path from "node:path";
 
-import { isSubagentChild } from "../../../platform/subagent-child.ts";
 import { atomicWriteJson } from "../../../shared/atomic-json.ts";
 import { hookDebugLog } from "../../../shared/debug-log.ts";
 import { errorMessage } from "../../../shared/errors.ts";
@@ -340,7 +339,7 @@ export async function spawnAndRegister(
     const capturedGeneration = runtime.currentGeneration();
     const identity = runtime.childIdentityFor(ctx.sessionManager.getSessionId());
     const transCtx = buildTranslationContext(ctx, childHookIdentityOf(identity));
-    const persistenceOwner = isSubagentChild(process.env)
+    const persistenceOwner = runtime.childSession()
       ? runtime.persistenceOwner(loc, transCtx.ownSessionId, dispatchId)
       : undefined;
     const stdinPayload = buildPayload(entry.claudeEvent, event, transCtx);
@@ -901,7 +900,7 @@ export async function reapOrphans(
   loc: ScopedLocations,
   probes: OrphanProbes = DEFAULT_ORPHAN_PROBES,
 ): Promise<void> {
-  if (isSubagentChild(process.env)) {
+  if (runtime.childSession()) {
     return;
   }
 

@@ -6652,3 +6652,143 @@ test("keeps every character of an async rewake hook's stderr past the plain lane
     await rm(root, { recursive: true, force: true, maxRetries: 3 });
   }
 });
+
+// D-FCH-02: the hooks runtime of a foreground child of a main session at
+// `projectFolder`. The child runs in Pi's own process, so no marker is set.
+function foregroundRuntime(t: TestContext, projectFolder: string): HooksRuntime {
+  const previousMarker = process.env.PI_SUBAGENT_CHILD;
+  delete process.env.PI_SUBAGENT_CHILD;
+  t.after(() => {
+    if (previousMarker !== undefined) {
+      process.env.PI_SUBAGENT_CHILD = previousMarker;
+    }
+  });
+  return createHooksRuntime({
+    foreground: {
+      root: { sessionId: "main-session", transcriptPath: "/sessions/main.jsonl" },
+      projectFolder,
+      claudeAgent: () => "Explore",
+      host: () => undefined,
+      isOpen: () => true,
+      marks: { started: false, ended: false },
+    },
+  });
+}
+
+for (const { owner, ownerAlive, signals, rows } of [
+  {
+    owner: "while Pi's process lives, a load leaves the row and the process alone",
+    ownerAlive: true,
+    signals: [],
+    rows: ["child-dispatch"],
+  },
+  {
+    owner: "once Pi's process is gone, the next load stops the process and removes the row",
+    ownerAlive: false,
+    signals: ["SIGKILL"],
+    rows: [],
+  },
+]) {
+  test(
+    `D-FCH-02: a foreground child's background hook is in the child's own journal, and ${owner}`,
+    { concurrency: false },
+    async (t) => {
+      // arrange
+      // Only Linux names a process's marker, and the probes stand in for it.
+      setCasePlatform(t, "linux");
+      const root = await mkdtemp(path.join(tmpdir(), "async-foreground-journal-"));
+      const loc = locationsFor("project", root);
+      const journalDir = path.join(loc.dataRoot, "_shared", "async-rewake-children");
+      const runtime = foregroundRuntime(t, root);
+      const child = createChild(29_161);
+      t.after(async () => {
+        await shutdownInMemoryChildren(runtime);
+        destroyChild(child);
+        await rm(root, { recursive: true, force: true });
+      });
+      await spawnAndRegister(
+        runtime,
+        createEntry(root),
+        bashToolCall(),
+        createContext(root, "child-session", true).context,
+        createPi().pi,
+        loc,
+        { spawnImpl: createSpawn(child.child, []), dispatchId: () => "child-dispatch" },
+      );
+      const readJournals = async (): Promise<unknown[]> =>
+        Promise.all(
+          (await readdir(journalDir)).map(
+            async (name) =>
+              JSON.parse(await readFile(path.join(journalDir, name), "utf8")) as unknown,
+          ),
+        );
+      const journalsBeforeLoad = (await readJournals()) as Array<{
+        ownerPid: number;
+        sessionId: string;
+        entries: PidTableEntry[];
+      }>;
+      const mainTable = await readPidTable(loc);
+      const killed: Array<number | NodeJS.Signals> = [];
+
+      // act
+      await reapOrphans(createHooksRuntime(), loc, {
+        killProbe(pid, signal): void {
+          if (signal !== 0) {
+            killed.push(signal);
+          } else if (pid === process.pid && !ownerAlive) {
+            throw Object.assign(new Error("no such process"), { code: "ESRCH" });
+          }
+        },
+        environReader: () =>
+          Promise.resolve("PI_CLAUDE_MARKETPLACE_REWAKE_DISPATCH=child-dispatch\0"),
+      });
+
+      // assert
+      assert.deepStrictEqual(
+        journalsBeforeLoad.map(({ ownerPid, sessionId, entries }) => ({
+          ownerPid,
+          sessionId,
+          dispatchIds: entries.map(({ dispatchId }) => dispatchId),
+        })),
+        [{ ownerPid: process.pid, sessionId: "child-session", dispatchIds: ["child-dispatch"] }],
+      );
+      assert.deepStrictEqual(mainTable, []);
+      assert.deepStrictEqual(killed, signals);
+      assert.deepStrictEqual(
+        ((await readJournals()) as Array<{ entries: PidTableEntry[] }>).flatMap(({ entries }) =>
+          entries.map(({ dispatchId }) => dispatchId),
+        ),
+        rows,
+      );
+    },
+  );
+}
+
+test(
+  "D-FCH-02: a foreground child removes no process table and stops no process of the main session",
+  { concurrency: false },
+  async (t) => {
+    // arrange
+    const root = await mkdtemp(path.join(tmpdir(), "async-foreground-reap-"));
+    t.after(() => rm(root, { recursive: true, force: true }));
+    const loc = locationsFor("project", root);
+    const runtime = foregroundRuntime(t, root);
+    await writePidTable(loc, [foreignRow()]);
+    const journalPath = await foreignJournal(loc, [foreignRow()]);
+    const journal = await readFile(journalPath, "utf8");
+    const probed: number[] = [];
+
+    // act
+    await reapOrphans(runtime, loc, {
+      killProbe: (pid) => {
+        probed.push(pid);
+      },
+      environReader: () => Promise.resolve(""),
+    });
+
+    // assert
+    assert.deepStrictEqual(await readPidTable(loc), [foreignRow()]);
+    assert.strictEqual(await readFile(journalPath, "utf8"), journal);
+    assert.deepStrictEqual(probed, []);
+  },
+);
