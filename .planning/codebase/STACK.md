@@ -104,7 +104,7 @@ last_mapped_at: 2026-10-05
 
 ## Check Output
 
-Local `npm run check` output is quiet (`scripts/test-reporter.mjs` is the `node:test` reporter; fallow runs with `--quiet`). With `CI` set, every check prints at info level. `npm run check` = `check:static` + `test:unpaired` + `test:integration` + `test:cucumber` (the cucumber suite under the `adapter` profile, then the `builtin` profile, after `scripts/install-test-peers.mjs`) + `test:coverage:direct:all`; `check:commit` = `check:static` + `test:unpaired` + `test:coverage:direct:commit` (staged source-test pairs only). There is no whole-suite unit coverage run.
+Local `npm run check` output is quiet (`scripts/test-reporter.mjs` is the `node:test` reporter; fallow runs with `--quiet`). With `CI` set, every check prints at info level. `npm run check` = `check:merge` + `test:cucumber` (the cucumber suite under the `adapter` profile, then the `builtin` profile, after `scripts/install-test-peers.mjs`); `check:merge` = `check:static` + `test:unpaired` + `test:integration` + `test:coverage:direct:all`, the check of a merged tree; `check:commit` = `check:static` + `test:unpaired` + `test:coverage:direct:commit` (staged source-test pairs only). There is no whole-suite unit coverage run.
 
 ## CI Workflows
 
