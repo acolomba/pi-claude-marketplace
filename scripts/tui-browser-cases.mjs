@@ -232,13 +232,24 @@ const withAgent = {
 };
 
 // Pi reads the server from its files. The pin gets the same facts as text.
-const withServer = (headers, url, facts) => ({
+const withServer = (headers, url, facts, server = "api") => ({
   ...app,
   components: ["Skills", "MCP servers"].map((kind) => ({ kind, state: "supported" })),
   mcpImplementation: "builtin",
-  mcpServers: { api: { type: "http", url, ...(headers && { headers }) } },
-  runtimeWarnings: facts.map((fact) => "MCP server: api \u00b7 " + fact),
+  mcpServers: { [server]: { type: "http", url, ...(headers && { headers }) } },
+  runtimeWarnings: facts.map((fact) => "MCP server: " + server + " \u00b7 " + fact),
 });
+const unsetPort = withServer(
+  undefined,
+  "http://127.0.0.1:${PI_CM_UNSET_PORT}/mcp",
+  ["variables not set: PI_CM_UNSET_PORT"],
+  "web",
+);
+// Only an enabled plugin has a state for its server.
+const refusedServer = {
+  ...held(project),
+  runtimeWarnings: ["MCP server: web \u00b7 not loaded", ...unsetPort.runtimeWarnings],
+};
 const numberedLibraries = (length) =>
   Array.from({ length }, (_, i) => ({ ...lib, name: "lib-" + String(i + 1).padStart(2, "0") }));
 const libraries = numberedLibraries(11);
@@ -728,6 +739,11 @@ cases.push(
       [held(project)],
     ),
     "X Right Enter End Enter " + cancel,
+  ),
+  route(
+    "D9-disable",
+    catalog([tools(project)], [unsetPort], [refusedServer]),
+    "X Right Enter End Enter Back Home Enter End Enter " + cancel,
   ),
   route(
     "D10",
@@ -2179,6 +2195,11 @@ const branches = [
     "Info names the state of an installed server (BLT-05)",
     [["D9-state", [], 9, "missing fact"]],
   ],
+  [
+    "plugin-info",
+    "Disabling a plugin takes the state of its server out of Info (BLT-05)",
+    [["D9-disable", [], 13, "stale state"]],
+  ],
   ["plugin-info", "Info lists the declared dependencies", [["D10", [], 9, "missing fact"]]],
   [
     "plugin-info",
@@ -2195,7 +2216,7 @@ const branches = [
 ];
 
 function profilesOf(id) {
-  if (id === "D9-state") {
+  if (["D9-state", "D9-disable"].includes(id)) {
     return ["builtin"];
   }
 

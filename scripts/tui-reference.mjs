@@ -175,6 +175,17 @@ export function seed(app, fixture) {
       ];
     }),
   );
+  // The pin reads no server. It prints the lines of its record, also after an action.
+  // Pi gives a server no state while its plugin is disabled, so the lines of the offer remain.
+  const setValue = app.setLayerValue.bind(app);
+  app.setLayerValue = (record, ...change) => {
+    setValue(record, ...change);
+    if (record.enabled === false) {
+      const offer = app.plugins.find((p) => p.market === record.market && p.name === record.name);
+      record.runtimeWarnings = offer.runtimeWarnings;
+    }
+  };
+
   app.declarations = new Map([...structuredClone(app.installations), ...fixture.declarations]);
   for (const { name, market, scope, layers, enabledLayers } of fixture.installations) {
     if (!layers) {

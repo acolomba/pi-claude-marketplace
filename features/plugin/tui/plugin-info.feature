@@ -341,6 +341,85 @@ Feature: Plugin TUI plugin info
       | plugin version                 | 1.0.0                                                                                    |
       | severity                       | info                                                                                     |
 
+  @builtin-only
+  Scenario: Disabling a plugin takes the state of its server out of Info (BLT-05)
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | app  | 1.0.0   |
+    Given the published plugin "app" of the marketplace "tools" has the file ".mcp.json" with this text:
+      """
+      {"mcpServers": {"web": {"type": "http", "url": "http://127.0.0.1:${PI_CM_UNSET_PORT}/mcp"}}}
+      """
+    Given the marketplace "tools" is added to the project scope
+    Given the user has run "/claude:plugin install app@tools --scope project", which did not fail
+    Given the browser terminal uses the active mcp implementation
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Right Enter End Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Info
+      ● app@tools [project]
+      Version: 1.0.0
+      Status: installed
+      No description provided.
+      Skills · supported
+      MCP servers · supported
+      Requires mcp
+      Runtime: MCP server: web · not loaded
+      Runtime: MCP server: web · variables not set: PI_CM_UNSET_PORT
+      """
+    When the user presses "Escape Home Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ app
+      Status:       ◍ disabled
+      Marketplace:  tools
+      Scope:        project
+      Version:      1.0.0
+      Installed components: Skills, MCP servers
+      ❯ Enable plugin
+      Uninstall
+      Info
+      ✓ Disabled app.
+      Run /reload after closing.
+      """
+    When the user presses "End Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Info
+      ◍ app@tools [project]
+      Version: 1.0.0
+      Status: disabled
+      No description provided.
+      Skills · supported
+      MCP servers · supported
+      Requires mcp
+      Runtime: MCP server: web · variables not set: PI_CM_UNSET_PORT
+      Run /reload after closing.
+      """
+    When the user presses "Escape Escape Escape" in the plugin browser
+    Then the plugin picker is closed without a duplicate notice
+    When the user quits pi after browsing
+    When the user runs "/claude:plugin info app@tools"
+    Then the result has these fields, apart from the registered server names:
+      | kind                           | plugin-info                                                       |
+      | marketplace details autoupdate | false                                                             |
+      | marketplace name               | tools                                                             |
+      | marketplace scope              | project                                                           |
+      | needs reload                   | false                                                             |
+      | plugin components mcp          | [{"name":"plugin:app:web","unsetVariables":["PI_CM_UNSET_PORT"]}] |
+      | plugin components resolved     | true                                                              |
+      | plugin components skills       | app-skill                                                         |
+      | plugin id                      | app@tools                                                         |
+      | plugin name                    | app                                                               |
+      | plugin reasons                 |                                                                   |
+      | plugin requires                | [{"companion":"mcp","missing":false}]                             |
+      | plugin scope                   | project                                                           |
+      | plugin status                  | disabled                                                          |
+      | plugin version                 | 1.0.0                                                             |
+      | severity                       | info                                                              |
+
   Scenario: Info lists the declared dependencies
     Given the marketplace "tools" is published as a dir source
     Given the marketplace "tools" offers these plugins with dependencies:

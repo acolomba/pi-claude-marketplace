@@ -1682,6 +1682,7 @@ const lengths = {
   D9: 9,
   "D9-variables": 7,
   "D9-state": 8,
+  "D9-disable": 13,
   D10: 7,
   D11: 6,
   "R14-control": 13,

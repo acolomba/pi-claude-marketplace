@@ -151,7 +151,7 @@ async function changeRecord(root, fault) {
   await replace(file, state);
 }
 
-// The first two faults make Info say what the plugin's files do not.
+// The first three faults make Info say what the typed command does not.
 const rowFaults = {
   "false support": (lines) =>
     lines.map((line) =>
@@ -159,6 +159,11 @@ const rowFaults = {
         .replace(/⊖ (.+) · unsupported.*$/u, "$1 · supported")
         .replace(/Compatibility unknown.*$/u, "Skills · supported"),
     ),
+  "stale state": (lines) => {
+    const fact = lines.findIndex((line) => line.includes("Runtime: MCP server: web "));
+    assert.ok(fact >= 0, "missing server fact");
+    return lines.toSpliced(fact, 0, "    Runtime: MCP server: web \u00b7 not loaded");
+  },
   "missing fact": (lines) =>
     lines.filter(
       (line) =>

@@ -184,5 +184,6 @@
   ["I10","builtin","86a875539e272f06ef39f03c11f4339e11779238d6f8c633e7e2cc71d9168cd7",16,"the browser saves the stub server for the active mcp implementation","absent server","plugin/picker.steps.ts:538",17],
   ["D6","builtin","d73ec480455e6d14ecaf8b06a193aff3ae1541b41e61e4e494fdffc8916e038d",12,"the plugin browser shows these rows:","false support","plugin/picker.steps.ts:353",17],
   ["D9-variables","builtin","008a4f85c3d9a18b597972a78cc2fd60f21e8b6f4e80f22b7d616c8ed9b46328",8,"the plugin browser shows these rows:","missing fact","plugin/picker.steps.ts:353",15],
-  ["D9-state","builtin","645ca1a50b66d9947ac10ed6c10ec515dd2cfc66bc1b8cc21ec6419a8c90b212",9,"the plugin browser shows these rows:","missing fact","plugin/picker.steps.ts:353",14]
+  ["D9-state","builtin","645ca1a50b66d9947ac10ed6c10ec515dd2cfc66bc1b8cc21ec6419a8c90b212",9,"the plugin browser shows these rows:","missing fact","plugin/picker.steps.ts:353",14],
+  ["D9-disable","builtin","ac7e8590c69b7950f0630b8f047395b90ccdf8e4112e69e16190b4c90db8ded2",13,"the plugin browser shows these rows:","stale state","plugin/picker.steps.ts:353",18]
 ]

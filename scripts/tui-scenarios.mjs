@@ -65,13 +65,17 @@ function writtenServer(server, entry) {
   assert.ok(names.length);
   const withheld = names.filter((name) => name === "ANTHROPIC_API_KEY");
   const unset = names.filter((name) => !withheld.includes(name));
+  const lead = "MCP server: " + server + " \u00b7 ";
+  // Pi's built-in MCP never registers a server whose address reads an unset variable (BLT-04).
+  const isRefused = unset.some((name) => entry.url?.includes("${" + name + "}"));
   return {
     mcpImplementation: "builtin",
     components: ["Skills", "MCP servers"].map((kind) => ({ kind, state: "supported" })),
     runtimeWarnings: [
       ...(unset.length ? ["variables not set: " + unset.join(", ")] : []),
       ...(withheld.length ? ["credentials it never gets: " + withheld.join(", ")] : []),
-    ].map((fact) => "MCP server: " + server + " \u00b7 " + fact),
+    ].map((fact) => lead + fact),
+    installedState: isRefused ? [lead + "not loaded"] : [],
   };
 }
 
@@ -340,8 +344,7 @@ function fixtureFor(steps, title) {
   for (const record of [...fixture.installations]) {
     const offer = fixture.plugins.find((p) => p.name === record.name && p.market === record.market);
     if (offer.runtimeWarnings) {
-      // Pi's built-in MCP never registers a server whose address reads an unset variable (BLT-04).
-      record.runtimeWarnings = ["MCP server: api \u00b7 not loaded", ...offer.runtimeWarnings];
+      record.runtimeWarnings = [...offer.installedState, ...offer.runtimeWarnings];
     }
 
     for (const dependency of offer.dependencies ?? []) {
@@ -737,6 +740,10 @@ const firstOnlyInPi = new Map([
   ["Info shows which components Pi leaves out", "the user quits pi after browsing"],
   ["Info names the variables that a server does not get", "the user quits pi after browsing"],
   ["Info names the state of an installed server (BLT-05)", "the user quits pi after browsing"],
+  [
+    "Disabling a plugin takes the state of its server out of Info (BLT-05)",
+    "the user quits pi after browsing",
+  ],
   ["Info names the reasons of an unavailable plugin", "the user quits pi after browsing"],
   // The pin words this note differently.
   ["Info names the options that are not set", 'the user clicks "Info" in the plugin browser'],
