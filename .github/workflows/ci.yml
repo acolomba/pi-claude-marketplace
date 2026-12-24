@@ -243,12 +243,18 @@ jobs:
   # that it never names, and only a whole-tree run sees that before merge.
   # The timeout leaves room for a slower runner.
   #
-  # The run also writes coverage/direct.lcov, which merges the record of each
-  # pair for its own source. The sonarcloud job reads it.
+  # Each leg measures one shard of the pairs. The number of legs is the shard
+  # total, so the legs hold every pair, and the script refuses an index above
+  # the total. Each leg saves the records of its own pairs, and the sonarcloud
+  # job joins them into coverage/direct.lcov.
   direct-coverage:
-    name: direct coverage (Node 24)
+    name: direct coverage ${{ matrix.shard }}/${{ strategy.job-total }} (Node 24)
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -267,13 +273,15 @@ jobs:
       - name: Show the git version
         run: git --version
 
-      - name: Run direct coverage for every pair
-        run: npm run test:coverage:direct:all
+      - name: Run direct coverage for the pairs of the shard
+        env:
+          SHARD: ${{ matrix.shard }}/${{ strategy.job-total }}
+        run: npm run test:coverage:direct:all -- --shard "$SHARD"
 
       - name: Save the direct coverage report
         uses: actions/upload-artifact@v7
         with:
-          name: direct-coverage-lcov
+          name: direct-coverage-lcov-${{ matrix.shard }}
           path: coverage/direct.lcov
           if-no-files-found: error
           overwrite: true
