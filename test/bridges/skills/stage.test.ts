@@ -1036,6 +1036,11 @@ describe("prepareStageSkills", () => {
       stagedLines: 'description: Helps\ndisallowed-tools: "*"\n',
     },
     {
+      title: "a bare * above a comment line",
+      sourceLines: "description: Helps\ndisallowed-tools: *\n  # every tool\n",
+      stagedLines: 'description: Helps\ndisallowed-tools: "*"\n  # every tool\n',
+    },
+    {
       title: "an argument hint of two brackets beside a tool list",
       sourceLines:
         "description: Helps\nargument-hint: [a] [b]\ndisallowed-tools: [Read, Bash]\nmetadata:\n  kind: [a, b]\n",
@@ -1081,6 +1086,114 @@ describe("prepareStageSkills", () => {
       '---\nname: acme-helper\ndescription: Helps\nargument-hint: "Use this: C:\\\\new \\"one\\""\n' +
         recordLine(["acme:helper", "helper"], pluginRoot, pluginDataDir) +
         '---\n\nIn C:\\new "one".\n',
+    );
+  });
+
+  for (const { title, value, hint } of [
+    { title: "a repeated key", value: "a\ndisallowed-tools: Foo", hint: "a disallowed-tools: Foo" },
+    { title: "a closing fence", value: "a\n---\nb", hint: "a --- b" },
+    { title: "a new key", value: "a\ncontext: fork", hint: "a context: fork" },
+    { title: "a reference to another option", value: "${user_config.y}", hint: "${user_config.y}" },
+  ]) {
+    test(`D-RG17-09 keeps the limit of a repaired skill whose hint gets ${title}`, async (t) => {
+      // act
+      const { stagedBytes, pluginRoot, pluginDataDir } = await stageSingleSkill(
+        t,
+        "helper",
+        "---\nname: helper\ndescription: Helps\nargument-hint: Use: ${user_config.x}\ndisallowed-tools: Read\n---\nBody.\n",
+        {
+          values: new Map([
+            ["x", value],
+            ["y", 'q"q\n'],
+          ]),
+          sensitive: new Set<string>(),
+        },
+      );
+
+      // assert
+      assert.strictEqual(
+        stagedBytes,
+        `---\nname: acme-helper\ndescription: Helps\nargument-hint: "Use: ${hint}"\ndisallowed-tools: Read\n` +
+          recordLine(["acme:helper", "helper"], pluginRoot, pluginDataDir) +
+          "---\nBody.\n",
+      );
+    });
+  }
+
+  for (const { title, sourceLines, value, message } of [
+    {
+      title: "repeats the limit of a source that parses",
+      sourceLines: "disallowed-tools: Read\nargument-hint: ${user_config.x}\n",
+      value: "a\ndisallowed-tools: Foo",
+      message: /^Map keys must be unique at line /,
+    },
+    {
+      title: "adds a key to a repaired source",
+      sourceLines: "argument-hint: [a] [b]\nlicense: ${user_config.x}\n",
+      value: "a\ncontext: fork",
+      message: /^skill "acme-helper" cannot be staged, because /,
+    },
+    {
+      title: "ends the block of a source that parses",
+      sourceLines: "argument-hint: ${user_config.x}\ndisallowed-tools: Read\n",
+      value: "a\n---\nb",
+      message: /^skill "acme-helper" cannot be staged, because /,
+    },
+    {
+      title: "ends the author's quote marks in a repaired source",
+      sourceLines:
+        "argument-hint: [a] [b]\nwhen_to_use: 'in ${user_config.x}'\ndisallowed-tools: Read\n",
+      value: "/o'b",
+      message: /^Unexpected scalar at node end at line /,
+    },
+    {
+      title: "is a mapping entry in place of a text",
+      sourceLines: "argument-hint: ${user_config.x}\ndisallowed-tools: Read\n",
+      value: "a: b",
+      message: /^Nested mappings are not allowed in compact mappings at line /,
+    },
+    {
+      title: "is a bare * in place of a text",
+      sourceLines: "disallowed-tools: ${user_config.x}\n",
+      value: "*",
+      message: /^Alias cannot be an empty string at line /,
+    },
+  ]) {
+    test(`D-RG17-09 refuses a skill when an option value ${title}`, async (t) => {
+      // act & assert
+      await assert.rejects(
+        stageSingleSkill(
+          t,
+          "helper",
+          `---\nname: helper\ndescription: Helps\n${sourceLines}---\nBody.\n`,
+          { values: new Map([["x", value]]), sensitive: new Set<string>() },
+        ),
+        { message },
+      );
+    });
+  }
+
+  test("T-03-01 fills the description of a skill once", async (t) => {
+    // act
+    const { stagedBytes, pluginRoot, pluginDataDir } = await stageSingleSkill(
+      t,
+      "helper",
+      "---\nname: helper\ndescription: Use ${user_config.x}\n---\nBody.\n",
+      {
+        values: new Map([
+          ["x", "${user_config.y}"],
+          ["y", 'q"q'],
+        ]),
+        sensitive: new Set<string>(),
+      },
+    );
+
+    // assert
+    assert.strictEqual(
+      stagedBytes,
+      '---\nname: acme-helper\ndescription: "Use ${user_config.y}"\n' +
+        recordLine(["acme:helper", "helper"], pluginRoot, pluginDataDir) +
+        "---\nBody.\n",
     );
   });
 
@@ -1899,9 +2012,8 @@ describe("prepareStageSkills", () => {
     const expectedPrepareError = {
       name: "YAMLParseError",
       message:
-        "Flow sequence in block collection must be sufficiently indented and end with a ] at line 4, column 1:\n\n" +
-        "license: [unterminated\n" +
-        'pi-claude-marketplace: {"names":["acme:invalid","invalid"],"pluginRoot":"/plugi…\n^\n',
+        "Flow sequence in block collection must be sufficiently indented and end with a ] at line 3, column 23:\n\n" +
+        "license: [unterminated\n                      ^\n",
       cause: undefined,
     };
 

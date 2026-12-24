@@ -80,15 +80,27 @@ export function keyValueEnd(lines: readonly string[], keyIndex: number, blockEnd
 
 /**
  * Emit `value` as a safe double-quoted single-line YAML scalar. Embedded
- * newlines collapse to spaces, then `\` and `"` are escaped, so the emitted
- * scalar cannot re-form a new YAML key on a following line (the AG-8
- * provenance-injection class). Backslashes are escaped BEFORE quotes so an
- * author `"` is not double-processed.
+ * line breaks, a lone CR included because Pi reads it as one, collapse to
+ * spaces, then `\` and `"` are escaped, so the emitted scalar cannot re-form a
+ * new YAML key on a following line (the AG-8 provenance-injection class).
+ * Backslashes are escaped BEFORE quotes so an author `"` is not
+ * double-processed.
  */
 export function emitSafeDoubleQuotedScalar(value: string): string {
-  const oneLine = value.replaceAll(/\r?\n/g, " ");
+  const oneLine = value.replaceAll(/\r\n?|\n/g, " ");
   const escaped = oneLine.replaceAll("\\", String.raw`\\`).replaceAll('"', String.raw`\"`);
   return `"${escaped}"`;
+}
+
+/**
+ * The line `<key>: "<value>"` that `emitSafeDoubleQuotedScalar` wrote, with
+ * `fill` applied to the value itself. The filled value is quoted again, so a
+ * backslash, a quote mark, or a line break of a filled-in value is escaped.
+ */
+export function fillQuotedLine(line: string, fill: (text: string) => string): string {
+  const quoteStart = line.indexOf(":") + 2;
+  const value = line.slice(quoteStart + 1, -1).replaceAll(/\\(["\\])/g, "$1");
+  return `${line.slice(0, quoteStart)}${emitSafeDoubleQuotedScalar(fill(value))}`;
 }
 
 /** An opening `---` fence anchored at the very start of the document. */
@@ -97,8 +109,8 @@ const OPENING_FENCE = /^---[ \t]*\r?\n/;
 /** A column-0 key -- no whitespace, colon or `#` -- followed by a colon and a space or tab. */
 const TOP_LEVEL_KEY = /^[^\s:#]+:[ \t]/;
 
-/** Value openers the repair leaves alone: a quote mark and a block scalar header. */
-const UNREPAIRABLE_VALUE = /^["'|>]/;
+/** The start of a block scalar header, whose value is on the lines after it. */
+const BLOCK_SCALAR_OPENER = /^[|>]/;
 
 /** The starts, besides a list or a mapping, that make YAML refuse a plain value. */
 const REFUSED_OPENER = /^[*&!%@`]/;
@@ -106,10 +118,19 @@ const REFUSED_OPENER = /^[*&!%@`]/;
 /** The start of a value that YAML reads as a list or a mapping on one line. */
 const FLOW_OPENER = /^[[{]/;
 
-/** Whether `parse` refuses a block that holds only the one-line `value`. */
-function refusedAlone(value: string, parse: (content: string) => unknown): boolean {
+/** The start of a value that opens with a quote mark. */
+const QUOTE_OPENER = /^["']/;
+
+/** The characters for which Claude Code quotes a value that YAML refuses. */
+const CLAUDE_QUOTED_CHARACTER = /[{}[\]*&#!|>%@`]|:\s/;
+
+/** A line that YAML reads as nothing: blank, or only an indented comment. */
+const EMPTY_LINE = /^\s*(?:#|$)/;
+
+/** Whether `parse` refuses a block that holds only `node`, a key with its value. */
+function refusedAlone(node: string, parse: (content: string) => unknown): boolean {
   try {
-    parse(`---\nvalue: ${value}\n---\n`);
+    parse(`---\n${node}\n---\n`);
     return false;
   } catch {
     return true;
@@ -117,34 +138,46 @@ function refusedAlone(value: string, parse: (content: string) => unknown): boole
 }
 
 /**
- * D-PG7-02 / D-RG17-09: whether the repair quotes the one-line `value`. A
- * plain value is quoted for its colon or its start. A value that opens a list
- * or a mapping is quoted only when YAML refuses it alone, as `[file] [note]`,
- * so a valid `[Read, Bash]` beside it stays a list.
+ * D-PG7-02 / D-RG17-09: whether the repair quotes `value`, the one-line value
+ * of `node`. A plain value is quoted for its colon or its start. A value that
+ * opens a list or a mapping is quoted only when YAML refuses its node alone,
+ * as `[file] [note]`, so a valid `[Read, Bash]` beside it stays a list. So is
+ * a value that opens with a quote mark, as `"file" [note]`, when it also holds
+ * a character for which Claude Code quotes a value. Without one, as in
+ * `'one' two`, Claude Code leaves the block unreadable too.
  */
-function needsQuotes(value: string, parse: (content: string) => unknown): boolean {
-  if (value === "" || UNREPAIRABLE_VALUE.test(value)) {
+function needsQuotes(value: string, node: string, parse: (content: string) => unknown): boolean {
+  if (value === "" || BLOCK_SCALAR_OPENER.test(value)) {
     return false;
   }
 
-  return FLOW_OPENER.test(value)
-    ? refusedAlone(value, parse)
+  if (FLOW_OPENER.test(value)) {
+    return refusedAlone(node, parse);
+  }
+
+  return QUOTE_OPENER.test(value)
+    ? CLAUDE_QUOTED_CHARACTER.test(value) && refusedAlone(node, parse)
     : value.includes(":") || REFUSED_OPENER.test(value);
 }
 
 /**
- * The line with its value quoted, or `undefined` for a line the repair leaves
- * alone. The key pattern admits no colon, so the first `:` in an accepted line
- * is always the key separator.
+ * The first line of `nodeLines` with its value quoted, or `undefined` for a
+ * node the repair leaves alone. Only blank and comment lines may follow the
+ * first, because any other line belongs to the value. The key pattern admits no
+ * colon, so the first `:` in an accepted line is always the key separator.
  */
-function quotedLine(line: string, parse: (content: string) => unknown): string | undefined {
-  if (!TOP_LEVEL_KEY.test(line)) {
+function quotedLine(
+  line: string,
+  nodeLines: readonly string[],
+  parse: (content: string) => unknown,
+): string | undefined {
+  if (!TOP_LEVEL_KEY.test(line) || !nodeLines.slice(1).every((next) => EMPTY_LINE.test(next))) {
     return undefined;
   }
 
   const separator = line.indexOf(":");
   const value = line.slice(separator + 1).trim();
-  return needsQuotes(value, parse)
+  return needsQuotes(value, nodeLines.join("\n"), parse)
     ? `${line.slice(0, separator)}: ${emitSafeDoubleQuotedScalar(value)}`
     : undefined;
 }
@@ -173,13 +206,14 @@ function fencedBlock(
  *
  * A line is repaired only when it sits inside the frontmatter block, starts at
  * column 0 with a whitespace-, colon- and `#`-free key followed by a colon and a
- * space or tab, spans exactly one line (`keyValueEnd`), and carries a value that
- * `needsQuotes` accepts. Every other form is copied byte-identically, because
- * quoting it would change what the document MEANS rather than what it parses as:
- * an already-quoted value needs no repair, `|` and `>` open a block scalar whose
- * continuation lines would be orphaned, and a multi-line plain scalar likewise
- * spans lines a single-line re-emit cannot see. Eligibility is decided per line,
- * so an excluded sibling never vetoes a repairable one.
+ * space or tab, has only blank and comment lines in the rest of its node
+ * (`keyValueEnd`), and carries a value that `needsQuotes` accepts. Every other
+ * form is copied byte-identically, because quoting it would change what the
+ * document MEANS rather than what it parses as: a value in one pair of quote
+ * marks needs no repair, `|` and `>` open a block scalar whose continuation
+ * lines would be orphaned, and a multi-line plain scalar likewise spans lines a
+ * single-line re-emit cannot see. Eligibility is decided per line, so an
+ * excluded sibling never vetoes a repairable one.
  */
 function quoteRefusedValues(content: string, parse: (content: string) => unknown): string {
   const block = fencedBlock(content);
@@ -193,8 +227,9 @@ function quoteRefusedValues(content: string, parse: (content: string) => unknown
   let changed = false;
   for (const [offset, line] of lines.slice(1, blockEnd).entries()) {
     const index = offset + 1;
-    const quoted = quotedLine(line, parse);
-    if (quoted !== undefined && keyValueEnd(lines, index, blockEnd) === index) {
+    const nodeLines = lines.slice(index, keyValueEnd(lines, index, blockEnd) + 1);
+    const quoted = quotedLine(line, nodeLines, parse);
+    if (quoted !== undefined) {
       repaired[index] = quoted;
       changed = true;
     }
