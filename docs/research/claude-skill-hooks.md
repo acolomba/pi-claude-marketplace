@@ -15,6 +15,8 @@ The probe used the installed Claude Code 2.1.348 on 2026-12-16, following `.agen
 
 The driver ran `claude -p --input-format stream-json --output-format stream-json --verbose --model claude-opus-4-6 --plugin-dir <tmp>/plugin --debug-file <tmp>/debug.log`. A second process used `--resume <id>`. Run s8 used plain `-p`. Here `<tmp>` stands for the temporary tree and `<id>` for a session identifier.
 
+A later run, `o1`, measured `once` in Claude Code 2.1.357 on 2026-12-23. It ran in its own network namespace with no network, with a temporary home, a stub model on the loopback address and no credentials. In each case one plugin skill was typed, and five matching calls or stops followed. For `UserPromptSubmit`, the line that starts the skill does not reach its hooks, so four prompts followed.
+
 Settings hooks logged every event. The `probeplug` fixture logged each skill hook's tag, arguments, standard input and plugin, project and skill variables. From s4 on, `hooks/hooks.json` also logged two `PreToolUse` hooks for Bash, one identical to a skill hook.
 
 ## 1. The shape Claude Code accepts
@@ -26,7 +28,7 @@ Settings hooks logged every event. The `probeplug` fixture logged each skill hoo
 - The active skill ran `UserPromptSubmit`, `UserPromptExpansion`, `PreToolUse`, `PostToolUse` and `Stop`. The shell command in `hbang` also triggered the skill's own `PreSkillShellCommand` `[probe]` s1, s6.
 - Claude Code registered `SessionStart` and `SubagentStop` but ran neither for `/compact`. A background child also ended without triggering the skill's `SubagentStop` `[probe]` s1, s12. In [idle notification run n5](claude-idle-notification.md), the registered `Notification` hook did not run for `idle_prompt`.
 - A `Bash` matcher selected only `Bash` among `Bash`, `Read` and `Skill` `[probe]` s1, s2. Settings matcher rules apply `[docs]` hooks.md:707.
-- Claude Code removed the `once: true` hook after its first successful run. It skipped the next turn and ran again when the skill restarted `[probe]` s1. Only skill hooks honor `once`. Failure, exit 2 or timeout keeps the hook. Removing it leaves another skill's identical hook intact `[docs]` hooks.md:453, changelog.md:4914.
+- Claude Code removed the `once: true` hook after its first successful run. It skipped the next turn and ran again when the skill restarted `[probe]` s1. Only skill hooks honor `once`. Failure, exit 2 or timeout keeps the hook. Removing it leaves another skill's identical hook intact `[docs]` hooks.md:453, changelog.md:4914. The later run confirmed that a `command` hook stays after exit 1 and after exit 2, and that a `prompt` hook stays after a failed call `[probe]` o1. See [Once by event and matcher](#once-by-event-and-matcher).
 - Variables and environment (shell-form `command`) `[probe]` s1, s7, s11:
   - Claude Code puts no value into the command text: `'${CLAUDE_PLUGIN_ROOT}'` in single quotes reached the script as written; in double quotes the shell expanded it. A plugin `hooks.json` hook behaves the same. The debug line shows the command with the root filled in, for display only.
   - The hook's environment holds `CLAUDE_PLUGIN_ROOT` (the plugin root) and `CLAUDE_PROJECT_DIR`; it has no `CLAUDE_SKILL_DIR` (a `"${CLAUDE_SKILL_DIR}"` argument arrived empty) and no `CLAUDE_PLUGIN_DATA`, which a plugin `hooks.json` hook of the same run had.
@@ -65,6 +67,35 @@ Settings hooks logged every event. The `probeplug` fixture logged each skill hoo
 | `/resume` inside a session                                   | removed                                                                                                 | `[docs]` hooks.md:712 (not probed) |
 | `--continue`, plugin disable or uninstall during the session | not probed                                                                                              |                                    |
 
+## Once by event and matcher
+
+`[probe]` All results in this section come from the run `o1`. The first table gives the number of times that the hook ran. The first three columns after the event have `once: true` and a hook that succeeds every time.
+
+| Event and matcher                                               | `command`, exit 0 | `prompt`, `ok: true` | `agent`, `ok: true` | Without `once`                     |
+| --------------------------------------------------------------- | ----------------- | -------------------- | ------------------- | ---------------------------------- |
+| `PreToolUse` and `PostToolUse`, matcher `Bash`                  | 1                 | 1                    | 1                   | 5 for each type                    |
+| `PreToolUse` and `PostToolUse`, no matcher                      | 5                 | 5                    | 5                   | `prompt` 5, others not run         |
+| `PreToolUse` and `PostToolUse`, matcher `""`, `"*"` or `"Ba.*"` | 5                 | not run              | not run             | not run                            |
+| `PostToolUse`, matcher `"Bash\|Read"`                           | 5                 | not run              | not run             | not run                            |
+| `UserPromptSubmit`, no matcher                                  | 1                 | 1                    | not run             | `prompt` 4, others not run         |
+| `Stop`, no matcher                                              | 1                 | 1                    | 1                   | `command` 5, `agent` 5, `prompt` 1 |
+
+On the two tool events, `once` removed the hook only when the matcher was exactly the tool's name. On `Stop`, a skill's `prompt` hook without `once` also ran only once, and it was gone after `ok: true` or `impossible: true`. The same `Stop` prompt hook in the plugin's `hooks/hooks.json` ran five times.
+
+The second table shows which answers count as a success. The hooks have `once: true`, and on tool events the matcher is `Bash`.
+
+| Result of the hook                                      | Hook afterwards                          |
+| ------------------------------------------------------- | ---------------------------------------- |
+| `prompt`, `ok: true`                                    | removed                                  |
+| `prompt`, `ok: false`                                   | stays, and a later `ok: true` removes it |
+| `prompt`, a failed call (HTTP 400)                      | stays                                    |
+| `prompt`, a reply that is not JSON                      | stays                                    |
+| `prompt` on `Stop`, `ok: false` with `impossible: true` | removed                                  |
+| `command`, exit 0                                       | removed                                  |
+| `command`, exit 1 or exit 2                             | stays                                    |
+
+For each removal on a tool event, the debug log has a line such as `Removing one-shot hook for event PostToolUse in skill 'p1:onc'`. The runs for `http` and `mcp_tool` are in [once in a skill](claude-http-hooks.md#once-in-a-skill-and-postcompact) and [the MCP tool hook page](claude-mcp-tool-hooks.md#once).
+
 ## 4. Trust, settings, and limits
 
 - In plain `-p` mode a project skill under `.claude/skills/` ran its hook before the user accepted the folder's trust dialog `[probe]` s8. Project skills follow the workspace trust rule for settings hooks `[docs]` hooks.md:731.
@@ -99,17 +130,20 @@ Settings hooks logged every event. The `probeplug` fixture logged each skill hoo
 
 **Duplicates and once.** The plugin comes first in routing order, so the last copy supplies the skill environment for a shared handler. A successful run removes only that start's `once` hook. A new start arms it again (D-RG10-03).
 
+A success removes the hook whatever its matcher is, for each of the five types `command`, `http`, `mcp_tool`, `prompt` and `agent`. For a `prompt` hook, `ok: true` is a success, and so is an answer with `impossible: true` on `Stop`. A denial, a failed call and a reply that cannot be read keep the hook (D-RG17-07).
+
+Two measured differences stay (D-RG17-07). On tool events, Claude Code removes the hook only when the matcher is exactly the tool's name. Claude Code also removes a skill's `Stop` prompt hook without `once` after a success, and the extension keeps that hook.
+
 **Trust and limits.** Pi must trust the project for project plugins. The extension ignores Claude Code settings, including `disableAllHooks`. It applies the documented limits per plugin and session, replacing a skill's earlier count on restart (D-LOC-01, D-RG10-03).
 
 **Install and info.** Install names invalid values and ignored events. Only a hook that Claude Code would run and the bridge cannot run makes the plugin partial. `info` lists the dropped hooks (D-RG10-04, D-RG10-05).
 
 ## Not verified
 
-- `prompt` and `agent` hook types in a skill; exec-form (`args`) skill hooks. A run of Claude Code 2.1.357 on 2026-12-23 measured `once` in a skill for `http` and `mcp_tool`, and both types honored it. See [once in a skill](claude-http-hooks.md#once-in-a-skill-and-postcompact).
+- Exec-form (`args`) skill hooks.
 - The admitted events not exercised from a skill: `PostToolUseFailure`, `StopFailure`, `PreCompact`, `PostCompact`, `SessionEnd`, `PostModelSwitch`.
 - `--continue`, `/resume` inside a session, plugin disable or uninstall during a session, and a session forked with `--fork-session`.
 - The hook limits, `strictPluginOnlyCustomization`, and the interactive screen or `/hooks` view of skill hooks.
-- Whether a `once` hook that blocks with exit 2 stays (docs only).
 - An interactive-mode run of any skill-hook case (all ran in `-p` stream-json, s8 in plain `-p`).
 - Whether Claude Code keeps a `once` hook after exit 0 with a JSON block or `continue: false`, or removes a background `once` hook when the process starts.
 - Whether Claude Code counts a second start of the same skill only once toward the limits and counts hooks for known events that never run from a skill.
