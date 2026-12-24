@@ -545,7 +545,24 @@ The verification found that Info left out facts about MCP servers, and that a ve
 
 The comparison now has 169 cases. Of these, 163 run at 120 by 40 too.
 
-Case D9-disable came after this run. With it there are 170 cases, 146 shared scenarios on the pin, 6 builtin scenarios and 187 ledger rows. Its own runs are in [02-REVIEW-FIX.md](02-REVIEW-FIX.md).
+### Repeat after the review of the server facts
+
+The review of the fixes above found that Info kept an old server state after an action from a list, and that it cut the server name wrong for a plugin with a colon in its name. Both are fixed, with case D9-disable. [02-REVIEW-FIX.md](02-REVIEW-FIX.md) has the details. All checks in this table ran on revision `1e685d354d43dd7277d0771e604b32c4c238b4a3` on 2026-12-24. No file under test changed between them.
+
+| Check | Result |
+| --- | --- |
+| `tui-scenarios.mjs` | 146 of 146 shared scenarios on the pin |
+| `tui-compare.mjs --self-test` | 34 of 34 |
+| `npm run test:tui` | 2 of 2, dark and light |
+| `tui-compare.mjs --all` | 2,714 of 2,714 cells, 28,869 of 28,869 steps, none missing, none failed. Report `/var/tmp/pbt/pi-tui-compare-4BcEgV` |
+| Cucumber with faults | adapter 181 of 181 and builtin 6 of 6 fail with an assertion at their named step. The adapter run is the second one, see below |
+| Cucumber without faults | adapter 181 of 181 scenarios and 4,618 steps, builtin 6 of 6 and 119. Reports `/var/tmp/pbt/browser-cases.Go4hjo` |
+| Ledger | 187 rows. A newly recorded ledger is identical to the committed one |
+| `npm run check` | exit 0 |
+
+The comparison now has 170 cases. Of these, 164 run at 120 by 40 too.
+
+In the first adapter run with faults, case I1 failed for the wrong reason: Pi in a terminal was not ready within 15 seconds. The audit refused that run. The cause was not found. I ran the whole stream again on the same revision, and all 181 scenarios failed at their named step. The first report is `/var/tmp/pbt/red-adapter-I1-timeout.ndjson`.
 
 ### One failed Cucumber run
 
