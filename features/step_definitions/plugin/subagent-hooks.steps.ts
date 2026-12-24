@@ -8,10 +8,11 @@
  *
  * A background child runs a plugin's tool hooks and none of the main session's
  * lifecycle hooks (D-PG3-08). A foreground child runs inside the main Pi's
- * turn and runs no plugin hook. Pi runs a session's SessionStart hooks while
- * it starts, before any prompt, so the startup-session prompt keeps every
- * stand-in log line since the profile Pi started as the turn, and the runs
- * step states the startup run of a main session and its absence in a child.
+ * turn and runs the same tool hooks (D-FCH-02). Pi runs a session's
+ * SessionStart hooks while it starts, before any prompt, so the
+ * startup-session prompt keeps every stand-in log line since the profile Pi
+ * started as the turn, and the runs step states the startup run of a main
+ * session and its absence in a child.
  *
  * The sibling and the child are Pis of their own in the run's sandbox, with
  * the profile Pi's scripted model and MCP implementation and pi-subagents'
@@ -40,8 +41,8 @@
  * `transcript path`, and `CLAUDE_CODE_SESSION_ID`: an ordinal or `main` for
  * an id, `session file of <ordinal>` or `session file of main` for a session
  * file (D-PG6-01, D-PG6-24). The in-order runs step states every hook run of
- * the run, so it shows a hook that a foreground child's tool call runs in any
- * session.
+ * the run, so it shows the hooks of a foreground child's tool call between
+ * the start and the end of that child.
  */
 
 import assert from "node:assert/strict";
@@ -517,7 +518,6 @@ Then(
     assert.ok(child?.sessionId);
     const background = child.mode === "background";
     const main = realMainSession(this);
-    const active = background ? [false, true] : [false];
     assert.deepStrictEqual(
       stops.map(({ stdin }) => [
         stdin.session_id,
@@ -526,7 +526,7 @@ Then(
         stdin.stop_hook_active,
         stdin.last_assistant_message,
       ]),
-      active.map((flag) => [main.sessionId, child.sessionId, "demo:runner", flag, "Done."]),
+      [false, true].map((flag) => [main.sessionId, child.sessionId, "demo:runner", flag, "Done."]),
     );
 
     const parent = [];

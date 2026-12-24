@@ -1133,9 +1133,9 @@ async function detachedChild(agent: string, asyncDir: string): Promise<DetachedC
 }
 
 // Fails unless each request of the child of `agent` offered every tool of
-// `calls`, and the child sent the provider the results of all of them. No
-// hook shows the calls of a foreground child, and Pi answers a call to a tool
-// that the session does not offer with an error result and no tool event.
+// `calls`, and the child sent the provider the results of all of them. Pi
+// answers a call to a tool that the session does not offer with an error
+// result and no tool event, so no hook would show such a call.
 function assertCallsAnswered(
   run: MainRun,
   agent: string,

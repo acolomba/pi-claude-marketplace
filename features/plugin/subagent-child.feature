@@ -3,9 +3,10 @@ Feature: Plugin subagent child
   A load in a pi-subagents background child changes nothing installed, yet loads the installed
   components (D-MB-12). A background child runs a plugin's tool hooks but no main-session hook
   (D-PG3-08). Its tool hooks name its agent (D-PG3-06) and, when the launch names it, the session
-  that launched it (D-PG6-01). A foreground child runs inside the main Pi's turn and runs no plugin
-  hook. Stand-ins: Pis with the runner's marker and pi-subagents' agent tag in their system prompt
-  beside a main Pi, a json-mode Pi, a scripted model, recording hooks, and a local marketplace.
+  that launched it (D-PG6-01). A foreground child runs inside the main Pi's turn, and its tool hooks
+  name its agent and the main session (D-FCH-02). Stand-ins: Pis with the runner's marker and
+  pi-subagents' agent tag in their system prompt beside a main Pi, a json-mode Pi, a scripted
+  model, recording hooks, and a local marketplace.
   The real-child scenarios run the installed pi-subagents against a loopback scripted provider.
   Each one installs the plugin in Pi's startup session, then starts the main session, which ends
   the startup session.
@@ -751,12 +752,14 @@ Feature: Plugin subagent child
       | main    | UserPromptSubmit   |           | none           |
       | main    | PreToolUse         | Agent     | none           |
       | main    | SubagentStart      |           | named          |
+      | main    | PreToolUse         | Bash      | named          |
+      | main    | PostToolUse        | Bash      | named          |
       | main    | StopFailure        |           | named          |
       | main    | PostToolUseFailure | Agent     | none           |
       | main    | Stop               |           | none           |
       | main    | Stop               |           | none           |
 
-  Scenario: Each in-process child of a foreground chain ends in the main session before the next step launches, and a failed child runs StopFailure
+  Scenario: Each in-process child of a foreground chain ends before the next step launches, and a failed child runs StopFailure
     Given the plugin of the real children also has these hooks, each recording its runs:
       | name        | event         | matcher | form | on reentry | output |
       | child-start | SubagentStart |         |      |            |        |
@@ -786,9 +789,13 @@ Feature: Plugin subagent child
       | main    | PreToolUse         | subagent  |            |          |
       | main    | PreToolUse         | Agent     |            |          |
       | main    | SubagentStart      |           | demo:left  | first    |
+      | main    | PreToolUse         | Bash      | demo:left  | first    |
+      | main    | PostToolUse        | Bash      | demo:left  | first    |
       | main    | SubagentStop       |           | demo:left  | first    |
       | main    | PreToolUse         | Agent     |            |          |
       | main    | SubagentStart      |           | demo:right | second   |
+      | main    | PreToolUse         | Bash      | demo:right | second   |
+      | main    | PostToolUse        | Bash      | demo:right | second   |
       | main    | StopFailure        |           | demo:right | second   |
       | main    | PostToolUseFailure | subagent  |            |          |
       | main    | Stop               |           |            |          |
@@ -796,11 +803,15 @@ Feature: Plugin subagent child
     Then the real children's hooks record these runs in any order, and no main-session run names a child:
       | session | event         | tool name | agent type | agent id | transcript path      | CLAUDE_CODE_SESSION_ID | last assistant message              | stop hook active | agent transcript path |
       | main    | SubagentStart |           | demo:left  | first    | session file of main | main                   |                                     |                  |                       |
+      | main    | PreToolUse    | Bash      | demo:left  | first    | session file of main | main                   |                                     |                  |                       |
+      | main    | PostToolUse   | Bash      | demo:left  | first    | session file of main | main                   |                                     |                  |                       |
       | main    | SubagentStop  |           | demo:left  | first    | session file of main | main                   | Done.                               | false            | session file of first |
       | main    | SubagentStart |           | demo:right | second   | session file of main | main                   |                                     |                  |                       |
+      | main    | PreToolUse    | Bash      | demo:right | second   | session file of main | main                   |                                     |                  |                       |
+      | main    | PostToolUse   | Bash      | demo:right | second   | session file of main | main                   |                                     |                  |                       |
       | main    | StopFailure   |           | demo:right | second   | session file of main | main                   | 400: {"message":"stub model error"} |                  |                       |
 
-  Scenario: Each in-process child of a background workflow runs SubagentStart and then SubagentStop once in the main session
+  Scenario: Each in-process child of a background workflow runs SubagentStart and then SubagentStop once
     Given the plugin of the real children also has these hooks, each recording its runs:
       | name        | event         | matcher | form | on reentry | output |
       | child-start | SubagentStart |         |      |            |        |
@@ -818,8 +829,12 @@ Feature: Plugin subagent child
     Then the real children's hooks record these runs in any order, and no main-session run names a child:
       | session | event         | tool name | agent type | agent id | transcript path      | CLAUDE_CODE_SESSION_ID | last assistant message | stop hook active | agent transcript path  |
       | main    | SubagentStart |           | demo:left  | first    | session file of main | main                   |                        |                  |                        |
+      | main    | PreToolUse    | Bash      | demo:left  | first    | session file of main | main                   |                        |                  |                        |
+      | main    | PostToolUse   | Bash      | demo:left  | first    | session file of main | main                   |                        |                  |                        |
       | main    | SubagentStop  |           | demo:left  | first    | session file of main | main                   | Done.                  | false            | session file of first  |
       | main    | SubagentStart |           | demo:right | second   | session file of main | main                   |                        |                  |                        |
+      | main    | PreToolUse    | Bash      | demo:right | second   | session file of main | main                   |                        |                  |                        |
+      | main    | PostToolUse   | Bash      | demo:right | second   | session file of main | main                   |                        |                  |                        |
       | main    | SubagentStop  |           | demo:right | second   | session file of main | main                   | Done.                  | false            | session file of second |
 
   Scenario: Each runner child of a foreground workflow runs its own SubagentStart and SubagentStop, and the main session runs neither
@@ -886,20 +901,25 @@ Feature: Plugin subagent child
       | claude-haiku-5-5 | SubagentStop | true             |                                                                 |
 
   @mcp
-  Scenario: An observed foreground child incurs no prompt evaluation
+  Scenario: A foreground child receives its own prompt feedback and runs again
     Given the plugin of the real children also has these hooks, each recording its runs:
       | name   | event        | matcher     | form | on reentry | output | type   | prompt                   |
       | record | SubagentStop | demo:runner |      |            |        |        |                          |
       | review | SubagentStop | demo:runner |      |            |        | prompt | [judge-child] $ARGUMENTS |
     When pi-subagents launches a real foreground child with these prompt hook replies:
-      | reply |
+      | reply                                  |
+      | {"ok":false,"reason":"Add a summary."} |
+      | {"ok":true,"reason":"Complete."}       |
     Then pi-subagents ran the real children like this:
       | agent       | mode       | state | runner process | session |
       | demo:runner | foreground |       | none           | first   |
     Then the child and its prompt hook make these calls:
-      | model    | request | stop hook active | feedback |
-      | scripted | child   |                  |          |
-      | scripted | child   |                  |          |
+      | model            | request      | stop hook active | feedback                                                        |
+      | scripted         | child        |                  |                                                                 |
+      | scripted         | child        |                  |                                                                 |
+      | claude-haiku-5-5 | SubagentStop | false            |                                                                 |
+      | scripted         | child        |                  | Stop hook feedback:\n[[judge-child] $ARGUMENTS]: Add a summary. |
+      | claude-haiku-5-5 | SubagentStop | true             |                                                                 |
 
   @mcp
   Scenario: A child tool hook falls back to its own session model
