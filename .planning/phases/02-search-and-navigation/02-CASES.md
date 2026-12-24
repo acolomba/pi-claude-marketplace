@@ -457,6 +457,10 @@ All runs used revision `b37949377c83b33334a832ff78e0b65beac77a05` with Node v26.
 
 The comparison has 164 cases. Each runs at 60 by 20, 61 by 21, 79 by 24, 80 by 24 and 100 by 32 in dark, light and monochrome. 158 of them also run at 120 by 40 in dark. The five K4 cases and L6 do not, because they bring their own small terminal. I counted the cells from `matrix.json` and compared the number of steps with each `run.json`. 4,710 steps matched without any rule, and 23,059 matched after the rules above.
 
+### Changes after these runs
+
+The review found five faults, and their fixes came after the runs above. They added cases P7-notice and P15-mixed and more steps to R13-overflow and T6. The ledger now has 182 rows. [02-REVIEW-FIX.md](02-REVIEW-FIX.md) lists the checks of the fixes. The full comparison did not run again.
+
 ### One failed Cucumber run
 
 The first clean run of the adapter profile failed in 1 of 177 scenarios. Its reports are in `/var/tmp/pbt/browser-cases.3Hvwnv`. In "Noninteractive browse rejects arguments before opening the browser", Pi in print mode did not end within 25 seconds.
