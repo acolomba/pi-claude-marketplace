@@ -1,27 +1,37 @@
 // bridges/hooks/subagent-lifecycle.ts
 //
 // The parent's observer of a foreground child of pi-subagents (HEVT-05,
-// HEVT-06, HEVT-07, D-RG4-04). pi-subagents runs such a child in the parent's
-// process without the parent's extensions, so the child runs no hook of its
-// own. Its progress updates and its result name the child's agent and session
-// file, and the parent runs SubagentStart and SubagentStop from those facts.
+// HEVT-06, HEVT-07, D-RG4-04). Such a child runs in the parent's process. Its
+// progress updates and its result name the child's agent and session file, and
+// the parent runs SubagentStart and SubagentStop from those facts.
 //
-// SubagentStart runs at the first update whose session header reads, because
-// the header holds the child's id (D-PG6-01). The claim is taken before the
-// first await, since Pi starts the handlers of two updates without waiting,
-// and a failed read gives it back for the next update. Pi awaits every update
-// handler before `tool_result`, and the router awaits `beforeToolResult`
-// before the PostToolUse hooks, so the order is PreToolUse, SubagentStart,
-// SubagentStop, PostToolUse, as in Claude Code.
+// D-FCH-04: most of these children now load the parent's hooks and run both
+// events themselves (`child-lane.ts`). They leave a report with a mark for
+// each event, and the parent skips an event only for its mark. So a missing
+// mark means that the parent runs the event, whatever the reason: a child
+// without the hooks, or one whose hooks did not open. While a child runs, a
+// missing start mark proves nothing yet, because the child's session loads
+// after pi-subagents shows its first update. So the parent asks again at each
+// update, and only the child's end settles the start. A child from which no
+// report is expected starts at its first readable update.
+//
+// SubagentStart needs the session header, because the header holds the child's
+// id (D-PG6-01). The claim is taken before the first await, since Pi starts
+// the handlers of two updates without waiting, and a failed read or an open
+// question gives it back for the next update. Pi awaits every update handler
+// before `tool_result`, and the router awaits `beforeToolResult` before the
+// PostToolUse hooks, so the order is PreToolUse, SubagentStart, SubagentStop,
+// PostToolUse, as in Claude Code.
 //
 // A foreground child has started before its first update and has ended at its
-// result, so the start context and a stop block cannot reach it: each writes
-// one debug line. A child whose call failed runs StopFailure in place of
-// SubagentStop, with the error of its last update, since the failed result
-// holds no facts; a stopped, interrupted, or detached child runs neither
-// (HEVT-07). A launch whose result holds `asyncId` is a background child, which
-// runs its events itself. The observer is not gated by the child event
-// policy: a background child observes its own foreground children.
+// result, so the start context and a stop block of the parent's own run cannot
+// reach it: each writes one debug line. A child whose call failed runs
+// StopFailure in place of SubagentStop, with the error of its last update,
+// since the failed result holds no facts; a stopped, interrupted, or detached
+// child runs neither (HEVT-07). A launch whose result holds `asyncId` is a
+// background child, which runs its events itself. The observer is not gated by
+// the child event policy: a background child observes its own foreground
+// children.
 //
 // A foreground workflow names its children in the `workflowChildren` of its
 // updates. A child that shows `activity` runs in the parent's process, and
@@ -396,17 +406,22 @@ export function createSubagentLifecycle(
     }
   }
 
-  // Runs SubagentStart once the header reads, and returns the child's id once
-  // it has started. A failed read gives the claim back for the next update. A
-  // call during a start waits for that start.
+  // Runs SubagentStart once the header reads and the child does not run it
+  // itself, and returns the child's id once it has started. A failed read, or
+  // a child that can still report its start, gives the claim back for the next
+  // update. A call during a start waits for that start. At the child's end it
+  // then asks again, because the start may have given its claim back.
   function start(
     entry: ChildEntry,
     toolCallId: string,
     ctx: ExtensionContext,
+    atEnd: boolean,
   ): Promise<string | undefined> {
     const { agentType, sessionFile } = entry;
     if (entry.starting !== undefined) {
-      return entry.starting;
+      return atEnd
+        ? entry.starting.then(() => start(entry, toolCallId, ctx, atEnd))
+        : entry.starting;
     }
 
     if (entry.claim !== "none" || agentType === undefined || sessionFile === undefined) {
@@ -414,9 +429,11 @@ export function createSubagentLifecycle(
     }
 
     entry.claim = "starting";
-    const starting = runStart(entry, { agentType, sessionFile }, toolCallId, ctx).finally(() => {
-      delete entry.starting;
-    });
+    const starting = runStart(entry, { agentType, sessionFile }, toolCallId, ctx, atEnd).finally(
+      () => {
+        delete entry.starting;
+      },
+    );
     entry.starting = starting;
     return starting;
   }
@@ -426,8 +443,9 @@ export function createSubagentLifecycle(
     { agentType, sessionFile }: { readonly agentType: string; readonly sessionFile: string },
     toolCallId: string,
     ctx: ExtensionContext,
+    atEnd: boolean,
   ): Promise<string | undefined> {
-    const agentId = await readHeaderId(sessionFile);
+    const agentId = entry.agentId ?? (await readHeaderId(sessionFile));
     if (agentId === undefined) {
       entry.claim = "none";
       hookDebugLog(`SubagentStart: the session header of tool call ${toolCallId} did not read`);
@@ -440,6 +458,15 @@ export function createSubagentLifecycle(
       return undefined;
     }
 
+    if (!atEnd && canReport(agentId, ctx)) {
+      entry.claim = "none";
+      return undefined;
+    }
+
+    if (runtime.childReports?.of(agentId)?.marks.started === true) {
+      return agentId;
+    }
+
     const contexts = await runSubagentStart(runtime, pi, ctx, executor, { agentId, agentType });
     if (contexts.length > 0) {
       hookDebugLog(
@@ -450,13 +477,46 @@ export function createSubagentLifecycle(
     return agentId;
   }
 
-  const stop = (
+  // D-FCH-04: whether a running child has a report or can still leave one. The
+  // report of a resumed child can be that of its former run, so only the
+  // child's end reads its marks.
+  function canReport(agentId: string, ctx: ExtensionContext): boolean {
+    const { childReports } = runtime;
+    return (
+      childReports !== undefined &&
+      (childReports.of(agentId) !== undefined ||
+        childReports.expected(agentId, ctx.sessionManager.getSessionId()))
+    );
+  }
+
+  // HEVT-07: a halted child gets no end event. One that the observer saw and
+  // did not start yet gets its start now.
+  async function settleStart(
+    entry: ChildEntry,
+    toolCallId: string,
+    ctx: ExtensionContext,
+  ): Promise<void> {
+    await entry.starting;
+    if (entry.agentId !== undefined) {
+      await start(entry, toolCallId, ctx, true);
+    }
+  }
+
+  function ranItsEnd(agentId: string): boolean {
+    return runtime.childReports?.of(agentId)?.marks.ended === true;
+  }
+
+  async function stop(
     child: { readonly agentId: string; readonly agentType: string; readonly sessionFile: string },
     finalOutput: string | undefined,
     toolCallId: string,
     ctx: ExtensionContext,
-  ): Promise<void> =>
-    runObservedSubagentStop(
+  ): Promise<void> {
+    if (ranItsEnd(child.agentId)) {
+      return;
+    }
+
+    await runObservedSubagentStop(
       runtime,
       pi,
       ctx,
@@ -465,6 +525,7 @@ export function createSubagentLifecycle(
       current,
       `tool call ${toolCallId}`,
     );
+  }
 
   async function onSingleUpdate(
     event: ToolExecutionUpdateEvent,
@@ -477,7 +538,7 @@ export function createSubagentLifecycle(
     noteResult(entry, result, textOf(progress, "sessionFile"));
     noteEnding(entry, result);
     noteProgress(entry, progress);
-    await start(entry, event.toolCallId, ctx);
+    await start(entry, event.toolCallId, ctx, false);
   }
 
   // HEVT-07: follows a workflow child once it shows `activity`, the mark of a
@@ -518,7 +579,7 @@ export function createSubagentLifecycle(
 
     noteResult(entry, child, undefined);
     await endsOf(toolCallId);
-    await start(entry, toolCallId, ctx);
+    await start(entry, toolCallId, ctx, false);
   }
 
   function claimEnd(
@@ -660,7 +721,7 @@ export function createSubagentLifecycle(
       await entry.starting;
     }
 
-    const agentId = await start(entry, toolCallId, ctx);
+    const agentId = await start(entry, toolCallId, ctx, false);
     const { agentType, sessionFile } = entry;
     if (
       agentId === undefined ||
@@ -705,6 +766,10 @@ export function createSubagentLifecycle(
     error: string | undefined,
     ctx: ExtensionContext,
   ): Promise<void> {
+    if (ranItsEnd(child.agentId)) {
+      return;
+    }
+
     const errorText = (error ?? "").trim();
     await runStopFailureEvent(
       {
@@ -730,7 +795,7 @@ export function createSubagentLifecycle(
     finalOutput: string | undefined,
     ctx: ExtensionContext,
   ): Promise<void> {
-    const agentId = await start(entry, event.toolCallId, ctx);
+    const agentId = await start(entry, event.toolCallId, ctx, true);
     if (agentId === undefined || !current()) {
       return;
     }
@@ -764,7 +829,7 @@ export function createSubagentLifecycle(
 
     noteResult(entry, result, undefined);
     noteEnding(entry, result);
-    const agentId = entry.halted === true ? undefined : await start(entry, toolCallId, ctx);
+    const agentId = entry.halted === true ? undefined : await start(entry, toolCallId, ctx, false);
     const { agentType, sessionFile } = entry;
     if (
       agentId === undefined ||
@@ -981,6 +1046,7 @@ export function createSubagentLifecycle(
     noteProgress(entry, firstOf(details.progress));
     const { agentType, sessionFile } = entry;
     if (entry.halted === true) {
+      await settleStart(entry, event.toolCallId, ctx);
       return {};
     }
 

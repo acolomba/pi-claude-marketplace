@@ -19,7 +19,11 @@ import { captureDebugLog } from "../../platform/debug-log-capture.ts";
 import type { HookExecutor } from "../../../extensions/pi-claude-marketplace/bridges/hooks/dispatch.ts";
 import type { HookExecResult } from "../../../extensions/pi-claude-marketplace/bridges/hooks/exec-result.ts";
 import type { RoutingEntry } from "../../../extensions/pi-claude-marketplace/bridges/hooks/routing-state.ts";
-import type { HooksRuntime } from "../../../extensions/pi-claude-marketplace/bridges/hooks/runtime.ts";
+import type {
+  ChildMarks,
+  ChildReports,
+  HooksRuntime,
+} from "../../../extensions/pi-claude-marketplace/bridges/hooks/runtime.ts";
 import type {
   AgentToolCheck,
   SubagentLifecycle,
@@ -65,8 +69,8 @@ function hookEntry(pluginId: string, claudeEvent: ChildEvent, rawMatcher = ""): 
 }
 
 // A runtime whose two child buckets each hold one hook that records its runs.
-function childRuntime(): HooksRuntime {
-  const runtime = createHooksRuntime();
+function childRuntime(options: { readonly childReports?: ChildReports } = {}): HooksRuntime {
+  const runtime = createHooksRuntime(options);
   runtime.setRoutingBucket("SubagentStart", [hookEntry("starter", "SubagentStart")]);
   runtime.setRoutingBucket("SubagentStop", [hookEntry("stopper", "SubagentStop")]);
   return runtime;
@@ -3696,5 +3700,279 @@ describe("a child of a background workflow (HEVT-07)", () => {
     assert.deepStrictEqual(runs, []);
     assert.deepStrictEqual(noticeTexts(host.capture), []);
     assert.deepStrictEqual(logged, []);
+  });
+});
+
+const MAIN_SESSION = "main-session";
+
+// A main session whose children can run their own hooks. It waits for a report
+// of each id in `awaited` until `marks` holds one.
+function reportedSession(...awaited: readonly string[]): {
+  readonly runtime: HooksRuntime;
+  readonly context: ExtensionContext;
+  readonly pi: ExtensionAPI;
+  readonly marks: Map<string, ChildMarks>;
+} {
+  const marks = new Map<string, ChildMarks>();
+  const childReports: ChildReports = {
+    expected: (child, launcher) =>
+      launcher === MAIN_SESSION && awaited.includes(child) && !marks.has(child),
+    of: (key) => {
+      const left = marks.get(key);
+      return left === undefined ? undefined : { sessionId: key, marks: { ...left } };
+    },
+  };
+  const runtime = childRuntime({ childReports });
+  runtime.setRoutingBucket("StopFailure", [hookEntry("failure", "StopFailure")]);
+  const { context, pi } = noticeHost();
+  return {
+    runtime,
+    context: Object.assign(context, { sessionManager: { getSessionId: () => MAIN_SESSION } }),
+    pi,
+    marks,
+  };
+}
+
+// The hooks that ran, each with the id of its child.
+function runsByChild(runs: readonly HookRun[]): string[] {
+  return runs.map(
+    ({ pluginId, event }) => `${pluginId} ${(event as { readonly agent_id: string }).agent_id}`,
+  );
+}
+
+const NO_MARKS = { started: false, ended: false } as const;
+const STARTED = { started: true, ended: false } as const;
+const ENDED = { started: true, ended: true } as const;
+
+describe("a child that can run its own hooks", () => {
+  test("D-FCH-04: a child that ran its start and its end gives its facts and causes no event", async (t) => {
+    // arrange
+    const file = await sessionFile(await sessionDirectory(t), "child-1");
+    const { executor, runs } = recordingExecutor();
+    const { runtime, context, pi, marks } = reportedSession("child-1");
+    const lifecycle = lifecycleOf(runtime, pi, executor);
+    marks.set("child-1", { ...STARTED });
+    await lifecycle.onUpdate(update("call-1", { agent: "demo:plain", sessionFile: file }), context);
+    marks.set("child-1", { ...ENDED });
+
+    // act
+    const facts = await lifecycle.beforeToolResult(result("call-1", completed(file)), context);
+
+    // assert
+    assert.deepStrictEqual(runs, []);
+    assert.deepStrictEqual(facts, {
+      hookAgentId: "child-1",
+      hookAgentDurationMs: 1200,
+      hookAgentToolCount: 2,
+    });
+  });
+
+  test("D-FCH-04: a child whose report is still expected is left alone without a debug line, and its header is read once", async (t) => {
+    // arrange
+    const logged = captureDebugLog(t);
+    const { executor, runs } = recordingExecutor();
+    const { runtime, context, pi } = reportedSession("child-1");
+    const read: string[] = [];
+    const lifecycle = lifecycleOf(runtime, pi, executor, OWN_TOOL, undefined, (file) => {
+      read.push(file);
+      return Promise.resolve("child-1");
+    });
+    const snapshot = update("call-1", { agent: "demo:plain", sessionFile: "/child-1.jsonl" });
+
+    // act
+    await lifecycle.onUpdate(snapshot, context);
+    await lifecycle.onUpdate(snapshot, context);
+
+    // assert
+    assert.deepStrictEqual(
+      { runs, read, logged },
+      { runs: [], read: ["/child-1.jsonl"], logged: [] },
+    );
+  });
+
+  for (const { title, left, isError, expected } of [
+    {
+      title: "completed child that left no report",
+      left: undefined,
+      isError: false,
+      expected: ["starter child-1", "stopper child-1"],
+    },
+    {
+      title: "failed child that left no report",
+      left: undefined,
+      isError: true,
+      expected: ["starter child-1", "failure child-1"],
+    },
+    {
+      title: "completed child that reported no event",
+      left: NO_MARKS,
+      isError: false,
+      expected: ["starter child-1", "stopper child-1"],
+    },
+    {
+      title: "failed child that reported no event",
+      left: NO_MARKS,
+      isError: true,
+      expected: ["starter child-1", "failure child-1"],
+    },
+    {
+      title: "completed child that reported only its start",
+      left: STARTED,
+      isError: false,
+      expected: ["stopper child-1"],
+    },
+    {
+      title: "failed child that reported only its start",
+      left: STARTED,
+      isError: true,
+      expected: ["failure child-1"],
+    },
+    {
+      title: "failed child that reported its start and its end",
+      left: ENDED,
+      isError: true,
+      expected: [],
+    },
+  ]) {
+    test(`D-FCH-04: a ${title} gets each missing event once, at its end`, async (t) => {
+      // arrange
+      const file = await sessionFile(await sessionDirectory(t), "child-1");
+      const { executor, runs } = recordingExecutor();
+      const { runtime, context, pi, marks } = reportedSession("child-1");
+      const lifecycle = lifecycleOf(runtime, pi, executor);
+      if (left !== undefined) {
+        marks.set("child-1", left);
+      }
+
+      await lifecycle.onUpdate(
+        update("call-1", { agent: "demo:plain", sessionFile: file }),
+        context,
+      );
+      const runsBeforeEnd = runsByChild(runs);
+
+      // act
+      await lifecycle.beforeToolResult(result("call-1", completed(file), isError), context);
+
+      // assert
+      assert.deepStrictEqual(runsBeforeEnd, []);
+      assert.deepStrictEqual(runsByChild(runs), expected);
+    });
+  }
+
+  test("D-FCH-04: a child that ran its start and hit its time limit gets only StopFailure from the main session", async (t) => {
+    // arrange
+    const file = await sessionFile(await sessionDirectory(t), "child-1");
+    const { executor, runs } = recordingExecutor();
+    const { runtime, context, pi, marks } = reportedSession("child-1");
+    const lifecycle = lifecycleOf(runtime, pi, executor);
+    marks.set("child-1", STARTED);
+    await lifecycle.onUpdate(
+      update("call-1", {
+        agent: "demo:plain",
+        sessionFile: file,
+        ending: { timedOut: true, error: "The child hit its time limit." },
+      }),
+      context,
+    );
+
+    // act
+    await lifecycle.beforeToolResult(result("call-1", {}, true), context);
+
+    // assert
+    assert.deepStrictEqual(runsByChild(runs), ["failure child-1"]);
+  });
+
+  for (const flag of ["stopped", "interrupted", "detached"]) {
+    for (const { title, left, expected } of [
+      { title: "left no report", left: undefined, expected: ["starter child-1"] },
+      { title: "ran only its start", left: STARTED, expected: [] },
+      { title: "ran its start and its end", left: ENDED, expected: [] },
+    ]) {
+      test(`D-FCH-04: a child that was ${flag} and ${title} gets no end event from the main session, and a start only if it had none`, async (t) => {
+        // arrange
+        const file = await sessionFile(await sessionDirectory(t), "child-1");
+        const { executor, runs } = recordingExecutor();
+        const { runtime, context, pi, marks } = reportedSession("child-1");
+        const lifecycle = lifecycleOf(runtime, pi, executor);
+        await lifecycle.onUpdate(
+          update("call-1", { agent: "demo:plain", sessionFile: file }),
+          context,
+        );
+        const runsBeforeHalt = runsByChild(runs);
+        if (left !== undefined) {
+          marks.set("child-1", left);
+        }
+
+        // act
+        const facts = await lifecycle.beforeToolResult(
+          result("call-1", { mode: "single", results: [{ agent: "demo:plain", [flag]: true }] }),
+          context,
+        );
+
+        // assert
+        assert.deepStrictEqual(runsBeforeHalt, []);
+        assert.deepStrictEqual(runsByChild(runs), expected);
+        assert.deepStrictEqual(facts, {});
+      });
+    }
+  }
+
+  test("D-FCH-04: a child whose report is not expected starts at its first readable update", async (t) => {
+    // arrange
+    const file = await sessionFile(await sessionDirectory(t), "child-1");
+    const { executor, runs } = recordingExecutor();
+    const { runtime, context, pi } = reportedSession();
+    const lifecycle = lifecycleOf(runtime, pi, executor);
+
+    // act
+    await lifecycle.onUpdate(update("call-1", { agent: "demo:plain", sessionFile: file }), context);
+
+    // assert
+    assert.deepStrictEqual(runsByChild(runs), ["starter child-1"]);
+  });
+
+  test("D-FCH-04: a result during an update's header read still starts and stops a child without a report", async () => {
+    // arrange
+    const { executor, runs } = recordingExecutor();
+    const { runtime, context, pi } = reportedSession("child-1");
+    let answerHeader!: (id: string) => void;
+    const header = new Promise<string>((resolve) => {
+      answerHeader = resolve;
+    });
+    const lifecycle = lifecycleOf(runtime, pi, executor, OWN_TOOL, undefined, () => header);
+    const updating = lifecycle.onUpdate(
+      update("call-1", { agent: "demo:plain", sessionFile: "/child-1.jsonl" }),
+      context,
+    );
+
+    // act
+    const ending = lifecycle.beforeToolResult(
+      result("call-1", completed("/child-1.jsonl")),
+      context,
+    );
+    answerHeader("child-1");
+    await Promise.all([updating, ending]);
+
+    // assert
+    assert.deepStrictEqual(runsByChild(runs), ["starter child-1", "stopper child-1"]);
+  });
+
+  // pi-subagents shows a resumed child before the child's session loads again,
+  // so its first update still finds the report of the former run.
+  test("D-FCH-04: a start that only the former run of a resumed child reported runs at the child's end", async (t) => {
+    // arrange
+    const file = await sessionFile(await sessionDirectory(t), "child-1");
+    const { executor, runs } = recordingExecutor();
+    const { runtime, context, pi, marks } = reportedSession("child-1");
+    const lifecycle = lifecycleOf(runtime, pi, executor);
+    marks.set("child-1", ENDED);
+    await lifecycle.onUpdate(update("call-1", { agent: "demo:plain", sessionFile: file }), context);
+    marks.delete("child-1");
+
+    // act
+    await lifecycle.beforeToolResult(result("call-1", completed(file)), context);
+
+    // assert
+    assert.deepStrictEqual(runsByChild(runs), ["starter child-1", "stopper child-1"]);
   });
 });
