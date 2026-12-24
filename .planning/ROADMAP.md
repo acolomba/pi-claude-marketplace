@@ -240,6 +240,7 @@ Retire the temporary result view in D-PBT-05. Restore the two-row limit and “S
   2. Partial names the omissions and requires consent. Map model uses the chosen mapping. Unsupported components, structural failures and unmet runtime requirements produce distinct results.
   3. Selections survive paging, filters and tab changes. The install shortcut includes and counts eligible hidden selections. Inspecting a batch and returning preserves its options.
   4. The result accounts for every selection. Successful and unavailable items leave the selection. A retry includes eligible failures without reinstalling successes.
+  5. The decisions deferred from Phase 2 are met: TUI-S87 has its scenario, and the comparison allowances for `Install` on a remote or partial plugin and for the companion rows are gone.
 
 **Plans**: TBD
 **UI hint**: yes
