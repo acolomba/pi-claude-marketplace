@@ -29,6 +29,19 @@ async function guardSkill(t: TestContext, hooks: unknown) {
   };
 }
 
+async function addSkill(pluginRoot: string, dir: string, frontmatter: string, hooks: unknown) {
+  const folder = path.join(pluginRoot, dir);
+  await mkdir(folder, { recursive: true });
+  await writeFile(
+    path.join(folder, "SKILL.md"),
+    `---\n${frontmatter}hooks: ${JSON.stringify(hooks)}\n---\n`,
+  );
+}
+
+function modelSwitchHooks(matcher: string) {
+  return { PostModelSwitch: [{ matcher, hooks: [command] }] };
+}
+
 test("collects only the distinct HTTP hosts of eligible skills and preserves plugin hooks", async (t) => {
   // arrange
   const plugin = await guardSkill(t, {
@@ -262,9 +275,107 @@ test("appends type mismatches across skills without requiring partial installati
   ]);
 });
 
+test("HEVT-02: appends the matcher mismatches of the skills to those of the plugin", async (t) => {
+  // arrange
+  const plugin = await guardSkill(t, {
+    PostModelSwitch: [
+      { matcher: "opus", hooks: [command, command] },
+      { matcher: "claude-opus-4-6", hooks: [command] },
+      { hooks: [command] },
+    ],
+    Notification: [{ matcher: "permission_prompt", hooks: [command] }],
+  });
+  await addSkill(plugin.pluginRoot, "skills/second", "", modelSwitchHooks("claude-(opus"));
+  plugin.resolution.hookMatcherMismatches = [{ event: "Notification", matcher: "auth_success" }];
+  const before = structuredClone(plugin.resolution);
+
+  // act
+  const dirty = await resolveSkillHooks(plugin, readers);
+
+  // assert
+  assert.strictEqual(dirty, false);
+  assert.deepStrictEqual(plugin.resolution, {
+    ...before,
+    hookMatcherMismatches: [
+      { event: "Notification", matcher: "auth_success" },
+      { event: "PostModelSwitch", matcher: "opus" },
+      { event: "PostModelSwitch", matcher: "opus" },
+      { event: "PostModelSwitch", matcher: "claude-(opus" },
+    ],
+  });
+});
+
+test("D-RG3-02: the regular expressions of all skills share one time limit", async (t) => {
+  // arrange
+  const plugin = await guardSkill(t, modelSwitchHooks("(.*.*)*X"));
+  await addSkill(plugin.pluginRoot, "skills/later", "", modelSwitchHooks("gpt-5.*"));
+  await addSkill(plugin.pluginRoot, "skills/listed", "", modelSwitchHooks("opus"));
+
+  // act
+  const dirty = await resolveSkillHooks(plugin, readers);
+
+  // assert
+  assert.strictEqual(dirty, false);
+  assert.deepStrictEqual(plugin.resolution.hookMatcherMismatches, [
+    { event: "PostModelSwitch", matcher: "opus" },
+  ]);
+});
+
+test("HMAT-02: records a command hook on Agent of one skill beside the flag of the plugin", async (t) => {
+  // arrange
+  const plugin = await guardSkill(t, { PreToolUse: [{ matcher: "Agent", hooks: [command] }] });
+  await addSkill(plugin.pluginRoot, "skills/second", "", { PreToolUse: groups });
+  plugin.resolution.agentHookFlags = { agentHook: true };
+  const before = structuredClone(plugin.resolution);
+
+  // act
+  const dirty = await resolveSkillHooks(plugin, readers);
+
+  // assert
+  assert.strictEqual(dirty, false);
+  assert.deepStrictEqual(plugin.resolution, {
+    ...before,
+    agentHookFlags: { agentHook: true, skillAgentHook: true },
+  });
+});
+
+for (const { title, dir, frontmatter, hooks } of [
+  { title: "forks", dir: "skills/fork", frontmatter: "context: fork\n", hooks: {} },
+  { title: "a conventional skill shadows", dir: "more/guard", frontmatter: "", hooks: {} },
+  {
+    title: "has a hooks map that the parser refuses",
+    dir: "skills/refused",
+    frontmatter: "",
+    hooks: { Stop: [{ hooks: [{ type: "command" }] }] },
+  },
+]) {
+  test(`a skill that ${title} adds no matcher mismatch and no pi-subagents need`, async (t) => {
+    // arrange
+    const plugin = await guardSkill(t, {});
+    plugin.resolution.componentPaths.skills.unshift("more");
+    await addSkill(plugin.pluginRoot, dir, frontmatter, {
+      ...modelSwitchHooks("opus"),
+      PreToolUse: [{ matcher: "Agent", hooks: [command] }],
+      ...hooks,
+    });
+    const before = structuredClone(plugin.resolution);
+
+    // act
+    const dirty = await resolveSkillHooks(plugin, readers);
+
+    // assert
+    assert.strictEqual(dirty, false);
+    assert.deepStrictEqual(plugin.resolution, before);
+  });
+}
+
 for (const { title, hooks } of [
   { title: "an admitted hook", hooks: { PreToolUse: groups } },
   { title: "an event never run from skills", hooks: { SessionStart: groups } },
+  {
+    title: "a PostModelSwitch hook on a Claude Code model name",
+    hooks: { PostModelSwitch: [{ matcher: "claude-opus-4-6", hooks: [command] }] },
+  },
   { title: "an unknown event", hooks: { NotAnEvent: groups } },
   {
     title: "an invalid agent hook",

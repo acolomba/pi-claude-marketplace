@@ -3,8 +3,9 @@
 // The name matchers of a plugin that can select none of the names they are
 // tested against: the model names of a PostModelSwitch matcher (D-RG3-02) and
 // the notification type of a Notification matcher (D-RG9-03). One call is one
-// run, so all regular expressions of one plugin, of every list, share one time
-// limit. A pattern with no verdict when the limit passes is not a proved
+// run, so all regular expressions of the call, of every list, share one time
+// limit. A plugin's own hooks have one run, and the hooks of all its skills
+// have another. A pattern with no verdict when the limit passes is not a proved
 // mismatch.
 
 import { Script } from "node:vm";
@@ -22,7 +23,7 @@ interface PatternTest {
   readonly names: readonly string[];
 }
 
-// The time that the tests of all regular expressions of one plugin may take
+// The time that the tests of all regular expressions of one call may take
 // together. A short limit would make a verdict depend on how busy the machine
 // is.
 const PATTERN_TESTS_LIMIT_MS = 500;
