@@ -76,15 +76,61 @@ describe("toHookToolInput", () => {
     });
   }
 
-  test("normalizes an at-prefixed path and Unicode spaces", () => {
+  test("keeps an at-prefixed path as written (D-PFL-02)", () => {
     // arrange
-    const input = { path: "@~/wide\u00a0name.txt" };
+    const input = { path: "@types/x.d.ts", content: "" };
+
+    // act
+    const hookInput = toHookToolInput("write", input, CWD, HOME);
+
+    // assert
+    assert.deepStrictEqual(hookInput, { file_path: `${CWD}/@types/x.d.ts`, content: "" });
+  });
+
+  for (const space of ["\u00a0", "\u202f", "\u3000"]) {
+    test(`keeps the Unicode space U+${space.codePointAt(0)?.toString(16)} as written (D-PFL-02)`, () => {
+      // arrange
+      const input = { path: `a${space}b.md` };
+
+      // act
+      const hookInput = toHookToolInput("read", input, CWD, HOME);
+
+      // assert
+      assert.deepStrictEqual(hookInput, { file_path: `${CWD}/a${space}b.md` });
+    });
+  }
+
+  test("expands no home path after a kept at sign (D-PFL-02)", () => {
+    // arrange
+    const input = { path: "@~/a" };
 
     // act
     const hookInput = toHookToolInput("read", input, CWD, HOME);
 
     // assert
-    assert.deepStrictEqual(hookInput, { file_path: `${HOME}/wide name.txt` });
+    assert.deepStrictEqual(hookInput, { file_path: `${CWD}/@~/a` });
+  });
+
+  test("keeps an absolute path outside the working folder (D-PFL-02)", () => {
+    // arrange
+    const input = { path: "/etc/../tmp/a.txt" };
+
+    // act
+    const hookInput = toHookToolInput("read", input, CWD, HOME);
+
+    // assert
+    assert.deepStrictEqual(hookInput, { file_path: "/tmp/a.txt" });
+  });
+
+  test("places a parent-relative path against the working folder (D-PFL-02)", () => {
+    // arrange
+    const input = { path: "../x" };
+
+    // act
+    const hookInput = toHookToolInput("read", input, CWD, HOME);
+
+    // assert
+    assert.deepStrictEqual(hookInput, { file_path: "/workspace/x" });
   });
 
   test("expands a bare home path", () => {
@@ -168,6 +214,13 @@ describe("decodeHookToolInput", () => {
       original: { path: "before.txt" },
       candidate: { file_path: "after.txt", pages: "" },
       expected: { path: `${CWD}/after.txt` },
+    },
+    {
+      name: "read replacement keeps an at-prefixed path as written (D-PFL-02)",
+      tool: "read",
+      original: { path: "before.txt" },
+      candidate: { file_path: "@x" },
+      expected: { path: `${CWD}/@x` },
     },
     {
       name: "write replacement keeps empty bytes",

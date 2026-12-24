@@ -1831,6 +1831,30 @@ Feature: Hook tool use
       | PreToolUse  | first   | Write     | {tool use 1} |                | {"file_path":"{project dir}/output.txt","content":"written"} | {project dir} |                 | before    | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          |                                                             |
       | PostToolUse | first   | Write     | {tool use 1} | {milliseconds} | {"file_path":"{project dir}/output.txt","content":"written"} | {project dir} |                 | after     | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | {"filePath":"{project dir}/output.txt","content":"written"} |
 
+  Scenario: A Write hook names an at-prefixed path as Pi writes it
+    Given pi runs with the scripted model and search tools
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has these hooks, each recording its runs:
+      | name   | event       | matcher |
+      | before | PreToolUse  | *       |
+      | after  | PostToolUse | *       |
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply | tool  | arguments                                                     |
+      |       | write | {"path":"@types/x.d.ts","content":"declare const x: number;"} |
+      | Done. |       |                                                               |
+    When the user prompts "run Write"
+    Then the hooks record these runs:
+      | event       | session | tool name | tool use id  | duration ms    | tool input                                                                       | cwd           | transcript path | arguments | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                        | CLAUDE_PLUGIN_DATA                                         | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE | tool response                                                                   |
+      | PreToolUse  | first   | Write     | {tool use 1} |                | {"file_path":"{project dir}/@types/x.d.ts","content":"declare const x: number;"} | {project dir} |                 | before    | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          |                                                                                 |
+      | PostToolUse | first   | Write     | {tool use 1} | {milliseconds} | {"file_path":"{project dir}/@types/x.d.ts","content":"declare const x: number;"} | {project dir} |                 | after     | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | {"filePath":"{project dir}/@types/x.d.ts","content":"declare const x: number;"} |
+    Then the project file "@types/x.d.ts" has the text "declare const x: number;" after a tool hook
+
   Scenario: A Glob result names a file under an at-prefixed native search root
     Given pi runs with the scripted model and search tools
     Given the marketplace "fixtures" is published as a dir source
@@ -1844,17 +1868,16 @@ Feature: Hook tool use
     Given the marketplace "fixtures" is added to the project scope
     Given the user has run "/claude:plugin install demo@fixtures --scope project"
     Given the user has reloaded pi
-    Given the project holds the file "search.txt" with the text "needle\nother" for a tool hook
-    Given the project holds the file "found.md" with the text "found" for a tool hook
+    Given the project holds the file "@types/found.md" with the text "found" for a tool hook
     Given the scripted model plays these steps:
-      | reply | tool | arguments                         |
-      |       | find | {"pattern":"found*.md","path":"@{project dir}","limit":2} |
-      | Done. |      |                                   |
+      | reply | tool | arguments                                         |
+      |       | find | {"pattern":"found*.md","path":"@types","limit":2} |
+      | Done. |      |                                                   |
     When the user prompts "run Glob"
     Then the hooks record these runs:
-      | event       | session | tool name | tool use id  | duration ms    | tool input              | cwd           | transcript path | arguments | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                        | CLAUDE_PLUGIN_DATA                                         | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE | tool response                                         |
-      | PreToolUse  | first   | Glob      | {tool use 1} |                | {"pattern":"found*.md","path":"@{project dir}"} | {project dir} |                 | before    | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          |                                                       |
-      | PostToolUse | first   | Glob      | {tool use 1} | {milliseconds} | {"pattern":"found*.md","path":"@{project dir}"} | {project dir} |                 | after     | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | {"filenames":["{project dir}/found.md"],"numFiles":1} |
+      | event       | session | tool name | tool use id  | duration ms    | tool input                              | cwd           | transcript path | arguments | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                        | CLAUDE_PLUGIN_DATA                                         | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE | tool response                                                |
+      | PreToolUse  | first   | Glob      | {tool use 1} |                | {"pattern":"found*.md","path":"@types"} | {project dir} |                 | before    | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          |                                                              |
+      | PostToolUse | first   | Glob      | {tool use 1} | {milliseconds} | {"pattern":"found*.md","path":"@types"} | {project dir} |                 | after     | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | {"filenames":["{project dir}/@types/found.md"],"numFiles":1} |
 
   Scenario: Search result hooks receive emitted facts and truncation for Grep
     Given pi runs with the scripted model and search tools

@@ -41,7 +41,7 @@ async function readPackageLock(): Promise<PackageLockJson> {
   ) as PackageLockJson;
 }
 
-test("package.json peerDependencies pins the pi-coding-agent floor at >=1.9.1 (FLOOR-01, VER-01, D-PFL-01)", async () => {
+test("package.json peerDependencies pins the pi-coding-agent floor at >=1.11.0 (FLOOR-01, VER-01, D-PFL-01, D-PFL-02)", async () => {
   // arrange
   const pkg = await readPackageJson();
 
@@ -50,7 +50,7 @@ test("package.json peerDependencies pins the pi-coding-agent floor at >=1.9.1 (F
 
   // assert
   assert.ok(range, `peerDependencies["${PEER}"] is missing`);
-  assert.equal(range, ">=1.9.1", `FLOOR-01 violation: expected floor ">=1.9.1", got "${range}"`);
+  assert.equal(range, ">=1.11.0", `FLOOR-01 violation: expected floor ">=1.11.0", got "${range}"`);
 });
 
 test("package-lock.json root peerDependencies stays in sync with package.json for pi-coding-agent (FLOOR-01)", async () => {
@@ -77,7 +77,7 @@ test("package-lock.json root peerDependencies stays in sync with package.json fo
   );
 });
 
-test("devDependencies pins pi-coding-agent and pi-tui at ^1.9.1 and pi-ai at exactly 1.9.1 (VER-01, D-PFL-01)", async () => {
+test("devDependencies pins pi-coding-agent and pi-tui at ^1.11.0 and pi-ai at exactly 1.11.0 (VER-01, D-PFL-01, D-PFL-02)", async () => {
   // arrange
   const pkg = await readPackageJson();
   const devDependencies = pkg.devDependencies ?? {};
@@ -91,9 +91,9 @@ test("devDependencies pins pi-coding-agent and pi-tui at ^1.9.1 and pi-ai at exa
 
   // assert
   assert.deepStrictEqual(piDevDependencies, {
-    "@earendil-works/pi-coding-agent": "^1.9.1",
-    "@earendil-works/pi-tui": "^1.9.1",
-    "@earendil-works/pi-ai": "1.9.1",
+    "@earendil-works/pi-coding-agent": "^1.11.0",
+    "@earendil-works/pi-tui": "^1.11.0",
+    "@earendil-works/pi-ai": "1.11.0",
   });
 });
 
