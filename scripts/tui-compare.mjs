@@ -1742,6 +1742,8 @@ const lengths = {
   F20: 5,
   N17: 10,
   N20: 13,
+  L5: 10,
+  L6: 13,
 };
 for (const [target, install, second, pending] of [
   ["user-base", 7, 9, 10],
@@ -1937,7 +1939,7 @@ function checkMarketplaceRoute({ id, events, fixture, restored }) {
 function checkPlainRoute(scenario) {
   const { id, events, fixture } = scenario;
   const plain = id === "M3-plain-cancel" || id === "M3-plain-confirm";
-  assert.equal(!!scenario.unstyled, plain, "wrong styling capability");
+  assert.equal(!!scenario.unstyled, plain || id === "L5", "wrong styling capability");
   if (plain) {
     const confirm = id === "M3-plain-confirm";
     assert.deepEqual(fixture, cases.find((item) => item.id === "M3").fixture);
@@ -2012,6 +2014,9 @@ function checkRoute(scenario) {
   }
 }
 
+// These routes shrink the terminal themselves, at every size.
+const shrinks = ({ id }) => id === "L6" || id.startsWith("K4-");
+
 // A resize inside a route stays at 120 by 40 only.
 function droppedResizes({ id, columns }) {
   return columns === 120 ? 0 : ({ E5: 1, I1: 1, N14: 2 }[id] ?? 0);
@@ -2027,7 +2032,7 @@ function checkMatrix(inventory, matrix) {
   for (const scenario of inventory) {
     checkRoute(scenario);
     const { id } = scenario;
-    if (!id.startsWith("K4-")) {
+    if (!shrinks(scenario)) {
       required.push(id + "-120x40-dark-color");
     }
 
@@ -2041,7 +2046,7 @@ function checkMatrix(inventory, matrix) {
   assert.deepEqual(matrix.map(cellId).sort(), required.sort(), "missing or duplicate matrix cell");
   for (const cell of matrix) {
     const scenario = inventory.find((item) => item.id === cell.id);
-    const minimum = cell.columns === 60 && !cell.id.startsWith("K4-");
+    const minimum = cell.columns === 60 && !shrinks(cell);
     const resizes = droppedResizes(cell);
     const expected = scenario.events.length + (minimum ? 6 : 0) - resizes;
     assert.equal(cell.events.length, expected, "missing transition in " + cellId(cell));

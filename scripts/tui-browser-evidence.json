@@ -148,6 +148,8 @@
   ["K4-59x20-Exit","adapter","65b006e0ed2e7710a9a892a0ee9c60546f88d29231a8c805692b1b982d4da492",14,"the plugin picker is closed without a duplicate notice","lingering overlay","plugin/picker.steps.ts:392",19],
   ["K4-60x19-Interrupt","adapter","9440d4f45ea32e896cae5ee49cae3b4fa268bc2eb0faa9b0b11b43de17526174",14,"the plugin picker is closed without a duplicate notice","lingering overlay","plugin/picker.steps.ts:392",19],
   ["K5","adapter","61b1be3704b31a80f5ccd6e3e662b005a8c69d24f381633ffea615ff2a2e35f6",13,"the plugin browser shows these rows:","lost focus","plugin/picker.steps.ts:352",21],
+  ["L6","adapter","e65ed295385b9d787a1502d370e0db9a7298371ba0aca3ff9486c7a953e56ddf",19,"the search field shows \"lin|t\"","wrong caret","plugin/picker-input.steps.ts:175",36],
+  ["L5","adapter","a064833a8a7eafd434c3d41323f9befff82a61505f14bfdbc10d9eb713ba4ad8",11,"the plugin browser marks the row \"○ lint (available)  @tools  [project]\"","lost focus","plugin/picker-input.steps.ts:170",18],
   ["T10","adapter","63f1e38bd3412f140160b5d24d7a65ebee0dc69cef8dd5f23617a676cf1ea2da",15,"the search field shows \"lint|\"","lost cut","plugin/picker-input.steps.ts:80",18],
   ["T6","adapter","059bd059d7f0a141dbe5f90afdf93e9ab79b8b24509e2bb9396f66eec7282891",16,"the search field shows \"one two| three\"","lost cut","plugin/picker-input.steps.ts:80",18],
   ["T11","adapter","3f68b265a4e8d98dc7bbf4c760e336230621c213373c54c7ef4357cba4b4fd84",13,"the search field shows \"lint|\"","lost cut","plugin/picker-input.steps.ts:80",22],

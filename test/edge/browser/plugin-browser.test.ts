@@ -1337,6 +1337,34 @@ test("sorts identical marketplace labels by scope and suppresses the logo at eig
   assert.doesNotMatch(list, /⡏/u);
 });
 
+for (const { columns, strip, hasLogo } of [
+  { columns: 79, strip: "  Plugins  ‹ Browse 1/3 ›", hasLogo: true },
+  { columns: 80, strip: "  Plugins  Browse  Installed  Marketplaces ", hasLogo: false },
+  { columns: 87, strip: "  Plugins  Browse  Installed  Marketplaces ", hasLogo: false },
+  { columns: 88, strip: "  Plugins  Browse  Installed  Marketplaces ", hasLogo: true },
+]) {
+  test("TUI-S30: the tab strip and the logo fit " + String(columns) + " columns", () => {
+    // arrange
+    const view = setup();
+    view.terminal.columns = columns;
+
+    // act
+    const header = view.browser.render(columns).slice(0, 3);
+
+    // assert
+    assert.deepStrictEqual(
+      header,
+      hasLogo
+        ? [
+            "".padEnd(columns - 9) + "⡏⠉⣉⣉⣉⣉⣉⢹",
+            strip.padEnd(columns - 9) + "⡇⠶⢿⡾⢷⡿⠉⢸",
+            "".padEnd(columns - 9) + "⣇⣀⣘⣃⣘⣃⣀⣸",
+          ]
+        : ["", strip, ""],
+    );
+  });
+}
+
 test("rejects Info for a different record and accepts no action from that response", async () => {
   // arrange
   const view = setup(undefined, {
@@ -3554,6 +3582,16 @@ for (const { title, text, route, columns = 100, keys } of pointerTargets) {
         view.terminal.rows += 1;
         view.screen();
         view.terminal.rows -= 1;
+        view.screen();
+      },
+    },
+    {
+      name: "a terminal that was too small for a moment",
+      cancel: (view: View) => {
+        const { columns: width } = view.terminal;
+        view.terminal.columns = 59;
+        view.screen();
+        view.terminal.columns = width;
         view.screen();
       },
     },

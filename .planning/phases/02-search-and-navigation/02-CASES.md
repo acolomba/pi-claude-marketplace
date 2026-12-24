@@ -21,6 +21,7 @@ A scenario that the pin cannot run goes into the `onlyInPi` list of `scripts/tui
 | [filters.feature](../../../features/plugin/tui/filters.feature) | F1, F8, F9, F12, F15, F19, F20, F21, N12, N17, N20 |
 | [pointer.feature](../../../features/plugin/tui/pointer.feature) | P1, P2, P5, P6, P7, P9, P15, P18 |
 | [plugin-info.feature](../../../features/plugin/tui/plugin-info.feature) | D6, D7, D8, D9, D10, D11 |
+| [terminal.feature](../../../features/plugin/tui/terminal.feature) | L5, L6 |
 
 Two older scenarios show the sentence of F20 for an empty Browse since Filters ships: "A shared marketplace keeps each scope's installation and availability" in browse.feature (C3) and "A project installation uses a user marketplace only when the project lacks it" in install-scope.feature. Their other steps did not change.
 
@@ -217,6 +218,26 @@ Until Phase 4 the pin gives two rows of a short install form to Partial and Map 
 | D10 | 9 | missing fact | Info without its dependencies |
 | D11 | 9 | false support | `Skills · supported` in place of the sentence about unknown compatibility |
 
+## Small and plain terminals
+
+| ID | Scenario title | Initial facts, keys and observable result |
+| --- | --- | --- |
+| L6 | A small terminal keeps the search until it grows again | `lint` finds `lint` and `app`, then Left. At 59 by 20 only the resize text shows, and `x`, Enter and a click change nothing. The click lands where the hidden Scope row has its Project option. Back at 60 by 20 the field shows `lin\|t` over the same two rows and All is still chosen. Enter and Down mark `app`. At 60 by 19 Enter changes nothing, and back at 60 by 20 `app` is still marked. Pi only: the files of both scopes are unchanged. |
+| L5 | A terminal without inverse styling marks the active field | `lint` is typed. The marker stands on the field, after Enter on the row, and in the install form on Install and, after Home, on the choice of a configuration. No caret is drawn, as on the pin. |
+
+L6 brings its own small terminal at every size of the comparison, as the K4 cases do. Its second shrink, 60 by 19, is part of every other case at 60 columns.
+
+Both scenarios passed in Pi at once, because their parts existed, so their fault runs are their red proof. Two more checks prove that L6 sees a hidden action. Without the guard for keys, the scenario fails. Without the two guards for the pointer, it fails because Project is chosen. Both changes were made by hand and taken back.
+
+In a terminal without inverse styling, the full tab strip from 80 columns does not show which tab is open, in Pi as on the pin. The list below it does.
+
+### Fault runs
+
+| ID | Step | Fault | What the step then reads |
+| --- | --- | --- | --- |
+| L6 | 19 | wrong caret | `lint\|` |
+| L5 | 11 | lost focus | `lint` has no marker |
+
 ## Inventory rows
 
 "Unit" means a test in `test/edge/browser/`. A case proves its row with its scenario, its fault run and its frames.
@@ -306,6 +327,10 @@ Until Phase 4 the pin gives two rows of a short install form to Partial and Map 
 | P14 | Unit in `plugin-browser.test.ts`: "ignores the pointer in a terminal that is too small" and "the wheel moves nothing behind the message of a small terminal". |
 | P15, P16, P17, P19 | Case P15. Unit in `viewport.test.ts` (`pageMove`) for 0, 1, 14, 15 and 40 entries. |
 | P18 | Case P18. Unit in `plugin-browser.test.ts`, titled `TUI-S119`. |
+| N8 | The scenario "Catalog text fits the terminal cell boundary" in catalog.feature at 79 and 80 columns. |
+| L5 | Case L5. Every cell in the monochrome theme, which keeps inverse styling, needs a marker or an inverse cell on both sides. |
+| L6 | Case L6. Unit in `plugin-browser.test.ts`: "keeps the text, the caret and the row through a frame that is too small", and in the tests titled `TUI-S81` a press that a small terminal takes back. |
+| L7 | Unit in `plugin-browser.test.ts`, titled `TUI-S30`: the strip and the logo at 79, 80, 87 and 88 columns. |
 | L2 | The frames of the 14 search cases at 60 by 20 without the blank row, and from 24 rows with it. |
 | L4 | The hint steps of S9, S20 and N3, and the frames of the 14 cases at 60 to 120 columns. The hint that TUI-S87 drops on a narrow row is not proved. No current hint is too wide, so that rule is not written. |
 | N13 | Case N13. The unit tests of `plugin-browser.ts` titled `PBN-04` use one plugin name in both scopes and in two marketplaces. |

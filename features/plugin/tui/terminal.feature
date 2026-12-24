@@ -154,3 +154,81 @@ Feature: Plugin TUI terminal
     Then the config and installation record bytes of the project scope are unchanged
     Then the git host receives no request
     Then both scopes' declarations and staged files are unchanged
+
+  Scenario: A small terminal keeps the search until it grows again
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins with descriptions:
+      | name | version | description       |
+      | app  | 1.0.0   | Runs before lint. |
+      | lib  | 1.0.0   |                   |
+      | lint | 1.0.0   |                   |
+    Given the marketplace "tools" is added to the project scope
+    Given the marketplace "empty" is published as a dir source
+    Given the marketplace "empty" is added to the user scope
+    Given the config and installation record bytes of the user scope are remembered
+    Given the config and installation record bytes of the project scope are remembered
+    Given both scopes' declarations and staged files are remembered
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user types "lint" in the plugin browser
+    When the user presses "Left" in the search field
+    Then the search field shows "lin|t"
+    When the user resizes pi's terminal to 59 columns and 20 rows
+    Then the browser shows the resize message for 59 columns and 20 rows
+    When the user types "x" in the plugin browser, which changes nothing
+    When the user presses "Enter" in the plugin browser, which changes nothing
+    When the user clicks "closes" in the plugin browser, which changes nothing
+    When the user resizes pi's terminal to 60 columns and 20 rows
+    Then the search field shows "lin|t"
+    Then the plugin browser shows these controls:
+      """
+      Scope ^S: (x) All  ( ) Project  ( ) User   Filters ^F
+      """
+    Then the plugin browser shows these rows:
+      """
+      ○ lint  @tools  [project]
+      ○ app  @tools  [project]
+      Runs before lint.
+      1\u20132 of 2
+      """
+    When the user presses "Enter Down" in the plugin browser
+    Then the plugin browser marks the row "○ app  @tools  [project]"
+    When the user resizes pi's terminal to 60 columns and 19 rows
+    Then the browser shows the resize message for 60 columns and 19 rows
+    When the user presses "Enter" in the plugin browser, which changes nothing
+    When the user resizes pi's terminal to 60 columns and 20 rows
+    Then the search field keeps "lint"
+    Then the plugin browser marks the row "○ app  @tools  [project]"
+    When the user presses "Escape Escape" in the plugin browser
+    Then the plugin picker is closed without a duplicate notice
+    When the user runs "/claude:plugin list --installed" in the same terminal after closing the plugin picker
+    Then the config and installation record bytes of the user scope are unchanged
+    Then the config and installation record bytes of the project scope are unchanged
+    Then the git host receives no request
+    Then both scopes' declarations and staged files are unchanged
+
+  Scenario: A terminal without inverse styling marks the active field
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | app  | 1.0.0   |
+      | lint | 1.0.0   |
+    Given the marketplace "tools" is added to the project scope
+    Given the terminal has inverse styling disabled
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user types "lint" in the plugin browser
+    Then the search field shows "lint"
+    Then the plugin browser shows these rows:
+      """
+      ○ lint (available)  @tools  [project]
+      1\u20131 of 1
+      """
+    When the user presses "Enter" in the plugin browser
+    Then the search field keeps "lint"
+    Then the plugin browser marks the row "○ lint (available)  @tools  [project]"
+    When the user presses "Enter Enter" in the plugin browser
+    Then the plugin browser marks the row "Install"
+    When the user presses "Home" in the plugin browser
+    Then the plugin browser marks the row "Configuration: (x) Base  ( ) Local"
+    When the user presses "Escape Escape Escape" in the plugin browser
+    When the user presses "Escape" in the plugin browser
+    Then the plugin picker is closed without a duplicate notice

@@ -625,12 +625,15 @@ async function replay(Browser, scenario, ansiPalette) {
   const setup = steps.slice(0, first);
   const size = initialSize(setup);
   const fixture = fixtureFor(setup, scenario.name);
+  const palette = setup.some(({ text }) => text === "the terminal has inverse styling disabled")
+    ? { ...ansiPalette(), inverse: (text) => text }
+    : undefined;
   if (scenario.name.startsWith("Without inverse styling")) {
     assert.equal(
       steps[first].text,
       'the user opens the plugin picker with "/claude:plugin browse" in pi\'s terminal',
     );
-    assert.ok(setup.some(({ text }) => text === "the terminal has inverse styling disabled"));
+    assert.ok(palette);
     assert.deepEqual(fixture.plugins, [{ market: "tools", name: "app", version: "1.0.0" }]);
     assert.deepEqual(
       fixture.installations,
@@ -651,18 +654,11 @@ async function replay(Browser, scenario, ansiPalette) {
     const route = steps.slice(first + 1, end + 1);
     const confirm = scenario.name.endsWith("before removal");
     await replayChoice(Browser, fixture, size, route, undefined, confirm);
-    await replayChoice(
-      Browser,
-      fixture,
-      size,
-      route,
-      { ...ansiPalette(), inverse: (text) => text },
-      confirm,
-    );
+    await replayChoice(Browser, fixture, size, route, palette, confirm);
     return;
   }
 
-  return replayScenario(Browser, scenario, fixture, setup, first, size);
+  return replayScenario(Browser, scenario, fixture, setup, first, size, palette);
 }
 
 // From these steps on, only Pi can run the scenario. The pin has more tabs, a
@@ -724,7 +720,7 @@ function sharedSteps({ name, steps }, first) {
   return steps.slice(0, end);
 }
 
-async function replayScenario(Browser, scenario, fixture, setup, first, size) {
+async function replayScenario(Browser, scenario, fixture, setup, first, size, palette) {
   const steps = sharedSteps(scenario, first);
   if (delayedInstalls.has(scenario.name)) {
     size.columns = 240;
@@ -783,7 +779,7 @@ async function replayScenario(Browser, scenario, fixture, setup, first, size) {
   for (let end = first + 1; end <= steps.length; end++) {
     if (end === steps.length || steps[end].text.startsWith("the user opens the plugin picker")) {
       size.columns = Number(/(\d+) columns wide/.exec(steps[start].text)?.[1] ?? size.columns);
-      await replayEntry(Browser, fixture, size, steps.slice(start + 1, end), setup);
+      await replayEntry(Browser, fixture, size, steps.slice(start + 1, end), setup, palette);
       start = end;
     }
   }
@@ -1348,7 +1344,7 @@ function effectCheck(app, fixture, steps) {
   };
 }
 
-async function replayEntry(Browser, fixture, size, steps, setup) {
+async function replayEntry(Browser, fixture, size, steps, setup, palette) {
   let closed = false;
   const app = new Browser(
     undefined,
@@ -1357,6 +1353,7 @@ async function replayEntry(Browser, fixture, size, steps, setup) {
     },
     () => size,
     "empty",
+    palette,
   );
   try {
     seed(app, fixture);

@@ -1150,6 +1150,27 @@ cases.push(
     ),
     ["X", typed("li"), "Ctrl+S Enter Ctrl+F End Up Up Enter Back Interrupt X Exit"],
   ),
+  // On the resize page the word stands where the Scope row has its Project option.
+  route(
+    "L6",
+    catalog([tools(project)], [{ ...app, description: "Runs before lint." }, lib, lintOffer]),
+    [
+      "X",
+      typed("lint"),
+      "Left",
+      { name: "59x20", columns: 59, rows: 20 },
+      { name: "Ignore x", text: "x", unchanged: true },
+      "Ignore",
+      pointer("press", "closes", true),
+      pointer("release", "closes", true),
+      { name: "Recover search", columns: 60, rows: 20, restore: 2 },
+      "Enter Down Back Exit",
+    ],
+  ),
+  {
+    ...route("L5", searchable, ["X", typed("lint"), "Enter Enter Enter Home Back Back Back Exit"]),
+    unstyled: true,
+  },
 );
 
 const viewports = [
@@ -1161,8 +1182,11 @@ const viewports = [
 ];
 const appearances = [{ theme: "dark" }, { theme: "light" }, { theme: "dark", noColor: true }];
 
+// These routes shrink the terminal themselves.
+const shrinks = ({ id }) => id === "L6" || id.startsWith("K4-");
+
 export function* journeys(scenario, all) {
-  const size = scenario.id.startsWith("K4-") ? [60, 20] : [120, 40];
+  const size = shrinks(scenario) ? [60, 20] : [120, 40];
   if (!all || size[0] === 120) {
     yield { ...scenario, columns: size[0], rows: size[1], theme: "dark" };
   }
@@ -1173,12 +1197,12 @@ export function* journeys(scenario, all) {
 
   for (const appearance of appearances) {
     for (const [columns, rows] of viewports) {
-      const events = scenario.id.startsWith("K4-")
+      const events = shrinks(scenario)
         ? scenario.events.map((event) =>
             event.restore === 2 ? { ...event, columns, rows } : event,
           )
         : scenario.events.filter((event) => !event.columns);
-      if (columns === 60 && !scenario.id.startsWith("K4-")) {
+      if (columns === 60 && !shrinks(scenario)) {
         events.splice(
           1,
           0,
@@ -1779,6 +1803,16 @@ const branches = [
     [["K4-60x19-Interrupt", ["60", "19", "Ctrl+C"], 14, "lingering overlay"]],
   ],
   ["terminal", "A released key never confirms installation", [["K5", [], 13, "lost focus"]]],
+  [
+    "terminal",
+    "A small terminal keeps the search until it grows again",
+    [["L6", [], 19, "wrong caret"]],
+  ],
+  [
+    "terminal",
+    "A terminal without inverse styling marks the active field",
+    [["L5", [], 11, "lost focus"]],
+  ],
   [
     "uninstall",
     "Leaving the removal question preserves the installation",
