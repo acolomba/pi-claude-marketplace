@@ -3976,3 +3976,285 @@ describe("a child that can run its own hooks", () => {
     assert.deepStrictEqual(runsByChild(runs), ["starter child-1", "stopper child-1"]);
   });
 });
+
+// Follows one workflow through its updates (`foreground`), or through its
+// run's status file (`background`). `show` gives the observer the state of
+// each child.
+async function followWorkflow(
+  kind: "foreground" | "background",
+  session: ReturnType<typeof reportedSession>,
+  executor: HookExecutor,
+): Promise<{ readonly show: (...rows: readonly WorkflowChildRow[]) => Promise<void> }> {
+  if (kind === "foreground") {
+    const lifecycle = lifecycleOf(session.runtime, session.pi, executor);
+    return {
+      show: (...rows) =>
+        lifecycle.onUpdate(
+          childrenUpdate(
+            "call-1",
+            rows.map((row) => (row.state === "running" ? { ...row, activity: {} } : { ...row })),
+          ),
+          session.context,
+        ),
+    };
+  }
+
+  let shown: WorkflowStatus | undefined;
+  const status = scriptedReader([], () => Promise.resolve(shown));
+  const lifecycle = lifecycleOf(
+    session.runtime,
+    session.pi,
+    executor,
+    OWN_TOOLS,
+    undefined,
+    undefined,
+    status.reader,
+  );
+  await lifecycle.beforeToolResult(backgroundResult("call-1"), session.context);
+  return {
+    show: async (...rows) => {
+      shown = runningRun(...rows);
+      await status.nextRead();
+    },
+  };
+}
+
+describe("a workflow child that can run its own hooks", () => {
+  for (const kind of ["foreground", "background"] as const) {
+    test(`D-FCH-04: in a ${kind} workflow, only the child without marks gets its start and its end from the main session`, async (t) => {
+      // arrange
+      const directory = await sessionDirectory(t);
+      const marked = await endedSessionFile(directory, "child-1", ANSWERED);
+      const unmarked = await endedSessionFile(directory, "child-2", ANSWERED);
+      const { executor, runs } = recordingExecutor();
+      const session = reportedSession("child-1", "child-2");
+      const { show } = await followWorkflow(kind, session, executor);
+      await show(statusRow(LEFT, "running", marked), statusRow(RIGHT, "running", unmarked));
+      const runsBeforeEnds = runsByChild(runs);
+      session.marks.set("child-1", ENDED);
+
+      // act
+      await show(statusRow(LEFT, "completed", marked), statusRow(RIGHT, "completed", unmarked));
+
+      // assert
+      assert.deepStrictEqual(runsBeforeEnds, []);
+      assert.deepStrictEqual(runsByChild(runs), ["starter child-2", "stopper child-2"]);
+    });
+
+    test(`D-FCH-04: a failed child of a ${kind} workflow that reported only its start gets only StopFailure`, async (t) => {
+      // arrange
+      const file = await endedSessionFile(await sessionDirectory(t), "child-1", FAILED);
+      const { executor, runs } = recordingExecutor();
+      const session = reportedSession("child-1");
+      const { show } = await followWorkflow(kind, session, executor);
+      session.marks.set("child-1", STARTED);
+      await show(statusRow(LEFT, "running", file));
+
+      // act
+      await show(statusRow(LEFT, "failed", file));
+
+      // assert
+      assert.deepStrictEqual(runsByChild(runs), ["failure child-1"]);
+    });
+
+    for (const state of ["paused", "stopped", "detached"]) {
+      test(`D-FCH-04: a ${state} child of a ${kind} workflow gets no end event, and a start only without a mark`, async (t) => {
+        // arrange
+        const directory = await sessionDirectory(t);
+        const marked = await sessionFile(directory, "child-1");
+        const unmarked = await sessionFile(directory, "child-2");
+        const { executor, runs } = recordingExecutor();
+        const session = reportedSession("child-1", "child-2");
+        const { show } = await followWorkflow(kind, session, executor);
+        await show(statusRow(LEFT, "running", marked), statusRow(RIGHT, "running", unmarked));
+        session.marks.set("child-1", STARTED);
+
+        // act
+        await show(statusRow(LEFT, state, marked), statusRow(RIGHT, state, unmarked));
+
+        // assert
+        assert.deepStrictEqual(runsByChild(runs), ["starter child-2"]);
+      });
+    }
+  }
+
+  test("D-FCH-04: a launched workflow child that only its end row shows starts and ends once without a report", async (t) => {
+    // arrange
+    const file = await endedSessionFile(await sessionDirectory(t), "child-1", ANSWERED);
+    const { executor, runs } = recordingExecutor();
+    const { runtime, context, pi } = reportedSession("child-1");
+    const lifecycle = lifecycleOf(runtime, pi, executor);
+    await lifecycle.beforeToolResult(launchResult("call-1", LEFT), context);
+
+    // act
+    await lifecycle.onUpdate(
+      childrenUpdate("call-1", [endedChild(LEFT, "completed", file)]),
+      context,
+    );
+    await lifecycle.beforeToolResult(
+      workflowResult("call-1", finished([childResult(LEFT, file)])),
+      context,
+    );
+
+    // assert
+    assert.deepStrictEqual(runsByChild(runs), ["starter child-1", "stopper child-1"]);
+  });
+
+  test("D-FCH-04: a workflow child that was never launched gets no event", async (t) => {
+    // arrange
+    const file = path.join(await sessionDirectory(t), "missing.jsonl");
+    const { executor, runs } = recordingExecutor();
+    const { runtime, context, pi } = reportedSession("child-1");
+    const lifecycle = lifecycleOf(runtime, pi, executor);
+    await lifecycle.beforeToolResult(launchResult("call-1", LEFT), context);
+
+    // act
+    await lifecycle.onUpdate(
+      childrenUpdate("call-1", [endedChild(LEFT, "rejected", file)]),
+      context,
+    );
+
+    // assert
+    assert.deepStrictEqual(runs, []);
+  });
+
+  for (const { title, results, left, expected } of [
+    {
+      title: "a completed result entry and no report",
+      results: [childResult(LEFT, undefined)],
+      left: undefined,
+      expected: ["starter child-1", "stopper child-1"],
+    },
+    {
+      title: "a completed result entry and a report of its start",
+      results: [childResult(LEFT, undefined)],
+      left: STARTED,
+      expected: ["stopper child-1"],
+    },
+    {
+      title: "a failed result entry and a report of both events",
+      results: [childResult(LEFT, undefined, { exitCode: 1, error: "boom" })],
+      left: ENDED,
+      expected: [],
+    },
+    {
+      title: "a stopped result entry and no report",
+      results: [childResult(LEFT, undefined, { stopped: true })],
+      left: undefined,
+      expected: ["starter child-1"],
+    },
+    {
+      title: "no result entry and no report",
+      results: [],
+      left: undefined,
+      expected: ["starter child-1"],
+    },
+  ]) {
+    test(`D-FCH-04: a workflow child that no row ended, with ${title}, gets each missing event at the workflow's result`, async (t) => {
+      // arrange
+      const file = await sessionFile(await sessionDirectory(t), "child-1");
+      const { executor, runs } = recordingExecutor();
+      const { runtime, context, pi, marks } = reportedSession("child-1");
+      const lifecycle = lifecycleOf(runtime, pi, executor);
+      await lifecycle.onUpdate(
+        childrenUpdate("call-1", [workflowChild(LEFT, { agent: "demo:plain", sessionFile: file })]),
+        context,
+      );
+      const runsBeforeResult = runsByChild(runs);
+      if (left !== undefined) {
+        marks.set("child-1", left);
+      }
+
+      // act
+      await lifecycle.beforeToolResult(workflowResult("call-1", finished(results)), context);
+
+      // assert
+      assert.deepStrictEqual(runsBeforeResult, []);
+      assert.deepStrictEqual(runsByChild(runs), expected);
+    });
+  }
+
+  test("D-FCH-04: the next launch of a workflow does not wait for hooks of an end that the child ran itself", async (t) => {
+    // arrange
+    const file = await endedSessionFile(await sessionDirectory(t), "child-1", ANSWERED);
+    const { executor, steps, begun, release } = heldExecutor("stopper");
+    const { runtime, context, pi, marks } = reportedSession("child-1");
+    const lifecycle = lifecycleOf(runtime, pi, executor);
+    await lifecycle.onUpdate(
+      childrenUpdate("call-1", [workflowChild(LEFT, { agent: "demo:plain", sessionFile: file })]),
+      context,
+    );
+    marks.set("child-1", ENDED);
+    const ending = lifecycle.onUpdate(
+      childrenUpdate("call-1", [endedChild(LEFT, "completed", file)]),
+      context,
+    );
+
+    // act
+    await Promise.race([lifecycle.beforeLaunch(nestedCall("subagent_launch", "call-1")), begun]);
+    release();
+    await ending;
+
+    // assert
+    assert.deepStrictEqual(steps, []);
+  });
+});
+
+describe("a child whose main session loaded its hooks again", () => {
+  test("D-FCH-04: the observer of a former load runs no event of a child or a workflow child", async (t) => {
+    // arrange
+    const directory = await sessionDirectory(t);
+    const single = await sessionFile(directory, "child-1");
+    const nested = await sessionFile(directory, "child-2");
+    const { executor, runs } = recordingExecutor();
+    const { runtime, context, pi } = reportedSession("child-1", "child-2");
+    const lifecycle = lifecycleOf(runtime, pi, executor);
+    await lifecycle.onUpdate(
+      update("call-1", { agent: "demo:plain", sessionFile: single }),
+      context,
+    );
+    await lifecycle.onUpdate(
+      childrenUpdate("call-2", [workflowChild(LEFT, { agent: "demo:plain", sessionFile: nested })]),
+      context,
+    );
+    runtime.advanceGeneration();
+
+    // act
+    await lifecycle.beforeToolResult(result("call-1", completed(single)), context);
+    await lifecycle.onUpdate(
+      childrenUpdate("call-2", [endedChild(LEFT, "completed", nested)]),
+      context,
+    );
+    await lifecycle.beforeToolResult(
+      workflowResult("call-2", finished([childResult(LEFT, nested)])),
+      context,
+    );
+
+    // assert
+    assert.deepStrictEqual(runs, []);
+  });
+
+  test("D-FCH-04: the observer of the next load finds no report of the former one", async (t) => {
+    // arrange
+    const file = await sessionFile(await sessionDirectory(t), "child-1");
+    const { executor, runs } = recordingExecutor();
+    const former = reportedSession("child-1");
+    former.marks.set("child-1", ENDED);
+    await lifecycleOf(former.runtime, former.pi, executor).beforeToolResult(
+      result("call-1", completed(file)),
+      former.context,
+    );
+    const runsOfFormerLoad = runsByChild(runs);
+    const { runtime, context, pi } = reportedSession();
+
+    // act
+    await lifecycleOf(runtime, pi, executor).beforeToolResult(
+      result("call-2", completed(file)),
+      context,
+    );
+
+    // assert
+    assert.deepStrictEqual(runsOfFormerLoad, []);
+    assert.deepStrictEqual(runsByChild(runs), ["starter child-1", "stopper child-1"]);
+  });
+});

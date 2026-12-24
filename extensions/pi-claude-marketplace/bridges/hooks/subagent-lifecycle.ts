@@ -48,9 +48,10 @@
 // state, as in Claude Code, where each child ends when it finishes:
 // `completed` runs SubagentStop and `failed` runs StopFailure, with the text
 // or the error of the last assistant message of its session file, since the
-// update holds neither; any other end state runs nothing. The end is claimed as the update arrives, before the
-// other rows and before any await, so later updates and the result end the
-// child once, and it waits for a start in progress. As in Claude Code, where
+// update holds neither; any other end state runs no end event. The end is
+// claimed as the update arrives, before the other rows and before any await,
+// so later updates and the result end the child once, and it waits for a
+// start in progress. As in Claude Code, where
 // the next Agent call follows the end of the previous child, a child that
 // starts from a running row, and the `subagent_launch` call of the same
 // workflow call, wait for the ends in progress. A start that an end asks for
@@ -161,6 +162,13 @@ interface ChildEntry {
   toolCount?: number;
   error?: string;
   halted?: true;
+}
+
+// A child whose start is settled, with the facts that its end event needs.
+interface StartedChild {
+  readonly agentId: string;
+  readonly agentType: string;
+  readonly sessionFile: string;
 }
 
 // HEVT-07: the most calls the observer follows at once.
@@ -410,7 +418,8 @@ export function createSubagentLifecycle(
   // itself, and returns the child's id once it has started. A failed read, or
   // a child that can still report its start, gives the claim back for the next
   // update. A call during a start waits for that start. At the child's end it
-  // then asks again, because the start may have given its claim back.
+  // then asks again, because an earlier read can miss the header, and a child
+  // that can still report its start gives the claim back.
   function start(
     entry: ChildEntry,
     toolCallId: string,
@@ -477,6 +486,23 @@ export function createSubagentLifecycle(
     return agentId;
   }
 
+  // Settles the start of a workflow child at its end, and returns the child
+  // when its end event can run.
+  async function startAtEnd(
+    entry: ChildEntry,
+    toolCallId: string,
+    ctx: ExtensionContext,
+  ): Promise<StartedChild | undefined> {
+    const agentId = await start(entry, toolCallId, ctx, true);
+    const { agentType, sessionFile } = entry;
+    return agentId === undefined ||
+      agentType === undefined ||
+      sessionFile === undefined ||
+      !current()
+      ? undefined
+      : { agentId, agentType, sessionFile };
+  }
+
   // D-FCH-04: whether a running child has a report or can still leave one. The
   // report of a resumed child can be that of its former run, so only the
   // child's end reads its marks.
@@ -507,7 +533,7 @@ export function createSubagentLifecycle(
   }
 
   async function stop(
-    child: { readonly agentId: string; readonly agentType: string; readonly sessionFile: string },
+    child: StartedChild,
     finalOutput: string | undefined,
     toolCallId: string,
     ctx: ExtensionContext,
@@ -712,33 +738,22 @@ export function createSubagentLifecycle(
     ctx: ExtensionContext,
   ): Promise<void> {
     if (state !== "completed" && state !== "failed") {
+      await settleStart(entry, toolCallId, ctx);
       return;
     }
 
-    // An earlier read can miss the header. Let it release the claim so
-    // the end row can try again with the completed session file.
-    if (entry.starting !== undefined) {
-      await entry.starting;
-    }
-
-    const agentId = await start(entry, toolCallId, ctx, false);
-    const { agentType, sessionFile } = entry;
-    if (
-      agentId === undefined ||
-      agentType === undefined ||
-      sessionFile === undefined ||
-      !current()
-    ) {
+    const child = await startAtEnd(entry, toolCallId, ctx);
+    if (child === undefined) {
       return;
     }
 
-    const last = await readChildLastMessage(sessionFile);
+    const last = await readChildLastMessage(child.sessionFile);
     if (state === "failed") {
-      await fail({ agentId, agentType }, last?.error, ctx);
+      await fail(child, last?.error, ctx);
       return;
     }
 
-    await stop({ agentId, agentType, sessionFile }, last?.text, toolCallId, ctx);
+    await stop(child, last?.text, toolCallId, ctx);
   }
 
   async function onUpdate(event: ToolExecutionUpdateEvent, ctx: ExtensionContext): Promise<void> {
@@ -819,6 +834,7 @@ export function createSubagentLifecycle(
       hookDebugLog(
         `SubagentStop: the result of tool call ${toolCallId} holds no entry of a workflow child`,
       );
+      await settleStart(entry, toolCallId, ctx);
       return;
     }
 
@@ -829,23 +845,22 @@ export function createSubagentLifecycle(
 
     noteResult(entry, result, undefined);
     noteEnding(entry, result);
-    const agentId = entry.halted === true ? undefined : await start(entry, toolCallId, ctx, false);
-    const { agentType, sessionFile } = entry;
-    if (
-      agentId === undefined ||
-      agentType === undefined ||
-      sessionFile === undefined ||
-      !current()
-    ) {
+    if (entry.halted === true) {
+      await settleStart(entry, toolCallId, ctx);
+      return;
+    }
+
+    const child = await startAtEnd(entry, toolCallId, ctx);
+    if (child === undefined) {
       return;
     }
 
     if (failedEnding(entry, result)) {
-      await fail({ agentId, agentType }, entry.error, ctx);
+      await fail(child, entry.error, ctx);
       return;
     }
 
-    await stop({ agentId, agentType, sessionFile }, textOf(result, "finalOutput"), toolCallId, ctx);
+    await stop(child, textOf(result, "finalOutput"), toolCallId, ctx);
   }
 
   function following(run: FollowedRun): boolean {
