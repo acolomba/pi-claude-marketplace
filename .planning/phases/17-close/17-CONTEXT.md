@@ -27,6 +27,7 @@ The maintainer asked for an autonomous run. Each decision that a user can see is
 - **D-RG17-06:** A skill's or command's `disallowed-tools` with `*` refuses every tool, and `mcp__*` refuses every MCP tool, as in Claude Code.
 - **D-RG17-07:** A skill's `prompt` hook with `once: true` stops after its first success. Two measured differences stay and are recorded: `once` stops here whatever the matcher is, and a skill's `Stop` prompt hook without `once` stays here after a success.
 - **D-RG17-08:** In an agent's `disallowedTools`, `*` beside other names cancels the whole list, and `mcp__*` removes every MCP tool, as in Claude Code.
+- **D-RG17-09:** The frontmatter of a skill and of a command gets the same second reading as an agent's when YAML refuses it, so a limit such as `disallowed-tools: *` holds.
 
 ### The repair command (D-RG17-01; HSRC-06)
 
@@ -101,6 +102,12 @@ The measurements are in `17-RESEARCH.md`, sections 1a to 1c.
 </decisions>
 
 <canonical_refs>
+### A frontmatter that YAML refuses (D-RG17-09; found in review)
+
+- An unquoted `disallowed-tools: *` makes YAML refuse the whole block. The skill or the command then runs with no limit, while Claude Code repairs the value and refuses the tools. The same happens when another value breaks the block, such as `argument-hint: [a] [b]`.
+- Skills and commands get the repair that agents have (D-PG7-02, D-PG7-19): a one-line value that YAML refuses is quoted, and the last copy of a repeated key wins. A value that starts with `[` or `{` is quoted only when YAML refuses that value alone, for all three kinds, so a valid list in the same block stays a list. This amends D-PG7-02, D-PG7-03 and D-PG7-19, which kept skills to the colon rule.
+- A block that stays unreadable after the repair keeps the present result: the row says `malformed skill` or `malformed command`, and the body runs with no limit. Claude Code also sets no limit for `[*]` and `- *`, so a refusal would go further than it does.
+
 ## Canonical References
 
 - `17-UPSTREAM-PROBE.md`; `.planning/REQUIREMENTS.md`; `.planning/ROADMAP.md` (Phase 17)
