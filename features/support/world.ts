@@ -73,7 +73,7 @@ import { reasoningModelPath } from "../lib/scripted-model/extension.ts";
 import { readModelCalls, readModelScript } from "../lib/scripted-model/script.ts";
 import { assertStandInsStopped, harnessDirectory } from "../lib/turn-records.ts";
 
-import { currentRun } from "./pi-process.ts";
+import { currentRun, DEFAULT_COMPILE_CACHE } from "./pi-process.ts";
 
 import type { CompanionName } from "../lib/companions.ts";
 import type { GitPluginRepository } from "../lib/git-plugin.ts";
@@ -1687,21 +1687,19 @@ export class ScenarioWorld extends World {
   // returns the directory. Pi compiles each TypeScript extension through
   // jiti, which caches the output under `$TMPDIR/jiti`. A cold cache costs ten
   // seconds or more per start, and `Before()` empties the sandbox home, so the
-  // cache directory links to one under the run's root, which lasts the whole
-  // run. It holds compiled copies of repository and peer sources only.
+  // cache directory links to the one that the shared Pi has filled. It holds
+  // compiled copies of repository and peer sources only, each with its hash.
   private async prepareTemporaryDirectory(): Promise<string> {
-    const { root, sandbox } = currentRun();
-    const temporary = path.join(sandbox.home, "tmp");
-    const compileCache = path.join(root, "jiti-cache");
+    const temporary = path.join(currentRun().sandbox.home, "tmp");
     const link = path.join(temporary, "jiti");
     await mkdir(temporary, { recursive: true });
-    await mkdir(compileCache, { recursive: true });
+    await mkdir(DEFAULT_COMPILE_CACHE, { recursive: true });
     const linked = await lstat(link).then(
       () => true,
       () => false,
     );
     if (!linked) {
-      await symlink(compileCache, link);
+      await symlink(DEFAULT_COMPILE_CACHE, link);
     }
 
     return temporary;
