@@ -29,7 +29,7 @@ This Pi extension installs plugins from Claude plugin marketplaces that contain 
 - Commands.
 - Skills.
 - Agents. Requires [pi-subagents](https://pi.dev/packages/pi-subagents). For more information, see [Agent compatibility](docs/agents-compatibility.md).
-- Hooks. Partial support. For more information, see [Hook compatibility](docs/hooks-compatibility.md).
+- Hooks. Partial support. A plugin's hook can send data to a URL or call a model, which can cost money. For more information, see [Hook compatibility](docs/hooks-compatibility.md).
 - MCP servers. Uses Pi's built-in MCP or, for more MCP features, [pi-mcp-adapter](https://pi.dev/packages/pi-mcp-adapter). For more information, see [MCP compatibility](docs/mcp-compatibility.md).
 - Workflows. Requires [@quintinshaw/pi-dynamic-workflows](https://pi.dev/packages/@quintinshaw/pi-dynamic-workflows). For more information, see [Workflow compatibility](docs/workflows-compatibility.md).
 
@@ -528,6 +528,8 @@ Reinstall one installed plugin, every installed plugin from one marketplace, or 
 /claude:plugin reinstall @context7-marketplace
 /claude:plugin reinstall
 ```
+
+The form with no name also brings back the hooks and other parts that an earlier release of this extension left out of your plugins. After you upgrade the extension, run it once, then `/reload`. Hooks that did not run before can then start to run, so first read [Plugins that an earlier release installed](docs/hooks-compatibility.md#plugins-that-an-earlier-release-installed).
 
 Limit reinstall to one scope with `--scope user` or `--scope project`. The flag can appear before or after the target:
 

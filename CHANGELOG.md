@@ -2,7 +2,7 @@
 
 ## [Unreleased]
 
-- Plugins now run more of their Claude Code hooks, skill settings, and command settings in Pi. Run `/claude:plugin reinstall` for each plugin you installed earlier, then `/reload`.
+- Plugins now run more of their Claude Code hooks, skill settings, and command settings in Pi. After you upgrade, run `/claude:plugin reinstall` once with no name, then `/reload`.
 
   - Hooks in `plugin.json` and in a marketplace entry now run, together with those in `hooks/hooks.json`.
   - `http` hooks now send the event to their URL and act on the answer. Two settings limit the URLs and the header variables.
@@ -15,6 +15,7 @@
   - `effort` and `disallowed-tools` now apply while a skill or command runs. `model` applies when you type it.
   - A skill or command with `context: fork` now runs in a pi-subagents child.
   - An agent with `memory: user` or `memory: project` now keeps its notes from run to run.
+  - In an agent's `disallowedTools`, `mcp__*` now removes every tool whose name starts with `mcp__`, and `*` cancels the list, as in Claude Code.
   - Typing a skill or command with `user-invocable: false` now shows Claude Code's refusal.
 
 - If the project and user scopes share a folder, `/claude:plugin` lists plugins once under the user scope and blocks changes. (#380)
