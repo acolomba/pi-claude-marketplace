@@ -6,8 +6,10 @@ import { runnableSkillHooks, skillHookEventClass } from "./skill-hooks.ts";
 
 export type InvocationKind = "skill" | "command";
 
-// D-RG10-05 amends D-CF1-05. Claude Code ignores hooks in command files
-// and runs skill hooks (D-RG10-01). Pi offers every skill regardless of paths.
+// D-RG17-02: Claude Code ignores hooks and paths in a command file, and paths
+// in a plugin's skill. So the install line tells an author about a field that
+// has no effect in either program. metadata, license, and compatibility do
+// nothing in Claude Code by their nature, so they get no line.
 const UNHONORED_FIELDS: Readonly<Record<InvocationKind, readonly string[]>> = Object.freeze({
   skill: Object.freeze(["paths"]),
   command: Object.freeze(["hooks", "paths"]),
