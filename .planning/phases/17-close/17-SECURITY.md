@@ -104,3 +104,10 @@ All ten summaries and both fix passes say "None" under `## Threat Flags`. The au
 - **Program messages that do not:** `EXT/shared/errors-bridges.ts:339`, `EXT/orchestrators/reconcile/delisted-plugins.ts:306` and `EXT/bridges/hooks/hook-labels.ts:314`.
 - **Wrong sentence:** `docs/output-catalog.md:2097` says that a reinstall "changes the installation and its record only".
 - **Option:** correct that sentence, link the other passages to "Keep a plugin's data", and name the deletion in the three messages. An option such as `--keep-data`, which `uninstall` and `reset` have, would need a decision of the maintainer.
+
+## After the audit
+
+- U-1 is fixed in `1f96d986`. The names in a `disallowed-tools` value stay as the author wrote them, in every form that the audit names.
+- U-2 is fixed in `ac1c510c` and `e2b20ec2`; `17-REINSTALL-DATA.md` has the record. One message still recommends a reinstall without the warning, the one for an update that failed while it replaced the plugin's files, because PUP-6 fixes its words. The maintainer decides.
+- Residual risk 3 is fixed in `1f96d986`: a filled value that would change an entry of the limit refuses the install.
+- Residual risk 7 is fixed in `e2b20ec2`, and residual risk 8 in `100fc4a5`.

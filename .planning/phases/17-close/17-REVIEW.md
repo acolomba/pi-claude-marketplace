@@ -80,7 +80,7 @@ findings:
   info: 2
   total: 9
   necessity: 0
-status: issues_found
+status: resolved
 ---
 
 # Phase 17: Code Review Report
@@ -359,3 +359,15 @@ A plugin folder with `: ` in its name does the same to an item of an `allowed-to
 _Third pass: 2026-12-24T05:05:41Z_
 _Reviewer: Claude (gsd-code-reviewer)_
 _Depth: standard_
+
+## Resolution
+
+All nine findings are closed. `17-REVIEW-FIX.md` has one section for each pass.
+
+| Findings | Fixed in |
+| --- | --- |
+| CR-01, IN-01 | `20cde773`, `2e47b5f0` |
+| CR-02, CR-03, WR-01, WR-02, IN-02 | `610c55c7` |
+| WR-03, WR-04, and U-1 of `17-SECURITY.md` | `1f96d986` |
+
+No fourth pass ran over `1f96d986`. Its author compared it with its base on 48,672 pairs of a source and a value, and the coordinator read the change. One result is stricter than before: an option that fills one entry of `disallowed-tools` with several entries refuses the install.
