@@ -36,9 +36,15 @@ marketplaces in one persistent terminal browser backed by real command results.
 - The paired terminals and production Cucumber scenarios cover the first
   install. Extend both for each new interaction.
 
+**Validated in [Phase 2](phases/02-search-and-navigation/02-VERIFICATION.md) on 2026-12-24**
+
+- Browse, Installed and Marketplaces have search with the ranking of
+  `/claude:plugin search`, scope and status filters, paging and mouse control.
+  Every match is reachable, and only visible rows are formatted.
+- Info shows the cached facts of a plugin offline, with the runtime state of
+  its MCP servers. The browser fits a terminal of 60 by 20 and above.
+
 **Remaining features**
-- Reuse plugin-search ranking, filters and status data. Make every result
-  reachable and limit row formatting to the visible part of large lists.
 - Complete bulk actions, plugin lifecycle and marketplace management.
   Preview the offered version, compatibility and destructive consequences.
 - Keep Browse selections separate from Pending. Show Apply before a
@@ -3301,4 +3307,4 @@ _Last updated: 2026-12-19 after D-NBC-01 gained the refusal of a project reset w
 
 _Last updated: 2026-12-19 after the scope-isolation milestone closed: its section is now a Previous Milestone with a status, Active names no milestone, and Validated gains two entries._
 
-_Last updated: 2026-12-23 after Phase 1 of plugin-browser-tui passed acceptance._
+_Last updated: 2026-12-24 after Phase 2 of plugin-browser-tui passed acceptance._

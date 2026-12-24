@@ -39,7 +39,7 @@ batches, maintenance and recovery. Phase numbering starts again at 1.
 ### In progress plugin-browser-tui -- Plugin Browser TUI
 
 - [x] **Phase 1: Persistent Browser and First Install** - Open an empty or populated browser, install one plugin and see the result in place. (completed 2026-12-23)
-- [ ] **Phase 2: Search and Navigation** - Search the complete catalog and keep your place across tabs, filters and terminal sizes.
+- [x] **Phase 2: Search and Navigation** - Search the complete catalog and keep your place across tabs, filters and terminal sizes. (completed 2026-12-24)
 - [ ] **Phase 3: Fetch, Messages and Reload** - Follow slow operations, recover from failures and activate real changes.
 - [ ] **Phase 4: Compatibility and Batch Installs** - Review the offered version and install selected plugins with explicit choices.
 - [ ] **Phase 5: Installed Plugin Management** - Change installed records and review the consequences of removing plugins or dependencies.
@@ -181,7 +181,7 @@ The [case inventory](phases/01-persistent-browser-and-first-install/01-CASES.md)
   4. Keyboard paging, bounds and mouse controls reach the first and last rows of the full sorted or filtered list and show the visible range. With a fixed viewport, navigation formats only visible rows and a bounded margin as catalogs and histories grow.
   5. At 60×20 and above, the logo, glyphs, wrapped controls, focus and hints fit, including in monochrome. Empty lists, canceled clicks, drags, key releases and undersized terminals cannot activate hidden actions. Resizing restores the usable view.
 
-**Plans**: 9/9 plans executed in 9 waves
+**Plans**: 9/9 plans complete in 9 waves
 **UI hint**: yes
 
 Plans:
@@ -291,7 +291,7 @@ Plans:
 
 **Goal**: Users can populate an empty browser and manage each marketplace independently across scopes.
 **Depends on**: Phase 5
-**Requirements**: PBM-01, PBM-02, PBM-03, PBM-04, PBM-05, PBM-06
+**Requirements**: PBM-01, PBM-02, PBM-03, PBM-04, PBM-05, PBM-06, PBN-07
 **Success Criteria** (what must be TRUE):
   1. Users can search marketplaces, inspect source, configuration, counts and effective autoupdate, then open the selected scope’s catalog.
   2. Add accepts supported sources. Its Source field takes the editing commands of the search fields plus its own Delete, Home and End rules (PBN-07). Add keeps invalid input editable and reveals the new record in the chosen scope and layer without clearing unrelated filters. Bootstrap adds the official marketplace once in User when absent, even after a stale retry.
@@ -306,7 +306,7 @@ Plans:
 
 **Goal**: Users can reconcile installed state with configuration and control Autoapply from the browser or the typed command.
 **Depends on**: Phase 6
-**Requirements**: PBS-01, PBS-02, PBS-03, PBS-04
+**Requirements**: PBS-01, PBS-02, PBS-03, PBS-04, PBN-03
 **Success Criteria** (what must be TRUE):
   1. Pending completes the tab strip. It shows read-only differences between merged configuration and actual state from the production planner. Browse checkboxes never change this plan. An empty plan explains that nothing is pending and offers no Apply action.
   2. For a nonempty plan, Apply sits immediately before the list and starts focused. It runs the full plan for the selected scopes. Refresh shows remaining differences, failures and any need to reload.
@@ -338,7 +338,7 @@ the same Inherit choice as the prototype’s Autoapply matrix.
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
 | 1. Persistent Browser and First Install | 17/17 | Complete    | 2026-12-23 |
-| 2. Search and Navigation | 9/9 | In Progress | - |
+| 2. Search and Navigation | 9/9 | Complete    | 2026-12-24 |
 | 3. Fetch, Messages and Reload | 0/8 | Not started | - |
 | 4. Compatibility and Batch Installs | 0/TBD | Not started | - |
 | 5. Installed Plugin Management | 0/TBD | Not started | - |

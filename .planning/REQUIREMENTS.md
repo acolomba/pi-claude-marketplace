@@ -79,22 +79,22 @@ The production extension must work independently of files in `.planning/`.
 - [x] **PBN-01**: In Pi, bare `/claude:plugin` and `/claude:plugin browse` open the same persistent browser, even with no marketplaces. Empty views explain the next available action.
 - [x] **PBN-02**: Browse still rejects arguments and directs noninteractive callers to `list`. Existing print, JSON and RPC contracts remain intact.
 - [ ] **PBN-03**: Users can reach Browse, Installed, Marketplaces, Pending, Messages and Settings by keyboard and pointer. Each tab appears in the phase that gives it content: Messages and Settings in Phase 3, Pending in Phase 7. Nested pages retain their own controls. Escape clears a search, returns one level or closes at the root as applicable.
-- [ ] **PBN-04**: Returning, refreshing or resizing keeps each view’s search, filters, selection and focus on the same surviving item or a predictable neighbor. An empty list has no hidden action.
-- [ ] **PBN-05**: All, Project and User appear in that order wherever both scopes are valid. New menus start on All. Each tab remembers its own filter. A single record retains its scope. Base and Local stay separate from scope.
-- [ ] **PBN-06**: Long lists and text support keyboard paging, bounds, visible ranges and the prototype’s mouse controls. A canceled click, drag, key release or resize cannot trigger an unintended action.
+- [x] **PBN-04**: Returning, refreshing or resizing keeps each view’s search, filters, selection and focus on the same surviving item or a predictable neighbor. An empty list has no hidden action.
+- [x] **PBN-05**: All, Project and User appear in that order wherever both scopes are valid. New menus start on All. Each tab remembers its own filter. A single record retains its scope. Base and Local stay separate from scope.
+- [x] **PBN-06**: Long lists and text support keyboard paging, bounds, visible ranges and the prototype’s mouse controls. A canceled click, drag, key release or resize cannot trigger an unintended action.
 - [ ] **PBN-07**: Search and source fields accept the prototype’s caret, paste, cut and restore commands, including Unicode text. Pasted text cannot submit an action. The Source field arrives with its form in Phase 6.
-- [ ] **PBN-08**: At 60×20 and above, focus, controls, text and contextual hints fit the viewport. Compact navigation, wrapped choices, the logo, status glyphs and monochrome cues match the reference. Smaller terminals block hidden actions and recover on resize.
+- [x] **PBN-08**: At 60×20 and above, focus, controls, text and contextual hints fit the viewport. Compact navigation, wrapped choices, the logo, status glyphs and monochrome cues match the reference. Smaller terminals block hidden actions and recover on resize.
 - [ ] **PBN-09**: Help and the command reference are reachable from the appropriate contexts. They describe the available keys, actual flags and ways back. Each actionable command has a working route.
 
 ### Discovery and inspection (PBC)
 
 - [x] **PBC-01**: Browse defaults to addable plugins. Installed shows scoped records. List plugins alphabetically across marketplaces in Browse and Installed, in each catalog and in the marketplace’s Installed summary. Keep this order after refresh and reentry (D-PBT-07). Users can distinguish identical names across marketplaces and scopes, including a plugin already installed elsewhere.
-- [ ] **PBC-02**: Type-to-search uses the existing tokenizer, match fields and ranking, including quoted phrases. Users can reach every match without a result cap.
-- [ ] **PBC-03**: Users can combine status filters and search the marketplace checklist across scopes. Duplicate marketplace names share one filter. Clearing filters and returning from zero matches preserve eligible selections.
-- [ ] **PBC-04**: Rows and Info show current status, version, source, description, components, compatibility reasons, unmet runtime requirements and unset options when known. Remote unknowns stay explicit. Cached reads obey the current freshness and offline rules.
+- [x] **PBC-02**: Type-to-search uses the existing tokenizer, match fields and ranking, including quoted phrases. Users can reach every match without a result cap.
+- [x] **PBC-03**: Users can combine status filters and search the marketplace checklist across scopes. Duplicate marketplace names share one filter. Clearing filters and returning from zero matches preserve eligible selections.
+- [x] **PBC-04**: Rows and Info show current status, version, source, description, components, compatibility reasons, unmet runtime requirements and unset options when known. Remote unknowns stay explicit. Cached reads obey the current freshness and offline rules.
 - [ ] **PBC-05**: Only eligible sources offer Fetch. Plugin, marketplace and bulk fetches inspect the requested targets and refresh details, filters and selections. A failed fetch preserves the previous usable state.
 - [x] **PBC-06**: Untrusted catalog text displays as inert text without executing terminal controls, spoofing action rows or breaking cell layout. Preserve original identifiers for command dispatch.
-- [ ] **PBC-07**: Large catalogs and histories remain navigable. For a fixed viewport, moving focus formats only visible rows and bounded nearby rows. Check first and last results, filtering, sorting and resize against the complete result set.
+- [x] **PBC-07**: Large catalogs and histories remain navigable. For a fixed viewport, moving focus formats only visible rows and bounded nearby rows. Check first and last results, filtering, sorting and resize against the complete result set.
 
 ### Operations, results and recovery (PBO)
 
@@ -176,20 +176,20 @@ The production extension must work independently of files in `.planning/`.
 |-------------|-------|--------|
 | PBN-01 | Phase 1 | Complete |
 | PBN-02 | Phase 1 | Complete |
-| PBN-03 | Phase 2 | Pending |
-| PBN-04 | Phase 2 | Pending |
-| PBN-05 | Phase 2 | Pending |
-| PBN-06 | Phase 2 | Pending |
-| PBN-07 | Phase 2 | Pending |
-| PBN-08 | Phase 2 | Pending |
+| PBN-03 | Phase 7 | Pending |
+| PBN-04 | Phase 2 | Complete |
+| PBN-05 | Phase 2 | Complete |
+| PBN-06 | Phase 2 | Complete |
+| PBN-07 | Phase 6 | Pending |
+| PBN-08 | Phase 2 | Complete |
 | PBN-09 | Phase 8 | Pending |
 | PBC-01 | Phase 1 | Complete |
-| PBC-02 | Phase 2 | Pending |
-| PBC-03 | Phase 2 | Pending |
-| PBC-04 | Phase 2 | Pending |
+| PBC-02 | Phase 2 | Complete |
+| PBC-03 | Phase 2 | Complete |
+| PBC-04 | Phase 2 | Complete |
 | PBC-05 | Phase 3 | Pending |
 | PBC-06 | Phase 1 | Complete |
-| PBC-07 | Phase 2 | Pending |
+| PBC-07 | Phase 2 | Complete |
 | PBO-01 | Phase 1 | Complete |
 | PBO-02 | Phase 3 | Pending |
 | PBO-03 | Phase 3 | Pending |
