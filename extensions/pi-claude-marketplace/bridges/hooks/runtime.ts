@@ -102,6 +102,8 @@ export interface ForegroundChild {
 export interface ChildReport {
   readonly sessionId: string;
   readonly marks: Readonly<ChildMarks>;
+  /** Whether the child's session ended. */
+  readonly closed: boolean;
 }
 
 /** D-FCH-04: the reports of the children that run their own hooks. */

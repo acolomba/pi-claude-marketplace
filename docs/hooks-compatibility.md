@@ -467,7 +467,8 @@ A skill or command with `context: fork` runs in a pi-subagents child that this e
 - `agent_type` is Claude Code's name of the fork's agent, such as `Explore` or `<plugin>:<agent>`, and not the name of the agent that pi-subagents runs. A background fork's child takes the name from its launch.
 - A waiting fork runs its tool hooks, `SubagentStart`, and `SubagentStop`, or `StopFailure` when it fails, in the child (D-FCH-03, D-FCH-04). `agent_id` is the id of the child's Pi session. `agent_transcript_path` is the child's session file, and the field is left out when the file does not exist as the hooks run.
 - The tool limits of the fork's skill still hold after a hook. The child checks each call before the hooks and once more after them, so a hook cannot rewrite a call into one that `disallowed-tools` names.
-- When the hooks could not start in a waiting fork's child, the main session observes the fork from its first sign of work. `agent_id` is then the fork's request id.
+- A waiting fork that you detach with pi-subagents' `/subagents-detach` works on, and its child runs its own end event later. The main session runs none at the detach.
+- When the hooks could not start in a waiting fork's child, the main session observes the fork from its first sign of work. `agent_id` is then the fork's request id. If you detach this fork, the main session runs `StopFailure` at the detach.
 - No main `Stop` runs after a waiting typed fork, because no model turn runs. Claude Code runs it there.
 - In a waiting fork's child, no plugin MCP tool is offered (FGCHILDHOOK-01).
 
@@ -480,7 +481,7 @@ The scenarios in [`features/skill/fork.feature`](../features/skill/fork.feature)
 - `features/skill/fork.feature:896`: a waiting fork's child runs its tool hooks with Claude Code's agent name.
 - `features/skill/fork.feature:933`: a waiting fork refuses a call that a hook rewrote into one that `disallowed-tools` names.
 - `features/skill/fork.feature:972`: a waiting fork still refuses a limited tool when a hook fails.
-- `features/skill/fork.feature:1013`: a waiting fork that the user detaches keeps its limits and goes on with its work.
+- `features/skill/fork.feature:1013`: a waiting fork that the user detaches keeps its limits, goes on with its work, and runs one `SubagentStop` when it ends.
 
 #### Input and matcher
 

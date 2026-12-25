@@ -45,6 +45,8 @@ export type AttachChildHooks = (pi: ExtensionAPI, asker: ChildHooksAsker) => Pro
 export interface OfferedReport {
   readonly sessionId: string;
   readonly marks: { readonly started: boolean; readonly ended: boolean };
+  /** Whether the child's session ended. */
+  readonly closed: boolean;
 }
 
 /** D-FCH-04: the reports of the children that run their own hooks. */
@@ -181,6 +183,7 @@ export function offeredReports(slot: object = globalThis): OfferedReports {
           : {
               sessionId: report.sessionId,
               marks: { started: report.marks.started, ended: report.marks.ended },
+              closed: report.closed,
             };
       } catch {
         return undefined;

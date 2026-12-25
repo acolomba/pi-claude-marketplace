@@ -323,7 +323,8 @@ describe("offeredReports", () => {
       offerOf({
         reports: {
           expected: (child, launcher) => child === "child-1" && launcher === "main-1",
-          of: (key) => (key === "child-1" ? { sessionId: "child-1", marks } : undefined),
+          of: (key) =>
+            key === "child-1" ? { sessionId: "child-1", marks, closed: true } : undefined,
         },
       }),
       slot,
@@ -342,7 +343,7 @@ describe("offeredReports", () => {
     assert.deepStrictEqual(answers, {
       expected: true,
       stranger: false,
-      report: { sessionId: "child-1", marks: { started: true, ended: false } },
+      report: { sessionId: "child-1", marks: { started: true, ended: false }, closed: true },
       unknown: undefined,
     });
   });
@@ -353,7 +354,10 @@ describe("offeredReports", () => {
     const marks = { started: true, ended: false };
     publishChildHooks(
       offerOf({
-        reports: { expected: () => false, of: () => ({ sessionId: "child-1", marks }) },
+        reports: {
+          expected: () => false,
+          of: () => ({ sessionId: "child-1", marks, closed: false }),
+        },
       }),
       slot,
     );
@@ -366,6 +370,7 @@ describe("offeredReports", () => {
     assert.deepStrictEqual(report, {
       sessionId: "child-1",
       marks: { started: true, ended: false },
+      closed: false,
     } satisfies OfferedReport);
   });
 

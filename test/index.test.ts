@@ -4144,8 +4144,8 @@ test("D-FCH-04: a load still reads what a child and a fork's child reported once
   assert.deepStrictEqual(
     ["child-1", "pcm-fork-1"].map((key) => main.runtime.childReports?.of(key)),
     [
-      { sessionId: "child-1", marks },
-      { sessionId: "child-2", marks },
+      { sessionId: "child-1", marks, closed: false },
+      { sessionId: "child-2", marks, closed: false },
     ],
   );
 });
@@ -4252,7 +4252,11 @@ test("FCH-05: a second load in the process changes nothing of the open session's
   assert.strictEqual(Reflect.get(globalThis, CHILD_HOOKS_SLOT), held);
   assert.deepStrictEqual(requiredEntries(), entries);
   assert.deepStrictEqual(answers, [OWNED_BLOCK]);
-  const report = { sessionId: "child-1", marks: { started: true, ended: false } };
+  const report = {
+    sessionId: "child-1",
+    marks: { started: true, ended: false },
+    closed: false,
+  };
   assert.deepStrictEqual(
     [main, inner].map(({ runtime }) => runtime.childReports?.of("child-1")),
     [report, report],

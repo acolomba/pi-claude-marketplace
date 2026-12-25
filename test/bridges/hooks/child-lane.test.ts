@@ -310,6 +310,7 @@ describe("attach", () => {
     assert.deepStrictEqual(hooks.reports.of("child-1"), {
       sessionId: "child-1",
       marks: { started: true, ended: false },
+      closed: false,
     });
   });
 
@@ -336,6 +337,7 @@ describe("attach", () => {
     assert.deepStrictEqual(hooks.reports.of("demo-fork-1"), {
       sessionId: "child-1",
       marks: { started: true, ended: false },
+      closed: false,
     });
   });
 
@@ -623,12 +625,13 @@ describe("reports", () => {
     assert.deepStrictEqual(afterShutdown, {
       sessionId: "child-1",
       marks: { started: true, ended: false },
+      closed: true,
     });
     assert.deepStrictEqual(
       { afterNewLoad, expectedAgain },
       { afterNewLoad: undefined, expectedAgain: true },
     );
-    assert.deepStrictEqual(hooks.reports.of("child-1"), afterShutdown);
+    assert.deepStrictEqual(hooks.reports.of("child-1"), { ...afterShutdown, closed: false });
   });
 
   test("D-FCH-04: a new load of a session keeps the reports of the other children", async (t) => {

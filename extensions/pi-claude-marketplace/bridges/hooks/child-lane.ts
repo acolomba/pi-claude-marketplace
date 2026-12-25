@@ -122,7 +122,13 @@ export function createChildHooks(deps: ChildHooksDeps): ChildHooks {
     },
     of(key) {
       const report = kept.get(key);
-      return report && { sessionId: report.sessionId, marks: { ...report.marks } };
+      return (
+        report && {
+          sessionId: report.sessionId,
+          marks: { ...report.marks },
+          closed: report.closed,
+        }
+      );
     },
   };
 

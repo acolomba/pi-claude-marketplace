@@ -622,10 +622,13 @@ const EVERY_EVENT = {
 } as const;
 
 // The report of the child of `FORK`, under its agent's name.
-function reportOf(marks: { readonly started: boolean; readonly ended: boolean }): ChildReports {
+function reportOf(
+  marks: { readonly started: boolean; readonly ended: boolean },
+  closed = true,
+): ChildReports {
   return {
     expected: () => false,
-    of: (key) => (key === FORK.agent ? { sessionId: "child-session", marks } : undefined),
+    of: (key) => (key === FORK.agent ? { sessionId: "child-session", marks, closed } : undefined),
   };
 }
 
@@ -675,6 +678,33 @@ for (const { marks, seen } of [
         pluginId,
         (event as { readonly agent_id: string }).agent_id,
       ]),
+      seen,
+    );
+  });
+}
+
+for (const { started, seen } of [
+  { started: true, seen: [] },
+  { started: false, seen: ["starter"] },
+]) {
+  test(`D-FCH-04: the main session runs no end event for a detached fork that ${started ? "started" : "did not start"} itself`, async () => {
+    // arrange
+    const { executor, observed } = hookRecorder();
+    const session = mainSession(undefined);
+    const observer = createForkHookObserver(
+      runtimeOf(EVERY_EVENT, reportOf({ started, ended: false }, false)),
+      session.pi,
+      executor,
+    );
+
+    // act
+    await observer.started(session.ctx, FORK);
+    await observer.failed(session.ctx, { ...FORK, error: "Detached at user request." });
+    await observer.stopped(session.ctx, { ...FORK, finalOutput: "Done.", runId: undefined });
+
+    // assert
+    assert.deepStrictEqual(
+      observed.map(({ pluginId }) => pluginId),
       seen,
     );
   });

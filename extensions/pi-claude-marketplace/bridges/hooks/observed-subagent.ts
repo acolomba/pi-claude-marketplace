@@ -13,6 +13,11 @@
 // child whoever runs them. Without a report it is the fork's request id, the
 // one id that pi-subagents' `started` event and its response share.
 //
+// pi-subagents answers for an attached child only after the child's session
+// ended, and that closes the child's report. So a report that is open when the
+// runner reports the end is that of a child that the user detached. It still
+// works and runs its own end event, and the main session runs none.
+//
 // The observer of `subagent` calls checks the marks before it comes here, and
 // finds a report by the child's session id. So the check is in the fork's
 // observer, and not in `runObservedSubagentStop`.
@@ -161,14 +166,15 @@ export interface ForkHookObserver {
 }
 
 // D-FCH-04: the child whose `event` the main session runs, or undefined when
-// the child ran that event itself.
+// the child ran that event itself, or when it works on and will run its end.
 function unmarkedChild(
   runtime: HooksRuntime,
   { agent, agentId, agentType }: ForkChild,
   event: keyof ChildMarks,
 ): ObservedChild | undefined {
   const report = runtime.childReports?.of(agent);
-  return report?.marks[event] === true
+  const worksOn = event === "ended" && report?.closed === false;
+  return worksOn || report?.marks[event] === true
     ? undefined
     : { agentId: report?.sessionId ?? agentId, agentType };
 }

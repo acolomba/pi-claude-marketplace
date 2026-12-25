@@ -1010,7 +1010,7 @@ Feature: Skill fork
       | info     | PreToolUse:Write hook error: Failed with non-blocking status code: boom |
     Then the project has no file "out.txt" after the fork
 
-  Scenario: A waiting fork that the user detaches goes on under its limits
+  Scenario: A waiting fork that the user detaches goes on under its limits and runs its own end hooks
     Given pi runs with the scripted model and these companions:
       | companion    |
       | pi-subagents |
@@ -1030,6 +1030,11 @@ Feature: Skill fork
 
       Write the notes.
       """
+    Given the published plugin "demo" of the marketplace "fixtures" has these hooks, each recording its runs:
+      | name    | event         | matcher |
+      | start   | SubagentStart |         |
+      | stop    | SubagentStop  |         |
+      | failure | StopFailure   |         |
     Given the marketplace "fixtures" is added to the project scope
     Given the user has run "/claude:plugin install demo@fixtures --scope project", which did not fail
     Given the user has reloaded pi
@@ -1054,3 +1059,7 @@ Feature: Skill fork
       | tool result | write failed: Permission to use Write has been denied.                                                                              |
     Then the project file "notes.txt" has the text "kept\n" after a tool hook
     Then the project has no file "out.txt" after a tool hook
+    Then the hooks record these runs:
+      | event         | session | agent type      | agent id | stop hook active | last assistant message | cwd           | transcript path | arguments | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                        | CLAUDE_PLUGIN_DATA                                         | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE | CLAUDE_CODE_CHILD_SESSION | CLAUDE_PID | agent transcript path |
+      | SubagentStart | first   | general-purpose | second   |                  |                        | {project dir} |                 | start     | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |                       |
+      | SubagentStop  | first   | general-purpose | second   | false            | The notes are done.    | {project dir} |                 | stop      | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   | {child session file}  |

@@ -3719,7 +3719,7 @@ function reportedSession(...awaited: readonly string[]): {
       launcher === MAIN_SESSION && awaited.includes(child) && !marks.has(child),
     of: (key) => {
       const left = marks.get(key);
-      return left === undefined ? undefined : { sessionId: key, marks: { ...left } };
+      return left === undefined ? undefined : { sessionId: key, marks: { ...left }, closed: true };
     },
   };
   const runtime = childRuntime({ childReports });
