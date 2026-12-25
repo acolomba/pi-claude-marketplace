@@ -88,7 +88,7 @@ The six supported events are UserPromptSubmit, UserPromptExpansion, PreToolUse, 
 
 ## Local requests for pi-subagents
 
-The [delegation limits draft](../../.planning/upstream/pi-subagents-delegation-limits.md) covers turn counts, malformed calls, terminal usage and cancellation. The [hook lifecycle draft](../../.planning/upstream/pi-subagents-hook-lifecycle.md) covers guard readiness, scoped foreground hooks and background refusal. Both remain local under D-RG-02.
+The [delegation limits draft](../../.planning/upstream/pi-subagents-delegation-limits.md) covers turn counts, malformed calls, terminal usage and cancellation. The [hook lifecycle draft](../../.planning/upstream/pi-subagents-hook-lifecycle.md) covers the end of a child, required child extensions under a ceiling and background refusal. Both remain local under D-RG-02.
 
 ## Not verified
 

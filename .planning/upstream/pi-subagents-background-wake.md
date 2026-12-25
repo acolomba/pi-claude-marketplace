@@ -1,8 +1,8 @@
 # pi-subagents background start without a wake
 
-Local draft for pi-subagents 0.89.2 under [D-RG-02 and D-RG6-02](../PROJECT.md). Nothing sent.
+Local draft for pi-subagents 0.89.2 under [D-RG-02, D-RG6-02 and D-FCH-03](../PROJECT.md). Nothing sent.
 
-It would unblock a forked skill that waits for its child in a runner process, where every plugin hook and plugin MCP tool works, as in Claude Code.
+It would unblock a forked skill that waits for its child in a runner process, where the plugin's MCP tools work, as in Claude Code.
 
 ## What the user sees
 
@@ -10,7 +10,7 @@ In Claude Code, a skill with `context: fork` runs in a subagent. With `backgroun
 
 pi-subagents has two ways to start such a child from an extension, and each one lacks a part:
 
-- A structured delegation waits for the child. But the child runs in Pi's own process and loads no other extension, so the plugin's hooks and MCP tools are missing there. This extension uses the delegation for a waiting skill.
+- A structured delegation waits for the child. But the child runs in Pi's own process and loads no ambient extension, so the plugin's MCP tools are missing there. The plugin's hooks do run in it since 2026-12-24 (D-FCH-03). This extension uses the delegation for a waiting skill.
 - An RPC `spawn` starts the child in a runner process, where the extensions load. But at the end pi-subagents always sends its completion notice, and that notice starts a turn of the model. A caller that waited for the child already has the result, so the turn is unwanted.
 
 The [measured behavior of both programs](../../docs/research/claude-forked-skills.md#two-lanes) is recorded in this repository.
