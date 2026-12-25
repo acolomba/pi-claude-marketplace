@@ -14,7 +14,15 @@
 // The manifest of the checkout still names index.ts, so a checkout and an
 // install from git run the TypeScript source and need no build.
 
-import { copyFileSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import {
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { isBuiltin } from "node:module";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -22,7 +30,10 @@ import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
 
 const projectRoot = path.resolve(fileURLToPath(new URL("..", import.meta.url)));
-const outputDir = path.join(projectRoot, "dist", "package");
+// A test builds into a folder of its own. Such a folder must be new, because
+// only the default one is emptied first.
+const requestedDir = process.argv[2];
+const outputDir = path.resolve(requestedDir ?? path.join(projectRoot, "dist", "package"));
 const extensionPath = "extensions/pi-claude-marketplace";
 const extensionRoot = path.join(projectRoot, extensionPath);
 const entries = ["index", "fork-child", "child-hooks"];
@@ -110,7 +121,15 @@ async function buildEntry(entry, hostPackages) {
   }
 
   const [output] = Object.values(result.metafile.outputs);
-  const externals = output.imports.filter(({ external }) => external).map(({ path: id }) => id);
+  const externalImports = output.imports.filter(({ external }) => external);
+  // `compileFunction` has no loader for `import()`, so one that stays in a
+  // bundle would fail only in the published package.
+  const dynamic = externalImports.find(({ kind }) => kind === "dynamic-import");
+  if (dynamic !== undefined) {
+    throw new Error(`${entry} loads "${dynamic.path}" with import(), which a bundle cannot do`);
+  }
+
+  const externals = externalImports.map(({ path: id }) => id);
   const hostModules = [...new Set(externals)].filter((id) => !isBuiltin(id)).sort();
   writeFileSync(
     path.join(outputDir, extensionPath, `${entry}.js`),
@@ -154,11 +173,20 @@ function publishedManifest(source) {
 async function main() {
   const source = readJson(path.join(projectRoot, "package.json"));
   const hostPackages = Object.keys(source.peerDependencies);
-  rmSync(outputDir, { recursive: true, force: true });
+  if (requestedDir === undefined) {
+    rmSync(outputDir, { recursive: true, force: true });
+  } else if (existsSync(outputDir)) {
+    throw new Error(`${outputDir} already exists`);
+  }
+
   mkdirSync(path.join(outputDir, extensionPath), { recursive: true });
 
   const inputs = await Promise.all(entries.map((entry) => buildEntry(entry, hostPackages)));
-  for (const file of source.files) {
+  // npm adds these to a package from its root by itself, so `files` omits them.
+  const automatic = readdirSync(projectRoot).filter((name) =>
+    /^(?:COPYING|README\..+\.md)$/.test(name),
+  );
+  for (const file of [...source.files, ...automatic]) {
     mkdirSync(path.dirname(path.join(outputDir, file)), { recursive: true });
     copyFileSync(path.join(projectRoot, file), path.join(outputDir, file));
   }
@@ -171,7 +199,9 @@ async function main() {
     path.join(outputDir, "package.json"),
     `${JSON.stringify(publishedManifest(source), null, 2)}\n`,
   );
-  process.stdout.write(`Built the npm package in ${path.relative(projectRoot, outputDir)}\n`);
+  process.stdout.write(
+    `Built the npm package in ${path.relative(projectRoot, outputDir) || outputDir}\n`,
+  );
 }
 
 await main();

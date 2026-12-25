@@ -12,18 +12,20 @@ import { runJsonOutputRuntime } from "./json-output-runtime.ts";
 
 const REPO_ROOT = fileURLToPath(new URL("../../", import.meta.url));
 
-// The package is unpacked outside the checkout, so nothing it needs can come
-// from the checkout's `node_modules`.
-test("the packed npm package adds a marketplace in real Pi and ships no TypeScript", async (t) => {
+// The package is built and unpacked in a temporary folder, so `dist/` of the
+// checkout stays as it is and the package cannot load anything from the
+// checkout's `node_modules`. The test also loads the two entries of a child process,
+// which the manifest does not name.
+test("the packed npm package loads in real Pi, adds a marketplace, and ships no TypeScript", async (t) => {
   // arrange
   const root = await mkdtemp(path.join(tmpdir(), "pi-cm-package-"));
   t.after(() => rm(root, { recursive: true, force: true }));
-  execFileSync(process.execPath, ["scripts/build-package.mjs"], { cwd: REPO_ROOT });
-  execFileSync("npm", ["pack", "./dist/package", "--silent", "--pack-destination", root], {
-    cwd: REPO_ROOT,
-  });
-  const [tarball] = await readdir(root);
-  assert.ok(tarball !== undefined);
+  const built = path.join(root, "built");
+  execFileSync(process.execPath, ["scripts/build-package.mjs", built], { cwd: REPO_ROOT });
+  const tarball = execFileSync("npm", ["pack", built, "--silent", "--pack-destination", root], {
+    cwd: root,
+    encoding: "utf8",
+  }).trim();
   execFileSync("tar", ["-xzf", tarball], { cwd: root });
   const packageRoot = path.join(root, "package");
   const manifest = JSON.parse(await readFile(path.join(packageRoot, "package.json"), "utf8")) as {
@@ -53,17 +55,27 @@ test("the packed npm package adds a marketplace in real Pi and ships no TypeScri
   // assert
   assert.strictEqual(run.exitCode, 0);
   assert.strictEqual(run.stderr, "");
-  const outcomes = run.records.flatMap((record) => {
+  const payloads = run.records.flatMap((record) => {
     const entry = record.entry as
-      { customType?: string; data?: Record<string, unknown> } | undefined;
+      { customType?: string; data: { origin: { invocationId: string } } } | undefined;
     return record.type === "entry_appended" && entry?.customType === "claude-plugin"
       ? [entry.data]
       : [];
   });
-  assert.deepStrictEqual(
-    outcomes.map((data) => [data?.kind, data?.severity]),
-    [["cascade", "info"]],
-  );
+  assert.deepStrictEqual(payloads, [
+    {
+      schemaVersion: 1,
+      kind: "cascade",
+      origin: {
+        kind: "command",
+        commandId: "marketplace add",
+        invocationId: payloads[0]?.origin.invocationId,
+      },
+      severity: "info",
+      needsReload: false,
+      marketplaces: [{ name: "packed", scope: "user", status: "added", plugins: [] }],
+    },
+  ]);
   const files = await readdir(packageRoot, { recursive: true });
   assert.deepStrictEqual(
     files.filter((file) => file.endsWith(".ts")),
