@@ -40,7 +40,7 @@ batches, maintenance and recovery. Phase numbering starts again at 1.
 
 - [x] **Phase 1: Persistent Browser and First Install** - Open an empty or populated browser, install one plugin and see the result in place. (completed 2026-12-23)
 - [x] **Phase 2: Search and Navigation** - Search the complete catalog and keep your place across tabs, filters and terminal sizes. (completed 2026-12-24)
-- [ ] **Phase 3: Fetch, Messages and Reload** - Follow slow operations, recover from failures and activate real changes.
+- [x] **Phase 3: Fetch, Messages and Reload** - Follow slow operations, recover from failures and activate real changes. (completed 2026-12-25)
 - [ ] **Phase 4: Compatibility and Batch Installs** - Review the offered version and install selected plugins with explicit choices.
 - [ ] **Phase 5: Installed Plugin Management** - Change installed records and review the consequences of removing plugins or dependencies.
 - [ ] **Phase 6: Marketplace Management** - Add, inspect, refresh and remove marketplaces in the intended scopes.
@@ -230,7 +230,7 @@ Retire the temporary result view in D-PBT-05. Restore the two-row limit and “S
   4. Open plugin reads current data. Retry keeps the original scope, layer and options, skips resolved work and asks again before destructive changes. Ineligible actions disappear.
   5. Activation notices remain independent of Pending. Settings joins the tab strip with its first action. Reload now from Settings or the prompt returns control to Pi with the changed artifacts active. A failed reload gives a supported recovery path.
 
-**Plans**: 8/8 plans executed in 8 waves
+**Plans**: 8/8 plans complete in 8 waves
 **UI hint**: yes
 
 Plans:
@@ -339,7 +339,7 @@ the same Inherit choice as the prototype’s Autoapply matrix.
 |-------|----------------|--------|-----------|
 | 1. Persistent Browser and First Install | 17/17 | Complete    | 2026-12-23 |
 | 2. Search and Navigation | 9/9 | Complete    | 2026-12-24 |
-| 3. Fetch, Messages and Reload | 8/8 | In Progress | - |
+| 3. Fetch, Messages and Reload | 8/8 | Complete    | 2026-12-25 |
 | 4. Compatibility and Batch Installs | 0/TBD | Not started | - |
 | 5. Installed Plugin Management | 0/TBD | Not started | - |
 | 6. Marketplace Management | 0/TBD | Not started | - |

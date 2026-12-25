@@ -44,14 +44,21 @@ marketplaces in one persistent terminal browser backed by real command results.
 - Info shows the cached facts of a plugin offline, with the runtime state of
   its MCP servers. The browser fits a terminal of 60 by 20 and above.
 
+**Validated in [Phase 3](phases/03-fetch-messages-and-reload/03-VERIFICATION.md) on 2026-12-25**
+
+- Fetch gets the source of one plugin, of a marketplace or of a scope, with
+  progress and Cancel. The browser stays usable while an operation runs.
+- Messages keeps every result of the session, with Open plugin, Retry and
+  Clear. Reload now activates changes without a restart of Pi.
+
 **Remaining features**
 - Complete bulk actions, plugin lifecycle and marketplace management.
   Preview the offered version, compatibility and destructive consequences.
 - Keep Browse selections separate from Pending. Show Apply before a
-  nonempty plan. Support Messages, Autoapply, Import, Reset and Reload.
+  nonempty plan. Support Autoapply, Import and Reset.
 - Include AAPINHERIT-01. Allow On, Off and Inherit in the Autoapply
   matrix and typed command. Inherit clears only the chosen layer's key.
-- Keep Pi responsive through progress, cancellation, failure and recovery.
+- Keep Pi responsive in each new operation.
   Match the prototype in a running Pi terminal and cover every functional
   branch with production Cucumber scenarios in the phase that delivers it.
 
@@ -3307,4 +3314,4 @@ _Last updated: 2026-12-19 after D-NBC-01 gained the refusal of a project reset w
 
 _Last updated: 2026-12-19 after the scope-isolation milestone closed: its section is now a Previous Milestone with a status, Active names no milestone, and Validated gains two entries._
 
-_Last updated: 2026-12-24 after Phase 2 of plugin-browser-tui passed acceptance._
+_Last updated: 2026-12-25 after Phase 3 of plugin-browser-tui passed acceptance._

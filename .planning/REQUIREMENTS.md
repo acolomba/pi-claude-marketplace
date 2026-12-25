@@ -92,18 +92,18 @@ The production extension must work independently of files in `.planning/`.
 - [x] **PBC-02**: Type-to-search uses the existing tokenizer, match fields and ranking, including quoted phrases. Users can reach every match without a result cap.
 - [x] **PBC-03**: Users can combine status filters and search the marketplace checklist across scopes. Duplicate marketplace names share one filter. Clearing filters and returning from zero matches preserve eligible selections.
 - [x] **PBC-04**: Rows and Info show current status, version, source, description, components, compatibility reasons, unmet runtime requirements and unset options when known. Remote unknowns stay explicit. Cached reads obey the current freshness and offline rules.
-- [ ] **PBC-05**: Only eligible sources offer Fetch. Plugin, marketplace and bulk fetches inspect the requested targets and refresh details, filters and selections. A failed fetch preserves the previous usable state.
+- [x] **PBC-05**: Only eligible sources offer Fetch. Plugin, marketplace and bulk fetches inspect the requested targets and refresh details, filters and selections. A failed fetch preserves the previous usable state.
 - [x] **PBC-06**: Untrusted catalog text displays as inert text without executing terminal controls, spoofing action rows or breaking cell layout. Preserve original identifiers for command dispatch.
 - [x] **PBC-07**: Large catalogs and histories remain navigable. For a fixed viewport, moving focus formats only visible rows and bounded nearby rows. Check first and last results, filtering, sorting and resize against the complete result set.
 
 ### Operations, results and recovery (PBO)
 
 - [x] **PBO-01**: An action runs the production operation once with the chosen arguments. The browser stays open, refreshes affected data and presents one outcome, including no-ops, skipped items, warnings and failures.
-- [ ] **PBO-02**: During slow work users can see progress and navigate safely. Repeated input cannot start a conflicting operation. Late completions cannot overwrite a newer selection or update a closed browser.
-- [ ] **PBO-03**: Cancelable work exposes cancellation. Users can distinguish completed, canceled and unfinished work. Respect atomic writes, locks and rollback. Never claim a cancellation or rollback that did not occur.
-- [ ] **PBO-04**: Temporary feedback and persistent session Messages match the prototype, including timeout, error retention, counts, scope filters, details, history clearing with Cancel selected and a safe representation of the command.
-- [ ] **PBO-05**: Open plugin reads current data. Retry rechecks eligibility and original scope, layer and options, skips completed work and asks again before destructive changes. Stale or resolved actions disappear.
-- [ ] **PBO-06**: Users see when activation needs Reload independently of Pending. Reload now works from Settings and the activation prompt, returns control to Pi and loads the actual changes. Failure offers a supported recovery path.
+- [x] **PBO-02**: During slow work users can see progress and navigate safely. Repeated input cannot start a conflicting operation. Late completions cannot overwrite a newer selection or update a closed browser.
+- [x] **PBO-03**: Cancelable work exposes cancellation. Users can distinguish completed, canceled and unfinished work. Respect atomic writes, locks and rollback. Never claim a cancellation or rollback that did not occur.
+- [x] **PBO-04**: Temporary feedback and persistent session Messages match the prototype, including timeout, error retention, counts, scope filters, details, history clearing with Cancel selected and a safe representation of the command.
+- [x] **PBO-05**: Open plugin reads current data. Retry rechecks eligibility and original scope, layer and options, skips completed work and asks again before destructive changes. Stale or resolved actions disappear.
+- [x] **PBO-06**: Users see when activation needs Reload independently of Pending. Reload now works from Settings and the activation prompt, returns control to Pi and loads the actual changes. Failure offers a supported recovery path.
 - [x] **PBO-07**: Closing, interrupting or reloading the browser leaves Pi usable. Cleanup releases owned listeners, timers and input handlers without taking over Pi’s terminal or writing directly to its output streams.
 
 ### Install and installed plugins (PBL)
@@ -187,15 +187,15 @@ The production extension must work independently of files in `.planning/`.
 | PBC-02 | Phase 2 | Complete |
 | PBC-03 | Phase 2 | Complete |
 | PBC-04 | Phase 2 | Complete |
-| PBC-05 | Phase 3 | Pending |
+| PBC-05 | Phase 3 | Complete |
 | PBC-06 | Phase 1 | Complete |
 | PBC-07 | Phase 2 | Complete |
 | PBO-01 | Phase 1 | Complete |
-| PBO-02 | Phase 3 | Pending |
-| PBO-03 | Phase 3 | Pending |
-| PBO-04 | Phase 3 | Pending |
-| PBO-05 | Phase 3 | Pending |
-| PBO-06 | Phase 3 | Pending |
+| PBO-02 | Phase 3 | Complete |
+| PBO-03 | Phase 3 | Complete |
+| PBO-04 | Phase 3 | Complete |
+| PBO-05 | Phase 3 | Complete |
+| PBO-06 | Phase 3 | Complete |
 | PBO-07 | Phase 1 | Complete |
 | PBL-01 | Phase 4 | Pending |
 | PBL-02 | Phase 1 | Complete |
