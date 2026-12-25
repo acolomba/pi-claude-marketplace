@@ -37,6 +37,57 @@ Feature: Plugin TUI operations
       1\u20131 of 1   Changes applied. Reload now ^R
       """
 
+  Scenario: A second action during an installation only says what still runs
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | app  | 1.0.0   |
+      | lib  | 1.0.0   |
+    Given the marketplace "tools" is added to the project scope
+    Given the marketplace "spare" is published as a dir source
+    Given the marketplace "spare" offers these plugins:
+      | name | version |
+      | kit  | 1.0.0   |
+    Given the marketplace "spare" is added to the user scope
+    Given the user has run "/claude:plugin install kit@spare --scope user"
+    Given pi traces plugin picker file operations
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Right Space Left Enter Enter" in the plugin browser
+    When the user confirms while the companion read is pending
+    When the user presses "Enter" while the browser works and sees "Still installing app. Wait for it to finish."
+    When the user presses "Escape" while the browser works and sees "Installing app…"
+    When the user presses "Escape" while the browser works and sees "❯ ○ app (available)  @tools  [project]"
+    When the user presses "Down" while the browser works and sees "❯ ○ lib (available)  @tools  [project]"
+    When the user presses "Enter" while the browser works and sees "❯ Install"
+    When the user presses "Enter" while the browser works and sees "Still installing app. Wait for it to finish."
+    Then the browser says "Still installing app. Wait for it to finish." above its hints
+    When the user presses "Down" while the browser works and sees "Installing app…"
+    Then the browser says "Installing app…" above its hints
+    When the user presses "Ctrl+R" while the browser works and sees "Still installing app. Wait for it to finish."
+    When the user presses "Escape" while the browser works and sees "Installing app…"
+    When the user presses "Right" while the browser works and sees "❯ ◍ kit (disabled)  @spare  [user]"
+    When the user presses "Space" while the browser works and sees "Still installing app. Wait for it to finish."
+    When the user presses "Right" while the browser works and sees "Installing app…"
+    When the user clicks "Changes applied. Reload now ^R" while the browser works and sees "Still installing app. Wait for it to finish."
+    When the user presses "Right" while the browser works and sees "Installing app…"
+    When the user presses "Right" while the browser works and sees "❯ Reload now"
+    When the user presses "Enter" while the browser works and sees "Still installing app. Wait for it to finish."
+    When the pending browser read finishes
+    Then the plugin browser shows these rows:
+      """
+      ❯ Reload now
+      Reload Pi even when no plugin changes are pending
+      ✓ Installed app.
+      Changes applied. Reload now ^R
+      """
+    Then the installation record of the project scope holds these plugins:
+      | id        | version | enabled |
+      | app@tools | 1.0.0   | true    |
+    When the user presses "Escape" in the plugin browser
+    Then the plugin picker is closed without a duplicate notice
+    When the user quits pi after browsing
+    Then the plugin picker attempts to lock the project scope 1 time during confirmation
+
   Scenario: A result never takes the page of a user who went elsewhere
     Given the marketplace "tools" is published as a dir source
     Given the marketplace "tools" offers these plugins:
@@ -64,6 +115,36 @@ Feature: Plugin TUI operations
       """
     Then the search field shows "l|i"
     Then the tab strip names "Messages (1)"
+
+  Scenario: A result after closing waits for the next browser
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | app  | 1.0.0   |
+      | lib  | 1.0.0   |
+    Given the marketplace "tools" is added to the project scope
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Enter Enter" in the plugin browser
+    When the user confirms while the companion read is pending
+    When the user presses "Ctrl+C" in the plugin browser
+    Then the plugin picker is closed without a duplicate notice
+    When the pending browser read finishes
+    Then the plugin picker is closed without a duplicate notice
+    When the user runs "/claude:plugin list --installed" in the same terminal after closing the plugin picker
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    Then the plugin browser shows these rows:
+      """
+      ❯ ○ lib (available)  @tools  [project]
+      1\u20131 of 1   Changes applied. Reload now ^R
+      """
+    When the user presses "Right Right Right" in the plugin browser
+    Then the tab strip names "Messages (1)"
+    Then the plugin browser shows these rows:
+      """
+      ❯ ✓ Installed app.  [project]
+      /claude:plugin install app@tools --scope project
+      1\u20131 of 1   Changes applied. Reload now ^R
+      """
 
   Scenario: Space changes a plugin without leaving the list
     Given the marketplace "tools" is published as a dir source

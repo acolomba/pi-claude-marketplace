@@ -8,6 +8,9 @@ import {
   holdPickerRead,
   pickerKeys,
   pickerText,
+  pointerCell,
+  pointerCodes,
+  pointerReport,
   sendWhileWorking,
 } from "../../lib/plugin-picker.ts";
 
@@ -34,6 +37,17 @@ When(
   "the user types {string} while the browser works and sees {string}",
   async function (this: ScenarioWorld, text: string, row: string) {
     await sendWhileWorking(this.requireTuiSession(), pickerText(text), pickerText(row));
+  },
+);
+
+When(
+  "the user clicks {string} while the browser works and sees {string}",
+  async function (this: ScenarioWorld, text: string, row: string) {
+    const tui = this.requireTuiSession();
+    const cell = pointerCell(tui.screenLines(), text);
+    const click = pointerReport(pointerCodes.left, cell);
+    const release = pointerReport(pointerCodes.left, cell, "release");
+    await sendWhileWorking(tui, click + release, pickerText(row));
   },
 );
 

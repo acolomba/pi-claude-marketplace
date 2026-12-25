@@ -1,5 +1,7 @@
 /** @fileoverview What the browser says above its hints about the operation that runs. */
 
+import { visibleWidth } from "@earendil-works/pi-tui";
+
 import { cut } from "./browser-text.ts";
 
 /** Each action as the browser says it while it runs and once it is done. */
@@ -23,4 +25,11 @@ export interface Work {
 /** PBO-02: the row that names the operation until its result shows. */
 export function workRow({ verb, target }: Work, width: number): string {
   return cut(verb + " " + target + "…", width);
+}
+
+/** PBO-02: what an action says that would start a second operation. Only the name is cut. */
+export function stillRow({ verb, target }: Work, width: number): string {
+  const lead = "Still " + verb.toLowerCase() + " ";
+  const advice = ". Wait for it to finish.";
+  return lead + cut(target, width - visibleWidth(lead + advice)) + advice;
 }

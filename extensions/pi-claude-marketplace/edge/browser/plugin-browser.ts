@@ -17,7 +17,7 @@ import { componentSummary, infoRows, marks, pageNote, pluginId, statusWords } fr
 import { clearQuestion, messagePage, messageRows, messagesIn, perWidth } from "./message-rows.ts";
 import { noticeRows } from "./notice-rows.ts";
 import { renewPages } from "./open-pages.ts";
-import { type Work, words, workRow } from "./operation.ts";
+import { stillRow, type Work, words, workRow } from "./operation.ts";
 import { PointerTracker } from "./pointer.ts";
 import { shownCommand, shownText } from "./shown-command.ts";
 import { tabAfter, tabs, tabStrip } from "./tab-strip.ts";
@@ -353,6 +353,8 @@ export class PluginBrowser {
   private reading = false;
   /** The operation that runs, until its result shows. */
   private work: Work | undefined;
+  /** Whether the last input chose something that waits for the end of `work`. */
+  private isRefused = false;
   private pending: Promise<void> | undefined;
   private notice:
     | {
@@ -404,7 +406,9 @@ export class PluginBrowser {
     this.options.exit(next);
   }
   private reloadNow(): void {
-    this.close("reload");
+    if (!this.refuses()) {
+      this.close("reload");
+    }
   }
   private get page() {
     return this.position.page;
@@ -737,6 +741,11 @@ export class PluginBrowser {
     return {
       label,
       run: () => {
+        // PBO-02: a refused action must not read the plugin either.
+        if (this.refuses()) {
+          return;
+        }
+
         const scope = at(scopes, -1);
         const form: Form = {
           kind: "form",
@@ -893,17 +902,35 @@ export class PluginBrowser {
       case "detail":
         return this.detailItems(page);
       case "form":
-        return this.formItems(page);
-      case "remove":
-        return this.confirmation("Uninstall", () => {
+        return this.heldItems(this.formItems(page));
+      case "remove": {
+        const submit = () => {
           this.submit(page);
-        });
+        };
+
+        return this.heldItems(this.confirmation("Uninstall", submit));
+      }
+
       case "clear":
         return this.confirmation("Clear", () => {
           this.options.session.clear();
           this.back();
         });
     }
+  }
+  /**
+   * The items of a form or of its question. They keep what was submitted until
+   * the operation ends. Cancel is one of them, because it cannot stop anything.
+   */
+  private heldItems(items: readonly Item[]): Item[] {
+    return items.map((item) => ({
+      ...item,
+      run: () => {
+        if (!this.refuses()) {
+          item.run();
+        }
+      },
+    }));
   }
   /** The two buttons of a question. */
   private confirmation(label: string, run: () => void): Item[] {
@@ -932,6 +959,11 @@ export class PluginBrowser {
         : undefined;
     this.begin(command, plugin, () => this.execute(command, check));
   }
+  /** PBO-02: says once more what runs when something has to wait for its end. */
+  private refuses(): boolean {
+    this.isRefused = this.work !== undefined;
+    return this.isRefused;
+  }
   /**
    * PBO-02: every operation starts here, and none starts while another one runs.
    * `run` ends without an outcome when the browser closed before the command.
@@ -941,7 +973,7 @@ export class PluginBrowser {
     plugin: PluginEntry,
     run: () => Promise<Outcome | undefined>,
   ): void {
-    if (this.work) {
+    if (this.refuses()) {
       return;
     }
 
@@ -1330,6 +1362,7 @@ export class PluginBrowser {
   }
   /** Any input ends a success that the user could read. An error stays (TUI-S61). */
   private settleNotice(): void {
+    this.isRefused = false;
     if (!this.notice?.isError) {
       this.leaveNotice();
     }
@@ -2254,7 +2287,8 @@ export class PluginBrowser {
   /** What stands above the range, in at most so many rows. */
   private feedback(most: number): string[] {
     if (this.work) {
-      return ["  " + workRow(this.work, this.width - 3)];
+      const row = this.isRefused ? stillRow : workRow;
+      return ["  " + row(this.work, this.width - 3)];
     }
 
     if (this.reading) {

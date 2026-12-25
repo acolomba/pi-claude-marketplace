@@ -1340,11 +1340,13 @@ cases.push(
     typed("li"),
     "Enter Enter Down Enter Back Back Right Exit",
   ]),
+  route("W2-busy", siblingsOfProject, "X Enter Enter Enter Back Enter Down Back Right Exit"),
   route("W3-late", catalog([tools(project)], [app, lib, lintOffer]), [
     "X Enter Enter Enter Back",
     typed("li"),
     "Left Back Back Exit",
   ]),
+  route("W4-closed", siblingsOfProject, "X Enter Enter Enter Back Exit"),
   route("W5-toggle", twoHeld, "X Right Down Space Exit"),
   route("W6-away", twoHeld, "X Right Space Down Right Left Exit"),
   route("W7-unread", twoHeld, "X Right Down Space Right Right Enter Back Exit"),

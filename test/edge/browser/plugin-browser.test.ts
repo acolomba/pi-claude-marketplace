@@ -1453,7 +1453,7 @@ test("rejects repeated confirmation while a write is outstanding", async () => {
   pending.resolve(outcome());
   await view.browser.settle();
   // assert
-  assert.match(busy, /Installing fmt…/u);
+  assert.match(busy, /\nStill installing fmt\. Wait for it to finish\.\n/u);
   assert.equal(view.calls.length, 3);
   assert.equal(view.exits(), 1);
 });
@@ -6274,5 +6274,144 @@ describe("a change with Space", () => {
     assert.deepStrictEqual(linesOf(view), [["Disabled held."]]);
     assert.equal(view.session.reloadDue, true);
     assert.equal(view.exits(), 1);
+  });
+});
+
+describe("a second operation while one runs", () => {
+  const still = (row: string) =>
+    row
+      .replace(
+        /^(I)nstalling|^(U)ninstalling|^(D)isabling/u,
+        (verb) => "Still " + verb.toLowerCase(),
+      )
+      .replace("…", ". Wait for it to finish.");
+  const both = { layer: "both" } as const;
+  const markets = [
+    market([
+      plugin({ name: "app" }),
+      plugin({ name: "lib" }),
+      plugin({ name: "solo" }),
+      installed({ name: "held", ...both }),
+      installed({ name: "off", status: "disabled" }),
+    ]),
+    market([plugin({ name: "app", scope: "user" }), installed({ name: "solo", scope: "user" })], {
+      scope: "user",
+    }),
+  ];
+  const toLists = [escape, escape];
+  const toHeld = [right, enter];
+  const inert = "\x1b[24~";
+  const running = {
+    install: { start: toInstall, row: "Installing app…" },
+    disable: { start: [...toHeld, enter, down, enter], row: "Disabling held…" },
+    uninstall: {
+      start: [...toHeld, down, enter, down, enter, right, enter],
+      row: "Uninstalling held…",
+    },
+  };
+  const press = (input: string) => (view: View) => {
+    view.browser.handleInput(input);
+  };
+
+  const pressOn = (text: string) => (view: View) => {
+    click(view, text);
+  };
+
+  for (const { name, during = "install", keys = [], act } of [
+    { name: "Install on the form", act: press(enter) },
+    { name: "Install on the form by click", act: pressOn("❯ Install") },
+    { name: "Scope", keys: [up, up], act: press(enter) },
+    { name: "Scope by click", keys: [up, up], act: pressOn("( ) Project") },
+    { name: "Configuration", keys: [up], act: press(enter) },
+    { name: "Configuration by click", keys: [up], act: pressOn("( ) Local") },
+    { name: "Install", keys: [...toLists, ...Array.from("lib"), enter, enter], act: press(enter) },
+    {
+      name: "Install in another scope",
+      keys: [...toLists, right, end, enter, down, down],
+      act: press(enter),
+    },
+    { name: "Disable plugin", keys: [...toLists, ...toHeld], act: press(enter) },
+    { name: "Uninstall", keys: [...toLists, ...toHeld, down], act: press(enter) },
+    { name: "Uninstall by click", keys: [...toLists, ...toHeld, down], act: pressOn("Uninstall") },
+    { name: "Enable plugin", keys: [...toLists, right, down, enter], act: press(enter) },
+    { name: "Space on Installed", keys: [...toLists, right], act: press(" ") },
+    { name: "Reload now by key", act: press(reloadKey) },
+    { name: "Reload now by click", act: pressOn("Changes applied") },
+    { name: "Reload now in Settings", keys: [...toLists, left], act: press(enter) },
+    { name: "Reload now in Settings by click", keys: [...toLists, left], act: pressOn("❯ Reload") },
+    { name: "Disable on its form", during: "disable", act: press(enter) },
+    { name: "Configuration of Disable", during: "disable", keys: [up], act: press(right) },
+    { name: "Cancel", during: "uninstall", keys: [left], act: press(enter) },
+    { name: "Cancel by click", during: "uninstall", keys: [left], act: pressOn("Cancel") },
+    { name: "Uninstall after the question", during: "uninstall", act: press(enter) },
+    { name: "Uninstall on its form", during: "uninstall", keys: [escape], act: press(enter) },
+    {
+      name: "Configuration of Uninstall",
+      during: "uninstall",
+      keys: [escape, up],
+      act: press(enter),
+    },
+  ] satisfies {
+    name: string;
+    during?: keyof typeof running;
+    keys?: string[];
+    act: (view: View) => void;
+  }[]) {
+    test("PBO-02: " + name + " only says what still runs", async () => {
+      // arrange
+      const { start, row } = running[during];
+      const go = delayedCommand();
+      const view = setup(markets, {
+        perform: (selection) => (selection.action === "info" ? answer(selection) : go.promise),
+      });
+      view.session.changed();
+      const before = await view.press(...start, ...keys);
+      const { length } = view.calls;
+
+      // act
+      act(view);
+      await setImmediate();
+      const refused = view.screen();
+      const after = view.key(inert);
+
+      // assert
+      assert.ok(before.includes("\n" + row + "\n"), before);
+      assert.equal(refused, before.replace("\n" + row + "\n", "\n" + still(row) + "\n"));
+      assert.equal(after, before);
+      assert.equal(view.calls.length, length);
+      assert.equal(view.exits(), 0);
+      assert.deepStrictEqual(linesOf(view), []);
+    });
+  }
+
+  test("PBO-02: nothing that was refused runs later, and the result names the submit", async () => {
+    // arrange
+    const { view, finish } = heldBrowser();
+    await view.press(...toInstall, up, enter, down, enter, enter, reloadKey);
+
+    // act
+    await finish(afterInstall());
+    const ended = await view.press(inert);
+
+    // assert
+    assert.deepStrictEqual(actionsOf(view), ["info", "info", "install", "info"]);
+    assert.equal(view.exits(), 0);
+    assert.deepStrictEqual(linesOf(view), [["Installed app."]]);
+    assert.deepStrictEqual(view.session.messages[0]?.commands, [
+      "/claude:plugin install app@tools --scope project",
+    ]);
+    assert.doesNotMatch(ended, /Still|Installing/u);
+  });
+
+  test("PBO-06: Ctrl+R without a due reload does nothing during an operation either", async () => {
+    // arrange
+    const { view } = heldBrowser();
+    const before = await view.press(...toInstall);
+
+    // act
+    const after = view.key(reloadKey);
+
+    // assert
+    assert.equal(after, before);
   });
 });
