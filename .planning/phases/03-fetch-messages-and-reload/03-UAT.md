@@ -8,11 +8,11 @@ updated: 2026-12-25T18:25:21.000Z
 
 ## Independent review
 
-The verifier read the code, ran the real browser and answered every point as
-expected, except the paths in the reports, which it left open. The maintainer
-accepted all 15 points together on 2026-12-25. `human_verification` in
-[03-VERIFICATION.md](03-VERIFICATION.md) says what was tested and what is not
-known for each point.
+The verifier did not answer these points. It left each one to a person, with
+what was tested and what is not known, in `human_verification` of
+[03-VERIFICATION.md](03-VERIFICATION.md). The orchestrator put all 15 to the
+maintainer in short form and recommended to accept them. The maintainer
+accepted them together on 2026-12-25.
 
 ## Current Test
 

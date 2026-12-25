@@ -1,6 +1,6 @@
 ---
 phase: 03-fetch-messages-and-reload
-verified: 2026-12-25T17:01:40Z
+verified: 2026-12-25T18:28:10Z
 status: passed
 score: 13/13 must-haves verified
 covered_files:
@@ -98,7 +98,7 @@ covered_files:
   - "test/edge/register.test.ts"
   - "test/orchestrators/plugin/fetch.test.ts"
   - "test/orchestrators/plugin/list-flow.test.ts"
-covered_digest: "v4:sha256:7c7453f315ae9cb5f7078489af2cd72ae5119b7cf92c676b1797b4e172039345"
+covered_digest: "v4:sha256:4ed300a279333713af68ffc21222fa8040d7e58ebb01e2b29e4f124508c4fd79"
 behavior_unverified: 0
 overrides_applied: 0
 re_verification:
@@ -159,7 +159,7 @@ human_verification:
 # Phase 3: Fetch, Messages and Reload Verification Report
 
 **Phase Goal:** Users can inspect remote plugins, monitor work and recover without restarting Pi.
-**Verified:** 2026-12-25T17:01:40Z
+**Verified:** 2026-12-25T18:28:10Z
 **Status:** passed
 **Re-verification:** Yes, after gap closure (`277a987a`, `d9d86f5a`, documents `9fd5ff25`)
 
@@ -168,6 +168,21 @@ The gap is closed. Info and the plugin page show what the fetch got, also when t
 The full project check passed on `8730b050`: every part of `npm run check`, run in parts by the caller after this verification.
 
 The caller repeated the full evidence on `8730b050` after this verification, and it passed. "Final evidence" in `03-CASES.md` has the counts.
+
+## Re-check of the final evidence
+
+Done on `6ad386ed`, after the caller added the final evidence to `03-CASES.md`. It is the only covered file that changed since `9fd5ff25`; no code, test or script changed. No test was run for this re-check.
+
+| Claim | Result |
+| --- | --- |
+| Comparison: 3,562 cells and 41,183 steps on `8730b050` | Matches the six `matrix.json` files and each `run.json`: none missing, twice or failed. 222 cases; six of them lack the default cell, and K10-refuse adds restored cells |
+| Cucumber with and without faults | The four streams match: 234 and 6 fail with faults, 234 and 6 pass without, with 5,830 and 119 steps. `revision` says `8730b050` |
+| Probe, shared scenarios, self-tests, `test:tui`, audit, ledger | The logs match the counts. The ledger has 240 rows and equals the candidate. `test:modules` passed on `d9d86f5a`, and only documents changed up to `8730b050` |
+| Project check | The logs show no failure in any part, and 430 coverage records, all at 100%. They record no revision and no exit status; their times fall while HEAD was `8730b050` |
+| Paths, credentials and tokens in the reports | No home path outside the checkout and no token shape. The password URL and the token values are invented fixtures or masked |
+| `03-UAT.md` | The 15 questions and expected answers equal `human_verification` word for word, all `pass` |
+
+One sentence in `03-UAT.md` says more than this report did. It says that the verifier answered every point as expected, except the paths. This report did not answer the 15 points. It left each to a person, with what was tested and what stays unknown. The acceptance is the maintainer's, as that file records it.
 
 ## Re-verification
 
@@ -335,7 +350,7 @@ No `TBD`, `FIXME`, `XXX`, `TODO` or `HACK` marker is in a file that the two fixe
 
 ### Human Verification Required
 
-Fifteen questions, each with what was tested and what stays unknown, are in `human_verification` in the frontmatter:
+Fifteen questions, each with what was tested and what stays unknown, are in `human_verification` in the frontmatter. `03-UAT.md` records that the maintainer accepted all of them:
 
 1. Is a kept notice enough when a reload is refused or fails?
 2. Can anything lead a user to restart Pi?
@@ -359,5 +374,5 @@ The browser now reads the plugin of an open page again after an operation, and I
 
 ---
 
-_Verified: 2026-12-25T17:01:40Z_
+_Verified: 2026-12-25T18:28:10Z_
 _Verifier: Claude (gsd-verifier)_
