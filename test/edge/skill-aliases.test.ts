@@ -2315,3 +2315,80 @@ for (const { title, typed, native, expected } of [
     });
   });
 }
+
+test("the menu lists every alias after a lone slash, in place of each skill's Pi row", async () => {
+  // act
+  const suggestions = await aliasSuggestions(
+    "/",
+    [
+      { value: "model", label: "model" },
+      { value: "skill:demo-fancy", label: "skill:demo-fancy" },
+    ],
+    new Map([
+      ["demo:fancy", skillAlias("demo-fancy")],
+      ["demo:other", skillAlias("demo-other")],
+    ]),
+  );
+
+  // assert
+  assert.deepStrictEqual(suggestions, {
+    items: [
+      { value: "model", label: "model" },
+      { value: "demo:fancy", label: "demo:fancy" },
+      { value: "demo:other", label: "demo:other" },
+    ],
+    prefix: "/",
+  });
+});
+
+test("the menu matches an alias without regard to case and puts it first when typed in full", async () => {
+  // act
+  const suggestions = await aliasSuggestions(
+    "/fancy",
+    [{ value: "fancy-notes", label: "fancy-notes" }],
+    new Map([["Fancy", skillAlias("demo-fancy")]]),
+  );
+
+  // assert
+  assert.deepStrictEqual(suggestions, {
+    items: [
+      { value: "Fancy", label: "Fancy" },
+      { value: "fancy-notes", label: "fancy-notes" },
+    ],
+    prefix: "/fancy",
+  });
+});
+
+test("the menu leaves out a command alias that respells a dotted row when the alias holds a dot too", async () => {
+  // arrange
+  const nativeItems = [{ value: "my.plugin.lint", label: "my.plugin.lint" }];
+
+  // act
+  const suggestions = await aliasSuggestions(
+    "/my",
+    nativeItems,
+    new Map([["my.plugin:lint", { kind: "command", name: "my.plugin.lint", menu: NO_MENU }]]),
+  );
+
+  // assert
+  assert.deepStrictEqual(suggestions, { items: nativeItems, prefix: "/my" });
+});
+
+test("D-RG8-04: a refused alias typed in full gets no row of a longer alias", async () => {
+  // arrange
+  const nativeItems = [{ value: "skill:demo-fan", label: "skill:demo-fan" }];
+
+  // act
+  const suggestions = await aliasSuggestions(
+    "/fan",
+    nativeItems,
+    new Map([
+      ["fan", skillAlias("demo-fan")],
+      ["fanout", skillAlias("demo-fanout")],
+    ]),
+    new Set(["skill:demo-fan"]),
+  );
+
+  // assert
+  assert.deepStrictEqual(suggestions, { items: nativeItems, prefix: "/fan" });
+});

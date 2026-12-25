@@ -22,7 +22,7 @@ A frontmatter `name` on a command in a subfolder can differ too. One fragment of
 
 ## Alias suggestions
 
-Pi's terminal menu suggests every alias that contains the typed text, with or without a colon. So `/demo` lists `/demo:fancy`, and `/fan` lists `/demo:fancy` and `/fancy`. The rows of a skill's aliases replace Pi's own `/skill:` row of that skill. Pi's row stays when no alias of the skill matches. An alias that you type in full comes first, because Enter runs the first row.
+Pi's terminal menu suggests every alias that contains the typed text, with or without a colon. So `/demo` lists `/demo:fancy`, and `/fan` lists `/demo:fancy` and `/fancy`. The rows of a skill's aliases replace Pi's own `/skill:` row of that skill. Pi's row stays when no alias of the skill matches. An alias that you type in full comes first, because Enter runs the first row. When you type the full alias of a skill or command that you may not type, the menu adds no alias row.
 
 Skill aliases use a colon on every platform. On Windows, Pi names a plugin command with dots, such as `/demo.lint`. When the menu shows that row, it leaves out `/demo:lint`, which is the same name with a colon.
 
@@ -607,7 +607,6 @@ A faithful Pi-side behavior is possible for these, but it is not built yet:
 - A directory mention attached as a listing, as Claude Code attaches the output of `ls` (D-PG11-06).
 - Images, notebooks, and PDFs as attachments. Claude Code gives each one its own form.
 - Attachment on the two model paths: the `run_plugin_command` tool and the model's read of a skill file (D-PG11-07).
-- Alias suggestions before you type a colon.
 - Plugin MCP tools in a waiting fork's child (FGCHILDHOOK-01).
 - The tool limits of a run in a child that pi-subagents runs in Pi's own process and that is no fork (FGCHILDLIMIT-01).
 - The main `Stop` hook after a waiting typed fork (D-RG6-02).

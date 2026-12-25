@@ -156,7 +156,12 @@ function aliasProvider(
         const offered = [...aliases].filter(
           ([, target]) => !notUserInvocable.has(aliasPiName(target)),
         );
-        return mergeAliasSuggestions(typed, suggestions, offered);
+        // D-RG8-04: when the typed text is a refused alias, the menu adds no
+        // alias row, because Enter would run the row of a longer name.
+        const exact = aliases.get(typed.slice(1));
+        return exact !== undefined && notUserInvocable.has(aliasPiName(exact))
+          ? suggestions
+          : mergeAliasSuggestions(typed, suggestions, offered);
       } catch (err) {
         hookDebugLog(`alias completion skipped: ${errorMessage(err)}`, "skills");
         return suggestions;
