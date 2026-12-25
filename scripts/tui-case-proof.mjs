@@ -485,8 +485,9 @@ function alterTerminal(tui, fault, text, observe) {
   }
 
   if (fault === "lost result") {
-    // A step without quotes shows every row, and the result has a mark of its own.
-    const [, result = /^ {2}[✓⊘] .*$/u] = text.split('"');
+    // A step without quotes shows every row, and the result has a mark of its own. In
+    // Messages it stands two columns further to the right.
+    const [, result = /^ {2}(?: {2})?[✓⊘] .*$/u] = text.split('"');
     tui.screenLines = () => read().map((line) => line.replace(result, ""));
     return;
   }

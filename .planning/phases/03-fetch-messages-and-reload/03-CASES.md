@@ -17,7 +17,7 @@ The letters of the inventory rows G, N, F, R and S are taken by older cases, so 
 
 | Feature | Cases |
 | --- | --- |
-| [reload-now.feature](../../../features/plugin/tui/reload-now.feature) | Z1-key, Z2-click, Z3-settings, Z4-busy |
+| [reload-now.feature](../../../features/plugin/tui/reload-now.feature) | Z1-key, Z2-click, Z3-settings, Z4-busy, Z5-journey |
 | [messages.feature](../../../features/plugin/tui/messages.feature) | G1-empty, G2-list, G3-scope, G4-page, G5-gone, G6-dismiss, G7-many, G8-reopen, G9-cancel, G10-clear, G11-error, G12-fade |
 | [operations.feature](../../../features/plugin/tui/operations.feature) | W1-move, W2-busy, W3-late, W4-closed, W5-toggle, W6-away, W7-unread |
 | [fetch.feature](../../../features/plugin/tui/fetch.feature) | X1-fetch, X2-none, X3-scope, X4-keep, X5-fail |
@@ -47,7 +47,7 @@ A selected tab always stays in the strip, so a pin that stands on a hidden tab f
 
 Gone since Phase 2: the rule that rewrote the strip as one text, the rule that read `Changes applied. Reload now ^R` as the old sentence, and the rule for `Settings`. With 03-02 the rule that hid the tab Messages and its count is gone too, so every frame compares the count. 03-03 ended the rule for `Clear messages ^L` and D-PBT-05, the automatic page of a long result. No rule for Messages is left.
 
-D-PBT-06, the marker of a question without inverse styling, now reads the words of both buttons and covers Clear messages too. The spare row for the later `Reinstall`, due in Phase 5, applies to R13-overflow and R14-long as well, because they now end on the same page as R11 and R14-short.
+D-PBT-06, the marker of a question without inverse styling, now reads the words of both buttons and covers Clear messages too. The spare row for the later `Reinstall`, due in Phase 5, applies to R13-overflow and R14-long as well, because they now end on the same page as R11 and R14-short. It also applies to Z5-journey, whose page has `Fetch` as its fourth action where the other pages have `Install in User scope`.
 
 The pin has more tabs and more rows in Settings, so it needs more keys to reach the same page. On a hidden tab it gets the same key again. On Settings it gets Down until the marker is on `Reload now`. Each of these steps is saved beside the numbered one, as `N-shown-1` and so on, with its frame, its input and its check for a new frame. Only a key can do this. A pointer event that lands on a hidden tab stops the comparison.
 
@@ -61,6 +61,7 @@ Project `tools` offers `app`.
 | Z2-click | A click on the reload notice reloads Pi | `app` is installed in Project, and the running Pi has its skill. `Right Space` disables it. The notice stands three spaces after the range. Pi only: a click on it reloads Pi, and the skill is gone. |
 | Z3-settings | Settings offers Reload now when nothing has changed | After Pi started, another Pi installs `app`. `Left` wraps to Settings: `❯ Reload now`, its description, no field, no range, no notice. Ctrl+R and typed text change nothing. `Right` goes to Browse, `Shift+Tab` back. Pi only: Enter reloads Pi, and the skill of the other Pi's plugin is there. |
 | Z4-busy | A refused reload keeps the notice and says what to do | Pi only. A scripted prompt runs a tool that waits for a file. The browser installs `app`. Ctrl+R closes it and Pi says `The session is busy, so plugins were not reloaded. Wait until it is idle, then use Reload now or /reload.` Opened again, the browser still has the notice. The tool ends, Ctrl+R reloads, and the notice is gone. |
+| Z5-journey | A remote plugin works after Fetch, Install and Reload now | Project `gits` offers the remote plugin `ghp`, and the running Pi has no skill of it. `Enter Enter`: `✓ Fetched ghp.` without a reload notice, after the three requests of one fetch. `Up Enter Enter`: `✓ Installed ghp.` with the notice. The install asks the git host once whether the repository changed (D-SG-10) and downloads nothing. Back on Browse, `Left Left` shows Messages with `✓ Installed ghp.` above `✓ Fetched ghp.` Pi only: Ctrl+R reloads, the same Pi process has the skill, and a new browser has no message and no notice. |
 
 On the pin, Reload now only closes the browser. So the routes of the comparison stop before it. The route of Z4-busy disables an installed plugin on its page and compares the notice there.
 
@@ -76,6 +77,7 @@ Each fault changes what the result step reads, after the real keys. Production s
 | Z2-click | 9 | lost notice | `1–1 of 1` without the notice |
 | Z3-settings | 10 | lost row | no `❯ Reload now` |
 | Z4-busy | 12 | lost notice | `1–1 of 1` without the notice |
+| Z5-journey | 15 | lost result | Messages without `✓ Fetched ghp.` |
 
 ## Messages
 

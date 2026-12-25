@@ -967,6 +967,11 @@ function stageDetails(frame, context, changes) {
     ["R11-agent", "R13-overflow", "R14-control", "R14-short", "R14-long"].includes(context.id) &&
     rowText(rows[8]) === "  Installed components: Skills, Agents" &&
     rowText(rows[15]) === start;
+  // The page has a blank row less on the pin only beside a fourth action of its own.
+  const fourthAction =
+    context.id === "Z5-journey"
+      ? /^ {4}Fetch$/u
+      : /^ {2}(?: {2}|❯ )Install in (User|Project) scope$/u;
   if (
     frame.columns === 60 &&
     rows.length === 20 &&
@@ -974,7 +979,7 @@ function stageDetails(frame, context, changes) {
     changes.some((c) => c.control === "Reinstall") &&
     (companion ||
       (/^ {2}Installed components: Skills(, MCP servers)?$/.test(rowText(rows[8])) &&
-        rows.some((row) => /^ {2}(?: {2}|❯ )Install in (User|Project) scope$/u.test(rowText(row)))))
+        rows.some((row) => fourthAction.test(rowText(row)))))
   ) {
     const [free] = rows.splice(companion ? 14 : 15, 1);
     assert.equal(rowText(free), "");
@@ -1944,6 +1949,7 @@ const lengths = {
   "Z2-click": 4,
   "Z3-settings": 8,
   "Z4-busy": 6,
+  "Z5-journey": 10,
   "G1-empty": 5,
   "G2-list": 20,
   "G3-scope": 23,
@@ -3643,6 +3649,7 @@ if (mode === "--negative") {
       "Z2",
       "Z3",
       "Z4",
+      "Z5",
       "G1",
       "G2",
       "G3",

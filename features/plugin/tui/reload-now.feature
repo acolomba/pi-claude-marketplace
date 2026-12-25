@@ -2,7 +2,7 @@ Feature: Plugin TUI reload now
 
   Reload now makes Pi load what the browser changed, with no typed command and no restart.
   The scenarios install local plugins in a real Pi terminal and ask that Pi which skills it has. One of them reloads
-  while a prompt runs, which Pi cannot do.
+  while a prompt runs, which Pi cannot do. The last one takes a plugin from a git repository to a skill that works.
 
   Scenario: Reload now activates the plugin that the browser installed
     Given the marketplace "tools" is published as a dir source
@@ -120,4 +120,73 @@ Feature: Plugin TUI reload now
       """
       ❯ ● app (installed)  @tools  [project]
       1\u20131 of 1
+      """
+
+  Scenario: A remote plugin works after Fetch, Install and Reload now
+    Given the git repository "ghp" holds these plugins:
+      | name | version | path |
+      | ghp  | 1.0.0   |      |
+    Given the marketplace "gits" is published as a dir source
+    Given the marketplace "gits" offers these plugins from git repositories:
+      | name | source kind | repository | pinned |
+      | ghp  | github      | ghp        | false  |
+    Given the marketplace "gits" is added to the project scope
+    Given the browser terminal loads the plugin registry probe
+    Given the running pi has no skill "ghp-skill"
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Enter Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ ghp
+      Status:       ○ available
+      Marketplace:  gits
+      Version:      1.0.0
+      Components: Skills
+      Install
+      ❯ Fetch
+      Info
+      ✓ Fetched ghp.
+      """
+    Then the git host receives these requests:
+      | method | path                                            | status |
+      | GET    | /acme/ghp.git/info/refs?service=git-upload-pack | 200    |
+      | POST   | /acme/ghp.git/git-upload-pack                   | 200    |
+      | POST   | /acme/ghp.git/git-upload-pack                   | 200    |
+    When the user presses "Up Enter Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ ghp
+      Status:       ● installed
+      Marketplace:  gits
+      Scope:        project
+      Version:      1.0.0
+      Installed components: Skills
+      Disable plugin
+      Uninstall
+      Fetch
+      ❯ Info
+      ✓ Installed ghp.
+      Changes applied. Reload now ^R
+      """
+    Then the git host receives these requests:
+      | method | path                                            | status |
+      | GET    | /acme/ghp.git/info/refs?service=git-upload-pack | 200    |
+      | POST   | /acme/ghp.git/git-upload-pack                   | 200    |
+    When the user presses "Escape Left Left" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ❯ ✓ Installed ghp.  [project]
+      /claude:plugin install ghp@gits --scope project
+      ✓ Fetched ghp.  [project]
+      /claude:plugin fetch ghp@gits --scope project
+      1\u20132 of 2   Changes applied. Reload now ^R
+      """
+    When the user presses "Ctrl+R" in the plugin browser, which reloads pi
+    Then the plugin picker is closed without a duplicate notice
+    Then the running pi has the skill "ghp-skill"
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Left Left" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      No messages. Operation results appear here.
       """

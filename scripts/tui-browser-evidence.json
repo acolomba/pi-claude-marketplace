@@ -165,6 +165,7 @@
   ["Z2-click","adapter","271a7947de0cf801786e2f25189c1f716b6138af9e0e98a53f15d37b02d25604",9,"the plugin browser shows these rows:","lost notice","plugin/picker.steps.ts:352",12],
   ["Z3-settings","adapter","b281a17da8b4ba6c6a160a5324d2ab567c28579eaab74de4420dadc33185a632",10,"the plugin browser shows these rows:","lost row","plugin/picker.steps.ts:352",20],
   ["Z4-busy","adapter","1e9184345c75737b0754d2d5e002be9f54650340f60e74d71afc054c470031bc",12,"the plugin browser shows these rows:","lost notice","plugin/picker.steps.ts:352",19],
+  ["Z5-journey","adapter","92e31fa1bc93a3419602bc355034c1fe565217ebfc33482e39b727c9407d6589",15,"the plugin browser shows these rows:","lost result","plugin/picker.steps.ts:352",21],
   ["Y1-fetch","adapter","85508625fc1e0d060d1c92aee87b32f8b0bed3f676202f6b906549b66e90a4ff",10,"the plugin browser shows these rows:","lost retry","plugin/picker.steps.ts:352",17],
   ["Y6-market","adapter","c54c5f53c9cdb7b186cad34b1ee06a95c34b58586fff64a5cef951cf82648d0d",12,"the plugin browser shows these rows:","lost retry","plugin/picker.steps.ts:352",20],
   ["Y2-install","adapter","7bcaa883c91aa55962101b800abff0e5057401d8238473df0835971f479a9186",14,"the plugin browser shows these rows:","wrong scope","plugin/picker.steps.ts:352",21],

@@ -1478,6 +1478,11 @@ cases.push(
     "Right Right Right Right Exit",
   ]),
   route("Z4-busy", installedRepository, "X Right Enter Enter Back Exit"),
+  route(
+    "Z5-journey",
+    catalog([gits(project)], [remotely(ghp)]),
+    "X Enter Enter Up Enter Enter Back Left Left Exit",
+  ),
   route("G1-empty", repository, "X Right Right Right Exit"),
   route("G2-list", twoResults, [
     "X Right Enter End Up Enter End Enter Right Enter Back",
@@ -2555,6 +2560,11 @@ const branches = [
     "reload-now",
     "A refused reload keeps the notice and says what to do",
     [["Z4-busy", [], 12, "lost notice"]],
+  ],
+  [
+    "reload-now",
+    "A remote plugin works after Fetch, Install and Reload now",
+    [["Z5-journey", [], 15, "lost result"]],
   ],
   [
     "retry",

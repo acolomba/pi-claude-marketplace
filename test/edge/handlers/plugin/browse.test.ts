@@ -2320,6 +2320,72 @@ for (const { action, args, first, open, again, isInstalled } of [
   });
 }
 
+test("PBO-05: a read of the lists that ends late leaves the offers of a newer read as they are", async (t) => {
+  // arrange
+  const { cwd } = await createHermeticScope(t, "overlap");
+  await seedMarketplace(cwd, "official", {}, (extensionRoot, marketplaceName, record) =>
+    mergeMarketplaceIntoState(extensionRoot, marketplaceName, {
+      ...record,
+      source: { kind: "url", raw: "https://example.com/official.git" },
+    }),
+  );
+  await mkdir(path.join(cwd, "marketplaces", "official", "plugins", "alpha"), { recursive: true });
+  await writeCatalog(cwd, twoEntryCatalog("official"));
+  const cache = createCompletionCache();
+  const release = deferred<undefined>();
+  let held = 0;
+  let isHeld = false;
+  const heldCache: CompletionCache = {
+    ...cache,
+    async openPluginFacts(request) {
+      if (isHeld) {
+        isHeld = false;
+        held++;
+        await release.promise;
+      }
+
+      return cache.openPluginFacts(request);
+    },
+  };
+  let installs = 0;
+  const install: SubcommandHandler = (_args, ctx, run) => {
+    installs++;
+    const row = {
+      name: "alpha",
+      status: "failed",
+      severity: "error",
+      needsReload: false,
+      reasons: ["lock held"],
+    } as const;
+    notify(ctx, run, { marketplaces: [{ name: "official", scope: "project", plugins: [row] }] });
+    return Promise.resolve();
+  };
+
+  const actions = { pluginInfo: inspect, install };
+  const browser = await mount(cwd, actions, undefined, heldCache);
+  await browser.choose();
+  await browser.choose();
+  await browser.choose();
+  browser.press(escape, right, right, right);
+  isHeld = true;
+  // The message offers Retry, so opening it reads the lists. Leaving it drops that read.
+  browser.press(enter, escape, right, right);
+  await browser.settle();
+  await browser.choose();
+  await browser.choose();
+  release.resolve(undefined);
+  // A whole read of its own starts after the held one continues, and ends after it.
+  await renderPluginRows(cwd, runWithNothingLoaded(), cache);
+
+  // act
+  const rows = await browser.choose();
+
+  // assert
+  assert.equal(held, 1);
+  assert.equal(installs, 2, rows.join("\n"));
+  await browser.close();
+});
+
 /** Two marketplaces of the project offer a git plugin each, and `official` has one installed. */
 async function seedInstalledAndGit(t: TestContext) {
   const { cwd } = await createHermeticScope(t, "actions");
