@@ -210,7 +210,7 @@ Feature: Plugin github transport update
       | cascade | error    | false        | A plugin operation has failed. | Plugin update | 1              | 0              |
     Then the failed update names these repairs:
       | marketplace name | marketplace scope | marketplace clone note | marketplace clone url         | id        | name | status | reasons          | scope   | from  | version | repair                                                                                              | cause truncated | leaks | rollback phases |
-      | tools            | project           | via-ssh                | git@github.com:acme/tools.git | zed@tools | zed  | failed | rollback partial | project | 1.0.0 | 1.1.0   | Plugin "zed" failed during physical replace. Run /claude:plugin reinstall zed@tools to repair it. This deletes the plugin's data. | false           |       | skills          |
+      | tools            | project           | via-ssh                | git@github.com:acme/tools.git | zed@tools | zed  | failed | rollback partial | project | 1.0.0 | 1.1.0   | Plugin "zed" failed during physical replace. Run /claude:plugin reinstall zed@tools --keep-data to repair it. | false           |       | skills          |
 
   Scenario: Updating every plugin when a later marketplace's update fails still names the re-clone of an earlier github marketplace
     Given the marketplace "kit" is published as a github source
@@ -239,7 +239,7 @@ Feature: Plugin github transport update
       | cascade | info     | false        |                                |               |                |                |
     Then the failed update names these repairs:
       | marketplace name | marketplace scope | marketplace clone note | marketplace clone url         | id        | name | status | reasons          | scope   | from  | version | repair                                                                                              | cause truncated | leaks | rollback phases |
-      | tools            | project           | via-ssh                | git@github.com:acme/tools.git | zed@tools | zed  | failed | rollback partial | project | 1.0.0 | 1.1.0   | Plugin "zed" failed during physical replace. Run /claude:plugin reinstall zed@tools to repair it. This deletes the plugin's data. | false           |       | skills          |
+      | tools            | project           | via-ssh                | git@github.com:acme/tools.git | zed@tools | zed  | failed | rollback partial | project | 1.0.0 | 1.1.0   | Plugin "zed" failed during physical replace. Run /claude:plugin reinstall zed@tools --keep-data to repair it. | false           |       | skills          |
       | kit              | project           | via-ssh                | git@github.com:acme/kit.git   |           |      |        |                  |         |       |         |                                                                                                     |                 |       |                 |
 
   Scenario: Updating every plugin re-clones a github plugin's gone clone at the same commit and names that clone

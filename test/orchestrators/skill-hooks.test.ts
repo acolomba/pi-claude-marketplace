@@ -1021,7 +1021,7 @@ describe("createSkillHookSession", () => {
     // assert
     assert.deepStrictEqual(routedHooks(runtime), []);
     assert.deepStrictEqual(lines, [
-      "[skill-hooks] skill demo-guard starts no hooks: the skill declares hooks that its staged copy does not hold; run /claude:plugin reinstall demo@fixtures, or update the plugin to a new version, to stage them",
+      "[skill-hooks] skill demo-guard starts no hooks: the skill declares hooks that its staged copy does not hold; run /claude:plugin reinstall demo@fixtures --keep-data, or update the plugin to a new version, to stage them",
     ]);
   });
 

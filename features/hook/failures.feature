@@ -105,7 +105,7 @@ Feature: Hook failures
       | 1    | user | say done |
     Then the hooks show the user these messages:
       | severity | text                                                                                                                                                                                                                                                                                                                                            |
-      | info     | UserPromptSubmit hook error: Hook script appears to be missing {em dash} "${CLAUDE_PLUGIN_ROOT}/hooks/gone.sh" exited 2 with: python3: can't open file '/x/gone.py': [Errno 2] No such file or directory. Treating as non-blocking. Run /claude:plugin reinstall demo@fixtures --scope project to reinstall it. This deletes the plugin's data. |
+      | info     | UserPromptSubmit hook error: Hook script appears to be missing {em dash} "${CLAUDE_PLUGIN_ROOT}/hooks/gone.sh" exited 2 with: python3: can't open file '/x/gone.py': [Errno 2] No such file or directory. Treating as non-blocking. Run /claude:plugin reinstall demo@fixtures --scope project --keep-data to reinstall it. |
 
   Scenario: A stop hook whose script is missing lets the run end and shows its error
     Given pi runs with the scripted model
@@ -131,7 +131,7 @@ Feature: Hook failures
       | 1    | user | finish up |
     Then the hooks show the user these messages:
       | severity | text                                                                                                                                                                                                                                                                                                                                |
-      | info     | Stop hook error: Hook script appears to be missing {em dash} "${CLAUDE_PLUGIN_ROOT}/hooks/gone.sh" exited 2 with: python3: can't open file '/x/gone.py': [Errno 2] No such file or directory. Treating as non-blocking. Run /claude:plugin reinstall demo@fixtures --scope project to reinstall it. This deletes the plugin's data. |
+      | info     | Stop hook error: Hook script appears to be missing {em dash} "${CLAUDE_PLUGIN_ROOT}/hooks/gone.sh" exited 2 with: python3: can't open file '/x/gone.py': [Errno 2] No such file or directory. Treating as non-blocking. Run /claude:plugin reinstall demo@fixtures --scope project --keep-data to reinstall it. |
 
   Scenario: A succeeding prompt hook with onFailure block lets the prompt through
     Given pi runs with the scripted model

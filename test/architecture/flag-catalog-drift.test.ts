@@ -21,7 +21,7 @@
 //
 //   (c) Exact per-verb parse-set pin: verbs whose handlers hard-reject unknown
 //       long flags inline instead of consuming the catalog
-//       (reinstall/enable/disable accept only `--local`;
+//       (enable/disable accept only `--local`;
 //       fetch/pending/apply/import/bootstrap accept no extra flags) are pinned to
 //       the exact sets their handlers accept. install/update/uninstall DO
 //       consume the catalog for their long-flag gates, but install/update still
@@ -184,7 +184,7 @@ const HANDLER_ACCEPTED_PARSE_SETS: Record<CatalogVerb, readonly string[]> = {
   search: ["--available", "--installed", "--limit", "--partial", "--remote", "--unavailable"],
   uninstall: ["--keep-data", "--local", "--prune"],
   prune: ["--dry-run"],
-  reinstall: ["--local"],
+  reinstall: ["--keep-data", "--local"],
   fetch: [],
   enable: ["--local"],
   disable: ["--local"],
@@ -275,7 +275,7 @@ const TOP_LEVEL_USAGE_FLAGS: Record<
   },
   uninstall: { documented: ["--keep-data", "--local", "--prune"], omitted: [] },
   prune: { documented: ["--dry-run"], omitted: [] },
-  reinstall: { documented: [], omitted: ["--local"] },
+  reinstall: { documented: ["--keep-data"], omitted: ["--local"] },
   fetch: { documented: [], omitted: [] },
   enable: { documented: ["--local"], omitted: [] },
   disable: { documented: ["--local"], omitted: [] },

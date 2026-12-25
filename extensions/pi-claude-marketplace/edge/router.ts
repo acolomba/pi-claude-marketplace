@@ -185,7 +185,7 @@ const USAGE_LINES_BEFORE_RELOAD = [
   "  prune [--scope user|project] [--dry-run]",
   "  update [<plugin>@<marketplace> | @<marketplace>] [--scope user|project]",
   "  fetch [<plugin>@<marketplace> | @<marketplace>] [--scope user|project]",
-  "  reinstall [<plugin>@<marketplace> | @<marketplace>] [--scope user|project]",
+  "  reinstall [<plugin>@<marketplace> | @<marketplace>] [--scope user|project] [--keep-data]",
   "  list [<marketplace>] [--scope user|project]   (alias: ls)",
   "  info <plugin>@<marketplace> [--scope user|project]",
   "  search <term>... [--scope user|project]",

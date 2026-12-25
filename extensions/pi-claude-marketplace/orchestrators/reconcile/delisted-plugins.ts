@@ -24,7 +24,7 @@
 // D-PG10-25: an enabled record whose stored `userConfig` does not parse gets
 // an `{unreadable}` warning on every load, until an enable, a reinstall, or an
 // update writes the options again. The row names disable and enable, because a
-// reinstall deletes the plugin's data. Its option-dependent parts are refused
+// reinstall without `--keep-data` deletes the plugin's data. Its option-dependent parts are refused
 // meanwhile.
 
 import { lookupDeclaredPlugin } from "../../domain/manifest-lookup.ts";

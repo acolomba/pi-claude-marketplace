@@ -181,7 +181,7 @@ function outcomeReason(
 ): string | undefined {
   if (start.hooks === undefined) {
     return start.declared
-      ? `the skill declares hooks that its staged copy does not hold; run /claude:plugin reinstall ${plugin}, or update the plugin to a new version, to stage them`
+      ? `the skill declares hooks that its staged copy does not hold; run /claude:plugin reinstall ${plugin} --keep-data, or update the plugin to a new version, to stage them`
       : undefined;
   }
 

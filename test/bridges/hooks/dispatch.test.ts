@@ -6198,7 +6198,7 @@ const MISSING_SCRIPT_STDERR =
   "python3: can't open file '/x/gone.py': [Errno 2] No such file or directory\n";
 // The em dash (U+2014) of the missing-script notice, escaped because the
 // fix-unicode-dashes hook rewrites a literal one.
-const MISSING_SCRIPT_NOTICE = `UserPromptSubmit hook error: Hook script appears to be missing \u2014 "printf gone" exited 2 with: ${MISSING_SCRIPT_STDERR.trim()}. Treating as non-blocking. Run /claude:plugin reinstall gone@dispatch-catalog --scope user to reinstall it. This deletes the plugin's data.`;
+const MISSING_SCRIPT_NOTICE = `UserPromptSubmit hook error: Hook script appears to be missing \u2014 "printf gone" exited 2 with: ${MISSING_SCRIPT_STDERR.trim()}. Treating as non-blocking. Run /claude:plugin reinstall gone@dispatch-catalog --scope user --keep-data to reinstall it.`;
 
 // The runtime of a foreground child whose main session is `main` (D-FCH-02).
 function foregroundRuntime(main?: HooksHost): HooksRuntime {

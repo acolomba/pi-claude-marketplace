@@ -1581,7 +1581,7 @@ function composePhase3FailureOutcome(
   // D-18-10: running `reinstall` again repairs a partial replace for either
   // verb, so `update` and `reinstall` share this hint, and the failure text
   // names no verb.
-  const recoveryHint = `${RECOVERY_PLUGIN_REINSTALL_PREFIX} ${plugin}@${marketplace} to repair it. This deletes the plugin's data.`;
+  const recoveryHint = `${RECOVERY_PLUGIN_REINSTALL_PREFIX} ${plugin}@${marketplace} --keep-data to repair it.`;
   const aggregateMsg = `Plugin "${plugin}" failed during physical replace. ${recoveryHint}`;
   // CR-01: phase-3 failure text is NOT path-redacted, in `msg` or along the
   // `cause` chain. These strings ARE the manual-recovery instructions: the

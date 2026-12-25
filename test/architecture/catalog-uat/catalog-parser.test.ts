@@ -128,7 +128,7 @@ test("loadCatalogExamples parses every independent catalog tuple", async () => {
   const examples = loadCatalogExamples(catalog);
 
   // assert
-  assert.equal(examples.length, 376);
+  assert.equal(examples.length, 377);
   assert.equal(new Set(examples.map(({ section }) => section)).size, 29);
   assert.deepStrictEqual(examples[0], {
     section: "/claude:plugin list",

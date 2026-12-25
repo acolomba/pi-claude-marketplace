@@ -65,6 +65,11 @@ export interface ReinstallReinstalledOutcome extends ReinstallOutcomeBase {
    */
   readonly staleWorkflowCommand?: boolean;
   /**
+   * D-RG17-17: the user passed `--keep-data`, so the row says `data kept`.
+   * Omitted under the deletion default (NREG-01).
+   */
+  readonly dataKept?: true;
+  /**
    * D-18-06 / D-18-08: the component kinds the reinstall left out because its
    * source now resolves partially-available, carried from the shared runner's
    * `updated` outcome. `newlyDegraded` is true when the record left nothing

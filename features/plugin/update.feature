@@ -782,7 +782,7 @@ Feature: Plugin update
       | summary      | A plugin operation has failed. |
     Then the failed update names these repairs:
       | marketplace name | marketplace scope | id            | name | status | reasons          | scope   | from  | version | repair                                                                                                      | cause truncated | leaks | rollback phases |
-      | fixtures         | project           | demo@fixtures | demo | failed | rollback partial | project | 1.0.0 | 1.1.0   | Plugin "demo" failed during physical replace. Run /claude:plugin reinstall demo@fixtures to repair it. This deletes the plugin's data. | false           |       | mcp             |
+      | fixtures         | project           | demo@fixtures | demo | failed | rollback partial | project | 1.0.0 | 1.1.0   | Plugin "demo" failed during physical replace. Run /claude:plugin reinstall demo@fixtures --keep-data to repair it. | false           |       | mcp             |
     Then the installation record of the project scope holds these plugins:
       | id            | version | enabled |
       | demo@fixtures | 1.0.0   | true    |
@@ -809,7 +809,7 @@ Feature: Plugin update
       | diagnostic | warning  | false        |                                | Plugin "lib" [project] updated; 1 declared component has a note; 1 staging warning. | skill source "skill" in "[redacted path], [helper] dropped fields: color |
     Then the failed update names these repairs:
       | marketplace name | marketplace scope | id        | name | status | reasons          | scope   | from  | version | repair                                                                                              | cause truncated | leaks | rollback phases |
-      | tools            | project           | app@tools | app  | failed | rollback partial | project | 1.0.0 | 1.1.0   | Plugin "app" failed during physical replace. Run /claude:plugin reinstall app@tools to repair it. This deletes the plugin's data. | false           |       | skills          |
+      | tools            | project           | app@tools | app  | failed | rollback partial | project | 1.0.0 | 1.1.0   | Plugin "app" failed during physical replace. Run /claude:plugin reinstall app@tools --keep-data to repair it. | false           |       | skills          |
     Then the installation record of the project scope holds these plugins:
       | id            | version | enabled |
       | app@tools     | 1.0.0   | true    |

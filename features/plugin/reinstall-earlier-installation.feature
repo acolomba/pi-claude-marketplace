@@ -1,10 +1,11 @@
 Feature: Plugin reinstall earlier installation
 
   An earlier release left out hooks that this release runs. A reinstall with no name restores
-  them in both scopes, and each plugin keeps its version (D-RG17-01). Hooks that Pi cannot run,
+  them in both scopes, and each plugin keeps its version (D-RG17-01). With --keep-data, each
+  plugin also keeps its data (D-RG17-17). Hooks that Pi cannot run,
   installed with --partial and then replaced at the same version, stand in for the upgrade.
 
-  Scenario: A reinstall with no name restores the hooks that an earlier release left out, in both scopes
+  Scenario: A reinstall with no name restores the hooks that an earlier release left out, in both scopes, and keeps the plugins' data
     Given pi runs with the scripted model
     Given the marketplace "fixtures" is published as a dir source
     Given the marketplace "fixtures" offers these plugins:
@@ -26,6 +27,8 @@ Feature: Plugin reinstall earlier installation
     Given the marketplace "fixtures" is added to the project scope
     Given the user has run "/claude:plugin install alpha@fixtures --scope user --partial"
     Given the user has run "/claude:plugin install beta@fixtures --scope project --partial"
+    Given the plugin "alpha@fixtures" has written the file "alpha.txt" with the text "Kept by the user." to its data directory in the user scope
+    Given the plugin "beta@fixtures" has written the file "beta.txt" with the text "Kept by the project." to its data directory in the project scope
     Given the published plugin "alpha" of the marketplace "fixtures" has these hooks, each recording its runs:
       | name        | event      | matcher |
       | alpha-guard | PreToolUse | Bash    |
@@ -54,7 +57,7 @@ Feature: Plugin reinstall earlier installation
       | 2    | assistant   | tool call bash {"command":"echo hello"} |
       | 2    | tool result | bash returned: hello\n                  |
     Then the hooks record no runs
-    When the user runs "/claude:plugin reinstall"
+    When the user runs "/claude:plugin reinstall --keep-data"
     Then the result has these fields:
       | kind                | cascade          |
       | severity            | info             |
@@ -64,9 +67,15 @@ Feature: Plugin reinstall earlier installation
       | tally success count | 2                |
       | tally warnings      | 0                |
     Then the result lists these plugins:
-      | marketplace name | marketplace scope | id             | name  | status      | reasons | scope   | version |
-      | fixtures         | project           | beta@fixtures  | beta  | reinstalled |         | project | 1.0.0   |
-      | fixtures         | user              | alpha@fixtures | alpha | reinstalled |         | user    | 1.0.0   |
+      | marketplace name | marketplace scope | id             | name  | status      | reasons   | scope   | version |
+      | fixtures         | project           | beta@fixtures  | beta  | reinstalled | data kept | project | 1.0.0   |
+      | fixtures         | user              | alpha@fixtures | alpha | reinstalled | data kept | user    | 1.0.0   |
+    Then the data directory of "beta@fixtures" in the project scope holds these files:
+      | file     | text                 |
+      | beta.txt | Kept by the project. |
+    Then the data directory of "alpha@fixtures" in the user scope holds these files:
+      | file      | text              |
+      | alpha.txt | Kept by the user. |
     Then the hooks record no runs
     When the user reloads pi
     Then the session reports no results

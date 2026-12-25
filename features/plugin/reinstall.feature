@@ -87,6 +87,36 @@ Feature: Plugin reinstall
       | skill | demo-skill |
       | skill | pp-skill   |
 
+  Scenario: Reinstalling with --keep-data keeps the plugin's data directory and restores a deleted skill (D-RG17-17)
+    Given the data directory of "demo@fixtures" in the project scope holds the file "notes.txt" with the text "Kept by the user."
+    Given the user has deleted the installed skills of "demo@fixtures" in the project scope
+    When the user runs "/claude:plugin reinstall demo@fixtures --scope project --keep-data"
+    Then the result has these fields:
+      | kind         | cascade |
+      | severity     | info    |
+      | needs reload | true    |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id            | name | status      | reasons   | scope   | version |
+      | fixtures         | project           | demo@fixtures | demo | reinstalled | data kept | project | 1.0.0   |
+    Then the data directory of "demo@fixtures" in the project scope holds these files:
+      | file      | text              |
+      | notes.txt | Kept by the user. |
+    Then the project scope stages these skills and prompts:
+      | kind  | name       |
+      | skill | demo-skill |
+
+  Scenario: Reinstalling a plugin without --keep-data deletes the plugin's data directory
+    Given the data directory of "demo@fixtures" in the project scope holds the file "notes.txt" with the text "Lost on reinstall."
+    When the user runs "/claude:plugin reinstall demo@fixtures --scope project"
+    Then the result has these fields:
+      | kind         | cascade |
+      | severity     | info    |
+      | needs reload | true    |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id            | name | status      | reasons | scope   | version |
+      | fixtures         | project           | demo@fixtures | demo | reinstalled |         | project | 1.0.0   |
+    Then the reinstall has removed the data directory of "demo@fixtures" from the project scope
+
   Scenario: Reinstalling every plugin with --local reinstalls only the plugins the local layer declares
     Given the marketplace "fixtures" offers these plugins:
       | name | version |

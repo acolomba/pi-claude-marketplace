@@ -3717,7 +3717,7 @@ test("PUP-6 / D-18-10 phase-3 failure: bridge commit throws -> aggregate error t
       const allText = notifications[0]?.message ?? "";
       assert.match(
         allText,
-        /Run \/claude:plugin reinstall hello@mp to repair it\./,
+        /Run \/claude:plugin reinstall hello@mp --keep-data to repair it\./,
         `expected RECOVERY_PLUGIN_REINSTALL_PREFIX hint in notification:\n${allText}`,
       );
 
@@ -3896,9 +3896,7 @@ test("WR-01: a CLEANLY-UPDATED predecessor before a phase-3a abort stays visible
         `expected 2 notifications, got ${notifications.length.toString()}: ${notifications.map((n) => n.message).join("\n---\n")}`,
       );
       const failure = notifications.find((n) =>
-        n.message.includes(
-          "Run /claude:plugin reinstall zzz@mp to repair it. This deletes the plugin's data.",
-        ),
+        n.message.includes("Run /claude:plugin reinstall zzz@mp --keep-data to repair it."),
       );
       assert.ok(failure !== undefined, "the zzz phase-3a failure notification must be present");
       const cascade = notifications.find((n) =>
@@ -5893,7 +5891,7 @@ test("phase3a-commands-fail: command target occupied by directory -> phase3aFail
       const allText = notifications.map((n) => n.message).join("\n");
       assert.match(
         allText,
-        /Run \/claude:plugin reinstall hello@mp to repair it\./,
+        /Run \/claude:plugin reinstall hello@mp --keep-data to repair it\./,
         `expected RECOVERY_PLUGIN_REINSTALL_PREFIX hint somewhere in:\n${allText}`,
       );
 
@@ -5976,7 +5974,7 @@ test("phase3a-agents-fail: a read-only agents directory -> commitPreparedAgents 
       const allText = notifications.map((n) => n.message).join("\n");
       assert.match(
         allText,
-        /Run \/claude:plugin reinstall hello@mp to repair it\./,
+        /Run \/claude:plugin reinstall hello@mp --keep-data to repair it\./,
         `expected RECOVERY_PLUGIN_REINSTALL_PREFIX hint somewhere in:\n${allText}`,
       );
 
@@ -6055,7 +6053,7 @@ test("TR-04 matrix: skills-fails-others-succeed", async () => {
       // assert
       assert.equal(notifications.length, 1);
       const allText = notifications[0]?.message ?? "";
-      assert.match(allText, /Run \/claude:plugin reinstall hello@mp to repair it\./);
+      assert.match(allText, /Run \/claude:plugin reinstall hello@mp --keep-data to repair it\./);
 
       const after = await loadState(locations.extensionRoot);
       const rec = after.marketplaces["mp"]?.plugins["hello"];
@@ -6118,7 +6116,7 @@ test("TR-04 matrix: commands-fails-others-succeed", async () => {
       // assert
       assert.equal(notifications.length, 1);
       const allText = notifications[0]?.message ?? "";
-      assert.match(allText, /Run \/claude:plugin reinstall hello@mp to repair it\./);
+      assert.match(allText, /Run \/claude:plugin reinstall hello@mp --keep-data to repair it\./);
 
       const after = await loadState(locations.extensionRoot);
       const rec = after.marketplaces["mp"]?.plugins["hello"];
@@ -6181,7 +6179,7 @@ test("TR-04 matrix: agents-fails-others-succeed", async () => {
       // assert
       assert.equal(notifications.length, 1);
       const allText = notifications[0]?.message ?? "";
-      assert.match(allText, /Run \/claude:plugin reinstall hello@mp to repair it\./);
+      assert.match(allText, /Run \/claude:plugin reinstall hello@mp --keep-data to repair it\./);
 
       const after = await loadState(locations.extensionRoot);
       const rec = after.marketplaces["mp"]?.plugins["hello"];
@@ -6258,7 +6256,7 @@ test("TR-04 retry: partial-success-state-converges-to-new-version", async () => 
       // assert
       assert.equal(notifications.length, 1);
       const call1Text = notifications[0]?.message ?? "";
-      assert.match(call1Text, /Run \/claude:plugin reinstall hello@mp to repair it\./);
+      assert.match(call1Text, /Run \/claude:plugin reinstall hello@mp --keep-data to repair it\./);
 
       // Intermediate post-state assertion: partial-success state.
       const mid = await loadState(locations.extensionRoot);
@@ -11750,7 +11748,7 @@ test("D-03 fail-continue: a hooks write that cannot land is aggregated, not thro
       assert.match(body, /hooks/, `the failing bridge must be named in:\n${body}`);
       assert.match(
         body,
-        /Run \/claude:plugin reinstall hello@mp to repair it\./,
+        /Run \/claude:plugin reinstall hello@mp --keep-data to repair it\./,
         `a phase-3 aggregate must carry the recovery hint in:\n${body}`,
       );
 
@@ -12645,7 +12643,7 @@ test("D-PL10-12: a phase-3 update failure retains dependency diagnostics before 
               "",
               "● mp [project]",
               "  ⊘ zzz v1.0.0 → v1.0.1 (failed) {rollback partial}",
-              `    cause: Plugin "zzz" failed during physical replace. Run /claude:plugin reinstall zzz@mp to repair it. This deletes the plugin's data. -> ${rename}`,
+              `    cause: Plugin "zzz" failed during physical replace. Run /claude:plugin reinstall zzz@mp --keep-data to repair it. -> ${rename}`,
               "    [skills] (rollback failed)",
               `      cause: ${rename}`,
               "",
@@ -14094,7 +14092,7 @@ test("WR-03: a workflows failure reaches the rendered rollback-partial row", asy
       );
       assert.match(
         body,
-        /Run \/claude:plugin reinstall hello@mp to repair it\./,
+        /Run \/claude:plugin reinstall hello@mp --keep-data to repair it\./,
         `a phase-3 aggregate must carry the recovery hint in:\n${body}`,
       );
     } finally {
@@ -14625,7 +14623,7 @@ test("AFILE-04: an update that fails after its MCP commit still reports the remo
             "A plugin operation has failed.\n\n" +
             "● mp [project]\n" +
             "  ⊘ hello v1.0.0 → v1.0.1 (failed) {workflow name taken}\n" +
-            `    cause: Plugin "hello" failed during physical replace. Run /claude:plugin reinstall hello@mp to repair it. This deletes the plugin's data. -> ${refusal}`,
+            `    cause: Plugin "hello" failed during physical replace. Run /claude:plugin reinstall hello@mp --keep-data to repair it. -> ${refusal}`,
           severity: "error",
         },
         PROJECT_COMMENTS_DROPPED_NOTICE,

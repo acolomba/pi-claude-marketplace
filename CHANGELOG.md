@@ -2,9 +2,9 @@
 
 ## [Unreleased]
 
-- Plugins now run more of their Claude Code hooks, skill settings, and command settings in Pi. After you upgrade, run `/claude:plugin reinstall` once with no name, then `/reload`.
+- Plugins now run more of their Claude Code hooks, skill settings, and command settings in Pi. After you upgrade, run `/claude:plugin reinstall --keep-data` once, then `/reload`.
 
-  - The reinstall deletes each plugin's data folder. To keep a plugin's data, disable the plugin before the reinstall and enable it after.
+  - `reinstall` now takes `--keep-data`, which keeps the data directory of each plugin. Without it, a reinstall still deletes that data.
   - Hooks in `plugin.json` and in a marketplace entry now run, together with those in `hooks/hooks.json`.
   - `http` hooks now send the event to their URL and act on the answer. Two settings limit the URLs and the header variables.
   - `prompt` hooks now ask a model and act on its answer. Each check costs a model call on your account.
@@ -23,8 +23,7 @@
   - The warning about unreadable plugin options now names `disable` and `enable`, which keep the plugin's data.
   - A `command` or `http` hook with an unknown `onFailure` word now blocks when it fails, as with `"block"`.
   - `StopFailure` hooks now get `unknown` for most HTTP 400 errors, as in Claude Code.
-  - The repair hint of a half-failed update now says that the reinstall deletes the plugin's data.
-  - The missing-script notice of a hook now says that the reinstall it names deletes the plugin's data.
+  - The repair hint of a half-failed update and the missing-script notice of a hook now name `reinstall --keep-data`.
 
 - This extension now needs Pi 1.11.0 or newer, and pi-subagents 0.91.0 or newer if you use it. Update them first if yours are older. (#390)
 

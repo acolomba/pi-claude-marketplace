@@ -135,7 +135,7 @@ function makeReinstallHandler(): ReturnType<typeof makeReinstallHandlerWithOpera
 
 /** The usage block this shim appends after a blank line to every rejection. */
 const REINSTALL_USAGE =
-  "Usage: /claude:plugin reinstall [<plugin>@<marketplace> | @<marketplace>] [--scope user|project] [--local]";
+  "Usage: /claude:plugin reinstall [<plugin>@<marketplace> | @<marketplace>] [--scope user|project] [--keep-data] [--local]";
 
 /** The bytes of the one skill each seeded plugin carries. */
 const SKILL_SOURCE = "---\nname: tool\ndescription: A tool skill.\n---\n\nBody.\n";
@@ -596,6 +596,44 @@ for (const { args, placement } of [
   });
 }
 
+for (const { args, placement } of [
+  { args: "--keep-data alpha@mp", placement: "ahead of the reference" },
+  { args: "alpha@mp --keep-data", placement: "after the reference" },
+] as const) {
+  test(`D-RG17-17: keeps the plugin's data when --keep-data appears ${placement}`, async (t) => {
+    // arrange
+    const workspace = await createHermeticWorkspace(t, "keep-data");
+    await seedBothScopes(workspace);
+    const dataFile = path.join(
+      workspace.projectRoot,
+      "pi-claude-marketplace",
+      "data",
+      "mp",
+      "alpha",
+      "notes.txt",
+    );
+    await writeUnder(dataFile, "kept");
+    const { ctx, notifications, verifyBoundary } = createNotificationBoundary(1, {
+      value: workspace.cwd,
+      reads: 1,
+    });
+    const reinstallHandler = makeReinstallHandler();
+
+    // act
+    await reinstallHandler(args, ctx, runWithNothingLoaded());
+
+    // assert
+    assert.deepStrictEqual(notifications, [
+      {
+        message:
+          "● mp [project]\n  ● alpha v1.0.0 (reinstalled) {data kept}\n\n/reload to pick up changes",
+      },
+    ]);
+    assert.strictEqual(await readFile(dataFile, "utf8"), "kept");
+    verifyBoundary();
+  });
+}
+
 test("honours a scope flag and the scope-target flag driven together (WB-02)", async (t) => {
   // arrange
   const workspace = await createHermeticWorkspace(t, "both-selectors");
@@ -984,7 +1022,7 @@ for (const mode of ["json", "rpc"] as const) {
             needsReload: false,
             message,
             usage:
-              "Usage: /claude:plugin reinstall [<plugin>@<marketplace> | @<marketplace>] [--scope user|project] [--local]",
+              "Usage: /claude:plugin reinstall [<plugin>@<marketplace> | @<marketplace>] [--scope user|project] [--keep-data] [--local]",
           },
         },
       ]);

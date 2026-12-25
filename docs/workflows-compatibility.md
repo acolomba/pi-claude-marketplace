@@ -292,7 +292,7 @@ The engine has one environment-variable override for that storage (engine pull r
 
 The engine's README says that setting the variable does not move existing workflow data. To keep the workflows saved under `~/.pi/workflows/`, copy that directory to `$PI_CODING_AGENT_DIR/workflows/`.
 
-This extension does not move them either. It recomputes the root on every command. After you set or change the variable, uninstall, update, reinstall and reconcile look under the new root. Uninstall skips a workflow file that is missing there without an error, so the files under the old root stay in place. After the variable changes, reinstall the bridge-installed workflows or move them. A reinstall [deletes the plugin's data](hooks-compatibility.md#keep-a-plugins-data).
+This extension does not move them either. It recomputes the root on every command. After you set or change the variable, uninstall, update, reinstall and reconcile look under the new root. Uninstall skips a workflow file that is missing there without an error, so the files under the old root stay in place. After the variable changes, reinstall the bridge-installed workflows or move them. A reinstall deletes the plugin's data unless you add `--keep-data`.
 
 ## Where this extension saves workflows
 
@@ -381,7 +381,7 @@ An install or update can have to move an installed dependency to another version
 
 An update or reinstall to a version that adds a workflow with a taken name also fails with this reason, and nothing of the plugin changes: every component and the record keep the old version (scenario-measured, `features/workflow/shared-folder-ownership.feature`). The dependencies that the new version needs do not move either (scenario-measured, `features/plugin/update-dependencies.feature`). Free the name, then run the command again.
 
-In one rare case the refusal comes late. If another process takes the name after the update checked it, the update has already replaced the plugin's skills, commands, agents, hooks, and MCP servers, and it does not put those back. The record keeps the old version, and the row names the `reinstall` command to run. That command [deletes the plugin's data](hooks-compatibility.md#keep-a-plugins-data).
+In one rare case the refusal comes late. If another process takes the name after the update checked it, the update has already replaced the plugin's skills, commands, agents, hooks, and MCP servers, and it does not put those back. The record keeps the old version, and the row names the `reinstall` command to run. That command deletes the plugin's data unless you add `--keep-data`.
 
 ## Further reading
 

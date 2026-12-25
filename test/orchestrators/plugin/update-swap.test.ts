@@ -1977,7 +1977,7 @@ test("D-PL1-14: a phase-3 failure puts every handle's warnings on its failed out
     fromVersion: "1.0.0",
     toVersion: "2.0.0",
     notes: [
-      'Plugin "hello" failed during physical replace. Run /claude:plugin reinstall hello@mp to repair it. This deletes the plugin\'s data.',
+      'Plugin "hello" failed during physical replace. Run /claude:plugin reinstall hello@mp --keep-data to repair it.',
       `workflows: ${refusal}`,
     ],
     reasons: ["workflow name taken"],
@@ -2974,7 +2974,7 @@ function takenWorkflowAggregate(
   const refusal = new WorkflowTargetOccupiedError(workflow, holder);
   const failure = { phase: "workflows", msg: refusal.message, cause: refusal } as const;
   return new PluginUpdatePhase3Error(
-    'Plugin "hello" failed during physical replace. Run /claude:plugin reinstall hello@mp to repair it. This deletes the plugin\'s data.',
+    'Plugin "hello" failed during physical replace. Run /claude:plugin reinstall hello@mp --keep-data to repair it.',
     [failure],
     { cause: refusal },
   );
@@ -3091,7 +3091,7 @@ test("AFILE-04: a swap whose workflows commit fails after the MCP commit carries
         fromVersion: "1.0.0",
         toVersion: "2.0.0",
         notes: [
-          'Plugin "hello" failed during physical replace. Run /claude:plugin reinstall hello@mp to repair it. This deletes the plugin\'s data.',
+          'Plugin "hello" failed during physical replace. Run /claude:plugin reinstall hello@mp --keep-data to repair it.',
           `workflows: ${refusal}`,
         ],
         reasons: ["workflow name taken"],
@@ -4109,7 +4109,7 @@ test("D-PG3-03 / NFR-3: an update whose workflows commit fails keeps its intent 
     fromVersion: "1.0.0",
     toVersion: "2.0.0",
     notes: [
-      'Plugin "hello" failed during physical replace. Run /claude:plugin reinstall hello@mp to repair it. This deletes the plugin\'s data.',
+      'Plugin "hello" failed during physical replace. Run /claude:plugin reinstall hello@mp --keep-data to repair it.',
       `workflows: ${refusal}`,
     ],
     reasons: ["workflow name taken"],
