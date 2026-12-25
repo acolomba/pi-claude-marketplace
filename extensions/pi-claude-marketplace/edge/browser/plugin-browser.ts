@@ -405,6 +405,11 @@ function newPosition(page: Page, cursor = 0): Position {
   return { page, cursor, offset: 0, id: undefined, shown: [], tall: false };
 }
 
+/** What the marker stands on. A list can shift below it, so an entry counts by its id. */
+function markOf({ id, cursor }: Position): string | number {
+  return id ?? cursor;
+}
+
 function isMarket(record: ListRecord): record is MarketPage {
   return "kind" in record && record.kind === "market";
 }
@@ -1317,6 +1322,7 @@ export class PluginBrowser {
       ...subject,
       verb: words[command.action].now,
       start: this.position,
+      mark: markOf(this.position),
       // PBO-03: a fetch writes only to a cache, so it alone can stop at any time.
       cancel: command.action === "fetch" ? new AbortController() : undefined,
     };
@@ -1417,6 +1423,7 @@ export class PluginBrowser {
 
     let text = result;
     const isThere = this.position === work.start;
+    const hasMoved = markOf(this.position) !== work.mark;
     let waits = isThere;
     if (markets) {
       waits = this.renew(markets) || isThere;
@@ -1429,7 +1436,7 @@ export class PluginBrowser {
     const pointer = this.retrySelection(message, this.markets) !== undefined;
     this.notice = { text, isError: message.isError, pointer, waits, presented: false };
     if (isThere) {
-      await this.showResult(command, outcome, markets !== undefined);
+      await this.showResult(command, outcome, { isFresh: markets !== undefined, hasMoved });
     }
   }
   /** Goes back from the form that led to the operation, and from actions that Installed lost. */
@@ -1547,10 +1554,26 @@ export class PluginBrowser {
       route.find(({ page }) => page.kind === "catalog"),
     );
   }
-  /** Shows where an operation that ended leads to (TUI-S71). */
-  private async showResult(command: Command, outcome: Outcome, isFresh: boolean): Promise<void> {
+  /**
+   * Shows where an operation that ended leads to (TUI-S71). A marker that the user
+   * moved on the same page or list stays where it is (PBO-02).
+   */
+  private async showResult(
+    command: Command,
+    outcome: Outcome,
+    { isFresh, hasMoved }: { readonly isFresh: boolean; readonly hasMoved: boolean },
+  ): Promise<void> {
+    const { page } = this;
+    if (hasMoved && page.kind === "root") {
+      return;
+    }
+
+    const marked =
+      page.kind === "detail" && hasMoved
+        ? this.actions(page)[this.position.cursor]?.label
+        : undefined;
     const route = [...this.stack, this.position];
-    const previous = route.find(({ page }) => page.kind === "detail");
+    const previous = route.find((position) => position.page.kind === "detail");
     if (this.tab === "Messages" && !previous) {
       // A retry leads to its own message, which is the newest.
       this.stack.length = 0;
@@ -1585,9 +1608,10 @@ export class PluginBrowser {
           ? this.detailItems(detail).length - 1
           : cursor;
       this.position = newPosition(detail, focus);
-      if (command.action === "fetch") {
-        // Install can stand above Fetch now, and Fetch can be gone.
-        this.markAction(this.position, "Fetch");
+      // Install can stand above Fetch now, and Fetch can be gone.
+      const label = marked ?? (command.action === "fetch" ? "Fetch" : undefined);
+      if (label !== undefined) {
+        this.markAction(this.position, label);
       }
     });
   }

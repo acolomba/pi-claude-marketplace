@@ -896,6 +896,12 @@ cases.push(
     "Enter Interrupt",
   ]),
   route("X12-lock", everywhere, "X Right Ctrl+A Enter End Enter Back Right Right Enter Back Exit"),
+  // The pin ends each fetch at once, so only the scenario moves the marker before the end.
+  route(
+    "X13-mark",
+    catalog([gits(project)], [{ ...ghp, components: [] }], [held(project, false, ghp)]),
+    "X Right Enter End Up Enter Home Back Right Right Enter Back Exit",
+  ),
   route(
     "Y1-fetch",
     {
@@ -2524,6 +2530,11 @@ const branches = [
     "fetch",
     "A failed fetch keeps the version that was there",
     [["X5-fail", [], 12, "lost action"]],
+  ],
+  [
+    "fetch",
+    "A marker that the user moved stays there when the fetch ends",
+    [["X13-mark", [], 14, "lost focus"]],
   ],
   [
     "fetch-many",

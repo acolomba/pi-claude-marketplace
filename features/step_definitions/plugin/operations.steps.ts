@@ -108,3 +108,13 @@ Then(
     await waitForRequests(this, repository, (all) => all.at(-1)?.status === "dropped");
   },
 );
+
+When(
+  "the user presses {string}, which reads the lists and then says {string}",
+  async function (this: ScenarioWorld, key: string, row: string) {
+    const tui = this.requireTuiSession();
+    tui.typeText(inputOf(key));
+    const says = (lines: readonly string[]) => lines.at(-4)?.trim() === row;
+    await tui.waitForScreen(says, HOST_MS, "row " + row);
+  },
+);

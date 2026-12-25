@@ -305,3 +305,48 @@ Feature: Plugin TUI fetch
       Dismiss message
       """
     Then the config and installation record bytes of the project scope are unchanged
+
+  Scenario: A marker that the user moved stays there when the fetch ends
+    Given the git repository "ghp" holds these plugins:
+      | name | version | path |
+      | ghp  | 1.0.0   |      |
+    Given the marketplace "gits" is published as a dir source
+    Given the marketplace "gits" offers these plugins from git repositories:
+      | name | source kind | repository | pinned |
+      | ghp  | github      | ghp        | false  |
+    Given the marketplace "gits" is added to the project scope
+    Given the git host answers 404 for the plugin "ghp"
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Enter Enter" in the plugin browser
+    When the git host serves the plugin "ghp" again
+    When the git host holds the response body for the plugin "ghp"
+    When the user presses "Enter" while the browser works and sees "Fetching ghp…   Cancel ^X"
+    When the user presses "Down" while the browser works and sees "❯ Info"
+    When the user presses "Ctrl+X" while the browser works and sees "Canceling…"
+    Then the plugin browser waits until it says "⊘ Fetch canceled for ghp. See Messages."
+    Then the plugin browser shows these rows:
+      """
+      ‹ ghp
+      Status:       ◌ remote
+      Marketplace:  gits
+      Version:      unknown
+      Fetch
+      ❯ Info
+      ⊘ Fetch canceled for ghp. See Messages.
+      """
+    When the user presses "Escape Right Right Right Enter Down" in the plugin browser
+    When the user presses "Enter", which reads the lists and then says "Fetching ghp…   Cancel ^X"
+    When the user presses "Down" while the browser works and sees "❯ ⊘ Fetch failed for ghp: source missing.  [project]"
+    When the user presses "Ctrl+X" while the browser works and sees "Canceling…"
+    Then the plugin browser waits until it says "⊘ Fetch canceled for ghp. See Messages."
+    Then the plugin browser shows these rows:
+      """
+      ⊘ Fetch canceled for ghp.  [project]
+      /claude:plugin fetch ghp@gits --scope project
+      ⊘ Fetch canceled for ghp.  [project]
+      /claude:plugin fetch ghp@gits --scope project
+      ❯ ⊘ Fetch failed for ghp: source missing.  [project]
+      /claude:plugin fetch ghp@gits --scope project
+      ⊘ Fetch canceled for ghp. See Messages.
+      1\u20133 of 3
+      """

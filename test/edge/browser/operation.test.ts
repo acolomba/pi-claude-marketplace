@@ -37,6 +37,7 @@ const fetchWork = (changes: Partial<Work> = {}): Work => ({
   place: "",
   from: undefined,
   start: {},
+  mark: 0,
   cancel: new AbortController(),
   ...changes,
 });
@@ -89,7 +90,14 @@ for (const { action, target = "app", width = 57, row, still } of [
 }[]) {
   test("PBO-02: says " + row + " and " + still, () => {
     // arrange
-    const work = { verb: words[action].now, target, place: "", from: undefined, start: {} };
+    const work = {
+      verb: words[action].now,
+      target,
+      place: "",
+      from: undefined,
+      start: {},
+      mark: 0,
+    };
 
     // act
     const rows = [workRow(work, width), stillRow(work, width)].map(stripVTControlCharacters);

@@ -1675,6 +1675,7 @@ const onlyInPi = new Set([
   "A failed install leaves the browser usable",
   "A failed refresh cannot erase the installation result",
   "A held scope fails only its own plugins",
+  "A marker that the user moved stays there when the fetch ends",
   "A missing offer in an existing project marketplace prevents fallback",
   "A no-op never reports a new installation",
   "A refused reload keeps the notice and says what to do",

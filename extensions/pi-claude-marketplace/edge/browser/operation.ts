@@ -33,6 +33,8 @@ export interface Work {
   readonly from: Scope | undefined;
   /** The place in the browser that the user started from. */
   readonly start: object;
+  /** What the marker stood on there. */
+  readonly mark: string | number;
   progress?: Progress | undefined;
   /**
    * Stops a fetch while its command runs. PBO-03: no other operation has it,

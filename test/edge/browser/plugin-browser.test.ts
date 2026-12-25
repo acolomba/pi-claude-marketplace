@@ -7604,6 +7604,108 @@ describe("Retry of a fetch", () => {
   });
 });
 
+describe("the marker of a user who stays where the operation started", () => {
+  const held = { version: "1", layer: "base", toggleLocal: false } as const;
+  const fetchable = installed({ ...held, fetchable: true });
+  const fetched = installed({ ...held, version: "2" });
+
+  for (const { title, keys, success, before, after, moves, marked } of [
+    {
+      title: "stays where the user moved it after a fetch",
+      keys: [right, enter, end, up, enter],
+      success: true,
+      before: fetchable,
+      after: fetched,
+      moves: [home],
+      marked: "❯ Disable plugin",
+    },
+    {
+      title: "stays where the user moved it after a failed fetch",
+      keys: [right, enter, end, up, enter],
+      success: false,
+      before: fetchable,
+      after: fetchable,
+      moves: [home],
+      marked: "❯ Disable plugin",
+    },
+    {
+      title: "goes to Info when the action that the user moved it to is gone",
+      keys: [right, enter, enter],
+      success: true,
+      before: fetchable,
+      after: installed({ ...held, status: "disabled" }),
+      moves: [end, up],
+      marked: "❯ Info",
+    },
+    {
+      title: "stays where the user moved it after a change",
+      keys: [right, enter, enter],
+      success: true,
+      before: fetchable,
+      after: installed({ ...held, status: "disabled" }),
+      moves: [down],
+      marked: "❯ Uninstall",
+    },
+    {
+      title: "stands on the action after a fetch when the user did not move it",
+      keys: [right, enter, end, up, enter],
+      success: false,
+      before: fetchable,
+      after: fetchable,
+      moves: [home, end, up],
+      marked: "❯ Fetch",
+    },
+  ]) {
+    test("PBO-02: " + title, async () => {
+      // arrange
+      const failure = { reason: "network unreachable", causes: [] };
+      const { view, finish } = heldBrowser({ marketplaces: [market([before])] });
+      await view.press(...keys);
+
+      // act
+      await view.press(...moves);
+      await finish([market([after])], { success, reload: false, ...(!success && { failure }) });
+
+      // assert
+      assert.equal(focusedRow(view.screen()), marked);
+    });
+  }
+
+  for (const { title, moves, marked } of [
+    {
+      title: "stays on the message that the user moved to",
+      moves: [down],
+      marked: "❯ ✓ older  [project]",
+    },
+    {
+      title: "leads to the new message when the user did not move it",
+      moves: [],
+      marked: "❯ ✓ Fetched fmt.  [project]",
+    },
+  ]) {
+    test("PBO-02: after Retry it " + title, async () => {
+      // arrange
+      const { view, finish } = heldBrowser({
+        marketplaces: [market([fetchable])],
+        refresh: () => Promise.resolve([market([fetchable])]),
+      });
+      view.session.add(kept("older"));
+      view.session.add(
+        failedTo({ action: "fetch", plugin: "fmt", marketplace: "tools", scope: "project" }),
+      );
+      await view.press(right, right, right, enter, down, enter);
+
+      // act
+      await view.press(...moves);
+      await finish(undefined, { reload: false });
+
+      // assert
+      assert.equal(focusedRow(view.screen()), marked);
+      assert.equal(view.session.messages.length, 3);
+    });
+  }
+});
+
 describe("Retry of a change", () => {
   const offerOf = (changes: Partial<PluginInfoRow> = {}): PluginInfoRow => ({
     name: "fmt",
