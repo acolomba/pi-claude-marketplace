@@ -115,6 +115,16 @@ describe("retrySelection", () => {
     ["a disable of an enabled plugin", change("disable"), [market([installed()])]],
     ["a removal of an installed plugin", change("uninstall"), [market([installed()])]],
     ["a removal of a disabled plugin", change("uninstall"), [market([disabled()])]],
+    [
+      "a disable of an installed dependency that nothing declares",
+      change("disable"),
+      [market([installed({ layer: "none" })])],
+    ],
+    [
+      "a removal of an installed dependency that nothing declares",
+      change("uninstall"),
+      [market([installed({ layer: "none" })])],
+    ],
     ["a removal in User", change("uninstall", "user"), [market([plugin()]), inUser([installed()])]],
     ["a change while the catalog cannot be read", change("enable"), [unread]],
     [
@@ -170,6 +180,16 @@ describe("retrySelection", () => {
       "a disable in Local without its declaration",
       change("disable", "project", true),
       [market([installed()])],
+    ],
+    [
+      "a disable in Local of what nothing declares any more",
+      change("disable", "project", true),
+      [market([installed({ layer: "none" })])],
+    ],
+    [
+      "an enable of what nothing declares",
+      change("enable"),
+      [market([disabled({ layer: "none" })])],
     ],
     ["a removal that is done", change("uninstall"), [market([plugin()])]],
     [

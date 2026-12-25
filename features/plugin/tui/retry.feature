@@ -424,3 +424,43 @@ Feature: Plugin TUI retry
       Dismiss message
       """
     Then the terminal has exposed no source credentials
+
+  Scenario: Retry changes a dependency that no configuration declares
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins with dependencies:
+      | name | version | dependencies |
+      | app  | 1.0.0   | lib          |
+      | lib  | 1.0.0   |              |
+    Given the marketplace "tools" is added to the project scope
+    Given the user has run "/claude:plugin install app@tools --scope project"
+    Given the user has run "/claude:plugin uninstall app@tools --scope project"
+    Given another process holds the state lock of the project scope
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Right Space" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ❯ ● lib (installed)  @tools  [project]
+      ⊘ Disable failed for lib: lock held. See Messages.
+      1\u20131 of 1
+      """
+    When the user presses "Enter End Up Enter Enter Right Enter Escape Right Right Down Enter" in the plugin browser
+    Then the message offers these actions:
+      """
+      ❯ Open plugin
+      Retry
+      Dismiss message
+      """
+    When the other process releases the state lock of the project scope
+    When the user presses "Escape Home Enter Down Enter Right Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ❯ ✓ Uninstalled lib.  [project]
+      /claude:plugin uninstall lib@tools --scope project
+      ⊘ Uninstall failed for lib: lock held.  [project]
+      /claude:plugin uninstall lib@tools --scope project
+      ⊘ Disable failed for lib: lock held.  [project]
+      /claude:plugin disable lib@tools --scope project
+      ✓ Uninstalled lib.
+      1\u20133 of 3   Changes applied. Reload now ^R
+      """
+    Then the installation record of the project scope holds no plugins

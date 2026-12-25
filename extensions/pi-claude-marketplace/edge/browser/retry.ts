@@ -76,7 +76,9 @@ function isPending(markets: readonly MarketplaceEntry[], selection: PluginChange
     return entry?.fetchable === true;
   }
 
-  if (!entry?.installed || !isDeclared(entry, local)) {
+  // Nothing declares an installed dependency. Base takes a change of it, as on its page.
+  const isUndeclared = entry?.layer === "none" && !local && action !== "enable";
+  if (!entry?.installed || !(isDeclared(entry, local) || isUndeclared)) {
     return false;
   }
 

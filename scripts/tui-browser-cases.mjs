@@ -980,6 +980,16 @@ cases.push(
     catalog([gits(project)], [remotely(ghp)]),
     "X Enter Down Enter Back Back Exit",
   ),
+  // The pin cannot start with a dependency alone, so only the scenario has one that
+  // nothing declares.
+  route(
+    "Y8-dependency",
+    {
+      ...catalog([tools(project)], [lib], [held(project, false, lib)]),
+      failure: lockHeld("Disable", project),
+    },
+    ["X Right", failing("Space"), "Right Right Enter Down Enter Exit"],
+  ),
   route("K1", half, form + " Home Right " + cancel),
   route("K2", half, "B Exit"),
   small(59, 20),
@@ -2618,6 +2628,11 @@ const branches = [
     "retry",
     "A failed fetch shows no credential of its source",
     [["Y7-secret", [], 14, "leaked source"]],
+  ],
+  [
+    "retry",
+    "Retry changes a dependency that no configuration declares",
+    [["Y8-dependency", [], 11, "lost retry"]],
   ],
   ["messages", "Messages says that there are none yet", [["G1-empty", [], 8, "lost row"]]],
   [

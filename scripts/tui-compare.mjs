@@ -1992,6 +1992,7 @@ const lengths = {
   "Y5-canceled": 12,
   "Y6-market": 15,
   "Y7-secret": 7,
+  "Y8-dependency": 9,
 };
 for (const [target, install, second, pending] of [
   ["user-base", 7, 9, 10],
