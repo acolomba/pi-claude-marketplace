@@ -35,7 +35,7 @@ The maintainer decided that this work ships with `features/runtime-gaps`
 
 ### Documents
 
-- [ ] **FCH-10**: The hooks and agents documents, the changelog and the drafts for pi-subagents describe the new behavior and the limits that remain.
+- [x] **FCH-10**: The hooks and agents documents, the changelog and the drafts for pi-subagents describe the new behavior and the limits that remain.
 
 ## Verification
 
@@ -66,4 +66,4 @@ final tree.
 | FCH-07      | Phase 1 | Complete |
 | FCH-08      | Phase 1 | Complete |
 | FCH-09      | Phase 1 | Complete |
-| FCH-10      | Phase 1 | Pending |
+| FCH-10      | Phase 1 | Complete |
