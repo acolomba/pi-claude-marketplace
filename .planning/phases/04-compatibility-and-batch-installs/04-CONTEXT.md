@@ -30,7 +30,7 @@ The IDs D-01 to D-24 are local to this file. Do not cite them in source, tests o
 - **D-06:** The form opens on its action when no plugin of it needs Partial, else on its first choice (TUI-S55). An install without the needed consent changes nothing, says `<name> needs Partial.` and returns Info to its top. Its message has no Retry, because the same attempt would be refused again.
 - **D-07:** `Install` on a remote plugin first gets its source, through the fetch that the typed command already uses, and then decides. Available: it installs. Partial without consent: it stops as in D-06, and the form now names what would be omitted. Unavailable: D-04. A failed download changes nothing and leaves a selection alone (TUI-S84). Opening the form never uses the network.
 - **D-08:** Consent covers what the form showed. When the download finds omissions, a Partial that was checked before the content was known does not count as consent to them: the form shows them once and asks for the action again.
-- **D-09:** Three outcomes stay distinct in text: components that Partial can omit, structural failures that nothing rescues, and runtime requirements that are not met now (a missing companion extension, a missing server program, unset options). The last kind never blocks an install and never asks for Partial.
+- **D-09:** Three outcomes stay distinct in text: what Partial allows (unsupported components, and options that are not set), structural failures that nothing rescues, and runtime requirements that are not met now (a missing companion extension or server program). The last kind never blocks an install and never asks for Partial.
 
 ### The selection
 - **D-10:** A checkbox means selected for install. Only an addable plugin has one: available, partial or remote. Other rows keep the columns free, so names stay aligned (TUI-S25).
@@ -42,7 +42,7 @@ The IDs D-01 to D-24 are local to this file. Do not cite them in source, tests o
 ### The batch
 - **D-15:** The form of several plugins offers scope, configuration, Partial, Map model, `Selected plugins (N)` and `Install N plugins`. Its starting scope follows TUI-S78. `Selected plugins` lists them, and each opens its own page. Coming back keeps the options of the batch (TUI-S99).
 - **D-16:** A batch is the typed install, once for each plugin, in the order of the list, each with its own lock and rollback. One that fails does not stop the others, and nothing that succeeded is undone.
-- **D-17:** A plugin that a member of the batch already brought in as its dependency counts as installed. It is not installed twice and does not fail.
+- **D-17:** A plugin that a member of the batch already brought in as its dependency counts as installed. The typed install still runs for it, because that makes it an explicit installation, which Prune keeps. Only a record that came in as a dependency passes the present check for "already installed".
 - **D-18:** The result accounts for every row that was selected: installed, needs Partial, unavailable, failed, not started. It names at most a few and leaves the rest to Messages. It has the error mark only when nothing was installed or something failed; plugins that only need Partial keep the success mark beside installed ones (TUI-S60, S80).
 - **D-19:** What needs Partial, failed or was not started stays selected. Retry repeats exactly those that can still change, in the original scope, configuration and options, and never one that is installed (TUI-S106).
 
@@ -61,6 +61,21 @@ The IDs D-01 to D-24 are local to this file. Do not cite them in source, tests o
 - [Consent] Q: "Does Partial that was checked before a download cover what the download finds?" → Selected: "No, the form shows it once and asks again." — PBL-03 wants consent that names the omissions. The prototype installs directly here, so the comparison needs a reviewed difference.
 - [Order] Q: "One combined transaction or one command for each plugin?" → Selected: "One for each plugin." — Retry of unfinished items (PBL-05) needs independent results.
 - [Mark] Q: "Which mark has a batch in which some failed?" → Selected: "The error mark, with the installed ones named." — An error stays on screen until it is read.
+
+### Decided after research
+- [One checked plugin] Q: "Which form has a selection of one?" → Selected: "The prototype's: `Install · 1 plugin`, `Selected plugins (1)` and `Install 1 plugin`, with the inline offer of TUI-S119." — Copying the approved labels needs no difference in the comparison.
+- [Partial in a batch] Q: "Which members get `--partial`?" → Selected: "Those whose content was known when Install was pressed." — A remote member runs without it. When its download finds omissions, it stays selected, and the next attempt can name them. This is D-08 for a batch, and a reviewed difference from the prototype.
+- [Second download] Q: "What if the source moved between the offer and the install?" → Selected: "Without Partial the typed install refuses new omissions. With Partial the result names what was omitted." — The typed install of an unpinned source asks its host again. The install itself never runs in the abort scope, so this second contact has no Cancel.
+- [Dependencies] Q: "What about a dependency that needs Partial?" → Selected: "The result names it." — The offer does not have this fact, and `--partial` covers the whole closure. A warning before the install needs a change to `info`, which waits.
+- [Staying] Q: "Where is the user after an install that lacks consent, or after a batch that installed nothing?" → Selected: "On the form, with its choices kept." — Other failures of one plugin keep the page of PBO-05.
+- [Retry] Q: "Does a result with the success mark offer Retry for what needs Partial?" → Selected: "No. It stays checked, and the footer counts it." — A new attempt without consent would be refused again.
+- [Choices] Q: "Which scopes and configurations does a batch offer?" → Selected: "Those that every member permits." — As in the prototype.
+- [Declared plugins] Q: "Does Retry show for a plugin that is declared but not installed?" → Selected: "Yes." — `canInstall` in `retry.ts` hides it today. Fix it in this phase.
+- [Comparison] Q: "How do the tools know what is not built yet?" → Selected: "A list of unshipped controls, which shrinks in each plan, in place of phase numbers." — Every allowance due in Phase 4 has expired at once, so no plan before the last could be green.
+- A selection of one runs as the single-plugin install does: a remote plugin is downloaded first, with Cancel during the download (D-07, D-21), and then decided. Only its labels are those of the batch form.
+- An installed plugin leaves the selection whichever scope it went into, also when its row stays installable for the other scope (D-14).
+- A check survives a refresh in which the marketplace's catalog cannot be read (D-12).
+- A member whose command reports no row, or one the browser does not know, counts as failed and is named (D-18). It stays selected.
 
 ### Claude's Discretion
 Module layout, the exact words where the prototype has none, and how the browser learns the offer after a download. List what a maintainer may want to revisit in each SUMMARY under "Decisions to revisit".
@@ -85,8 +100,8 @@ Module layout, the exact words where the prototype has none, and how the browser
 - When a control ships, delete its allowance in `scripts/tui-compare.mjs`.
 
 ### Integration Points
-- `offers` in `browse.ts` decides which plugins offer an action. `retrySelection` needs a rule for each new operation.
-- A selection of one uses the form of one plugin.
+- `detailItems` in `plugin-browser.ts` and `installScopes` in `retry.ts` decide which plugins offer an action. `offers` in `browse.ts` holds only `displayName` and `fetchable`. `retrySelection` needs a rule for each new operation.
+- A selection of one shows the inline offer of D-01 on the batch form, with the labels of the prototype (see "Decided after research").
 
 </code_context>
 
@@ -103,6 +118,8 @@ Prove installs in a real Pi against local folders and local git repositories, ne
 ## Deferred Ideas
 
 - Partial and Map model for Update: Phase 5.
+- A warning on the form that a dependency needs Partial. It needs a new fact in `info`.
+- A plugin declared `enabled: false` that is installed by hand leaves a record that the next `apply` disables (inferred, not run). It is a matter of the typed install.
 - A newly added marketplace name that starts checked in Browse (TUI-S104): Phase 6.
 - Apply that installs declared plugins: Phase 7.
 - A selection that survives closing the browser.
