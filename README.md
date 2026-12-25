@@ -529,8 +529,6 @@ Reinstall one installed plugin, every installed plugin from one marketplace, or 
 /claude:plugin reinstall
 ```
 
-The form with no name also brings back the hooks and other parts that an earlier release of this extension left out of your plugins. After you upgrade the extension, run `/claude:plugin reinstall --keep-data` once, then `/reload`. Hooks that did not run before can then start to run, so first read [Plugins that an earlier release installed](docs/hooks-compatibility.md#plugins-that-an-earlier-release-installed).
-
 A reinstall deletes the plugin's data directory. To keep it, add `--keep-data`:
 
 ```text

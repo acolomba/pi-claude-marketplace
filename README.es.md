@@ -529,8 +529,6 @@ Reinstala un complemento instalado, todos los complementos instalados de un merc
 /claude:plugin reinstall
 ```
 
-La forma sin nombre también recupera los hooks y otras partes que una versión anterior de esta extensión dejó fuera de tus complementos. Después de actualizar la extensión, ejecuta `/claude:plugin reinstall --keep-data` una vez y luego `/reload`. Entonces pueden empezar a ejecutarse hooks que antes no lo hacían, así que lee primero [Complementos que instaló una versión anterior](docs/hooks-compatibility.md#plugins-that-an-earlier-release-installed).
-
 Una reinstalación borra el directorio de datos del complemento. Para conservarlo, añade `--keep-data`:
 
 ```text
