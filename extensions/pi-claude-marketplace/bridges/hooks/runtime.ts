@@ -264,6 +264,17 @@ export interface HooksRuntime {
    */
   readonly isProjectTrusted: (cwd: string) => boolean;
   /**
+   * D-FCH-04: records the config keys of the plugins that the installation
+   * state of `scope` lists with hooks, or `undefined` when it was not read.
+   */
+  readonly setListedHooks: (scope: Scope, keys: readonly string[] | undefined) => void;
+  /**
+   * D-FCH-04: whether the installation state was read and lists no hooks of
+   * the plugin with config key `key`, because another Pi removed or disabled
+   * it. A state that was not read answers no.
+   */
+  readonly hooksRemoved: (key: string) => boolean;
+  /**
    * D-PG6-07: replaces the plugin MCP servers of `scope` with `entries`, as
    * the scope's hydrate read them from its installation state.
    */
@@ -534,6 +545,7 @@ export function createHooksRuntime({
   let generation = 0;
   let agentChecks = new AbortController();
   let trustedProject: string | undefined;
+  const listedHooks = new Map<Scope, readonly string[] | undefined>();
   const mcpServers = new Map<Scope, readonly McpServerEntry[]>();
   // D-CF5-13: a prompt's context belongs to the turn of that prompt. A
   // SessionStart context waits in no buffer: the adapter sends it into the
@@ -707,6 +719,16 @@ export function createHooksRuntime({
 
     isProjectTrusted(cwd: string): boolean {
       return trustedProject === projectFolder(cwd);
+    },
+
+    setListedHooks(scope: Scope, keys: readonly string[] | undefined): void {
+      listedHooks.set(scope, keys);
+    },
+
+    hooksRemoved(key: string): boolean {
+      return [...listedHooks].some(
+        ([scope, keys]) => key.startsWith(`${scope}\x00`) && keys?.includes(key) === false,
+      );
     },
 
     setMcpServers(scope: Scope, entries: readonly McpServerEntry[]): void {

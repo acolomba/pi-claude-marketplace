@@ -1,12 +1,13 @@
 /**
  * @fileoverview Steps about the subagents that pi-subagents runs in Pi's own
  * process: the agents that a user wrote, a session whose ceiling denies
- * extensions to its subagents (D-FCH-01), and a subagent that the user detaches,
- * which goes on after the main session's turn.
+ * extensions to its subagents (D-FCH-01), a hooks file that such a subagent
+ * cannot read (D-FCH-04), and a subagent that the user detaches, which goes on
+ * after the main session's turn.
  */
 
 import assert from "node:assert/strict";
-import { rm } from "node:fs/promises";
+import { readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 import { Given, When } from "@cucumber/cucumber";
@@ -44,6 +45,18 @@ Given(
       companions: ["pi-subagents"],
       extraExtensions: [EXTENSION_CEILING_EXTENSION],
     });
+  },
+);
+
+// The loaded session keeps the hooks it read, so only a subagent that starts
+// later meets the damage.
+Given(
+  "the installed hooks file of the plugin {string} in the {word} scope is cut short",
+  async function (this: ScenarioWorld, plugin: string, scope: string) {
+    const root = path.join(this.scopeRoot(scope), "pi-claude-marketplace");
+    const file = path.join(root, "hooks", plugin, "hooks.json");
+    assert.notStrictEqual(await readFile(file, "utf8"), "");
+    await writeFile(file, "{");
   },
 );
 

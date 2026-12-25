@@ -316,6 +316,86 @@ Feature: Hook foreground children
       | assistant   |                                                                                       |
       | user        | Go on.                                                                                |
 
+  Scenario: A guard still blocks a waiting subagent after another pi removed a second plugin with hooks
+    Given pi runs with the scripted model and these companions:
+      | companion    |
+      | pi-subagents |
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name  | version |
+      | demo  | 1.0.0   |
+      | notes | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the agent "reviewer" described as "Reviews the files it is given." with this body:
+      """
+      Review the files named in the task and report every problem you find.
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has these hooks, each recording its runs:
+      | name  | event      | matcher | form   | output                                                                                                                      |
+      | guard | PreToolUse | Bash    | script | {"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"no new files"}} |
+    Given the published plugin "notes" of the marketplace "fixtures" has these hooks, each recording its runs:
+      | name   | event      | matcher |
+      | before | PreToolUse | Bash    |
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope user"
+    Given the user has run "/claude:plugin install notes@fixtures --scope user"
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply                | tool     | arguments                                                         |
+      |                      | subagent | {"agent":"demo:reviewer","task":"Write the notes.","async":false} |
+      |                      | bash     | {"command":"echo changed > out.txt"}                              |
+      | The hook refused it. |          |                                                                   |
+      | Nothing was written. |          |                                                                   |
+    When the user runs "/claude:plugin uninstall notes@fixtures --scope user" in pi's print mode
+    Then pi's print mode exits with code 0 and prints nothing
+    When the user prompts "Have the notes written."
+    Then the hooks record these runs:
+      | event      | session | agent type    | agent id | tool name | tool use id  | tool input                           | cwd           | transcript path | arguments | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                        | CLAUDE_PLUGIN_DATA                                   | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE | CLAUDE_CODE_CHILD_SESSION | CLAUDE_PID |
+      | PreToolUse | first   | demo:reviewer | second   | Bash      | {tool use 1} | {"command":"echo changed > out.txt"} | {project dir} |                 | guard     | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {agent dir}/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
+    Then the hooks show the user no messages
+    Then the project has no file "out.txt" after a tool hook
+
+  Scenario: The main session says once that a waiting subagent runs without the plugin hooks because one plugin's hooks cannot be read
+    Given pi runs with the scripted model and these companions:
+      | companion    |
+      | pi-subagents |
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name  | version |
+      | demo  | 1.0.0   |
+      | notes | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the agent "reviewer" described as "Reviews the files it is given." with this body:
+      """
+      Review the files named in the task and report every problem you find.
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has these hooks, each recording its runs:
+      | name  | event      | matcher | form   | output                                                                                                                      |
+      | guard | PreToolUse | Bash    | script | {"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"no new files"}} |
+    Given the published plugin "notes" of the marketplace "fixtures" has these hooks, each recording its runs:
+      | name   | event      | matcher |
+      | before | PreToolUse | Bash    |
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the user has run "/claude:plugin install notes@fixtures --scope project"
+    Given the user has reloaded pi
+    Given the installed hooks file of the plugin "notes" in the project scope is cut short
+    Given the scripted model plays these steps:
+      | reply                   | tool     | arguments                                                         |
+      |                         | subagent | {"agent":"demo:reviewer","task":"Write the notes.","async":false} |
+      |                         | bash     | {"command":"echo changed > out.txt"}                              |
+      | The notes are written.  |          |                                                                   |
+      | The reviewer has ended. |          |                                                                   |
+      |                         | subagent | {"agent":"demo:reviewer","task":"Read the notes.","async":false}  |
+      | The notes are fine.     |          |                                                                   |
+      | The reviewer has ended. |          |                                                                   |
+    When the user prompts "Have the notes written."
+    Then the hooks show the user these messages:
+      | severity | text                                                                                                                 |
+      | info     | Plugin hooks do not run in a subagent: it could not read the hooks of notes@fixtures. No hook checks its tool calls. |
+    Then the hooks record no runs
+    Then the project file "out.txt" has the text "changed\n" after a tool hook
+    When the user prompts "Have the notes read."
+    Then the hooks show the user no messages
+
   Scenario: A subagent whose agent lists this extension leaves the hooks of the next subagent alone
     Given pi-subagents runs the children of a foreground workflow in pi's own process, with workflow scripts disabled
     Given pi runs with the scripted model and these companions:

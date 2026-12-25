@@ -20,8 +20,13 @@
 //     session has. A read that fails leaves only a debug line and a smaller
 //     table, so the lane compares the two tables. A plugin that neither side
 //     could read closes nothing, or one broken plugin would take the guards of
-//     all others from every child.
+//     all others from every child. A plugin that another Pi removed or disabled
+//     closes nothing for the same reason. The main session has its hooks until
+//     the next load, but the installation state that the child read has not.
 //   - A child whose agent or launch cannot be read.
+//
+// A lane that a failure closes takes guards away, so the main session shows
+// the reason, once for each reason.
 //
 // D-FCH-04: an open lane leaves a report of what the child did itself, and
 // only that report makes the main session skip an event. A child ends before
@@ -33,6 +38,8 @@ import { createSubagentBus } from "../../platform/subagent-bus.ts";
 import { activeAgentName } from "../../platform/subagent-child.ts";
 import { hookDebugLog } from "../../shared/debug-log.ts";
 import { errorMessage } from "../../shared/errors.ts";
+import { notifyHookNotice } from "../../shared/notification-dispatch.ts";
+import { openNotificationRun } from "../../shared/notification-run.ts";
 
 import { HOOK_AGENT_PREFIX } from "./agent-delegation.ts";
 import { createHooksHydration, settlesWithin } from "./event-router.ts";
@@ -115,6 +122,7 @@ interface OpenLane extends LaneOwner {
 export function createChildHooks(deps: ChildHooksDeps): ChildHooks {
   const kept = new Map<string, KeptReport>();
   const decided = new Set<string>();
+  const shown = new Set<string>();
 
   const reports: ChildReports = {
     expected(child, launcher) {
@@ -140,6 +148,26 @@ export function createChildHooks(deps: ChildHooksDeps): ChildHooks {
     decided.add(sessionId);
     for (const oldest of [...decided].slice(0, -MAX_KEPT)) {
       decided.delete(oldest);
+    }
+  }
+
+  // The reason must not end the child's run start, so a session that shows
+  // nothing leaves a debug line (NFR-2).
+  function showClosed(reason: string): void {
+    const host = deps.host();
+    if (host === undefined || shown.has(reason)) {
+      return;
+    }
+
+    shown.add(reason);
+    try {
+      notifyHookNotice(
+        host.ctx,
+        openNotificationRun(host.pi, { kind: "hook" }),
+        `Plugin hooks do not run in a subagent: ${reason}. No hook checks its tool calls.`,
+      );
+    } catch (error: unknown) {
+      hookDebugLog(`a child's hooks: notice failed: ${errorMessage(error)}`);
     }
   }
 
@@ -193,8 +221,9 @@ export function createChildHooks(deps: ChildHooksDeps): ChildHooks {
 
     const own = runtime.parsedConfigEntries();
     for (const key of deps.hooked()) {
-      if (!own.has(key)) {
-        throw new Error(`it could not read the hooks of ${key.replaceAll("\0", "/")}`);
+      if (!own.has(key) && !runtime.hooksRemoved(key)) {
+        const [, marketplace, plugin] = key.split("\0");
+        throw new Error(`it could not read the hooks of ${plugin}@${marketplace}`);
       }
     }
 
@@ -266,7 +295,9 @@ export function createChildHooks(deps: ChildHooksDeps): ChildHooks {
           lane = { ...owner, report };
         }
       } catch (error: unknown) {
-        hookDebugLog(`a child runs without its own plugin hooks: ${errorMessage(error)}`);
+        const reason = errorMessage(error);
+        hookDebugLog(`a child runs without its own plugin hooks: ${reason}`);
+        showClosed(reason);
       }
     }
 

@@ -1928,3 +1928,34 @@ test("D-FCH-02: only a foreground child has a signal that ends its start hooks w
   );
   assert.deepStrictEqual(signals.slice(1), [undefined, undefined]);
 });
+
+test("D-FCH-04: hooks are removed only when a state that was read does not list them", () => {
+  // arrange
+  const runtime = createHooksRuntime();
+  const key = (scope: "user" | "project", plugin: string): string =>
+    `${scope}\0fixtures\0${plugin}`;
+  const keys = [
+    key("user", "guard"),
+    key("user", "notes"),
+    key("project", "guard"),
+    key("project", "notes"),
+  ];
+
+  // act
+  const unread = keys.map((candidate) => runtime.hooksRemoved(candidate));
+  runtime.setListedHooks("user", [key("user", "guard")]);
+  runtime.setListedHooks("project", []);
+  const read = keys.map((candidate) => runtime.hooksRemoved(candidate));
+  runtime.setListedHooks("project", undefined);
+  const unreadAgain = keys.map((candidate) => runtime.hooksRemoved(candidate));
+
+  // assert
+  assert.deepStrictEqual(
+    { unread, read, unreadAgain },
+    {
+      unread: [false, false, false, false],
+      read: [false, true, true, true],
+      unreadAgain: [false, true, false, false],
+    },
+  );
+});

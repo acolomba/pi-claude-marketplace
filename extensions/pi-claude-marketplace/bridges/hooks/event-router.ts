@@ -200,6 +200,7 @@ type EventRouterRoutingState = Pick<
   | "isProjectTrusted"
   | "parsedConfigEntries"
   | "recordProjectTrust"
+  | "setListedHooks"
   | "setMcpServers"
   | "setParsedConfig"
   | "setRoutingBucket"
@@ -1208,6 +1209,10 @@ async function hydrateCacheFromDisk(
     try {
       // eslint-disable-next-line no-await-in-loop -- each scope's hydrate writes the shared routing table
       state = await reader.loadState(loc.extensionRoot);
+      // The project of this read is a guess until the session starts.
+      if (scope === "user") {
+        routingState.setListedHooks(scope, listedHookKeys(state, loc, opts.cwd));
+      }
     } catch (err) {
       // A corrupt state.json should not block the bridge from coming up;
       // route the detail through the OBS-01 seam and use the default state
@@ -1260,6 +1265,13 @@ async function hydrateScopeFromState(
   }
 
   routingState.setMcpServers(loc.scope, servers);
+}
+
+/** The config keys of every enabled plugin of `loc`'s scope with recorded hooks. */
+function listedHookKeys(state: ExtensionState, loc: ScopedLocations, cwd: string): string[] {
+  return hydrateTargets(state, loc, cwd).map(({ scope, marketplace, pluginId }) =>
+    cacheKey(scope, marketplace, pluginId),
+  );
 }
 
 /** The hydration targets of every enabled plugin of `loc`'s scope with recorded hooks. */
@@ -1449,6 +1461,7 @@ async function hydrateProjectScopeForCwdWith(
 
   // D-PG6-07: an untrusted project and a state that fails to load name no server.
   routingState.setMcpServers("project", []);
+  routingState.setListedHooks("project", undefined);
   routingState.recordProjectTrust(cwd, projectTrusted);
   if (!projectTrusted) {
     dropProjectSkillHooks(routingState);
@@ -1472,6 +1485,7 @@ async function hydrateProjectScopeForCwdWith(
     return;
   }
 
+  routingState.setListedHooks("project", listedHookKeys(state, loc, cwd));
   await hydrateScopeFromState(state, loc, cwd, reader, routingState, generationIsCurrent);
 }
 

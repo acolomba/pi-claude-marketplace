@@ -655,6 +655,21 @@ test("advancing generation preserves the runtime's other routing state", () => {
   assert.deepStrictEqual(Array.from(routingState.routingTableEntries()), [["SessionEnd", []]]);
 });
 
+test("D-FCH-04: records the plugins that a scope lists with hooks on the bound runtime", () => {
+  // arrange
+  const runtime = createHooksRuntime();
+  const routingState = createRoutingStateOperations(runtime);
+
+  // act
+  routingState.setListedHooks("user", ["user\0fixtures\0guard"]);
+
+  // assert
+  assert.deepStrictEqual(
+    [runtime.hooksRemoved("user\0fixtures\0guard"), runtime.hooksRemoved("user\0fixtures\0notes")],
+    [false, true],
+  );
+});
+
 test("sets a scope's plugin MCP servers on the bound runtime (D-PG6-07)", () => {
   // arrange
   const runtime = createHooksRuntime();

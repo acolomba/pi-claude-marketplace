@@ -213,6 +213,7 @@ export interface RoutingStateOperations extends Pick<
   | "routingTableEntries"
   | "recordProjectTrust"
   | "isProjectTrusted"
+  | "setListedHooks"
   | "setMcpServers"
   | "skillHookChanges"
   | "skillHookShares"
@@ -237,6 +238,7 @@ export function createRoutingStateOperations(runtime: HooksRuntime): RoutingStat
     routingTableEntries: runtime.routingTableEntries,
     recordProjectTrust: runtime.recordProjectTrust,
     isProjectTrusted: runtime.isProjectTrusted,
+    setListedHooks: runtime.setListedHooks,
     setMcpServers: runtime.setMcpServers,
     skillHookChanges: runtime.skillHookChanges,
     skillHookShares: runtime.skillHookShares,

@@ -76,8 +76,8 @@ async function install(
   await seedState(locationsFor(scope, cwd).extensionRoot, stateFor(scope, cwd, records));
 }
 
-function sessionContext(cwd: string, sessionId: string): ExtensionContext {
-  return Object.assign(makeCtx(cwd).ctx, {
+function sessionContext(cwd: string, sessionId: string, { ctx } = makeCtx(cwd)): ExtensionContext {
+  return Object.assign(ctx, {
     mode: "print",
     sessionManager: SessionManager.inMemory(cwd, { id: sessionId }),
   });
@@ -155,6 +155,8 @@ interface MainSession {
   /** Reads the installed hooks as the main session's own load does. */
   readonly readHooks: () => Promise<void>;
   readonly hooks: ChildHooks;
+  /** What the main session showed the user. */
+  readonly notices: ReturnType<typeof makeCtx>["notifications"];
 }
 
 // A main session at `cwd` in a home folder of its own.
@@ -170,11 +172,16 @@ async function mainSession(
   const log = path.join(root, "starts.log");
   const hydration = { loadState, readHooksJson, readMcpServerNames: () => Promise.resolve([]) };
   const runtime = createHooksRuntime();
-  const host: HooksHost = { pi: makeMockPi([]).pi, ctx: sessionContext(cwd, "main-session") };
+  const shown = makeCtx(cwd);
+  const host: HooksHost = {
+    pi: makeMockPi([]).pi,
+    ctx: sessionContext(cwd, "main-session", shown),
+  };
   return {
     cwd,
     childFolder,
     log,
+    notices: shown.notifications,
     starts: async () =>
       (await readFile(log, "utf8").catch(() => ""))
         .split("\n")
@@ -198,6 +205,13 @@ async function mainSession(
 }
 
 const LANE_LINE = "[hooks] a child runs without its own plugin hooks: ";
+
+function closedNotice(reason: string): { message: string; severity: string } {
+  return {
+    message: `Plugin hooks do not run in a subagent: ${reason}. No hook checks its tool calls.`,
+    severity: "info",
+  };
+}
 
 interface ClosedLane {
   readonly title: string;
@@ -349,7 +363,7 @@ describe("attach", () => {
   for (const { title, asker, tag, launch, commands, lines } of CLOSED_LANES) {
     test(`D-FCH-05: a child ${title} runs no hook when the entry of a ${asker} asks`, async (t) => {
       // arrange
-      const { cwd, log, starts, hooks } = await mainSession(t, {
+      const { cwd, log, starts, notices, hooks } = await mainSession(t, {
         readLaunch: () => launch ?? { kind: "missing" },
       });
       await install("user", cwd, { guard: guardHooks(log) });
@@ -368,21 +382,28 @@ describe("attach", () => {
         [undefined, undefined],
       );
       assert.deepStrictEqual(logged, lines);
+      assert.deepStrictEqual(
+        notices,
+        lines.map((line) => closedNotice(line.slice(LANE_LINE.length))),
+      );
     });
   }
 
   for (const asker of ["child", "fork"] as const) {
-    for (const { title, breakRead } of [
+    for (const { title, unread, breakRead } of [
       {
         title: "the state of the user scope",
+        unread: "guard",
         breakRead: ({ cwd }: MainSession) => writeFile(stateFile("user", cwd), "{"),
       },
       {
         title: "the state of the project scope",
+        unread: "guard",
         breakRead: ({ cwd }: MainSession) => writeFile(stateFile("project", cwd), "{"),
       },
       {
         title: "one hooks file",
+        unread: "other",
         breakRead: ({ cwd }: MainSession) => writeFile(hooksFile("project", cwd, "other"), "{"),
       },
     ]) {
@@ -414,8 +435,119 @@ describe("attach", () => {
           [undefined, undefined],
         );
         assert.strictEqual(logged.filter((line) => line.startsWith(LANE_LINE)).length, 1);
+        assert.deepStrictEqual(main.notices, [
+          closedNotice(`it could not read the hooks of ${unread}@catalog`),
+        ]);
       });
     }
+  }
+
+  for (const { title, change } of [
+    {
+      title: "removed from the user scope",
+      change: (cwd: string, log: string) => install("user", cwd, { guard: guardHooks(log) }),
+    },
+    {
+      title: "removed from the project scope",
+      change: (cwd: string) => install("project", cwd, {}),
+    },
+    {
+      title: "disabled in the project scope",
+      change: (cwd: string) => {
+        const record = pluginRecord(path.join(cwd, "plugins", "other"), false);
+        const disabled = { ...record, resources: { ...record.resources, hooks: ["other"] } };
+        return seedState(
+          locationsFor("project", cwd).extensionRoot,
+          stateFor("project", cwd, { other: disabled }),
+        );
+      },
+    },
+  ]) {
+    test(`D-FCH-04: a plugin that another Pi ${title} leaves a child the hooks of the others`, async (t) => {
+      // arrange
+      const { cwd, log, notices, readHooks, hooks } = await mainSession(t);
+      const scope = title.endsWith("user scope") ? "user" : "project";
+      const other = { other: guardHooks(log) };
+      await install("user", cwd, {
+        guard: guardHooks(log),
+        ...(scope === "user" ? other : {}),
+      });
+      await install("project", cwd, scope === "project" ? other : {});
+      await readHooks();
+      await change(cwd, log);
+      const child = childOf(hooks, cwd, "child-1");
+      await child.load();
+
+      // act
+      await child.run();
+      const answers = await child.fire("tool_call", BASH_CALL);
+
+      // assert
+      assert.deepStrictEqual(answers, [BLOCKED]);
+      assert.deepStrictEqual(notices, []);
+    });
+  }
+
+  test("D-FCH-04: the main session says once why its children run no hook", async (t) => {
+    // arrange
+    const { cwd, hooks, notices } = await mainSession(t, {
+      readLaunch: () => ({ kind: "unreadable" }),
+    });
+    const first = childOf(hooks, cwd, "child-1");
+    const second = childOf(hooks, cwd, "child-2");
+    await first.load();
+    await second.load();
+
+    // act
+    await first.run();
+    await second.run();
+
+    // assert
+    assert.deepStrictEqual(notices, [closedNotice("its launch cannot be read")]);
+  });
+
+  for (const { title, breakHost, lines } of [
+    {
+      title: "whose main session cannot show a notice",
+      breakHost: (host: HooksHost): HooksHost | undefined => ({
+        pi: host.pi,
+        ctx: {
+          mode: "tui",
+          ui: {
+            notify: () => {
+              throw new Error("no terminal");
+            },
+          },
+        } as unknown as ExtensionContext,
+      }),
+      lines: ["[hooks] a child's hooks: notice failed: no terminal"],
+    },
+    {
+      title: "whose main session closed",
+      breakHost: (): HooksHost | undefined => undefined,
+      lines: [],
+    },
+  ]) {
+    test(`NFR-2: a child ${title} still starts its run when it runs no hook`, async (t) => {
+      // arrange
+      let host: HooksHost | undefined;
+      const { cwd, hooks } = await mainSession(t, {
+        host: () => host,
+        readLaunch: () => ({ kind: "unreadable" }),
+      });
+      host = { pi: makeMockPi([]).pi, ctx: sessionContext(cwd, "main-session") };
+      const child = childOf(hooks, cwd, "child-1");
+      await child.load();
+      host = breakHost(host);
+      const logged = captureDebugLog(t);
+
+      // act
+      const answers = await child.run();
+
+      // assert
+      assert.deepStrictEqual(answers, []);
+      assert.deepStrictEqual(logged, [`${LANE_LINE}its launch cannot be read`, ...lines]);
+    });
   }
 
   test("D-FCH-03: the entry of ordinary children stands aside in a fork whose launch is gone", async (t) => {
@@ -467,7 +599,7 @@ describe("attach", () => {
 
   test("D-FCH-02: a child whose hooks do not register runs none and leaves no report", async (t) => {
     // arrange
-    const { cwd, log, starts, hooks } = await mainSession(t);
+    const { cwd, log, starts, notices, hooks } = await mainSession(t);
     await install("user", cwd, { guard: guardHooks(log) });
     const child = childOf(hooks, cwd, "child-1");
     const register = child.pi.on.bind(child.pi) as (event: string, handler: unknown) => void;
@@ -487,6 +619,7 @@ describe("attach", () => {
     // assert
     assert.deepStrictEqual({ answers, starts: await starts() }, { answers: [], starts: [] });
     assert.strictEqual(hooks.reports.of("child-1"), undefined);
+    assert.deepStrictEqual(notices, [closedNotice("its hooks did not register")]);
   });
 
   test("D-FCH-02: a child gets nothing without a main session", async (t) => {
