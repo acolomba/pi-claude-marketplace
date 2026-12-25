@@ -55,6 +55,16 @@ scripts/pi.sh --home tmp/pi-home
 
 Without `--home` or `PI_CODING_AGENT_DIR`, the Pi home is `<prefix>/home`, inside the script's private npm prefix. That home starts without `auth.json` and `models.json`, so log in once with `/login` or set your provider's environment variables.
 
+## Building the npm package
+
+```bash
+npm run build:package
+```
+
+The command writes the package to `dist/package`, and only that folder is published. It holds one JavaScript bundle for each entry of the extension, because Pi starts slowly on Windows when it loads hundreds of TypeScript files. You need no build to develop: `scripts/pi.sh`, the tests, and an install from git run the TypeScript source.
+
+To try the build, run `pi --no-extensions --extension dist/package/extensions/pi-claude-marketplace/index.js`.
+
 ## Recording the demos
 
 The GIFs in `demos/` are recordings of the [VHS](https://github.com/charmbracelet/vhs) tapes next to them (`demos/<name>.tape`). To record them again:

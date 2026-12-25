@@ -26,6 +26,7 @@
     "@types/write-file-atomic": "^4.0.3",
     "@xterm/headless": "^6.0.0",
     "@xterm/xterm": "^6.0.0",
+    "esbuild": "^0.28.2",
     "eslint": "^10.11.0",
     "eslint-plugin-import-x": "^4.17.1",
     "eslint-plugin-sonarjs": "^4.2.2",
@@ -45,7 +46,6 @@
     "CHANGELOG.md",
     "LICENSE",
     "README.md",
-    "extensions/pi-claude-marketplace/**",
     "schema/claude-plugin.schema.json"
   ],
   "homepage": "https://github.com/acolomba/pi-claude-marketplace#readme",
@@ -90,7 +90,9 @@
     "type": "git",
     "url": "git+https://github.com/acolomba/pi-claude-marketplace.git"
   },
+  "private": true,
   "scripts": {
+    "build:package": "node scripts/build-package.mjs",
     "check": "npm run --silent check:merge && npm run --silent test:cucumber",
     "check:commit": "npm run --silent check:static && npm run --silent test:unpaired && npm run --silent test:coverage:direct:commit",
     "check:features": "node scripts/check-features.mjs",
