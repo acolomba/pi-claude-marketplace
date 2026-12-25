@@ -31,8 +31,16 @@ findings:
     severity: info
     disposition: fixed
     title: "A fetch of several plugins that fails before it names its sources offers no Retry"
+  - id: SA-01
+    severity: warning
+    disposition: fixed
+    title: "A crafted name can start the second row of a result with a mark of the browser"
+  - id: SA-02
+    severity: warning
+    disposition: fixed
+    title: "Escape in a lower browser forgets the operation that an upper browser started"
 open: 0
-total: 7
+total: 9
 recorded: 2026-12-25T13:59:18.000Z
 ---
 
@@ -47,6 +55,10 @@ recorded: 2026-12-25T13:59:18.000Z
 | IN-01 | info | fixed | 03-REVIEW-FIX.md (73b96ac5) |
 | IN-02 | info | fixed | 03-REVIEW-FIX.md (161daeb8) |
 | IN-03 | info | fixed | 03-REVIEW-FIX.md (d3878802) |
+| SA-01 | warning | fixed | Security audit (T-03-06). 03-REVIEW-FIX.md (43387eca) |
+| SA-02 | warning | fixed | Security audit. 03-REVIEW-FIX.md (d213092b) |
+
+SA-01 and SA-02 come from the security audit of this phase. They are not in 03-REVIEW.md.
 
 Dispositions: `open` (recorded, not yet triaged), `fixed`, `skipped`, `deferred`.
 Set `deferred` by hand and put the reason in the Source cell; both are preserved. A `|` in the reason is kept as prose and escaped on the next run.

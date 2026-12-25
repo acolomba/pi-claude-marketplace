@@ -134,6 +134,62 @@ New totals: 173 shared scenarios on the prototype, 230 scenarios of the adapter 
 - A fetch that failed early repeats its whole selection. The alternative is to store the list of plugins before the command starts. That list could differ from what the command finds.
 - All six new scenarios run only in Pi. Their comparison routes show the nearest screens, as [03-CASES.md](03-CASES.md) says for each.
 
+## Findings of the security audit
+
+A security audit of this phase gave these two findings after the review. They are not in 03-REVIEW.md, and the counts at the top leave them out.
+
+### SA-01: A crafted name can start the second row of a result with a mark of the browser
+
+**Threat:** T-03-06
+**Status:** fixed: requires human verification
+**Commit:** 43387eca
+**Files modified:** `notice-rows.ts`, `plugin-browser.ts`, their unit tests, `catalog-text.feature`, `tui-case-proof.mjs`
+
+**Applied fix:** Each row of a result after the first one gets the quote `│ ` when it starts like one of our marks. The row `⊘ Cannot read <marketplace>` had the same gap. Its later rows are now quoted too, and they stand two columns to the right, below the text of the first row.
+
+**The two extra columns:** They can cut up to three characters that fitted before, but only in a quoted row that was full. The cut shows `…`, and Messages has the whole text. The alternative wraps the text again. That can need a third row, which then starts with `See Messages.` and cuts more.
+
+**Test that failed before:** four rows "TUI-S61: quotes a second row that starts like …" and "TUI-S61: quotes a catalog name on the second row of its error". In the new scenario C11-forged the second row was `❯Install-again-to-repair-all-of-tools: lock held.`
+
+### SA-02: Escape in a lower browser forgets the operation that an upper browser started
+
+**Status:** fixed: requires human verification
+**Commit:** d213092b
+**Files modified:** `plugin-browser.ts`, `plugin-browser.test.ts`, `operations.feature`, `operations.steps.ts`, `features/lib/plugin-picker.ts`
+
+**It can happen:** Pi keeps open dialogs in a stack. When the first of two browse commands is slow, its browser opens above the other one. The new scenario does this in a real Pi.
+
+**Applied fix:** Escape ends the operation of the session only when its command is over.
+
+**Other places:** Three more places change the operation of the session, and all are right. `begin` sets it only after the check that nothing runs. Its end clears only its own operation. `dispose` has the same check as Escape now.
+
+**Test that failed before:** "PBO-02: Escape over an older result does not allow another installation" counted two installations in place of one, and "… Reload now" closed the browser for a reload. In the new scenario W10-below the row `Installing lib…` was gone after Escape.
+
+### Checks
+
+All checks ran in the main working tree of branch `features/tui`, at commit d213092b. No separate worktree was used.
+
+| Check | Result |
+| --- | --- |
+| Direct coverage of `plugin-browser.ts` and `notice-rows.ts` | exit 0 for each pair, 100% |
+| `npm run test:modules` and `npm run test:unpaired` | exit 0 and exit 0 |
+| `npm run typecheck` and `npm run lint` | exit 0 and exit 0 |
+| `tui-scenarios.mjs` | exit 0, 173 of 173 |
+| `tui-compare.mjs --self-test` | exit 0, 44 of 44 |
+| Cucumber adapter, `operations` and `catalog-text` | exit 0, 31 of 31 scenarios, 722 steps |
+| `tui-compare.mjs --case`, C11-forged and W10-below at every size and theme | exit 0, 32 of 32 cells, 276 steps |
+| `tui-browser-cases.mjs --test-audit` and `--audit-cases` | exit 0 and exit 0 |
+
+`npm run check` and `tui-compare.mjs --all` did not run on these commits.
+
+New totals: 173 shared scenarios on the prototype, 232 scenarios of the adapter profile, 220 comparison cases, 3,530 cells and 238 ledger rows (232 adapter and 6 builtin). `operations.steps.ts` changed only after line 107, so the line of no older assertion moved.
+
+### Decisions to revisit
+
+- A quoted row is cut and not wrapped again. See SA-01.
+- When the upper browser closes, the result of its operation goes to Messages only. The lower browser shows no result and keeps its lists until its next operation. The alternative is that the session remembers all open browsers and gives the result to the next one.
+- When the upper browser closes, it also cancels a fetch that the lower one started. The message says so, and the fetch can start again. The alternative is that a browser cancels only its own fetch.
+
 ---
 
 _Fixed: 2026-12-25T13:59:18Z_
