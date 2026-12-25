@@ -916,13 +916,18 @@ export class PluginBrowser {
   private openForm(form: Form): void {
     this.position = newPosition(form, this.formItems(form).length - 1);
   }
-  /** Reads what a scope can install. `use` gets the form, unless the plugin cannot go there. */
+  /**
+   * Reads what a scope can install. `use` gets the form, unless the plugin cannot
+   * go there. Project takes the plugin of User when it has none of its own, also
+   * for a page whose record is gone.
+   */
   private inspectOffer(
     { scope, scopes, local }: Choice,
-    p: PluginEntry,
+    p: PluginName,
     use: (form: Form) => void,
   ): void {
-    const source = this.find(p, scope) ?? p;
+    const source = this.find(p, scope) ?? this.find(p, "user");
+    assert.ok(source);
     void this.inspect(
       source,
       (detail) => {
@@ -1160,11 +1165,9 @@ export class PluginBrowser {
     confirmed: ConfirmedOffer | undefined,
   ): void {
     const { scope, local = false } = selection;
-    const offered = this.find(key, scope) ?? this.find(key, "user");
-    assert.ok(offered);
     this.push({ kind: "document", lines: [] });
     const target = { scope, local, scopes: installScopes(this.markets, key) };
-    this.inspectOffer(target, offered, (form) => {
+    this.inspectOffer(target, key, (form) => {
       const { info, plugin } = form.detail;
       const { source } = this.offerCheck(plugin, scope);
       if (isDeepStrictEqual(confirmed, confirmedOffer(info, source))) {

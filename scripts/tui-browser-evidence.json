@@ -144,6 +144,7 @@
   ["W5-toggle","adapter","debcdf3837604f6555fbd9f6cfca9ba8a7a0d1c884c03dfea5e212fa5e104836",9,"the plugin browser shows these rows:","lost progress","plugin/picker.steps.ts:352",12],
   ["W6-away","adapter","56fec66076718e7fe61e1e2f99d6ca1975efc168ac5805bbfbc3a711a12dba51",13,"the plugin browser shows these rows:","lost focus","plugin/picker.steps.ts:352",15],
   ["W7-unread","adapter","507b8a23f4ef15d3e675adaefc14ad043a784c4de570626252c9e39e96248c10",11,"the plugin browser shows these rows:","lost result","plugin/picker.steps.ts:352",23],
+  ["W8-gone","adapter","3efe4afc0fa199541f053a63a5349b4e1b2a64817f46118ff2cc03360bac1eee",22,"the plugin browser shows these rows:","lost focus","plugin/picker.steps.ts:352",24],
   ["D6","adapter","d73ec480455e6d14ecaf8b06a193aff3ae1541b41e61e4e494fdffc8916e038d",12,"the plugin browser shows these rows:","false support","plugin/picker.steps.ts:352",17],
   ["D7","adapter","53ba7a8c06b59e060040f58d94897bd9768d9161a524f909bab0a31834e06efe",11,"the plugin browser shows these rows:","missing fact","plugin/picker.steps.ts:352",16],
   ["D8","adapter","c3c6801c6dcc317d6bf6755f79974f0dc65f6714b90e0af5f82626fbf11278ff",10,"the plugin browser shows these rows:","missing fact","plugin/picker.steps.ts:352",12],

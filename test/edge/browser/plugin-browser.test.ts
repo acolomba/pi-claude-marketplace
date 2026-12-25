@@ -5891,6 +5891,34 @@ describe("free use while an operation runs", () => {
     assert.match(view.screen(), /‹ lib\n[\s\S]*\n✓ Installed app\.\n/u);
   });
 
+  test("PBO-02: Install works on a page whose marketplace left its scope meanwhile", async () => {
+    // arrange
+    const other = market([installed({ name: "held", marketplace: "other" })], { name: "other" });
+    const ofUser = market([installed({ scope: "user" })], { scope: "user" });
+    const { view, finish } = heldBrowser({
+      marketplaces: [other, market([plugin()]), ofUser],
+    });
+    await view.press(right, down, " ", right, down, enter, enter, enter);
+    await finish([other, ofUser]);
+    const page = view.screen();
+
+    // act
+    const form = await view.press(enter);
+
+    // assert
+    assert.match(page, /‹ fmt\n[\s\S]*❯ Install\nInfo\n✓ Disabled held\./u);
+    assert.match(
+      form,
+      /‹ Install · fmt\n[\s\S]*Scope: Project \(this repository\)\n[\s\S]*❯ Install\n/u,
+    );
+    assert.deepStrictEqual(view.calls.at(-1), {
+      action: "info",
+      plugin: "fmt",
+      marketplace: "tools",
+      scope: "user",
+    });
+  });
+
   test("PBO-02: Ctrl+C on any page and Escape on a tab close the browser", async () => {
     // arrange
     const first = heldBrowser().view;

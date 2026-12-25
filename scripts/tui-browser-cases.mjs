@@ -1541,6 +1541,15 @@ cases.push(
   route("W5-toggle", twoHeld, "X Right Down Space Exit"),
   route("W6-away", twoHeld, "X Right Space Down Right Left Exit"),
   route("W7-unread", twoHeld, "X Right Down Space Right Right Enter Back Exit"),
+  route(
+    "W8-gone",
+    catalog(
+      [tools(project), { name: "extras", scope: project }],
+      [app, { ...lib, market: "extras" }],
+      [held(project)],
+    ),
+    "X Right Space Right Enter Enter Enter Enter Back Back Back Back Exit",
+  ),
   {
     ...route("L5", searchable, ["X", typed("lint"), "Enter Enter Enter Home Back Back Back Exit"]),
     unstyled: true,
@@ -2676,6 +2685,11 @@ const branches = [
     "operations",
     "A plugin that cannot be read keeps its row and its state",
     [["W7-unread", [], 11, "lost result"]],
+  ],
+  [
+    "operations",
+    "Install works on a page whose marketplace left the scope meanwhile",
+    [["W8-gone", [], 22, "lost focus"]],
   ],
 ];
 

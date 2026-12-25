@@ -285,3 +285,62 @@ Feature: Plugin TUI operations
       ✓ Disabled lib.
       1\u20132 of 2   Changes applied. Reload now ^R
       """
+
+  Scenario: Install works on a page whose marketplace left the scope meanwhile
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | app  | 1.0.0   |
+    Given the marketplace "tools" is added to the project scope
+    Given the marketplace "extras" is published as a dir source
+    Given the marketplace "extras" offers these plugins:
+      | name | version |
+      | fmt  | 1.0.0   |
+    Given the marketplace "extras" is added to the project scope
+    Given the marketplace "extras" is added to the user scope
+    Given the user has run "/claude:plugin install app@tools --scope project"
+    Given the user has run "/claude:plugin install fmt@extras --scope user"
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Right" in the plugin browser
+    When the user presses "Space" while the read of the plugin is pending
+    When the user presses "Right" while the browser works and sees "❯ extras [project]"
+    When the user presses "Enter" while the browser works and sees "❯ Browse plugins (1)"
+    When the user presses "Enter" while the browser works and sees "❯ ○ fmt (available)  [project]"
+    When the user presses "Enter" while the browser works and sees "❯ Install"
+    When the user runs "/claude:plugin marketplace remove extras --scope project"
+    Then the result lists these marketplaces:
+      | name   | scope   | status  |
+      | extras | project | removed |
+    When the pending browser read finishes
+    Then the plugin browser shows these rows:
+      """
+      ‹ fmt
+      Status:       ○ available
+      Marketplace:  extras
+      Version:      1.0.0
+      Components: Skills
+      ❯ Install
+      Info
+      ✓ Disabled app.
+      Changes applied. Reload now ^R
+      """
+    When the user presses "Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Install · fmt
+      ○ fmt@extras
+      Status: available · Version: 1.0.0
+      Skills · supported
+      No description provided.
+      ⚠ Plugins can run code on your computer.
+      Install only plugins that you trust.
+      Scope: Project (this repository)
+      Configuration: (x) Base  ( ) Local
+      ❯ Install
+      Changes applied. Reload now ^R
+      """
+    When the user presses "Enter" in the plugin browser
+    Then the installation record of the project scope holds these plugins:
+      | id         | version | enabled |
+      | app@tools  | 1.0.0   | false   |
+      | fmt@extras | 1.0.0   | true    |
