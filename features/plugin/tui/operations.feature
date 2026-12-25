@@ -230,7 +230,7 @@ Feature: Plugin TUI operations
       """
       ● app (installed)  @tools  [project]
       ❯ ● lib (installed)  @tools  [project]
-      ⊘ Disable failed for lib [project]. Cannot inspect this plugin.
+      ⊘ Disable failed for lib [project]. Cannot inspect this plugin. See Messages.
       1\u20132 of 2
       """
     Then both scopes' declarations and staged files are unchanged
@@ -245,6 +245,43 @@ Feature: Plugin TUI operations
       │ ⊘ lib (failed) {unparseable}
       Scope: [project]
       /claude:plugin disable lib@tools --scope project
-      ❯ Open plugin
+      ❯ Retry
       Dismiss message
+      """
+    When the user presses "Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ❯ ⊘ Disable failed for lib [project]. Cannot inspect this plugin.  [project]
+      /claude:plugin disable lib@tools --scope project
+      ⊘ Cannot read tools [project].
+      1\u20131 of 1
+      """
+    Then both scopes' declarations and staged files are unchanged
+    When the marketplace "tools" update source contains this manifest:
+      """
+      {
+        "name": "tools",
+        "owner": { "name": "tools" },
+        "plugins": [
+          { "name": "app", "source": "./plugins/app" },
+          { "name": "lib", "source": "./plugins/lib" }
+        ]
+      }
+      """
+    When the user presses "Enter" in the plugin browser
+    Then the message offers these actions:
+      """
+      Open plugin
+      ❯ Retry
+      Dismiss message
+      """
+    When the user presses "Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ❯ ✓ Disabled lib.  [project]
+      /claude:plugin disable lib@tools --scope project
+      ⊘ Disable failed for lib [project]. Cannot inspect this plugin.  [project]
+      /claude:plugin disable lib@tools --scope project
+      ✓ Disabled lib.
+      1\u20132 of 2   Changes applied. Reload now ^R
       """

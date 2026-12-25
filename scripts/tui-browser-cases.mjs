@@ -426,7 +426,18 @@ function pointer(type, target, unchanged = false) {
 }
 
 // The operation that this key starts fails on both sides.
-const fails = { ...keys.Enter, name: "Enter, which fails", fails: true };
+const failing = (name) => ({ ...keys[name], name: name + ", which fails", fails: true });
+const fails = failing("Enter");
+/** The failure of an operation while another process holds the lock of its scope. */
+const lockHeld = (operation, lock) => ({
+  operation,
+  reason: "lock held",
+  causes: [
+    `Another pi-claude-marketplace operation is in progress for ${lock} scope (.state-lock). Retry after it completes.`,
+    "Lock file is already being held",
+  ],
+  lock,
+});
 
 // The press of a click draws nothing.
 const click = (target) => [pointer("press", target, true), pointer("release", target)];
@@ -904,6 +915,42 @@ cases.push(
     ["X Enter", fails, "Back Right Right Right Enter Down Enter Down Enter Back Exit"],
   ),
   route(
+    "Y2-install",
+    { ...catalog([tools(user)], [app, lib]), failure: lockHeld("Install", user) },
+    [
+      "X Enter Enter Home Down Right End",
+      fails,
+      "Back Right Right Right Enter Down Enter Down Enter Back Exit",
+    ],
+  ),
+  // The pin has no other Pi that settles the second failure.
+  route(
+    "Y3-gone",
+    {
+      ...catalog([tools(project)], [app, lib], [held(project)]),
+      failure: lockHeld("Disable", project),
+    },
+    ["X Right", failing("Space"), "Space Right Right Down Enter Back Exit"],
+  ),
+  route(
+    "Y4-remove",
+    {
+      ...catalog([tools(project)], [app], [held(project)]),
+      failure: lockHeld("Uninstall", project),
+    },
+    [
+      "X Right Enter End Up Enter Enter Right",
+      fails,
+      "Back Right Right Enter Down Enter Enter Enter Down Enter Right Enter Exit",
+    ],
+  ),
+  // The pin fetches at once, so nothing can stop it there.
+  route("Y5-canceled", catalog([gits(project)], remotes("one", "two", "three")), [
+    "X Right Right Enter",
+    ...click("Fetch plugins"),
+    "Enter Back Right Enter Back Exit",
+  ]),
+  route(
     "Y6-market",
     {
       ...catalog([gits(project)], remotes("one", "two")),
@@ -920,6 +967,12 @@ cases.push(
       fails,
       "Back Right Enter Down Enter Enter Back Exit",
     ],
+  ),
+  // The pin has no address with a credential, so this part shows the page of the plugin only.
+  route(
+    "Y7-secret",
+    catalog([gits(project)], [remotely(ghp)]),
+    "X Enter Down Enter Back Back Exit",
   ),
   route("K1", half, form + " Home Right " + cancel),
   route("K2", half, "B Exit"),
@@ -2502,6 +2555,33 @@ const branches = [
     "reload-now",
     "A refused reload keeps the notice and says what to do",
     [["Z4-busy", [], 12, "lost notice"]],
+  ],
+  [
+    "retry",
+    "Retry fetches the plugin that could not be fetched",
+    [["Y1-fetch", [], 10, "lost retry"]],
+  ],
+  [
+    "retry",
+    "Retry installs in the scope and configuration of the first attempt",
+    [["Y2-install", [], 14, "wrong scope"]],
+  ],
+  [
+    "retry",
+    "A failure that was settled offers no Retry",
+    [["Y3-gone", [], 21, "stale acceptance"]],
+  ],
+  ["retry", "Retry of a removal asks again", [["Y4-remove", [], 14, "lost focus"]]],
+  [
+    "retry",
+    "Retry after a cancellation fetches only the rest",
+    [["Y5-canceled", [], 16, "wrong count"]],
+  ],
+  ["retry", "Retry repeats the fetch of a marketplace", [["Y6-market", [], 12, "lost retry"]]],
+  [
+    "retry",
+    "A failed fetch shows no credential of its source",
+    [["Y7-secret", [], 14, "leaked source"]],
   ],
   ["messages", "Messages says that there are none yet", [["G1-empty", [], 8, "lost row"]]],
   [

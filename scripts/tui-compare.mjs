@@ -1551,7 +1551,7 @@ function needsRemovalControls(scenario, index, frames) {
   }
 
   // P7 also opens an install form, so its removal form needs the whole path.
-  if (["P2", "P7"].includes(scenario.id)) {
+  if (["P2", "P7", "Y4-remove"].includes(scenario.id)) {
     const path = scenario.events.slice(index - 3, index + 1).map(({ name }) => name);
     return equal(path, ["Enter", "End", "Up", "Enter"]);
   }
@@ -1976,7 +1976,12 @@ const lengths = {
   "X11-closed": 8,
   "X12-lock": 12,
   "Y1-fetch": 14,
+  "Y2-install": 19,
+  "Y3-gone": 10,
+  "Y4-remove": 22,
+  "Y5-canceled": 12,
   "Y6-market": 15,
+  "Y7-secret": 7,
 };
 for (const [target, install, second, pending] of [
   ["user-base", 7, 9, 10],
@@ -3670,7 +3675,12 @@ if (mode === "--negative") {
       "X11",
       "X12",
       "Y1",
+      "Y2",
+      "Y3",
+      "Y4",
+      "Y5",
       "Y6",
+      "Y7",
     ]) {
       const examples = cases.filter(({ id }) => id.split("-")[0] === route);
       assert.ok(examples.length, `missing route ${route}`);

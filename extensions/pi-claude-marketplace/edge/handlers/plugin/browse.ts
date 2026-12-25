@@ -406,12 +406,22 @@ function fetchResult(
     return { ...fallback, notes, text, unchanged: true };
   }
 
-  if (row.status !== "failed") {
-    return fallback;
-  }
+  return row.status === "failed" ? { ...fallback, notes, failure: failureOf(row) } : fallback;
+}
 
-  const causes = row.failure?.cause?.causeChain ?? [];
-  return { ...fallback, notes, failure: { reason: row.reasons.join(", "), causes } };
+/** Why a row failed: its reasons, its causes, and what the command could not undo. */
+function failureOf({ reasons, failure }: ResolvedRow): NonNullable<BrowserResult["failure"]> {
+  // Each failed row gets one, also without a cause.
+  assert(failure);
+  const causes = [
+    ...(failure.cause?.causeChain ?? []),
+    ...failure.leaks.map((leak) => "leaked: " + leak),
+    ...failure.rollbackPartial.flatMap((entry) => [
+      `[${entry.phase}] (rollback failed)`,
+      ...(entry.cause?.causeChain ?? []),
+    ]),
+  ];
+  return { reason: reasons.join(", "), causes };
 }
 
 /** The catalogs that a fetch could not read. Such a block has a reason and no plugins. */
@@ -457,6 +467,30 @@ function textOf(items: readonly TuiPresentation[]): string {
   return items.map((item) => item.text).join(" ") || "The command reported no outcome.";
 }
 
+/** The failure of an install, an enable, a disable or a removal, whose row says why. */
+function changeFailure(
+  target: ActionRow,
+  facts: readonly (ActionRow | string)[],
+  fallback: BrowserResult,
+): BrowserResult {
+  const { row } = target;
+  const failure = failureOf(row);
+  if (failure.causes.length > 0 && row.reasons.includes("concurrently updated")) {
+    // A confirmation that is out of date says what to do, as for an offer that changed.
+    return { ...fallback, text: failure.causes.join(" ") };
+  }
+
+  // The failure already has the causes of its own row.
+  const notes = facts.flatMap((fact) => {
+    if (typeof fact === "string") {
+      return [fact];
+    }
+
+    return fact === target ? [] : [describeMember(fact)];
+  });
+  return { ...fallback, notes, failure };
+}
+
 function resultFor(selection: PluginSelection, items: readonly TuiPresentation[]): BrowserResult {
   const text = textOf(items);
   const outcome = items.find((item) => item.isOutcome)?.presentation;
@@ -500,6 +534,10 @@ function resultFor(selection: PluginSelection, items: readonly TuiPresentation[]
     }
 
     return { ...fallback, text: "No change. " + text };
+  }
+
+  if (row.status === "failed" && row.reasons.length > 0) {
+    return changeFailure(target, facts, fallback);
   }
 
   if (selection.action === "install" && row.status === "failed") {
@@ -607,14 +645,13 @@ export function makeBrowseHandler(
     }
 
     const cwd = ctx.cwd;
-    let sourceIdentities: WeakMap<MarketplaceEntry, string>;
+    // Two reads can overlap, so the entries of each keep their own source here.
+    const sourceIdentities = new WeakMap<MarketplaceEntry, string>();
     async function refresh() {
-      const identities = new WeakMap<MarketplaceEntry, string>();
       const [project, user] = await Promise.all([
-        readScope(ctx, cwd, "project", run, completionCache, identities),
-        readScope(ctx, cwd, "user", run, completionCache, identities),
+        readScope(ctx, cwd, "project", run, completionCache, sourceIdentities),
+        readScope(ctx, cwd, "user", run, completionCache, sourceIdentities),
       ]);
-      sourceIdentities = identities;
       return [...project, ...user];
     }
 

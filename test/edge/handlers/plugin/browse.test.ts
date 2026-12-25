@@ -18,7 +18,10 @@ import {
   createCompletionCache,
   type CompletionCache,
 } from "../../../../extensions/pi-claude-marketplace/shared/completion-cache.ts";
-import { GitCommandError } from "../../../../extensions/pi-claude-marketplace/shared/errors.ts";
+import {
+  GitCommandError,
+  ManualRecoveryError,
+} from "../../../../extensions/pi-claude-marketplace/shared/errors.ts";
 import {
   emitUpdateNoOpCascade,
   notify,
@@ -1375,6 +1378,17 @@ for (const [row, message] of [
     },
     "Install failed for alpha",
   ],
+  [
+    {
+      name: "alpha",
+      status: "failed",
+      severity: "error",
+      needsReload: false,
+      reasons: [],
+      cause: new Error("EISDIR"),
+    },
+    "Install failed for alpha [project]. ",
+  ],
   [{ name: "alpha", status: "available" }, "available"],
 ] satisfies [PluginNotificationMessage, string][]) {
   test("never claims an install for a " + row.status + " row", async (t) => {
@@ -2182,6 +2196,129 @@ test("PBO-05: a new attempt gives the command the sources that are left", async 
   assert.deepStrictEqual(only, [undefined, [alpha]]);
   await browser.close();
 });
+
+test("a removal whose preview is out of date says to review it again", async (t) => {
+  // arrange
+  const cwd = await seedOffer(t);
+  await seedMarketplace(cwd, "official", oneInstalledPlugin());
+  const sentence = "Uninstall preview changed. Review it again.";
+  const uninstall: SubcommandHandler = (_args, ctx, run) => {
+    const row = {
+      name: "alpha",
+      status: "failed",
+      severity: "error",
+      needsReload: false,
+      reasons: ["concurrently updated"],
+      cause: new Error(sentence),
+    } as const;
+    notify(ctx, run, { marketplaces: [{ name: "official", scope: "project", plugins: [row] }] });
+    return Promise.resolve();
+  };
+
+  const browser = await mount(cwd, { pluginInfo: inspect, uninstall });
+  browser.press(right);
+  await browser.choose();
+  browser.press(down, enter, enter, right);
+
+  // act
+  const rows = await browser.choose();
+
+  // assert
+  assert.equal(rows.at(-1), "⊘ " + sentence);
+  await browser.close();
+});
+
+for (const { action, args, first, open, again, isInstalled } of [
+  {
+    action: "install",
+    args: "alpha@official --scope project --local",
+    first: [enter, enter, "\x1b[A", right, down],
+    open: [escape, right, right, right],
+    again: [],
+    isInstalled: false,
+  },
+  {
+    action: "disable",
+    args: "alpha@official --scope project",
+    first: [right, enter],
+    open: [escape, right, right],
+    again: [],
+    isInstalled: true,
+  },
+  {
+    action: "uninstall",
+    args: "alpha@official --scope project",
+    first: [right, enter, down, enter, enter, right],
+    open: [escape, right, right],
+    again: [right],
+    isInstalled: true,
+  },
+] as const) {
+  test("PBO-05: a failed " + action + " keeps its causes and runs again as before", async (t) => {
+    // arrange
+    const cwd = await seedOffer(t);
+    if (isInstalled) {
+      await seedMarketplace(cwd, "official", oneInstalledPlugin());
+      const config = JSON.stringify({ plugins: { "alpha@official": {} } });
+      await writeFile(locationsFor("project", cwd).baseConfigJsonPath, config);
+    }
+
+    const ran: string[] = [];
+    const session = createBrowserSession();
+    const fails: SubcommandHandler = (typed, ctx, run) => {
+      ran.push(typed);
+      notifyDiagnostic(ctx, run, "Skipped", ["hook"]);
+      const cause = new ManualRecoveryError("the lock is held", [path.join(cwd, "leak")]);
+      const row = {
+        name: "alpha",
+        status: "failed",
+        severity: "error",
+        needsReload: false,
+        reasons: ["lock held", "rollback partial"],
+        cause,
+        rollbackPartial: [{ phase: "skills", cause: new Error("no undo") }, { phase: "mcp" }],
+      } as const;
+      const other = { ...row, name: "beta", cause: new Error("other") };
+      notify(ctx, run, {
+        marketplaces: [{ name: "official", scope: "project", plugins: [row, other] }],
+      });
+      return Promise.resolve();
+    };
+
+    const actions = { pluginInfo: inspect, [action]: fails };
+    const browser = await mount(cwd, actions, undefined, undefined, session);
+    for (const key of first) {
+      browser.press(key);
+      await browser.settle();
+    }
+
+    const page = await browser.choose();
+    browser.press(...open);
+    await browser.choose();
+    browser.press(down);
+
+    // act
+    await browser.choose();
+    browser.press(...again);
+    await (again.length > 0 ? browser.choose() : browser.settle());
+
+    // assert
+    assert.match(
+      String(page.at(-1)),
+      / failed for alpha: lock held, rollback partial\. .*hook.* beta@official failed .*See Messages\.$/u,
+    );
+    assert.deepStrictEqual(session.messages[0]?.lines.slice(1), [
+      "the lock is held",
+      "leaked: leak",
+      "[skills] (rollback failed)",
+      "no undo",
+      "[mcp] (rollback failed)",
+    ]);
+    assert.deepStrictEqual(ran, [args, args]);
+    assert.equal(session.messages.length, 2);
+    await browser.close();
+  });
+}
 
 /** Two marketplaces of the project offer a git plugin each, and `official` has one installed. */
 async function seedInstalledAndGit(t: TestContext) {

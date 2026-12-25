@@ -22,7 +22,10 @@ import type {
   FetchedSource,
   FetchProgress,
 } from "../../../extensions/pi-claude-marketplace/orchestrators/plugin/fetch.ts";
-import type { McpServerStatus } from "../../../extensions/pi-claude-marketplace/shared/notification-types.ts";
+import type {
+  McpServerStatus,
+  PluginInfoRow,
+} from "../../../extensions/pi-claude-marketplace/shared/notification-types.ts";
 
 const enter = "\r",
   escape = "\x1b",
@@ -1210,8 +1213,8 @@ test("keeps a refusal in the error color until its page changes, without a reloa
   const back = view.key(escape);
 
   // assert
-  assert.match(first, /❯ Install[\s\S]*<error>⊘ Refused\.<\/error>/u);
-  assert.match(next, /❯ Info\n<error>⊘ Refused\.<\/error>/u);
+  assert.match(first, /❯ Install[\s\S]*<error>⊘ Refused\. See Messages\.<\/error>/u);
+  assert.match(next, /❯ Info\n<error>⊘ Refused\. See Messages\.<\/error>/u);
   assert.doesNotMatch(back, /Refused/u);
   assert.doesNotMatch(first + next + back, /Reload now/u);
 });
@@ -2483,7 +2486,7 @@ test("confirms only the displayed Local removal during repeated Enter", async ()
   pending.resolve(outcome({ success: false, text: "Uninstall preview changed.", reload: false }));
   await setImmediate();
   const after = view.screen();
-  const retry = await view.press(down, enter, enter, enter);
+  const retry = await view.press(enter, enter, enter);
 
   // assert
   assert.match(question, /Project \/ Local · fmt[\s\S]*Will retain:/u);
@@ -5472,7 +5475,7 @@ describe("the messages of a session", () => {
             local: false,
           },
           from: "project",
-          mayRetry: false,
+          mayRetry: isError,
           unfinished: [],
         });
         assert.equal(view.exits(), Number(isClosed));
@@ -5575,7 +5578,7 @@ describe("a refresh that fails after an operation", () => {
 
     // assert
     assert.match(after, /‹ app\n[\s\S]*❯ Uninstall\n/u);
-    assert.ok(after.includes("\n⊘ No. " + sentence + "\n"), after);
+    assert.ok(after.includes("\n⊘ No. " + sentence + " See Messages.\n"), after);
     assert.equal(view.session.messages[0]?.isError, true);
   });
 });
@@ -6281,7 +6284,7 @@ describe("a change with Space", () => {
 
       // assert
       const sentence = "Disable failed for held [project]. Cannot inspect this plugin.";
-      assert.equal(bodyOf(after).replace("\n⊘ " + sentence, ""), bodyOf(list));
+      assert.equal(bodyOf(after).replace("\n⊘ " + sentence + " See Messages.", ""), bodyOf(list));
       assert.deepStrictEqual(actionsOf(view), ["info"]);
       assert.equal(refreshes, 0);
       assert.equal(view.session.reloadDue, false);
@@ -7503,5 +7506,274 @@ describe("Retry of a fetch", () => {
     assert.match(refused, /❯ Retry[\s\S]*\nStill fetching\. Wait for it to finish\./u);
     assert.equal(view.calls.length, 1);
     assert.equal(reads(), 2);
+  });
+});
+
+describe("Retry of a change", () => {
+  const offerOf = (changes: Partial<PluginInfoRow> = {}): PluginInfoRow => ({
+    name: "fmt",
+    status: "available",
+    componentsResolved: true,
+    components: { skills: ["format"] },
+    ...changes,
+  });
+  const install = {
+    action: "install",
+    plugin: "fmt",
+    marketplace: "tools",
+    scope: "user",
+    local: true,
+  } as const;
+  const userMarket = (changes: Partial<MarketplaceEntry> = {}) =>
+    market([plugin({ scope: "user" })], { scope: "user", ...changes });
+  const confirmed = { info: offerOf(), scope: "user", source: "/tools" } as const;
+  const change = (action: "enable" | "disable" | "uninstall") =>
+    ({ action, plugin: "fmt", marketplace: "tools", scope: "project", local: false }) as const;
+  /** The commands that ran, without the reads before them. */
+  const commandsOf = ({ calls }: { readonly calls: readonly PickerResult[] }) =>
+    calls.filter(({ action }) => action !== "info");
+
+  for (const { title, markets, first, open, again } of [
+    {
+      title: "an install into Local of User",
+      markets: [userMarket()],
+      first: [enter, enter, up, right, down, enter],
+      open: [escape, ...toFirstMessage],
+      again: [],
+    },
+    {
+      title: "a disable",
+      markets: mixed([], ["fmt"]),
+      first: [right, " "],
+      open: [right, right, enter],
+      again: [],
+    },
+    {
+      title: "an enable in Local",
+      markets: [market([installed({ status: "disabled", layer: "local", toggleLocal: true })])],
+      first: [right, " "],
+      open: [right, right, enter],
+      again: [],
+    },
+    {
+      title: "a removal, after its question",
+      markets: mixed([], ["fmt"]),
+      first: [right, enter, down, enter, enter, right, enter],
+      open: [escape, right, right, enter],
+      again: [right, enter],
+    },
+  ]) {
+    test("PBO-05: runs " + title + " with the arguments of the first attempt", async () => {
+      // arrange
+      const ran: Parameters<PluginBrowserOptions["perform"]>[] = [];
+      const view = setup(markets, {
+        perform(selection, offer, control) {
+          if (selection.action === "info") {
+            return Promise.resolve(outcome({ info: offerOf() }));
+          }
+
+          ran.push([selection, offer, control]);
+          const failure = { reason: "lock held", causes: [] };
+          return Promise.resolve(outcome({ success: false, reload: false, failure }));
+        },
+      });
+      const page = await view.press(...first);
+      const message = await view.press(...open);
+
+      // act
+      const list = await view.press(down, enter, ...again);
+
+      // assert
+      assert.match(page, / failed for fmt: lock held\. See Messages\.$/mu);
+      assert.deepStrictEqual(messageMenuOf(message), ["❯ Open plugin", "Retry", "Dismiss message"]);
+      assert.equal(ran.length, 2);
+      assert.deepStrictEqual(ran[1], ran[0]);
+      assert.match(list, /❯ ⊘ \w+ failed for fmt: lock held\.[\s\S]*\n1\u20132 of 2/u);
+    });
+  }
+
+  for (const { title, info, source } of [
+    { title: "version", info: offerOf({ version: "2" }) },
+    {
+      title: "component",
+      info: offerOf({ components: { skills: ["format"], agents: ["helper"] } }),
+    },
+    { title: "marketplace source", info: offerOf(), source: "/other" },
+  ]) {
+    test("PBO-05: another " + title + " opens the form with the first choices", async () => {
+      // arrange
+      const markets = [userMarket(source === undefined ? {} : { source })];
+      const message = failedTo(install, { confirmed });
+      const { view } = failedView(message, markets, () => Promise.resolve(outcome({ info })));
+      await view.press(...toFirstMessage);
+
+      // act
+      const form = await view.press(down, enter);
+      const before = commandsOf(view);
+      const list = await view.press(enter);
+
+      // assert
+      assert.match(form, /‹ Install · fmt[\s\S]*\(x\) User \(all projects\)/u);
+      assert.match(form, /Configuration: \( \) Base {2}\(x\) Local\n❯ Install\n/u);
+      assert.match(form, /\n⊘ The offer changed\. Check it again\.\n/u);
+      assert.deepStrictEqual(before, []);
+      assert.deepStrictEqual(commandsOf(view), [install]);
+      assert.match(list, /❯ ✓ Installed fmt\.[\s\S]*\n⊘ Failed\./u);
+    });
+  }
+
+  test("PBO-05: an offer that nobody can install any more shows its Info and runs nothing", async () => {
+    // arrange
+    const info = offerOf({ status: "unavailable", reasons: ["unsupported hooks"] });
+    const message = failedTo(install, { confirmed });
+    const { view } = failedView(message, [userMarket()], () => Promise.resolve(outcome({ info })));
+    await view.press(...toFirstMessage);
+
+    // act
+    const page = await view.press(down, enter);
+    const list = await view.press(escape);
+
+    // assert
+    assert.match(page, /‹ Info\n[\s\S]*unavailable/u);
+    assert.match(list, /❯ ⊘ Failed\./u);
+    assert.deepStrictEqual(commandsOf(view), []);
+  });
+
+  test("PBO-05: installs from User what the marketplace of Project offered before", async () => {
+    // arrange
+    const selection = { ...install, scope: "project", local: false } as const;
+    const message = failedTo(selection, { confirmed: { ...confirmed, scope: "project" } });
+    const info = offerOf();
+    const { view, next } = failedView(message, [market()], () =>
+      Promise.resolve(outcome({ info })),
+    );
+    await view.press(...toFirstMessage);
+    next([userMarket()]);
+
+    // act
+    const form = await view.press(down, enter);
+
+    // assert
+    assert.match(form, /\(x\) Project \(this repository\)[\s\S]*\n⊘ The offer changed\./u);
+    assert.deepStrictEqual(commandsOf(view), []);
+  });
+
+  test("PBO-05: a removal asks again with a preview of the lists of now", async () => {
+    // arrange
+    const { view, next } = failedView(
+      failedTo(change("uninstall")),
+      mixed([], ["fmt"]),
+      answerAll(),
+    );
+    await view.press(...toFirstMessage);
+    next([market([installed({ layer: "both" })])]);
+
+    // act
+    const question = await view.press(down, enter);
+    const kept = await view.press(enter);
+    const before = commandsOf(view);
+    await view.press(enter, down, enter, right, enter);
+
+    // assert
+    assert.match(question, /‹ Uninstall fmt\?\n[\s\S]*Remove only this declaration\./u);
+    assert.match(kept, /❯ ⊘ Failed\.[\s\S]*\n1\u20131 of 1/u);
+    assert.deepStrictEqual(before, []);
+    assert.deepStrictEqual(commandsOf(view), [
+      {
+        ...change("uninstall"),
+        expectedRemoval: {
+          plugin: "fmt",
+          marketplace: "tools",
+          scope: "project",
+          local: false,
+          declared: true,
+          retainedBy: "local",
+          keepData: true,
+          prune: false,
+        },
+      },
+    ]);
+  });
+
+  test("PBO-05: the question of a removal has Cancel selected", async () => {
+    // arrange
+    const markets = mixed([], ["fmt"]);
+    const view = setup(markets, {
+      perform: answerAll(),
+      theme: {
+        fg: (_color, text) => text,
+        bold: (text) => text,
+        inverse: (text) => "[" + text + "]",
+      },
+    });
+    view.session.add(failedTo(change("uninstall")));
+    await view.press(...toFirstMessage);
+
+    // act
+    const question = await view.press(down, enter);
+
+    // assert
+    assert.match(question, /\[ Cancel \] {2} Uninstall/u);
+  });
+
+  test("PBO-05: a change that ends without new lists leads to its message too", async () => {
+    // arrange
+    const { view, next } = failedView(
+      failedTo(change("uninstall")),
+      mixed([], ["fmt"]),
+      answerAll(),
+    );
+    await view.press(...toFirstMessage, down, enter, right);
+    next();
+
+    // act
+    const list = await view.press(enter);
+
+    // assert
+    assert.match(list, /❯ ✓ Uninstalled fmt\. Could not refresh the browser\.[\s\S]*\n⊘ Failed\./u);
+  });
+
+  test("PBO-05: a disable waits for the repair of a broken catalog", async () => {
+    // arrange
+    let isBroken = true;
+    const { view, next } = failedView(
+      failedTo(change("disable")),
+      [market([], { pluginCount: undefined })],
+      (selection) =>
+        isBroken && selection.action === "info"
+          ? Promise.resolve(outcome({ info: undefined }))
+          : answerAll()(selection),
+    );
+    await view.press(...toFirstMessage);
+    const refused = await view.press(enter);
+    const offered = await view.press(enter);
+    const before = view.calls.length;
+    isBroken = false;
+    next(mixed([], ["fmt"]));
+
+    // act
+    const list = await view.press(enter);
+
+    // assert
+    assert.match(refused, /\n⊘ Cannot read tools \[project\]\.\n/u);
+    assert.deepStrictEqual(messageMenuOf(offered), ["❯ Retry", "Dismiss message"]);
+    assert.equal(before, 0);
+    assert.deepStrictEqual(commandsOf(view), [change("disable")]);
+    assert.match(list, /❯ ✓ Disabled fmt\./u);
+  });
+
+  test("PBO-05: a declaration that is gone while the plugin stays offers no new attempt", async () => {
+    // arrange
+    const text = "fmt stays installed: uninstall it from Local too.";
+    const view = setup(mixed([], ["fmt"]), {
+      perform: answerAll({ success: false, reload: false, declaration: "removed", text }),
+    });
+
+    // act
+    const page = await view.press(right, enter, down, enter, enter, right, enter);
+
+    // assert
+    assert.ok(page.includes("⊘ " + text + "\n"), page);
+    assert.equal(view.session.messages[0]?.mayRetry, false);
   });
 });

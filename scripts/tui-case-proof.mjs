@@ -211,6 +211,11 @@ const rowFaults = {
     );
     return lines.filter((line) => line.slice(4) !== "Install");
   },
+  "lost retry": (lines) => {
+    const row = lines.findIndex((line) => line.slice(4) === "Retry");
+    assert.ok(row >= 0, "no message offers Retry");
+    return lines.toSpliced(row, 1);
+  },
   "lost notice": (lines) =>
     lines.with(-3, lines.at(-3).replace("Changes applied. Reload now ^R", "").trimEnd()),
 };
@@ -244,7 +249,8 @@ function alterRows(lines, fault) {
         line
           .replace("User (all projects)", "Project (this repository)")
           .replace("too.  [project]", "too.  [user]")
-          .replace("Fetched ghp in Project", "Fetched ghp in User"),
+          .replace("Fetched ghp in Project", "Fetched ghp in User")
+          .replace("Installed app.  [user]", "Installed app.  [project]"),
       );
     case "wrong description":
       result.splice(first + 1, 0, "  stale catalog description");
@@ -446,7 +452,7 @@ function alterTerminal(tui, fault, text, observe) {
 
   const read = tui.screenLines.bind(tui);
   if (fault === "stale acceptance") {
-    const [, refusal] = text.split('"');
+    const [, refusal = "✓ Nothing left to retry."] = text.split('"');
     tui.screenLines = () => {
       const lines = read();
       const row = lines.findIndex((line) => line.includes(refusal));

@@ -696,7 +696,7 @@ async function replay(Browser, scenario, ansiPalette) {
   assert.ok(first >= 0);
   const setup = steps.slice(0, first);
   const size = initialSize(setup);
-  const fixture = { ...fixtureFor(setup, scenario.name), failure: readFailure(setup) };
+  const fixture = { ...fixtureFor(setup, scenario.name), failure: readFailure(setup, steps) };
   const palette = setup.some(({ text }) => text === "the terminal has inverse styling disabled")
     ? { ...ansiPalette(), inverse: (text) => text }
     : undefined;
@@ -736,6 +736,11 @@ async function replay(Browser, scenario, ansiPalette) {
 // From these steps on, only Pi can run the scenario. The pin has a Help page and
 // no typed command.
 const firstOnlyInPi = new Map([
+  // The pin has no other Pi, so nothing there settles the second failure.
+  [
+    "A failure that was settled offers no Retry",
+    "another process holds the state lock of the project scope",
+  ],
   // The install form of the pin has two more choices, so its Info has less room.
   [
     "Long Info scrolls by wheel, scrollbar and keys",
@@ -805,13 +810,13 @@ const firstOnlyInPi = new Map([
 
 function sharedSteps({ name, steps }, first) {
   const tail = firstOnlyInPi.get(name);
-  if (tail === undefined) {
-    return steps;
-  }
-
-  const end = steps.findIndex((s) => s.text === tail);
+  const end =
+    tail === undefined ? steps.length : steps.findIndex((s, i) => i > first && s.text === tail);
   assert.ok(end > first, tail);
-  return steps.slice(0, end);
+  // Only the first operation of the pin fails, so there is no lock to release.
+  return steps
+    .slice(0, end)
+    .filter((s) => !s.text.startsWith("the other process releases the state lock of "));
 }
 
 async function replayScenario(Browser, scenario, fixture, setup, first, size, palette) {
@@ -1542,7 +1547,7 @@ function leaveAfterFailure(app) {
 }
 
 /** What makes the first operation of the scenario fail, with the reason and the causes in Pi. */
-function readFailure(setup) {
+function readFailure(setup, steps) {
   const lost = setup.flatMap(
     ({ text }) => /^the git host answers 404 for the plugin "(.+)"$/u.exec(text)?.[1] ?? [],
   );
@@ -1565,7 +1570,22 @@ function readFailure(setup) {
     return { operation: "Fetch", reason: "source missing", causes };
   }
 
-  return undefined;
+  const lock = setup
+    .map(({ text }) => /^another process holds the state lock of the (\w+) scope$/u.exec(text))
+    .find((match) => match !== null)?.[1];
+  if (!lock) {
+    return undefined;
+  }
+
+  // The first failure that the scenario expects names the operation.
+  const rows = steps.map(({ argument }) => argument?.docString?.content ?? "").join("\n");
+  const [, operation] = /⊘ (\w+) failed for /u.exec(rows) ?? [];
+  assert.ok(operation, "no step expects the failure of the operation that needs the lock");
+  const causes = [
+    `Another pi-claude-marketplace operation is in progress for ${lock} scope (.state-lock). Retry after it completes.`,
+    "Lock file is already being held",
+  ];
+  return { operation, reason: "lock held", causes };
 }
 
 async function replayEntry(Browser, fixture, size, steps, setup, palette) {
@@ -1646,6 +1666,7 @@ const onlyInPi = new Set([
   "A concurrent install in the same layer is refused without another write",
   "A dependency already installed is reported as skipped",
   "A failed fetch keeps the version that was there",
+  "A failed fetch shows no credential of its source",
   "A failed install leaves the browser usable",
   "A failed refresh cannot erase the installation result",
   "A held scope fails only its own plugins",
@@ -1676,6 +1697,7 @@ const onlyInPi = new Set([
   "Noninteractive browse rejects arguments before opening the browser",
   "Print mode leaves both browser commands silent",
   "Reloading Pi after browser exit leaves one usable browser",
+  "Retry after a cancellation fetches only the rest",
   "Space changes a plugin without leaving the list",
   "The plugin command with no subcommand is refused as browse outside the terminal UI",
   "The result of a finished action disappears after ten seconds",

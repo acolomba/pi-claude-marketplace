@@ -1,5 +1,6 @@
 /** @fileoverview Pi owns the viewport. Only the current page may accept a completed read. */
 import assert from "node:assert/strict";
+import { isDeepStrictEqual } from "node:util";
 
 import { isKeyRelease, parseKey, visibleWidth, wrapTextWithAnsi } from "@earendil-works/pi-tui";
 
@@ -90,6 +91,10 @@ export interface BulkFetch {
   readonly local?: undefined;
   /** The only sources to fetch. A retry leaves out what is done (PBO-05). */
   readonly only?: readonly FetchedSource[] | undefined;
+}
+/** An operation on one plugin, which can change something. */
+export interface PluginChange extends PluginSelection {
+  readonly action: Exclude<PluginSelection["action"], "info">;
 }
 export type PickerResult = PluginSelection | BulkFetch;
 
@@ -187,6 +192,8 @@ type Form = {
   scope: Scope;
   local: boolean;
 } & ({ readonly kind: "form" } | Removal);
+/** What the form of an installation asks. */
+type Choice = Pick<Form, "scope" | "scopes" | "local">;
 /** The actions of Installed for several plugins, and the scopes that a fetch of them can take. */
 interface BulkPage {
   readonly kind: "actions" | "scopes";
@@ -335,6 +342,11 @@ function removalPreview({ detail, scope, local }: Form): RemovalExpectation {
     keepData: retainedBy !== null,
     prune: false,
   };
+}
+
+/** The question before a removal, with what it would do now. */
+function removalPage(form: Form): Page {
+  return { ...form, kind: "remove", expectedRemoval: removalPreview(form) };
 }
 
 function choice(name: string, selected: boolean): string {
@@ -888,7 +900,10 @@ export class PluginBrowser {
           local: initialLocal(detail.plugin, operation),
         };
         if (operation === "install") {
-          this.inspectOffer(form);
+          this.push({ kind: "document", lines: [] });
+          this.inspectOffer(form, detail.plugin, (next) => {
+            this.openForm(next);
+          });
         } else if (operation !== "uninstall" && scopes.length === 1 && !this.chooseLayer(form)) {
           this.submit(form);
         } else {
@@ -897,13 +912,17 @@ export class PluginBrowser {
       },
     };
   }
-  private inspectOffer(form: Form, changing = false): void {
-    if (!changing) {
-      this.push({ kind: "document", lines: [] });
-    }
-
-    const p = form.detail.plugin;
-    const source = this.find(p, form.scope) ?? p;
+  /** Opens a form on its last row, which starts the operation. */
+  private openForm(form: Form): void {
+    this.position = newPosition(form, this.formItems(form).length - 1);
+  }
+  /** Reads what a scope can install. `use` gets the form, unless the plugin cannot go there. */
+  private inspectOffer(
+    { scope, scopes, local }: Choice,
+    p: PluginEntry,
+    use: (form: Form) => void,
+  ): void {
+    const source = this.find(p, scope) ?? p;
     void this.inspect(
       source,
       (detail) => {
@@ -922,20 +941,18 @@ export class PluginBrowser {
           return;
         }
 
-        const next = {
-          ...form,
-          detail: {
-            ...detail,
-            plugin: {
-              ...source,
-              status: "available" as const,
-              version: detail.info.version ?? source.version,
-            },
-          },
-        };
-        this.position = newPosition(next, changing ? 0 : this.formItems(next).length - 1);
+        const version = info.version ?? source.version;
+        const plugin = { ...source, status: "available" as const, version };
+        use({
+          kind: "form",
+          operation: "install",
+          scope,
+          scopes,
+          local,
+          detail: { ...detail, plugin },
+        });
       },
-      this.offerCheck(source, form.scope),
+      this.offerCheck(source, scope),
     );
   }
   private offerCheck(plugin: PluginEntry, target: Scope): OfferCheck {
@@ -969,7 +986,9 @@ export class PluginBrowser {
         run: () => {
           const next = scope === "user" ? "project" : "user";
           if (operation === "install") {
-            this.inspectOffer({ ...form, scope: next }, true);
+            this.inspectOffer({ ...form, scope: next }, form.detail.plugin, (changed) => {
+              this.position = newPosition(changed);
+            });
           } else {
             form.scope = next;
           }
@@ -994,7 +1013,7 @@ export class PluginBrowser {
       label: caption(operation),
       run: () => {
         if (operation === "uninstall") {
-          this.push({ ...form, kind: "remove", expectedRemoval: removalPreview(form) });
+          this.push(removalPage(form));
         } else {
           this.submit(form);
         }
@@ -1096,7 +1115,7 @@ export class PluginBrowser {
     } else if (unread) {
       this.say("Cannot read " + clean(unread.name) + " [" + unread.scope + "].", true);
     } else if (selection) {
-      this.startAgain(selection);
+      this.startAgain(selection, message);
     } else {
       this.say("Nothing left to retry.", false);
     }
@@ -1109,17 +1128,62 @@ export class PluginBrowser {
     this.notice = { text, isError, pointer: false, waits: false, presented: false };
   }
   /** Starts an operation from the list of messages, on the plugin that the lists have now. */
-  private startAgain(selection: Selection): void {
+  private startAgain(selection: Selection, { confirmed }: Message): void {
     if (selection.plugin === undefined) {
       this.fetchSeveral(selection);
       return;
     }
 
-    const { plugin: name, marketplace, scope } = selection;
-    const plugin = this.find({ name, marketplace }, scope);
+    const { action, plugin: name, marketplace, scope } = selection;
+    const key = { name, marketplace };
+    if (action === "install") {
+      this.installAgain(selection, key, confirmed);
+      return;
+    }
+
+    const plugin = this.find(key, scope);
     assert.ok(plugin);
-    const command = { ...selection, action: "fetch" } as const;
-    this.begin(command, this.subject(command, plugin), (work) => this.execute(command, work));
+    if (action === "uninstall") {
+      this.askAgain(selection, plugin);
+    } else if (action === "fetch") {
+      this.begin(selection, this.subject(selection, plugin), (work) =>
+        this.execute(selection, work),
+      );
+    } else {
+      this.change(selection, plugin);
+    }
+  }
+  /** Repeats an installation of the offer that the user confirmed. Another offer opens the form. */
+  private installAgain(
+    selection: PluginChange,
+    key: PluginName,
+    confirmed: ConfirmedOffer | undefined,
+  ): void {
+    const { scope, local = false } = selection;
+    const offered = this.find(key, scope) ?? this.find(key, "user");
+    assert.ok(offered);
+    this.push({ kind: "document", lines: [] });
+    const target = { scope, local, scopes: installScopes(this.markets, key) };
+    this.inspectOffer(target, offered, (form) => {
+      const { info, plugin } = form.detail;
+      const { source } = this.offerCheck(plugin, scope);
+      if (isDeepStrictEqual(confirmed, confirmedOffer(info, source))) {
+        this.back();
+        this.start(selection, form.detail);
+        this.redraw();
+      } else {
+        this.openForm(form);
+        this.say("The offer changed. Check it again.", true);
+      }
+    });
+  }
+  /** Asks the question of a removal again, with a preview of what the lists say now. */
+  private askAgain({ scope, local = false }: PluginChange, plugin: PluginEntry): void {
+    this.push({ kind: "document", lines: [] });
+    void this.inspect(plugin, (detail) => {
+      const form = { kind: "form", operation: "uninstall", scope, scopes: [scope], local } as const;
+      this.position = newPosition(removalPage({ ...form, detail }));
+    });
   }
   private actions(page: Page): Item[] {
     switch (page.kind) {
@@ -1206,16 +1270,19 @@ export class PluginBrowser {
 
   private submit(form: Form): void {
     const { operation, scope, detail } = form;
-    const { plugin } = detail;
     const command = {
-      ...keyFor(plugin, operation),
+      ...keyFor(detail.plugin, operation),
       ...(form.kind === "remove" && { expectedRemoval: form.expectedRemoval }),
       scope,
       local: form.local || (operation === "install" && this.localOnly(form)),
     };
+    this.start(command, detail);
+  }
+  /** Starts an operation on a plugin whose page or offer the browser just read. */
+  private start(command: PluginChange, { plugin, info }: Detail): void {
     const check =
-      operation === "install"
-        ? { ...this.offerCheck(plugin, scope), confirmed: detail.info }
+      command.action === "install"
+        ? { ...this.offerCheck(plugin, command.scope), confirmed: info }
         : undefined;
     this.begin(command, this.subject(command, plugin), (work) =>
       this.execute(command, work, check),
@@ -1393,7 +1460,7 @@ export class PluginBrowser {
       commands: [shownText(shownCommand(command))],
       selection: selectionOf(command),
       from,
-      mayRetry: isError && command.action === "fetch" && isTypable(command),
+      mayRetry: isError && outcome.declaration !== "removed" && isTypable(command),
       unfinished: outcome.unfinished ?? [],
       confirmed: outcome.confirmed,
     };
@@ -1460,9 +1527,12 @@ export class PluginBrowser {
   }
   /** Shows where an operation that ended leads to (TUI-S71). */
   private async showResult(command: Command, outcome: Outcome, isFresh: boolean): Promise<void> {
-    if (this.tab === "Messages" && !this.stack.length) {
-      // Only a retry starts here. Its own message is the newest.
-      this.position = newPosition(this.page);
+    const route = [...this.stack, this.position];
+    const previous = route.find(({ page }) => page.kind === "detail");
+    if (this.tab === "Messages" && !previous) {
+      // A retry leads to its own message, which is the newest.
+      this.stack.length = 0;
+      this.position = newPosition(at(route, 0).page);
       return;
     }
 
@@ -1471,8 +1541,6 @@ export class PluginBrowser {
       return;
     }
 
-    const route = [...this.stack, this.position];
-    const previous = route.find(({ page }) => page.kind === "detail");
     const catalog = route.find(({ page }) => page.kind === "catalog");
     const message = route.find(({ page }) => page.kind === "message");
     this.stack.length = 0;
@@ -1492,10 +1560,13 @@ export class PluginBrowser {
       return;
     }
 
+    const info = this.actions(previous.page).length - 1;
     this.push({ kind: "document", lines: [] });
     this.redraw();
     await this.inspect(current, (detail) => {
-      const cursor = outcome.declaration === "removed" ? previous.cursor : 0;
+      // What failed leaves the marker on its action. The marker is on Info when that is gone.
+      const isOpen = !outcome.success && !outcome.declaration && previous.cursor < info;
+      const cursor = isOpen || outcome.declaration === "removed" ? previous.cursor : 0;
       const focus =
         outcome.success && command.action === "install"
           ? this.detailItems(detail).length - 1
@@ -1835,14 +1906,16 @@ export class PluginBrowser {
   /** TUI-S31: the change runs from the list. The plugin must be readable first. */
   private toggle(p: PluginEntry): void {
     const action = p.status === "disabled" ? "enable" : "disable";
-    const command = { ...keyFor(p, action), local: p.toggleLocal };
+    this.change({ ...keyFor(p, action), local: p.toggleLocal }, p);
+  }
+  private change(command: PluginChange, p: PluginEntry): void {
     this.begin(command, this.subject(command, p), async (work) => {
       const details = await this.unreadable(p);
       if (this.closed) {
         return undefined;
       }
 
-      const lead = caption(action) + " failed for " + p.name + " [" + p.scope + "]. ";
+      const lead = caption(command.action) + " failed for " + p.name + " [" + p.scope + "]. ";
       const text = lead + "Cannot inspect this plugin.";
       return details
         ? { text, success: false, reload: false, details }

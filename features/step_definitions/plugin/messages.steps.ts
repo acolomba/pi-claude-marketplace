@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 
-import { Then, When } from "@cucumber/cucumber";
+import { Given, Then, When } from "@cucumber/cucumber";
 
 import {
   currentPickerScreen,
@@ -23,6 +23,25 @@ const PRESSES_STEP_TIMEOUT_MS = 120_000;
 
 /** A result stays for ten seconds. The other five are for the frame after it. */
 const RESULT_GONE_MS = 15_000;
+
+Given(
+  "the address of the plugin {string} of the marketplace {string} carries a user, a password and a token",
+  async function (this: ScenarioWorld, plugin: string, marketplace: string) {
+    const published = this.requirePublished(marketplace);
+    const manifest = JSON.parse(await readFile(published.manifestPath, "utf8")) as {
+      readonly plugins: readonly { readonly name: string; readonly source: { url: string } }[];
+    };
+    const entry = manifest.plugins.find(({ name }) => name === plugin);
+    assert.ok(entry);
+    // The words that "the terminal has exposed no source credentials" looks for.
+    const address = new URL(entry.source.url);
+    address.username = "alice";
+    address.password = "HIDDEN71";
+    address.search = "?token=DEMO42";
+    entry.source.url = address.href;
+    await rewritePublishedManifest(published, JSON.stringify(manifest));
+  },
+);
 
 Then("the tab strip names {string}", function (this: ScenarioWorld, label: string) {
   assert.equal(stripMessages(this.requireTuiSession().screenLines()), label);

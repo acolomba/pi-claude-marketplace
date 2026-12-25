@@ -458,6 +458,8 @@ export class ScenarioWorld extends World {
   // The bytes of both configs the config steps remembered, by scope, so a
   // command that rewrites the installation record can prove it wrote no config.
   readonly rememberedConfigBytes = new Map<string, ConfigBytes>();
+  // The release of each state lock that a stand-in process holds, by scope.
+  readonly heldStateLocks = new Map<string, () => Promise<void>>();
   // The entries of each scope tree the scope-state steps remembered, by scope.
   readonly rememberedScopeFiles = new Map<string, ScopeFiles>();
   // The bytes of the files in the project's saved workflows directory, by file.
