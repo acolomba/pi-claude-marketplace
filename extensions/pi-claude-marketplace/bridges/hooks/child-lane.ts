@@ -187,6 +187,18 @@ export function createChildHooks(deps: ChildHooksDeps): ChildHooks {
     }
   }
 
+  // A child's session can load again under its id. What the former load left
+  // does not answer for the new one.
+  function forgetFormerLoad(_event: unknown, ctx: ExtensionContext): void {
+    const sessionId = ctx.sessionManager.getSessionId();
+    decided.delete(sessionId);
+    for (const [key, report] of kept) {
+      if (report.sessionId === sessionId) {
+        kept.delete(key);
+      }
+    }
+  }
+
   // Answers `undefined` for a child that another entry, another bridge, or
   // nobody serves, and throws for a child whose facts are missing.
   function laneOwner(
@@ -198,7 +210,7 @@ export function createChildHooks(deps: ChildHooksDeps): ChildHooks {
   ): LaneOwner | undefined {
     const agent = activeAgentName(event.systemPromptOptions);
     if (typeof agent !== "string") {
-      throw new Error("the name of its agent cannot be read");
+      throw new TypeError("the name of its agent cannot be read");
     }
 
     if (
@@ -262,18 +274,6 @@ export function createChildHooks(deps: ChildHooksDeps): ChildHooks {
       },
       childReports: reports,
     });
-
-    // A child's session can load again under its id. What the former load left
-    // does not answer for the new one.
-    function forgetFormerLoad(_event: unknown, ctx: ExtensionContext): void {
-      const sessionId = ctx.sessionManager.getSessionId();
-      decided.delete(sessionId);
-      for (const [key, report] of kept) {
-        if (report.sessionId === sessionId) {
-          kept.delete(key);
-        }
-      }
-    }
 
     function decide(event: BeforeAgentStartEvent, ctx: ExtensionContext): void {
       if (decidedOnce) {

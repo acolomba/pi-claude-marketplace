@@ -161,8 +161,8 @@ export function thinkingLevelAtOrBelow(
 
   const supported = supportedThinkingLevels(model);
   return THINKING_LEVELS.slice(1, THINKING_LEVELS.indexOf(level) + 1)
-    .filter((candidate) => supported.includes(candidate))
-    .at(-1);
+    .reverse()
+    .find((candidate) => supported.includes(candidate));
 }
 
 /**

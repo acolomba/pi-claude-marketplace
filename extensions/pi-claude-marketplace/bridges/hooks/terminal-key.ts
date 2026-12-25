@@ -24,7 +24,7 @@
 
 const ESC = "\u001b";
 const BEL = "\u0007";
-const CSI = String.raw`${ESC}\[`;
+const CSI = `${ESC}[[]`;
 
 // Each pattern matches one report at the start of the rest of the chunk.
 const TERMINAL_REPORTS: readonly RegExp[] = [

@@ -1,9 +1,5 @@
 {
-  "entry": [
-    "extensions/pi-claude-marketplace/index.ts",
-    "extensions/pi-claude-marketplace/fork-child.ts",
-    "extensions/pi-claude-marketplace/child-hooks.ts"
-  ],
+  "entry": ["extensions/pi-claude-marketplace/index.ts"],
   "rulePacks": ["rule-packs/architecture.json"],
   "ignorePatterns": [".pi/**", ".planning/**"],
   "production": {
@@ -90,7 +86,15 @@
     "rules": [
       {
         "from": "entry",
-        "allow": ["edge", "orchestrators", "bridges-hooks", "persistence", "platform", "shared"]
+        "allow": [
+          "child-hooks",
+          "edge",
+          "orchestrators",
+          "bridges-hooks",
+          "persistence",
+          "platform",
+          "shared"
+        ]
       },
       {
         "from": "fork-child",
@@ -107,6 +111,7 @@
       {
         "from": "orchestrators",
         "allow": [
+          "fork-child",
           "bridges-agents",
           "bridges-commands",
           "bridges-mcp",

@@ -11,13 +11,12 @@
 // so orchestrators can populate state.json without re-discovering skills.
 
 import type { MaterializablePlugin } from "../../domain/resolver-types.ts";
-import type { DiscoveredSkill } from "../../domain/skill-discovery.ts";
 import type { InstalledReferenceNames } from "../../domain/skill-tokens.ts";
 import type { ScopedLocations } from "../../persistence/locations.ts";
 import type { StagingWarning } from "../../shared/staging-warnings.ts";
 import type { ClaudeContentOptions } from "../../shared/vars.ts";
 
-export type { DiscoveredSkill };
+export type { DiscoveredSkill } from "../../domain/skill-discovery.ts";
 
 /** Input bundle for `prepareStageSkills`. */
 export interface StageSkillsInput {

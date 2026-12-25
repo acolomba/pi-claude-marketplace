@@ -78,7 +78,6 @@
 // before the delegation opens starts nothing.
 
 import { randomUUID } from "node:crypto";
-import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { forkAgentName, forkThinking } from "../../domain/fork-agent.ts";
@@ -182,12 +181,7 @@ export interface ForkRunnerOptions {
 
 // D-RG6-04: the absolute path of the entry that a waiting fork's child
 // loads, two directories up from this module.
-const FORK_CHILD_ENTRY = path.join(
-  path.dirname(fileURLToPath(import.meta.url)),
-  "..",
-  "..",
-  "fork-child.ts",
-);
+const FORK_CHILD_ENTRY = fileURLToPath(new URL("../../fork-child.ts", import.meta.url));
 
 const LAUNCH_TAKEN =
   "The tool limits of this fork cannot be passed to its child, so the fork failed.";
@@ -680,12 +674,12 @@ export function createForkRunner(
     run,
     endAll: () => {
       shutdowns += 1;
-      for (const entry of [...open]) {
+      for (const entry of open) {
         entry.cancel();
         entry.controller.abort();
       }
 
-      for (const release of [...background]) {
+      for (const release of background) {
         release();
       }
 

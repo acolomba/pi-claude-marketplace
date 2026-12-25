@@ -167,7 +167,7 @@ export function createSubagentBus(events: PiEventSource): SubagentBus {
 
     running.splice(index, 1);
     if (running.length === 0 && !lostRunningRun) {
-      for (const listener of [...idleListeners]) {
+      for (const listener of idleListeners) {
         try {
           listener();
         } catch (error) {
@@ -629,37 +629,45 @@ export function delegate(
 
   const response = new Promise<DelegationResponse>((resolve) => {
     try {
-      unsubscribes.push(
-        events.on(DELEGATION_UPDATE_CHANNEL, (payload) => {
-          const update = updateOf(payload, ids, structured);
-          if (update === undefined || state.closed) {
-            return;
-          }
+      // One at a time, so a failed subscription still removes the earlier ones.
+      for (const [channel, listener] of [
+        [
+          DELEGATION_UPDATE_CHANNEL,
+          (payload: unknown): void => {
+            const update = updateOf(payload, ids, structured);
+            if (update === undefined || state.closed) {
+              return;
+            }
 
-          try {
-            onUpdate?.(update, cancel);
-          } catch (error) {
-            logFailure("delegation", "update failed", error, forkId);
-          }
-        }),
-      );
-      unsubscribes.push(
-        events.on(DELEGATION_STARTED_CHANNEL, (payload) => {
-          state.started ||= isStartedOf(payload, ids);
-        }),
-      );
-      unsubscribes.push(
-        events.on(DELEGATION_RESPONSE_CHANNEL, (payload) => {
-          const answer = responseOf(payload, ids, structured);
-          if (answer === undefined || state.closed) {
-            return;
-          }
+            try {
+              onUpdate?.(update, cancel);
+            } catch (error) {
+              logFailure("delegation", "update failed", error, forkId);
+            }
+          },
+        ],
+        [
+          DELEGATION_STARTED_CHANNEL,
+          (payload: unknown): void => {
+            state.started ||= isStartedOf(payload, ids);
+          },
+        ],
+        [
+          DELEGATION_RESPONSE_CHANNEL,
+          (payload: unknown): void => {
+            const answer = responseOf(payload, ids, structured);
+            if (answer === undefined || state.closed) {
+              return;
+            }
 
-          state.settled = true;
-          close();
-          resolve(answer);
-        }),
-      );
+            state.settled = true;
+            close();
+            resolve(answer);
+          },
+        ],
+      ] as const) {
+        unsubscribes.push(events.on(channel, listener));
+      }
     } catch (error) {
       logFailure("delegation", "subscription failed", error, forkId);
       close();

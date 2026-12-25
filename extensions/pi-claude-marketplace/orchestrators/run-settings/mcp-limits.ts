@@ -107,7 +107,7 @@ function canonical(name: string): string {
 function legacyKey(key: string): string {
   return key.replaceAll(
     LEGACY_KEY_CHARACTERS,
-    (character) => `_${character.charCodeAt(0).toString(16)}_`,
+    (character) => `_${character.codePointAt(0)?.toString(16)}_`,
   );
 }
 

@@ -26,7 +26,6 @@ import type { ExtensionAPI } from "./platform/pi-api.ts";
  * Pi's loader passes only `pi`, so production reads `globalThis` and
  * `process.env`.
  */
-// fallow-ignore-next-line unused-export -- pi-subagents loads this default in each child of a session that registered the file.
 export default async function childHooks(
   pi: ExtensionAPI,
   slot: object = globalThis,

@@ -58,14 +58,13 @@ export type RunnableHandlerType = (typeof RUNNABLE_HANDLER_TYPES)[number];
 // D-RG13-04: no session can run an agent check on SubagentStop. No child runs
 // an agent check, and the main session sees a child that has already ended.
 function isRunnable(event: BucketAEvent, type: ClaudeHandlerType): boolean {
-  return (
-    RUNNABLE_HANDLER_TYPES.some((runnable) => runnable === type) &&
-    !(event === "SubagentStop" && type === "agent")
-  );
+  const runnable: readonly ClaudeHandlerType[] = RUNNABLE_HANDLER_TYPES;
+  return runnable.includes(type) && !(event === "SubagentStop" && type === "agent");
 }
 
 function isClaudeHandlerType(type: string): type is ClaudeHandlerType {
-  return CLAUDE_HANDLER_TYPES.some((known) => known === type);
+  const known: readonly string[] = CLAUDE_HANDLER_TYPES;
+  return known.includes(type);
 }
 
 // A record, so the compiler asks for an answer when a type joins the table.

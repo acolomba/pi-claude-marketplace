@@ -89,7 +89,6 @@ function guardBackgroundChild(pi: ExtensionAPI, slot: object, env: NodeJS.Proces
  * so production reads `globalThis` and `process.env`. Pi waits for the entry,
  * so no call runs before the last judge is there.
  */
-// fallow-ignore-next-line unused-export -- a fork's agent names this file in `subagentOnlyExtensions`, and pi-subagents loads this default.
 export default async function forkChild(
   pi: ExtensionAPI,
   slot: object = globalThis,

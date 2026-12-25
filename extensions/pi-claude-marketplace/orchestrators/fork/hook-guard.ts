@@ -1,5 +1,4 @@
 import { statSync } from "node:fs";
-import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { createLimitCompiler, namedRules } from "../run-settings/limit-rules.ts";
@@ -14,19 +13,14 @@ import {
 import type { HooksRuntime } from "../../bridges/hooks/runtime.ts";
 import type { ExtensionContext } from "../../platform/pi-api.ts";
 
-const CHILD_ENTRY = path.join(
-  path.dirname(fileURLToPath(import.meta.url)),
-  "..",
-  "..",
-  "fork-child.ts",
-);
+const CHILD_ENTRY = fileURLToPath(new URL("../../fork-child.ts", import.meta.url));
 const INSPECTION = ["read", "grep", "find", "ls"] as const;
 const MARKS = Symbol.for("pi-claude-marketplace.fork-launch-loaded.v1");
 
 function snapshot(openLimits: () => readonly string[]): string[] {
   const rules = openLimits();
   if (!Array.isArray(rules)) {
-    throw new Error("Missing run limits");
+    throw new TypeError("Missing run limits");
   }
 
   const copy = Array.from<unknown>(rules);

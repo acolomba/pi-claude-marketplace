@@ -136,7 +136,7 @@ function createChildHooksOffering(
 ): ChildHooksOffering {
   const entry = createRequiredChildExtension({
     id: "pi-claude-marketplace",
-    path: fileURLToPath(new URL("child-hooks.ts", import.meta.url)),
+    path: fileURLToPath(new URL("./child-hooks.ts", import.meta.url)),
   });
   let session: { readonly pi: ExtensionAPI; readonly ctx: ExtensionContext } | undefined;
   let withdrawn = false;

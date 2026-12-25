@@ -275,6 +275,19 @@ function workflowChildrenOf(details: Fields): Fields[] {
   return Array.isArray(children) ? children.map(fieldsOf) : [];
 }
 
+// Keeps the newest facts that a snapshot names; a fact it lacks stays.
+function noteResult(entry: ChildEntry, result: Fields, sessionFile: string | undefined): void {
+  const agentType = textOf(result, "agent");
+  const file = sessionFile ?? textOf(result, "sessionFile");
+  if (agentType !== undefined) {
+    entry.agentType = agentType;
+  }
+
+  if (file !== undefined) {
+    entry.sessionFile = file;
+  }
+}
+
 // Keeps the totals of the newest progress snapshot that names them.
 function noteProgress(entry: ChildEntry, progress: Fields): void {
   const durationMs = countOf(progress, "durationMs");
@@ -323,7 +336,7 @@ export function createSubagentLifecycle(
 
   function endsOf(toolCallId: string): Promise<void> | undefined {
     const ends = ending.get(toolCallId);
-    return ends === undefined ? undefined : Promise.allSettled([...ends]).then(() => undefined);
+    return ends === undefined ? undefined : Promise.allSettled(ends).then(() => undefined);
   }
 
   function trackEnd(toolCallId: string, end: Promise<void>): void {
@@ -399,19 +412,6 @@ export function createSubagentLifecycle(
     const entry: ChildEntry = { claim: "none" };
     children.set(childId, entry);
     return entry;
-  }
-
-  // Keeps the newest facts that a snapshot names; a fact it lacks stays.
-  function noteResult(entry: ChildEntry, result: Fields, sessionFile: string | undefined): void {
-    const agentType = textOf(result, "agent");
-    const file = sessionFile ?? textOf(result, "sessionFile");
-    if (agentType !== undefined) {
-      entry.agentType = agentType;
-    }
-
-    if (file !== undefined) {
-      entry.sessionFile = file;
-    }
   }
 
   // Runs SubagentStart once the header reads and the child does not run it

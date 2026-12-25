@@ -27,7 +27,7 @@ export interface ForkInvocation {
 export type ForkLane = "wait" | "background";
 
 // Claude Code reads `background` false from YAML false and from these words.
-const WAITING_BACKGROUND_VALUES: readonly unknown[] = [false, "false", "no"];
+const WAITING_BACKGROUND_VALUES: ReadonlySet<unknown> = new Set([false, "false", "no"]);
 
 /** The fork that `frontmatter` asks for, or undefined when it asks for none. */
 export function forkFrontmatterOf(
@@ -41,7 +41,7 @@ export function forkFrontmatterOf(
   const background = Object.hasOwn(frontmatter, "background") ? frontmatter.background : undefined;
   return {
     agent: typeof agent === "string" && agent !== "" ? agent : undefined,
-    waits: WAITING_BACKGROUND_VALUES.includes(background),
+    waits: WAITING_BACKGROUND_VALUES.has(background),
   };
 }
 

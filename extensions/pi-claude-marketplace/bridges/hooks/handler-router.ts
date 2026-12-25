@@ -101,7 +101,8 @@ const HANDLER_SPECS: Readonly<Record<RunnableHandlerType, HandlerSpec>> = {
 };
 
 function isRunnable(type: string): type is RunnableHandlerType {
-  return RUNNABLE_HANDLER_TYPES.some((runnable) => runnable === type);
+  const runnable: readonly string[] = RUNNABLE_HANDLER_TYPES;
+  return runnable.includes(type);
 }
 
 /**
