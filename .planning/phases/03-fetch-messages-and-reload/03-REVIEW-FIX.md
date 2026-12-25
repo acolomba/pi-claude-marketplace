@@ -187,11 +187,71 @@ New totals: 173 shared scenarios on the prototype, 232 scenarios of the adapter 
 ### Decisions to revisit
 
 - A quoted row is cut and not wrapped again. See SA-01.
-- When the upper browser closes, the result of its operation goes to Messages only. The lower browser shows no result and keeps its lists until its next operation. The alternative is that the session remembers all open browsers and gives the result to the next one.
-- When the upper browser closes, it also cancels a fetch that the lower one started. The message says so, and the fetch can start again. The alternative is that a browser cancels only its own fetch.
+- Two more decisions stood here, about the result and the fetch of a browser that closes above another one. VG-02 below changed both.
+
+## Findings after the security audit
+
+VG-01 is the gap of the phase verification. VG-02 is the last open decision of SA-02, and the orchestrator asked for its fix. They are not in 03-REVIEW.md, and the counts at the top leave them out.
+
+### VG-01: Info that is open during a fetch keeps the text from before it
+
+**Origin:** [03-VERIFICATION.md](03-VERIFICATION.md), "The gap"
+**Status:** fixed: requires human verification
+**Commit:** 277a987a
+**Files modified:** `open-pages.ts`, `plugin-browser.ts`, their unit tests, `fetch.feature`, `operations.steps.ts`, `tui-case-proof.mjs`
+
+**Applied fix:** When an operation ends and the user stands elsewhere, the browser reads the plugin of the open pages again. This read runs in the background and uses no network. The page and the Info of that plugin then change together. Info no longer keeps finished text. It builds its lines from what was read last.
+
+**When the new text does not come:** A failed read keeps the whole old page. A read that ends after a later operation, or after closing, changes nothing.
+
+**The same problem elsewhere:** Info of a marketplace also kept its old text. It now follows the new lists. The page after an `Install` that turned out to be impossible, and the texts of errors, stay as they were.
+
+**Forms:** No form changes under the user. A form cannot open while an operation runs, so a result finds one open only where its own operation started. There the old rules hold: `The offer changed. Check it again.`, and a removal checks its preview.
+
+**Test that failed before:** 11 of the 13 tests under "pages that are open when an operation ends". The other two guard the rules for a user who goes on and for a closed browser. In the new scenario X14-info the open Info still said `Status: remote` and `Compatibility unknown until the source is fetched.`
+
+### VG-02: Closing a browser cancels the fetch of the browser below it
+
+**Origin:** the last item of "Decisions to revisit" after SA-02
+**Status:** fixed: requires human verification
+**Commit:** d9d86f5a
+**Files modified:** `plugin-browser.ts`, `plugin-browser.test.ts`, `fetch.feature`, `operations.feature`
+
+**Applied fix:** A browser remembers the operation that it started. When it closes, it ends only that one. The nearest open browser below then gets the results of the session.
+
+**Also fixed by this:** Closing the upper browser dropped the guard of a toggle that the lower one was still reading. And the result of an operation that the closed browser had started went to Messages only. The lower browser now shows it and has the new lists. The end of W10-below changed for this reason.
+
+**Unchanged:** `Cancel` in the row of any open browser stops the fetch of the session. A browser that opens after its predecessor closed still says `Canceling…` without `Cancel`.
+
+**Test that failed before:** 5 of the 7 tests under "browsers above one another". The other two guard `Cancel` in the upper browser and the fetch that the closed browser started itself. In the new scenario X15-below the lower browser said `Canceling…` after Ctrl+C in the upper one.
+
+### Checks of these two
+
+All checks ran in the main working tree of branch `features/tui`, at commit d9d86f5a. No separate worktree was used.
+
+| Check | Result |
+| --- | --- |
+| Direct coverage of `plugin-browser.ts` and `open-pages.ts` | exit 0 for each pair, 100% |
+| `npm run test:modules` and `npm run test:unpaired` | exit 0 and exit 0 |
+| `npm run typecheck`, `npm run lint` and `npm run fallow` | exit 0 for each |
+| `tui-scenarios.mjs` | exit 0, 173 of 173 |
+| `tui-compare.mjs --self-test` | exit 0, 44 of 44 |
+| Cucumber adapter, `fetch`, `fetch-many`, `messages`, `operations` and `retry` | exit 0, 47 of 47 scenarios |
+| `tui-compare.mjs --case`, X14-info, X15-below and W10-below at every size and theme | exit 0, 48 of 48 cells, 358 steps |
+| `tui-browser-cases.mjs --test-audit` and `--audit-cases` | exit 0 and exit 0 |
+
+`npm run check` and `tui-compare.mjs --all` did not run on these commits. The full evidence in `03-CASES.md` is older than both.
+
+New totals: 173 shared scenarios on the prototype, 234 scenarios of the adapter profile, 222 comparison cases, 3,562 cells and 240 ledger rows (234 adapter and 6 builtin).
+
+### Decisions to revisit after these two
+
+- `✓ Fetched ghp.` shows at once, and the open Info follows when its read has ended. The alternative holds the result back until then.
+- A failed read keeps the old Info and says nothing. The alternative is a note on the page.
+- `Cancel` in an upper browser can stop the fetch of the lower one, because its row names that fetch.
 
 ---
 
-_Fixed: 2026-12-25T13:59:18Z_
+_Fixed: 2026-12-25T16:52:26Z_
 _Fixer: Claude (gsd-code-fixer)_
 _Iteration: 1_

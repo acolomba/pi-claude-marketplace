@@ -39,9 +39,17 @@ findings:
     severity: warning
     disposition: fixed
     title: "Escape in a lower browser forgets the operation that an upper browser started"
+  - id: VG-01
+    severity: warning
+    disposition: fixed
+    title: "Info that is open during a fetch keeps the text from before it"
+  - id: VG-02
+    severity: warning
+    disposition: fixed
+    title: "Closing a browser cancels the fetch of the browser below it"
 open: 0
-total: 9
-recorded: 2026-12-25T13:59:18.000Z
+total: 11
+recorded: 2026-12-25T16:45:49.000Z
 ---
 
 # Phase 03: Code Review Disposition
@@ -57,8 +65,10 @@ recorded: 2026-12-25T13:59:18.000Z
 | IN-03 | info | fixed | 03-REVIEW-FIX.md (d3878802) |
 | SA-01 | warning | fixed | Security audit (T-03-06). 03-REVIEW-FIX.md (43387eca) |
 | SA-02 | warning | fixed | Security audit. 03-REVIEW-FIX.md (d213092b) |
+| VG-01 | warning | fixed | Gap in 03-VERIFICATION.md. 03-REVIEW-FIX.md (277a987a) |
+| VG-02 | warning | fixed | Found by the fixer during SA-02. 03-REVIEW-FIX.md (d9d86f5a) |
 
-SA-01 and SA-02 come from the security audit of this phase. They are not in 03-REVIEW.md.
+SA-01 and SA-02 come from the security audit of this phase. They are not in 03-REVIEW.md. VG-01 comes from the phase verification, and VG-02 from the work on SA-02. They are not in it either.
 
 Dispositions: `open` (recorded, not yet triaged), `fixed`, `skipped`, `deferred`.
 Set `deferred` by hand and put the reason in the Source cell; both are preserved. A `|` in the reason is kept as prose and escaped on the next run.

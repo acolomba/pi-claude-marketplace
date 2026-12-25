@@ -20,7 +20,7 @@ The letters of the inventory rows G, N, F, R and S are taken by older cases, so 
 | [reload-now.feature](../../../features/plugin/tui/reload-now.feature) | Z1-key, Z2-click, Z3-settings, Z4-busy, Z5-journey |
 | [messages.feature](../../../features/plugin/tui/messages.feature) | G1-empty, G2-list, G3-scope, G4-page, G5-gone, G6-dismiss, G7-many, G8-reopen, G9-cancel, G10-clear, G11-error, G12-fade, G13-market |
 | [operations.feature](../../../features/plugin/tui/operations.feature) | W1-move, W2-busy, W3-late, W4-closed, W5-toggle, W6-away, W7-unread, W8-gone, W9-reopen, W10-below |
-| [fetch.feature](../../../features/plugin/tui/fetch.feature) | X1-fetch, X2-none, X3-scope, X4-keep, X5-fail, X13-mark |
+| [fetch.feature](../../../features/plugin/tui/fetch.feature) | X1-fetch, X2-none, X3-scope, X4-keep, X5-fail, X13-mark, X14-info, X15-below |
 | [fetch-many.feature](../../../features/plugin/tui/fetch-many.feature) | X6-market, X7-all, X8-none, X9-cancel, X10-again, X11-closed, X12-lock |
 | [retry.feature](../../../features/plugin/tui/retry.feature) | Y1-fetch, Y2-install, Y3-gone, Y4-remove, Y5-canceled, Y6-market, Y7-secret, Y8-dependency, Y9-refused |
 | [catalog-text.feature](../../../features/plugin/tui/catalog-text.feature) | C11-forged, added after the security audit |
@@ -152,7 +152,7 @@ Project marketplace `tools` offers `app` and `lib`. W3-late also has `cli`. In W
 | W7-unread | A plugin that cannot be read keeps its row and its state | The catalog of `tools` is no longer valid JSON. Space on `lib`: both rows and the marker stay, with `⊘ Disable failed for lib [project]. Cannot inspect this plugin.` Record and configuration are unchanged. Messages has one message, and its page shows the text of the read below the error. |
 | W8-gone | Install works on a page whose marketplace left the scope meanwhile | `extras` is in both scopes, and `fmt` is installed in User. While Disable of `app` is held, the user opens `fmt` in Project, and `marketplace remove` takes `extras` out of Project. After the result the page of `fmt` is still there. Enter opens the form from the marketplace of User, and Enter installs `fmt` in Project. |
 | W9-reopen | A browser that opens during an installation says what still runs | A tool keeps the scripted model busy, so Pi takes a second command. Ctrl+C closes the first browser during the installation. The next one says `Installing app…`. `Install` of `lib` and `Reload now` each say `Still installing app. Wait for it to finish.` Then `✓ Installed app.` shows there, Installed has no `app` to offer any more, and the strip says `Messages (1)`. |
-| W10-below | A browser below another one knows what the other one started | Two browse commands during a turn of the model. The first one waits for its first read. In the browser of the second one `Install` of `app` fails with `lock held`. Then the other browser opens above it, starts the installation of `lib` and closes. In the lower one Escape goes from the page of `app` to the list, and the row still says `Installing lib…`. `Install` of `app` says `Still installing lib. Wait for it to finish.` At the end the strip says `Messages (2)`. |
+| W10-below | A browser below another one knows what the other one started | Two browse commands during a turn of the model. The first one waits for its first read. In the browser of the second one `Install` of `app` fails with `lock held`. Then the other browser opens above it, starts the installation of `lib` and closes. In the lower one Escape goes from the page of `app` to the list, and the row still says `Installing lib…`. `Install` of `app` says `Still installing lib. Wait for it to finish.` At the end this browser shows `✓ Installed lib.`, and the strip says `Messages (2)`. |
 
 The route of W9-reopen ends when the first browser closes, because the pin forgets its messages then. The route of W3-late has `lint` in the place of `cli`, because the comparison knows the names `app`, `lib` and `lint` in a list with boxes for a selection. The route of W7-unread disables `lib` and opens its message, because the catalog of the pin cannot break.
 
@@ -185,6 +185,8 @@ In Cucumber a loopback git host serves the repositories and logs every request. 
 | X4-keep | A fetch keeps the search and the filters | `lint` and `lint-more` are remote. The filters show only `Remote` and the marketplace `gits`, and the search is `lin`. After fetching `lint`, Escape shows `❯ ◌ lint-more (remote)` alone, with the same search. With `Available` on again, both plugins show. |
 | X5-fail | A failed fetch keeps the version that was there | Pi only. `ghp` was fetched before, then the host answers 404. Enter on Fetch: `⊘ Fetch failed for ghp: source missing.` The page still has version 1.0.0, `Install` and `Info`, and Info shows the same contents. The page of the message has the causes and the output of git below. The configuration and the record of Project, with `app` installed, are byte for byte the same. |
 | X13-mark | A marker that the user moved stays there when the fetch ends | Pi only. The host holds its answer for `ghp`. Enter on Fetch, Down to Info, then Ctrl+X: the marker stays on Info. The same with Retry in Messages: Down to the older message, then Ctrl+X, and the marker stays on that message. |
+| X14-info | Info that opened during a fetch shows what the fetch got | Pi only. The read of the catalog is held, so the fetch of `ghp` cannot end. The user opens Info: `Compatibility unknown until the source is fetched.` The read ends, and Info stays open with `Skills · supported`. Escape: the page has `Components: Skills`, and the marker is on Info. |
+| X15-below | Closing a browser leaves the fetch of the one below it running | Pi only. Two browse commands during a turn of the model. The lower browser fetches `ghp`, and the host holds its answer. The upper one opens with `Fetching ghp…   Cancel ^X`. Ctrl+C closes it. The lower one still has that row, and the host still holds the request. Ctrl+X there ends the request: `⊘ Fetch canceled for ghp.` |
 
 X5 has no part on the pin. The pin ends a failed fetch with a fixed text and with `Retry`, which comes in 03-07. Its route opens the page of an installed plugin and fetches there with success, so the frames cover `Fetch` below the actions of an installed plugin. That plugin has no components. With components the pin leaves out a blank row at 60 by 20 to make room for `Update now` and `Reinstall`, which Pi does not have yet. No rule should hide that.
 
@@ -200,6 +202,8 @@ The route of X3 does not open Marketplaces, because the pin counts one plugin fo
 | X4-keep | 19 | ignored query | `app` of the marketplace that the filters hide |
 | X5-fail | 12 | lost action | no `Install` after the failure |
 | X13-mark | 14 | lost focus | no `❯` on `Info` after the cancellation |
+| X14-info | 13 | stale contents | `Compatibility unknown until the source is fetched.` after the fetch |
+| X15-below | 17 | lost cancel | no `Cancel ^X` in the lower browser after the upper one closed |
 
 `forged action` now also adds a row `Fetch` before `Info`. Before, it could only change a quoted catalog text.
 
@@ -432,6 +436,8 @@ The pin draws screens and has no Pi behind it. It cannot show these results, so 
 | The browser works while a command runs, and only one command runs | Cases W1-move and W2-busy. The pin has no time between an action and its result. Unit in `browser/plugin-browser.test.ts`, under "free use while an operation runs" and "a second operation while one runs", for every action, choice and button. |
 | A second browser of the session names the operation that runs, refuses another one, and gets the result | Case W9-reopen. Unit in `browser/plugin-browser.test.ts`, also for a fetch that closing canceled: the row says `Canceling…` without `Cancel`. |
 | A browser below another one keeps the operation that the upper one started | Case W10-below. Unit in `browser/plugin-browser.test.ts`, "Escape over an older result does not allow another installation" and "… Reload now". |
+| Closing a browser ends only the fetch that it started, and the browser below gets the later results | Cases X15-below and W10-below. Unit in `browser/plugin-browser.test.ts`, under "browsers above one another". |
+| Info and the page of a plugin show what an operation changed, wherever the user stands | Case X14-info. Unit in `browser/plugin-browser.test.ts`, under "pages that are open when an operation ends", and in `browser/open-pages.test.ts`. |
 | A wrapped name cannot look like a marked row below a result | Case C11-forged. Unit in `browser/notice-rows.test.ts`. The row `Cannot read <marketplace>` has a unit test in `browser/plugin-browser.test.ts` and no scenario, because it has the same quote and only the name differs. |
 | An open message shows the line that a failed refresh adds | Unit in `browser/plugin-browser.test.ts`, "an open message shows what a failed refresh adds to it". No scenario: the harness cannot open the page between the end of a command and the end of a failing refresh. |
 | A late result keeps page, marker, search text and caret | Cases W3-late, W6-away and X13-mark. Unit in `browser/plugin-browser.test.ts` for a success, an error and a failed refresh, on a list with an open field and on the page of another plugin. |
@@ -462,6 +468,8 @@ The pin draws screens and has no Pi behind it. It cannot show these results, so 
 | C11-forged | The same failure for `app`, because the comparison knows the checkbox of that name and not of a crafted one |
 | G13-market | The way from the message to the plugin, and its installation. The route ends there, because the pin then draws selection boxes in the catalog |
 | X13-mark | A complete fetch on the page of an installed plugin, a move of the marker, and the message |
+| X14-info | A complete fetch, then Info and the page behind it. The text of Info is compared, but Info opens after the fetch |
+| X15-below | A complete fetch, and going back |
 | Y8-dependency | The first failure and its message, with a declared `lib` |
 | Y9-refused | A complete fetch with its message |
 | X5-fail | A fetch on the page of an installed plugin, with success |
@@ -672,6 +680,8 @@ All runs were on 2026-12-25 on Linux, on revision `3e562819`. The commits after 
 The full matrix of every case (`--all`) was not run. The last plan of this phase runs it.
 
 ## Final evidence
+
+**Older than the last two fixes.** `277a987a` (the open Info) and `d9d86f5a` (only the own fetch is canceled) came after these runs. The full runs must be repeated. The new totals are 222 comparison cases, 3,562 cells, 234 adapter scenarios and 240 ledger rows. [03-REVIEW-FIX.md](03-REVIEW-FIX.md) lists the checks of both fixes.
 
 This evidence is from the code after the fixes of the code review and of the security audit. It replaces an earlier full run on `711c5b3c`, which also passed.
 
