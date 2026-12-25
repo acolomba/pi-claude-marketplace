@@ -118,3 +118,13 @@ When(
     await tui.waitForScreen(says, HOST_MS, "row " + row);
   },
 );
+
+When(
+  "the user opens the plugin picker with {string} while an operation runs and sees {string}",
+  async function (this: ScenarioWorld, command: string, row: string) {
+    const tui = this.requireTuiSession();
+    tui.typeText(command + "\r");
+    const says = (lines: readonly string[]) => lines.at(-4)?.trim() === row;
+    await tui.waitForScreen(says, HOST_MS, "row " + row);
+  },
+);

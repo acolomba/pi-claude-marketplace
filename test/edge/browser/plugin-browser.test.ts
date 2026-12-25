@@ -111,7 +111,7 @@ function setup(
 ) {
   const terminal = { columns: 100, rows: 32 };
   const calls: PickerResult[] = [];
-  const session = createBrowserSession();
+  const session = overrides.session ?? createBrowserSession();
   const exits: ("reload" | undefined)[] = [];
   let frames = 0;
   const browser = new PluginBrowser({
@@ -7704,6 +7704,207 @@ describe("the marker of a user who stays where the operation started", () => {
       assert.equal(view.session.messages.length, 3);
     });
   }
+});
+
+describe("a browser that opens while the operation of an earlier one runs", () => {
+  /** Opens a browser on the session of an earlier one, which has the same lists. */
+  function reopened(first: View, overrides: Partial<PluginBrowserOptions> = {}) {
+    const view = setup(mixed(["app", "lib", "lint"], ["held", "kept"]), {
+      session: first.session,
+      perform: answer,
+      ...overrides,
+    });
+    return { view, open: view.screen() };
+  }
+
+  /** An installation of app that runs, in a browser that the user closed. */
+  async function closedDuringInstall(changes: Partial<PluginBrowserOptions> = {}) {
+    const { view, finish } = heldBrowser(changes);
+    await view.press(...toInstall, closeInput);
+    return { first: view, finish };
+  }
+
+  test("PBO-02: names it, starts nothing else and shows its result", async () => {
+    // arrange
+    const { first, finish } = await closedDuringInstall();
+    const refresh = () => Promise.resolve(afterInstall());
+    const { view, open } = reopened(first, { refresh });
+    first.session.changed();
+
+    // act
+    const running = await view.press(down, enter);
+    const refused = await view.press(enter);
+    const notReloaded = await view.press("\x12");
+    await finish();
+    const page = view.screen();
+    const list = await view.press(escape);
+
+    // assert
+    assert.match(open, /\nInstalling app…\n/u);
+    assert.match(running, /‹ lib\n[\s\S]*\nInstalling app…\n/u);
+    for (const row of [refused, notReloaded]) {
+      assert.match(row, /‹ lib\n[\s\S]*\nStill installing app\. Wait for it to finish\.\n/u);
+    }
+
+    assert.deepStrictEqual(view.exits(), 0);
+    assert.deepStrictEqual(actionsOf(view), ["info"]);
+    assert.match(page, /‹ lib\n[\s\S]*\n✓ Installed app\.\n/u);
+    assert.equal(focusedRow(list), "❯ ○ lib (available)  @tools  [project]");
+    assert.doesNotMatch(list, /○ app/u);
+    assert.deepStrictEqual(linesOf(view), [["Installed app."]]);
+  });
+
+  test("PBO-02: can start the next operation after one that broke", async () => {
+    // arrange
+    const go = delayedCommand();
+    const { first } = await closedDuringInstall({
+      perform: (selection) => (selection.action === "info" ? answer(selection) : go.promise),
+    });
+    const { view } = reopened(first, { perform: answer });
+
+    // act
+    go.reject(new Error("private"));
+    await setImmediate();
+    const page = view.screen();
+    await view.press(down, ...toInstall);
+
+    // assert
+    assert.match(page, /\n⊘ Command failed unexpectedly\. See Messages\.\n/u);
+    assert.deepStrictEqual(
+      actionsOf(view).filter((action) => action !== "info"),
+      ["install"],
+    );
+  });
+
+  test("PBO-03: shows no Cancel for a fetch that closing the first browser canceled", async () => {
+    // arrange
+    let signal: AbortSignal | undefined;
+    const go = delayedCommand();
+    const markets = [market([plugin({ status: "remote", fetchable: true })])];
+    const first = setup(markets, {
+      perform(selection, _offer, control) {
+        signal = control?.signal;
+        return selection.action === "info" ? answer(selection) : go.promise;
+      },
+    });
+    await first.press(enter, enter, closeInput);
+    const { view, open } = reopened(first);
+
+    // act
+    const same = await view.press("\x18");
+    go.resolve(outcome({ success: false, reload: false, canceled: true }));
+    await setImmediate();
+    const page = view.screen();
+
+    // assert
+    assert.equal(signal?.aborted, true);
+    assert.match(open, /\nCanceling…\n/u);
+    assert.doesNotMatch(open, /Cancel \^X/u);
+    assert.match(same, /\nCanceling…\n/u);
+    assert.match(page, /\n⊘ Fetch canceled for fmt\.\n/u);
+  });
+
+  test("PBO-02: knows of no change that closing the first browser stopped", async () => {
+    // arrange
+    const read = delayedCommand();
+    const { view: first } = heldBrowser({}, { held: read.promise });
+    await first.press(right, " ", closeInput);
+    const { view, open } = reopened(first);
+
+    // act
+    const page = await view.press(...toInstall);
+    read.resolve(
+      outcome({
+        info: { name: "held", status: "installed", componentsResolved: true, components: {} },
+      }),
+    );
+    await setImmediate();
+
+    // assert
+    assert.doesNotMatch(open, /Disabling/u);
+    assert.match(page, /\n✓ Installed app\.\n/u);
+    assert.deepStrictEqual(actionsOf(first), ["info"]);
+    assert.deepStrictEqual(linesOf(view), [["Installed app."]]);
+  });
+
+  test("PBO-03: keeps its own fetch when the command of the first browser ends", async () => {
+    // arrange
+    let signal: AbortSignal | undefined;
+    const first = setup([market([plugin()])]);
+    await first.press(closeInput);
+    const view = setup([market([plugin({ status: "remote", fetchable: true })])], {
+      session: first.session,
+      perform(selection, _offer, control) {
+        signal = control?.signal;
+        return selection.action === "info" ? answer(selection) : delayedCommand().promise;
+      },
+    });
+    await view.press(enter, enter);
+
+    // act
+    await first.browser.settle();
+    const page = view.screen();
+
+    // assert
+    assert.equal(signal?.aborted, false);
+    assert.match(page, /\nFetching fmt… {3}Cancel \^X\n/u);
+  });
+
+  test("PBO-02: leaves the operation running when it closes, for the browser after it", async () => {
+    // arrange
+    const lists = delayedCommand<MarketplaceEntry[]>();
+    const { first, finish } = await closedDuringInstall();
+    const { view: second } = reopened(first, { refresh: () => lists.promise });
+
+    // act
+    await finish();
+    await second.press(closeInput);
+    const { view: third, open } = reopened(first, {
+      refresh: () => Promise.resolve(afterInstall()),
+    });
+    lists.resolve(afterInstall());
+    await setImmediate();
+    const page = third.screen();
+
+    // assert
+    assert.match(open, /\nInstalling app…\n/u);
+    assert.match(page, /\n✓ Installed app\.\n/u);
+    assert.equal(third.session.messages.length, 1);
+  });
+
+  test("PBO-02: knows of no operation whose result showed before the first browser closed", async () => {
+    // arrange
+    const read = delayedCommand();
+    const reads: Record<string, Promise<BrowserResult>> = {};
+    const { view: first, finish } = heldBrowser({}, reads);
+    await first.press(...toInstall);
+    reads["app"] = read.promise;
+    await finish(afterInstall());
+    const shown = first.screen();
+    await first.press(closeInput);
+
+    // act
+    const { open } = reopened(first);
+
+    // assert
+    assert.match(shown, /\nInstalling app…\n/u);
+    assert.doesNotMatch(open, /Installing app/u);
+    assert.match(open, /Messages \(1\)/u);
+  });
+
+  test("PBO-02: leaves the results to the browser below it when it closes", async () => {
+    // arrange
+    const refresh = () => Promise.resolve(mixed([], ["app"]));
+    const first = setup(mixed(["app"], []), { refresh, perform: answer });
+    const { view: above } = reopened(first);
+    await above.press(closeInput);
+
+    // act
+    const page = await first.press(...toInstall);
+
+    // assert
+    assert.match(page, /\n✓ Installed app\.\n/u);
+  });
 });
 
 describe("Retry of a change", () => {

@@ -36,6 +36,8 @@ export interface Work {
   /** What the marker stood on there. */
   readonly mark: string | number;
   progress?: Progress | undefined;
+  /** Whether its command began and no browser shows its result yet. */
+  isRunning?: boolean;
   /**
    * Stops a fetch while its command runs. PBO-03: no other operation has it,
    * because the others change several files under a lock.

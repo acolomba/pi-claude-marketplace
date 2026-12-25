@@ -344,3 +344,45 @@ Feature: Plugin TUI operations
       | id         | version | enabled |
       | app@tools  | 1.0.0   | false   |
       | fmt@extras | 1.0.0   | true    |
+
+  Scenario: A browser that opens during an installation says what still runs
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | app  | 1.0.0   |
+      | lib  | 1.0.0   |
+    Given the marketplace "tools" is added to the project scope
+    Given pi runs with the scripted model
+    Given the scripted model plays these steps:
+      | reply | tool | arguments                                                    |
+      |       | bash | {"command": "until [ -e tool-may-end ]; do sleep 0.1; done"} |
+      | Done. |      |                                                              |
+    Given the user starts the prompt "Wait for the file" in pi's terminal, whose tool keeps running
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Enter Enter" in the plugin browser
+    When the user confirms while the companion read is pending
+    When the user presses "Ctrl+C" in the plugin browser
+    When the user opens the plugin picker with "/claude:plugin browse" while an operation runs and sees "Installing app…"
+    When the user presses "Down" while the browser works and sees "❯ ○ lib (available)  @tools  [project]"
+    When the user presses "Enter" while the browser works and sees "❯ Install"
+    When the user presses "Enter" while the browser works and sees "Still installing app. Wait for it to finish."
+    When the user presses "Escape" while the browser works and sees "❯ ○ lib (available)  @tools  [project]"
+    When the user presses "Left" while the browser works and sees "❯ Reload now"
+    When the user presses "Enter" while the browser works and sees "Still installing app. Wait for it to finish."
+    When the pending browser read finishes
+    Then the plugin browser shows these rows:
+      """
+      ❯ Reload now
+      Reload Pi even when no plugin changes are pending
+      ✓ Installed app.
+      Changes applied. Reload now ^R
+      """
+    When the user presses "Right" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ❯ ○ lib (available)  @tools  [project]
+      1\u20131 of 1   Changes applied. Reload now ^R
+      """
+    Then the tab strip names "Messages (1)"
+    When the user presses "Escape" in the plugin browser
+    When the tool of the running prompt ends

@@ -168,15 +168,22 @@ export interface PluginBrowserOptions {
   readonly exit: (next?: "reload") => void;
 }
 
-type Operation = Exclude<PickerAction, "info">;
+export type Operation = Exclude<PickerAction, "info">;
 /** What the browser submits for an operation. */
-type Command = PickerResult & { readonly action: Operation };
+export type Command = PickerResult & { readonly action: Operation };
 type Subject = Pick<Work, "target" | "place" | "from">;
 /** How an operation ended. */
-interface Outcome
+export interface Outcome
   extends Omit<BrowserResult, "info">, Partial<Pick<Message, "unfinished" | "confirmed">> {
   /** What a failed read printed, for the page of the message. No command ran after it. */
   readonly details?: readonly string[];
+}
+/** An operation that ended, for the browser that shows its result. */
+export interface EndedOperation {
+  readonly command: Command;
+  readonly work: Work;
+  readonly outcome: Outcome;
+  readonly message: Message;
 }
 interface Detail extends InspectedPlugin {
   readonly kind: "detail";
@@ -466,9 +473,7 @@ export class PluginBrowser {
   private closed = false;
   private epoch = 0;
   private reading = false;
-  /** The operation that runs, until its result shows. */
-  private work: Work | undefined;
-  /** Whether the last input chose something that waits for the end of `work`. */
+  /** Whether the last input chose something that waits for the end of the operation. */
   private isRefused = false;
   private pending: Promise<void> | undefined;
   private notice:
@@ -502,20 +507,37 @@ export class PluginBrowser {
     this.options = options;
     this.markets = options.marketplaces;
     this.lists = createBrowserList(this.markets);
+    options.session.view = this;
   }
   invalidate(): void {
     // No cached lines. Pi supplies the current dimensions on its next render.
   }
   dispose(): void {
+    // The command of a browser can end after the next browser opened.
+    if (this.closed) {
+      return;
+    }
+
+    const { session } = this.options;
     this.endNotice();
     // Nobody can see the result of a fetch any more, and a new one can go on.
-    this.work?.cancel?.abort();
+    this.cancelWork();
+    // A toggle that was still reading its plugin does not run its command now, and
+    // a result that shows waits for nothing.
+    if (!session.work?.isRunning) {
+      session.work = undefined;
+    }
+
+    session.view = undefined;
     this.closed = true;
     this.epoch++;
   }
   async settle(): Promise<void> {
     this.dispose();
     await this.pending;
+  }
+  private get work(): Work | undefined {
+    return this.options.session.work;
   }
   private isOpen(): boolean {
     return !this.closed;
@@ -1328,16 +1350,19 @@ export class PluginBrowser {
     };
     this.endNotice();
     this.dropFrame();
-    this.work = work;
+    const { session } = this.options;
+    session.work = work;
+    // Another browser can have opened above this one and closed again.
+    session.view = this;
     this.pending = this.finish(command, work, run).finally(() => {
-      if (this.work === work) {
-        this.work = undefined;
-        this.redraw();
+      if (session.work === work) {
+        session.work = undefined;
+        session.view?.redraw();
       }
     });
   }
   /** Draws again after a change that did not come from input. */
-  private redraw(): void {
+  redraw(): void {
     this.dropFrame();
     this.renderOpen();
   }
@@ -1359,6 +1384,7 @@ export class PluginBrowser {
     return true;
   }
   private async execute(command: Command, work: Work, check?: OfferCheck): Promise<Outcome> {
+    work.isRunning = true;
     let unfinished: readonly FetchedSource[] = [];
     const isBulk = command.plugin === undefined;
     const control = work.cancel && {
@@ -1394,8 +1420,7 @@ export class PluginBrowser {
   }
   /**
    * Runs an operation and shows its result. The session has the message before
-   * the lists are read again, so that closing the browser cannot lose it. Only a
-   * user who still stands where the operation started gets the page of the result.
+   * the lists are read again, so that closing the browser cannot lose it.
    */
   private async finish(
     command: Command,
@@ -1409,16 +1434,27 @@ export class PluginBrowser {
     }
 
     const message = this.report(command, work, outcome);
+    await this.present({ command, work, outcome, message });
+  }
+  /** Shows a result in the browser that is open now, or in the next one if that closes meanwhile. */
+  private async present(ended: EndedOperation): Promise<void> {
+    const { view } = this.options.session;
+    if (view && !(await view.show(ended))) {
+      await this.present(ended);
+    }
+  }
+  /**
+   * Shows the result of an operation, also of one that an earlier browser started.
+   * Only a user who still stands where the operation started gets the page of the
+   * result. Returns false when this browser closed before the lists were read.
+   */
+  async show({ command, work, outcome, message }: EndedOperation): Promise<boolean> {
     const [result = "", ...causes] = message.lines;
     this.redraw();
-    if (this.closed) {
-      return;
-    }
-
     const { details } = outcome;
     const markets = details ? this.markets : await this.options.refresh().catch(() => undefined);
     if (!this.isOpen()) {
-      return;
+      return false;
     }
 
     let text = result;
@@ -1435,9 +1471,12 @@ export class PluginBrowser {
     this.endNotice();
     const pointer = this.retrySelection(message, this.markets) !== undefined;
     this.notice = { text, isError: message.isError, pointer, waits, presented: false };
+    work.isRunning = false;
     if (isThere) {
       await this.showResult(command, outcome, { isFresh: markets !== undefined, hasMoved });
     }
+
+    return true;
   }
   /** Goes back from the form that led to the operation, and from actions that Installed lost. */
   private leaveForm(): void {
@@ -1835,7 +1874,7 @@ export class PluginBrowser {
     } else {
       if (this.notice) {
         // The operation is over, and only the page of its result was still being read.
-        this.work = undefined;
+        this.options.session.work = undefined;
       }
 
       this.back();

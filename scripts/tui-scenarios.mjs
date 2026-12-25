@@ -1665,6 +1665,7 @@ async function replayEntry(Browser, fixture, size, steps, setup, palette) {
 // These scenarios need Pi's own modes, files, processes or errors. The
 // prototype models none of them.
 const onlyInPi = new Set([
+  "A browser that opens during an installation says what still runs",
   "A canceled fetch can start again at once",
   "A change that a message led to stays on the page of the plugin",
   "A changed generation blocks the confirmed install",

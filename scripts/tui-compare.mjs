@@ -1971,6 +1971,7 @@ const lengths = {
   "W6-away": 7,
   "W7-unread": 9,
   "W8-gone": 13,
+  "W9-reopen": 5,
   "X1-fetch": 13,
   "X2-none": 8,
   "X3-scope": 9,

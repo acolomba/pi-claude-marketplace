@@ -1561,6 +1561,7 @@ cases.push(
     ),
     "X Right Space Right Enter Enter Enter Enter Back Back Back Back Exit",
   ),
+  route("W9-reopen", siblingsOfProject, "X Enter Enter Enter Interrupt"),
   {
     ...route("L5", searchable, ["X", typed("lint"), "Enter Enter Enter Home Back Back Back Exit"]),
     unstyled: true,
@@ -2711,6 +2712,11 @@ const branches = [
     "operations",
     "Install works on a page whose marketplace left the scope meanwhile",
     [["W8-gone", [], 22, "lost focus"]],
+  ],
+  [
+    "operations",
+    "A browser that opens during an installation says what still runs",
+    [["W9-reopen", [], 19, "lost result"]],
   ],
 ];
 

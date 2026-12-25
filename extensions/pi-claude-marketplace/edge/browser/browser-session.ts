@@ -3,7 +3,8 @@
 import type { FetchedSource } from "../../orchestrators/plugin/fetch.ts";
 import type { PluginInfoRow } from "../../shared/notification-types.ts";
 import type { Scope } from "../../shared/types.ts";
-import type { BulkFetch, PluginChange } from "./plugin-browser.ts";
+import type { Work } from "./operation.ts";
+import type { BulkFetch, PluginBrowser, PluginChange } from "./plugin-browser.ts";
 
 /** What an operation was asked to do, without the preview that the user confirmed. */
 export type Selection = Omit<PluginChange, "expectedRemoval"> | BulkFetch;
@@ -41,6 +42,13 @@ export interface BrowserSession {
   readonly reloadDue: boolean;
   /** Every result, newest first. Each change makes a new list. */
   readonly messages: readonly Message[];
+  /**
+   * The operation that runs, until its result shows. It outlives its browser,
+   * because Pi can open another one during a model turn (PBO-02).
+   */
+  work: Work | undefined;
+  /** The browser that is open now. */
+  view: PluginBrowser | undefined;
   changed(): void;
   /** Returns the id of the new message. */
   add(message: Omit<Message, "id">): number;
@@ -66,6 +74,8 @@ export function createBrowserSession(): BrowserSession {
     get messages() {
       return messages;
     },
+    work: undefined,
+    view: undefined,
     changed() {
       reloadDue = true;
     },
