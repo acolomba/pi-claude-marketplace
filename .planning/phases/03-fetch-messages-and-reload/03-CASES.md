@@ -20,7 +20,9 @@ The letters of the inventory rows G, N, F, R and S are taken by older cases, so 
 | [reload-now.feature](../../../features/plugin/tui/reload-now.feature) | Z1-key, Z2-click, Z3-settings, Z4-busy |
 | [messages.feature](../../../features/plugin/tui/messages.feature) | G1-empty, G2-list, G3-scope, G4-page, G5-gone, G6-dismiss, G7-many, G8-reopen, G9-cancel, G10-clear, G11-error, G12-fade |
 | [operations.feature](../../../features/plugin/tui/operations.feature) | W1-move, W2-busy, W3-late, W4-closed, W5-toggle, W6-away, W7-unread |
+| [fetch.feature](../../../features/plugin/tui/fetch.feature) | X1-fetch, X2-none, X3-scope, X4-keep, X5-fail |
 | [install-results.feature](../../../features/plugin/tui/install-results.feature) | R8, R13-overflow and R14-long, changed in 03-03 |
+| [plugin-info.feature](../../../features/plugin/tui/plugin-info.feature) | D11, changed in 03-05: the page of a remote plugin starts with `Fetch`, so its keys reach Info with End |
 
 The scenario "An empty search field passes the tab keys to the tabs" in search.feature (N3) now ends the same way on the pin and in Pi, because both have Settings behind Browse.
 
@@ -32,7 +34,9 @@ The scenario "An empty search field passes the tab keys to the tabs" in search.f
 | --- | --- | --- | --- |
 | `hiddenTabs`: Pending | Takes the tab out of the full strip. In the compact strip it corrects the place and the total. | 7 | Phase 7 |
 | `stageSettings` | Omits `Autoapply` (7), `Import`, `Reset` and `Help` (8) on Settings, each with its second row. | 7 and 8 | Phases 7 and 8 |
-| `Fetch` on the page of a remote or partial plugin | Omits the row. | 4 | 03-05 |
+| `omitOffer` | Omits `Install` on the page of a remote or partial plugin, with the note about Partial. It no longer omits `Fetch`. | 4 | Phase 4 |
+| `stepToShown` | The marker of the pin can stand on a row that Pi does not have yet. Then the pin gets Down until it stands on a shared row. One rule for every page and for Settings. It replaces the special End key for Info and the one for a page that starts on `Install`. | 4 to 8 | the last hidden row |
+| `nameFetch` | On Messages, reads `/claude:plugin info --fetch` as `/claude:plugin fetch`, and joins the scope to the same row when it fits then. | none | Permanent. See "Reviewed differences" |
 
 A selected tab always stays in the strip, so a pin that stands on a hidden tab fails the comparison. A rule that is due in Phase 4 and still there after the last plan of this phase fails the phase.
 
@@ -147,6 +151,36 @@ The route of W3-late has `lint` in the place of `cli`, because the comparison kn
 | W6-away | 13 | lost focus | no `❯` on `tools` after the result |
 | W7-unread | 11 | lost result | the two rows without the error |
 
+## Fetch
+
+All scenarios are in fetch.feature. Project marketplace `gits` offers plugins from git repositories. A git source without a pinned commit can be fetched again at any time. A plugin from a folder, or one with a pinned commit that is already here, has nothing to fetch.
+
+In Cucumber a loopback git host serves the repositories and logs every request. In the comparison the repositories are bare ones on disk with a `file://` address, because the comparison has no host. No run uses the network.
+
+| ID | Scenario title | Initial facts, keys and observable result |
+| --- | --- | --- |
+| X1-fetch | Fetching a plugin shows what it contains | `ghp` is remote. Opening Browse and its page sends no request. `❯ Fetch` stands before `Info`. Enter: `✓ Fetched ghp.`, available, version 1.0.0, `Components: Skills`, and `Install` above `❯ Fetch`. The host got the requests of one clone. Info then shows the skills and sends none. The list says available, and the message has `/claude:plugin fetch ghp@gits --scope project`. No reload notice in any of these rows. |
+| X2-none | A plugin with nothing to fetch offers no Fetch | The page of `lib`, a folder plugin, has only `Install` and `Info`. The page of `pin`, with a pinned commit, has `Fetch` while it is remote. After Enter it has `Install` and `❯ Info`. |
+| X3-scope | Fetching for one of two scopes names the scope | `gits` is in both scopes, and User has `ghp` installed. Browse in Project shows `◌ ghp (remote)`. Enter on Fetch opens `Fetch · ghp` with Scope on Project. End, Enter: `✓ Fetched ghp in Project scope.` The configuration and the record of User are byte for byte the same. |
+| X4-keep | A fetch keeps the search and the filters | `lint` and `lint-more` are remote. The filters show only `Remote` and the marketplace `gits`, and the search is `lin`. After fetching `lint`, Escape shows `❯ ◌ lint-more (remote)` alone, with the same search. With `Available` on again, both plugins show. |
+| X5-fail | A failed fetch keeps the version that was there | Pi only. `ghp` was fetched before, then the host answers 404. Enter on Fetch: `⊘ Fetch failed for ghp: source missing.` The page still has version 1.0.0, `Install` and `Info`, and Info shows the same contents. The page of the message has the causes and the output of git below. The configuration and the record of Project, with `app` installed, are byte for byte the same. |
+
+X5 has no part on the pin. The pin ends a failed fetch with a fixed text and with `Retry`, which comes in 03-07. Its route opens the page of an installed plugin and fetches there with success, so the frames cover `Fetch` below the actions of an installed plugin. That plugin has no components. With components the pin leaves out a blank row at 60 by 20 to make room for `Update now` and `Reinstall`, which Pi does not have yet. No rule should hide that.
+
+The route of X3 does not open Marketplaces, because the pin counts one plugin for each scope there.
+
+### Fault runs of Fetch
+
+| ID | Step | Fault | What the step then reads |
+| --- | --- | --- | --- |
+| X1-fetch | 11 | lost result | no `✓ Fetched ghp.` |
+| X2-none | 9 | forged action | `Fetch` on the page of the folder plugin |
+| X3-scope | 16 | wrong scope | `✓ Fetched ghp in User scope.` |
+| X4-keep | 19 | ignored query | `app` of the marketplace that the filters hide |
+| X5-fail | 12 | lost action | no `Install` after the failure |
+
+`forged action` now also adds a row `Fetch` before `Info`. Before, it could only change a quoted catalog text.
+
 ## Inventory rows
 
 "Unit" means a test in `test/edge/`. A case proves its row with its scenario, its fault run and its frames. A row without a proof names the plan or the phase that owes it.
@@ -174,15 +208,15 @@ The route of W3-late has `lint` in the place of `cli`, because the comparison kn
 | N5, a long success starts with `See Messages.` | Cases R13-overflow and R14-long. Unit in `browser/notice-rows.test.ts`, also for a long error. |
 | N6, the notice and its click | Cases Z1-key and Z2-click. Unit in `browser/plugin-browser.test.ts`: the rows "reload notice" of the `TUI-S83` table, and the tests titled `PBO-06` for the first and last cell, a row without a due reload and a result of two rows. |
 | N7, Ctrl+R on every page while a reload is due, and only then | Cases Z1-key and Z3-settings. Unit in `browser/plugin-browser.test.ts`, titled `PBO-06`: a list, a search field and a page, with and without a change. |
-| N8, which results make a reload due | 03-05 for Fetch. For the other commands: unit in `browser/plugin-browser.test.ts`, "a result with reload … counts after the browser closed". |
-| F1, `Fetch` on a plugin page | 03-05 |
+| N8, which results make a reload due | Fetch never does: the page and the list of X1-fetch have no notice after it, and unit in `browser/plugin-browser.test.ts`, under "Fetch". For the other commands: unit in `browser/plugin-browser.test.ts`, "a result with reload … counts after the browser closed". |
+| F1, `Fetch` on a plugin page | Cases X1-fetch, X2-none and X5-fail. Unit in `handlers/plugin/browse.test.ts`, "offers Fetch for" and "offers no Fetch for", for each kind of source. The rows of `Fetch` in the `TUI-S83` table for its key and its click. |
 | F2, `Fetch plugins` on a marketplace page | 03-06 |
-| F3, a form that only names its scope runs at once | 03-05 |
+| F3, a form that only names its scope runs at once | Case X1-fetch without a form, case X3-scope with one. |
 | F4, the scope page of `Fetch plugins` | 03-06 |
-| F5, results of a fetch | 03-06, and 03-05 for one plugin |
-| F6, a failed fetch | 03-05 |
-| F7, the scope in the result | 03-05 |
-| F8, the page after a fetch | 03-05 |
+| F5, results of a fetch | One plugin: cases X1-fetch and X5-fail. Unit in `handlers/plugin/browse.test.ts` for available, partially available, unavailable, nothing new and failed. Several plugins: 03-06. |
+| F6, a failed fetch | Case X5-fail. Unit in `handlers/plugin/browse.test.ts` and `browser/plugin-browser.test.ts`, titled `PBO-04`, for a source with a password, a private path, and lists that cannot be read after it. `Retry`: 03-07. |
+| F7, the scope in the result | Case X3-scope. Unit in `browser/plugin-browser.test.ts`, "a fetch in one of two scopes". |
+| F8, the page after a fetch | Cases X1-fetch, X2-none and X4-keep. |
 | F9, an unavailable plugin leaves the selection | Phase 4 |
 | R1, R2, R3, R4, R5, R6, R7 | 03-07 |
 | S, `Reload now` | Case Z3-settings. Unit in `browser/plugin-browser.test.ts`: the tests titled `TUI-S5` and `PBO-06` about Settings, and the rows of the `TUI-S83` table for the item and its note. |
@@ -195,6 +229,8 @@ The route of W3-late has `lint` in the place of `cli`, because the comparison kn
 | --- | --- |
 | Reload now closes the browser on the pin and reloads nothing | The pin has no Pi behind it. Only Pi runs the steps after it. |
 | Pi keeps the notice after a refused or failed reload, the pin forgets it on Ctrl+R | T-03-02: no code can see that a reload failed, so only a new load of the extension ends the notice. |
+| The message of a fetch has `/claude:plugin info --fetch` on the pin and `/claude:plugin fetch` in Pi | PBC-05: both commands do the same. Pi names the one that it runs. |
+| A failed fetch gives the reason of the command, such as `source missing`. The pin always says `source unreachable` | The command knows the reason. No compared frame has a failure. |
 | Z3-settings: the pin needs three more Down keys to reach `Reload now` | The rows above it come in Phases 7 and 8. |
 
 | At an odd number of rows the pin leaves out the spare row of a list only when every message takes two rows. Pi looks only at the messages in view | PBC-07: Pi must not format every message to draw a page. No case has such a list, so no frame differs. |
@@ -218,6 +254,9 @@ No tool checks these sentences as a whole. Each row says where to look.
 | PBO-02. A late result must never take the page, the focus or a typed text of the user, and it must never run an action | `finish` in `plugin-browser.ts` calls `showResult` only while the user stands on the `Position` that started the operation. `renew` keeps the pages and finds each marker by id or label. Input waits only when another record came under the marker. Cases W3-late and W6-away |
 | PBO-03. Closing must never stop an installation change half way, and no text may say that it was canceled | `settle` waits for the whole operation, and nothing in the browser can stop a command. A toggle whose read has not ended starts no command. `Cancel` of the question about the running removal says `Still uninstalling …`. Case W4-closed |
 
+| PBC-05. The browser must never offer Fetch for a folder plugin, nor for a pinned plugin that is here | `offers` in `handlers/plugin/browse.ts` is the only code that decides it, from the status and the source of the catalog. Case X2-none and the unit table of sources |
+| PBC-05. The browser must have no second way to fetch beside the typed command | `register.ts` makes one fetch handler and gives it to both. `handlers/plugin/browse.ts` calls it behind the scope check and the generation check, and imports nothing from the git modules |
+
 ## Pi only
 
 The pin draws screens and has no Pi behind it. It cannot show these results, so only Cucumber in a real Pi and unit tests prove them.
@@ -233,6 +272,8 @@ The pin draws screens and has no Pi behind it. It cannot show these results, so 
 | A late result keeps page, marker, search text and caret | Cases W3-late and W6-away. Unit in `browser/plugin-browser.test.ts` for a success, an error and a failed refresh, on a list with an open field and on the page of another plugin. |
 | Closing during a change lets the command finish, and the next browser has its message and the notice | Case W4-closed. Unit in `browser/plugin-browser.test.ts`, titled `PBO-03` and `PBO-04`, also for a refusal, an unexpected failure, and a toggle whose read had not ended (no command runs). |
 | Space changes a plugin on its list, also when it cannot be read | Cases W5-toggle and W7-unread. The pin draws no page for it either, but it reads nothing and cannot fail to read. |
+| A fetch asks the git host only after Enter, once, and never when a page, Info or the lists are read (NFR-5) | Cases X1-fetch, with the log of the host at each step. Unit in `handlers/plugin/browse.test.ts`, titled `NFR-5`. |
+| A failed fetch leaves the copy that was there, the configuration and the record | Case X5-fail. |
 | A reload that fails halfway | Not proved. Pi has no way to force it, so a unit test only covers that the notice stays when `reload()` rejects. |
 
 ## Evidence
@@ -300,5 +341,21 @@ All runs were on 2026-12-24 on Linux, on revision `b874d94f`. The commits after 
 | Ledger | 210 rows, and the replay of the reports is equal to it. Seven rows are new. No older row changed |
 
 No older scenario needed a correction. The one that closes the browser during an operation uses Ctrl+C.
+
+The full matrix of every case (`--all`) was not run. The last plan of this phase runs it.
+
+### Fetch
+
+All runs were on 2026-12-24 and 2026-12-25 on Linux, on revision `1e336a2f`. The commits after it change only documents.
+
+| Check | Result |
+| --- | --- |
+| `tui-scenarios.mjs` | 164 of 164 shared scenarios on the pin |
+| `tui-compare.mjs --self-test` | 41 of 41 |
+| `tui-compare.mjs`, every case at its default size and at 60 by 20 | 396 of 396 cells, 5,238 steps, none failed. 390 cells are different, because six cases have 60 by 20 as their default size. Four parts: `/var/tmp/pbt/pi-tui-compare-kYUXeN`, `-lzeQtT`, `-2eu4pa` and `-KnuPdL` |
+| `tui-compare.mjs`, X1 to X5 at five more sizes in dark, light and monochrome, and at the default size | 80 of 80 cells. Four parts: `/var/tmp/pbt/pi-tui-compare-5Ez2yc`, `-nHyQyo`, `-vonGOZ` and `-5HrRLp` |
+| Cucumber with faults | adapter 209 of 209 and builtin 6 of 6 fail with an assertion at their named step |
+| Cucumber without faults | adapter 209 of 209, builtin 6 of 6. Reports of both runs: `/var/tmp/pbt/browser-cases.gH2viI` |
+| Ledger | 215 rows, and the replay of the reports is equal to it. Five rows are new. D11 has a new digest, because its keys go to Info with End. No older row has another step, fault or assertion |
 
 The full matrix of every case (`--all`) was not run. The last plan of this phase runs it.
