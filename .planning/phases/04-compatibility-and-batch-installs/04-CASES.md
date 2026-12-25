@@ -188,3 +188,7 @@ After it, all 222 cases match at their first size and at 60x20: 446 cells in fou
 Before the change, J9-broken failed in Pi at the step with the result. The page of the plugin stood there with `⊘ A plugin operation has failed.  ● gits [project]   ⊘ app (unavailable) {malformed mcp}` and the clone note of the command.
 
 After it, the case passes under both MCP implementations. With its fault it fails at that step, because `⊘ source missing` stands in the place of `⊘ malformed mcp`. The reports are in `/var/tmp/pbt/browser-selected.3GWMqd`. The route matches at 120x40 and 60x20 in `/var/tmp/pbt/pi-tui-compare-EcJKSh`. The ledger has 242 rows, 235 for pi-mcp-adapter and 7 for the built-in MCP. No row of another case changed.
+
+### The final tree
+
+At commit `4f7d52bae` all 223 cases match at their first size and at 60x20: 448 cells in four runs, `pi-tui-compare-{dguMTX,Fgm0Xt,t5Nbof,MnNIvx}` under `/var/tmp/pbt`.
