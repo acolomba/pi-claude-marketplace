@@ -47,7 +47,7 @@ Feature: Plugin TUI messages
     Then the tab strip names "Messages (2)"
     Then the plugin browser shows these controls:
       """
-      Scope ^S: (x) All  ( ) Project  ( ) User
+      Scope ^S: (x) All  ( ) Project  ( ) User   Clear messages ^L
       """
     Then the plugin browser shows these rows:
       """
@@ -93,7 +93,7 @@ Feature: Plugin TUI messages
     Then the tab strip names "Messages (2)"
     Then the plugin browser shows these controls:
       """
-      Scope ^S: ( ) All  (x) Project  ( ) User
+      Scope ^S: ( ) All  (x) Project  ( ) User   Clear messages ^L
       """
     Then the plugin browser shows these rows:
       """
@@ -282,3 +282,80 @@ Feature: Plugin TUI messages
       """
       No messages. Operation results appear here.
       """
+
+  Scenario: Clearing the messages asks first and starts on Cancel
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | app  | 1.0.0   |
+      | lib  | 1.0.0   |
+    Given the marketplace "tools" is added to the project scope
+    Given the user has run "/claude:plugin install app@tools --scope project"
+    Given the user has run "/claude:plugin install lib@tools --scope project"
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Right Space Down Space Right Right" in the plugin browser
+    Then the plugin browser shows these controls:
+      """
+      Scope ^S: (x) All  ( ) Project  ( ) User   Clear messages ^L
+      """
+    When the user presses "Ctrl+L" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Clear all messages?
+      Delete all 2 messages of the history.
+      Plugins, marketplaces and their configuration stay as they are.
+      Cancel    Clear
+      Changes applied. Reload now ^R
+      """
+    Then the removal question highlights "Cancel"
+    When the user presses "Enter" in the plugin browser
+    Then the tab strip names "Messages (2)"
+    Then the plugin browser marks the row "✓ Disabled lib.  [project]"
+    When the user presses "Ctrl+L Right" in the plugin browser
+    Then the removal question highlights "Clear"
+    When the user presses "Escape" in the plugin browser
+    Then the tab strip names "Messages (2)"
+    Then the plugin browser shows these rows:
+      """
+      ❯ ✓ Disabled lib.  [project]
+      /claude:plugin disable lib@tools --scope project
+      ✓ Disabled app.  [project]
+      /claude:plugin disable app@tools --scope project
+      1\u20132 of 2   Changes applied. Reload now ^R
+      """
+
+  Scenario: Clear empties the history and leaves the plugins alone
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | app  | 1.0.0   |
+    Given the marketplace "tools" is added to the project scope
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Enter Enter Enter" in the plugin browser
+    When the user presses "Escape Right Right Right Ctrl+L" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Clear all messages?
+      Delete the one message of the history.
+      Plugins, marketplaces and their configuration stay as they are.
+      Cancel    Clear
+      Changes applied. Reload now ^R
+      """
+    When the user presses "Right Enter" in the plugin browser
+    Then the tab strip names "Messages"
+    Then the plugin browser shows these rows:
+      """
+      No messages. Operation results appear here.
+      Changes applied. Reload now ^R
+      """
+    When the user presses "Left Left" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ❯ ● app (installed)  @tools  [project]
+      1\u20131 of 1   Changes applied. Reload now ^R
+      """
+    When the user presses "Escape" in the plugin browser
+    Then the plugin picker is closed without a duplicate notice
+    Then the installation record of the project scope holds these plugins:
+      | id        | version | enabled |
+      | app@tools | 1.0.0   | true    |

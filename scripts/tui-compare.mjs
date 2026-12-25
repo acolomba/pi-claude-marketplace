@@ -292,7 +292,6 @@ const controls = [
   { due: 8, label: "? help", find: " · ? help", line: -1 },
   { due: 4, label: "Space select", find: " · Space select", line: -2, before: " · Enter details" },
   { due: 4, label: "Space select", find: " · Space select", line: -2, before: " · Enter open" },
-  { due: 4, label: "Clear messages ^L", find: "   Clear messages ^L", line: 3 },
 ];
 
 const blank = [" ", 1, "", 0, -1, 0, -1];
@@ -450,7 +449,6 @@ function hideTabs(frame, context, changes) {
 }
 
 const hiddenRows = [
-  [4, "    Clear messages ^L"],
   [4, "    [ ] Partial (omit unsupported components)"],
   [4, "    [ ] Map model (Claude to Pi)"],
   [5, "    Update now"],
@@ -1261,15 +1259,22 @@ function referenceStep(scenario, index, step) {
     : step;
 }
 
+// The title and the first line of each question, by the word of its button.
+const questions = {
+  Uninstall: ["  ‹ Uninstall app?", "    Project / Base · app"],
+  Clear: ["  ‹ Clear all messages?", "    Delete all 2 messages of the history."],
+};
+
 function markPlainChoice(frame, column, changes) {
   const lines = frame.rows.map(rowText);
-  const row = lines.indexOf("    Cancel    Uninstall");
+  const row = lines.findIndex((line) => /^ {4}Cancel {4}(?:Uninstall|Clear)$/u.test(line));
   const cells = frame.rows[row]?.cells;
+  const [title, text] = questions[lines[row]?.slice(14)] ?? [];
   if (
-    lines[3] !== "  ‹ Uninstall app?" ||
-    lines.slice(4, 6).find(Boolean) !== "    Project / Base · app" ||
     !cells ||
-    !cells.slice(0, 24).every((cell) => equal(cell.slice(1), blank.slice(1))) ||
+    lines[3] !== title ||
+    lines.slice(4, 6).find(Boolean) !== text ||
+    !cells.slice(0, lines[row].length + 1).every((cell) => equal(cell.slice(1), blank.slice(1))) ||
     !equal(cells[column], blank)
   ) {
     return false;
@@ -1278,7 +1283,7 @@ function markPlainChoice(frame, column, changes) {
   const marker = ["❯", ...blank.slice(1)];
   changes.push({
     decision: "D-PBT-06",
-    control: "Unstyled removal choice",
+    control: "Unstyled choice of a question",
     row: row + 1,
     column: column + 1,
     removed: [cells[column]],
@@ -1899,8 +1904,10 @@ const lengths = {
   "G4-page": 24,
   "G5-gone": 11,
   "G6-dismiss": 17,
-  "G7-many": 104,
+  "G7-many": 107,
   "G8-reopen": 6,
+  "G9-cancel": 15,
+  "G10-clear": 12,
 };
 for (const [target, install, second, pending] of [
   ["user-base", 7, 9, 10],
@@ -3428,16 +3435,22 @@ if (mode === "--negative") {
       assert.throws(() => checkRoute({ ...route, events: wrong }), /removal keys/u);
     }
 
-    const choice = "    Cancel    Uninstall ";
-    const frame = await replay([
-      { kind: "resize", columns: 60, rows: 20 },
-      {
-        kind: "output",
-        text:
-          "\x1b[2;1H  Plugins  Installed\x1b[4;1H  ‹ Uninstall app?\x1b[5;1H    Project / Base · app\x1b[15;1H" +
-          choice,
-      },
-    ]);
+    const ask = (title, text, button) =>
+      replay([
+        { kind: "resize", columns: 60, rows: 20 },
+        {
+          kind: "output",
+          text:
+            "\x1b[2;1H  Plugins  Installed\x1b[4;1H" +
+            title +
+            "\x1b[5;1H" +
+            text +
+            "\x1b[15;1H    Cancel    " +
+            button +
+            " ",
+        },
+      ]);
+    const frame = await ask("  ‹ Uninstall app?", "    Project / Base · app", "Uninstall");
     const cancel = structuredClone(frame);
     cancel.rows[14].cells[2][0] = "❯";
     const context = {
@@ -3449,6 +3462,14 @@ if (mode === "--negative") {
     };
     assert.equal(compareCells(frame, cancel, context).failure, undefined);
     assert.ok(compareCells(frame, frame, context).failure);
+    const history = "    Delete all 2 messages of the history.";
+    const clear = await ask("  ‹ Clear all messages?", history, "Clear");
+    const marked = structuredClone(clear);
+    marked.rows[14].cells[2][0] = "❯";
+    assert.equal(compareCells(clear, marked, context).failure, undefined);
+    assert.ok(compareCells(clear, clear, context).failure);
+    const mixed = await ask("  ‹ Uninstall app?", "    Project / Base · app", "Clear");
+    assert.ok(compareCells(mixed, marked, context).failure);
     for (const override of [{ id: "M3" }, { unstyled: false }, { index: 7 }, { index: 5 }]) {
       assert.ok(compareCells(frame, cancel, { ...context, ...override }).failure);
     }
@@ -3547,6 +3568,8 @@ if (mode === "--negative") {
       "G6",
       "G7",
       "G8",
+      "G9",
+      "G10",
     ]) {
       const examples = cases.filter(({ id }) => id.split("-")[0] === route);
       assert.ok(examples.length, `missing route ${route}`);

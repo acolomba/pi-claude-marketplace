@@ -45,6 +45,15 @@ export function messagePage(message: Message, width: number): readonly string[] 
   ];
 }
 
+/** What the question before Clear says about a history of so many messages. */
+export function clearQuestion(count: number): readonly string[] {
+  const what = count === 1 ? "the one message" : "all " + String(count) + " messages";
+  return [
+    "Delete " + what + " of the history.",
+    "Plugins, marketplaces and their configuration stay as they are.",
+  ];
+}
+
 /** Keeps what `build` made of each message until the width changes. */
 export function perWidth<T>(
   build: (message: Message, width: number) => T,

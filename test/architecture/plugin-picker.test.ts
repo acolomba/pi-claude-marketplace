@@ -115,6 +115,7 @@ describe("pickerControls", () => {
       "  Plugins  Browse",
       "    Scope ^S: (x) All  ( ) Project  ( ) User   Add marketplace ^N   Actions ^A",
       "    Filters (2) ^F   Bootstrap ^B",
+      "    Clear messages ^L",
       "  ❯ ⌕ Filters ^F",
       "    ○ Filters (available)  @tools  [project]",
     ];
@@ -126,6 +127,7 @@ describe("pickerControls", () => {
     assert.deepStrictEqual(controls, [
       "Scope ^S: (x) All  ( ) Project  ( ) User",
       "Filters (2) ^F",
+      "Clear messages ^L",
     ]);
   });
 });
@@ -571,8 +573,10 @@ describe("removalChoice", () => {
   for (const [cue, buttons, expected] of [
     ["marker", "  ❯ Cancel    Uninstall ", "Cancel"],
     ["inverse", "    Cancel   \x1b[7m Uninstall \x1b[0m", "Uninstall"],
+    ["marker", "    Cancel  ❯ Clear ", "Clear"],
+    ["inverse", "    Cancel   \x1b[7m Clear \x1b[0m", "Clear"],
   ] as const) {
-    test(`reads the ${cue} choice when CancelTools appears in the heading and preview`, async () => {
+    test(`reads ${expected} from its ${cue} when CancelTools appears in the heading and preview`, async () => {
       // arrange
       const text = [
         "  ‹ Uninstall CancelTools?",

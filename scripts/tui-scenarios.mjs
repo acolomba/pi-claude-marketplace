@@ -391,7 +391,6 @@ function sharedRows(app) {
   const hidden = new Set([
     "Add marketplace ^N   Actions ^A   Bootstrap ^B",
     "Bootstrap ^B",
-    "Clear messages ^L",
     "Update marketplace",
     "Update plugins",
     "Reinstall plugins",
@@ -1480,7 +1479,7 @@ async function replayEntry(Browser, fixture, size, steps, setup, palette) {
     for (const { text: written, argument } of steps) {
       const text = repeatedKeys(written);
       const press = /^the user presses "(.+)" in the plugin browser$/.exec(text);
-      const focus = /^the removal question highlights "(Cancel|Uninstall)"$/.exec(text);
+      const focus = /^the removal question highlights "(Cancel|Uninstall|Clear)"$/.exec(text);
       if (productionBoundary(fixture, setup, text, press?.[1], checked)) {
         return;
       }

@@ -330,6 +330,11 @@ const twoResults = catalog(
   [{ ...held(project), layers: twoLayers }, held(user, false, fmt)],
 );
 
+const twoHeld = catalog(
+  [tools(project)],
+  [app, lib],
+  [app, lib].map((plugin) => held(project, false, plugin)),
+);
 const threeHeld = catalog(
   [tools(project)],
   [app, lib, lintOffer],
@@ -1298,12 +1303,19 @@ cases.push(
     "X Right Space Down Space Down Space Right Right",
     "Down Enter End Enter Enter End Enter Exit",
   ]),
-  // The pin has one row less for a long list of Messages, because Clear messages
-  // comes later. The scenario checks the end of the list.
   route("G7-many", catalog([tools(project)], [lib], [held(project, false, lib)]), [
-    "X Right " + Array(101).fill("Space").join(" ") + " Exit",
+    "X Right " + Array(101).fill("Space").join(" ") + " Right Right End Exit",
   ]),
   route("G8-reopen", repository, "X Enter Enter Enter Back Exit"),
+  route("G9-cancel", twoHeld, [
+    "X Right Space Down Space Right Right",
+    "Ctrl+L Enter Ctrl+L Right Left Tab Back Exit",
+  ]),
+  route(
+    "G10-clear",
+    repository,
+    "X Enter Enter Enter Back Right Right Right Ctrl+L Right Enter Exit",
+  ),
   {
     ...route("L5", searchable, ["X", typed("lint"), "Enter Enter Enter Home Back Back Back Exit"]),
     unstyled: true,
@@ -2311,6 +2323,16 @@ const branches = [
     "messages",
     "Messages survive closing the browser and end with a reload",
     [["G8-reopen", [], 11, "lost result"]],
+  ],
+  [
+    "messages",
+    "Clearing the messages asks first and starts on Cancel",
+    [["G9-cancel", [], 14, "lost focus"]],
+  ],
+  [
+    "messages",
+    "Clear empties the history and leaves the plugins alone",
+    [["G10-clear", [], 9, "wrong total"]],
   ],
 ];
 

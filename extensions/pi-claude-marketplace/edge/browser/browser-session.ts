@@ -28,6 +28,7 @@ export interface BrowserSession {
   changed(): void;
   add(message: Omit<Message, "id">): void;
   dismiss(id: number): void;
+  clear(): void;
 }
 
 /**
@@ -54,6 +55,9 @@ export function createBrowserSession(): BrowserSession {
     },
     dismiss(id) {
       messages = messages.filter((message) => message.id !== id);
+    },
+    clear() {
+      messages = [];
     },
   };
 }

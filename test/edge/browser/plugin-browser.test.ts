@@ -32,7 +32,8 @@ const enter = "\r",
   cutToStart = "\x15",
   restore = "\x19",
   scopeKey = "\x13",
-  filtersKey = "\x06";
+  filtersKey = "\x06",
+  clearKey = "\x0c";
 
 function plugin(overrides: Partial<PluginEntry> = {}): PluginEntry {
   return {
@@ -3876,6 +3877,7 @@ const toReload = [enter, enter, enter, up];
 // An installation leaves one message.
 const toMessages = [enter, enter, enter, escape, right, right, right];
 const toMessage = [...toMessages, enter];
+const toClearing = [...toMessages, clearKey];
 
 // Each control with the way to its page, and the keys that do what a click on it does.
 const pointerTargets = [
@@ -3914,6 +3916,9 @@ const pointerTargets = [
     route: [...toMessage, down],
     keys: [enter],
   },
+  { title: "Clear control", text: "Clear messages ^L", route: toMessages, keys: [clearKey] },
+  { title: "Cancel button before Clear", text: "Cancel", route: toClearing, keys: [enter] },
+  { title: "Clear button", text: "Clear \n", route: toClearing, keys: [right, enter] },
   { title: "reload notice", text: reloadNotice, route: toReload, keys: [reloadKey] },
   {
     title: "reload notice at 60 columns",
@@ -5010,7 +5015,7 @@ describe("Messages", () => {
     assert.equal(
       bodyOf(screen),
       [
-        "Scope ^S: (x) All  ( ) Project  ( ) User",
+        "Scope ^S: (x) All  ( ) Project  ( ) User   Clear messages ^L",
         "❯ ⊘ Disable failed.  [user]",
         "first  +1 more",
         "✓ Enabled fmt.  [project]",
@@ -5325,6 +5330,95 @@ test("PBO-04: Dismiss message leaves the marker on the next message or on the la
     undefined,
   ]);
   assert.match(lists[2]!, /No messages\. Operation results appear here\./u);
+});
+
+describe("Clear messages", () => {
+  const cleared = "No messages. Operation results appear here.";
+  const history = () =>
+    messagesView([kept("first"), kept("second", { scopes: ["user"] }), kept("third")]);
+
+  test("TUI-S44: asks first and starts on Cancel", () => {
+    // arrange
+    const view = history();
+    const list = view.screen();
+
+    // act
+    const question = view.key(clearKey);
+
+    // assert
+    assert.match(list, /User {3}Clear messages \^L\n/u);
+    assert.match(
+      question,
+      new RegExp(
+        "\n‹ Clear all messages\\?\nDelete all 3 messages of the history\\.\n" +
+          "Plugins, marketplaces and their configuration stay as they are\\.\n" +
+          "❯ Cancel {4}Clear\n" +
+          "Tab/←→ choose · Enter select · Esc back$",
+        "u",
+      ),
+    );
+  });
+
+  for (const { title, keys } of [
+    { title: "Enter", keys: [enter] },
+    { title: "Escape", keys: [escape] },
+    { title: "Escape on Clear", keys: [right, escape] },
+    { title: "Enter after Right and Left", keys: [right, left, enter] },
+    { title: "Enter after Tab twice", keys: [tab, tab, enter] },
+    { title: "Enter after Shift+Tab twice", keys: [shiftTab, shiftTab, enter] },
+  ]) {
+    test("TUI-S44: " + title + " keeps every message and the marker", () => {
+      // arrange
+      const view = history();
+      const before = view.key(down);
+
+      // act
+      const after = [clearKey, ...keys].map((input) => view.key(input)).at(-1);
+
+      // assert
+      assert.equal(after, before);
+      assert.equal(view.session.messages.length, 3);
+    });
+  }
+
+  for (const [title, choose] of [
+    ["Right", right],
+    ["Tab", tab],
+    ["Shift+Tab", shiftTab],
+  ] as const) {
+    test("PBO-04: Clear, chosen with " + title + ", empties every scope and runs nothing", () => {
+      // arrange
+      const view = history();
+      view.key(scopeKey);
+      view.session.changed();
+
+      // act
+      const after = [clearKey, choose, enter].map((input) => view.key(input)).at(-1)!;
+
+      // assert
+      assert.ok(after.includes("Messages  Settings"), after);
+      assert.ok(after.includes(cleared + "\n" + reloadNotice), after);
+      assert.doesNotMatch(after, /Scope|Clear|[✓⊘]/u);
+      assert.deepStrictEqual([view.session.messages, view.calls], [[], []]);
+    });
+  }
+
+  test("offers the control while the scope hides every message, and not without one", () => {
+    // arrange
+    const view = messagesView([kept("first", { scopes: ["user"] })]);
+    const empty = messagesView([]);
+
+    // act
+    const hidden = view.key(scopeKey);
+    const question = view.key(clearKey);
+    const ignored = empty.key(clearKey);
+
+    // assert
+    assert.match(hidden, /Clear messages \^L\n[\s\S]*No messages in Project scope\./u);
+    assert.match(question, /Delete the one message of the history\./u);
+    assert.ok(ignored.includes(cleared), ignored);
+    assert.doesNotMatch(ignored, /Clear/u);
+  });
 });
 
 describe("the messages of a session", () => {

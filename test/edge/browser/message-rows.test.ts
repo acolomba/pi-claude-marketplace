@@ -4,6 +4,7 @@ import test from "node:test";
 import { visibleWidth } from "@earendil-works/pi-tui";
 
 import {
+  clearQuestion,
   messagePage,
   messageRows,
   messagesIn,
@@ -168,3 +169,20 @@ test("PBC-07: a message is built once for each width in a row", () => {
     [1, 80],
   ]);
 });
+
+for (const [count, what] of [
+  [1, "the one message"],
+  [2, "all 2 messages"],
+  [101, "all 101 messages"],
+] as const) {
+  test(`PBO-04: the question before Clear names ${what}`, () => {
+    // act
+    const lines = clearQuestion(count);
+
+    // assert
+    assert.deepStrictEqual(lines, [
+      "Delete " + what + " of the history.",
+      "Plugins, marketplaces and their configuration stay as they are.",
+    ]);
+  });
+}

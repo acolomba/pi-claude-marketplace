@@ -47,6 +47,7 @@ export const pickerKeys = {
   "Ctrl+E": "\x05",
   "Ctrl+F": "\x06",
   "Ctrl+K": "\x0b",
+  "Ctrl+L": "\x0c",
   "Ctrl+R": "\x12",
   "Ctrl+S": "\x13",
   "Ctrl+U": "\x15",
@@ -80,11 +81,11 @@ export interface PointerCell {
 
 /**
  * Finds the first cell of a text that the user aims at. The text must stand on the
- * screen once. A button of the removal question is looked up on its own row.
+ * screen once. A button of a question is looked up on its own row.
  */
 export function pointerCell(lines: readonly string[], text: string): PointerCell {
-  const buttons = lines.findIndex((line) => isRemovalButtonRow(line));
-  const onButtons = buttons >= 0 && /^(?:Cancel|Uninstall)$/u.test(text);
+  const buttons = lines.findIndex((line) => questionButton(line) !== undefined);
+  const onButtons = buttons >= 0 && ["Cancel", questionButton(lines[buttons] ?? "")].includes(text);
   const cells: PointerCell[] = [];
   for (const [y, line] of lines.entries()) {
     if (onButtons && y !== buttons) {
@@ -225,17 +226,17 @@ export function pickerMarkers(events: readonly TuiEvent[]): Promise<PickerMarker
 /** The terminal capability selected before opening Pi. */
 export type RemovalCue = "inverse" | "marker";
 
-function readButtons(line: xterm.IBufferLine, cue: RemovalCue): string {
+function readButtons(line: xterm.IBufferLine, button: string, cue: RemovalCue): string {
   const text = line.translateToString();
   const cancel = cue === "marker" ? text.startsWith("  ❯") : Boolean(line.getCell(3)?.isInverse());
-  const label = cancel ? "Cancel" : "Uninstall";
+  const label = cancel ? "Cancel" : button;
   if (cue === "marker") {
     assert.equal(
       text,
-      (cancel ? "  ❯ Cancel    Uninstall" : "    Cancel  ❯ Uninstall").padEnd(line.length),
+      ((cancel ? "  ❯ Cancel    " : "    Cancel  ❯ ") + button).padEnd(line.length),
     );
   } else {
-    assert.equal(text, "    Cancel    Uninstall".padEnd(line.length));
+    assert.equal(text, ("    Cancel    " + button).padEnd(line.length));
   }
 
   // Inverse includes exactly one space on each side of the selected word.
@@ -251,9 +252,9 @@ function readButtons(line: xterm.IBufferLine, cue: RemovalCue): string {
   return label;
 }
 
-/** Locate the labels before checking exact spacing and selection styling. */
-function isRemovalButtonRow(text: string): boolean {
-  return /^[ ❯]*Cancel[ ❯]+Uninstall *$/u.test(text);
+/** The button beside Cancel in a row of buttons. Exact spacing and styling are checked later. */
+function questionButton(text: string): string | undefined {
+  return /^[ ❯]*Cancel[ ❯]+(Uninstall|Clear) *$/u.exec(text)?.[1];
 }
 
 /** Reads the two buttons from the final screen, including differential style updates. */
@@ -267,8 +268,9 @@ export function removalChoice(
     for (let row = 0; row < terminal.rows; row++) {
       const line = buffer.getLine(buffer.baseY + row);
       assert.ok(line);
-      if (isRemovalButtonRow(line.translateToString())) {
-        choices.push(readButtons(line, cue));
+      const button = questionButton(line.translateToString());
+      if (button) {
+        choices.push(readButtons(line, button, cue));
       }
     }
 
@@ -283,12 +285,15 @@ function isBrowser(lines: readonly string[]): boolean {
 }
 
 /**
- * Returns whether an untrimmed row holds the Scope control, Filters or a search
- * field. A description starts further to the right, so catalog text never does.
+ * Returns whether an untrimmed row holds the Scope control, Filters, Clear
+ * messages or a search field. A description starts further to the right, so
+ * catalog text never does.
  */
 // fallow-ignore-next-line unused-export -- currentPickerScreen below applies it, and the reference scripts leave out the same rows.
 export function isControlRow(line: string): boolean {
-  return /^ {2}(?:❯ | {2})(?:Scope \^S:|Filters (?:\(\d+\) )?\^F|⌕ )/u.test(line);
+  return /^ {2}(?:❯ | {2})(?:Scope \^S:|Filters (?:\(\d+\) )?\^F|Clear messages \^L|⌕ )/u.test(
+    line,
+  );
 }
 
 /**
@@ -299,9 +304,7 @@ export function pickerControls(lines: readonly string[]): string[] {
   return lines
     .filter((line) => isControlRow(line) && !/^ {2}[❯ ] ⌕ /u.test(line))
     .map((line) =>
-      line
-        .replace(/ {3}(?:Add marketplace \^N|Actions \^A|Bootstrap \^B|Clear messages \^L).*$/u, "")
-        .trim(),
+      line.replace(/ {3}(?:Add marketplace \^N|Actions \^A|Bootstrap \^B).*$/u, "").trim(),
     );
 }
 
@@ -466,7 +469,8 @@ export async function pressPickerKey(
   const before = tui.screenLines();
   const sameText = canKeepText(key, before);
   const arrow = key === "Left" || key === "Right";
-  const destination = key === "Left" ? "Cancel" : "Uninstall";
+  const button = before.map(questionButton).find((label) => label !== undefined);
+  const destination = key === "Left" ? "Cancel" : button;
   await send(
     tui,
     pickerKeys[key as keyof typeof pickerKeys],
@@ -478,7 +482,7 @@ export async function pressPickerKey(
 
       return readyBrowser(lines) && (!isDeepStrictEqual(lines, before) || sameText);
     },
-    sameText && arrow ? { label: destination, cue } : undefined,
+    sameText && arrow && destination ? { label: destination, cue } : undefined,
   );
 }
 

@@ -173,7 +173,7 @@ const rowFaults = {
         !/ (?:⊘ source missing|required option |\{requires |Runtime: |Dependencies: )/u.test(line),
     ),
   "wrong total": (lines) =>
-    lines.map((line) => line.replace(/Messages \(\d+\+?\)/u, "Messages (9)")),
+    lines.with(1, lines[1].replace(/Messages(?: \(\d+\+?\))?/u, "Messages (9)")),
   "lost sibling": (lines) => {
     const row = lines.findIndex((line) => line.includes("✓ Disabled lint."));
     assert.ok(row >= 0, "missing message");

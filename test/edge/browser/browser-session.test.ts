@@ -83,3 +83,24 @@ test("PBO-04: a dismissed message goes alone and its id does not come back", () 
   assert.equal(session.messages.length, 2);
   assert.ok([first, second, third].every((old) => old!.id !== session.messages[0]!.id));
 });
+
+test("PBO-04: clearing a session leaves no message and keeps the due reload", () => {
+  // arrange
+  const session = createBrowserSession();
+  session.changed();
+  session.add(result("first"));
+  session.add(result("second"));
+  const before = session.messages;
+
+  // act
+  session.clear();
+  const cleared = session.messages;
+  session.add(result("third"));
+
+  // assert
+  assert.equal(before.length, 2);
+  assert.deepStrictEqual(cleared, []);
+  assert.equal(session.reloadDue, true);
+  assert.equal(session.messages.length, 1);
+  assert.ok(before.every(({ id }) => id !== session.messages[0]!.id));
+});

@@ -14,7 +14,7 @@ import {
 } from "./browser-list.ts";
 import { caption, clean, cleanLine, cut, plain, proseRows, safeProse } from "./browser-text.ts";
 import { componentSummary, infoRows, marks, pageNote, pluginId, statusWords } from "./info-rows.ts";
-import { messagePage, messageRows, messagesIn, perWidth } from "./message-rows.ts";
+import { clearQuestion, messagePage, messageRows, messagesIn, perWidth } from "./message-rows.ts";
 import { PointerTracker } from "./pointer.ts";
 import { shownCommand, shownText } from "./shown-command.ts";
 import { tabAfter, tabs, tabStrip } from "./tab-strip.ts";
@@ -118,16 +118,21 @@ type Operation = Exclude<PickerAction, "info">;
 interface Detail extends InspectedPlugin {
   readonly kind: "detail";
 }
+interface Removal {
+  readonly kind: "remove";
+  readonly expectedRemoval: RemovalExpectation;
+}
 type Form = {
   readonly operation: Operation;
   readonly detail: Detail;
   readonly scopes: readonly Scope[];
   scope: Scope;
   local: boolean;
-} & (
-  | { readonly kind: "form" }
-  | { readonly kind: "remove"; readonly expectedRemoval: RemovalExpectation }
-);
+} & ({ readonly kind: "form" } | Removal);
+/** The question before Clear removes every message. */
+interface Clearing {
+  readonly kind: "clear";
+}
 type Page =
   | { kind: "root" }
   | { kind: "filters" }
@@ -136,6 +141,7 @@ type Page =
   | Detail
   | Form
   | { readonly kind: "message"; readonly message: Message }
+  | Clearing
   | { kind: "document"; lines: DocumentLine[]; result?: boolean };
 type ListRecord = PluginEntry | MarketPage | FilterRow | Message;
 interface Position {
@@ -274,6 +280,11 @@ function labelFor(p: PluginEntry, width: number, showMarket: boolean) {
     name: cut(raw, room - visibleWidth(head + tail)),
     suffix: (show ? word : "") + tail,
   };
+}
+
+/** Whether a page asks before it removes something. Its first button is Cancel (TUI-S44). */
+function isQuestion(page: Page): page is Extract<Page, Removal | Clearing> {
+  return page.kind === "remove" || page.kind === "clear";
 }
 
 function newPosition(page: Page, cursor = 0): Position {
@@ -582,11 +593,22 @@ export class PluginBrowser {
         this.push({ kind: "filters" });
       };
 
-      const text = "  Filters " + (active ? "(" + String(active) + ") " : "") + this.muted("^F");
-      controls.push({ pieces: [{ text, run }], key: "ctrl+f", run });
+      const label = "Filters" + (active ? " (" + String(active) + ")" : "");
+      controls.push(this.control(label, "f", run));
+    } else if (this.tab === "Messages") {
+      const run = () => {
+        this.push({ kind: "clear" });
+      };
+
+      controls.push(this.control("Clear messages", "l", run));
     }
 
     return controls;
+  }
+  /** A control that opens a page, by a click on its text or by Ctrl and its letter. */
+  private control(label: string, letter: string, run: () => void): Control {
+    const text = "  " + label + " " + this.muted("^" + letter.toUpperCase());
+    return { pieces: [{ text, run }], key: "ctrl+" + letter, run };
   }
   private chooseScope(scope: ScopeChoice): void {
     this.scopes[this.tab] = scope;
@@ -849,21 +871,26 @@ export class PluginBrowser {
       case "form":
         return this.formItems(page);
       case "remove":
-        return [
-          {
-            label: "Cancel",
-            run: () => {
-              this.back();
-            },
-          },
-          {
-            label: "Uninstall",
-            run: () => {
-              this.submit(page);
-            },
-          },
-        ];
+        return this.confirmation("Uninstall", () => {
+          this.submit(page);
+        });
+      case "clear":
+        return this.confirmation("Clear", () => {
+          this.options.session.clear();
+          this.back();
+        });
     }
+  }
+  /** The two buttons of a question. */
+  private confirmation(label: string, run: () => void): Item[] {
+    const cancel = () => {
+      this.back();
+    };
+
+    return [
+      { label: "Cancel", run: cancel },
+      { label, run },
+    ];
   }
 
   private submit(form: Form): void {
@@ -1180,7 +1207,7 @@ export class PluginBrowser {
     return (
       kind === "document" ||
       kind === "message" ||
-      kind === "remove" ||
+      isQuestion(this.page) ||
       (kind === "form" && this.scroller !== undefined)
     );
   }
@@ -1271,9 +1298,9 @@ export class PluginBrowser {
 
     if (step !== undefined && pos.page.kind === "root") {
       this.openTab(tabAfter(this.tab, step));
-    } else if (pos.page.kind === "remove" && horizontal) {
+    } else if (isQuestion(pos.page) && horizontal) {
       pos.cursor = key === "left" ? 0 : 1;
-    } else if (pos.page.kind === "remove" && step !== undefined) {
+    } else if (isQuestion(pos.page) && step !== undefined) {
       pos.cursor = 1 - pos.cursor;
     } else if (key === "up" && this.isAtTop() && this.hasField()) {
       this.openField();
@@ -1351,7 +1378,7 @@ export class PluginBrowser {
       this.place(next, sheet);
     } else if (direction) {
       this.turnPage(direction);
-    } else if (page.kind === "document" || page.kind === "remove") {
+    } else if (page.kind === "document" || isQuestion(page)) {
       this.scrollTo(offset + delta);
     } else {
       this.moveTo(cursor + delta, delta);
@@ -1433,6 +1460,8 @@ export class PluginBrowser {
         return caption(page.operation) + " · " + clean(page.detail.plugin.name);
       case "remove":
         return "Uninstall " + clean(page.detail.plugin.name) + "?";
+      case "clear":
+        return "Clear all messages?";
     }
   }
   private fields(rows: [string, string][]): string[] {
@@ -1609,7 +1638,18 @@ export class PluginBrowser {
       ];
     });
   }
-  private removal(form: Extract<Form, { kind: "remove" }>, room: number): Line[] {
+  /** Text and two buttons. Without inverse styling a marker shows the selected one (D-PBT-06). */
+  private question(lines: readonly string[], space: number): Line[] {
+    const buttons = this.items.flatMap(({ label, run }, index) => {
+      const text = " " + label + " ";
+      const isSelected = index === this.position.cursor;
+      const styled = isSelected ? this.options.theme.inverse(text) : text;
+      const isPlain = isSelected && styled === text;
+      return [(index ? " " : "  ") + (isPlain ? "❯" : " "), { text: styled, run }];
+    });
+    return [...this.document(lines, space - 2), "", rowOf(...buttons)];
+  }
+  private removal(form: Extract<Form, Removal>): string[] {
     const { expectedRemoval: preview } = form;
     const plugin = form.detail.plugin;
     const lines = [
@@ -1637,9 +1677,9 @@ export class PluginBrowser {
       );
     }
 
-    return this.document(lines, room);
+    return lines;
   }
-  private document(lines: DocumentLine[], room: number, result = false): Line[] {
+  private document(lines: readonly DocumentLine[], room: number, result = false): Line[] {
     const width = this.width - 9;
     const rows = lines.flatMap((line, index) => {
       if (result && index === 0 && typeof line === "string") {
@@ -1705,15 +1745,10 @@ export class PluginBrowser {
 
       case "form":
         return this.form(page, space);
-      case "remove": {
-        const buttons = this.items.flatMap(({ label, run }, index) => {
-          const text = " " + label + " ";
-          const styled = index === this.position.cursor ? this.options.theme.inverse(text) : text;
-          const isPlain = index === this.position.cursor && styled === text;
-          return [(index ? " " : "  ") + (isPlain ? "❯" : " "), { text: styled, run }];
-        });
-        return [...this.removal(page, space - 2), "", rowOf(...buttons)];
-      }
+      case "remove":
+        return this.question(this.removal(page), space);
+      case "clear":
+        return this.question(clearQuestion(this.options.session.messages.length), space);
     }
   }
 
@@ -2005,7 +2040,7 @@ export class PluginBrowser {
     }
 
     const current = this.markedItem();
-    if (!current || this.page.kind === "remove") {
+    if (!current || isQuestion(this.page)) {
       return this.scroller ? this.scrollHint(wide) : this.emptyHint();
     }
 
@@ -2060,7 +2095,7 @@ export class PluginBrowser {
       help.push(wide ? "← → tabs" : "←→ tabs");
     }
 
-    if (this.page.kind === "remove") {
+    if (isQuestion(this.page)) {
       help.push("Tab/←→ choose", "Enter select");
     }
 
