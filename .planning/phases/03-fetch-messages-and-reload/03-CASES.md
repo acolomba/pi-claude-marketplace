@@ -293,12 +293,12 @@ All runs were on 2026-12-24 on Linux, on revision `b874d94f`. The commits after 
 | --- | --- |
 | `tui-scenarios.mjs` | 160 of 160 shared scenarios on the pin. No new scenario runs there |
 | `tui-compare.mjs --self-test` | 39 of 39 |
-| `tui-compare.mjs`, every case at its default size and at 60 by 20 | 386 of 386 cells, 5,074 steps, none failed. Four parts: `/var/tmp/pbt/pi-tui-compare-rVSue2`, `-fVrrzo`, `-8rbnTR` and `-3Fa3Me` |
+| `tui-compare.mjs`, every case at its default size and at 60 by 20 | 386 of 386 cells, 5,074 steps, none failed. 380 cells are different, because six cases have 60 by 20 as their default size and ran twice. Four parts: `/var/tmp/pbt/pi-tui-compare-rVSue2`, `-fVrrzo`, `-8rbnTR` and `-3Fa3Me` |
 | `tui-compare.mjs`, W1 to W7 at five more sizes in dark, light and monochrome, and at the default size | 112 of 112 cells |
 | Cucumber with faults | adapter 204 of 204 and builtin 6 of 6 fail with an assertion at their named step |
 | Cucumber without faults | adapter 204 of 204, builtin 6 of 6. Reports of both runs: `/var/tmp/pbt/browser-cases.qPwIqV` |
 | Ledger | 210 rows, and the replay of the reports is equal to it. Seven rows are new. No older row changed |
 
-No older scenario needed a correction. The two that close the browser during an operation use Ctrl+C.
+No older scenario needed a correction. The one that closes the browser during an operation uses Ctrl+C.
 
 The full matrix of every case (`--all`) was not run. The last plan of this phase runs it.
