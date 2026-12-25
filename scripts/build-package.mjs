@@ -124,6 +124,7 @@ async function buildEntry(entry, hostPackages) {
   const externalImports = output.imports.filter(({ external }) => external);
   // `compileFunction` has no loader for `import()`, so one that stays in a
   // bundle would fail only in the published package.
+  // esbuild lists only an `import()` of a literal name, so this misses others.
   const dynamic = externalImports.find(({ kind }) => kind === "dynamic-import");
   if (dynamic !== undefined) {
     throw new Error(`${entry} loads "${dynamic.path}" with import(), which a bundle cannot do`);

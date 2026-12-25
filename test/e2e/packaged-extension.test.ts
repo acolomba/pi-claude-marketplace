@@ -77,6 +77,17 @@ test("the packed npm package loads in real Pi, adds a marketplace, and ships no 
     },
   ]);
   const files = await readdir(packageRoot, { recursive: true });
+  assert.deepStrictEqual(files.filter((file) => !file.includes(path.sep)).sort(), [
+    "CHANGELOG.md",
+    "COPYING",
+    "LICENSE",
+    "README.es.md",
+    "README.md",
+    "THIRD-PARTY-LICENSES.txt",
+    "extensions",
+    "package.json",
+    "schema",
+  ]);
   assert.deepStrictEqual(
     files.filter((file) => file.endsWith(".ts")),
     [],
