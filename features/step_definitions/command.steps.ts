@@ -181,7 +181,14 @@ When(
   "the user runs {string} in pi's terminal",
   async function (this: ScenarioWorld, command: string) {
     const tui = await this.startTuiSession();
+    const mark = tui.markOutput();
     tui.sendLine(expandTokens(command, this.tokens));
+    if (command === "/claude:plugin reload") {
+      // Pi can be quiet for longer than the pause below before the reload is
+      // done, and the screen then still shows the warnings of the start.
+      await tui.waitForReload(mark);
+    }
+
     await tui.waitForQuiet(TERMINAL_QUIET_MS, TERMINAL_COMMAND_MS);
   },
 );
