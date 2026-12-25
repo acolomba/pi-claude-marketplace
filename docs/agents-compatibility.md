@@ -110,4 +110,4 @@ If you want a worktree for one run, ask the model to start the agent with `workt
 - [Claude Code subagents reference](https://code.claude.com/docs/en/sub-agents) -- the upstream reference for agent files.
 - [`features/agent/invocation.feature`](../features/agent/invocation.feature) -- the scenarios that run an agent with memory in pi-subagents.
 - [Skill and command compatibility](skills-commands-compatibility.md#the-agent) -- how a skill or command with `context: fork` uses an agent.
-- [Hook compatibility](hooks-compatibility.md#hooks-in-pi-subagents-children) -- the hooks that run in an agent's session.
+- [Hook compatibility](hooks-compatibility.md#which-children-run-your-hooks) -- the hooks that run in an agent's session. The hooks of the installed plugins run there whether Pi waits for the agent or not, and the agent file does not have to list this extension for it (D-FCH-01).

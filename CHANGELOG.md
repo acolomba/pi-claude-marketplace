@@ -12,6 +12,7 @@
   - `mcp_tool` hooks now call a tool of an MCP server through pi-mcp-adapter. Under Pi's built-in MCP the hook does not run, and its plugin needs `--partial`.
   - `PostModelSwitch`, `SubagentStart`, `SubagentStop`, and the `idle_prompt` `Notification` hooks now run.
   - Tool hooks for `Agent` or `Task` now run when pi-subagents starts a subagent.
+  - Tool hooks, `SubagentStart` context, and `SubagentStop` blocks now also work in a subagent that Pi waits for, a skill or command that forks included.
   - A skill's own `hooks` now run after the skill starts.
   - `effort` and `disallowed-tools` now apply while a skill or command runs. `model` applies when you type it.
   - A plugin does not install when one of its option values would change the fields or the tool limits of a skill or command.
