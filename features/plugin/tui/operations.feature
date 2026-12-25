@@ -386,3 +386,56 @@ Feature: Plugin TUI operations
     Then the tab strip names "Messages (1)"
     When the user presses "Escape" in the plugin browser
     When the tool of the running prompt ends
+
+  Scenario: A browser below another one knows what the other one started
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | app  | 1.0.0   |
+      | lib  | 1.0.0   |
+    Given the marketplace "tools" is added to the project scope
+    Given another process holds the state lock of the project scope
+    Given pi runs with the scripted model
+    Given the scripted model plays these steps:
+      | reply | tool | arguments                                                    |
+      |       | bash | {"command": "until [ -e tool-may-end ]; do sleep 0.1; done"} |
+      | Done. |      |                                                              |
+    Given the user starts the prompt "Wait for the file" in pi's terminal, whose tool keeps running
+    When the user runs "/claude:plugin browse", and its first read of the project scope is pending
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Enter Enter Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ app
+      Status:       ○ available
+      Marketplace:  tools
+      Version:      1.0.0
+      Components: Skills
+      ❯ Install
+      Info
+      ⊘ Install failed for app: lock held. See Messages.
+      """
+    When the other process releases the state lock of the project scope
+    When the pending read finishes, and a browser opens on "❯ ○ app (available)  @tools  [project]"
+    When the user presses "Down Enter Enter" in the plugin browser
+    When the user confirms while the companion read is pending
+    When the user presses "Ctrl+C" while the browser works and sees "❯ Install"
+    When the user presses "Escape" while the browser works and sees "❯ ○ app (available)  @tools  [project]"
+    Then the browser says "Installing lib…" above its hints
+    When the user presses "Enter" while the browser works and sees "❯ Install"
+    When the user presses "Enter" while the browser works and sees "Still installing lib. Wait for it to finish."
+    When the pending browser read finishes
+    Then the plugin browser shows these rows:
+      """
+      ‹ app
+      Status:       ○ available
+      Marketplace:  tools
+      Version:      1.0.0
+      Components: Skills
+      ❯ Install
+      Info
+      Changes applied. Reload now ^R
+      """
+    Then the tab strip names "Messages (2)"
+    When the user presses "Escape Escape" in the plugin browser
+    When the tool of the running prompt ends

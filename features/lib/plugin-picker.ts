@@ -744,12 +744,16 @@ export async function useScrollbar(tui: PickerTerminal, part: string, to?: strin
   assert.notDeepStrictEqual(tui.screenLines(), before, "the scrollbar changed nothing");
 }
 
-/** Holds one actual file read and restores the path before letting a competing Pi run. */
+/**
+ * Holds one actual file read and restores the path before letting a competing Pi run.
+ * `isHeld` says how the screen looks while the read waits.
+ */
 export async function holdPickerRead(
   tui: PiTuiSession,
   file: string,
   keys: string,
   skipFirst = false,
+  isHeld = (lines: readonly string[]) => isBrowser(lines) && isWorking(lines),
 ): Promise<() => Promise<void>> {
   const original = await readFile(file);
   const pipe = file + ".browser-pipe";
@@ -776,7 +780,7 @@ export async function holdPickerRead(
       await rename(pipe, file);
       try {
         await tui.waitForScreen(
-          (lines, output) => hasTuiFrame(output, mark) && isBrowser(lines) && isWorking(lines),
+          (lines, output) => hasTuiFrame(output, mark) && isHeld(lines),
           deadline,
           "pending browser read",
         );

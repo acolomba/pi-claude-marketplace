@@ -1877,9 +1877,11 @@ export class PluginBrowser {
     } else if (this.query) {
       this.search("");
     } else {
-      if (this.notice) {
-        // The operation is over, and only the page of its result was still being read.
-        this.options.session.work = undefined;
+      const { session } = this.options;
+      // The operation is over, and only the page of its result was still being read.
+      // An older result can also show while a browser above this one started another.
+      if (this.notice && !session.work?.isRunning) {
+        session.work = undefined;
       }
 
       this.back();

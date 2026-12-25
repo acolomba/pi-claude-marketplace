@@ -1584,6 +1584,12 @@ cases.push(
     "X Right Space Right Enter Enter Enter Enter Back Back Back Back Exit",
   ),
   route("W9-reopen", siblingsOfProject, "X Enter Enter Enter Interrupt"),
+  // The pin has one browser at a time. This is the failure of the lower one.
+  route("W10-below", { ...siblingsOfProject, failure: lockHeld("Install", project) }, [
+    "X Enter Enter",
+    fails,
+    "Back Exit",
+  ]),
   {
     ...route("L5", searchable, ["X", typed("lint"), "Enter Enter Enter Home Back Back Back Exit"]),
     unstyled: true,
@@ -2754,6 +2760,11 @@ const branches = [
     "operations",
     "A browser that opens during an installation says what still runs",
     [["W9-reopen", [], 19, "lost result"]],
+  ],
+  [
+    "operations",
+    "A browser below another one knows what the other one started",
+    [["W10-below", [], 18, "lost progress"]],
   ],
 ];
 

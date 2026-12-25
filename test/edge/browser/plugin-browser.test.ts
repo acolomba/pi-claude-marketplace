@@ -7994,6 +7994,40 @@ describe("a browser that opens while the operation of an earlier one runs", () =
     // assert
     assert.match(page, /\n✓ Installed app\.\n/u);
   });
+
+  for (const { title, inputs } of [
+    { title: "another installation", inputs: [enter, enter, enter] },
+    { title: "Reload now", inputs: ["\x12"] },
+  ]) {
+    test("PBO-02: Escape over an older result does not allow " + title, async () => {
+      // arrange
+      const failure = { reason: "lock held", causes: [] };
+      const below = setup(mixed(["app", "lib", "lint"], ["held", "kept"]), {
+        perform: (selection) =>
+          selection.action === "info"
+            ? answer(selection)
+            : Promise.resolve(outcome({ success: false, reload: false, failure })),
+      });
+      below.session.changed();
+      const older = await below.press(...toInstall);
+      const { view: above } = reopened(below, {
+        perform: (selection) =>
+          selection.action === "info" ? answer(selection) : delayedCommand().promise,
+      });
+      await above.press(down, ...toInstall, closeInput);
+
+      // act
+      const list = await below.press(escape);
+      const refused = await below.press(...inputs);
+
+      // assert
+      assert.match(older, /\n⊘ Install failed for app: lock held\. See Messages\.\n/u);
+      assert.equal(below.exits(), 0);
+      assert.equal(actionsOf(below).filter((action) => action === "install").length, 1);
+      assert.match(list, /\nInstalling lib…\n/u);
+      assert.match(refused, /\nStill installing lib\. Wait for it to finish\.\n/u);
+    });
+  }
 });
 
 describe("Retry of a change", () => {

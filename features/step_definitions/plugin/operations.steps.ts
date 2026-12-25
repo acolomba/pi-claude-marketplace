@@ -109,22 +109,62 @@ Then(
   },
 );
 
+/** Types a text and waits until the row above the hints says what it did. */
+async function typeAndWait({
+  world,
+  text,
+  row,
+}: {
+  world: ScenarioWorld;
+  text: string;
+  row: string;
+}) {
+  const tui = world.requireTuiSession();
+  tui.typeText(text);
+  const says = (lines: readonly string[]) => lines.at(-4)?.trim() === row;
+  await tui.waitForScreen(says, HOST_MS, "row " + row);
+}
+
 When(
   "the user presses {string}, which reads the lists and then says {string}",
   async function (this: ScenarioWorld, key: string, row: string) {
-    const tui = this.requireTuiSession();
-    tui.typeText(inputOf(key));
-    const says = (lines: readonly string[]) => lines.at(-4)?.trim() === row;
-    await tui.waitForScreen(says, HOST_MS, "row " + row);
+    await typeAndWait({ world: this, text: inputOf(key), row });
   },
 );
 
 When(
   "the user opens the plugin picker with {string} while an operation runs and sees {string}",
   async function (this: ScenarioWorld, command: string, row: string) {
+    await typeAndWait({ world: this, text: command + "\r", row });
+  },
+);
+
+/** The first read of the installation record belongs to the check that comes before every command. */
+When(
+  "the user runs {string}, and its first read of the project scope is pending",
+  async function (this: HeldWorld, command: string) {
+    const file = this.scopeRoot("project") + "/pi-claude-marketplace/state.json";
+    const isSent = (lines: readonly string[]) => lines.every((line) => line.trim() !== command);
     const tui = this.requireTuiSession();
-    tui.typeText(command + "\r");
-    const says = (lines: readonly string[]) => lines.at(-4)?.trim() === row;
-    await tui.waitForScreen(says, HOST_MS, "row " + row);
+    const release = await holdPickerRead(tui, file, command + "\r", false, isSent);
+    this.releaseRead = release;
+    // A later step can hold another read, which has its own release.
+    this.onRelease(async () => {
+      if (this.releaseRead === release) {
+        await release();
+      }
+    });
+  },
+);
+
+When(
+  "the pending read finishes, and a browser opens on {string}",
+  async function (this: HeldWorld, row: string) {
+    const release = this.releaseRead;
+    assert.ok(release);
+    delete this.releaseRead;
+    await release();
+    const isOpen = (lines: readonly string[]) => lines.some((line) => line.trim() === row);
+    await this.requireTuiSession().waitForScreen(isOpen, HOST_MS, "row " + row);
   },
 );
