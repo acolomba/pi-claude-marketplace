@@ -4,7 +4,7 @@
 
 ### In progress milestone foreground-child-hooks -- Foreground Child Hooks
 
-- [ ] **Phase 1: Hooks in Foreground Children** - A plugin's hooks run inside a subagent that the main session waits for
+- [x] **Phase 1: Hooks in Foreground Children** - A plugin's hooks run inside a subagent that the main session waits for (completed 2026-12-24)
 
 #### Phase Details
 
@@ -21,7 +21,7 @@
 4. A limited fork still refuses a forbidden tool, also when a hook fails, and the main session's environment and hook state do not change.
 5. The documents say which children run hooks and which do not, with evidence.
 
-**Plans**: 9/9 plans executed
+**Plans**: 9/9 plans complete
 
 - [x] 01-01-PLAN.md — The hooks bridge in a foreground child: its own session, its own hook processes (wave 1)
 - [x] 01-02-PLAN.md — The way into a child: the child entry, the slot and pi-subagents' registry (wave 1)
