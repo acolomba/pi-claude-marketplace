@@ -349,6 +349,7 @@ const threeHeld = catalog(
 
 const half = catalog(offers.markets, offers.plugins, [held(user)]);
 const siblings = catalog([tools(user)], [app, { ...app, name: "lib" }]);
+const siblingsOfProject = catalog([tools(project)], [app, lib]);
 
 const keys = {
   B: { name: "Bare", open: "/claude:plugin" },
@@ -1332,6 +1333,21 @@ cases.push(
     "X Right Down Space Down Exit",
     "Pi waits in a scenario until the result goes by itself.",
   ),
+  // The pin ends each operation at once. These routes send the keys of the
+  // scenarios, and the scenarios check what Pi shows while an operation runs.
+  route("W1-move", siblingsOfProject, [
+    "X Enter Enter Enter Back",
+    typed("li"),
+    "Enter Enter Down Enter Back Back Right Exit",
+  ]),
+  route("W3-late", catalog([tools(project)], [app, lib, lintOffer]), [
+    "X Enter Enter Enter Back",
+    typed("li"),
+    "Left Back Back Exit",
+  ]),
+  route("W5-toggle", twoHeld, "X Right Down Space Exit"),
+  route("W6-away", twoHeld, "X Right Space Down Right Left Exit"),
+  route("W7-unread", twoHeld, "X Right Down Space Right Right Enter Back Exit"),
   {
     ...route("L5", searchable, ["X", typed("lint"), "Enter Enter Enter Home Back Back Back Exit"]),
     unstyled: true,

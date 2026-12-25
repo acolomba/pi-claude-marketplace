@@ -1550,6 +1550,9 @@ const onlyInPi = new Set([
   "A no-op never reports a new installation",
   "A refused reload keeps the notice and says what to do",
   "A pending declaration survives installation in another configuration",
+  "A plugin that cannot be read keeps its row and its state",
+  "A result never takes the page of a user who went elsewhere",
+  "A toggle lets the user go elsewhere",
   "An install warning stays with the installed plugin",
   "An unreadable catalog leaves the other offers usable",
   "An unreadable configuration prevents an install",
@@ -1566,9 +1569,11 @@ const onlyInPi = new Set([
   "Noninteractive browse rejects arguments before opening the browser",
   "Print mode leaves both browser commands silent",
   "Reloading Pi after browser exit leaves one usable browser",
+  "Space changes a plugin without leaving the list",
   "The plugin command with no subcommand is refused as browse outside the terminal UI",
   "The result of a finished action disappears after ten seconds",
   "The terminal rejects browse arguments before opening the browser",
+  "Users can move, search and read Info while an installation runs",
 ]);
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

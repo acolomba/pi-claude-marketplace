@@ -459,7 +459,7 @@ async function mount(
   async function choose() {
     let rows = press(enter);
     // An action draws a frame before the read that follows it.
-    while (rows.includes("Working…")) {
+    while (rows.some((row) => /^(?:Working|\w+ing \S+)…$/u.test(row))) {
       frame = deferred<undefined>();
       await frame.promise;
       rows = screen();

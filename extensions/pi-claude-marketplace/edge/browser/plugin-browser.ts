@@ -16,6 +16,8 @@ import { caption, clean, cleanLine, cut, plain, proseRows, safeProse } from "./b
 import { componentSummary, infoRows, marks, pageNote, pluginId, statusWords } from "./info-rows.ts";
 import { clearQuestion, messagePage, messageRows, messagesIn, perWidth } from "./message-rows.ts";
 import { noticeRows } from "./notice-rows.ts";
+import { renewPages } from "./open-pages.ts";
+import { type Work, words, workRow } from "./operation.ts";
 import { PointerTracker } from "./pointer.ts";
 import { shownCommand, shownText } from "./shown-command.ts";
 import { tabAfter, tabs, tabStrip } from "./tab-strip.ts";
@@ -118,6 +120,13 @@ export interface PluginBrowserOptions {
 }
 
 type Operation = Exclude<PickerAction, "info">;
+/** What the browser submits for an operation. */
+type Command = PickerResult & { readonly action: Operation };
+/** How an operation ended. */
+interface Outcome extends Omit<BrowserResult, "info"> {
+  /** What a failed read printed, for the page of the message. */
+  readonly details?: readonly string[];
+}
 interface Detail extends InspectedPlugin {
   readonly kind: "detail";
 }
@@ -148,7 +157,7 @@ type Page =
   | { kind: "document"; lines: DocumentLine[] };
 type ListRecord = PluginEntry | MarketPage | FilterRow | Message;
 interface Position {
-  readonly page: Page;
+  page: Page;
   cursor: number;
   offset: number;
   /** The focused entry of a list, found again in `shown` when the list changes. */
@@ -191,12 +200,6 @@ const nouns: Record<Tab, string> = {
   Messages: "messages",
   Settings: "settings",
 };
-const past = {
-  install: "Installed",
-  enable: "Enabled",
-  disable: "Disabled",
-  uninstall: "Uninstalled",
-};
 
 function at<T>(items: readonly T[], index: number): T {
   const item = items.at(index);
@@ -210,7 +213,7 @@ function same(a: PluginName, b: PluginName): boolean {
   return a.name === b.name && a.marketplace === b.marketplace;
 }
 
-function keyFor(plugin: PluginEntry, action: PickerAction): PickerResult {
+function keyFor<A extends PickerAction>(plugin: PluginEntry, action: A) {
   return { action, plugin: plugin.name, marketplace: plugin.marketplace, scope: plugin.scope };
 }
 
@@ -348,10 +351,18 @@ export class PluginBrowser {
   private closed = false;
   private epoch = 0;
   private reading = false;
-  private writing = false;
+  /** The operation that runs, until its result shows. */
+  private work: Work | undefined;
   private pending: Promise<void> | undefined;
   private notice:
-    { readonly text: string; readonly isError: boolean; presented: boolean } | undefined;
+    | {
+        readonly text: string;
+        readonly isError: boolean;
+        /** Whether other rows stand under the marker, so that input waits for a frame. */
+        readonly waits: boolean;
+        presented: boolean;
+      }
+    | undefined;
   private noticeTimer: NodeJS.Timeout | undefined;
   /** The rows that the last frame gave to the notice. */
   private noticeRows = 0;
@@ -425,10 +436,14 @@ export class PluginBrowser {
       this.position = previous;
     }
   }
-  private inspect(plugin: PluginEntry, open: (detail: Detail) => void, offer?: OfferCheck): void {
+  private inspect(
+    plugin: PluginEntry,
+    open: (detail: Detail) => void,
+    offer?: OfferCheck,
+  ): Promise<void> {
     const epoch = ++this.epoch;
     this.reading = true;
-    void this.options
+    return this.options
       .perform(keyFor(plugin, "info"), offer)
       .then(({ info, text }) => {
         if (epoch !== this.epoch) {
@@ -438,7 +453,8 @@ export class PluginBrowser {
         if (info?.name !== plugin.name || info.status === "failed") {
           this.position = newPosition({ kind: "document", lines: [text] });
         } else {
-          open({ kind: "detail", plugin, info });
+          // A result can have renewed the lists during the read.
+          open({ kind: "detail", plugin: this.find(plugin, plugin.scope) ?? plugin, info });
         }
       })
       .catch(() => {
@@ -526,10 +542,11 @@ export class PluginBrowser {
   private hasField(): boolean {
     const { page, tab } = this;
     if (page.kind === "root") {
-      return tab !== "Messages" && this.hasRecords(tab);
+      return tab !== "Messages" && (this.editing || this.hasRecords(tab));
     }
 
-    return page.kind === "filters" || (page.kind === "catalog" && page.market.plugins.length > 0);
+    const isCatalog = page.kind === "catalog" && (this.editing || page.market.plugins.length > 0);
+    return page.kind === "filters" || isCatalog;
   }
   /** The search of the current list, or an empty text on every other page. */
   private get query(): string {
@@ -637,7 +654,7 @@ export class PluginBrowser {
     }
 
     this.push({ kind: "document", lines: [] });
-    this.inspect(record, (detail) => {
+    void this.inspect(record, (detail) => {
       this.position = newPosition(detail);
     });
   }
@@ -686,9 +703,10 @@ export class PluginBrowser {
     return targets;
   }
   private find(plugin: PluginName, scope: Scope): PluginEntry | undefined {
-    return this.markets
-      .find((m) => m.name === plugin.marketplace && m.scope === scope)
-      ?.plugins.find((p) => same(plugin, p));
+    return this.findMarket(plugin.marketplace, scope)?.plugins.find((p) => same(plugin, p));
+  }
+  private findMarket(name: string, scope: Scope): MarketplaceEntry | undefined {
+    return this.markets.find((m) => m.name === name && m.scope === scope);
   }
   private detailItems(detail: Detail): Item[] {
     const { plugin: p } = detail;
@@ -745,7 +763,7 @@ export class PluginBrowser {
 
     const p = form.detail.plugin;
     const source = this.find(p, form.scope) ?? p;
-    this.inspect(
+    void this.inspect(
       source,
       (detail) => {
         const { info } = detail;
@@ -780,9 +798,7 @@ export class PluginBrowser {
     );
   }
   private offerCheck(plugin: PluginEntry, target: Scope): OfferCheck {
-    const source = this.markets.find(
-      (m) => m.name === plugin.marketplace && m.scope === plugin.scope,
-    );
+    const source = this.findMarket(plugin.marketplace, plugin.scope);
     assert.ok(source);
     return { target, source };
   }
@@ -903,65 +919,119 @@ export class PluginBrowser {
 
   private submit(form: Form): void {
     const { operation, scope, detail } = form;
-    const selection = {
-      ...keyFor(detail.plugin, operation),
+    const { plugin } = detail;
+    const command = {
+      ...keyFor(plugin, operation),
       ...(form.kind === "remove" && { expectedRemoval: form.expectedRemoval }),
       scope,
       local: form.local || (operation === "install" && this.localOnly(form)),
     };
-    this.writing = true;
-    this.pending = this.mutate(selection, form).finally(() => {
-      this.dropFrame();
-      this.writing = false;
-      if (this.isOpen()) {
-        this.options.tui.requestRender();
+    const check =
+      operation === "install"
+        ? { ...this.offerCheck(plugin, scope), confirmed: detail.info }
+        : undefined;
+    this.begin(command, plugin, () => this.execute(command, check));
+  }
+  /**
+   * PBO-02: every operation starts here, and none starts while another one runs.
+   * `run` ends without an outcome when the browser closed before the command.
+   */
+  private begin(
+    command: Command,
+    plugin: PluginEntry,
+    run: () => Promise<Outcome | undefined>,
+  ): void {
+    if (this.work) {
+      return;
+    }
+
+    const work = {
+      verb: words[command.action].now,
+      target: clean(command.plugin),
+      place: this.placeOf(command, plugin),
+      start: this.position,
+    };
+    this.endNotice();
+    this.dropFrame();
+    this.work = work;
+    this.pending = this.finish(command, plugin, work, run).finally(() => {
+      if (this.work === work) {
+        this.work = undefined;
+        this.redraw();
       }
     });
   }
-  private resultTarget({ detail, operation, scope, local }: Form): string {
-    if (detail.plugin.layer === "both" && (operation === "disable" || operation === "enable")) {
+  /** Draws again after a change that did not come from input. */
+  private redraw(): void {
+    this.dropFrame();
+    if (this.isOpen()) {
+      this.options.tui.requestRender();
+    }
+  }
+  private async execute(command: Command, check?: OfferCheck): Promise<Outcome> {
+    try {
+      return await this.options.perform(command, check);
+    } catch {
+      return { text: "Command failed unexpectedly.", success: false, reload: false };
+    }
+  }
+  /** The end of the text of a success. It tells the installation or its layer from another one. */
+  private placeOf({ action, scope, local }: Command, plugin: PluginEntry): string {
+    if (plugin.layer === "both" && (action === "disable" || action === "enable")) {
       return local ? " in Local" : " in Base";
     }
 
-    const other = this.find(detail.plugin, scope === "project" ? "user" : "project");
-    const preposition = operation === "uninstall" ? " from " : " in ";
+    const other = this.find(plugin, scope === "project" ? "user" : "project");
+    const preposition = action === "uninstall" ? " from " : " in ";
     return other?.installed ? preposition + caption(scope) + " scope" : "";
   }
-  private async mutate(selection: PickerResult, form: Form): Promise<void> {
-    const { operation, detail } = form;
-    const check =
-      operation === "install"
-        ? { ...this.offerCheck(detail.plugin, form.scope), confirmed: detail.info }
-        : undefined;
-    let result: BrowserResult;
-    try {
-      result = await this.options.perform(selection, check);
-    } catch {
-      result = {
-        text: "Command failed unexpectedly.",
-        info: undefined,
-        success: false,
-        reload: false,
-      };
+  /**
+   * Runs an operation and shows its result. The session has the message before
+   * the lists are read again, so that closing the browser cannot lose it. Only a
+   * user who still stands where the operation started gets the page of the result.
+   */
+  private async finish(
+    command: Command,
+    plugin: PluginEntry,
+    work: Work,
+    run: () => Promise<Outcome | undefined>,
+  ): Promise<void> {
+    const outcome = await run();
+    if (!outcome) {
+      return;
     }
 
-    const markets = this.closed ? undefined : await this.options.refresh().catch(() => undefined);
-    const isStale = !markets && this.isOpen();
-    const { text, isError } = this.report(selection, form, result, isStale);
+    const message = this.report(command, plugin, work, outcome);
+    this.redraw();
     if (this.closed) {
       return;
     }
 
-    this.notice = { text, isError, presented: false };
+    const { details } = outcome;
+    const markets = details ? this.markets : await this.options.refresh().catch(() => undefined);
+    if (!this.isOpen()) {
+      return;
+    }
+
+    let { text } = message;
+    const isThere = this.position === work.start;
+    let waits = isThere;
     if (markets) {
-      this.reconcile(markets, selection, result);
+      waits = this.renew(markets) || isThere;
     } else {
-      this.leaveForm();
+      text += " Could not refresh the browser. Close it and try again.";
+      this.options.session.amend(message.id, [text]);
+    }
+
+    this.endNotice();
+    this.notice = { text, isError: message.isError, waits, presented: false };
+    if (isThere) {
+      await this.showResult(command, outcome, markets !== undefined);
     }
   }
-  /** Keeps the old lists and goes back from the form or the read that led to the operation. */
+  /** Goes back from the form that led to the operation. */
   private leaveForm(): void {
-    while (["form", "remove", "document"].includes(this.page.kind)) {
+    while (this.page.kind === "form" || this.page.kind === "remove") {
       this.back();
     }
   }
@@ -970,33 +1040,32 @@ export class PluginBrowser {
    * it needs, also when the browser closed before the result came.
    */
   private report(
-    selection: PickerResult,
-    form: Form,
-    result: BrowserResult,
-    isStale: boolean,
-  ): { readonly text: string; readonly isError: boolean } {
+    command: Command,
+    { scope: from }: PluginEntry,
+    { target, place }: Work,
+    outcome: Outcome,
+  ): { readonly id: number; readonly text: string; readonly isError: boolean } {
     const { session } = this.options;
-    if (result.reload) {
+    if (outcome.reload) {
       session.changed();
     }
 
-    const summary = result.success
-      ? past[form.operation] + " " + clean(selection.plugin) + this.resultTarget(form) + "."
-      : result.text;
-    const notes = (result.notes ?? []).flatMap((note) => note.split("\n"));
-    const warning = isStale ? "Could not refresh the browser. Close it and try again." : "";
-    const text = [summary, ...notes, warning].map(shownText).filter(Boolean).join(" ");
-    const isError = !result.success && result.declaration !== "added";
-    const { action, plugin, marketplace, scope, local = false } = selection;
-    session.add({
-      lines: [text],
+    const { action, plugin, marketplace, scope, local = false } = command;
+    const summary = outcome.success
+      ? words[action].done + " " + target + place + "."
+      : outcome.text;
+    const notes = (outcome.notes ?? []).flatMap((note) => note.split("\n"));
+    const text = [summary, ...notes].map(shownText).filter(Boolean).join(" ");
+    const isError = !outcome.success && outcome.declaration !== "added";
+    const id = session.add({
+      lines: [text, ...(outcome.details ?? []).map(shownText).filter(Boolean)],
       isError,
       scopes: [scope],
-      commands: [shownText(shownCommand(selection))],
+      commands: [shownText(shownCommand(command))],
       selection: { action, plugin, marketplace, scope, local },
-      from: form.detail.plugin.scope,
+      from,
     });
-    return { text, isError };
+    return { id, text, isError };
   }
   private restoreList(root: Position, catalog: Position | undefined): boolean {
     if (catalog?.page.kind !== "catalog") {
@@ -1017,22 +1086,57 @@ export class PluginBrowser {
     this.entries();
     return this.position.id === catalog.id;
   }
-  private reconcile(
-    markets: readonly MarketplaceEntry[],
-    selection: PickerResult,
-    result: BrowserResult,
-  ): void {
+  /**
+   * Takes lists that were just read. Every open page keeps its place, its search
+   * and its marked item. Returns whether another record has the marker.
+   */
+  private renew(markets: readonly MarketplaceEntry[]): boolean {
+    const positions = [...this.stack, this.position];
+    const labels = positions.map(({ page, cursor }) => this.actions(page)[cursor]?.label);
+    const { id } = this.position;
+    this.dropFrame();
+    this.markets = markets;
+    this.lists = createBrowserList(markets);
+    // A field that is open keeps its text, also over a list that is empty now.
+    for (const tab of tabs.filter((name) => !this.editing || name !== this.tab)) {
+      if (!this.hasRecords(tab)) {
+        this.queries[tab] = "";
+      }
+    }
+
+    renewPages(positions, {
+      market: (name, scope) => this.findMarket(name, scope),
+      plugin: (plugin) => this.find(plugin, plugin.scope),
+    });
+    for (const [index, label] of labels.entries()) {
+      if (label !== undefined) {
+        this.markAction(at(positions, index), label);
+      }
+    }
+
+    this.entries();
+    return this.position.id !== id;
+  }
+  /** Finds a marked action again. On the page of a plugin, Info takes the place of one that is gone. */
+  private markAction(position: Position, label: string): void {
+    const { page, cursor } = position;
+    const items = this.actions(page);
+    const last = items.length - 1;
+    const index = items.findIndex((item) => item.label === label);
+    const nearest = page.kind === "detail" ? last : Math.min(cursor, last);
+    position.cursor = index < 0 ? nearest : index;
+  }
+  /** Shows where an operation that ended leads to (TUI-S71). */
+  private async showResult(command: Command, outcome: Outcome, isFresh: boolean): Promise<void> {
+    if (!isFresh) {
+      this.leaveForm();
+      return;
+    }
+
     const route = [...this.stack, this.position];
     const previous = route.find(({ page }) => page.kind === "detail");
     const catalog = route.find(({ page }) => page.kind === "catalog");
     const message = route.find(({ page }) => page.kind === "message");
-    this.dropFrame();
-    this.markets = markets;
-    this.lists = createBrowserList(markets);
-    for (const tab of tabs.filter((name) => !this.hasRecords(name))) {
-      this.queries[tab] = "";
-    }
-
     this.stack.length = 0;
     this.position = at(route, 0);
     if (!this.restoreList(this.position, catalog) || previous?.page.kind !== "detail") {
@@ -1045,16 +1149,17 @@ export class PluginBrowser {
     }
 
     const p = previous.page.plugin;
-    const current = this.find(p, p.installed || !result.success ? p.scope : selection.scope);
-    if (!current || (selection.action === "uninstall" && !current.installed)) {
+    const current = this.find(p, p.installed || !outcome.success ? p.scope : command.scope);
+    if (!current || (command.action === "uninstall" && !current.installed)) {
       return;
     }
 
     this.push({ kind: "document", lines: [] });
-    this.inspect(current, (detail) => {
-      const cursor = result.declaration === "removed" ? previous.cursor : 0;
+    this.redraw();
+    await this.inspect(current, (detail) => {
+      const cursor = outcome.declaration === "removed" ? previous.cursor : 0;
       const focus =
-        result.success && selection.action === "install"
+        outcome.success && command.action === "install"
           ? this.detailItems(detail).length - 1
           : cursor;
       this.position = newPosition(detail, focus);
@@ -1071,17 +1176,12 @@ export class PluginBrowser {
 
     this.pointer.cancel();
     const key = parseKey(data);
-    if (key === "ctrl+c" || ((this.writing || this.undersized()) && key === "escape")) {
+    if (key === "ctrl+c" || (this.undersized() && key === "escape")) {
       this.close();
       return;
     }
 
-    if (this.undersized() || this.writing) {
-      return;
-    }
-
-    // Pi can deliver input after inspection settles but before the requested frame.
-    if (key !== "escape" && (this.reading || this.notice?.presented === false)) {
+    if (this.undersized() || (key !== "escape" && this.isWaiting())) {
       return;
     }
 
@@ -1127,8 +1227,15 @@ export class PluginBrowser {
   private isBlind(): boolean {
     const { terminal } = this.options.tui;
     const isResized = terminal.columns !== this.columns || terminal.rows !== this.height;
-    const isBusy = this.writing || this.reading || this.notice?.presented === false;
-    return isResized || isBusy || this.undersized();
+    return isResized || this.isWaiting() || this.undersized();
+  }
+  /**
+   * Whether a page is being read, or a result put other rows under the marker
+   * that no frame has shown yet. An open field takes text and runs nothing.
+   */
+  private isWaiting(): boolean {
+    const { notice } = this;
+    return this.reading || (!this.editing && notice?.waits === true && !notice.presented);
   }
   private point({ type, x, y, wheelDelta = 0 }: TuiMouseEvent): void {
     const { scroller } = this;
@@ -1266,6 +1373,11 @@ export class PluginBrowser {
     } else if (this.query) {
       this.search("");
     } else {
+      if (this.notice) {
+        // The operation is over, and only the page of its result was still being read.
+        this.work = undefined;
+      }
+
       this.back();
     }
   }
@@ -1368,18 +1480,30 @@ export class PluginBrowser {
       this.move(key);
     }
   }
+  /** TUI-S31: the change runs from the list. The plugin must be readable first. */
   private toggle(p: PluginEntry): void {
-    this.push({ kind: "document", lines: [] });
-    this.inspect(p, (detail) => {
-      this.submit({
-        kind: "form",
-        detail,
-        operation: p.status === "disabled" ? "enable" : "disable",
-        scope: p.scope,
-        scopes: [p.scope],
-        local: p.toggleLocal,
-      });
+    const action = p.status === "disabled" ? "enable" : "disable";
+    const command = { ...keyFor(p, action), local: p.toggleLocal };
+    this.begin(command, p, async () => {
+      const details = await this.unreadable(p);
+      if (this.closed) {
+        return undefined;
+      }
+
+      const lead = caption(action) + " failed for " + p.name + " [" + p.scope + "]. ";
+      const text = lead + "Cannot inspect this plugin.";
+      return details ? { text, success: false, reload: false, details } : this.execute(command);
     });
+  }
+  /** Reads a plugin. Returns what a failed read printed, else nothing. */
+  private async unreadable(p: PluginEntry): Promise<readonly string[] | undefined> {
+    try {
+      const { info, text } = await this.options.perform(keyFor(p, "info"));
+      const isRead = info?.name === p.name && info.status !== "failed";
+      return isRead ? undefined : text.split("\n");
+    } catch {
+      return [];
+    }
   }
   /** The item with the marker. On the page of a message, only an action in view has it. */
   private markedItem(): Item | undefined {
@@ -2129,7 +2253,11 @@ export class PluginBrowser {
   }
   /** What stands above the range, in at most so many rows. */
   private feedback(most: number): string[] {
-    if (this.reading || this.writing) {
+    if (this.work) {
+      return ["  " + workRow(this.work, this.width - 3)];
+    }
+
+    if (this.reading) {
       return ["  Working…"];
     }
 

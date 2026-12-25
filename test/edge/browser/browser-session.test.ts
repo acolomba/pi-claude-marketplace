@@ -63,6 +63,31 @@ test("PBO-04: a session keeps every result, newest first, each with an id of its
   assert.notEqual(id, messages[1]!.id);
 });
 
+test("PBO-04: a message can get other lines, and one that is gone stays away", () => {
+  // arrange
+  const session = createBrowserSession();
+  const first = session.add(result("first"));
+  const second = session.add(result("second"));
+  const before = session.messages;
+
+  // act
+  session.amend(first, ["first again", "and more"]);
+  const amended = session.messages;
+  session.dismiss(second);
+  session.amend(second, ["second again"]);
+
+  // assert
+  assert.deepStrictEqual(
+    before.map(({ lines }) => lines),
+    [["second"], ["first"]],
+  );
+  assert.deepStrictEqual(amended, [
+    before[0],
+    { ...result("first"), id: first, lines: ["first again", "and more"] },
+  ]);
+  assert.deepStrictEqual(session.messages, [amended[1]]);
+});
+
 test("PBO-04: a dismissed message goes alone and its id does not come back", () => {
   // arrange
   const session = createBrowserSession();

@@ -86,10 +86,10 @@ function outcome(changes: Partial<BrowserResult> = {}): BrowserResult {
   };
 }
 
-function delayedCommand() {
-  let resolve!: (outcome: BrowserResult) => void;
+function delayedCommand<Result = BrowserResult>() {
+  let resolve!: (result: Result) => void;
   let reject!: (error: Error) => void;
-  const promise = new Promise<BrowserResult>((done, fail) => {
+  const promise = new Promise<Result>((done, fail) => {
     resolve = done;
     reject = fail;
   });
@@ -1092,7 +1092,7 @@ async function delayedInstall(notes: readonly string[]) {
   view.terminal.columns = 60;
   view.terminal.rows = 20;
   const working = await view.press(right, right, enter, enter, enter, enter, enter);
-  assert.match(working, /Working…\nChanges applied\. Reload now \^R/u);
+  assert.match(working, /Installing fmt…\nChanges applied\. Reload now \^R/u);
   assert.doesNotMatch(working, /Installed fmt|Last warning/u);
   assert.deepStrictEqual(
     view.calls.map(({ action, scope }) => [action, scope]),
@@ -1231,13 +1231,13 @@ test("keeps feedback through undersized frames and a release key", async () => {
 for (const [reason, complete] of [
   [
     "success",
-    (pending: ReturnType<typeof delayedCommand>) => {
+    (pending: ReturnType<typeof delayedCommand<BrowserResult>>) => {
       pending.resolve(outcome());
     },
   ],
   [
     "failure",
-    (pending: ReturnType<typeof delayedCommand>) => {
+    (pending: ReturnType<typeof delayedCommand<BrowserResult>>) => {
       pending.reject(new Error("old read"));
     },
   ],
@@ -1453,7 +1453,7 @@ test("rejects repeated confirmation while a write is outstanding", async () => {
   pending.resolve(outcome());
   await view.browser.settle();
   // assert
-  assert.match(busy, /Working…/u);
+  assert.match(busy, /Installing fmt…/u);
   assert.equal(view.calls.length, 3);
   assert.equal(view.exits(), 1);
 });
@@ -2763,10 +2763,11 @@ test("starts a search with a character that has no key name", () => {
   assert.match(found, /○ app [\s\S]*1\u20131 of 1/u);
 });
 
-for (const { title, held, keys, calls } of [
-  { title: "a page reads", held: "info", keys: [enter], calls: ["info"] },
+for (const { title, row, held, keys, calls } of [
+  { title: "a page reads", row: "Working…", held: "info", keys: [enter], calls: ["info"] },
   {
-    title: "an operation writes",
+    title: "the form of an operation shows",
+    row: "Installing app…",
     held: "install",
     keys: [enter, enter, enter],
     calls: ["info", "info", "install", "info"],
@@ -2792,7 +2793,7 @@ for (const { title, held, keys, calls } of [
       view.calls.map(({ action }) => action),
       calls,
     );
-    assert.match(waiting, /Working…/u);
+    assert.ok(waiting.includes("\n" + row + "\n"), waiting);
     assert.equal(typed, waiting);
     assert.equal(fieldRow(list), "⌕ Search plugins…");
     assert.match(list, /1\u20132 of 2/u);
@@ -5726,5 +5727,552 @@ describe("how long a result stays", () => {
     assert.ok(first.includes(failure), first);
     assert.ok(second.includes(success), second);
     assert.doesNotMatch(second, /Refused/u);
+  });
+});
+
+/**
+ * A browser with the offers app, lib and lint, and the installed plugin held.
+ * Its commands wait for `finish`. The Info reads that `reads` names wait too.
+ */
+function heldBrowser(
+  overrides: Partial<PluginBrowserOptions> = {},
+  reads: Record<string, Promise<BrowserResult>> = {},
+) {
+  const go = delayedCommand();
+  const markets = mixed(["app", "lib", "lint"], ["held", "kept"]);
+  let fresh: MarketplaceEntry[] | undefined;
+  const view = setup(markets, {
+    refresh: () => (fresh ? Promise.resolve(fresh) : Promise.reject(new Error("private"))),
+    perform: (selection) =>
+      selection.action === "info" ? (reads[selection.plugin] ?? answer(selection)) : go.promise,
+    ...overrides,
+  });
+
+  /** Ends the command. Without lists the refresh after it fails. */
+  async function finish(after?: MarketplaceEntry[], changes: Partial<BrowserResult> = {}) {
+    fresh = after;
+    go.resolve(outcome(changes));
+    await setImmediate();
+  }
+
+  return { view, finish };
+}
+
+const toInstall = [enter, enter, enter];
+const afterInstall = () => mixed(["lib", "lint"], ["app", "held", "kept"]);
+const linesOf = ({ session }: View) => session.messages.map(({ lines }) => lines);
+const actionsOf = (view: View) => view.calls.map(({ action }) => action);
+const closeInput = "\x03";
+
+describe("free use while an operation runs", () => {
+  test("PBO-02: its name stands above the hints on every page, in no error color", async () => {
+    // arrange
+    const { view } = heldBrowser({
+      theme: {
+        fg: (color, text) => (color === "error" ? "<" + text + ">" : text),
+        bold: (text) => text,
+        inverse: (text) => text,
+      },
+    });
+    const pages = [await view.press(...toInstall)];
+
+    // act
+    for (const input of [escape, escape, "l", down, enter, escape, right, right, right, right]) {
+      pages.push(await view.press(input));
+    }
+
+    // assert
+    const titles = [/‹ Install · app/u, /‹ app/u, /○ app/u, /⌕ l\n/u, /❯ ○ lib/u, /‹ lib/u];
+    for (const [index, page] of pages.entries()) {
+      assert.match(page, titles[index] ?? /./u);
+      assert.ok(page.includes("\nInstalling app…\n"), page);
+    }
+
+    assert.match(String(pages.at(-1)), /❯ Reload now/u);
+    assert.equal(view.exits(), 0);
+  });
+
+  test("PBO-02: a page that is read meanwhile opens with the new data and the result", async () => {
+    // arrange
+    const read = delayedCommand();
+    const { view, finish } = heldBrowser({}, { lib: read.promise });
+    const reading = await view.press(...toInstall, escape, escape, down, enter);
+
+    // act
+    await finish(mixed(["lint"], ["app", "held", "kept", "lib"]));
+    const ended = view.screen();
+    read.resolve(await answer({ ...plugin(), plugin: "lib", action: "info" }));
+    await setImmediate();
+    const opened = view.screen();
+
+    // assert
+    assert.ok(reading.includes("\nInstalling app…\n"), reading);
+    assert.ok(ended.includes("\nWorking…\n"), ended);
+    assert.doesNotMatch(ended, /Installed app/u);
+    assert.match(opened, /‹ lib\n[\s\S]*Disable plugin[\s\S]*\n✓ Installed app\.\n/u);
+  });
+
+  test("PBO-02: a page that is read meanwhile opens for a plugin that is gone from the lists", async () => {
+    // arrange
+    const read = delayedCommand();
+    const { view, finish } = heldBrowser({}, { lib: read.promise });
+    await view.press(...toInstall, escape, escape, down, enter);
+    await finish(mixed(["lint"], ["app"]));
+
+    // act
+    read.resolve(await answer({ ...plugin(), plugin: "lib", action: "info" }));
+    await setImmediate();
+
+    // assert
+    assert.match(view.screen(), /‹ lib\n[\s\S]*\n✓ Installed app\.\n/u);
+  });
+
+  test("PBO-02: Ctrl+C on any page and Escape on a tab close the browser", async () => {
+    // arrange
+    const first = heldBrowser().view;
+    const second = heldBrowser().view;
+    await first.press(...toInstall);
+    await second.press(...toInstall, escape, escape);
+
+    // act
+    first.key(closeInput);
+    second.key(escape);
+
+    // assert
+    assert.deepStrictEqual([first.exits(), second.exits()], [1, 1]);
+  });
+
+  for (const { title, after, changes, notice, message } of [
+    {
+      title: "a success",
+      after: afterInstall(),
+      changes: {},
+      notice: "✓ Installed app.",
+      message: "Installed app.",
+    },
+    {
+      title: "an error",
+      after: afterInstall(),
+      changes: { success: false, reload: false, text: "Refused." },
+      notice: "⊘ Refused.",
+      message: "Refused.",
+    },
+    {
+      title: "a success before a failed refresh",
+      after: undefined,
+      changes: {},
+      notice: "✓ Installed app. Could not refresh the browser. Close it and try again.",
+      message: "Installed app. Could not refresh the browser. Close it and try again.",
+    },
+  ]) {
+    test("PBO-02: " + title + " leaves the open page, its field and its marker alone", async () => {
+      // arrange
+      const { view, finish } = heldBrowser();
+      const field = await view.press(...toInstall, escape, escape, ...Array.from("lin"), left);
+
+      // act
+      await finish(after, changes);
+      const ended = view.screen();
+      const typed = view.key("t");
+
+      // assert
+      assert.ok(ended.includes("\n" + notice + "\n"), ended);
+      assert.equal(fieldRow(ended), fieldRow(field));
+      assert.match(ended, /○ lint /u);
+      assert.equal(fieldRow(typed), "❯ ⌕ litn");
+      assert.deepStrictEqual(linesOf(view), [[message]]);
+      assert.deepStrictEqual(actionsOf(view), ["info", "info", "install"]);
+    });
+
+    test("PBO-02: " + title + " does not close the page of another plugin", async () => {
+      // arrange
+      const { view, finish } = heldBrowser();
+      const before = await view.press(...toInstall, escape, escape, down, enter, down);
+
+      // act
+      await finish(after, changes);
+      const ended = view.screen();
+      const back = await view.press(escape);
+
+      // assert
+      assert.match(before, /‹ lib\n[\s\S]*❯ Info\n/u);
+      assert.match(ended, /‹ lib\n[\s\S]*❯ Info\n/u);
+      assert.ok(ended.includes("\n" + notice + "\n"), ended);
+      assert.match(String(focusedRow(back)), /❯ ○ lib /u);
+      assert.deepStrictEqual(actionsOf(view), ["info", "info", "install", "info"]);
+    });
+  }
+
+  test("PBO-02: an input in the open field right after a result is not lost", async () => {
+    // arrange
+    const { view, finish } = heldBrowser();
+    await view.press(...toInstall, escape, escape, ...Array.from("li"));
+    await finish(afterInstall());
+
+    // act
+    view.browser.handleInput("n");
+
+    // assert
+    assert.equal(fieldRow(view.screen()), "❯ ⌕ lin");
+  });
+
+  test("PBO-02: an open field keeps its text over a list that is empty now", async () => {
+    // arrange
+    const { view, finish } = heldBrowser();
+    await view.press(...toInstall, escape, escape, ...Array.from("li"));
+    await finish([]);
+
+    // act
+    const typed = view.key("b");
+    const cleared = view.key(escape);
+    const list = view.key(escape);
+
+    // assert
+    assert.equal(fieldRow(typed), "❯ ⌕ lib");
+    assert.equal(fieldRow(cleared), "❯ ⌕ Search plugins…");
+    assert.equal(fieldRow(list), undefined);
+    assert.equal(view.exits(), 0);
+  });
+
+  test("PBO-02: an open field of a catalog keeps its text when the catalog is empty now", async () => {
+    // arrange
+    const { view, finish } = heldBrowser();
+    await view.press(...toInstall, escape, escape, right, right, enter, enter, ...Array.from("li"));
+    await finish([market([])]);
+
+    // act
+    const typed = view.key("b");
+
+    // assert
+    assert.equal(fieldRow(typed), "❯ ⌕ lib");
+  });
+
+  test("PBO-02: Enter runs nothing on a row that came under the marker unseen", async () => {
+    // arrange
+    const { view, finish } = heldBrowser();
+    await view.press(...toInstall, escape, escape);
+    await finish(afterInstall());
+
+    // act
+    view.browser.handleInput(enter);
+    const calls = actionsOf(view);
+    const list = view.screen();
+    const opened = await view.press(enter);
+
+    // assert
+    assert.deepStrictEqual(calls, ["info", "info", "install"]);
+    assert.match(String(focusedRow(list)), /❯ ○ lib /u);
+    assert.match(opened, /‹ lib/u);
+  });
+
+  test("PBO-02: Enter opens the marked plugin at once when the marker stayed on it", async () => {
+    // arrange
+    const { view, finish } = heldBrowser();
+    await view.press(...toInstall, escape, escape, down);
+    await finish(afterInstall());
+
+    // act
+    view.browser.handleInput(enter);
+    await setImmediate();
+
+    // assert
+    assert.match(view.screen(), /‹ lib/u);
+  });
+
+  for (const [title, keys, offers, mark] of [
+    ["finds its action again", [down], ["lib"], "Info"],
+    ["falls back to Info", [], ["lib"], "Info"],
+    ["stays on an action that is still there", [], ["app", "lib"], "Install"],
+  ] as const) {
+    test("PBO-02: the marker on the page of the plugin " + title, async () => {
+      // arrange
+      const { view, finish } = heldBrowser();
+      await view.press(...toInstall, escape, ...keys);
+
+      // act
+      await finish(mixed([...offers], offers.length === 1 ? ["app"] : []));
+
+      // assert
+      const page = view.screen();
+      assert.match(page, /‹ app\n/u);
+      assert.ok(page.includes("\n❯ " + mark + "\n"), page);
+      assert.equal(page.includes("Uninstall"), offers.length === 1);
+    });
+  }
+
+  test("PBO-02: a result ends a press, so that no other row takes its release", async () => {
+    // arrange
+    const { view, finish } = heldBrowser();
+    await view.press(...toInstall, escape, escape, down);
+    const cell = cellOf(view, "○ lib");
+    point(view, "press", cell);
+
+    // act
+    await finish(afterInstall());
+    view.screen();
+    point(view, "release", cell);
+    await setImmediate();
+
+    // assert
+    assert.deepStrictEqual(actionsOf(view), ["info", "info", "install"]);
+    assert.doesNotMatch(view.screen(), /‹/u);
+  });
+
+  for (const [title, keys] of [
+    ["Clear messages", [clearKey, right, enter]],
+    ["Dismiss message", [enter, enter]],
+  ] as const) {
+    test(
+      "PBO-04: " + title + " works meanwhile, and the result still gets its message",
+      async () => {
+        // arrange
+        const { view, finish } = heldBrowser();
+        view.session.add(kept("Before."));
+        await view.press(...toInstall, escape, escape, right, right, right);
+
+        // act
+        const after = await view.press(...keys);
+        const between = linesOf(view);
+        await finish(afterInstall());
+
+        // assert
+        assert.match(after, /No messages[\s\S]*\nInstalling app…\n/u);
+        assert.deepStrictEqual(between, []);
+        assert.deepStrictEqual(linesOf(view), [["Installed app."]]);
+        assert.match(view.screen(), /\n✓ Installed app\.\n/u);
+      },
+    );
+  }
+
+  test("PBO-04: a message that the user clears before a failed refresh stays away", async () => {
+    // arrange
+    const lists = delayedCommand<MarketplaceEntry[]>();
+    const { view, finish } = heldBrowser({ refresh: () => lists.promise });
+    await view.press(...toInstall, escape, escape, right, right, right);
+    await finish();
+    const counted = view.screen();
+
+    // act
+    await view.press(clearKey, right, enter);
+    lists.reject(new Error("private"));
+    await setImmediate();
+
+    // assert
+    assert.match(counted, /Messages \(1\)[\s\S]*\nInstalling app…\n[^\n]*Changes applied/u);
+    assert.deepStrictEqual(linesOf(view), []);
+    assert.match(view.screen(), /\n✓ Installed app\. Could not refresh/u);
+  });
+
+  test("PBO-04: a browser that closes before the lists are read has the message", async () => {
+    // arrange
+    const lists = delayedCommand<MarketplaceEntry[]>();
+    const { view, finish } = heldBrowser({ refresh: () => lists.promise });
+    await view.press(...toInstall);
+    await finish();
+    view.key(closeInput);
+    const frames = view.frames();
+
+    // act
+    lists.resolve(afterInstall());
+    await view.browser.settle();
+
+    // assert
+    assert.deepStrictEqual(linesOf(view), [["Installed app."]]);
+    assert.equal(view.session.reloadDue, true);
+    assert.equal(view.frames(), frames);
+    assert.equal(view.exits(), 1);
+  });
+
+  test("TUI-S61: the time of an earlier success cannot end a later result", async (t) => {
+    // arrange
+    t.mock.timers.enable({ apis: ["setTimeout"] });
+    let go = delayedCommand();
+    const view = setup(mixed([], ["held", "kept"]), {
+      perform: (selection) => (selection.action === "info" ? answer(selection) : go.promise),
+    });
+    await view.press(right, " ");
+    go.resolve(outcome());
+    await setImmediate();
+    const first = view.screen();
+    go = delayedCommand();
+    t.mock.timers.tick(9_000);
+    await view.press(down, " ");
+    go.resolve(outcome());
+    await setImmediate();
+    const second = view.screen();
+
+    // act
+    t.mock.timers.tick(9_900);
+    const before = view.screen();
+    t.mock.timers.tick(100);
+    const after = view.screen();
+
+    // assert
+    assert.match(first, /\n✓ Disabled held\.\n/u);
+    assert.match(second, /\n✓ Disabled kept\.\n/u);
+    assert.equal(before, second);
+    assert.doesNotMatch(after, /✓ Disabled/u);
+  });
+
+  test("PBO-02: Escape during the read behind a result shows the result on the page before", async () => {
+    // arrange
+    const read = delayedCommand();
+    const reads: Record<string, Promise<BrowserResult>> = {};
+    const { view, finish } = heldBrowser({}, reads);
+    await view.press(...toInstall);
+    reads.app = read.promise;
+    await finish(afterInstall());
+    const reading = view.screen();
+
+    // act
+    const back = view.key(escape);
+    read.resolve(outcome());
+    await setImmediate();
+
+    // assert
+    assert.ok(reading.includes("\nInstalling app…\n"), reading);
+    assert.match(back, /\n✓ Installed app\.\n/u);
+    assert.doesNotMatch(back, /Installing/u);
+    assert.equal(view.screen(), back);
+  });
+});
+
+describe("a change with Space", () => {
+  test("TUI-S31: keeps the list and its keys while the plugin is read", async () => {
+    // arrange
+    const read = delayedCommand();
+    const { view, finish } = heldBrowser({}, { held: read.promise });
+    const list = await view.press(right);
+
+    // act
+    const started = await view.press(" ");
+    const moved = view.key(down);
+    read.resolve(await answer({ ...plugin(), plugin: "held", action: "info" }));
+    await setImmediate();
+    const calls = actionsOf(view);
+    await finish([
+      market([
+        installed({ name: "kept" }),
+        installed({ name: "held", status: "disabled" }),
+        installed({ name: "app" }),
+      ]),
+    ]);
+
+    // assert
+    assert.equal(bodyOf(started).replace("\nDisabling held…", ""), bodyOf(list));
+    assert.match(String(focusedRow(moved)), /● kept /u);
+    assert.deepStrictEqual(calls, ["info", "disable"]);
+    const ended = view.screen();
+    assert.match(ended, /● app [\s\S]*◍ held [\s\S]*\n✓ Disabled held\.\n/u);
+    assert.match(String(focusedRow(ended)), /● kept /u);
+  });
+
+  test("TUI-S31: leaves a user on another tab there", async () => {
+    // arrange
+    const { view, finish } = heldBrowser();
+    await view.press(right, " ", right, enter);
+
+    // act
+    await finish(mixed(["app", "lib", "lint"], ["held", "kept"]));
+
+    // assert
+    assert.match(view.screen(), /‹ tools \[project\][\s\S]*\n✓ Disabled held\.\n/u);
+  });
+
+  for (const { title, read, lines } of [
+    {
+      title: "has the status failed",
+      read: () =>
+        Promise.resolve(
+          outcome({
+            text: "Cannot read held.\nBroken.",
+            info: {
+              name: "held",
+              status: "failed",
+              reasons: ["unreadable"],
+              componentsResolved: false,
+            },
+          }),
+        ),
+      lines: ["Cannot read held.", "Broken."],
+    },
+    {
+      title: "names another plugin",
+      read: () => Promise.resolve(outcome({ text: "Not found." })),
+      lines: ["Not found."],
+    },
+    { title: "breaks", read: () => Promise.reject(new Error("private")), lines: [] },
+  ] satisfies { title: string; read: () => Promise<BrowserResult>; lines: string[] }[]) {
+    test("TUI-S31: runs no command when the Info of the plugin " + title, async () => {
+      // arrange
+      let refreshes = 0;
+      const view = setup(mixed([], ["held", "kept"]), {
+        perform: read,
+        refresh: () => {
+          refreshes++;
+          return Promise.resolve([]);
+        },
+      });
+      const list = await view.press(right);
+
+      // act
+      const after = await view.press(" ");
+
+      // assert
+      const sentence = "Disable failed for held [project]. Cannot inspect this plugin.";
+      assert.equal(bodyOf(after).replace("\n⊘ " + sentence, ""), bodyOf(list));
+      assert.deepStrictEqual(actionsOf(view), ["info"]);
+      assert.equal(refreshes, 0);
+      assert.equal(view.session.reloadDue, false);
+      assert.deepStrictEqual(linesOf(view), [[sentence, ...lines]]);
+      assert.equal(view.session.messages[0]?.isError, true);
+    });
+  }
+
+  test("PBO-03: closing during the read of the plugin drops the change", async () => {
+    // arrange
+    const read = delayedCommand();
+    const { view } = heldBrowser({}, { held: read.promise });
+    await view.press(right, " ");
+    view.key(closeInput);
+    let isSettled = false;
+    const settled = view.browser.settle().then(() => {
+      isSettled = true;
+    });
+    await setImmediate();
+    const before = isSettled;
+
+    // act
+    read.resolve(await answer({ ...plugin(), plugin: "held", action: "info" }));
+    await settled;
+
+    // assert
+    assert.equal(before, false);
+    assert.deepStrictEqual(actionsOf(view), ["info"]);
+    assert.deepStrictEqual(linesOf(view), []);
+    assert.equal(view.session.reloadDue, false);
+  });
+
+  test("PBO-03: closing after the command started waits for its result", async () => {
+    // arrange
+    const { view, finish } = heldBrowser();
+    await view.press(right, " ");
+    view.key(closeInput);
+    let isSettled = false;
+    const settled = view.browser.settle().then(() => {
+      isSettled = true;
+    });
+    await setImmediate();
+    const before = isSettled;
+
+    // act
+    await finish();
+    await settled;
+
+    // assert
+    assert.equal(before, false);
+    assert.deepStrictEqual(linesOf(view), [["Disabled held."]]);
+    assert.equal(view.session.reloadDue, true);
+    assert.equal(view.exits(), 1);
   });
 });

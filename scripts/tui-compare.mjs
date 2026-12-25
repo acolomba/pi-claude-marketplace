@@ -13,6 +13,7 @@ import xterm from "@xterm/headless";
 import { launchedPiVersion } from "../features/lib/pi-rpc.ts";
 import { hasTuiFrame } from "../features/lib/pi-tui.ts";
 import {
+  isWorkRow,
   pointerCell,
   pointerCodes,
   pointerReport,
@@ -192,7 +193,7 @@ async function send(tui, input, unchanged = false) {
       (lines, output) =>
         hasTuiFrame(output, mark) &&
         (!opening || lines[1]?.startsWith("  Plugins  ")) &&
-        lines.at(-4)?.trim() !== "Working…",
+        !isWorkRow(lines.at(-4) ?? ""),
       input.text === "\r" ? actionDeadline : deadline,
       "complete browser redraw after input",
     );
@@ -1848,6 +1849,11 @@ const lengths = {
   "G10-clear": 12,
   "G11-error": 16,
   "G12-fade": 6,
+  "W1-move": 14,
+  "W3-late": 10,
+  "W5-toggle": 5,
+  "W6-away": 7,
+  "W7-unread": 9,
 };
 for (const [target, install, second, pending] of [
   ["user-base", 7, 9, 10],
@@ -2612,7 +2618,14 @@ if (mode === "--negative") {
         output = complete;
       },
       waitForScreen: async (ready) => {
-        assert.equal(ready(lines, complete), false, "Working… in the feedback row");
+        for (const row of [
+          "Working…",
+          "Installing app…",
+          "Still installing app. Wait for it to finish.",
+        ]) {
+          assert.equal(ready(lines.with(2, "  " + row), complete), false, row);
+        }
+
         const settled = [
           "",
           "  Plugins  Browse",
@@ -3460,6 +3473,11 @@ if (mode === "--negative") {
       "G10",
       "G11",
       "G12",
+      "W1",
+      "W3",
+      "W5",
+      "W6",
+      "W7",
     ]) {
       const examples = cases.filter(({ id }) => id.split("-")[0] === route);
       assert.ok(examples.length, `missing route ${route}`);

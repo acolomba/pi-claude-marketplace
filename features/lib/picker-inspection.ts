@@ -11,8 +11,7 @@ import { promiseHooks } from "node:v8";
 import { isMainThread } from "node:worker_threads";
 
 import { hasTuiFrame } from "./pi-tui.ts";
-
-import type { PickerTerminal } from "./plugin-picker.ts";
+import { isWorkRow, type PickerTerminal } from "./plugin-picker.ts";
 
 /** Only the terminal child imports this module with the observer parameter. */
 export function inspectionObserver(directory: string): string {
@@ -143,11 +142,11 @@ export async function finishRefresh(
 ): Promise<string> {
   const until = Date.now() + timeout;
   assert.equal(await read(), started, "expected unlocked inspection");
-  assert.equal(tui.screenLines().at(-4)?.trim(), "Working…", "expected pending inspection");
+  assert.ok(isWorkRow(tui.screenLines().at(-4) ?? ""), "expected pending inspection");
   if (down) {
     tui.typeText("\x1b[B");
     await expectTrace(read, started + "down 3\n", until);
-    assert.equal(tui.screenLines().at(-4)?.trim(), "Working…");
+    assert.ok(isWorkRow(tui.screenLines().at(-4) ?? ""));
   }
 
   const mark = tui.markOutput();
@@ -158,7 +157,7 @@ export async function finishRefresh(
     (lines, output) =>
       hasTuiFrame(output, mark) &&
       lines[1]?.startsWith("  Plugins  ") === true &&
-      lines.at(-4)?.trim() !== "Working…",
+      !isWorkRow(lines.at(-4) ?? ""),
     timeout,
     "refreshed plugin",
   );
@@ -211,7 +210,7 @@ export async function confirmAndRefresh(
       await tui.waitForScreen(
         (lines, output) =>
           hasTuiFrame(output, mark) &&
-          lines.at(-4)?.trim() === "Working…" &&
+          isWorkRow(lines.at(-4) ?? "") &&
           lines.at(-3)?.trim() === "Changes applied. Reload now ^R",
         7000,
         "post-install inspection",

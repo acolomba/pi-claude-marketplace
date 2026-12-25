@@ -6,6 +6,7 @@ import { describe, test } from "node:test";
 import { finishRefresh } from "../../features/lib/picker-inspection.ts";
 import {
   isControlRow,
+  isWorkRow,
   messageText,
   openPicker,
   pickerControls,
@@ -22,6 +23,7 @@ import {
   scrollbar,
   scrollbarCell,
   searchField,
+  sendWhileWorking,
   typePickerText,
   waitForInspectionCompletion,
   waitForPickerSettlement,
@@ -167,6 +169,72 @@ describe("isControlRow", () => {
 
       // assert
       assert.strictEqual(control, false);
+    });
+  }
+});
+
+describe("isWorkRow", () => {
+  for (const row of [
+    "  Working…",
+    "  Installing app…",
+    "  Uninstalling a-long-na…",
+    "  Still enabling app. Wait for it to finish.",
+    "  Still disabling a-lo…. Wait for it to finish.",
+  ]) {
+    test("knows " + row.trim(), () => {
+      assert.equal(isWorkRow(row), true);
+    });
+  }
+
+  for (const row of [
+    "",
+    "      Installing app…",
+    "  ✓ Installed app.",
+    "    Installing app…",
+    "  Installing app",
+    "  ⊘ Still installing app.",
+    "  Installed app…",
+  ]) {
+    test("is false for " + (row || "an empty row"), () => {
+      assert.equal(isWorkRow(row), false);
+    });
+  }
+});
+
+describe("sendWhileWorking", () => {
+  const busy = (page: string, row = "  Installing app…") => [
+    ...BUSY.slice(0, 2),
+    page,
+    row,
+    ...BUSY.slice(4),
+  ];
+
+  test("waits until a row shows what the input did", async () => {
+    // arrange
+    const terminal = createFakeTerminal(busy("  ‹ app"), [
+      { lines: busy("  ‹ Info") },
+      { lines: busy("  ‹ lib", "  Still installing app. Wait for it to finish.") },
+    ]);
+
+    // act
+    await sendWhileWorking(terminal, "\r", "‹ lib");
+
+    // assert
+    assert.deepStrictEqual(terminal.inputs, ["\r"]);
+    assert.equal(terminal.screenLines()[2], "  ‹ lib");
+  });
+
+  for (const { title, frame, output } of [
+    { title: "the operation ended", frame: busy("  ‹ lib", "  ✓ Installed app."), output: "" },
+    { title: "a read took its row", frame: busy("  ‹ lib"), output: "  Working…" },
+  ]) {
+    test("rejects a frame when " + title, async () => {
+      // arrange
+      const redraw = { lines: frame, output: BEGIN + output + END };
+      const terminal = createFakeTerminal(busy("  ‹ app"), [redraw]);
+
+      // act & assert
+      await assert.rejects(sendWhileWorking(terminal, "\r", "‹ lib"), assert.AssertionError);
     });
   }
 });

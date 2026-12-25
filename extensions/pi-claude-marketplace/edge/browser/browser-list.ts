@@ -244,6 +244,15 @@ export function nearestAction(
   return nearest;
 }
 
+/** The page of a marketplace. */
+export function marketPage(market: MarketplaceEntry): MarketPage {
+  const installed = market.plugins
+    .filter((p) => p.installed)
+    .map((p) => p.name)
+    .sort(compareNames);
+  return { kind: "market", market, installed };
+}
+
 function marketEntries(
   markets: readonly MarketplaceEntry[],
   query: string,
@@ -254,14 +263,7 @@ function marketEntries(
     .sort(compareByNameThenScope)
     .map((market) => ({
       id: JSON.stringify([market.scope, market.name]),
-      record: {
-        kind: "market",
-        market,
-        installed: market.plugins
-          .filter((p) => p.installed)
-          .map((p) => p.name)
-          .sort(compareNames),
-      },
+      record: marketPage(market),
       tall: clean(marketplaceDescription(market)) !== "",
     }));
 }

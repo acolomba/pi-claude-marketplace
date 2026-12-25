@@ -2003,7 +2003,7 @@ function browserHost(cwd: string, idle: boolean, reload: () => Promise<void>) {
       for (const key of keys) {
         screen();
         view.handleInput?.(key);
-        while (screen().includes("Working…")) {
+        while (/^ {2}(?:Working|\w+ing \S+)…/mu.test(screen())) {
           await setTimeout(5);
         }
       }

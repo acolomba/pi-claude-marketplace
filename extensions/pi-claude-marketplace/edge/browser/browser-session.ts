@@ -26,7 +26,10 @@ export interface BrowserSession {
   /** Every result, newest first. Each change makes a new list. */
   readonly messages: readonly Message[];
   changed(): void;
-  add(message: Omit<Message, "id">): void;
+  /** Returns the id of the new message. */
+  add(message: Omit<Message, "id">): number;
+  /** Gives a message other lines, unless it is gone. */
+  amend(id: number, lines: readonly string[]): void;
   dismiss(id: number): void;
   clear(): void;
 }
@@ -51,7 +54,12 @@ export function createBrowserSession(): BrowserSession {
       reloadDue = true;
     },
     add(message) {
-      messages = [{ ...message, id: nextId++ }, ...messages];
+      const id = nextId++;
+      messages = [{ ...message, id }, ...messages];
+      return id;
+    },
+    amend(id, lines) {
+      messages = messages.map((message) => (message.id === id ? { ...message, lines } : message));
     },
     dismiss(id) {
       messages = messages.filter((message) => message.id !== id);

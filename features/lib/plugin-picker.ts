@@ -24,7 +24,6 @@ export type PickerTerminal = Pick<
 const deadline = 20_000;
 
 /** The bytes that a terminal sends for each key that a scenario names. */
-// fallow-ignore-next-line unused-export -- pressPickerKey below sends these, and the reference scripts replay the same keys.
 export const pickerKeys = {
   Up: "\x1b[A",
   Down: "\x1b[B",
@@ -409,10 +408,19 @@ export function currentPickerScreen(tui: PiTuiSession): string[] {
     .filter(Boolean);
 }
 
-// Only the feedback row above the three footer rows reports progress.
-// A plugin description can also say "Working…".
+/**
+ * Whether an untrimmed row says that a read or an operation runs. Only the row
+ * above the three footer rows reports progress. A plugin description can hold
+ * the same words, but it starts further to the right.
+ */
+export function isWorkRow(line: string): boolean {
+  return /^ {2}(?:Working…|(?:Install|Enabl|Disabl|Uninstall)ing .*…|Still (?:install|enabl|disabl|uninstall)ing .+\.) *$/u.test(
+    line,
+  );
+}
+
 function isWorking(lines: readonly string[]): boolean {
-  return lines.at(-4)?.trim() === "Working…";
+  return isWorkRow(lines.at(-4) ?? "");
 }
 
 function readyBrowser(lines: readonly string[]): boolean {
@@ -514,6 +522,31 @@ export async function pressFieldKey(tui: PickerTerminal, key: string): Promise<v
   tui.typeText(pickerKeys[key as keyof typeof pickerKeys]);
   await tui.waitForQuiet(300, deadline);
   assert.ok(readyBrowser(tui.screenLines()), "expected the open browser after " + key);
+}
+
+/**
+ * Sends input while an operation runs and waits until a row shows what it did.
+ * The operation keeps the row above the hints, also while a page is read.
+ */
+export async function sendWhileWorking(
+  tui: PickerTerminal,
+  input: string,
+  row: string,
+): Promise<void> {
+  const mark = tui.markOutput();
+  let drawn = "";
+  tui.typeText(input);
+  await tui.waitForScreen(
+    (lines, output) => {
+      drawn = output.slice(mark);
+      const isShown = isBrowser(lines) && lines.some((line) => line.trim() === row);
+      return hasTuiFrame(output, mark) && isShown;
+    },
+    deadline,
+    "row " + row + " while the browser works",
+  );
+  assert.ok(isWorking(tui.screenLines()), tui.screenLines().join("\n"));
+  assert.ok(!drawn.includes("Working…"), "a read took the row of the operation");
 }
 
 /** The same monotonic microsecond clock as Node's filesystem trace. */
