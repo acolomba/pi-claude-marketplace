@@ -341,7 +341,7 @@ describe("servedRepository", () => {
   }
 });
 
-describe("SshGitHost with system git", () => {
+describe("SshGitHost with system git", { concurrency: true }, () => {
   test("clones a repository over an scp-like SSH URL through the stub first on PATH", async (t) => {
     // arrange
     const { host, tip } = await startHost(t);
@@ -478,7 +478,7 @@ describe("SshGitHost with system git", () => {
   });
 });
 
-describe("SshGitHost answers to Claude Code's probe", () => {
+describe("SshGitHost answers to Claude Code's probe", { concurrency: true }, () => {
   const cases: ReadonlyArray<{
     readonly host: string;
     readonly exitCode: number;
@@ -643,7 +643,7 @@ describe("SshGitHost answers to Claude Code's probe", () => {
   });
 });
 
-describe("SshGitHost answers to a transport launch", () => {
+describe("SshGitHost answers to a transport launch", { concurrency: true }, () => {
   const UPLOAD_PACK = "git-upload-pack 'acme/tools.git'";
 
   test("authenticates a probe of a host without repository access", async (t) => {

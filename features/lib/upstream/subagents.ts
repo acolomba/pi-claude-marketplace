@@ -1,27 +1,26 @@
 /**
  * @fileoverview pi-subagents texts a scenario reads, reduced to the facts
  * this extension owns. pi-subagents words its agent list, agent detail, run
- * wrapper, errors, and child task message itself, and a release may reword
+ * reply, errors, and child task message itself, and a release may reword
  * any of them, so no feature file states that wording.
  *
- * The facts this extension owns are what the agents bridge writes into a
- * staged agent file: the agent's name, its path, its description and
- * aliases, the tools, model, and thinking level it converts, the flags it
- * sets, and the body, preloaded skills included. A projection keeps those
- * facts in a form of our own:
+ * pi-subagents 0.91 lists and describes agents through `subagent_agents`
+ * and starts them through `subagent` (D-CPR-03). The facts this extension
+ * owns are what the agents bridge writes into a staged agent file: the
+ * agent's name, its path, its description and aliases, the tools, model, and
+ * thinking level it converts, the flags it sets, and the body, preloaded
+ * skills included. A projection keeps those facts in a form of our own:
  *
  * - an agent list: one line per bridged agent, sorted by name,
- *   `agent <name>, aliases <aliases>: <description>`, and in the
- *   capabilities form `; tools <tools>`, `; excluded tools <tools>`,
- *   `; model <model>`, and `; thinking <level>` after it for each value the
- *   agent sets. pi-subagents' own agents, such as its builtins, read as one
- *   line `pi-subagents' own agents`. An empty list reads `no agents`;
- * - an agent detail: one `<field> <value>` line per field this extension
- *   writes, in a fixed order, then `system prompt:` and the body. A value
- *   that spans lines, such as a description block, keeps each line. The
- *   detail ends its fields at the first blank line, so a description that
- *   holds a blank line, or a line that reads as `<label>: <value>`, cannot
- *   be read here;
+ *   `agent <name>, aliases <aliases>: <description>`. pi-subagents' own
+ *   agents, such as its builtins, read as one line `pi-subagents' own
+ *   agents`. An empty list reads `no agents`;
+ * - an agent detail, which carries the tools, model, and thinking level the
+ *   agent sets: one `<field> <value>` line per field this extension writes,
+ *   in a fixed order, then `system prompt:` and the body. A value that spans
+ *   lines, such as a description block, keeps each line. The detail ends its
+ *   fields at the first blank line, so a description that holds a blank
+ *   line, or a line that reads as `<label>: <value>`, cannot be read here;
  * - a run: the child's final text alone;
  * - an error: `error`, or `error naming <value>, <value>` with each value
  *   that this extension wrote and the error names: a model id, an adapter
@@ -29,13 +28,12 @@
  *   `mcp__plugin_<plugin>_<server>__<tool>`, or a built-in server or selector
  *   `plugin_<plugin>_<server>[/<tool>]`.
  *
- * Headings, counts, hints, the run's budget and mission lines, and every
- * field pi-subagents fills in itself are dropped. Each reader anchors on the
- * line structure and on the values above, and throws on a text it cannot
- * read, so a real format break fails the scenario with the text in the
- * message.
+ * Headings, counts, hints, the run's budget and mission lines, the facts a
+ * run's reply ends with, and every field pi-subagents fills in itself are
+ * dropped. Each reader anchors on the line structure and on the values above,
+ * and throws on a text it cannot read, so a real format break fails the
+ * scenario with the text in the message.
  */
-
 // A run result ends with the id of the mission pi-subagents files it under.
 const UUID_PATTERN = /\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/u;
 
@@ -50,15 +48,6 @@ const EMPTY_LIST_PATTERN = /^-\s*\(?none\)?$/iu;
 
 // One `<label>: <value>` field of an agent detail.
 const FIELD_PATTERN = /^([A-Za-z][A-Za-z -]*):\s*(.*)$/u;
-
-// A value pi-subagents prints for a field the agent leaves unset, such as
-// `default/ambient` tools or a model that `inherits current session`. A
-// written `model: inherit` is a value, so the bare word does not match.
-const UNSET_PATTERN = /\b(?:default|ambient|inherits)\b/iu;
-
-// pi-subagents marks models absent from the session registry when listing
-// capabilities; the marker is its wording, not a value the bridge writes.
-const UNAVAILABLE_MODEL_MARKER = " (unavailable in the active model registry)";
 
 // The values an error can name that this extension wrote into an agent: a
 // model ID its mapping produced (bare or provider-qualified), a direct MCP
@@ -92,15 +81,6 @@ const DETAIL_FIELDS: readonly (readonly [string, string])[] = [
   ["async", "async"],
 ];
 
-// The capability values this extension writes, by normalized label.
-const CAPABILITY_FIELDS: ReadonlyMap<string, string> = new Map([
-  ["tools", "tools"],
-  ["excludes", "excluded tools"],
-  ["excluded tools", "excluded tools"],
-  ["model", "model"],
-  ["thinking", "thinking"],
-]);
-
 const OWN_AGENTS_OF_PI_SUBAGENTS = "pi-subagents' own agents";
 
 function unreadable(kind: string, text: string): Error {
@@ -114,12 +94,6 @@ function normalizedLabel(label: string): string {
     .trim();
 }
 
-function projectedModelValue(value: string): string {
-  return value.endsWith(UNAVAILABLE_MODEL_MARKER)
-    ? value.slice(0, -UNAVAILABLE_MODEL_MARKER.length)
-    : value;
-}
-
 // The value after `aliases:` in a list line's metadata, up to the next
 // `<label>:` item.
 function listAliases(metadata: string): string | undefined {
@@ -131,33 +105,6 @@ function listAliases(metadata: string): string | undefined {
   const items = match[1].split(/,\s*/u);
   const end = items.findIndex((item) => item.includes(":"));
   return (end === -1 ? items : items.slice(0, end)).join(", ");
-}
-
-// The capability values one capabilities-form line sets, in our words.
-function capabilityValues(items: readonly string[]): string {
-  return items
-    .flatMap((item) => {
-      const match = FIELD_PATTERN.exec(item);
-      const word =
-        match === null ? undefined : CAPABILITY_FIELDS.get(normalizedLabel(match[1] ?? ""));
-      const value = match?.[2]?.trim() ?? "";
-      return word === undefined || value === "" || UNSET_PATTERN.test(value)
-        ? []
-        : [`; ${word} ${word === "model" ? projectedModelValue(value) : value}`];
-    })
-    .join("");
-}
-
-// The description and the set capability values of a list line's text after
-// the metadata. The capabilities form starts with a `Description:` field.
-function listDescription(rest: string): string {
-  const capabilities = /^description:\s*/iu.exec(rest);
-  if (capabilities === null) {
-    return rest;
-  }
-
-  const [description = "", ...items] = rest.slice(capabilities[0].length).split(/;\s+/u);
-  return `${description}${capabilityValues(items)}`;
 }
 
 interface ListedAgent {
@@ -182,7 +129,7 @@ function listedAgent(line: string, text: string): ListedAgent | undefined {
     throw unreadable("agent list", text);
   }
 
-  return { name, line: `agent ${name}, aliases ${aliases}: ${listDescription(rest)}` };
+  return { name, line: `agent ${name}, aliases ${aliases}: ${rest}` };
 }
 
 function projectList(text: string): string {
@@ -237,13 +184,7 @@ function projectDetail(text: string): string | undefined {
   const projected = DETAIL_FIELDS.flatMap(([label, word]) => {
     const value = fields.get(label);
     // The agent field ends with the source pi-subagents found it under.
-    let shown = value;
-    if (label === "agent") {
-      shown = value?.replace(/\s*\([^)]*\)$/u, "");
-    } else if (label === "model" && value !== undefined) {
-      shown = projectedModelValue(value);
-    }
-
+    const shown = label === "agent" ? value?.replace(/\s*\([^)]*\)$/u, "") : value;
     return shown === undefined ? [] : [`${word} ${shown}`];
   });
   if (blank === -1) {
@@ -258,7 +199,8 @@ function projectDetail(text: string): string | undefined {
   return [...projected, "system prompt:", ...body].join("\n");
 }
 
-// A run: the budget line, the child's final text, and the mission line.
+// A run: the budget line, the child's final text, the mission line, and the
+// facts pi-subagents adds after it, such as the call that continues the run.
 function projectRun(text: string): string | undefined {
   const lines = text.split("\n");
   const mission = lines.map((line) => UUID_PATTERN.test(line)).lastIndexOf(true);
@@ -268,7 +210,7 @@ function projectRun(text: string): string | undefined {
 
   const before = lines.slice(0, mission);
   const start = BUDGET_PATTERN.test(before[0] ?? "") ? 1 : 0;
-  return [...before.slice(start), ...lines.slice(mission + 1)].join("\n").trim();
+  return before.slice(start).join("\n").trim();
 }
 
 function projectError(text: string): string {

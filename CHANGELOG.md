@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+- This extension now needs Pi 1.11.0 or newer, and pi-subagents 0.91.0 or newer if you use it. Update them first if yours are older. (#390)
+
+  - Hooks now get a file path that starts with `@` or holds a Unicode space exactly as Pi uses it.
+  - CI finishes in about half the time, and GSD's merge gates run `npm run check:merge` instead of the full `npm run check`.
+  - Agents run only the behavioral scenarios that a change touches. The full suite still runs at the end of each phase, before each release, and in pull request CI.
+  - On a Claude Code cloud VM, `npm install` no longer removes the `libc` fields from `package-lock.json`.
+
 - If the project and user scopes share a folder, `/claude:plugin` lists plugins once under the user scope and blocks changes. (#380)
 
   - If only the saved workflow folder is shared, the extension blocks project commands that put workflows there.

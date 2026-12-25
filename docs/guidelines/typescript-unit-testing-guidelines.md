@@ -80,7 +80,7 @@ npm run test:coverage:direct:all
 
 - Use the path form for one focused pair.
 - Use the `--base <ref>` form to measure the pairs that changed since a named ref, such as `origin/main`, including uncommitted and untracked files.
-- Use `npm run test:coverage:direct:all` to measure every pair. `npm run check` runs it, and the pre-commit hook runs all pairs when a commit stages shared test support or the coverage tooling.
+- Use `npm run test:coverage:direct:all` to measure every pair. `npm run check:merge` runs it, and the pre-commit hook runs all pairs when a commit stages shared test support or the coverage tooling.
 
 During development, run the focused pair directly:
 
@@ -91,7 +91,7 @@ node --test <corresponding-test-path>
 Before completion, run:
 
 ```sh
-npm run check
+npm run check:merge
 ```
 
 The direct-coverage gate must fail when a source path, test path, mapping, or LCOV record is missing or ambiguous. It must not silently fall back to aggregate coverage. A type-only module produces no LCOV record; the gate must recognize a module with no runtime statements explicitly rather than treat the missing record as a pass.
