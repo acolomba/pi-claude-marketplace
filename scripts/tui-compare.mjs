@@ -28,6 +28,7 @@ import {
   withPair,
   withReference,
 } from "./tui-reference.mjs";
+import { lacks, pinTabs, unshipped, unshippedControls, unshippedRows } from "./tui-unshipped.mjs";
 
 const deadline = 15_000;
 // Enter can apply a real installation before the terminal has a result.
@@ -289,10 +290,10 @@ function checkRun(source, scenario, expected, actual) {
 // The only edits here are literal replacements at known positions in a
 // reference frame. A new layout needs a reviewed rule, never an actual frame.
 const decision = "01-CASES.md#controls-that-span-phases (2026-12-20)";
-const controls = [
-  { due: 8, label: "? help", find: " · ? help", line: -1 },
-  { due: 4, label: "Space select", find: " · Space select", line: -2, before: " · Enter details" },
-  { due: 4, label: "Space select", find: " · Space select", line: -2, before: " · Enter open" },
+const hints = [
+  { entry: "help", line: -1 },
+  { entry: "selection", line: -2, before: " · Enter details" },
+  { entry: "selection", line: -2, before: " · Enter open" },
 ];
 
 const blank = [" ", 1, "", 0, -1, 0, -1];
@@ -316,7 +317,7 @@ function applyControl(frame, rule, context) {
   const row = frame.rows.at(rule.line);
   const text = rowText(row);
   const start = text.indexOf(rule.find);
-  if (start < 0 || context.phase >= rule.due) {
+  if (start < 0 || !lacks(context.unshipped, rule.entry)) {
     return undefined;
   }
 
@@ -337,7 +338,7 @@ function applyControl(frame, rule, context) {
     ...context,
     decision,
     control: rule.label,
-    due: rule.due,
+    entry: rule.entry,
     row: frame.rows.indexOf(row) + 1,
     column: start + 1,
     removed: original,
@@ -345,10 +346,9 @@ function applyControl(frame, rule, context) {
   };
 }
 
-const pinTabs = ["Browse", "Installed", "Marketplaces", "Pending", "Messages", "Settings"];
-
-// Tabs whose pages come later. Until then only the pin shows them.
-const hiddenTabs = [{ tab: "Pending", due: 7 }];
+/** The tabs that only the pin shows. */
+const hiddenTabs = (context) =>
+  lacks(context.unshipped, "pending") ? [{ tab: unshipped.pending.tab, entry: "pending" }] : [];
 const tabLogo = "⡇⠶⢿⡾⢷⡿⠉⢸";
 const fullStrip =
   /^ {2}Plugins {2}Browse {2}Installed {2}Marketplaces {2}Pending {2}Messages( \(\d+\+?\))? {2}Settings(?: +⡇⠶⢿⡾⢷⡿⠉⢸)?$/u;
@@ -369,30 +369,22 @@ function selectedTab({ rows: [, row] }) {
 
 const down = { name: "Down", text: "\x1b[B" };
 
-/** The due phase and the text of each row that Pi does not have on this page. */
-function hiddenOn(rows, tab) {
-  return [
-    ...hiddenRows,
-    ...(rows.some((row) => laterOffer.test(row)) ? [[4, "    Install"]] : []),
-    ...(tab === "Settings" ? settingsRows.map(([due, label]) => [due, "    " + label]) : []),
-  ];
-}
-
 /**
  * What the pin still needs to reach the row that Pi marks: the same key again on
  * a hidden tab, and Down on a row that the comparison takes out.
  */
-function stepToShown(frame, step, phase) {
+function stepToShown(frame, step, context) {
   const tab = selectedTab(frame);
-  if (hiddenTabs.some((item) => item.tab === tab && phase < item.due)) {
+  if (hiddenTabs(context).some((item) => item.tab === tab)) {
     assert.ok(step.text, "only a key passes a hidden tab");
     return step;
   }
 
-  const rows = frame.rows.map(rowText);
-  const marked = rows.find((row) => row.startsWith("  ❯ "))?.replace("❯", " ");
+  const texts = frame.rows.map(rowText);
+  const marked = texts.find((row) => row.startsWith("  ❯ "))?.replace("❯", " ");
+  const rows = texts.map((row) => row.replace(/^ {2}❯ /u, "    "));
   // A control row of a tab, such as Bootstrap ^B, is no item of its list.
-  const isHidden = hiddenOn(rows, tab).some(([due, row]) => phase < due && row === marked);
+  const isHidden = unshippedRows(context.unshipped, rows, tab).some(({ line }) => line === marked);
   return isHidden && !marked.includes("^") ? { ...down, row: marked } : undefined;
 }
 
@@ -417,21 +409,20 @@ function hideFromCompact(row, hidden, save) {
   const removed = row.cells.slice(lead.length, lead.length + place.length);
   const inserted = [...numbers].map((glyph, i) => [glyph, ...removed[i].slice(1)]);
   row.cells.splice(lead.length, place.length, ...inserted);
-  const due = Math.max(...hidden.map((tab) => tab.due));
-  save({ tab: "Tab position", due }, lead.length, removed, inserted);
+  save({ ...hidden[0], tab: "Tab position" }, lead.length, removed, inserted);
 }
 
 // D-PBT-02: the strip shows a tab only when its page works. A selected tab always
 // stays, so a pin that stands on a hidden tab fails the comparison.
 function hideTabs(frame, context, changes) {
   const row = frame.rows[1];
-  const hidden = hiddenTabs.filter(({ due }) => context.phase < due);
-  const save = ({ tab, due }, column, removed, inserted = []) => {
+  const hidden = hiddenTabs(context);
+  const save = ({ tab, entry }, column, removed, inserted = []) => {
     changes.push({
       ...context,
       decision: "D-PBT-02",
       control: tab,
-      due,
+      entry,
       row: 2,
       column: column + 1,
       removed,
@@ -461,26 +452,10 @@ function hideTabs(frame, context, changes) {
   }
 }
 
-const hiddenRows = [
-  [4, "    [ ] Partial (omit unsupported components)"],
-  [4, "    [ ] Map model (Claude to Pi)"],
-  [5, "    Update now"],
-  [5, "    Reinstall"],
-  [5, "    [ ] Keep data"],
-  [5, "    [ ] Prune unused dependencies"],
-  [5, "    Update plugins"],
-  [5, "    Reinstall plugins"],
-  [5, "    Prune unused dependencies"],
-  [6, "    Update marketplace"],
-  [6, "    Enable autoupdate"],
-  [6, "    Remove marketplace"],
-  [6, "    Bootstrap ^B"],
-  [6, "    Add marketplace ^N   Actions ^A   Bootstrap ^B"],
-];
-
-function omitRow(frame, line, due, context, changes) {
+/** Takes one row out. `reason` names the entry, or says how long the rule holds. */
+function omitRow(frame, line, reason, context, changes) {
   const y = frame.rows.findIndex((row) => rowText(row) === line);
-  if (context.phase >= due || y < 3) {
+  if (y < 3) {
     return;
   }
 
@@ -499,7 +474,7 @@ function omitRow(frame, line, due, context, changes) {
     ...context,
     decision,
     control: line.trim(),
-    due,
+    ...reason,
     row: y + 1,
     through: stop,
     shiftRows: -1,
@@ -551,7 +526,7 @@ function expandOffer(frame, line, context, changes) {
     ...context,
     decision,
     control: "Selection checkbox (clipped label)",
-    due: 4,
+    entry: "selection",
     row: line + 1,
     column: start + 1,
     removed,
@@ -571,11 +546,20 @@ function checkOfferSource(id, rows, description) {
   }
 }
 
+// A form with two free rows shows its whole Info, so the keys that scroll it go.
+const infoHint = {
+  entry: "install options",
+  label: "PgUp/PgDn info",
+  line: -1,
+  find: "PgUp/PgDn info · ",
+  before: "Esc back",
+};
+
 function revealLongOffer(frame, context, changes) {
   const rows = frame.rows;
   if (
     !["C6", "I10"].includes(context.id) ||
-    context.phase >= 4 ||
+    !lacks(context.unshipped, "install options") ||
     !(
       (frame.columns === 60 && rows.length === 20) ||
       (context.id === "I10" && frame.columns === 61 && rows.length === 21)
@@ -610,17 +594,13 @@ function revealLongOffer(frame, context, changes) {
   const inserted = frame.columns === 60 ? [support, text] : [text, second];
   rows.splice(frame.columns === 60 ? 7 : 8, 0, ...inserted);
   const [range] = rows.splice(rows.length - 3, 1, first);
-  const hint = applyControl(
-    frame,
-    { due: 4, label: "PgUp/PgDn info", line: -1, find: "PgUp/PgDn info · ", before: "Esc back" },
-    context,
-  );
+  const hint = applyControl(frame, infoHint, context);
   assert.ok(hint);
   changes.push(
     {
       ...context,
       decision,
-      due: 4,
+      entry: "install options",
       control: "Partial and Map model (long offer)",
       row: frame.columns === 60 ? 8 : 9,
       through: rows.length - 4,
@@ -648,7 +628,7 @@ function revealCompanion(frame, context, changes) {
   const compact = columns === 60 && rows.length === 20;
   const at = compact ? 8 : 9;
   if (
-    context.phase >= 4 ||
+    !lacks(context.unshipped, "install options") ||
     !agentCases.includes(context.id) ||
     !(compact || (columns === 61 && rows.length === 21)) ||
     rowText(rows[7]) !== "    Agents · supported" ||
@@ -678,11 +658,7 @@ function revealCompanion(frame, context, changes) {
   } else {
     // The whole text is in view, so the range and its keys go.
     rows.splice(-3, 1, free[0]);
-    const hint = applyControl(
-      frame,
-      { due: 4, label: "PgUp/PgDn info", line: -1, find: "PgUp/PgDn info · ", before: "Esc back" },
-      context,
-    );
+    const hint = applyControl(frame, infoHint, context);
     assert.ok(hint);
     changes.push(hint);
   }
@@ -691,7 +667,7 @@ function revealCompanion(frame, context, changes) {
     ...context,
     decision,
     control: "Partial and Map model (companion)",
-    due: 4,
+    entry: "install options",
     row: at + 1,
     through: rows.length - 4,
     shiftRows: 2,
@@ -712,7 +688,7 @@ function revealDescription(frame, context, changes) {
   const at = wrapped ? 8 : 7;
   const rangeText = wrapped ? "  Info 1\u20134 of 5" : "  Info 1\u20133 of 4";
   if (
-    context.phase >= 4 ||
+    !lacks(context.unshipped, "install options") ||
     frame.columns !== 60 ||
     rows.length !== 20 ||
     rowText(rows[3]) !== "  ‹ Install · app" ||
@@ -741,18 +717,14 @@ function revealDescription(frame, context, changes) {
   assert.equal(rowText(free), "");
   rows.splice(at, 0, { wrapped: false, cells });
   const [range] = rows.splice(17, 1, free);
-  const hint = applyControl(
-    frame,
-    { due: 4, label: "PgUp/PgDn info", line: -1, find: "PgUp/PgDn info · ", before: "Esc back" },
-    context,
-  );
+  const hint = applyControl(frame, infoHint, context);
   assert.ok(hint);
   changes.push(
     {
       ...context,
       decision,
       control: "Partial and Map model (Info range)",
-      due: 4,
+      entry: "install options",
       row: at + 1,
       through: 16,
       shiftRows: 1,
@@ -768,7 +740,7 @@ function spaceAboveWarning(frame, context, changes) {
   const wrapped = quote && rowText(frame.rows[8]) === "    " + quote;
   const at = wrapped ? 9 : 8;
   if (
-    context.phase < 4 &&
+    lacks(context.unshipped, "install options") &&
     ((frame.columns === 60 && frame.rows.length === 20) ||
       (frame.columns === 61 &&
         frame.rows.length === 21 &&
@@ -787,7 +759,7 @@ function spaceAboveWarning(frame, context, changes) {
       ...context,
       decision,
       control: "Partial and Map model (Info spacing)",
-      due: 4,
+      entry: "install options",
       row: at + 1,
       through: frame.rows.length - 4,
       shiftRows: 1,
@@ -798,7 +770,11 @@ function spaceAboveWarning(frame, context, changes) {
 function stageNoOffers(frame, context, changes) {
   const rows = frame.rows;
   const start = [3, 4, 5].find((i) => rowText(rows[i]).startsWith("    No plugins "));
-  if (!start || context.phase >= 6 || rows.slice(3, start).some(rowText)) {
+  if (
+    !start ||
+    !lacks(context.unshipped, "marketplace actions") ||
+    rows.slice(3, start).some(rowText)
+  ) {
     return;
   }
 
@@ -823,7 +799,7 @@ function stageNoOffers(frame, context, changes) {
     ...context,
     decision,
     control: "Add or update marketplaces",
-    due: 6,
+    entry: "marketplace actions",
     row: 4,
     removed,
     inserted: rows.slice(3, last + 1),
@@ -888,7 +864,7 @@ function shiftDescription(frame, line, context, changes) {
     ...context,
     decision,
     control: "Selection checkbox (description)",
-    due: 4,
+    entry: "selection",
     row: line + 2,
     column: 7,
     inserted,
@@ -941,13 +917,13 @@ function stageCatalog(frame, context, changes) {
           /^ {2}[❯ ] {5}⊘ lib-(?:0[89]|[123]\d)( \(unavailable\))? {2}\[project\]$/u.test(text)) ||
         (context.id === "P15-mixed" &&
           /^ {2}[❯ ] {5}⊘ lib-(?:0[5-7]|40)( \(unavailable\))? {2}\[project\]$/u.test(text))) &&
-      context.phase < 4
+      lacks(context.unshipped, "selection")
     ) {
       const removed = dropGutter(row, 4, frame.columns);
       changes.push({
         ...context,
         decision,
-        due: 4,
+        entry: "selection",
         control: "Unused selection gutter",
         row: line + 1,
         shift: -4,
@@ -975,7 +951,7 @@ function stageDetails(frame, context, changes) {
   if (
     frame.columns === 60 &&
     rows.length === 20 &&
-    context.phase < 5 &&
+    lacks(context.unshipped, "plugin updates") &&
     changes.some((c) => c.control === "Reinstall") &&
     (companion ||
       (/^ {2}Installed components: Skills(, MCP servers)?$/.test(rowText(rows[8])) &&
@@ -987,7 +963,7 @@ function stageDetails(frame, context, changes) {
     changes.push({
       ...context,
       decision,
-      due: 5,
+      entry: "plugin updates",
       control: "Reinstall (component spacing)",
       row: 9,
       through: companion ? 15 : 16,
@@ -1033,27 +1009,17 @@ function alphabeticalSummary(frame, { id }, changes) {
     row: line + 1,
     before,
     after,
-    due: "alphabetical reference",
+    until: "alphabetical reference",
   });
 }
 
-// Pi offers no Install yet on the page of a partial or a remote plugin.
-const laterOffer = /^ {2}Status: +(?:⊖ partially available|◌ remote)(?: |$)/u;
-
-function omitOffer(frame, context, changes) {
-  const { rows } = frame;
-  if (!rows.some((row) => laterOffer.test(rowText(row)))) {
-    return;
-  }
-
-  omitRow(frame, "    Install", 4, context, changes);
-  const note = "  Install shows what Partial will omit.";
-  const y = rows.findIndex((row) => rowText(row) === note);
-  omitRow(frame, note, 4, context, changes);
-  if (y > 0 && context.phase < 4 && !rowText(rows[y])) {
-    // The gap below the note goes with it. The free row lands above the footer.
-    rows.splice(rows.length - 3, 0, ...rows.splice(y, 1));
-    changes.push({ ...context, decision, control: "Partial note (gap)", due: 4, row: y + 1 });
+// The gap below the note about Partial goes with it. The free row lands above the footer.
+function omitNoteGap({ rows }, context, changes) {
+  const note = changes.find(({ control }) => control.startsWith("Install shows "));
+  if (note && !rowText(rows[note.row - 1])) {
+    rows.splice(rows.length - 3, 0, ...rows.splice(note.row - 1, 1));
+    const control = "Partial note (gap)";
+    changes.push({ ...context, decision, control, entry: "partial install", row: note.row });
   }
 }
 
@@ -1079,7 +1045,7 @@ function nameDependencies({ columns, rows }, context, changes) {
     control: "Dependencies",
     row: start + 1,
     inserted: lines,
-    due: "dependencies in the prototype",
+    until: "dependencies in the prototype",
   });
 }
 
@@ -1100,7 +1066,7 @@ function nameCompanion({ columns, rows }, context, changes) {
     row: line + 1,
     before,
     after,
-    due: "companions in the prototype",
+    until: "companions in the prototype",
   });
 }
 
@@ -1110,7 +1076,7 @@ function nameFetch(frame, context, changes) {
     return;
   }
 
-  const due = "typed command in the prototype";
+  const until = "typed command in the prototype";
   for (const [line, row] of frame.rows.entries()) {
     const [lead] = /^ +\/claude:plugin (?=info --fetch )/u.exec(rowText(row)) ?? [];
     if (!lead) {
@@ -1120,7 +1086,7 @@ function nameFetch(frame, context, changes) {
     const removed = row.cells.splice(lead.length, "info --".length);
     row.cells.push(...removed.map(() => structuredClone(blank)));
     const control = "Command of a fetch";
-    changes.push({ ...context, decision: "PBC-05", control, row: line + 1, removed, due });
+    changes.push({ ...context, decision: "PBC-05", control, row: line + 1, removed, until });
 
     // The end of a command that no longer needs a second row goes back to the first.
     const text = rowText(row);
@@ -1130,12 +1096,12 @@ function nameFetch(frame, context, changes) {
       const cells = row.cells[lead.length].slice(1);
       const end = [..." project"].map((glyph) => [glyph, ...structuredClone(cells)]);
       row.cells.splice(text.length, end.length, ...end);
-      omitRow(frame, rest, due, context, changes);
+      omitRow(frame, rest, { until }, context, changes);
     }
   }
 }
 
-/** Until later phases, Actions of Installed holds only a fetch, so Pi needs a git plugin for it. */
+/** Before `plugin updates`, Actions of Installed holds only a fetch, so Pi needs a git plugin. */
 function offersFetch({ id }) {
   return cases.some(
     (item) =>
@@ -1144,20 +1110,21 @@ function offersFetch({ id }) {
   );
 }
 
-function stageLocal(frame, context, changes) {
+function stageLocal(frame, tab, context, changes) {
   alphabeticalSummary(frame, context, changes);
   // At 60 and 61 columns Filters with a count starts the second row of controls.
   const wrappedFilters = rowText(frame.rows[4]).startsWith("    Filters (");
   const isMarkets = rowText(frame.rows[3]).includes("Add marketplace");
-  const installedDue = offersFetch(context) ? 0 : 5;
-  for (const [label, due] of [
-    ["Bootstrap ^B", 6],
-    ["Actions ^A", isMarkets ? 6 : installedDue],
-    ["Add marketplace ^N", 6],
+  const markets = { entry: "marketplace actions" };
+  const updates = offersFetch(context) ? [] : [{ entry: "plugin updates", label: "Actions ^A" }];
+  for (const rule of [
+    { ...markets, label: "Bootstrap ^B" },
+    ...(isMarkets ? [{ ...markets, label: "Actions ^A" }] : updates),
+    { ...markets, label: "Add marketplace ^N" },
   ]) {
     const change = applyControl(
       frame,
-      { label, due, find: "   " + label, line: wrappedFilters ? 4 : 3 },
+      { ...rule, find: "   " + rule.label, line: wrappedFilters ? 4 : 3 },
       context,
     );
     if (change) {
@@ -1165,14 +1132,16 @@ function stageLocal(frame, context, changes) {
     }
   }
 
-  for (const [due, line] of hiddenRows) {
-    omitRow(frame, line, due, context, changes);
+  const texts = frame.rows.map(rowText);
+  for (const { entry, line } of unshippedRows(context.unshipped, texts, tab)) {
+    omitRow(frame, line, { entry }, context, changes);
   }
+
+  omitNoteGap(frame, context, changes);
 
   stageCatalog(frame, context, changes);
   stageDetails(frame, context, changes);
   stageNoOffers(frame, context, changes);
-  omitOffer(frame, context, changes);
   revealCompanion(frame, context, changes);
   nameDependencies(frame, context, changes);
   nameCompanion(frame, context, changes);
@@ -1187,7 +1156,7 @@ function stageLocal(frame, context, changes) {
     if (mark) {
       const change = applyControl(
         frame,
-        { due: 4, label: "Selection checkbox", find: "[ ] ", before: mark, line },
+        { entry: "selection", label: "Selection checkbox", find: "[ ] ", before: mark, line },
         context,
       );
       if (change) {
@@ -1202,7 +1171,7 @@ function stageLocal(frame, context, changes) {
 function stageEmpty(frame, context, changes) {
   const rows = frame.rows;
   if (
-    context.phase >= 6 ||
+    !lacks(context.unshipped, "marketplace actions") ||
     rowText(rows[3]) !== "  ❯ Bootstrap ^B" ||
     rowText(rows.at(-2)) !== "  Enter select"
   ) {
@@ -1232,37 +1201,13 @@ function stageEmpty(frame, context, changes) {
     ...context,
     decision,
     control: "Bootstrap ^B",
-    due: 6,
+    entry: "marketplace actions",
     row: 4,
     removed,
     inserted: replacement,
     hint,
     hintRow: rows.length - 1,
   });
-}
-
-const settingsRows = [
-  [7, "Autoapply"],
-  [8, "Import"],
-  [8, "Reset"],
-  [8, "Help"],
-];
-
-/** Every item of Settings has a second row that says what it does. */
-function stageSettings(frame, context, changes) {
-  if (selectedTab(frame) !== "Settings") {
-    return;
-  }
-
-  for (const [due, label] of settingsRows) {
-    const y = frame.rows.findIndex((row) => rowText(row) === "    " + label);
-    if (y > 0) {
-      const note = rowText(frame.rows[y + 1]);
-      assert.match(note, /^ {6}\S/u);
-      omitRow(frame, "    " + label, due, context, changes);
-      omitRow(frame, note, due, context, changes);
-    }
-  }
 }
 
 function staged(expected, context) {
@@ -1274,17 +1219,19 @@ function staged(expected, context) {
     frame.rows.length >= 20 &&
     rowText(frame.rows[1]).startsWith("  Plugins ")
   ) {
-    stageSettings(frame, context, changes);
     nameFetch(frame, context, changes);
+    // A strip without its hidden tabs no longer names the selected one.
+    const tab = selectedTab(frame);
     hideTabs(frame, context, changes);
     if (context.id !== "E1") {
-      stageLocal(frame, context, changes);
+      stageLocal(frame, tab, context, changes);
     } else {
       stageEmpty(frame, context, changes);
     }
 
-    for (const rule of controls) {
-      const change = applyControl(frame, rule, context);
+    for (const rule of hints) {
+      const find = unshipped[rule.entry].hint;
+      const change = applyControl(frame, { ...rule, find, label: find.slice(3) }, context);
       if (change) {
         changes.push(change);
       }
@@ -1351,7 +1298,7 @@ function markPlainChoice(frame, column, changes) {
     column: column + 1,
     removed: [cells[column]],
     inserted: [marker],
-    due: "effective inverse",
+    until: "effective inverse",
   });
   cells[column] = marker;
   return true;
@@ -1485,7 +1432,7 @@ function compareStep(scenario, index, left, right) {
     id: scenario.id,
     index,
     step,
-    phase: scenario.phase,
+    unshipped: scenario.unshipped,
     theme: scenario.theme,
     noColor: !!scenario.noColor,
     unstyled: !!scenario.unstyled,
@@ -1516,10 +1463,11 @@ async function record(side, step, index, reference, host, frame) {
 async function removalStops(folder, scenario, index, pair, host, original, report) {
   let frame = original;
   const stops = [];
-  report.removal = { index, decision, due: 5, defaultPrune: true, stagedPrune: false, stops };
+  const entry = "removal options";
+  report.removal = { index, decision, entry, defaultPrune: true, stagedPrune: false, stops };
   for (const [n, step] of removalPath.entries()) {
     const lines = frame.raw.rows.map(rowText);
-    const control = checkRemovalForm(lines, step, scenario.phase);
+    const control = checkRemovalForm(lines, step, scenario.unshipped);
     if (!step.text) {
       report.removal.destination = control;
       return frame;
@@ -1640,7 +1588,7 @@ async function shownFrame(folder, scenario, index, expected, host, first) {
   let shown = first;
   const passed = new Set();
   for (let n = 1; ; n += 1) {
-    const next = stepToShown(shown.raw, scenario.events[index], scenario.phase);
+    const next = stepToShown(shown.raw, scenario.events[index], scenario);
     if (!next) {
       return shown.normalized;
     }
@@ -1780,13 +1728,6 @@ async function runLive(root, source, scenario) {
     }) + "\n",
   );
   return report;
-}
-
-async function currentPhase() {
-  const state = await readFile(new URL("../.planning/STATE.md", import.meta.url), "utf8");
-  const phase = Number(/^current_phase: (\d+)$/m.exec(state)?.[1]);
-  // Unknown or later milestones cannot inherit temporary exceptions.
-  return phase && /^milestone: plugin-browser-tui$/m.test(state) ? phase : Infinity;
 }
 
 // This expectation is separate from the generator: dropping a row or a
@@ -2375,17 +2316,17 @@ async function runCases(root, source, id) {
   const matrix = cases.flatMap((scenario) => [...journeys(scenario, true)]);
   checkMatrix(cases, matrix);
   const runs = replaySelector(matrix)(id);
-  const phase = await currentPhase();
+  const names = await unshippedControls();
   const results = runs.map((scenario) => ({
     folder: cellId(scenario),
     planned: scenario.events.length,
     status: "pending",
   }));
-  const report = { pin: source.pin, production: source.production, phase, results };
+  const report = { pin: source.pin, production: source.production, unshipped: names, results };
   await save(root, "matrix", report);
   const run = async (index) => {
     const scenario = runs[index];
-    const result = await runLive(root, source, { ...scenario, phase });
+    const result = await runLive(root, source, { ...scenario, unshipped: names });
     results[index].status = result.failure ? "failed" : "passed";
     results[index].failure = result.failure;
     results[index].matched = result.transitions.filter((t) => !t.failure).length;
@@ -2438,7 +2379,7 @@ async function mutation(folder, scenario, frames, index, name, alter, kind) {
   await alter(changed);
   const right = frames.with(index, changed);
   await controlPair(folder, name, frames[index], changed);
-  const result = compareStep({ ...scenario, phase: Infinity }, index, frames, right);
+  const result = compareStep({ ...scenario, unshipped: [] }, index, frames, right);
   await save(folder, name, result);
   assert.equal(result.failure?.kind, kind, name);
   return result.failure;
@@ -2470,9 +2411,20 @@ async function focusControl(folder, scenario, frames) {
   assert.notEqual(fail.expected[2], fail.actual[2]);
 }
 
+const everyName = Object.keys(unshipped);
+
+/** Every entry but these, as after the change that ships their controls. */
+function without(...shipped) {
+  assert.deepEqual(
+    shipped.filter((name) => !everyName.includes(name)),
+    [],
+  );
+  return everyName.filter((name) => !shipped.includes(name));
+}
+
 async function stagedControls(folder, scenario, frames) {
   const reference = frames[0];
-  const context = { id: scenario.id, phase: scenario.phase };
+  const context = { id: scenario.id, unshipped: scenario.unshipped };
   const stagedFrame = staged(reference.raw, context);
   const approved = structuredClone(reference);
   approved.raw = stagedFrame.frame;
@@ -2499,7 +2451,12 @@ async function stagedControls(folder, scenario, frames) {
     I1: /❯ ○ formatter/,
   };
   assert.match(text, content[scenario.id]);
-  const expired = compareStep({ ...scenario, phase: allowance.due }, 0, frames, right);
+  const expired = compareStep(
+    { ...scenario, unshipped: without(allowance.entry) },
+    0,
+    frames,
+    right,
+  );
   assert.equal(expired.failure?.kind, "cell");
   const adjacent = structuredClone(approved);
   adjacent.normalized.rows[allowance.row - 1].cells[allowance.column - 2][0] = "X";
@@ -2642,7 +2599,7 @@ async function widthControls() {
 }
 
 async function cleanControl(folder, source, journey) {
-  const scenario = { ...journey, phase: 1 };
+  const scenario = { ...journey, unshipped: everyName };
   // Both control recordings use the pinned command. Never use production to
   // construct either a control or an approved difference.
   scenario.events = scenario.events.map((step) =>
@@ -2814,25 +2771,25 @@ if (mode === "--negative") {
         "    ○ lint (remote)  [project]",
       ];
       const frame = await draw(columns, 24, lines);
-      const context = { id: "I1", phase: 1, step: {} };
+      const context = { id: "I1", unshipped: everyName, step: {} };
       const { frame: approved, changes } = staged(frame, context);
       const strip = rowText(approved.rows[1]);
       const text = "  Plugins  " + shown;
       assert.equal(strip, hasLogo ? text.padEnd(columns - 9) + tabLogo : text);
       assert.deepEqual(approved.rows[3], frame.rows[3]);
-      assert.ok(changes.length && changes.every((c) => c.removed.length && c.due >= 4));
+      assert.ok(changes.length && changes.every((c) => c.removed.length && c.entry));
       assert.equal(compareCells(frame, approved, context).failure, undefined);
       const wrong = structuredClone(approved);
       wrong.rows[1].cells[text.length - 2][0] = "x";
       const { kind, row, column } = compareCells(frame, wrong, context).failure;
       assert.deepEqual([kind, row, column], ["cell", 2, text.length - 1]);
-      const due = Math.max(...changes.map((c) => c.due));
-      assert.deepEqual(staged(frame, { ...context, phase: due }).frame, frame);
+      const later = { ...context, unshipped: without("pending") };
+      assert.deepEqual(staged(frame, later).frame, frame);
     });
   }
 
   test("a selected tab stays in the strip while its page is hidden (D-PBT-02)", async () => {
-    const context = { id: "I1", phase: 1, step: {} };
+    const context = { id: "I1", unshipped: everyName, step: {} };
     const full = await draw(80, 24, [
       "  Plugins  Browse  Installed  Marketplaces \x1b[7m Pending \x1b[0m Messages  Settings ",
     ]);
@@ -2845,8 +2802,14 @@ if (mode === "--negative") {
     assert.deepEqual(staged(compact, context), { frame: compact, changes: [] });
   });
   test("Settings keeps only the item that Pi has (D-PBT-02)", async () => {
-    const context = { id: "I1", phase: 3, step: {} };
-    const items = ["Autoapply", "Import", "Reset", "Reload now", "Help"];
+    const context = { id: "I1", unshipped: everyName, step: {} };
+    const items = {
+      Autoapply: "Effective: Off · default",
+      Import: "Add marketplaces and plugins from Claude Code",
+      Reset: "Preview a rebuild from the existing configuration",
+      "Reload now": "Reload Pi even when no plugin changes are pending",
+      Help: "Keys, plugin states and the command reference",
+    };
     const page = (marked, tab) =>
       draw(80, 24, [
         "  Plugins  Browse  Installed  Marketplaces  Pending  Messages  Settings ".replace(
@@ -2854,25 +2817,21 @@ if (mode === "--negative") {
           "\x1b[7m " + tab + " \x1b[0m",
         ),
         "",
-        ...items.flatMap((name) => [
+        ...Object.entries(items).flatMap(([name, about]) => [
           (name === marked ? "  ❯ " : "    ") + name,
-          "      About " + name,
+          "      " + about,
         ]),
       ]);
     const { frame, changes } = staged(await page("Reload now", "Settings"), context);
     const rows = frame.rows.map(rowText).slice(3);
-    assert.deepEqual(rows.filter(Boolean), ["  ❯ Reload now", "      About Reload now"]);
-    assert.deepEqual(rows.slice(0, 2), ["  ❯ Reload now", "      About Reload now"]);
+    const kept = ["  ❯ Reload now", "      " + items["Reload now"]];
+    assert.deepEqual(rows.filter(Boolean), kept);
+    assert.deepEqual(rows.slice(0, 2), kept);
     assert.deepEqual(
-      changes.slice(0, 8).map(({ control, due }) => [control, due]),
-      [
-        [7, "Autoapply"],
-        [8, "Import"],
-        [8, "Reset"],
-        [8, "Help"],
-      ].flatMap(([due, name]) => [
-        [name, due],
-        ["About " + name, due],
+      changes.filter(({ row }) => row > 3).map(({ control, entry }) => [control, entry]),
+      ["Autoapply", "Import", "Reset", "Help"].flatMap((name) => [
+        [name, name.toLowerCase()],
+        [items[name], name.toLowerCase()],
       ]),
     );
     const other = staged(await page("Reload now", "Browse"), context).frame.rows.map(rowText);
@@ -2882,17 +2841,20 @@ if (mode === "--negative") {
     const strip = "  Plugins  Browse  Installed  Marketplaces  Pending  Messages  Settings ";
     const select = (tab) => strip.replace(" " + tab + " ", "\x1b[7m " + tab + " \x1b[0m");
     const right = { name: "Right", text: "\x1b[C" };
-    const next = async (lines, step = right, phase = 3) =>
-      stepToShown(await draw(80, 24, lines), step, phase)?.name;
+    const next = async (lines, step = right, names = everyName) =>
+      stepToShown(await draw(80, 24, lines), step, { unshipped: names })?.name;
     assert.equal(await next([select("Pending")]), "Right");
-    assert.equal(await next([select("Pending")], right, 7), undefined);
+    assert.equal(await next([select("Pending")], right, without("pending")), undefined);
     assert.equal(await next([select("Messages")]), undefined);
     assert.equal(await next([select("Marketplaces")]), undefined);
     assert.equal(await next([select("Settings"), "", "  ❯ Autoapply"]), "Down");
     assert.equal(await next([select("Settings"), "", "  ❯ Reload now"]), undefined);
     assert.equal(await next(["  Resize to at least 60 columns × 20 rows."]), undefined);
     const compact = "  Plugins  ‹ \x1b[7mPending\x1b[0m 4/6 ›";
-    assert.equal(stepToShown(await draw(60, 20, [compact]), right, 3), right);
+    assert.equal(
+      stepToShown(await draw(60, 20, [compact]), right, { unshipped: everyName }),
+      right,
+    );
     await assert.rejects(next([select("Pending")], { name: "Pointer press", pointer: "press" }));
   });
   test("hiding an action leaves the retention warning on its original row", async () => {
@@ -2902,7 +2864,7 @@ if (mode === "--negative") {
       { kind: "output", text: "\x1b[10;1H    Reinstall\r\n  ❯ Uninstall\x1b[17;1H" + warning },
     ]);
     const original = structuredClone(frame.rows[16]);
-    omitRow(frame, "    Reinstall", 5, { phase: 1 }, []);
+    omitRow(frame, "    Reinstall", { entry: "plugin updates" }, {}, []);
     assert.equal(rowText(frame.rows[9]), "  ❯ Uninstall");
     assert.equal(rowText(original), warning);
     assert.deepEqual(frame.rows[16], original);
@@ -3000,24 +2962,28 @@ if (mode === "--negative") {
       "",
     ];
     for (const rows of [form, form.toSpliced(4, 0, "")]) {
-      assert.equal(checkRemovalForm(rows, removalPath[1], 1), "[x] Prune unused dependencies");
+      assert.equal(
+        checkRemovalForm(rows, removalPath[1], everyName),
+        "[x] Prune unused dependencies",
+      );
     }
 
     assert.deepEqual(
       removalPath.map((step) => step.text),
       ["\x1b[B", " ", "\x1b[B", undefined],
     );
-    assert.throws(() => checkRemovalForm(form, removalPath[0], 1), /unexpected target/);
-    assert.throws(() => checkRemovalForm(form, removalPath[2], 1), /unexpected target/);
+    assert.throws(() => checkRemovalForm(form, removalPath[0], everyName), /unexpected target/);
+    assert.throws(() => checkRemovalForm(form, removalPath[2], everyName), /unexpected target/);
     assert.throws(
-      () => checkRemovalForm(form.with(7, "  ❯ Uninstall"), removalPath[1], 1),
+      () => checkRemovalForm(form.with(7, "  ❯ Uninstall"), removalPath[1], everyName),
       /unexpected target/,
     );
     assert.throws(
-      () => checkRemovalForm(form.with(4, "    Scope: User"), removalPath[1], 1),
+      () => checkRemovalForm(form.with(4, "    Scope: User"), removalPath[1], everyName),
       /unexpected target/,
     );
-    assert.throws(() => checkRemovalForm(form, removalPath[1], 5), /expired/);
+    const later = without("removal options");
+    assert.throws(() => checkRemovalForm(form, removalPath[1], later), /expired/);
   });
   test("inspection routes keep the file change and second selection before Info", () => {
     const blocked = cases.find((item) => item.id === "R9");
@@ -3106,7 +3072,7 @@ if (mode === "--negative") {
           { kind: "output", text: "\x1b[4;1H  ‹ Info\x1b[9;3H" + value },
         ]);
       const expected = await frame(text);
-      const context = { id, step: {}, phase: 1 };
+      const context = { id, step: {}, unshipped: everyName };
       assert.equal(compareCells(expected, expected, context).failure, undefined);
       assert.equal(compareCells(expected, await frame(mutation), context).failure?.kind, "cell");
     }
@@ -3152,7 +3118,11 @@ if (mode === "--negative") {
     for (const column of [3, 4]) {
       const altered = structuredClone(frame);
       altered.rows[15].cells[column][0] = column === 4 ? " " : "a";
-      const { failure } = compareCells(frame, altered, { id: "R14-long", step: {}, phase: 1 });
+      const { failure } = compareCells(frame, altered, {
+        id: "R14-long",
+        step: {},
+        unshipped: everyName,
+      });
       assert.deepEqual([failure.kind, failure.row, failure.column], ["cell", 16, column + 1]);
     }
   });
@@ -3184,7 +3154,7 @@ if (mode === "--negative") {
     ]) {
       const lines = page(status, rows);
       const frame = await draw(60, 20, lines);
-      const { frame: approved, changes } = staged(frame, { id: "D6", phase: 2 });
+      const { frame: approved, changes } = staged(frame, { id: "D6", unshipped: everyName });
       assert.deepEqual(
         changes.map(({ control }) => control),
         expected,
@@ -3196,17 +3166,73 @@ if (mode === "--negative") {
       ]);
     }
   });
+  test("every control that Pi lacks has a rule, and every rule has its control", async () => {
+    const named = new Set();
+    for (const tool of ["tui-compare.mjs", "tui-scenarios.mjs", "tui-reference.mjs"]) {
+      const source = await readFile(new URL(tool, import.meta.url), "utf8");
+      // The self-tests name entries too, and are no rules.
+      const [rules] = source.split("\nconst [mode, id, extra]");
+      const names = rules.matchAll(/(?:\bentry: |\blacks\(\s*[\w.]+,\s*)"([^"]+)"/gu);
+      for (const [, name] of names) {
+        named.add(name);
+      }
+    }
+
+    // One rule takes out the rows of every entry. The next test draws each of them.
+    const ruled = everyName.filter((name) => named.has(name) || unshipped[name].rows?.length);
+    assert.deepEqual(ruled, everyName);
+    assert.deepEqual(
+      [...named].filter((name) => !everyName.includes(name)),
+      [],
+    );
+  });
+  test("each row of a control that Pi lacks goes with its entry, and stays without it", async () => {
+    const strip = "  Plugins  Browse  Installed  Marketplaces  Pending  Messages  Settings ";
+    const samples = [
+      "    Selected plugins (2)",
+      "      Effective: Off · default",
+      "  Status:       ⊖ partially available",
+      "  Status:       ◌ remote",
+    ];
+    const text = (row) => samples.find((line) => row instanceof RegExp && row.test(line)) ?? row;
+    for (const [name, { page, on = "Browse", rows = [] }] of Object.entries(unshipped)) {
+      for (const row of rows.map(text)) {
+        const selected = strip.replace(" " + on + " ", "\x1b[7m " + on + " \x1b[0m");
+        const status = page ? [text(page)] : [];
+        const kept = ["  ‹ app", ...status, "  ❯ Info"];
+        const lines = [selected, "", ...kept.slice(0, -1), row, ...kept.slice(-1)];
+        const frame = await draw(80, 24, lines);
+        const context = { id: "D6", step: {}, unshipped: everyName };
+        const { frame: approved } = staged(frame, context);
+        assert.deepEqual(approved.rows.slice(3).map(rowText).filter(Boolean), kept, row);
+        assert.equal(compareCells(frame, approved, context).failure, undefined, row);
+        assert.equal(rowText(approved.rows[kept.length + 2]), "  ❯ Info", row);
+        for (const names of [without(name), []]) {
+          const shipped = { ...context, unshipped: names };
+          assert.equal(compareCells(frame, approved, shipped).failure?.kind, "cell", row);
+          assert.deepEqual(staged(frame, shipped).frame.rows.slice(3), frame.rows.slice(3), row);
+        }
+      }
+    }
+  });
   test("the marker of the pin leaves the rows that Pi does not have yet", async () => {
     const enter = { name: "Enter", text: "\r" };
-    const next = async (rows, phase = 3) =>
-      stepToShown(await draw(60, 20, ["  Plugins  Browse", "", "  ‹ app", ...rows]), enter, phase)
-        ?.name;
+    const next = async (rows, names = everyName) =>
+      stepToShown(await draw(60, 20, ["  Plugins  Browse", "", "  ‹ app", ...rows]), enter, {
+        unshipped: names,
+      })?.name;
     const remote = ["  Status:       ◌ remote", "  ❯ Install", "    Fetch", "    Info"];
     assert.equal(await next(remote), "Down");
-    assert.equal(await next(remote, 4), undefined);
+    assert.equal(await next(remote, without("remote install")), undefined);
+    const partial = ["  Status:       ⊖ partially available", "  ❯ Install", "    Info"];
+    assert.equal(await next(partial), "Down");
+    assert.equal(await next(partial, without("partial install")), undefined);
     assert.equal(await next(["  Status:       ○ available", "  ❯ Install"]), undefined);
     assert.equal(await next(["  ❯ Update now", "    Uninstall"]), "Down");
-    assert.equal(await next(["  ❯ Update now", "    Uninstall"], 5), undefined);
+    assert.equal(
+      await next(["  ❯ Update now", "    Uninstall"], without("plugin updates")),
+      undefined,
+    );
     assert.equal(await next(["  ❯ Uninstall"]), undefined);
     assert.equal(await next(["  ❯ Bootstrap ^B"]), undefined);
   });
@@ -3219,7 +3245,7 @@ if (mode === "--negative") {
       ["D6", false],
     ]) {
       const frame = await draw(80, 24, [strip, "", controls, "", "  ❯ ● app"]);
-      const { frame: approved } = staged(frame, { id, phase: 3 });
+      const { frame: approved } = staged(frame, { id, unshipped: everyName });
       assert.equal(rowText(approved.rows[3]).endsWith("Actions ^A"), kept, id);
     }
   });
@@ -3233,7 +3259,7 @@ if (mode === "--negative") {
         );
       const page = [strip, "", "  ✓ Fetched ghp.", "      " + command];
       const frame = await draw(80, 24, page);
-      const { frame: approved, changes } = staged(frame, { id: "D6", phase: 3 });
+      const { frame: approved, changes } = staged(frame, { id: "D6", unshipped: everyName });
       const isShort = tab === "Messages";
       const wanted = isShort ? command.replace("info --fetch", "fetch") : command;
       assert.equal(rowText(approved.rows[4]), "      " + wanted);
@@ -3248,7 +3274,7 @@ if (mode === "--negative") {
       "      /claude:plugin info --fetch ghp@gits --scope",
       "      project",
     ]);
-    const { frame: joined } = staged(wrapped, { id: "D6", phase: 3 });
+    const { frame: joined } = staged(wrapped, { id: "D6", unshipped: everyName });
     assert.deepEqual(joined.rows.slice(3, 6).map(rowText), [
       "  ❯ ✓ Fetched ghp.  [project]",
       "      /claude:plugin fetch ghp@gits --scope project",
@@ -3282,7 +3308,7 @@ if (mode === "--negative") {
         "  Enter select",
         "  PgUp/PgDn info · Esc back · ? help",
       ];
-      const context = { id: "D9", phase: 2, step: {} };
+      const context = { id: "D9", unshipped: everyName, step: {} };
       const { frame: approved, changes } = staged(await draw(columns, rows, lines), context);
       const texts = approved.rows.map(rowText);
       const sentence = [
@@ -3297,7 +3323,10 @@ if (mode === "--negative") {
       assert.equal(texts.at(-3), columns === 60 ? "  Info 1\u20136 of 7" : "");
       assert.equal(texts.length, rows);
       assert.ok(changes.some((c) => c.control === "Partial and Map model (companion)"));
-      const later = staged(await draw(columns, rows, lines), { ...context, phase: 4 });
+      const later = staged(await draw(columns, rows, lines), {
+        ...context,
+        unshipped: without("install options"),
+      });
       assert.equal(later.frame.rows.map(rowText)[columns === 60 ? 8 : 9], form.at(-5));
       const other = staged(await draw(columns, rows, lines), { ...context, id: "I1" });
       assert.ok(!other.frame.rows.map(rowText).includes("    installation can proceed."));
@@ -3306,7 +3335,7 @@ if (mode === "--negative") {
   test("the line of dependencies comes from the fixture and hides no other row", async () => {
     const lines = ["  Plugins  Browse", "", "  ‹ Info", "    ○ app@tools [project]", "    Skills"];
     const frame = await draw(60, 20, lines);
-    const context = { id: "D10", phase: 9, step: {} };
+    const context = { id: "D10", unshipped: [], step: {} };
     const { frame: approved } = staged(frame, context);
     assert.equal(rowText(approved.rows[6]), "    Dependencies: lib@tools, lint@tools");
     assert.equal(difference(frame, approved).row, 7);
@@ -3326,7 +3355,7 @@ if (mode === "--negative") {
       "    MCP implementation: builtin",
       "    Runtime: MCP server: api · not loaded",
     ];
-    const context = { id: "D9-state", phase: 9, step: {} };
+    const context = { id: "D9-state", unshipped: [], step: {} };
     const { frame: approved, changes } = staged(await draw(60, 20, lines), context);
     const pi = lines.with(5, "    Requires mcp".padEnd(60));
     assert.equal(difference(await draw(60, 20, pi), approved), undefined);
@@ -3385,8 +3414,10 @@ if (mode === "--negative") {
         { kind: "resize", columns: 60, rows: 20 },
         { kind: "output", text },
       ]);
-      const { frame: approved, changes } = staged(frame, { id, phase: 2 });
+      const { frame: approved, changes } = staged(frame, { id, unshipped: everyName });
       assert.equal(changes.length, 1);
+      const context = { id, step: { exit: true }, unshipped: [] };
+      assert.equal(compareCells(frame, approved, context).failure?.kind, "cell");
       assert.equal(rowText(approved.rows[4]), (line.slice(0, 4) + line.slice(8)).padEnd(56) + "┃");
       assert.equal(difference(approved, approved), undefined);
       const wrong = structuredClone(approved);
@@ -3409,7 +3440,7 @@ if (mode === "--negative") {
         { kind: "output", text: rows.join("") },
       ]);
     const expected = await frame(lines);
-    const context = { id: "S1", phase: 2, step: { exit: true } };
+    const context = { id: "S1", unshipped: everyName, step: { exit: true } };
     const { frame: approved } = staged(expected, context);
     assert.equal(rowText(approved.rows[6]), "    ○ app (available)  @tools  [project]");
     assert.equal(rowText(approved.rows[7]), "      Runs a code review on every file.");
@@ -3431,7 +3462,7 @@ if (mode === "--negative") {
           "\x1b[8;1H          Runs a code review on every file.\x1b[8;57H┃",
       },
     ]);
-    const context = { id: "S1", phase: 2, step: { exit: true } };
+    const context = { id: "S1", unshipped: everyName, step: { exit: true } };
     const { frame: approved } = staged(frame, context);
     const text = "      Runs a code review on every file.";
     assert.equal(rowText(approved.rows[7]), text.padEnd(56) + "┃");
@@ -3447,7 +3478,7 @@ if (mode === "--negative") {
         { kind: "resize", columns: 60, rows: 20 },
         { kind: "output", text: "\x1b[2;1H  Plugins  Browse\x1b[4;1H  ❯ ⌕ " + field },
       ]);
-    const context = { id: "N14", phase: 2, step: {} };
+    const context = { id: "N14", unshipped: everyName, step: {} };
     const expected = await frame("lin\x1b[7mt\x1b[0m");
     assert.equal(compareCells(expected, expected, context).failure, undefined);
     const moved = await frame("lint\x1b[7m \x1b[0m");
@@ -3469,7 +3500,7 @@ if (mode === "--negative") {
         { kind: "resize", columns, rows },
         { kind: "output", text: lines.join("") },
       ]);
-      const { frame: approved, changes } = staged(frame, { id: "F9", phase: 2 });
+      const { frame: approved, changes } = staged(frame, { id: "F9", unshipped: everyName });
       assert.deepEqual(
         changes.map(({ control, row }) => [control, row]),
         [["Bootstrap ^B", 5]],
@@ -3554,7 +3585,7 @@ if (mode === "--negative") {
     cancel.rows[14].cells[2][0] = "❯";
     const context = {
       id: routes[0].id,
-      phase: 1,
+      unshipped: everyName,
       step: routes[0].events[6],
       index: 6,
       unstyled: true,
@@ -3750,7 +3781,7 @@ if (mode === "--negative") {
     const scenario = {
       ...journeys({ ...wanted, fixture: { ...fixture, failure } }, false).next().value,
       events: wanted.events.slice(0, 3),
-      phase: await currentPhase(),
+      unshipped: await unshippedControls(),
     };
     const report = await withReference((source) => runLive(folder, source, scenario));
     assert.equal(report.transitions.length, 3);

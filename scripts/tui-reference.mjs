@@ -33,6 +33,7 @@ import { publishOutputStyle } from "../features/lib/published-marketplace.ts";
 import { holdStateLock } from "../features/lib/state-lock-holder.ts";
 
 import { cases, referenceDescription } from "./tui-browser-cases.mjs";
+import { lacks } from "./tui-unshipped.mjs";
 
 const pin = "a0b0e3cbfb846f1d7d836abd227ca34d931dd849";
 const repo = path.resolve(import.meta.dirname, "..");
@@ -110,8 +111,8 @@ export const removalPath = [
   { focus: 2, prune: false },
 ];
 
-export function checkRemovalForm(lines, { focus, prune }, phase) {
-  assert.ok(phase < 5, "expired removal controls");
+export function checkRemovalForm(lines, { focus, prune }, names) {
+  assert.ok(lacks(names, "removal options"), "expired removal controls");
   const actions = [
     "[ ] Keep data",
     (prune ? "[x]" : "[ ]") + " Prune unused dependencies",
