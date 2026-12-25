@@ -46,7 +46,7 @@ const CALL = { agent: "demo:plain", task: "Secret task text." } as const;
 
 const OWN_TOOL = {
   agentTool: (piName: string) =>
-    Promise.resolve(piName === "subagent" || piName === "subagent_launch"),
+    Promise.resolve(piName === "subagent" || piName.startsWith("subagent_")),
 } satisfies AgentToolCheck;
 
 type ChildEvent = "SubagentStart" | "SubagentStop" | "StopFailure";
@@ -206,10 +206,10 @@ function lifecycleOf(
 
 const START_EVENT = { agent_id: "child-1", agent_type: "demo:plain" } as const;
 
-// A check that proves both of pi-subagents' tools its own.
+// A check that proves every tool of pi-subagents its own.
 const OWN_TOOLS = {
   agentTool: (piName: string) =>
-    Promise.resolve(piName === "subagent" || piName === "subagent_launch"),
+    Promise.resolve(piName === "subagent" || piName.startsWith("subagent_")),
 } satisfies AgentToolCheck;
 
 const LAUNCH = { workflowRunId: "call-0", key: "task-1", ...CALL } as const;
@@ -320,7 +320,7 @@ describe("onUpdate", () => {
     {
       label: "a workflow call",
       toolName: "subagent",
-      args: { workflow: "review", agent: "demo:plain" },
+      args: { tasks: [CALL] },
       tools: OWN_TOOL,
     },
     {
@@ -857,12 +857,12 @@ describe("beforeToolResult", () => {
     assert.deepStrictEqual(runs, []);
   });
 
-  // The details are those that pi-subagents 0.89.2 returns for an accepted
-  // steer of a background run and for a resume, which revives the child as a
-  // new background run.
-  for (const { action, details } of [
+  // The details are those that pi-subagents returns for an accepted steer of a
+  // background run and for the resume of a child, which continues it as a new
+  // background run.
+  for (const { toolName, details } of [
     {
-      action: "steer",
+      toolName: "subagent_steer",
       details: {
         mode: "management",
         results: [],
@@ -876,7 +876,7 @@ describe("beforeToolResult", () => {
       },
     },
     {
-      action: "resume",
+      toolName: "subagent_resume",
       details: {
         mode: "single",
         runId: "run-2",
@@ -886,7 +886,7 @@ describe("beforeToolResult", () => {
       },
     },
   ]) {
-    test(`D-RG4-02: the result of an action ${action} call runs no event and writes no debug line`, async (t) => {
+    test(`D-RG4-02: the result of a ${toolName} call that names one child runs no event and writes no debug line`, async (t) => {
       // arrange
       const logged = captureDebugLog(t);
       const { executor, runs } = recordingExecutor();
@@ -897,7 +897,8 @@ describe("beforeToolResult", () => {
       const facts = await lifecycle.beforeToolResult(
         {
           ...result("call-1", details),
-          input: { action, id: "run-1", message: "Secret message." },
+          toolName,
+          input: { id: "run-1", message: "Secret message." },
         },
         host.context,
       );
@@ -1424,8 +1425,7 @@ describe("a failed child (HEVT-07)", () => {
 });
 
 const WORKFLOW_CALL = {
-  workflow: "parallel",
-  args: { tasks: [{ agent: "demo:plain", task: "Secret task text." }] },
+  tasks: [{ agent: "demo:plain", task: "Secret task text." }],
   async: false,
 } as const;
 
@@ -2099,6 +2099,48 @@ function endedChild(
 }
 
 describe("a workflow child that ends at an update (HEVT-07)", () => {
+  test("HEVT-07: the child of a subagent_workflow call starts once at its update and stops once at its end row", async (t) => {
+    // arrange
+    const file = await endedSessionFile(await sessionDirectory(t), "child-1", ANSWERED);
+    const { executor, runs } = recordingExecutor();
+    const host = noticeHost();
+    const lifecycle = lifecycleOf(childRuntime(), host.pi, executor);
+    const call = {
+      toolName: "subagent_workflow",
+      args: { script: "return 1;", async: false },
+    } as const;
+    await lifecycle.onUpdate(
+      {
+        ...childrenUpdate("call-1", [
+          workflowChild("task-1", { agent: "demo:plain", sessionFile: file }),
+        ]),
+        ...call,
+      },
+      host.context,
+    );
+    const runsAtStart = runs.map(({ pluginId }) => pluginId);
+    await lifecycle.onUpdate(
+      { ...childrenUpdate("call-1", [endedChild("task-1", "completed", file)]), ...call },
+      host.context,
+    );
+    const runsAtEnd = runs.map(({ pluginId }) => pluginId);
+
+    // act
+    await lifecycle.beforeToolResult(
+      {
+        ...workflowResult("call-1", finished([childResult("task-1", file)])),
+        toolName: call.toolName,
+        input: call.args,
+      },
+      host.context,
+    );
+
+    // assert
+    assert.deepStrictEqual(runsAtStart, ["starter"]);
+    assert.deepStrictEqual(runsAtEnd, ["starter", "stopper"]);
+    assert.strictEqual(runs.length, 2);
+  });
+
   test("HEVT-07: a completed row runs SubagentStop at once with the last assistant text of the child's session file", async (t) => {
     // arrange
     const file = await endedSessionFile(await sessionDirectory(t), "child-1", ANSWERED);
@@ -3170,6 +3212,41 @@ function backgroundLifecycle(
 }
 
 describe("a child of a background workflow (HEVT-07)", () => {
+  // A resume with no message starts a stopped workflow again, in the
+  // background.
+  for (const { toolName, input } of [
+    { toolName: "subagent_workflow", input: { script: "return 1;", async: true } },
+    { toolName: "subagent_resume", input: { id: "workflow-1" } },
+  ]) {
+    test(`HEVT-07: the workflow that a ${toolName} call started is followed, and its child starts and ends once`, async (t) => {
+      // arrange
+      const file = await endedSessionFile(await sessionDirectory(t), "child-1", ANSWERED);
+      const { executor, runs } = recordingExecutor();
+      const host = noticeHost();
+      const status = scriptedReader([
+        runningRun(statusRow("task-1", "running", file)),
+        endedRun(statusRow("task-1", "completed", file)),
+      ]);
+      const lifecycle = backgroundLifecycle(childRuntime(), host, executor, status.reader);
+      await lifecycle.beforeToolResult(
+        { ...backgroundResult("call-1"), toolName, input },
+        host.context,
+      );
+
+      // act
+      await status.nextRead();
+      await status.nextRead();
+
+      // assert
+      assert.deepStrictEqual(
+        runs.map(({ pluginId }) => pluginId),
+        ["starter", "stopper"],
+      );
+      assert.deepStrictEqual(status.reads, [RUN_DIRECTORY, RUN_DIRECTORY]);
+      assert.strictEqual(status.waits.length, 0);
+    });
+  }
+
   test("HEVT-07: a child in pi's process starts at the read that shows it running and ends at the read that shows it completed", async (t) => {
     // arrange
     const file = await endedSessionFile(await sessionDirectory(t), "child-1", ANSWERED);

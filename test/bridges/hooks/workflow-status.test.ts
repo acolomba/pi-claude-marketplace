@@ -133,6 +133,32 @@ describe("read", () => {
     assert.deepStrictEqual(status, { state: "running", rows: [] });
   });
 
+  test("HEVT-07: a child whose earlier result a relaunched workflow reuses gives no row", async (t) => {
+    // arrange
+    const directory = await runHolding(
+      t,
+      statusText({
+        state: "complete",
+        steps: [{ ...step("task-1", false), reused: true }, step("task-2", false)],
+        workflowChildren: {
+          children: [
+            { childId: "task-1", state: "completed" },
+            { childId: "task-2", state: "completed" },
+          ],
+        },
+      }),
+    );
+
+    // act
+    const status = await readWorkflowStatus(directory);
+
+    // assert
+    assert.deepStrictEqual(status, {
+      state: "complete",
+      rows: [{ childId: "task-2", state: "completed" }],
+    });
+  });
+
   test("HEVT-07: a status with no workflowChildren gives no row", async (t) => {
     // arrange
     const directory = await runHolding(

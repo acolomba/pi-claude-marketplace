@@ -20,7 +20,7 @@ last_mapped_at: 2026-10-05
 - D-RG13-01 amends NFR-5 for one guarded foreground pi-subagents child per matching `agent` hook after trust and duplicate checks. The child can make many model calls. `platform/subagent-bus.ts` starts it over `pi.events`, and the extension opens no provider client of its own.
 - The provider sees the rule, the event JSON and what the child reads with `read`, `grep`, `find` and `ls`. The child can read any file that the Pi process can read, also outside the working directory. The parent conversation is not in the task. pi-subagents saves the child's input, output and transcript by default.
 - The model choice follows D-RG12-02. An explicit name can select another provider.
-- pi-subagents does not charge the parent session. `pi.appendUsage` records the child's reported total under `claude_hook` (D-RG13-01). A check that the extension cancels stays unrecorded, although the provider can bill it.
+- pi-subagents records each child's usage in the parent session as `subagent` (D-RG13-01). The extension adds no entry of its own.
 - Without pi-subagents the check is skipped. No child starts a check, in the background or in Pi's own process, and an observed child starts none either (D-RG13-04, D-FCH-05). Untrusted project declarations, reloads, synthetic resume and command-only shutdown start none either. A load without `autoapply`, `list`, `info` without `--fetch`, `uninstall` and `marketplace remove` stay offline. See [agent hooks](../../docs/hooks-compatibility.md#agent-hooks).
 
 **MCP servers for installed MCP tool hooks**

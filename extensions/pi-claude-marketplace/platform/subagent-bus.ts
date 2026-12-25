@@ -342,9 +342,8 @@ export interface DelegationResponse {
   readonly error: string | undefined;
   /** The run that pi-subagents gave the child, when the response names one. */
   readonly runId: string | undefined;
-  /** Only structured checks expose the inner result, effective model and terminal report. */
+  /** Only structured checks expose the inner result and terminal report. */
   readonly value?: unknown;
-  readonly model?: string | undefined;
   readonly usage?:
     | {
         readonly input: number;
@@ -490,13 +489,11 @@ function structuredResponse(payload: unknown, ids: DelegationIds): DelegationRes
     return undefined;
   }
 
-  const { model } = payload as { readonly model?: unknown };
   return {
     status: payload.status,
     text: "",
     error: undefined,
     runId: runIdField(payload),
-    model: typeof model === "string" ? model : undefined,
     usage: terminalUsage(payload),
     value: structuredValue(payload),
   };

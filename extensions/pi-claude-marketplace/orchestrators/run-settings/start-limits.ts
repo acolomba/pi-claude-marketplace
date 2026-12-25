@@ -4,30 +4,31 @@
 // limits on the calls that start a child or a plugin skill or command.
 //
 // `Agent` and `Task`, bare or with `*`, limit every call of pi-subagents' own
-// tool that starts one child, and `Agent(<type>)` limits the calls for that
-// agent type. pi-subagents starts each child of a workflow, a `tasks` run, or
-// a `chain` through its workflow runner, which calls `subagent_launch` first
-// when the model can call that tool, so that call is judged as one child. A
-// whole limit therefore refuses such a run outright only when the model
-// cannot call the tool. It also
-// refuses each management action except those that start no child, an
-// unknown action included, so that an action a later pi-subagents adds is
-// refused until it is known. A `steer` passes only when the call turns its
-// recovery off, because the recovery resumes the run. `Agent(<type>)`
-// refuses each call that names the type where pi-subagents starts it: the
-// call's `agent`, any step of a `tasks` run, a `chain`, or an `append-step`,
-// a `parallel` group included, and `reviewer` for a `refine`. It refuses a
-// `schedule.create`, whose script it cannot read. A call that names no
-// agent, such as a `resume`, a `steer`, a `subagent_launch` call that resumes
-// a child, or a schedule action that runs a schedule, passes: it continues a
-// child or a schedule that an earlier call started, and the limit judges that
-// call (D-RG5-04). The agent is read as pi-subagents resolves it,
+// tools that can start or continue a child, and `Agent(<type>)` limits the
+// calls for that agent type. pi-subagents starts each child of a
+// `subagent_workflow` script, a `tasks` run, or a chain through its workflow
+// runner, which calls `subagent_launch` first when the model can call that
+// tool, so that call is judged as one child. A whole limit therefore refuses
+// such a run outright only when the model cannot call the tool. It also
+// refuses each call of another `subagent_<name>` tool except those that start
+// no child (`domain/components/hooks/subagent-tools.ts`), so that a tool or an
+// operation that a later pi-subagents adds is refused until it is known. A
+// `subagent_steer` passes only in a mode that cannot resume the run.
+// `Agent(<type>)` refuses each call that names the type where pi-subagents
+// starts it: the call's `agent`, any step of a `tasks` run or a chain, a
+// `parallel` group included, and `reviewer` for the `refine` operation of
+// `subagent_refine`. It refuses the `create` operation of `subagent_schedule`,
+// whose script it cannot read. A call that names no agent, such as a
+// `subagent_resume`, a `subagent_steer`, a `subagent_launch` call that resumes
+// a child, or a schedule operation that runs a schedule, passes: it continues
+// a child or a schedule that an earlier call started, and the limit judges
+// that call (D-RG5-04). The agent is read as pi-subagents resolves it,
 // trimmed, and a plugin agent also answers to the alias install gives its
 // file, `pi-claude-marketplace-<plugin>-<agent>` (AG-1a), so a limit on its
-// type refuses that name too. A tool named `subagent` that another package
-// provides passes (D-RG4-01). A source that proves nothing, such as a `package.json`
-// that cannot be read, a proof that fails, or a read of Pi's tools that
-// throws, refuses the call, because a limit must not fail open.
+// type refuses that name too. A tool with one of these names that another
+// package provides passes (D-RG4-01). A source that proves nothing, such as a
+// `package.json` that cannot be read, a proof that fails, or a read of Pi's
+// tools that throws, refuses the call, because a limit must not fail open.
 //
 // FMRUN-02 / D-RG5-04: Pi has no Skill tool. The model starts a plugin
 // command with `run_plugin_command` and a plugin skill by reading its staged
@@ -53,10 +54,11 @@ import {
 } from "../../bridges/hooks/mcp-tool-view.ts";
 import { toolPaths } from "../../bridges/hooks/tool-input.ts";
 import {
-  isAgentSubagentCall,
   startsWorkflowChildren,
   SUBAGENT_TOOL_NAME,
+  SUBAGENT_WORKFLOW_TOOL_NAME,
 } from "../../domain/components/hooks/agent-call.ts";
+import { startsNoSubagent } from "../../domain/components/hooks/subagent-tools.ts";
 import { hookDebugLog } from "../../shared/debug-log.ts";
 import { showHiddenCharacters } from "../../shared/hidden-characters.ts";
 import { RUN_PLUGIN_COMMAND_TOOL } from "../command-invocation.ts";
@@ -77,84 +79,14 @@ import type { AgentLimit, PiTools, ToolLimit } from "./limit-rules.ts";
 const SKILL_BLOCKED = "Skill execution blocked by permission rules";
 const SKILL_FILE = "SKILL.md";
 
-/**
- * The management actions of pi-subagents that start no child, now or on a
- * schedule. Every other action, an unknown one included, can start one
- * with no `subagent_launch` call: `resume`, `refine`, `append-step`,
- * `project.open`, and the schedule actions that run or plan a run. An
- * integration test compares it with the peer's own list of actions.
- */
-// fallow-ignore-next-line unused-export -- agentStart below reads it in production, and the peer conformance test compares it with pi-subagents' own list.
-export const NO_CHILD_ACTIONS: ReadonlySet<string> = new Set([
-  "list",
-  "get",
-  "models",
-  "children.list",
-  "guide",
-  "validate",
-  "create",
-  "update",
-  "delete",
-  "eject",
-  "disable",
-  "enable",
-  "reset",
-  "mission.create",
-  "mission.list",
-  "mission.show",
-  "mission.update",
-  "mission.resolve-decision",
-  "mission.attach-run",
-  "mission.close",
-  "worktree.discard",
-  "worktree.cleanup",
-  "lane.status",
-  "lane.recordMerge",
-  "lane.recordSupersession",
-  "refine.show",
-  "refine.rollback",
-  "inspector.open",
-  "inspector.command",
-  "inspector.status",
-  "inspector.close",
-  "project.status",
-  "project.close",
-  "status",
-  "debug.run",
-  "grant-spawn-budget",
-  "interrupt",
-  "stop",
-  "command.status",
-  "command.yield",
-  "command.cancel",
-  "dismiss",
-  "doctor",
-  "watchdog.status",
-  "watchdog.check",
-  "watchdog.configure",
-  "watchdog.recommend-model",
-  "schedule.list",
-  "schedule.show",
-  "schedule.history",
-  "schedule.pause",
-  "schedule.delete",
-]);
-
-// A `steer` that the run does not answer pauses a single background run and
-// resumes it, unless the call sets `steeringRecovery: false`.
-const STEER_ACTION = "steer";
-
 // The exposures of a tool that the model can call while it is not active.
 const CALLABLE_WHEN_INACTIVE: ReadonlySet<string> = new Set(["codemode", "deferred"]);
 
-const REFINE_ACTION = "refine";
+const REFINE_TOOL_NAME = "subagent_refine";
 
 const REFINE_AGENT = "reviewer";
 
-// A schedule runs its workflow script later, with no tool call behind it, so
-// no `subagent_launch` call asks before its children, and the agents that the
-// script names cannot be read before it runs.
-const SCHEDULE_CREATE_ACTION = "schedule.create";
+const SCHEDULE_TOOL_NAME = "subagent_schedule";
 
 type Fields = Readonly<Record<string, unknown>>;
 
@@ -162,39 +94,10 @@ function isFields(value: unknown): value is Fields {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-// pi-subagents drops a field whose value is the text "null".
-function given(value: unknown): boolean {
-  return value !== undefined && value !== "null";
-}
-
-// The management action of a `subagent` call as pi-subagents reads it,
-// trimmed, or `undefined` for none. A value that is not text names no action
-// that the judge knows, so it reads as `""`.
-function managementAction(input: Fields): string | undefined {
-  const { action } = input;
-  if (!given(action) || action === null || action === "") {
-    return undefined;
-  }
-
-  return typeof action === "string" ? action.trim() : "";
-}
-
-// Whether the call turns off the recovery of a steer: `steeringRecovery` is
-// `false` wherever the call gives it, at the top or in `options`.
-function steersWithoutRecovery(input: Fields): boolean {
-  const options = isFields(input.options) ? input.options : {};
-  const values = [input.steeringRecovery, options.steeringRecovery].filter(given);
-  return values.length > 0 && values.every((value) => value === false);
-}
-
-function startsNoChild(action: string, input: Fields): boolean {
-  return NO_CHILD_ACTIONS.has(action) || (action === STEER_ACTION && steersWithoutRecovery(input));
-}
-
 /**
- * How a call can start children, before the source proof: one child that
- * the call names (`child`), the children of a workflow, a `tasks` run, or a
- * `chain`, each of which asks `subagent_launch` when the model can call it
+ * How a call can start children, before the source proof: one child
+ * (`child`), the children of a workflow script, a `tasks` run, or a chain,
+ * each of which asks `subagent_launch` when the model can call it
  * (`workflow`), a child that no `subagent_launch` call precedes
  * (`unasked`), or none.
  */
@@ -206,51 +109,59 @@ export function agentStart(event: ToolCallEvent): AgentStart {
     return "child";
   }
 
-  if (event.toolName !== SUBAGENT_TOOL_NAME) {
+  if (
+    event.toolName !== SUBAGENT_TOOL_NAME &&
+    !event.toolName.startsWith(`${SUBAGENT_TOOL_NAME}_`)
+  ) {
     return "none";
   }
 
   const input = event.input as Fields;
-  const action = managementAction(input);
-  if (action !== undefined) {
-    return startsNoChild(action, input) ? "none" : "unasked";
+  if (event.toolName === SUBAGENT_TOOL_NAME) {
+    return startsWorkflowChildren(input) ? "workflow" : "child";
   }
 
-  if (startsWorkflowChildren(input)) {
-    return "workflow";
+  if (startsNoSubagent(event.toolName, input)) {
+    return "none";
   }
 
-  return isAgentSubagentCall(input) ? "child" : "none";
+  return event.toolName === SUBAGENT_WORKFLOW_TOOL_NAME ? "workflow" : "unasked";
 }
 
 // The objects of `list`, or none when it is not a list.
 function fieldsIn(list: unknown): readonly Fields[] {
-  return Array.isArray(list)
-    ? (list as unknown[]).filter(
-        (item): item is Fields => typeof item === "object" && item !== null && !Array.isArray(item),
-      )
-    : [];
+  return Array.isArray(list) ? (list as unknown[]).filter(isFields) : [];
 }
 
-// The steps of a `tasks` run, a `chain`, or an `append-step`, with the
-// members of each `parallel` group of a step.
+// The steps of a `tasks` run or a chain, with the members of the `parallel`
+// group of each step, which can be a list or one template.
 function workflowSteps(input: Fields): readonly Fields[] {
-  return [...fieldsIn(input.tasks), ...fieldsIn(input.chain), ...fieldsIn([input.step])].flatMap(
-    (step) => [step, ...fieldsIn(step.parallel)],
-  );
+  const chain = isFields(input.options) ? input.options.chain : undefined;
+  return [...fieldsIn(input.tasks), ...fieldsIn(chain)].flatMap((step) => [
+    step,
+    ...fieldsIn([step.parallel].flat()),
+  ]);
 }
 
 // The agents a call starts, as pi-subagents reads them: trimmed, and only
-// when a string, because it starts no child for any other value. A `refine`
+// when a string, because it starts no child for any other value. A refine
 // starts pi-subagents' `reviewer` agent, whatever agent it refines.
-function requestedAgents(input: Fields, action: string | undefined): readonly string[] {
-  if (action === REFINE_ACTION) {
+function requestedAgents(event: ToolCallEvent): readonly string[] {
+  if (event.toolName === REFINE_TOOL_NAME) {
     return [REFINE_AGENT];
   }
 
+  const input = event.input as Fields;
   return [input, ...workflowSteps(input)].flatMap(({ agent }) =>
     typeof agent === "string" ? [agent.trim()] : [],
   );
+}
+
+// A schedule runs its workflow script later, with no tool call behind it, so
+// no `subagent_launch` call asks before its children, and the agents that the
+// script names cannot be read before it runs.
+function createsSchedule(event: ToolCallEvent): boolean {
+  return event.toolName === SCHEDULE_TOOL_NAME && (event.input as Fields).op === "create";
 }
 
 // The class of a thrown value for the debug log, which never shows its text.
@@ -302,10 +213,8 @@ function agentRefusal(
     return denied("Agent");
   }
 
-  const input = event.input as Fields;
-  const action = managementAction(input);
-  const requested = requestedAgents(input, action);
-  const unread = action === SCHEDULE_CREATE_ACTION;
+  const requested = requestedAgents(event);
+  const unread = createsSchedule(event);
   const typed = limits.find(
     (limit) =>
       limit.agentType !== undefined &&
@@ -461,7 +370,8 @@ export function skillStart(
 
   const { cwd } = ctx;
   const homeFolder = home();
-  if (path.basename(toolPaths(requested, cwd, homeFolder)[0]) !== SKILL_FILE) {
+  const spellings = toolPaths(requested, cwd, homeFolder);
+  if (!spellings.some((file) => path.basename(file) === SKILL_FILE)) {
     return undefined;
   }
 

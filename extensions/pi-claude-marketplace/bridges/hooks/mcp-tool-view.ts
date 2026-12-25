@@ -15,7 +15,7 @@
 // pi-mcp-adapter's proxy rule applies. That answer comes from the first probe
 // whose reads all succeed (MHK-02, D-P5-06, D-P5-07, HOOKTOOLREAD-01).
 //
-// The view also answers whether a tool named `subagent` or `subagent_launch`
+// The view also answers whether a tool named `subagent` or `subagent_<name>`
 // is pi-subagents' own, from the tool's source (D-RG4-01, D-RG4-02). It reads
 // the tool list for those names, and its source proof keeps one answer
 // for each source path. It proves in the same way that a tool named `workflow`
@@ -42,10 +42,10 @@ type PiTool = ReturnType<ExtensionAPI["getAllTools"]>[number];
  */
 export const SUBAGENT_LAUNCH_TOOL_NAME = "subagent_launch";
 
-const AGENT_TOOL_NAMES: ReadonlySet<string> = new Set([
-  SUBAGENT_TOOL_NAME,
-  SUBAGENT_LAUNCH_TOOL_NAME,
-]);
+// Whether pi-subagents gives one of its own tools a name of this form.
+function isSubagentToolName(piName: string): boolean {
+  return piName === SUBAGENT_TOOL_NAME || piName.startsWith(`${SUBAGENT_TOOL_NAME}_`);
+}
 
 /** The tool of pi-dynamic-workflows that runs a workflow script (D-RG5-04). */
 export const WORKFLOW_TOOL_NAME = "workflow";
@@ -56,10 +56,9 @@ export const WORKFLOW_TOOL_NAME = "workflow";
  */
 export const WORKFLOW_CONTROL_TOOL_NAME = "workflow_control";
 
-const WORKFLOW_TOOL_NAMES: ReadonlySet<string> = new Set([
-  WORKFLOW_TOOL_NAME,
-  WORKFLOW_CONTROL_TOOL_NAME,
-]);
+function isWorkflowToolName(piName: string): boolean {
+  return piName === WORKFLOW_TOOL_NAME || piName === WORKFLOW_CONTROL_TOOL_NAME;
+}
 
 /** The dispatch-time view of the tools Pi lists. */
 export interface HookToolView {
@@ -73,13 +72,13 @@ export interface HookToolView {
   proxyRuleApplies(): boolean;
   /**
    * D-RG4-01: whether the tool the event names `piName` is pi-subagents' own
-   * `subagent` or `subagent_launch` tool, proved by its source and never by
+   * `subagent` or `subagent_<name>` tool, proved by its source and never by
    * its name alone.
    */
   agentTool(piName: string): Promise<boolean>;
   /**
    * D-RG5-04: what the source of the tool the event names `piName` proves. A
-   * name other than `subagent` and `subagent_launch`, and a tool Pi does not
+   * name other than `subagent` and `subagent_<name>`, and a tool Pi does not
    * list, are foreign; a read of Pi's tools that throws proves nothing.
    */
   agentToolProof(piName: string): Promise<AgentToolProof>;
@@ -159,7 +158,7 @@ function createReadFailureReporter(): (error: unknown) => void {
  * reads are not expected to throw.
  *
  * D-RG4-01: `agentTool` and `agentToolProof` read nothing for a name other
- * than `subagent` and `subagent_launch`, or when there is no Pi API.
+ * than `subagent` and `subagent_<name>`, or when there is no Pi API.
  * Otherwise they read the tool list once and ask `agentSource` about the
  * tool's source path. A tool Pi does not list is foreign, and a read that
  * throws proves nothing (D-RG5-04); `agentTool` answers false for both, so
@@ -181,9 +180,9 @@ export function createHookToolView(
   const reportReadFailure = createReadFailureReporter();
   let proxyRule: boolean | undefined;
   const sourceProof =
-    (names: ReadonlySet<string>, proofOf: ToolSourceProof) =>
+    (isKnownName: (piName: string) => boolean, proofOf: ToolSourceProof) =>
     async (piName: string): Promise<AgentToolProof> => {
-      if (pi === undefined || !names.has(piName)) {
+      if (pi === undefined || !isKnownName(piName)) {
         return "foreign";
       }
 
@@ -198,7 +197,7 @@ export function createHookToolView(
       return tool === undefined ? "foreign" : proofOf(tool.sourceInfo.path);
     };
 
-  const agentToolProof = sourceProof(AGENT_TOOL_NAMES, (sourcePath) =>
+  const agentToolProof = sourceProof(isSubagentToolName, (sourcePath) =>
     agentSource.proofOf(sourcePath),
   );
 
@@ -242,6 +241,6 @@ export function createHookToolView(
     },
     agentTool: async (piName) => (await agentToolProof(piName)) === "own",
     agentToolProof,
-    workflowToolProof: sourceProof(WORKFLOW_TOOL_NAMES, workflowSource),
+    workflowToolProof: sourceProof(isWorkflowToolName, workflowSource),
   };
 }

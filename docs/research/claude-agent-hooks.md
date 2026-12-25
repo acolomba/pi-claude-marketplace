@@ -59,6 +59,8 @@ The response had status `completed`, a structured result containing that value a
 
 ## Who records the cost
 
+This section describes pi-subagents 0.89.2. Since 0.91.0, pi-subagents records this usage itself with `appendUsage`, so the extension does not (D-RG13-01).
+
 `[installed source]` A foreground event response produces no parent subagent tool result. The event path makes no `appendUsage` call. A saved child session alone cannot establish that the parent counted the check.
 
 | Installed file                                                 | Evidence                                                                                                                                                                   |

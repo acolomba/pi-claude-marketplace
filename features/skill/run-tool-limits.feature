@@ -389,7 +389,7 @@ Feature: Skill run tool limits
       | tool result | subagent failed: Agent type 'demo:runner' has been denied by permission rule 'Agent(demo:runner)' from command.                                                                                                                                       |
 
   Scenario: An Agent limit refuses a resume of a child, and a tasks run when pi has no subagent_launch to ask before each child
-    Given pi runs with the scripted model, the tool allowlist "read,bash,subagent", and these companions:
+    Given pi runs with the scripted model, the tool allowlist "read,bash,subagent,subagent_resume", and these companions:
       | companion    |
       | pi-subagents |
     Given the marketplace "fixtures" is published as a dir source
@@ -414,21 +414,60 @@ Feature: Skill run tool limits
     Given the user has run "/claude:plugin install demo@fixtures --scope project", which did not fail
     Given the user has reloaded pi
     Given the scripted model plays these steps:
-      | reply | tool     | arguments                                                   |
-      |       | subagent | {"action":"resume","id":"run-1","message":"Go on."}         |
-      |       | subagent | {"tasks":[{"agent":"demo:runner","task":"Run the tests."}]} |
-      | Idle. |          |                                                             |
+      | reply | tool            | arguments                                                   |
+      |       | subagent_resume | {"id":"run-1","message":"Go on."}                           |
+      |       | subagent        | {"tasks":[{"agent":"demo:runner","task":"Run the tests."}]} |
+      | Idle. |                 |                                                             |
     When the user prompts "/skill:demo-guard"
     Then the model call 3 receives these messages:
       | role        | text                                                                                                                                                                                                                                                  |
       | user        | <skill name="demo-guard" location="{project dir}/.pi/pi-claude-marketplace/resources/skills/demo-guard/SKILL.md">\nReferences are relative to {project dir}/.pi/pi-claude-marketplace/resources/skills/demo-guard.\n\nKeep the runner idle.\n</skill> |
-      | assistant   | tool call subagent {"action":"resume","id":"run-1","message":"Go on."}                                                                                                                                                                                |
-      | tool result | subagent failed: Permission to use Agent has been denied.                                                                                                                                                                                             |
+      | assistant   | tool call subagent_resume {"id":"run-1","message":"Go on."}                                                                                                                                                                                           |
+      | tool result | subagent_resume failed: Permission to use Agent has been denied.                                                                                                                                                                                      |
       | assistant   | tool call subagent {"tasks":[{"agent":"demo:runner","task":"Run the tests."}]}                                                                                                                                                                        |
       | tool result | subagent failed: Permission to use Agent has been denied.                                                                                                                                                                                             |
 
-  Scenario: An Agent limit refuses a refine and a steer that can start a child, while a stop and a steer with no recovery reach pi-subagents
-    Given pi runs with the scripted model, the tool allowlist "read,bash,subagent", and these companions:
+  Scenario: An Agent limit refuses a workflow script when pi has no subagent_launch to ask before each child, while its check reaches pi-subagents
+    Given pi runs with the scripted model, the tool allowlist "read,bash,subagent,subagent_workflow", and these companions:
+      | companion    |
+      | pi-subagents |
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the agent "runner" described as "Runs the given task." with this body:
+      """
+      Run the task you are given and report what happened.
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has the skill "guard" with this skill file:
+      """
+      ---
+      name: guard
+      description: Guards the runner.
+      disallowed-tools: Agent
+      ---
+
+      Keep the runner idle.
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project", which did not fail
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply | tool              | arguments                              |
+      |       | subagent_workflow | {"script":"return 1;"}                 |
+      |       | subagent_workflow | {"script":"return 1;","validate":true} |
+      | Idle. |                   |                                        |
+    When the user prompts "/skill:demo-guard"
+    Then the model call 3 receives these messages:
+      | role        | text                                                                                                                                                                                                                                                  |
+      | user        | <skill name="demo-guard" location="{project dir}/.pi/pi-claude-marketplace/resources/skills/demo-guard/SKILL.md">\nReferences are relative to {project dir}/.pi/pi-claude-marketplace/resources/skills/demo-guard.\n\nKeep the runner idle.\n</skill> |
+      | assistant   | tool call subagent_workflow {"script":"return 1;"}                                                                                                                                                                                                    |
+      | tool result | subagent_workflow failed: Permission to use Agent has been denied.                                                                                                                                                                                    |
+      | assistant   | tool call subagent_workflow {"script":"return 1;","validate":true}                                                                                                                                                                                    |
+      | tool result | subagent_workflow returned: {"ok":true,"errors":[]}                                                                                                                                                                                                   |
+
+  Scenario: An Agent limit refuses a refine and a steer that can start a child, while a stop and a steer that waits for the turn reach pi-subagents
+    Given pi runs with the scripted model, the tool allowlist "read,bash,subagent,subagent_refine,subagent_steer,subagent_stop", and these companions:
       | companion    |
       | pi-subagents |
     Given the marketplace "fixtures" is published as a dir source
@@ -449,27 +488,71 @@ Feature: Skill run tool limits
     Given the user has run "/claude:plugin install demo@fixtures --scope project", which did not fail
     Given the user has reloaded pi
     Given the scripted model plays these steps:
-      | reply | tool     | arguments                                                                               |
-      |       | subagent | {"action":"refine","agent":"worker"}                                                    |
-      |       | subagent | {"action":"steer","id":"run-1","message":"Go on."}                                      |
-      |       | subagent | {"action":"stop","id":"run-1"}                                                          |
-      |       | subagent | {"action":"steer","id":"run-1","message":"Go on.","options":{"steeringRecovery":false}} |
-      | Idle. |          |                                                                                         |
+      | reply | tool            | arguments                                            |
+      |       | subagent_refine | {"op":"refine","agent":"worker"}                     |
+      |       | subagent_steer  | {"id":"run-1","message":"Go on."}                    |
+      |       | subagent_stop   | {"ids":["run-1"]}                                    |
+      |       | subagent_steer  | {"id":"run-1","message":"Go on.","mode":"follow_up"} |
+      | Idle. |                 |                                                      |
     When the user prompts "/skill:demo-guard"
     Then the model call 5 receives these messages:
       | role        | text                                                                                                                                                                                                                                                     |
       | user        | <skill name="demo-guard" location="{project dir}/.pi/pi-claude-marketplace/resources/skills/demo-guard/SKILL.md">\nReferences are relative to {project dir}/.pi/pi-claude-marketplace/resources/skills/demo-guard.\n\nKeep the subagents idle.\n</skill> |
-      | assistant   | tool call subagent {"action":"refine","agent":"worker"}                                                                                                                                                                                                  |
-      | tool result | subagent failed: Permission to use Agent has been denied.                                                                                                                                                                                                |
-      | assistant   | tool call subagent {"action":"steer","id":"run-1","message":"Go on."}                                                                                                                                                                                    |
-      | tool result | subagent failed: Permission to use Agent has been denied.                                                                                                                                                                                                |
-      | assistant   | tool call subagent {"action":"stop","id":"run-1"}                                                                                                                                                                                                        |
-      | tool result | subagent failed: error                                                                                                                                                                                                                                   |
-      | assistant   | tool call subagent {"action":"steer","id":"run-1","message":"Go on.","options":{"steeringRecovery":false}}                                                                                                                                               |
-      | tool result | subagent failed: error                                                                                                                                                                                                                                   |
+      | assistant   | tool call subagent_refine {"op":"refine","agent":"worker"}                                                                                                                                                                                               |
+      | tool result | subagent_refine failed: Permission to use Agent has been denied.                                                                                                                                                                                         |
+      | assistant   | tool call subagent_steer {"id":"run-1","message":"Go on."}                                                                                                                                                                                               |
+      | tool result | subagent_steer failed: Permission to use Agent has been denied.                                                                                                                                                                                          |
+      | assistant   | tool call subagent_stop {"ids":["run-1"]}                                                                                                                                                                                                                |
+      | tool result | subagent_stop failed: No stoppable async run found for 'run-1'.                                                                                                                                                                                          |
+      | assistant   | tool call subagent_steer {"id":"run-1","message":"Go on.","mode":"follow_up"}                                                                                                                                                                            |
+      | tool result | subagent_steer failed: No async run found for 'run-1'.                                                                                                                                                                                                   |
+
+  Scenario: An Agent limit refuses a new schedule, a run of a schedule, and a project pane, while the lists of schedules and runs reach pi-subagents
+    Given pi runs with the scripted model, the tool allowlist "read,bash,subagent,subagent_schedule,subagent_project,subagent_status", and these companions:
+      | companion    |
+      | pi-subagents |
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the skill "guard" with this skill file:
+      """
+      ---
+      name: guard
+      description: Guards the subagents.
+      disallowed-tools: Agent
+      ---
+
+      Keep the subagents idle.
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project", which did not fail
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply | tool              | arguments                                         |
+      |       | subagent_schedule | {"op":"create","script":"return 1;","every":"1h"} |
+      |       | subagent_schedule | {"op":"run","id":"nightly"}                       |
+      |       | subagent_project  | {"op":"open"}                                     |
+      |       | subagent_schedule | {"op":"list"}                                     |
+      |       | subagent_status   | {}                                                |
+      | Idle. |                   |                                                   |
+    When the user prompts "/skill:demo-guard"
+    Then the model call 6 receives these messages:
+      | role        | text                                                                                                                                                                                                                                                     |
+      | user        | <skill name="demo-guard" location="{project dir}/.pi/pi-claude-marketplace/resources/skills/demo-guard/SKILL.md">\nReferences are relative to {project dir}/.pi/pi-claude-marketplace/resources/skills/demo-guard.\n\nKeep the subagents idle.\n</skill> |
+      | assistant   | tool call subagent_schedule {"op":"create","script":"return 1;","every":"1h"}                                                                                                                                                                            |
+      | tool result | subagent_schedule failed: Permission to use Agent has been denied.                                                                                                                                                                                       |
+      | assistant   | tool call subagent_schedule {"op":"run","id":"nightly"}                                                                                                                                                                                                  |
+      | tool result | subagent_schedule failed: Permission to use Agent has been denied.                                                                                                                                                                                       |
+      | assistant   | tool call subagent_project {"op":"open"}                                                                                                                                                                                                                 |
+      | tool result | subagent_project failed: Permission to use Agent has been denied.                                                                                                                                                                                        |
+      | assistant   | tool call subagent_schedule {"op":"list"}                                                                                                                                                                                                                |
+      | tool result | subagent_schedule returned: No project schedules.                                                                                                                                                                                                        |
+      | assistant   | tool call subagent_status {}                                                                                                                                                                                                                             |
+      | tool result | subagent_status returned: Status target: active runs\nSpawn budget: unlimited\nActive async capacity: 0/unlimited used\nNo active async runs.                                                                                                            |
 
   Scenario: An Agent type limit refuses a refine, which starts the reviewer agent, while a resume that names no agent reaches pi-subagents
-    Given pi runs with the scripted model, the tool allowlist "read,bash,subagent", and these companions:
+    Given pi runs with the scripted model, the tool allowlist "read,bash,subagent,subagent_refine,subagent_resume", and these companions:
       | companion    |
       | pi-subagents |
     Given the marketplace "fixtures" is published as a dir source
@@ -490,18 +573,18 @@ Feature: Skill run tool limits
     Given the user has run "/claude:plugin install demo@fixtures --scope project", which did not fail
     Given the user has reloaded pi
     Given the scripted model plays these steps:
-      | reply | tool     | arguments                                           |
-      |       | subagent | {"action":"refine","agent":"worker"}                |
-      |       | subagent | {"action":"resume","id":"run-1","message":"Go on."} |
-      | Idle. |          |                                                     |
+      | reply | tool            | arguments                         |
+      |       | subagent_refine | {"op":"refine","agent":"worker"}  |
+      |       | subagent_resume | {"id":"run-1","message":"Go on."} |
+      | Idle. |                 |                                   |
     When the user prompts "/skill:demo-guard"
     Then the model call 3 receives these messages:
       | role        | text                                                                                                                                                                                                                                                    |
       | user        | <skill name="demo-guard" location="{project dir}/.pi/pi-claude-marketplace/resources/skills/demo-guard/SKILL.md">\nReferences are relative to {project dir}/.pi/pi-claude-marketplace/resources/skills/demo-guard.\n\nKeep the reviewer idle.\n</skill> |
-      | assistant   | tool call subagent {"action":"refine","agent":"worker"}                                                                                                                                                                                                 |
-      | tool result | subagent failed: Agent type 'reviewer' has been denied by permission rule 'Agent(reviewer)' from command.                                                                                                                                               |
-      | assistant   | tool call subagent {"action":"resume","id":"run-1","message":"Go on."}                                                                                                                                                                                  |
-      | tool result | subagent failed: error                                                                                                                                                                                                                                  |
+      | assistant   | tool call subagent_refine {"op":"refine","agent":"worker"}                                                                                                                                                                                              |
+      | tool result | subagent_refine failed: Agent type 'reviewer' has been denied by permission rule 'Agent(reviewer)' from command.                                                                                                                                        |
+      | assistant   | tool call subagent_resume {"id":"run-1","message":"Go on."}                                                                                                                                                                                             |
+      | tool result | subagent_resume failed: Async run id prefix 'run-1' is too short. Provide at least 8 characters.                                                                                                                                                        |
 
   @mcp
   Scenario: A skill that limits an MCP tool has the call refused before its PreToolUse hooks
@@ -809,14 +892,17 @@ Feature: Skill run tool limits
       | reply    | tool               | arguments                                                                                |
       |          | run_plugin_command | {"command":"demo:deploy"}                                                                |
       |          | read               | {"path":"{project dir}/.pi/pi-claude-marketplace/resources/skills/demo-review/SKILL.md"} |
+      |          | read               | {"path":"{project dir}/.pi/pi-claude-marketplace/resources/skills/demo-review/SKILL.md"} |
       | Stopped. |                    |                                                                                          |
     When the user prompts "/skill:demo-guard"
-    Then the model call 3 receives these messages:
+    Then the model call 4 receives these messages:
       | role        | text                                                                                                                                                                                                                                                       |
       | user        | <skill name="demo-guard" location="{project dir}/.pi/pi-claude-marketplace/resources/skills/demo-guard/SKILL.md">\nReferences are relative to {project dir}/.pi/pi-claude-marketplace/resources/skills/demo-guard.\n\nRun nothing of the plugin.\n</skill> |
       | assistant   | tool call run_plugin_command {"command":"demo:deploy"}                                                                                                                                                                                                     |
       | tool result | run_plugin_command failed: Permission to use Skill has been denied.                                                                                                                                                                                        |
       | assistant   | tool call read {"path":"{project dir}/.pi/pi-claude-marketplace/resources/skills/demo-review/SKILL.md"}                                                                                                                                                    |
+      | tool result | read failed: Permission to use Skill has been denied.                                                                                                                                                                                                      |
+      | assistant   | tool call read {"path":"{project dir}/.pi/pi-claude-marketplace/resources/skills/demo-review/SKILL.md"}                                                                                                                                                    |
       | tool result | read failed: Permission to use Skill has been denied.                                                                                                                                                                                                      |
 
   Scenario: A Skill name limit refuses a plugin command the model runs by its Claude Code name, which its Pi name shortens or its frontmatter name replaces

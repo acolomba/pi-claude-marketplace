@@ -3821,6 +3821,13 @@ const CHILD_HOOKS_ENTRY = [
 
 const BASH_TOOL_CALL = { type: "tool_call", toolName: "bash", input: { command: "date" } };
 const SUBAGENT_TOOL_CALL = { type: "tool_call", toolName: "subagent", input: {} };
+const WORKFLOW_TOOL_CALL = {
+  type: "tool_call",
+  toolName: "subagent_workflow",
+  input: { script: "return 1;" },
+};
+const RESUME_TOOL_CALL = { type: "tool_call", toolName: "subagent_resume", input: { id: "run-1" } };
+const STATUS_TOOL_CALL = { type: "tool_call", toolName: "subagent_status", input: {} };
 
 const FORK_SKILL = "hook-owner-scan";
 const FORK_SKILL_TEXT = `---\nname: ${FORK_SKILL}\ncontext: fork\n---\nScan.`;
@@ -4069,15 +4076,19 @@ const VISIBLE_LAUNCHES: ReadonlyArray<{
   readonly outcome: unknown;
   readonly unofferedOutcome: unknown;
 }> = [
-  {
-    label: "a subagent call",
-    launch: async ({ fire }) => ({
-      outcome: await fire(SUBAGENT_TOOL_CALL),
+  ...[
+    { label: "a subagent call", call: SUBAGENT_TOOL_CALL },
+    { label: "a subagent_workflow call", call: WORKFLOW_TOOL_CALL },
+    { label: "a subagent_resume call", call: RESUME_TOOL_CALL },
+  ].map(({ label, call }) => ({
+    label,
+    launch: async ({ fire }: OfferingSession) => ({
+      outcome: await fire(call),
       entries: requiredEntries(),
     }),
     outcome: [],
     unofferedOutcome: [],
-  },
+  })),
   {
     label: "a fork",
     launch: async ({ fork }) => {
@@ -4159,20 +4170,25 @@ test("D-RG6-04: a fork in a run with a tool limit holds the run's limits", async
   );
 });
 
-test("D-FCH-01: a call of another tool does not refresh the offer", async (t) => {
-  // arrange
-  const cwd = await offeringProject(t);
-  const main = await offeringSession(t, cwd, "main-session");
-  await main.start();
-  Reflect.deleteProperty(globalThis, REQUIRED_CHILD_EXTENSIONS);
+for (const { label, call, outcome } of [
+  { label: "another tool", call: BASH_TOOL_CALL, outcome: [OWNED_BLOCK] },
+  { label: "a pi-subagents tool that starts no child", call: STATUS_TOOL_CALL, outcome: [] },
+]) {
+  test(`D-FCH-01: a call of ${label} does not refresh the offer`, async (t) => {
+    // arrange
+    const cwd = await offeringProject(t);
+    const main = await offeringSession(t, cwd, "main-session");
+    await main.start();
+    Reflect.deleteProperty(globalThis, REQUIRED_CHILD_EXTENSIONS);
 
-  // act
-  const answers = await main.fire(BASH_TOOL_CALL);
+    // act
+    const answers = await main.fire(call);
 
-  // assert
-  assert.deepStrictEqual(answers, [OWNED_BLOCK]);
-  assert.strictEqual(requiredEntries(), undefined);
-});
+    // assert
+    assert.deepStrictEqual(answers, outcome);
+    assert.strictEqual(requiredEntries(), undefined);
+  });
+}
 
 for (const { label, launch, unofferedOutcome } of VISIBLE_LAUNCHES) {
   test(`D-FCH-01: ${label} goes on when the offer fails, with one debug line`, async (t) => {

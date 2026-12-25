@@ -259,21 +259,34 @@ function inputOnly(input: number) {
   return { input, output: 0, cacheRead: 0, cacheWrite: 0, cost: 0 };
 }
 
-function charge(kind: string, name: string, report: Counters) {
+function charge(kind: string, name: string, note: string, report: Counters) {
   const [provider, model] = name.split("/");
-  return {
-    kind: "claude_hook",
-    provider,
-    model,
-    note: `${kind} hook demo/PreToolUse`,
-    usage: usage(report),
-  };
+  return { kind, provider, model, note, usage: usage(report) };
 }
 
 type Activity = ReturnType<typeof readAgentActivity>;
 
-// Compare every charge to the peer response, including the cache counters
-// the faux provider estimates for an error.
+// The one charge that pi-subagents records for a check: the whole usage of its
+// response, including the cache counters the faux provider estimates.
+function childCharge({ agent, model, usage: report }: Activity["bus"][number]) {
+  assert.ok(agent && model && report);
+  const { input, output, cacheRead, cacheWrite, cost } = report;
+  assert.ok(
+    input !== undefined &&
+      output !== undefined &&
+      cacheRead !== undefined &&
+      cacheWrite !== undefined &&
+      cost !== undefined,
+  );
+  return charge("subagent", model, `${agent} {run}`, {
+    input,
+    output,
+    cacheRead,
+    cacheWrite,
+    cost,
+  });
+}
+
 function agentCharges({ bus, calls }: Activity, rows: string[][]) {
   const replies = bus.filter(({ event }) => event === "response");
   if (replies.length === 0) {
@@ -283,14 +296,7 @@ function agentCharges({ bus, calls }: Activity, rows: string[][]) {
 
   const [reply] = replies;
   assert.ok(reply?.model && reply.usage && reply.status && reply.agent);
-  const { input, output, cacheRead, cacheWrite, cost, turns, toolCalls } = reply.usage;
-  assert.ok(
-    input !== undefined &&
-      output !== undefined &&
-      cacheRead !== undefined &&
-      cacheWrite !== undefined &&
-      cost !== undefined,
-  );
+  const { input, turns, toolCalls } = reply.usage;
   assert.deepStrictEqual(replies, [reply]);
   assert.strictEqual(turns, calls.length);
   assert.strictEqual(toolCalls, turns - Number(reply.status === "failed"));
@@ -315,7 +321,7 @@ function agentCharges({ bus, calls }: Activity, rows: string[][]) {
     ]),
   );
   rows.push(["agent", reply.model, reply.status, String(turns), String(input)]);
-  return [charge("agent", reply.model, { input, output, cacheRead, cacheWrite, cost })];
+  return [childCharge(reply)];
 }
 
 interface SavedEntry {
@@ -354,7 +360,15 @@ async function parentEntries(world: ScenarioWorld, tokens: number) {
   );
   return entries
     .filter(({ type }) => type === "usage")
-    .sort((a, b) => a.note.localeCompare(b.note));
+    .sort((a, b) => a.note.localeCompare(b.note))
+    .map((entry) =>
+      Object.fromEntries(
+        Object.entries({
+          ...entry,
+          note: entry.note.replace(/^(pcm-hook-\S+) [0-9a-f-]+$/u, "$1 {run}"),
+        }).filter(([key]) => !["type", "id", "parentId", "timestamp"].includes(key)),
+      ),
+    );
 }
 
 Then(
@@ -367,21 +381,13 @@ Then(
     for (const call of await readHookModelCalls(harness)) {
       assert.deepStrictEqual([call.index, call.overflow, call.tools], [0, false, []]);
       rows.push(["prompt", call.model, "completed", "1", "333"]);
-      expected.push(charge("prompt", call.model, inputOnly(333)));
+      expected.push(
+        charge("claude_hook", call.model, "prompt hook demo/PreToolUse", inputOnly(333)),
+      );
     }
 
     assert.deepStrictEqual(rows, table.raw());
-    assert.strictEqual(entries.length, expected.length);
-    assert.deepStrictEqual(
-      entries.map((entry) =>
-        Object.fromEntries(
-          Object.entries(entry).filter(
-            ([key]) => !["type", "id", "parentId", "timestamp"].includes(key),
-          ),
-        ),
-      ),
-      expected,
-    );
+    assert.deepStrictEqual(entries, expected);
   },
 );
 
@@ -535,7 +541,7 @@ async function finishedCheck(harness: string, key: string, status: string, count
   assert.deepStrictEqual(others, []);
   const reply = checkChild(activity, request, status, count);
   assert.strictEqual(reply.usage?.toolCalls, count);
-  return { activity, request };
+  return { activity, request, reply };
 }
 
 Then(
@@ -580,5 +586,15 @@ Then(
       replies(activity).map((r) => r.requestId),
       [late.requestId, next.requestId],
     );
+  },
+);
+
+Then(
+  "the saved parent records {int} main tokens and one charge for the agent hook {string}, cancelled after {int} tool calls",
+  async function (this: ScenarioWorld, tokens: number, key: string, count: number) {
+    const { reply } = await finishedCheck(this.profileHarness(), key, "cancelled", count);
+    const expected = childCharge(reply);
+    assert.ok(expected.usage.totalTokens > 0);
+    assert.deepStrictEqual(await parentEntries(this, tokens), [expected]);
   },
 );

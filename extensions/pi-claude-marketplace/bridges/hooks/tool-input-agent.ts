@@ -77,9 +77,10 @@ function fieldsBesideTask(input: Input): Input {
   );
 }
 
-// HMAT-03: pi-subagents reads back only the task of a freshly launched
-// workflow child, so a launch rewrite may change only `prompt`, and only
-// when the launch does not resume a child. `description` is dropped.
+// HMAT-03, D-RG4-02: the workflow chose the child's agent, so a launch
+// rewrite may change only `prompt`, and only when the launch does not resume
+// a child, because pi-subagents reads nothing back from a resume.
+// `description` is dropped.
 function launchRewrite(originalInput: Record<string, unknown>, candidate: Input): DecodedToolInput {
   const others = fieldsBesideTask(toAgentToolInput(originalInput));
   if ("resume" in originalInput || !isDeepStrictEqual(fieldsBesideTask(candidate), others)) {

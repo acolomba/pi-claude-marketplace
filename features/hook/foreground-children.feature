@@ -150,11 +150,11 @@ Feature: Hook foreground children
     Given the user has run "/claude:plugin install demo@fixtures --scope user"
     Given the user has reloaded pi
     Given the scripted model plays these steps:
-      | reply                | tool     | arguments                                                                                                    |
-      |                      | subagent | {"workflow":"parallel","args":{"tasks":[{"agent":"demo:reviewer","task":"Write the notes."}]},"async":false} |
-      |                      | bash     | {"command":"echo changed > out.txt"}                                                                         |
-      | The hook refused it. |          |                                                                                                              |
-      | Nothing was written. |          |                                                                                                              |
+      | reply                | tool              | arguments                                                                                                      |
+      |                      | subagent_workflow | {"script":"return await runs.run('notes', {agent: 'demo:reviewer', task: 'Write the notes.'});","async":false} |
+      |                      | bash              | {"command":"echo changed > out.txt"}                                                                           |
+      | The hook refused it. |                   |                                                                                                                |
+      | Nothing was written. |                   |                                                                                                                |
     When the user prompts "Have the notes written."
     Then the hooks record these runs:
       | event      | session | agent type    | agent id | tool name | tool use id  | tool input                           | cwd           | transcript path | arguments | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                        | CLAUDE_PLUGIN_DATA                                   | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE | CLAUDE_CODE_CHILD_SESSION | CLAUDE_PID |
@@ -201,6 +201,40 @@ Feature: Hook foreground children
       | user        | Have the notes reviewed.                                                              |
       | assistant   | tool call subagent {"agent":"demo:reviewer","task":"Review the notes.","async":false} |
       | tool result | subagent returned: The notes have no problems.                                        |
+
+  Scenario: Under a ceiling that denies extensions, the main session runs the start and stop hooks of each workflow child before the next child launches
+    Given pi runs with the scripted model and pi-subagents, and another extension denies extensions to its subagents
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the agent "reviewer" described as "Reviews the files it is given." with this body:
+      """
+      Review the files named in the task and report every problem you find.
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has these hooks, each recording its runs:
+      | name   | event         | matcher |
+      | launch | PreToolUse    | Agent   |
+      | start  | SubagentStart |         |
+      | stop   | SubagentStop  |         |
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope user"
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply                       | tool              | arguments                                                                                                                                                                                                                 |
+      |                             | subagent_workflow | {"script":"await runs.run('notes', {agent: 'demo:reviewer', task: 'Review the notes.', async: false}); return await runs.run('index', {agent: 'demo:reviewer', task: 'Review the index.', async: false});","async":false} |
+      | The notes have no problems. |                   |                                                                                                                                                                                                                           |
+      | The index has no problems.  |                   |                                                                                                                                                                                                                           |
+      | Both reviews have ended.    |                   |                                                                                                                                                                                                                           |
+    When the user prompts "Have the notes and the index reviewed."
+    Then the hooks record these runs:
+      | event         | session | agent type    | agent id | tool name | tool use id  | tool input                                                                               | stop hook active | last assistant message      | cwd           | transcript path | agent transcript path | arguments | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                        | CLAUDE_PLUGIN_DATA                                   | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE | CLAUDE_CODE_CHILD_SESSION | CLAUDE_PID |
+      | PreToolUse    | first   |               |          | Agent     | {tool use 1} | {"prompt":"Review the notes.","subagent_type":"demo:reviewer","run_in_background":false} |                  |                             | {project dir} |                 |                       | launch    | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {agent dir}/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
+      | SubagentStart | first   | demo:reviewer | second   |           |              |                                                                                          |                  |                             | {project dir} |                 |                       | start     | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {agent dir}/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
+      | SubagentStop  | first   | demo:reviewer | second   |           |              |                                                                                          | false            | The notes have no problems. | {project dir} |                 | {child session file}  | stop      | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {agent dir}/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
+      | PreToolUse    | first   |               |          | Agent     | {tool use 2} | {"prompt":"Review the index.","subagent_type":"demo:reviewer","run_in_background":false} |                  |                             | {project dir} |                 |                       | launch    | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {agent dir}/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
+      | SubagentStart | first   | demo:reviewer | third    |           |              |                                                                                          |                  |                             | {project dir} |                 |                       | start     | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {agent dir}/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
+      | SubagentStop  | first   | demo:reviewer | third    |           |              |                                                                                          | false            | The index has no problems.  | {project dir} |                 | {child session file}  | stop      | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {agent dir}/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
 
   Scenario: A waiting subagent in an untrusted project runs the user's hooks and none of the project's
     Given the project holds a pi settings file
@@ -429,12 +463,12 @@ Feature: Hook foreground children
       """
     Given the user has reloaded pi
     Given the scripted model plays these steps:
-      | reply                       | tool     | arguments                                                                                                                     |
-      |                             | subagent | {"chain":[{"agent":"my-helper","task":"Name the notes."},{"agent":"demo:reviewer","task":"Review the notes."}],"async":false} |
-      | They are the release notes. |          |                                                                                                                               |
-      |                             | bash     | {"command":"echo from-model"}                                                                                                 |
-      | The notes have no problems. |          |                                                                                                                               |
-      | Both have ended.            |          |                                                                                                                               |
+      | reply                       | tool     | arguments                                                                                                                                 |
+      |                             | subagent | {"options":{"chain":[{"agent":"my-helper","task":"Name the notes."},{"agent":"demo:reviewer","task":"Review the notes."}]},"async":false} |
+      | They are the release notes. |          |                                                                                                                                           |
+      |                             | bash     | {"command":"echo from-model"}                                                                                                             |
+      | The notes have no problems. |          |                                                                                                                                           |
+      | Both have ended.            |          |                                                                                                                                           |
     When the user prompts "Have the notes named and reviewed."
     Then the hooks record these runs:
       | event         | session | agent type    | agent id | tool name | tool use id  | duration ms    | tool input                    | tool response                                                                      | stop hook active | last assistant message      | cwd           | transcript path | agent transcript path | arguments | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                        | CLAUDE_PLUGIN_DATA                                   | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE | CLAUDE_CODE_CHILD_SESSION | CLAUDE_PID |

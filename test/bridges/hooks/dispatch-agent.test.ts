@@ -593,7 +593,7 @@ test("a replaced session during model lookup cannot register a child", async (t)
   assert.deepStrictEqual(bus.emitted, []);
 });
 
-test("a structured denial charges the live parent once", async () => {
+test("D-RG13-01: a check leaves its usage to pi-subagents, which records each child itself", async () => {
   // arrange
   const { run, reports } = setup();
 
@@ -602,66 +602,8 @@ test("a structured denial charges the live parent once", async () => {
 
   // assert
   assert.deepStrictEqual(decision, BLOCK);
-  assert.deepStrictEqual(reports, [
-    {
-      kind: "claude_hook",
-      provider: "faux",
-      model: "faux-1",
-      note: "agent hook policy/PreToolUse",
-      usage: {
-        input: 3,
-        output: 1,
-        cacheRead: 2,
-        cacheWrite: 5,
-        totalTokens: 11,
-        cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0.01 },
-      },
-    },
-  ]);
+  assert.deepStrictEqual(reports, []);
 });
-
-for (const [label, terminal] of [
-  ["success", { ...DENIAL, result: { kind: "structured", value: { ok: true } } }],
-  ["invalid answer", { ...DENIAL, result: { kind: "text", text: "not a verdict" } }],
-  ["failure", { ...DENIAL, status: "failed" }],
-  ["cancellation", { ...DENIAL, status: "cancelled" }],
-  ["overrun", { ...DENIAL, usage: { ...USAGE, toolCalls: 51 } }],
-] as const) {
-  test(`accounts for a reported ${label} once despite progress and duplicate replies`, async () => {
-    // arrange
-    const { run, bus, reports } = setup({ answer: "started" });
-    const pending = run();
-    const request = bus.emitted.find(({ channel }) => channel === REQUEST)?.data as {
-      requestId: string;
-      ownerRunId: string;
-      nodeId: string;
-    };
-    const { requestId, ownerRunId, nodeId } = request;
-
-    // act
-    for (const tokens of [5, 11]) {
-      bus.emitRaw("prompt-template:subagent:update", {
-        requestId,
-        ownerRunId,
-        nodeId,
-        tokens,
-        usage: USAGE,
-      });
-    }
-
-    const before = [...reports];
-    bus.respond(requestId, { ...terminal, model: "other/effective" });
-    bus.respond(requestId, terminal);
-    await pending;
-
-    // assert
-    assert.deepStrictEqual(before, []);
-    assert.strictEqual(reports.length, 1);
-    assert.strictEqual(reports[0]?.provider, "other");
-    assert.strictEqual(reports[0]?.model, "effective");
-    assert.strictEqual(reports[0]?.usage.totalTokens, 11);
-  });
-}
 
 type ReplaceOwner = (t: TestContext, ctx: ExtensionContext, runtime: HooksRuntime) => void;
 
@@ -695,9 +637,9 @@ const OWNER_REPLACEMENTS: readonly { readonly change: string; readonly replace: 
 ];
 
 for (const { change, replace } of OWNER_REPLACEMENTS) {
-  test(`ignores a reported charge after ${change} replacement`, async (t) => {
+  test(`ignores the answer of a check after ${change} replacement`, async (t) => {
     // arrange
-    const { run, ctx, reports, runtime } = setup();
+    const { run, ctx, runtime } = setup();
     const pending = run();
 
     // act
@@ -705,7 +647,6 @@ for (const { change, replace } of OWNER_REPLACEMENTS) {
     const decision = await pending;
 
     // assert
-    assert.deepStrictEqual(reports, []);
     assert.deepStrictEqual(decision, { kind: "noop" });
   });
 }
@@ -737,9 +678,9 @@ for (const { change, lose } of [
     },
   },
 ]) {
-  test(`the live session still owns a terminal report after losing ${change}`, async () => {
+  test(`ignores the answer of a check after losing ${change}`, async () => {
     // arrange
-    const { run, ctx, reports, runtime } = setup();
+    const { run, ctx, runtime } = setup();
     runtime.recordProjectTrust(ctx.cwd, true);
     const caller = new AbortController();
     const registration = { live: true };
@@ -753,14 +694,13 @@ for (const { change, lose } of [
     const decision = await pending;
 
     // assert
-    assert.strictEqual(reports.length, 1);
     assert.deepStrictEqual(decision, { kind: "noop" });
   });
 }
 
-test("a cancellation before any terminal report adds no estimate", async () => {
+test("a cancellation before any terminal report closes the response listener", async () => {
   // arrange
-  const { run, ctx, reports, bus } = setup({ answer: "started" });
+  const { run, ctx, bus } = setup({ answer: "started" });
   const caller = new AbortController();
   const pending = run(ENTRY, { ...ctx, signal: caller.signal });
 
@@ -769,21 +709,5 @@ test("a cancellation before any terminal report adds no estimate", async () => {
   await pending;
 
   // assert
-  assert.deepStrictEqual(reports, []);
   assert.strictEqual(bus.listenerCount("prompt-template:subagent:response"), 0);
-});
-
-test("an append error cannot change the decision or cause a retry", async (t) => {
-  // arrange
-  const { run, pi } = setup();
-  const append = t.mock.method(pi, "appendUsage", () => {
-    throw new Error("PRIVATE");
-  });
-
-  // act
-  const decision = await run();
-
-  // assert
-  assert.deepStrictEqual(decision, BLOCK);
-  assert.strictEqual(append.mock.callCount(), 1);
 });

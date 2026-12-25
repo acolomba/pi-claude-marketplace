@@ -225,7 +225,7 @@ export interface RealChildFixtureOptions {
   readonly asyncByDefault?: boolean;
   /** Gives the plugin's MCP server `alwaysLoad: true`, so its tools are direct ones. */
   readonly mcpAlwaysLoad?: true;
-  /** Turns pi-subagents' workflow scripts off, so that one call can hold a `chain`. */
+  /** Turns pi-subagents' workflow scripts off, so that one call can hold an `options.chain`. */
   readonly workflowScripts?: false;
   /** A directory that holds the compile cache of every Pi of the run. */
   readonly compileCache?: string;
@@ -255,9 +255,9 @@ export interface RealChildOptions extends RealChildFixtureOptions {
 }
 
 /**
- * How one workflow call holds the agents' tasks: as pi-subagents' named
- * `parallel` workflow, as a `chain` whose steps run one after another, or as
- * the named `parallel` workflow run in the background (`async: true`).
+ * How one workflow call holds the agents' tasks: as the `tasks` of a
+ * `subagent` call, as the `options.chain` of one, whose steps run one after
+ * another, or as the script of a background `subagent_workflow` call.
  */
 export type RealWorkflowShape = "parallel" | "chain" | "background";
 
@@ -902,13 +902,16 @@ function taskText(agent: string): string {
 function workflowCall(
   launches: readonly ChildLaunch[],
   shape: RealWorkflowShape,
-): Readonly<Record<string, unknown>> {
+): ScriptedToolCall {
   const tasks = launches.map(({ agent }) => ({ agent, task: taskText(agent) }));
-  if (shape === "chain") {
-    return { chain: tasks, async: false };
+  if (shape === "background") {
+    const items = tasks.map((task, index) => ({ key: `task-${index + 1}`, ...task }));
+    const script = `return await runs.all(${JSON.stringify(items)});`;
+    return { tool: "subagent_workflow", arguments: { script, async: true } };
   }
 
-  return { workflow: "parallel", args: { tasks }, async: shape === "background" };
+  const work = shape === "chain" ? { options: { chain: tasks } } : { tasks };
+  return { tool: "subagent", arguments: { ...work, async: false } };
 }
 
 // The main Pi's launches: one `subagent` call for each agent, or one
@@ -924,7 +927,7 @@ function launchScripts(
     ]);
   }
 
-  return [[WORKFLOW_PROMPT, [{ tool: "subagent", arguments: workflowCall(launches, shape) }]]];
+  return [[WORKFLOW_PROMPT, [workflowCall(launches, shape)]]];
 }
 
 // The scripts of the provider: the launches, each agent's task, and the main
@@ -1279,7 +1282,7 @@ async function backgroundWorkflowSessionFiles(
   records: readonly RpcRecord[],
 ): Promise<Map<string, string>> {
   const launched = records.find(
-    (record) => record.type === "tool_execution_end" && record.toolName === "subagent",
+    (record) => record.type === "tool_execution_end" && record.toolName === "subagent_workflow",
   );
   const details = (launched?.result as { readonly details?: Record<string, unknown> } | undefined)
     ?.details;

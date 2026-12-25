@@ -139,10 +139,10 @@ Feature: Hook agent isolation
       Given the user has reloaded pi
       When the user prompts "parent only"
       Then the isolated check offers "find,grep,ls,read,structured_output" with these inspection results:
-        | call | result           |
-        | 1    |                  |
-        | 2    | bash unavailable |
-        | 3    | bash unavailable |
+        | call | result               |
+        | 1    |                      |
+        | 2    | bash unavailable     |
+        | 3    | subagent unavailable |
       Then the hooks record no runs
       Then the hooks show the user no messages
       Then the model receives these calls:

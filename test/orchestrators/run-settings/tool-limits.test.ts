@@ -474,12 +474,12 @@ for (const { label, call } of [
 
 test("D-RG5-04: the run whose limits could not reach a child refuses a resume of a child", async () => {
   // arrange
-  const view = provingView("subagent", Promise.resolve("own"));
+  const view = provingView("subagent_resume", Promise.resolve("own"));
   const judge = createToolLimitJudge(quietPi(), idleNames(), NO_INHERITED, { view });
 
   // act
   const refusal = await judge.late(
-    toolCall("subagent", { action: "resume", id: "run-1" }),
+    toolCall("subagent_resume", { id: "run-1" }),
     quietContext(),
     [],
     true,
@@ -968,18 +968,18 @@ test("D-RG4-01: an inherited Workflow passes a workflow tool from another source
 
 test("D-RG5-07: an inherited Agent refuses a resume of a child before the hooks with the child text", async () => {
   // arrange
-  const view = provingView("subagent", Promise.resolve("own"));
+  const view = provingView("subagent_resume", Promise.resolve("own"));
   const judge = createToolLimitJudge(quietPi(), idleNames(), inheritedRules("Agent"), { view });
 
   // act
   const refusal = await judge.early(
-    toolCall("subagent", { action: "resume", id: "run-1" }),
+    toolCall("subagent_resume", { id: "run-1" }),
     quietContext(),
     [],
   );
 
   // assert
-  assert.deepStrictEqual(refusal, disabledInChild("subagent"));
+  assert.deepStrictEqual(refusal, disabledInChild("subagent_resume"));
   verify(view);
 });
 
@@ -1136,19 +1136,14 @@ test("D-RG4-01: the late judge passes a hook's rewrite into a subagent tool from
   verify(view);
 });
 
-test("D-RG5-07: the late judge passes a subagent call that starts no child under an inherited Agent and proves no source", async () => {
+test("D-RG5-07: the late judge passes a pi-subagents call that starts no child under an inherited Agent and proves no source", async () => {
   // arrange
   const pi = quietPi();
   const view = quietView();
   const judge = createToolLimitJudge(pi, idleNames(), inheritedRules("Agent"), { view });
 
   // act
-  const refusal = await judge.late(
-    toolCall("subagent", { action: "list" }),
-    quietContext(),
-    [],
-    false,
-  );
+  const refusal = await judge.late(toolCall("subagent_status", {}), quietContext(), [], false);
 
   // assert
   assert.strictEqual(refusal, undefined);

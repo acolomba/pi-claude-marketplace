@@ -739,8 +739,8 @@ async function runRealWorkflow(
   recordRealChildren(world, "real workflow children", observed, childSessions(observed));
 }
 
-// HEVT-07: one `subagent` call of pi-subagents' named `parallel` workflow,
-// with `async: false`, holds a task for each agent; pi-subagents'
+// HEVT-07: one `subagent` call with `tasks` and `async: false` holds a task
+// for each agent; pi-subagents'
 // asyncByDefault decides where each child runs.
 When(
   "pi-subagents, with its async-by-default setting {word}, runs from a main pi session one foreground workflow with a real child of each of these agents of a plugin whose hooks record every event and whose stop hook would send a main session back:",
@@ -750,8 +750,8 @@ When(
   },
 );
 
-// HEVT-07: one `subagent` call of pi-subagents' named `parallel` workflow,
-// with `async: true`, holds a task for each agent; the call ends at once, and
+// HEVT-07: one `subagent_workflow` call with `async: true` holds a script
+// that runs a task for each agent; the call ends at once, and
 // pi-subagents' asyncByDefault decides where each child runs.
 When(
   "pi-subagents, with its async-by-default setting {word}, runs from a main pi session one background workflow with a real child of each of these agents of a plugin whose hooks record every event and whose stop hook would send a main session back:",
@@ -761,9 +761,9 @@ When(
   },
 );
 
-// HEVT-07: one `subagent` call with a `chain` and `async: false` runs a step
+// HEVT-07: one `subagent` call with an `options.chain` and `async: false` runs a step
 // for each agent, one after another, with pi-subagents' workflow scripts
-// turned off, as pi-subagents requires for a top-level `chain`.
+// turned off, as pi-subagents requires for a chain.
 When(
   "pi-subagents, with its async-by-default setting {word}, runs from a main pi session one foreground chain with a real child of each of these agents in turn, of a plugin whose hooks record every event and whose stop hook would send a main session back:",
   { timeout: FIXTURE_TIMEOUT_MS },

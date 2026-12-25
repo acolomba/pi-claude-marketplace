@@ -136,7 +136,7 @@ Then(
       );
       assert.deepStrictEqual(
         history.map(([speaker]) => speaker),
-        index === 0 ? [] : ["assistant", "tool result"],
+        Array.from({ length: index }, () => ["assistant", "tool result"]).flat(),
       );
       assert.strictEqual(call.fresh, true);
       return [String(index + 1), call.inspection?.at(-1) ?? ""];

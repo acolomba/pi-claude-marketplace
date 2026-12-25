@@ -735,7 +735,7 @@ function inspectionResults(messages: readonly unknown[]): string[] {
       results.push(`read returned ${text}`);
     } else if (
       isError &&
-      (toolName === "read" || toolName === "bash") &&
+      (toolName === "read" || toolName === "bash" || toolName === "subagent") &&
       text === `Tool ${toolName} not found`
     ) {
       results.push(`${toolName} unavailable`);

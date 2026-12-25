@@ -98,9 +98,11 @@ function statusOf(value: unknown): WorkflowStatus | undefined {
     return undefined;
   }
 
+  // A relaunched workflow marks the step of a child whose earlier result it
+  // took over. That child does not run again, so it gives no row.
   const inProcess = new Set(
     fieldRecords(status.steps)
-      .filter((step) => step.async === false)
+      .filter((step) => step.async === false && step.reused !== true)
       .flatMap((step) => textOf(step, "workflowKey") ?? []),
   );
   const rows = fieldRecords(fieldsOf(status.workflowChildren).children).flatMap((child) =>

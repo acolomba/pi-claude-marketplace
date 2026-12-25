@@ -951,10 +951,10 @@ describe("adaptToolCallResult", () => {
     // arrange
     const capture = createJsonCapture();
     const asked: string[] = [];
-    const input = { action: "list" };
+    const input = { tasks: [{ agent: "demo:plain", task: "Review the LICENSE." }] };
     const event = {
       type: "tool_call",
-      toolCallId: "call-list",
+      toolCallId: "call-tasks",
       toolName: "subagent",
       input,
     } satisfies ToolCallEvent;
@@ -979,7 +979,9 @@ describe("adaptToolCallResult", () => {
 
     // assert
     assert.strictEqual(adaptation, undefined);
-    assert.deepStrictEqual(input, { action: "list" });
+    assert.deepStrictEqual(input, {
+      tasks: [{ agent: "demo:plain", task: "Review the LICENSE." }],
+    });
     assert.deepStrictEqual(asked, ["subagent"]);
     assert.deepStrictEqual(capture.entries, [
       {
@@ -999,10 +1001,12 @@ describe("adaptToolCallResult", () => {
 
   test("applies a rewrite into one child start to a foreign tool named subagent (D-RG4-01)", async () => {
     // arrange
-    const input: Record<string, unknown> = { action: "list" };
+    const input: Record<string, unknown> = {
+      tasks: [{ agent: "demo:plain", task: "Review the LICENSE." }],
+    };
     const event = {
       type: "tool_call",
-      toolCallId: "call-list",
+      toolCallId: "call-tasks",
       toolName: "subagent",
       input,
     } satisfies ToolCallEvent;
@@ -1026,16 +1030,17 @@ describe("adaptToolCallResult", () => {
 
   test("applies a rewrite of a subagent call that still starts no single child, with no source read (D-RG4-02)", async () => {
     // arrange
-    const input: Record<string, unknown> = { action: "list" };
+    const input: Record<string, unknown> = {
+      tasks: [{ agent: "demo:plain", task: "Review the LICENSE." }],
+    };
     const event = {
       type: "tool_call",
-      toolCallId: "call-list",
+      toolCallId: "call-tasks",
       toolName: "subagent",
       input,
     } satisfies ToolCallEvent;
     const updatedInput = {
-      workflow: "parallel",
-      args: { tasks: [{ agent: "demo:reviewer", task: "Review the README." }] },
+      tasks: [{ agent: "demo:reviewer", task: "Review the README." }],
     };
 
     // act

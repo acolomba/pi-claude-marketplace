@@ -5117,7 +5117,7 @@ function workflowChildUpdate(sessionFile: string): ToolExecutionUpdateEvent {
     type: "tool_execution_update",
     toolCallId: "workflow-call",
     toolName: "subagent",
-    args: { workflow: "parallel", args: { tasks: [] }, async: false },
+    args: { tasks: [{ agent: "demo:plain", task: "Read." }], async: false },
     partialResult: {
       content: [],
       details: {
@@ -10425,7 +10425,7 @@ test("HEVT-07: session_shutdown ends the reads of a followed background workflow
       type: "tool_result",
       toolCallId: "workflow-call",
       toolName: "subagent",
-      input: { workflow: "parallel", args: { tasks: [] }, async: true },
+      input: { tasks: [{ agent: "demo:plain", task: "Read." }], async: true },
       content: [],
       isError: false,
       details: { mode: "workflow", asyncId: "run-1", asyncDir: root, results: [] },

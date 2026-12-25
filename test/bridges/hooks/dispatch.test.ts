@@ -11006,8 +11006,7 @@ const LAUNCH_INPUT = {
 };
 
 const WORKFLOW_INPUT = {
-  workflow: "parallel",
-  args: { tasks: [{ agent: "demo:reviewer", task: "Review the README." }] },
+  tasks: [{ agent: "demo:reviewer", task: "Review the README." }],
   async: false,
 };
 
@@ -11080,7 +11079,7 @@ describe("Agent calls (HMAT-01, D-RG4-01, D-RG4-02)", () => {
     assert.deepStrictEqual(asked, ["subagent"]);
   });
 
-  test("keeps the name subagent for a management call and asks nothing about the tool's source (D-RG4-02)", async () => {
+  test("keeps the name subagent for a chain call and asks nothing about the tool's source (D-RG4-02)", async () => {
     // arrange
     const runtime = createHooksRuntime();
     runtime.advanceGeneration();
@@ -11098,7 +11097,9 @@ describe("Agent calls (HMAT-01, D-RG4-01, D-RG4-02)", () => {
       createEventKeepingExecutor({}, received),
       createAgentToolView(true, asked),
     );
-    const event = createToolCallEvent("subagent", { agent: "demo:reviewer", action: "get" });
+    const event = createToolCallEvent("subagent", {
+      options: { chain: [{ agent: "demo:reviewer", task: "Review the README." }] },
+    });
 
     // act
     await handler(event, createExtensionContext("/workspace/agent"));

@@ -1463,7 +1463,6 @@ test("HTYP-06: a structured delegation returns the inner value and terminal usag
     error: undefined,
     runId: "run-9",
     value: verdict,
-    model: "provider/effective",
     usage: USAGE,
   });
   assert.deepStrictEqual(
@@ -1508,7 +1507,6 @@ for (const [label, result] of [
       text: "",
       error: undefined,
       runId: undefined,
-      model: undefined,
       usage: USAGE,
       value: undefined,
     });

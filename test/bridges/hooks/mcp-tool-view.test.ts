@@ -413,26 +413,33 @@ for (const own of [true, false]) {
   });
 }
 
-for (const own of [true, false]) {
-  test(`answers ${own} for the subagent_launch tool from the source proof of its path, after one tool read (D-RG4-02)`, async () => {
-    // arrange
-    const pi = mock<ToolSource>({ exactParams: true, name: "extension api" });
-    when(() => pi.getAllTools()).thenReturn([
-      toolInfo("bash"),
-      subagentTool(),
-      subagentTool("subagent_launch"),
-    ]);
-    const asked: string[] = [];
-    const hookToolView = createHookToolView(pi, agentToolSource(own, asked));
+for (const piName of [
+  "subagent_launch",
+  "subagent_workflow",
+  "subagent_resume",
+  "subagent_later_name",
+]) {
+  for (const own of [true, false]) {
+    test(`answers ${own} for the ${piName} tool from the source proof of its path, after one tool read (D-RG4-01, D-RG4-02)`, async () => {
+      // arrange
+      const pi = mock<ToolSource>({ exactParams: true, name: "extension api" });
+      when(() => pi.getAllTools()).thenReturn([
+        toolInfo("bash"),
+        subagentTool(),
+        subagentTool(piName),
+      ]);
+      const asked: string[] = [];
+      const hookToolView = createHookToolView(pi, agentToolSource(own, asked));
 
-    // act
-    const agentTool = await hookToolView.agentTool("subagent_launch");
+      // act
+      const agentTool = await hookToolView.agentTool(piName);
 
-    // assert
-    assert.strictEqual(agentTool, own);
-    assert.deepStrictEqual(asked, ["/peers/pi-subagents/bundle/index.js"]);
-    verify(pi);
-  });
+      // assert
+      assert.strictEqual(agentTool, own);
+      assert.deepStrictEqual(asked, ["/peers/pi-subagents/bundle/index.js"]);
+      verify(pi);
+    });
+  }
 }
 
 for (const proof of ["own", "foreign", "unknown"] as const) {
@@ -561,7 +568,7 @@ test("reads the package of a source path once for the subagent and subagent_laun
   verify(pi);
 });
 
-for (const piName of ["Agent", "Subagent", "subagent_Launch", "bash"]) {
+for (const piName of ["Agent", "Subagent", "subagents", "my_subagent_launch", "bash"]) {
   test(`answers false for the tool ${piName} and reads nothing (D-RG4-01)`, async () => {
     // arrange
     const pi = mock<ToolSource>({ exactParams: true, name: "extension api" });

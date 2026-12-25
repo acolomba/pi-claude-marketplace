@@ -79,7 +79,9 @@
 // waits for the ends in progress.
 
 import {
+  SUBAGENT_RESUME_TOOL_NAME,
   SUBAGENT_TOOL_NAME,
+  SUBAGENT_WORKFLOW_TOOL_NAME,
   isAgentSubagentCall,
 } from "../../domain/components/hooks/agent-call.ts";
 import { hookDebugLog } from "../../shared/debug-log.ts";
@@ -105,7 +107,7 @@ import type { HookToolFacts } from "./payloads/tool-event-facts.ts";
 import type { HooksRuntime } from "./runtime.ts";
 import type { WorkflowStatus, WorkflowStatusReader } from "./workflow-status.ts";
 
-/** The proof that a tool is pi-subagents' own `subagent` tool (D-RG4-01). */
+/** The proof that a tool is one of pi-subagents' own tools (D-RG4-01). */
 export interface AgentToolCheck {
   readonly agentTool: (piName: string) => Promise<boolean>;
 }
@@ -175,6 +177,14 @@ interface StartedChild {
   readonly agentType: string;
   readonly sessionFile: string;
 }
+
+// HEVT-07: the tools whose call can run a workflow: a `tasks` run or a chain,
+// a workflow script, and the resume that starts a stopped workflow again.
+const WORKFLOW_CALL_TOOLS: ReadonlySet<string> = new Set([
+  SUBAGENT_TOOL_NAME,
+  SUBAGENT_WORKFLOW_TOOL_NAME,
+  SUBAGENT_RESUME_TOOL_NAME,
+]);
 
 // HEVT-07: the most calls the observer follows at once.
 const MAX_CALLS = 64;
@@ -368,7 +378,7 @@ export function createSubagentLifecycle(
 
   async function isWorkflowCall(toolName: string, details: Fields): Promise<boolean> {
     return (
-      toolName === SUBAGENT_TOOL_NAME &&
+      WORKFLOW_CALL_TOOLS.has(toolName) &&
       details.mode === "workflow" &&
       (await tools.agentTool(toolName))
     );
@@ -647,7 +657,7 @@ export function createSubagentLifecycle(
 
   function claimEnds(event: ToolExecutionUpdateEvent, ctx: ExtensionContext): Promise<void>[] {
     const details = fieldsOf(fieldsOf(event.partialResult).details);
-    if (event.toolName !== SUBAGENT_TOOL_NAME || details.mode !== "workflow" || !current()) {
+    if (!WORKFLOW_CALL_TOOLS.has(event.toolName) || details.mode !== "workflow" || !current()) {
       return [];
     }
 

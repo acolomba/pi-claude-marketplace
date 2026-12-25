@@ -63,6 +63,7 @@ import { createResetScopes } from "./orchestrators/reset/reset.ts";
 import { sweepScope } from "./orchestrators/reset/sweep.ts";
 import { readChildLimits } from "./orchestrators/run-settings/child-limits.ts";
 import { createRunRecord } from "./orchestrators/run-settings/run-record.ts";
+import { agentStart } from "./orchestrators/run-settings/start-limits.ts";
 import { createToolLimitJudge } from "./orchestrators/run-settings/tool-limits.ts";
 import { scopeRootsProbe } from "./orchestrators/scope-roots.ts";
 import { createPluginNamesCache, loadPluginNames } from "./orchestrators/skill-alias-state.ts";
@@ -212,10 +213,11 @@ function createChildHooksOffering(
 }
 
 // Pi runs a tool only after all `tool_call` handlers of the call, so the
-// offer is fresh when pi-subagents launches the child.
+// offer is fresh when pi-subagents launches a child for it. Each call that can
+// start one counts, whichever of pi-subagents' tools makes it (D-FCH-01).
 function registerChildHooksOffering(pi: ExtensionAPI, childHooks: ChildHooksOffering): void {
-  pi.on("tool_call", ({ toolName }, ctx) => {
-    if (toolName === "subagent") {
+  pi.on("tool_call", (event, ctx) => {
+    if (agentStart(event) !== "none") {
       childHooks.offer(ctx);
     }
   });

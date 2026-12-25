@@ -3,7 +3,6 @@ import { verdictOf } from "../../domain/components/hooks/hook-verdict.ts";
 import { hookDebugLog } from "../../shared/debug-log.ts";
 
 import { delegateAgent, type AgentCheck } from "./agent-delegation.ts";
-import { recordAgentUsage } from "./agent-usage.ts";
 import { selectPromptModel } from "./hook-model.ts";
 import { buildPayload } from "./hook-payload.ts";
 import { createHookToolView } from "./mcp-tool-view.ts";
@@ -56,22 +55,12 @@ function captureOwner(entry: HookInvocation, ctx: ExtensionContext, runtime: Hoo
   const generation = runtime.currentGeneration();
   const lifetime = runtime.agentCheckSignal;
   const caller = ctx.signal;
-  function ownsSession(): boolean {
+  function current(): boolean {
     try {
       return (
         !lifetime.aborted &&
         generation === runtime.currentGeneration() &&
-        ctx.sessionManager.getSessionId() === session
-      );
-    } catch {
-      return false;
-    }
-  }
-
-  function current(): boolean {
-    try {
-      return (
-        ownsSession() &&
+        ctx.sessionManager.getSessionId() === session &&
         !caller?.aborted &&
         entry.isCurrentRegistration?.() === true &&
         (entry.scope === "user" || (runtime.isProjectTrusted(ctx.cwd) && ctx.isProjectTrusted()))
@@ -84,7 +73,6 @@ function captureOwner(entry: HookInvocation, ctx: ExtensionContext, runtime: Hoo
   return {
     session,
     current,
-    ownsSession,
     signal: caller ? AbortSignal.any([lifetime, caller]) : lifetime,
   };
 }
@@ -158,15 +146,7 @@ export async function dispatchAgentHook(
       companionLoaded: async () =>
         (await createHookToolView(pi).agentToolProof("subagent")) !== "foreign",
       signal: owner.signal,
-      track: (pending) => {
-        // A reported charge belongs to this session even if the rule lost authority.
-        void pending.then((terminal) => {
-          if (owner.ownsSession()) {
-            recordAgentUsage(pi, entry, model, terminal);
-          }
-        });
-        entry.trackPrompt?.(pending);
-      },
+      track: entry.trackPrompt,
     };
     const result = await delegateAgent(pi.events, ctx, runtime, check);
     if (!owner.current() || result === undefined) {

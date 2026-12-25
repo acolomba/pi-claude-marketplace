@@ -174,24 +174,53 @@ Feature: Hook agent tool
       Review the files named in the task and report every problem you find.
       """
     Given the published plugin "demo" of the marketplace "fixtures" has these hooks, each recording its runs:
-      | name    | event      | matcher | form   | output                                                                                                                                                                |
-      | rewrite | PreToolUse | *       | script | {"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"allow","updatedInput":{"agent":"demo:reviewer","task":"Review the README.","async":false}}} |
-      | guard   | PreToolUse | Agent   | script | {"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"no review"}}                                              |
+      | name    | event      | matcher    | form   | output                                                                                                                                                                |
+      | rewrite | PreToolUse | ^subagent$ | script | {"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"allow","updatedInput":{"agent":"demo:reviewer","task":"Review the README.","async":false}}} |
+      | guard   | PreToolUse | Agent      | script | {"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"no review"}}                                              |
     Given the marketplace "fixtures" is added to the user scope
     Given the user has run "/claude:plugin install demo@fixtures --scope user"
     Given the user has reloaded pi
     Given the scripted model plays these steps:
-      | reply              | tool     | arguments         |
-      |                    | subagent | {"action":"list"} |
-      | Listed the agents. |          |                   |
-    When the user prompts "List the agents."
+      | reply                       | tool     | arguments                                                                        |
+      |                             | subagent | {"tasks":[{"agent":"demo:reviewer","task":"Review the LICENSE."}],"async":false} |
+      | The reviewer did not start. |          |                                                                                  |
+    When the user prompts "Ask the reviewer to check the LICENSE."
     Then no model call holds a user message containing "Review the README."
     Then the hooks record these runs:
-      | event      | session | tool name | tool use id  | tool input        | cwd           | transcript path | arguments | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                        | CLAUDE_PLUGIN_DATA                                   | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE | CLAUDE_CODE_CHILD_SESSION | CLAUDE_PID |
-      | PreToolUse | first   | subagent  | {tool use 1} | {"action":"list"} | {project dir} |                 | rewrite   | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {agent dir}/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
+      | event      | session | tool name | tool use id  | tool input                                                                       | cwd           | transcript path | arguments | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                        | CLAUDE_PLUGIN_DATA                                   | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE | CLAUDE_CODE_CHILD_SESSION | CLAUDE_PID |
+      | PreToolUse | first   | subagent  | {tool use 1} | {"tasks":[{"agent":"demo:reviewer","task":"Review the LICENSE."}],"async":false} | {project dir} |                 | rewrite   | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {agent dir}/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
+      | PreToolUse | first   | Agent     | {tool use 2} | {"prompt":"Review the LICENSE.","subagent_type":"demo:reviewer"}                 | {project dir} |                 | guard     | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {agent dir}/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
     Then the hooks show the user these messages:
       | severity | text                                              |
       | info     | PreToolUse:subagent ignored input rewrite (value) |
+
+  Scenario: A PreToolUse hook on Agent does not run for a call that continues a subagent
+    Given pi runs with the scripted model and these companions:
+      | companion    |
+      | pi-subagents |
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the agent "reviewer" described as "Reviews the files it is given." with this body:
+      """
+      Review the files named in the task and report every problem you find.
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has these hooks, each recording its runs:
+      | name   | event      | matcher | form   | output                                                                                                                   |
+      | before | PreToolUse | *       |        |                                                                                                                          |
+      | guard  | PreToolUse | Agent   | script | {"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"no review"}} |
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope user"
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply             | tool            | arguments                                            |
+      |                   | subagent_resume | {"id":"no-such-run","message":"Review the LICENSE."} |
+      | No reviewer runs. |                 |                                                      |
+    When the user prompts "Ask the reviewer to go on with the LICENSE."
+    Then the hooks record these runs:
+      | event      | session | tool name       | tool use id  | tool input                                           | cwd           | transcript path | arguments | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                        | CLAUDE_PLUGIN_DATA                                   | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE | CLAUDE_CODE_CHILD_SESSION | CLAUDE_PID |
+      | PreToolUse | first   | subagent_resume | {tool use 1} | {"id":"no-such-run","message":"Review the LICENSE."} | {project dir} |                 | before    | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {agent dir}/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
 
   Scenario: A foreign subagent tool keeps its own name, input, and result in the tool hooks
     Given pi runs with the scripted model and a foreign subagent tool
@@ -300,14 +329,14 @@ Feature: Hook agent tool
     Given the user has run "/claude:plugin install demo@fixtures --scope user"
     Given the user has reloaded pi
     Given the scripted model plays these steps:
-      | reply                       | tool     | arguments                                                                                                      |
-      |                             | subagent | {"workflow":"parallel","args":{"tasks":[{"agent":"demo:reviewer","task":"Review the README."}]},"async":false} |
-      | The workflow could not run. |          |                                                                                                                |
+      | reply                       | tool     | arguments                                                                       |
+      |                             | subagent | {"tasks":[{"agent":"demo:reviewer","task":"Review the README."}],"async":false} |
+      | The workflow could not run. |          |                                                                                 |
     When the user prompts "Ask the reviewer to check the README."
     Then the hooks record these runs:
-      | event      | session | tool name | tool use id  | tool input                                                                                                     | cwd           | transcript path | arguments | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                        | CLAUDE_PLUGIN_DATA                                   | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE | CLAUDE_CODE_CHILD_SESSION | CLAUDE_PID |
-      | PreToolUse | first   | subagent  | {tool use 1} | {"workflow":"parallel","args":{"tasks":[{"agent":"demo:reviewer","task":"Review the README."}]},"async":false} | {project dir} |                 | watch     | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {agent dir}/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
-      | PreToolUse | first   | Agent     | {tool use 2} | {"prompt":"Review the README.","subagent_type":"demo:reviewer"}                                                | {project dir} |                 | guard     | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {agent dir}/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
+      | event      | session | tool name | tool use id  | tool input                                                                      | cwd           | transcript path | arguments | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                        | CLAUDE_PLUGIN_DATA                                   | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE | CLAUDE_CODE_CHILD_SESSION | CLAUDE_PID |
+      | PreToolUse | first   | subagent  | {tool use 1} | {"tasks":[{"agent":"demo:reviewer","task":"Review the README."}],"async":false} | {project dir} |                 | watch     | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {agent dir}/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
+      | PreToolUse | first   | Agent     | {tool use 2} | {"prompt":"Review the README.","subagent_type":"demo:reviewer"}                 | {project dir} |                 | guard     | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {agent dir}/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
     Then no model call holds a user message containing "Review the README."
 
   Scenario: A PreToolUse hook rewrites the task of a workflow child
@@ -330,10 +359,10 @@ Feature: Hook agent tool
     Given the user has run "/claude:plugin install demo@fixtures --scope user"
     Given the user has reloaded pi
     Given the scripted model plays these steps:
-      | reply                           | tool     | arguments                                                                                                      |
-      |                                 | subagent | {"workflow":"parallel","args":{"tasks":[{"agent":"demo:reviewer","task":"Review the README."}]},"async":false} |
-      | The LICENSE has no problems.    |          |                                                                                                                |
-      | The reviewer found no problems. |          |                                                                                                                |
+      | reply                           | tool              | arguments                                                                                                         |
+      |                                 | subagent_workflow | {"script":"return await runs.run('review', {agent: 'demo:reviewer', task: 'Review the README.'});","async":false} |
+      | The LICENSE has no problems.    |                   |                                                                                                                   |
+      | The reviewer found no problems. |                   |                                                                                                                   |
     When the user prompts "Ask the reviewer to check the README."
     Then the model call 2 receives these messages:
       | role | text                     |
@@ -365,10 +394,10 @@ Feature: Hook agent tool
     Given the user has run "/claude:plugin install demo@fixtures --scope user"
     Given the user has reloaded pi
     Given the scripted model plays these steps:
-      | reply                           | tool     | arguments                                                                                                      |
-      |                                 | subagent | {"workflow":"parallel","args":{"tasks":[{"agent":"demo:reviewer","task":"Review the README."}]},"async":false} |
-      | The README has no problems.     |          |                                                                                                                |
-      | The reviewer found no problems. |          |                                                                                                                |
+      | reply                           | tool     | arguments                                                                       |
+      |                                 | subagent | {"tasks":[{"agent":"demo:reviewer","task":"Review the README."}],"async":false} |
+      | The README has no problems.     |          |                                                                                 |
+      | The reviewer found no problems. |          |                                                                                 |
     When the user prompts "Ask the reviewer to check the README."
     Then the hooks record these runs:
       | event         | session | tool name | tool use id  | tool input                                                      | agent type    | agent id | cwd           | transcript path | arguments | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                        | CLAUDE_PLUGIN_DATA                                   | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE | CLAUDE_CODE_CHILD_SESSION | CLAUDE_PID |
@@ -402,17 +431,17 @@ Feature: Hook agent tool
     Given the user has run "/claude:plugin install demo@fixtures --scope user"
     Given the user has reloaded pi
     Given the scripted model plays these steps:
-      | reply                       | tool     | arguments                                                                        |
-      |                             | subagent | {"tasks":[{"agent":"demo:reviewer","task":"Review the README."}],"async":false}  |
-      |                             | subagent | {"chain":[{"agent":"demo:reviewer","task":"Review the LICENSE."}],"async":false} |
-      | The children could not run. |          |                                                                                  |
+      | reply                       | tool     | arguments                                                                                    |
+      |                             | subagent | {"tasks":[{"agent":"demo:reviewer","task":"Review the README."}],"async":false}              |
+      |                             | subagent | {"options":{"chain":[{"agent":"demo:reviewer","task":"Review the LICENSE."}]},"async":false} |
+      | The children could not run. |          |                                                                                              |
     When the user prompts "Ask the reviewer to check the README and the LICENSE."
     Then the hooks record these runs:
-      | event      | session | tool name | tool use id  | tool input                                                                       | cwd           | transcript path | arguments | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                        | CLAUDE_PLUGIN_DATA                                   | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE | CLAUDE_CODE_CHILD_SESSION | CLAUDE_PID |
-      | PreToolUse | first   | subagent  | {tool use 1} | {"tasks":[{"agent":"demo:reviewer","task":"Review the README."}],"async":false}  | {project dir} |                 | watch     | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {agent dir}/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
-      | PreToolUse | first   | Agent     | {tool use 2} | {"prompt":"Review the README.","subagent_type":"demo:reviewer"}                  | {project dir} |                 | guard     | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {agent dir}/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
-      | PreToolUse | first   | subagent  | {tool use 3} | {"chain":[{"agent":"demo:reviewer","task":"Review the LICENSE."}],"async":false} | {project dir} |                 | watch     | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {agent dir}/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
-      | PreToolUse | first   | Agent     | {tool use 4} | {"prompt":"Review the LICENSE.","subagent_type":"demo:reviewer"}                 | {project dir} |                 | guard     | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {agent dir}/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
+      | event      | session | tool name | tool use id  | tool input                                                                                   | cwd           | transcript path | arguments | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                        | CLAUDE_PLUGIN_DATA                                   | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE | CLAUDE_CODE_CHILD_SESSION | CLAUDE_PID |
+      | PreToolUse | first   | subagent  | {tool use 1} | {"tasks":[{"agent":"demo:reviewer","task":"Review the README."}],"async":false}              | {project dir} |                 | watch     | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {agent dir}/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
+      | PreToolUse | first   | Agent     | {tool use 2} | {"prompt":"Review the README.","subagent_type":"demo:reviewer"}                              | {project dir} |                 | guard     | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {agent dir}/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
+      | PreToolUse | first   | subagent  | {tool use 3} | {"options":{"chain":[{"agent":"demo:reviewer","task":"Review the LICENSE."}]},"async":false} | {project dir} |                 | watch     | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {agent dir}/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
+      | PreToolUse | first   | Agent     | {tool use 4} | {"prompt":"Review the LICENSE.","subagent_type":"demo:reviewer"}                             | {project dir} |                 | guard     | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {agent dir}/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
     Then no model call holds a user message containing "Review the README."
     Then no model call holds a user message containing "Review the LICENSE."
 
@@ -429,21 +458,21 @@ Feature: Hook agent tool
       Review the files named in the task and report every problem you find.
       """
     Given the published plugin "demo" of the marketplace "fixtures" has these hooks, each recording its runs:
-      | name  | event      | matcher    | form   | output                                                                                                                              |
-      | watch | PreToolUse | ^subagent$ |        |                                                                                                                                     |
-      | guard | PreToolUse | Agent      | script | {"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"no workflow children"}} |
+      | name  | event      | matcher             | form   | output                                                                                                                              |
+      | watch | PreToolUse | ^subagent_workflow$ |        |                                                                                                                                     |
+      | guard | PreToolUse | Agent               | script | {"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"no workflow children"}} |
     Given the marketplace "fixtures" is added to the user scope
     Given the user has run "/claude:plugin install demo@fixtures --scope user"
     Given the user has reloaded pi
     Given the scripted model plays these steps:
-      | reply                                  | tool     | arguments                                                                                       |
-      |                                        | subagent | {"workflow":"parallel","args":{"tasks":[{"agent":"demo:reviewer","task":"Review the README."}]}} |
-      | The workflow runs in the background.   |          |                                                                                                 |
-      | The reviewer did not start.            |          |                                                                                                 |
-      | The workflow ended.                    |          |                                                                                                 |
+      | reply                                | tool              | arguments                                                                                           |
+      |                                      | subagent_workflow | {"script":"return await runs.run('review', {agent: 'demo:reviewer', task: 'Review the README.'});"} |
+      | The workflow runs in the background. |                   |                                                                                                     |
+      | The reviewer did not start.          |                   |                                                                                                     |
+      | The workflow ended.                  |                   |                                                                                                     |
     When the user prompts "Ask the reviewer to check the README.", and the hooks record 2 runs while the model answers 4 calls
     Then the hooks record these runs:
-      | event      | session | tool name | tool use id  | tool input                                                                                      | cwd           | transcript path | arguments | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                        | CLAUDE_PLUGIN_DATA                                   | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE | CLAUDE_CODE_CHILD_SESSION | CLAUDE_PID |
-      | PreToolUse | first   | subagent  | {tool use 1} | {"workflow":"parallel","args":{"tasks":[{"agent":"demo:reviewer","task":"Review the README."}]}} | {project dir} |                 | watch     | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {agent dir}/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
-      | PreToolUse | first   | Agent     | {tool use 2} | {"prompt":"Review the README.","subagent_type":"demo:reviewer"}                                 | {project dir} |                 | guard     | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {agent dir}/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
+      | event      | session | tool name         | tool use id  | tool input                                                                                          | cwd           | transcript path | arguments | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                        | CLAUDE_PLUGIN_DATA                                   | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE | CLAUDE_CODE_CHILD_SESSION | CLAUDE_PID |
+      | PreToolUse | first   | subagent_workflow | {tool use 1} | {"script":"return await runs.run('review', {agent: 'demo:reviewer', task: 'Review the README.'});"} | {project dir} |                 | watch     | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {agent dir}/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
+      | PreToolUse | first   | Agent             | {tool use 2} | {"prompt":"Review the README.","subagent_type":"demo:reviewer"}                                     | {project dir} |                 | guard     | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {agent dir}/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
     Then no model call holds a user message containing "Review the README."
