@@ -969,6 +969,43 @@ Feature: Skill fork
       | tool result | bash failed: Permission to use Bash with command rm notes.txt has been denied.                                            |
     Then the project file "notes.txt" has the text "kept" after a tool hook
 
+  Scenario: A PreToolUse hook blocks a call of a waiting fork
+    Given pi runs with the scripted model and these companions:
+      | companion    |
+      | pi-subagents |
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the skill "fork" with this skill file:
+      """
+      ---
+      name: fork
+      description: Write the notes.
+      context: fork
+      background: false
+      ---
+
+      Write the notes.
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has these hooks, each recording its runs:
+      | name  | event      | matcher | form   | output                                                                                                                      |
+      | guard | PreToolUse | Write   | script | {"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"no new files"}} |
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project", which did not fail
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply | tool  | arguments                              |
+      |       | write | {"path":"out.txt","content":"changed"} |
+      | Done. |       |                                        |
+    When the user prompts "/skill:demo-fork"
+    Then the model call 2 receives these messages:
+      | role        | text                                                                                                                       |
+      | user        | task Base directory for this skill: {project dir}/.pi/pi-claude-marketplace/resources/skills/demo-fork\n\nWrite the notes. |
+      | assistant   | tool call write {"path":"out.txt","content":"changed"}                                                                     |
+      | tool result | write failed: PreToolUse:Write hook error: no new files                                                                    |
+    Then the project has no file "out.txt" after the fork
+
   Scenario: A waiting fork still refuses a tool that its disallowed-tools names when a hook fails
     Given pi runs with the scripted model and these companions:
       | companion    |
