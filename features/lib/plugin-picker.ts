@@ -303,9 +303,7 @@ export function isControlRow(line: string): boolean {
 export function pickerControls(lines: readonly string[]): string[] {
   return lines
     .filter((line) => isControlRow(line) && !/^ {2}[❯ ] ⌕ /u.test(line))
-    .map((line) =>
-      line.replace(/ {3}(?:Add marketplace \^N|Actions \^A|Bootstrap \^B).*$/u, "").trim(),
-    );
+    .map((line) => line.replace(/ {3}(?:Add marketplace \^N|Bootstrap \^B).*$/u, "").trim());
 }
 
 /** The search field as the terminal draws it. */

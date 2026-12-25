@@ -464,6 +464,7 @@ const hiddenRows = [
   [5, "    [ ] Prune unused dependencies"],
   [5, "    Update plugins"],
   [5, "    Reinstall plugins"],
+  [5, "    Prune unused dependencies"],
   [6, "    Update marketplace"],
   [6, "    Enable autoupdate"],
   [6, "    Remove marketplace"],
@@ -1123,13 +1124,24 @@ function nameFetch(frame, context, changes) {
   }
 }
 
+/** Until later phases, Actions of Installed holds only a fetch, so Pi needs a git plugin for it. */
+function offersFetch({ id }) {
+  return cases.some(
+    (item) =>
+      item.id === id &&
+      item.fixture.plugins.some(({ sourceType, remote }) => sourceType === "git" || remote),
+  );
+}
+
 function stageLocal(frame, context, changes) {
   alphabeticalSummary(frame, context, changes);
   // At 60 and 61 columns Filters with a count starts the second row of controls.
   const wrappedFilters = rowText(frame.rows[4]).startsWith("    Filters (");
+  const isMarkets = rowText(frame.rows[3]).includes("Add marketplace");
+  const installedDue = offersFetch(context) ? 0 : 5;
   for (const [label, due] of [
     ["Bootstrap ^B", 6],
-    ["Actions ^A", rowText(frame.rows[3]).includes("Add marketplace") ? 6 : 5],
+    ["Actions ^A", isMarkets ? 6 : installedDue],
     ["Add marketplace ^N", 6],
   ]) {
     const change = applyControl(
@@ -1158,7 +1170,9 @@ function stageLocal(frame, context, changes) {
 
   for (const [line, row] of frame.rows.entries()) {
     const [, mark] =
-      /^ {2}[❯ ] \[ \] ([○⊖◌] )(?:formatter|lint|app|lib|ghp|pin)/u.exec(rowText(row)) ?? [];
+      /^ {2}[❯ ] \[ \] ([○⊖◌] )(?:formatter|lint|app|lib|ghp|pin|one|two|three)/u.exec(
+        rowText(row),
+      ) ?? [];
     if (mark) {
       const change = applyControl(
         frame,
@@ -1896,6 +1910,13 @@ const lengths = {
   "X3-scope": 9,
   "X4-keep": 21,
   "X5-fail": 15,
+  "X6-market": 17,
+  "X7-all": 11,
+  "X8-none": 13,
+  "X9-cancel": 12,
+  "X10-again": 13,
+  "X11-closed": 8,
+  "X12-lock": 12,
 };
 for (const [target, install, second, pending] of [
   ["user-base", 7, 9, 10],
@@ -3108,6 +3129,19 @@ if (mode === "--negative") {
     assert.equal(await next(["  ❯ Uninstall"]), undefined);
     assert.equal(await next(["  ❯ Bootstrap ^B"]), undefined);
   });
+  test("Installed keeps its Actions only with a git plugin", async () => {
+    const controls = "    Scope ^S: (x) All  ( ) Project  ( ) User   Actions ^A";
+    const strip =
+      "  Plugins  Browse  \x1b[7mInstalled\x1b[0m  Marketplaces  Pending  Messages  Settings";
+    for (const [id, kept] of [
+      ["X7-all", true],
+      ["D6", false],
+    ]) {
+      const frame = await draw(80, 24, [strip, "", controls, "", "  ❯ ● app"]);
+      const { frame: approved } = staged(frame, { id, phase: 3 });
+      assert.equal(rowText(approved.rows[3]).endsWith("Actions ^A"), kept, id);
+    }
+  });
   test("only Messages says fetch where the pin says info --fetch", async () => {
     const command = "/claude:plugin info --fetch ghp@gits --scope project";
     for (const tab of ["Messages", "Browse"]) {
@@ -3568,6 +3602,13 @@ if (mode === "--negative") {
       "X3",
       "X4",
       "X5",
+      "X6",
+      "X7",
+      "X8",
+      "X9",
+      "X10",
+      "X11",
+      "X12",
     ]) {
       const examples = cases.filter(({ id }) => id.split("-")[0] === route);
       assert.ok(examples.length, `missing route ${route}`);

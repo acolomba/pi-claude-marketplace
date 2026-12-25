@@ -26,6 +26,12 @@ for (const { title, selection, expected } of [
     selection: { action: "fetch", marketplace: "tools", scope: "user" },
     expected: "@tools --scope user",
   },
+  {
+    title: "the plugins of a scope",
+    selection: { action: "fetch", scope: "project" },
+    expected: "--scope project",
+  },
+  { title: "every plugin", selection: { action: "fetch" }, expected: "" },
 ] as const) {
   test("names " + title + " in the arguments of its command", () => {
     // act
@@ -42,6 +48,7 @@ test("PBO-04: shows the command that a user could type, with the same arguments"
     shownCommand({ ...base, action, local: true }),
   );
   const fetch = shownCommand({ ...base, action: "fetch" });
+  const fetchAll = shownCommand({ action: "fetch" });
 
   // assert
   assert.deepStrictEqual(
@@ -51,6 +58,7 @@ test("PBO-04: shows the command that a user could type, with the same arguments"
     ),
   );
   assert.equal(fetch, "/claude:plugin fetch app@tools --scope project");
+  assert.equal(fetchAll, "/claude:plugin fetch");
 });
 
 for (const { title, line, expected } of [

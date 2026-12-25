@@ -427,6 +427,7 @@ function hiddenLabels(lines) {
     "Update marketplace",
     "Update plugins",
     "Reinstall plugins",
+    "Prune unused dependencies",
     "Enable autoupdate",
     "Remove marketplace",
     "Update now",
@@ -1240,7 +1241,12 @@ async function checkSearch(app, size, text, argument) {
     assert.equal(await scrollbar(events), bar?.[1] ?? "");
   } else if (text === "the plugin browser shows these controls:") {
     const lines = app.render().map(stripVTControlCharacters);
-    assert.deepEqual(pickerControls(lines), argument.docString.content.split("\n"));
+    // Actions of Installed holds only a fetch until later phases, so it needs a git plugin.
+    const hasGit = app.plugins.some(({ sourceType }) => sourceType === "git");
+    assert.deepEqual(
+      pickerControls(lines).map((row) => (hasGit ? row : row.replace(/ {3}Actions \^A$/u, ""))),
+      argument.docString.content.split("\n"),
+    );
   } else if (text === "the plugin browser shows these hints:") {
     assert.deepEqual(hints(app), argument.docString.content.split("\n"));
   } else {
@@ -1577,12 +1583,14 @@ async function replayEntry(Browser, fixture, size, steps, setup, palette) {
 // These scenarios need Pi's own modes, files, processes or errors. The
 // prototype models none of them.
 const onlyInPi = new Set([
+  "A canceled fetch can start again at once",
   "A changed generation blocks the confirmed install",
   "A concurrent install in the same layer is refused without another write",
   "A dependency already installed is reported as skipped",
   "A failed fetch keeps the version that was there",
   "A failed install leaves the browser usable",
   "A failed refresh cannot erase the installation result",
+  "A held scope fails only its own plugins",
   "A missing offer in an existing project marketplace prevents fallback",
   "A no-op never reports a new installation",
   "A refused reload keeps the notice and says what to do",
@@ -1600,9 +1608,11 @@ const onlyInPi = new Set([
   "Browse separates addable plugins from installed and unavailable records",
   "Browse with an argument is rejected",
   "Browsing outside the terminal UI is refused with a pointer to list",
+  "Canceling a fetch says what was fetched and what was not",
   "Cancelling on the first screen leaves both scopes unchanged",
   "Catalog text cannot forge an action",
   "Closing during installation lets the real command finish once",
+  "Closing the browser cancels the fetch that runs",
   "Interrupting the browser returns control to Pi",
   "JSON mode directs both browser commands to list",
   "Noninteractive browse rejects arguments before opening the browser",

@@ -2149,6 +2149,94 @@ test("PBC-05: a fetch that an error ends says once what the command printed, and
   assert.match(String(result), /^⊘ Skipped.*hook.* Command failed unexpectedly\.$/u);
 });
 
+/** Two marketplaces of the project offer a git plugin each, and `official` has one installed. */
+async function seedInstalledAndGit(t: TestContext) {
+  const { cwd } = await createHermeticScope(t, "actions");
+  await seedMarketplace(cwd, "official", oneInstalledPlugin());
+  await seedMarketplace(cwd, "extras");
+  const catalog = path.join(cwd, "marketplaces", "extras", ".claude-plugin", "marketplace.json");
+  const plugins = [{ name: "alpha", source: gitSource }];
+  await writeFile(catalog, JSON.stringify({ name: "extras", plugins }));
+  return cwd;
+}
+
+const extra: FetchedSource = { ...alpha, marketplace: "extras" };
+const extraRows: MarketplaceNotificationMessage[] = [
+  { name: "extras", scope: "project", plugins: [{ status: "available", name: "alpha" }] },
+];
+const unreadRow = (name: string, reason: "unparseable" | "unreadable") =>
+  ({
+    name,
+    scope: "project",
+    status: "failed",
+    severity: "error",
+    reasons: [reason],
+    plugins: [],
+  }) satisfies MarketplaceNotificationMessage;
+
+for (const { title, keys = [], expected = "", rows, events, result, causes = [] } of [
+  {
+    title: "of both scopes runs the command without arguments",
+    rows: extraRows,
+    events: eventsOf([extra, "fetched"]),
+    result: "✓ Fetched 1 plugin.",
+  },
+  {
+    title: "of a scope names it",
+    keys: ["\x1b[B"],
+    expected: "--scope project",
+    rows: extraRows,
+    events: eventsOf([extra, "fetched"]),
+    result: "✓ Fetched 1 plugin.",
+  },
+  {
+    title: "does not count a catalog that cannot be read",
+    rows: [...extraRows, unreadRow("official", "unparseable")],
+    events: eventsOf([extra, "fetched"]),
+    result: "⊘ Fetched 1 plugin. Cannot read official [project].",
+    causes: ["official [project]: unparseable."],
+  },
+  {
+    title: "names the one catalog that kept it from a source",
+    rows: [unreadRow("official", "unparseable")],
+    events: eventsOf(),
+    result: "⊘ Fetch failed for official: unparseable.",
+  },
+  {
+    title: "names each catalog that kept it from a source",
+    rows: [unreadRow("official", "unparseable"), unreadRow("extras", "unreadable")],
+    events: eventsOf(),
+    result: "⊘ Fetch failed. Cannot read official [project]. Cannot read extras [project].",
+    causes: ["official [project]: unparseable.", "extras [project]: unreadable."],
+  },
+] satisfies {
+  title: string;
+  keys?: string[];
+  expected?: string;
+  rows: MarketplaceNotificationMessage[];
+  events: FetchProgress[];
+  result: string;
+  causes?: string[];
+}[]) {
+  test("PBC-05: a fetch of every plugin " + title, async (t) => {
+    // arrange
+    const cwd = await seedInstalledAndGit(t);
+    const fetch = fetchThat(rows, events, expected);
+    const browser = await mount(cwd, { pluginInfo: inspect, fetch });
+    browser.press(right, "\x01", enter, ...keys);
+
+    // act
+    const shown = await browser.choose();
+    const message = browser.press(escape, right, right, enter);
+
+    // assert
+    const end = message.findIndex((row) => row.includes("Scope:"));
+    assert.equal(shown.at(-1), result);
+    assert.deepStrictEqual(message.slice(1, end), [result.slice(2), ...causes]);
+    await browser.close();
+  });
+}
+
 for (const name of ["two words", "at@sign", "o'quote"]) {
   test("refuses to fetch a marketplace whose name no command can hold: " + name, async (t) => {
     // arrange

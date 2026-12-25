@@ -225,6 +225,10 @@ function selectedHandler(
 function targetOf({ plugin, marketplace }: PickerResult): PluginCommandTarget | undefined {
   // The parser splits on the first @ and treats quotes and spaces as syntax.
   const isTypable = (name: string) => name !== "" && !/[\s"'\p{Cc}\p{Bidi_Control}]/u.test(name);
+  if (marketplace === undefined) {
+    return { kind: "all" };
+  }
+
   if (marketplace.includes("@") || !isTypable(marketplace)) {
     return undefined;
   }

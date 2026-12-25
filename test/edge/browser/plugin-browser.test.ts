@@ -3817,6 +3817,9 @@ const toMessages = [enter, enter, enter, escape, right, right, right];
 const toMessage = [...toMessages, enter];
 const toClearing = [...toMessages, clearKey];
 const toMarket = [right, right, enter];
+const actionsKey = "\x01";
+const toActions = [right, actionsKey];
+const toScopes = [...toActions, enter];
 const toMarketMessage = [...toMarket, down, enter, escape, right, enter];
 
 // Each control with the way to its page, and the keys that do what a click on it does.
@@ -3834,6 +3837,10 @@ const pointerTargets = [
   { title: "menu row", text: "Info", route: [enter], keys: [down] },
   { title: "Fetch row", text: "Fetch", route: [down, enter], keys: [down] },
   { title: "marked Fetch row", text: "❯ Fetch", route: [down, enter, down], keys: [enter] },
+  { title: "Actions control", text: "Actions ^A", route: [right], keys: [actionsKey] },
+  { title: "action of Installed", text: "❯ Fetch plugins", route: toActions, keys: [enter] },
+  { title: "scope of a fetch", text: "Project\n", route: toScopes, keys: [down] },
+  { title: "marked scope of a fetch", text: "❯ All", route: toScopes, keys: [enter] },
   { title: "Fetch plugins row", text: "Fetch plugins", route: toMarket, keys: [down] },
   {
     title: "marked Fetch plugins row",
@@ -7038,5 +7045,171 @@ describe("Fetch", () => {
     // assert
     assert.ok(ended.includes("⊘ Fetch canceled for fmt."), ended);
     assert.deepStrictEqual(linesOf(view), [["Fetch canceled for fmt."]]);
+  });
+
+  const noSource = "No sources need fetching in this scope";
+  const held = installed({ name: "held" });
+  const far = { app: remote({ name: "app" }), web: remote({ name: "web" }) };
+  const everyFetched = { success: false, report: { ...report, fetched: [of("app")] } };
+  const actions = "‹ Plugin actions\n❯ Fetch plugins\n";
+
+  for (const { title, markets, hasActions } of [
+    { title: "a source in its own scope", markets: [market([held, far.app])], hasActions: true },
+    {
+      title: "a source in the other scope alone",
+      markets: [market([held]), inUser(far.app)],
+      hasActions: true,
+    },
+    { title: "no source", markets: [market([held, plugin()])], hasActions: false },
+    { title: "a source and no installed plugin", markets: [market([far.app])], hasActions: false },
+  ]) {
+    test("PBC-05: Installed with " + title + " says if it has actions", async () => {
+      // arrange
+      const view = setup(markets);
+
+      // act
+      const page = await view.press(right);
+      const opened = await view.press(actionsKey);
+
+      // assert
+      assert.equal(page.includes("Actions ^A"), hasActions, page);
+      assert.equal(opened.includes(actions), hasActions, opened);
+    });
+  }
+
+  test("PBC-05: Ctrl+A opens the actions from the search field, and moves the caret without them", async () => {
+    // arrange
+    const withSource = setup([market([held, far.app])]);
+    const without = setup([market([held])]);
+    await withSource.press(right, "h", "e");
+    await without.press(right, "h", "e");
+
+    // act
+    const opened = await withSource.press(actionsKey);
+    const closed = await withSource.press(escape);
+    const moved = await without.press(actionsKey, "x");
+
+    // assert
+    assert.ok(opened.includes(actions), opened);
+    assert.equal(fieldRow(closed), "⌕ he");
+    assert.equal(fieldRow(moved), "❯ ⌕ xhe");
+  });
+
+  for (const { title, markets, rows, stops } of [
+    {
+      title: "both scopes",
+      markets: [market([held, far.app]), inUser(far.web)],
+      rows: ["Scope", "❯ All", "Project", "User"],
+      stops: ["❯ All", "❯ Project", "❯ User", "❯ User"],
+    },
+    {
+      title: "Project alone",
+      markets: [market([held, far.app]), inUser(plugin())],
+      rows: ["Scope", "❯ All", "Project", "User", noSource],
+      stops: ["❯ All", "❯ Project", "❯ Project", "❯ Project"],
+    },
+    {
+      title: "User alone",
+      markets: [market([held]), inUser(far.web)],
+      rows: ["Scope", "❯ All", "Project", noSource, "User"],
+      stops: ["❯ All", "❯ User", "❯ User", "❯ User"],
+    },
+  ]) {
+    test("PBC-05: a fetch of every plugin with sources in " + title, async () => {
+      // arrange
+      const view = setup(markets);
+
+      // act
+      const page = await view.press(...toScopes);
+      const seen = [focusedRow(page)];
+      for (let step = 0; step < 3; step++) {
+        seen.push(focusedRow(view.key(down)));
+      }
+
+      // assert
+      const lines = page.split("\n");
+      const start = lines.indexOf("‹ Fetch plugins") + 1;
+      assert.deepStrictEqual(lines.slice(start, start + rows.length), rows);
+      assert.equal(lines.at(-2), "↑ ↓ navigate · Enter fetch");
+      assert.deepStrictEqual(seen, stops);
+    });
+  }
+
+  for (const { title, steps, selection, command, scopes } of [
+    {
+      title: "of both scopes",
+      steps: [],
+      selection: {},
+      command: "/claude:plugin fetch",
+      scopes: "[project] [user]",
+    },
+    {
+      title: "of Project",
+      steps: [down],
+      selection: { scope: "project" },
+      command: "/claude:plugin fetch --scope project",
+      scopes: "[project]",
+    },
+    {
+      title: "of User",
+      steps: [end],
+      selection: { scope: "user" },
+      command: "/claude:plugin fetch --scope user",
+      scopes: "[user]",
+    },
+  ]) {
+    test("PBC-05: a fetch " + title + " returns to its action and leaves one message", async () => {
+      // arrange
+      const view = fetching([market([held, far.app]), inUser(far.web)], undefined, everyFetched);
+
+      // act
+      const page = await view.press(...toScopes, ...steps, enter);
+      const message = await view.press(escape, right, right, enter);
+
+      // assert
+      const [call = {}] = view.calls;
+      const given = Object.fromEntries(Object.entries(call).filter(([, value]) => value));
+      assert.deepStrictEqual(given, { action: "fetch", ...selection });
+      assert.ok(page.includes(actions), page);
+      assert.ok(page.includes("✓ Fetched 1 plugin."), page);
+      assert.equal(view.session.messages.length, 1);
+      const lines = message.split("\n");
+      const start = lines.indexOf("‹ Message") + 1;
+      assert.deepStrictEqual(lines.slice(start, start + 4), [
+        "Fetched 1 plugin.",
+        "Scope: " + scopes,
+        command,
+        "❯ Dismiss message",
+      ]);
+    });
+  }
+
+  test("PBC-05: a fetch that leaves nothing to fetch returns to Installed", async () => {
+    // arrange
+    const after = [market([held, plugin({ name: "app" })])];
+    const view = fetching([market([held, far.app])], after, everyFetched);
+
+    // act
+    const page = await view.press(...toScopes, enter);
+
+    // assert
+    assert.match(page, /❯ ● held \(installed\)/u);
+    assert.doesNotMatch(page, /Actions|‹/u);
+    assert.ok(page.includes("✓ Fetched 1 plugin."), page);
+  });
+
+  test("PBO-02: a second fetch from the actions is refused while the first runs", async () => {
+    // arrange
+    const { view, follow } = heldFetch([market([held, far.app, far.web])]);
+    await view.press(...toScopes, enter);
+    const running = [view.screen(), follow({ kind: "started", sources: [of("app"), of("web")] })];
+
+    // act
+    running.push(await view.press(escape, enter));
+
+    // assert
+    assert.match(String(running[0]), /\nFetching plugins… {3}Cancel \^X\n/u);
+    assert.match(String(running[2]), /‹ Plugin actions\n[\s\S]*\nStill fetching\. Wait/u);
+    assert.equal(view.calls.length, 1);
   });
 });

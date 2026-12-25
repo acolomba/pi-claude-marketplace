@@ -282,6 +282,13 @@ const remotely = ({ version, ...plugin }) => ({
   fetchedSupport: { version, components: [{ kind: "Skills", state: "supported" }] },
 });
 const lintOffer = { ...app, name: "lint" };
+const inGits = { ...app, market: "gits" };
+const remotes = (...names) => names.map((name) => remotely({ ...ghp, name }));
+const everywhere = catalog(
+  [gits(project), { name: "more", scope: user }],
+  [inGits, ...remotes("one", "two"), remotely({ ...ghp, name: "three", market: "more" })],
+  [held(project, false, inGits)],
+);
 const formatter = { ...app, name: "formatter" };
 const pair = [app, lintOffer];
 const installedApp = [held(project)];
@@ -839,6 +846,42 @@ cases.push(
     catalog([gits(project)], [{ ...ghp, components: [] }], [held(project, false, ghp)]),
     "X Right Enter End Up Enter Down Enter Back Back Right Right Enter Back Exit",
   ),
+  // A long source gives the page of a marketplace one more row in a narrow terminal, so a
+  // click finds the fetch there.
+  route("X6-market", catalog([gits(project)], [inGits, ...remotes("one", "two")]), [
+    "X Right Right Enter",
+    ...click("Fetch plugins"),
+    "Enter Home Enter Back Back Right Enter Enter Back Back Exit",
+  ]),
+  route("X7-all", everywhere, "X Right Ctrl+A Enter Enter Back Right Right Enter Back Exit"),
+  route(
+    "X8-none",
+    catalog(
+      [gits(project), tools(user)],
+      [inGits, ...remotes("one"), lintOffer],
+      [held(project, false, inGits)],
+    ),
+    ["X Right Ctrl+A Enter Down", ignored("Down"), "Enter Back Right Right Enter Back Exit"],
+  ),
+  // The pin fetches at once, so nothing can stop it there or hold the lock of one scope.
+  route(
+    "X9-cancel",
+    everywhere,
+    "X Right Ctrl+A Enter Down Enter Back Right Right Enter Back Exit",
+  ),
+  route("X10-again", catalog([gits(project)], remotes("one", "two", "three")), [
+    "X Right Right Enter",
+    ...click("Fetch plugins"),
+    "Enter Home",
+    ...click("Fetch plugins"),
+    "Enter Back Exit",
+  ]),
+  route("X11-closed", catalog([gits(project)], remotes("one", "two", "three")), [
+    "X Right Right Enter",
+    ...click("Fetch plugins"),
+    "Enter Interrupt",
+  ]),
+  route("X12-lock", everywhere, "X Right Ctrl+A Enter End Enter Back Right Right Enter Back Exit"),
   route("K1", half, form + " Home Right " + cancel),
   route("K2", half, "B Exit"),
   small(59, 20),

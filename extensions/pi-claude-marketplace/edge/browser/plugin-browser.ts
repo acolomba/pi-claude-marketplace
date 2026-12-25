@@ -67,12 +67,13 @@ export interface PluginSelection {
   readonly expectedRemoval?: RemovalExpectation;
 }
 
-/** A fetch of every plugin of a marketplace (PBC-05). */
+/** A fetch of every plugin of a marketplace, of a scope, or of both scopes (PBC-05). */
 export interface BulkFetch {
   readonly action: "fetch";
   readonly plugin?: undefined;
-  readonly marketplace: string;
-  readonly scope: Scope;
+  readonly marketplace?: string | undefined;
+  /** Without one, the fetch covers both scopes. */
+  readonly scope?: Scope | undefined;
   readonly local?: undefined;
 }
 export type PickerResult = PluginSelection | BulkFetch;
@@ -170,6 +171,10 @@ type Form = {
   scope: Scope;
   local: boolean;
 } & ({ readonly kind: "form" } | Removal);
+/** The actions of Installed for several plugins, and the scopes that a fetch of them can take. */
+interface BulkPage {
+  readonly kind: "actions" | "scopes";
+}
 /** The question before Clear removes every message. */
 interface Clearing {
   readonly kind: "clear";
@@ -183,6 +188,7 @@ type Page =
   | Form
   | { readonly kind: "message"; readonly message: Message }
   | Clearing
+  | BulkPage
   | { kind: "document"; lines: DocumentLine[] };
 type ListRecord = PluginEntry | MarketPage | FilterRow | Message;
 interface Position {
@@ -269,10 +275,10 @@ function summaryOf(action: Operation, target: string, outcome: Outcome): string 
 }
 
 /** How an operation ended, before its texts are safe to show. */
-function endOf({ action }: Command, target: string, outcome: Outcome): FetchEnd {
+function endOf({ action, marketplace }: Command, target: string, outcome: Outcome): FetchEnd {
   const { report, success, declaration, unchanged, failure, details } = outcome;
   if (report) {
-    return fetchEnd(report, target);
+    return fetchEnd(report, marketplace === undefined ? "" : target);
   }
 
   return {
@@ -290,6 +296,13 @@ function selectionOf(command: Command): Selection {
 
   const { action, plugin, marketplace, scope, local = false } = command;
   return { action, plugin, marketplace, scope, local };
+}
+
+/** The scopes that have a source to fetch (PBC-05). */
+function sourceScopes(markets: readonly MarketplaceEntry[]): readonly Scope[] {
+  return (["project", "user"] as const).filter((scope) =>
+    markets.some((m) => m.scope === scope && m.plugins.some((p) => p.fetchable)),
+  );
 }
 
 function removalPreview({ detail, scope, local }: Form): RemovalExpectation {
@@ -405,6 +418,7 @@ export class PluginBrowser {
     Settings: "all",
   };
   private filters: Filters = firstFilters;
+  private readonly sourceScopes = keepLast(sourceScopes);
   private readonly messagesIn = keepLast(messagesIn);
   private readonly messageRows = perWidth(messageRows);
   private readonly messagePage = perWidth(messagePage);
@@ -694,6 +708,13 @@ export class PluginBrowser {
 
       const label = "Filters" + (active ? " (" + String(active) + ")" : "");
       controls.push(this.control(label, "f", run));
+    } else if (this.tab === "Installed" && this.sourceScopes(this.markets).length) {
+      const run = () => {
+        this.editing = false;
+        this.push({ kind: "actions" });
+      };
+
+      controls.push(this.control("Actions", "a", run));
     } else if (this.tab === "Messages") {
       const run = () => {
         this.push({ kind: "clear" });
@@ -762,21 +783,23 @@ export class PluginBrowser {
       items.push({
         label: "Fetch plugins",
         run: () => {
-          this.fetchMarket(market);
+          this.fetchSeveral(market.scope, market);
         },
       });
     }
 
     return items;
   }
-  private fetchMarket(market: MarketplaceEntry): void {
-    const { name, scope } = market;
-    const command = { action: "fetch", marketplace: name, scope } as const;
-    const isTwice = this.markets.some((m) => m.name === name && m !== market);
-    const place = isTwice ? " in " + caption(scope) + " scope" : "";
-    this.begin(command, { target: clean(name), place, from: undefined }, (work) =>
-      this.execute(command, work),
-    );
+  /** Fetches a marketplace, or every plugin of a scope or of both. */
+  private fetchSeveral(scope: Scope | undefined, market?: MarketplaceEntry): void {
+    const command = { action: "fetch", marketplace: market?.name, scope } as const;
+    const isTwice = market && this.markets.some((m) => m.name === market.name && m !== market);
+    const subject = {
+      target: market ? clean(market.name) : "plugins",
+      place: isTwice ? " in " + caption(market.scope) + " scope" : "",
+      from: undefined,
+    };
+    this.begin(command, subject, (work) => this.execute(command, work));
   }
   private targets(plugin: PluginEntry): Scope[] {
     const targets: Scope[] = [];
@@ -1024,6 +1047,10 @@ export class PluginBrowser {
       case "catalog":
       case "document":
         return [];
+      case "actions":
+        return this.bulkItems();
+      case "scopes":
+        return this.scopeItems();
       case "detail":
         return this.detailItems(page);
       case "form":
@@ -1042,6 +1069,28 @@ export class PluginBrowser {
           this.back();
         });
     }
+  }
+  private bulkItems(): Item[] {
+    const run = () => {
+      if (!this.refuses()) {
+        this.push({ kind: "scopes" });
+      }
+    };
+
+    return [{ label: "Fetch plugins", run }];
+  }
+  /** The scopes to choose from. One without a source is no item, so the marker passes it. */
+  private scopeItems(): Item[] {
+    const sources = this.sourceScopes(this.markets);
+    return scopeChoices
+      .map((name) => (name === "all" ? undefined : name))
+      .filter((scope) => scope === undefined || sources.includes(scope))
+      .map((scope) => ({
+        label: caption(scope ?? "all"),
+        run: () => {
+          this.fetchSeveral(scope);
+        },
+      }));
   }
   /**
    * The items of a form or of its question. They keep what was submitted until
@@ -1218,9 +1267,13 @@ export class PluginBrowser {
       await this.showResult(command, outcome, markets !== undefined);
     }
   }
-  /** Goes back from the form that led to the operation. */
+  /** Goes back from the form that led to the operation, and from actions that Installed lost. */
   private leaveForm(): void {
-    while (this.page.kind === "form" || this.page.kind === "remove") {
+    while (["form", "remove", "scopes"].includes(this.page.kind)) {
+      this.back();
+    }
+
+    if (this.page.kind === "actions" && !this.sourceScopes(this.markets).length) {
       this.back();
     }
   }
@@ -1250,7 +1303,7 @@ export class PluginBrowser {
     const id = session.add({
       lines: [text, ...causes],
       isError,
-      scopes: [command.scope],
+      scopes: command.scope ? [command.scope] : ["project", "user"],
       commands: [shownText(shownCommand(command))],
       selection: selectionOf(command),
       from,
@@ -1803,6 +1856,10 @@ export class PluginBrowser {
     switch (page.kind) {
       case "filters":
         return "Filters";
+      case "actions":
+        return "Plugin actions";
+      case "scopes":
+        return "Fetch plugins";
       case "message":
         return "Message";
       case "document":
@@ -1994,6 +2051,20 @@ export class PluginBrowser {
       ];
     });
   }
+  /** The scopes of a fetch. One without a source says why it cannot be chosen (PBC-05). */
+  private scopeRows(): Line[] {
+    const { bold } = this.options.theme;
+    const buttons = this.buttons();
+    return [
+      "    " + bold("Scope"),
+      ...scopeChoices.flatMap<Line>((name) => {
+        const label = caption(name);
+        const button = buttons[this.items.findIndex((item) => item.label === label)];
+        const reason = "      No sources need fetching in this scope";
+        return button ? [button] : ["    " + bold(label), reason];
+      }),
+    ];
+  }
   /** Text and two buttons. Without inverse styling a marker shows the selected one (D-PBT-06). */
   private question(lines: readonly string[], space: number): Line[] {
     const buttons = this.items.flatMap(({ label, run }, index) => {
@@ -2070,6 +2141,10 @@ export class PluginBrowser {
       case "filters":
       case "catalog":
         return this.list(space);
+      case "actions":
+        return this.buttons();
+      case "scopes":
+        return this.scopeRows();
       case "message":
         return this.message(page.message, space);
       case "document":
@@ -2394,7 +2469,8 @@ export class PluginBrowser {
       return this.scroller ? this.scrollHint(wide) : this.emptyHint();
     }
 
-    return arrows + (current.options ? " · ← → choose · Space/Enter next" : " · Enter select");
+    const use = this.page.kind === "scopes" ? "fetch" : "select";
+    return arrows + (current.options ? " · ← → choose · Space/Enter next" : " · Enter " + use);
   }
   private scrollHint(wide: boolean): string {
     if (this.sheet) {
