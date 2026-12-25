@@ -41,6 +41,9 @@ import {
   seedResult,
   withReference,
 } from "./tui-reference.mjs";
+import { lacks, pinTabs, unshipped, unshippedControls, unshippedRows } from "./tui-unshipped.mjs";
+
+const absent = await unshippedControls();
 
 function table(step) {
   const [header, ...rows] = step.argument.dataTable.rows;
@@ -416,61 +419,37 @@ function populatePlugins(fixture, offers, perRecord) {
   }
 }
 
-// An install of what Pi supports only in part, and one that fetches first, come later.
-const laterOffer = /^ {2}Status: +(⊖ partially available|◌ remote) *$/u;
-
 const pageLines = (app) => app.render().slice(3, -2).map(stripVTControlCharacters);
 
-/** The rows of a page of the pin that Pi does not have yet. */
-function hiddenLabels(lines) {
-  const hidden = new Set([
-    "Add marketplace ^N   Actions ^A   Bootstrap ^B",
-    "Bootstrap ^B",
-    "Update marketplace",
-    "Update plugins",
-    "Reinstall plugins",
-    "Prune unused dependencies",
-    "Enable autoupdate",
-    "Remove marketplace",
-    "Update now",
-    "Reinstall",
-    "[ ] Partial (omit unsupported components)",
-    "[ ] Map model (Claude to Pi)",
-    "[ ] Keep data",
-    "[ ] Prune unused dependencies",
-    "Autoapply",
-    "Import",
-    "Add marketplaces and plugins from Claude Code",
-    "Reset",
-    "Preview a rebuild from the existing configuration",
-    "Help",
-    "Keys, plugin states and the command reference",
-  ]);
-  if (lines.some((line) => laterOffer.test(line))) {
-    hidden.add("Install");
-    hidden.add("Install shows what Partial will omit.");
-  }
-
-  return hidden;
+/** The rows of a page of the pin that Pi does not have yet, without the marker. */
+function hiddenLabels(app, lines) {
+  const rows = lines.map((line) => line.replace(/^ {2}❯ /u, "    ").trimEnd());
+  const hidden = unshippedRows(absent, rows, pinTabs[app.tab]);
+  return new Set(hidden.map(({ line }) => line.trim()));
 }
 
-function sharedRows(app) {
-  const lines = pageLines(app);
-  const hidden = hiddenLabels(lines);
-  const rows = lines
-    .filter((line) => !isControlRow(line))
-    .map((line) => line.trim())
-    .filter((line) => line && !hidden.has(line) && !line.startsWith("Effective: "))
-    .map((line) =>
-      line
-        .replace(/^❯ {5}(?=[●⊘] )/u, "❯ ")
-        .replace(/^(❯ )?\[ \] (?=[○⊖◌] )/u, "$1")
-        .replace(
-          /^(❯ )?○ formatter-with-a-long-readable-name {2}@extras {2}\[project\]$/u,
-          "$1○ formatter-with-a-long-readable-name (available)  @extras  [project]",
-        )
-        .replace("formatter-with-an-identical-…", "formatter-with-an-identical-pref…"),
-    );
+/** Gives a row with a checkbox, or with its free columns, the text and the room that Pi has. */
+function withoutSelection(line) {
+  if (!lacks(absent, "selection")) {
+    return line;
+  }
+
+  return line
+    .replace(/^❯ {5}(?=[●⊘] )/u, "❯ ")
+    .replace(/^(❯ )?\[ \] (?=[○⊖◌] )/u, "$1")
+    .replace(
+      /^(❯ )?○ formatter-with-a-long-readable-name {2}@extras {2}\[project\]$/u,
+      "$1○ formatter-with-a-long-readable-name (available)  @extras  [project]",
+    )
+    .replace("formatter-with-an-identical-…", "formatter-with-an-identical-pref…");
+}
+
+/** Gives the two texts that name marketplace actions the words that Pi has without them. */
+function withoutMarketplaceActions(rows) {
+  if (!lacks(absent, "marketplace actions")) {
+    return rows;
+  }
+
   if (rows[0] === "❯ Bootstrap ^B") {
     assert.deepEqual(rows, [
       "❯ Bootstrap ^B",
@@ -478,6 +457,21 @@ function sharedRows(app) {
     ]);
     return ["No marketplaces. After closing, run", "/claude:plugin marketplace add <source>"];
   }
+
+  const text = "No plugins in your marketplaces. Add a marketplace, or update the ones you have.";
+  return rows.map((row) => row.replace(text, "No plugins in your marketplaces. See Installed."));
+}
+
+function sharedRows(app) {
+  const lines = pageLines(app);
+  const hidden = hiddenLabels(app, lines);
+  const rows = withoutMarketplaceActions(
+    lines
+      .filter((line) => !isControlRow(line))
+      .map((line) => line.trim())
+      .filter((line) => line && !hidden.has(line))
+      .map(withoutSelection),
+  );
 
   // D-PBT-07. Only the pin lists the newly installed app last.
   if (rows[0] === "‹ tools [project]") {
@@ -496,14 +490,9 @@ function sharedRows(app) {
     rows.splice(implementation, 1, ...(rows[0] === "‹ Info" ? ["Requires mcp"] : []));
   }
 
+  // The typed `fetch` and `info --fetch` do the same. Pi runs and names the first one.
   return rows.map((line) =>
-    line
-      .replace(
-        "No plugins in your marketplaces. Add a marketplace, or update the ones you have.",
-        "No plugins in your marketplaces. See Installed.",
-      )
-      // The typed `fetch` and `info --fetch` do the same. Pi runs and names the first one.
-      .replace(/^\/claude:plugin info --fetch /u, "/claude:plugin fetch "),
+    line.replace(/^\/claude:plugin info --fetch /u, "/claude:plugin fetch "),
   );
 }
 
@@ -559,8 +548,8 @@ async function replayDelayed(Browser, fixture, size, steps, setup, name) {
   // Only Pi can hold the read, receive Down and page the real diagnostics.
   // On the pin Enter synchronously returns to the installed detail.
   const detail = submit + 1;
-  if (overflow) {
-    // Partial and Map model occupy two rows on the pin until Phase 4.
+  if (overflow && lacks(absent, "install options")) {
+    // Partial and Map model occupy two rows on the pin.
     // The compact Pi form has room for the complete offer from the wide form.
     const form = steps[submit - 1];
     const compact = pickerText(form.argument.docString.content).split("\n");
@@ -947,9 +936,9 @@ async function checkPruneDefault(Browser, fixture, size) {
     assert.match(press(pickerKeys.Enter).join("\n"), /❯ Disable plugin/u);
     assert.match(press(pickerKeys.End).join("\n"), /❯ Info/u);
     assert.match(press(pickerKeys.Up).join("\n"), /❯ Uninstall/u);
-    checkRemovalForm(press(pickerKeys.Enter), { focus: 0, prune: true }, 1);
-    checkRemovalForm(press(pickerKeys.Down), { focus: 1, prune: true }, 1);
-    checkRemovalForm(press(pickerKeys.Down), { focus: 2, prune: true }, 1);
+    checkRemovalForm(press(pickerKeys.Enter), { focus: 0, prune: true }, absent);
+    checkRemovalForm(press(pickerKeys.Down), { focus: 1, prune: true }, absent);
+    checkRemovalForm(press(pickerKeys.Down), { focus: 2, prune: true }, absent);
     const preview = press(pickerKeys.Enter);
     assert.equal(preview[3], "  ‹ Uninstall app?");
     assert.ok(preview.includes("    Project / Base · app"));
@@ -1217,15 +1206,15 @@ function pointerInput(app, size, text) {
 }
 
 function hints(app) {
+  const hidden = ["selection", "help"].filter((name) => lacks(absent, name));
   return app
     .render()
     .slice(-2)
     .map((line) =>
-      stripVTControlCharacters(line)
-        .trim()
-        // Selecting for an install and Help come in later phases.
-        .replace(" · Space select", "")
-        .replace(" · ? help", ""),
+      hidden.reduce(
+        (text, name) => text.replace(unshipped[name].hint, ""),
+        stripVTControlCharacters(line).trim(),
+      ),
     );
 }
 
@@ -1248,10 +1237,12 @@ async function checkSearch(app, size, text, argument) {
     assert.equal(await scrollbar(events), bar?.[1] ?? "");
   } else if (text === "the plugin browser shows these controls:") {
     const lines = app.render().map(stripVTControlCharacters);
-    // Actions of Installed holds only a fetch until later phases, so it needs a git plugin.
-    const hasGit = app.plugins.some(({ sourceType }) => sourceType === "git");
+    // Before `plugin updates`, Actions of Installed holds only a fetch and needs a git plugin.
+    const hasActions =
+      !lacks(absent, "plugin updates") ||
+      app.plugins.some(({ sourceType }) => sourceType === "git");
     assert.deepEqual(
-      pickerControls(lines).map((row) => (hasGit ? row : row.replace(/ {3}Actions \^A$/u, ""))),
+      pickerControls(lines).map((row) => (hasActions ? row : row.replace(/ {3}Actions \^A$/u, ""))),
       argument.docString.content.split("\n"),
     );
   } else if (text === "the plugin browser shows these hints:") {
@@ -1720,15 +1711,9 @@ const onlyInPi = new Set([
 ]);
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  // Which hidden controls these row assertions may leave out depends on the
-  // current phase. See "Controls that span phases" in 01-CASES.md.
+  // What these row assertions leave out counts only in this milestone.
   const state = await readFile(".planning/STATE.md", "utf8");
   assert.match(state, /^milestone: plugin-browser-tui$/m);
-  assert.match(
-    state,
-    /^current_phase: 0?3$/m,
-    "review staged controls before replaying a later phase",
-  );
   const all = await scenarios();
   for (const title of [...onlyInPi, ...firstOnlyInPi.keys()]) {
     assert.ok(
@@ -1810,7 +1795,7 @@ function stepToShown(app) {
       ?.slice(4)
       .trimEnd();
     // A control row of a tab, such as Bootstrap ^B, is no item of its list.
-    if (!marked || marked.includes("^") || !hiddenLabels(lines).has(marked)) {
+    if (!marked || marked.includes("^") || !hiddenLabels(app, lines).has(marked)) {
       return;
     }
 
@@ -1822,7 +1807,8 @@ function stepToShown(app) {
 
 /** Takes the pin past Pending. */
 function passHiddenTab(app, input) {
-  while (app.page === "root" && app.tab === 3) {
+  const isHidden = () => pinTabs[app.tab] === unshipped.pending.tab && lacks(absent, "pending");
+  while (app.page === "root" && isHidden()) {
     app.handleInput(input);
     app.render();
   }
@@ -1842,7 +1828,7 @@ function pressKeys(app, sequence, isClosed, record) {
         checkRemovalForm(
           app.render().map((line) => stripVTControlCharacters(line).trimEnd()),
           step,
-          1,
+          absent,
         );
         if (step.text) {
           app.handleInput(step.text);

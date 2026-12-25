@@ -183,10 +183,16 @@ describe("isWorkRow", () => {
     "  Fetching two@gits: 1 of 3 done   Cancel ^X",
     "  Canceling…",
     "  Still fetching. Wait for it to finish.   Cancel ^X",
+    "  Installing two@gits: 1 of 3 done   Cancel ^X",
+    "  Installing two@gits: 1 of 3 done   Cancel ^X    ",
+    "  Installing three@gits: 2 of 3 done",
+    "  Installing three@gits: 2 of 3 done    ",
+    "  Still installing. Wait for it to finish.   Cancel ^X",
+    "  Still installing. Wait for it to finish.   Cancel ^X    ",
     "  Still enabling app. Wait for it to finish.",
     "  Still disabling a-lo…. Wait for it to finish.",
   ]) {
-    test("knows " + row.trim(), () => {
+    test("knows " + JSON.stringify(row), () => {
       assert.equal(isWorkRow(row), true);
     });
   }
@@ -200,6 +206,10 @@ describe("isWorkRow", () => {
     "  ⊘ Still installing app.",
     "  Installed app…",
     "  Installing app…   Cancel ^X",
+    "      Installing two@gits: 1 of 3 done   Cancel ^X",
+    "      Installing three@gits: 2 of 3 done",
+    "      Still installing. Wait for it to finish.   Cancel ^X",
+    "  Installing two@gits: 1 of done",
     "  Fetched app.   Cancel ^X",
     "  ⊘ Fetch canceled: 1 fetched, 1 canceled.",
   ]) {
