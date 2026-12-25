@@ -1,6 +1,6 @@
 ---
 phase: 01-hooks-in-foreground-children
-verified: 2026-12-25T02:15:26Z
+verified: 2026-12-25T02:22:54Z
 status: passed
 score: 15/15 must-haves verified
 covered_files:
@@ -89,19 +89,34 @@ covered_files:
   - test/orchestrators/fork/run-fork.test.ts
   - test/platform/required-child-extensions.test.ts
   - test/shared/child-hooks-slot.test.ts
-covered_digest: "v4:sha256:a8e3ef9b8aae72392380e7118012a164d603b55c2a8d654792940255a59ccccc"
+covered_digest: "v4:sha256:d106c987e03260cb4d2507f10af8da48d5945f9d1b8ca2a2754b67a5c0f43d7a"
 behavior_unverified: 0
 overrides_applied: 0
+re_verification:
+  previous_status: passed
+  previous_score: 15/15
+  gaps_closed: []
+  gaps_remaining: []
+  regressions: []
 ---
 
 # Phase 1: Hooks in Foreground Children Verification Report
 
 **Phase Goal:** A plugin's guard, start and stop hooks work inside a subagent that the main session waits for, as they do in Claude Code
-**Verified:** 2026-12-25T02:15:26Z
+**Verified:** 2026-12-25T02:22:54Z
 **Status:** passed
-**Re-verification:** No, this is the initial verification
+**Re-verification:** Yes, of the commits after `f98597a6`. This report describes `882546d3`.
 
-The scenarios, tests and mutations below ran on a copy of `f98597a6`, outside the repository and with a temporary home. The branch then moved to `fe088762`, which changes one document paragraph, one decision row and one source comment. No behavior differs. `npm run check` was not run here: the coordinator runs it, and this report does not vouch for it.
+The first verification ran the scenarios, tests and mutations below on a copy of `f98597a6`, outside the repository and with a temporary home. The second one read `git diff f98597a6 882546d3` against the code. Under `extensions/` that range changes one comment, so the results for the code still hold. `npm run check` was not run here. `01-VALIDATION.md` records it, and this report does not vouch for it.
+
+### The commits after `f98597a6`
+
+| Change | Check | Result |
+| --- | --- | --- |
+| `GUIDE`, D-FCH-01 and the comment in `EXT/platform/required-child-extensions.ts`: a late ceiling refuses each launch until the next check | `EXT/index.ts` offers at the end of the load, at each `subagent` call, and before each fork and each agent check, and nowhere else. pi-subagents refuses in `resolvePiLaunchToolPlan` while the entry stands. | The three texts agree with the code |
+| D-FCH-03: path, MCP and proxy rules are judged before the hooks, whole-tool and command rules after them | The `early` and `late` judges in `EXT/orchestrators/run-settings/tool-limits.ts` | The text agrees with the code |
+| New scenario "A PreToolUse hook blocks a call of a waiting fork" | All of `FORK` ran on a copy of `882546d3`: 36 scenarios passed. With the `attachChildHooks` line of `fork-child.ts` removed, the new scenario failed, because `write` ran. | It proves what its title says |
+| `01-VALIDATION.md` is complete, with final evidence | Since `379ecffb`, where its gate ran, only documents, records, one comment and this scenario changed, as it says | See item 2 under "Anti-Patterns Found" |
 
 Short forms: `EXT` is `extensions/pi-claude-marketplace`, `BH` is `EXT/bridges/hooks`, `TBH` is `test/bridges/hooks`, `FC` is `features/hook/foreground-children.feature`, `SC` is `features/plugin/subagent-child.feature`, `FORK` is `features/skill/fork.feature`, `GUIDE` is `docs/hooks-compatibility.md`.
 
@@ -111,17 +126,17 @@ Short forms: `EXT` is `extensions/pi-claude-marketplace`, `BH` is `EXT/bridges/h
 
 | # | Truth | Status | Evidence |
 | --- | --- | --- | --- |
-| 1 | A `PreToolUse` guard blocks a call of a waiting fork, of a plugin agent and of an in-process workflow child, and the input names the child | ✓ VERIFIED | `FC` "A PreToolUse hook blocks a call of the waiting subagent `<agent>`" (a plugin's agent, `delegate`, the user's own agent) and "A PreToolUse hook blocks a call of a workflow child in pi's own process". In a fork, `FORK` "The hooks of a waiting fork's child name its agent by its Claude agent name" shows the name. No committed scenario covers a plain hook denial in a fork, so a temporary one ran in the copy: a fork without limits, a hook that denies, and the child's model got `bash failed: PreToolUse:Bash hook error: no new files`. |
+| 1 | A `PreToolUse` guard blocks a call of a waiting fork, of a plugin agent and of an in-process workflow child, and the input names the child | ✓ VERIFIED | `FC` "A PreToolUse hook blocks a call of the waiting subagent `<agent>`" (a plugin's agent, `delegate`, the user's own agent) and "A PreToolUse hook blocks a call of a workflow child in pi's own process". In a fork, `FORK` "The hooks of a waiting fork's child name its agent by its Claude agent name" shows the name. `FORK` "A PreToolUse hook blocks a call of a waiting fork" shows the block: the child's model gets the hook's reason, and the file is not written. |
 | 2 | `SubagentStart` context is in the first model request, and a `SubagentStop` block makes the child go on | ✓ VERIFIED | `SC` "A real foreground child runs SubagentStart once, gets its context, and a SubagentStop block runs it once more". It fails with the entry silenced. |
 | 3 | No event of a child runs twice, and a child that cannot run its own hooks is still observed | ✓ VERIFIED, one named exception | See "Each event once". The exception is a retry by pi-subagents (warning 1). `FC` "A subagent under a ceiling that denies extensions still starts, and the main session runs its start and stop hooks" shows the observed child. |
 | 4 | A limited fork still refuses a forbidden tool, also when a hook fails, and the main session's environment and hook state do not change | ✓ VERIFIED | See "No tool limit is lifted". State: `TBH/event-router.test.ts:10228` compares `process.env` before and after, and `FC` "A waiting subagent leaves the main session's background hook running". |
-| 5 | The documents say which children run hooks and which do not, with evidence | ✓ VERIFIED | `GUIDE` "Which children run your hooks": a table of eleven kinds of child, the scenarios by title, and "not verified" where nothing ran. The peer's code was read for the one-second limit (SAGAP-10) and the ceiling, and the text agrees since `fe088762`. |
+| 5 | The documents say which children run hooks and which do not, with evidence | ✓ VERIFIED | `GUIDE` "Which children run your hooks": a table of eleven kinds of child, the scenarios by title, and "not verified" where nothing ran. The peer's code was read for the one-second limit (SAGAP-10) and the ceiling, and the text agrees. |
 
 ### Requirements Coverage
 
 | Requirement | Status | Code | Proof |
 | --- | --- | --- | --- |
-| FCH-01 | ✓ SATISFIED | `BH/child-lane.ts` (`attach`, `decide`, `laneOwner`), `EXT/child-hooks.ts`, `EXT/platform/required-child-extensions.ts` | `FC` block outline, "A PreToolUse hook rewrites the command of a waiting subagent", "A PreToolUse hook blocks a call of a workflow child in pi's own process" |
+| FCH-01 | ✓ SATISFIED | `BH/child-lane.ts` (`attach`, `decide`, `laneOwner`), `EXT/child-hooks.ts`, `EXT/platform/required-child-extensions.ts` | `FC` block outline, "A PreToolUse hook rewrites the command of a waiting subagent", "A PreToolUse hook blocks a call of a workflow child in pi's own process"; `FORK` "A PreToolUse hook blocks a call of a waiting fork" |
 | FCH-02 | ✓ SATISFIED | The same bridge on the child's Pi API (`BH/event-router.ts`) | `FC` "The feedback of PostToolUse and PostToolUseFailure hooks reaches a waiting subagent"; `TBH/event-router.test.ts:9941` |
 | FCH-03 | ✓ SATISFIED | `subagentStartPart` and `startContext` in `BH/event-router.ts`, `markSubagentStarted` in `BH/runtime.ts` | `SC` "A real foreground child runs SubagentStart once, gets its context, ..."; `TBH/event-router.test.ts:9981` |
 | FCH-04 | ✓ SATISFIED | `beforeSettleHandlerFor` and `continuesBounded` in `BH/settle.ts` | The same scenario for one block; `TBH/settle.test.ts:2715` for eight blocks and the ninth. A hook slower than one second loses its block (SAGAP-10). That is the peer's rule, it holds in a background child too, and `GUIDE` names it. |
@@ -170,7 +185,7 @@ Read: the main session skips an event only for its mark. The mark of the start s
 | Twelve test files: fork child, child entry, slot, registry adapter, lane, both observers, settle, fork runner, hook guard, two peer conformance files | exit 0 | ✓ PASS |
 | `test/index.test.ts` and `TBH/event-router.test.ts`, names with `FCH` | 42 passed | ✓ PASS |
 | The independent limit test | 6 passed | ✓ PASS |
-| Temporary scenario: a hook denies a call of a waiting fork without limits | the call was denied with the hook's reason. The scenario still expected the text of the original it was made from, so cucumber reported that step as failed | ✓ PASS, read from the output |
+| `FORK` on `882546d3`, profile adapter | 36 scenarios passed | ✓ PASS |
 
 Each mutation below was made in a copy, and the named scenarios failed for the expected reason:
 
@@ -183,6 +198,7 @@ Each mutation below was made in a copy, and the named scenarios failed for the e
 | A removed plugin closes the lane (WR-04) | "A guard still blocks a waiting subagent after another pi removed a second plugin with hooks" |
 | The observer ignores the marks | all 5 scenarios "A real foreground child ..." and "Each in-process child ..." that ran, with events run twice |
 | The child entry does nothing | 11 of 11 |
+| `fork-child.ts` attaches no hooks (on `882546d3`) | "A PreToolUse hook blocks a call of a waiting fork" |
 | The lane does not check for an agent hook's child | "The inspection does not start a second check" |
 
 ### Required Artifacts and Key Links
@@ -204,8 +220,7 @@ No `TBD`, `FIXME`, `XXX`, `TODO` or `HACK` in the files that the phase changed.
 | # | Where | Finding | Severity |
 | --- | --- | --- | --- |
 | 1 | `forgetFormerLoad`, `BH/child-lane.ts` | When a provider aborts a run after a compaction, pi-subagents can start the child again once within the same call. `SubagentStart` then runs twice, and a `StopFailure` of the first attempt can come before the real end. Before this phase the main session ran one start. pi-subagents' code confirms the path. It was not reproduced. `GUIDE` and FGCHILDRETRY-01 name it. This is the one exception to FCH-05. | ⚠️ Warning |
-| 2 | D-FCH-03 in `.planning/PROJECT.md` | "No hook sees a call that was forbidden from the start" is too wide. It holds for path, MCP and proxy rules. For a whole tool or a command rule, the hook runs first and the last judge refuses, as in the main session (D-RG5-03). `FORK` "A waiting fork still refuses a tool ... when a hook fails" shows it. The behavior is right and only the sentence is wrong. | ℹ️ Info |
-| 3 | `01-VALIDATION.md` | Still `status: draft`, `nyquist_compliant: false`, with an empty "Final evidence". | ℹ️ Info |
+| 2 | Sign-off in `01-VALIDATION.md` | Two ticked lines say more than the evidence. "Each task has an automated check that failed before the change" and "Each added scenario has a recorded red control" are ticked, but the record itself says that the summaries hold "most" red controls and that in some tasks the code came first. The summaries of 01-01, 01-03 and 01-04 say the same of the code. No behavior is affected. | ℹ️ Info |
 
 Read in the code and unit-tested, but not run with a real child: a child that is no fork and moves to the background, and a reload while a child works. The children of `/run` and of another extension's delegation were only read. `GUIDE` or D-FCH-04 says so.
 
@@ -219,5 +234,5 @@ No gap blocks the goal.
 
 ---
 
-_Verified: 2026-12-25T02:15:26Z_
+_Verified: 2026-12-25T02:22:54Z_
 _Verifier: Claude (gsd-verifier)_

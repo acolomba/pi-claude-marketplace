@@ -87,8 +87,8 @@ Unit tests run on `node:test` with an isolated Pi home. Behavior runs on Cucumbe
 
 ## Sign-off
 
-- [x] Each task has an automated check that failed before the change.
-- [x] Each added scenario has a recorded red control, and nothing of a control stays under `extensions/`.
+- [ ] Each task has an automated check that failed before the change. Not met for every task: see "Final evidence".
+- [ ] Each added scenario has a recorded red control, and nothing of a control stays under `extensions/`. Not met for every scenario: see "Final evidence".
 - [x] No scenario of a background child, an agent check or an HTTP hook changed.
 - [x] The combined tree passes `npm run check`.
 - [x] The documents name every kind of child that runs no hook.
