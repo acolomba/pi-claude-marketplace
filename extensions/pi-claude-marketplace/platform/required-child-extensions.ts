@@ -23,8 +23,9 @@
 // guess would refuse the user's launch.
 //
 // Four cases stay open:
-// - A ceiling that another extension sets after the check, or sends with its
-//   own request, refuses that one launch.
+// - A ceiling that another extension sets after a refresh, or sends with its
+//   own request, refuses each launch until the next refresh. `/run`, RPC and
+//   another extension's delegation start a child without one.
 // - A run that pi-subagents resumes keeps the path of its first launch, so it
 //   fails when that file is gone.
 // - An extension that calls pi-subagents' own function for the same session
