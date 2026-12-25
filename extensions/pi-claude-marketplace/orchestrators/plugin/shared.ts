@@ -16,12 +16,14 @@
 import { readFile, stat } from "node:fs/promises";
 import path from "node:path";
 
+import { parseNameMatcher } from "../../domain/components/hooks.ts";
 import {
   copyManifestBoundary,
   locateManifestCandidate,
   sourceManifestBoundary,
 } from "../../domain/manifest-containment.ts";
 import { MANIFEST_CANDIDATES } from "../../domain/manifest-path.ts";
+import { assertSafeName } from "../../domain/name.ts";
 import { parsePluginSource } from "../../domain/source.ts";
 import {
   computeHashVersion,
@@ -31,6 +33,7 @@ import {
   tagShaVersion,
   withTagCommit,
 } from "../../domain/version.ts";
+import { forMessage } from "../../domain/workflow-script.ts";
 import { loadConfig } from "../../persistence/config-io.ts";
 import {
   writeBatchedConfigEntries,
@@ -55,6 +58,7 @@ import { notify } from "../../shared/notification-dispatch.ts";
 import { type ContentReason } from "../../shared/notification-types.ts";
 import { notifyWithContext } from "../../shared/notify-context.ts";
 import { ownValue, setOwn } from "../../shared/own-key.ts";
+import { assertPathInside } from "../../shared/path-safety.ts";
 import {
   crossScopeFlag,
   marketplaceInOtherScope,
@@ -117,6 +121,18 @@ export interface LedgerDegradationSignals {
    */
   readonly orphanRewake?: boolean;
   /**
+   * HTYP-01 / D-RG1-02: a hook names a type that Claude Code does not run on
+   * its event. One `{hook type mismatch}` token per plugin regardless of N
+   * such hooks. Like `orphanRewake`, it moves no severity channel.
+   */
+  readonly hookTypeMismatch?: boolean;
+  /**
+   * HEVT-02 / D-RG3-02: a PostModelSwitch matcher matches no Claude Code model
+   * name. One `{hook matcher mismatch}` token per plugin, after
+   * `{hook type mismatch}`; like it, it moves no severity channel (D-RG1-02).
+   */
+  readonly hookMatcherMismatch?: boolean;
+  /**
    * WARN-01 / D-86-03: the component kinds whose source frontmatter could not
    * be parsed and installed in degraded form. Each kind contributes one
    * `{malformed skill}` / `{malformed command}` token AND raises the row from
@@ -165,11 +181,119 @@ export function degradationFromEnable(
   return {
     ...(result.unsupported !== undefined && { unsupported: result.unsupported }),
     ...(result.orphanRewake === true && { orphanRewake: true }),
+    ...(result.hookTypeMismatch === true && { hookTypeMismatch: true }),
+    ...(result.hookMatcherMismatch === true && { hookMatcherMismatch: true }),
     ...(result.degradedKinds !== undefined && { degradedKinds: result.degradedKinds }),
     ...(result.stagedAgents === true && { stagedAgents: true }),
     ...(result.stagedMcpServers !== undefined && { stagedMcpServers: result.stagedMcpServers }),
     ...(result.stagedWorkflows === true && { stagedWorkflows: true }),
   };
+}
+
+function matcherClause(matcher: string): string {
+  return matcher === "" ? "" : ` (matcher "${forMessage(matcher)}")`;
+}
+
+/**
+ * HTYP-01 / D-RG1-02: the one sentence for a hook whose type Claude Code does
+ * not run on its event, so the debug line of `logHookTypeMismatches` and the
+ * `info` note never word it differently: `hook on <event>[ (matcher "<m>")] of
+ * type "<t>" will not run: Claude Code does not run <t> hooks on <event>`.
+ */
+export function hookTypeMismatchText(
+  hook: NonNullable<MaterializablePlugin["hookTypeMismatches"]>[number],
+): string {
+  return (
+    `hook on ${hook.event}${matcherClause(hook.matcher)} of type "${hook.handlerType}" will not run: ` +
+    `Claude Code does not run ${hook.handlerType} hooks on ${hook.event}`
+  );
+}
+
+/**
+ * HTYP-01 / D-RG1-02: writes one debug line per hook whose type Claude Code
+ * does not run on its event, in declaration order. The line names the plugin,
+ * the event, the matcher, and the type, never a path or a command.
+ */
+export function logHookTypeMismatches(
+  pluginName: string,
+  hooks: MaterializablePlugin["hookTypeMismatches"],
+): void {
+  for (const hook of hooks ?? []) {
+    hookDebugLog(`${pluginName}: ${hookTypeMismatchText(hook)}`);
+  }
+}
+
+/**
+ * HEVT-02 / D-RG3-02 / D-RG9-03: the one sentence for a hook under a matcher
+ * that selects none of the names of its event, so the debug line and the
+ * `info` note never word it differently. A Notification matcher does not match
+ * `idle_prompt`; a PostModelSwitch matcher matches no Claude Code model name.
+ * A matcher that does not compile is named as such.
+ */
+export function hookMatcherMismatchText(
+  hook: NonNullable<MaterializablePlugin["hookMatcherMismatches"]>[number],
+): string {
+  const invalid =
+    parseNameMatcher(hook.matcher).kind === "invalid-pattern"
+      ? " is not a valid regular expression and"
+      : "";
+  const outcome =
+    hook.event === "Notification"
+      ? " does not match idle_prompt, the one notification type that Pi raises: it never runs"
+      : " matches no Claude Code model name: it runs only for a model that Claude Code has no name for";
+  return `hook on ${hook.event}${matcherClause(hook.matcher)}${invalid}${outcome}`;
+}
+
+/**
+ * HEVT-02 / D-RG3-02 / D-RG9-03: writes one debug line per hook under a
+ * PostModelSwitch matcher that matches no Claude Code model name or a
+ * Notification matcher that cannot match `idle_prompt`, in declaration order.
+ * The line names the plugin, the event, and the matcher, never a path or a
+ * command.
+ */
+export function logHookMatcherMismatches(
+  pluginName: string,
+  hooks: MaterializablePlugin["hookMatcherMismatches"],
+): void {
+  for (const hook of hooks ?? []) {
+    hookDebugLog(`${pluginName}: ${hookMatcherMismatchText(hook)}`);
+  }
+}
+
+/**
+ * SURF-05 / HTYP-01 / HEVT-02: the hook reasons that lead a materialized row's
+ * brace, `{orphan rewake}`, `{hook type mismatch}`, then
+ * `{hook matcher mismatch}`, each once per plugin. The rows of a ledger run
+ * read them here so their order cannot drift apart. The update row keeps its
+ * own copy of the order, because `update-row.ts` stays a leaf with no edge to
+ * this module.
+ */
+export function ledgerHookReasons(
+  signals: Pick<
+    LedgerDegradationSignals,
+    "orphanRewake" | "hookTypeMismatch" | "hookMatcherMismatch"
+  >,
+): ContentReason[] {
+  return [
+    ...(signals.orphanRewake === true ? (["orphan rewake"] as const) : []),
+    ...(signals.hookTypeMismatch === true ? (["hook type mismatch"] as const) : []),
+    ...(signals.hookMatcherMismatch === true ? (["hook matcher mismatch"] as const) : []),
+  ];
+}
+
+/**
+ * HSRC-05 / NFR-10: the path of a plugin's staged hooks copy,
+ * `<hooksDir>/<plugin>/hooks.json`. Every router fill after install, enable,
+ * or update reads this path, as the load does, so the router holds the
+ * composed hooks of every source. The hooks bridge keeps its own write path
+ * private (D-57-03). The name must be safe, and the path must stay inside the
+ * scope's hooks directory.
+ */
+export async function stagedHooksPath(locations: ScopedLocations, plugin: string): Promise<string> {
+  assertSafeName(plugin, "plugin name");
+  const target = path.join(locations.hooksDir, plugin, "hooks.json");
+  await assertPathInside(locations.hooksDir, target, "hooks staged copy");
+  return target;
 }
 
 /**

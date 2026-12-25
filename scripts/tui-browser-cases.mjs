@@ -756,7 +756,7 @@ cases.push(
           partial: true,
           components: [
             { kind: "Skills", state: "supported" },
-            { kind: "Hook: Notification", state: "unsupported" },
+            { kind: "Hook: ConfigChange", state: "unsupported" },
             { kind: "MCP server: live", state: "unsupported", reason: "ws" },
           ],
           reasons: ["unsupported mcp", "unsupported hooks"],

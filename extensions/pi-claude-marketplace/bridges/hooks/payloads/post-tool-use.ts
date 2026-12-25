@@ -17,12 +17,14 @@
 // read (D-PG6-04, D-PG6-05). `duration_ms` is the time the tool ran, which
 // the dispatcher measured, and is left out when it has none (D-PG6-06).
 // `mcp_server` names the plugin MCP server of the tool, and is left out for
-// any other tool (D-PG6-07).
+// any other tool (D-PG6-07). A call of pi-subagents that the dispatcher sees
+// as `Agent` gets Claude Code's `Agent` input and response (D-RG4-03).
 
 import { homedir } from "node:os";
 
 import { mapPiToClaudeToolName } from "../../../domain/components/hook-tool-names.ts";
-import { toHookToolInput } from "../tool-input.ts";
+import { hookToolInputOf } from "../tool-input-agent.ts";
+import { agentToolResponse } from "../tool-result-agent.ts";
 import { fileToolResponse } from "../tool-result-files.ts";
 import { searchShellToolResponse } from "../tool-result-search-shell.ts";
 
@@ -72,9 +74,10 @@ export function translatePostToolUse(
     cwd: ctx.cwd,
     hook_event_name: "PostToolUse",
     tool_name: mapPiToClaudeToolName(event.toolName),
-    tool_input: toHookToolInput(event.toolName, event.input, ctx.cwd, homedir()),
+    tool_input: hookToolInputOf(event, ctx.cwd, homedir()),
     tool_use_id: event.toolCallId,
     tool_response:
+      agentToolResponse(event) ??
       fileToolResponse(event, ctx.cwd) ??
       searchShellToolResponse(event, ctx.cwd) ??
       nativeToolResponse(event),

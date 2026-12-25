@@ -1717,6 +1717,102 @@ test("UF-1 / D-MB-06 / D-P3-13: an uncontained record still needs consent for a 
   });
 });
 
+/** Only Pi's built-in MCP drops this hook. */
+const MCP_TOOL_HOOK = {
+  PreToolUse: [{ matcher: "Bash", hooks: [{ type: "mcp_tool", server: "guard", tool: "check" }] }],
+};
+/** Pi has no such event, so every implementation drops this hook. */
+const PERMISSION_HOOK = {
+  PermissionRequest: [{ hooks: [{ type: "command", command: "true" }] }],
+};
+
+for (const { title, contained, installed, candidate, asks } of [
+  {
+    title: "a hook Pi cannot run, added to an MCP tool hook, needs consent",
+    contained: true,
+    installed: { unsupported: [], mcpToolHook: true },
+    candidate: { ...MCP_TOOL_HOOK, ...PERMISSION_HOOK },
+    asks: true,
+  },
+  {
+    title: "an MCP tool hook that the record has too moves partial without consent",
+    contained: true,
+    installed: { unsupported: [], mcpToolHook: true },
+    candidate: MCP_TOOL_HOOK,
+    asks: false,
+  },
+  {
+    title: "a hook Pi cannot run moves partial without consent when the record stores the kind",
+    contained: true,
+    installed: { unsupported: ["hooks"], mcpToolHook: true },
+    candidate: { ...MCP_TOOL_HOOK, ...PERMISSION_HOOK },
+    asks: false,
+  },
+  {
+    title: "an MCP tool hook added to an uncontained record moves partial without consent",
+    contained: false,
+    installed: { unsupported: [] },
+    candidate: MCP_TOOL_HOOK,
+    asks: false,
+  },
+  {
+    title: "a hook Pi cannot run, added to an uncontained record, needs consent",
+    contained: false,
+    installed: { unsupported: [] },
+    candidate: PERMISSION_HOOK,
+    asks: true,
+  },
+  {
+    title:
+      "a hook Pi cannot run, added to an uncontained record with an MCP tool hook, needs consent",
+    contained: false,
+    installed: { unsupported: [], mcpToolHook: true },
+    candidate: { ...MCP_TOOL_HOOK, ...PERMISSION_HOOK },
+    asks: true,
+  },
+] as const) {
+  test(`D-RG14-04: under Pi's built-in MCP, ${title}`, async (t) => {
+    // arrange
+    const fixture = await createFixture(t, "mcp-tool-hook");
+    const { unsupported, ...facts } = installed;
+    const stage = contained ? stageDemo : stageUncontainedDemo;
+    const state = await stage(fixture, "1.1.0", {
+      compatibility: {
+        installable: unsupported.length === 0,
+        notes: [],
+        supported: ["skills", "hooks"],
+        unsupported: [...unsupported],
+      },
+      ...facts,
+    });
+    const root = path.join(marketplaceRootOf(fixture, "tools"), "demo");
+    await mkdir(path.join(root, "skills"));
+    await writeUnder(path.join(root, "hooks", "hooks.json"), JSON.stringify({ hooks: candidate }));
+
+    // act
+    const plan = await plannedMoves({
+      scope: "project",
+      state,
+      locations: fixture.locations,
+      mcpImplementation: "builtin",
+    });
+
+    // assert
+    const decline = {
+      scope: "project",
+      marketplace: "tools",
+      plugin: "demo",
+      version: "1.0.0",
+      unsupported: ["hooks"],
+    };
+    assert.deepStrictEqual(plan, {
+      moves: asks ? [] : [demoMove({ partial: true })],
+      holds: [],
+      declines: asks ? [decline] : [],
+    });
+  });
+}
+
 test("D-P3-14: a record whose catalog changed nothing plans no move after a switch to Pi's built-in MCP", async (t) => {
   // arrange
   const fixture = await createFixture(t, "sse-unchanged-builtin");

@@ -667,6 +667,7 @@ export const RAW_SURFACE_SEVERITY = {
   "state-generation-skipped": "warning",
   "background-update": "info",
   "hook-notice": "info",
+  "fork-result": "info",
 } as const satisfies Record<RawSurface["kind"], Severity>;
 
 /** D-13: a reconcile abort whose live cause has been serialized to text. */
@@ -759,6 +760,7 @@ export function resolveRawSurface(surface: RawSurface): ResolvedRawSurface {
     case "async-rewake-summary":
     case "stop-override-cap":
     case "hook-notice":
+    case "fork-result":
     case "reload-started":
     case "state-generation-skipped":
     case "state-generation-refused":

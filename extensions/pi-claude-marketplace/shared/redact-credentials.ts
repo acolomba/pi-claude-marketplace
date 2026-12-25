@@ -244,7 +244,7 @@ function secretSpellings(url: string): string[] {
 }
 
 /** D-SG-35: `url` with its userinfo, query, and fragment cleared. */
-function safeUrlForm(url: string): string {
+export function safeUrlForm(url: string): string {
   if (!URL.canParse(url)) {
     return "[redacted URL]";
   }

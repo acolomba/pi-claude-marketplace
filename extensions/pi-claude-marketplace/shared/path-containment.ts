@@ -66,9 +66,10 @@ export class SymlinkRefusedError extends PathContainmentError {
 
 /**
  * Pure string-level containment check -- does NOT touch the filesystem.
- * Returns true iff `path.relative(parent, child)` does not climb above parent.
+ * Returns true iff `path.relative(parent, child)` does not climb above parent
+ * and is not absolute, as it is for a child on another Windows drive.
  */
-function isPathInside(parent: string, child: string): boolean {
+export function isPathInside(parent: string, child: string): boolean {
   const relative = path.relative(parent, child);
   return (
     relative === "" ||

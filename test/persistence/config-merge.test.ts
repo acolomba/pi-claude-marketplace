@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, test } from "node:test";
@@ -9,6 +9,7 @@ import {
   hasInvalidConfigLayer,
   effectiveAutoapply,
   loadAutoapplyFiles,
+  loadHttpHookLists,
   loadMergedScopeConfig,
   mergeScopeConfigs,
 } from "../../extensions/pi-claude-marketplace/persistence/config-merge.ts";
@@ -866,6 +867,108 @@ describe("effectiveAutoapply", () => {
 
       // assert
       assert.equal(describeEffective(effective), expected);
+    });
+  }
+});
+
+describe("loadHttpHookLists", () => {
+  test("adds URL and variable lists independently across trusted layers", async (t) => {
+    // arrange
+    const { cwd } = await createHermeticEnvironment(t, "http-lists-");
+    const user = locationsFor("user", cwd);
+    const project = locationsFor("project", cwd);
+    await mkdir(project.scopeRoot);
+    await writeFile(user.baseConfigJsonPath, '{"allowedHttpHookUrls":["https://one/*"]}');
+    await writeFile(user.localConfigJsonPath, '{"httpHookAllowedEnvVars":["API"]}');
+    await writeFile(project.baseConfigJsonPath, '{"httpHookAllowedEnvVars":["API","KEY"]}');
+    await writeFile(
+      project.localConfigJsonPath,
+      '{"allowedHttpHookUrls":["https://one/*","https://two/*"]}',
+    );
+
+    // act
+    const lists = await loadHttpHookLists(user, project);
+
+    // assert
+    assert.deepStrictEqual(lists, {
+      status: "read",
+      urls: ["https://one/*", "https://one/*", "https://two/*"],
+      envVars: ["API", "API", "KEY"],
+    });
+  });
+
+  test("blocks HTTP hooks while a linked policy file is missing", async (t) => {
+    // arrange
+    const { cwd } = await createHermeticEnvironment(t, "http-link-");
+    const user = locationsFor("user", cwd);
+    const target = path.join(cwd, "policy.json");
+    const policy = '{"allowedHttpHookUrls":[],"httpHookAllowedEnvVars":[]}';
+    await writeFile(target, policy);
+    await symlink(target, user.localConfigJsonPath);
+
+    // act
+    const linked = await loadHttpHookLists(user, undefined);
+    await rm(target);
+    const broken = await loadHttpHookLists(user, undefined);
+    await writeFile(target, policy);
+    const restored = await loadHttpHookLists(user, undefined);
+    await rm(user.localConfigJsonPath);
+    const absent = await loadHttpHookLists(user, undefined);
+
+    // assert
+    assert.deepStrictEqual(linked, { status: "read", urls: [], envVars: [] });
+    assert.deepStrictEqual(broken, {
+      status: "unreadable",
+      scope: "user",
+      file: "claude-plugins.local.json",
+    });
+    assert.deepStrictEqual(restored, { status: "read", urls: [], envVars: [] });
+    assert.deepStrictEqual(absent, { status: "read" });
+  });
+
+  test("distinguishes missing lists from newly saved empty lists", async (t) => {
+    // arrange
+    const { cwd } = await createHermeticEnvironment(t, "http-empty-");
+    const user = locationsFor("user", cwd);
+
+    // act
+    const absent = await loadHttpHookLists(user, undefined);
+    await writeFile(
+      user.localConfigJsonPath,
+      '{"allowedHttpHookUrls":[],"httpHookAllowedEnvVars":[]}',
+    );
+    const empty = await loadHttpHookLists(user, undefined);
+
+    // assert
+    assert.deepStrictEqual(absent, { status: "read" });
+    assert.deepStrictEqual(empty, { status: "read", urls: [], envVars: [] });
+  });
+
+  for (const { name, prepare } of [
+    { name: "invalid JSON", prepare: (file: string) => writeFile(file, "{secret") },
+    {
+      name: "an invalid URL list",
+      prepare: (file: string) => writeFile(file, '{"allowedHttpHookUrls":[1]}'),
+    },
+    { name: "an I/O error", prepare: (file: string) => mkdir(file) },
+  ]) {
+    test(`reports only the scope and filename for ${name}`, async (t) => {
+      // arrange
+      const { cwd } = await createHermeticEnvironment(t, "http-bad-");
+      const user = locationsFor("user", cwd);
+      const project = locationsFor("project", cwd);
+      await mkdir(project.scopeRoot);
+      await prepare(project.localConfigJsonPath);
+
+      // act
+      const lists = await loadHttpHookLists(user, project);
+
+      // assert
+      assert.deepStrictEqual(lists, {
+        status: "unreadable",
+        scope: "project",
+        file: "claude-plugins.local.json",
+      });
     });
   }
 });

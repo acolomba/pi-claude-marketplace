@@ -1,6 +1,8 @@
 import { hookDebugLog } from "../../../shared/debug-log.ts";
 import { CLAUDE_TO_PI_TOOL_NAMES, type PiToolName } from "../hook-tool-names.ts";
 
+import { AGENT_TOOL_NAME } from "./agent-call.ts";
+
 const SAFE_MATCHER_CHARS = /^[A-Za-z0-9_ ,|-]+$/;
 const MCP_SEGMENT = /^[A-Za-z0-9_-]+$/;
 const CLAUDE_TO_PI_TOOL_NAME_LOOKUP: ReadonlyMap<string, PiToolName> = new Map(
@@ -42,11 +44,19 @@ function isMcpLiteral(raw: string): boolean {
   );
 }
 
+/** D-RG4-01: the two names a matcher may give the tool that starts one subagent. */
+export const AGENT_MATCHER_NAMES: readonly string[] = [AGENT_TOOL_NAME, "Task"];
+
 /**
  * Classifies an exact-list member after separators and surrounding spaces
- * have been removed.
+ * have been removed. `Agent` and `Task` become the `Agent` literal, which
+ * dispatch compares only with a call the source proof made an Agent call.
  */
 function classifyAlternative(token: string): Alternative {
+  if (AGENT_MATCHER_NAMES.includes(token)) {
+    return { kind: "tool", toolName: AGENT_TOOL_NAME };
+  }
+
   const piTool = CLAUDE_TO_PI_TOOL_NAME_LOOKUP.get(token);
   if (piTool !== undefined) {
     return { kind: "tool", toolName: piTool };
@@ -78,7 +88,7 @@ function parsePattern(raw: string): PatternMatcher | undefined {
 }
 
 /** The members of an exact list, split on `|` or `,`, trimmed, empty ones dropped. */
-function exactListMembers(raw: string): string[] {
+export function exactListMembers(raw: string): string[] {
   return raw
     .split(/[|,]/)
     .map((token) => token.trim())
@@ -129,4 +139,26 @@ export function parseMatcher(raw: string): ParsedMatcher {
  */
 export function parseNameMatcher(raw: string): ParsedMatcher {
   return parsePattern(raw) ?? { kind: "name-set", names: new Set(exactListMembers(raw)) };
+}
+
+/**
+ * D-PG6-19 / D-PG2-10 / D-RG3-01: a name matcher selects a name, such as a
+ * command name, a canonical model name, an agent type, or a notification
+ * type: an exact-list member equals it, a regular expression is
+ * tested against it unanchored and case-sensitive, and an empty matcher or
+ * `*` selects every name.
+ */
+export function matcherFiresOnCommandName(matcher: ParsedMatcher, commandName: string): boolean {
+  switch (matcher.kind) {
+    case "match-all":
+      return true;
+    case "name-set":
+      return matcher.names.has(commandName);
+    case "regex":
+      return matcher.pattern.test(commandName);
+    case "tool-set":
+    case "invalid-pattern":
+    case "unmapped":
+      return false;
+  }
 }

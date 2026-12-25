@@ -530,8 +530,8 @@ Feature: MCP server options
       | kind                      | severity | needs reload | summary                             | tally label | tally failures | tally warnings |
       | reconcile-applied-cascade | warning  | false        | A plugin operation needs attention. | Reconcile   | 0              | 1              |
     Then the results list these marketplaces and plugins:
-      | marketplace name | marketplace scope | id            | name | status | reasons    | scope | cause chain                                                                                                                                                       | cause truncated | leaks | rollback partial |
-      | fixtures         | user              | demo@fixtures | demo | failed | unreadable | user  | The plugin options in the install record of demo@fixtures do not parse (userConfig is not an object). Run /claude:plugin reinstall demo@fixtures to restore them. | false           |       |                  |
+      | marketplace name | marketplace scope | id            | name | status | reasons    | scope | cause chain                                                                                                                                                                                                                            | cause truncated | leaks | rollback partial |
+      | fixtures         | user              | demo@fixtures | demo | failed | unreadable | user  | The plugin options in the install record of demo@fixtures do not parse (userConfig is not an object). Run /claude:plugin disable demo@fixtures --scope user and then /claude:plugin enable demo@fixtures --scope user to restore them. | false           |       |                  |
     Then the mcp configuration file "mcp-adapter.json" of the user scope holds this text:
       """
       {
@@ -593,9 +593,9 @@ Feature: MCP server options
       | kind                      | severity | needs reload | summary                      | tally label | tally failures | tally warnings |
       | reconcile-applied-cascade | error    | false        | Some operations have failed. | Reconcile   | 2              | 1              |
     Then the results list these marketplaces and plugins:
-      | marketplace name | marketplace scope | id                                | name             | status | reasons           | scope   | cause chain                                                                                                                                                       | cause truncated | leaks | marketplace reasons | marketplace status | rollback partial |
-      | fixtures         | project           | demo@fixtures                     | demo             | failed | unreadable        | project | The plugin options in the install record of demo@fixtures do not parse (userConfig is not an object). Run /claude:plugin reinstall demo@fixtures to restore them. | false           |       |                     |                    |                  |
-      | mcp-adapter.json | project           | mcp-adapter.json@mcp-adapter.json | mcp-adapter.json | failed | permission denied | project | {mcp-adapter.json write error}                                                                                                                                    | false           |       | permission denied   | failed             |                  |
+      | marketplace name | marketplace scope | id                                | name             | status | reasons           | scope   | cause chain                                                                                                                                                                                                                                  | cause truncated | leaks | marketplace reasons | marketplace status | rollback partial |
+      | fixtures         | project           | demo@fixtures                     | demo             | failed | unreadable        | project | The plugin options in the install record of demo@fixtures do not parse (userConfig is not an object). Run /claude:plugin disable demo@fixtures --scope project and then /claude:plugin enable demo@fixtures --scope project to restore them. | false           |       |                     |                    |                  |
+      | mcp-adapter.json | project           | mcp-adapter.json@mcp-adapter.json | mcp-adapter.json | failed | permission denied | project | {mcp-adapter.json write error}                                                                                                                                                                                                               | false           |       | permission denied   | failed             |                  |
     Then the mcp configuration file "mcp-adapter.json" of the project scope holds this text:
       """
       {
@@ -657,6 +657,68 @@ Feature: MCP server options
     Then the results list these marketplaces and plugins:
       | marketplace name | marketplace scope | id            | name | status      | reasons | scope | version |
       | fixtures         | user              | demo@fixtures | demo | reinstalled |         | user  | 1.0.0   |
+    Then the mcp configuration file "mcp-adapter.json" of the user scope holds this text:
+      """
+      {
+        "mcpServers": {
+          "plugin_demo_keyed_": {
+            "command": "pi-features-absent-mcp-server",
+            "args": [
+              "--tool",
+              "${PI_CLAUDE_MARKETPLACE_OPTION_8fd4b1ce5a5f54e0}"
+            ],
+            "env": {
+              "CLAUDE_PLUGIN_ROOT": "{home}/marketplaces/fixtures/plugins/demo",
+              "CLAUDE_PLUGIN_DATA": "{agent dir}/pi-claude-marketplace/data/fixtures/demo"
+            },
+            "directTools": "search",
+            "toolPrefix": "mcp",
+            "requestTimeoutMs": 1800000,
+            "lifecycle": "lazy-keep-alive",
+            "openUi": false,
+            "_piClaudeMarketplace": {
+              "plugin": "demo",
+              "marketplace": "fixtures",
+              "defaultFields": {
+                "requestTimeoutMs": 1800000,
+                "lifecycle": "lazy-keep-alive",
+                "openUi": false
+              }
+            }
+          }
+        }
+      }
+
+      """
+
+  @adapter-only
+  Scenario: Disabling and enabling a plugin enables again in mcp-adapter.json a server the load held back (D-PG10-25)
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {
+        "name": "demo",
+        "version": "1.0.0",
+        "userConfig": {
+          "tool": { "type": "string", "title": "Tool", "description": "The tool.", "default": "reverse" }
+        }
+      }
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".mcp.json" with these stub mcp servers:
+      """
+      {"mcpServers": {"keyed": {"command": "pi-features-absent-mcp-server", "args": ["--tool", "${user_config.tool}"]}}}
+      """
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope user", which did not fail
+    Given the installation record of the plugin "demo@fixtures" in the user scope holds plugin options that do not parse
+    Given pi runs with the scripted model and the mcp implementation
+    Given the user has run "/claude:plugin disable demo@fixtures --scope user"
+    When the user runs "/claude:plugin enable demo@fixtures --scope user"
+    Then the command reports these results:
+      | kind    | severity | needs reload |
+      | cascade | info     | true         |
+    Then the results list these marketplaces and plugins:
+      | marketplace name | marketplace scope | id            | name | status    | reasons | scope | version |
+      | fixtures         | user              | demo@fixtures | demo | installed |         | user  | 1.0.0   |
     Then the mcp configuration file "mcp-adapter.json" of the user scope holds this text:
       """
       {

@@ -222,7 +222,16 @@ export function reinstalledRowFromOutcome(
   // is not reached until that reload.
   const stale: readonly ContentReason[] =
     outcome.staleWorkflowCommand === true ? (["stale workflow command"] as const) : [];
-  const reasons: readonly ContentReason[] = [...currentCopy, ...malformed, ...dropped, ...stale];
+  // D-RG17-17: what stayed on disk, before the workflow token, as on uninstall's
+  // row. It moves no severity.
+  const kept: readonly ContentReason[] = outcome.dataKept === true ? (["data kept"] as const) : [];
+  const reasons: readonly ContentReason[] = [
+    ...currentCopy,
+    ...malformed,
+    ...dropped,
+    ...kept,
+    ...stale,
+  ];
   // A newly left-out kind is a shortfall the user did not ask for, so it
   // raises the row; a record that was already partial stays `info`.
   const raised =

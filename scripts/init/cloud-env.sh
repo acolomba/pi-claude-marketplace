@@ -65,6 +65,10 @@ exec setpriv --bounding-set=-dac_override,-dac_read_search -- "$node_real" "\$@"
 WRAPPER
     chmod +x "$wrapper_dir/node.tmp" || return 1
     mv -f "$wrapper_dir/node.tmp" "$wrapper_dir/node" || return 1
+    # npm must come from Node 24 too. The VM's npm 10 drops the `libc` fields
+    # of package-lock.json, which npm 11 and CI keep
+    ln -sfn "$node_prefix/bin/npm" "$wrapper_dir/npm" || return 1
+    ln -sfn "$node_prefix/bin/npx" "$wrapper_dir/npx" || return 1
     hash -r
     if ! "$node_real" --version >/dev/null 2>&1; then
         echo "scripts/init/cloud-env.sh: $node_real does not run" >&2

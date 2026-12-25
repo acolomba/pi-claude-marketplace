@@ -196,7 +196,7 @@ interface ResourceSet {
   readonly mcp?: boolean;
   /**
    * WR-03: seed `<pluginRoot>/hooks/hooks.json` so reinstall's resolver
-   * advertises `hooksConfigPath` and the shared swap runs the
+   * advertises `hooksValue` and the shared swap runs the
    * cache+rebuild pattern.
    */
   readonly hooksJson?: object;
@@ -384,7 +384,7 @@ async function writePluginTree(
     );
   }
 
-  // WR-03: seed hooks payload so the resolver advertises hooksConfigPath
+  // WR-03: seed hooks payload so the resolver advertises hooksValue
   // and the shared swap exercises the cache+rebuild path.
   if (resources.hooksJson !== undefined) {
     const hooksDir = path.join(pluginRoot, "hooks");
@@ -1780,6 +1780,56 @@ test("PRL-03: a bulk reinstall forwards the data-directory removal seam to every
   });
 });
 
+test("D-RG17-17: a bulk reinstall with keepData removes no data directory and says so on every outcome", async () => {
+  await withHermeticHome(async () => {
+    const cwd = await mkdtemp(path.join(tmpdir(), "reinstall-bulk-keep-data-"));
+    try {
+      // arrange
+      for (const pluginName of ["alpha", "beta"]) {
+        await seedMarketplace({
+          cwd,
+          marketplaceRoot: path.join(cwd, "mp-src"),
+          pluginName,
+          resources: { skill: pluginName },
+          install: true,
+        });
+      }
+
+      const removed: string[] = [];
+      const { ctx, run } = makeCtx();
+
+      // act
+      const outcomes = await reinstallPlugins({
+        ctx,
+        run,
+        scope: "project",
+        cwd,
+        target: { kind: "marketplace", marketplace: "mp" },
+        keepData: true,
+        removeDataDir: (dataDir) => {
+          removed.push(dataDir);
+          return Promise.resolve();
+        },
+      });
+
+      // assert
+      assert.deepStrictEqual(
+        outcomes.map((outcome) => ({
+          name: outcome.name,
+          dataKept: outcome.partition === "reinstalled" && outcome.dataKept,
+        })),
+        [
+          { name: "alpha", dataKept: true },
+          { name: "beta", dataKept: true },
+        ],
+      );
+      assert.deepStrictEqual(removed, []);
+    } finally {
+      await rm(cwd, { recursive: true, force: true });
+    }
+  });
+});
+
 test("REI-04: a reinstall after the marketplace offers a newer version records and reports that version", async () => {
   await withHermeticHome(async () => {
     const cwd = await mkdtemp(path.join(tmpdir(), "reinstall-newer-version-"));
@@ -1940,7 +1990,7 @@ test("UPR-03: a reinstall whose finalize fails after moving its version names th
         {
           message:
             "A plugin operation has failed.\n\n● mp [project]\n  ⊘ hello v1.0.0 → v1.1.0 (failed) {rollback partial}\n" +
-            '    cause: Plugin "hello" failed during physical replace. Run /claude:plugin reinstall hello@mp to repair it. -> finalize refused\n' +
+            '    cause: Plugin "hello" failed during physical replace. Run /claude:plugin reinstall hello@mp --keep-data to repair it. -> finalize refused\n' +
             "    [mcp] (rollback failed)\n      cause: finalize refused",
           severity: "error",
         },
@@ -5887,7 +5937,7 @@ test("WR-04: a reinstall whose source frontmatter no longer parses reports the d
       // named nothing would contradict the ledger that produced it.
       await writeFile(
         path.join(seeded.pluginRoot, "skills", "tool", "SKILL.md"),
-        "---\nname: [unterminated\n---\n\n# Bad\nBody.\n",
+        "---\nname: 'one' two\n---\n\n# Bad\nBody.\n",
       );
 
       // act
@@ -5924,7 +5974,7 @@ test("WR-04: a reinstall whose command frontmatter no longer parses reports the 
       });
       await writeFile(
         path.join(seeded.pluginRoot, "commands", "deploy.md"),
-        "---\ntitle: A: B: C\n---\nRun it.\n",
+        "---\ntitle: 'A' B C\n---\nRun it.\n",
       );
       const { ctx, run, notifications } = makeCtx();
 
@@ -5971,7 +6021,7 @@ test("WR-09: the standalone reinstall row names the degraded kind and takes the 
 
       await writeFile(
         path.join(seeded.pluginRoot, "skills", "tool", "SKILL.md"),
-        "---\nname: [unterminated\n---\n\n# Bad\nBody.\n",
+        "---\nname: 'one' two\n---\n\n# Bad\nBody.\n",
       );
 
       // act
@@ -8533,7 +8583,7 @@ test("retry proof: reinstall: a refused finalize save after every commit fails r
       // D-18-10: every commit landed, so the refused finalize is a phase-3
       // failure, not a rollback; the swap reports it against its last bridge.
       const aggregate =
-        'Plugin "hello" failed during physical replace. Run /claude:plugin reinstall hello@mp to repair it.';
+        'Plugin "hello" failed during physical replace. Run /claude:plugin reinstall hello@mp --keep-data to repair it.';
       assert.ok(first.partition === "failed");
       const { cause, rollbackPartial, ...firstRest } = first;
       assert.deepStrictEqual(firstRest, {
@@ -10156,7 +10206,7 @@ test("AFILE-06: a disabled plugin MCP server stays disabled through reinstall", 
 /** The failed row of a reinstall of `hello@mp` whose finalize save was refused. */
 const FINALIZE_FAILED_ROW =
   "A plugin operation has failed.\n\n● mp [project]\n  ⊘ hello v1.0.0 (failed) {rollback partial}\n" +
-  '    cause: Plugin "hello" failed during physical replace. Run /claude:plugin reinstall hello@mp to repair it. -> finalize refused\n' +
+  '    cause: Plugin "hello" failed during physical replace. Run /claude:plugin reinstall hello@mp --keep-data to repair it. -> finalize refused\n' +
   "    [mcp] (rollback failed)\n      cause: finalize refused";
 
 /** AFILE-04: the exact comments-dropped notice for the project-scope adapter file. */

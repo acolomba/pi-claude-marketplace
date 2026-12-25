@@ -58,10 +58,6 @@
 // resolveScopeFromState). MUST NOT import from
 // orchestrators/marketplace/{add,remove,list,update,autoupdate}.ts.
 
-import { readFile } from "node:fs/promises";
-import { homedir } from "node:os";
-import path from "node:path";
-
 import {
   abortPreparedAgents,
   assertAgentCommitTargets,
@@ -74,7 +70,6 @@ import {
   commitPreparedCommands,
   prepareStageCommands,
 } from "../../bridges/commands/index.ts";
-import { compileIfPredicate } from "../../bridges/hooks/if-field/index.ts";
 import { removeHookConfig, writeHookConfig } from "../../bridges/hooks/index.ts";
 import {
   abortPreparedMcp,
@@ -96,7 +91,8 @@ import {
   refusedListedSkillPathMessages,
   shadowedFolderDiscoveryWarnings,
 } from "../../domain/component-paths.ts";
-import { parseHooksConfig, projectHookSummaryEntries } from "../../domain/components/hooks.ts";
+import { needsPiSubagents } from "../../domain/components/hooks/pi-subagents-need.ts";
+import { projectHookSummaryEntries } from "../../domain/components/hooks.ts";
 import {
   UPDATE_IN_PROGRESS_NOTE,
   type ActiveMcpImplementation,
@@ -145,8 +141,11 @@ import { readRecordMcpVerdict } from "./mcp-verdict-read.ts";
 import { degradeBaselineOf, mcpDependencyOf, newlyDroppedKinds } from "./mcp-verdict.ts";
 import {
   assertNoCrossPluginConflicts,
+  logHookMatcherMismatches,
+  logHookTypeMismatches,
   removePluginRecord,
   retiresWorkflowCommand,
+  stagedHooksPath,
 } from "./shared.ts";
 
 import type { PreparedAgentsStaging } from "../../bridges/agents/index.ts";
@@ -867,6 +866,49 @@ async function markUpdateInProgress(
 /** The persisted per-plugin install record the finalize window mutates. */
 type PluginStateRecord = PluginPreflight["record"];
 
+/** The facts that each of the two bridges with hooks owns in the record. */
+const HOOK_FACTS = {
+  hooks: ["agentHook", "mcpToolHook"],
+  skills: ["skillAgentHook", "skillMcpToolHook"],
+} as const;
+
+function addHookFacts(
+  record: PluginStateRecord,
+  bridge: keyof typeof HOOK_FACTS,
+  installable: MaterializablePlugin,
+): void {
+  for (const fact of HOOK_FACTS[bridge]) {
+    if (installable[fact] === true) {
+      record[fact] = true;
+    }
+  }
+}
+
+/** A successful bridge replaces only its own facts, including on removal. */
+function replaceHookFacts(
+  record: PluginStateRecord,
+  bridge: keyof typeof HOOK_FACTS,
+  installable: MaterializablePlugin,
+  stagedCount: number,
+): void {
+  if (bridge === "hooks") {
+    delete record.agentHook;
+    delete record.mcpToolHook;
+  } else {
+    delete record.skillAgentHook;
+    delete record.skillMcpToolHook;
+  }
+
+  if (stagedCount > 0) {
+    addHookFacts(record, bridge, installable);
+  }
+}
+
+/** D-RG6-07: how many staged skills and commands of the new staging fork. */
+function stagedForkCount(handles: Pick<PrepHandles, "skills" | "commands">): number {
+  return (handles.skills.result.forkCount ?? 0) + (handles.commands.result.forkCount ?? 0);
+}
+
 /**
  * SC#2 per-bridge orthogonality: each successful bridge writes its new
  * generated names INDEPENDENTLY of every other bridge's outcome, so one
@@ -877,7 +919,7 @@ type PluginStateRecord = PluginPreflight["record"];
  * commit's own verdict: `hookEntries` is undefined exactly when that commit
  * threw, which is also the one place a hooks failure is recorded. On hooks
  * success the slug follows version B's declaration (present when
- * `hooksConfigPath !== undefined`, empty when version B dropped hooks); on
+ * `hooksValue !== undefined`, empty when version B dropped hooks); on
  * hooks failure neither the slug nor the description moves, because the
  * truthful view is "we did not complete the swap".
  *
@@ -909,10 +951,31 @@ function applyPerBridgeResources(
 
   if (!failedPhases.has("skills")) {
     sRecord.resources.skills = handles.skills.result.recorded.map((r) => r.generatedName);
+    replaceHookFacts(sRecord, "skills", installable, sRecord.resources.skills.length);
+  } else if (handles.skills.result.recorded.length > 0) {
+    // A failed commit can leave new skill files live, as for the fork count below.
+    addHookFacts(sRecord, "skills", installable);
   }
 
   if (!failedPhases.has("commands")) {
     sRecord.resources.prompts = handles.commands.result.recorded.map((r) => r.generatedName);
+  }
+
+  // D-RG6-07: the fork count follows the new staging once both of its bridges
+  // committed, and goes when nothing staged forks (GEN-01). When either commit
+  // failed, the live skills and commands can mix old and new files: a commit
+  // that threw can leave part of its new staging in place, and a cleanup leak
+  // fails a commit after every file moved. So the count adds the new
+  // staging's forks to the count the record had. That can count too high, but
+  // never reads as "no fork" while a live file forks, and a count too high
+  // only shows a `{requires pi-subagents}` marker too many. The next update
+  // whose two commits succeed makes the count exact again.
+  const failedForkBridge = failedPhases.has("skills") || failedPhases.has("commands");
+  const forkCount = (failedForkBridge ? (sRecord.forkCount ?? 0) : 0) + stagedForkCount(handles);
+  if (forkCount > 0) {
+    sRecord.forkCount = forkCount;
+  } else {
+    delete sRecord.forkCount;
   }
 
   if (!failedPhases.has("agents")) {
@@ -924,8 +987,9 @@ function applyPerBridgeResources(
   }
 
   if (hookEntries !== undefined) {
-    sRecord.resources.hooks = installable.hooksConfigPath === undefined ? [] : [plugin];
+    sRecord.resources.hooks = installable.hooksValue === undefined ? [] : [plugin];
     sRecord.hookEntries = [...hookEntries];
+    replaceHookFacts(sRecord, "hooks", installable, hookEntries.length);
   }
 
   // CR-03: the ONE arm whose failure branch is not a no-op, and the narrow half
@@ -1007,8 +1071,9 @@ function applyAllSuccessRecordFields(sRecord: PluginStateRecord, preflight: Plug
  * without an explicit cache+rebuild step the parsed-config cache would still
  * hold the PRE-update hooks config and dispatch would fire the old command
  * paths until `/reload`. Mirrors the install / uninstall pattern inside the
- * existing per-plugin lock: drop the old cache entry, repopulate from the
- * just-staged `hooks.json` when present, then rebuild the routing table once.
+ * existing per-plugin lock: remove the old routes before awaiting the
+ * staged copy `<hooksDir>/<plugin>/hooks.json`, then publish the replacement
+ * when the new version has hooks (HSRC-05).
  *
  * Runs on the all-success arm only; an aggregated phase-3 failure leaves the
  * OLD config in place, mirroring the SC#2 compatibility/resolvedSource
@@ -1016,8 +1081,8 @@ function applyAllSuccessRecordFields(sRecord: PluginStateRecord, preflight: Plug
  *
  * Called AFTER `finalizeUpdateRecord`'s `withStateGuard` has already
  * committed the new record, so a throw here is post-commit hygiene, not a
- * finalize failure: state.json is already truthful, only the hot
- * cache/routing table is stale. Mirrors `uninstall.ts::dropCachedHooks` --
+ * finalize failure: state.json is already truthful. The old routes go first,
+ * so a later throw leaves the plugin with no routed hooks. Mirrors `uninstall.ts::dropCachedHooks` --
  * self-contained try/catch, debug-only log, never propagates -- so the
  * caller cannot mistake this for a `state finalize failed` outcome.
  */
@@ -1028,23 +1093,23 @@ async function refreshHooksCacheAfterUpdate(
   const { plugin, marketplace } = args;
   try {
     args.hooksRouting.removePluginConfigFromCache(args.scope, marketplace, plugin);
-    if (installable.hooksConfigPath !== undefined) {
+    args.hooksRouting.rebuildRoutingTables();
+    if (installable.hooksValue !== undefined) {
       await args.hooksRouting.readAndCachePluginHooks({
         scope: args.scope,
         marketplace,
         plugin,
         resolvedSource: asAbsolutePluginRoot(installable.pluginRoot),
-        hooksJsonPath: path.join(installable.pluginRoot, installable.hooksConfigPath),
+        hooksJsonPath: await stagedHooksPath(args.locations, plugin),
         cwd: args.cwd,
         logPrefix: "update",
         options: resolveOptions(installable.declaredUserConfig),
       });
+      args.hooksRouting.rebuildRoutingTables();
     }
-
-    args.hooksRouting.rebuildRoutingTables();
   } catch (cacheErr) {
     hookDebugLog(
-      `update: post-finalize cache/routing mutation failed for ${plugin}@${marketplace}: ${errorMessage(cacheErr)} -- hooks for this plugin remain stale until /reload rebuilds routing from state.json`,
+      `update: post-finalize cache/routing mutation failed for ${plugin}@${marketplace}: ${errorMessage(cacheErr)} -- hooks for this plugin may not run until /reload rebuilds routing from state.json`,
     );
   }
 }
@@ -1061,16 +1126,16 @@ async function refreshHooksCacheAfterUpdate(
  *    .map(r => r.generatedName)`. Hooks gates on the hooks commit's own
  *    verdict, `hookEntries !== undefined`, which fails exactly when
  *    `failedPhases.has("hooks")` holds, and writes `sRecord.resources.hooks`
- *    and `sRecord.hookEntries` from `installable.hooksConfigPath` /
+ *    and `sRecord.hookEntries` from `installable.hooksValue` /
  *    `hookEntries` instead (see `applyPerBridgeResources`). SC#2: do NOT
  *    gate per-bridge writes on `phase3aFailures.length === 0`; the
  *    independent per-bridge gate is the load-bearing structural contract.
  *
  *    Bridge -> schema-field mapping (locked, per TR-03):
- *      skills    -> resources.skills
+ *      skills    -> resources.skills, skillAgentHook, skillMcpToolHook
  *      commands  -> resources.prompts   (asymmetric, schema-locked)
  *      agents    -> resources.agents
- *      hooks     -> resources.hooks, hookEntries
+ *      hooks     -> resources.hooks, hookEntries, agentHook, mcpToolHook
  *      mcp       -> resources.mcpServers
  *      workflows -> resources.workflows (keyed on the commit's own verdict)
  *
@@ -1095,12 +1160,12 @@ async function finalizeUpdateRecord(
   phase3aFailures: readonly Phase3Failure[],
   hookEntries: readonly HookSummaryEntry[] | undefined,
   workflows: WorkflowsCommitReport,
-): Promise<void> {
+): Promise<PluginStateRecord> {
   const { plugin, marketplace, locations } = args;
   const { installable } = preflight;
   const allSucceeded = phase3aFailures.length === 0;
 
-  await withStateGuard(
+  const committed = await withStateGuard(
     locations,
     (s) => {
       const sMp = ownValue(s.marketplaces, marketplace);
@@ -1141,6 +1206,7 @@ async function finalizeUpdateRecord(
       // D-PL7-08: a run that read the record during this run's window checks
       // ST-9 against this stamp, so it must differ from the mark's stamp.
       sRecord.updatedAt = nextUpdateStamp(sRecord.updatedAt);
+      return sRecord;
     },
     args.stateTransaction,
   );
@@ -1150,6 +1216,8 @@ async function finalizeUpdateRecord(
   if (allSucceeded) {
     await refreshHooksCacheAfterUpdate(args, installable);
   }
+
+  return committed;
 }
 
 /**
@@ -1165,6 +1233,9 @@ async function finalizeUpdateRecord(
  * partially-deleted file until the user runs reinstall
  * (RECOVERY_PLUGIN_REINSTALL_PREFIX hint).
  *
+ * HSRC-05: the staged copy is the resolver's composed value, so update and
+ * reinstall stage what install stages, with no second read of the plugin.
+ *
  * Returns the supported hook entries version B materialized (D-100-01 /
  * ENBL-10); an empty list means version B declares no hooks (GEN-05).
  */
@@ -1172,30 +1243,25 @@ async function commitUpdateHooks(
   args: ThreePhaseArgs,
   installable: PluginPreflight["installable"],
 ): Promise<readonly HookSummaryEntry[]> {
-  if (installable.hooksConfigPath === undefined) {
+  // HTYP-01: before the early return, because a version whose only hooks are
+  // of the third result stages no hooks file.
+  logHookTypeMismatches(args.plugin, installable.hookTypeMismatches);
+  logHookMatcherMismatches(args.plugin, installable.hookMatcherMismatches);
+  if (installable.hooksValue === undefined) {
     // Version B has no hooks: remove any stale file from version A.
     await removeHookConfig({ locations: args.locations, pluginName: args.plugin });
     return [];
-  }
-
-  const raw = await readFile(
-    path.join(installable.pluginRoot, installable.hooksConfigPath),
-    "utf8",
-  );
-  const ifCtx = { homedir: homedir(), cwd: args.cwd, projectRoot: args.cwd };
-  const parsed = parseHooksConfig(raw, ifCtx, compileIfPredicate);
-  if (!parsed.ok) {
-    throw new Error(`hooks.json re-parse failed: ${parsed.reason}`);
   }
 
   await writeHookConfig({
     locations: args.locations,
     pluginName: args.plugin,
     pluginRoot: installable.pluginRoot,
-    hooksValue: parsed.value,
+    hooksValue: installable.hooksValue,
+    namedFiles: installable.hooksNamedFiles ?? [],
   });
-  // D-100-02 / ENBL-11: `parsed.value` is the supported subset already.
-  return projectHookSummaryEntries(parsed.value);
+  // D-100-02 / ENBL-11: `hooksValue` is the supported subset already.
+  return projectHookSummaryEntries(installable.hooksValue);
 }
 
 /**
@@ -1509,12 +1575,13 @@ function composePhase3FailureOutcome(
   move: RevisionMove,
   mcpConfigNotices: readonly McpConfigNotice[],
   stagingWarnings: readonly StagingWarning[],
+  declaresAgents: boolean,
 ): UpdatePhase3FailedOutcome {
   const { plugin, marketplace } = args;
   // D-18-10: running `reinstall` again repairs a partial replace for either
   // verb, so `update` and `reinstall` share this hint, and the failure text
   // names no verb.
-  const recoveryHint = `${RECOVERY_PLUGIN_REINSTALL_PREFIX} ${plugin}@${marketplace} to repair it.`;
+  const recoveryHint = `${RECOVERY_PLUGIN_REINSTALL_PREFIX} ${plugin}@${marketplace} --keep-data to repair it.`;
   const aggregateMsg = `Plugin "${plugin}" failed during physical replace. ${recoveryHint}`;
   // CR-01: phase-3 failure text is NOT path-redacted, in `msg` or along the
   // `cause` chain. These strings ARE the manual-recovery instructions: the
@@ -1554,9 +1621,8 @@ function composePhase3FailureOutcome(
       msg: f.msg,
       ...(f.cleanupFailures !== undefined && { cleanupFailures: f.cleanupFailures }),
     })),
-    // declaresAgents / declaresMcp / declaresWorkflows are required; a
-    // `(failed)` row renders no soft-dep marker, so each is `false`.
-    declaresAgents: false,
+    // A failed row hides markers even when the saved files require pi-subagents.
+    declaresAgents,
     declaresMcp: false,
     declaresWorkflows: false,
     // NREG-01: absent when the MCP commit threw or reported nothing.
@@ -1764,8 +1830,9 @@ export async function swapPluginUpdate(
   // `msg` field carries the explicit `state finalize failed:` text so
   // operator diagnostics see the truthful cause. A dedicated
   // `phase: "finalize"` Phase3Failure member is deferred.
+  let effectiveRecord = preflight.record;
   try {
-    await finalizeUpdateRecord(
+    effectiveRecord = await finalizeUpdateRecord(
       args,
       preflight,
       handles,
@@ -1783,6 +1850,12 @@ export async function swapPluginUpdate(
 
   // ─── Phase 3b: aggregate error path with recovery hint, OR success ────────
 
+  const declaresAgents = needsPiSubagents(
+    effectiveRecord.resources.agents.length,
+    effectiveRecord.hookEntries,
+    effectiveRecord.forkCount ?? 0,
+    effectiveRecord,
+  );
   if (hasUpdatePhase3Failures(phase3aFailures)) {
     return composePhase3FailureOutcome(
       args,
@@ -1790,6 +1863,7 @@ export async function swapPluginUpdate(
       preflightMove(preflight),
       mcpConfigNotices,
       collectUpdateWarnings(handles),
+      declaresAgents,
     );
   }
 
@@ -1813,7 +1887,9 @@ export async function swapPluginUpdate(
 
   // Success: WR-04 fields populated for cascade-side RH-5 composition.
   // CMC-13: declaresAgents / declaresWorkflows reflect what was actually
-  // staged, matching reinstall's effective-state contract; D-P3-10:
+  // staged, matching reinstall's effective-state contract. HMAT-01: a hook that
+  // this update committed and that runs only with pi-subagents declares agents
+  // too; a hooks commit that did not run committed no entry. D-P3-10:
   // declaresMcp is the MCP dependency of the candidate's declared servers.
   // resolveRows composes `{requires pi-subagents}`, `{requires pi-mcp-adapter}`,
   // and `{requires pi-dynamic-workflows}` from the command run's snapshot under
@@ -1859,8 +1935,8 @@ export async function swapPluginUpdate(
     ...preflightMove(preflight),
     stagedAgentNames,
     stagedMcpServerNames,
-    declaresAgents: stagedAgentNames.length > 0,
-    declaresMcp: mcpDependencyOf(Object.values(installable.declaredMcpServers)),
+    declaresAgents,
+    declaresMcp: mcpDependencyOf(Object.values(installable.declaredMcpServers), effectiveRecord),
     // D-10-17a: forwarded from the preflight by a plain assignment, never a
     // conditional spread -- the member is required, so its ABSENCE is
     // spelled `undefined`, not an omitted key. This literal is the SINGLE
@@ -1885,8 +1961,14 @@ export async function swapPluginUpdate(
     // without `asyncRewake: true` exactly as install, enable and backfill can.
     // Read off the re-resolved candidate, the same source `enable-disable.ts`
     // reads. Without this the one verb that INHERITS the signal was the one
-    // verb whose row could never carry it.
+    // verb whose row could never carry it. HTYP-01: a hook whose type Claude
+    // Code does not run on its event rides the same way, and so does a
+    // PostModelSwitch matcher that matches no Claude Code model name (HEVT-02).
     ...(installable.orphanRewake === true && { orphanRewake: true }),
+    ...(installable.hookTypeMismatches !== undefined &&
+      installable.hookTypeMismatches.length > 0 && { hookTypeMismatch: true }),
+    ...(installable.hookMatcherMismatches !== undefined &&
+      installable.hookMatcherMismatches.length > 0 && { hookMatcherMismatch: true }),
     // FSTAT-07 / D-66-04: same NREG-01 spread rule; `partialDegradeOf` says
     // when a candidate degrades the plugin.
     ...(partialDegrade !== undefined && { partialDegrade }),
@@ -1930,8 +2012,9 @@ export function preflightMove(preflight: PreparedPluginUpdate): RevisionMove {
  * to `warning`; the manual `update --partial` row ignores it. A record that
  * only a switch of implementation made partial is already degraded, so its
  * row stays `info`; so does a record whose servers cannot be read when the
- * candidate drops `mcpServers` only under the active implementation, unless
- * the record's stored verdict is that implementation's own (D-MB-06).
+ * candidate drops `mcpServers` or `hooks` only under the active implementation,
+ * unless the record's stored verdict is that implementation's own (D-MB-06,
+ * D-RG14-04).
  */
 async function partialDegradeOf(
   args: ThreePhaseArgs,
@@ -1954,7 +2037,7 @@ async function partialDegradeOf(
   const newlyDropped = newlyDroppedKinds(
     view,
     preflight.installable,
-    degradeBaselineOf(effective, recorded),
+    degradeBaselineOf(preflight.record, effective, recorded),
   );
   return {
     kinds: [...view.unsupported],

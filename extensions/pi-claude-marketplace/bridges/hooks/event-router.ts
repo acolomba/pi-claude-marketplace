@@ -49,7 +49,11 @@ import { mkdir } from "node:fs/promises";
 import { homedir } from "node:os";
 import path from "node:path";
 
-import { BUCKET_A_EVENTS, type BucketAEvent } from "../../domain/components/hook-events.ts";
+import {
+  BUCKET_A_EVENTS,
+  MATCHER_RULES,
+  type BucketAEvent,
+} from "../../domain/components/hook-events.ts";
 import {
   parseHooksConfig,
   parseMatcher,
@@ -66,7 +70,7 @@ import {
   recordedOptionsOf,
   type ExtensionState,
 } from "../../persistence/state-io.ts";
-import { isSubagentChild, subagentParentSessionId } from "../../platform/subagent-child.ts";
+import { subagentParentSessionId } from "../../platform/subagent-child.ts";
 import { compareByNameThenScope } from "../../shared/compare-name-scope.ts";
 import { hookDebugLog } from "../../shared/debug-log.ts";
 import { errorMessage } from "../../shared/errors.ts";
@@ -92,20 +96,29 @@ import {
   userMessageText,
 } from "./event-adapters.ts";
 import { FILE_SYSTEM_SWEEP_OPS, sweepHookOutput } from "./hook-output-files.ts";
+import { registerIdleNotification } from "./idle-notification.ts";
 import { compileIfPredicate, MATCH_ALL_IF } from "./if-field/index.ts";
-import { createLateSessionStartLedger, type LateSessionStartLedger } from "./late-session-start.ts";
+import {
+  createLateSessionStartLedger,
+  isMcpToolRoute,
+  type LateSessionStartLedger,
+} from "./late-session-start.ts";
 import {
   mcpServerEntries,
   type McpServerEntry,
   type McpServerNamesReader,
 } from "./mcp-server-table.ts";
 import { createHookToolView } from "./mcp-tool-view.ts";
+import { modelSelectHandlerFor, resumeModelSwitchFor } from "./model-switch.ts";
 import { claudeSessionEndReason } from "./payloads/session-end.ts";
 import { claudeSessionStartSource } from "./payloads/session-start.ts";
+import { withToolFacts } from "./payloads/tool-event-facts.ts";
 import {
   createRoutingStateOperations,
+  PLUGIN_HOOK_ORIGIN,
   PROMPT_CONTEXT_EVENTS,
   type CacheEntry,
+  type HookOrigin,
   type PendingPromptContext,
   type PromptContextEvent,
   type RoutingEntry,
@@ -118,7 +131,19 @@ import {
   inputResetHandlerFor,
   resetSettleState,
   settleHandlerFor,
+  type StopLane,
 } from "./settle.ts";
+import {
+  dropPluginSkillHooks,
+  dropProjectSkillHooks,
+  endSkillHookShares,
+  skillHookOrigin,
+  storeSkillHooks,
+  type SkillHooksInput,
+  type SkillHooksStartOutcome,
+} from "./skill-hook-overlay.ts";
+import { createSubagentLifecycle } from "./subagent-lifecycle.ts";
+import { runSubagentStart } from "./subagent-start.ts";
 
 import type { ResolvedOptions } from "../../domain/user-config.ts";
 import type { ScopeRootsRelation } from "../../persistence/scope-roots.ts";
@@ -132,10 +157,14 @@ import type {
   ExtensionMode,
   InputEvent,
   InputEventResult,
+  ModelSelectEvent,
   ResourcesDiscoverEvent,
   SessionCompactEvent,
   SessionShutdownEvent,
+  SessionStartEvent,
+  ToolCallEvent,
 } from "../../platform/pi-api.ts";
+import type { OwnModelSwitches } from "../../shared/own-model-switch.ts";
 import type { Scope } from "../../shared/types.ts";
 import type { ChildRootSession } from "./child-root-session.ts";
 import type {
@@ -145,8 +174,10 @@ import type {
   HookExecutor,
 } from "./dispatch.ts";
 import type { FollowUpTurnEnd } from "./event-adapters.ts";
+import type { IdleNotificationOptions } from "./idle-notification.ts";
 import type { ClaudeSessionStartEvent, SessionLaunchFacts } from "./payloads/session-start.ts";
 import type { HooksRuntime } from "./runtime.ts";
+import type { SubagentStart } from "./subagent-start.ts";
 
 // ──────────────────────────────────────────────────────────────────────────
 // Cache key helper (D-59-02 + marketplace inclusion)
@@ -169,9 +200,15 @@ type EventRouterRoutingState = Pick<
   | "isProjectTrusted"
   | "parsedConfigEntries"
   | "recordProjectTrust"
+  | "setListedHooks"
   | "setMcpServers"
   | "setParsedConfig"
   | "setRoutingBucket"
+  | "skillHookChanges"
+  | "skillHookShares"
+  | "nextSkillHookStart"
+  | "pluginHookDrops"
+  | "countPluginHookDrop"
 >;
 
 type ChildEventOutcome = "dispatch" | "suppress" | "SubagentStart" | "SubagentStop";
@@ -186,9 +223,20 @@ const CHILD_EVENT_POLICY = {
   PostCompact: "suppress",
   SessionEnd: "suppress",
   Stop: "SubagentStop",
-  StopFailure: "suppress",
+  // HEVT-07: a failed child runs StopFailure with its identity, as Claude
+  // Code runs it inside the child.
+  StopFailure: "dispatch",
   // D-PG6-18: the event runs in the main session only.
   UserPromptExpansion: "suppress",
+  // Claude Code runs the event for the session's model only, never for a
+  // subagent's model.
+  PostModelSwitch: "suppress",
+  // HEVT-05, HEVT-06: the subagent lanes decide where the two events run, so
+  // a child does not hide them.
+  SubagentStart: "dispatch",
+  SubagentStop: "dispatch",
+  // D-RG9-01: Claude Code raises idle_prompt in the main terminal session only.
+  Notification: "suppress",
 } as const satisfies Record<BucketAEvent, ChildEventOutcome>;
 
 const CHILD_IDENTITY_DIAGNOSTIC =
@@ -198,8 +246,39 @@ const CHILD_IDENTITY_DIAGNOSTIC =
 const CHILD_ROOT_DIAGNOSTIC =
   "Child hook root session unavailable: neither the companion's launch variable nor the child's session header names its launching session";
 
-function dispatchesInCurrentSession(event: BucketAEvent): boolean {
-  return !isSubagentChild(process.env) || CHILD_EVENT_POLICY[event] === "dispatch";
+// D-FCH-02: the runtime says whether the session is a child, because the
+// companion's marker is absent in a child that runs in Pi's own process.
+function dispatchesInCurrentSession(runtime: HooksRuntime, event: BucketAEvent): boolean {
+  return !runtime.childSession() || CHILD_EVENT_POLICY[event] === "dispatch";
+}
+
+// HEVT-06 / D-RG4-04: a main session's stop boundary runs Stop. A child whose
+// identity is known runs SubagentStop as itself, with its own session file
+// when Pi keeps one, and any other child runs neither. A context that cannot
+// be read runs nothing (NFR-2).
+function stopLaneOf(runtime: HooksRuntime, ctx: ExtensionContext): StopLane | undefined {
+  if (dispatchesInCurrentSession(runtime, "Stop")) {
+    return { event: "Stop" };
+  }
+
+  try {
+    const sessionId = ctx.sessionManager.getSessionId();
+    const identity = runtime.childIdentityFor(sessionId);
+    if (identity.kind !== "known") {
+      return undefined;
+    }
+
+    const file = ctx.sessionManager.getSessionFile();
+    return {
+      event: "SubagentStop",
+      agentId: sessionId,
+      agentType: identity.agentType,
+      ...(file === undefined ? {} : { agentTranscriptPath: file }),
+    };
+  } catch (error: unknown) {
+    hookDebugLog(`SubagentStop: session read failed: ${errorMessage(error)}`);
+    return undefined;
+  }
 }
 
 const NO_LAUNCH_FACTS: SessionLaunchFacts = { holdsMessages: false, forkedByThisLaunch: false };
@@ -211,6 +290,13 @@ const LATE_SESSION_START_MODES: ReadonlySet<ExtensionMode> = new Set(["print", "
 // HOOKLATESS-D1: how long Claude Code waits for the late hooks before its turn
 // goes ahead (`S5()`).
 const LATE_SESSION_START_WAIT_MS = 10_000;
+
+// D-RG14-05: Claude Code's line for the MCP tool hooks that a launch leaves out.
+const NO_LAUNCH_MCP_TOOL_HOOKS =
+  "mcp_tool hooks are not available for the 'SessionStart' hook event (no MCP client context)";
+
+// D-RG3-05: how long a run start waits for the hooks of the last model switch.
+const MODEL_SWITCH_WAIT_MS = 5_000;
 
 // D-PG6-13..15: read from Pi's session manager only, never from a file or
 // the command line. A new session already holds setting entries, so only a
@@ -337,11 +423,28 @@ async function readAndCachePluginHooksWith(
  * D-PG6-02: at the first run of a child session whose identity is known, the
  * handler resolves the session that launched it, once, and keeps it in the
  * runtime with the identity. A registration that went stale during that read
- * changes nothing more.
+ * changes nothing more. A foreground child is told its main session, so
+ * nothing is read for it (D-FCH-02).
+ *
+ * D-RG3-05: a run that no rewake started waits for the hooks of the last
+ * model switch, and their context goes first in the run's message. The run
+ * start is recorded and the prompt contexts are drained before that wait,
+ * because Pi already counts the run as active then: a steer typed during the
+ * wait runs the `input` handlers, which empty the buffer. A registration that
+ * went stale during the wait sends nothing.
+ *
+ * HEVT-05 / D-RG4-04: the first run start of a child session whose identity
+ * is known, unless a rewake started it, runs the SubagentStart hooks, and
+ * their context goes first in the run's message, before the model switch's.
+ * The run is claimed before the first wait, so a run start that arrives during
+ * the hooks finds the claim taken, and no later run start of the session runs
+ * them again.
  */
 function createBeforeAgentStartHandler(
   runtime: HooksRuntime,
   capturedGeneration: number,
+  pi: ExtensionAPI,
+  executor: HookExecutor | undefined,
 ): (
   event: BeforeAgentStartEvent,
   ctx: ExtensionContext,
@@ -354,20 +457,112 @@ function createBeforeAgentStartHandler(
       hookDebugLog(CHILD_IDENTITY_DIAGNOSTIC);
     }
 
-    if (identity.kind === "known" && !runtime.childRootResolved(sessionId)) {
-      const root = await childRootSession(ctx);
-      if (runtime.currentGeneration() !== capturedGeneration) {
-        return undefined;
-      }
-
-      runtime.recordChildRoot(sessionId, root);
-      if (root === undefined) {
-        hookDebugLog(CHILD_ROOT_DIAGNOSTIC);
-      }
+    const startedByRewake =
+      event.messageType === "custom" && event.message.customType === REWAKE_CUSTOM_TYPE;
+    const start =
+      identity.kind === "known" && !startedByRewake && runtime.markSubagentStarted(sessionId)
+        ? { agentId: sessionId, agentType: identity.agentType }
+        : undefined;
+    if (
+      identity.kind === "known" &&
+      !(await resolveChildRoot(runtime, capturedGeneration, ctx, sessionId))
+    ) {
+      return undefined;
     }
 
-    return startRun(runtime, event);
+    runtime.recordRunStart(startedByRewake);
+    const promptParts = promptContextParts(runtime.drainPendingPromptContext());
+    const startPart =
+      start === undefined ? undefined : await subagentStartPart(runtime, pi, ctx, executor, start);
+    const switchPart = startedByRewake ? undefined : await takeModelSwitchPart(runtime);
+    if (runtime.currentGeneration() !== capturedGeneration) {
+      return undefined;
+    }
+
+    return hookContextMessage([startPart, switchPart, ...promptParts]);
   };
+}
+
+// D-PG6-02: resolves the launching session of a known child once, and answers
+// whether the registration is still current after the read.
+async function resolveChildRoot(
+  runtime: HooksRuntime,
+  capturedGeneration: number,
+  ctx: ExtensionContext,
+  sessionId: string,
+): Promise<boolean> {
+  if (runtime.childRootResolved(sessionId)) {
+    return true;
+  }
+
+  const root = await childRootSession(ctx);
+  if (runtime.currentGeneration() !== capturedGeneration) {
+    return false;
+  }
+
+  runtime.recordChildRoot(sessionId, root);
+  if (root === undefined) {
+    hookDebugLog(CHILD_ROOT_DIAGNOSTIC);
+  }
+
+  return true;
+}
+
+// D-FCH-02: Pi gives a session no signal before its run starts, so the start
+// hooks of a foreground child get the one that its session's end aborts.
+function startContext(runtime: HooksRuntime, ctx: ExtensionContext): ExtensionContext {
+  const { startSignal } = runtime;
+  return startSignal === undefined
+    ? ctx
+    : (Object.create(ctx, { signal: { value: startSignal } }) as ExtensionContext);
+}
+
+// HEVT-05: the context part of a child's SubagentStart hooks. A run that
+// rejects gives no part (NFR-2).
+async function subagentStartPart(
+  runtime: HooksRuntime,
+  pi: ExtensionAPI,
+  ctx: ExtensionContext,
+  executor: HookExecutor | undefined,
+  start: SubagentStart,
+): Promise<{ readonly type: "text"; readonly text: string } | undefined> {
+  try {
+    return hookContextPart(
+      "SubagentStart",
+      await runSubagentStart(runtime, pi, startContext(runtime, ctx), executor, start),
+    );
+  } catch (error: unknown) {
+    hookDebugLog(`SubagentStart: hook run failed: ${errorMessage(error)}`);
+    return undefined;
+  }
+}
+
+// D-RG3-05: the context part of the last model switch. The first run start
+// after a switch waits at most `MODEL_SWITCH_WAIT_MS` for its hooks; a later
+// run start never waits and takes the part only once the hooks have settled.
+// A run that has not settled stays in the slot, so its text goes with the
+// first run that starts after it settles. A newer switch keeps its own slot.
+async function takeModelSwitchPart(
+  runtime: HooksRuntime,
+): Promise<{ readonly type: "text"; readonly text: string } | undefined> {
+  const slot = runtime.peekModelSwitchSlot();
+  if (slot === undefined) {
+    return undefined;
+  }
+
+  const settled = slot.claimWait()
+    ? await settlesWithin(slot.run, MODEL_SWITCH_WAIT_MS)
+    : slot.settled();
+  if (!settled) {
+    hookDebugLog("PostModelSwitch: hooks still running at the run start");
+    return undefined;
+  }
+
+  if (!runtime.takeModelSwitchSlot(slot)) {
+    return undefined;
+  }
+
+  return hookContextPart("PostModelSwitch", await slot.run);
 }
 
 // D-PG6-02: the launching session's id from pi-subagents' launch variable and
@@ -399,17 +594,11 @@ function promptContextParts(
   );
 }
 
-// Records how the run started and drains the prompt context buffer into one message.
-function startRun(
-  runtime: HooksRuntime,
-  event: BeforeAgentStartEvent,
+// The hidden message that holds the parts that have text, in order.
+function hookContextMessage(
+  parts: readonly ({ readonly type: "text"; readonly text: string } | undefined)[],
 ): BeforeAgentStartEventResult | undefined {
-  runtime.recordRunStart(
-    event.messageType === "custom" && event.message.customType === REWAKE_CUSTOM_TYPE,
-  );
-  const content = promptContextParts(runtime.drainPendingPromptContext()).filter(
-    (part) => part !== undefined,
-  );
+  const content = parts.filter((part) => part !== undefined);
   if (content.length === 0) {
     return undefined;
   }
@@ -420,6 +609,20 @@ function startRun(
 // ──────────────────────────────────────────────────────────────────────────
 // Rebuild (DISP-02 / DISP-04)
 // ──────────────────────────────────────────────────────────────────────────
+
+/**
+ * Where the flattened hooks of one config were declared, and the slots
+ * (`<event>|<group>|<handler>`) that stay out of the buckets.
+ */
+interface HookSource {
+  readonly originOf: (groupIndex: number, handlerIndex: number) => HookOrigin;
+  readonly spent: ReadonlySet<string>;
+}
+
+const PLUGIN_HOOK_SOURCE: HookSource = {
+  originOf: () => PLUGIN_HOOK_ORIGIN,
+  spent: new Set(),
+};
 
 /**
  * DISP-02 / DISP-04: rebuild the per-Claude-event buckets from the cached
@@ -463,7 +666,15 @@ function rebuildRoutingTablesWith(routingState: EventRouterRoutingState): void {
   const sortedEntries = collectAllCachedPlugins(routingState);
 
   for (const cacheEntry of sortedEntries) {
-    flattenPluginIntoBuckets(cacheEntry, buckets);
+    flattenPluginIntoBuckets(cacheEntry, buckets, PLUGIN_HOOK_SOURCE);
+  }
+
+  // D-RG10-03: a skill's hooks run after every plugin's own hooks.
+  for (const share of routingState.skillHookShares.values()) {
+    flattenPluginIntoBuckets(share, buckets, {
+      originOf: skillHookOrigin(share),
+      spent: share.spent,
+    });
   }
 
   for (const [event, list] of buckets) {
@@ -480,6 +691,23 @@ export interface HooksRouting {
     pluginId: string,
   ) => void;
   readonly rebuildRoutingTables: () => void;
+  /**
+   * D-RG10-03: stores one start of a skill's hooks and rebuilds the routing
+   * tables after every outcome, so a start that registers nothing also takes
+   * the skill's earlier hooks out of the buckets (D-RG10-02). It advances no
+   * generation.
+   */
+  readonly startSkillHooks: (input: SkillHooksInput) => SkillHooksStartOutcome;
+  /**
+   * D-RG10-02: ends the earlier start of a skill of `scope`, for a start that
+   * stops before `startSkillHooks`, and rebuilds the routing tables.
+   */
+  readonly endSkillHooks: (scope: Scope, skill: string) => void;
+  /**
+   * D-RG10-02: the count of plugin hook drops, which a start takes before its
+   * state read and passes to `startSkillHooks` as `drops`.
+   */
+  readonly pluginHookDrops: () => number;
 }
 
 /**
@@ -492,12 +720,28 @@ export function createHooksRouting(runtime: HooksRuntime, reader: HooksFileReade
     async readAndCachePluginHooks(opts: ReadAndCachePluginHooksOptions): Promise<void> {
       await readAndCachePluginHooksWith(reader, routingState, opts);
     },
+    /**
+     * D-RG10-02: the plugin's skill hooks leave with it, so a disable, an
+     * uninstall, an update, or a reset stops them at the caller's rebuild; after
+     * an update, the next start of the skill arms the new hooks.
+     */
     removePluginConfigFromCache(scope: Scope, marketplace: string, pluginId: string): void {
       routingState.deleteParsedConfig(cacheKey(scope, marketplace, pluginId));
+      dropPluginSkillHooks(runtime, scope, marketplace, pluginId);
     },
     rebuildRoutingTables(): void {
       rebuildRoutingTablesWith(routingState);
     },
+    startSkillHooks(input: SkillHooksInput): SkillHooksStartOutcome {
+      const outcome = storeSkillHooks(routingState, input);
+      rebuildRoutingTablesWith(routingState);
+      return outcome;
+    },
+    endSkillHooks(scope: Scope, skill: string): void {
+      endSkillHookShares(routingState, scope, skill);
+      rebuildRoutingTablesWith(routingState);
+    },
+    pluginHookDrops: runtime.pluginHookDrops,
   };
 }
 
@@ -530,18 +774,23 @@ function collectAllCachedPlugins(routingState: EventRouterRoutingState): CacheEn
 }
 
 /**
- * The routed parse of a group's matcher: a command name for
- * UserPromptExpansion (D-PG6-19), none for the two events with no upstream
- * matcher, and a tool name for the rest.
+ * The routed parse of a group's matcher, by the event's matcher rule: a name
+ * for a command name (D-PG6-19), a canonical model name (D-RG3-01), or a
+ * notification type (D-RG9-03), none for an event with no upstream matcher,
+ * and a tool name for the rest.
  */
 function routedMatcher(claudeEvent: BucketAEvent, rawMatcher: string): ParsedMatcher {
-  if (claudeEvent === "UserPromptExpansion") {
-    return parseNameMatcher(rawMatcher);
+  switch (MATCHER_RULES[claudeEvent]) {
+    case "tool":
+    case "closed-set":
+      return parseMatcher(rawMatcher);
+    case "none":
+      return parseMatcher("");
+    case "name":
+    case "model-name":
+    case "notification-type":
+      return parseNameMatcher(rawMatcher);
   }
-
-  return parseMatcher(
-    claudeEvent === "UserPromptSubmit" || claudeEvent === "Stop" ? "" : rawMatcher,
-  );
 }
 
 /**
@@ -555,6 +804,7 @@ function pushGroupHandlers(
   group: HooksConfig[BucketAEvent] extends readonly (infer G)[] ? G : never,
   position: { readonly claudeEvent: BucketAEvent; readonly groupIndex: number },
   startIndex: number,
+  source: HookSource,
 ): number {
   const { claudeEvent, groupIndex } = position;
   const rawMatcher = group.matcher ?? "";
@@ -563,13 +813,13 @@ function pushGroupHandlers(
 
   for (let handlerIndex = 0; handlerIndex < group.hooks.length; handlerIndex++) {
     const handlerDecl = group.hooks[handlerIndex];
-    if (handlerDecl === undefined) {
-      continue;
-    }
-
     // MATCH-03 / D-61-02 always-present-with-sentinel: a missing key means the
     // handler declared no `if` field, so it falls back to MATCH_ALL_IF.
     const key = `${claudeEvent}|${groupIndex}|${handlerIndex}`;
+    if (handlerDecl === undefined || source.spent.has(key)) {
+      continue;
+    }
+
     bucket.push({
       scope: cacheEntry.scope,
       marketplace: cacheEntry.marketplace,
@@ -580,6 +830,7 @@ function pushGroupHandlers(
       rawMatcher,
       handlerDecl,
       declarationIndex,
+      origin: source.originOf(groupIndex, handlerIndex),
       ifPredicate: cacheEntry.ifPredicates.get(key) ?? MATCH_ALL_IF,
       options: cacheEntry.options,
     });
@@ -599,6 +850,7 @@ function pushGroupHandlers(
 function flattenPluginIntoBuckets(
   cacheEntry: CacheEntry,
   buckets: Map<BucketAEvent, RoutingEntry[]>,
+  source: HookSource,
 ): void {
   let declarationIndex = 0;
 
@@ -619,6 +871,7 @@ function flattenPluginIntoBuckets(
           group,
           { claudeEvent, groupIndex },
           declarationIndex,
+          source,
         );
       }
     }
@@ -793,7 +1046,7 @@ export interface HooksHydrationDeps extends HooksFileReader {
  * One declaration rather than four matching spellings, so `cwd` and
  * `executor` each resolve every read to a single home. `executor` is the
  * injection seam documented on `registerHooksBridgeWith`: the sole
- * production caller omits it and runs on the `dispatchHookExec` default.
+ * production caller omits it and runs on the `routeHookHandler` default.
  */
 /** D-PG6-18 / D-PG6-19: the prompt template or skill a typed line expands, in Claude form. */
 export interface TypedExpansion {
@@ -819,11 +1072,32 @@ export interface RegisterHooksBridgeOptions {
    */
   readonly resolveTypedExpansion?: TypedExpansionResolver;
   /**
+   * HEVT-07: whether pi-subagents announced a run id as a run in a background
+   * runner, whose child runs its own SubagentStart and SubagentStop. The
+   * extension factory passes its bus reader; a registration without one
+   * treats every run as one in the parent's process.
+   */
+  readonly isBackgroundRun?: (runId: string) => boolean;
+  /**
    * When this Pi process started, in epoch milliseconds; a fork whose header
    * is not older was made by this launch (D-PG6-15). Defaults to
    * `performance.timeOrigin`.
    */
   readonly processStartedAt?: number;
+  /**
+   * D-RG7-05: the mark of the extension's own model switches. The extension
+   * factory passes the one mark that it gives the run record, so a switch to
+   * a skill's or a command's model, and the switch back, runs no
+   * PostModelSwitch hook. A registration without one skips no switch.
+   */
+  readonly ownModelSwitches?: OwnModelSwitches;
+  /**
+   * D-RG9-01: the idle clock's delay, timer, and background runs. The
+   * extension factory passes them, so a run that ends in the terminal runs the
+   * idle Notification hooks after the delay. A registration without them
+   * registers no idle site.
+   */
+  readonly idleNotification?: IdleNotificationOptions;
   /**
    * ISO-04 / D-SI-01: the relation of the two scope roots of a working
    * folder. The factory hydrate takes the project scope of `cwd` only while
@@ -854,14 +1128,19 @@ export interface HooksHydration {
 }
 
 /**
- * What a registered bridge gives the extension's load (HOOKLATESS-D1). After a
- * load with Pi's `startup` resources reason, in print, json, or rpc mode,
- * `runLateSessionStart` runs SessionStart once for the plugins that gained a
- * SessionStart route since the session's own SessionStart, with that run's
- * source, as Claude Code's headless runner does for a plugin that loads after
- * the session started. The load waits at most 10 seconds for that run; a run
- * that takes longer goes on, and its context waits for the next prompt. It
- * never throws (NFR-2).
+ * What a registered bridge gives the extension's load. `runLateSessionStart`
+ * makes the two SessionStart runs that a load can owe, each once:
+ *
+ *   - After a load with Pi's `startup` resources reason, in print, json, or
+ *     rpc mode, the hooks of the plugins that gained a SessionStart route since
+ *     the session's own SessionStart, as Claude Code's headless runner does for
+ *     a plugin that loads after the session started (HOOKLATESS-D1).
+ *   - After `/new`, a resume in the session, or a fork, in every mode, the MCP
+ *     tool hooks, which the session's own SessionStart leaves out (D-RG14-05).
+ *
+ * Both runs have the source of the session's own SessionStart. The load waits
+ * at most 10 seconds for them together; a run that takes longer goes on, and
+ * its context waits for the next prompt. It never throws (NFR-2).
  */
 export interface HooksBridge {
   readonly runLateSessionStart: (
@@ -878,10 +1157,11 @@ function bindRegistrationCallback<Args extends readonly unknown[], Result>(
   runtime: HooksRuntime,
   capturedGeneration: number,
   callbackForGeneration: RegistrationCallbackFactory<Args, Result>,
+  isOpen: () => boolean,
 ): (...args: Args) => Result | undefined {
   const callback = callbackForGeneration(capturedGeneration);
   return (...args: Args): Result | undefined => {
-    if (runtime.currentGeneration() !== capturedGeneration) {
+    if (runtime.currentGeneration() !== capturedGeneration || !isOpen()) {
       return undefined;
     }
 
@@ -929,6 +1209,10 @@ async function hydrateCacheFromDisk(
     try {
       // eslint-disable-next-line no-await-in-loop -- each scope's hydrate writes the shared routing table
       state = await reader.loadState(loc.extensionRoot);
+      // The project of this read is a guess until the session starts.
+      if (scope === "user") {
+        routingState.setListedHooks(scope, listedHookKeys(state, loc, opts.cwd));
+      }
     } catch (err) {
       // A corrupt state.json should not block the bridge from coming up;
       // route the detail through the OBS-01 seam and use the default state
@@ -981,6 +1265,13 @@ async function hydrateScopeFromState(
   }
 
   routingState.setMcpServers(loc.scope, servers);
+}
+
+/** The config keys of every enabled plugin of `loc`'s scope with recorded hooks. */
+function listedHookKeys(state: ExtensionState, loc: ScopedLocations, cwd: string): string[] {
+  return hydrateTargets(state, loc, cwd).map(({ scope, marketplace, pluginId }) =>
+    cacheKey(scope, marketplace, pluginId),
+  );
 }
 
 /** The hydration targets of every enabled plugin of `loc`'s scope with recorded hooks. */
@@ -1134,7 +1425,8 @@ async function tryHydrateOnePlugin(
  *
  * D-LOC-01: `projectTrusted` is Pi's answer for the project at `cwd`. It is
  * recorded for the command-time writer, and an untrusted project caches no
- * config, as Claude Code loads no project-scope plugin before trust.
+ * config, as Claude Code loads no project-scope plugin before trust. It keeps
+ * no project-scope skill hook either (D-RG10-03).
  */
 async function hydrateProjectScopeForCwdWith(
   reader: HooksHydrationDeps,
@@ -1169,8 +1461,10 @@ async function hydrateProjectScopeForCwdWith(
 
   // D-PG6-07: an untrusted project and a state that fails to load name no server.
   routingState.setMcpServers("project", []);
+  routingState.setListedHooks("project", undefined);
   routingState.recordProjectTrust(cwd, projectTrusted);
   if (!projectTrusted) {
+    dropProjectSkillHooks(routingState);
     hookDebugLog(`hydrate-project: cwd=${cwd} skipped: Pi does not trust the project`);
     return;
   }
@@ -1191,6 +1485,7 @@ async function hydrateProjectScopeForCwdWith(
     return;
   }
 
+  routingState.setListedHooks("project", listedHookKeys(state, loc, cwd));
   await hydrateScopeFromState(state, loc, cwd, reader, routingState, generationIsCurrent);
 }
 
@@ -1295,7 +1590,7 @@ function expansionInputHandler(
   resolve: TypedExpansionResolver | undefined,
 ): (event: InputEvent, ctx: ExtensionContext) => Promise<InputEventResult | undefined> | undefined {
   return (event, ctx) =>
-    !dispatchesInCurrentSession("UserPromptExpansion") ||
+    !dispatchesInCurrentSession(runtime, "UserPromptExpansion") ||
     event.source === "extension" ||
     resolve === undefined ||
     runtime.getRoutingBucket("UserPromptExpansion").length === 0
@@ -1337,15 +1632,16 @@ async function runTypedExpansion(
  * D-60-06: prepares the `_shared` data directory of every scope that has
  * SessionStart entries before a SessionStart dispatch, so `CLAUDE_ENV_FILE`'s
  * directory exists. Scopes are prepared one after the other and each failure
- * stays independent. Returns `false` once the generation goes stale, so the
- * caller dispatches nothing.
+ * stays independent. A foreground child creates none, because it runs no
+ * SessionStart hook (D-FCH-02). Returns `false` once the generation goes
+ * stale, so the caller dispatches nothing.
  */
 async function prepareSessionStartDataDirs(
-  routingState: EventRouterRoutingState,
+  runtime: HooksRuntime,
   ctx: ExtensionContext,
   generationIsCurrent: GenerationGuard,
 ): Promise<boolean> {
-  const entries = routingState.getRoutingBucket("SessionStart");
+  const entries = runtime.foregroundChild ? [] : runtime.getRoutingBucket("SessionStart");
   for (const scope of SCOPES) {
     if (entries.some((entry) => entry.scope === scope)) {
       requireNotificationMode(ctx.mode);
@@ -1360,8 +1656,8 @@ async function prepareSessionStartDataDirs(
   return true;
 }
 
-// Whether `promise` settles within `ms`. The timer never outlives the race.
-async function settlesWithin(promise: Promise<unknown>, ms: number): Promise<boolean> {
+/** Whether `promise` settles within `ms`. The timer never outlives the race. */
+export async function settlesWithin(promise: Promise<unknown>, ms: number): Promise<boolean> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const elapsed = new Promise<boolean>((resolve) => {
     timer = setTimeout(() => {
@@ -1375,50 +1671,88 @@ async function settlesWithin(promise: Promise<unknown>, ms: number): Promise<boo
   }
 }
 
+// D-RG14-05: the MCP tool hooks that a session start leaves out run after the
+// load that follows it, but not after a launch. Every launch has Pi's reason
+// `startup`, with `--continue` and `--resume` too.
+function leaveOutMcpToolHooks(
+  ledger: LateSessionStartLedger,
+  reason: SessionStartEvent["reason"],
+  source: ClaudeSessionStartEvent["source"],
+  bucket: readonly RoutingEntry[],
+): void {
+  if (reason !== "startup") {
+    ledger.oweMcpToolRun(source);
+  } else if (bucket.some(isMcpToolRoute)) {
+    hookDebugLog(NO_LAUNCH_MCP_TOOL_HOOKS);
+  }
+}
+
+// HOOKLATESS-D1: the run for new plugins comes only after a load with Pi's
+// `startup` resources reason, because a reload runs no SessionStart
+// (D-CF5-03), and only in the modes of Claude Code's headless runner.
+// D-RG14-05: the run of the MCP tool hooks has neither condition. Only a
+// session start after the launch owes it, and Claude Code makes it in every
+// mode. The mode is read last, so a load with nothing owed reads nothing of
+// `ctx`.
+function takeOwedRuns(
+  ledger: LateSessionStartLedger,
+  bucket: readonly RoutingEntry[],
+  reason: ResourcesDiscoverEvent["reason"],
+  ctx: ExtensionContext,
+): readonly ClaudeSessionStartEvent[] {
+  const late = ledger.takeLateRun(bucket);
+  const mcpToolSource = ledger.takeMcpToolRun(bucket);
+  const owed: ClaudeSessionStartEvent[] = [];
+  if (
+    late !== undefined &&
+    reason === "startup" &&
+    LATE_SESSION_START_MODES.has(requireNotificationMode(ctx.mode))
+  ) {
+    owed.push({ source: late.source, newPluginsOnly: late.plugins, mcpToolHooks: "left-out" });
+  }
+
+  if (mcpToolSource !== undefined) {
+    owed.push({ source: mcpToolSource, mcpToolHooks: "only" });
+  }
+
+  return owed;
+}
+
 /**
- * HOOKLATESS-D1: the late SessionStart run of one bridge generation. It takes
- * the ledger first, so the first load takes it whatever follows. It runs only
- * after a load with Pi's `startup` resources reason, because a reload runs no
- * SessionStart (D-CF5-03), and only in print, json, or rpc mode, because
- * Claude Code runs the late hooks only in its headless runner. The mode is
- * read last, so a load with nothing owed reads nothing of `ctx`. The shared
- * data directories are prepared as for every SessionStart dispatch, and the
- * dispatch runs only the hooks of the owed plugins, with the source of the
- * session's own SessionStart. The load waits at most 10 seconds for the
- * hooks, as Claude Code races them before its first turn. A run that takes
- * longer goes on, and its context waits for the next prompt. A failure before
- * the hooks start, and a failure of the hooks, are debug-logged, and the load
- * goes on (NFR-2).
+ * The late SessionStart runs of one bridge generation (HOOKLATESS-D1,
+ * D-RG14-05). It takes the ledger first, so the first load takes it whatever
+ * follows. The shared data directories are prepared as for every SessionStart
+ * dispatch. Then the owed runs start together, and the load waits at most 10
+ * seconds for both, as Claude Code races its late hooks before its first turn.
+ * A run that takes longer goes on, and its context waits for the next prompt.
+ * A failure before the hooks start, and a failure of the hooks, are
+ * debug-logged, and the load goes on (NFR-2).
  */
 function lateSessionStartRun(
   ledger: LateSessionStartLedger,
   sessionStartHandler: CompositeHandler<"SessionStart">,
-  routingState: EventRouterRoutingState,
+  runtime: HooksRuntime,
   generationIsCurrent: GenerationGuard,
 ): HooksBridge["runLateSessionStart"] {
   return async (reason, ctx) => {
     try {
-      const late = ledger.takeLateRun(routingState.getRoutingBucket("SessionStart"));
-      if (
-        late === undefined ||
-        reason !== "startup" ||
-        !LATE_SESSION_START_MODES.has(requireNotificationMode(ctx.mode))
-      ) {
+      const bucket = runtime.getRoutingBucket("SessionStart");
+      const owed = takeOwedRuns(ledger, bucket, reason, ctx);
+      if (owed.length === 0) {
         return;
       }
 
       // The handler checks the generation itself.
-      await prepareSessionStartDataDirs(routingState, ctx, generationIsCurrent);
+      await prepareSessionStartDataDirs(runtime, ctx, generationIsCurrent);
       let wentAhead = false;
-      const event: ClaudeSessionStartEvent = {
-        source: late.source,
-        newPluginsOnly: late.plugins,
-        heldForNextPrompt: () => wentAhead,
-      };
-      const run = sessionStartHandler(event, ctx).catch((err: unknown) => {
-        hookDebugLog(`late SessionStart failed: ${errorMessage(err)}`);
-      });
-      wentAhead = !(await settlesWithin(run, LATE_SESSION_START_WAIT_MS));
+      const runs = owed.map((event) =>
+        sessionStartHandler({ ...event, heldForNextPrompt: () => wentAhead }, ctx).catch(
+          (err: unknown) => {
+            hookDebugLog(`late SessionStart failed: ${errorMessage(err)}`);
+          },
+        ),
+      );
+      wentAhead = !(await settlesWithin(Promise.all(runs), LATE_SESSION_START_WAIT_MS));
     } catch (err: unknown) {
       hookDebugLog(`late SessionStart skipped: ${errorMessage(err)}`);
     }
@@ -1429,16 +1763,20 @@ function lateSessionStartRun(
  * The `session_shutdown` callback: it maps Pi's reason once, with the live
  * session mode, and dispatches the Claude-side SessionEnd event (D-CF5-02).
  * Pi `reload` keeps the session, so it runs no SessionEnd (D-CF5-03). In a
- * pi-subagents child, every shutdown, reload included, drains this runtime's
- * async children, also when the mode check skips dispatch with a debug line.
- * A main session leaves its async hooks running, as Claude Code does; the
- * next load's reap stops what an earlier load left (D-BG-207).
+ * pi-subagents child, foreground or background, every shutdown, reload
+ * included, drains this runtime's async children, also when the mode check
+ * skips dispatch with a debug line. A main session leaves its async hooks
+ * running, as Claude Code does; the next load's reap stops what an earlier
+ * load left (D-BG-207).
  */
 function sessionShutdownCallback(
   sessionEndHandler: CompositeHandler<"SessionEnd">,
   runtime: HooksRuntime,
+  stopFollowing: () => void,
 ): (event: SessionShutdownEvent, ctx: ExtensionContext) => Promise<undefined> {
   return async (event, ctx) => {
+    stopFollowing();
+    runtime.cancelAgentChecks();
     try {
       let mode: ExtensionMode;
       try {
@@ -1451,14 +1789,19 @@ function sessionShutdownCallback(
         return undefined;
       }
 
-      if (event.reason === "reload" || !dispatchesInCurrentSession("SessionEnd")) {
+      if (event.reason === "reload") {
+        runtime.saveTurnForReload(ctx.sessionManager);
+        return undefined;
+      }
+
+      if (!dispatchesInCurrentSession(runtime, "SessionEnd")) {
         return undefined;
       }
 
       await sessionEndHandler({ reason: claudeSessionEndReason(event.reason, mode) }, ctx);
       return;
     } finally {
-      if (isSubagentChild(process.env)) {
+      if (runtime.childSession()) {
         await shutdownInMemoryChildren(runtime);
       }
     }
@@ -1478,13 +1821,13 @@ function sessionShutdownCallback(
  */
 async function runCompactionSessionStart(
   sessionStartHandler: CompositeHandler<"SessionStart">,
-  routingState: EventRouterRoutingState,
+  runtime: HooksRuntime,
   ctx: ExtensionContext,
   generationIsCurrent: GenerationGuard,
   nextCallReadsSteer: () => boolean,
 ): Promise<boolean> {
   try {
-    if (!(await prepareSessionStartDataDirs(routingState, ctx, generationIsCurrent))) {
+    if (!(await prepareSessionStartDataDirs(runtime, ctx, generationIsCurrent))) {
       return false;
     }
 
@@ -1514,7 +1857,7 @@ function sessionCompactCallback(
     readonly sessionStart: CompositeHandler<"SessionStart">;
     readonly postCompact: CompositeHandler<"PostCompact">;
   },
-  routingState: EventRouterRoutingState,
+  runtime: HooksRuntime,
   generationIsCurrent: GenerationGuard,
   nextCallReadsSteer: (willRetry: boolean) => boolean,
 ): (event: SessionCompactEvent, ctx: ExtensionContext) => Promise<undefined> {
@@ -1526,14 +1869,14 @@ function sessionCompactCallback(
       return undefined;
     }
 
-    if (!dispatchesInCurrentSession("SessionStart")) {
+    if (!dispatchesInCurrentSession(runtime, "SessionStart")) {
       return undefined;
     }
 
     if (
       !(await runCompactionSessionStart(
         handlers.sessionStart,
-        routingState,
+        runtime,
         ctx,
         generationIsCurrent,
         () => nextCallReadsSteer(event.willRetry),
@@ -1557,9 +1900,11 @@ function sessionCompactCallback(
  *   3. SIGKILL prior-cycle in-memory async-rewake children (HOOK-06).
  *   4. Hydrate the parsed-config cache from disk, then rebuild routing tables.
  *   5. Reap persisted orphans per scope (D-62-05), then remove the scope's
- *      saved hook output older than 30 days (D-PG5-15).
- *   6. Register exactly 15 pi.on call sites -- 7 Bucket-A dispatch surfaces
- *      (DISP-01) plus `before_agent_start` (the drain point for the
+ *      saved hook output older than 30 days (D-PG5-15). A foreground child
+ *      skips this step (D-FCH-02).
+ *   6. Register the pi.on call sites -- 7 Bucket-A dispatch surfaces
+ *      (DISP-01) plus `tool_execution_update` (the observer of a foreground
+ *      pi-subagents child, HEVT-05) plus `before_agent_start` (the drain point for the
  *      prompt `additionalContext` buffer) plus `turn_start` (marks a model
  *      turn, HKRL-03) plus `turn_end` (sends the context of a queued
  *      follow-up, D-CF5-13, and marks the run between two turns unless a
@@ -1569,26 +1914,30 @@ function sessionCompactCallback(
  *      `agent_before_settle` (runs the Stop bucket on a `stop`
  *      ending and continues the run on a block; D-PG5-01), and
  *      `agent_settled` (runs the StopFailure bucket on an `error` or
- *      `length` ending; STOP-01, D-PG5-03) plus a SECOND `input`
+ *      `length` ending; STOP-01, D-PG5-03) plus `model_select` (starts
+ *      the PostModelSwitch bucket, HEVT-01) plus a SECOND `input`
  *      subscription right after the UserPromptSubmit one (the
  *      UserPromptExpansion dispatch for a line `opts.resolveTypedExpansion`
  *      names, D-PG6-18) plus a THIRD `input` subscription (the STOP-07
  *      loop-protection reset, distinct from both dispatch handlers, which
- *      also tells the run phase of a queued steer or follow-up). The eight
+ *      also tells the run phase of a queued steer or follow-up). With
+ *      `opts.idleNotification`, the idle clock's four sites (`agent_settled`,
+ *      `agent_start`, `input`, `session_shutdown`, D-RG9-01) register right
+ *      after `session_start`, through `registerIdleNotification`. The eight
  *      per-Pi-event Claude buckets fan out from 7 Pi event surfaces because
  *      `tool_result` splits on `event.isError` between the PostToolUse and
  *      PostToolUseFailure buckets (D-59-01); the Stop / StopFailure buckets
  *      are driven off the turn-boundary surfaces rather than a per-Pi-event
- *      surface. The Pi event-name set has 13 names (`input` appears three
- *      times), so 15 calls.
+ *      surface. `input` appears three times among the Pi event names.
  *   7. Return the late SessionStart run of this generation, which the
  *      extension's load calls (HOOKLATESS-D1).
  *
  * `opts.executor` is the hook-execution injection point, forwarded verbatim
  * to every `compositeHandlerFor` / `toolResultCompositeHandler` /
- * `beforeSettleHandlerFor` / `settleHandlerFor` closure registered in step 6. The sole production caller
- * -- the extension factory in `index.ts` -- does NOT pass it, so production
- * always runs on the `dispatchHookExec` default; it exists so a test can
+ * `beforeSettleHandlerFor` / `settleHandlerFor` closure registered in step 6.
+ * The sole production caller -- the extension factory in `index.ts` -- does
+ * NOT pass it, so production
+ * always runs on the `routeHookHandler` default; it exists so a test can
  * register the real bridge against a spy and assert on routing without
  * spawning a child process. Per CONVENTIONS.md, injecting the dependency is
  * the sanctioned form: it makes the executor part of this function's public
@@ -1610,7 +1959,20 @@ async function registerHooksBridgeWith(
   function bind<Args extends readonly unknown[], Result>(
     callbackForGeneration: RegistrationCallbackFactory<Args, Result>,
   ): (...args: Args) => Result | undefined {
-    return bindRegistrationCallback(runtime, capturedGeneration, callbackForGeneration);
+    return bindRegistrationCallback(
+      runtime,
+      capturedGeneration,
+      callbackForGeneration,
+      runtime.isOpen,
+    );
+  }
+
+  // A foreground child reads its hooks at `session_start`, before it opens, so
+  // that handler alone runs while the child is closed (D-FCH-02).
+  function bindWhileClosed<Args extends readonly unknown[], Result>(
+    callbackForGeneration: RegistrationCallbackFactory<Args, Result>,
+  ): (...args: Args) => Result | undefined {
+    return bindRegistrationCallback(runtime, capturedGeneration, callbackForGeneration, () => true);
   }
 
   function bindWithMode<Event, Result>(
@@ -1658,17 +2020,10 @@ async function registerHooksBridgeWith(
   const hydrated = await hydrateCacheFromDisk(opts, reader, routingState, generationIsCurrent);
   for (const { loc } of hydrated) {
     rebuildRoutingTablesWith(routingState);
-    // EXEC-05 / D-62-05: read the persisted PID table for this scope,
-    // probe each PID via kill 0, verify /proc/<pid>/environ marker on
-    // Linux (soft-skip on macOS / read failure / marker mismatch --
-    // NEVER kill strangers), SIGKILL surviving owned PIDs, unlink the
-    // table. Awaited so the pi.on registrations below cannot race
-    // against an in-flight kill probe.
-    // eslint-disable-next-line no-await-in-loop -- at most two scopes, one PID-table reap each
-    await reapOrphans(runtime, loc);
-    // D-PG5-15: the saved hook output of each reaped scope ages out here.
-    // eslint-disable-next-line no-await-in-loop -- at most two scopes, one sweep each
-    await sweepHookOutput(loc, Date.now(), FILE_SYSTEM_SWEEP_OPS);
+    // Awaited so the pi.on registrations below cannot race against an
+    // in-flight kill probe.
+    // eslint-disable-next-line no-await-in-loop -- at most two scopes, one reap and one sweep each
+    await cleanUpAfterEarlierLoad(runtime, loc);
   }
 
   // SessionStart dispatch with lazy project-scope hydrate. Pi fires
@@ -1690,7 +2045,7 @@ async function registerHooksBridgeWith(
   // independent, while stale contexts and output failures stay inside this callback.
   pi.on(
     "session_start",
-    bind((generation) => {
+    bindWhileClosed((generation) => {
       const sessionStartHandler = compositeHandlerFor(
         runtime,
         "SessionStart",
@@ -1698,26 +2053,32 @@ async function registerHooksBridgeWith(
         pi,
         opts.executor,
       );
+      const resumeModelSwitch = resumeModelSwitchFor(pi, runtime, generation, opts.executor);
       const processStartedAt = opts.processStartedAt ?? performance.timeOrigin;
       const relate = opts.scopeRootsRelation ?? scopeRootsRelation;
       return async (event, ctx) => {
         try {
+          runtime.startSession(ctx.sessionManager, event.reason);
+
           requireNotificationMode(ctx.mode);
           try {
             // ISO-04: a shared store is hydrated once, as the user scope, so
             // its project orphans are not reaped under the project label.
+            // D-FCH-02: Pi gives a foreground child the main session's trust
+            // answer, so it counts for the main session's project only.
+            const projectFolder = runtime.projectFolder(ctx.cwd);
             const projectLoads =
-              ctx.isProjectTrusted() && (await relate(ctx.cwd)).kind === "distinct";
+              ctx.isProjectTrusted() && (await relate(projectFolder)).kind === "distinct";
             await hydrateProjectScopeForCwdWith(
               reader,
-              ctx.cwd,
+              projectFolder,
               projectLoads,
               routingState,
               generationIsCurrent,
             );
             // D-BG-207: inside the try, so a context the hydrate could not
             // read skips the reap too and never blocks SessionStart.
-            await reapProjectOrphans(runtime, ctx.cwd);
+            await reapProjectOrphans(runtime, projectFolder);
           } catch (err) {
             hookDebugLog(`session_start lazy project hydrate skipped: ${errorMessage(err)}`);
           }
@@ -1727,7 +2088,7 @@ async function registerHooksBridgeWith(
           }
 
           rebuildRoutingTablesWith(routingState);
-          if (!(await prepareSessionStartDataDirs(routingState, ctx, generationIsCurrent))) {
+          if (!(await prepareSessionStartDataDirs(runtime, ctx, generationIsCurrent))) {
             return;
           }
 
@@ -1739,14 +2100,22 @@ async function registerHooksBridgeWith(
           }
 
           requireNotificationMode(ctx.mode);
-          if (dispatchesInCurrentSession("SessionStart")) {
+          if (dispatchesInCurrentSession(runtime, "SessionStart")) {
             const launch =
               event.reason === "startup"
                 ? readSessionLaunchFacts(ctx.sessionManager, processStartedAt)
                 : NO_LAUNCH_FACTS;
             const source = claudeSessionStartSource(event.reason, launch);
-            lateSessionStart.recordDispatch(source, routingState.getRoutingBucket("SessionStart"));
-            await sessionStartHandler({ source }, ctx);
+            const bucket = routingState.getRoutingBucket("SessionStart");
+            lateSessionStart.recordDispatch(source, bucket);
+            leaveOutMcpToolHooks(lateSessionStart, event.reason, source, bucket);
+            await sessionStartHandler({ source, mcpToolHooks: "left-out" }, ctx);
+            // D-RG3-04: Claude Code runs a resumed session's SessionStart
+            // hooks first, then the PostModelSwitch hooks of its restored
+            // model. Nothing waits for them, so the session start never does.
+            if (source === "resume" && dispatchesInCurrentSession(runtime, "PostModelSwitch")) {
+              resumeModelSwitch(ctx);
+            }
           }
 
           if (!generationIsCurrent()) {
@@ -1758,12 +2127,40 @@ async function registerHooksBridgeWith(
       };
     }),
   );
+  // D-RG9-01: the idle arm registers before the settle handler below, so the
+  // clock starts at the run's end, before the StopFailure hooks.
+  registerIdleNotification(
+    pi,
+    {
+      runtime,
+      isCurrent: generationIsCurrent,
+      inCurrentSession: () => dispatchesInCurrentSession(runtime, "Notification"),
+      executor: opts.executor,
+    },
+    opts.idleNotification,
+  );
+  // D-P5-07: both tool handlers of this generation share one view, so they
+  // read the proxy rule's implementation at most once together. Creating the
+  // view reads nothing (MSEL-01).
+  const tools = createHookToolView(pi);
+  // HEVT-05, HEVT-06: the observer of this generation's foreground children.
+  // A child's updates may start it, and its result ends it before the
+  // result's PostToolUse hooks run, so the order is Claude Code's.
+  const subagents = createSubagentLifecycle(
+    runtime,
+    capturedGeneration,
+    pi,
+    tools,
+    opts.executor,
+    opts.isBackgroundRun,
+  );
   pi.on(
     "session_shutdown",
     bind((generation) =>
       sessionShutdownCallback(
         compositeHandlerFor(runtime, "SessionEnd", generation, pi, opts.executor),
         runtime,
+        subagents.stopFollowing,
       ),
     ),
   );
@@ -1772,7 +2169,7 @@ async function registerHooksBridgeWith(
     bindWithMode((generation) => {
       const handler = compositeHandlerFor(runtime, "PreCompact", generation, pi, opts.executor);
       return (event, ctx) =>
-        dispatchesInCurrentSession("PreCompact") ? handler(event, ctx) : undefined;
+        dispatchesInCurrentSession(runtime, "PreCompact") ? handler(event, ctx) : undefined;
     }),
   );
   // HKRL-03: where Pi's agent loop is, so a compaction knows whether the
@@ -1787,7 +2184,7 @@ async function registerHooksBridgeWith(
           sessionStart: compositeHandlerFor(runtime, "SessionStart", generation, pi, opts.executor),
           postCompact: compositeHandlerFor(runtime, "PostCompact", generation, pi, opts.executor),
         },
-        routingState,
+        runtime,
         generationIsCurrent,
         runPhase.nextCallReadsSteer,
       ),
@@ -1804,7 +2201,7 @@ async function registerHooksBridgeWith(
         opts.executor,
       );
       return (event, ctx) =>
-        dispatchesInCurrentSession("UserPromptSubmit") ? handler(event, ctx) : undefined;
+        dispatchesInCurrentSession(runtime, "UserPromptSubmit") ? handler(event, ctx) : undefined;
     }),
   );
   pi.on(
@@ -1817,36 +2214,58 @@ async function registerHooksBridgeWith(
       ),
     ),
   );
-  // D-P5-07: both tool handlers of this generation share one view, so they
-  // read the proxy rule's implementation at most once together. Creating the
-  // view reads nothing (MSEL-01).
-  const tools = createHookToolView(pi);
+  // HEVT-07: a workflow's `subagent_launch` call waits for the ends in
+  // progress of its workflow call before its PreToolUse hooks, so the next
+  // child starts after the previous child's end, as in Claude Code.
   pi.on(
     "tool_call",
-    bindWithMode((generation) =>
-      compositeHandlerFor(runtime, "PreToolUse", generation, pi, opts.executor, tools),
-    ),
+    bindWithMode((generation) => {
+      const handler = compositeHandlerFor(
+        runtime,
+        "PreToolUse",
+        generation,
+        pi,
+        opts.executor,
+        tools,
+      );
+      return (event: ToolCallEvent, ctx: ExtensionContext) => {
+        const ends = subagents.beforeLaunch(event);
+        return ends === undefined ? handler(event, ctx) : ends.then(() => handler(event, ctx));
+      };
+    }),
+  );
+  pi.on(
+    "tool_execution_update",
+    bindWithMode(() => (event, ctx) => subagents.onUpdate(event, ctx)),
   );
   pi.on(
     "tool_result",
-    bindWithMode((generation) =>
-      toolResultCompositeHandler(runtime, generation, pi, opts.executor, tools),
-    ),
+    bindWithMode((generation) => {
+      const handler = toolResultCompositeHandler(runtime, generation, pi, opts.executor, tools);
+      return async (event, ctx) => {
+        const facts = await subagents.beforeToolResult(event, ctx);
+        return handler(withToolFacts(event, facts), ctx);
+      };
+    }),
   );
   // Hook additionalContext drain (D-CF5-13): every agent turn fires
   // before_agent_start; the handler returns early when both pending
   // buffers are empty.
   pi.on(
     "before_agent_start",
-    bindWithMode((generation) => createBeforeAgentStartHandler(runtime, generation)),
+    bindWithMode((generation) =>
+      createBeforeAgentStartHandler(runtime, generation, pi, opts.executor),
+    ),
   );
   // HKRL-03: a model turn has started, so its request may already be built;
   // a compaction inside it (Pi compacts in `prepareRequest` for a virtual
   // model, after the turn's steering poll) holds its context to the turn end.
+  // A foreground child that starts another turn has not ended (D-FCH-04).
   pi.on(
     "turn_start",
     bindWithMode(() => () => {
       runPhase.turnStarted();
+      runtime.recordSubagentEnd(false);
       return undefined;
     }),
   );
@@ -1868,7 +2287,9 @@ async function registerHooksBridgeWith(
   // message; agent_before_settle runs the Stop bucket on a `stop` ending and
   // agent_settled the StopFailure bucket on an `error` or `length` ending
   // (STOP-01, D-PG5-01, D-PG5-03). A pi-subagents child runs no Stop hook
-  // (D-PG3-04), and its boundary handler leaves the cache for agent_settled.
+  // (D-PG3-04): a child whose identity is known runs SubagentStop on the same
+  // boundary (HEVT-06), and any other child leaves the cache for agent_settled.
+  // A child runs StopFailure as a main session does (HEVT-07).
   // agent_end also marks the agent idle, so a compaction after the run ends
   // holds its context for the next prompt, and keeps the follow-up texts
   // while Pi still queues user input for a retried run (HKRL-03).
@@ -1886,21 +2307,29 @@ async function registerHooksBridgeWith(
     "agent_before_settle",
     bind((generation) => {
       const handler = beforeSettleHandlerFor(runtime, generation, pi, opts.executor);
-      return (event, ctx) =>
-        dispatchesInCurrentSession("Stop") ? handler(event, ctx) : Promise.resolve(undefined);
+      return (event, ctx) => {
+        const lane = stopLaneOf(runtime, ctx);
+        return lane === undefined ? Promise.resolve(undefined) : handler(event, ctx, lane);
+      };
     }),
   );
   pi.on(
     "agent_settled",
-    bind((generation) => {
-      const handler = settleHandlerFor(runtime, generation, pi, opts.executor);
-      return (event, ctx) => {
-        if (!dispatchesInCurrentSession("Stop") && !dispatchesInCurrentSession("StopFailure")) {
-          runtime.takeLastAssistant();
-          return Promise.resolve();
+    bind((generation) => settleHandlerFor(runtime, generation, pi, opts.executor)),
+  );
+  // HEVT-01: Pi awaits this handler inside its model switch, so the handler
+  // starts the PostModelSwitch hooks and returns before they finish. A
+  // pi-subagents child runs none (D-PG3-08).
+  pi.on(
+    "model_select",
+    bindWithMode((generation) => {
+      const handler = modelSelectHandlerFor(pi, runtime, generation, opts.executor, {
+        ownSwitches: opts.ownModelSwitches,
+      });
+      return (event: ModelSelectEvent, ctx: ExtensionContext) => {
+        if (dispatchesInCurrentSession(runtime, "PostModelSwitch")) {
+          handler(event, ctx);
         }
-
-        return handler(event, ctx);
       };
     }),
   );
@@ -1927,10 +2356,23 @@ async function registerHooksBridgeWith(
     runLateSessionStart: lateSessionStartRun(
       lateSessionStart,
       compositeHandlerFor(runtime, "SessionStart", capturedGeneration, pi, opts.executor),
-      routingState,
+      runtime,
       generationIsCurrent,
     ),
   };
+}
+
+// EXEC-05 / D-62-05 / D-PG5-15: stops the async hook processes that an earlier
+// load of this scope left, then removes its saved hook output past its age.
+// Both belong to the main session, so a foreground child leaves them alone
+// (D-FCH-02).
+async function cleanUpAfterEarlierLoad(runtime: HooksRuntime, loc: ScopedLocations): Promise<void> {
+  if (runtime.foregroundChild) {
+    return;
+  }
+
+  await reapOrphans(runtime, loc);
+  await sweepHookOutput(loc, Date.now(), FILE_SYSTEM_SWEEP_OPS);
 }
 
 /**
@@ -1948,9 +2390,7 @@ async function reapProjectOrphans(runtime: HooksRuntime, cwd: string): Promise<v
     return;
   }
 
-  const loc = locationsFor("project", cwd);
-  await reapOrphans(runtime, loc);
-  await sweepHookOutput(loc, Date.now(), FILE_SYSTEM_SWEEP_OPS);
+  await cleanUpAfterEarlierLoad(runtime, locationsFor("project", cwd));
 }
 
 /** Binds every hooks hydration path to one runtime and one required state reader. */

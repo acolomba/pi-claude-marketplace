@@ -613,6 +613,30 @@ test("TC-3 offers the scope and keep-data flags for reset (RST-01)", async (t) =
   ]);
 });
 
+test("TC-3 offers the scope, keep-data and local flags for reinstall (D-RG17-17)", async (t) => {
+  // arrange
+  const { completionCache, resolver } = seedResolver(t);
+
+  // act
+  const suggestions = await getArgumentCompletions("reinstall -", resolver, completionCache);
+
+  // assert
+  assert.deepStrictEqual(suggestions, [
+    { label: "--scope", value: "reinstall --scope ", description: "Scope: user or project" },
+    {
+      label: "--keep-data",
+      value: "reinstall --keep-data ",
+      description: "Preserve the plugin's persistent data directory",
+    },
+    {
+      label: "--local",
+      value: "reinstall --local ",
+      description:
+        "Write to the local config (claude-plugins.local.json), not the base config (claude-plugins.json)",
+    },
+  ]);
+});
+
 test("TC-3 offers only the scope flag for apply (APL-04)", async (t) => {
   // arrange
   const { completionCache, resolver } = seedResolver(t);

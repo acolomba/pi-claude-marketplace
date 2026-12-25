@@ -71,7 +71,14 @@ import {
 } from "../../notification-boundary.ts";
 import { mergeMarketplaceIntoState } from "../marketplace-seed.ts";
 
+import type { RemoveMarketplaceOptions } from "../../../../extensions/pi-claude-marketplace/orchestrators/marketplace/remove.ts";
 import type { Scope } from "../../../../extensions/pi-claude-marketplace/shared/types.ts";
+
+/** The seeded marketplaces hold no plugin, so no remove here changes a hook route. */
+const hooksRouting = {
+  removePluginConfigFromCache: () => undefined,
+  rebuildRoutingTables: () => undefined,
+} satisfies RemoveMarketplaceOptions["hooksRouting"];
 
 /** The usage block this shim supplies, written out rather than read back. */
 const REMOVE_USAGE =
@@ -237,7 +244,10 @@ for (const { args, expectedFootprint, expectedMessage, selection } of [
       reads: 1,
       value: workspace.cwd,
     });
-    const removeHandler = makeRemoveHandler({ completionCache: createCompletionCache() });
+    const removeHandler = makeRemoveHandler(
+      { completionCache: createCompletionCache() },
+      hooksRouting,
+    );
 
     // act
     await removeHandler(args, ctx, runWithNothingLoaded());
@@ -254,7 +264,10 @@ test("supplies the remove usage block, shown when the name positional is missing
   const workspace = await createHermeticWorkspace(t, "missing-name");
   await seedBothScopes(workspace);
   const { ctx, notifications, verifyBoundary } = createNotificationBoundary(1);
-  const removeHandler = makeRemoveHandler({ completionCache: createCompletionCache() });
+  const removeHandler = makeRemoveHandler(
+    { completionCache: createCompletionCache() },
+    hooksRouting,
+  );
 
   // act
   await removeHandler("", ctx, runWithNothingLoaded());
@@ -272,7 +285,10 @@ test("rejects surplus input and preserves all recorded marketplaces", async (t) 
   const workspace = await createHermeticWorkspace(t, "surplus");
   await seedBothScopes(workspace);
   const { ctx, notifications, verifyBoundary } = createNotificationBoundary(1);
-  const removeHandler = makeRemoveHandler({ completionCache: createCompletionCache() });
+  const removeHandler = makeRemoveHandler(
+    { completionCache: createCompletionCache() },
+    hooksRouting,
+  );
 
   // act
   await removeHandler("alpha beta", ctx, runWithNothingLoaded());
@@ -314,7 +330,10 @@ for (const { args, expectedFootprint, expectedNotification, placement } of [
       reads: 1,
       value: workspace.cwd,
     });
-    const removeHandler = makeRemoveHandler({ completionCache: createCompletionCache() });
+    const removeHandler = makeRemoveHandler(
+      { completionCache: createCompletionCache() },
+      hooksRouting,
+    );
 
     // act
     await removeHandler(args, ctx, runWithNothingLoaded());
@@ -334,7 +353,10 @@ test("accepts a scope flag beside the scope-target flag and honors the scope it 
     reads: 1,
     value: workspace.cwd,
   });
-  const removeHandler = makeRemoveHandler({ completionCache: createCompletionCache() });
+  const removeHandler = makeRemoveHandler(
+    { completionCache: createCompletionCache() },
+    hooksRouting,
+  );
 
   // act
   await removeHandler("alpha --scope user --local", ctx, runWithNothingLoaded());
@@ -350,7 +372,10 @@ test("supplies the remove usage block beside the unknown-flag sentence and remov
   const workspace = await createHermeticWorkspace(t, "unknown-flag");
   await seedBothScopes(workspace);
   const { ctx, notifications, verifyBoundary } = createNotificationBoundary(1);
-  const removeHandler = makeRemoveHandler({ completionCache: createCompletionCache() });
+  const removeHandler = makeRemoveHandler(
+    { completionCache: createCompletionCache() },
+    hooksRouting,
+  );
 
   // act
   await removeHandler("alpha --frobnicate", ctx, runWithNothingLoaded());
@@ -368,7 +393,10 @@ test("supplies the remove usage block beside a verbatim parse diagnostic and rem
   const workspace = await createHermeticWorkspace(t, "invalid-scope");
   await seedBothScopes(workspace);
   const { ctx, notifications, verifyBoundary } = createNotificationBoundary(1);
-  const removeHandler = makeRemoveHandler({ completionCache: createCompletionCache() });
+  const removeHandler = makeRemoveHandler(
+    { completionCache: createCompletionCache() },
+    hooksRouting,
+  );
 
   // act
   await removeHandler("alpha --scope bogus", ctx, runWithNothingLoaded());
@@ -414,7 +442,7 @@ for (const mode of ["json", "rpc"] as const) {
         exactParams: true,
         name: "handler dependencies",
       });
-      const commandHandler = makeRemoveHandler(deps);
+      const commandHandler = makeRemoveHandler(deps, hooksRouting);
 
       // act
       await commandHandler(args, ctx, run);

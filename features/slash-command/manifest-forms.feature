@@ -696,7 +696,8 @@ Feature: Slash command manifest forms
       | call | role | text               |
       | 1    | user | Beta inline body x |
 
-  Scenario: A command map entry's model is reported as a dropped field
+  Scenario: A command map entry's model runs the command on that model
+    Given pi runs with the scripted model and the extra model "claude-opus-5-5"
     Given the marketplace "fixtures" is published as a dir source
     Given the marketplace "fixtures" offers these plugins:
       | name | version |
@@ -718,14 +719,15 @@ Feature: Slash command manifest forms
       Run alpha.
       """
     Given the marketplace "fixtures" is added to the project scope
-    When the user runs "/claude:plugin install demo@fixtures --scope project"
-    Then the command reports these results:
-      | kind       | severity | needs reload | header                                                              | lines                         |
-      | cascade    | info     | true         |                                                                     |                               |
-      | diagnostic | warning  | false        | Plugin "demo" [project] installed; 1 declared component has a note. | [alpha] dropped fields: model |
-    Then the results list these marketplaces and plugins:
-      | marketplace name | marketplace scope | id            | name | status    | reasons | scope   | version |
-      | fixtures         | project           | demo@fixtures | demo | installed |         | project | 1.0.0   |
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply      |
+      | Ran alpha. |
+    When the user prompts "/demo:alpha"
+    Then the model calls run on these models:
+      | call | model                |
+      | 1    | faux/claude-opus-5-5 |
 
   Scenario: A command map entry's argument hint is shown in pi's terminal menu
     Given the marketplace "fixtures" is published as a dir source

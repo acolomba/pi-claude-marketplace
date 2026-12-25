@@ -11,7 +11,7 @@ Feature: Plugin TUI plugin info
       | app  | 1.0.0   |
     Given the published plugin "app" of the marketplace "tools" has these hooks, each recording its runs:
       | name   | event        | matcher |
-      | notice | Notification |         |
+      | notice | ConfigChange |         |
     Given the published plugin "app" of the marketplace "tools" has the file ".mcp.json" with this text:
       """
       {"mcpServers": {"live": {"type": "ws", "url": "ws://127.0.0.1:9/"}}}
@@ -31,7 +31,7 @@ Feature: Plugin TUI plugin info
       Status:       ⊖ partially available
       Marketplace:  tools
       Version:      1.0.0
-      Components: Skills · unsupported: Hook: Notification, MCP server: live
+      Components: Skills · unsupported: Hook: ConfigChange, MCP server: live
       ❯ Info
       """
     When the user presses "Enter" in the plugin browser
@@ -43,7 +43,7 @@ Feature: Plugin TUI plugin info
       Status: partially available
       No description provided.
       Skills · supported
-      ⊖ Hook: Notification · unsupported
+      ⊖ Hook: ConfigChange · unsupported
       ⊖ MCP server: live · unsupported \u2014 ws
       ⊘ unsupported mcp
       ⊘ unsupported hooks
@@ -58,7 +58,7 @@ Feature: Plugin TUI plugin info
       | marketplace name               | tools                                                         |
       | marketplace scope              | project                                                       |
       | needs reload                   | false                                                         |
-      | plugin components hooks        | [{"kind":"lenient","event":"Notification","supported":false}] |
+      | plugin components hooks        | [{"kind":"lenient","event":"ConfigChange","supported":false}] |
       | plugin components mcp          | [{"name":"plugin:app:live","unsupportedFeature":"ws"}]        |
       | plugin components resolved     | true                                                          |
       | plugin components skills       | app-skill                                                     |

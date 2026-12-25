@@ -7,6 +7,11 @@ void ({ kind: "noop" } satisfies HookExecResult);
 void ({ kind: "noop", suppressOutput: true } satisfies HookExecResult);
 
 void ({ kind: "block" } satisfies HookExecResult);
+void ({ kind: "block", endsTurn: true } satisfies HookExecResult);
+// @ts-expect-error only a block can request termination
+void ({ kind: "noop", endsTurn: true } satisfies HookExecResult);
+// @ts-expect-error a block that lets the turn continue omits the marker
+void ({ kind: "block", endsTurn: false } satisfies HookExecResult);
 void ({ kind: "block", reason: "operation refused" } satisfies HookExecResult);
 void ({ kind: "block", reason: "blocked by policy", fromStderr: true } satisfies HookExecResult);
 
@@ -71,6 +76,31 @@ void ({
   failure: { kind: "spawn", error: "spawn guard.sh ENOENT" },
 } satisfies HookExecResult);
 void ({ kind: "noop", failure: { kind: "run", error: "bad root" } } satisfies HookExecResult);
+void ({
+  kind: "noop",
+  failure: { kind: "prompt", cause: "invalid-json" },
+} satisfies HookExecResult);
+// @ts-expect-error prompt failures accept only known causes
+void ({ kind: "prompt", cause: "provider details" } satisfies HookFailure);
+// @ts-expect-error a prompt failure cannot carry a raw provider error
+void ({ kind: "prompt", cause: "provider-error", error: "private" } satisfies HookFailure);
+void ({
+  kind: "noop",
+  failure: { kind: "agent", cause: "guard" },
+} satisfies HookExecResult);
+// @ts-expect-error agent failures only identify a known cause
+void ({ kind: "agent", cause: "child response" } satisfies HookFailure);
+// @ts-expect-error agent failures cannot include peer errors
+void ({ kind: "agent", cause: "delegate", error: "private" } satisfies HookFailure);
+void ({ kind: "noop", failure: { kind: "http", error: "HTTP 500" } } satisfies HookExecResult);
+// @ts-expect-error an HTTP failure carries the error text
+void ({ kind: "http" } satisfies HookFailure);
+void ({
+  kind: "noop",
+  failure: { kind: "mcp", error: "MCP server 'ghost' not connected" },
+} satisfies HookExecResult);
+// @ts-expect-error an MCP tool failure carries the error text
+void ({ kind: "mcp" } satisfies HookFailure);
 void ({ kind: "exit", stderr: "" } satisfies HookFailure);
 void ({
   kind: "noop",
@@ -90,3 +120,13 @@ void ({ kind: "exit", error: "boom" } satisfies HookFailure);
 void ({ kind: "spawn", stderr: "boom" } satisfies HookFailure);
 // @ts-expect-error hook failures have a closed discriminant set
 void ({ kind: "timeout", error: "boom" } satisfies HookFailure);
+
+void ({ kind: "noop", succeeded: true } satisfies HookExecResult);
+void ({ kind: "mutate", additionalContext: "set up", succeeded: true } satisfies HookExecResult);
+// @ts-expect-error a run that is no success carries no mark
+void ({ kind: "noop", succeeded: false } satisfies HookExecResult);
+// @ts-expect-error a block is never the success that removes a once hook
+void ({ kind: "block", succeeded: true } satisfies HookExecResult);
+void ({ kind: "stop", succeeded: true } satisfies HookExecResult);
+// @ts-expect-error a stop that is no success carries no mark
+void ({ kind: "stop", succeeded: false } satisfies HookExecResult);

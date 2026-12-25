@@ -70,6 +70,8 @@ import {
   AgentTargetOccupiedError,
   BridgeStagingError,
   McpConfigFileError,
+  SkillFrontmatterNodeError,
+  StagedFrontmatterChangedError,
 } from "../../shared/errors-bridges.ts";
 import {
   CleanupContextError,
@@ -1264,7 +1266,12 @@ function typedUpdateFailReason(primary: unknown): ContentReason | undefined {
     return "plugin in base layer only";
   }
 
-  if (primary instanceof DependencyDeclarationsUnreadableError) {
+  // D-RG17-15: the fault is in a skill or command file, not in the manifest.
+  if (
+    primary instanceof DependencyDeclarationsUnreadableError ||
+    primary instanceof StagedFrontmatterChangedError ||
+    primary instanceof SkillFrontmatterNodeError
+  ) {
     return "unreadable";
   }
 

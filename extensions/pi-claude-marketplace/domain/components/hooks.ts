@@ -1,11 +1,9 @@
 // domain/components/hooks.ts
 //
-// TypeBox schema for Claude `hooks/hooks.json` files + `parseHooksConfig`
-// discriminated parser. Consumed by `domain/plugin-resolver.ts`: a structural parse
-// failure (`{ ok: false }`) resolves `state: "unavailable"` per D-57-04; a
-// successful parse whose partition dropped unsupportable events / matcher groups
-// / handlers resolves `state: "partially-available"` (partially-available) carrying the
-// `{unsupported hooks}` reason.
+// TypeBox schema for Claude `hooks/hooks.json` files, `parseHooksValue`, which
+// `domain/hooks-composition.ts` runs on each hooks source, and the
+// `parseHooksConfig` discriminated parser, which serves the event router's
+// load of the staged copy (`bridges/hooks/event-router.ts`).
 //
 // HOOK-03: `additionalProperties: true` at EVERY nesting level. Unknown
 // extension field names on a hook entry, unknown top-level event keys, and
@@ -13,20 +11,22 @@
 // event-set promotions and Claude Code field additions never force a
 // downstream version-bump cascade.
 //
-// D-57-02: the top-level shape is `Type.Record(Type.String(), ...)`. Bucket-A
+// D-57-02: the top-level shape is a `Type.Record` over every string key, a
+// key with a line break included (`hooks/schema.ts`). Bucket-A
 // admission (`SessionStart` / `PreToolUse` / etc.) is NOT enforced here --
 // the supportability gate lives in TOOL-02(c) (a sibling concern). The
 // schema's only structural gates are JSON shape (object with array values)
-// and -- conditionally -- the REQUIRED `command` field on a `type: "command"`
-// handler entry.
+// and -- conditionally -- the REQUIRED field of each known handler type, such
+// as `command` on a `type: "command"` handler entry (HTYP-01).
 //
 // D-57-04: structural parse failures (invalid JSON, structural shape mismatch,
-// missing REQUIRED `command` on a `type: "command"` handler) surface through
-// `parseHooksConfig` as `{ ok: false, reason }`. The resolver routes these to
-// the `state: "unavailable"` arm. A parseable config that merely drops
+// a known handler type without its REQUIRED field) surface through
+// `parseHooksValue` and `parseHooksConfig` as `{ ok: false, reason }`. The
+// resolver, through `domain/hooks-composition.ts`, routes these to the
+// `state: "unavailable"` arm. A parseable config that merely drops
 // unsupportable entries instead resolves `state: "partially-available"` with the
-// `{unsupported hooks}` reason (the `{ ok: true }` arm carries
-// `dropped: readonly DroppedHook[]`).
+// `{unsupported hooks}` reason (the `{ ok: true }` arm of `parseHooksConfig`
+// carries `dropped: readonly DroppedHook[]`).
 // `hookDebugLog` is the OBS-01 debug-output seam (imported from
 // shared/debug-log.ts); env-gated on `PI_CLAUDE_MARKETPLACE_DEBUG === "1"`,
 // the sanctioned IL-2 escape (OBS-01) lives at the seam's canonical home and
@@ -51,11 +51,16 @@ import { hookDebugLog } from "../../shared/debug-log.ts";
 import { errorMessage } from "../../shared/errors.ts";
 
 import { TOOL_EVENTS, type BucketAEvent, type ToolEvent } from "./hook-events.ts";
-import { partitionHooks, type DroppedHook, type HooksPartition } from "./hooks/partition.ts";
+import {
+  partitionHooks,
+  type DroppedHook,
+  type HooksPartition,
+  type MismatchedHook,
+} from "./hooks/partition.ts";
 import { HOOKS_VALIDATOR, type HookHandlerEntry, type HooksConfig } from "./hooks/schema.ts";
 
 export { parseMatcher, parseNameMatcher, type ParsedMatcher } from "./hooks/matcher.ts";
-export type { DroppedHook } from "./hooks/partition.ts";
+export type { DroppedHook, MatcherMismatchedHook, MismatchedHook } from "./hooks/partition.ts";
 export type { HookHandlerEntry, HooksConfig } from "./hooks/schema.ts";
 
 import type { ClaudeHookEvent, HookSummaryEntry } from "../../shared/concerns/hooks.ts";
@@ -68,9 +73,7 @@ const TOOL_EVENT_MEMBERS = new Set<string>(TOOL_EVENTS);
 // the predicate compile path as a generic `<P>` callback parameter so
 // the parser layer never type-depends on the concrete predicate union.
 // The bridge layer wires `compileIfPredicate` at the `parseHooksConfig`
-// call site; the resolver supplies a no-op that returns a fixed
-// fall-open sentinel because it only consumes the discriminated
-// installable arm, not the side-Map.
+// call site.
 
 /**
  * Anchor context consumed by the `compileIf` callback. This is the SOLE
@@ -87,13 +90,10 @@ export interface ResolveHookIfContext {
 }
 
 /**
- * MATCH-03 callback type. The bridge layer (`event-router.ts`,
- * orchestrators) supplies `compileIfPredicate` from
- * `bridges/hooks/if-field/`; the resolver supplies a no-op returning
- * a fixed fall-open sentinel (it only cares about the installable
- * verdict). The callback MUST be pure and total (never throws past
- * its return type) -- the parser does not wrap call sites in
- * try/catch.
+ * MATCH-03 callback type. `event-router.ts` supplies `compileIfPredicate`
+ * from `bridges/hooks/if-field/`. The callback MUST be pure and total
+ * (never throws past its return type) -- the parser does not wrap call
+ * sites in try/catch.
  *
  * Generic in `P` so the bridge layer's concrete `IfPredicate`
  * discriminated union flows out via `parseHooksConfig` typed
@@ -169,15 +169,40 @@ function hooksCandidate(parsed: unknown): unknown {
 // hand-off + discriminated result.
 // ──────────────────────────────────────────────────────────────────────────
 
-/** Format the first validator error into a single-line message. */
-function firstHookValidationDetail(value: unknown): string {
+/** The three forms of a hooks value (HSRC-01, HSRC-02). */
+export type HooksValueForm = "standard-file" | "inline" | "named-file";
+
+/**
+ * Format the first validator error into a single-line message that names the
+ * failed location in dots, as Claude Code does, with each key as written: the
+ * JSON Pointer escapes `~1` and `~0` read as `/` and `~`. `hooks/hooks.json`
+ * names it after `hooks.json failed schema validation:`, or `<root>`. A named
+ * file gives the location, or `<root>`, and the caller puts the file's path in
+ * front. An inline value names it after the value, so the caller puts the
+ * value's own name in front: `.SessionStart.0: must be object` reads as
+ * `hooks.0.SessionStart.0: must be object` (HSRC-02). A dotted location also
+ * keeps info's path redaction from reading a JSON pointer as an absolute path.
+ */
+function hookValidationReason(value: unknown, form: HooksValueForm): string {
   type HookValidationError = ReturnType<typeof HOOKS_VALIDATOR.Errors>[number];
 
   // This function is called only after Check(value) returned false, so the
   // compiled validator guarantees a non-empty diagnostic collection.
   const [first] = HOOKS_VALIDATOR.Errors(value) as [HookValidationError, ...HookValidationError[]];
 
-  return `${first.instancePath || "<root>"}: ${first.message}`;
+  const location = first.instancePath
+    .split("/")
+    .slice(1)
+    .map((key) => `.${key.replaceAll("~1", "/").replaceAll("~0", "~")}`)
+    .join("");
+  switch (form) {
+    case "inline":
+      return `${location}: ${first.message}`;
+    case "named-file":
+      return `${location.slice(1) || "<root>"}: ${first.message}`;
+    case "standard-file":
+      return `hooks.json failed schema validation: ${location.slice(1) || "<root>"}: ${first.message}`;
+  }
 }
 
 /**
@@ -214,9 +239,11 @@ function ifPredicateMapKey(
  * MATCH-03 extension: the success arm carries the compiled `ifPredicates`
  * side-Map. D-71-03 extension: the success arm's `value` is now the FILTERED
  * supported subset and `dropped` enumerates the skipped events / groups /
- * handlers; degradable supportability failures do not fail the parse. The
- * failure arm is reserved for structural defects: invalid JSON and schema
- * validation failures. `declaresModule` is `true` when the file
+ * handlers; degradable supportability failures do not fail the parse.
+ * `mismatched` lists the handlers whose type Claude Code does not run on their
+ * event (HTYP-01, D-RG1-02); `value` leaves them out too. The failure arm is
+ * reserved for structural defects: invalid JSON and schema validation
+ * failures. `declaresModule` is `true` when the file
  * declares a hooks module in a non-empty `modules` array.
  * Generic in `P` so the bridge layer's concrete `IfPredicate` discriminated
  * union flows out typed correctly.
@@ -226,10 +253,101 @@ export type HookConfigParseResult<P> =
       ok: true;
       value: HooksConfig;
       dropped: readonly DroppedHook[];
+      mismatched: readonly MismatchedHook[];
       ifPredicates: CompiledIfPredicateMap<P>;
       declaresModule: boolean;
     }
   | { ok: false; reason: string };
+
+function jsonTypeName(value: unknown): string {
+  if (value === null) {
+    return "null";
+  }
+
+  return Array.isArray(value) ? "array" : typeof value;
+}
+
+/**
+ * HSRC-02: the value of a file that a manifest path names, in Claude Code's
+ * words. It must be an object with an own `hooks` or `modules` key; a bare
+ * event map is refused. An absent `hooks` reads as an empty event map, and
+ * a second level is never unwrapped.
+ */
+function namedFileCandidate(
+  value: unknown,
+): { ok: true; candidate: unknown } | { ok: false; reason: string } {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+    return {
+      ok: false,
+      reason: `Invalid input: expected object, received ${jsonTypeName(value)}`,
+    };
+  }
+
+  if (!Object.hasOwn(value, "hooks") && !Object.hasOwn(value, "modules")) {
+    return {
+      ok: false,
+      reason:
+        "hooks.json must have `hooks` (the hook matchers) or `modules` (hooks modules), or both",
+    };
+  }
+
+  return { ok: true, candidate: Object.hasOwn(value, "hooks") ? Reflect.get(value, "hooks") : {} };
+}
+
+function formCandidate(
+  value: unknown,
+  form: HooksValueForm,
+): { ok: true; candidate: unknown } | { ok: false; reason: string } {
+  switch (form) {
+    case "standard-file":
+      // HOOK-03 / LIFE-01: unwrap the upstream PLUGIN-format wrapper
+      // per Claude Code `plugin-dev/skills/hook-development/SKILL.md`.
+      // Bare-shape inputs fall through to direct validation (backward-compat).
+      return { ok: true, candidate: hooksCandidate(value) };
+    case "inline":
+      return { ok: true, candidate: value };
+    case "named-file":
+      return namedFileCandidate(value);
+  }
+}
+
+/**
+ * Checks an already parsed hooks value against the hook schema. A
+ * `standard-file` value is the body of `hooks/hooks.json`: it may be the
+ * plugin wrapper or the bare event map. An `inline` value is the event map
+ * itself and is never unwrapped, so a `hooks` key in it names an event
+ * (HSRC-01, D-RG2-01). A `named-file` value is the body of a file that a
+ * manifest path names, and it must hold the wrapper (HSRC-02, D-RG2-02).
+ *
+ * The success arm holds the event map before any partition, so a caller can
+ * compose several sources and partition once. `declaresModule` is `true` only
+ * for a file value with a non-empty `modules` array. The reason of an inline
+ * value or a named file does not name its source, so the caller names it in
+ * front of the reason. Pure: it writes no debug line.
+ */
+export function parseHooksValue(
+  value: unknown,
+  form: HooksValueForm,
+): { ok: true; events: HooksConfig; declaresModule: boolean } | { ok: false; reason: string } {
+  const selected = formCandidate(value, form);
+  if (!selected.ok) {
+    return selected;
+  }
+
+  const { candidate } = selected;
+  if (!HOOKS_VALIDATOR.Check(candidate)) {
+    return {
+      ok: false,
+      reason: hookValidationReason(candidate, form),
+    };
+  }
+
+  return {
+    ok: true,
+    events: candidate,
+    declaresModule: form !== "inline" && isModuleWrapper(value),
+  };
+}
 
 /**
  * D-57-04 parse path. Returns the discriminated `{ok:true, value, dropped}` on
@@ -262,11 +380,9 @@ export type HookConfigParseResult<P> =
  * compiler; production call sites construct it from the in-scope
  * `ExtensionContext.cwd` per the projectRoot fallback.
  *
- * `options.skipIfMap` short-circuits the `if`-predicate side-Map walk for
- * callers that only need the installable verdict (resolver `list`/`info`
- * probe). When `true`, the success arm returns an empty Map without
- * invoking `compileIf` for any handler. The discarded-result optimization
- * is bounded but non-zero on configs with many `if`-bearing handlers.
+ * `options.skipIfMap` short-circuits the `if`-predicate side-Map walk: when
+ * `true`, the success arm returns an empty Map without invoking `compileIf`
+ * for any handler. No production caller sets it (BACKLOG HOOKSKIPIFMAP-01).
  */
 export function parseHooksConfig<P>(
   raw: string,
@@ -283,17 +399,25 @@ export function parseHooksConfig<P>(
     return { ok: false, reason };
   }
 
-  // HOOK-03 / LIFE-01: unwrap the upstream PLUGIN-format wrapper
-  // per Claude Code `plugin-dev/skills/hook-development/SKILL.md`. Bare-shape
-  // inputs fall through to direct validation (backward-compat).
-  const declaresModule = isModuleWrapper(parsed);
-  const candidate = hooksCandidate(parsed);
+  return parseHooksConfigValue(parsed, "standard-file", ctx, compileIf, options);
+}
 
-  if (!HOOKS_VALIDATOR.Check(candidate)) {
-    const detail = firstHookValidationDetail(candidate);
-    const reason = `hooks.json failed schema validation: ${detail}`;
-    hookDebugLog(reason);
-    return { ok: false, reason };
+/**
+ * The parse of `parseHooksConfig` after its JSON read, for a value of any
+ * `form`: the schema check, the partition, and the `if` side-Map. A skill's
+ * `hooks` value reaches it as an `inline` value (D-RG10-03).
+ */
+export function parseHooksConfigValue<P>(
+  value: unknown,
+  form: HooksValueForm,
+  ctx: ResolveHookIfContext,
+  compileIf: CompileIfCallback<P>,
+  options: { skipIfMap?: boolean } = {},
+): HookConfigParseResult<P> {
+  const checked = parseHooksValue(value, form);
+  if (!checked.ok) {
+    hookDebugLog(checked.reason);
+    return checked;
   }
 
   // D-71-01 / D-71-03 partition gate (PHOOK-01 / PHOOK-03). The JSON.parse
@@ -303,14 +427,15 @@ export function parseHooksConfig<P>(
   // into the `dropped` enumeration and returns the supported strict subset;
   // degradable drops do not fail the parse. The catalog layer collapses the
   // routed `dropped` signal to the closed `{unsupported hooks}` reason.
-  const partition: HooksPartition = partitionHooks(candidate);
+  const partition: HooksPartition = partitionHooks(checked.events);
+  const { declaresModule } = checked;
 
   // MATCH-03: compile the side-Map of `if` predicates via the caller-
   // supplied `compileIf` callback. Per D-61-02 every failure path
   // inside `compileIfPredicate` collapses to MATCH_ALL_IF -- the
   // parser never fails on an `if`-field issue (plugin always installs).
-  // The `skipIfMap` opt-out returns an empty Map without iteration for
-  // callers that consume only the installable verdict (resolver probe).
+  // The `skipIfMap` opt-out returns an empty Map without iteration
+  // (HOOKSKIPIFMAP-01).
   //
   // D-71-03: build the side-Map over the FILTERED subset so a dropped
   // handler's `if` predicate never enters the dispatch Map.
@@ -322,6 +447,7 @@ export function parseHooksConfig<P>(
     ok: true,
     value: partition.supported,
     dropped: partition.dropped,
+    mismatched: partition.mismatched,
     ifPredicates,
     declaresModule,
   };

@@ -12,7 +12,7 @@ Feature: Slash command frontmatter
       """
       ---
       description: Deploys the branch.
-      model: opus
+      paths: src/**
       effort: high
       ---
 
@@ -21,9 +21,33 @@ Feature: Slash command frontmatter
     Given the marketplace "fixtures" is added to the project scope
     When the user runs "/claude:plugin install demo@fixtures --scope project"
     Then the command reports these results:
-      | kind       | severity | needs reload | header                                                              | lines                                  |
-      | cascade    | info     | true         |                                                                     |                                        |
-      | diagnostic | warning  | false        | Plugin "demo" [project] installed; 1 declared component has a note. | [deploy] dropped fields: model, effort |
+      | kind       | severity | needs reload | header                                                              | lines                          |
+      | cascade    | info     | true         |                                                                     |                                |
+      | diagnostic | warning  | false        | Plugin "demo" [project] installed; 1 declared component has a note. | [deploy] dropped fields: paths |
+    Then the results list these marketplaces and plugins:
+      | marketplace name | marketplace scope | id            | name | status    | reasons | scope   | version |
+      | fixtures         | project           | demo@fixtures | demo | installed |         | project | 1.0.0   |
+
+  Scenario: Installing a command whose effort pi does not know reports the value
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the slash command "deploy" with this command file:
+      """
+      ---
+      description: Deploys the branch.
+      effort: turbo
+      ---
+
+      Deploy the branch.
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    When the user runs "/claude:plugin install demo@fixtures --scope project"
+    Then the command reports these results:
+      | kind       | severity | needs reload | header                                                              | lines                                                                         |
+      | cascade    | info     | true         |                                                                     |                                                                               |
+      | diagnostic | warning  | false        | Plugin "demo" [project] installed; 1 declared component has a note. | [deploy] unknown effort value "turbo" -- the session's thinking level applies |
     Then the results list these marketplaces and plugins:
       | marketplace name | marketplace scope | id            | name | status    | reasons | scope   | version |
       | fixtures         | project           | demo@fixtures | demo | installed |         | project | 1.0.0   |
@@ -52,12 +76,12 @@ Feature: Slash command frontmatter
     Given the marketplace "fixtures" is added to the project scope
     When the user runs "/claude:plugin install demo@fixtures --scope project"
     Then the command reports these results:
-      | kind       | severity | needs reload | header                                                              | lines                                                                                             |
-      | cascade    | info     | true         |                                                                     |                                                                                                   |
-      | diagnostic | warning  | false        | Plugin "demo" [project] installed; 1 declared component has a note. | [audit] dropped fields: paths, hooks, background, context, agent, effort, model, disallowed-tools |
+      | kind       | severity | needs reload | summary                             | header                                                              | lines                                |
+      | cascade    | warning  | true         | A plugin operation needs attention. |                                                                     |                                      |
+      | diagnostic | warning  | false        |                                     | Plugin "demo" [project] installed; 1 declared component has a note. | [audit] dropped fields: paths, hooks |
     Then the results list these marketplaces and plugins:
-      | marketplace name | marketplace scope | id            | name | status    | reasons | scope   | version |
-      | fixtures         | project           | demo@fixtures | demo | installed |         | project | 1.0.0   |
+      | marketplace name | marketplace scope | id            | name | status    | reasons               | scope   | version |
+      | fixtures         | project           | demo@fixtures | demo | installed | requires pi-subagents | project | 1.0.0   |
 
   Scenario: A command that sets only fields pi honors or that have their own decision reports no dropped field
     Given the marketplace "fixtures" is published as a dir source
@@ -69,6 +93,8 @@ Feature: Slash command frontmatter
       ---
       description: Tidies a change.
       allowed-tools: Read
+      effort: high
+      disallowed-tools: Bash
       arguments: target
       shell: bash
       argument-hint: <target>
@@ -87,7 +113,7 @@ Feature: Slash command frontmatter
       | marketplace name | marketplace scope | id            | name | status    | reasons | scope   | version |
       | fixtures         | project           | demo@fixtures | demo | installed |         | project | 1.0.0   |
 
-  Scenario: A command that is not user-invocable is still listed, because pi cannot hide a template
+  Scenario: A command that is not user-invocable stays in pi's own list of commands, because pi lists every template it loads
     Given pi runs with the scripted model
     Given the marketplace "fixtures" is published as a dir source
     Given the marketplace "fixtures" offers these plugins:
@@ -110,7 +136,7 @@ Feature: Slash command frontmatter
       | command      | description            |
       | /demo:hidden | Runs the hidden check. |
 
-  Scenario: A command that is not user-invocable runs when the user types it
+  Scenario: A command that is not user-invocable is refused when the user types it, and the next model call holds the refusal
     Given pi runs with the scripted model
     Given the marketplace "fixtures" is published as a dir source
     Given the marketplace "fixtures" offers these plugins:
@@ -132,9 +158,17 @@ Feature: Slash command frontmatter
       | reply             |
       | The check passed. |
     When the user prompts "/demo:hidden"
+    Then the turn calls no model and posts one refusal message with this content:
+      """
+      /demo:hidden
+
+      This skill can only be invoked by Claude, not directly by users. Ask Claude to use the "demo:hidden" skill for you.
+      """
+    When the user prompts "And then?"
     Then the model receives these calls:
-      | call | role | text                  |
-      | 1    | user | Run the hidden check. |
+      | call | role | text                                                                                                                                |
+      | 1    | user | /demo:hidden\n\nThis skill can only be invoked by Claude, not directly by users. Ask Claude to use the "demo:hidden" skill for you. |
+      | 1    | user | And then?                                                                                                                           |
 
   Scenario: The model's system prompt lists no bridged command
     Given pi runs with the scripted model

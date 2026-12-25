@@ -69,6 +69,11 @@ Progress: [████░░░░░░] 38% of the milestone (3 of 8 phases c
   `smart-entry` tests `total_phases <= 0` first and recommends
   `/gsd-discuss-phase` for a phase that does not exist. Measured both ways.
 
+## Deferred Verification
+
+|-------|-------|--------|
+| - | none | - |
+
 ## Known Risk Worth Revisiting
 
 `IN-03` from the refine-unit-tests `09/` code review. **NFR-10 path containment now rests on an
@@ -91,6 +96,8 @@ Earlier quick tasks are in [STATE-ARCHIVE.md](STATE-ARCHIVE.md).
 
 | # | Description | Date | Commit | Status | Directory |
 | --- | --- | --- | --- | --- | --- |
+| 261224-o6l | Shard the slow CI jobs | 2026-12-24 | 82b45e44 | — | [261224-o6l-shard-the-slow-ci-jobs](./quick/261224-o6l-shard-the-slow-ci-jobs/) |
+| 261224-s48 | Raise the Pi floor to 1.11 and the pi-subagents floor to 0.91 | 2026-12-24 | 73c7d346 | — | [261224-s48-raise-the-pi-floor-to-1-11-and-the-pi-su](./quick/261224-s48-raise-the-pi-floor-to-1-11-and-the-pi-su/) |
 
 ## Operator Next Steps
 

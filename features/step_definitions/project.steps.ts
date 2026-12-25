@@ -1,6 +1,6 @@
 /**
  * @fileoverview Steps about the project directory of the session, the folder
- * Pi runs in: a git repository in it, and whether it holds anything. A git
+ * Pi runs in: a git repository in it, and whether it holds any file or a named one. A git
  * repository in it is made with the suite's hermetic git, so the developer's
  * git configuration never reaches it.
  *
@@ -11,7 +11,7 @@
  */
 
 import assert from "node:assert/strict";
-import { readdir, rm } from "node:fs/promises";
+import { readdir, readFile, rm } from "node:fs/promises";
 import path from "node:path";
 
 import { Given, Then } from "@cucumber/cucumber";
@@ -32,4 +32,8 @@ Given("the project is a git repository with one commit", async function (this: S
 // empty after a command shows that the command left nothing in it.
 Then("the project directory is empty", async function (this: ScenarioWorld) {
   assert.deepStrictEqual(await readdir(this.tokens.projectDir), []);
+});
+
+Then("the project has no file {string}", async function (this: ScenarioWorld, name: string) {
+  await assert.rejects(readFile(path.join(this.tokens.projectDir, name)), { code: "ENOENT" });
 });

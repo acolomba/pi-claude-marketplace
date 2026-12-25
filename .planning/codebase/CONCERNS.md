@@ -52,11 +52,10 @@ last_mapped_at: 2026-10-05
 
 ## Known Bugs / Silent-Failure Surfaces
 
-**Hook dispatch failures are silent by design (`dispatch-exec.ts`):**
-- Symptoms: a hook command that is missing (ENOENT), a `CLAUDE_PLUGIN_DATA` path failing the NFR-10 containment assert, or stdout/stderr over the caps resolves to `{ kind: "noop" }` with only a `hookDebugLog` trace. Nothing reaches `ctx.ui.notify`.
-- Files: `extensions/pi-claude-marketplace/bridges/hooks/dispatch-exec.ts` (never-throws contract in the file header; `STDOUT_MAX_BYTES` 1 MB, `STDERR_MAX_BYTES` 64 KB)
-- Trigger: spawn-time error, output overflow, or EPIPE on stdin write of a fast-exiting child
-- Workaround: `hookDebugLog` output is the only trace. This is the largest silent-failure surface in the codebase.
+**Some hook failures show no notice:**
+- Symptoms: a hook that fails shows a `hook error:` notice (D-PG5-10, D-PG5-11). These failures leave only a `hookDebugLog` line: a command hook that its own timeout ends, a background (`async`) hook, and any hook on `SessionEnd`, `StopFailure` or `Notification`. A failed `PostCompact` hook gets no notice either, but the line after `/compact` reports it.
+- Files: under `extensions/pi-claude-marketplace/bridges/hooks/`, `dispatch.ts` (`showsFailures`), `dispatch-exec.ts` (the timeout), `settle.ts`, `idle-notification.ts` and `async-rewake/registry.ts`
+- Impact: the plugin's author sees nothing unless Pi starts with `PI_CLAUDE_MARKETPLACE_DEBUG=1`. A command hook with `onFailure: "block"` blocks after its timeout too, on the events that can block.
 
 **Orchestrated-mode install failures lose rollback detail across the outcome boundary:**
 - Symptoms: `classifyInstallFailure` (`extensions/pi-claude-marketplace/orchestrators/plugin/install.messaging.ts`, called from `orchestrators/plugin/install-flow-results.ts`) collapses every failure to `{ status: "failed", error, cause }`. Per-phase `RollbackPartial[]` children (from `transaction/phase-ledger.ts`) attached to `PluginFailedMessage` in the standalone path are dropped.

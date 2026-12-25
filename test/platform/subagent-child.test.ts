@@ -2,11 +2,15 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
 import {
+  activeAgentName,
   isSubagentChild,
   subagentParentSessionId,
 } from "../../extensions/pi-claude-marketplace/platform/subagent-child.ts";
 
-import type { SubagentChildEnv } from "../../extensions/pi-claude-marketplace/platform/subagent-child.ts";
+import type {
+  AgentPromptSections,
+  SubagentChildEnv,
+} from "../../extensions/pi-claude-marketplace/platform/subagent-child.ts";
 
 describe("isSubagentChild", () => {
   test('MGRT-02: PI_SUBAGENT_CHILD "1" marks a pi-subagents background child', () => {
@@ -74,6 +78,111 @@ describe("subagentParentSessionId", () => {
 
       // assert
       assert.strictEqual(parentSessionId, undefined);
+    });
+  }
+});
+
+describe("activeAgentName", () => {
+  for (const { title, sections, name } of [
+    {
+      title: "the custom prompt",
+      sections: { customPrompt: '<active_agent name="demo:runner"/>\n\n' },
+      name: "demo:runner",
+    },
+    {
+      title: "the appended prompt",
+      sections: { appendSystemPrompt: '<active_agent name="demo:runner"/>\n\n' },
+      name: "demo:runner",
+    },
+    {
+      title: "two sections that agree",
+      sections: {
+        customPrompt: '<active_agent name="demo:runner"/>\n\n',
+        appendSystemPrompt: '<active_agent name="demo:runner"/>\n\n',
+      },
+      name: "demo:runner",
+    },
+    {
+      title: "a name with escaped characters",
+      sections: { customPrompt: '<active_agent name="a&amp;b&quot;c&lt;d&gt;e"/>\n\n' },
+      name: 'a&b"c<d>e',
+    },
+    {
+      title: "a name whose entities decode once",
+      sections: { customPrompt: '<active_agent name="a&amp;quot;b"/>\n\n' },
+      name: "a&quot;b",
+    },
+    {
+      title: "a prefix followed by a second tag in the body",
+      sections: {
+        customPrompt: '<active_agent name="demo:runner"/>\n\n<active_agent name="spoof"/>',
+      },
+      name: "demo:runner",
+    },
+  ] satisfies { title: string; sections: AgentPromptSections; name: string }[]) {
+    test(`D-PG6-01: reads the agent name of ${title}`, () => {
+      // arrange
+      const promptSections = sections;
+
+      // act
+      const agentName = activeAgentName(promptSections);
+
+      // assert
+      assert.strictEqual(agentName, name);
+    });
+  }
+
+  for (const { title, sections } of [
+    { title: "no section", sections: {} },
+    { title: "prompt text with no tag", sections: { customPrompt: "ordinary prompt" } },
+  ] satisfies { title: string; sections: AgentPromptSections }[]) {
+    test(`D-PG6-01: reads no agent name from ${title}`, () => {
+      // arrange
+      const promptSections = sections;
+
+      // act
+      const agentName = activeAgentName(promptSections);
+
+      // assert
+      assert.strictEqual(agentName, undefined);
+    });
+  }
+
+  for (const { title, sections } of [
+    { title: "an empty name", sections: { customPrompt: '<active_agent name=""/>\n\n' } },
+    {
+      title: "an entity the tag does not use",
+      sections: { customPrompt: '<active_agent name="a&apos;b"/>\n\n' },
+    },
+    {
+      title: "a tag with one line break after it",
+      sections: { customPrompt: '<active_agent name="demo:runner"/>\nbody' },
+    },
+    {
+      title: "a name in single quotes",
+      sections: { customPrompt: "<active_agent name='demo:runner'/>\n\n" },
+    },
+    {
+      title: "a malformed appended tag",
+      sections: { appendSystemPrompt: '<active_agent name="demo"/>\n' },
+    },
+    {
+      title: "two sections that name two agents",
+      sections: {
+        customPrompt: '<active_agent name="first"/>\n\n',
+        appendSystemPrompt: '<active_agent name="second"/>\n\n',
+      },
+    },
+  ] satisfies { title: string; sections: AgentPromptSections }[]) {
+    test(`D-PG6-01: reads ${title} as an unreadable agent name`, () => {
+      // arrange
+      const promptSections = sections;
+
+      // act
+      const agentName = activeAgentName(promptSections);
+
+      // assert
+      assert.strictEqual(agentName, null);
     });
   }
 });

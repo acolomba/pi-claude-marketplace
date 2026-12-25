@@ -3232,6 +3232,19 @@ const RAW_CASES: {
       text: "PreToolUse:Bash says: checked",
     },
   },
+  // FMRUN-04: the typed token and the result text, field by field.
+  "fork-result": {
+    surface: { kind: "fork-result", name: "/skill:demo-fork", text: "Done." },
+    expected: {
+      schemaVersion: 1,
+      origin: { kind: "command", commandId: "plugin", invocationId: "test-run" },
+      kind: "fork-result",
+      severity: "info",
+      needsReload: false,
+      name: "/skill:demo-fork",
+      text: "Done.",
+    },
+  },
   // RELOADCMD-D1: the reload outcome carries the envelope only.
   "reload-started": {
     surface: { kind: "reload-started" },

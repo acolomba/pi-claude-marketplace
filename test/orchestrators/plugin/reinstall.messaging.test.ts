@@ -1204,6 +1204,72 @@ test("WLIF-06: a retired workflow command takes the tail token and raises the ro
   });
 });
 
+test("D-RG17-17: the kept data stands between the component reasons and the stale-command token", () => {
+  // arrange
+  const outcome: ReinstallReinstalledOutcome = {
+    partition: "reinstalled",
+    resourcesChanged: true,
+    name: "alpha",
+    marketplace: "official",
+    scope: "project",
+    version: "2.0.0",
+    fromVersion: "2.0.0",
+    stagedAgentNames: [],
+    stagedMcpServerNames: [],
+    declaresAgents: false,
+    declaresMcp: false,
+    declaresWorkflows: false,
+    degradedKinds: ["skill"],
+    partialDegrade: { kinds: ["hooks"], newlyDegraded: false },
+    staleWorkflowCommand: true,
+    dataKept: true,
+  };
+
+  // act
+  const row = reinstalledRowFromOutcome(outcome, undefined, runWithNothingLoaded().softDeps);
+
+  // assert
+  assert.deepStrictEqual(row.reasons, [
+    "malformed skill",
+    "unsupported hooks",
+    "data kept",
+    "stale workflow command",
+  ]);
+});
+
+test("D-RG17-17: the kept data alone leaves the row at info", () => {
+  // arrange
+  const outcome: ReinstallReinstalledOutcome = {
+    partition: "reinstalled",
+    resourcesChanged: true,
+    name: "alpha",
+    marketplace: "official",
+    scope: "project",
+    version: "2.0.0",
+    fromVersion: "2.0.0",
+    stagedAgentNames: [],
+    stagedMcpServerNames: [],
+    declaresAgents: false,
+    declaresMcp: false,
+    declaresWorkflows: false,
+    dataKept: true,
+  };
+
+  // act
+  const row = reinstalledRowFromOutcome(outcome, undefined, runWithNothingLoaded().softDeps);
+
+  // assert
+  assert.deepStrictEqual(row, {
+    status: "reinstalled",
+    name: "alpha",
+    dependencies: [],
+    version: "2.0.0",
+    reasons: ["data kept"],
+    severity: "info",
+    needsReload: true,
+  });
+});
+
 test("WLIF-06: the token raises a row that has no other reason of its own", () => {
   // arrange
   // Nothing is degraded, so the raise can only come from this axis.

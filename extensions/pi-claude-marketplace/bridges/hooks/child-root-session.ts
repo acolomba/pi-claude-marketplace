@@ -3,9 +3,7 @@
 // D-PG6-02: the session that launched a pi-subagents child, one hop only, from the launch
 // variable's id and the child header's `parentSession` file, whose first line is read once.
 
-import { constants } from "node:fs";
-import { open } from "node:fs/promises";
-import path from "node:path";
+import { readFileHead } from "./bounded-read.ts";
 
 /** The session that launched a child: its id and its session file, or `""` when it has none. */
 export interface ChildRootSession {
@@ -34,31 +32,18 @@ function headerIdOf(line: string): string | undefined {
     : undefined;
 }
 
-// `O_NONBLOCK` keeps the open of a FIFO from waiting for a writer; the
-// regular-file check then refuses it.
-async function readSessionHeaderId(file: string): Promise<string | undefined> {
-  if (!path.isAbsolute(file)) {
+/**
+ * The id in the header line of the session file `file`, or `undefined` when
+ * the file does not read or its first line is not a session header.
+ */
+export async function readSessionHeaderId(file: string): Promise<string | undefined> {
+  const head = await readFileHead(file, HEADER_READ_BYTES);
+  if (head.kind !== "read") {
     return undefined;
   }
 
-  try {
-    const handle = await open(file, constants.O_RDONLY | constants.O_NONBLOCK);
-    try {
-      if (!(await handle.stat()).isFile()) {
-        return undefined;
-      }
-
-      const buffer = Buffer.alloc(HEADER_READ_BYTES);
-      const { bytesRead } = await handle.read(buffer, 0, HEADER_READ_BYTES, 0);
-      const text = buffer.toString("utf8", 0, bytesRead);
-      const end = text.indexOf("\n");
-      return end === -1 ? undefined : headerIdOf(text.slice(0, end));
-    } finally {
-      await handle.close();
-    }
-  } catch {
-    return undefined;
-  }
+  const end = head.text.indexOf("\n");
+  return end === -1 ? undefined : headerIdOf(head.text.slice(0, end));
 }
 
 /**

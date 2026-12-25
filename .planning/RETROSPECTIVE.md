@@ -2,6 +2,62 @@
 
 *A living document updated after each milestone. Lessons feed forward into future planning.*
 
+## Milestone: foreground-child-hooks -- Foreground Child Hooks
+
+**Completed:** 2026-12-25 on `features/runtime-gaps` (PR [#391](https://github.com/acolomba/pi-claude-marketplace/pull/391))
+**Phases:** 1 | **Plans:** 9 | **Requirements:** 10/10 | **Audit:** `tech_debt`, no blockers (integration 5/5, flows 5/5)
+
+### What Was Built
+
+- The hooks bridge runs a second time on the Pi API of a child in Pi's own process, with its own state.
+- The child marks each event that it runs, and the main session runs only the unmarked ones.
+- Support for the split tools of pi-subagents 0.91.
+
+### What Worked
+
+- **A mutation for each safety claim.** Each one had to turn a scenario red, so a scenario that proved nothing was found early.
+- **The canary run on the newest companions.** It showed that new code did not work with a release that `main` was about to require.
+
+### What Was Inefficient
+
+- **The branch was built against an old companion release.** The release that split the tools came out during the work, so limits, hooks, usage and scenarios changed twice.
+- **Three review rounds came after the phase was verified.** The verification had to run again.
+
+### Key Lessons
+
+- Run the newest companion releases before the last phase of a milestone, not at the pull request.
+- A limit must refuse a tool that it does not know. A list of the tools that can start a child goes out of date without a sign.
+- When Pi opens a file under several spellings, judge each of them, also in a check that only looks at the file name.
+
+## Milestone: runtime-gaps -- Claude Code Run-time Parity Gaps
+
+**Completed:** 2026-12-24 on `features/runtime-gaps` (PR [#391](https://github.com/acolomba/pi-claude-marketplace/pull/391))
+**Phases:** 17 | **Plans:** 166 | **Requirements:** 45/45 closed | **Audit:** `tech_debt`, no blockers (integration 7/7, flows 9/9)
+
+### What Was Built
+
+- One router for hook handlers, with an executor for each of Claude Code's five handler types.
+- Run settings for skills and commands: effort, tool limits, model, fork, hooks, and the refusal of a typed line.
+- Subagent, model switch, and idle notification events, and agent memory.
+
+### What Worked
+
+- **A router and an event table first.** Each later handler type added one executor to them.
+- **A closing state for each requirement.** The table forced a decision ID or a named gap for all that did not ship.
+- **A last check across phases.** It found two install reports that left out a skill's hooks after every phase had passed.
+
+### What Was Inefficient
+
+- **Late fixes made old verifications stale.** The last fix alone needed 12 new reports.
+- **A staged skill was read by two parsers with different rules.** Variable values and YAML aliases needed several fix rounds, and one alias case is still open.
+- **Agents shared one machine with the full check.** Timeouts under load cost repeat runs.
+
+### Key Lessons
+
+- Read the test result before you write the evidence that cites it.
+- When code changes text that another parser reads later, compare what that parser reads before and after.
+- When a feature gives a second source for hooks, check every report that lists the first source.
+
 ## Milestone: scope-isolation -- Scope Isolation
 
 **Completed:** 2026-12-19 on `features/scope-isolation` (PR [#380](https://github.com/acolomba/pi-claude-marketplace/pull/380))
@@ -1451,6 +1507,8 @@ Result: 8/8 INFO requirements satisfied, 1459/1459 tests GREEN, full catalog UAT
 | integration-rescope | 9 | Integration cases moved to cucumber only after a reverted break fails the replacement; a written test charter; a parity gap found by a moved case fixed in an inserted phase with upstream evidence |
 | plugin-search | 6 | One status cache that checks itself on every read, in place of drops after each command; an index built, measured, and removed; one unattended run with a log of unsure choices |
 | scope-isolation | 2 | Folder identity in place of path text; refusal in place of best effort while a record cannot be read; one unattended run that stopped at the policy question |
+| runtime-gaps | 17 | A closing state with evidence for each requirement; one executor per hook handler type behind a router; unattended runs with a log of unsure choices |
+| foreground-child-hooks | 1 | A red mutation for each safety claim; the phase verified again after the pull request review and a companion upgrade |
 
 ### Cumulative Quality
 
@@ -1474,6 +1532,8 @@ Result: 8/8 INFO requirements satisfied, 1459/1459 tests GREEN, full catalog UAT
 | parity-gaps | 2,100 adapter + 204 builtin scenarios | 376 direct-coverage records; 42/42 requirements; all 11 phase verifications current on the closeout tree (Phase 5 `human_needed` on A9) |
 | integration-rescope | 2,285 adapter + 260 builtin scenarios, 236 int | 376 direct-coverage records; 22/22 requirements; `test/integration/` from 45 files to 28; seven phase verifications stale-overridden at the close |
 | plugin-search | 2,656 adapter + 249 builtin scenarios | 26 two-process freshness cases; each new scenario run red against a planted fault; 42/42 active requirements |
+| runtime-gaps | 3,464 adapter + 271 builtin scenarios | 313 integration tests; all 17 phase verifications current on the closeout tree |
+| foreground-child-hooks | 3,508 adapter + 272 builtin scenarios | 501 direct-coverage records; the phase verification is current on the closeout tree |
 
 ### Top Lessons (Verified Across Milestones)
 

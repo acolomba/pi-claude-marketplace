@@ -255,7 +255,7 @@ Feature: MCP server sources
       """
       {"e": {"stub": {"env": {"STUB_TAG": "e-entry"}}}}
       """
-    Given the published plugin "demo" of the marketplace "fixtures" has no plugin.json, so its marketplace entry declares its mcp servers
+    Given the published plugin "demo" of the marketplace "fixtures" has no plugin.json
     Given the marketplace "fixtures" is added to the user scope
     Given the user has run "/claude:plugin install demo@fixtures --scope user"
     Given pi runs with the scripted model and these companions:
@@ -295,7 +295,7 @@ Feature: MCP server sources
       """
       {"e": {"stub": {"env": {"STUB_TAG": "e-entry"}}}}
       """
-    Given the published plugin "demo" of the marketplace "fixtures" has no plugin.json, so its marketplace entry declares its mcp servers
+    Given the published plugin "demo" of the marketplace "fixtures" has no plugin.json
     Given the marketplace "fixtures" is added to the user scope
     Given the user has run "/claude:plugin install demo@fixtures --scope user", which did not fail
     Given pi runs with the scripted model and the mcp implementation
@@ -321,7 +321,7 @@ Feature: MCP server sources
       """
       {"e": {"stub": {"env": {"STUB_TAG": "e-entry"}}}}
       """
-    Given the published plugin "demo" of the marketplace "fixtures" has no plugin.json, so its marketplace entry declares its mcp servers
+    Given the published plugin "demo" of the marketplace "fixtures" has no plugin.json
     Given the marketplace "fixtures" is added to the user scope
     Given the user has run "/claude:plugin install demo@fixtures --scope user", which did not fail
     Given pi runs with the scripted model and the mcp implementation

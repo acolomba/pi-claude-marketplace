@@ -201,11 +201,13 @@ for (const mode of ["json", "rpc"] as const) {
 }
 
 const completionCachesByRouting = new WeakMap<
-  HooksRouting,
+  TestImportOptions["hooksRouting"],
   ReturnType<typeof createCompletionCache>
 >();
 
-function completionCacheFor(hooksRouting: HooksRouting): ReturnType<typeof createCompletionCache> {
+function completionCacheFor(
+  hooksRouting: TestImportOptions["hooksRouting"],
+): ReturnType<typeof createCompletionCache> {
   let completionCache = completionCachesByRouting.get(hooksRouting);
   if (completionCache === undefined) {
     completionCache = createCompletionCache();
@@ -7030,6 +7032,53 @@ test("IMP-10: re-enabling a partially installed record shows the row reconcile s
       message:
         "● mp [project] (skipped) {already added}\n" +
         "  ◉ partial v1.0.0 (partially-installed) {orphan rewake, unsupported component}\n\n" +
+        "Import: 2 successes\n\n" +
+        "/reload to pick up changes",
+    },
+  ]);
+  verifyBoundary();
+});
+
+test("HTYP-01 / HEVT-02 / D-RG1-02: re-enabling a record with hook type and matcher mismatches names both at info severity", async (t) => {
+  // arrange
+  const { cwd } = await createHermeticScopes(t, "enable-mismatch");
+  const { ctx, notifications, verifyBoundary } = createNotificationBoundary(1);
+
+  // act
+  const importResult = await importClaudeSettings({
+    ctx,
+    run: runWithNothingLoaded(),
+    cwd,
+    deps: collaborators({
+      loadSettings: () => Promise.resolve(settingsForMp("mismatch")),
+      loadState: () => Promise.resolve(stateWithDisabled("mismatch")),
+      setPluginEnabled: () =>
+        Promise.resolve({
+          status: "enabled",
+          name: "mismatch",
+          version: "1.0.0",
+          hookTypeMismatch: true,
+          hookMatcherMismatch: true,
+        }),
+    }),
+    hooksRouting: createHooksRouting(createHooksRuntime(), { readHooksJson }),
+    selectedScopes: ["project"],
+  });
+
+  // assert
+  assert.deepStrictEqual(importResult.installedPlugins, [
+    {
+      ...installed("mismatch", "mp", "project"),
+      version: "1.0.0",
+      reenabled: true,
+      enableSignals: { hookTypeMismatch: true, hookMatcherMismatch: true },
+    },
+  ]);
+  assert.deepStrictEqual(notifications, [
+    {
+      message:
+        "● mp [project] (skipped) {already added}\n" +
+        "  ● mismatch v1.0.0 (installed) {hook type mismatch, hook matcher mismatch}\n\n" +
         "Import: 2 successes\n\n" +
         "/reload to pick up changes",
     },

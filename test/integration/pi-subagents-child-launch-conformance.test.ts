@@ -364,7 +364,7 @@ test("read-only capability ceiling keeps adapter tools suppressed", async (t) =>
   assert.strictEqual(child.session.processEnv.MCP_DIRECT_TOOLS, "__none__");
 });
 
-test("PG-AGENT-03: the tools written for an Agent grant authorize fan-out", async (t) => {
+test("PG-AGENT-03 / D-CPR-03: the tools written for an Agent grant authorize fan-out through the nine subagent tools", async (t) => {
   // arrange
   const { launch } = await loadLaunch(t);
   const { cwd } = await createHermeticEnvironment(t, "child-launch-agent-grant-");
@@ -376,7 +376,21 @@ test("PG-AGENT-03: the tools written for an Agent grant authorize fan-out", asyn
   // assert
   assert.deepStrictEqual(
     { tools: child.session.tools, fanoutChild: child.config.fanoutChild },
-    { tools: ["read", "subagent"], fanoutChild: true },
+    {
+      tools: [
+        "read",
+        "subagent",
+        "subagent_agents",
+        "subagent_status",
+        "subagent_steer",
+        "subagent_resume",
+        "subagent_stop",
+        "subagent_wait",
+        "subagent_reply",
+        "subagent_workflow",
+      ],
+      fanoutChild: true,
+    },
   );
 });
 

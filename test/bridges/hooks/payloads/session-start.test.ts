@@ -152,6 +152,29 @@ describe("translateSessionStart", () => {
     });
   });
 
+  for (const mcpToolHooks of ["left-out", "only"] as const) {
+    test(`writes no side ${mcpToolHooks} of the MCP tool hooks to the SessionStart envelope (D-RG14-05)`, () => {
+      // arrange
+      const context = {
+        sessionId: "session-start-clear",
+        transcriptPath: "/sessions/session-start-clear.jsonl",
+        cwd: "/workspaces/session-start-clear",
+      } satisfies TranslationContext;
+
+      // act
+      const payload = translateSessionStart({ source: "clear", mcpToolHooks }, context);
+
+      // assert
+      assert.deepStrictEqual(payload, {
+        session_id: "session-start-clear",
+        transcript_path: "/sessions/session-start-clear.jsonl",
+        cwd: "/workspaces/session-start-clear",
+        hook_event_name: "SessionStart",
+        source: "clear",
+      });
+    });
+  }
+
   test("sends the model and the session title after the source (D-PG6-09)", () => {
     // arrange
     const context = {

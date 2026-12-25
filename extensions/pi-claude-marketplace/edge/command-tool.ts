@@ -18,25 +18,56 @@
 // with its `!` commands literal (`expandStagedCommand`). A refusal is the
 // tool's error result. The tool notifies nothing (IL-2): the model reads the
 // result, and Pi shows the call and its result to the user itself.
+//
+// FMRUN-01 / D-RG5-01: a call that returns a command's body starts the
+// command's run settings before the tool returns, so the next model call of
+// the run uses them.
+//
+// FMRUN-04 / D-RG6-01: a call for a command whose frontmatter forks runs the
+// fork and waits for its child; the call's abort signal stops the wait
+// (T-06-21). It returns Claude Code's forked-execution text with the child's
+// result and starts none of the command's settings (D-RG6-04). A fork that
+// runs in the session instead returns the filled body as before, with the
+// notice of D-RG6-05 or D-RG6-06.
+//
+// D-RG7-06: the fork's child runs on the command's model, resolved once, and a
+// value that cannot run warns once (D-RG7-03). A call never changes the
+// session's model, so a fork that runs in the session runs on the session's
+// model.
 
 import Type from "typebox";
 
-import { expandStagedCommand, listModelCommands } from "../orchestrators/command-invocation.ts";
+import { FORK_INTERRUPTED, forkToolText } from "../domain/fork-plan.ts";
+import {
+  expandStagedCommand,
+  listModelCommands,
+  RUN_PLUGIN_COMMAND_TOOL,
+} from "../orchestrators/command-invocation.ts";
 import { projectScopeLoads } from "../orchestrators/scope-roots.ts";
 import { hookDebugLog } from "../shared/debug-log.ts";
 import { errorMessage } from "../shared/errors.ts";
 import { reloadCommandFor } from "../shared/session-host.ts";
 
+import { notifyForkInline } from "./fork-output.ts";
+import { resolveRunModel } from "./run-model.ts";
+
+import type { ForkInvocation } from "../domain/fork-plan.ts";
+import type { RunSettings } from "../domain/run-settings.ts";
 import type {
   CommandInvocationOutcome,
   CommandInvocationRequest,
   ModelCommand,
   ModelCommandListRequest,
 } from "../orchestrators/command-invocation.ts";
-import type { ExtensionAPI, ExtensionContext, PiTextContentBlock } from "../platform/pi-api.ts";
-
-/** The tool's name, close to Claude Code's Skill tool for commands. */
-const RUN_PLUGIN_COMMAND_TOOL = "run_plugin_command";
+import type { ForkRunner } from "../orchestrators/fork/run-fork.ts";
+import type { RunRecord } from "../orchestrators/run-settings/run-record.ts";
+import type {
+  ExtensionAPI,
+  ExtensionContext,
+  PiModel,
+  PiTextContentBlock,
+} from "../platform/pi-api.ts";
+import type { ForkSubject } from "./fork-output.ts";
 
 const PARAMETERS = Type.Object({
   command: Type.String({
@@ -51,7 +82,7 @@ const PARAMETERS = Type.Object({
 interface CommandToolResult {
   content: PiTextContentBlock[];
   details: { command: string };
-  isError?: true;
+  isError?: boolean;
 }
 
 /** The ports the tool reads its list and its expansions through. */
@@ -97,41 +128,115 @@ function callResult(command: string, outcome: CommandInvocationOutcome): Command
   }
 }
 
+/** Starts `settings` in `record`; a start that throws leaves one debug line (NFR-2). */
+function startRunSettings(
+  record: Pick<RunRecord, "start">,
+  settings: RunSettings,
+  model: PiModel | undefined,
+): void {
+  try {
+    record.start(settings, model);
+  } catch (error) {
+    const kind = error instanceof Error ? error.name : typeof error;
+    hookDebugLog(`${RUN_PLUGIN_COMMAND_TOOL} start failed: ${kind}`, "run-settings");
+  }
+}
+
 /**
- * Registers the model's command tool (see the module header). `ports`
- * lists and expands the staged commands.
+ * Registers the model's command tool (see the module header). `record`
+ * starts the run settings of a command a call returns, `forks` runs the
+ * command that forks, and `ports` lists and expands the staged commands.
  */
 export function registerCommandTool(
   pi: ExtensionAPI,
+  record: Pick<RunRecord, "start">,
+  forks: ForkRunner,
   ports: CommandToolPorts = DEFAULT_PORTS,
 ): void {
+  // The result of a call whose command forks; an inline end runs `inline`.
+  const forked = async (
+    request: CommandInvocationRequest,
+    fork: ForkInvocation,
+    settings: RunSettings | undefined,
+    ctx: ExtensionContext,
+    signal: AbortSignal | undefined,
+    inline: () => CommandToolResult,
+  ): Promise<CommandToolResult> => {
+    const command = request.name;
+    const subject: ForkSubject = { kind: "command", shown: request.typed, commandId: command };
+    const model = resolveRunModel(pi, ctx, settings?.model, subject);
+    const end = await forks.run(
+      {
+        name: command,
+        task: fork.task,
+        fork: fork.frontmatter,
+        settings,
+        sessionId: request.sessionId,
+        cwd: request.cwd,
+        projectTrusted: request.projectTrusted,
+        mode: ctx.mode,
+        stop: signal,
+        model,
+      },
+      ctx,
+    );
+    if (end.kind === "inline") {
+      const result = inline();
+      notifyForkInline(pi, ctx, subject, end.reason);
+
+      return result;
+    }
+
+    const shown =
+      end.kind === "shutdown"
+        ? { text: FORK_INTERRUPTED, isError: true }
+        : forkToolText(command, end);
+    return {
+      content: [{ type: "text", text: shown.text }],
+      details: { command },
+      isError: shown.isError,
+    };
+  };
+
   const run = async (
     params: { command: string; args?: string },
     ctx: ExtensionContext,
+    signal: AbortSignal | undefined,
   ): Promise<CommandToolResult> => {
     const command = params.command.trim().replace(/^\//, "");
+    const { cwd } = ctx;
     const piTrusts = ctx.isProjectTrusted();
-    const request: Omit<CommandInvocationRequest, "projectTrusted"> = {
+    const request: CommandInvocationRequest = {
       commands: pi.getCommands(),
       name: command,
       typed: `/${command}`,
       args: (params.args ?? "").trim(),
-      cwd: ctx.cwd,
+      cwd,
       sessionId: ctx.sessionManager.getSessionId(),
       thinkingLevel: pi.getThinkingLevel(),
       reloadCommand: reloadCommandFor(ctx.mode, ctx),
-    };
-    try {
       // ISO-04: a project of a shared store is not loaded, so its commands
       // read as the user scope's.
-      const projectTrusted = await projectScopeLoads(request.cwd, piTrusts);
-      return callResult(
-        command,
-        await ports.expand({ ...request, projectTrusted }, RUN_PLUGIN_COMMAND_TOOL),
-      );
+      projectTrusted: await projectScopeLoads(cwd, piTrusts),
+    };
+    let outcome: CommandInvocationOutcome;
+    try {
+      outcome = await ports.expand(request, RUN_PLUGIN_COMMAND_TOOL);
     } catch (error) {
-      return callResult(command, { kind: "refuse", message: errorMessage(error) });
+      outcome = { kind: "refuse", message: errorMessage(error) };
     }
+
+    const inline = (): CommandToolResult => {
+      if (outcome.kind === "send" && outcome.settings !== undefined) {
+        startRunSettings(record, outcome.settings, ctx.model);
+      }
+
+      return callResult(command, outcome);
+    };
+
+    return outcome.kind === "send" && outcome.fork !== undefined
+      ? forked(request, outcome.fork, outcome.settings, ctx, signal, inline)
+      : inline();
   };
 
   let listed: Promise<void> | undefined;
@@ -151,7 +256,7 @@ export function registerCommandTool(
       label: "Run Plugin Command",
       description: toolDescription(commands),
       parameters: PARAMETERS,
-      execute: async (_id, params, _signal, _onUpdate, toolCtx) => run(params, toolCtx),
+      execute: async (_id, params, signal, _onUpdate, toolCtx) => run(params, toolCtx, signal),
     });
   };
 

@@ -16,9 +16,38 @@
  * A `duration_ms` that is a non-negative integer reads as `{milliseconds}`,
  * so no table states a timing value; any other value gets no token
  * (D-PG6-06, D-PG6-12).
+ *
+ * A recorded `CLAUDE_PID` that names a Pi the scenario started reads as
+ * `{pi pid}`; any other value stays raw, so a wrong pid fails the table
+ * (HVAR-01).
+ *
+ * In the `tool_response` of an Agent call, a `totalDurationMs` that is a
+ * non-negative integer reads as `{milliseconds}` too, and its `agentId`, the
+ * session id of the foreground child, reads as a session ordinal like the
+ * top-level session fields (HMAT-01).
+ *
+ * In an `error`, every lowercase UUID reads as `{uuid}` and the `uid-<n>` of
+ * the user who runs the suite as `uid-{uid}`: pi-subagents names a failed
+ * child's run and its output file by random ids, under a temporary directory
+ * named by the user id (D-RG4-03).
  */
 
 import type { HookRun } from "./hook-recorder.ts";
+
+/** The `agentId` of a run's Agent `tool_response`, the child's session id (HMAT-01). */
+export function agentResponseSession(stdin: Readonly<Record<string, unknown>>): string | undefined {
+  const response = stdin.tool_response;
+  if (response === null || typeof response !== "object" || !("agentId" in response)) {
+    return undefined;
+  }
+
+  return typeof response.agentId === "string" ? response.agentId : undefined;
+}
+
+/** `text` with each non-negative integer `totalDurationMs` read as `{milliseconds}`. */
+export function projectAgentTotals(text: string): string {
+  return text.replaceAll(/"totalDurationMs":\d+(?![\d.eE])/gu, '"totalDurationMs":{milliseconds}');
+}
 
 /** The token of one stdin member, or `undefined` for a member that has none. */
 export type HookRunTokenOf = (key: string, value: unknown) => string | undefined;
@@ -57,4 +86,21 @@ export function hookRunTokens(runs: readonly HookRun[]): HookRunTokenOf {
     const token = toolUses.get(call);
     return token === undefined ? undefined : `${token}${pair}`;
   };
+}
+
+// A lowercase RFC 4122 UUID, which a file name can join to `_` with no word
+// boundary.
+const UUID_PATTERN =
+  /(?<![0-9a-f])[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(?![0-9a-f])/gu;
+
+/** `error` with its UUIDs read as `{uuid}` and `uid-<uid>` read as `uid-{uid}`. */
+export function projectHookError(error: string, uid: number): string {
+  return error
+    .replaceAll(UUID_PATTERN, "{uuid}")
+    .replaceAll(new RegExp(`\\buid-${uid}(?!\\d)`, "gu"), "uid-{uid}");
+}
+
+/** `{pi pid}` for a `CLAUDE_PID` value that is the decimal pid of one of `pids`, else the value. */
+export function projectPiPid(value: string, pids: ReadonlySet<number>): string {
+  return /^[1-9]\d*$/u.test(value) && pids.has(Number(value)) ? "{pi pid}" : value;
 }

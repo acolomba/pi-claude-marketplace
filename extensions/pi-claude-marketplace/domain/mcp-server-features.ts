@@ -115,10 +115,10 @@ export function defaultRequestTimeoutMs(
  * keeps the adapter's `lazy` (D-PG9-02). Every stdio and remote server gets
  * `openUi: false` last, because Claude Code declares no MCP Apps UI extension
  * in a CLI session, and pi-mcp-adapter declares it to every server whose entry
- * does not hold `openUi: false` (D-PG9-07). From 0.89.2, the floor,
- * pi-subagents hashes that field as pi-mcp-adapter does (D-CPR-01), so an
- * agent granted one of the server's tools still launches (D-CF6-10). Any other
- * type gets none.
+ * does not hold `openUi: false` (D-PG9-07). From 0.89.2, pi-subagents hashes
+ * that field as pi-mcp-adapter does, and the floor, 0.91.0, covers it
+ * (D-CPR-01, D-CPR-03), so an agent granted one of the server's tools still
+ * launches (D-CF6-10). Any other type gets none.
  */
 export function adapterEntryDefaults(
   server: Readonly<Record<string, unknown>>,

@@ -28,8 +28,8 @@ This Pi extension installs plugins from Claude plugin marketplaces that contain 
 
 - Commands.
 - Skills.
-- Agents. Requires [pi-subagents](https://pi.dev/packages/pi-subagents).
-- Hooks. Partial support. For more information, see [Hook compatibility](docs/hooks-compatibility.md).
+- Agents. Requires [pi-subagents](https://pi.dev/packages/pi-subagents). For more information, see [Agent compatibility](docs/agents-compatibility.md).
+- Hooks. Partial support. A plugin's hook can send data to a URL or call a model, which can cost money. For more information, see [Hook compatibility](docs/hooks-compatibility.md).
 - MCP servers. Uses Pi's built-in MCP or, for more MCP features, [pi-mcp-adapter](https://pi.dev/packages/pi-mcp-adapter). For more information, see [MCP compatibility](docs/mcp-compatibility.md).
 - Workflows. Requires [@quintinshaw/pi-dynamic-workflows](https://pi.dev/packages/@quintinshaw/pi-dynamic-workflows). For more information, see [Workflow compatibility](docs/workflows-compatibility.md).
 
@@ -39,9 +39,9 @@ The `/claude:plugin` command manages Claude marketplaces and plugins, like Claud
 
 ## Prerequisites
 
-- [Pi Coding Agent](https://pi.dev) 1.9.1 or newer.
+- [Pi Coding Agent](https://pi.dev) 1.11.0 or newer.
 - [Git](https://git-scm.com) 2.25 or newer.
-- [pi-subagents](https://pi.dev/packages/pi-subagents) 0.89.2 or newer (optional but recommended; install with `pi install npm:pi-subagents`)
+- [pi-subagents](https://pi.dev/packages/pi-subagents) 0.91.0 or newer (optional but recommended; install with `pi install npm:pi-subagents`)
 - [pi-mcp-adapter](https://pi.dev/packages/pi-mcp-adapter) 7.0.1 or newer (optional; install with `pi install npm:pi-mcp-adapter`). It supports more MCP features than Pi's built-in MCP.
 - [@quintinshaw/pi-dynamic-workflows](https://pi.dev/packages/@quintinshaw/pi-dynamic-workflows) 3.15.0 or newer (optional but recommended; install with `pi install npm:@quintinshaw/pi-dynamic-workflows`)
 
@@ -551,6 +551,12 @@ Reinstall one installed plugin, every installed plugin from one marketplace, or 
 /claude:plugin reinstall context7@context7-marketplace
 /claude:plugin reinstall @context7-marketplace
 /claude:plugin reinstall
+```
+
+A reinstall deletes the plugin's data directory. To keep it, add `--keep-data`:
+
+```text
+/claude:plugin reinstall context7@context7-marketplace --keep-data
 ```
 
 Limit reinstall to one scope with `--scope user` or `--scope project`. The flag can appear before or after the target:

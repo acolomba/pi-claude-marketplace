@@ -51,7 +51,6 @@ import { createHash, randomUUID } from "node:crypto";
 import { open, opendir, readFile, rm } from "node:fs/promises";
 import path from "node:path";
 
-import { isSubagentChild } from "../../../platform/subagent-child.ts";
 import { atomicWriteJson } from "../../../shared/atomic-json.ts";
 import { hookDebugLog } from "../../../shared/debug-log.ts";
 import { errorMessage } from "../../../shared/errors.ts";
@@ -67,17 +66,7 @@ import {
 } from "../exec-timer.ts";
 import { hookPathVars, prepareHookEnv } from "../hook-env.ts";
 import { saveHookOutput } from "../hook-output-files.ts";
-import { translatePostCompact } from "../payloads/post-compact.ts";
-import { translatePostToolUseFailure } from "../payloads/post-tool-use-failure.ts";
-import { translatePostToolUse } from "../payloads/post-tool-use.ts";
-import { translatePreCompact } from "../payloads/pre-compact.ts";
-import { translatePreToolUse } from "../payloads/pre-tool-use.ts";
-import { translateSessionEnd } from "../payloads/session-end.ts";
-import { translateSessionStart } from "../payloads/session-start.ts";
-import { translateStopFailure } from "../payloads/stop-failure.ts";
-import { translateStop } from "../payloads/stop.ts";
-import { translateUserPromptExpansion } from "../payloads/user-prompt-expansion.ts";
-import { translateUserPromptSubmit } from "../payloads/user-prompt-submit.ts";
+import { buildPayload } from "../hook-payload.ts";
 import { asGroupLeader, type SignalGroup } from "../process-group.ts";
 import {
   ASYNC_RESPONSE_CUSTOM_TYPE,
@@ -92,7 +81,6 @@ import {
   buildTranslationContext,
   childHookIdentityOf,
   type HookDispatchContext,
-  type TranslationContext,
 } from "../translation-context.ts";
 
 import { asyncAnswerTexts } from "./async-answer.ts";
@@ -105,7 +93,6 @@ import {
 } from "./pid-table.ts";
 import { rewakeBody, rewakeLabel, rewakeSummaryText } from "./rewake-text.ts";
 
-import type { DispatchableEvent } from "../../../domain/components/hook-events.ts";
 import type { ScopedLocations } from "../../../persistence/locations.ts";
 import type { ExtensionAPI, ExtensionContext } from "../../../platform/pi-api.ts";
 import type { RoutingEntry } from "../routing-state.ts";
@@ -145,26 +132,6 @@ const PLAIN_ASYNC_STREAM_TAIL = 64 * 1024;
  * reads it to recognize the run that a rewake wakes (D-BG-210).
  */
 export const REWAKE_CUSTOM_TYPE = "claude-hook-rewake" as const;
-
-// ──────────────────────────────────────────────────────────────────────────
-// Translator dispatch (PAYL-01 reuse; mirrors dispatch-exec.ts)
-// ──────────────────────────────────────────────────────────────────────────
-
-const TRANSLATORS: Record<DispatchableEvent, (event: never, ctx: TranslationContext) => unknown> = {
-  SessionStart: translateSessionStart,
-  UserPromptSubmit: translateUserPromptSubmit,
-  PreToolUse: translatePreToolUse,
-  PostToolUse: translatePostToolUse,
-  PostToolUseFailure: translatePostToolUseFailure,
-  PreCompact: translatePreCompact,
-  PostCompact: translatePostCompact,
-  SessionEnd: translateSessionEnd,
-  // A hook declaring `async` or `asyncRewake` reaches the registry from any
-  // event, the settle events included (D-BG-206).
-  Stop: translateStop,
-  StopFailure: translateStopFailure,
-  UserPromptExpansion: translateUserPromptExpansion,
-};
 
 // ──────────────────────────────────────────────────────────────────────────
 // Types
@@ -275,6 +242,8 @@ function ladderFor(entry: RoutingEntry, lane: BackgroundLane): (child: ChildLike
     // This lane returns as soon as the child is registered, so upstream's
     // turn-blocking reductions do not apply -- see ../timeout.ts.
     lane: "background",
+    // The router sends this executor command hooks only (HTYP-01).
+    handlerType: "command",
   });
   return (child) => installTimerLadder(child, timeoutSeconds, label);
 }
@@ -340,6 +309,9 @@ export interface SpawnDeps {
  * installed inside this function. Never throws -- every error arm
  * resolves with `hookDebugLog` so the composite-handler reducer's
  * `{ kind: "noop" }` arm is the only observable downstream effect.
+ * Resolves `true` when the hook's process started and still runs, and `false`
+ * otherwise, so a skill's background `once` hook is spent only after its
+ * spawn (D-RG10-03).
  *
  * The signature accepts the dispatching `pi: ExtensionAPI` alongside
  * `ctx: ExtensionContext` because `sendMessage` lives on `ExtensionAPI`
@@ -357,7 +329,7 @@ export async function spawnAndRegister(
   pi: ExtensionAPI,
   loc: ScopedLocations,
   deps: SpawnDeps = {},
-): Promise<void> {
+): Promise<boolean> {
   const spawnImpl = deps.spawnImpl ?? spawn;
   const makeDispatchId = deps.dispatchId ?? (() => randomUUID());
   const pidTableWriter = deps.pidTableWriter ?? writePidTable;
@@ -367,10 +339,10 @@ export async function spawnAndRegister(
     const capturedGeneration = runtime.currentGeneration();
     const identity = runtime.childIdentityFor(ctx.sessionManager.getSessionId());
     const transCtx = buildTranslationContext(ctx, childHookIdentityOf(identity));
-    const persistenceOwner = isSubagentChild(process.env)
+    const persistenceOwner = runtime.childSession()
       ? runtime.persistenceOwner(loc, transCtx.ownSessionId, dispatchId)
       : undefined;
-    const stdinPayload = TRANSLATORS[entry.claudeEvent](event as never, transCtx);
+    const stdinPayload = buildPayload(entry.claudeEvent, event, transCtx);
     const exit: RewakeExit = {
       ctx,
       pi,
@@ -402,13 +374,13 @@ export async function spawnAndRegister(
       hookDebugLog(
         `async-rewake: spawn threw (${entry.pluginId}/${entry.claudeEvent}): ${errorMessage(err)}`,
       );
-      return;
+      return false;
     }
 
     const pid = child.pid;
     if (pid === undefined) {
       stopPidlessChild(child, entry);
-      return;
+      return false;
     }
 
     // Each `ChildProcess` is its own EventEmitter; its lifecycle listeners and
@@ -526,11 +498,19 @@ export async function spawnAndRegister(
     // a recoverable record. Fire-and-forget at the body's tail -- the
     // sync spawn + register has already completed; awaiting here only
     // bounds the resolve latency on the I/O.
-    await persistSpawnedChild(runtime, entry, loc, dispatchId, persistenceOwner, pidTableWriter);
+    return await persistSpawnedChild(
+      runtime,
+      entry,
+      loc,
+      dispatchId,
+      persistenceOwner,
+      pidTableWriter,
+    );
   } catch (err) {
     hookDebugLog(
       `async-rewake: spawnAndRegister threw (${entry.pluginId}/${entry.claudeEvent}): ${errorMessage(err)}`,
     );
+    return false;
   }
 }
 
@@ -538,7 +518,8 @@ export async function spawnAndRegister(
  * Records a spawned hook in its table. A child session stops a hook its
  * journal could not record, so no background process of a child runs
  * unrecorded. A main session keeps the hook running, as before child journals
- * existed, and its next table write records the hook again.
+ * existed, and its next table write records the hook again. Resolves whether
+ * the hook still runs.
  */
 async function persistSpawnedChild(
   runtime: HooksRuntime,
@@ -547,19 +528,21 @@ async function persistSpawnedChild(
   dispatchId: string,
   persistenceOwner: ChildJournalOwner | undefined,
   pidTableWriter: typeof writePidTable,
-): Promise<void> {
+): Promise<boolean> {
   try {
     await persistPidTableForLoc(runtime, loc, persistenceOwner, pidTableWriter);
+    return true;
   } catch (error: unknown) {
     if (persistenceOwner === undefined) {
       hookDebugLog(
         `async-rewake: pid table persistence failed (${entry.pluginId}/${entry.claudeEvent}): ${errorMessage(error)}`,
       );
-      return;
+      return true;
     }
 
     stopUnrecordedChild(runtime, dispatchId);
     hookDebugLog(`async-rewake: child journal persistence failed: ${errorMessage(error)}`);
+    return false;
   }
 }
 
@@ -680,6 +663,19 @@ function finalizeChild(
     requireNotificationMode(exit.ctx.mode);
   } catch (err: unknown) {
     hookDebugLog(`async-rewake: mode unavailable (${entry.pluginId}): ${errorMessage(err)}`);
+    return;
+  }
+
+  // D-RG9-02: Claude Code ignores every output of a Notification hook, so a
+  // background one gives no answer and its exit 2 wakes nothing. A wake would
+  // start a run whose end arms the idle clock again. The two exit handlers are
+  // the only paths that deliver a background hook's result, so this return
+  // drops them all; the child is already retired above.
+  if (entry.claudeEvent === "Notification") {
+    hookDebugLog(
+      `async-hook: answer and wake of a background Notification hook dropped ` +
+        `(${entry.pluginId}/${entry.claudeEvent})`,
+    );
     return;
   }
 
@@ -809,6 +805,8 @@ function answerDetails(
  * precedes the woken run's. Any other exit shows and sends nothing. A wake
  * sent while the Stop hooks run at the boundary continues that run, so the
  * runtime records the sent wake for `stop_hook_active` (D-BG-210, D-PG5-06).
+ * The main session shows the summary of a foreground child, and the wake goes
+ * to the child itself (D-FCH-02).
  *
  * IL-2 EXEMPTION (T-62-09): `rewakeSummary` is the single sanctioned runtime
  * notify call originating from `bridges/hooks/async-rewake/`, routed through
@@ -819,8 +817,9 @@ function wakeOnExitTwo(
   { ctx, pi, runtime, label }: RewakeExit,
 ): void {
   try {
-    const run = openNotificationRun(pi, { kind: "hook" });
-    notifyAsyncRewakeSummary(ctx, run, rewakeSummaryText(entry.rewakeSummary));
+    const host = runtime.host({ pi, ctx });
+    const run = openNotificationRun(host.pi, { kind: "hook" });
+    notifyAsyncRewakeSummary(host.ctx, run, rewakeSummaryText(entry.rewakeSummary));
   } catch (err) {
     hookDebugLog(`async-rewake: notify failed (${entry.pluginId}): ${errorMessage(err)}`);
   }
@@ -904,7 +903,7 @@ export async function reapOrphans(
   loc: ScopedLocations,
   probes: OrphanProbes = DEFAULT_ORPHAN_PROBES,
 ): Promise<void> {
-  if (isSubagentChild(process.env)) {
+  if (runtime.childSession()) {
     return;
   }
 

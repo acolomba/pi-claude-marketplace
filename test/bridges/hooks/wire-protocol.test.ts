@@ -8,6 +8,17 @@ import { captureDebugLog } from "../../platform/debug-log-capture.ts";
 import type { HookExecResult } from "../../../extensions/pi-claude-marketplace/bridges/hooks/exec-result.ts";
 import type { BucketAEvent } from "../../../extensions/pi-claude-marketplace/domain/components/hook-events.ts";
 
+test("keeps a command block when continue has a nonboolean value", () => {
+  // arrange
+  const stdout = '{"continue":"yes","decision":"block","reason":"guard"}';
+
+  // act
+  const decision = parseHookStdout(0, stdout, "", "PreToolUse");
+
+  // assert
+  assert.deepStrictEqual(decision, { kind: "block", reason: "guard" });
+});
+
 test("blocks exit 2 with its trimmed stderr reason, marked, when stdout names no block reason", () => {
   // arrange
   const exitCode = 2;
@@ -76,7 +87,7 @@ const MISSING_STDERR =
   "python3: can't open file '/x/gone.py': [Errno 2] No such file or directory\n";
 
 describe("the exit 2 of a missing script (D-PG5-08)", () => {
-  for (const claudeEvent of ["Stop", "UserPromptSubmit"] as const) {
+  for (const claudeEvent of ["Stop", "SubagentStop", "UserPromptSubmit"] as const) {
     for (const { name, stdout, stderr } of [
       { name: "an interpreter that cannot open its file", stdout: "", stderr: MISSING_STDERR },
       { name: "a blank stdout", stdout: " \n\t", stderr: MISSING_STDERR },
@@ -150,7 +161,7 @@ describe("the exit 2 of a missing script (D-PG5-08)", () => {
   }
 
   for (const claudeEvent of BUCKET_A_EVENTS.filter(
-    (event) => event !== "Stop" && event !== "UserPromptSubmit",
+    (event) => event !== "Stop" && event !== "SubagentStop" && event !== "UserPromptSubmit",
   )) {
     test(`keeps the exit-2 block of a missing script on ${claudeEvent}`, () => {
       // act
@@ -345,7 +356,12 @@ test("carries the failure of a signal-kill exit, ignoring its JSON, and reports 
   );
 });
 
-for (const claudeEvent of ["UserPromptSubmit", "SessionStart", "UserPromptExpansion"] as const) {
+for (const claudeEvent of [
+  "UserPromptSubmit",
+  "SessionStart",
+  "UserPromptExpansion",
+  "PostModelSwitch",
+] as const) {
   test(`reads plain stdout on exit 0 as ${claudeEvent} additional context (D-CF5-13)`, () => {
     // act
     const hookOutcome = parseHookStdout(0, "  plain words\n", "ignored stderr", claudeEvent);
@@ -386,6 +402,9 @@ for (const claudeEvent of [
   "SessionEnd",
   "Stop",
   "StopFailure",
+  "SubagentStart",
+  "SubagentStop",
+  "Notification",
 ] as const) {
   test(`ignores plain stdout on exit 0 for ${claudeEvent} and reports it (D-CF5-13)`, (t) => {
     // arrange

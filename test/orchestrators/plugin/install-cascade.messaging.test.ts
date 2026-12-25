@@ -561,6 +561,31 @@ describe("composeCascadeMemberRow", () => {
       reasons: ["orphan rewake"],
       severity: "info",
     },
+    {
+      title: "HTYP-01 / D-RG1-02: a hook type mismatch alone stays informational",
+      signals: { hookTypeMismatch: true },
+      reasons: ["hook type mismatch"],
+      severity: "info",
+    },
+    {
+      title:
+        "HTYP-01: a hook type mismatch sits after orphan rewake and before the malformed reasons",
+      signals: { orphanRewake: true, hookTypeMismatch: true, degradedKinds: ["skill"] },
+      reasons: ["orphan rewake", "hook type mismatch", "malformed skill"],
+      severity: "warning",
+    },
+    {
+      title: "HEVT-02 / D-RG1-02: a hook matcher mismatch alone stays informational",
+      signals: { hookMatcherMismatch: true },
+      reasons: ["hook matcher mismatch"],
+      severity: "info",
+    },
+    {
+      title: "HEVT-02: a hook matcher mismatch sits after the hook type mismatch, once",
+      signals: { orphanRewake: true, hookTypeMismatch: true, hookMatcherMismatch: true },
+      reasons: ["orphan rewake", "hook type mismatch", "hook matcher mismatch"],
+      severity: "info",
+    },
   ] satisfies ReadonlyArray<{
     title: string;
     signals: Partial<CascadeInstalledRow>;

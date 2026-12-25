@@ -287,6 +287,7 @@ test("WB-01 SC#4 (add + remove cascade): post-remove reconcile is a no-op and co
     gitOps,
   });
   await removeMarketplace({
+    hooksRouting: createHooksRouting(createHooksRuntime(), { readHooksJson }),
     completionCache: createCompletionCache(),
     ctx,
     run: runWithNothingLoaded(),

@@ -20,23 +20,37 @@
  * Every Pi, and every child it starts, selects a scripted OpenAI-compatible
  * provider that this module serves on the loopback address, with a dummy
  * key. Its environment is the harness allowlist, which holds no provider
- * credential and no base address, and Pi runs offline. The provider answers
+ * credential and no base address, and Pi runs offline. The provider declares
+ * the default model `scripted` and a second model `claude-haiku-5-5`, and
+ * answers any other model with an HTTP 400 error. The provider answers
  * a request with the next tool call of the script whose marker the request's
- * last user text holds, and with the text `Done.` past it. A marker is a
+ * last user text holds, and with the text `Done.` past it, or with an HTTP
+ * 400 error `stub model error` for the task of an agent whose final model
+ * call fails, so that child's run ends in an error. A marker is a
  * bracketed token looked up whole, so an agent whose name begins with
- * another agent's name never gets that agent's script. It keeps each
- * request's model, last user text, and tool names, never a system prompt
- * or a header, and a run fails unless every request named its one model.
+ * another agent's name never gets that agent's script. A final marked
+ * condition selects a separate script for prompt hooks. It keeps each
+ * request's model, user texts, tool results and names, never a system prompt
+ * or a header, and a run fails unless every request named a declared model.
  *
  * `runRealSubagentChild` has the main Pi's model call pi-subagents'
  * `subagent` tool for each agent in turn, naming no launch mode, so the
- * agent's frontmatter and pi-subagents' configuration decide it. For a
+ * agent's frontmatter and pi-subagents' configuration decide it. An agent
+ * with tools that a launching skill limits gets a plugin skill of its own with
+ * that `disallowed-tools`, and the user types that skill to launch it, so the
+ * child starts inside the skill's run (D-RG5-07). For a
  * detached child it waits for the runner's status to end and for the runner
  * to exit, and reads the child's Pi session id from the header of the session
  * file pi-subagents records, apart from any hook, and keeps that file.
  * pi-subagents then wakes the main Pi with a notice, and the run waits for
  * the main Pi to settle. A run fails unless each child sent the provider the
  * results of all its tool calls, foreground children included.
+ *
+ * `runRealFork` installs plugin skills that fork, has the user type one of
+ * them in the main Pi, and waits for pi-subagents' completion notice of the
+ * fork's background run and for the main Pi's run that it starts to settle.
+ * The fixture appends a marker line to each fork skill's body, so the
+ * provider knows the fork's child by its task.
  *
  * `runConcurrentRealSubagentChildren` starts one runner process of its own,
  * with pi-subagents' child marker, that builds the sessions of a generation
@@ -84,11 +98,12 @@ import { rpcChildEnvironment } from "./pi-rpc.ts";
 import { listProcesses } from "./process-table.ts";
 import { within } from "./subagent-hook-session.ts";
 import { harnessDirectory, isRunning } from "./turn-records.ts";
+import { SUBAGENT_NOTICE_CUSTOM_TYPE } from "./upstream/subagents.ts";
 
 import type { Companion } from "./companions.ts";
 import type { HookRun } from "./hook-recorder.ts";
 import type { McpProfile } from "./mcp-implementation.ts";
-import type { RpcGitEnvironment, RpcRequest, RpcSandbox } from "./pi-process.ts";
+import type { RpcGitEnvironment, RpcRecord, RpcRequest, RpcSandbox } from "./pi-process.ts";
 import type { IncomingMessage, ServerResponse } from "node:http";
 
 /** The bound of each start: the provider, a Pi, or the main Pi's settling. */
@@ -115,9 +130,12 @@ const NOTICE_QUIET_MS = process.platform === "darwin" ? 4_500 : QUIET_MS;
 // How long a process of the fixture may take to exit after its Pi stopped.
 const EXIT_TIMEOUT_MS = 10_000;
 
-// The provider the fixture's Pis select, its one model, and its dummy key.
+// The provider the fixture's Pis select, its default model, its second
+// model, which a skill's `model: haiku` resolves to (D-RG7-06), and its dummy key.
 const PROVIDER = "pg3-loopback";
 const MODEL = "scripted";
+const EXTRA_MODEL = "claude-haiku-5-5";
+const MODELS: readonly string[] = [MODEL, EXTRA_MODEL];
 const DUMMY_KEY = "pg3-dummy-key";
 
 const MARKETPLACE = "fixtures";
@@ -127,8 +145,14 @@ const MCP_SERVER = "stub";
 /** The stub MCP server's tool, by the name a Claude agent grants it. */
 const MCP_TOOL = `mcp__plugin_${PLUGIN}_${MCP_SERVER}__echo`;
 
+/** The message of the HTTP 400 answer to the final call of a failing child. */
+const STUB_MODEL_ERROR = "stub model error";
+
 /** The marker of the main Pi's prompt that runs a tool in the main session. */
 const MAIN_CONTROL_PROMPT = "[pg3-main-control]";
+
+/** The marker of the main Pi's prompt that runs one workflow of every agent. */
+const WORKFLOW_PROMPT = "[pg3-launch-workflow]";
 
 /** The first marker of a text: a bracketed token, read whole. */
 const MARKER_PATTERN = /\[pg3-[^\]]+\]/u;
@@ -180,6 +204,13 @@ export interface RealChildAgent {
   readonly frontmatter: readonly (readonly [string, string])[];
   readonly body: string;
   readonly calls: readonly ScriptedToolCall[];
+  /** The model call after the tool calls gets an HTTP 400 error, not a text. */
+  readonly finalCallFails?: true;
+  /**
+   * The `disallowed-tools` of the plugin skill that the user types to launch
+   * the child; with none, a plain prompt launches it.
+   */
+  readonly launchingSkillLimits?: string;
 }
 
 /** What every run installs and how it configures pi-subagents. */
@@ -192,16 +223,43 @@ export interface RealChildFixtureOptions {
   readonly piPath: string;
   /** pi-subagents' `asyncByDefault`, written to its configuration when set. */
   readonly asyncByDefault?: boolean;
+  /** Gives the plugin's MCP server `alwaysLoad: true`, so its tools are direct ones. */
+  readonly mcpAlwaysLoad?: true;
+  /** Turns pi-subagents' workflow scripts off, so that one call can hold an `options.chain`. */
+  readonly workflowScripts?: false;
   /** A directory that holds the compile cache of every Pi of the run. */
   readonly compileCache?: string;
+  /**
+   * A hooks table, header first, whose first columns are those of `HOOKS`:
+   * this run's plugin holds its rows after the fixture's own hooks.
+   */
+  readonly extraHooks?: readonly (readonly string[])[];
+  /** The replies to marked SubagentStop conditions, in order. */
+  readonly hookReplies?: readonly string[];
   /** Receives the run's idempotent release before anything starts. */
   readonly register?: (release: () => Promise<void>) => void;
+  /** The plugin skills that fork, which the plugin holds beside its agents. */
+  readonly forkSkills?: readonly RealForkSkill[];
+}
+
+/** A plugin skill that forks: its name, its whole skill file, and the tool calls of its child. */
+export interface RealForkSkill {
+  readonly name: string;
+  readonly text: string;
+  readonly calls: readonly ScriptedToolCall[];
 }
 
 /** What `runRealSubagentChild` installs and launches. */
 export interface RealChildOptions extends RealChildFixtureOptions {
   readonly agents: readonly RealChildAgent[];
 }
+
+/**
+ * How one workflow call holds the agents' tasks: as the `tasks` of a
+ * `subagent` call, as the `options.chain` of one, whose steps run one after
+ * another, or as the script of a background `subagent_workflow` call.
+ */
+export type RealWorkflowShape = "parallel" | "chain" | "background";
 
 /** One child session of the concurrent runner and how pi-subagents tags its prompt. */
 export interface ConcurrentChildLaunch {
@@ -237,6 +295,14 @@ export interface DetachedChildObservation {
   readonly sessionId: string | undefined;
   /** The child's session file, as pi-subagents recorded it, absent when it recorded none. */
   readonly sessionFile?: string;
+  /** Every user text of the child's first request to the provider, in order. */
+  readonly firstUserTexts?: readonly string[];
+  /** Every user text of the child's last request to the provider, in order. */
+  readonly lastUserTexts?: readonly string[];
+  /** The text of each tool result of the child's last request, in order. */
+  readonly lastToolResults?: readonly string[];
+  /** The names of the tools that the child's first request offers its model. */
+  readonly firstTools?: readonly string[];
 }
 
 /** What the concurrent runner reported about one child session. */
@@ -250,6 +316,8 @@ export interface ConcurrentSessionObservation {
 
 /** What every run observed of its main Pi and its hooks. */
 export interface MainObservation {
+  /** All provider requests in arrival order, including unrecognized requests. */
+  readonly requests: readonly ProviderRequest[];
   /** The id of the session the main Pi started with, which the install's new session ended. */
   readonly startupSessionId: string;
   /** The id of the main Pi's session after the install's new session. */
@@ -258,11 +326,37 @@ export interface MainObservation {
   readonly mainSessionFile: string;
   /** Every hook run, in the order the hook processes appended them. */
   readonly hookRuns: readonly HookRun[];
+  /** The names of the regular files at the top of the project, sorted. */
+  readonly projectFiles: readonly string[];
 }
 
 /** What one run of `runRealSubagentChild` observed. */
 export interface RealChildObservation extends MainObservation {
   readonly children: readonly DetachedChildObservation[];
+}
+
+/** What `runRealFork` installs and the line the user types. */
+export interface RealForkOptions extends RealChildFixtureOptions {
+  readonly forkSkills: readonly RealForkSkill[];
+  readonly typed: string;
+}
+
+/** What one run of `runRealFork` observed. */
+export interface RealForkObservation extends MainObservation {
+  /** The content of each fork result message the main Pi posted, in order. */
+  readonly forkMessages: readonly string[];
+  /** The content of each completion notice of pi-subagents, in order. */
+  readonly notices: readonly string[];
+  /** The run id of each run that a completion notice names, in order. */
+  readonly noticeRunIds: readonly string[];
+  /** Who sent each provider request, by the fork's marker, and the model it named, in order. */
+  readonly providerRequests: readonly ForkProviderRequest[];
+}
+
+/** One provider request of a real fork: the main Pi's or the fork child's, and its model. */
+export interface ForkProviderRequest {
+  readonly requester: "main pi" | "fork child";
+  readonly model: string | undefined;
 }
 
 /** What one run of `runConcurrentRealSubagentChildren` observed. */
@@ -282,11 +376,21 @@ interface ProviderRequestBody {
   readonly tools?: readonly { readonly function?: { readonly name?: string } }[];
 }
 
-interface ProviderRequest {
+/** What the loopback provider records, without headers or system prompts. */
+export interface ProviderRequest {
   readonly model: string | undefined;
-  readonly lastUserText: string;
-  /** How many tool results follow the last user text. */
+  /** A canary in the agent body detects a copied system prompt without retaining it. */
+  readonly hasChildSystemText: boolean;
+  /** The final condition of a prompt hook, separate from the quoted child task. */
+  readonly condition: string | undefined;
+  /** Every user text of the request, in order. */
+  readonly userTexts: readonly string[];
+  /** The first marker of the last user text that holds one. */
+  readonly marker: string | undefined;
+  /** How many tool results follow the user text of `marker`. */
   readonly toolResults: number;
+  /** The text of each tool result after the marked user text, in order. */
+  readonly toolResultTexts: readonly string[];
   readonly tools: readonly string[];
 }
 
@@ -316,17 +420,6 @@ function isTextPart(part: unknown): part is { readonly type: "text"; readonly te
   );
 }
 
-// The index of the last user message of `messages`, or -1.
-function lastUserIndex(messages: readonly ProviderMessage[]): number {
-  for (let index = messages.length - 1; index >= 0; index -= 1) {
-    if (messages[index]?.role === "user") {
-      return index;
-    }
-  }
-
-  return -1;
-}
-
 function messageText(content: unknown): string {
   if (typeof content === "string") {
     return content;
@@ -340,14 +433,51 @@ function messageText(content: unknown): string {
     : "";
 }
 
-// The step for `request`: of the script whose marker is the first marker of
-// the last user text, the one at the number of tool results after that text.
+// The index of the last user message of `messages` whose text holds a
+// marker, or -1. A hook's context message after a task holds none, so it
+// does not hide the task's script.
+function markedUserIndex(messages: readonly ProviderMessage[]): number {
+  for (let index = messages.length - 1; index >= 0; index -= 1) {
+    const message = messages[index];
+    if (message?.role === "user" && MARKER_PATTERN.test(messageText(message.content))) {
+      return index;
+    }
+  }
+
+  return -1;
+}
+
+// What the provider keeps of a request body.
+function receivedRequest(body: ProviderRequestBody): ProviderRequest {
+  const messages = body.messages ?? [];
+  const last = messages.at(-1);
+  const text = last?.role === "user" ? messageText(last.content) : "";
+  const condition = text.startsWith("Condition: [judge-child] ") ? text : undefined;
+  const markedAt = condition === undefined ? markedUserIndex(messages) : -1;
+  const toolResults = messages.slice(markedAt + 1).filter((message) => message.role === "tool");
+  return {
+    model: body.model,
+    hasChildSystemText: messages.some((message) =>
+      messageText(message.content).includes("Child system canary."),
+    ),
+    condition,
+    userTexts: messages
+      .filter((message) => message.role === "user")
+      .map((message) => messageText(message.content)),
+    marker: MARKER_PATTERN.exec(messageText(messages[markedAt]?.content))?.[0],
+    toolResults: toolResults.length,
+    toolResultTexts: toolResults.map((message) => messageText(message.content)),
+    tools: (body.tools ?? []).map((tool) => tool.function?.name ?? ""),
+  };
+}
+
+// The step for `request`: of the script of its marker, the one at the number
+// of tool results after the marker's user text.
 function scriptedStep(
   script: ReadonlyMap<string, readonly ScriptedToolCall[]>,
   request: ProviderRequest,
 ): ScriptedToolCall | undefined {
-  const marker = MARKER_PATTERN.exec(request.lastUserText)?.[0];
-  const steps = marker === undefined ? undefined : script.get(marker);
+  const steps = request.marker === undefined ? undefined : script.get(request.marker);
   return steps?.[request.toolResults];
 }
 
@@ -370,10 +500,11 @@ function answer(
   model: string,
   step: ScriptedToolCall | undefined,
   callNumber: number,
+  content = "Done.",
 ): void {
   response.writeHead(200, { "content-type": "text/event-stream" });
   if (step === undefined) {
-    response.write(streamChunk(model, { role: "assistant", content: "Done." }, null));
+    response.write(streamChunk(model, { role: "assistant", content }, null));
     response.write(streamChunk(model, {}, "stop"));
   } else {
     const call = {
@@ -389,32 +520,52 @@ function answer(
   response.end("data: [DONE]\n\n");
 }
 
-// Starts the scripted provider on a free loopback port.
+// Answers a request that would get its final text with an HTTP 400 error.
+function answerError(response: ServerResponse): void {
+  response.writeHead(400, { "content-type": "application/json" });
+  response.end(JSON.stringify({ error: { message: STUB_MODEL_ERROR } }));
+}
+
+// Starts the scripted provider on a free loopback port. A request whose marker
+// is in `failing` and that would get its final text gets an HTTP 400 error.
 async function startProvider(
   script: ReadonlyMap<string, readonly ScriptedToolCall[]>,
+  failing: ReadonlySet<string>,
+  hookReplies: readonly string[] = [],
 ): Promise<ScriptedProvider> {
   const requests: ProviderRequest[] = [];
+  let hookIndex = 0;
   const server = createServer((request: IncomingMessage, response: ServerResponse) => {
     const parts: Buffer[] = [];
     request.on("data", (part: Buffer) => parts.push(part));
     request.on("end", () => {
       const body = JSON.parse(Buffer.concat(parts).toString("utf8")) as ProviderRequestBody;
-      const messages = body.messages ?? [];
-      const userAt = lastUserIndex(messages);
-      const received = {
-        model: body.model,
-        lastUserText: messageText(messages[userAt]?.content),
-        toolResults: messages.slice(userAt + 1).filter((message) => message.role === "tool").length,
-        tools: (body.tools ?? []).map((tool) => tool.function?.name ?? ""),
-      };
+      const received = receivedRequest(body);
       requests.push(received);
-      if (body.model !== MODEL) {
+      if (body.model === undefined || !MODELS.includes(body.model)) {
         response.writeHead(400, { "content-type": "application/json" });
         response.end(JSON.stringify({ error: { message: `no model ${String(body.model)}` } }));
         return;
       }
 
-      answer(response, MODEL, scriptedStep(script, received), requests.length);
+      if (received.condition !== undefined) {
+        const reply = hookReplies[hookIndex++];
+        if (reply === undefined) {
+          answerError(response);
+        } else {
+          answer(response, body.model, undefined, requests.length, reply);
+        }
+
+        return;
+      }
+
+      const step = scriptedStep(script, received);
+      if (step === undefined && failing.has(received.marker ?? "")) {
+        answerError(response);
+        return;
+      }
+
+      answer(response, body.model, step, requests.length);
     });
   });
   server.listen(0, "127.0.0.1");
@@ -440,6 +591,11 @@ function launchMarker(agent: string): string {
   return `[pg3-launch-${agent}]`;
 }
 
+/** The marker that ends the body of the fork skill `skill`. */
+function forkMarker(skill: string): string {
+  return `[pg3-fork-${skill}]`;
+}
+
 /** The marker of the task that the child of `agent` gets. */
 function taskMarker(agent: string): string {
   return `[pg3-task-${agent}]`;
@@ -452,6 +608,20 @@ function agentText(agent: RealChildAgent): string {
     ...agent.frontmatter.map(([key, value]) => `${key}: ${value}`),
   ];
   return `---\n${lines.join("\n")}\n---\n${agent.body}\n`;
+}
+
+/** The name of the plugin skill that launches the child of the agent `name`. */
+function launchingSkillName(name: string): string {
+  return `launch-${name}`;
+}
+
+function launchingSkillText(name: string, limits: string): string {
+  const lines = [
+    `name: ${launchingSkillName(name)}`,
+    "description: Launches the agent its arguments name.",
+    `disallowed-tools: ${limits}`,
+  ];
+  return `---\n${lines.join("\n")}\n---\n\nLaunch the agent the arguments name.\n`;
 }
 
 // Writes the fixture of one run: its directories, the trusted project, the
@@ -486,18 +656,54 @@ async function createFixture(
     manifestPath,
   );
   const published = { kind: "dir", root: marketplace, source: marketplace, manifestPath } as const;
-  await publishRecordingHooks(published, PLUGIN, parseRecordingHooks(HOOKS));
-  await publishStubMcpServer(published, { plugin: PLUGIN, server: MCP_SERVER });
+  await publishRecordingHooks(
+    published,
+    PLUGIN,
+    parseRecordingHooks(hooksTable(options.extraHooks ?? [])),
+  );
+  const mcpFile = await publishStubMcpServer(published, { plugin: PLUGIN, server: MCP_SERVER });
+  if (options.mcpAlwaysLoad === true) {
+    const { mcpServers } = JSON.parse(await readFile(mcpFile, "utf8")) as {
+      readonly mcpServers: Readonly<Record<string, object>>;
+    };
+    const server = { ...mcpServers[MCP_SERVER], alwaysLoad: true };
+    await writeFile(mcpFile, JSON.stringify({ mcpServers: { [MCP_SERVER]: server } }));
+  }
+
   const agentsDir = path.join(marketplace, "plugins", PLUGIN, "agents");
   await mkdir(agentsDir, { recursive: true });
   for (const agent of agents) {
     await writeFile(path.join(agentsDir, `${agent.name}.md`), agentText(agent));
+    if (agent.launchingSkillLimits !== undefined) {
+      const skill = path.join(
+        marketplace,
+        "plugins",
+        PLUGIN,
+        "skills",
+        launchingSkillName(agent.name),
+      );
+      await mkdir(skill, { recursive: true });
+      await writeFile(
+        path.join(skill, "SKILL.md"),
+        launchingSkillText(agent.name, agent.launchingSkillLimits),
+      );
+    }
   }
 
-  if (options.asyncByDefault !== undefined) {
+  for (const { name, text } of options.forkSkills ?? []) {
+    const skill = path.join(marketplace, "plugins", PLUGIN, "skills", name);
+    await mkdir(skill, { recursive: true });
+    await writeFile(path.join(skill, "SKILL.md"), `${text}\n${forkMarker(name)}\n`);
+  }
+
+  const settings = {
+    ...(options.asyncByDefault === undefined ? {} : { asyncByDefault: options.asyncByDefault }),
+    ...(options.workflowScripts === false ? { disabledFeatures: ["workflow-scripts"] } : {}),
+  };
+  if (Object.keys(settings).length > 0) {
     const config = path.join(agentDir, "extensions", "subagent", "config.json");
     await mkdir(path.dirname(config), { recursive: true });
-    await writeFile(config, `${JSON.stringify({ asyncByDefault: options.asyncByDefault })}\n`);
+    await writeFile(config, `${JSON.stringify(settings)}\n`);
   }
 
   return {
@@ -517,7 +723,7 @@ async function createFixture(
   };
 }
 
-// The user's Pi configuration: the provider with its model, and the
+// The user's Pi configuration: the provider with its models, and the
 // extensions every Pi of the user loads, a child session included.
 async function writePiConfiguration(
   agentDir: string,
@@ -530,7 +736,7 @@ async function writePiConfiguration(
         baseUrl,
         api: "openai-completions",
         apiKey: DUMMY_KEY,
-        models: [{ id: MODEL }],
+        models: MODELS.map((id) => ({ id })),
       },
     },
   };
@@ -662,20 +868,78 @@ interface MainSession {
   readonly startupId: string;
 }
 
-// The scripts of the provider: each agent's launch and task, and the main
+interface ChildLaunch {
+  readonly agent: string;
+  readonly calls: readonly ScriptedToolCall[];
+}
+
+interface PromptedLaunch extends ChildLaunch {
+  /** The user's prompt that launches the child: its marker, or a typed skill with it. */
+  readonly prompt: string;
+}
+
+// Each agent's launch, by the name pi-subagents launches it as.
+function childLaunches(agents: readonly RealChildAgent[]): PromptedLaunch[] {
+  return agents.map(({ name, calls, launchingSkillLimits }) => {
+    const agent = `${PLUGIN}:${name}`;
+    const marker = launchMarker(agent);
+    return {
+      agent,
+      calls,
+      prompt:
+        launchingSkillLimits === undefined
+          ? marker
+          : `/skill:${PLUGIN}-${launchingSkillName(name)} ${marker}`,
+    };
+  });
+}
+
+function taskText(agent: string): string {
+  return `${taskMarker(agent)}: run the tools.`;
+}
+
+// The one workflow call of the shape `shape`, with a task for each agent.
+function workflowCall(
+  launches: readonly ChildLaunch[],
+  shape: RealWorkflowShape,
+): ScriptedToolCall {
+  const tasks = launches.map(({ agent }) => ({ agent, task: taskText(agent) }));
+  if (shape === "background") {
+    const items = tasks.map((task, index) => ({ key: `task-${index + 1}`, ...task }));
+    const script = `return await runs.all(${JSON.stringify(items)});`;
+    return { tool: "subagent_workflow", arguments: { script, async: true } };
+  }
+
+  const work = shape === "chain" ? { options: { chain: tasks } } : { tasks };
+  return { tool: "subagent", arguments: { ...work, async: false } };
+}
+
+// The main Pi's launches: one `subagent` call for each agent, or one
+// workflow call of the shape `shape` with a task for each agent.
+function launchScripts(
+  launches: readonly ChildLaunch[],
+  shape: "single" | RealWorkflowShape,
+): readonly (readonly [string, readonly ScriptedToolCall[]])[] {
+  if (shape === "single") {
+    return launches.map(({ agent }) => [
+      launchMarker(agent),
+      [{ tool: "subagent", arguments: { agent, task: taskText(agent) } }],
+    ]);
+  }
+
+  return [[WORKFLOW_PROMPT, [workflowCall(launches, shape)]]];
+}
+
+// The scripts of the provider: the launches, each agent's task, and the main
 // control's bash call.
 function providerScript(
-  launches: readonly { readonly agent: string; readonly calls: readonly ScriptedToolCall[] }[],
+  launches: readonly ChildLaunch[],
+  shape: "single" | RealWorkflowShape = "single",
 ): ReadonlyMap<string, readonly ScriptedToolCall[]> {
   return new Map([
     [MAIN_CONTROL_PROMPT, [{ tool: "bash", arguments: { command: "echo from-main" } }]],
-    ...launches.flatMap(({ agent, calls }) => [
-      [
-        launchMarker(agent),
-        [{ tool: "subagent", arguments: { agent, task: `${taskMarker(agent)}: run the tools.` } }],
-      ] as const,
-      [taskMarker(agent), calls] as const,
-    ]),
+    ...launchScripts(launches, shape),
+    ...launches.map(({ agent, calls }) => [taskMarker(agent), calls] as const),
   ]);
 }
 
@@ -712,7 +976,15 @@ async function withMainRun<T>(
   options.register?.(release);
   try {
     const fixture = await createFixture(root, options, agents);
-    provider = await startProvider(script);
+    provider = await startProvider(
+      script,
+      new Set(
+        agents
+          .filter(({ finalCallFails }) => finalCallFails === true)
+          .map(({ name }) => taskMarker(`${PLUGIN}:${name}`)),
+      ),
+      options.hookReplies,
+    );
     await writePiConfiguration(fixture.sandbox.agentDir, provider.baseUrl, [
       EXTENSION_ENTRY,
       ...(adapter === undefined ? [] : [adapter.entry]),
@@ -727,13 +999,19 @@ async function withMainRun<T>(
       session: { kind: "saved" },
     });
     const mainSession = await installPlugin(pi, fixture);
-    return await body({
+    const result = await body({
       fixture,
       provider,
       pi,
       mainSession,
       subagents,
     });
+    assert.strictEqual(
+      provider.requests.filter(({ condition }) => condition !== undefined).length,
+      options.hookReplies?.length ?? 0,
+      "the prompt hook used exactly its scripted replies",
+    );
+    return result;
   } finally {
     await release();
   }
@@ -818,18 +1096,24 @@ function recordedAgent(step: unknown): string | undefined {
     : undefined;
 }
 
-// Reads a detached child's status until it ends, then waits for its runner
-// to exit, and returns what pi-subagents recorded of it.
-async function detachedChild(agent: string, asyncDir: string): Promise<DetachedChildObservation> {
-  const status = await poll(
+// Reads the status of the background run in `asyncDir` until its state ends,
+// and returns it.
+function endedRunStatus(asyncDir: string, what: string): Promise<Record<string, unknown>> {
+  return poll(
     async () => {
       const text = await readOptional(path.join(asyncDir, "status.json"));
       const read = text === undefined ? undefined : (JSON.parse(text) as Record<string, unknown>);
       return DETACHED_STATES.has(String(read?.state)) ? read : undefined;
     },
     CHILD_TIMEOUT_MS,
-    `the detached child of ${agent} ended`,
+    what,
   );
+}
+
+// Reads a detached child's status until it ends, then waits for its runner
+// to exit, and returns what pi-subagents recorded of it.
+async function detachedChild(agent: string, asyncDir: string): Promise<DetachedChildObservation> {
+  const status = await endedRunStatus(asyncDir, `the detached child of ${agent} ended`);
   const pid = typeof status.pid === "number" ? status.pid : undefined;
   if (pid !== undefined) {
     await poll(
@@ -852,17 +1136,15 @@ async function detachedChild(agent: string, asyncDir: string): Promise<DetachedC
 }
 
 // Fails unless each request of the child of `agent` offered every tool of
-// `calls`, and the child sent the provider the results of all of them. No
-// hook shows the calls of a foreground child, and Pi answers a call to a tool
-// that the session does not offer with an error result and no tool event.
+// `calls`, and the child sent the provider the results of all of them. Pi
+// answers a call to a tool that the session does not offer with an error
+// result and no tool event, so no hook would show such a call.
 function assertCallsAnswered(
   run: MainRun,
   agent: string,
   calls: readonly ScriptedToolCall[],
 ): void {
-  const requests = run.provider.requests.filter(
-    ({ lastUserText }) => MARKER_PATTERN.exec(lastUserText)?.[0] === taskMarker(agent),
-  );
+  const requests = run.provider.requests.filter(({ marker }) => marker === taskMarker(agent));
   assert.deepStrictEqual(
     requests.map(({ tools }) =>
       calls.map(({ tool }) => tool).filter((tool) => !tools.includes(tool)),
@@ -877,50 +1159,76 @@ function assertCallsAnswered(
 }
 
 // Has the main Pi's model call `subagent` for `agent`, and returns what
-// pi-subagents reported of the child once the main Pi settled, after
-// asserting that the child was offered and answered each of its `calls`. A
-// foreground child's agent is the one the tool result names.
+// pi-subagents reported of the child once the main Pi settled, with the user
+// texts of the child's first and last requests and the tools of its first,
+// after asserting that the child was offered and answered each of its `calls`.
+// A foreground child's agent and session file are the ones the tool result
+// names.
 async function launchChild(
   run: MainRun,
-  agent: string,
-  calls: readonly ScriptedToolCall[],
+  { agent, calls, prompt }: PromptedLaunch,
 ): Promise<DetachedChildObservation> {
-  const from = await promptMain(run, launchMarker(agent), CHILD_TIMEOUT_MS);
+  const from = await promptMain(run, prompt, CHILD_TIMEOUT_MS);
   const launched = run.pi
     .recordsSince(from)
     .find((record) => record.type === "tool_execution_end" && record.toolName === "subagent");
   const result = launched?.result as { readonly details?: Record<string, unknown> } | undefined;
   const asyncDir = result?.details?.asyncDir;
   const results = result?.details?.results;
+  const recorded = Array.isArray(results) ? (results[0] as unknown) : undefined;
+  const sessionFile = (recorded as { readonly sessionFile?: unknown } | undefined)?.sessionFile;
   const child =
     typeof asyncDir === "string"
       ? await detachedChild(agent, asyncDir)
       : {
-          agent: recordedAgent(Array.isArray(results) ? (results[0] as unknown) : undefined),
+          agent: recordedAgent(recorded),
           mode: "foreground" as const,
           state: undefined,
           pid: undefined,
-          sessionId: undefined,
+          sessionId: typeof sessionFile === "string" ? await sessionIdOf(sessionFile) : undefined,
+          ...(typeof sessionFile === "string" ? { sessionFile } : {}),
         };
   await settleMainPi(run, child.mode === "background" ? NOTICE_QUIET_MS : QUIET_MS);
   assertCallsAnswered(run, agent, calls);
-  return child;
+  const requests = run.provider.requests.filter(({ marker }) => marker === taskMarker(agent));
+  const [first] = requests;
+  const last = requests.at(-1);
+  return first === undefined || last === undefined
+    ? child
+    : {
+        ...child,
+        firstUserTexts: first.userTexts,
+        lastUserTexts: last.userTexts,
+        lastToolResults: last.toolResultTexts,
+        firstTools: first.tools,
+      };
+}
+
+// The names of the regular files at the top of the project `cwd`, sorted.
+async function projectFiles(cwd: string): Promise<string[]> {
+  const entries = await readdir(cwd, { withFileTypes: true });
+  return entries
+    .filter((entry) => entry.isFile())
+    .map(({ name }) => name)
+    .sort((left, right) => left.localeCompare(right));
 }
 
 // What the run observed of the main Pi and the hooks, after asserting that
-// every provider request, of the main Pi and of each child, named the
-// scripted model.
+// every provider request, of the main Pi and of each child, named a model
+// that the provider declares.
 async function observeMain(run: MainRun): Promise<MainObservation> {
   assert.deepStrictEqual(
-    [...new Set(run.provider.requests.map(({ model }) => model))],
-    [MODEL],
-    "every provider request named the scripted model",
+    run.provider.requests.filter(({ model }) => model === undefined || !MODELS.includes(model)),
+    [],
+    "every provider request named a declared model",
   );
   return {
+    requests: run.provider.requests,
     startupSessionId: run.mainSession.startupId,
     mainSessionId: run.mainSession.id,
     mainSessionFile: run.mainSession.file,
     hookRuns: await readHookRuns(run.fixture.harness),
+    projectFiles: await projectFiles(run.fixture.sandbox.cwd),
   };
 }
 
@@ -932,19 +1240,193 @@ async function observeMain(run: MainRun): Promise<MainObservation> {
 export async function runRealSubagentChild(
   options: RealChildOptions,
 ): Promise<RealChildObservation> {
-  const launches = options.agents.map((agent) => ({
-    agent: `${PLUGIN}:${agent.name}`,
-    calls: agent.calls,
-  }));
+  const launches = childLaunches(options.agents);
   return withMainRun(options, options.agents, providerScript(launches), async (run) => {
     await promptMain(run, MAIN_CONTROL_PROMPT, READY_TIMEOUT_MS);
     await settleMainPi(run);
     const children: DetachedChildObservation[] = [];
-    for (const { agent, calls } of launches) {
-      children.push(await launchChild(run, agent, calls));
+    for (const launch of launches) {
+      children.push(await launchChild(run, launch));
     }
 
     return { ...(await observeMain(run)), children };
+  });
+}
+
+// The session file of each workflow child, by its agent, from the rows of
+// the workflow call's live updates that name both. A failed workflow's result
+// names no child, so its updates are the one source.
+function workflowSessionFiles(records: readonly RpcRecord[]): Map<string, string> {
+  const files = new Map<string, string>();
+  for (const record of records) {
+    const update = record as { readonly partialResult?: { readonly details?: unknown } };
+    const details = update.partialResult?.details as
+      { readonly workflowChildren?: { readonly children?: unknown } } | undefined;
+    const rows = record.type === "tool_execution_update" ? details?.workflowChildren?.children : [];
+    for (const row of Array.isArray(rows) ? (rows as unknown[]) : []) {
+      const agent = recordedAgent(row);
+      const sessionFile = (row as { readonly sessionFile?: unknown }).sessionFile;
+      if (agent !== undefined && typeof sessionFile === "string") {
+        files.set(agent, sessionFile);
+      }
+    }
+  }
+
+  return files;
+}
+
+// The session file of each child of a background workflow, by its agent,
+// from the steps of the run's status once its state ended. The workflow's
+// call ends before its children start, so its updates name none.
+async function backgroundWorkflowSessionFiles(
+  records: readonly RpcRecord[],
+): Promise<Map<string, string>> {
+  const launched = records.find(
+    (record) => record.type === "tool_execution_end" && record.toolName === "subagent_workflow",
+  );
+  const details = (launched?.result as { readonly details?: Record<string, unknown> } | undefined)
+    ?.details;
+  const asyncDir = details?.asyncDir;
+  assert.ok(typeof asyncDir === "string", "the background workflow's result names its run");
+  const status = await endedRunStatus(asyncDir, "the background workflow ended");
+  const files = new Map<string, string>();
+  for (const step of Array.isArray(status.steps) ? (status.steps as unknown[]) : []) {
+    const agent = recordedAgent(step);
+    const sessionFile = (step as { readonly sessionFile?: unknown }).sessionFile;
+    if (agent !== undefined && typeof sessionFile === "string") {
+      files.set(agent, sessionFile);
+    }
+  }
+
+  return files;
+}
+
+// Has the main Pi's model run one workflow of the shape `shape` with a task
+// for each of `launches`, and returns what the workflow reports of each
+// child, in launch order, once the main Pi settled, after asserting that each
+// child was offered and answered each of its calls. A background workflow
+// reports its children in its run's status, which the run reads once the
+// workflow ended.
+async function launchWorkflow(
+  run: MainRun,
+  launches: readonly ChildLaunch[],
+  shape: RealWorkflowShape,
+): Promise<DetachedChildObservation[]> {
+  const from = await promptMain(run, WORKFLOW_PROMPT, CHILD_TIMEOUT_MS);
+  const files =
+    shape === "background"
+      ? await backgroundWorkflowSessionFiles(run.pi.recordsSince(from))
+      : workflowSessionFiles(run.pi.recordsSince(from));
+  await settleMainPi(run, NOTICE_QUIET_MS);
+  const children: DetachedChildObservation[] = [];
+  for (const { agent, calls } of launches) {
+    assertCallsAnswered(run, agent, calls);
+    const sessionFile = files.get(agent);
+    children.push({
+      agent: sessionFile === undefined ? undefined : agent,
+      mode: "foreground",
+      state: undefined,
+      pid: undefined,
+      sessionId: sessionFile === undefined ? undefined : await sessionIdOf(sessionFile),
+      ...(sessionFile === undefined ? {} : { sessionFile }),
+    });
+  }
+
+  return children;
+}
+
+/**
+ * Installs the agents of `options`, runs a bash call in the main session,
+ * then has the main Pi run one workflow of pi-subagents of the shape `shape`
+ * with a task for each agent, and returns what pi-subagents and the hooks
+ * recorded. A `chain` turns pi-subagents' workflow scripts off, and a
+ * `background` workflow is waited for until its run's status ends.
+ */
+export async function runRealSubagentWorkflow(
+  options: RealChildOptions,
+  shape: RealWorkflowShape,
+): Promise<RealChildObservation> {
+  const launches = childLaunches(options.agents);
+  const fixture: RealChildOptions =
+    shape === "chain" ? { ...options, workflowScripts: false } : options;
+  return withMainRun(fixture, options.agents, providerScript(launches, shape), async (run) => {
+    await promptMain(run, MAIN_CONTROL_PROMPT, READY_TIMEOUT_MS);
+    await settleMainPi(run);
+    const children = await launchWorkflow(run, launches, shape);
+    return { ...(await observeMain(run)), children };
+  });
+}
+
+// D-RG6-02: whether `record` starts pi-subagents' completion notice in the main Pi.
+function isNoticeStart(record: RpcRecord): boolean {
+  const message = record.message as { readonly customType?: unknown } | undefined;
+  return record.type === "message_start" && message?.customType === SUBAGENT_NOTICE_CUSTOM_TYPE;
+}
+
+// The contents of the custom messages of `customType` that `records` end, in order.
+function customContents(records: readonly RpcRecord[], customType: string): string[] {
+  return records.flatMap((record) => {
+    const message = record.message as
+      { readonly customType?: unknown; readonly content?: unknown } | undefined;
+    return record.type === "message_end" &&
+      message?.customType === customType &&
+      typeof message.content === "string"
+      ? [message.content]
+      : [];
+  });
+}
+
+// The run ids that the completion notices of `records` name, in order.
+function noticeRunIds(records: readonly RpcRecord[]): string[] {
+  return records.filter(isNoticeStart).flatMap((record) => {
+    const details = (record.message as { readonly details?: { readonly runs?: unknown } }).details;
+    const runs = Array.isArray(details?.runs) ? (details.runs as unknown[]) : [];
+    return runs.flatMap((run) => {
+      const runId = (run as { readonly runId?: unknown }).runId;
+      return typeof runId === "string" ? [runId] : [];
+    });
+  });
+}
+
+/**
+ * Installs the fork skills of `options`, has the user type `options.typed`
+ * in the main Pi, and waits for pi-subagents' completion notice and for the
+ * main Pi's run that it starts to settle. Returns the hook runs, the
+ * project's files, the fork result messages, and the notices, after
+ * asserting that each fork's child sent the provider the results of all its
+ * tool calls.
+ */
+export async function runRealFork(options: RealForkOptions): Promise<RealForkObservation> {
+  const script = new Map(options.forkSkills.map(({ name, calls }) => [forkMarker(name), calls]));
+  return withMainRun(options, [], script, async (run) => {
+    const from = run.pi.recordCount();
+    await expectSuccess(run.pi, { type: "prompt", message: options.typed });
+    const notice = await run.pi.waitForRecord(from, isNoticeStart, CHILD_TIMEOUT_MS);
+    const noticeAt = run.pi.recordsSince(from).indexOf(notice) + from;
+    await run.pi.waitForRecord(
+      noticeAt,
+      (record) => record.type === "agent_settled",
+      CHILD_TIMEOUT_MS,
+    );
+    for (const { name, calls } of options.forkSkills) {
+      const requests = run.provider.requests.filter(({ marker }) => marker === forkMarker(name));
+      assert.ok(
+        requests.some(({ toolResults }) => toolResults === calls.length),
+        `the child of the fork ${name} sent the results of its ${calls.length} tool calls`,
+      );
+    }
+
+    const records = run.pi.recordsSince(from);
+    return {
+      ...(await observeMain(run)),
+      forkMessages: customContents(records, "claude-fork-result"),
+      notices: customContents(records, SUBAGENT_NOTICE_CUSTOM_TYPE),
+      noticeRunIds: noticeRunIds(records),
+      providerRequests: run.provider.requests.map(({ marker, model }) => ({
+        requester: marker !== undefined && script.has(marker) ? "fork child" : "main pi",
+        model,
+      })),
+    };
   });
 }
 
@@ -1086,18 +1568,34 @@ const NAMED_CALLS: Readonly<Record<string, ScriptedToolCall>> = {
   "stub mcp tool": { tool: MCP_TOOL, arguments: { text: "pg3" } },
 };
 
-function namedCalls(cell: string): ScriptedToolCall[] {
-  return cell.split(",").map((name) => {
-    const call = NAMED_CALLS[name.trim()];
-    if (call === undefined) {
-      throw new Error(
-        `no tool call is named ${name}; expected ${Object.keys(NAMED_CALLS).join(", ")}`,
-      );
-    }
+// A `write <file>` call writes the line `from-child` to the project file `file`.
+const WRITE_CALL_PREFIX = "write ";
 
-    return call;
-  });
+function namedCall(name: string): ScriptedToolCall {
+  if (name.startsWith(WRITE_CALL_PREFIX)) {
+    const file = name.slice(WRITE_CALL_PREFIX.length);
+    return { tool: "write", arguments: { path: file, content: "from-child\n" } };
+  }
+
+  const call = NAMED_CALLS[name];
+  if (call === undefined) {
+    throw new Error(
+      `no tool call is named ${name}; expected write <file> or ${Object.keys(NAMED_CALLS).join(", ")}`,
+    );
+  }
+
+  return call;
 }
+
+function namedCalls(cell: string): ScriptedToolCall[] {
+  return cell.split(",").map((name) => namedCall(name.trim()));
+}
+
+// The optional column of an agents table that denies the agent tools.
+const DISALLOWED_TOOLS_COLUMN = "disallowed tools";
+
+// The optional column of an agents table that types a skill to launch the child.
+const LAUNCHING_SKILL_COLUMN = "launching skill limits";
 
 // The rows of a table as records of its columns, throwing when the header is
 // not `columns` in that order.
@@ -1115,28 +1613,67 @@ function tableRecords(
 
 /**
  * Reads an agents table with the columns `name`, `background`, `tools`, an
- * optional `body`, and `tool calls`, in that order. Any other header throws.
- * An empty `background` or `tools` cell leaves that line out of the agent's
- * frontmatter. A `body` cell is the agent's whole body, so an empty cell gives
- * an agent with an empty body. A table without the `body` column gives every
- * agent the body "Run the tools the task names.". `tool calls` names the calls
- * the agent's child makes, from `bash`, `failing read`, and `stub mcp tool`,
- * separated by commas.
+ * optional `disallowed tools`, an optional `body`, `tool calls`, and an
+ * optional `final model call`, in that order. Any other header throws. An
+ * empty `background`, `tools`, or `disallowed tools` cell leaves that line out
+ * of the agent's frontmatter. A `disallowed tools` cell is the agent's
+ * `disallowedTools`. A `body` cell is the agent's whole body, so an empty cell
+ * gives an agent with an empty body. A
+ * table without the `body` column gives every agent the body "Run the tools
+ * the task names.". `tool calls` names the calls the agent's child makes, from
+ * `bash`, `failing read`, `stub mcp tool`, and `write <file>`, separated by
+ * commas. A `final model call` cell is `answers`, the default, or `fails`,
+ * which answers the child's model call after its tool calls with an HTTP 400
+ * error. An optional last column, `launching skill limits`, gives the
+ * `disallowed-tools` of a skill that the user types to launch the child; an
+ * empty cell launches it with a plain prompt.
  */
 export function parseRealChildAgents(rows: readonly (readonly string[])[]): RealChildAgent[] {
-  const withBody = rows[0]?.includes("body") === true;
-  const columns = withBody
-    ? ["name", "background", "tools", "body", "tool calls"]
-    : ["name", "background", "tools", "tool calls"];
+  const header = rows[0] ?? [];
+  const withDisallowed = header.includes(DISALLOWED_TOOLS_COLUMN);
+  const withBody = header.includes("body");
+  const withFinal = header.includes("final model call");
+  const withSkill = header.includes(LAUNCHING_SKILL_COLUMN);
+  const columns = [
+    "name",
+    "background",
+    "tools",
+    ...(withDisallowed ? [DISALLOWED_TOOLS_COLUMN] : []),
+    ...(withBody ? ["body"] : []),
+    "tool calls",
+    ...(withFinal ? ["final model call"] : []),
+    ...(withSkill ? [LAUNCHING_SKILL_COLUMN] : []),
+  ];
   return tableRecords(rows, columns).map((row) => ({
     name: row.name ?? "",
-    frontmatter: (["background", "tools"] as const).flatMap((key) => {
-      const value = row[key] ?? "";
-      return value === "" ? [] : [[key, value] as const];
-    }),
+    frontmatter: [
+      ...frontmatterLine("background", row.background),
+      ...frontmatterLine("tools", row.tools),
+      ...frontmatterLine("disallowedTools", row[DISALLOWED_TOOLS_COLUMN]),
+    ],
     body: withBody ? (row.body ?? "") : "Run the tools the task names.",
     calls: namedCalls(row["tool calls"] ?? ""),
+    ...(finalCallFails(row["final model call"] ?? "answers") ? { finalCallFails: true } : {}),
+    ...launchingSkill(row[LAUNCHING_SKILL_COLUMN] ?? ""),
   }));
+}
+
+// The frontmatter line of `key`, or none for an empty or absent cell.
+function frontmatterLine(key: string, cell = ""): (readonly [string, string])[] {
+  return cell === "" ? [] : [[key, cell]];
+}
+
+function launchingSkill(cell: string): { readonly launchingSkillLimits?: string } {
+  return cell === "" ? {} : { launchingSkillLimits: cell };
+}
+
+// Whether a `final model call` cell makes the call fail.
+function finalCallFails(cell: string): boolean {
+  if (cell !== "answers" && cell !== "fails") {
+    throw new Error(`a final model call is answers or fails, not ${cell}`);
+  }
+
+  return cell === "fails";
 }
 
 /**
@@ -1169,4 +1706,26 @@ export function parseConcurrentLaunches(
       calls: namedCalls(row["tool calls"] ?? ""),
     };
   });
+}
+
+/**
+ * Reads a hooks table, header included, for the `extraHooks` of one run,
+ * throwing on a header that does not start with the columns of the fixture's
+ * own hooks or on a row that `parseRecordingHooks` refuses.
+ */
+export function parseExtraHooks(
+  rows: readonly (readonly string[])[],
+): readonly (readonly string[])[] {
+  const [header = []] = rows;
+  assert.deepStrictEqual(header.slice(0, HOOKS[0].length), HOOKS[0], "the hooks table's columns");
+  parseRecordingHooks(rows);
+  return rows;
+}
+
+// The fixture's own hooks, then the rows of `extra`, in the columns of
+// `extra`; the own hooks leave each further column empty.
+function hooksTable(extra: readonly (readonly string[])[]): readonly (readonly string[])[] {
+  const [header = HOOKS[0], ...body] = extra;
+  const padding = header.slice(HOOKS[0].length).map(() => "");
+  return [header, ...HOOKS.slice(1).map((row) => [...row, ...padding]), ...body];
 }

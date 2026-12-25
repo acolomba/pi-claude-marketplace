@@ -1,13 +1,16 @@
 import assert from "node:assert/strict";
 import { ChildProcess, spawn, type SpawnOptions } from "node:child_process";
 import * as fs from "node:fs";
-import { mkdir, mkdtemp, readdir, rm, utimes, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import fsPromises, { mkdir, mkdtemp, readdir, rm, utimes, writeFile } from "node:fs/promises";
+import { syncBuiltinESMExports } from "node:module";
+import { homedir, tmpdir } from "node:os";
 import path from "node:path";
 import { PassThrough } from "node:stream";
 import { test, type TestContext } from "node:test";
+import { setImmediate as nextTurn } from "node:timers/promises";
 
 import { SessionManager } from "@earendil-works/pi-coding-agent";
+import { Type } from "typebox";
 
 import {
   pidTablePath,
@@ -27,26 +30,40 @@ import { saveHookOutput } from "../../../extensions/pi-claude-marketplace/bridge
 import { MATCH_ALL_IF } from "../../../extensions/pi-claude-marketplace/bridges/hooks/if-field/index.ts";
 import { readHooksJson } from "../../../extensions/pi-claude-marketplace/bridges/hooks/index.ts";
 import {
+  PLUGIN_HOOK_ORIGIN,
   createRoutingStateOperations,
   type RoutingEntry,
 } from "../../../extensions/pi-claude-marketplace/bridges/hooks/routing-state.ts";
 import { createHooksRuntime } from "../../../extensions/pi-claude-marketplace/bridges/hooks/runtime.ts";
 import {
+  buildTranslationContext,
+  childHookIdentityOf,
+} from "../../../extensions/pi-claude-marketplace/bridges/hooks/translation-context.ts";
+import {
   BUCKET_A_EVENTS,
   type BucketAEvent,
 } from "../../../extensions/pi-claude-marketplace/domain/components/hook-events.ts";
-import { parseMatcher } from "../../../extensions/pi-claude-marketplace/domain/components/hooks.ts";
+import {
+  parseMatcher,
+  parseNameMatcher,
+} from "../../../extensions/pi-claude-marketplace/domain/components/hooks.ts";
 import { asAbsolutePluginRoot } from "../../../extensions/pi-claude-marketplace/domain/plugin-root.ts";
 import { resolveOptions } from "../../../extensions/pi-claude-marketplace/domain/user-config.ts";
+import { registerClaudePluginCommand } from "../../../extensions/pi-claude-marketplace/edge/register.ts";
 import { locationsFor } from "../../../extensions/pi-claude-marketplace/persistence/locations.ts";
 import {
   loadState,
   saveState,
   STATE_SCHEMA_VERSION,
 } from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
+import { createCompletionCache } from "../../../extensions/pi-claude-marketplace/shared/completion-cache.ts";
+import { createOwnModelSwitches } from "../../../extensions/pi-claude-marketplace/shared/own-model-switch.ts";
 import { createJsonCapture } from "../../edge/json-capture.ts";
 import { captureDebugLog } from "../../platform/debug-log-capture.ts";
+import { createGitOpsFake } from "../../platform/git-ops-fake.ts";
 import { createHermeticEnvironment } from "../../platform/hermetic-environment.ts";
+import { noStatusReaders } from "../../platform/mcp-status-seed.ts";
+import { makeMockPi } from "../../platform/mock-pi.ts";
 import { adapterCommand } from "../../platform/pi-inventory-seed.ts";
 import { allowlistedEnvironment } from "../../platform/process-environment.ts";
 
@@ -60,23 +77,32 @@ import type {
 import type { HookExecResult } from "../../../extensions/pi-claude-marketplace/bridges/hooks/exec-result.ts";
 import type { McpServerNamesReader } from "../../../extensions/pi-claude-marketplace/bridges/hooks/mcp-server-table.ts";
 import type { ClaudeSessionStartEvent } from "../../../extensions/pi-claude-marketplace/bridges/hooks/payloads/session-start.ts";
+import type { HookToolFacts } from "../../../extensions/pi-claude-marketplace/bridges/hooks/payloads/tool-event-facts.ts";
 import type {
+  ForegroundChild,
   HooksRuntime,
   HooksRuntimeChildEntry,
 } from "../../../extensions/pi-claude-marketplace/bridges/hooks/runtime.ts";
-import type { HooksConfig } from "../../../extensions/pi-claude-marketplace/domain/components/hooks.ts";
+import type { SkillHooksInput } from "../../../extensions/pi-claude-marketplace/bridges/hooks/skill-hook-overlay.ts";
+import type {
+  HooksConfig,
+  ParsedMatcher,
+} from "../../../extensions/pi-claude-marketplace/domain/components/hooks.ts";
 import type { ScopeRootsRelation } from "../../../extensions/pi-claude-marketplace/persistence/scope-roots.ts";
 import type { ExtensionState } from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
 import type {
   AgentEndEvent,
   AssistantMessage,
   BeforeAgentStartEvent,
+  BeforeAgentStartEventResult,
   ExtensionAPI,
   ExtensionContext,
   InputEvent,
   SessionCompactEvent,
   SessionStartEvent,
+  StopReason,
   ToolCallEvent,
+  ToolExecutionUpdateEvent,
   ToolResultEvent,
 } from "../../../extensions/pi-claude-marketplace/platform/pi-api.ts";
 import type { SessionHeader, SlashCommandInfo, ToolInfo } from "@earendil-works/pi-coding-agent";
@@ -477,6 +503,7 @@ test(
       rawMatcher: "Bash",
       handlerDecl: { type: "command", command: "router-child", asyncRewake: true },
       declarationIndex: 0,
+      origin: PLUGIN_HOOK_ORIGIN,
       ifPredicate: MATCH_ALL_IF,
       options: resolveOptions(undefined),
     } satisfies RoutingEntry;
@@ -644,6 +671,7 @@ test(
       "register:input",
       "register:input",
       "register:tool_call",
+      "register:tool_execution_update",
       "register:tool_result",
       "register:before_agent_start",
       "register:turn_start",
@@ -651,6 +679,7 @@ test(
       "register:agent_end",
       "register:agent_before_settle",
       "register:agent_settled",
+      "register:model_select",
       "register:input",
     ]);
     assert.deepStrictEqual(
@@ -663,6 +692,7 @@ test(
         { event: "input", handlerType: "function" },
         { event: "input", handlerType: "function" },
         { event: "tool_call", handlerType: "function" },
+        { event: "tool_execution_update", handlerType: "function" },
         { event: "tool_result", handlerType: "function" },
         { event: "before_agent_start", handlerType: "function" },
         { event: "turn_start", handlerType: "function" },
@@ -670,6 +700,7 @@ test(
         { event: "agent_end", handlerType: "function" },
         { event: "agent_before_settle", handlerType: "function" },
         { event: "agent_settled", handlerType: "function" },
+        { event: "model_select", handlerType: "function" },
         { event: "input", handlerType: "function" },
       ],
     );
@@ -907,7 +938,11 @@ function makeContext(
   };
 }
 
-async function makeSessionStartFixture(t: TestContext): Promise<{
+// `arms` are the hooks of the fixture plugin beside its one SessionStart hook.
+async function makeSessionStartFixture(
+  t: TestContext,
+  arms: Parameters<typeof makeConfig>[0] = [],
+): Promise<{
   readonly root: string;
   readonly projectRoot: string;
   readonly sharedPaths: readonly string[];
@@ -921,7 +956,7 @@ async function makeSessionStartFixture(t: TestContext): Promise<{
     await mkdir(hooksDirectory, { recursive: true });
     await writeFile(
       path.join(hooksDirectory, "hooks.json"),
-      JSON.stringify(makeConfig([{ event: "SessionStart", handlers: 1 }])),
+      JSON.stringify(makeConfig([{ event: "SessionStart", handlers: 1 }, ...arms])),
     );
     await saveState(
       loc.extensionRoot,
@@ -1464,6 +1499,7 @@ test("readAndCachePluginHooks leaves the cache unchanged after a parse failure",
 async function beforeAgentStartFixture(t: TestContext): Promise<{
   readonly runtime: HooksRuntime;
   readonly handler: (...args: unknown[]) => unknown;
+  readonly promptHandler: (...args: unknown[]) => unknown;
   readonly context: ExtensionContext;
 }> {
   const runtime = createHooksRuntime();
@@ -1473,6 +1509,7 @@ async function beforeAgentStartFixture(t: TestContext): Promise<{
   return {
     runtime,
     handler: registeredHandler(registrations, "before_agent_start"),
+    promptHandler: registeredHandler(registrations, "input"),
     context: makeContext(root, root),
   };
 }
@@ -2024,6 +2061,226 @@ test("before_agent_start sends buffered prompt context as one message after the 
   assert.deepStrictEqual(runtime.pendingPromptContextEntries(), []);
 });
 
+const PROMPT_CONTEXT = {
+  context: "prompt context",
+  scope: "project",
+  marketplace: "catalog",
+  pluginId: "alpha",
+  event: "UserPromptSubmit",
+} as const;
+
+// The hidden message of a run start whose parts hold `texts`.
+function contextMessage(...texts: string[]): BeforeAgentStartEventResult {
+  return {
+    message: {
+      customType: "claude-hook-additional-context",
+      content: texts.map((text) => ({ type: "text", text })),
+      display: false,
+    },
+  };
+}
+
+test("D-RG3-05: before_agent_start sends the model-switch context first and takes the slot", async (t) => {
+  // arrange
+  const { runtime, handler, context } = await beforeAgentStartFixture(t);
+  runtime.beginModelSwitch(Promise.resolve(["switch a", "switch b"]));
+  runtime.appendPendingPromptContext(PROMPT_CONTEXT);
+
+  // act
+  const firstTurn = await handler(PROMPT_TURN, context);
+  const secondTurn = await handler(PROMPT_TURN, context);
+
+  // assert
+  assert.deepStrictEqual(
+    { firstTurn, secondTurn, slot: runtime.peekModelSwitchSlot() },
+    {
+      firstTurn: contextMessage(
+        "PostModelSwitch hook additional context: switch a\nswitch b",
+        "UserPromptSubmit hook additional context: prompt context",
+      ),
+      secondTurn: undefined,
+      slot: undefined,
+    },
+  );
+});
+
+test("D-RG3-05: a run start waits 5 seconds for the model-switch hooks and leaves their run to the next one", async (t) => {
+  // arrange
+  const logged = captureDebugLog(t);
+  const { runtime, handler, context } = await beforeAgentStartFixture(t);
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const hooks = createDeferred<readonly string[]>();
+  runtime.beginModelSwitch(hooks.promise);
+  let started = false;
+
+  // act
+  const firstTurn = Promise.resolve(handler(PROMPT_TURN, context)).then((turn) => {
+    started = true;
+    return turn;
+  });
+  t.mock.timers.tick(4_999);
+  await new Promise((resolve) => setImmediate(resolve));
+  const startedBeforeTheWaitEnded = started;
+  t.mock.timers.tick(1);
+  const lateTurn = await firstTurn;
+  hooks.resolve(["late"]);
+  await new Promise((resolve) => setImmediate(resolve));
+  const nextTurn = await handler(PROMPT_TURN, context);
+
+  // assert
+  assert.deepStrictEqual(
+    { startedBeforeTheWaitEnded, lateTurn, nextTurn, logged },
+    {
+      startedBeforeTheWaitEnded: false,
+      lateTurn: undefined,
+      nextTurn: contextMessage("PostModelSwitch hook additional context: late"),
+      logged: ["[hooks] PostModelSwitch: hooks still running at the run start"],
+    },
+  );
+});
+
+test("D-RG3-05: a run start after the first one does not wait for model-switch hooks that still run", async (t) => {
+  // arrange
+  const logged = captureDebugLog(t);
+  const { runtime, handler, context } = await beforeAgentStartFixture(t);
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const hooks = createDeferred<readonly string[]>();
+  runtime.beginModelSwitch(hooks.promise);
+  const firstTurn = handler(PROMPT_TURN, context);
+  t.mock.timers.tick(5_000);
+  await firstTurn;
+  let secondTurn: unknown = "pending";
+
+  // act
+  void Promise.resolve(handler(PROMPT_TURN, context)).then((turn) => {
+    secondTurn = turn;
+  });
+  await new Promise((resolve) => setImmediate(resolve));
+  const secondTurnBeforeTheHooksEnded = secondTurn;
+  hooks.resolve(["late"]);
+  await new Promise((resolve) => setImmediate(resolve));
+  const thirdTurn = await handler(PROMPT_TURN, context);
+
+  // assert
+  assert.deepStrictEqual(
+    { secondTurnBeforeTheHooksEnded, thirdTurn, logged },
+    {
+      secondTurnBeforeTheHooksEnded: undefined,
+      thirdTurn: contextMessage("PostModelSwitch hook additional context: late"),
+      logged: [
+        "[hooks] PostModelSwitch: hooks still running at the run start",
+        "[hooks] PostModelSwitch: hooks still running at the run start",
+      ],
+    },
+  );
+});
+
+test("NFR-2: a rejected model-switch run gives a run start no switch text and no error", async (t) => {
+  // arrange
+  const { runtime, handler, context } = await beforeAgentStartFixture(t);
+  runtime.beginModelSwitch(Promise.reject(new Error("hook run failed")));
+  runtime.appendPendingPromptContext(PROMPT_CONTEXT);
+
+  // act
+  const turn = await handler(PROMPT_TURN, context);
+
+  // assert
+  assert.deepStrictEqual(
+    { turn, slot: runtime.peekModelSwitchSlot() },
+    {
+      turn: contextMessage("UserPromptSubmit hook additional context: prompt context"),
+      slot: undefined,
+    },
+  );
+});
+
+test("D-RG3-05: a run that an async rewake starts neither waits for nor takes the slot", async (t) => {
+  // arrange
+  const { runtime, handler, context } = await beforeAgentStartFixture(t);
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const hooks = createDeferred<readonly string[]>();
+  runtime.beginModelSwitch(hooks.promise);
+  const slot = runtime.peekModelSwitchSlot();
+  let turn: unknown = "pending";
+
+  // act
+  void Promise.resolve(handler(customTurn("claude-hook-rewake"), context)).then((result) => {
+    turn = result;
+  });
+  await new Promise((resolve) => setImmediate(resolve));
+
+  // assert
+  assert.deepStrictEqual(
+    { turn, slotKept: runtime.peekModelSwitchSlot() === slot },
+    { turn: undefined, slotKept: true },
+  );
+});
+
+test("D-RG3-05: a switch during the wait keeps its own slot for the next run start", async (t) => {
+  // arrange
+  const { runtime, handler, context } = await beforeAgentStartFixture(t);
+  const earlier = createDeferred<readonly string[]>();
+  runtime.beginModelSwitch(earlier.promise);
+
+  // act
+  const firstTurn = handler(PROMPT_TURN, context);
+  runtime.beginModelSwitch(Promise.resolve(["later"]));
+  earlier.resolve(["earlier"]);
+  const turns = [await firstTurn, await handler(PROMPT_TURN, context)];
+
+  // assert
+  assert.deepStrictEqual(turns, [
+    undefined,
+    contextMessage("PostModelSwitch hook additional context: later"),
+  ]);
+});
+
+test("D-RG3-05: a steer typed during the wait keeps the starting prompt's context in its run", async (t) => {
+  // arrange
+  const { runtime, handler, promptHandler, context } = await beforeAgentStartFixture(t);
+  const hooks = createDeferred<readonly string[]>();
+  runtime.beginModelSwitch(hooks.promise);
+  runtime.appendPendingPromptContext(PROMPT_CONTEXT);
+
+  // act
+  const turn = handler(PROMPT_TURN, context);
+  await promptHandler(
+    { type: "input", text: "steer", source: "interactive", streamingBehavior: "steer" },
+    context,
+  );
+  hooks.resolve(["switch"]);
+
+  // assert
+  assert.deepStrictEqual(
+    await turn,
+    contextMessage(
+      "PostModelSwitch hook additional context: switch",
+      "UserPromptSubmit hook additional context: prompt context",
+    ),
+  );
+});
+
+// The prompt contexts leave the buffer at the run start, so a registration
+// that goes stale during the wait loses them with the run it no longer owns.
+test("D-RG3-05: a registration that went stale during the wait sends nothing and loses the prompt contexts", async (t) => {
+  // arrange
+  const { runtime, handler, context } = await beforeAgentStartFixture(t);
+  const hooks = createDeferred<readonly string[]>();
+  runtime.beginModelSwitch(hooks.promise);
+  runtime.appendPendingPromptContext(PROMPT_CONTEXT);
+
+  // act
+  const turn = handler(PROMPT_TURN, context);
+  runtime.advanceGeneration();
+  hooks.resolve(["stale"]);
+
+  // assert
+  assert.deepStrictEqual(
+    { turn: await turn, pending: runtime.pendingPromptContextEntries() },
+    { turn: undefined, pending: [] },
+  );
+});
+
 test("before_agent_start adds no message for prompt context that is only whitespace (HOOK-05)", async (t) => {
   // arrange
   const { runtime, handler, context } = await beforeAgentStartFixture(t);
@@ -2150,6 +2407,598 @@ for (const { title, event, woken } of [
   });
 }
 
+// A SubagentStart route of the plugin `pluginId` whose matcher is `rawMatcher`.
+function subagentStartEntry(pluginId: string, rawMatcher: string, cwd: string): RoutingEntry {
+  return {
+    ...routeEntry("SubagentStart", "", pluginId, cwd),
+    matcher: parseNameMatcher(rawMatcher),
+    rawMatcher,
+  };
+}
+
+// One SubagentStart hook run: its plugin, its event, and the session its
+// stdin names (D-PG6-01).
+interface SubagentStartCall {
+  readonly pluginId: string;
+  readonly event: unknown;
+  readonly sessionId: string;
+  readonly transcriptPath: string;
+}
+
+interface SubagentStartOptions {
+  readonly answer?: (runtime: HooksRuntime) => Promise<HookExecResult>;
+  readonly launcher?: string;
+  readonly child?: boolean;
+}
+
+// A bridge whose `before_agent_start` handler runs `answer` for each hook,
+// with a SubagentStart route that fires on `demo:runner` and one that names
+// another agent, and the context of a session launched by `launcher`. The
+// process is a pi-subagents child unless `child` is false.
+async function subagentStartFixture(
+  t: TestContext,
+  {
+    answer = () => Promise.resolve({ kind: "mutate", additionalContext: "house style" }),
+    launcher = "main-session",
+    child = true,
+  }: SubagentStartOptions = {},
+): Promise<{
+  readonly runtime: HooksRuntime;
+  readonly registrations: readonly RecordedRegistration[];
+  readonly handler: (...args: unknown[]) => unknown;
+  readonly context: ExtensionContext;
+  readonly calls: SubagentStartCall[];
+  readonly notices: string[];
+  readonly launcherFile: string;
+}> {
+  const runtime = createHooksRuntime();
+  const { root } = await createHermeticEnvironment(t, "hooks-router-subagent-start-");
+  const { pi, registrations } = makeRecordingPi();
+  const calls: SubagentStartCall[] = [];
+  const executor: HookExecutor = (entry, event, ctx) => {
+    const sessionId = ctx.sessionManager.getSessionId();
+    const translated = buildTranslationContext(
+      ctx,
+      childHookIdentityOf(runtime.childIdentityFor(sessionId)),
+    );
+    calls.push({
+      pluginId: entry.pluginId,
+      event,
+      sessionId: translated.sessionId,
+      transcriptPath: translated.transcriptPath,
+    });
+    return answer(runtime);
+  };
+
+  await createHooksHydration(runtime, EMPTY_STATE_READER).registerHooksBridge(pi, {
+    cwd: root,
+    executor,
+  });
+  runtime.setRoutingBucket("SubagentStart", [
+    subagentStartEntry("starter", "demo:runner", root),
+    subagentStartEntry("other", "demo:other", root),
+  ]);
+  const launcherFile = await launchingSessionFile(root, launcher);
+  const notices: string[] = [];
+  const sessionManager = SessionManager.inMemory(root, {
+    id: "router-child",
+    parentSession: launcherFile,
+  });
+  const context = Object.assign(makeContext(root, root, true, notices), { sessionManager });
+  if (child) {
+    enterChild(t, launcher);
+  } else {
+    setVariable(t, "PI_SUBAGENT_CHILD", undefined);
+  }
+
+  return {
+    runtime,
+    registrations,
+    handler: registeredHandler(registrations, "before_agent_start"),
+    context,
+    calls,
+    notices,
+    launcherFile,
+  };
+}
+
+// A run of the child `demo:runner` that Pi starts with the custom message `customType`.
+function runnerCustomTurn(customType: string): BeforeAgentStartEvent {
+  return { ...customTurn(customType), systemPromptOptions: RUNNER_TURN.systemPromptOptions };
+}
+
+const START_PART = "SubagentStart hook additional context: house style";
+
+const RUNNER_START_EVENT = { agent_id: "router-child", agent_type: "demo:runner" };
+
+test(
+  "HEVT-05: a known child's first run start runs SubagentStart, whose context goes first in the run's message",
+  { concurrency: false },
+  async (t) => {
+    // arrange
+    const { handler, context, calls, launcherFile } = await subagentStartFixture(t);
+
+    // act
+    const message = await handler(RUNNER_TURN, context);
+
+    // assert
+    assert.deepStrictEqual(
+      { message, calls },
+      {
+        message: contextMessage(START_PART),
+        calls: [
+          {
+            pluginId: "starter",
+            event: RUNNER_START_EVENT,
+            sessionId: "main-session",
+            transcriptPath: launcherFile,
+          },
+        ],
+      },
+    );
+  },
+);
+
+for (const { title, next } of [
+  { title: "a follow-up prompt", next: RUNNER_TURN },
+  { title: "a Stop hook's continuation", next: runnerCustomTurn("claude-hook-stop-block") },
+  { title: "an async rewake", next: runnerCustomTurn("claude-hook-rewake") },
+]) {
+  test(
+    `HEVT-05: a later run start of the same child session from ${title} runs no second SubagentStart`,
+    { concurrency: false },
+    async (t) => {
+      // arrange
+      const { handler, context, calls } = await subagentStartFixture(t);
+      await handler(RUNNER_TURN, context);
+
+      // act
+      const message = await handler(next, context);
+
+      // assert
+      assert.deepStrictEqual(
+        { message, plugins: calls.map(({ pluginId }) => pluginId) },
+        { message: undefined, plugins: ["starter"] },
+      );
+    },
+  );
+}
+
+test(
+  "HEVT-05: two run starts that overlap claim the child's SubagentStart once",
+  { concurrency: false },
+  async (t) => {
+    // arrange
+    const { handler, context, calls } = await subagentStartFixture(t);
+
+    // act
+    const messages = await Promise.all([
+      handler(RUNNER_TURN, context),
+      handler(RUNNER_TURN, context),
+    ]);
+
+    // assert
+    assert.deepStrictEqual(
+      { messages, plugins: calls.map(({ pluginId }) => pluginId) },
+      { messages: [contextMessage(START_PART), undefined], plugins: ["starter"] },
+    );
+  },
+);
+
+test(
+  "HEVT-05: a run start that an async rewake started runs no SubagentStart and leaves it to the next run",
+  { concurrency: false },
+  async (t) => {
+    // arrange
+    const { handler, context, calls } = await subagentStartFixture(t);
+
+    // act
+    const woken = await handler(runnerCustomTurn("claude-hook-rewake"), context);
+    const prompted = await handler(RUNNER_TURN, context);
+
+    // assert
+    assert.deepStrictEqual(
+      { woken, prompted, plugins: calls.map(({ pluginId }) => pluginId) },
+      { woken: undefined, prompted: contextMessage(START_PART), plugins: ["starter"] },
+    );
+  },
+);
+
+test(
+  "HEVT-05: a child whose identity is unknown runs no SubagentStart",
+  { concurrency: false },
+  async (t) => {
+    // arrange
+    const { handler, context, calls } = await subagentStartFixture(t);
+
+    // act
+    const message = await handler(PROMPT_TURN, context);
+
+    // assert
+    assert.deepStrictEqual({ message, calls }, { message: undefined, calls: [] });
+  },
+);
+
+test("HEVT-07: a main session runs no SubagentStart", { concurrency: false }, async (t) => {
+  // arrange
+  const { handler, context, calls } = await subagentStartFixture(t, { child: false });
+
+  // act
+  const message = await handler(RUNNER_TURN, context);
+
+  // assert
+  assert.deepStrictEqual({ message, calls }, { message: undefined, calls: [] });
+});
+
+test(
+  "HEVT-07: two children in two sessions each run SubagentStart once, with their own ids",
+  { concurrency: false },
+  async (t) => {
+    // arrange
+    const { handler, context, calls } = await subagentStartFixture(t);
+    const contexts = ["child-one", "child-two", "child-one", "child-two"].map((id) =>
+      Object.assign(makeContext(context.cwd, context.cwd), {
+        sessionManager: SessionManager.inMemory(context.cwd, { id }),
+      }),
+    );
+
+    // act
+    for (const childContext of contexts) {
+      await handler(RUNNER_TURN, childContext);
+    }
+
+    // assert
+    assert.deepStrictEqual(
+      calls.map(({ event }) => event),
+      [
+        { agent_id: "child-one", agent_type: "demo:runner" },
+        { agent_id: "child-two", agent_type: "demo:runner" },
+      ],
+    );
+  },
+);
+
+test(
+  "HEVT-05: a nested child runs SubagentStart with its own agent type and names the child that launched it",
+  { concurrency: false },
+  async (t) => {
+    // arrange
+    const { handler, context, calls, launcherFile } = await subagentStartFixture(t, {
+      launcher: "launcher-child",
+    });
+    const nested = {
+      ...RUNNER_TURN,
+      systemPromptOptions: { customPrompt: '<active_agent name="demo:other"/>\n\nagent body' },
+    } as BeforeAgentStartEvent;
+
+    // act
+    await handler(nested, context);
+
+    // assert
+    assert.deepStrictEqual(calls, [
+      {
+        pluginId: "other",
+        event: { agent_id: "router-child", agent_type: "demo:other" },
+        sessionId: "launcher-child",
+        transcriptPath: launcherFile,
+      },
+    ]);
+  },
+);
+
+for (const { title, result, notices } of [
+  {
+    title: "exits 2",
+    result: { kind: "block", reason: "not now", fromStderr: true },
+    notices: ["SubagentStart:demo:runner hook error: [run-starter]: not now"],
+  },
+  {
+    title: "blocks",
+    result: { kind: "block", reason: "not now" },
+    notices: [],
+  },
+  {
+    title: "fails",
+    result: { kind: "noop", failure: { kind: "exit", stderr: "boom" } },
+    notices: ["SubagentStart:demo:runner hook error: Failed with non-blocking status code: boom"],
+  },
+] satisfies ReadonlyArray<{
+  readonly title: string;
+  readonly result: HookExecResult;
+  readonly notices: readonly string[];
+}>) {
+  test(
+    `HEVT-05: a SubagentStart hook that ${title} adds no part, and the run still starts with its other parts`,
+    { concurrency: false },
+    async (t) => {
+      // arrange
+      const fixture = await subagentStartFixture(t, { answer: () => Promise.resolve(result) });
+      fixture.runtime.appendPendingPromptContext(PROMPT_CONTEXT);
+
+      // act
+      const message = await fixture.handler(RUNNER_TURN, fixture.context);
+
+      // assert
+      assert.deepStrictEqual(
+        { message, notices: fixture.notices },
+        {
+          message: contextMessage("UserPromptSubmit hook additional context: prompt context"),
+          notices,
+        },
+      );
+    },
+  );
+}
+
+test(
+  "HEVT-05: the run's message holds the SubagentStart, PostModelSwitch, and UserPromptSubmit parts in that order",
+  { concurrency: false },
+  async (t) => {
+    // arrange
+    const { runtime, handler, context } = await subagentStartFixture(t);
+    runtime.beginModelSwitch(Promise.resolve(["switch context"]));
+    runtime.appendPendingPromptContext(PROMPT_CONTEXT);
+
+    // act
+    const message = await handler(RUNNER_TURN, context);
+
+    // assert
+    assert.deepStrictEqual(
+      message,
+      contextMessage(
+        START_PART,
+        "PostModelSwitch hook additional context: switch context",
+        "UserPromptSubmit hook additional context: prompt context",
+      ),
+    );
+  },
+);
+
+test(
+  "NFR-2: a SubagentStart run that rejects writes one debug line and the run keeps its other parts",
+  { concurrency: false },
+  async (t) => {
+    // arrange
+    const { runtime, handler, context } = await subagentStartFixture(t, {
+      answer: () => Promise.reject(new Error("executor broke")),
+    });
+    runtime.appendPendingPromptContext(PROMPT_CONTEXT);
+    const readDiagnostics = observeRouterDebug(t);
+
+    // act
+    const message = await handler(RUNNER_TURN, context);
+
+    // assert
+    assert.deepStrictEqual(
+      {
+        message,
+        diagnostics: readDiagnostics().filter((line) => line.includes("SubagentStart")),
+      },
+      {
+        message: contextMessage("UserPromptSubmit hook additional context: prompt context"),
+        diagnostics: ["[hooks] SubagentStart: hook run failed: executor broke"],
+      },
+    );
+  },
+);
+
+test(
+  "HEVT-05: a registration that went stale while the SubagentStart hooks ran returns nothing",
+  { concurrency: false },
+  async (t) => {
+    // arrange
+    const { handler, context } = await subagentStartFixture(t, {
+      answer: (runtime) => {
+        runtime.advanceGeneration();
+        return Promise.resolve({ kind: "mutate", additionalContext: "house style" });
+      },
+    });
+
+    // act
+    const message = await handler(RUNNER_TURN, context);
+
+    // assert
+    assert.strictEqual(message, undefined);
+  },
+);
+
+// Ends the run of the child the fixture started with `stopReason`, then runs
+// its stop boundary, and returns what the boundary resolved to.
+async function settleChildRun(
+  registrations: readonly RecordedRegistration[],
+  context: ExtensionContext,
+  stopReason: StopReason = "stop",
+): Promise<unknown> {
+  await registeredHandler(registrations, "agent_end")(
+    { type: "agent_end", messages: [{ ...assistantForBookkeeping(), stopReason }] },
+    context,
+  );
+  return registeredHandler(registrations, "agent_before_settle")(
+    { type: "agent_before_settle", entries: [], continue: false, outcome: "completed" },
+    context,
+  );
+}
+
+for (const { title, sessionFile, transcriptPath } of [
+  {
+    title: "its own session file",
+    sessionFile: "/sessions/router-child.jsonl",
+    transcriptPath: { agent_transcript_path: "/sessions/router-child.jsonl" },
+  },
+  {
+    title: "no transcript path for a session with no file",
+    sessionFile: undefined,
+    transcriptPath: {},
+  },
+]) {
+  test(
+    `HEVT-06: a known child's stop boundary runs SubagentStop as itself with ${title}, and no Stop hook`,
+    { concurrency: false },
+    async (t) => {
+      // arrange
+      const { runtime, registrations, handler, context, calls, launcherFile } =
+        await subagentStartFixture(t, {
+          answer: () => Promise.resolve({ kind: "block", reason: "Add a summary line." }),
+        });
+      runtime.setRoutingBucket("SubagentStart", []);
+      runtime.setRoutingBucket("Stop", [routeEntry("Stop", "", "main-stop", "/router")]);
+      runtime.setRoutingBucket("SubagentStop", [
+        {
+          ...subagentStartEntry("child-stop", "demo:runner", "/router"),
+          claudeEvent: "SubagentStop",
+        },
+        {
+          ...subagentStartEntry("other-stop", "demo:other", "/router"),
+          claudeEvent: "SubagentStop",
+        },
+      ]);
+      const sessionContext = Object.assign(Object.create(context) as ExtensionContext, {
+        sessionManager: Object.assign(Object.create(context.sessionManager) as object, {
+          getSessionFile: () => sessionFile,
+        }),
+      });
+      await handler(RUNNER_TURN, sessionContext);
+
+      // act
+      const boundaryResult = await settleChildRun(registrations, sessionContext);
+
+      // assert
+      assert.deepStrictEqual(
+        { boundaryResult, calls },
+        {
+          boundaryResult: {
+            entries: [
+              {
+                type: "custom_message",
+                customType: "claude-hook-stop-block",
+                content: [{ type: "text", text: "Stop hook feedback:\nAdd a summary line." }],
+                display: false,
+                details: { pluginId: "child-stop" },
+              },
+            ],
+            continue: true,
+          },
+          calls: [
+            {
+              pluginId: "child-stop",
+              event: {
+                agent_id: "router-child",
+                agent_type: "demo:runner",
+                last_assistant_message: "answer",
+                stop_hook_active: false,
+                ...transcriptPath,
+              },
+              sessionId: "main-session",
+              transcriptPath: launcherFile,
+            },
+          ],
+        },
+      );
+    },
+  );
+}
+
+test(
+  "HEVT-06: a child whose identity is unknown runs no SubagentStop and leaves the cached ending",
+  { concurrency: false },
+  async (t) => {
+    // arrange
+    const { runtime, registrations, context, calls } = await subagentStartFixture(t, {
+      answer: () => Promise.resolve({ kind: "block", reason: "Add a summary line." }),
+    });
+    runtime.setRoutingBucket("SubagentStop", [
+      { ...subagentStartEntry("child-stop", "", "/router"), claudeEvent: "SubagentStop" },
+    ]);
+
+    // act
+    const boundaryResult = await settleChildRun(registrations, context);
+
+    // assert
+    assert.deepStrictEqual({ boundaryResult, calls }, { boundaryResult: undefined, calls: [] });
+    assert.strictEqual(runtime.takeLastAssistant()?.stopReason, "stop");
+  },
+);
+
+test(
+  "NFR-2: a child's stop boundary whose session cannot be read runs nothing and writes one debug line",
+  { concurrency: false },
+  async (t) => {
+    // arrange
+    const { runtime, registrations, handler, context, calls } = await subagentStartFixture(t, {
+      answer: () => Promise.resolve({ kind: "block", reason: "Add a summary line." }),
+    });
+    runtime.setRoutingBucket("SubagentStart", []);
+    runtime.setRoutingBucket("SubagentStop", [
+      { ...subagentStartEntry("child-stop", "", "/router"), claudeEvent: "SubagentStop" },
+    ]);
+    await handler(RUNNER_TURN, context);
+    const unreadable = Object.create(context, {
+      sessionManager: {
+        get(): never {
+          throw new Error("stale session");
+        },
+      },
+    }) as ExtensionContext;
+    const logged = captureDebugLog(t);
+
+    // act
+    const boundaryResult = await settleChildRun(registrations, unreadable);
+
+    // assert
+    assert.deepStrictEqual(
+      { boundaryResult, calls, logged },
+      {
+        boundaryResult: undefined,
+        calls: [],
+        logged: ["[hooks] SubagentStop: session read failed: stale session"],
+      },
+    );
+  },
+);
+
+for (const { stopReason, runs } of [
+  { stopReason: "error", runs: ["child-failure"] },
+  { stopReason: "aborted", runs: [] },
+] as const) {
+  test(
+    `HEVT-07: a known child whose run ends with ${stopReason} runs ${runs.length === 0 ? "no StopFailure" : "StopFailure"} and no SubagentStop`,
+    { concurrency: false },
+    async (t) => {
+      // arrange
+      const { runtime, registrations, handler, context, calls, launcherFile } =
+        await subagentStartFixture(t, {
+          answer: () => Promise.resolve({ kind: "block", reason: "Add a summary line." }),
+        });
+      runtime.setRoutingBucket("SubagentStart", []);
+      runtime.setRoutingBucket("StopFailure", [
+        routeEntry("StopFailure", "", "child-failure", "/router"),
+      ]);
+      runtime.setRoutingBucket("SubagentStop", [
+        { ...subagentStartEntry("child-stop", "", "/router"), claudeEvent: "SubagentStop" },
+      ]);
+      await handler(RUNNER_TURN, context);
+
+      // act
+      const boundaryResult = await settleChildRun(registrations, context, stopReason);
+      await registeredHandler(registrations, "agent_settled")({ type: "agent_settled" }, context);
+
+      // assert
+      assert.deepStrictEqual(
+        { boundaryResult, calls },
+        {
+          boundaryResult: undefined,
+          calls: runs.map((pluginId) => ({
+            pluginId,
+            event: { error: "unknown" },
+            sessionId: "main-session",
+            transcriptPath: launcherFile,
+          })),
+        },
+      );
+    },
+  );
+}
+
 test("registered handlers give stop_hook_active to the Stop hooks of the woken run only (D-BG-210)", async (t) => {
   // arrange
   const runtime = createHooksRuntime();
@@ -2177,6 +3026,7 @@ test("registered handlers give stop_hook_active to the Stop hooks of the woken r
       rawMatcher: "",
       handlerDecl: { type: "command", command: "stop-hook" },
       declarationIndex: 0,
+      origin: PLUGIN_HOOK_ORIGIN,
       ifPredicate: MATCH_ALL_IF,
       options: resolveOptions(undefined),
     },
@@ -2256,11 +3106,13 @@ test("registered turn_end sends a follow-up's context before the agent reads it 
   assert.deepStrictEqual(runtime.drainFollowUpContext(), []);
 });
 
-test("rebuildRoutingTables preserves stable plugin and declaration order in all eleven buckets", () => {
+test("rebuildRoutingTables preserves stable plugin and declaration order in all fifteen buckets", () => {
   // arrange
   const runtime = createHooksRuntime();
   const eventInventory = [
+    "Notification",
     "PostCompact",
+    "PostModelSwitch",
     "PostToolUse",
     "PostToolUseFailure",
     "PreCompact",
@@ -2269,6 +3121,8 @@ test("rebuildRoutingTables preserves stable plugin and declaration order in all 
     "SessionStart",
     "Stop",
     "StopFailure",
+    "SubagentStart",
+    "SubagentStop",
     "UserPromptExpansion",
     "UserPromptSubmit",
   ] satisfies readonly BucketAEvent[];
@@ -2439,6 +3293,390 @@ test("rebuildRoutingTables ignores prompt and Stop matcher text on every rebuild
   assert.deepStrictEqual(second, first);
 });
 
+test("names the plugin as the origin of each flattened hook (D-RG10-03)", () => {
+  // arrange
+  const runtime = createHooksRuntime();
+  const config: HooksConfig = {
+    PreToolUse: [{ matcher: "Bash", hooks: [{ type: "command", command: "pre" }] }],
+    Stop: [{ hooks: [{ type: "command", command: "stop" }] }],
+  };
+  seedPluginConfig(
+    runtime,
+    "user",
+    "catalog",
+    "demo",
+    asAbsolutePluginRoot("/router/user/demo"),
+    config,
+    new Map(),
+  );
+
+  // act
+  createHooksRouting(runtime, { readHooksJson }).rebuildRoutingTables();
+  const origins = (["PreToolUse", "Stop"] as const).map((event) =>
+    runtime.getRoutingBucket(event).map((entry) => entry.origin),
+  );
+
+  // assert
+  assert.deepStrictEqual(origins, [[{ kind: "plugin" }], [{ kind: "plugin" }]]);
+});
+
+function skillStart(overrides: Partial<SkillHooksInput> = {}): SkillHooksInput {
+  return {
+    scope: "user",
+    marketplace: "catalog",
+    pluginId: "alpha",
+    skill: "review",
+    resolvedSource: asAbsolutePluginRoot("/router/user/alpha"),
+    options: resolveOptions(undefined),
+    hooks: {
+      PreToolUse: [{ matcher: "Bash", hooks: [{ type: "command", command: "skill-pre" }] }],
+    },
+    cwd: "/router/work",
+    drops: 0,
+    ...overrides,
+  };
+}
+
+function routedHooks(
+  runtime: HooksRuntime,
+): { event: BucketAEvent; pluginId: string; command: string | undefined; origin: unknown }[] {
+  return Array.from(runtime.routingTableEntries()).flatMap(([event, entries]) =>
+    entries.map((entry) => ({
+      event,
+      pluginId: entry.pluginId,
+      command: entry.handlerDecl.command,
+      origin: entry.origin,
+    })),
+  );
+}
+
+test("D-RG10-03: routes a skill's hooks after every plugin's own hooks", () => {
+  // arrange
+  const runtime = createHooksRuntime();
+  seedPluginConfig(
+    runtime,
+    "user",
+    "catalog",
+    "zeta",
+    asAbsolutePluginRoot("/router/user/zeta"),
+    { PreToolUse: [{ matcher: "Bash", hooks: [{ type: "command", command: "plugin-pre" }] }] },
+    new Map(),
+  );
+  const routing = createHooksRouting(runtime, { readHooksJson });
+
+  // act
+  const outcome = routing.startSkillHooks(skillStart());
+
+  // assert
+  assert.deepStrictEqual(outcome, { kind: "registered", handlers: 1 });
+  assert.deepStrictEqual(routedHooks(runtime), [
+    { event: "PreToolUse", pluginId: "zeta", command: "plugin-pre", origin: { kind: "plugin" } },
+    {
+      event: "PreToolUse",
+      pluginId: "alpha",
+      command: "skill-pre",
+      origin: { kind: "skill", skill: "review", start: 1, group: 0, handler: 0 },
+    },
+  ]);
+});
+
+test("D-RG10-03: a skill start advances no generation and leaves the plugin cache as it was", () => {
+  // arrange
+  const runtime = createHooksRuntime();
+  const config: HooksConfig = {
+    Stop: [{ hooks: [{ type: "command", command: "plugin-stop" }] }],
+  };
+  seedPluginConfig(
+    runtime,
+    "user",
+    "catalog",
+    "alpha",
+    asAbsolutePluginRoot("/router/user/alpha"),
+    config,
+    new Map(),
+  );
+  const cacheBefore = Array.from(runtime.parsedConfigEntries());
+
+  // act
+  createHooksRouting(runtime, { readHooksJson }).startSkillHooks(skillStart());
+
+  // assert
+  assert.strictEqual(runtime.currentGeneration(), 0);
+  assert.deepStrictEqual(Array.from(runtime.parsedConfigEntries()), cacheBefore);
+});
+
+test("D-RG10-03: each registered start routes with its own start number, which a rebuild keeps", () => {
+  // arrange
+  const runtime = createHooksRuntime();
+  const routing = createHooksRouting(runtime, { readHooksJson });
+  routing.startSkillHooks(skillStart());
+  routing.startSkillHooks(skillStart({ skill: "audit" }));
+  routing.startSkillHooks(skillStart());
+
+  // act
+  routing.rebuildRoutingTables();
+
+  // assert
+  assert.deepStrictEqual(
+    routedHooks(runtime).map(({ origin }) => origin),
+    [
+      { kind: "skill", skill: "audit", start: 2, group: 0, handler: 0 },
+      { kind: "skill", skill: "review", start: 3, group: 0, handler: 0 },
+    ],
+  );
+});
+
+for (const { title, start, reason } of [
+  {
+    title: "a project-scope start in a project that Pi does not trust",
+    start: skillStart({ scope: "project" }),
+    reason: "Pi does not trust the project",
+  },
+  {
+    title: "a start with no runnable hook",
+    start: skillStart({ hooks: { Bogus: [] } }),
+    reason: "no hook of the value runs from a skill",
+  },
+]) {
+  test(`D-RG10-02: ${title} leaves no hook of the skill in any bucket`, () => {
+    // arrange
+    const runtime = createHooksRuntime();
+    const routing = createHooksRouting(runtime, { readHooksJson });
+    runtime.recordProjectTrust("/router/work", true);
+    routing.startSkillHooks({ ...start, hooks: skillStart().hooks });
+    runtime.recordProjectTrust("/router/work", false);
+
+    // act
+    const outcome = routing.startSkillHooks(start);
+
+    // assert
+    assert.deepStrictEqual(outcome, { kind: "none", reason });
+    assert.deepStrictEqual(routedHooks(runtime), []);
+  });
+}
+
+test("D-RG10-01: a skill start through one runtime routes nothing in another", () => {
+  // arrange
+  const runtime = createHooksRuntime();
+  const otherRuntime = createHooksRuntime();
+  const otherRouting = createHooksRouting(otherRuntime, { readHooksJson });
+
+  // act
+  createHooksRouting(runtime, { readHooksJson }).startSkillHooks(skillStart());
+  otherRouting.rebuildRoutingTables();
+
+  // assert
+  assert.deepStrictEqual(routedHooks(otherRuntime), []);
+  assert.deepStrictEqual(
+    routedHooks(runtime).map(({ command }) => command),
+    ["skill-pre"],
+  );
+});
+
+test("D-RG10-03: routes no handler whose slot once spent, and the other handlers keep their slots", () => {
+  // arrange
+  const runtime = createHooksRuntime();
+  const hooks = {
+    PreToolUse: [
+      {
+        matcher: "Bash",
+        hooks: [
+          { type: "command", command: "spent-pre" },
+          { type: "command", command: "kept-pre" },
+        ],
+      },
+      { matcher: "Read", hooks: [{ type: "command", command: "read-pre" }] },
+    ],
+  };
+
+  // act
+  createHooksRouting(runtime, { readHooksJson }).startSkillHooks(
+    skillStart({ hooks, spent: new Set(["PreToolUse|0|0"]) }),
+  );
+
+  // assert
+  assert.deepStrictEqual(
+    routedHooks(runtime).map(({ command, origin }) => ({ command, origin })),
+    [
+      {
+        command: "kept-pre",
+        origin: { kind: "skill", skill: "review", start: 1, group: 0, handler: 1 },
+      },
+      {
+        command: "read-pre",
+        origin: { kind: "skill", skill: "review", start: 1, group: 1, handler: 0 },
+      },
+    ],
+  );
+});
+
+test("D-RG10-03: a skill's Notification hook never reaches the bucket that the idle clock reads", () => {
+  // arrange
+  const runtime = createHooksRuntime();
+  const neverRun = { hooks: [{ type: "command", command: "never-run" }] };
+  const hooks = {
+    Notification: [neverRun],
+    SessionStart: [neverRun],
+    SubagentStart: [neverRun],
+    SubagentStop: [neverRun],
+    PreToolUse: [{ matcher: "Bash", hooks: [{ type: "command", command: "skill-pre" }] }],
+  };
+
+  // act
+  createHooksRouting(runtime, { readHooksJson }).startSkillHooks(skillStart({ hooks }));
+
+  // assert
+  assert.deepStrictEqual(runtime.getRoutingBucket("Notification"), []);
+  assert.deepStrictEqual(
+    routedHooks(runtime).map(({ event, command }) => ({ event, command })),
+    [{ event: "PreToolUse", command: "skill-pre" }],
+  );
+});
+
+test("D-RG10-02: removing a plugin's config drops its skill hooks from every bucket at the rebuild", () => {
+  // arrange
+  const runtime = createHooksRuntime();
+  seedPluginConfig(
+    runtime,
+    "user",
+    "catalog",
+    "alpha",
+    asAbsolutePluginRoot("/router/user/alpha"),
+    { Stop: [{ hooks: [{ type: "command", command: "plugin-stop" }] }] },
+    new Map(),
+  );
+  const routing = createHooksRouting(runtime, { readHooksJson });
+  routing.startSkillHooks(skillStart());
+  routing.startSkillHooks(skillStart({ skill: "audit" }));
+  routing.startSkillHooks(skillStart({ pluginId: "beta" }));
+  routing.startSkillHooks(skillStart({ marketplace: "mirror" }));
+
+  // act
+  routing.removePluginConfigFromCache("user", "catalog", "alpha");
+  routing.rebuildRoutingTables();
+
+  // assert
+  assert.deepStrictEqual(
+    routedHooks(runtime).map(({ pluginId, command, origin }) => ({ pluginId, command, origin })),
+    [
+      {
+        pluginId: "beta",
+        command: "skill-pre",
+        origin: { kind: "skill", skill: "review", start: 3, group: 0, handler: 0 },
+      },
+      {
+        pluginId: "alpha",
+        command: "skill-pre",
+        origin: { kind: "skill", skill: "review", start: 4, group: 0, handler: 0 },
+      },
+    ],
+  );
+});
+
+test("D-RG10-02: ending a skill's start takes its hooks out of every bucket and keeps the other skills' hooks", () => {
+  // arrange
+  const runtime = createHooksRuntime();
+  const routing = createHooksRouting(runtime, { readHooksJson });
+  routing.startSkillHooks(skillStart());
+  routing.startSkillHooks(skillStart({ skill: "audit" }));
+
+  // act
+  routing.endSkillHooks("user", "review");
+
+  // assert
+  assert.deepStrictEqual(
+    routedHooks(runtime).map(({ origin }) => origin),
+    [{ kind: "skill", skill: "audit", start: 2, group: 0, handler: 0 }],
+  );
+  assert.strictEqual(routing.pluginHookDrops(), 0);
+});
+
+test("D-RG10-02: a plugin removal moves the drop count, so a start that read the count before it registers none", () => {
+  // arrange
+  const runtime = createHooksRuntime();
+  const routing = createHooksRouting(runtime, { readHooksJson });
+  const drops = routing.pluginHookDrops();
+
+  // act
+  routing.removePluginConfigFromCache("user", "catalog", "beta");
+  const outcome = routing.startSkillHooks(skillStart({ drops }));
+
+  // assert
+  assert.deepStrictEqual(outcome, {
+    kind: "none",
+    reason: "a plugin's hooks were dropped while the start read its state",
+  });
+  assert.deepStrictEqual(routedHooks(runtime), []);
+});
+
+test("D-RG10-02: a project hydrate in a project that Pi does not trust moves the drop count", async (t) => {
+  // arrange
+  const runtime = createHooksRuntime();
+  const { root } = await createHermeticEnvironment(t, "hooks-router-skill-drop-count-");
+  const routing = createHooksRouting(runtime, { readHooksJson });
+  const drops = routing.pluginHookDrops();
+
+  // act
+  await createHooksHydration(runtime, EMPTY_STATE_READER).hydrateProjectScopeForCwd(root, false);
+
+  // assert
+  assert.strictEqual(routing.pluginHookDrops(), drops + 1);
+});
+
+test("D-RG10-03: the load's hydration rebuild routes the skill hooks again", async (t) => {
+  // arrange
+  const runtime = createHooksRuntime();
+  const { root } = await createHermeticEnvironment(t, "hooks-router-skill-hydrate-");
+  const { pi } = makeRecordingPi();
+  createHooksRouting(runtime, { readHooksJson }).startSkillHooks(skillStart());
+  runtime.setRoutingBucket("PreToolUse", []);
+
+  // act
+  await createHooksHydration(runtime, EMPTY_STATE_READER).registerHooksBridge(pi, { cwd: root });
+
+  // assert
+  assert.deepStrictEqual(
+    routedHooks(runtime).map(({ command, origin }) => ({ command, origin })),
+    [
+      {
+        command: "skill-pre",
+        origin: { kind: "skill", skill: "review", start: 1, group: 0, handler: 0 },
+      },
+    ],
+  );
+});
+
+for (const { trusted, commands } of [
+  { trusted: true, commands: ["project-pre", "skill-pre"] },
+  { trusted: false, commands: ["skill-pre"] },
+]) {
+  test(`D-RG10-03: a project hydrate whose trust answer is ${trusted} keeps the user-scope skill hooks and ${trusted ? "keeps" : "drops"} the project-scope ones`, async (t) => {
+    // arrange
+    const runtime = createHooksRuntime();
+    const { root } = await createHermeticEnvironment(t, "hooks-router-skill-trust-");
+    const routing = createHooksRouting(runtime, { readHooksJson });
+    runtime.recordProjectTrust(root, true);
+    const projectHooks = {
+      PreToolUse: [{ matcher: "Bash", hooks: [{ type: "command", command: "project-pre" }] }],
+    };
+    routing.startSkillHooks(skillStart({ scope: "project", cwd: root, hooks: projectHooks }));
+    routing.startSkillHooks(skillStart({ cwd: root }));
+
+    // act
+    await createHooksHydration(runtime, EMPTY_STATE_READER).hydrateProjectScopeForCwd(
+      root,
+      trusted,
+    );
+    routing.rebuildRoutingTables();
+
+    // assert
+    assert.deepStrictEqual(
+      routedHooks(runtime).map(({ command }) => command),
+      commands,
+    );
+  });
+}
+
 test("D-PG6-19: rebuildRoutingTables parses a UserPromptExpansion matcher as a command name", () => {
   // arrange
   const runtime = createHooksRuntime();
@@ -2483,6 +3721,78 @@ test("D-PG6-19: rebuildRoutingTables parses a UserPromptExpansion matcher as a c
     ],
     [{ command: "tool-list", matcher: { kind: "tool-set", toolNames: new Set(["bash"]) } }],
   ]);
+});
+
+test("rebuildRoutingTables parses the matchers of every admitted event by the event's matcher rule", () => {
+  // arrange
+  const runtime = createHooksRuntime();
+  const rawMatchers = ["", "*", "Bash|startup", "demo:.*", "["];
+  const matchAll: ParsedMatcher = { kind: "match-all" };
+  const demoRegex: ParsedMatcher = { kind: "regex", pattern: /demo:.*/ };
+  const invalid: ParsedMatcher = { kind: "invalid-pattern" };
+  // One verdict for each of `rawMatchers`, by matcher rule.
+  const byTool: ParsedMatcher[] = [
+    matchAll,
+    matchAll,
+    { kind: "tool-set", toolNames: new Set(["bash"]) },
+    demoRegex,
+    invalid,
+  ];
+  const byName: ParsedMatcher[] = [
+    matchAll,
+    matchAll,
+    { kind: "name-set", names: new Set(["Bash", "startup"]) },
+    demoRegex,
+    invalid,
+  ];
+  const ignored: ParsedMatcher[] = rawMatchers.map(() => matchAll);
+  const verdictsOf: Record<BucketAEvent, ParsedMatcher[]> = {
+    SessionStart: byTool,
+    UserPromptSubmit: ignored,
+    PreToolUse: byTool,
+    PostToolUse: byTool,
+    PostToolUseFailure: byTool,
+    PreCompact: byTool,
+    PostCompact: byTool,
+    SessionEnd: byTool,
+    Stop: ignored,
+    StopFailure: byTool,
+    UserPromptExpansion: byName,
+    PostModelSwitch: byName,
+    SubagentStart: byName,
+    SubagentStop: byName,
+    Notification: byName,
+  };
+  const config: HooksConfig = Object.fromEntries(
+    BUCKET_A_EVENTS.map((event) => [
+      event,
+      rawMatchers.map((matcher) => ({
+        matcher,
+        hooks: [{ type: "command" as const, command: `${event} ${matcher}` }],
+      })),
+    ]),
+  );
+  seedPluginConfig(
+    runtime,
+    "project",
+    "catalog",
+    "every-event",
+    asAbsolutePluginRoot("/router/project/every-event"),
+    config,
+    new Map(),
+  );
+
+  // act
+  createHooksRouting(runtime, { readHooksJson }).rebuildRoutingTables();
+  const routed = BUCKET_A_EVENTS.map((event) =>
+    runtime.getRoutingBucket(event).map((entry) => entry.matcher),
+  );
+
+  // assert
+  assert.deepStrictEqual(
+    routed,
+    BUCKET_A_EVENTS.map((event) => verdictsOf[event]),
+  );
 });
 
 test("D-PG10-10 rebuildRoutingTables gives every routing entry of a plugin its options", () => {
@@ -2547,7 +3857,9 @@ test("rebuildRoutingTables tolerates valid record keys and sparse arrays defensi
 
   // assert
   assert.deepStrictEqual(table, [
+    { event: "Notification", commands: [] },
     { event: "PostCompact", commands: [] },
+    { event: "PostModelSwitch", commands: [] },
     { event: "PostToolUse", commands: [] },
     { event: "PostToolUseFailure", commands: [] },
     { event: "PreCompact", commands: [] },
@@ -2556,6 +3868,8 @@ test("rebuildRoutingTables tolerates valid record keys and sparse arrays defensi
     { event: "SessionStart", commands: [] },
     { event: "Stop", commands: [] },
     { event: "StopFailure", commands: [] },
+    { event: "SubagentStart", commands: [] },
+    { event: "SubagentStop", commands: [] },
     { event: "UserPromptExpansion", commands: [] },
     { event: "UserPromptSubmit", commands: [] },
   ]);
@@ -2841,7 +4155,7 @@ test(
     assert.strictEqual(sessionStartUpdate, undefined);
     assert.deepStrictEqual(Array.from(runtime.parsedConfigEntries()), []);
     assert.deepStrictEqual(messages, []);
-    assert.strictEqual(registrations.length, 15);
+    assert.strictEqual(registrations.length, 17);
     assert.deepStrictEqual(diagnostics, [
       `[hooks] hydrate: loadState failed for scope=project extensionRoot=${path.basename(factoryProjectLocations.extensionRoot)}: factory project state refused`,
     ]);
@@ -2930,7 +4244,7 @@ test("same-runtime registration invalidates an earlier callback before lazy hydr
     locationsFor("project", projectRoot).extensionRoot,
   ]);
   assert.deepStrictEqual(messages, []);
-  assert.strictEqual(registrations.length, 30);
+  assert.strictEqual(registrations.length, 34);
 });
 
 test(
@@ -3027,7 +4341,7 @@ test(
     assert.deepStrictEqual(Array.from(runtime.parsedConfigEntries()), []);
     assert.deepStrictEqual(runtime.getRoutingBucket("PreToolUse"), []);
     assert.deepStrictEqual(messages, []);
-    assert.strictEqual(registrations.length, 30);
+    assert.strictEqual(registrations.length, 34);
   },
 );
 
@@ -3537,6 +4851,7 @@ test("separate runtimes keep their current callbacks live and route through thei
     rawMatcher: "Bash",
     handlerDecl: { type: "command", command: `run-${pluginId}` },
     declarationIndex: 0,
+    origin: PLUGIN_HOOK_ORIGIN,
     ifPredicate: MATCH_ALL_IF,
     options: resolveOptions(undefined),
   });
@@ -3614,6 +4929,7 @@ function setMatchAllToolBuckets(runtime: HooksRuntime, cwd: string): void {
         rawMatcher: "*",
         handlerDecl: { type: "command", command: "guard" },
         declarationIndex: 0,
+        origin: PLUGIN_HOOK_ORIGIN,
         ifPredicate: MATCH_ALL_IF,
         options: resolveOptions(undefined),
       },
@@ -3703,6 +5019,255 @@ test("a new bridge load reads the proxy rule again and its stale handlers read n
   assert.deepStrictEqual(reads, { getAllTools: 6, getCommands: 2 });
 });
 
+// A foreground pi-subagents call, its one update, and its result, whose child
+// has the session file `sessionFile`.
+function foregroundChildEvents(sessionFile: string): {
+  readonly update: ToolExecutionUpdateEvent;
+  readonly result: ToolResultEvent;
+} {
+  const input = { agent: "demo:plain", task: "Write the summary." };
+  const snapshot = { agent: "demo:plain", sessionFile, finalOutput: "Done." };
+  return {
+    update: {
+      type: "tool_execution_update",
+      toolCallId: "child-call",
+      toolName: "subagent",
+      args: input,
+      partialResult: { content: [], details: { mode: "single", results: [snapshot] } },
+    },
+    result: {
+      type: "tool_result",
+      toolCallId: "child-call",
+      toolName: "subagent",
+      input,
+      content: [{ type: "text", text: "Done." }],
+      isError: false,
+      details: { mode: "single", results: [snapshot] },
+    },
+  };
+}
+
+test("HEVT-05 / HMAT-01: an update of a foreground child runs SubagentStart, and its result runs SubagentStop, then PostToolUse with the child id", async (t) => {
+  // arrange
+  const { root } = await createHermeticEnvironment(t, "hooks-router-foreground-child-");
+  const cwd = path.join(root, "project");
+  const sessionFile = path.join(root, "child.jsonl");
+  await writeFile(sessionFile, '{"type":"session","id":"child-session"}\n', "utf8");
+  const runtime = createHooksRuntime();
+  const recording = makeRecordingPi();
+  const pi = Object.assign(recording.pi, {
+    getAllTools: (): ToolInfo[] => [
+      {
+        name: "subagent",
+        sourceInfo: { path: "<inline:pi-subagents:fanout-child>" },
+      } as unknown as ToolInfo,
+    ],
+    getCommands: (): SlashCommandInfo[] => [],
+  });
+  const ran: string[] = [];
+  const responses: unknown[] = [];
+  await createHooksHydration(runtime, EMPTY_STATE_READER).registerHooksBridge(pi, {
+    cwd,
+    executor: (entry, event) => {
+      ran.push(entry.claudeEvent);
+      if (entry.claudeEvent === "PostToolUse") {
+        const { toolName, hookAgentId } = event as ToolResultEvent & HookToolFacts;
+        responses.push({ toolName, hookAgentId });
+      }
+
+      return Promise.resolve({ kind: "noop" });
+    },
+  });
+  for (const claudeEvent of ["SubagentStart", "SubagentStop"] as const) {
+    runtime.setRoutingBucket(claudeEvent, [routeEntry(claudeEvent, "", claudeEvent, cwd)]);
+  }
+
+  runtime.setRoutingBucket("PostToolUse", [routeEntry("PostToolUse", "*", "PostToolUse", cwd)]);
+  const { update, result } = foregroundChildEvents(sessionFile);
+  const context = makeContext(cwd, root);
+
+  // act
+  const updateOutput = await registeredHandler(recording.registrations, "tool_execution_update")(
+    update,
+    context,
+  );
+  const ranAtUpdate = [...ran];
+  await registeredHandler(recording.registrations, "tool_result")(result, context);
+
+  // assert
+  assert.strictEqual(updateOutput, undefined);
+  assert.deepStrictEqual(ranAtUpdate, ["SubagentStart"]);
+  assert.deepStrictEqual(ran, ["SubagentStart", "SubagentStop", "PostToolUse"]);
+  assert.deepStrictEqual(responses, [{ toolName: "Agent", hookAgentId: "child-session" }]);
+});
+
+// One update of a foreground workflow whose child `task-1`, of run
+// `run-task-1`, runs in the parent's process with the session file
+// `sessionFile`.
+function workflowChildUpdate(sessionFile: string): ToolExecutionUpdateEvent {
+  const child = {
+    childId: "task-1",
+    state: "running",
+    runId: "run-task-1",
+    agent: "demo:plain",
+    sessionFile,
+    activity: { toolCount: 1 },
+  };
+  return {
+    type: "tool_execution_update",
+    toolCallId: "workflow-call",
+    toolName: "subagent",
+    args: { tasks: [{ agent: "demo:plain", task: "Read." }], async: false },
+    partialResult: {
+      content: [],
+      details: {
+        mode: "workflow",
+        results: [],
+        workflowChildren: { version: 1, children: [child] },
+      },
+    },
+  };
+}
+
+for (const { title, isBackgroundRun, expected } of [
+  {
+    title: "with no bus reader treats the run as in-process",
+    isBackgroundRun: undefined,
+    expected: ["SubagentStart"],
+  },
+  {
+    title: "passes its bus reader, so a background run starts no child",
+    isBackgroundRun: (runId: string) => runId === "run-task-1",
+    expected: [],
+  },
+]) {
+  test(`HEVT-07: a registration ${title}`, async (t) => {
+    // arrange
+    const { root } = await createHermeticEnvironment(t, "hooks-router-workflow-child-");
+    const cwd = path.join(root, "project");
+    const sessionFile = path.join(root, "child.jsonl");
+    await writeFile(sessionFile, '{"type":"session","id":"child-session"}\n', "utf8");
+    const runtime = createHooksRuntime();
+    const recording = makeRecordingPi();
+    const pi = Object.assign(recording.pi, {
+      getAllTools: (): ToolInfo[] => [
+        {
+          name: "subagent",
+          sourceInfo: { path: "<inline:pi-subagents:fanout-child>" },
+        } as unknown as ToolInfo,
+      ],
+      getCommands: (): SlashCommandInfo[] => [],
+    });
+    const ran: string[] = [];
+    await createHooksHydration(runtime, EMPTY_STATE_READER).registerHooksBridge(pi, {
+      cwd,
+      executor: (entry) => {
+        ran.push(entry.claudeEvent);
+        return Promise.resolve({ kind: "noop" });
+      },
+      ...(isBackgroundRun === undefined ? {} : { isBackgroundRun }),
+    });
+    runtime.setRoutingBucket("SubagentStart", [
+      routeEntry("SubagentStart", "", "SubagentStart", cwd),
+    ]);
+
+    // act
+    await registeredHandler(recording.registrations, "tool_execution_update")(
+      workflowChildUpdate(sessionFile),
+      makeContext(cwd, root),
+    );
+
+    // assert
+    assert.deepStrictEqual(ran, expected);
+  });
+}
+
+test("HEVT-07: a subagent_launch call of a workflow waits for the end in progress of an earlier child, with no PreToolUse hook", async (t) => {
+  // arrange
+  const { root } = await createHermeticEnvironment(t, "hooks-router-workflow-launch-");
+  const cwd = path.join(root, "project");
+  const sessionFile = path.join(root, "child.jsonl");
+  await writeFile(sessionFile, '{"type":"session","id":"child-session"}\n', "utf8");
+  const runtime = createHooksRuntime();
+  const recording = makeRecordingPi();
+  const pi = Object.assign(recording.pi, {
+    getAllTools: (): ToolInfo[] => [
+      {
+        name: "subagent",
+        sourceInfo: { path: "<inline:pi-subagents:fanout-child>" },
+      } as unknown as ToolInfo,
+    ],
+    getCommands: (): SlashCommandInfo[] => [],
+  });
+  const steps: string[] = [];
+  let release = (): void => undefined;
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  let begin = (): void => undefined;
+  const begun = new Promise<void>((resolve) => {
+    begin = resolve;
+  });
+  await createHooksHydration(runtime, EMPTY_STATE_READER).registerHooksBridge(pi, {
+    cwd,
+    executor: async (entry) => {
+      if (entry.claudeEvent === "SubagentStop") {
+        steps.push("SubagentStop begins");
+        begin();
+        await held;
+        steps.push("SubagentStop ends");
+      }
+
+      return { kind: "noop" };
+    },
+  });
+  for (const claudeEvent of ["SubagentStart", "SubagentStop"] as const) {
+    runtime.setRoutingBucket(claudeEvent, [routeEntry(claudeEvent, "", claudeEvent, cwd)]);
+  }
+
+  const context = makeContext(cwd, root);
+  const onUpdate = registeredHandler(recording.registrations, "tool_execution_update");
+  const running = workflowChildUpdate(sessionFile);
+  await onUpdate(running, context);
+  const ending = onUpdate(
+    {
+      ...running,
+      partialResult: {
+        content: [],
+        details: {
+          mode: "workflow",
+          results: [],
+          workflowChildren: {
+            version: 1,
+            children: [{ childId: "task-1", state: "completed", runId: "run-task-1", sessionFile }],
+          },
+        },
+      },
+    },
+    context,
+  );
+  const launch: ToolCallEvent = {
+    type: "tool_call",
+    toolCallId: "workflow-call/2",
+    parentToolCallId: "workflow-call",
+    toolName: "subagent_launch",
+    input: { workflowRunId: "workflow-call", key: "task-2", agent: "demo:plain" },
+  } as unknown as ToolCallEvent;
+
+  // act
+  const approval = Promise.resolve(
+    registeredHandler(recording.registrations, "tool_call")(launch, context),
+  ).then(() => {
+    steps.push("launch approved");
+  });
+  await begun;
+  release();
+  await Promise.all([ending, approval]);
+
+  // assert
+  assert.deepStrictEqual(steps, ["SubagentStop begins", "SubagentStop ends", "launch approved"]);
+});
+
 test("registering the bridge reads neither Pi's tools nor its commands (MSEL-01)", async (t) => {
   // arrange
   const { root } = await createHermeticEnvironment(t, "hooks-router-proxy-rule-register-");
@@ -3762,6 +5327,7 @@ test(
         { event: "input", handlerType: "function" },
         { event: "input", handlerType: "function" },
         { event: "tool_call", handlerType: "function" },
+        { event: "tool_execution_update", handlerType: "function" },
         { event: "tool_result", handlerType: "function" },
         { event: "before_agent_start", handlerType: "function" },
         { event: "turn_start", handlerType: "function" },
@@ -3769,6 +5335,7 @@ test(
         { event: "agent_end", handlerType: "function" },
         { event: "agent_before_settle", handlerType: "function" },
         { event: "agent_settled", handlerType: "function" },
+        { event: "model_select", handlerType: "function" },
         { event: "input", handlerType: "function" },
       ],
     );
@@ -3819,7 +5386,7 @@ test(
     assert.deepStrictEqual(dispatched, ["project", "user"]);
     assert.strictEqual(userSharedBytes, "regular-file-boundary");
     assert.strictEqual(projectSharedStat.isDirectory(), true);
-    assert.strictEqual(registrations.length, 15);
+    assert.strictEqual(registrations.length, 17);
   },
 );
 
@@ -3952,7 +5519,7 @@ for (const mode of ["tui", "print", "json", "rpc"] as const) {
     assert.deepStrictEqual(messages, []);
     assert.deepStrictEqual(capture.entries, []);
     capture.assertValid();
-    assert.strictEqual(registrations.length, 15);
+    assert.strictEqual(registrations.length, 17);
   });
 }
 
@@ -4131,14 +5698,14 @@ test("SessionStart runs for each session start that Pi sends, a repeat included 
 
   // assert
   assert.deepStrictEqual(dispatched, [
-    `${sessionId} {"source":"clear"} project`,
-    `${sessionId} {"source":"clear"} user`,
-    `${sessionId} {"source":"clear"} project`,
-    `${sessionId} {"source":"clear"} user`,
-    `${sessionId} {"source":"fork"} project`,
-    `${sessionId} {"source":"fork"} user`,
-    'router-other-session {"source":"fork"} project',
-    'router-other-session {"source":"fork"} user',
+    `${sessionId} {"source":"clear","mcpToolHooks":"left-out"} project`,
+    `${sessionId} {"source":"clear","mcpToolHooks":"left-out"} user`,
+    `${sessionId} {"source":"clear","mcpToolHooks":"left-out"} project`,
+    `${sessionId} {"source":"clear","mcpToolHooks":"left-out"} user`,
+    `${sessionId} {"source":"fork","mcpToolHooks":"left-out"} project`,
+    `${sessionId} {"source":"fork","mcpToolHooks":"left-out"} user`,
+    'router-other-session {"source":"fork","mcpToolHooks":"left-out"} project',
+    'router-other-session {"source":"fork","mcpToolHooks":"left-out"} user',
   ]);
 });
 
@@ -4174,11 +5741,179 @@ for (const { reason, source } of [
 
     // assert
     assert.deepStrictEqual(dispatched, [
-      { scope: "project", event: { source } },
-      { scope: "user", event: { source } },
+      { scope: "project", event: { source, mcpToolHooks: "left-out" } },
+      { scope: "user", event: { source, mcpToolHooks: "left-out" } },
     ]);
   });
 }
+
+// A model of the faux provider.
+function fauxModel(id: string): NonNullable<ExtensionContext["model"]> {
+  return {
+    id,
+    name: id,
+    api: "anthropic-messages",
+    provider: "faux",
+    baseUrl: "http://localhost:0",
+    input: ["text"],
+    cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+    reasoning: false,
+    contextWindow: 128_000,
+    maxTokens: 16_384,
+  };
+}
+
+// The router context of a saved session that switched from `faux-1` to
+// `claude-opus-4-6` and holds a prompt, restored on `claude-opus-4-6`.
+function restoredOnOpus(context: ExtensionContext, root: string): ExtensionContext {
+  const sessionManager = SessionManager.inMemory(root, { id: "router-restored-session" });
+  sessionManager.appendModelChange("faux", "faux-1");
+  sessionManager.appendModelChange("faux", "claude-opus-4-6");
+  sessionManager.appendMessage({ role: "user", content: "hello", timestamp: 0 });
+  const models = [fauxModel("faux-1"), fauxModel("claude-opus-4-6")];
+  const restored: Partial<ExtensionContext> = {
+    sessionManager,
+    model: fauxModel("claude-opus-4-6"),
+    scopedModels: [],
+    modelRegistry: {
+      find: (provider: string, id: string) =>
+        models.find((model) => model.provider === provider && model.id === id),
+      hasConfiguredAuth: () => true,
+    } as unknown as ExtensionContext["modelRegistry"],
+  };
+  return new Proxy(context, {
+    get(target, property, receiver): unknown {
+      return Object.hasOwn(restored, property)
+        ? Reflect.get(restored, property)
+        : Reflect.get(target, property, receiver);
+    },
+  });
+}
+
+// Registers the bridge over a session fixture whose plugin also has a
+// PostModelSwitch hook, with settings that name `faux-1` as the default
+// model, and returns its session_start handler, the context of a session
+// restored on `claude-opus-4-6`, and each dispatch's event, scope, and input.
+// A PostModelSwitch hook never settles, so a handler that waited for it
+// would never return.
+async function resumeRouter(t: TestContext): Promise<{
+  readonly sessionStart: (...args: unknown[]) => unknown;
+  readonly context: ExtensionContext;
+  readonly dispatched: readonly string[];
+}> {
+  const { root, projectRoot } = await makeSessionStartFixture(t, [
+    { event: "PostModelSwitch", handlers: 1 },
+  ]);
+  const { pi, registrations } = makeRecordingPi();
+  const host = Object.assign(pi, {
+    getSettings: () => ({ defaultProvider: "faux", defaultModel: "faux-1" }),
+  });
+  const dispatched: string[] = [];
+  await createHooksHydration(createHooksRuntime(), {
+    loadState,
+    readHooksJson,
+    readMcpServerNames: readStoredServerNames,
+  }).registerHooksBridge(host, {
+    cwd: projectRoot,
+    processStartedAt: 0,
+    executor: (entry, event) => {
+      dispatched.push(`${entry.claudeEvent} ${entry.scope} ${JSON.stringify(event)}`);
+      return entry.claudeEvent === "PostModelSwitch"
+        ? new Promise<HookExecResult>(() => undefined)
+        : Promise.resolve({ kind: "noop" });
+    },
+  });
+  return {
+    sessionStart: registeredHandler(registrations, "session_start"),
+    context: restoredOnOpus(makeContext(projectRoot, root), root),
+    dispatched,
+  };
+}
+
+const RESUME_SWITCH =
+  '{"from_model":"faux-1","to_model":"claude-opus-4-6","requested_model":"claude-opus-4-6","source":"resume"}';
+
+for (const reason of ["resume", "startup"] as const) {
+  test(`D-RG3-04: a session that Pi ${reason === "resume" ? "resumes" : "continues at startup"} on another model runs the PostModelSwitch hooks with source resume after its SessionStart hooks, without waiting for them`, async (t) => {
+    // arrange
+    const { sessionStart, context, dispatched } = await resumeRouter(t);
+
+    // act
+    await sessionStart({ type: "session_start", reason }, context);
+    await new Promise((resolve) => setImmediate(resolve));
+
+    // assert
+    assert.deepStrictEqual(dispatched, [
+      'SessionStart project {"source":"resume","mcpToolHooks":"left-out"}',
+      'SessionStart user {"source":"resume","mcpToolHooks":"left-out"}',
+      `PostModelSwitch project ${RESUME_SWITCH}`,
+      `PostModelSwitch user ${RESUME_SWITCH}`,
+    ]);
+  });
+}
+
+for (const [reason, source] of [
+  ["fork", "fork"],
+  ["new", "clear"],
+] as const) {
+  test(`D-RG3-04: a ${reason} session start runs no PostModelSwitch hook`, async (t) => {
+    // arrange
+    const { sessionStart, context, dispatched } = await resumeRouter(t);
+
+    // act
+    await sessionStart({ type: "session_start", reason }, context);
+    await new Promise((resolve) => setImmediate(resolve));
+
+    // assert
+    assert.deepStrictEqual(dispatched, [
+      `SessionStart project {"source":"${source}","mcpToolHooks":"left-out"}`,
+      `SessionStart user {"source":"${source}","mcpToolHooks":"left-out"}`,
+    ]);
+  });
+}
+
+test("D-RG3-04: a resumed pi-subagents child runs no PostModelSwitch hook", async (t) => {
+  // arrange
+  setVariable(t, "PI_SUBAGENT_CHILD", "1");
+  const { sessionStart, context, dispatched } = await resumeRouter(t);
+
+  // act
+  await sessionStart({ type: "session_start", reason: "resume" }, context);
+  await new Promise((resolve) => setImmediate(resolve));
+
+  // assert
+  assert.deepStrictEqual(dispatched, []);
+});
+
+test("NFR-2: a resume check whose context throws is logged and the session start returns", async (t) => {
+  // arrange
+  const logged = captureDebugLog(t);
+  const { sessionStart, context, dispatched } = await resumeRouter(t);
+  const stale = new Proxy(context, {
+    get(target, property, receiver): unknown {
+      if (property === "scopedModels") {
+        throw new Error("stale context");
+      }
+
+      return Reflect.get(target, property, receiver);
+    },
+  });
+
+  // act
+  await sessionStart({ type: "session_start", reason: "resume" }, stale);
+
+  // assert
+  assert.deepStrictEqual(
+    { dispatched, logged },
+    {
+      dispatched: [
+        'SessionStart project {"source":"resume","mcpToolHooks":"left-out"}',
+        'SessionStart user {"source":"resume","mcpToolHooks":"left-out"}',
+      ],
+      logged: ["[hooks] PostModelSwitch: resume check failed: stale context"],
+    },
+  );
+});
 
 const LAUNCH_HEADER_TIME = "2026-11-14T10:00:00.000Z";
 
@@ -4220,8 +5955,8 @@ type DispatchAnswer = (entry: RoutingEntry) => Promise<HookExecResult>;
 
 // Registers the bridge with `processStartedAt` and returns its runtime, the
 // bridge, its session_start handler, and the scope and event of each
-// SessionStart dispatch. Each dispatch is answered with `noop` until
-// `answerWith` names another answer.
+// SessionStart dispatch, with the messages that Pi was sent. Each dispatch is
+// answered with `noop` until `answerWith` names another answer.
 async function launchRouter(
   t: TestContext,
   processStartedAt: number,
@@ -4233,9 +5968,10 @@ async function launchRouter(
   readonly sessionStart: (...args: unknown[]) => unknown;
   readonly dispatched: readonly { readonly scope: string; readonly event: unknown }[];
   readonly answerWith: (next: DispatchAnswer) => void;
+  readonly messages: readonly unknown[];
 }> {
   const { root, projectRoot } = await makeSessionStartFixture(t);
-  const { pi, registrations } = makeRecordingPi();
+  const { pi, registrations, messages } = makeRecordingPi();
   const dispatched: { readonly scope: string; readonly event: unknown }[] = [];
   let answer: DispatchAnswer = () => Promise.resolve({ kind: "noop" });
   const runtime = createHooksRuntime();
@@ -4261,6 +5997,7 @@ async function launchRouter(
     answerWith: (next) => {
       answer = next;
     },
+    messages,
   };
 }
 
@@ -4310,26 +6047,28 @@ async function sessionWithAddedPlugin(
   return { bridge, runtime, root, projectRoot, context, dispatched, answerWith };
 }
 
-// What one dispatch received: its scope, its source, and the plugins a late
-// run names.
+// What one dispatch received: its scope, its source, the plugins a late run
+// names, and its side of the MCP tool hooks.
 function dispatchSummary(dispatch: { readonly scope: string; readonly event: unknown }): {
   readonly scope: string;
   readonly source: string;
   readonly plugins: readonly string[];
+  readonly mcpToolHooks: string | undefined;
 } {
   const event = dispatch.event as ClaudeSessionStartEvent;
   return {
     scope: dispatch.scope,
     source: event.source,
     plugins: [...(event.newPluginsOnly ?? [])],
+    mcpToolHooks: event.mcpToolHooks,
   };
 }
 
 // The two dispatches of the session's own SessionStart, project scope first.
 function sessionRuns(source: string): readonly ReturnType<typeof dispatchSummary>[] {
   return [
-    { scope: "project", source, plugins: [] },
-    { scope: "user", source, plugins: [] },
+    { scope: "project", source, plugins: [], mcpToolHooks: "left-out" },
+    { scope: "user", source, plugins: [], mcpToolHooks: "left-out" },
   ];
 }
 
@@ -4383,8 +6122,8 @@ for (const { launch, header, holdsMessage, processStartedAt, source } of [
 
     // assert
     assert.deepStrictEqual(dispatched, [
-      { scope: "project", event: { source } },
-      { scope: "user", event: { source } },
+      { scope: "project", event: { source, mcpToolHooks: "left-out" } },
+      { scope: "user", event: { source, mcpToolHooks: "left-out" } },
     ]);
   });
 }
@@ -4403,7 +6142,7 @@ for (const mode of ["print", "json", "rpc"] as const) {
     // assert
     assert.deepStrictEqual(dispatched.map(dispatchSummary), [
       ...sessionRuns("startup"),
-      { scope: "project", source: "startup", plugins: ["added@catalog"] },
+      { scope: "project", source: "startup", plugins: ["added@catalog"], mcpToolHooks: "left-out" },
     ]);
   });
 }
@@ -4423,7 +6162,7 @@ test("a load after a resumed launch sends source resume (HOOKLATESS-D1)", async 
   // assert
   assert.deepStrictEqual(dispatched.map(dispatchSummary), [
     ...sessionRuns("resume"),
-    { scope: "project", source: "resume", plugins: ["added@catalog"] },
+    { scope: "project", source: "resume", plugins: ["added@catalog"], mcpToolHooks: "left-out" },
   ]);
 });
 
@@ -4470,7 +6209,7 @@ test("a second load runs no late SessionStart (HOOKLATESS-D1)", async (t) => {
   // assert
   assert.deepStrictEqual(dispatched.map(dispatchSummary), [
     ...sessionRuns("startup"),
-    { scope: "project", source: "startup", plugins: ["added@catalog"] },
+    { scope: "project", source: "startup", plugins: ["added@catalog"], mcpToolHooks: "left-out" },
   ]);
 });
 
@@ -4552,7 +6291,12 @@ test("a late SessionStart that ends within 10 seconds holds the load until it en
     {
       dispatched: [
         ...sessionRuns("startup"),
-        { scope: "project", source: "startup", plugins: ["added@catalog"] },
+        {
+          scope: "project",
+          source: "startup",
+          plugins: ["added@catalog"],
+          mcpToolHooks: "left-out",
+        },
       ],
       heldForNextPrompt: false,
     },
@@ -4594,7 +6338,12 @@ test("a late SessionStart that passes 10 seconds lets the load end while its hoo
       ended: false,
       dispatched: [
         ...sessionRuns("startup"),
-        { scope: "project", source: "startup", plugins: ["added@catalog"] },
+        {
+          scope: "project",
+          source: "startup",
+          plugins: ["added@catalog"],
+          mcpToolHooks: "left-out",
+        },
       ],
       heldForNextPrompt: true,
     },
@@ -4617,6 +6366,259 @@ test("a late SessionStart whose hooks fail debug-logs the failure and the load e
 
   // assert
   assert.deepStrictEqual(debugLines(), ["[hooks] late SessionStart failed: hook runner lost"]);
+});
+
+// The hook of one dispatch of a session that `sessionWithMcpToolHook` starts.
+type HookRun = readonly [plugin: string, type: string, event: string];
+
+// Registers the bridge, gives the project's plugin `session` an MCP tool hook
+// on SessionStart for each of `tools` beside its command hook, and runs the
+// session's SessionStart for Pi's `reason` in `mode`.
+async function sessionWithMcpToolHook(
+  t: TestContext,
+  {
+    mode,
+    reason,
+    tools = ["prime"],
+  }: {
+    readonly mode: string;
+    readonly reason: SessionStartEvent["reason"];
+    readonly tools?: readonly string[];
+  },
+): Promise<{
+  readonly bridge: HooksBridge;
+  readonly runtime: HooksRuntime;
+  readonly projectRoot: string;
+  readonly context: ExtensionContext;
+  readonly runs: readonly HookRun[];
+  readonly answerWith: (next: DispatchAnswer) => void;
+  readonly messages: readonly unknown[];
+  readonly notices: readonly string[];
+}> {
+  const { root, projectRoot, runtime, bridge, sessionStart, dispatched, answerWith, messages } =
+    await launchRouter(t, 0);
+  await writeFile(
+    path.join(locationsFor("project", projectRoot).hooksDir, "session-hooks", "hooks.json"),
+    JSON.stringify({
+      SessionStart: [
+        {
+          hooks: [
+            { type: "command", command: "prime" },
+            ...tools.map((tool) => ({ type: "mcp_tool", server: "guard", tool })),
+          ],
+        },
+      ],
+    }),
+  );
+  const runs: HookRun[] = [];
+  const record = (next: DispatchAnswer): void => {
+    answerWith((entry) => {
+      runs.push([
+        `${entry.scope} ${entry.pluginId}`,
+        entry.handlerDecl.type,
+        JSON.stringify(dispatched.at(-1)?.event),
+      ]);
+      return next(entry);
+    });
+  };
+
+  record(() => Promise.resolve({ kind: "noop" }));
+  const notices: string[] = [];
+  const context = withMode(makeContext(projectRoot, root, true, notices), mode);
+  await sessionStart({ type: "session_start", reason }, context);
+  return { bridge, runtime, projectRoot, context, runs, answerWith: record, messages, notices };
+}
+
+// The hooks that the session's own SessionStart runs, project scope first.
+function commandRuns(source: string): readonly HookRun[] {
+  const event = `{"source":"${source}","mcpToolHooks":"left-out"}`;
+  return [
+    ["project session", "command", event],
+    ["user session", "command", event],
+  ];
+}
+
+for (const mode of ["tui", "print", "json", "rpc"] as const) {
+  for (const { reason, source } of [
+    { reason: "new", source: "clear" },
+    { reason: "resume", source: "resume" },
+    { reason: "fork", source: "fork" },
+  ] as const) {
+    test(`D-RG14-05: in ${mode} mode the load after a ${reason} session runs its SessionStart MCP tool hook alone and once, with source ${source}`, async (t) => {
+      // arrange
+      const { bridge, context, runs } = await sessionWithMcpToolHook(t, { mode, reason });
+
+      // act
+      await bridge.runLateSessionStart("startup", context);
+      await bridge.runLateSessionStart("startup", context);
+
+      // assert
+      assert.deepStrictEqual(runs, [
+        ...commandRuns(source),
+        ["project session", "mcp_tool", `{"source":"${source}","mcpToolHooks":"only"}`],
+      ]);
+    });
+  }
+
+  test(`D-RG14-05: in ${mode} mode a launch and its load run no SessionStart MCP tool hook`, async (t) => {
+    // arrange
+    const { bridge, context, runs } = await sessionWithMcpToolHook(t, { mode, reason: "startup" });
+
+    // act
+    await bridge.runLateSessionStart("startup", context);
+
+    // assert
+    assert.deepStrictEqual(runs, commandRuns("startup"));
+  });
+}
+
+const NO_LAUNCH_LINE =
+  "[hooks] mcp_tool hooks are not available for the 'SessionStart' hook event (no MCP client context)";
+
+for (const { reason, tools, debugged } of [
+  { reason: "startup", tools: ["prime", "notes"], debugged: [NO_LAUNCH_LINE] },
+  { reason: "startup", tools: [], debugged: [] },
+  { reason: "new", tools: ["prime"], debugged: [] },
+  { reason: "resume", tools: ["prime"], debugged: [] },
+  { reason: "fork", tools: ["prime"], debugged: [] },
+  { reason: "reload", tools: ["prime"], debugged: [] },
+] as const) {
+  test(`D-RG14-05: a ${reason} session start with ${tools.length.toString()} SessionStart MCP tool hooks writes ${debugged.length.toString()} debug lines and shows nothing`, async (t) => {
+    // arrange
+    const debugLines = observeRouterDebug(t);
+
+    // act
+    const { messages, notices } = await sessionWithMcpToolHook(t, { mode: "tui", reason, tools });
+
+    // assert
+    assert.deepStrictEqual(
+      { debugged: debugLines(), messages, notices },
+      { debugged, messages: [], notices: [] },
+    );
+  });
+}
+
+test("D-RG14-05: a launch that continues a session runs no SessionStart MCP tool hook", async (t) => {
+  // arrange
+  const { root, projectRoot, runtime, bridge, sessionStart, dispatched } = await launchRouter(t, 0);
+  const context = withSessionManager(
+    makeContext(projectRoot, root),
+    launchSession(root, { timestamp: LAUNCH_HEADER_TIME }, true),
+  );
+  await sessionStart({ type: "session_start", reason: "startup" }, context);
+  runtime.setRoutingBucket("SessionStart", [mcpToolRoute("session", projectRoot)]);
+
+  // act
+  await bridge.runLateSessionStart("startup", context);
+
+  // assert
+  assert.deepStrictEqual(dispatched.map(dispatchSummary), sessionRuns("resume"));
+});
+
+test("D-RG14-05: the owed run of the MCP tool hooks does not depend on the reason of the load", async (t) => {
+  // arrange
+  const { bridge, context, runs } = await sessionWithMcpToolHook(t, { mode: "tui", reason: "new" });
+
+  // act
+  await bridge.runLateSessionStart("reload", context);
+
+  // assert
+  assert.deepStrictEqual(runs, [
+    ...commandRuns("clear"),
+    ["project session", "mcp_tool", '{"source":"clear","mcpToolHooks":"only"}'],
+  ]);
+});
+
+test("D-RG14-05: a session that another load replaced runs no SessionStart MCP tool hook", async (t) => {
+  // arrange
+  const { bridge, runtime, context, runs } = await sessionWithMcpToolHook(t, {
+    mode: "rpc",
+    reason: "new",
+  });
+  runtime.advanceGeneration();
+
+  // act
+  await bridge.runLateSessionStart("startup", context);
+
+  // assert
+  assert.deepStrictEqual(runs, commandRuns("clear"));
+});
+
+test("D-RG14-05, HOOKLATESS-D1: a plugin that a load adds to a resumed session runs each of its hooks once", async (t) => {
+  // arrange
+  const { bridge, runtime, projectRoot, context, runs } = await sessionWithMcpToolHook(t, {
+    mode: "json",
+    reason: "resume",
+  });
+  addSessionStartRoute(runtime, "added", projectRoot);
+  runtime.setRoutingBucket("SessionStart", [
+    ...runtime.getRoutingBucket("SessionStart"),
+    mcpToolRoute("added", projectRoot),
+  ]);
+
+  // act
+  await bridge.runLateSessionStart("startup", context);
+
+  // assert
+  assert.deepStrictEqual(runs, [
+    ...commandRuns("resume"),
+    [
+      "project added",
+      "command",
+      '{"source":"resume","newPluginsOnly":{},"mcpToolHooks":"left-out"}',
+    ],
+    ["project session", "mcp_tool", '{"source":"resume","mcpToolHooks":"only"}'],
+    ["project added", "mcp_tool", '{"source":"resume","mcpToolHooks":"only"}'],
+  ]);
+});
+
+test("D-RG14-05: the load waits for the MCP tool hooks and for the hooks of a new plugin within one limit of 10 seconds", async (t) => {
+  // arrange
+  const { bridge, runtime, projectRoot, context, answerWith, messages } =
+    await sessionWithMcpToolHook(t, { mode: "json", reason: "resume" });
+  addSessionStartRoute(runtime, "added", projectRoot);
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const mcpToolStarted = createDeferred<undefined>();
+  const mcpToolEnded = createDeferred<HookExecResult>();
+  answerWith((entry) => {
+    if (entry.handlerDecl.type === "command") {
+      return Promise.resolve({ kind: "mutate", additionalContext: "from the new plugin" });
+    }
+
+    mcpToolStarted.resolve(undefined);
+    return mcpToolEnded.promise;
+  });
+
+  // act
+  const load = bridge.runLateSessionStart("startup", context);
+  await mcpToolStarted.promise;
+  await new Promise((resolve) => setImmediate(resolve));
+  t.mock.timers.tick(10_000);
+  await load;
+  const messagesAtLoadEnd = [...messages];
+  mcpToolEnded.resolve({ kind: "mutate", additionalContext: "from the server" });
+  await new Promise((resolve) => setImmediate(resolve));
+
+  // assert
+  const sent = (text: string, options: object): object => ({
+    message: {
+      customType: "claude-hook-additional-context",
+      content: [{ type: "text", text: `SessionStart hook additional context: ${text}` }],
+      display: false,
+      details: { event: "SessionStart", values: [text] },
+    },
+    options,
+  });
+  assert.deepStrictEqual(
+    { messagesAtLoadEnd, messages },
+    {
+      messagesAtLoadEnd: [sent("from the new plugin", { triggerTurn: false })],
+      messages: [
+        sent("from the new plugin", { triggerTurn: false }),
+        sent("from the server", { deliverAs: "nextTurn" }),
+      ],
+    },
+  );
 });
 
 for (const read of ["getHeader", "getEntries"] as const) {
@@ -4646,8 +6648,8 @@ for (const read of ["getHeader", "getEntries"] as const) {
       {
         update: undefined,
         dispatched: [
-          { scope: "project", event: { source: "startup" } },
-          { scope: "user", event: { source: "startup" } },
+          { scope: "project", event: { source: "startup", mcpToolHooks: "left-out" } },
+          { scope: "user", event: { source: "startup", mcpToolHooks: "left-out" } },
         ],
         debugLines: [
           "[hooks] session_start launch read failed, source stays startup: session unreadable",
@@ -4671,10 +6673,10 @@ test("session_start at Pi startup dispatches a continued session each time Pi se
 
   // assert
   assert.deepStrictEqual(dispatched, [
-    { scope: "project", event: { source: "resume" } },
-    { scope: "user", event: { source: "resume" } },
-    { scope: "project", event: { source: "resume" } },
-    { scope: "user", event: { source: "resume" } },
+    { scope: "project", event: { source: "resume", mcpToolHooks: "left-out" } },
+    { scope: "user", event: { source: "resume", mcpToolHooks: "left-out" } },
+    { scope: "project", event: { source: "resume", mcpToolHooks: "left-out" } },
+    { scope: "user", event: { source: "resume", mcpToolHooks: "left-out" } },
   ]);
 });
 
@@ -4748,6 +6750,284 @@ test("session_start on Pi reload prepares the shared directories and runs no Ses
   assert.deepStrictEqual(messages, []);
 });
 
+function pluginCommand(runtime: HooksRuntime) {
+  const { pi, commands } = makeMockPi([]);
+  function unexpectedOperation(): never {
+    throw new Error("list must not change installed plugins");
+  }
+
+  registerClaudePluginCommand(
+    pi,
+    {
+      completionCache: createCompletionCache(),
+      mcpStatus: noStatusReaders(),
+      gitOps: createGitOpsFake({ boundary: "memory" }).gitOps,
+      beginPluginUpdateRun: unexpectedOperation,
+      applyReconcile: unexpectedOperation,
+      resetScopes: unexpectedOperation,
+      installMissingDependencies: unexpectedOperation,
+    },
+    createHooksRouting(runtime, { readHooksJson }),
+    unexpectedOperation,
+  );
+  const command = commands.get("claude:plugin");
+  assert.ok(command);
+  return command;
+}
+
+for (const reason of ["startup", "reload", "resume"] as const) {
+  test(`keeps prompt hooks offline through commands and shutdown after ${reason}`, async (t) => {
+    // arrange
+    const { root, cwd } = await createHermeticEnvironment(t, "hooks-prompt-offline-");
+    const runtime = createHooksRuntime();
+    const command = pluginCommand(runtime);
+    const { pi, registrations, messages } = makeRecordingPi();
+    // Handlers catch provider failures. Record each attempt before refusing it.
+    const attempts: string[] = [];
+    function unexpected(operation: string): never {
+      attempts.push(operation);
+      assert.fail(operation);
+    }
+
+    pi.appendUsage = () => unexpected("appendUsage");
+    const context = makeContext(cwd, root);
+    const session = reason === "resume" ? restoredOnOpus(context, root) : context;
+    const guarded = new Proxy(session, {
+      get(target, property, receiver): unknown {
+        return property === "modelRegistry"
+          ? unexpected("modelRegistry")
+          : Reflect.get(target, property, receiver);
+      },
+    });
+    await createHooksHydration(runtime, EMPTY_STATE_READER).registerHooksBridge(pi, { cwd });
+    const checks = [{ hooks: [{ type: "prompt", prompt: "Check $ARGUMENTS" }] }];
+    seedPluginConfig(
+      runtime,
+      "user",
+      "catalog",
+      "demo",
+      asAbsolutePluginRoot(root),
+      {
+        UserPromptSubmit: checks,
+        UserPromptExpansion: checks,
+        Stop: checks,
+        SessionStart: checks,
+        SessionEnd: checks,
+      },
+      new Map(),
+    );
+
+    // act
+    await registeredHandler(registrations, "session_start")(
+      { type: "session_start", reason },
+      guarded,
+    );
+    await runtime.peekModelSwitchSlot()?.run;
+    for (const args of [
+      "list",
+      "info demo@catalog",
+      "uninstall demo@catalog",
+      "marketplace remove catalog",
+    ]) {
+      await command.handler(args, guarded);
+    }
+
+    await registeredHandler(registrations, "session_shutdown")(
+      { type: "session_shutdown", reason: "quit" },
+      guarded,
+    );
+
+    // assert
+    assert.deepStrictEqual(
+      runtime.getRoutingBucket("UserPromptSubmit").map((entry) => entry.handlerDecl),
+      checks[0]?.hooks,
+    );
+    assert.deepStrictEqual({ attempts, messages }, { attempts: [], messages: [] });
+  });
+}
+
+async function mixedSession(t: TestContext) {
+  const { root, cwd } = await createHermeticEnvironment(t, "hooks-mixed-session-");
+  const runtime = createHooksRuntime();
+  const command = pluginCommand(runtime);
+  const { pi, registrations } = makeRecordingPi();
+  const host = Object.assign(pi, {
+    getSettings: () => ({ defaultProvider: "faux", defaultModel: "faux-1" }),
+  });
+  let context = makeContext(cwd, root);
+  const dispatched: string[] = [];
+  await createHooksHydration(runtime, EMPTY_STATE_READER).registerHooksBridge(host, {
+    cwd,
+    executor: (entry) => {
+      dispatched.push(`${entry.claudeEvent} ${entry.handlerDecl.type}`);
+      return Promise.resolve({ kind: "noop" });
+    },
+  });
+  const hooks = [
+    { type: "command", command: "record" },
+    { type: "http", url: "http://127.0.0.1:1/hook" },
+  ];
+  seedPluginConfig(
+    runtime,
+    "user",
+    "catalog",
+    "demo",
+    asAbsolutePluginRoot(root),
+    { SessionEnd: [{ hooks }], PostModelSwitch: [{ hooks }] },
+    new Map(),
+  );
+  return {
+    dispatched,
+    async start(reason: SessionStartEvent["reason"]) {
+      if (reason === "resume") {
+        context = restoredOnOpus(context, root);
+      }
+
+      await registeredHandler(registrations, "session_start")(
+        { type: "session_start", reason },
+        context,
+      );
+      await runtime.peekModelSwitchSlot()?.run;
+    },
+    async selectModel() {
+      await registeredHandler(registrations, "model_select")(
+        {
+          type: "model_select",
+          source: "set",
+          previousModel: fauxModel("claude-opus-4-6"),
+          model: fauxModel("faux-1"),
+        },
+        context,
+      );
+      await runtime.peekModelSwitchSlot()?.run;
+    },
+    turn: () => registeredHandler(registrations, "before_agent_start")(PROMPT_TURN, context),
+    command: (args: string) => command.handler(args, context),
+    shutdown: (reason = "quit") =>
+      registeredHandler(registrations, "session_shutdown")(
+        { type: "session_shutdown", reason },
+        context,
+      ),
+  };
+}
+
+test("an untouched session runs only the command hook at shutdown", async (t) => {
+  // arrange
+  const session = await mixedSession(t);
+
+  // act
+  await session.start("startup");
+  await session.shutdown();
+
+  // assert
+  assert.deepStrictEqual(session.dispatched, ["SessionEnd command"]);
+});
+
+for (const args of ["list", "list --invalid"]) {
+  test(`a session with only /claude:plugin ${args} runs only the command hook at shutdown`, async (t) => {
+    // arrange
+    const session = await mixedSession(t);
+
+    // act
+    await session.start("startup");
+    await session.command(args);
+    await session.shutdown();
+
+    // assert
+    assert.deepStrictEqual(session.dispatched, ["SessionEnd command"]);
+  });
+}
+
+test("plugin commands before and after a turn preserve both shutdown hooks", async (t) => {
+  // arrange
+  const session = await mixedSession(t);
+
+  // act
+  await session.start("startup");
+  await session.command("list");
+  await session.turn();
+  await session.command("list");
+  await session.shutdown();
+
+  // assert
+  assert.deepStrictEqual(session.dispatched, ["SessionEnd command", "SessionEnd http"]);
+});
+
+test("restoring a model and quitting without a turn runs only command hooks", async (t) => {
+  // arrange
+  const session = await mixedSession(t);
+
+  // act
+  await session.start("resume");
+  await session.shutdown();
+
+  // assert
+  assert.deepStrictEqual(session.dispatched, ["PostModelSwitch command", "SessionEnd command"]);
+});
+
+test("an explicit switch and a turn after resume enable both HTTP hooks", async (t) => {
+  // arrange
+  const session = await mixedSession(t);
+  await session.start("resume");
+
+  // act
+  await session.selectModel();
+  await session.turn();
+  await session.shutdown();
+
+  // assert
+  assert.deepStrictEqual(session.dispatched, [
+    "PostModelSwitch command",
+    "PostModelSwitch command",
+    "PostModelSwitch http",
+    "SessionEnd command",
+    "SessionEnd http",
+  ]);
+});
+
+for (const [reason, onStart] of [
+  ["new", []],
+  ["resume", ["PostModelSwitch command"]],
+  ["fork", []],
+] as const) {
+  test(`session_start with reason ${reason} clears the previous session's turn`, async (t) => {
+    // arrange
+    const session = await mixedSession(t);
+    await session.start("startup");
+    await session.turn();
+
+    // act
+    await session.shutdown(reason);
+    await session.start(reason);
+    await session.shutdown();
+
+    // assert
+    assert.deepStrictEqual(session.dispatched, [
+      "SessionEnd command",
+      "SessionEnd http",
+      ...onStart,
+      "SessionEnd command",
+    ]);
+  });
+}
+
+test("reload preserves the turn and runs no shutdown hooks until quit", async (t) => {
+  // arrange
+  const session = await mixedSession(t);
+  await session.start("startup");
+  await session.turn();
+
+  // act
+  await session.shutdown("reload");
+  const atReload = [...session.dispatched];
+  await session.start("reload");
+  await session.shutdown();
+
+  // assert
+  assert.deepStrictEqual(atReload, []);
+  assert.deepStrictEqual(session.dispatched, ["SessionEnd command", "SessionEnd http"]);
+});
+
 for (const { reason, mode, expectedReason } of [
   { reason: "new", mode: "print", expectedReason: "clear" },
   { reason: "resume", mode: "rpc", expectedReason: "resume" },
@@ -4796,6 +7076,75 @@ for (const { reason, mode, expectedReason } of [
     assert.deepStrictEqual(messages, []);
   });
 }
+
+test("reload aborts an agent check before reading the mode and the next session renews it", async (t) => {
+  // arrange
+  const { root } = await createHermeticEnvironment(t, "hooks-agent-reload-");
+  const runtime = createHooksRuntime();
+  const { pi, registrations } = makeRecordingPi();
+  await createHooksHydration(runtime, EMPTY_STATE_READER).registerHooksBridge(pi, { cwd: root });
+  const signal = runtime.agentCheckSignal;
+  const context = makeContext(root, root);
+  const observations: boolean[] = [];
+  const observed = new Proxy(context, {
+    get(target, property, receiver): unknown {
+      if (property === "mode") {
+        observations.push(signal.aborted);
+      }
+
+      return Reflect.get(target, property, receiver);
+    },
+  });
+
+  // act
+  await registeredHandler(registrations, "session_shutdown")(
+    { type: "session_shutdown", reason: "reload" },
+    observed,
+  );
+  const closed = runtime.agentCheckSignal;
+  await registeredHandler(registrations, "session_start")(
+    { type: "session_start", reason: "reload" },
+    context,
+  );
+
+  // assert
+  assert.deepStrictEqual(observations, [true]);
+  assert.strictEqual(closed, signal);
+  assert.strictEqual(closed.aborted, true);
+  assert.strictEqual(runtime.agentCheckSignal.aborted, false);
+});
+
+test("stale callbacks cannot cancel or renew an agent check", async (t) => {
+  // arrange
+  const { root } = await createHermeticEnvironment(t, "hooks-agent-stale-");
+  const runtime = createHooksRuntime();
+  const { pi, registrations } = makeRecordingPi();
+  const hydration = createHooksHydration(runtime, EMPTY_STATE_READER);
+  await hydration.registerHooksBridge(pi, { cwd: root });
+  const staleStart = registeredHandler(registrations, "session_start");
+  const staleShutdown = registeredHandler(registrations, "session_shutdown");
+  const stale = new Proxy(makeContext(root, root), {
+    get(): never {
+      throw new Error("stale context");
+    },
+  });
+  const previous = runtime.agentCheckSignal;
+  await hydration.registerHooksBridge(pi, { cwd: root });
+  const current = runtime.agentCheckSignal;
+  const quit = { type: "session_shutdown", reason: "quit" } as const;
+
+  // act
+  await staleShutdown(quit, stale);
+  const stillLive = !current.aborted;
+  await registeredHandler(registrations, "session_shutdown", 1)(quit, stale);
+  await staleStart({ type: "session_start", reason: "startup" }, stale);
+
+  // assert
+  assert.strictEqual(previous.aborted, true);
+  assert.strictEqual(stillLive, true);
+  assert.strictEqual(current.aborted, true);
+  assert.strictEqual(runtime.agentCheckSignal, current);
+});
 
 test("session_shutdown on Pi reload runs no SessionEnd (D-CF5-03)", async (t) => {
   // arrange
@@ -5087,7 +7436,7 @@ test("session_start contains a lazy project cwd failure and still delegates safe
   assert.strictEqual(sessionStartUpdate, undefined);
   assert.deepStrictEqual(dispatches, []);
   assert.deepStrictEqual(messages, []);
-  assert.strictEqual(registrations.length, 15);
+  assert.strictEqual(registrations.length, 17);
 });
 
 /** A manual compaction event whose entry carries `summary`. */
@@ -5950,8 +8299,16 @@ function routeEntry(
     rawMatcher,
     handlerDecl: { type: "command", command: `run-${pluginId}` },
     declarationIndex: 0,
+    origin: PLUGIN_HOOK_ORIGIN,
     ifPredicate: MATCH_ALL_IF,
     options: resolveOptions(undefined),
+  };
+}
+
+function mcpToolRoute(pluginId: string, cwd: string): RoutingEntry {
+  return {
+    ...routeEntry("SessionStart", "*", pluginId, cwd),
+    handlerDecl: { type: "mcp_tool", server: "guard", tool: "prime" },
   };
 }
 
@@ -6184,23 +8541,194 @@ test(
   },
 );
 
-// D-PG6-18: no registration dispatches UserPromptExpansion yet, in any session.
+function policyModel(id: string): NonNullable<ExtensionContext["model"]> {
+  return {
+    id,
+    name: id,
+    api: "anthropic-messages",
+    provider: "faux",
+    baseUrl: "http://localhost:0",
+    input: ["text"],
+    cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+    reasoning: false,
+    contextWindow: 128_000,
+    maxTokens: 16_384,
+  };
+}
+
 function policyRuns(claudeEvent: BucketAEvent, child: boolean): BucketAEvent[] {
   if (child) {
-    return (["PreToolUse", "PostToolUse", "PostToolUseFailure"] as BucketAEvent[]).includes(
-      claudeEvent,
-    )
+    return (
+      [
+        "PreToolUse",
+        "PostToolUse",
+        "PostToolUseFailure",
+        "StopFailure",
+        "SubagentStart",
+        "SubagentStop",
+      ] as BucketAEvent[]
+    ).includes(claudeEvent)
       ? [claudeEvent]
       : [];
+  }
+
+  if (claudeEvent === "SubagentStart" || claudeEvent === "SubagentStop") {
+    return [];
   }
 
   return claudeEvent === "PostCompact" ? ["SessionStart", "PostCompact"] : [claudeEvent];
 }
 
+// The Pi events one test of the event policy fires, and what it reads back.
+// The bridge registers with the idle clock, whose timer keeps its callbacks in
+// `idleTimers`; its sites come first among the bridge's `input`,
+// `session_shutdown`, and `agent_settled` sites (D-RG9-01).
+interface PolicyRun {
+  readonly registrations: readonly RecordedRegistration[];
+  readonly context: ExtensionContext;
+  readonly dispatched: readonly BucketAEvent[];
+  readonly idleTimers: ReadonlyArray<() => void>;
+}
+
+async function fireSettle(run: PolicyRun, stopReason: "stop" | "error"): Promise<void> {
+  const { registrations, context } = run;
+  await registeredHandler(registrations, "agent_end")(
+    { type: "agent_end", messages: [{ ...assistantForBookkeeping(), stopReason }] },
+    context,
+  );
+  await registeredHandler(registrations, "agent_before_settle")(
+    { type: "agent_before_settle", entries: [], continue: false, outcome: "completed" },
+    context,
+  );
+  await registeredHandler(registrations, "agent_settled", 1)({ type: "agent_settled" }, context);
+}
+
+async function fireToolResult(run: PolicyRun, isError: boolean): Promise<void> {
+  await registeredHandler(run.registrations, "tool_result")(
+    {
+      type: "tool_result",
+      toolCallId: "policy-call",
+      toolName: "bash",
+      input: {},
+      content: [],
+      isError,
+    },
+    run.context,
+  );
+}
+
+async function fireModelSelect(run: PolicyRun): Promise<void> {
+  await registeredHandler(run.registrations, "model_select")(
+    {
+      type: "model_select",
+      model: policyModel("claude-opus-4-6"),
+      previousModel: policyModel("faux-1"),
+      source: "set",
+    },
+    // A spread would read the context's guarded getters.
+    Object.assign(Object.create(run.context) as ExtensionContext, {
+      mode: "rpc",
+      getContextUsage: () => undefined,
+    }),
+  );
+  // The handler returns before the hook runs, so the test yields until the
+  // run starts.
+  for (let turn = 0; turn < 50 && run.dispatched.length === 0; turn += 1) {
+    await new Promise((resolve) => setImmediate(resolve));
+  }
+}
+
+// A run that ends in the terminal arms the idle clock, and its timer fires.
+async function fireIdle(run: PolicyRun): Promise<void> {
+  await registeredHandler(run.registrations, "agent_settled")(
+    { type: "agent_settled", aborted: false },
+    // A spread would read the context's guarded getters.
+    Object.assign(Object.create(run.context) as ExtensionContext, {
+      mode: "tui",
+      ui: Object.assign(Object.create(run.context.ui) as ExtensionContext["ui"], {
+        onTerminalInput: () => () => undefined,
+      }),
+    }),
+  );
+  for (const fire of run.idleTimers) {
+    fire();
+  }
+
+  // The fire returns before the hook runs, so the test yields until it starts.
+  for (let turn = 0; turn < 50 && run.dispatched.length === 0; turn += 1) {
+    await new Promise((resolve) => setImmediate(resolve));
+  }
+}
+
+// The Pi events that would run each admitted event's hooks.
+const POLICY_FIRES: Record<BucketAEvent, (run: PolicyRun) => Promise<void>> = {
+  SessionStart: async ({ registrations, context }) => {
+    await registeredHandler(registrations, "session_start")(
+      { type: "session_start", reason: "new" },
+      context,
+    );
+  },
+  UserPromptSubmit: async ({ registrations, context }) => {
+    await registeredHandler(
+      registrations,
+      "input",
+      1,
+    )({ type: "input", text: "hello", source: "interactive" }, context);
+  },
+  UserPromptExpansion: async ({ registrations, context }) => {
+    await registeredHandler(
+      registrations,
+      "input",
+      2,
+    )({ type: "input", text: "/demo:deploy staging", source: "interactive" }, context);
+  },
+  PreToolUse: async ({ registrations, context }) => {
+    await registeredHandler(registrations, "tool_call")(
+      { type: "tool_call", toolCallId: "policy-call", toolName: "bash", input: {} },
+      context,
+    );
+  },
+  PostToolUse: (run) => fireToolResult(run, false),
+  PostToolUseFailure: (run) => fireToolResult(run, true),
+  PreCompact: async ({ registrations, context }) => {
+    await registeredHandler(registrations, "session_before_compact")(
+      { type: "session_before_compact", reason: "manual" },
+      context,
+    );
+  },
+  PostCompact: async ({ registrations, context }) => {
+    await registeredHandler(registrations, "session_compact")(
+      compactionEvent("policy summary"),
+      context,
+    );
+  },
+  SessionEnd: async ({ registrations, context }) => {
+    await registeredHandler(
+      registrations,
+      "session_shutdown",
+      1,
+    )({ type: "session_shutdown", reason: "quit" }, context);
+  },
+  Stop: (run) => fireSettle(run, "stop"),
+  StopFailure: (run) => fireSettle(run, "error"),
+  PostModelSwitch: fireModelSelect,
+  // HEVT-05, HEVT-06: the run start of a named agent runs SubagentStart, and
+  // its stop boundary runs SubagentStop, both in a child only.
+  SubagentStart: async ({ registrations, context }) => {
+    await registeredHandler(registrations, "before_agent_start")(RUNNER_TURN, context);
+  },
+  SubagentStop: async (run) => {
+    await registeredHandler(run.registrations, "before_agent_start")(RUNNER_TURN, run.context);
+    await fireSettle(run, "stop");
+  },
+  // D-RG9-01: the idle clock runs it in the main terminal session only.
+  Notification: fireIdle,
+};
+
 for (const child of [false, true]) {
   for (const claudeEvent of BUCKET_A_EVENTS) {
     test(
-      `${child ? "child" : "main"} routes ${claudeEvent} by the eleven-event policy`,
+      `${child ? "child" : "main"} routes ${claudeEvent} by the fifteen-event policy`,
       { concurrency: false },
       async (t) => {
         const { root } = await createHermeticEnvironment(t, "hooks-router-event-policy-");
@@ -6215,6 +8743,7 @@ for (const child of [false, true]) {
         const runtime = createHooksRuntime();
         const { pi, registrations, messages } = makeRecordingPi();
         const dispatched: BucketAEvent[] = [];
+        const idleTimers: Array<() => void> = [];
         await createHooksHydration(runtime, EMPTY_STATE_READER).registerHooksBridge(pi, {
           cwd: root,
           executor: (entry) => {
@@ -6223,6 +8752,17 @@ for (const child of [false, true]) {
           },
           resolveTypedExpansion: () =>
             Promise.resolve({ commandName: "demo:deploy", commandArgs: "staging" }),
+          idleNotification: {
+            delayMs: 60_000,
+            timer: (fire) => {
+              idleTimers.push(fire);
+              return () => undefined;
+            },
+            backgroundRuns: {
+              backgroundRunning: () => false,
+              onBackgroundIdle: () => () => undefined,
+            },
+          },
         });
         const entry: RoutingEntry = {
           ...preToolUseEntry("policy-plugin", root),
@@ -6249,89 +8789,12 @@ for (const child of [false, true]) {
         }
 
         process.env.PI_SUBAGENT_CHILD = child ? "1" : "0";
-        const context = makeContext(root, root);
-        switch (claudeEvent) {
-          case "SessionStart":
-            await registeredHandler(registrations, "session_start")(
-              { type: "session_start", reason: "new" },
-              context,
-            );
-            break;
-          case "UserPromptSubmit":
-            await registeredHandler(registrations, "input")(
-              { type: "input", text: "hello", source: "interactive" },
-              context,
-            );
-            break;
-          case "UserPromptExpansion":
-            await registeredHandler(
-              registrations,
-              "input",
-              1,
-            )({ type: "input", text: "/demo:deploy staging", source: "interactive" }, context);
-            break;
-          case "PreToolUse":
-            await registeredHandler(registrations, "tool_call")(
-              { type: "tool_call", toolCallId: "policy-call", toolName: "bash", input: {} },
-              context,
-            );
-            break;
-          case "PostToolUse":
-          case "PostToolUseFailure":
-            await registeredHandler(registrations, "tool_result")(
-              {
-                type: "tool_result",
-                toolCallId: "policy-call",
-                toolName: "bash",
-                input: {},
-                content: [],
-                isError: claudeEvent === "PostToolUseFailure",
-              },
-              context,
-            );
-            break;
-          case "PreCompact":
-            await registeredHandler(registrations, "session_before_compact")(
-              { type: "session_before_compact", reason: "manual" },
-              context,
-            );
-            break;
-          case "PostCompact":
-            await registeredHandler(registrations, "session_compact")(
-              compactionEvent("policy summary"),
-              context,
-            );
-            break;
-          case "SessionEnd":
-            await registeredHandler(registrations, "session_shutdown")(
-              { type: "session_shutdown", reason: "quit" },
-              context,
-            );
-            break;
-          case "Stop":
-          case "StopFailure":
-            await registeredHandler(registrations, "agent_end")(
-              {
-                type: "agent_end",
-                messages: [
-                  {
-                    ...assistantForBookkeeping(),
-                    stopReason: claudeEvent === "Stop" ? "stop" : "error",
-                  },
-                ],
-              },
-              context,
-            );
-            await registeredHandler(registrations, "agent_before_settle")(
-              { type: "agent_before_settle", entries: [], continue: false, outcome: "completed" },
-              context,
-            );
-            await registeredHandler(registrations, "agent_settled")(
-              { type: "agent_settled" },
-              context,
-            );
-            break;
-        }
+        await POLICY_FIRES[claudeEvent]({
+          registrations,
+          context: makeContext(root, root),
+          dispatched,
+          idleTimers,
+        });
 
         assert.deepStrictEqual(dispatched, policyRuns(claudeEvent, child));
         assert.deepStrictEqual(messages, []);
@@ -6339,6 +8802,105 @@ for (const child of [false, true]) {
     );
   }
 }
+
+test("D-RG9-01: with the idle clock the bridge registers its four sites right after session_start", async (t) => {
+  // arrange
+  const { root } = await createHermeticEnvironment(t, "hooks-router-idle-sites-");
+  const runtime = createHooksRuntime();
+  const { pi, registrations } = makeRecordingPi();
+
+  // act
+  await createHooksHydration(runtime, EMPTY_STATE_READER).registerHooksBridge(pi, {
+    cwd: root,
+    idleNotification: {
+      delayMs: 60_000,
+      timer: () => () => undefined,
+      backgroundRuns: { backgroundRunning: () => false, onBackgroundIdle: () => () => undefined },
+    },
+  });
+
+  // assert
+  assert.deepStrictEqual(
+    registrations.map(({ event }) => event),
+    [
+      "session_start",
+      "agent_settled",
+      "agent_start",
+      "input",
+      "session_shutdown",
+      "session_shutdown",
+      "session_before_compact",
+      "session_compact",
+      "input",
+      "input",
+      "tool_call",
+      "tool_execution_update",
+      "tool_result",
+      "before_agent_start",
+      "turn_start",
+      "turn_end",
+      "agent_end",
+      "agent_before_settle",
+      "agent_settled",
+      "model_select",
+      "input",
+    ],
+  );
+});
+
+test(
+  "D-RG7-05: a switch to the model that the bridge's ownModelSwitches mark holds runs no PostModelSwitch hook",
+  { concurrency: false },
+  async (t) => {
+    // arrange
+    const { root } = await createHermeticEnvironment(t, "hooks-router-own-switch-");
+    const previous = process.env.PI_SUBAGENT_CHILD;
+    t.after(() => {
+      if (previous === undefined) {
+        delete process.env.PI_SUBAGENT_CHILD;
+      } else {
+        process.env.PI_SUBAGENT_CHILD = previous;
+      }
+    });
+    process.env.PI_SUBAGENT_CHILD = "0";
+    const runtime = createHooksRuntime();
+    const { pi, registrations } = makeRecordingPi();
+    const dispatched: BucketAEvent[] = [];
+    const ownModelSwitches = createOwnModelSwitches();
+    ownModelSwitches.begin({ provider: "faux", id: "claude-opus-4-6" });
+    await createHooksHydration(runtime, EMPTY_STATE_READER).registerHooksBridge(pi, {
+      cwd: root,
+      executor: (entry) => {
+        dispatched.push(entry.claudeEvent);
+        return Promise.resolve({ kind: "noop" });
+      },
+      ownModelSwitches,
+    });
+    runtime.setRoutingBucket("PostModelSwitch", [
+      {
+        ...preToolUseEntry("switch-plugin", root),
+        scope: "user",
+        claudeEvent: "PostModelSwitch",
+        matcher: parseMatcher(""),
+        rawMatcher: "",
+      },
+    ]);
+
+    // act
+    await fireModelSelect({
+      registrations,
+      context: makeContext(root, root),
+      dispatched,
+      idleTimers: [],
+    });
+
+    // assert
+    assert.deepStrictEqual(
+      { dispatched, slot: runtime.peekModelSwitchSlot() },
+      { dispatched: [], slot: undefined },
+    );
+  },
+);
 
 test(
   "child hydrates user tool hooks without executing untrusted project hooks",
@@ -6452,6 +9014,7 @@ test(
     ]);
     process.env.PI_SUBAGENT_CHILD = "1";
     const shutdown = registeredHandler(registrations, "session_shutdown");
+    const signal = runtime.agentCheckSignal;
 
     await shutdown({ type: "session_shutdown", reason: "reload" }, makeContext(root, root));
     await shutdown({ type: "session_shutdown", reason: "quit" }, makeContext(root, root));
@@ -6463,6 +9026,8 @@ test(
     await shutdown({ type: "session_shutdown", reason: "quit" }, rejectedContext);
 
     assert.strictEqual(shutdownCalls, 4);
+    assert.strictEqual(signal.aborted, true);
+    assert.strictEqual(runtime.agentCheckSignal, signal);
     assert.deepStrictEqual(dispatched, []);
   },
 );
@@ -7196,4 +9761,693 @@ test("before_agent_start sends the prompt context, then the expansion context, o
       display: false,
     },
   });
+});
+
+// Stages one plugin's hooks and its record in one scope of `cwd`.
+async function stageScopeHooks(
+  scope: "user" | "project",
+  cwd: string,
+  plugin: string,
+  config: HooksConfig,
+): Promise<void> {
+  const loc = locationsFor(scope, cwd);
+  const hooksDirectory = path.join(loc.hooksDir, plugin);
+  const pluginRoot = path.join(cwd, "plugins", plugin);
+  await mkdir(hooksDirectory, { recursive: true });
+  await mkdir(pluginRoot, { recursive: true });
+  await writeFile(path.join(hooksDirectory, "hooks.json"), JSON.stringify(config));
+  await saveState(
+    loc.extensionRoot,
+    makeScopeState({
+      scope,
+      cwd,
+      plugins: { [plugin]: makeStoredPlugin({ root: pluginRoot, hooks: [plugin] }) },
+    }),
+  );
+}
+
+// One hook for each admitted event.
+const EVERY_EVENT_CONFIG = makeConfig(BUCKET_A_EVENTS.map((event) => ({ event, handlers: 1 })));
+
+// What a foreground child takes from a main session at `projectFolder`.
+function foregroundOf(
+  projectFolder: string,
+  overrides: Partial<ForegroundChild> = {},
+): ForegroundChild {
+  return {
+    root: { sessionId: "main-session", transcriptPath: path.join(projectFolder, "main.jsonl") },
+    projectFolder,
+    claudeAgent: () => undefined,
+    host: () => undefined,
+    isOpen: () => true,
+    marks: { started: false, ended: false },
+    ended: new AbortController().signal,
+    ...overrides,
+  };
+}
+
+interface ForegroundFixture {
+  readonly runtime: HooksRuntime;
+  readonly registrations: RecordedRegistration[];
+  readonly messages: ReturnType<typeof makeRecordingPi>["messages"];
+  readonly dispatched: BucketAEvent[];
+  readonly plugins: string[];
+  readonly related: string[];
+  readonly idleTimers: Array<() => void>;
+}
+
+// Registers the bridge for a foreground child of a main session at `mainFolder`.
+// No child marker is set, as in Pi's own process. The factory's working folder
+// is the home folder, as in the extension.
+async function registerForegroundChild(
+  t: TestContext,
+  mainFolder: string,
+  options: {
+    readonly foreground?: Partial<ForegroundChild>;
+    readonly executor?: HookExecutor;
+    readonly relation?: ScopeRootsRelation;
+    readonly idleClock?: boolean;
+  } = {},
+): Promise<ForegroundFixture> {
+  setVariable(t, "PI_SUBAGENT_CHILD", undefined);
+  setParentSessionVariable(t, undefined);
+  const runtime = createHooksRuntime({ foreground: foregroundOf(mainFolder, options.foreground) });
+  const { pi, registrations, messages } = makeRecordingPi();
+  const dispatched: BucketAEvent[] = [];
+  const plugins: string[] = [];
+  const related: string[] = [];
+  const idleTimers: Array<() => void> = [];
+  await createHooksHydration(runtime, {
+    loadState,
+    readHooksJson,
+    readMcpServerNames: readStoredServerNames,
+  }).registerHooksBridge(pi, {
+    cwd: homedir(),
+    executor: (entry, ...rest) => {
+      dispatched.push(entry.claudeEvent);
+      plugins.push(entry.pluginId);
+      return options.executor?.(entry, ...rest) ?? Promise.resolve({ kind: "noop" });
+    },
+    resolveTypedExpansion: () =>
+      Promise.resolve({ commandName: "demo:deploy", commandArgs: "staging" }),
+    ...(options.idleClock === false
+      ? {}
+      : {
+          idleNotification: {
+            delayMs: 60_000,
+            timer: (fire: () => void) => {
+              idleTimers.push(fire);
+              return () => undefined;
+            },
+            backgroundRuns: {
+              backgroundRunning: () => false,
+              onBackgroundIdle: () => () => undefined,
+            },
+          },
+        }),
+    scopeRootsRelation: (cwd) => {
+      related.push(cwd);
+      return Promise.resolve(options.relation ?? { kind: "distinct" });
+    },
+  });
+  related.length = 0;
+  return { runtime, registrations, messages, dispatched, plugins, related, idleTimers };
+}
+
+async function startChildSession(
+  registrations: readonly RecordedRegistration[],
+  context: ExtensionContext,
+): Promise<void> {
+  await registeredHandler(registrations, "session_start")(
+    { type: "session_start", reason: "startup" },
+    context,
+  );
+}
+
+const CHILD_BASH_CALL = {
+  type: "tool_call",
+  toolCallId: "child-call",
+  toolName: "bash",
+  input: { command: "rm -rf build" },
+} as const;
+
+for (const { title, claudeAgent, agentType } of [
+  { title: "the companion's agent name", claudeAgent: undefined, agentType: "demo:runner" },
+  { title: "Claude Code's name of a fork's agent", claudeAgent: "Explore", agentType: "Explore" },
+]) {
+  test(
+    `D-FCH-02: an installed PreToolUse hook blocks a foreground child's call and reads the child with ${title}`,
+    { concurrency: false },
+    async (t) => {
+      // arrange
+      const { root, cwd } = await createHermeticEnvironment(t, "hooks-router-foreground-guard-");
+      const childFolder = path.join(root, "elsewhere");
+      const inputFile = path.join(root, "input.json");
+      const command = `cat > '${inputFile}'; echo 'not here' >&2; exit 2`;
+      await mkdir(childFolder);
+      await stageScopeHooks("project", cwd, "guard", {
+        PreToolUse: [{ matcher: "Bash", hooks: [{ type: "command", command }] }],
+      });
+      setVariable(t, "PI_SUBAGENT_CHILD", undefined);
+      const runtime = createHooksRuntime({
+        foreground: foregroundOf(cwd, { claudeAgent: () => claudeAgent }),
+      });
+      const { pi, registrations } = makeRecordingPi();
+      await createHooksHydration(runtime, {
+        loadState,
+        readHooksJson,
+        readMcpServerNames: readStoredServerNames,
+      }).registerHooksBridge(pi, { cwd: homedir() });
+      const { context } = childSessionContext(childFolder, undefined);
+      await startChildSession(registrations, context);
+      await registeredHandler(registrations, "before_agent_start")(RUNNER_TURN, context);
+
+      // act
+      const answer = await registeredHandler(registrations, "tool_call")(CHILD_BASH_CALL, context);
+
+      // assert
+      const input = JSON.parse(await fs.promises.readFile(inputFile, "utf8")) as Record<
+        string,
+        unknown
+      >;
+      assert.deepStrictEqual(answer, {
+        block: true,
+        reason: `PreToolUse:Bash hook error: [${command}]: not here`,
+      });
+      assert.deepStrictEqual(
+        {
+          session_id: input.session_id,
+          transcript_path: input.transcript_path,
+          cwd: input.cwd,
+          agent_id: input.agent_id,
+          agent_type: input.agent_type,
+        },
+        {
+          session_id: "main-session",
+          transcript_path: path.join(cwd, "main.jsonl"),
+          cwd: childFolder,
+          agent_id: "router-child",
+          agent_type: agentType,
+        },
+      );
+    },
+  );
+}
+
+// The agent and the session that a hook of `runtime` reads for `ctx`.
+function hookSession(runtime: HooksRuntime, ctx: ExtensionContext): Record<string, unknown> {
+  const { sessionId, childIdentity } = buildTranslationContext(
+    ctx,
+    childHookIdentityOf(runtime.childIdentityFor(ctx.sessionManager.getSessionId())),
+  );
+  return { sessionId, childIdentity };
+}
+
+const CHILD_HOOK_SESSION = {
+  sessionId: "main-session",
+  childIdentity: { agentType: "demo:runner", sessionId: "router-child" },
+};
+
+for (const { claudeEvent, isError } of [
+  { claudeEvent: "PostToolUse", isError: false },
+  { claudeEvent: "PostToolUseFailure", isError: true },
+] as const) {
+  test(
+    `D-FCH-02: ${claudeEvent} hooks run for a foreground child's call, and their context goes to the child`,
+    { concurrency: false },
+    async (t) => {
+      // arrange
+      const { cwd } = await createHermeticEnvironment(t, "hooks-router-foreground-result-");
+      await stageScopeHooks("user", cwd, "demo", EVERY_EVENT_CONFIG);
+      const sessions: unknown[] = [];
+      const fixture = await registerForegroundChild(t, cwd, {
+        executor: (_entry, _event, ctx, _pi, runtime) => {
+          sessions.push(hookSession(runtime, ctx));
+          return Promise.resolve({ kind: "mutate", additionalContext: "checked" });
+        },
+      });
+      const { context } = childSessionContext(cwd, undefined);
+      await startChildSession(fixture.registrations, context);
+      await registeredHandler(fixture.registrations, "before_agent_start")(RUNNER_TURN, context);
+      fixture.dispatched.length = 0;
+      sessions.length = 0;
+
+      // act
+      await fireToolResult({ ...fixture, context }, isError);
+
+      // assert
+      assert.deepStrictEqual(fixture.dispatched, [claudeEvent]);
+      assert.deepStrictEqual(sessions, [CHILD_HOOK_SESSION]);
+      assert.deepStrictEqual(fixture.messages, [
+        {
+          message: {
+            customType: "claude-hook-tool-context",
+            content: `${claudeEvent}:Bash hook additional context: checked`,
+            display: false,
+          },
+          options: { triggerTurn: false },
+        },
+      ]);
+    },
+  );
+}
+
+test(
+  "D-FCH-04: a foreground child's first run runs SubagentStart once, returns its context, and marks the start",
+  { concurrency: false },
+  async (t) => {
+    // arrange
+    const { cwd } = await createHermeticEnvironment(t, "hooks-router-foreground-start-");
+    await stageScopeHooks("user", cwd, "demo", EVERY_EVENT_CONFIG);
+    const marks = { started: false, ended: false };
+    const { registrations, dispatched } = await registerForegroundChild(t, cwd, {
+      foreground: { marks },
+      executor: () => Promise.resolve({ kind: "mutate", additionalContext: "read the rules" }),
+    });
+    const { context } = childSessionContext(cwd, undefined);
+    await startChildSession(registrations, context);
+    const start = registeredHandler(registrations, "before_agent_start");
+    const beforeRun = { dispatched: [...dispatched], marks: { ...marks } };
+
+    // act
+    const firstRun = await start(RUNNER_TURN, context);
+    const secondRun = await start(RUNNER_TURN, context);
+
+    // assert
+    assert.deepStrictEqual(beforeRun, {
+      dispatched: [],
+      marks: { started: false, ended: false },
+    });
+    assert.deepStrictEqual(firstRun, {
+      message: {
+        customType: "claude-hook-additional-context",
+        content: [{ type: "text", text: "SubagentStart hook additional context: read the rules" }],
+        display: false,
+      },
+    });
+    assert.strictEqual(secondRun, undefined);
+    assert.deepStrictEqual(dispatched, ["SubagentStart"]);
+    assert.deepStrictEqual(marks, { started: true, ended: false });
+  },
+);
+
+test("D-FCH-04: a turn that starts takes back the end mark of a foreground child", async (t) => {
+  // arrange
+  const { cwd } = await createHermeticEnvironment(t, "hooks-router-foreground-turn-");
+  const marks = { started: true, ended: true };
+  const { registrations } = await registerForegroundChild(t, cwd, { foreground: { marks } });
+  const { context } = childSessionContext(cwd, undefined);
+
+  // act
+  await registeredHandler(registrations, "turn_start")({ type: "turn_start" }, context);
+
+  // assert
+  assert.deepStrictEqual(marks, { started: true, ended: false });
+});
+
+for (const { stopReason, claudeEvent } of [
+  { stopReason: "stop", claudeEvent: "SubagentStop" },
+  { stopReason: "error", claudeEvent: "StopFailure" },
+] as const) {
+  test(
+    `D-FCH-02: a foreground child's run that ends with ${stopReason} runs ${claudeEvent} as the child`,
+    { concurrency: false },
+    async (t) => {
+      // arrange
+      const { cwd } = await createHermeticEnvironment(t, "hooks-router-foreground-end-");
+      await stageScopeHooks("user", cwd, "demo", EVERY_EVENT_CONFIG);
+      const sessions: unknown[] = [];
+      const fixture = await registerForegroundChild(t, cwd, {
+        executor: (_entry, _event, ctx, _pi, runtime) => {
+          sessions.push(hookSession(runtime, ctx));
+          return Promise.resolve({ kind: "noop" });
+        },
+      });
+      const { context } = childSessionContext(cwd, undefined);
+      await startChildSession(fixture.registrations, context);
+      await registeredHandler(fixture.registrations, "before_agent_start")(RUNNER_TURN, context);
+      fixture.dispatched.length = 0;
+      sessions.length = 0;
+
+      // act
+      await fireSettle({ ...fixture, context }, stopReason);
+
+      // assert
+      assert.deepStrictEqual(fixture.dispatched, [claudeEvent]);
+      assert.deepStrictEqual(sessions, [CHILD_HOOK_SESSION]);
+    },
+  );
+}
+
+for (const claudeEvent of [
+  "SessionStart",
+  "SessionEnd",
+  "UserPromptSubmit",
+  "UserPromptExpansion",
+  "PreCompact",
+  "PostCompact",
+  "PostModelSwitch",
+  "Stop",
+  "Notification",
+] as const) {
+  test(
+    `D-FCH-02: a foreground child runs no ${claudeEvent} hook`,
+    { concurrency: false },
+    async (t) => {
+      // arrange
+      const { cwd } = await createHermeticEnvironment(t, "hooks-router-foreground-session-");
+      await stageScopeHooks("user", cwd, "demo", EVERY_EVENT_CONFIG);
+      const fixture = await registerForegroundChild(t, cwd);
+      const { context } = childSessionContext(cwd, undefined);
+      await startChildSession(fixture.registrations, context);
+
+      // act
+      await POLICY_FIRES[claudeEvent]({ ...fixture, context });
+
+      // assert
+      assert.strictEqual(fixture.runtime.getRoutingBucket(claudeEvent).length, 1);
+      assert.deepStrictEqual(fixture.dispatched, []);
+    },
+  );
+}
+
+test("D-FCH-02: a closed foreground child reads its hooks and nothing else, and works once it opens", async (t) => {
+  // arrange
+  const { cwd } = await createHermeticEnvironment(t, "hooks-router-foreground-closed-");
+  await stageScopeHooks("project", cwd, "demo", EVERY_EVENT_CONFIG);
+  let open = false;
+  const { runtime, registrations, dispatched } = await registerForegroundChild(t, cwd, {
+    foreground: { isOpen: () => open },
+    idleClock: false,
+  });
+  const { context } = childSessionContext(cwd, undefined);
+  const reads: string[] = [];
+  const observed = new Proxy(
+    {},
+    {
+      get(_target, property): undefined {
+        reads.push(String(property));
+        return undefined;
+      },
+    },
+  );
+  const otherHandlers = registrations.filter(({ event }) => event !== "session_start");
+
+  // act
+  await startChildSession(registrations, context);
+  const closedAnswers = await Promise.all(
+    otherHandlers.map(({ handler }) =>
+      (handler as (...args: unknown[]) => unknown)(observed, observed),
+    ),
+  );
+  await registeredHandler(registrations, "tool_call")(CHILD_BASH_CALL, context);
+  const closedDispatches = [...dispatched];
+  open = true;
+  await registeredHandler(registrations, "tool_call")(CHILD_BASH_CALL, context);
+
+  // assert
+  assert.strictEqual(runtime.getRoutingBucket("PreToolUse").length, 1);
+  assert.deepStrictEqual(
+    closedAnswers,
+    otherHandlers.map(() => undefined),
+  );
+  assert.deepStrictEqual({ reads, closedDispatches }, { reads: [], closedDispatches: [] });
+  assert.deepStrictEqual(dispatched, ["PreToolUse"]);
+});
+
+for (const { title, trusted, relation, plugins } of [
+  {
+    title: "a trusted project runs its hooks and the user's",
+    trusted: true,
+    relation: { kind: "distinct" },
+    plugins: ["main-project", "user"],
+  },
+  {
+    title: "a project that Pi does not trust leaves only the user's hooks",
+    trusted: false,
+    relation: { kind: "distinct" },
+    plugins: ["user"],
+  },
+  {
+    title: "shared scope roots leave only the user's hooks",
+    trusted: true,
+    relation: { kind: "shared" },
+    plugins: ["user"],
+  },
+  {
+    title: "uncertain scope roots leave only the user's hooks",
+    trusted: true,
+    relation: { kind: "uncertain", reason: "project scope root: ELOOP" },
+    plugins: ["user"],
+  },
+] satisfies Array<{
+  title: string;
+  trusted: boolean;
+  relation: ScopeRootsRelation;
+  plugins: string[];
+}>) {
+  test(`D-FCH-02: in a foreground child that works in another folder, ${title}`, async (t) => {
+    // arrange
+    const { root, cwd } = await createHermeticEnvironment(t, "hooks-router-foreground-folder-");
+    const childFolder = path.join(root, "elsewhere");
+    const config = makeConfig([{ event: "PreToolUse", handlers: 1 }]);
+    await stageScopeHooks("user", cwd, "user", config);
+    await stageScopeHooks("project", cwd, "main-project", config);
+    await stageScopeHooks("project", childFolder, "child-project", config);
+    const fixture = await registerForegroundChild(t, cwd, { relation });
+    const context = makeContext(childFolder, childFolder, trusted);
+    await startChildSession(fixture.registrations, context);
+
+    // act
+    await registeredHandler(fixture.registrations, "tool_call")(CHILD_BASH_CALL, context);
+
+    // assert
+    assert.deepStrictEqual(fixture.plugins, plugins);
+    assert.deepStrictEqual(fixture.related, trusted ? [cwd] : []);
+  });
+}
+
+test("D-FCH-02: the start of a foreground child removes no process table and no saved output, and creates no folder", async (t) => {
+  // arrange
+  const { root, cwd } = await createHermeticEnvironment(t, "hooks-router-foreground-files-");
+  await stageScopeHooks("user", cwd, "user", EVERY_EVENT_CONFIG);
+  await stageScopeHooks("project", cwd, "main-project", EVERY_EVENT_CONFIG);
+  const userLocations = locationsFor("user", cwd);
+  await writePidTable(userLocations, [
+    {
+      pid: 2_147_483_647,
+      dispatchId: "main-hook",
+      scope: "user",
+      marketplace: "catalog",
+      plugin: "user",
+      spawnedAt: "2026-11-13T00:00:00.000Z",
+    },
+  ]);
+  const savedPath = await saveHookOutput(userLocations, "old-output", "additionalContext", "saved");
+  const old = new Date(Date.now() - 31 * 24 * 60 * 60 * 1000);
+  await utimes(savedPath, old, old);
+  const filesBefore = (await readdir(root, { recursive: true })).sort();
+
+  // act
+  const { registrations, dispatched } = await registerForegroundChild(t, cwd);
+  const { context } = childSessionContext(cwd, undefined);
+  await startChildSession(registrations, context);
+  await registeredHandler(registrations, "before_agent_start")(RUNNER_TURN, context);
+
+  // assert
+  assert.deepStrictEqual((await readdir(root, { recursive: true })).sort(), filesBefore);
+  assert.deepStrictEqual(dispatched, ["SubagentStart", "SubagentStart"]);
+});
+
+test(
+  "D-FCH-02: a foreground child's life leaves the main session's hooks and environment as they were",
+  { concurrency: false },
+  async (t) => {
+    // arrange
+    const { cwd } = await createHermeticEnvironment(t, "hooks-router-foreground-apart-");
+    await stageScopeHooks("project", cwd, "demo", EVERY_EVENT_CONFIG);
+    setVariable(t, "PI_SUBAGENT_CHILD", undefined);
+    const loc = locationsFor("project", cwd);
+    const signals: string[] = [];
+    const main = createHooksRuntime();
+    const { pi, registrations: mainRegistrations } = makeRecordingPi();
+    await createHooksHydration(main, {
+      loadState,
+      readHooksJson,
+      readMcpServerNames: readStoredServerNames,
+    }).registerHooksBridge(pi, {
+      cwd: homedir(),
+      executor: () => Promise.resolve({ kind: "noop" }),
+    });
+    await registeredHandler(mainRegistrations, "session_start")(
+      { type: "session_start", reason: "startup" },
+      makeContext(cwd, cwd),
+    );
+    main.appendPendingPromptContext({
+      context: "for the main session",
+      scope: "project",
+      marketplace: "catalog",
+      pluginId: "demo",
+      event: "UserPromptSubmit",
+    });
+    main.recordStopReentry();
+    main.registerChild(runningAsyncHook("main-hook", "PostToolUse", loc, signals));
+    const mainState = (): unknown => ({
+      routing: main.routingTableEntries(),
+      contexts: main.pendingPromptContextEntries(),
+      stopHookActive: main.isStopHookActive(),
+      processes: main.pidTableEntries(loc),
+      generation: main.currentGeneration(),
+      agentChecksAborted: main.agentCheckSignal.aborted,
+    });
+    const stateBefore = mainState();
+    const child = await registerForegroundChild(t, cwd);
+    const environmentBefore = { ...process.env };
+    const { context } = childSessionContext(cwd, undefined);
+
+    // act
+    await startChildSession(child.registrations, context);
+    await registeredHandler(child.registrations, "before_agent_start")(RUNNER_TURN, context);
+    await registeredHandler(child.registrations, "tool_call")(CHILD_BASH_CALL, context);
+    child.runtime.registerChild(runningAsyncHook("child-hook", "PostToolUse", loc, signals));
+    await fireSettle({ ...child, context }, "stop");
+    await registeredHandler(
+      child.registrations,
+      "session_shutdown",
+      1,
+    )({ type: "session_shutdown", reason: "quit" }, context);
+
+    // assert
+    assert.deepStrictEqual(child.dispatched, ["SubagentStart", "PreToolUse", "SubagentStop"]);
+    assert.deepStrictEqual(signals, ["child-hook:SIGKILL"]);
+    assert.deepStrictEqual(mainState(), stateBefore);
+    assert.deepStrictEqual({ ...process.env }, environmentBefore);
+  },
+);
+
+test(
+  "D-FCH-02: the start hooks of a foreground child get the signal that its session's end aborts, and its tool hooks keep Pi's",
+  { concurrency: false },
+  async (t) => {
+    // arrange
+    const { cwd } = await createHermeticEnvironment(t, "hooks-router-foreground-signal-");
+    await stageScopeHooks("project", cwd, "every", EVERY_EVENT_CONFIG);
+    const session = new AbortController();
+    const seen: unknown[] = [];
+    const { registrations } = await registerForegroundChild(t, cwd, {
+      foreground: { ended: session.signal },
+      executor: (entry, _event, ctx) => {
+        seen.push([
+          entry.claudeEvent,
+          ctx.signal === session.signal,
+          ctx.sessionManager.getSessionId(),
+        ]);
+        return Promise.resolve({ kind: "noop" });
+      },
+    });
+    const { context } = childSessionContext(cwd, undefined);
+    await startChildSession(registrations, context);
+
+    // act
+    await registeredHandler(registrations, "before_agent_start")(RUNNER_TURN, context);
+    await registeredHandler(registrations, "tool_call")(CHILD_BASH_CALL, context);
+
+    // assert
+    assert.deepStrictEqual(seen, [
+      ["SubagentStart", true, "router-child"],
+      ["PreToolUse", false, "router-child"],
+    ]);
+  },
+);
+
+test("HEVT-07: session_shutdown ends the reads of a followed background workflow", async (t) => {
+  // arrange
+  const { root } = await createHermeticEnvironment(t, "hooks-router-workflow-shutdown-");
+  const cwd = path.join(root, "project");
+  const sessionFile = path.join(root, "child.jsonl");
+  await writeFile(sessionFile, '{"type":"session","id":"child-session"}\n', "utf8");
+  await writeFile(
+    path.join(root, "status.json"),
+    JSON.stringify({
+      state: "running",
+      steps: [{ workflowKey: "task-1", async: false }],
+      workflowChildren: {
+        children: [{ childId: "task-1", state: "running", agent: "demo:plain", sessionFile }],
+      },
+    }),
+    "utf8",
+  );
+  const runtime = createHooksRuntime();
+  const recording = makeRecordingPi();
+  const pi = Object.assign(recording.pi, {
+    getAllTools: (): ToolInfo[] => [
+      {
+        name: "subagent",
+        description: "",
+        parameters: Type.Object({}),
+        exposure: "direct",
+        sourceInfo: {
+          path: "<inline:pi-subagents:fanout-child>",
+          source: "inline",
+          scope: "temporary",
+          origin: "top-level",
+        },
+      },
+    ],
+    getCommands: (): SlashCommandInfo[] => [],
+  });
+  const ran: string[] = [];
+  await createHooksHydration(runtime, EMPTY_STATE_READER).registerHooksBridge(pi, {
+    cwd,
+    executor: (entry) => {
+      ran.push(entry.claudeEvent);
+      return Promise.resolve({ kind: "noop" });
+    },
+  });
+  runtime.setRoutingBucket("SubagentStart", [
+    routeEntry("SubagentStart", "", "SubagentStart", cwd),
+  ]);
+  const context = makeContext(cwd, root);
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const opened: string[] = [];
+  const open = fsPromises.open.bind(fsPromises);
+  t.mock.method(fsPromises, "open", (...args: Parameters<typeof open>) => {
+    opened.push(String(args[0]));
+    return open(...args);
+  });
+  syncBuiltinESMExports();
+  t.after(() => {
+    t.mock.restoreAll();
+    syncBuiltinESMExports();
+  });
+  await registeredHandler(recording.registrations, "tool_result")(
+    {
+      type: "tool_result",
+      toolCallId: "workflow-call",
+      toolName: "subagent",
+      input: { tasks: [{ agent: "demo:plain", task: "Read." }], async: true },
+      content: [],
+      isError: false,
+      details: { mode: "workflow", asyncId: "run-1", asyncDir: root, results: [] },
+    },
+    context,
+  );
+
+  // act
+  await registeredHandler(recording.registrations, "session_shutdown")(
+    { type: "session_shutdown", reason: "reload" },
+    context,
+  );
+  // Two of the reader's half-second waits. A read that still runs opens the
+  // status file before the next turn of the event loop.
+  for (let wait = 0; wait < 2; wait += 1) {
+    t.mock.timers.tick(500);
+    await nextTurn();
+  }
+
+  // assert
+  assert.deepStrictEqual(
+    { opened: opened.filter((file) => file === path.join(root, "status.json")), ran },
+    { opened: [], ran: [] },
+  );
 });

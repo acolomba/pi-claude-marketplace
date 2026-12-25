@@ -35,11 +35,18 @@ jobs:
         run: npm ci --ignore-scripts
 
       # No token or run-id override: download only from this workflow run.
-      - name: Download the direct coverage report
+      # Each direct-coverage leg saves one artifact, and each artifact gets a
+      # folder of its own under coverage/shards.
+      - name: Download the direct coverage reports
         uses: actions/download-artifact@v8
         with:
-          name: direct-coverage-lcov
-          path: coverage
+          pattern: direct-coverage-lcov-*
+          path: coverage/shards
+
+      # LCOV records end with a newline, so joining the files is enough. The
+      # step fails when no leg saved a report.
+      - name: Join the direct coverage reports
+        run: cat coverage/shards/*/direct.lcov > coverage/direct.lcov
 
       - name: Require the coverage report
         run: test -s coverage/direct.lcov

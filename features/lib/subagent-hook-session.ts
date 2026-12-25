@@ -105,6 +105,8 @@ export interface SubagentHookSessionOptions {
   readonly extensions: readonly string[];
   /** `<scope root>/pi-claude-marketplace/data` of the scope the hooks are installed in. */
   readonly dataRoot: string;
+  /** Called with the process id of each Pi the session starts. */
+  readonly onPiStarted?: (pid: number | undefined) => void;
 }
 
 /** A hook script that waits for its release, and its record as a capture read it. */
@@ -539,6 +541,7 @@ export function createSubagentHookSession(
       },
     });
     started.push(pi);
+    options.onPiStarted?.(pi.pid);
     return pi;
   }
 

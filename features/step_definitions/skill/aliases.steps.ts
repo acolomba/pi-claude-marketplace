@@ -4,7 +4,7 @@
  */
 
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
+import { readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 import { Given, When } from "@cucumber/cucumber";
@@ -40,6 +40,22 @@ Given(
     await removeStoredSkillNames(file);
     const lines = (await readFile(file, "utf8")).split("\n");
     assert.deepStrictEqual(lines.filter(isStoredNamesLine), []);
+  },
+);
+
+// D-RG5-04: a staged skill that Pi loaded and that a later edit broke.
+Given(
+  "the staged skill {string} of the {word} scope no longer parses",
+  async function (this: ScenarioWorld, name: string, scope: string): Promise<void> {
+    const file = path.join(
+      this.scopeRoot(scope),
+      "pi-claude-marketplace",
+      "resources",
+      "skills",
+      name,
+      "SKILL.md",
+    );
+    await writeFile(file, "---\nname: [\n---\n\nReview the change.\n");
   },
 );
 

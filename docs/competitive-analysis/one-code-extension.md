@@ -33,14 +33,14 @@ Features that touch our subject:
 
 ## Compared with us
 
-| Topic                                   | One Code                   | Us                                   |
-| --------------------------------------- | -------------------------- | ------------------------------------ |
-| Where plugins come from                 | Claude Code's installation | Marketplaces we clone ourselves      |
-| Needs Claude Code installed for plugins | Yes                        | No                                   |
-| Install, update, uninstall              | No                         | Yes                                  |
-| Standalone `.claude` content            | Yes                        | Out of scope                         |
-| Permission modes and a sandbox          | Yes                        | No. Not a Claude Code plugin feature |
-| Hook handler types                      | `command`, per the README  | `command`                            |
+| Topic                                   | One Code                   | Us                                                                                                                                                                                                                                      |
+| --------------------------------------- | -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Where plugins come from                 | Claude Code's installation | Marketplaces we clone ourselves                                                                                                                                                                                                         |
+| Needs Claude Code installed for plugins | Yes                        | No                                                                                                                                                                                                                                      |
+| Install, update, uninstall              | No                         | Yes                                                                                                                                                                                                                                     |
+| Standalone `.claude` content            | Yes                        | Out of scope                                                                                                                                                                                                                            |
+| Permission modes and a sandbox          | Yes                        | No. Not a Claude Code plugin feature                                                                                                                                                                                                    |
+| Hook handler types                      | `command`, per the README  | All five of Claude Code since runtime-gaps: `command`, `http`, `prompt`, `agent` with pi-subagents, and `mcp_tool` with pi-mcp-adapter (D-RG11-01 to D-RG11-06, D-RG12-01 to D-RG12-05, D-RG13-01 to D-RG13-04, D-RG14-01 to D-RG14-05) |
 
 ## What we can learn from it
 

@@ -4,6 +4,7 @@ import { describe, test } from "node:test";
 import {
   compactionBlockedText,
   hookBlockingErrorText,
+  hookDisplayName,
   hookErrorText,
   hookEventLabel,
   hookFailureText,
@@ -32,6 +33,101 @@ const FAILED_HOOK = {
 // fix-unicode-dashes hook rewrites a literal one.
 const EM_DASH = "\u2014";
 const MISSING_STDERR = "python3: can't open file '/x/gone.py': [Errno 2] No such file or directory";
+
+describe("hookDisplayName", () => {
+  test("keeps the reason for an agent denial separate from the rule", () => {
+    // arrange
+    const decl = {
+      type: "agent",
+      prompt: "private rule $ARGUMENTS",
+      command: "private child input",
+    };
+
+    // act
+    const name = hookDisplayName(decl);
+    const feedback = hookBlockingErrorText("PostToolUse:Bash", "Check the changes.", name, false);
+
+    // assert
+    assert.strictEqual(name, "agent hook");
+    assert.strictEqual(
+      feedback,
+      'PostToolUse:Bash hook blocking error from command: "agent hook": Check the changes.',
+    );
+  });
+
+  for (const { name, decl, expected } of [
+    {
+      name: "the exact command",
+      decl: { type: "command", command: GUARD_COMMAND },
+      expected: GUARD_COMMAND,
+    },
+    { name: "no text for a missing command", decl: { type: "command" }, expected: "" },
+    {
+      name: "the declared prompt with literal input markers",
+      decl: { type: "prompt", prompt: "Check $ARGUMENTS", command: "unused" },
+      expected: "Check $ARGUMENTS",
+    },
+    { name: "no text for a malformed prompt", decl: { type: "prompt", prompt: 1 }, expected: "" },
+    {
+      name: "the HTTP path without credentials",
+      decl: { type: "http", url: "https://name:pass@hooks.example/api/guard?trace=hidden#private" },
+      expected: "https://hooks.example/api/guard",
+    },
+    {
+      name: "the path without credentials after an extra slash",
+      decl: { type: "http", url: "http:///alice:pw@localhost/$&" },
+      expected: "http://localhost/$&",
+    },
+    {
+      name: "the server and the tool of a plugin's MCP tool hook",
+      decl: { type: "mcp_tool", server: "plugin:demo:guard", tool: "echo", command: "unused" },
+      expected: "plugin:demo:guard/echo",
+    },
+    {
+      name: "the server and the tool of a user's MCP server",
+      decl: { type: "mcp_tool", server: "guard", tool: "echo" },
+      expected: "guard/echo",
+    },
+    {
+      name: "the tool after a slash for an empty MCP server name",
+      decl: { type: "mcp_tool", server: "", tool: "echo" },
+      expected: "/echo",
+    },
+    {
+      name: "an MCP server and tool name without credentials",
+      decl: { type: "mcp_tool", server: `ghp_${"x".repeat(30)}`, tool: `ghp_${"y".repeat(30)}` },
+      expected: "***/***",
+    },
+    { name: "a missing URL", decl: { type: "http" }, expected: "[redacted URL]" },
+    { name: "an empty URL", decl: { type: "http", url: "" }, expected: "[redacted URL]" },
+    {
+      name: "a relative URL",
+      decl: { type: "http", url: "bad?hidden" },
+      expected: "[redacted URL]",
+    },
+    {
+      name: "a malformed host",
+      decl: { type: "http", url: "http://[bad" },
+      expected: "[redacted URL]",
+    },
+    {
+      name: "a multiline URL",
+      decl: { type: "http", url: "http://a/\n?hidden" },
+      expected: "[redacted URL]",
+    },
+  ]) {
+    test(`shows ${name}`, () => {
+      // arrange
+      const handler = { ...decl };
+
+      // act
+      const label = hookDisplayName(handler);
+
+      // assert
+      assert.strictEqual(label, expected);
+    });
+  }
+});
 
 describe("hookEventLabel", () => {
   for (const { name, claudeEvent, piToolName, label } of [
@@ -318,6 +414,164 @@ describe("postCompactLineText", () => {
 });
 
 describe("hookFailureText", () => {
+  for (const [cause, reason] of [
+    ["unavailable-input", "The hook input was unavailable"],
+    ["unavailable-model", "No model is available"],
+    ["registration", "The agent could not be registered"],
+    ["guard", "The agent could not confirm its permissions"],
+    ["delegate", "The agent request failed"],
+    ["timeout", "The agent check timed out"],
+    ["capacity", "Previous checks are still running"],
+    ["tool-budget", "The agent reached its tool limit"],
+    ["missing-usage", "The agent did not report valid usage"],
+    ["invalid-fields", "The answer had invalid fields"],
+    ["missing-result", "The agent returned no result"],
+  ] as const) {
+    test(`reports an agent failure for ${cause} without exposing the child response`, () => {
+      // arrange
+      const hook = { ...FAILED_HOOK, command: "private rule $ARGUMENTS" };
+      const failure = {
+        kind: "agent",
+        cause,
+        error: "private peer error",
+        answer: "private child answer".repeat(50),
+        input: "private input",
+        file: "private file",
+        key: "private key",
+      } as const;
+
+      // act
+      const notice = hookFailureText("PreToolUse:Bash", failure, hook);
+
+      // assert
+      assert.strictEqual(
+        notice,
+        `PreToolUse:Bash hook error: demo@fixtures agent hook: ${reason}. The hook did not check this action.`,
+      );
+    });
+  }
+
+  test("redacts and bounds a long agent hook identity without losing the cause", () => {
+    // arrange
+    const hook = { ...FAILED_HOOK, plugin: `ghp_${"x".repeat(30)}`, marketplace: "m".repeat(300) };
+    const message = " agent hook: The agent check timed out. The hook did not check this action.";
+
+    // act
+    const notice = hookFailureText("Stop", { kind: "agent", cause: "timeout" }, hook);
+
+    // assert
+    assert.strictEqual(
+      notice,
+      `Stop hook error: ***@${"m".repeat(196 - message.length)}${message}`,
+    );
+  });
+
+  for (const [cause, reason] of [
+    ["unavailable-model", "No model is available"],
+    ["provider-error", "The model request failed"],
+    ["aborted", "The model request was canceled"],
+    ["timeout", "The model request timed out"],
+    ["capacity", "Previous model requests are still running"],
+    ["missing-text", "The model returned no text"],
+    ["incomplete-text", "The model returned an incomplete answer"],
+    ["invalid-json", "The answer was not valid JSON"],
+    ["invalid-fields", "The answer had invalid fields"],
+    ["unavailable-input", "The hook input was unavailable"],
+  ] as const) {
+    test(`reports ${cause} without the prompt, input or model response`, () => {
+      // arrange
+      const hook = { ...FAILED_HOOK, command: "private-prompt $ARGUMENTS" };
+      const failure = {
+        kind: "prompt",
+        cause,
+        error: "private-provider-error",
+        answer: "private-answer",
+        input: "private-input",
+        key: "private-key",
+      } as const;
+
+      // act
+      const notice = hookFailureText("PreToolUse:Bash", failure, hook);
+
+      // assert
+      assert.strictEqual(
+        notice,
+        `PreToolUse:Bash hook error: demo@fixtures prompt hook: ${reason}. The hook did not check this action.`,
+      );
+    });
+  }
+
+  test("keeps the prompt failure cause after a long plugin name", () => {
+    // arrange
+    const hook = { ...FAILED_HOOK, plugin: "p".repeat(300) };
+    const message =
+      " prompt hook: The model request timed out. The hook did not check this action.";
+
+    // act
+    const notice = hookFailureText("Stop", { kind: "prompt", cause: "timeout" }, hook);
+
+    // assert
+    assert.strictEqual(notice, `Stop hook error: ${"p".repeat(200 - message.length)}${message}`);
+  });
+
+  test("redacts credentials in the plugin name before reporting a prompt failure", () => {
+    // arrange
+    const hook = { ...FAILED_HOOK, plugin: `ghp_${"x".repeat(30)}` };
+
+    // act
+    const notice = hookFailureText("Stop", { kind: "prompt", cause: "timeout" }, hook);
+
+    // assert
+    assert.strictEqual(
+      notice,
+      "Stop hook error: ***@fixtures prompt hook: The model request timed out. The hook did not check this action.",
+    );
+  });
+
+  test("redacts an MCP tool failure before cutting its first line", () => {
+    // arrange
+    const error = `MCP server 'ghp_${"z".repeat(30)}' /home/private/file ${"x".repeat(200)}\nnext`;
+
+    // act
+    const notice = hookFailureText("PreToolUse:Bash", { kind: "mcp", error }, FAILED_HOOK);
+
+    // assert
+    assert.strictEqual(
+      notice,
+      `PreToolUse:Bash hook error: MCP server '***' file ${"x".repeat(178)}…`,
+    );
+  });
+
+  test("limits an HTTP error without a URL to 200 characters", () => {
+    // arrange
+    const error = "x".repeat(201);
+
+    // act
+    const notice = hookFailureText("Stop", { kind: "http", error }, FAILED_HOOK);
+
+    // assert
+    assert.strictEqual(notice, `Stop hook error: ${"x".repeat(200)}…`);
+  });
+
+  test("redacts the HTTP error before cutting its first line", () => {
+    // arrange
+    const url = "https://user:pass@hooks.example/guard?trace=hidden#private";
+    const error = `HTTP 500 from ${url} /home/private/file ${"x".repeat(144)} ghp_${"z".repeat(24)}\nnext`;
+
+    // act
+    const notice = hookFailureText(
+      "PreToolUse:Bash",
+      { kind: "http", error },
+      { ...FAILED_HOOK, url },
+    );
+
+    // assert
+    assert.strictEqual(
+      notice,
+      `PreToolUse:Bash hook error: HTTP 500 from https://hooks.example/guard file ${"x".repeat(144)} ***`,
+    );
+  });
+
   for (const { name, label, failure, text } of [
     {
       name: "a failed exit with its stderr",
@@ -418,19 +672,19 @@ describe("hookFailureText", () => {
       name: "the trimmed stderr and the reinstall command of a user-scope hook",
       stderr: `\n  ${MISSING_STDERR}  \n`,
       hook: FAILED_HOOK,
-      text: `Stop hook error: Hook script appears to be missing ${EM_DASH} "${GUARD_COMMAND}" exited 2 with: ${MISSING_STDERR}. Treating as non-blocking. Run /claude:plugin reinstall demo@fixtures --scope user to reinstall it.`,
+      text: `Stop hook error: Hook script appears to be missing ${EM_DASH} "${GUARD_COMMAND}" exited 2 with: ${MISSING_STDERR}. Treating as non-blocking. Run /claude:plugin reinstall demo@fixtures --scope user --keep-data to reinstall it.`,
     },
     {
       name: "the plugin, marketplace, and scope of a project-scope hook",
       stderr: "no such file",
       hook: { command: "./run.sh", plugin: "lint", marketplace: "tools", scope: "project" },
-      text: `Stop hook error: Hook script appears to be missing ${EM_DASH} "./run.sh" exited 2 with: no such file. Treating as non-blocking. Run /claude:plugin reinstall lint@tools --scope project to reinstall it.`,
+      text: `Stop hook error: Hook script appears to be missing ${EM_DASH} "./run.sh" exited 2 with: no such file. Treating as non-blocking. Run /claude:plugin reinstall lint@tools --scope project --keep-data to reinstall it.`,
     },
     {
       name: "a stderr of 400 characters whole",
       stderr: "n".repeat(400),
       hook: FAILED_HOOK,
-      text: `Stop hook error: Hook script appears to be missing ${EM_DASH} "${GUARD_COMMAND}" exited 2 with: ${"n".repeat(400)}. Treating as non-blocking. Run /claude:plugin reinstall demo@fixtures --scope user to reinstall it.`,
+      text: `Stop hook error: Hook script appears to be missing ${EM_DASH} "${GUARD_COMMAND}" exited 2 with: ${"n".repeat(400)}. Treating as non-blocking. Run /claude:plugin reinstall demo@fixtures --scope user --keep-data to reinstall it.`,
     },
   ] satisfies { name: string; stderr: string; hook: FailedHook; text: string }[]) {
     test(`writes the missing-script notice with ${name} (D-PG5-08, D-PG5-11)`, () => {

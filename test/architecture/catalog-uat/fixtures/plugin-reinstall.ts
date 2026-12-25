@@ -38,6 +38,31 @@ export const PLUGIN_REINSTALL_FIXTURES: FixtureMap = {
       },
     },
 
+    "reinstall-keep-data": {
+      pi: piWithBothLoaded(),
+      message: {
+        label: "Plugin reinstall",
+        cardinality: "single",
+        marketplaces: [
+          {
+            name: "official",
+            scope: "user",
+            plugins: [
+              {
+                status: "reinstalled",
+                severity: "info",
+                needsReload: true,
+                name: "alpha",
+                version: "1.0.0",
+                dependencies: [],
+                reasons: ["data kept"],
+              },
+            ],
+          },
+        ],
+      },
+    },
+
     // SEV-01 / COMPSEV-01: both declared companions are unloaded, so the
     // reinstall row stamps `warning` and the cascade carries the `needs
     // attention` summary line, as on install. The row bytes match the info form.
@@ -557,7 +582,7 @@ export const PLUGIN_REINSTALL_FIXTURES: FixtureMap = {
                 version: "1.0.0",
                 reasons: ["rollback partial"],
                 cause: new Error(
-                  'Plugin "hello" failed during physical replace. Run /claude:plugin reinstall hello@mp to repair it.',
+                  'Plugin "hello" failed during physical replace. Run /claude:plugin reinstall hello@mp --keep-data to repair it.',
                   { cause: new Error("EACCES: permission denied, rename") },
                 ),
                 rollbackPartial: [

@@ -107,6 +107,26 @@ const PLUGIN_INSTALL_RECORD_SCHEMA = Type.Object({
   // carries the tag's commit. OPTIONAL and additive -- NO schemaVersion bump
   // (the resolvedSha precedent). Absent when no range selected a tag.
   resolvedVersion: Type.Optional(Type.String()),
+  // D-RG6-07 / HMAT-01: how many staged skills and commands of the plugin
+  // fork, so a row names pi-subagents when it is missing. OPTIONAL and
+  // additive -- NO schemaVersion bump (the resolvedSha precedent, GEN-01).
+  // Absent when none forks. A record written before it has none and shows no
+  // fork marker until a reinstall or an update writes it.
+  forkCount: Type.Optional(Type.Integer({ minimum: 1 })),
+  // The hooks and skills bridges can commit independently. Each records
+  // whether its staged files contain a runnable agent hook. The skill flag also
+  // records a skill hook whose tool matcher names only `Agent` or `Task`, because
+  // the record holds no matcher of a skill's hooks (HMAT-01).
+  agentHook: Type.Optional(Type.Literal(true)),
+  skillAgentHook: Type.Optional(Type.Literal(true)),
+  // D-RG14-04: whether the staged hooks of the plugin, and of its skills, hold
+  // an MCP tool hook. OPTIONAL and additive -- NO schemaVersion bump (GEN-01).
+  // The hook is no part of the stored verdict, which stays neutral. A record of
+  // an earlier release has neither fact. That release left the hook out, so the
+  // stored kinds already hold `hooks`, and a reinstall or an update writes the
+  // fact.
+  mcpToolHook: Type.Optional(Type.Literal(true)),
+  skillMcpToolHook: Type.Optional(Type.Literal(true)),
   // D-100-01 / ENBL-10: the supported hook entries the install materialized.
   // REQUIRED (GEN-05): every install writes it, `[]` for a plugin that
   // declares no supported hook, and a record without it fails validation

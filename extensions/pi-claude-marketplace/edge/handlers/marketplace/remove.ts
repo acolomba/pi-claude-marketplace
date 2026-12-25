@@ -18,12 +18,16 @@ import { marketplaceUsage } from "../../router.ts";
 
 import { openMarketplaceCommand } from "./shared.ts";
 
+import type { RemoveMarketplaceOptions } from "../../../orchestrators/marketplace/remove.ts";
 import type { SubcommandHandler } from "../../router.ts";
 import type { EdgeDeps } from "../../types.ts";
 
 const USAGE = marketplaceUsage("remove");
 
-export function makeRemoveHandler(deps: Pick<EdgeDeps, "completionCache">): SubcommandHandler {
+export function makeRemoveHandler(
+  deps: Pick<EdgeDeps, "completionCache">,
+  hooksRouting: RemoveMarketplaceOptions["hooksRouting"],
+): SubcommandHandler {
   return async (args, ctx, run): Promise<void> => {
     const opened = openMarketplaceCommand(args, ctx, run, {
       usage: USAGE,
@@ -39,6 +43,7 @@ export function makeRemoveHandler(deps: Pick<EdgeDeps, "completionCache">): Subc
       run,
       name: opened.name,
       completionCache: deps.completionCache,
+      hooksRouting,
       cwd: ctx.cwd,
       ...(opened.scope !== undefined && { scope: opened.scope }),
       ...(opened.local && { local: true }),

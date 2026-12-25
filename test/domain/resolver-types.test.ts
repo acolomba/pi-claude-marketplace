@@ -44,6 +44,33 @@ void (true satisfies AssertTrue<
 void (true satisfies AssertTrue<
   [ExpectedDroppedHook] extends [ResolvedDroppedHook] ? true : false
 >);
+// HTYP-01: a type mismatch names its event, its matcher, and its handler type.
+type ResolvedMismatchedHook = NonNullable<ResolvedPluginInstallable["hookTypeMismatches"]>[number];
+interface ExpectedMismatchedHook {
+  event: string;
+  matcher: string;
+  handlerType: string;
+}
+void (true satisfies AssertTrue<
+  [ResolvedMismatchedHook] extends [ExpectedMismatchedHook] ? true : false
+>);
+void (true satisfies AssertTrue<
+  [ExpectedMismatchedHook] extends [ResolvedMismatchedHook] ? true : false
+>);
+// HEVT-02: a matcher mismatch names its event and its matcher.
+type ResolvedMatcherMismatchedHook = NonNullable<
+  ResolvedPluginInstallable["hookMatcherMismatches"]
+>[number];
+interface ExpectedMatcherMismatchedHook {
+  event: string;
+  matcher: string;
+}
+void (true satisfies AssertTrue<
+  [ResolvedMatcherMismatchedHook] extends [ExpectedMatcherMismatchedHook] ? true : false
+>);
+void (true satisfies AssertTrue<
+  [ExpectedMatcherMismatchedHook] extends [ResolvedMatcherMismatchedHook] ? true : false
+>);
 
 const installableExample = {
   state: "installable",
@@ -80,6 +107,39 @@ void (unavailableWithExtraField satisfies ResolvedPlugin);
 // D-CF1-06: a materializable arm may name the folders a declaration leaves unread.
 void ({ ...installableExample, shadowedFolders: ["commands"] } satisfies ResolvedPlugin);
 void ({ ...partialExample, shadowedFolders: ["agents", "workflows"] } satisfies ResolvedPlugin);
+void ({ ...installableExample, skillHttpHookHosts: ["localhost:8080"] } satisfies ResolvedPlugin);
+void ({ ...partialExample, skillHttpHookHosts: ["localhost"] } satisfies ResolvedPlugin);
+void ({ ...installableExample, agentHook: true } satisfies ResolvedPlugin);
+void ({ ...partialExample, skillAgentHook: true } satisfies ResolvedPlugin);
+void ({ ...installableExample, agentHook: true, skillAgentHook: true } satisfies ResolvedPlugin);
+void ({ ...partialExample, agentHook: true, skillAgentHook: true } satisfies ResolvedPlugin);
+// @ts-expect-error A missing plugin requirement has no key.
+void ({ ...installableExample, agentHook: false } satisfies ResolvedPlugin);
+// @ts-expect-error A missing skill requirement has no key.
+void ({ ...partialExample, skillAgentHook: false } satisfies ResolvedPlugin);
+// @ts-expect-error An unavailable plugin has no hook inventory.
+void ({ ...unavailableExample, agentHook: true } satisfies ResolvedPlugin);
+// @ts-expect-error An unavailable plugin has no skill hook inventory.
+void ({ ...unavailableExample, skillAgentHook: true } satisfies ResolvedPlugin);
+// D-RG14-04: a materializable arm may hold each MCP tool hook fact, and only as `true`.
+void ({ ...installableExample, mcpToolHook: true } satisfies ResolvedPlugin);
+void ({ ...partialExample, skillMcpToolHook: true } satisfies ResolvedPlugin);
+void ({
+  ...installableExample,
+  mcpToolHook: true,
+  skillMcpToolHook: true,
+} satisfies ResolvedPlugin);
+void ({ ...partialExample, mcpToolHook: true, skillMcpToolHook: true } satisfies ResolvedPlugin);
+// @ts-expect-error A plugin without an MCP tool hook has no key.
+void ({ ...installableExample, mcpToolHook: false } satisfies ResolvedPlugin);
+// @ts-expect-error A skill without an MCP tool hook has no key.
+void ({ ...partialExample, skillMcpToolHook: false } satisfies ResolvedPlugin);
+// @ts-expect-error An unavailable plugin has no MCP tool hook inventory.
+void ({ ...unavailableExample, mcpToolHook: true } satisfies ResolvedPlugin);
+// @ts-expect-error An unavailable plugin has no skill MCP tool hook inventory.
+void ({ ...unavailableExample, skillMcpToolHook: true } satisfies ResolvedPlugin);
+// @ts-expect-error The list holds host names, never handler objects.
+void ({ ...partialExample, skillHttpHookHosts: [{ type: "http" }] } satisfies ResolvedPlugin);
 // D-CF1-06: the schema's folder kinds are exactly the component path kinds.
 type ShadowedFolderKindsMatch = AssertTrue<
   [NonNullable<MaterializablePlugin["shadowedFolders"]>[number]] extends [ComponentPathKind]
@@ -140,6 +200,16 @@ void partialExample;
 void ({ ...installableExample, mcpBundle: true } satisfies ResolvedPlugin);
 // @ts-expect-error the bundle flag is absent when no bundle was read.
 void ({ ...installableExample, mcpBundle: false } satisfies ResolvedPlugin);
+// HTYP-01 / D-RG1-02: an installable arm may carry type mismatches.
+void ({
+  ...installableExample,
+  hookTypeMismatches: [{ event: "SessionStart", matcher: "", handlerType: "prompt" }],
+} satisfies ResolvedPlugin);
+// HEVT-02 / D-RG3-02: an installable arm may carry matcher mismatches.
+void ({
+  ...installableExample,
+  hookMatcherMismatches: [{ event: "PostModelSwitch", matcher: "opus" }],
+} satisfies ResolvedPlugin);
 // D-PG10-23: a materializable arm may carry the declared option schema, and
 // the unavailable arm never does.
 void ({

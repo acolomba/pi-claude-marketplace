@@ -1,9 +1,107 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import { partitionHooks } from "../../../../extensions/pi-claude-marketplace/domain/components/hooks/partition.ts";
+import {
+  matcherMismatchedHooks,
+  partitionHooks,
+} from "../../../../extensions/pi-claude-marketplace/domain/components/hooks/partition.ts";
 
 describe("partitionHooks", () => {
+  test("retains duplicate agents and a matching prompt in declaration order", () => {
+    // arrange
+    const agent = { type: "agent", prompt: "Check the call." };
+    const prompt = { ...agent, type: "prompt" };
+    const unsupported = { type: "future_type" };
+    const config = {
+      PreToolUse: [{ matcher: "Bash", hooks: [agent, unsupported, prompt, agent] }],
+      SessionEnd: [{ hooks: [agent] }],
+    };
+
+    // act
+    const partition = partitionHooks(config);
+
+    // assert
+    assert.deepStrictEqual(partition, {
+      supported: { PreToolUse: [{ matcher: "Bash", hooks: [agent, prompt, agent] }] },
+      dropped: [
+        { kind: "handler", event: "PreToolUse", matcher: "Bash", handlerType: "future_type" },
+      ],
+      mismatched: [{ event: "SessionEnd", matcher: "", handlerType: "agent" }],
+    });
+  });
+
+  test("retains prompt order across other handler types and separates mismatches and drops", () => {
+    // arrange
+    const first = { type: "prompt", prompt: "First" };
+    const last = { type: "prompt", prompt: "Last" };
+    const http = { type: "http", url: "http://127.0.0.1/check" };
+    const command = { type: "command", command: "true" };
+    const unsupported = { type: "future_type" };
+    const config = {
+      PreToolUse: [
+        { matcher: "Bash", hooks: [http, first, unsupported, command, last] },
+        { matcher: "Edit", hooks: [last, first] },
+      ],
+      SessionStart: [{ hooks: [first] }],
+    };
+
+    // act
+    const partition = partitionHooks(config);
+
+    // assert
+    assert.deepStrictEqual(partition, {
+      supported: {
+        PreToolUse: [
+          { matcher: "Bash", hooks: [http, first, command, last] },
+          { matcher: "Edit", hooks: [last, first] },
+        ],
+      },
+      dropped: [
+        { kind: "handler", event: "PreToolUse", matcher: "Bash", handlerType: "future_type" },
+      ],
+      mismatched: [{ event: "SessionStart", matcher: "", handlerType: "prompt" }],
+    });
+  });
+
+  test("keeps an HTTP-only idle notification and rejects the same handler at session start", () => {
+    // arrange
+    const handler = { type: "http", url: "http://127.0.0.1/check" };
+    const config = {
+      Notification: [{ matcher: "idle_prompt", hooks: [handler] }],
+      SessionStart: [{ hooks: [handler] }],
+    };
+
+    // act
+    const partition = partitionHooks(config);
+
+    // assert
+    assert.deepStrictEqual(partition, {
+      supported: { Notification: [{ matcher: "idle_prompt", hooks: [handler] }] },
+      dropped: [],
+      mismatched: [{ event: "SessionStart", matcher: "", handlerType: "http" }],
+    });
+  });
+
+  test("keeps HTTP and command handlers in order across an unsupported sibling", () => {
+    // arrange
+    const http = { type: "http", url: "http://127.0.0.1/check" };
+    const unsupported = { type: "future_type" };
+    const command = { type: "command", command: "check" };
+    const config = { PreToolUse: [{ matcher: "Bash", hooks: [http, unsupported, command] }] };
+
+    // act
+    const partition = partitionHooks(config);
+
+    // assert
+    assert.deepStrictEqual(partition, {
+      supported: { PreToolUse: [{ matcher: "Bash", hooks: [http, command] }] },
+      dropped: [
+        { kind: "handler", event: "PreToolUse", matcher: "Bash", handlerType: "future_type" },
+      ],
+      mismatched: [],
+    });
+  });
+
   test("returns an empty partition for an empty configuration", () => {
     // arrange
     const config = {};
@@ -12,7 +110,11 @@ describe("partitionHooks", () => {
     const partition = partitionHooks(config);
 
     // assert
-    assert.deepStrictEqual(partition, { supported: {}, dropped: [] });
+    assert.deepStrictEqual(partition, {
+      supported: {},
+      dropped: [],
+      mismatched: [],
+    });
   });
 
   test("keeps supported tool matchers in declaration order", () => {
@@ -38,6 +140,7 @@ describe("partitionHooks", () => {
         ],
       },
       dropped: [],
+      mismatched: [],
     });
   });
 
@@ -56,6 +159,7 @@ describe("partitionHooks", () => {
         PreToolUse: [{ matcher: "Edit|MultiEdit", hooks: [{ type: "command", command: "edit" }] }],
       },
       dropped: [],
+      mismatched: [],
     });
   });
 
@@ -70,7 +174,11 @@ describe("partitionHooks", () => {
     const partition = partitionHooks({ PreToolUse: groups });
 
     // assert
-    assert.deepStrictEqual(partition, { supported: { PreToolUse: groups }, dropped: [] });
+    assert.deepStrictEqual(partition, {
+      supported: { PreToolUse: groups },
+      dropped: [],
+      mismatched: [],
+    });
   });
 
   test("keeps valid regex and exact groups beside invalid and unmapped groups", () => {
@@ -104,6 +212,35 @@ describe("partitionHooks", () => {
           cond: "unmapped-tool",
         },
       ],
+      mismatched: [],
+    });
+  });
+
+  test("HMAT-02: keeps a tool group that names Agent or Task and drops one that names agent", () => {
+    // arrange
+    const config = {
+      PreToolUse: [
+        { matcher: "Agent", hooks: [{ type: "command", command: "agent" }] },
+        { matcher: "Task", hooks: [{ type: "command", command: "task" }] },
+        { matcher: "Agent|Task", hooks: [{ type: "command", command: "both" }] },
+        { matcher: "agent", hooks: [{ type: "command", command: "lower" }] },
+      ],
+    };
+
+    // act
+    const partition = partitionHooks(config);
+
+    // assert
+    assert.deepStrictEqual(partition, {
+      supported: {
+        PreToolUse: [
+          { matcher: "Agent", hooks: [{ type: "command", command: "agent" }] },
+          { matcher: "Task", hooks: [{ type: "command", command: "task" }] },
+          { matcher: "Agent|Task", hooks: [{ type: "command", command: "both" }] },
+        ],
+      },
+      dropped: [{ kind: "group", event: "PreToolUse", matcher: "agent", cond: "unmapped-tool" }],
+      mismatched: [],
     });
   });
 
@@ -128,13 +265,14 @@ describe("partitionHooks", () => {
         ],
       },
       dropped: [],
+      mismatched: [],
     });
   });
 
   test("drops an unknown event", () => {
     // arrange
     const config = {
-      Notification: [{ hooks: [{ type: "command", command: "notify" }] }],
+      PermissionRequest: [{ hooks: [{ type: "command", command: "notify" }] }],
     };
 
     // act
@@ -143,7 +281,8 @@ describe("partitionHooks", () => {
     // assert
     assert.deepStrictEqual(partition, {
       supported: {},
-      dropped: [{ kind: "event", event: "Notification" }],
+      dropped: [{ kind: "event", event: "PermissionRequest" }],
+      mismatched: [],
     });
   });
 
@@ -162,6 +301,7 @@ describe("partitionHooks", () => {
         UserPromptSubmit: [{ matcher: "prompt", hooks: [{ type: "command", command: "prompt" }] }],
       },
       dropped: [],
+      mismatched: [],
     });
   });
 
@@ -183,7 +323,11 @@ describe("partitionHooks", () => {
     const partition = partitionHooks(config);
 
     // assert
-    assert.deepStrictEqual(partition, { supported: config, dropped: [] });
+    assert.deepStrictEqual(partition, {
+      supported: config,
+      dropped: [],
+      mismatched: [],
+    });
   });
 
   test("keeps absent and star matchers on events without matcher support", () => {
@@ -207,6 +351,7 @@ describe("partitionHooks", () => {
         ],
       },
       dropped: [],
+      mismatched: [],
     });
   });
 
@@ -240,6 +385,118 @@ describe("partitionHooks", () => {
         ],
       },
       dropped: [{ kind: "group", event: "UserPromptExpansion", matcher: "[", cond: "regex" }],
+      mismatched: [],
+    });
+  });
+
+  for (const event of ["SubagentStart", "SubagentStop"] as const) {
+    test(`HEVT-08: keeps ${event} groups and drops only an invalid pattern`, () => {
+      // arrange
+      const kept = [
+        { matcher: "demo:reviewer", hooks: [{ type: "command", command: "regex" }] },
+        { matcher: "reviewer, worker", hooks: [{ type: "command", command: "list" }] },
+        { matcher: "*", hooks: [{ type: "command", command: "star" }] },
+      ];
+      const config = {
+        [event]: [...kept, { matcher: "[", hooks: [{ type: "command", command: "invalid" }] }],
+      };
+
+      // act
+      const partition = partitionHooks(config);
+
+      // assert
+      assert.deepStrictEqual(partition, {
+        supported: { [event]: kept },
+        dropped: [{ kind: "group", event, matcher: "[", cond: "regex" }],
+        mismatched: [],
+      });
+    });
+  }
+
+  test("D-RG3-02: keeps every PostModelSwitch group, an invalid pattern included", () => {
+    // arrange
+    const groups = [
+      { matcher: "claude-opus-4-6", hooks: [{ type: "command", command: "exact" }] },
+      { matcher: "opus, sonnet", hooks: [{ type: "command", command: "list" }] },
+      { matcher: "^claude-(opus|sonnet)", hooks: [{ type: "command", command: "regex" }] },
+      { matcher: "[", hooks: [{ type: "command", command: "invalid" }] },
+      { matcher: "*", hooks: [{ type: "command", command: "star" }] },
+      { hooks: [{ type: "command", command: "absent" }] },
+    ];
+
+    // act
+    const partition = partitionHooks({ PostModelSwitch: groups });
+
+    // assert
+    assert.deepStrictEqual(partition, {
+      supported: { PostModelSwitch: groups },
+      dropped: [],
+      mismatched: [],
+    });
+  });
+
+  for (const { name, group } of [
+    {
+      name: "the matcher idle_prompt",
+      group: { matcher: "idle_prompt", hooks: [{ type: "command", command: "idle" }] },
+    },
+    {
+      name: "the matcher permission_prompt",
+      group: { matcher: "permission_prompt", hooks: [{ type: "command", command: "permission" }] },
+    },
+    {
+      name: "the matcher idle_prompt|permission_prompt",
+      group: {
+        matcher: "idle_prompt|permission_prompt",
+        hooks: [{ type: "command", command: "list" }],
+      },
+    },
+    {
+      name: "the matcher *",
+      group: { matcher: "*", hooks: [{ type: "command", command: "star" }] },
+    },
+    {
+      name: "an empty matcher",
+      group: { matcher: "", hooks: [{ type: "command", command: "empty" }] },
+    },
+    { name: "no matcher", group: { hooks: [{ type: "command", command: "absent" }] } },
+    {
+      name: "the invalid pattern idle_(",
+      group: { matcher: "idle_(", hooks: [{ type: "command", command: "invalid" }] },
+    },
+  ]) {
+    test(`D-RG9-03: keeps a Notification group with ${name} and drops nothing`, () => {
+      // arrange
+      const config = { Notification: [group] };
+
+      // act
+      const partition = partitionHooks(config);
+
+      // assert
+      assert.deepStrictEqual(partition, {
+        supported: { Notification: [group] },
+        dropped: [],
+        mismatched: [],
+      });
+    });
+  }
+
+  test("HEVT-02: a prompt handler under a never-matching PostModelSwitch matcher is a type mismatch", () => {
+    // arrange
+    const config = {
+      PostModelSwitch: [
+        { matcher: "opus", hooks: [{ type: "prompt", prompt: "Check the model." }] },
+      ],
+    };
+
+    // act
+    const partition = partitionHooks(config);
+
+    // assert
+    assert.deepStrictEqual(partition, {
+      supported: {},
+      dropped: [],
+      mismatched: [{ event: "PostModelSwitch", matcher: "opus", handlerType: "prompt" }],
     });
   });
 
@@ -269,6 +526,7 @@ describe("partitionHooks", () => {
         { kind: "group", event: "SessionStart", matcher: "bogus", cond: "closed-set" },
         { kind: "group", event: "StopFailure", matcher: "network_error", cond: "closed-set" },
       ],
+      mismatched: [],
     });
   });
 
@@ -293,10 +551,11 @@ describe("partitionHooks", () => {
   ] as const) {
     const group = { matcher, hooks: [{ type: "command", command: "observe" }] };
     const expected = kept
-      ? { supported: { [event]: [group] }, dropped: [] }
+      ? { supported: { [event]: [group] }, dropped: [], mismatched: [] }
       : {
           supported: {},
           dropped: [{ kind: "group", event, matcher, cond: "closed-set" }],
+          mismatched: [],
         };
 
     test(`partitions the ${event} list matcher ${JSON.stringify(matcher)} as ${kept ? "kept" : "dropped"} (D-BG-302, CLOSEDLIST-01)`, () => {
@@ -317,10 +576,7 @@ describe("partitionHooks", () => {
       PreToolUse: [
         {
           matcher: "Edit",
-          hooks: [
-            { type: "http", command: "one" },
-            { type: "prompt", command: "two" },
-          ],
+          hooks: [{ type: "future", prompt: "one" }, { type: "future_type" }],
         },
       ],
     };
@@ -332,9 +588,10 @@ describe("partitionHooks", () => {
     assert.deepStrictEqual(partition, {
       supported: {},
       dropped: [
-        { kind: "handler", event: "PreToolUse", matcher: "Edit", handlerType: "http" },
-        { kind: "handler", event: "PreToolUse", matcher: "Edit", handlerType: "prompt" },
+        { kind: "handler", event: "PreToolUse", matcher: "Edit", handlerType: "future" },
+        { kind: "handler", event: "PreToolUse", matcher: "Edit", handlerType: "future_type" },
       ],
+      mismatched: [],
     });
   });
 
@@ -346,7 +603,7 @@ describe("partitionHooks", () => {
           matcher: "Edit",
           hooks: [
             { type: "command", command: "first" },
-            { type: "http", command: "drop" },
+            { type: "future_type" },
             { type: "command", command: "last" },
           ],
         },
@@ -369,7 +626,10 @@ describe("partitionHooks", () => {
           },
         ],
       },
-      dropped: [{ kind: "handler", event: "PreToolUse", matcher: "Edit", handlerType: "http" }],
+      dropped: [
+        { kind: "handler", event: "PreToolUse", matcher: "Edit", handlerType: "future_type" },
+      ],
+      mismatched: [],
     });
   });
 
@@ -406,20 +666,21 @@ describe("partitionHooks", () => {
         ],
       },
       dropped: [],
+      mismatched: [],
     });
   });
 
   test("orders rejected events, handlers, and groups by their input positions", () => {
     // arrange
     const config = {
-      Notification: [{ hooks: [{ type: "command", command: "notify" }] }],
+      PermissionRequest: [{ hooks: [{ type: "command", command: "notify" }] }],
       PreToolUse: [
         {
           matcher: "Edit",
           hooks: [
-            { type: "http", command: "drop-first" },
+            { type: "future", prompt: "drop-first" },
             { type: "command", command: "keep" },
-            { type: "prompt", command: "drop-second" },
+            { type: "future_type" },
           ],
         },
         { matcher: "[", hooks: [{ type: "command", command: "invalid" }] },
@@ -441,12 +702,334 @@ describe("partitionHooks", () => {
         ],
       },
       dropped: [
-        { kind: "event", event: "Notification" },
-        { kind: "handler", event: "PreToolUse", matcher: "Edit", handlerType: "http" },
-        { kind: "handler", event: "PreToolUse", matcher: "Edit", handlerType: "prompt" },
+        { kind: "event", event: "PermissionRequest" },
+        { kind: "handler", event: "PreToolUse", matcher: "Edit", handlerType: "future" },
+        { kind: "handler", event: "PreToolUse", matcher: "Edit", handlerType: "future_type" },
         { kind: "group", event: "PreToolUse", matcher: "[", cond: "regex" },
         { kind: "group", event: "SessionStart", matcher: "bogus", cond: "closed-set" },
       ],
+      mismatched: [],
     });
+  });
+
+  test("HTYP-01: lists a prompt handler on SessionStart as mismatched and keeps its command sibling", () => {
+    // arrange
+    const config = {
+      SessionStart: [
+        {
+          hooks: [
+            { type: "command", command: "start" },
+            { type: "prompt", prompt: "Check the session." },
+          ],
+        },
+      ],
+    };
+
+    // act
+    const partition = partitionHooks(config);
+
+    // assert
+    assert.deepStrictEqual(partition, {
+      supported: { SessionStart: [{ hooks: [{ type: "command", command: "start" }] }] },
+      dropped: [],
+      mismatched: [{ event: "SessionStart", matcher: "", handlerType: "prompt" }],
+    });
+  });
+
+  test("D-RG13-04: drops an agent handler on SubagentStop, which only Claude Code runs", () => {
+    // arrange
+    const config = {
+      SubagentStop: [{ matcher: "reviewer", hooks: [{ type: "agent", prompt: "Check the end." }] }],
+    };
+
+    // act
+    const partition = partitionHooks(config);
+
+    // assert
+    assert.deepStrictEqual(partition, {
+      supported: {},
+      dropped: [
+        { kind: "handler", event: "SubagentStop", matcher: "reviewer", handlerType: "agent" },
+      ],
+      mismatched: [],
+    });
+  });
+
+  test("HTYP-01: puts each handler of a group in exactly one of the three lists", () => {
+    // arrange
+    const config = {
+      SessionStart: [
+        {
+          matcher: "startup",
+          hooks: [
+            { type: "command", command: "start" },
+            { type: "http", url: "https://hooks.invalid/" },
+            { type: "prompt", prompt: "p" },
+            { type: "agent", prompt: "a" },
+            { type: "future_type" },
+          ],
+        },
+      ],
+    };
+
+    // act
+    const partition = partitionHooks(config);
+
+    // assert
+    assert.deepStrictEqual(partition, {
+      supported: {
+        SessionStart: [{ matcher: "startup", hooks: [{ type: "command", command: "start" }] }],
+      },
+      dropped: [
+        { kind: "handler", event: "SessionStart", matcher: "startup", handlerType: "future_type" },
+      ],
+      mismatched: [
+        { event: "SessionStart", matcher: "startup", handlerType: "http" },
+        { event: "SessionStart", matcher: "startup", handlerType: "prompt" },
+        { event: "SessionStart", matcher: "startup", handlerType: "agent" },
+      ],
+    });
+  });
+
+  test("D-RG1-02: lists a group of only mismatched handlers under an unusable matcher as mismatched and drops no group", () => {
+    // arrange
+    const config = {
+      PreCompact: [
+        {
+          matcher: "nightly",
+          hooks: [
+            { type: "prompt", prompt: "Check the compaction." },
+            { type: "agent", prompt: "Review the compaction." },
+          ],
+        },
+      ],
+    };
+
+    // act
+    const partition = partitionHooks(config);
+
+    // assert
+    assert.deepStrictEqual(partition, {
+      supported: {},
+      dropped: [],
+      mismatched: [
+        { event: "PreCompact", matcher: "nightly", handlerType: "prompt" },
+        { event: "PreCompact", matcher: "nightly", handlerType: "agent" },
+      ],
+    });
+  });
+
+  test("D-RG1-02: lists the mismatched handlers of a mixed group under an unusable matcher and drops the group for the rest", () => {
+    // arrange
+    const config = {
+      PreCompact: [
+        {
+          matcher: "nightly",
+          hooks: [
+            { type: "prompt", prompt: "Check the compaction." },
+            { type: "command", command: "compact" },
+            { type: "agent", prompt: "Review the compaction." },
+          ],
+        },
+      ],
+    };
+
+    // act
+    const partition = partitionHooks(config);
+
+    // assert
+    assert.deepStrictEqual(partition, {
+      supported: {},
+      dropped: [{ kind: "group", event: "PreCompact", matcher: "nightly", cond: "closed-set" }],
+      mismatched: [
+        { event: "PreCompact", matcher: "nightly", handlerType: "prompt" },
+        { event: "PreCompact", matcher: "nightly", handlerType: "agent" },
+      ],
+    });
+  });
+
+  test("D-RG1-02: keeps the command handler of a mixed group under a usable matcher and lists its mismatched sibling", () => {
+    // arrange
+    const config = {
+      PreCompact: [
+        {
+          matcher: "manual",
+          hooks: [
+            { type: "prompt", prompt: "Check the compaction." },
+            { type: "command", command: "compact" },
+          ],
+        },
+      ],
+    };
+
+    // act
+    const partition = partitionHooks(config);
+
+    // assert
+    assert.deepStrictEqual(partition, {
+      supported: {
+        PreCompact: [{ matcher: "manual", hooks: [{ type: "command", command: "compact" }] }],
+      },
+      dropped: [],
+      mismatched: [{ event: "PreCompact", matcher: "manual", handlerType: "prompt" }],
+    });
+  });
+
+  test("D-RG1-02: drops an empty group under an unusable matcher, as any group with no mismatched handler drops", () => {
+    // arrange
+    const config = { PreCompact: [{ matcher: "nightly", hooks: [] }] };
+
+    // act
+    const partition = partitionHooks(config);
+
+    // assert
+    assert.deepStrictEqual(partition, {
+      supported: {},
+      dropped: [{ kind: "group", event: "PreCompact", matcher: "nightly", cond: "closed-set" }],
+      mismatched: [],
+    });
+  });
+});
+
+describe("matcherMismatchedHooks", () => {
+  test("D-RG3-02: lists each handler under a PostModelSwitch matcher that matches no model name", () => {
+    // arrange
+    const config = {
+      PostModelSwitch: [
+        { matcher: "claude-opus-4-6", hooks: [{ type: "command", command: "exact" }] },
+        { matcher: "opus, sonnet", hooks: [{ type: "command", command: "list" }] },
+        { matcher: "^claude-(opus|sonnet)", hooks: [{ type: "command", command: "regex" }] },
+        { matcher: "[", hooks: [{ type: "command", command: "invalid" }] },
+        { matcher: "*", hooks: [{ type: "command", command: "star" }] },
+        { hooks: [{ type: "command", command: "absent" }] },
+      ],
+    };
+
+    // act
+    const matcherMismatched = matcherMismatchedHooks(config);
+
+    // assert
+    assert.deepStrictEqual(matcherMismatched, [
+      { event: "PostModelSwitch", matcher: "opus, sonnet" },
+      { event: "PostModelSwitch", matcher: "[" },
+    ]);
+  });
+
+  test("HEVT-02: lists each handler under a never-matching PostModelSwitch matcher in declaration order", () => {
+    // arrange
+    const config = {
+      PostModelSwitch: [
+        {
+          matcher: "opus",
+          hooks: [
+            { type: "command", command: "first" },
+            { type: "command", command: "second" },
+          ],
+        },
+        { matcher: "claude-opus-4-6", hooks: [{ type: "command", command: "named" }] },
+        { matcher: "gpt-5.*", hooks: [{ type: "command", command: "other" }] },
+      ],
+    };
+
+    // act
+    const matcherMismatched = matcherMismatchedHooks(config);
+
+    // assert
+    assert.deepStrictEqual(matcherMismatched, [
+      { event: "PostModelSwitch", matcher: "opus" },
+      { event: "PostModelSwitch", matcher: "opus" },
+      { event: "PostModelSwitch", matcher: "gpt-5.*" },
+    ]);
+  });
+
+  test("D-RG3-02: lists a handler whose regular expression is decided before one that never ends", () => {
+    // arrange
+    const config = {
+      PostModelSwitch: [
+        { matcher: "gpt-5.*", hooks: [{ type: "command", command: "decided" }] },
+        { matcher: "(.*.*)*X", hooks: [{ type: "command", command: "slow" }] },
+        { matcher: "gemini-.*", hooks: [{ type: "command", command: "undecided" }] },
+        { matcher: "gpt-5.*", hooks: [{ type: "command", command: "again" }] },
+      ],
+    };
+
+    // act
+    const matcherMismatched = matcherMismatchedHooks(config);
+
+    // assert
+    assert.deepStrictEqual(matcherMismatched, [
+      { event: "PostModelSwitch", matcher: "gpt-5.*" },
+      { event: "PostModelSwitch", matcher: "gpt-5.*" },
+    ]);
+  });
+
+  test("D-RG9-03: lists the PostModelSwitch handlers first, then each handler under a Notification matcher that cannot match idle_prompt", () => {
+    // arrange
+    const config = {
+      Notification: [
+        {
+          matcher: "permission_prompt",
+          hooks: [
+            { type: "command", command: "first" },
+            { type: "command", command: "second" },
+          ],
+        },
+      ],
+      PostModelSwitch: [{ matcher: "opus", hooks: [{ type: "command", command: "model" }] }],
+    };
+
+    // act
+    const matcherMismatched = matcherMismatchedHooks(config);
+
+    // assert
+    assert.deepStrictEqual(matcherMismatched, [
+      { event: "PostModelSwitch", matcher: "opus" },
+      { event: "Notification", matcher: "permission_prompt" },
+      { event: "Notification", matcher: "permission_prompt" },
+    ]);
+  });
+
+  test("D-RG9-03: a Notification matcher that selects idle_prompt is never a matcher mismatch", () => {
+    // arrange
+    const config = {
+      Notification: [{ matcher: "idle_prompt", hooks: [{ type: "command", command: "idle" }] }],
+    };
+
+    // act
+    const matcherMismatched = matcherMismatchedHooks(config);
+
+    // assert
+    assert.deepStrictEqual(matcherMismatched, []);
+  });
+
+  test("D-RG9-03: a config with no Notification group lists only its PostModelSwitch handlers", () => {
+    // arrange
+    const config = {
+      PostModelSwitch: [
+        { matcher: "idle_prompt", hooks: [{ type: "command", command: "model" }] },
+        { matcher: "claude-opus-4-6", hooks: [{ type: "command", command: "named" }] },
+      ],
+    };
+
+    // act
+    const matcherMismatched = matcherMismatchedHooks(config);
+
+    // assert
+    assert.deepStrictEqual(matcherMismatched, [
+      { event: "PostModelSwitch", matcher: "idle_prompt" },
+    ]);
+  });
+
+  test("HEVT-02: a name matcher on another event is never a matcher mismatch", () => {
+    // arrange
+    const config = {
+      UserPromptExpansion: [{ matcher: "opus", hooks: [{ type: "command", command: "expand" }] }],
+    };
+
+    // act
+    const matcherMismatched = matcherMismatchedHooks(config);
+
+    // assert
+    assert.deepStrictEqual(matcherMismatched, []);
   });
 });

@@ -47,6 +47,7 @@ function expectedFrontmatter(expected: {
   readonly toolsLine?: string;
   readonly inheritSkills: boolean;
   readonly async?: true;
+  readonly memoryLines?: string;
   readonly droppedTools: readonly string[];
   readonly warnings: readonly string[];
 }): string {
@@ -59,7 +60,7 @@ ${toolsLine}systemPromptMode: replace
 inheritProjectContext: true
 inheritSkills: ${expected.inheritSkills}
 advertise: true
-${expected.async === true ? "async: true\n" : ""}provenance:
+${expected.async === true ? "async: true\n" : ""}${expected.memoryLines ?? ""}provenance:
   generatedBy: pi-claude-marketplace
   sourcePlugin: acme
   sourceAgent: bot
@@ -351,6 +352,55 @@ test("MGRT-01: an sse grant stays in the adapter form and is dropped from the bu
         frontmatter: adapterFrontmatter,
         warnings: [ADAPTER_ASYNC_WARNING],
         droppedTools: [],
+      },
+    },
+  });
+});
+
+test("D-RG15-01: an agent with memory whose only tool is of an sse server stores both forms with the memory field", () => {
+  // arrange
+  const memoryLines = "memory:\n  scope: user\n  path: acme-bot\n";
+  const adapterFrontmatter = expectedFrontmatter({
+    toolsLine: "tools: mcp:plugin_acme_web_/get,write,edit,read",
+    inheritSkills: false,
+    async: true,
+    memoryLines,
+    droppedTools: [],
+    warnings: [ADAPTER_ASYNC_WARNING_ITEM],
+  });
+  const builtinFrontmatter = expectedFrontmatter({
+    toolsLine: "tools: write,edit,read",
+    inheritSkills: false,
+    memoryLines,
+    droppedTools: ["mcp__plugin_acme_web__get"],
+    warnings: [],
+  });
+  const input = agentInput({
+    description: "d",
+    tools: "mcp__plugin_acme_web__get",
+    memory: "user",
+  });
+
+  // act
+  const { agent, recorded } = convertAgentGrantForms(input, {
+    active: "adapter",
+    declaredMcpServers: { web: { type: "sse", url: "https://web.example/sse" } },
+  });
+
+  // assert
+  assert.strictEqual(agent.fileContent, adapterFrontmatter + BODY);
+  assert.deepStrictEqual(recorded, {
+    mcpImplementation: "adapter",
+    mcpForms: {
+      adapter: {
+        frontmatter: adapterFrontmatter,
+        warnings: [ADAPTER_ASYNC_WARNING],
+        droppedTools: [],
+      },
+      builtin: {
+        frontmatter: builtinFrontmatter,
+        warnings: [],
+        droppedTools: ["mcp__plugin_acme_web__get"],
       },
     },
   });

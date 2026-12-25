@@ -72,7 +72,7 @@ describe("infoRows", () => {
   test("PBC-04: a kind with one kept and one left-out part names both", () => {
     // arrange
     const info = resolved({
-      hooks: [{ event: "PreToolUse", matcher: "Bash" }, lenient("Notification", false)],
+      hooks: [{ event: "PreToolUse", matcher: "Bash" }, lenient("ConfigChange", false)],
       mcp: [
         { name: "plugin:app:web" },
         { name: "plugin:app:live", unsupportedFeature: "ws" },
@@ -89,7 +89,7 @@ describe("infoRows", () => {
       "Skills · supported",
       "Hooks · supported",
       "MCP servers · supported",
-      "⊖ Hook: Notification · unsupported",
+      "⊖ Hook: ConfigChange · unsupported",
       "⊖ MCP server: live · unsupported \u2014 ws",
       "⊖ MCP server: a:b · unsupported \u2014 sse",
     ]);
@@ -99,7 +99,7 @@ describe("infoRows", () => {
     // arrange
     const info = resolved({
       agents: [],
-      hooks: [lenient("Notification", false)],
+      hooks: [lenient("ConfigChange", false)],
       mcp: [{ name: "plugin:app:live", unsupportedFeature: "ws" }],
     });
 
@@ -108,7 +108,7 @@ describe("infoRows", () => {
 
     // assert
     assert.deepStrictEqual(lines, [
-      "⊖ Hook: Notification · unsupported",
+      "⊖ Hook: ConfigChange · unsupported",
       "⊖ MCP server: live · unsupported \u2014 ws",
     ]);
   });
@@ -500,7 +500,7 @@ describe("infoRows", () => {
 
 describe("componentSummary", () => {
   const left = {
-    hooks: [lenient("Notification", false)],
+    hooks: [lenient("ConfigChange", false)],
     mcp: [{ name: "plugin:app:live", unsupportedFeature: "ws" }],
   };
   for (const { title, installed, components, expected } of [
@@ -508,14 +508,14 @@ describe("componentSummary", () => {
       title: "an offer in part",
       installed: false,
       components: { ...left, skills: ["app-skill"] },
-      expected: "Components: Skills · unsupported: Hook: Notification, MCP server: live",
+      expected: "Components: Skills · unsupported: Hook: ConfigChange, MCP server: live",
     },
     {
       title: "an installation in part",
       installed: true,
       components: { ...left, agents: ["helper"], skills: ["app-skill"] },
       expected:
-        "Installed components: Skills, Agents · unsupported: Hook: Notification, MCP server: live",
+        "Installed components: Skills, Agents · unsupported: Hook: ConfigChange, MCP server: live",
     },
     {
       title: "a whole offer",
@@ -527,7 +527,7 @@ describe("componentSummary", () => {
       title: "nothing that Pi runs",
       installed: true,
       components: left,
-      expected: "Unsupported components: Hook: Notification, MCP server: live",
+      expected: "Unsupported components: Hook: ConfigChange, MCP server: live",
     },
     { title: "no component", installed: false, components: {}, expected: "" },
   ]) {

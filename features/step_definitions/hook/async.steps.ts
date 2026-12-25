@@ -33,7 +33,12 @@ import { claudePluginPayloads } from "../../lib/pi-commands.ts";
 import { promptDisposition } from "../../lib/pi-rpc.ts";
 import { expandTokens } from "../../lib/run-tokens.ts";
 import { modelCallsOf } from "../../lib/scripted-model/script.ts";
-import { isRunning, readLogLengths, readLogLinesSince } from "../../lib/turn-records.ts";
+import {
+  isRunning,
+  readLogLengths,
+  readLogLinesSince,
+  waitForLogLines,
+} from "../../lib/turn-records.ts";
 
 import type { HookLifecycleEvent } from "../../lib/hook-recorder.ts";
 import type { RpcRecord } from "../../lib/pi-process.ts";
@@ -129,25 +134,46 @@ async function promptToSettle(world: ScenarioWorld, text: string): Promise<SentP
   return sent;
 }
 
+// D-RG4-02: a background workflow asks for the approval of each child after
+// the turn that started it, and pi-subagents wakes the model for each child
+// that ends and for the workflow's end. The step waits for the hook runs and
+// for the model calls, then for the end of the turn that made the last call,
+// and keeps the whole span as one turn.
+When(
+  "the user prompts {string}, and the hooks record {int} runs while the model answers {int} calls",
+  async function (this: ScenarioWorld, text: string, count: number, calls: number) {
+    const { message, lengths, from } = await sendPrompt(this, text);
+    await waitForLogLines(
+      this.profileHarness(),
+      lengths,
+      (logs) =>
+        (logs.get(HOOK_RUNS_LOG) ?? []).length >= count && modelCallsOf(logs).length >= calls,
+      `the hooks did not record ${count} runs while the model answered ${calls} calls`,
+      ASYNC_STEP_DEADLINE_MS,
+    );
+    const starts = this.pi.recordsSince(from).map((record) => record.type === "agent_start");
+    await waitForSettleAt(this, from + starts.lastIndexOf(true));
+    await keepTurn(this, message, lengths, from);
+  },
+);
+
 When(
   "the user prompts {string} and {int} background hook runs finish",
   async function (this: ScenarioWorld, text: string, count: number) {
     const { message, lengths, from } = await promptToSettle(this, text);
-    const deadline = Date.now() + ASYNC_STEP_DEADLINE_MS;
-    let complete = false;
-    while (!complete) {
-      const logs = await readLogLinesSince(this.profileHarness(), lengths);
-      const runs = logs.get(HOOK_RUNS_LOG) ?? [];
-      const lifecycle = (logs.get(HOOK_LIFECYCLE_LOG) ?? []) as readonly HookLifecycleEvent[];
-      complete =
-        runs.length >= count && lifecycle.filter((event) => event.phase === "end").length >= count;
-
-      if (!complete) {
-        assert.ok(Date.now() < deadline, `${count} background hook runs did not finish`);
-        await delay(ASYNC_POLL_MS);
-      }
-    }
-
+    await waitForLogLines(
+      this.profileHarness(),
+      lengths,
+      (logs) => {
+        const runs = logs.get(HOOK_RUNS_LOG) ?? [];
+        const lifecycle = (logs.get(HOOK_LIFECYCLE_LOG) ?? []) as readonly HookLifecycleEvent[];
+        return (
+          runs.length >= count && lifecycle.filter((event) => event.phase === "end").length >= count
+        );
+      },
+      `${count} background hook runs did not finish`,
+      ASYNC_STEP_DEADLINE_MS,
+    );
     await keepTurn(this, message, lengths, from);
   },
 );

@@ -1,5 +1,5 @@
 /**
- * @fileoverview Steps about plugin uninstall: what it leaves of a plugin's data directory.
+ * @fileoverview Steps about plugin uninstall and reinstall: what each leaves of a plugin's data directory.
  */
 
 import assert from "node:assert/strict";
@@ -11,7 +11,7 @@ import { Then } from "@cucumber/cucumber";
 import type { ScenarioWorld } from "../../support/world.ts";
 
 Then(
-  "the uninstall has removed the data directory of {string} from the {word} scope",
+  "the uninstall/reinstall has removed the data directory of {string} from the {word} scope",
   async function (this: ScenarioWorld, id: string, scope: string) {
     const match = /^(?<plugin>[^/\\@]+)@(?<marketplace>[^/\\@]+)$/u.exec(id);
     const { plugin, marketplace } = match?.groups ?? {};

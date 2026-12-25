@@ -156,8 +156,8 @@ test("completionFlagEntries offers the scope-target flag of a verb that declares
   ];
 
   // act
-  const completionEntries = completionFlagEntries("reinstall");
-  const parseNames = parseFlagNames("reinstall");
+  const completionEntries = completionFlagEntries("enable");
+  const parseNames = parseFlagNames("enable");
 
   // assert
   assert.deepStrictEqual(completionEntries, expectedEntries);
@@ -221,8 +221,8 @@ test("passThroughFlagNames leaves nothing for a verb whose only parse-accepted f
   const expectedPassThroughNames: string[] = [];
 
   // act
-  const passThroughNames = passThroughFlagNames("reinstall");
-  const parseNames = parseFlagNames("reinstall");
+  const passThroughNames = passThroughFlagNames("enable");
+  const parseNames = parseFlagNames("enable");
 
   // assert
   assert.deepStrictEqual(passThroughNames, expectedPassThroughNames);
@@ -264,6 +264,17 @@ test("WR-01 / D-05-10: KEEP_DATA_FLAG and PRUNE_FLAG are the very names uninstal
   // assert
   assert.deepStrictEqual(passThroughNames, expectedPassThroughNames);
   assert.deepStrictEqual(parseNames, new Set([KEEP_DATA_FLAG, PRUNE_FLAG, SCOPE_TARGET_FLAG]));
+});
+
+test("D-RG17-17: KEEP_DATA_FLAG is the one name reinstall passes through to its handler", () => {
+  // arrange
+  const expectedPassThroughNames = [KEEP_DATA_FLAG];
+
+  // act
+  const passThroughNames = passThroughFlagNames("reinstall");
+
+  // assert
+  assert.deepStrictEqual(passThroughNames, expectedPassThroughNames);
 });
 
 test("WR-01 / D-NBC-01: RESET_KEEP_DATA_FLAG is the one name reset passes through and completes with reset's wording", () => {

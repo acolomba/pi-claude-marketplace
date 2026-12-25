@@ -11,6 +11,8 @@ import {
   McpServerKeyCollisionError,
   ShellFormOptionReferenceError,
   SkillFrontmatterNodeError,
+  StagedFrontmatterChangedError,
+  SkillHookDataReferenceError,
   UnreadablePluginOptionsError,
   UnsetPluginOptionError,
   WorkflowsUnstageRefusedError,
@@ -606,6 +608,28 @@ describe("BridgeStagingError", () => {
   });
 });
 
+describe("StagedFrontmatterChangedError", () => {
+  test("D-RG17-09: names the component and carries the parse error", () => {
+    // arrange
+    const cause = new Error("Map keys must be unique");
+
+    // act
+    const error = new StagedFrontmatterChangedError('command "acme:deploy"', { cause });
+
+    // assert
+    assert.ok(error instanceof BridgeStagingError);
+    assert.deepStrictEqual(
+      { name: error.name, message: error.message, cause: error.cause },
+      {
+        name: "StagedFrontmatterChangedError",
+        message:
+          'command "acme:deploy" cannot be staged, because writing plugin options, paths and names into its frontmatter would change its keys, its tool limits or its agent',
+        cause,
+      },
+    );
+  });
+});
+
 describe("CommandNameError", () => {
   test("exposes the complete invalid command-source refusal", () => {
     // arrange
@@ -790,7 +814,7 @@ describe("UnsetPluginOptionError", () => {
 });
 
 describe("UnreadablePluginOptionsError", () => {
-  test("D-PG10-25: names the key and the plugin, states the reinstall remedy, and keeps both", () => {
+  test("D-PG10-25: names the key and the plugin, states a remedy that keeps the plugin's data, and keeps both", () => {
     // act
     const error = new UnreadablePluginOptionsError("demo@fixtures", "token");
 
@@ -802,7 +826,7 @@ describe("UnreadablePluginOptionsError", () => {
         name: "UnreadablePluginOptionsError",
         message:
           `Plugin option "token" can't be read: the options in the install record of ` +
-          `demo@fixtures do not parse. Run /claude:plugin reinstall demo@fixtures to restore them.`,
+          `demo@fixtures do not parse. Disable and enable the plugin to restore them.`,
         plugin: "demo@fixtures",
         key: "token",
       },
@@ -832,6 +856,26 @@ describe("ShellFormOptionReferenceError", () => {
           "${CLAUDE_PLUGIN_ROOT}/hooks/run.sh ${user_config.mode}",
         plugin: "demo@fixtures",
         command,
+      },
+    );
+  });
+});
+
+describe("SkillHookDataReferenceError", () => {
+  test("D-RG10-03: states Claude Code's refusal of a skill hook that names the plugin data directory, and keeps the plugin", () => {
+    // act
+    const error = new SkillHookDataReferenceError("demo@fixtures");
+
+    // assert
+    assert.ok(error instanceof Error);
+    assert.deepStrictEqual(
+      { name: error.name, message: error.message, plugin: error.plugin },
+      {
+        name: "SkillHookDataReferenceError",
+        message:
+          "Hook command references ${CLAUDE_PLUGIN_DATA} but only ${CLAUDE_PLUGIN_ROOT} is " +
+          "available for skill hooks (${CLAUDE_PLUGIN_DATA} is plugin-only).",
+        plugin: "demo@fixtures",
       },
     );
   });

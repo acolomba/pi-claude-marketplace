@@ -3,8 +3,7 @@
  * at the plugin root whose stdio server runs the MCP stub with Node, and any
  * JSON file whose stub markers become stub servers (HAR-04, HAR-07,
  * D-CF6-06). It also writes the other fixtures of the MCP server features:
- * the servers of a marketplace entry, a plugin without its manifest, an
- * agent granted plugin MCP tools, and a user's own pi-mcp-adapter override.
+ * the servers of a marketplace entry, an agent granted plugin MCP tools, and a user's own pi-mcp-adapter override.
  *
  * The server runs this process's Node on the stub's absolute path, with the
  * plugin and server names as its arguments, so the stub logs which server it
@@ -15,12 +14,13 @@
  * writes its fixtures through this file.
  */
 
-import { mkdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 import { MCP_STUB_SERVER } from "./mcp-stub-server.ts";
 import {
-  rewritePublishedManifest,
+  linkPublishedPluginFile,
+  setPublishedEntryField,
   writePublishedPluginFile,
   writePublishedPluginFiles,
 } from "./published-marketplace.ts";
@@ -194,10 +194,8 @@ export async function publishStubServersFile(
 
 /**
  * Makes `file` inside the published plugin `plugin` a symbolic link whose
- * text is `target`, and returns the path of the link. Only a `dir`
- * publication takes it, so the plugin is read in place with the link as
- * written (MCPR-04). It refuses a link path outside the plugin; the target
- * may point anywhere.
+ * text is `target`, and returns the path of the link, as
+ * `linkPublishedPluginFile` does (MCPR-04).
  */
 export async function linkPublishedMcpFile(
   published: PublishedMarketplace,
@@ -205,20 +203,7 @@ export async function linkPublishedMcpFile(
   file: string,
   target: string,
 ): Promise<string> {
-  if (published.kind !== "dir") {
-    throw new Error(`a ${published.kind} publication cannot hold an mcp file link`);
-  }
-
-  const pluginRoot = path.resolve(published.root, "plugins", plugin);
-  const link = path.resolve(pluginRoot, file);
-  const relative = path.relative(pluginRoot, link);
-  if (relative === "" || relative.startsWith("..") || path.isAbsolute(relative)) {
-    throw new Error(`refusing to link ${link} outside the plugin ${pluginRoot}`);
-  }
-
-  await mkdir(path.dirname(link), { recursive: true });
-  await symlink(target, link);
-  return link;
+  return linkPublishedPluginFile(published, plugin, file, target);
 }
 
 /**
@@ -232,49 +217,7 @@ export async function setPublishedEntryMcpServers(
   plugin: string,
   mcpServers: unknown,
 ): Promise<void> {
-  const manifest: unknown = JSON.parse(await readFile(published.manifestPath, "utf8"));
-  const entries: unknown = isRecord(manifest) ? manifest.plugins : undefined;
-  if (!isRecord(manifest) || !Array.isArray(entries)) {
-    throw new Error(`the manifest ${published.manifestPath} has no plugins array`);
-  }
-
-  const offered: readonly unknown[] = entries;
-  if (!offered.some((entry) => isRecord(entry) && entry.name === plugin)) {
-    throw new Error(`the manifest ${published.manifestPath} offers no plugin "${plugin}"`);
-  }
-
-  const plugins = offered.map((entry) =>
-    isRecord(entry) && entry.name === plugin ? { ...entry, mcpServers } : entry,
-  );
-  await rewritePublishedManifest(
-    published,
-    `${JSON.stringify({ ...manifest, plugins }, null, 2)}\n`,
-  );
-}
-
-/**
- * Deletes the `.claude-plugin/plugin.json` of the published plugin `plugin`,
- * which must exist, and returns its path (D-CF6-01). The marketplace entry
- * then acts as the plugin's manifest. Only a `dir` or `file` publication can
- * lose the file, because a git or hosted one would need a new revision.
- */
-export async function removePublishedPluginManifest(
-  published: PublishedMarketplace,
-  plugin: string,
-): Promise<string> {
-  if (published.kind !== "dir" && published.kind !== "file") {
-    throw new Error(`a ${published.kind} publication cannot lose a plugin manifest`);
-  }
-
-  const root = path.resolve(published.root);
-  const file = path.resolve(root, "plugins", plugin, ".claude-plugin", "plugin.json");
-  const relative = path.relative(root, file);
-  if (relative === ".." || relative.startsWith(`..${path.sep}`) || path.isAbsolute(relative)) {
-    throw new Error(`refusing to remove ${file} outside the published root ${root}`);
-  }
-
-  await rm(file);
-  return file;
+  await setPublishedEntryField(published, plugin, "mcpServers", mcpServers);
 }
 
 /**

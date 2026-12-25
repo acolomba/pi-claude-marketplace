@@ -22,10 +22,10 @@
 //                        as an `exit` failure (debug-log; D-PG5-10)
 //   - signal-kill     -> the same failure noop (debug-log; `exitCode === null`)
 //   - exit 0 + empty  -> noop
-//   - exit 0 + plain text -> on SessionStart and UserPromptSubmit, a mutate
-//                        whose `additionalContext` is the trimmed stdout, as
-//                        Claude Code adds plain stdout as context on those
-//                        events; on every other event noop (debug-log)
+//   - exit 0 + plain text -> on the events that `PLAIN_STDOUT_IS_CONTEXT`
+//                        marks, a mutate whose `additionalContext` is the
+//                        trimmed stdout, as Claude Code adds plain stdout as
+//                        context on those events; on every other event noop (debug-log)
 //                        (D-CF5-13)
 //   - exit 0 + JSON  -> normalize per § 4 (block / mutate / stop / noop);
 //                        stdout that starts with `{` and ends with `}` but
@@ -46,18 +46,35 @@ import { hookDebugLog } from "../../shared/debug-log.ts";
 import type { BucketAEvent } from "../../domain/components/hook-events.ts";
 import type { HookExecResult } from "./exec-result.ts";
 
-// D-CF5-13 / D-PG6-20: the events on which Claude Code adds plain stdout as
-// context.
-const PLAIN_CONTEXT_EVENTS: ReadonlySet<BucketAEvent> = new Set([
-  "SessionStart",
-  "UserPromptSubmit",
-  "UserPromptExpansion",
-]);
+// D-CF5-13 / D-PG6-20: whether Claude Code adds plain stdout as context on
+// each event.
+const PLAIN_STDOUT_IS_CONTEXT = {
+  SessionStart: true,
+  UserPromptSubmit: true,
+  PreToolUse: false,
+  PostToolUse: false,
+  PostToolUseFailure: false,
+  PreCompact: false,
+  PostCompact: false,
+  SessionEnd: false,
+  Stop: false,
+  StopFailure: false,
+  UserPromptExpansion: true,
+  PostModelSwitch: true,
+  SubagentStart: false,
+  SubagentStop: false,
+  Notification: false,
+} as const satisfies Readonly<Record<BucketAEvent, boolean>>;
 
 // D-PG5-08: Claude Code reads an exit 2 of a hook on these events as
 // a missing script, not a block, when stdout is blank and stderr matches
 // `MISSING_SCRIPT_STDERR`, the interpreter's report of a file it cannot open.
-const MISSING_SCRIPT_EVENTS: ReadonlySet<BucketAEvent> = new Set(["Stop", "UserPromptSubmit"]);
+// SubagentStop shares Stop's rule (HEVT-06).
+const MISSING_SCRIPT_EVENTS: ReadonlySet<BucketAEvent> = new Set([
+  "Stop",
+  "SubagentStop",
+  "UserPromptSubmit",
+]);
 const MISSING_SCRIPT_STDERR = /no such file|can't open/i;
 
 function isMissingScriptExit(claudeEvent: BucketAEvent, stdout: string, stderr: string): boolean {
@@ -111,10 +128,10 @@ export function parseHookStdout(
   return normalizeClaudeStdout(parsed as object, claudeEvent);
 }
 
-// D-CF5-13: plain stdout on exit 0 is context on SessionStart and
-// UserPromptSubmit, and is ignored on every other event.
+// D-CF5-13: plain stdout on exit 0 is context on each event that
+// `PLAIN_STDOUT_IS_CONTEXT` marks, and is ignored on every other event.
 function plainStdoutResult(trimmed: string, claudeEvent: BucketAEvent): HookExecResult {
-  if (PLAIN_CONTEXT_EVENTS.has(claudeEvent)) {
+  if (PLAIN_STDOUT_IS_CONTEXT[claudeEvent]) {
     return { kind: "mutate", additionalContext: trimmed };
   }
 
@@ -191,7 +208,7 @@ function nonZeroExitResult(
  * `docs/research/claude-hook-config-syntax.md § 4`: the decision, with the
  * hook's outputs on whichever arm the decision gives.
  */
-function normalizeClaudeStdout(parsed: object, claudeEvent: BucketAEvent): HookExecResult {
+export function normalizeClaudeStdout(parsed: object, claudeEvent: BucketAEvent): HookExecResult {
   const decided = decideClaudeStdout(parsed);
   return decided.kind === "block" && suppressesOriginalPrompt(parsed, claudeEvent)
     ? { ...decided, suppressOriginalPrompt: true, ...hookOutputs(parsed) }

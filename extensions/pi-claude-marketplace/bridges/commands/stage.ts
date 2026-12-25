@@ -129,9 +129,9 @@ function dropWorkflowNamedCommands(
  * dir is deferred to `commitPreparedCommands`.
  *
  * The result's warnings are the discover warnings, then one discovery warning
- * per command a workflow's name displaced, then one per command whose source
- * frontmatter sets fields Pi cannot honor, in command order (D-CF3-09); the
- * install renders each as a declared-component note.
+ * per command a workflow's name displaced, then the install lines of each
+ * command's source frontmatter fields, in command order (D-CF3-09, D-RG5-06);
+ * the install renders each line as a declared-component note.
  *
  * Returns a `kind: "noop"` short-circuit when `discovered.length === 0 &&
  * previousCommandNames.length === 0`: nothing to stage AND nothing to
@@ -196,7 +196,8 @@ export async function prepareStageCommands(
   const renamePairs: { from: string; to: string }[] = [];
   const stagedNames: string[] = [];
   const degraded: CommandDegradeRecord[] = [];
-  const droppedFields: string[] = [];
+  const fieldWarnings: string[] = [];
+  let forkCount = 0;
 
   try {
     for (const command of discovered) {
@@ -219,9 +220,8 @@ export async function prepareStageCommands(
           degraded.push({ generatedName: command.generatedName, parseError: staged.parseError });
         }
 
-        if (staged.droppedFields !== undefined) {
-          droppedFields.push(staged.droppedFields);
-        }
+        fieldWarnings.push(...staged.fieldWarnings);
+        forkCount += Number(staged.forks === true);
 
         // eslint-disable-next-line no-await-in-loop -- staging cleanup in the catch needs no write in flight
         await writeFile(stagedFile, staged.text, "utf8");
@@ -252,11 +252,12 @@ export async function prepareStageCommands(
     result: {
       stagedNames: Object.freeze(stagedNames),
       recorded: Object.freeze(recorded),
-      warnings: Object.freeze([...discoverWarnings, ...droppedFields].map(discoveryWarning)),
+      warnings: Object.freeze([...discoverWarnings, ...fieldWarnings].map(discoveryWarning)),
       // CMD-01: one record per command whose SOURCE frontmatter was unparseable
       // and neutralized (D-86-07). The install orchestrator maps these to the
       // `{malformed command}` reason token + per-component detail.
       degraded: Object.freeze(degraded),
+      ...(forkCount > 0 && { forkCount }),
     },
     _previousNames: Object.freeze([...previousNames]),
     _renamePairs: Object.freeze(renamePairs),

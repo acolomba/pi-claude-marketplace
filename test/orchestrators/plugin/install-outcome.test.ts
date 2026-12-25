@@ -129,18 +129,18 @@ async function writeComponents(pluginRoot: string, components: SeededComponents)
     );
   }
 
-  // `name: [unterminated` closes its `---` block but is not parseable YAML.
+  // `name: 'one' two` closes its `---` block but is not parseable YAML.
   for (const skill of components.malformedSkills ?? []) {
     const skillDir = path.join(pluginRoot, "skills", skill);
     await mkdir(skillDir, { recursive: true });
-    await writeFile(path.join(skillDir, "SKILL.md"), `---\nname: [unterminated\n---\n\nBody.\n`);
+    await writeFile(path.join(skillDir, "SKILL.md"), `---\nname: 'one' two\n---\n\nBody.\n`);
   }
 
   for (const command of components.malformedCommands ?? []) {
     await mkdir(path.join(pluginRoot, "commands"), { recursive: true });
     await writeFile(
       path.join(pluginRoot, "commands", `${command}.md`),
-      `---\nname: [unterminated\n---\n\nBody.\n`,
+      `---\nname: 'one' two\n---\n\nBody.\n`,
     );
   }
 }
@@ -150,7 +150,7 @@ interface SeedOptions {
   readonly components?: SeededComponents;
   /** Extra members merged into the plugin's own `.claude-plugin/plugin.json`. */
   readonly pluginJson?: Record<string, unknown>;
-  /** Written to `<pluginRoot>/hooks/hooks.json`, which is what populates `hooksConfigPath`. */
+  /** Written to `<pluginRoot>/hooks/hooks.json`, a source of the resolver's `hooksValue`. */
   readonly hooksJson?: object;
   /** Written to `<pluginRoot>/.mcp.json`, which is what gives the mcp phase work to do. */
   readonly mcpServers?: Record<string, unknown>;
@@ -324,7 +324,9 @@ test("projects the complete empty-plugin summary and preserves a caller pin", as
       bridgeWarnings: [],
       cwd: environment.cwd,
       discoveryWarnings: [],
+      forkCount: 0,
       frontmatterDegradations: [],
+      hookEntries: [],
       locations,
       marketplace: "marketplace",
       mcpConfigNotices: [],
@@ -379,6 +381,8 @@ test("projects the complete empty-plugin summary and preserves a caller pin", as
     resolved: {
       ...ledgerOutcome.summary.resolved,
       declaredMcpServers: { server: { command: "node" } },
+      hookMatcherMismatches: [{ event: "PostModelSwitch" as const, matcher: "opus" }],
+      hookTypeMismatches: [{ event: "SessionStart", handlerType: "prompt", matcher: "" }],
       orphanRewake: true,
       state: "partially-available" as const,
       unsupported: ["hooks"],
@@ -391,13 +395,32 @@ test("projects the complete empty-plugin summary and preserves a caller pin", as
   };
   assert.deepStrictEqual(ledgerDegradationSignals(richSummary), {
     degradedKinds: ["skill", "command"],
+    hookMatcherMismatch: true,
+    hookTypeMismatch: true,
     orphanRewake: true,
   });
+  assert.deepStrictEqual(
+    installedPluginOutcome(
+      { ...ledgerOutcome.summary, hookEntries: [{ event: "SubagentStop" }] },
+      [],
+      false,
+    ),
+    {
+      declaresAgents: true,
+      declaresMcp: false,
+      declaresWorkflows: false,
+      resourcesChanged: false,
+      status: "installed",
+      version: "pinned-by-caller",
+    },
+  );
   assert.deepStrictEqual(installedPluginOutcome(richSummary, ["warning"], true), {
     declaresAgents: true,
     declaresMcp: { kind: "mcp", runEvery: "both" },
     declaresWorkflows: true,
     degradedKinds: ["skill", "command"],
+    hookMatcherMismatch: true,
+    hookTypeMismatch: true,
     landedDisabled: true,
     orphanRewake: true,
     postCommitWarnings: ["warning"],
@@ -1014,6 +1037,296 @@ function skillsLedgerOptions(cwd: string): InstallLedgerOptions {
     env: {},
   };
 }
+
+function withResolvedHooks(
+  hooks: Pick<
+    InstallLedgerSummary["resolved"],
+    "agentHook" | "skillAgentHook" | "mcpToolHook" | "skillMcpToolHook" | "hooksValue"
+  >,
+): InstallLedgerTransaction {
+  return {
+    runPhases: <C>(phases: readonly Phase<C>[], ctx: C) => {
+      assert.ok(typeof ctx === "object" && ctx !== null && "resolved" in ctx);
+      assert.ok(typeof ctx.resolved === "object" && ctx.resolved !== null);
+      Object.assign(ctx.resolved, hooks);
+      return runPhases(phases, ctx);
+    },
+  };
+}
+
+function pluginAgentHook() {
+  return {
+    agentHook: true as const,
+    hooksValue: {
+      PreToolUse: [{ matcher: "Bash", hooks: [{ type: "agent", prompt: "Check the call." }] }],
+    },
+  };
+}
+
+for (const { name, hooks, skills, pluginHook, skillHook } of [
+  {
+    name: "a plugin hook",
+    hooks: pluginAgentHook(),
+    skills: [],
+    pluginHook: true,
+    skillHook: false,
+  },
+  {
+    name: "a skill hook",
+    hooks: { skillAgentHook: true },
+    skills: ["scan"],
+    pluginHook: false,
+    skillHook: true,
+  },
+  {
+    name: "both hook sources",
+    hooks: { ...pluginAgentHook(), skillAgentHook: true },
+    skills: ["scan"],
+    pluginHook: true,
+    skillHook: true,
+  },
+  {
+    name: "neither source when staging is empty",
+    hooks: { agentHook: true, skillAgentHook: true },
+    skills: [],
+    pluginHook: false,
+    skillHook: false,
+  },
+] as const) {
+  test(`records the agent requirement for ${name}`, async (t) => {
+    // arrange
+    const environment = await createHermeticEnvironment(t, "install-agent-hooks-");
+    const seeded = await seedPlugin(environment.cwd, { components: { skills } });
+
+    // act
+    const ledger = await runInstallLedger(
+      seeded.state,
+      locationsFor("project", environment.cwd),
+      skillsLedgerOptions(environment.cwd),
+      undefined,
+      withResolvedHooks(hooks),
+    );
+
+    // assert
+    assert.strictEqual(ledger.kind, "installed");
+    const record = seeded.state.marketplaces.marketplace?.plugins.empty;
+    assert.ok(record !== undefined);
+    for (const inventory of [record, ledger.summary]) {
+      assert.strictEqual(Object.hasOwn(inventory, "agentHook"), pluginHook);
+      assert.strictEqual(Object.hasOwn(inventory, "skillAgentHook"), skillHook);
+      assert.strictEqual(inventory.agentHook, pluginHook ? true : undefined);
+      assert.strictEqual(inventory.skillAgentHook, skillHook ? true : undefined);
+      assert.deepStrictEqual(
+        inventory.hookEntries,
+        pluginHook ? [{ event: "PreToolUse", matcher: "Bash" }] : [],
+      );
+    }
+
+    assert.strictEqual(Object.hasOwn(record, "forkCount"), false);
+    assert.strictEqual(ledger.summary.forkCount, 0);
+    assert.deepStrictEqual(installedPluginOutcome(ledger.summary, [], false), {
+      status: "installed",
+      version: "0.0.1",
+      declaresAgents: pluginHook || skillHook,
+      declaresMcp: false,
+      declaresWorkflows: false,
+      resourcesChanged: skills.length > 0,
+    });
+  });
+}
+
+function pluginMcpToolHook() {
+  return {
+    mcpToolHook: true as const,
+    hooksValue: {
+      PreToolUse: [
+        { matcher: "Bash", hooks: [{ type: "mcp_tool", server: "guard", tool: "check" }] },
+      ],
+    },
+  };
+}
+
+const HOOK_FACTS = ["mcpToolHook", "skillMcpToolHook", "agentHook", "skillAgentHook"] as const;
+
+for (const { name, hooks, skills, facts } of [
+  {
+    name: "a plugin hook, which commits apart from a staged skill",
+    hooks: pluginMcpToolHook(),
+    skills: ["scan"],
+    facts: ["mcpToolHook"],
+  },
+  {
+    name: "a skill hook",
+    hooks: { skillMcpToolHook: true },
+    skills: ["scan"],
+    facts: ["skillMcpToolHook"],
+  },
+  {
+    name: "both hook sources",
+    hooks: { ...pluginMcpToolHook(), skillMcpToolHook: true },
+    skills: ["scan"],
+    facts: ["mcpToolHook", "skillMcpToolHook"],
+  },
+  {
+    name: "neither source when staging is empty",
+    hooks: { mcpToolHook: true, skillMcpToolHook: true },
+    skills: [],
+    facts: [],
+  },
+  {
+    name: "a plugin hook beside an agent hook",
+    hooks: { ...pluginMcpToolHook(), agentHook: true },
+    skills: [],
+    facts: ["mcpToolHook", "agentHook"],
+  },
+] as const) {
+  test(`D-RG14-04: records the MCP tool hook of ${name}`, async (t) => {
+    // arrange
+    const environment = await createHermeticEnvironment(t, "install-mcp-tool-hooks-");
+    const seeded = await seedPlugin(environment.cwd, { components: { skills } });
+
+    // act
+    const ledger = await runInstallLedger(
+      seeded.state,
+      locationsFor("project", environment.cwd),
+      skillsLedgerOptions(environment.cwd),
+      undefined,
+      withResolvedHooks(hooks),
+    );
+
+    // assert
+    assert.strictEqual(ledger.kind, "installed");
+    const record = seeded.state.marketplaces.marketplace?.plugins.empty;
+    assert.ok(record !== undefined);
+    for (const inventory of [record, ledger.summary]) {
+      assert.deepStrictEqual(
+        HOOK_FACTS.filter((fact) => Object.hasOwn(inventory, fact)),
+        facts,
+      );
+      assert.ok(facts.every((fact) => inventory[fact] === true));
+    }
+
+    assert.strictEqual(record.compatibility.installable, true);
+    assert.deepStrictEqual(record.compatibility.unsupported, []);
+  });
+}
+
+test("D-RG14-04: under Pi's built-in MCP the summary drops the MCP tool hook and the record does not", async (t) => {
+  // arrange
+  const environment = await createHermeticEnvironment(t, "install-mcp-tool-hooks-builtin-");
+  const seeded = await seedPlugin(environment.cwd, { components: { skills: ["scan"] } });
+
+  // act
+  const ledger = await runInstallLedger(
+    seeded.state,
+    locationsFor("project", environment.cwd),
+    {
+      ...skillsLedgerOptions(environment.cwd),
+      run: runWithSoftDeps({
+        piSubagentsLoaded: false,
+        mcpImplementation: "builtin",
+        workflowEngineLoaded: false,
+      }),
+    },
+    undefined,
+    withResolvedHooks(pluginMcpToolHook()),
+  );
+
+  // assert
+  assert.strictEqual(ledger.kind, "installed");
+  assert.deepStrictEqual(ledger.summary.resolved.unsupported, ["hooks"]);
+  const record = seeded.state.marketplaces.marketplace?.plugins.empty;
+  assert.strictEqual(record?.mcpToolHook, true);
+  assert.deepStrictEqual(
+    { installable: record.compatibility.installable, kinds: record.compatibility.unsupported },
+    { installable: true, kinds: [] },
+  );
+});
+
+test("a failed install commit leaves the old record without either agent requirement", async (t) => {
+  // arrange
+  const environment = await createHermeticEnvironment(t, "install-agent-hooks-rollback-");
+  const seeded = await seedPlugin(environment.cwd, {
+    preinstalled: true,
+    components: { skills: ["scan"] },
+  });
+  const plugins = seeded.state.marketplaces.marketplace?.plugins;
+  assert.ok(plugins !== undefined);
+  const previous = structuredClone(plugins);
+  Object.freeze(plugins);
+  const locations = locationsFor("project", environment.cwd);
+
+  // act
+  const install = runInstallLedger(
+    seeded.state,
+    locations,
+    { ...skillsLedgerOptions(environment.cwd), allowExistingRecord: true },
+    undefined,
+    withResolvedHooks({ ...pluginAgentHook(), skillAgentHook: true }),
+  );
+
+  // assert
+  await assert.rejects(install, /Cannot redefine property: empty/);
+  assert.deepStrictEqual(plugins, previous);
+  await assert.rejects(readFile(path.join(locations.skillsTargetDir, "empty-scan", "SKILL.md")), {
+    code: "ENOENT",
+  });
+  await assert.rejects(readFile(path.join(locations.hooksDir, "empty", "hooks.json")), {
+    code: "ENOENT",
+  });
+});
+
+test("D-RG6-07: an install sums the fork counts of its skills and commands into the summary and the record", async (t) => {
+  // arrange
+  const environment = await createHermeticEnvironment(t, "install-outcome-fork-count-");
+  const seeded = await seedPlugin(environment.cwd, { components: { skills: ["plain"] } });
+  await mkdir(path.join(seeded.pluginRoot, "skills", "scan"), { recursive: true });
+  await writeFile(
+    path.join(seeded.pluginRoot, "skills", "scan", "SKILL.md"),
+    "---\nname: scan\ncontext: fork\n---\nScan.\n",
+  );
+  await mkdir(path.join(seeded.pluginRoot, "commands"), { recursive: true });
+  await writeFile(
+    path.join(seeded.pluginRoot, "commands", "plan.md"),
+    "---\ndescription: Plans.\ncontext: fork\n---\nPlan.\n",
+  );
+  const locations = locationsFor("project", environment.cwd);
+
+  // act
+  const ledgerOutcome = await runInstallLedger(
+    seeded.state,
+    locations,
+    skillsLedgerOptions(environment.cwd),
+  );
+
+  // assert
+  assert.strictEqual(ledgerOutcome.kind, "installed");
+  assert.strictEqual(ledgerOutcome.summary.forkCount, 2);
+  assert.strictEqual(seeded.state.marketplaces.marketplace?.plugins.empty?.forkCount, 2);
+});
+
+test("GEN-01: an install whose skills and commands fork nothing writes no fork count", async (t) => {
+  // arrange
+  const environment = await createHermeticEnvironment(t, "install-outcome-no-fork-count-");
+  const seeded = await seedPlugin(environment.cwd, {
+    components: { skills: ["plain"], commands: ["tidy"] },
+  });
+  const locations = locationsFor("project", environment.cwd);
+
+  // act
+  const ledgerOutcome = await runInstallLedger(
+    seeded.state,
+    locations,
+    skillsLedgerOptions(environment.cwd),
+  );
+
+  // assert
+  assert.strictEqual(ledgerOutcome.kind, "installed");
+  assert.strictEqual(ledgerOutcome.summary.forkCount, 0);
+  const record = seeded.state.marketplaces.marketplace?.plugins.empty;
+  assert.ok(record !== undefined);
+  assert.strictEqual(Object.hasOwn(record, "forkCount"), false);
+});
 
 test("D-PL6-20: a skills undo that cannot remove a skill names its directory as the leak", async (t) => {
   // arrange
@@ -1972,8 +2285,8 @@ test("writes the hooks config and records the plugin's hooks slug on the state r
 
   // assert
   assert.ok(ledgerOutcome.kind === "installed");
-  // LIFE-01: the phase re-reads and re-parses the plugin's own hooks.json and
-  // writes the supported subset through the bridge's per-plugin slot.
+  // LIFE-01 / HSRC-05: the phase writes the resolver's supported subset
+  // through the bridge's per-plugin slot.
   const written: unknown = JSON.parse(
     await readFile(path.join(locations.hooksDir, "empty", "hooks.json"), "utf8"),
   );
@@ -1987,6 +2300,106 @@ test("writes the hooks config and records the plugin's hooks slug on the state r
     record?.hookEntries?.map((entry) => entry.event),
     ["SessionStart"],
   );
+  // HMAT-01: the summary carries the staged entries for the row composers.
+  assert.deepStrictEqual(ledgerOutcome.summary.hookEntries, [{ event: "SessionStart" }]);
+});
+
+function captureDebugLines(t: TestContext): string[] {
+  const previousDebug = process.env.PI_CLAUDE_MARKETPLACE_DEBUG;
+  t.after(() => {
+    if (previousDebug === undefined) {
+      delete process.env.PI_CLAUDE_MARKETPLACE_DEBUG;
+    } else {
+      process.env.PI_CLAUDE_MARKETPLACE_DEBUG = previousDebug;
+    }
+  });
+  process.env.PI_CLAUDE_MARKETPLACE_DEBUG = "1";
+  const debugLines: string[] = [];
+  t.mock.method(console, "error", (line: unknown) => {
+    debugLines.push(String(line));
+  });
+  return debugLines;
+}
+
+function runEmptyPluginLedger(
+  state: ExtensionState,
+  locations: ScopedLocations,
+  cwd: string,
+): ReturnType<typeof runInstallLedger> {
+  return runInstallLedger(state, locations, {
+    ctx: notificationContext(),
+    run: runWithNothingLoaded(),
+    cwd,
+    marketplace: "marketplace",
+    plugin: "empty",
+    scope: "project",
+    consentView: "none",
+    removalOps: createRemovalOps(),
+    env: {},
+  });
+}
+
+test("HTYP-01: the hooks phase logs each type mismatch and stages no hooks file for a mismatch-only plugin", async (t) => {
+  // arrange
+  const environment = await createHermeticEnvironment(t, "install-outcome-htyp01-");
+  const seeded = await seedPlugin(environment.cwd, {
+    hooksJson: {
+      hooks: {
+        SessionStart: [
+          { hooks: [{ type: "prompt", prompt: "Check the session." }] },
+          { matcher: "startup", hooks: [{ type: "agent", prompt: "Check again." }] },
+        ],
+      },
+    },
+  });
+  const locations = locationsFor("project", environment.cwd);
+  const debugLines = captureDebugLines(t);
+
+  // act
+  const ledgerOutcome = await runEmptyPluginLedger(seeded.state, locations, environment.cwd);
+
+  // assert
+  assert.strictEqual(ledgerOutcome.kind, "installed");
+  assert.deepStrictEqual(debugLines, [
+    '[hooks] empty: hook on SessionStart of type "prompt" will not run: ' +
+      "Claude Code does not run prompt hooks on SessionStart",
+    '[hooks] empty: hook on SessionStart (matcher "startup") of type "agent" will not run: ' +
+      "Claude Code does not run agent hooks on SessionStart",
+  ]);
+  await assert.rejects(readdir(path.join(locations.hooksDir, "empty")), { code: "ENOENT" });
+  assert.deepStrictEqual(seeded.state.marketplaces.marketplace?.plugins.empty?.resources.hooks, []);
+});
+
+test("HEVT-02: the hooks phase logs each matcher mismatch after the type mismatches and stages the hook", async (t) => {
+  // arrange
+  const environment = await createHermeticEnvironment(t, "install-outcome-hevt02-");
+  const switchGroup = { matcher: "opus", hooks: [{ type: "command", command: "echo switch" }] };
+  const seeded = await seedPlugin(environment.cwd, {
+    hooksJson: {
+      hooks: {
+        SessionStart: [{ hooks: [{ type: "prompt", prompt: "Check the session." }] }],
+        PostModelSwitch: [switchGroup],
+      },
+    },
+  });
+  const locations = locationsFor("project", environment.cwd);
+  const debugLines = captureDebugLines(t);
+
+  // act
+  const ledgerOutcome = await runEmptyPluginLedger(seeded.state, locations, environment.cwd);
+
+  // assert
+  assert.strictEqual(ledgerOutcome.kind, "installed");
+  assert.deepStrictEqual(debugLines, [
+    '[hooks] empty: hook on SessionStart of type "prompt" will not run: ' +
+      "Claude Code does not run prompt hooks on SessionStart",
+    '[hooks] empty: hook on PostModelSwitch (matcher "opus") matches no Claude Code model name: ' +
+      "it runs only for a model that Claude Code has no name for",
+  ]);
+  const staged: unknown = JSON.parse(
+    await readFile(path.join(locations.hooksDir, "empty", "hooks.json"), "utf8"),
+  );
+  assert.deepStrictEqual(staged, { PostModelSwitch: [switchGroup] });
 });
 
 test("an mcp phase that cannot even prepare unwinds the hooks config the phase before it wrote", async (t) => {
@@ -2036,9 +2449,9 @@ test("an mcp phase that cannot even prepare unwinds the hooks config the phase b
   assert.deepStrictEqual(capture.rollbackPartials, []);
 });
 
-test("a hooks.json that turns malformed after resolution unwinds the ledger", async (t) => {
+test("HSRC-05: stages the resolved hooks value when hooks.json changes after resolution", async (t) => {
   // arrange
-  const environment = await createHermeticEnvironment(t, "install-outcome-hooks-reparse-");
+  const environment = await createHermeticEnvironment(t, "install-outcome-hooks-resolved-");
   const seeded = await seedPlugin(environment.cwd, {
     components: { skills: ["alpha"] },
     hooksJson: SESSION_START_HOOKS,
@@ -2046,10 +2459,9 @@ test("a hooks.json that turns malformed after resolution unwinds the ledger", as
   const locations = locationsFor("project", environment.cwd);
   const hooksJsonPath = path.join(seeded.pluginRoot, "hooks", "hooks.json");
   const realRemovalOps = createRemovalOps();
-  // The resolver validated hooks.json at install entry. The skills phase's
-  // staging cleanup runs between that validation and the hooks phase's
-  // re-read, so a plugin tree rewritten in that window is what the guard
-  // exists for.
+  // The skills phase's staging cleanup runs between the resolution and the
+  // hooks phase, so a plugin tree rewritten there shows whether the hooks
+  // phase reads the file again.
   const removalOps = {
     ...realRemovalOps,
     rm: async (target: string, options: { recursive?: boolean; force?: boolean }) => {
@@ -2057,41 +2469,135 @@ test("a hooks.json that turns malformed after resolution unwinds the ledger", as
       await realRemovalOps.rm(target, options);
     },
   };
-  const capture = { rollbackPartials: [], version: undefined };
 
   // act
-  const operation = runInstallLedger(
-    seeded.state,
-    locations,
-    {
-      ctx: notificationContext(),
-      run: runWithNothingLoaded(),
-      cwd: environment.cwd,
-      marketplace: "marketplace",
-      plugin: "empty",
-      scope: "project",
-      consentView: "none",
-      removalOps,
-      env: {},
-    },
-    capture,
+  const ledgerOutcome = await runInstallLedger(seeded.state, locations, {
+    ctx: notificationContext(),
+    run: runWithNothingLoaded(),
+    cwd: environment.cwd,
+    marketplace: "marketplace",
+    plugin: "empty",
+    scope: "project",
+    consentView: "none",
+    removalOps,
+    env: {},
+  });
+
+  // assert
+  assert.strictEqual(ledgerOutcome.kind, "installed");
+  const written: unknown = JSON.parse(
+    await readFile(path.join(locations.hooksDir, "empty", "hooks.json"), "utf8"),
   );
+  assert.deepStrictEqual(written, SESSION_START_HOOKS.hooks);
+});
+
+test("HSRC-05: stages the hooks a plugin.json declares inline when the plugin has no hooks file", async (t) => {
+  // arrange
+  const environment = await createHermeticEnvironment(t, "install-outcome-inline-hooks-");
+  const seeded = await seedPlugin(environment.cwd, {
+    pluginJson: { hooks: SESSION_START_HOOKS.hooks },
+  });
+  const locations = locationsFor("project", environment.cwd);
+
+  // act
+  const ledgerOutcome = await runInstallLedger(seeded.state, locations, {
+    ctx: notificationContext(),
+    run: runWithNothingLoaded(),
+    cwd: environment.cwd,
+    marketplace: "marketplace",
+    plugin: "empty",
+    scope: "project",
+    consentView: "none",
+    removalOps: createRemovalOps(),
+    env: {},
+  });
+
+  // assert
+  assert.strictEqual(ledgerOutcome.kind, "installed");
+  await assert.rejects(stat(path.join(seeded.pluginRoot, "hooks")), { code: "ENOENT" });
+  const written: unknown = JSON.parse(
+    await readFile(path.join(locations.hooksDir, "empty", "hooks.json"), "utf8"),
+  );
+  assert.deepStrictEqual(written, SESSION_START_HOOKS.hooks);
+  const record = seeded.state.marketplaces.marketplace?.plugins.empty;
+  assert.deepStrictEqual(record?.resources.hooks, ["empty"]);
+  assert.deepStrictEqual(record?.hookEntries, [{ event: "SessionStart" }]);
+});
+
+test("HSRC-02: stages the hooks of a file that plugin.json names", async (t) => {
+  // arrange
+  const environment = await createHermeticEnvironment(t, "install-outcome-named-hooks-");
+  const seeded = await seedPlugin(environment.cwd, { pluginJson: { hooks: "./extra.json" } });
+  await writeFile(path.join(seeded.pluginRoot, "extra.json"), JSON.stringify(SESSION_START_HOOKS));
+  const locations = locationsFor("project", environment.cwd);
+
+  // act
+  const ledgerOutcome = await runInstallLedger(seeded.state, locations, {
+    ctx: notificationContext(),
+    run: runWithNothingLoaded(),
+    cwd: environment.cwd,
+    marketplace: "marketplace",
+    plugin: "empty",
+    scope: "project",
+    consentView: "none",
+    removalOps: createRemovalOps(),
+    env: {},
+  });
+
+  // assert
+  assert.strictEqual(ledgerOutcome.kind, "installed");
+  const written: unknown = JSON.parse(
+    await readFile(path.join(locations.hooksDir, "empty", "hooks.json"), "utf8"),
+  );
+  assert.deepStrictEqual(written, SESSION_START_HOOKS.hooks);
+});
+
+test("HSRC-02 / NFR-10: refuses the hooks phase when a named hooks file became a symbolic link after resolution", async (t) => {
+  // arrange
+  const environment = await createHermeticEnvironment(t, "install-outcome-named-hooks-link-");
+  const seeded = await seedPlugin(environment.cwd, {
+    components: { skills: ["alpha"] },
+    pluginJson: { hooks: "./extra.json" },
+  });
+  const namedPath = path.join(seeded.pluginRoot, "extra.json");
+  const targetPath = path.join(seeded.pluginRoot, "target.json");
+  await writeFile(namedPath, JSON.stringify(SESSION_START_HOOKS));
+  await writeFile(targetPath, JSON.stringify(SESSION_START_HOOKS));
+  const locations = locationsFor("project", environment.cwd);
+  const realRemovalOps = createRemovalOps();
+  // The skills phase's staging cleanup runs between the resolution and the
+  // hooks phase, so the named file becomes a link in between.
+  const removalOps = {
+    ...realRemovalOps,
+    rm: async (target: string, options: { recursive?: boolean; force?: boolean }) => {
+      await rm(namedPath, { force: true });
+      await symlink(targetPath, namedPath);
+      await realRemovalOps.rm(target, options);
+    },
+  };
+
+  // act
+  const operation = runInstallLedger(seeded.state, locations, {
+    ctx: notificationContext(),
+    run: runWithNothingLoaded(),
+    cwd: environment.cwd,
+    marketplace: "marketplace",
+    plugin: "empty",
+    scope: "project",
+    consentView: "none",
+    removalOps,
+    env: {},
+  });
 
   // assert
   await assert.rejects(operation, (error: unknown) => {
-    assert.ok(error instanceof Error);
-    assert.match(error.message, /^hooks\.json re-parse failed: /);
+    assert.ok(error instanceof SymlinkRefusedError);
+    assert.strictEqual(error.linkPath, namedPath);
     return true;
   });
-  const survives = async (candidate: string): Promise<boolean> =>
-    stat(candidate).then(
-      () => true,
-      () => false,
-    );
-  assert.equal(await survives(path.join(locations.hooksDir, "empty", "hooks.json")), false);
-  assert.equal(await survives(path.join(locations.skillsTargetDir, "empty-alpha")), false);
-  assert.equal(seeded.state.marketplaces.marketplace?.plugins.empty, undefined);
-  assert.deepStrictEqual(capture.rollbackPartials, []);
+  await assert.rejects(stat(path.join(locations.hooksDir, "empty", "hooks.json")), {
+    code: "ENOENT",
+  });
 });
 
 /**
@@ -4888,7 +5394,9 @@ function summaryDeclaring(
     bridgeWarnings: [],
     cwd,
     discoveryWarnings: [],
+    forkCount: 0,
     frontmatterDegradations: [],
+    hookEntries: [],
     locations,
     marketplace: "marketplace",
     mcpConfigNotices: [],
@@ -4955,3 +5463,21 @@ for (const { title, declaredMcpServers, staged, runEvery } of [
     });
   });
 }
+
+test("D-RG14-04: an install with an MCP tool hook and no server needs the adapter", () => {
+  // arrange
+  const summary: InstallLedgerSummary = { ...summaryDeclaring({}, []), mcpToolHook: true };
+
+  // act
+  const outcome = installedPluginOutcome(summary, [], false);
+
+  // assert
+  assert.deepStrictEqual(outcome, {
+    status: "installed",
+    version: "1.0.0",
+    resourcesChanged: false,
+    declaresAgents: false,
+    declaresMcp: { kind: "mcp", runEvery: "adapter" },
+    declaresWorkflows: false,
+  });
+});

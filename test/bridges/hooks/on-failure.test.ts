@@ -5,6 +5,7 @@ import {
   onFailureBlock,
   type HookExitFacts,
 } from "../../../extensions/pi-claude-marketplace/bridges/hooks/on-failure.ts";
+import { PLUGIN_HOOK_ORIGIN } from "../../../extensions/pi-claude-marketplace/bridges/hooks/routing-state.ts";
 import { asAbsolutePluginRoot } from "../../../extensions/pi-claude-marketplace/domain/plugin-root.ts";
 import { resolveOptions } from "../../../extensions/pi-claude-marketplace/domain/user-config.ts";
 
@@ -40,6 +41,7 @@ function guardEntry(
     rawMatcher: "",
     handlerDecl: { type: "command", command: COMMAND, ...handler },
     declarationIndex: 0,
+    origin: PLUGIN_HOOK_ORIGIN,
     ifPredicate: { kind: "match-all" },
     options: resolveOptions(undefined),
   };
@@ -213,11 +215,156 @@ describe("onFailureBlock with onFailure block", () => {
   });
 });
 
+describe("onFailureBlock for HTTP hooks", () => {
+  const url = "https://user:pass@hooks.example/guard?trace=hidden#private";
+
+  for (const { flag, timedOut, stderr, reason } of [
+    {
+      flag: "async",
+      timedOut: false,
+      stderr: `HTTP 500 from ${url}`,
+      reason:
+        '[https://hooks.example/guard]: failed; blocking because onFailure is "block"\nHTTP 500 from https://hooks.example/guard',
+    },
+    {
+      flag: "asyncRewake",
+      timedOut: true,
+      stderr: "",
+      reason: '[https://hooks.example/guard]: timed out; blocking because onFailure is "block"',
+    },
+  ]) {
+    test(`blocks a failed HTTP hook even with ${flag}`, () => {
+      // arrange
+      const entry = guardEntry({ type: "http", url, onFailure: "block", [flag]: true });
+      const facts = { ...CLEAN_EXIT, exitCode: null, timedOut, stderr };
+      const answer = {
+        kind: "noop",
+        failure: { kind: "http", error: stderr },
+      } satisfies HookExecResult;
+
+      // act
+      const block = onFailureBlock(entry, facts, answer);
+
+      // assert
+      assert.deepStrictEqual(block, { kind: "block", reason, suppressOriginalPrompt: true });
+    });
+  }
+
+  for (const event of ["Stop", "SubagentStop"] as const) {
+    test(`ignores onFailure on an HTTP ${event} hook`, () => {
+      // arrange
+      const entry = guardEntry({ type: "http", url, onFailure: "block" }, event);
+      const facts = { ...CLEAN_EXIT, exitCode: 1 };
+
+      // act
+      const block = onFailureBlock(entry, facts, NOOP);
+
+      // assert
+      assert.strictEqual(block, undefined);
+    });
+  }
+
+  test("keeps an explicit HTTP block reason", () => {
+    // arrange
+    const entry = guardEntry({ type: "http", url, onFailure: "block" });
+    const facts = { ...CLEAN_EXIT, exitCode: 1 };
+    const deny = { kind: "block", reason: "denied" } satisfies HookExecResult;
+
+    // act
+    const block = onFailureBlock(entry, facts, deny);
+
+    // assert
+    assert.strictEqual(block, undefined);
+  });
+});
+
+describe("onFailureBlock for MCP tool hooks", () => {
+  const facts = {
+    ...CLEAN_EXIT,
+    startFailed: true,
+    exitCode: null,
+    stderr: "The MCP tool returned an error.",
+    strict: { tail: " and nobody answered.", detail: "Ask the user." },
+  } satisfies HookExitFacts;
+
+  function mcpEntry(handler: Readonly<Record<string, unknown>>): RoutingEntry {
+    return guardEntry({ type: "mcp_tool", server: "guard", tool: "check", ...handler });
+  }
+
+  for (const onFailure of ["block", "bogus", "", 1, null]) {
+    test(`D-RG14-05: blocks a failed hook whose onFailure is ${JSON.stringify(onFailure)}`, () => {
+      // act
+      const block = onFailureBlock(mcpEntry({ onFailure }), facts, NOOP);
+
+      // assert
+      assert.deepStrictEqual(block, {
+        kind: "block",
+        reason:
+          '[guard/check]: failed; blocking because onFailure is "block" and nobody answered.\nAsk the user.',
+        suppressOriginalPrompt: true,
+      });
+    });
+  }
+
+  for (const { name, handler } of [
+    { name: "no onFailure", handler: {} },
+    { name: "onFailure continue", handler: { onFailure: "continue" } },
+  ]) {
+    test(`D-RG14-05: changes nothing for a failed hook with ${name}`, () => {
+      // act
+      const block = onFailureBlock(mcpEntry(handler), facts, NOOP);
+
+      // assert
+      assert.strictEqual(block, undefined);
+    });
+  }
+
+  test("D-RG14-05: ends the message at the first line after a timeout", () => {
+    // arrange
+    const late = { ...facts, timedOut: true, strict: { ...facts.strict, detail: "" } };
+
+    // act
+    const block = onFailureBlock(mcpEntry({ onFailure: "block" }), late, NOOP);
+
+    // assert
+    assert.deepStrictEqual(block, {
+      kind: "block",
+      reason:
+        '[guard/check]: timed out; blocking because onFailure is "block" and nobody answered.',
+      suppressOriginalPrompt: true,
+    });
+  });
+});
+
+describe("onFailureBlock with an unknown onFailure", () => {
+  for (const handler of [
+    { type: "command", command: COMMAND },
+    { type: "http", url: "https://hooks.example/guard" },
+  ]) {
+    for (const onFailure of ["Block", "", 1, null]) {
+      test(`D-RG17-13: blocks a failed ${handler.type} hook whose onFailure is ${JSON.stringify(onFailure)}`, () => {
+        // arrange
+        const entry = guardEntry({ ...handler, onFailure });
+        const name = handler.type === "http" ? handler.url : COMMAND;
+
+        // act
+        const block = onFailureBlock(entry, { ...CLEAN_EXIT, exitCode: 1, stderr: "" }, NOOP);
+
+        // assert
+        assert.deepStrictEqual(block, {
+          kind: "block",
+          reason: `[${name}]: failed; blocking because onFailure is "block"`,
+          suppressOriginalPrompt: true,
+        });
+      });
+    }
+  }
+});
+
 describe("onFailureBlock without onFailure block", () => {
   for (const { name, handler } of [
     { name: "no onFailure", handler: {} },
     { name: "onFailure continue", handler: { onFailure: "continue" } },
-    { name: "an unknown onFailure", handler: { onFailure: "stop" } },
   ] as const) {
     test(`changes nothing for a failing hook with ${name}`, () => {
       // act
@@ -233,6 +380,12 @@ describe("onFailureBlock without onFailure block", () => {
       name: "a Stop hook",
       entry: guardEntry({ onFailure: "block" }, "Stop"),
       debugLine: '[hooks] on-failure: onFailure "block" ignored on Stop (guard-plugin/Stop)',
+    },
+    {
+      name: "a SubagentStop hook (HEVT-06)",
+      entry: guardEntry({ onFailure: "block" }, "SubagentStop"),
+      debugLine:
+        '[hooks] on-failure: onFailure "block" ignored on SubagentStop (guard-plugin/SubagentStop)',
     },
     {
       name: "an async hook",

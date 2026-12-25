@@ -320,6 +320,11 @@ const EXPECTED_REASONS = [
   "options not set",
   // D-SG-07: a git-source operation found no usable git on PATH.
   "git missing",
+  // D-RG1-02: a hook whose type its event does not take in Claude Code.
+  "hook type mismatch",
+  // D-RG3-02 / D-RG9-03: a PostModelSwitch matcher that matches no Claude Code
+  // model name, or a Notification matcher that cannot match idle_prompt.
+  "hook matcher mismatch",
   // D-SI-02 / WISO-01: a project placement refused because the saved workflow folder is, or may
   // be, the user's.
   "workflow folder shared",
@@ -673,22 +678,29 @@ type IsExact<Actual, Expected> = [Actual] extends [Expected]
 // with a truthful default (the enabled / ENBL-02 and provenance / D-04-03
 // precedent). Removing one is a migration. MREC-01 adds the optional
 // `mcpServerConfigs`, `mcpBundle`, and `compatibilityBasis` the first way, and
-// D-PG10-23 adds the optional `userConfig` the same way.
+// D-PG10-23 adds the optional `userConfig` the same way, and D-RG6-07 the
+// optional `forkCount`. D-RG13-04 adds the optional `agentHook` and `skillAgentHook`,
+// and D-RG14-04 the optional `mcpToolHook` and `skillMcpToolHook`.
 void (true satisfies IsExact<
   keyof PluginInstallRecord,
+  | "agentHook"
   | "compatibility"
   | "compatibilityBasis"
   | "dependencyDisabled"
   | "enabled"
+  | "forkCount"
   | "hookEntries"
   | "installedAt"
   | "mcpBundle"
   | "mcpServerConfigs"
+  | "mcpToolHook"
   | "provenance"
   | "resolvedSha"
   | "resolvedSource"
   | "resolvedVersion"
   | "resources"
+  | "skillAgentHook"
+  | "skillMcpToolHook"
   | "updatedAt"
   | "userConfig"
   | "version"
@@ -710,9 +722,11 @@ test("COMPAT-01: the install outcome inherits exactly the signals installPlugin 
   const populated: Record<InstallSignalKey, true> = {
     unsupported: true,
     orphanRewake: true,
+    hookTypeMismatch: true,
+    hookMatcherMismatch: true,
     degradedKinds: true,
   };
-  const expectedCount = 3;
+  const expectedCount = 5;
 
   // act
   // The gate is the object literal's TYPE; this runtime clause reports it. The
@@ -725,7 +739,7 @@ test("COMPAT-01: the install outcome inherits exactly the signals installPlugin 
   assert.strictEqual(
     actualCount,
     expectedCount,
-    "COMPAT-01 / WR-11: the install outcome carries exactly the three ledger signals installPlugin writes.",
+    "COMPAT-01 / WR-11: the install outcome carries exactly the five ledger signals installPlugin writes.",
   );
 });
 

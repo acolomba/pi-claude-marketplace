@@ -32,7 +32,8 @@ const PI_FOLDED_CHARACTER = /\W/g;
 /** The text that starts every MCP tool name, in Claude Code and in Pi. */
 export const MCP_TOOL_PREFIX = "mcp__";
 
-const SEGMENT_SEPARATOR = "__";
+/** The text between the server and the tool of an MCP tool name. */
+export const SEGMENT_SEPARATOR = "__";
 
 /**
  * The tool of a tool event, as hook matchers and `if` fields compare it
@@ -48,6 +49,11 @@ export interface McpToolIdentity {
   readonly builtinServer: string | undefined;
   /** D-PG1-08: the full adapter name recovered for this tool. */
   readonly claudeName?: string;
+  /**
+   * D-RG4-01, D-RG4-02: set when the event is a call of pi-subagents' own
+   * `subagent` tool that starts one child, which the hooks see as `Agent`.
+   */
+  readonly agentCall?: true;
 }
 
 /** D-PG1-08: the cut shape pi-mcp-adapter tests in its resolver. */
@@ -56,6 +62,58 @@ export function looksLikeCutAdapterToolName(name: string): boolean {
     name.length === PI_NAME_LIMIT &&
     name.startsWith(MCP_TOOL_PREFIX) &&
     ADAPTER_HASH_SUFFIX.test(name)
+  );
+}
+
+// pi-mcp-adapter's proxy (D-CF5-12)
+const MCP_PROXY_TOOL = "mcp";
+
+/**
+ * D-CF5-12: the shape of a call pi-mcp-adapter's proxy makes in call mode:
+ * the tool is `mcp` or a namespace proxy `mcp__<server>` (a name with no
+ * further `__<tool>` part), the input names a `tool` as a string, and it sets
+ * no `action`. The outer call fires no hooks. pi-mcp-adapter 7.0.1 hands the
+ * call to Pi as a nested call of the real tool, which fires the hooks under
+ * the real name, only when its deferred tool registry is live, the direct
+ * tool is registered (or can be, because the tool surface is not frozen) and
+ * active, and the adapter can check the arguments against the tool's schema
+ * itself. Otherwise the adapter runs the tool inside the proxy, and the outer
+ * call is the only call that Pi sees, so a tool limit judges the outer call
+ * (D-RG5-03). A search, describe, or status call still fires hooks as the
+ * proxy tool.
+ *
+ * MHK-02, D-P5-06: the shape counts only while the adapter is the active MCP
+ * implementation (`HookToolView.proxyRuleApplies`). Pi's built-in MCP has no
+ * proxy, and a tool name it cut inside the namespace has the same shape.
+ * D-PG1-08: an adapter cut is a direct tool even when its input names a `tool`;
+ * the adapter's proxy is `mcp`, and this extension registers direct tools.
+ * Namespace proxies serve proxy-only servers; a long namespace has `_mcpns_`
+ * and a 16-digit hash, so it cannot have the cut shape. A third-party proxy
+ * namespace could coincide with a 64-character cut shape by chance; its outer
+ * call would then run hooks alongside its nested call.
+ */
+export function isMcpProxyCall(event: {
+  readonly toolName: string;
+  readonly input: object;
+}): boolean {
+  if (!isMcpProxyToolName(event.toolName)) {
+    return false;
+  }
+
+  const { tool, action } = event.input as { readonly tool?: unknown; readonly action?: unknown };
+  return typeof tool === "string" && action === undefined;
+}
+
+/**
+ * D-CF5-12: whether `toolName` is the name of pi-mcp-adapter's `mcp` proxy or
+ * of a namespace proxy `mcp__<server>`, whatever the call's input.
+ */
+export function isMcpProxyToolName(toolName: string): boolean {
+  return (
+    !looksLikeCutAdapterToolName(toolName) &&
+    (toolName === MCP_PROXY_TOOL ||
+      (toolName.startsWith(MCP_TOOL_PREFIX) &&
+        !toolName.slice(MCP_TOOL_PREFIX.length).includes(SEGMENT_SEPARATOR)))
   );
 }
 

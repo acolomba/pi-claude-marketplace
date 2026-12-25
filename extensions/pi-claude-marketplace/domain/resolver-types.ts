@@ -1,4 +1,9 @@
-import type { DroppedHook } from "./components/hooks.ts";
+import type {
+  DroppedHook,
+  HooksConfig,
+  MatcherMismatchedHook,
+  MismatchedHook,
+} from "./components/hooks.ts";
 import type { DroppedMcpServer } from "./mcp-server-features.ts";
 import type { GitHubSource, GitSubdirSource, PathSource, UrlSource } from "./source.ts";
 import type { UserConfigSchema } from "./user-config.ts";
@@ -96,6 +101,41 @@ type DroppedHookArmKeysDrift =
 
 type DroppedHookArmKeysCheck = AssertTrue<[true] extends [DroppedHookArmKeysDrift] ? true : false>;
 
+type MismatchedHookSchema = Type.TObject<{
+  event: Type.TString;
+  matcher: Type.TString;
+  handlerType: Type.TString;
+}>;
+
+type MismatchedHookDriftCheck = AssertTrue<
+  MismatchedHook extends Type.Static<MismatchedHookSchema> ? true : false
+>;
+
+type MismatchedHookKeysCheck = AssertTrue<
+  [keyof MismatchedHook] extends [keyof Type.Static<MismatchedHookSchema>]
+    ? [keyof Type.Static<MismatchedHookSchema>] extends [keyof MismatchedHook]
+      ? true
+      : false
+    : false
+>;
+
+type MatcherMismatchedHookSchema = Type.TObject<{
+  event: Type.TString;
+  matcher: Type.TString;
+}>;
+
+type MatcherMismatchedHookDriftCheck = AssertTrue<
+  MatcherMismatchedHook extends Type.Static<MatcherMismatchedHookSchema> ? true : false
+>;
+
+type MatcherMismatchedHookKeysCheck = AssertTrue<
+  [keyof MatcherMismatchedHook] extends [keyof Type.Static<MatcherMismatchedHookSchema>]
+    ? [keyof Type.Static<MatcherMismatchedHookSchema>] extends [keyof MatcherMismatchedHook]
+      ? true
+      : false
+    : false
+>;
+
 type DroppedMcpServerSchema = Type.TObject<{
   server: Type.TString;
   feature: Type.TUnion<
@@ -174,12 +214,53 @@ interface MaterializableFields {
   // MREC-01: a `.mcpb` or `.dxt` bundle reference was read; no declared
   // server stands for it.
   mcpBundle: Type.TOptional<Type.TLiteral<true>>;
-  hooksConfigPath: Type.TOptional<Type.TString>;
+  // HSRC-01 / HSRC-05: the supported subset of the composed hooks of every
+  // source, present when it holds at least one event. It is staged, never
+  // saved in the installation record.
+  hooksValue: Type.TOptional<Type.TUnsafe<HooksConfig>>;
+  // Plugin and skill hooks can commit separately. Neither counts as a fork. The
+  // skill flag also covers a tool matcher that names only `Agent` or `Task`.
+  agentHook: Type.TOptional<Type.TLiteral<true>>;
+  skillAgentHook: Type.TOptional<Type.TLiteral<true>>;
+  // D-RG14-04: the plugin's own hooks, and the hooks of its skills, hold an MCP
+  // tool hook. `resolutionFor` gives one implementation's verdict on it.
+  mcpToolHook: Type.TOptional<Type.TLiteral<true>>;
+  skillMcpToolHook: Type.TOptional<Type.TLiteral<true>>;
+  // Info reads only the hosts of eligible skill hooks. The record omits this list.
+  skillHttpHookHosts: Type.TOptional<Type.TArray<Type.TString>>;
+  // HSRC-05: the declared events of a plugin whose composed hooks stage
+  // nothing, for the info hooks line. Absent when `hooksValue` is present.
+  hooksDeclaredEvents: Type.TOptional<Type.TArray<Type.TString>>;
+  // HSRC-02: each file that a manifest path names and that loaded, relative
+  // to the plugin root. The stage step checks each again (NFR-10).
+  hooksNamedFiles: Type.TOptional<Type.TArray<Type.TString>>;
+  // D-CF5-20: the marketplace entry's `hooks` is a path or an array, which is
+  // not read, so info explains the forms an entry accepts. Never saved.
+  hooksEntryFormRefused: Type.TOptional<Type.TLiteral<true>>;
   orphanRewake: Type.TOptional<Type.TBoolean>;
   droppedHooks: Type.TOptional<
     Type.TArray<
       [DroppedHookDriftCheck, DroppedHookArmKeysCheck] extends [true, true]
         ? DroppedHookSchema
+        : never
+    >
+  >;
+  // HTYP-01 / D-RG1-02: the hooks whose type Claude Code does not run on their
+  // event, in declaration order, present only when there is at least one.
+  hookTypeMismatches: Type.TOptional<
+    Type.TArray<
+      [MismatchedHookDriftCheck, MismatchedHookKeysCheck] extends [true, true]
+        ? MismatchedHookSchema
+        : never
+    >
+  >;
+  // HEVT-02 / D-RG3-02 / D-RG9-03: the running hooks under a PostModelSwitch
+  // matcher that matches no Claude Code model name or a Notification matcher
+  // that cannot match idle_prompt, present only when there is at least one.
+  hookMatcherMismatches: Type.TOptional<
+    Type.TArray<
+      [MatcherMismatchedHookDriftCheck, MatcherMismatchedHookKeysCheck] extends [true, true]
+        ? MatcherMismatchedHookSchema
         : never
     >
   >;
@@ -218,6 +299,17 @@ type ResolvedPluginUnavailableSchema = Type.TObject<{
   installable: Type.TLiteral<false>;
   name: Type.TString;
   notes: Type.TArray<Type.TString>;
+  // HSRC-05 / D-NSC-01: the declared events of a plugin that no supported
+  // component makes installable, for the info hooks line.
+  hooksDeclaredEvents: Type.TOptional<Type.TArray<Type.TString>>;
+  // HSRC-02 / D-RG2-02 / D-RG2-03: the reason that a hooks source is refused,
+  // or Claude Code's reason for conflicting manifests, which info shows as the
+  // first note. Never saved.
+  refusal: Type.TOptional<Type.TString>;
+  // D-CF5-20 / D-NSC-01: the marketplace entry's `hooks` is a path or an
+  // array, which is not read, so info explains the forms an entry accepts.
+  // Never saved.
+  hooksEntryFormRefused: Type.TOptional<Type.TLiteral<true>>;
 }>;
 
 /** Type-only schema for the exact three-arm resolver result union. */

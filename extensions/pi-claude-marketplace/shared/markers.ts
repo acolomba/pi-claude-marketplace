@@ -8,8 +8,9 @@
 /**
  * PUP-6 / D-18-10 recovery hint. Stable user-contract prefix. The runtime
  * caller in `orchestrators/plugin/update-swap.ts` appends
- * ` ${pluginName}@${marketplaceName} to repair it.` after this prefix to
- * compose the final user-visible hint, which `update` and `reinstall` share.
+ * ` ${pluginName}@${marketplaceName} to repair it. This deletes the plugin's
+ * data.` after this prefix to compose the final user-visible hint, which
+ * `update` and `reinstall` share.
  * Not a member of the ES-5 enum; drift-guarded by test/shared/markers.test.ts.
  */
 export const RECOVERY_PLUGIN_REINSTALL_PREFIX = "Run /claude:plugin reinstall";

@@ -485,8 +485,10 @@ interface UpdateCandidateResolution {
  * partially available drops nothing the installed record does not drop
  * under the same implementation, so the gate admits it without `--partial`.
  * Only a caller that passes the baseline reader (a cascade) gets this, and
- * only for a candidate that drops MCP servers alone: a drop of any other kind
- * keeps the `--partial` rule it had before the MCP implementations split.
+ * only for a candidate that drops nothing but MCP servers and hooks that the
+ * active implementation alone cannot run (D-RG14-04): a drop of any other kind,
+ * and of a hook that no implementation runs, keeps the `--partial` rule it had
+ * before the MCP implementations split.
  */
 async function dropsNothingNew(
   view: ResolvedPlugin,
@@ -503,7 +505,7 @@ async function dropsNothingNew(
     view.state !== "partially-available" ||
     neutral.state === "unavailable" ||
     gate.readRecordDegradeBaseline === undefined ||
-    view.unsupported.some((kind) => kind !== "mcpServers")
+    view.unsupported.some((kind) => kind !== "mcpServers" && neutral.unsupported.includes(kind))
   ) {
     return false;
   }

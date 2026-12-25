@@ -1,4 +1,8 @@
 import {
+  SkillFrontmatterNodeError,
+  StagedFrontmatterChangedError,
+} from "../../shared/errors-bridges.ts";
+import {
   CleanupContextError,
   composeErrorWithCauseChain,
   DependencyDeclarationsUnreadableError,
@@ -222,7 +226,11 @@ function typedReinstallReason(error: unknown): ContentReason | undefined {
     return layerRefusalReason(error);
   }
 
-  return error instanceof DependencyDeclarationsUnreadableError ? "unreadable" : undefined;
+  return error instanceof DependencyDeclarationsUnreadableError ||
+    error instanceof StagedFrontmatterChangedError ||
+    error instanceof SkillFrontmatterNodeError
+    ? "unreadable"
+    : undefined;
 }
 
 /** The reason each filesystem errno code a reinstall can meet names. */
@@ -260,8 +268,10 @@ function isLayerRefusal(error: unknown): error is LayerRefusal {
  * The failures whose message is safe as a rendered cause line: a layer
  * refusal, a held state lock, which names the lock file as the uninstall row
  * does (D-01), an unreadable dependency walk, whose message is the walk's
- * path-free cause line (D-18-17), and a refused workflow placement, whose
- * message names no path and says how to get past it (WISO-01).
+ * path-free cause line (D-18-17), a refused workflow placement, whose
+ * message names no path and says how to get past it (WISO-01), and a skill or
+ * command whose frontmatter refused the staging, which the message names
+ * (D-RG17-15).
  */
 function isRenderedCause(
   error: unknown,
@@ -269,12 +279,16 @@ function isRenderedCause(
   | LayerRefusal
   | StateLockHeldError
   | DependencyDeclarationsUnreadableError
-  | WorkflowPlacementRefusedError {
+  | WorkflowPlacementRefusedError
+  | StagedFrontmatterChangedError
+  | SkillFrontmatterNodeError {
   return (
     isLayerRefusal(error) ||
     error instanceof StateLockHeldError ||
     error instanceof WorkflowPlacementRefusedError ||
-    error instanceof DependencyDeclarationsUnreadableError
+    error instanceof DependencyDeclarationsUnreadableError ||
+    error instanceof StagedFrontmatterChangedError ||
+    error instanceof SkillFrontmatterNodeError
   );
 }
 

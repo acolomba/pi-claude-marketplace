@@ -137,13 +137,13 @@ test("glob excludes byte-cut partial records and ambiguous names", () => {
   );
 });
 
-test("glob resolves native search roots before reporting a filename", () => {
+test("glob resolves native search roots as written before reporting a filename (D-PFL-02)", () => {
   for (const { root, expected } of [
     { root: "~/docs", expected: path.join(homedir(), "docs", "a.txt") },
-    { root: "@~/docs", expected: path.join(homedir(), "docs", "a.txt") },
-    { root: "@src", expected: "/work/src/a.txt" },
+    { root: "@~/docs", expected: "/work/@~/docs/a.txt" },
+    { root: "@src", expected: "/work/@src/a.txt" },
     { root: "file:///work/my%20docs", expected: "/work/my docs/a.txt" },
-    { root: "src\u00a0files", expected: "/work/src files/a.txt" },
+    { root: "src\u00a0files", expected: "/work/src\u00a0files/a.txt" },
   ]) {
     assert.deepStrictEqual(
       searchShellToolResponse(

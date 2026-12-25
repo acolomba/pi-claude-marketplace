@@ -10,8 +10,8 @@
 //   - D-08: substitution helper is `shared/vars.ts::substituteClaudeContent`
 //     (uniform across skills/commands/agents).
 //   - RN-6: two source skills that elide to the same generated name are a
-//     first-wins skip plus a warning, decided in `discover.ts` (D-141-04).
-//     Nothing here throws on a generated-name collision.
+//     first-wins skip plus a warning, decided in `domain/skill-discovery.ts`
+//     (D-141-04). Nothing here throws on a generated-name collision.
 //   - T-03-15 hardening: cp uses `verbatimSymlinks: true, dereference: false`
 //     so a plugin author cannot escape the source tree by planting a symlink.
 
@@ -20,10 +20,23 @@ import { cp, lstat, mkdir, readdir, readFile, rename, rm, stat, writeFile } from
 import path from "node:path";
 
 import { descriptionFallback } from "../../domain/description-fallback.ts";
-import { droppedInvocationFieldsWarning } from "../../domain/invocation-frontmatter.ts";
+import { forkFrontmatterOf } from "../../domain/fork-plan.ts";
+import { invocationFieldWarnings } from "../../domain/invocation-frontmatter.ts";
 import { assertSafeName } from "../../domain/name.ts";
+import {
+  commandUpstreamNames,
+  discoverPluginSkills,
+  skillIdentityName,
+} from "../../domain/skill-discovery.ts";
 import { rewriteSiblingSkillPaths } from "../../domain/skill-sibling-paths.ts";
-import { rewriteMarkdownReferences } from "../../domain/skill-tokens.ts";
+import {
+  assertLimitsAndAgent,
+  fillSkillSource,
+  mapLimitsAndAgent,
+  parseSkillSourceFrontmatter,
+  withoutLoneCr,
+} from "../../domain/skill-source-frontmatter.ts";
+import { rewriteMarkdownReferences, rewriteSourceReferences } from "../../domain/skill-tokens.ts";
 import { parseFrontmatter } from "../../platform/pi-api.ts";
 import { stripBom } from "../../shared/bom.ts";
 import { SkillFrontmatterNodeError } from "../../shared/errors-bridges.ts";
@@ -34,8 +47,8 @@ import { assertPathInside } from "../../shared/path-safety.ts";
 import { discoveryWarning } from "../../shared/staging-warnings.ts";
 import { substituteClaudeContent } from "../../shared/vars.ts";
 
-import { discoverPluginSkills } from "./discover.ts";
 import {
+  descriptionLine,
   foldWhenToUse,
   setDescriptionScalar,
   synthesizeUnparseableSkill,
@@ -43,20 +56,21 @@ import {
 } from "./frontmatter-degrade.ts";
 import { rewriteFrontmatterName } from "./rewrite-frontmatter.ts";
 import {
-  commandUpstreamNames,
   createSkillNameClaims,
   frontmatterNameAliases,
-  skillIdentityName,
+  withoutSkillRecord,
   writeSkillRecord,
 } from "./skill-names.ts";
-import { parseSkillSourceFrontmatter } from "./source-frontmatter.ts";
 
+import type { DiscoverPluginSkillsResult } from "../../domain/skill-discovery.ts";
+import type {
+  ParsedSkillFrontmatter,
+  ReadableSkillSource,
+} from "../../domain/skill-source-frontmatter.ts";
 import type { InstalledReferenceNames } from "../../domain/skill-tokens.ts";
 import type { RemovalOps } from "../../shared/fs-utils.ts";
-import type { ClaudeContentOptions, ClaudePluginVars } from "../../shared/vars.ts";
-import type { DiscoverPluginSkillsResult } from "./discover.ts";
+import type { ClaudePluginVars } from "../../shared/vars.ts";
 import type { SkillNameClaims } from "./skill-names.ts";
-import type { ParsedSkillFrontmatter } from "./source-frontmatter.ts";
 import type {
   DiscoveredSkill,
   PreparedSkillsStaging,
@@ -64,6 +78,9 @@ import type {
   StagedSkillRecord,
   StageSkillsInput,
 } from "./types.ts";
+
+/** The text of a skill before SK-4 fills its variables, with the lines to fill inside quote marks. */
+type SkillText = Pick<ReadableSkillSource, "content" | "quotedLines">;
 
 /**
  * SKILL-02 / WTU-01 / WTU-02: augment the `description` on the well-formed
@@ -78,42 +95,37 @@ import type {
  *     (never Pi's 1,024 warning threshold).
  * The value is written back through `setDescriptionScalar` (full node-span
  * replace + safe double-quoted scalar), so a `>-`/`|` block-scalar source
- * `description` cannot be corrupted (the SKILL-03 class). NREG-01: when the
- * effective value equals the source `description` AND no `when_to_use` was
- * folded, the frontmatter is left byte-identical (no re-emit).
+ * `description` cannot be corrupted (the SKILL-03 class). Its line joins the
+ * quoted lines, so SK-4 fills the value once and then escapes it (AG-8). The
+ * cap is applied before that, because the WTU-02 listing budget measures the
+ * authored text. NREG-01: when the filled value equals the source `description`
+ * AND no `when_to_use` was folded, the frontmatter is left byte-identical (no
+ * re-emit).
  */
 function augmentSkillDescription(
-  content: string,
-  frontmatter: Record<string, unknown>,
-  body: string,
-  vars: ClaudePluginVars,
-  options: ClaudeContentOptions | undefined,
-): string {
-  const rawDescription = frontmatter.description;
+  source: SkillText,
+  parsed: ParsedSkillFrontmatter,
+  rewrite: (text: string) => string,
+  fill: (text: string) => string,
+): SkillText {
+  const rawDescription = parsed.frontmatter.description;
   const sourceDescription = typeof rawDescription === "string" ? rawDescription : "";
-  const rawWhenToUse = frontmatter.when_to_use;
+  const rawWhenToUse = parsed.frontmatter.when_to_use;
   const whenToUse = typeof rawWhenToUse === "string" ? rawWhenToUse : "";
 
   const base =
-    sourceDescription === "" ? descriptionFallback(body, "Plugin skill") : sourceDescription;
+    sourceDescription === "" ? descriptionFallback(parsed.body, "Plugin skill") : sourceDescription;
   const folded = foldWhenToUse(base, whenToUse === "" ? undefined : whenToUse);
-  // SK-4 / AG-8: substitute the Claude path vars BEFORE the value is escaped into
-  // the double-quoted scalar. The later whole-file `substituteClaudeContent` (below)
-  // would otherwise splice a Windows path's backslashes into the ALREADY-escaped
-  // scalar, forming an invalid `\U...`-class escape that fails the PARSE-02
-  // backstop; substituting first lets `emitSafeDoubleQuotedScalar` escape those
-  // backslashes. The cap is applied pre-substitution (the WTU-02 listing budget
-  // measures the authored text).
-  const effective = substituteClaudeContent(truncate1536(folded), vars, options);
-
-  // NREG-01: a present, in-cap `description` with no `when_to_use` and no path
-  // var to expand is unchanged -- do NOT re-emit it as a double-quoted scalar
-  // (byte-for-byte invariant).
-  if (effective === sourceDescription) {
-    return content;
+  const authored = truncate1536(folded);
+  if (fill(authored) === sourceDescription) {
+    return source;
   }
 
-  return setDescriptionScalar(content, effective);
+  const description = rewrite(authored);
+  return {
+    content: setDescriptionScalar(source.content, description),
+    quotedLines: [...source.quotedLines, descriptionLine(description)],
+  };
 }
 
 /** Rewrites the text of one staged Markdown file in the staged folder `stagedFileDir`. */
@@ -175,7 +187,7 @@ function skillReferenceNames(
   };
 }
 
-/** A skill source after the PARSE-01 gate: the bytes to stage and what they parsed to. */
+/** A skill source after the PARSE-01 gate: the text to stage and what it parsed to. */
 interface ParsedSkillSource {
   readonly content: string;
   /** `undefined` on the SKILL-01 degraded arm. */
@@ -194,7 +206,7 @@ interface ParsedSkillSource {
  */
 function parseSkillSource(content: string, generatedName: string): ParsedSkillSource {
   try {
-    return { ...parseSkillSourceFrontmatter(content), degraded: undefined };
+    return { content, parsed: parseSkillSourceFrontmatter(content).parsed, degraded: undefined };
   } catch (parseErr) {
     // SKILL-01 / D-86-02: unparseable source -> synthesize a known-good
     // `disable-model-invocation` block (body preserved verbatim) so the skill
@@ -210,26 +222,22 @@ function parseSkillSource(content: string, generatedName: string): ParsedSkillSo
 }
 
 /**
- * SKTK-01 references, then D-PG4-05 sibling paths, for a Markdown file of
- * `skill` staged under `stagedDir`. The copy keeps the source tree, so a
- * staged file's source folder is the same relative path under the skill's
- * source folder.
+ * D-PG4-05: rewrites the sibling paths of a Markdown file of `skill` staged
+ * under `stagedDir`. The copy keeps the source tree, so a staged file's source
+ * folder is the same relative path under the skill's source folder.
  */
-function skillMarkdownRewrite(
+function siblingPathRewrite(
   context: SkillStagingContext,
   skill: DiscoveredSkill,
   stagedDir: string,
 ): SkillMarkdownRewrite {
   const skillSourceDir = path.resolve(skill.skillDir);
   return (content, stagedFileDir) =>
-    rewriteSiblingSkillPaths(
-      rewriteMarkdownReferences(content, context.pluginName, context.referenceNames),
-      {
-        fileSourceDir: path.join(skillSourceDir, path.relative(stagedDir, stagedFileDir)),
-        skillSourceDir,
-        siblingSkills: context.siblingSkills,
-      },
-    );
+    rewriteSiblingSkillPaths(content, {
+      fileSourceDir: path.join(skillSourceDir, path.relative(stagedDir, stagedFileDir)),
+      skillSourceDir,
+      siblingSkills: context.siblingSkills,
+    });
 }
 
 /** What every skill of one `prepareStageSkills` call is staged with. */
@@ -256,15 +264,17 @@ interface StagedSkill {
   readonly stagedDir: string;
   readonly targetDir: string;
   readonly degraded: SkillDegradeRecord | undefined;
-  /** D-CF2-08: the dropped-fields line, `undefined` when there is none. */
-  readonly droppedFields: string | undefined;
+  /** D-CF2-08 / D-RG5-06: the install lines of its frontmatter fields, in order. */
+  readonly fieldWarnings: readonly string[];
+  /** D-RG6-07: whether the staged frontmatter forks, as a start reads it. */
+  readonly forks: boolean;
 }
 
 /**
  * Copies one discovered skill into the staging root and writes its staged
- * `SKILL.md`: SK-3 name, description augment, SKTK-01 references,
- * PG-SKILL-04 sibling paths, SK-4 variables, and last the D-CF2-02 / D-CF2-06
- * record of its names and install-time values.
+ * `SKILL.md`: SKTK-01 references, PG-SKILL-04 sibling paths, SK-3 name,
+ * description augment, SK-4 variables, and last the D-CF2-02 / D-CF2-06 record
+ * of its names and install-time values.
  */
 async function stageSkill(
   context: SkillStagingContext,
@@ -310,33 +320,57 @@ async function stageSkill(
   // block in the body and drops its `description`. This same `content` is
   // what `writeFile` emits below, so one strip keeps the parse, the
   // rewrite, the augment and the staged bytes in agreement.
+  // The line writers below split on LF alone, so each lone CR becomes one here.
   const source = parseSkillSource(
-    stripBom(await readFile(skillMdPath, "utf8")),
+    withoutLoneCr(stripBom(await readFile(skillMdPath, "utf8"))),
     skill.generatedName,
   );
-  let content = source.content;
   const { parsed } = source;
+
+  // SKTK-01: retarget same-plugin `<plugin>:<skill>`, `<plugin>:<command>`
+  // and `<plugin>:<workflow>` references (both arms -- a degraded skill's
+  // body is prose too). It reads the author's text, before SK-4 fills a value
+  // that could look like a reference. D-PG4-05: the sibling paths are
+  // rewritten before it too, in every frontmatter field, so a
+  // `${CLAUDE_SKILL_DIR}/../<sibling>/` path still reads as a token.
+  const rewriteSiblingPaths = siblingPathRewrite(context, skill, stagedDir);
+  const rewriteMarkdown: SkillMarkdownRewrite = (content, stagedFileDir) =>
+    rewriteSiblingPaths(
+      rewriteMarkdownReferences(content, pluginName, context.referenceNames),
+      stagedFileDir,
+    );
+  let staged: SkillText = parseSkillSourceFrontmatter(
+    rewriteSiblingPaths(
+      rewriteSourceReferences(source.content, pluginName, context.referenceNames),
+      stagedDir,
+    ),
+  );
+  const fill = (text: string): string => substituteClaudeContent(text, skillVars, context.options);
 
   // The parseable (gate-1 RETURN) arm applies the SK-3 name rewrite, then
   // layers the SKILL-02 / WTU-01 / WTU-02 augment arm on the parsed values;
   // the synthesized arm already emits the generated `name` + a placeholder
-  // `description`, so it skips both. SK-4 substitution runs on both arms.
+  // `description`, so it skips both. SK-4 runs on both arms, once.
   // D-CF2-02: the synthesized arm keeps no frontmatter `name`, so it claims
   // its identity alone.
-  // D-CF2-08 / D-CF1-05: the fields Pi cannot honor are read from the
+  // D-CF2-08 / D-RG5-06: the install lines of the fields are read from the
   // source frontmatter. A degraded skill reports none, because its SKILL-01
   // record already names the parse failure.
   let frontmatterAliases: readonly string[] = [];
-  let droppedFields: string | undefined;
+  let fieldWarnings: readonly string[] = [];
+  let rawHooks: { readonly hooks?: unknown } = {};
   if (parsed !== undefined) {
-    droppedFields = droppedInvocationFieldsWarning(skill.sourceName, parsed.frontmatter);
-    content = rewriteFrontmatterName(content, skill.generatedName);
-    content = augmentSkillDescription(
-      content,
-      parsed.frontmatter,
-      parsed.body,
-      skillVars,
-      context.options,
+    if (Object.hasOwn(parsed.frontmatter, "hooks")) {
+      rawHooks = { hooks: parsed.frontmatter.hooks };
+    }
+
+    fieldWarnings = invocationFieldWarnings(skill.sourceName, parsed.frontmatter, "skill");
+    staged = { ...staged, content: rewriteFrontmatterName(staged.content, skill.generatedName) };
+    staged = augmentSkillDescription(
+      staged,
+      parsed,
+      (text) => rewriteMarkdown(text, stagedDir),
+      fill,
     );
     frontmatterAliases = frontmatterNameAliases(pluginName, parsed.frontmatter.name);
   }
@@ -346,22 +380,26 @@ async function stageSkill(
     frontmatterAliases,
   );
 
-  // SKTK-01: retarget same-plugin `<plugin>:<skill>`, `<plugin>:<command>`
-  // and `<plugin>:<workflow>` references (both arms -- a degraded skill's
-  // body is prose too). Runs before SK-4 substitution so the PARSE-02
-  // backstop validates the final bytes. D-PG4-05: the sibling paths are
-  // rewritten before it too, so a `${CLAUDE_SKILL_DIR}/../<sibling>/` path
-  // still reads as a token.
-  const rewriteMarkdown = skillMarkdownRewrite(context, skill, stagedDir);
-  content = rewriteMarkdown(content, stagedDir);
-  content = substituteClaudeContent(content, skillVars, context.options);
+  // D-RG17-09: the limits and the agent come from the author's file, because
+  // each line that install writes can change what an alias in the staged text
+  // reads. For the same reason, a record that the author wrote goes out before
+  // the check in `fillSkillSource`.
+  const label = `skill "${skill.generatedName}"`;
+  const authored = mapLimitsAndAgent(parsed?.frontmatter ?? {}, (text) =>
+    rewriteSiblingPaths(text, stagedDir),
+  );
+
   // D-CF2-02 / D-CF2-06 / T-02-02: the record goes in last, after every
   // rewrite, so no reference rewrite reads its names. Its `pluginRoot` and
-  // `pluginData` are the values the SK-4 substitution used.
-  content = writeSkillRecord(content, {
+  // `pluginData` are the values the SK-4 substitution used. D-RG10-02: it
+  // also keeps the raw hooks, read from the source frontmatter above, which
+  // the substitution of the staged `hooks:` key does not reach.
+  staged = { ...staged, content: withoutSkillRecord(staged.content) };
+  const content = writeSkillRecord(fillSkillSource(label, staged, authored, fill), {
     names,
     pluginRoot: context.pluginRoot,
     pluginData: context.pluginDataDir,
+    ...rawHooks,
   });
   await writeFile(skillMdPath, content, "utf8");
   await rewriteSupportingMarkdown(stagedDir, skillMdPath, rewriteMarkdown);
@@ -370,9 +408,12 @@ async function stageSkill(
   // backstop. A THROW here means our OWN rewrite/substitution produced
   // bytes Pi would reject -- our defect, not the author's. Throw loudly so
   // it rides the caller's cleanup catch; never mask it as author degradation.
-  parseFrontmatter(content);
+  // D-RG6-07: the same parse tells whether the staged skill forks.
+  const stagedFrontmatter = parseFrontmatter(content).frontmatter;
+  assertLimitsAndAgent(label, stagedFrontmatter, authored, fill);
+  const forks = forkFrontmatterOf(stagedFrontmatter) !== undefined;
 
-  return { stagedDir, targetDir, degraded: source.degraded, droppedFields };
+  return { stagedDir, targetDir, degraded: source.degraded, fieldWarnings, forks };
 }
 
 /**
@@ -457,7 +498,8 @@ export async function prepareStageSkills(
   const stagedNames: string[] = [];
   const recorded: StagedSkillRecord[] = [];
   const degraded: SkillDegradeRecord[] = [];
-  const droppedFieldLines: string[] = [];
+  const fieldWarningLines: string[] = [];
+  let forkCount = 0;
   const context: SkillStagingContext = {
     pluginName,
     pluginRoot,
@@ -487,10 +529,8 @@ export async function prepareStageSkills(
         degraded.push(staged.degraded);
       }
 
-      if (staged.droppedFields !== undefined) {
-        droppedFieldLines.push(staged.droppedFields);
-      }
-
+      fieldWarningLines.push(...staged.fieldWarnings);
+      forkCount += Number(staged.forks);
       renamePairs.push({ from: staged.stagedDir, to: staged.targetDir });
       stagedNames.push(skill.generatedName);
       recorded.push({
@@ -514,8 +554,9 @@ export async function prepareStageSkills(
       stagedNames: Object.freeze(stagedNames),
       recorded: Object.freeze(recorded),
       // D-CF2-08: a discovery warning, so a standalone install shows it.
-      warnings: Object.freeze([...discoverWarnings, ...droppedFieldLines].map(discoveryWarning)),
+      warnings: Object.freeze([...discoverWarnings, ...fieldWarningLines].map(discoveryWarning)),
       degraded: Object.freeze(degraded),
+      ...(forkCount > 0 && { forkCount }),
     },
     _previousNames: Object.freeze(previousNames),
     _renamePairs: Object.freeze(renamePairs),

@@ -1,24 +1,42 @@
 import assert from "node:assert/strict";
 import test, { type TestContext } from "node:test";
 
+import { dispatchPromptHook } from "../../../extensions/pi-claude-marketplace/bridges/hooks/dispatch-prompt.ts";
 import { MATCH_ALL_IF } from "../../../extensions/pi-claude-marketplace/bridges/hooks/if-field/index.ts";
-import { type RoutingEntry } from "../../../extensions/pi-claude-marketplace/bridges/hooks/routing-state.ts";
+import {
+  PLUGIN_HOOK_ORIGIN,
+  type RoutingEntry,
+} from "../../../extensions/pi-claude-marketplace/bridges/hooks/routing-state.ts";
 import { createHooksRuntime } from "../../../extensions/pi-claude-marketplace/bridges/hooks/runtime.ts";
 import {
   agentEndCacheHandler,
   beforeSettleHandlerFor,
   inputResetHandlerFor,
   resetSettleState,
+  runStopFailureEvent,
   settleHandlerFor,
+  showStopNotices,
+  type StopLane,
 } from "../../../extensions/pi-claude-marketplace/bridges/hooks/settle.ts";
-import { parseMatcher } from "../../../extensions/pi-claude-marketplace/domain/components/hooks.ts";
+import {
+  parseMatcher,
+  parseNameMatcher,
+} from "../../../extensions/pi-claude-marketplace/domain/components/hooks.ts";
 import { asAbsolutePluginRoot } from "../../../extensions/pi-claude-marketplace/domain/plugin-root.ts";
 import { resolveOptions } from "../../../extensions/pi-claude-marketplace/domain/user-config.ts";
+import { openNotificationRun } from "../../../extensions/pi-claude-marketplace/shared/notification-run.ts";
 import { createJsonCapture } from "../../edge/json-capture.ts";
+import { piModel } from "../../platform/pi-model-seed.ts";
+
+import { createPromptRegistry } from "./prompt-registry.ts";
 
 import type { HookExecutor } from "../../../extensions/pi-claude-marketplace/bridges/hooks/dispatch.ts";
 import type { HookExecResult } from "../../../extensions/pi-claude-marketplace/bridges/hooks/exec-result.ts";
-import type { HooksRuntime } from "../../../extensions/pi-claude-marketplace/bridges/hooks/runtime.ts";
+import type {
+  ChildMarks,
+  HooksHost,
+  HooksRuntime,
+} from "../../../extensions/pi-claude-marketplace/bridges/hooks/runtime.ts";
 import type { StopReason } from "../../../extensions/pi-claude-marketplace/platform/pi-api.ts";
 import type {
   AgentBeforeSettleEvent,
@@ -41,6 +59,15 @@ const boundaryEvent = {
   outcome: "completed",
 } as unknown as AgentBeforeSettleEvent;
 const emptyContext = { mode: "print" } as unknown as ExtensionContext;
+const STOP_LANE: StopLane = { event: "Stop" };
+
+// The SubagentStop lane of a child of the agent `demo:runner` (HEVT-06).
+const CHILD_LANE: StopLane = {
+  event: "SubagentStop",
+  agentId: "child-session",
+  agentType: "demo:runner",
+  agentTranscriptPath: "/sessions/child-session.jsonl",
+};
 
 interface SendCall {
   readonly message: Record<string, unknown>;
@@ -100,6 +127,7 @@ function stopEntry(pluginId: string, asyncRewake = false): RoutingEntry {
       ...(asyncRewake ? { asyncRewake: true } : {}),
     },
     declarationIndex: 0,
+    origin: PLUGIN_HOOK_ORIGIN,
     ifPredicate: MATCH_ALL_IF,
     options: resolveOptions(undefined),
   };
@@ -173,29 +201,31 @@ function continuation(pluginId: string, ...texts: readonly string[]): unknown {
   };
 }
 
-/** Runs the boundary handler after an `agent_end` that ended with `stop`. */
+/** Runs the boundary handler of `lane` after an `agent_end` that ended with `stop`. */
 async function runStop(
   runtime: HooksRuntime,
   pi: ExtensionAPI,
   ctx: ExtensionContext,
   executor: HookExecutor,
+  lane: StopLane = STOP_LANE,
 ): Promise<AgentBeforeSettleEventResult | undefined> {
   const generation = runtime.currentGeneration();
   agentEndCacheHandler(runtime, generation)(agentEnd("stop"));
-  return beforeSettleHandlerFor(runtime, generation, pi, executor)(boundaryEvent, ctx);
+  return beforeSettleHandlerFor(runtime, generation, pi, executor)(boundaryEvent, ctx, lane);
 }
 
-/** Runs `count` Stop boundaries in a row and returns what each resolved to. */
+/** Runs `count` boundaries of `lane` in a row and returns what each resolved to. */
 async function runStops(
   count: number,
   runtime: HooksRuntime,
   pi: ExtensionAPI,
   ctx: ExtensionContext,
   executor: HookExecutor,
+  lane: StopLane = STOP_LANE,
 ): Promise<unknown[]> {
   const results: unknown[] = [];
   for (let index = 0; index < count; index += 1) {
-    results.push(await runStop(runtime, pi, ctx, executor));
+    results.push(await runStop(runtime, pi, ctx, executor, lane));
   }
 
   return results;
@@ -430,7 +460,7 @@ for (const { failure, readMode } of [
     const handler = beforeSettleHandlerFor(runtime, runtime.currentGeneration(), pi, executor);
 
     // act
-    const boundaryResult = await handler(boundaryEvent, context);
+    const boundaryResult = await handler(boundaryEvent, context, STOP_LANE);
 
     // assert
     assert.strictEqual(boundaryResult, undefined);
@@ -461,7 +491,7 @@ for (const stopReason of ["length", "error"] as const) {
       generation,
       pi,
       executor,
-    )(boundaryEvent, emptyContext);
+    )(boundaryEvent, emptyContext, STOP_LANE);
 
     // assert
     assert.strictEqual(boundaryResult, undefined);
@@ -493,7 +523,7 @@ test("uses only the supplied runtime for Stop continuation", async () => {
 
   // act
   const handler = beforeSettleHandlerFor(owningRuntime, generation, pi, executor);
-  const boundaryResult = await handler(boundaryEvent, emptyContext);
+  const boundaryResult = await handler(boundaryEvent, emptyContext, STOP_LANE);
 
   // assert
   assert.deepStrictEqual(boundaryResult, continuation("owner", "continue"));
@@ -523,7 +553,12 @@ test("cache miss, one-shot hit, and stale epoch are visible at public boundaries
 
   // act
   const boundary = (generation: number): Promise<AgentBeforeSettleEventResult | undefined> =>
-    beforeSettleHandlerFor(runtime, generation, pi, executor)(boundaryEvent, emptyContext);
+    beforeSettleHandlerFor(
+      runtime,
+      generation,
+      pi,
+      executor,
+    )(boundaryEvent, emptyContext, STOP_LANE);
   const results: unknown[] = [];
   results.push(await boundary(epoch));
   agentEndCacheHandler(runtime, epoch)(agentEnd("stop"));
@@ -608,7 +643,7 @@ test("the last agent ending wins before the boundary", async () => {
     epoch,
     pi,
     executor,
-  )(boundaryEvent, emptyContext);
+  )(boundaryEvent, emptyContext, STOP_LANE);
 
   // assert
   assert.strictEqual(boundaryResult, undefined);
@@ -643,7 +678,7 @@ test("an ending without an assistant has no public effect", async () => {
     epoch,
     pi,
     executor,
-  )(boundaryEvent, emptyContext);
+  )(boundaryEvent, emptyContext, STOP_LANE);
 
   // assert
   assert.deepStrictEqual(fired, []);
@@ -679,7 +714,12 @@ test("trailing non-assistant messages do not replace the assistant", async () =>
 
   // act
   agentEndCacheHandler(runtime, epoch)(ending);
-  await beforeSettleHandlerFor(runtime, epoch, pi, executor)(boundaryEvent, emptyContext);
+  await beforeSettleHandlerFor(
+    runtime,
+    epoch,
+    pi,
+    executor,
+  )(boundaryEvent, emptyContext, STOP_LANE);
 
   // assert
   assert.deepStrictEqual(events, [{ last_assistant_message: "answer", stop_hook_active: false }]);
@@ -716,7 +756,12 @@ test("assistant text joins in order and excludes non-text content", async () => 
 
   // act
   agentEndCacheHandler(runtime, epoch)(ending);
-  await beforeSettleHandlerFor(runtime, epoch, pi, executor)(boundaryEvent, emptyContext);
+  await beforeSettleHandlerFor(
+    runtime,
+    epoch,
+    pi,
+    executor,
+  )(boundaryEvent, emptyContext, STOP_LANE);
 
   // assert
   assert.deepStrictEqual(events, [
@@ -747,7 +792,7 @@ for (const stopReason of ["pending", "aborted", "toolUse", "deferred"] as const)
       epoch,
       pi,
       executor,
-    )(boundaryEvent, emptyContext);
+    )(boundaryEvent, emptyContext, STOP_LANE);
     await settleHandlerFor(runtime, epoch, pi, executor)(settledEvent, emptyContext);
 
     // assert
@@ -828,7 +873,12 @@ async function driveEnding(
   for (const step of steps) {
     if (step === "boundary") {
       boundaries.push(
-        await beforeSettleHandlerFor(runtime, epoch, pi, executor)(boundaryEvent, emptyContext),
+        await beforeSettleHandlerFor(
+          runtime,
+          epoch,
+          pi,
+          executor,
+        )(boundaryEvent, emptyContext, STOP_LANE),
       );
     } else {
       await settleHandlerFor(runtime, epoch, pi, executor)(settledEvent, emptyContext);
@@ -965,20 +1015,102 @@ test("a block continues the run with its reason as stop hook feedback (STOP-03 /
   assert.deepStrictEqual(sent, []);
 });
 
-test("a reasonless block continues the run with an empty feedback reason", async () => {
+for (const { id, title, hookResult, feedback } of [
+  {
+    id: "HOOKSTOPREASON-01",
+    title: "a block with no reason sends Claude Code's default reason",
+    hookResult: { kind: "block" },
+    feedback: "Blocked by hook",
+  },
+  {
+    id: "D-CF5-11",
+    title: "an exit 2 sends its stderr after the bracketed command",
+    hookResult: { kind: "block", reason: "fix it", fromStderr: true },
+    feedback: "[echo alpha]: fix it",
+  },
+  {
+    id: "D-CF5-11",
+    title:
+      "an exit 2 with no stderr sends Claude Code's default stderr after the bracketed command",
+    hookResult: { kind: "block", fromStderr: true },
+    feedback: "[echo alpha]: No stderr output",
+  },
+] satisfies readonly {
+  id: string;
+  title: string;
+  hookResult: HookExecResult;
+  feedback: string;
+}[]) {
+  for (const { lane, caseId, entry } of [
+    { lane: STOP_LANE, caseId: id, entry: stopEntry("alpha") },
+    { lane: CHILD_LANE, caseId: "HEVT-06", entry: subagentStopEntry("alpha") },
+  ]) {
+    test(`${caseId}: on ${lane.event}, ${title}`, async () => {
+      // arrange
+      const runtime = createHooksRuntime();
+      runtime.advanceGeneration();
+      runtime.setRoutingBucket(lane.event, [entry]);
+      const { pi, sent } = makePi();
+
+      // act
+      const boundaryResult = await runStop(
+        runtime,
+        pi,
+        emptyContext,
+        () => Promise.resolve(hookResult),
+        lane,
+      );
+
+      // assert
+      assert.deepStrictEqual(boundaryResult, continuation("alpha", feedback));
+      assert.deepStrictEqual(sent, []);
+    });
+  }
+}
+
+test("Stop feedback names the HTTP endpoint when a block has no stderr", async () => {
   // arrange
   const runtime = createHooksRuntime();
   runtime.advanceGeneration();
-  const executor: HookExecutor = (): Promise<HookExecResult> => Promise.resolve({ kind: "block" });
-  runtime.setRoutingBucket("Stop", [stopEntry("alpha")]);
+  runtime.setRoutingBucket("Stop", [
+    {
+      ...stopEntry("remote"),
+      handlerDecl: {
+        type: "http",
+        url: "https://user:pass@hooks.example/api/stop?key=hidden#private",
+      },
+    },
+  ]);
   const { pi, sent } = makePi();
+  const executor = resultsExecutor({ remote: { kind: "block", fromStderr: true } });
 
   // act
   const boundaryResult = await runStop(runtime, pi, emptyContext, executor);
 
   // assert
-  assert.deepStrictEqual(boundaryResult, continuation("alpha", ""));
+  assert.deepStrictEqual(
+    boundaryResult,
+    continuation("remote", "[https://hooks.example/api/stop]: No stderr output"),
+  );
   assert.deepStrictEqual(sent, []);
+});
+
+test("D-CF5-11: the block of a hook with no command sends its reason alone", async () => {
+  // arrange
+  const runtime = createHooksRuntime();
+  runtime.advanceGeneration();
+  runtime.setRoutingBucket("Stop", [
+    { ...stopEntry("remote"), handlerDecl: { type: "http", url: "http://127.0.0.1:1/stop" } },
+  ]);
+  const { pi } = makePi();
+
+  // act
+  const boundaryResult = await runStop(runtime, pi, emptyContext, () =>
+    Promise.resolve({ kind: "block", reason: "keep going" }),
+  );
+
+  // assert
+  assert.deepStrictEqual(boundaryResult, continuation("remote", "keep going"));
 });
 
 test("sends every reason and context back in one continuation in routing order whatever order the hooks finish in (D-CF5-25)", async () => {
@@ -1268,7 +1400,7 @@ test("a reload during awaited Stop work discards every stale effect", async () =
     generation,
     pi,
     staleExecutor,
-  )(boundaryEvent, ctx);
+  )(boundaryEvent, ctx, STOP_LANE);
   runtime.advanceGeneration();
   resetSettleState(runtime);
   resolveStaleOutcome?.({ kind: "block", reason: "stale" });
@@ -1302,7 +1434,12 @@ test("a pending old-generation Stop completion cannot consume a reloaded budget"
   const { ctx, notified } = makeContext();
   const oldGeneration = runtime.currentGeneration();
   agentEndCacheHandler(runtime, oldGeneration)(agentEnd("stop"));
-  const pending = beforeSettleHandlerFor(runtime, oldGeneration, pi, executor)(boundaryEvent, ctx);
+  const pending = beforeSettleHandlerFor(
+    runtime,
+    oldGeneration,
+    pi,
+    executor,
+  )(boundaryEvent, ctx, STOP_LANE);
 
   // act
   runtime.advanceGeneration();
@@ -1547,7 +1684,7 @@ test("resetting settle state clears cached and active session data", async () =>
     epoch,
     pi,
     executor,
-  )(boundaryEvent, emptyContext);
+  )(boundaryEvent, emptyContext, STOP_LANE);
   const fresh = await runStop(runtime, pi, emptyContext, executor);
 
   // assert
@@ -1593,7 +1730,7 @@ test("an executor rejection resolves to nothing, closes the stop boundary, and p
   const { pi, sent } = makePi();
   const epoch = runtime.currentGeneration();
   const boundary = (executor: HookExecutor): Promise<AgentBeforeSettleEventResult | undefined> =>
-    beforeSettleHandlerFor(runtime, epoch, pi, executor)(boundaryEvent, emptyContext);
+    beforeSettleHandlerFor(runtime, epoch, pi, executor)(boundaryEvent, emptyContext, STOP_LANE);
   agentEndCacheHandler(runtime, epoch)(agentEnd("stop"));
 
   // act
@@ -2024,7 +2161,7 @@ const MISSING_SCRIPT_STDERR =
   "python3: can't open file '/x/gone.py': [Errno 2] No such file or directory";
 // The em dash (U+2014) of the missing-script notice, escaped because the
 // fix-unicode-dashes hook rewrites a literal one.
-const MISSING_SCRIPT_NOTICE = `Stop hook error: Hook script appears to be missing \u2014 "echo gone" exited 2 with: ${MISSING_SCRIPT_STDERR}. Treating as non-blocking. Run /claude:plugin reinstall gone@catalog --scope user to reinstall it.`;
+const MISSING_SCRIPT_NOTICE = `Stop hook error: Hook script appears to be missing \u2014 "echo gone" exited 2 with: ${MISSING_SCRIPT_STDERR}. Treating as non-blocking. Run /claude:plugin reinstall gone@catalog --scope user --keep-data to reinstall it.`;
 
 // An executor that answers each Stop hook with its plugin's result.
 function resultsExecutor(results: Readonly<Record<string, HookExecResult>>): HookExecutor {
@@ -2144,7 +2281,7 @@ test("shows the stop line once the run settles, though an earlier boundary handl
     generation,
     host.pi,
     executor,
-  )(continuedEvent, host.ctx);
+  )(continuedEvent, host.ctx, STOP_LANE);
   const noticesAtBoundary = [...host.capture.entries];
   const settle = settleHandlerFor(runtime, generation, host.pi, executor);
   await settle(settledEvent, host.ctx);
@@ -2187,6 +2324,29 @@ test("drops the stop line when the run goes on past the boundary (D-PG5-13)", as
       ],
     },
   );
+});
+
+test("shows every HTTP failure on Stop and hides a GitHub token in the URL path", async () => {
+  // arrange
+  const runtime = createHooksRuntime();
+  runtime.advanceGeneration();
+  const url = `https://user:pass@hooks.example/stop/ghp_${"a".repeat(36)}?key=hidden#private`;
+  runtime.setRoutingBucket("Stop", [
+    { ...stopEntry("remote"), handlerDecl: { type: "http", url } },
+  ]);
+  const host = makeNoticeHost();
+  const executor = resultsExecutor({
+    remote: { kind: "noop", failure: { kind: "http", error: `HTTP 500 from ${url}` } },
+  });
+
+  // act
+  const boundaries = await runStops(2, runtime, host.pi, host.ctx, executor);
+
+  // assert
+  assert.deepStrictEqual(boundaries, [undefined, undefined]);
+  const notice = hookNoticeEntry("Stop hook error: HTTP 500 from https://hooks.example/stop/***");
+  assert.deepStrictEqual(host.capture.entries, [notice, notice]);
+  assert.deepStrictEqual(host.sent, []);
 });
 
 test("shows a Stop hook that cannot start on the first Stop run and not on the second (D-PG5-12)", async () => {
@@ -2296,3 +2456,769 @@ test("shows no notice for a StopFailure hook that failed (D-PG5-10)", async () =
   assert.deepStrictEqual(host.capture.entries, []);
   assert.deepStrictEqual(host.sent, []);
 });
+
+// A SubagentStop route of the plugin `pluginId` whose matcher is `rawMatcher`.
+function subagentStopEntry(pluginId: string, rawMatcher = "demo:runner"): RoutingEntry {
+  return {
+    ...stopEntry(pluginId),
+    claudeEvent: "SubagentStop",
+    matcher: parseNameMatcher(rawMatcher),
+    rawMatcher,
+  };
+}
+
+// An executor that records each hook's plugin and event, then answers with
+// what `results` names for the plugin.
+function recordingExecutor(results: Readonly<Record<string, HookExecResult>>): {
+  readonly executor: HookExecutor;
+  readonly runs: { plugin: string; event: unknown }[];
+} {
+  const runs: { plugin: string; event: unknown }[] = [];
+  const executor: HookExecutor = (entry, event) => {
+    runs.push({ plugin: entry.pluginId, event });
+    return Promise.resolve(results[entry.pluginId] ?? { kind: "noop" });
+  };
+
+  return { executor, runs };
+}
+
+test("HEVT-08: the SubagentStop lane runs the groups whose matcher fires on the agent type, with the child's fields", async () => {
+  // arrange
+  const runtime = createHooksRuntime();
+  runtime.advanceGeneration();
+  runtime.setRoutingBucket("Stop", [stopEntry("main-stop")]);
+  runtime.setRoutingBucket("SubagentStop", [
+    subagentStopEntry("named"),
+    subagentStopEntry("other", "demo:other"),
+    subagentStopEntry("short", "runner"),
+    subagentStopEntry("every", ""),
+  ]);
+  const { executor, runs } = recordingExecutor({});
+  const { pi, sent } = makePi();
+
+  // act
+  const boundaryResult = await runStop(runtime, pi, emptyContext, executor, CHILD_LANE);
+
+  // assert
+  const childEvent = {
+    agent_id: "child-session",
+    agent_type: "demo:runner",
+    last_assistant_message: "done",
+    stop_hook_active: false,
+    agent_transcript_path: "/sessions/child-session.jsonl",
+  };
+  assert.deepStrictEqual(
+    { boundaryResult, runs, sent },
+    {
+      boundaryResult: undefined,
+      runs: [
+        { plugin: "named", event: childEvent },
+        { plugin: "every", event: childEvent },
+      ],
+      sent: [],
+    },
+  );
+});
+
+test("HEVT-06: the SubagentStop lane of a session with no file sends no transcript path", async () => {
+  // arrange
+  const runtime = createHooksRuntime();
+  runtime.advanceGeneration();
+  runtime.setRoutingBucket("SubagentStop", [subagentStopEntry("named")]);
+  const { executor, runs } = recordingExecutor({});
+  const { pi } = makePi();
+  const lane: StopLane = { event: "SubagentStop", agentId: "memory", agentType: "demo:runner" };
+
+  // act
+  await runStop(runtime, pi, emptyContext, executor, lane);
+
+  // assert
+  assert.deepStrictEqual(runs, [
+    {
+      plugin: "named",
+      event: {
+        agent_id: "memory",
+        agent_type: "demo:runner",
+        last_assistant_message: "done",
+        stop_hook_active: false,
+      },
+    },
+  ]);
+});
+
+test("HEVT-06: an empty SubagentStop bucket lets the child end", async () => {
+  // arrange
+  const runtime = createHooksRuntime();
+  runtime.advanceGeneration();
+  runtime.setRoutingBucket("Stop", [stopEntry("main-stop")]);
+  const { executor, runs } = recordingExecutor({ "main-stop": { kind: "block", reason: "go" } });
+  const { pi } = makePi();
+
+  // act
+  const boundaryResult = await runStop(runtime, pi, emptyContext, executor, CHILD_LANE);
+
+  // assert
+  assert.deepStrictEqual({ boundaryResult, runs }, { boundaryResult: undefined, runs: [] });
+});
+
+test("HEVT-06: a SubagentStop block and context continue the child, the context under its own label", async () => {
+  // arrange
+  const runtime = createHooksRuntime();
+  runtime.advanceGeneration();
+  runtime.setRoutingBucket("SubagentStop", [
+    subagentStopEntry("guard"),
+    subagentStopEntry("helper"),
+    subagentStopEntry("quiet"),
+  ]);
+  const { executor } = recordingExecutor({
+    guard: { kind: "block", reason: "Add a summary line." },
+    helper: { kind: "mutate", additionalContext: "Keep it short." },
+  });
+  const { pi, sent } = makePi();
+
+  // act
+  const boundaryResult = await runStop(runtime, pi, emptyContext, executor, CHILD_LANE);
+
+  // assert
+  assert.deepStrictEqual(boundaryResult, {
+    entries: [
+      proposedEntry,
+      {
+        type: "custom_message",
+        customType: "claude-hook-stop-block",
+        content: [
+          { type: "text", text: "Stop hook feedback:\nAdd a summary line." },
+          { type: "text", text: "SubagentStop hook additional context: Keep it short." },
+        ],
+        display: false,
+        details: { pluginId: "guard" },
+      },
+    ],
+    continue: true,
+  });
+  assert.deepStrictEqual(sent, []);
+});
+
+test("HEVT-06: a SubagentStop run after a block is active, and the eighth continuation is the last", async () => {
+  // arrange
+  const runtime = createHooksRuntime();
+  runtime.advanceGeneration();
+  runtime.setRoutingBucket("SubagentStop", [subagentStopEntry("guard")]);
+  const { executor, runs } = recordingExecutor({ guard: { kind: "block", reason: "again" } });
+  const { pi, sent } = makePi();
+  const { ctx, notified } = makeContext();
+
+  // act
+  const results = await runStops(9, runtime, pi, ctx, executor, CHILD_LANE);
+
+  // assert
+  assert.deepStrictEqual(
+    runs.map(({ event }) => (event as { stop_hook_active: boolean }).stop_hook_active),
+    [false, true, true, true, true, true, true, true, true],
+  );
+  assert.deepStrictEqual(results, [
+    ...Array.from({ length: 8 }, () => continuation("guard", "again")),
+    undefined,
+  ]);
+  assert.deepStrictEqual(sent, []);
+  assert.deepStrictEqual(notified, [
+    {
+      text: "Stop hook override cap reached.\n\n`guard`'s Stop hook blocked 8 times in a row; the turn ended despite its active block.",
+      severity: "warning",
+    },
+  ]);
+});
+
+for (const { stopReason, ending } of [
+  { stopReason: "length", ending: failureEnd("length") },
+  { stopReason: "error", ending: failureEnd("error") },
+  { stopReason: "aborted", ending: agentEnd("aborted") },
+]) {
+  test(`HEVT-06: an ending of ${stopReason} runs no SubagentStop hook`, async (t) => {
+    // arrange
+    const runtime = createHooksRuntime();
+    runtime.advanceGeneration();
+    runtime.setRoutingBucket("SubagentStop", [subagentStopEntry("guard")]);
+    const executor = t.mock.fn<HookExecutor>(() =>
+      Promise.resolve({ kind: "block", reason: "continue" }),
+    );
+    const { pi } = makePi();
+    const generation = runtime.currentGeneration();
+    agentEndCacheHandler(runtime, generation)(ending);
+
+    // act
+    const boundaryResult = await beforeSettleHandlerFor(
+      runtime,
+      generation,
+      pi,
+      executor,
+    )(boundaryEvent, emptyContext, CHILD_LANE);
+
+    // assert
+    assert.strictEqual(boundaryResult, undefined);
+    assert.strictEqual(executor.mock.callCount(), 0);
+  });
+}
+
+test("HEVT-06: the SubagentStop notices carry the label of the child's agent type", async () => {
+  // arrange
+  const runtime = createHooksRuntime();
+  runtime.advanceGeneration();
+  runtime.setRoutingBucket("SubagentStop", [
+    subagentStopEntry("speaker"),
+    subagentStopEntry("failer"),
+    subagentStopEntry("halt"),
+  ]);
+  const host = makeNoticeHost();
+  const executor = resultsExecutor({
+    speaker: { kind: "noop", systemMessage: "said" },
+    failer: BOOM_FAILURE,
+    halt: { kind: "stop", stopReason: "done for today" },
+  });
+
+  // act
+  const boundaryResult = await runStop(runtime, host.pi, host.ctx, executor, CHILD_LANE);
+  await settleHandlerFor(
+    runtime,
+    runtime.currentGeneration(),
+    host.pi,
+    executor,
+  )(settledEvent, host.ctx);
+
+  // assert
+  assert.strictEqual(boundaryResult, undefined);
+  assert.deepStrictEqual(host.capture.entries, [
+    hookNoticeEntry("SubagentStop:demo:runner says: said"),
+    hookNoticeEntry(
+      "SubagentStop:demo:runner hook error: Failed with non-blocking status code: boom",
+    ),
+    hookNoticeEntry("SubagentStop:demo:runner hook stopped continuation: done for today"),
+  ]);
+  host.capture.assertValid();
+});
+
+// The runtime of a foreground child, with the marks that the main session
+// reads. `main` is the main session while it is open (D-FCH-02, D-FCH-04).
+function foregroundChild(main?: HooksHost): {
+  readonly runtime: HooksRuntime;
+  readonly marks: ChildMarks;
+} {
+  const marks: ChildMarks = { started: true, ended: false };
+  const runtime = createHooksRuntime({
+    foreground: {
+      root: { sessionId: "main-session", transcriptPath: "/sessions/main.jsonl" },
+      projectFolder: "/workspace",
+      claudeAgent: () => undefined,
+      host: () => main,
+      isOpen: () => true,
+      marks,
+      ended: new AbortController().signal,
+    },
+  });
+  runtime.advanceGeneration();
+  return { runtime, marks };
+}
+
+test("D-FCH-02: eight SubagentStop blocks in a row send a foreground child back, and the ninth ends it with the cap notice in the main session", async () => {
+  // arrange
+  const main = makeContext();
+  const child = makeContext();
+  const { runtime } = foregroundChild({ pi: makePi().pi, ctx: main.ctx });
+  runtime.setRoutingBucket("SubagentStop", [subagentStopEntry("guard")]);
+  const { pi } = makePi();
+  const callers: boolean[] = [];
+  const executor: HookExecutor = (_entry, _event, context, api) => {
+    callers.push(context === child.ctx && api === pi);
+    return Promise.resolve({ kind: "block", reason: "again" });
+  };
+
+  // act
+  const results = await runStops(9, runtime, pi, child.ctx, executor, CHILD_LANE);
+
+  // assert
+  assert.deepStrictEqual(results, [
+    ...Array.from({ length: 8 }, () => continuation("guard", "again")),
+    undefined,
+  ]);
+  assert.deepStrictEqual(main.notified, [
+    {
+      text: "Stop hook override cap reached.\n\n`guard`'s Stop hook blocked 8 times in a row; the turn ended despite its active block.",
+      severity: "warning",
+    },
+  ]);
+  assert.deepStrictEqual(child.notified, []);
+  assert.deepStrictEqual(
+    callers,
+    Array.from({ length: 9 }, () => true),
+  );
+});
+
+test("D-FCH-02: the main session shows a foreground child's SubagentStop messages, failures and held stop reason", async () => {
+  // arrange
+  const main = makeNoticeHost();
+  const child = makeNoticeHost();
+  const { runtime } = foregroundChild(main);
+  runtime.setRoutingBucket("SubagentStop", [
+    subagentStopEntry("speaker"),
+    subagentStopEntry("failer"),
+    subagentStopEntry("halt"),
+  ]);
+  const executor = resultsExecutor({
+    speaker: { kind: "noop", systemMessage: "said" },
+    failer: BOOM_FAILURE,
+    halt: { kind: "stop", stopReason: "done for today" },
+  });
+
+  // act
+  await runStop(runtime, child.pi, child.ctx, executor, CHILD_LANE);
+  await settleHandlerFor(
+    runtime,
+    runtime.currentGeneration(),
+    child.pi,
+    executor,
+  )(settledEvent, child.ctx);
+
+  // assert
+  assert.deepStrictEqual(main.capture.entries, [
+    hookNoticeEntry("SubagentStop:demo:runner says: said"),
+    hookNoticeEntry(
+      "SubagentStop:demo:runner hook error: Failed with non-blocking status code: boom",
+    ),
+    hookNoticeEntry("SubagentStop:demo:runner hook stopped continuation: done for today"),
+  ]);
+  assert.deepStrictEqual(child.capture.entries, []);
+  main.capture.assertValid();
+});
+
+test("D-FCH-02: a foreground child ends as its hooks say when the main session's context is stale", async (t) => {
+  // arrange
+  const debugLines = observeHookDebug(t);
+  const staleContext = {
+    get mode(): never {
+      throw new Error("main session replaced");
+    },
+  } as unknown as ExtensionContext;
+  const { runtime } = foregroundChild({ pi: makePi().pi, ctx: staleContext });
+  runtime.setRoutingBucket("SubagentStop", [subagentStopEntry("guard")]);
+  const { pi } = makePi();
+  const child = makeContext();
+  const answer = (result: HookExecResult): HookExecutor => resultsExecutor({ guard: result });
+
+  // act
+  const blocked = await runStop(
+    runtime,
+    pi,
+    child.ctx,
+    answer({ kind: "block", reason: "again", systemMessage: "said" }),
+    CHILD_LANE,
+  );
+  const stopped = await runStop(
+    runtime,
+    pi,
+    child.ctx,
+    answer({ kind: "stop", stopReason: "done" }),
+    CHILD_LANE,
+  );
+  await settleHandlerFor(runtime, runtime.currentGeneration(), pi)(settledEvent, child.ctx);
+
+  // assert
+  assert.deepStrictEqual([blocked, stopped], [continuation("guard", "again"), undefined]);
+  assert.deepStrictEqual(child.notified, []);
+  assert.deepStrictEqual(debugLines(), [
+    "[hooks] settle: Stop notice failed: main session replaced",
+    "[hooks] settle: continue:false from guard suppresses Stop continuation; stopReason=done",
+    "[hooks] settle: Stop notice failed: main session replaced",
+  ]);
+});
+
+/** Runs both end handlers of a child, in Pi's order, after `ending`. */
+async function endChild(
+  runtime: HooksRuntime,
+  ending: AgentEndEvent,
+  executor: HookExecutor,
+): Promise<void> {
+  const { pi } = makePi();
+  const generation = runtime.currentGeneration();
+  agentEndCacheHandler(runtime, generation)(ending);
+  const beforeSettle = beforeSettleHandlerFor(runtime, generation, pi, executor);
+  await beforeSettle(boundaryEvent, emptyContext, CHILD_LANE);
+  await settleHandlerFor(runtime, generation, pi, executor)(settledEvent, emptyContext);
+}
+
+const CHILD_ENDINGS = [
+  { stopReason: "stop", ending: agentEnd("stop"), entry: subagentStopEntry("guard") },
+  {
+    stopReason: "error",
+    ending: failureEnd("error", "rate limit exceeded"),
+    entry: failureEntry("guard"),
+  },
+  { stopReason: "length", ending: failureEnd("length"), entry: failureEntry("guard") },
+];
+
+for (const { stopReason, ending, entry } of CHILD_ENDINGS) {
+  test(`D-FCH-04: a foreground child has the mark of its end while its ${entry.claudeEvent} hook runs after ${stopReason}, and keeps it after a late answer`, async () => {
+    // arrange
+    const { runtime, marks } = foregroundChild();
+    runtime.setRoutingBucket(entry.claudeEvent, [entry]);
+    const whileRunning: boolean[] = [];
+    const executor: HookExecutor = () => {
+      whileRunning.push(marks.ended);
+      runtime.advanceGeneration();
+      return Promise.resolve({ kind: "block", reason: "late" });
+    };
+
+    // act
+    await endChild(runtime, ending, executor);
+
+    // assert
+    assert.deepStrictEqual(
+      { whileRunning, marks },
+      {
+        whileRunning: [true],
+        marks: { started: true, ended: true },
+      },
+    );
+  });
+
+  test(`D-FCH-04: a foreground child with no ${entry.claudeEvent} hook has the mark of its end after ${stopReason}`, async () => {
+    // arrange
+    const { runtime, marks } = foregroundChild();
+
+    // act
+    await endChild(runtime, ending, () => assert.fail("no hook runs"));
+
+    // assert
+    assert.deepStrictEqual(marks, { started: true, ended: true });
+  });
+}
+
+test("D-FCH-04: a block that sends a foreground child back leaves the mark of its end for the next turn to clear", async () => {
+  // arrange
+  const { runtime, marks } = foregroundChild();
+  runtime.setRoutingBucket("SubagentStop", [subagentStopEntry("guard")]);
+  const executor = resultsExecutor({ guard: { kind: "block", reason: "again" } });
+
+  // act
+  const boundaryResult = await runStop(runtime, makePi().pi, emptyContext, executor, CHILD_LANE);
+
+  // assert
+  assert.deepStrictEqual(boundaryResult, continuation("guard", "again"));
+  assert.deepStrictEqual(marks, { started: true, ended: true });
+});
+
+test("D-FCH-04: an aborted foreground child has no mark of its end", async () => {
+  // arrange
+  const { runtime, marks } = foregroundChild();
+
+  // act
+  await endChild(runtime, agentEnd("aborted"), () => assert.fail("no hook runs"));
+
+  // assert
+  assert.deepStrictEqual(marks, { started: true, ended: false });
+});
+
+test("D-FCH-04: a foreground child that no SubagentStop boundary served has no mark of its end", async () => {
+  // arrange
+  const { runtime, marks } = foregroundChild();
+  const generation = runtime.currentGeneration();
+  agentEndCacheHandler(runtime, generation)(agentEnd("stop"));
+
+  // act
+  await settleHandlerFor(runtime, generation, makePi().pi)(settledEvent, emptyContext);
+
+  // assert
+  assert.deepStrictEqual(marks, { started: true, ended: false });
+});
+
+test("D-FCH-04: a foreground child that runs the end events of a child it observes keeps its own mark unset", async () => {
+  // arrange
+  const { runtime, marks } = foregroundChild();
+  runtime.setRoutingBucket("StopFailure", [failureEntry("observer")]);
+  const { executor, runs } = recordingExecutor({});
+  const { pi } = makePi();
+  const child = makeContext();
+
+  // act
+  await runStopFailureEvent(
+    { error: "rate_limit" },
+    runtime,
+    runtime.currentGeneration(),
+    child.ctx,
+    pi,
+    executor,
+  );
+  showStopNotices(runtime, child.ctx, openNotificationRun(pi, { kind: "hook" }), CHILD_LANE, [
+    { entry: subagentStopEntry("observer"), result: { kind: "noop", systemMessage: "said" } },
+  ]);
+
+  // assert
+  assert.strictEqual(runs.length, 1);
+  assert.deepStrictEqual(child.notified, [
+    { text: "SubagentStop:demo:runner says: said", severity: "info" },
+  ]);
+  assert.deepStrictEqual(marks, { started: true, ended: false });
+});
+
+function promptBoundary(content: string): AgentBeforeSettleEvent {
+  return {
+    ...boundaryEvent,
+    context: {
+      llmMessages: [{ role: "user", content, timestamp: 42 }],
+      contextEntries: [],
+      contextMessages: [],
+      pendingMessages: [],
+      canContinue: true,
+    },
+  };
+}
+
+function registerPrompt(runtime: HooksRuntime, lane: StopLane): RoutingEntry {
+  const entry = {
+    ...stopEntry("judge"),
+    claudeEvent: lane.event,
+    handlerDecl: { type: "prompt", prompt: "Check the result" },
+  };
+  runtime.setParsedConfig(entry.pluginId, {
+    ...entry,
+    config: { [lane.event]: [{ hooks: [entry.handlerDecl] }] },
+    ifPredicates: new Map(),
+  });
+  return entry;
+}
+
+for (const { lane, childFields } of [
+  { lane: STOP_LANE, childFields: {} },
+  {
+    lane: CHILD_LANE,
+    childFields: {
+      agent_id: "child-session",
+      agent_type: "demo:runner",
+      agent_transcript_path: "/sessions/child-session.jsonl",
+    },
+  },
+]) {
+  test(`passes the ${lane.event} preview only to the matching prompt`, async () => {
+    // arrange
+    const runtime = createHooksRuntime();
+    const generation = runtime.currentGeneration();
+    const { ctx, pi } = createPromptRegistry(piModel(false));
+    const boundary = promptBoundary("private preview");
+    const prompt = registerPrompt(runtime, lane);
+    const command = { ...stopEntry("command"), claudeEvent: lane.event };
+    const http = { ...command, handlerDecl: { type: "http", url: "http://local.test/" } };
+    runtime.setRoutingBucket(lane.event, [command, prompt, http]);
+    const observed: unknown[] = [];
+    const executor: HookExecutor = (entry, event) => {
+      observed.push({
+        handler: entry.handlerDecl.type,
+        event,
+        history: entry.promptHistory,
+        policy: typeof entry.readHttpLists,
+      });
+      return Promise.resolve({ kind: "noop" });
+    };
+
+    agentEndCacheHandler(runtime, generation)(agentEnd("stop"));
+
+    // act
+    const boundaryResult = await beforeSettleHandlerFor(
+      runtime,
+      generation,
+      pi,
+      executor,
+    )(boundary, ctx, lane);
+
+    // assert
+    assert.strictEqual(boundaryResult, undefined);
+    const event = { last_assistant_message: "done", stop_hook_active: false, ...childFields };
+    assert.deepStrictEqual(observed, [
+      { handler: "command", event, history: undefined, policy: "undefined" },
+      { handler: "prompt", event, history: boundary.context.llmMessages, policy: "undefined" },
+      { handler: "http", event, history: undefined, policy: "function" },
+    ]);
+    assert.ok(!("promptHistory" in prompt));
+  });
+}
+
+function scriptedBoundary(text: string, provider = "main") {
+  const model = { ...piModel(false), provider };
+  const registry = createPromptRegistry(model);
+  const ending = agentEnd("stop").messages.at(-1);
+  assert.ok(ending?.role === "assistant");
+  registry.answer.resolve({ ...ending, content: [{ type: "text", text }] });
+  return registry;
+}
+
+for (const { lane, provider, identify } of [
+  { lane: STOP_LANE, provider: "main", identify: (): void => undefined },
+  {
+    lane: { ...CHILD_LANE, agentId: "session" },
+    provider: "child",
+    identify: (t: TestContext, runtime: HooksRuntime): void => {
+      t.mock.method(runtime, "childIdentityFor", () => ({
+        kind: "known",
+        agentType: "demo:runner",
+        childId: "session",
+        root: { sessionId: "parent", transcriptPath: "/unused/root.jsonl" },
+      }));
+    },
+  },
+]) {
+  test(`delivers eight ${lane.event} prompt blocks and overrides the ninth`, async (t) => {
+    // arrange
+    const runtime = createHooksRuntime();
+    const generation = runtime.currentGeneration();
+    const host = makeContext();
+    identify(t, runtime);
+
+    runtime.setRoutingBucket(lane.event, [registerPrompt(runtime, lane)]);
+    const results: unknown[] = [];
+    const requests: unknown[] = [];
+
+    // act
+    for (let index = 0; index < 9; index++) {
+      const { ctx, pi, calls } = scriptedBoundary('{"ok":false,"reason":"try again"}', provider);
+      const boundary = promptBoundary(`turn ${index}`);
+      agentEndCacheHandler(runtime, generation)(agentEnd("stop"));
+      const settle = beforeSettleHandlerFor(runtime, generation, pi, dispatchPromptHook);
+      results.push(await settle(boundary, { ...ctx, ...host.ctx }, lane));
+      const call = calls[0];
+      assert.ok(call);
+      const [selected, request] = call;
+      const last = request.messages.at(-1)?.content;
+      assert.ok(typeof last === "string");
+      requests.push([
+        selected.provider,
+        request.messages[0]?.content,
+        last.includes('"stop_hook_active":true'),
+      ]);
+    }
+
+    // assert
+    assert.deepStrictEqual(results, [
+      ...Array.from({ length: 8 }, () => continuation("judge", "[Check the result]: try again")),
+      undefined,
+    ]);
+    assert.deepStrictEqual(
+      requests,
+      Array.from({ length: 9 }, (_, index) => [
+        provider,
+        JSON.stringify({ role: "user", content: `turn ${index}` }),
+        index > 0,
+      ]),
+    );
+    assert.deepStrictEqual(host.notified, [
+      {
+        text: "Stop hook override cap reached.\n\n`judge`'s Stop hook blocked 8 times in a row; the turn ended despite its active block.",
+        severity: "warning",
+      },
+    ]);
+  });
+}
+
+for (const [label, answer, expected] of [
+  ["met", '{"ok":true}', continuation("sibling", "command feedback")],
+  [
+    "unmet",
+    '{"ok":false}',
+    continuation("judge", "[Check the result]: The hook gave no reason.", "command feedback"),
+  ],
+  ["impossible", '{"ok":false,"impossible":true}', undefined],
+] as const) {
+  test(`combines a command block with the ${label} Stop condition`, async () => {
+    // arrange
+    const runtime = createHooksRuntime();
+    const generation = runtime.currentGeneration();
+    const { ctx, pi } = scriptedBoundary(answer);
+    runtime.setRoutingBucket("Stop", [registerPrompt(runtime, STOP_LANE), stopEntry("sibling")]);
+    const executor: HookExecutor = (entry, ...args) =>
+      entry.handlerDecl.type === "prompt"
+        ? dispatchPromptHook(entry, ...args)
+        : Promise.resolve({ kind: "block", reason: "command feedback" });
+    agentEndCacheHandler(runtime, generation)(agentEnd("stop"));
+
+    // act
+    const boundaryResult = await beforeSettleHandlerFor(
+      runtime,
+      generation,
+      pi,
+      executor,
+    )(promptBoundary("visible"), ctx, STOP_LANE);
+
+    // assert
+    assert.deepStrictEqual(boundaryResult, expected);
+  });
+}
+
+test("shows a safe warning for a malformed answer without continuing Stop", async () => {
+  // arrange
+  const runtime = createHooksRuntime();
+  const generation = runtime.currentGeneration();
+  const { ctx, pi } = scriptedBoundary("private answer");
+  const host = makeContext();
+  runtime.setRoutingBucket("Stop", [registerPrompt(runtime, STOP_LANE)]);
+  agentEndCacheHandler(runtime, generation)(agentEnd("stop"));
+
+  // act
+  const boundaryResult = await beforeSettleHandlerFor(
+    runtime,
+    generation,
+    pi,
+    dispatchPromptHook,
+  )(promptBoundary("private turn"), { ...ctx, ...host.ctx }, STOP_LANE);
+
+  // assert
+  assert.strictEqual(boundaryResult, undefined);
+  assert.deepStrictEqual(host.notified, [
+    {
+      text: "Stop hook error: judge@catalog prompt hook: The answer was not valid JSON. The hook did not check this action.",
+      severity: "info",
+    },
+  ]);
+  assert.doesNotMatch(JSON.stringify(host.notified), /private/);
+});
+
+for (const { title, identity, expected } of [
+  {
+    title: "the main session's failure runs the plugin's and the skill's StopFailure hooks",
+    identity: {},
+    expected: ["plugin", "skill"],
+  },
+  {
+    title: "a child's failure runs no StopFailure hook of the main session's skills",
+    identity: { agent_id: "child-session", agent_type: "demo:runner" },
+    expected: ["plugin"],
+  },
+]) {
+  test(`D-RG10-01: ${title}`, async () => {
+    // arrange
+    const runtime = createHooksRuntime();
+    runtime.setRoutingBucket("StopFailure", [
+      failureEntry("plugin"),
+      {
+        ...failureEntry("skill"),
+        origin: { kind: "skill", skill: "guard", start: 1, group: 0, handler: 0 },
+      },
+    ]);
+    const ran: string[] = [];
+    const executor: HookExecutor = (entry) => {
+      ran.push(entry.pluginId);
+      return Promise.resolve({ kind: "noop" });
+    };
+
+    const { ctx } = makeContext();
+
+    // act
+    await runStopFailureEvent(
+      { error: "unknown", ...identity },
+      runtime,
+      runtime.currentGeneration(),
+      ctx,
+      makePi().pi,
+      executor,
+    );
+
+    // assert
+    assert.deepStrictEqual(ran, expected);
+  });
+}

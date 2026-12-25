@@ -10,6 +10,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import {
+  PLUGIN_HOOK_ORIGIN,
   createRoutingStateOperations,
   PROMPT_CONTEXT_EVENTS,
 } from "../../../extensions/pi-claude-marketplace/bridges/hooks/routing-state.ts";
@@ -259,6 +260,7 @@ test("sets and stably reads routing entries in per-bucket order", () => {
     rawMatcher: "",
     handlerDecl: { type: "command", command: "echo alpha" },
     declarationIndex: 0,
+    origin: PLUGIN_HOOK_ORIGIN,
     ifPredicate: { kind: "match-all" },
     options: resolveOptions(undefined),
   } satisfies RoutingEntry;
@@ -272,6 +274,7 @@ test("sets and stably reads routing entries in per-bucket order", () => {
     rawMatcher: "",
     handlerDecl: { type: "command", command: "echo beta" },
     declarationIndex: 1,
+    origin: PLUGIN_HOOK_ORIGIN,
     ifPredicate: { kind: "match-all" },
     options: resolveOptions(undefined),
   } satisfies RoutingEntry;
@@ -286,6 +289,7 @@ test("sets and stably reads routing entries in per-bucket order", () => {
       rawMatcher: "",
       handlerDecl: { type: "command", command: "echo alpha" },
       declarationIndex: 0,
+      origin: PLUGIN_HOOK_ORIGIN,
       ifPredicate: { kind: "match-all" },
       options: resolveOptions(undefined),
     },
@@ -299,6 +303,7 @@ test("sets and stably reads routing entries in per-bucket order", () => {
       rawMatcher: "",
       handlerDecl: { type: "command", command: "echo beta" },
       declarationIndex: 1,
+      origin: PLUGIN_HOOK_ORIGIN,
       ifPredicate: { kind: "match-all" },
       options: resolveOptions(undefined),
     },
@@ -327,6 +332,7 @@ test("replaces a routing bucket without retaining earlier entries", () => {
     rawMatcher: "",
     handlerDecl: { type: "command", command: "echo initial" },
     declarationIndex: 0,
+    origin: PLUGIN_HOOK_ORIGIN,
     ifPredicate: { kind: "match-all" },
     options: resolveOptions(undefined),
   } satisfies RoutingEntry;
@@ -340,6 +346,7 @@ test("replaces a routing bucket without retaining earlier entries", () => {
     rawMatcher: "",
     handlerDecl: { type: "command", command: "echo replacement" },
     declarationIndex: 4,
+    origin: PLUGIN_HOOK_ORIGIN,
     ifPredicate: { kind: "match-all" },
     options: resolveOptions(undefined),
   } satisfies RoutingEntry;
@@ -354,6 +361,7 @@ test("replaces a routing bucket without retaining earlier entries", () => {
       rawMatcher: "",
       handlerDecl: { type: "command", command: "echo replacement" },
       declarationIndex: 4,
+      origin: PLUGIN_HOOK_ORIGIN,
       ifPredicate: { kind: "match-all" },
       options: resolveOptions(undefined),
     },
@@ -383,6 +391,7 @@ test("reads all routing buckets while preserving each bucket's order", () => {
     rawMatcher: "",
     handlerDecl: { type: "command", command: "echo session" },
     declarationIndex: 0,
+    origin: PLUGIN_HOOK_ORIGIN,
     ifPredicate: { kind: "match-all" },
     options: resolveOptions(undefined),
   } satisfies RoutingEntry;
@@ -396,6 +405,7 @@ test("reads all routing buckets while preserving each bucket's order", () => {
     rawMatcher: "",
     handlerDecl: { type: "command", command: "echo tool-one" },
     declarationIndex: 2,
+    origin: PLUGIN_HOOK_ORIGIN,
     ifPredicate: { kind: "match-all" },
     options: resolveOptions(undefined),
   } satisfies RoutingEntry;
@@ -409,6 +419,7 @@ test("reads all routing buckets while preserving each bucket's order", () => {
     rawMatcher: "",
     handlerDecl: { type: "command", command: "echo tool-two" },
     declarationIndex: 3,
+    origin: PLUGIN_HOOK_ORIGIN,
     ifPredicate: { kind: "match-all" },
     options: resolveOptions(undefined),
   } satisfies RoutingEntry;
@@ -426,6 +437,7 @@ test("reads all routing buckets while preserving each bucket's order", () => {
           rawMatcher: "",
           handlerDecl: { type: "command", command: "echo session" },
           declarationIndex: 0,
+          origin: PLUGIN_HOOK_ORIGIN,
           ifPredicate: { kind: "match-all" },
           options: resolveOptions(undefined),
         },
@@ -444,6 +456,7 @@ test("reads all routing buckets while preserving each bucket's order", () => {
           rawMatcher: "",
           handlerDecl: { type: "command", command: "echo tool-one" },
           declarationIndex: 2,
+          origin: PLUGIN_HOOK_ORIGIN,
           ifPredicate: { kind: "match-all" },
           options: resolveOptions(undefined),
         },
@@ -457,6 +470,7 @@ test("reads all routing buckets while preserving each bucket's order", () => {
           rawMatcher: "",
           handlerDecl: { type: "command", command: "echo tool-two" },
           declarationIndex: 3,
+          origin: PLUGIN_HOOK_ORIGIN,
           ifPredicate: { kind: "match-all" },
           options: resolveOptions(undefined),
         },
@@ -504,6 +518,7 @@ test("a fresh runtime starts empty without clearing a populated peer", () => {
     rawMatcher: "",
     handlerDecl: { type: "command", command: "echo reset" },
     declarationIndex: 0,
+    origin: PLUGIN_HOOK_ORIGIN,
     ifPredicate: { kind: "match-all" },
     options: resolveOptions(undefined),
   } satisfies RoutingEntry;
@@ -573,6 +588,7 @@ test("binds routing operations to one required runtime instance", () => {
     rawMatcher: "",
     handlerDecl: { type: "command", command: "echo bound" },
     declarationIndex: 0,
+    origin: PLUGIN_HOOK_ORIGIN,
     ifPredicate: { kind: "match-all" },
     options: resolveOptions(undefined),
   } satisfies RoutingEntry;
@@ -639,6 +655,21 @@ test("advancing generation preserves the runtime's other routing state", () => {
   assert.deepStrictEqual(Array.from(routingState.routingTableEntries()), [["SessionEnd", []]]);
 });
 
+test("D-FCH-04: records the plugins that a scope lists with hooks on the bound runtime", () => {
+  // arrange
+  const runtime = createHooksRuntime();
+  const routingState = createRoutingStateOperations(runtime);
+
+  // act
+  routingState.setListedHooks("user", ["user\0fixtures\0guard"]);
+
+  // assert
+  assert.deepStrictEqual(
+    [runtime.hooksRemoved("user\0fixtures\0guard"), runtime.hooksRemoved("user\0fixtures\0notes")],
+    [false, true],
+  );
+});
+
 test("sets a scope's plugin MCP servers on the bound runtime (D-PG6-07)", () => {
   // arrange
   const runtime = createHooksRuntime();
@@ -658,4 +689,42 @@ test("sets a scope's plugin MCP servers on the bound runtime (D-PG6-07)", () => 
     runtime.mcpServerFor({ piName: "mcp__plugin_demo_stub__echo", builtinServer: undefined }),
     { name: "plugin:demo:stub", source: "plugin" },
   );
+});
+
+test("D-RG10-03: keeps the plugin origin a frozen plugin arm", () => {
+  // arrange
+
+  // act
+  const pluginOrigin: { readonly kind: "plugin" } = PLUGIN_HOOK_ORIGIN;
+
+  // assert
+  assert.deepStrictEqual(pluginOrigin, { kind: "plugin" });
+  assert.strictEqual(Object.isFrozen(pluginOrigin), true);
+});
+
+test("D-RG10-03: binds the skill hook shares and the start counter to the runtime", () => {
+  // arrange
+  const runtime = createHooksRuntime();
+  const routingState = createRoutingStateOperations(runtime);
+
+  // act
+  const starts = [routingState.nextSkillHookStart(), runtime.nextSkillHookStart()];
+
+  // assert
+  assert.strictEqual(routingState.skillHookChanges, runtime.skillHookChanges);
+  assert.strictEqual(routingState.skillHookShares, runtime.skillHookShares);
+  assert.deepStrictEqual(starts, [1, 2]);
+});
+
+test("D-RG10-02: binds the plugin hook drop count to the runtime", () => {
+  // arrange
+  const runtime = createHooksRuntime();
+  const routingState = createRoutingStateOperations(runtime);
+
+  // act
+  routingState.countPluginHookDrop();
+  runtime.countPluginHookDrop();
+
+  // assert
+  assert.deepStrictEqual([routingState.pluginHookDrops(), runtime.pluginHookDrops()], [2, 2]);
 });

@@ -28,8 +28,8 @@
 //     `resolvedSource`; a copy keeps the first copy's position and takes the
 //     last copy's handler fields. The same hook in two plugins runs twice.
 //   - parallel run (D-CF5-09, superseding DISP-04's sequential fan-out):
-//     every hook starts on the same event, and each executor serializes its
-//     stdin before its first await, so all of them read one snapshot.
+//     every hook sees the same event. Prompt and agent checks share twelve
+//     slots across all edit pairs (D-RG12-01, D-RG13-01).
 //   - fold in routing order, whatever order the hooks finish in: any `stop`
 //     wins (the first supplies the reason); else the first `block`; else the
 //     first `ask`; else an allow or a plain mutation, with the last input
@@ -46,6 +46,8 @@
 //   - a tool of Pi's built-in MCP is compared and seen under its server's
 //     registered name, with `-` kept, as Claude Code names it (MHK-01,
 //     D-P5-03).
+//   - a call of pi-subagents' own `subagent` tool that starts one child is
+//     seen as Claude Code's `Agent` call (HMAT-01, D-RG4-01, D-RG4-02).
 //
 // All handlers short-circuit when capturedEpoch != currentEpoch() so a
 // stale closure from a prior load cannot fire against the live routing
@@ -54,22 +56,32 @@
 
 import { homedir } from "node:os";
 
-import { closedSetMatcherValues } from "../../domain/components/hook-events.ts";
+import { closedSetMatcherValues, MATCHER_RULES } from "../../domain/components/hook-events.ts";
 import { mapPiToClaudeToolName } from "../../domain/components/hook-tool-names.ts";
 import {
+  AGENT_TOOL_NAME,
+  isAgentSubagentCall,
+  SUBAGENT_TOOL_NAME,
+} from "../../domain/components/hooks/agent-call.ts";
+import {
   claudeFormToolName,
-  looksLikeCutAdapterToolName,
+  isMcpProxyCall,
   MCP_TOOL_PREFIX,
   recoverAdapterToolName,
   toolLiteralNames,
 } from "../../domain/components/hooks/builtin-mcp-tool-names.ts";
+import {
+  AGENT_MATCHER_NAMES,
+  matcherFiresOnCommandName,
+} from "../../domain/components/hooks/matcher.ts";
 import { joinedAdapterToolName } from "../../domain/mcp-implementation.ts";
 import { hookDebugLog } from "../../shared/debug-log.ts";
 import { errorMessage } from "../../shared/errors.ts";
 import { notifyHookNotice } from "../../shared/notification-dispatch.ts";
 import { openNotificationRun } from "../../shared/notification-run.ts";
+import { redactShownText } from "../../shared/redact-absolute-paths.ts";
 
-import { dispatchHookExec } from "./dispatch-exec.ts";
+import { promptFailure } from "./dispatch-prompt.ts";
 import {
   adaptInputResult,
   adaptPreCompactResult,
@@ -79,8 +91,10 @@ import {
   notifyIgnoredToolInputRewrite,
   replaceToolCallInput,
 } from "./event-adapters.ts";
+import { hookDedupeKey, routeHookHandler } from "./handler-router.ts";
 import {
   compactionBlockedText,
+  hookDisplayName,
   hookErrorText,
   hookEventLabel,
   hookFailureText,
@@ -89,12 +103,14 @@ import {
   postCompactLineText,
   promptBlockedText,
 } from "./hook-labels.ts";
+import { type HookInvocation, readHttpPolicy } from "./http-exec.ts";
 import { ifFires } from "./if-field/index.ts";
 import { sessionStartRunsPlugin } from "./late-session-start.ts";
-import { createHookToolView } from "./mcp-tool-view.ts";
+import { createHookToolView, SUBAGENT_LAUNCH_TOOL_NAME } from "./mcp-tool-view.ts";
 import { compactTrigger } from "./payloads/compact-trigger.ts";
 import { withToolFacts } from "./payloads/tool-event-facts.ts";
 import { expansionPrompt } from "./payloads/user-prompt-expansion.ts";
+import { onceCopiesOf, spendOnceHooks } from "./skill-hook-overlay.ts";
 import { decideEditBatch, editPairToolUseId, editPairViews } from "./tool-batch.ts";
 
 import type { BucketAEvent, DispatchableEvent } from "../../domain/components/hook-events.ts";
@@ -122,27 +138,27 @@ import type { HookToolFacts } from "./payloads/tool-event-facts.ts";
 import type { UserPromptExpansionEvent } from "./payloads/user-prompt-expansion.ts";
 import type { RoutingEntry } from "./routing-state.ts";
 import type { HooksRuntime } from "./runtime.ts";
+import type { DedupedRoutingEntry } from "./skill-hook-overlay.ts";
 
 /**
  * The per-entry executor the bucket runners below take as a parameter. Every
- * runner defaults it to the imported `dispatchHookExec`, so production never
+ * runner defaults it to `routeHookHandler`, the handler-type router, which
+ * runs each hook with the executor of its type (HTYP-01), so production never
  * passes one; a test passes a spy and observes exactly which entries ran, in
  * what order, and with what event.
  *
- * Injected rather than swapped in module scope. ESM imports are read-only
- * bindings, so mocking `dispatchHookExec` in place is impossible -- that used
- * to be answered with a mutable module cell behind `_setExecutorForTest`.
- * Threading the executor through the signature removes the need for the cell
- * AND the reason for the export: there is no module state to reset between
- * tests, and CONVENTIONS.md names injection as the sanctioned form (it makes
- * the dependency part of the public interface instead of reaching inside).
- * The type is bridge-internal and not re-exported via index.ts.
+ * Injected rather than swapped in module scope: ESM imports are read-only
+ * bindings, so a test cannot replace the router in place. CONVENTIONS.md
+ * names injection as the sanctioned form (it makes the dependency part of the
+ * public interface instead of reaching inside). The type is bridge-internal
+ * and not re-exported via index.ts. `handler-router.ts` declares the same
+ * signature itself, because importing it from here would form a cycle.
  *
  * D-59-04 signature evolution: the executor returns `Promise<HookExecResult>`
  * so the fold below can combine outcomes across a bucket.
  */
 export type HookExecutor = (
-  entry: RoutingEntry,
+  entry: HookInvocation,
   event: unknown,
   ctx: ExtensionContext,
   pi: ExtensionAPI | undefined,
@@ -156,37 +172,24 @@ export type HookExecutor = (
 /**
  * Exact members retain the native mapping and MCP recovery rules. Regexes
  * test the recovered Claude-form name, including mapped native tool names.
+ *
+ * HMAT-02 / D-RG4-01: the `Agent` literal fires only for a call that the
+ * source proof made an Agent call, so a foreign tool named `Agent` never fires
+ * it. For such a call, a regex is tested against `Agent` and `Task`.
  */
 function matcherFiresOnToolEvent(matcher: ParsedMatcher, tool: McpToolIdentity): boolean {
   switch (matcher.kind) {
     case "match-all":
       return true;
     case "tool-set":
-      return [...matcher.toolNames].some((literal) => toolLiteralNames(literal, tool));
+      return [...matcher.toolNames].some((literal) =>
+        literal === AGENT_TOOL_NAME ? tool.agentCall === true : toolLiteralNames(literal, tool),
+      );
     case "regex":
-      return matcher.pattern.test(mapPiToClaudeToolName(claudeFormToolName(tool)));
+      return tool.agentCall === true
+        ? AGENT_MATCHER_NAMES.some((name) => matcher.pattern.test(name))
+        : matcher.pattern.test(mapPiToClaudeToolName(claudeFormToolName(tool)));
     case "name-set":
-    case "invalid-pattern":
-    case "unmapped":
-      return false;
-  }
-}
-
-/**
- * D-PG6-19 / D-PG2-10: a UserPromptExpansion matcher selects the command
- * name: an exact-list member equals it, a regular expression is tested
- * against it unanchored and case-sensitive, and an empty matcher or `*`
- * selects every command.
- */
-function matcherFiresOnCommandName(matcher: ParsedMatcher, commandName: string): boolean {
-  switch (matcher.kind) {
-    case "match-all":
-      return true;
-    case "name-set":
-      return matcher.names.has(commandName);
-    case "regex":
-      return matcher.pattern.test(commandName);
-    case "tool-set":
     case "invalid-pattern":
     case "unmapped":
       return false;
@@ -223,36 +226,33 @@ export interface BucketOutcome {
   readonly result: HookExecResult;
 }
 
-// D-CF5-10: the key Claude Code dedupes hooks by (its root, type,
-// shell, command, arguments, and `if`), rooted at the plugin root, so the
-// same hook in two plugins stays two hooks. A command hook always has a
-// command, so an absent one needs no default of its own.
-function hookIdentity(entry: RoutingEntry): string {
-  const decl = entry.handlerDecl;
-  return JSON.stringify([
-    entry.resolvedSource,
-    decl.type,
-    decl.shell ?? "bash",
-    decl.command,
-    decl.args ?? null,
-    decl.if ?? "",
-  ]);
-}
-
 /**
  * D-CF5-10: one entry per hook key. A Map keeps a key at the position it was
  * first set, so a copy stays at the first copy's position, with the handler
- * fields of the last copy.
+ * fields and the origin of the last copy. The rebuild flattens a skill's
+ * hooks after its plugin's, so a command that both declare runs once, as the
+ * skill's hook, with the skill's environment (D-RG10-03). A merge records the
+ * skill copies that set `once`, which a success spends (D-RG10-03).
  */
-function dedupeHooks(entries: readonly RoutingEntry[]): RoutingEntry[] {
-  const hooks = new Map<string, RoutingEntry>();
+function dedupeHooks(entries: readonly RoutingEntry[]): DedupedRoutingEntry[] {
+  const hooks = new Map<string, DedupedRoutingEntry>();
   for (const entry of entries) {
-    const key = hookIdentity(entry);
+    const key = hookDedupeKey(entry);
     const first = hooks.get(key);
-    hooks.set(key, first === undefined ? entry : { ...first, handlerDecl: entry.handlerDecl });
+    hooks.set(key, first === undefined ? entry : mergedHook(first, entry));
   }
 
   return [...hooks.values()];
+}
+
+function mergedHook(first: DedupedRoutingEntry, entry: RoutingEntry): DedupedRoutingEntry {
+  // A model check's registration and trust belong to the winning copy.
+  const merged =
+    entry.handlerDecl.type === "prompt" || entry.handlerDecl.type === "agent"
+      ? entry
+      : { ...first, handlerDecl: entry.handlerDecl, origin: entry.origin };
+  const onceCopies = [...onceCopiesOf(first), ...onceCopiesOf(entry)];
+  return onceCopies.length === 0 ? merged : { ...merged, onceCopies };
 }
 
 // The entries of `bucket` that run for `event`: the matcher and the `if`
@@ -274,8 +274,225 @@ function matchingHooks(
   );
 }
 
+const MAX_CONCURRENT_MODEL_CHECKS = 12;
+
+function modelCaller(runtime: HooksRuntime, entry: RoutingEntry, ctx: ExtensionContext) {
+  if (!modelRegistered(runtime, entry)) {
+    return undefined;
+  }
+
+  try {
+    if (
+      entry.scope === "project" &&
+      (!runtime.isProjectTrusted(ctx.cwd) || !ctx.isProjectTrusted())
+    ) {
+      return undefined;
+    }
+
+    return { signal: ctx.signal, session: ctx.sessionManager.getSessionId() };
+  } catch {
+    // Pi invalidates context getters on reload.
+    return undefined;
+  }
+}
+
+// A captured bucket can outlive its owner. Rebuilds preserve the declaration
+// object of each installed plugin and the start number of each active skill.
+// A skill's share, not the bucket, decides for its hooks: one check's success
+// takes a `once` hook out of the bucket while another check of it still runs
+// and can refuse (D-RG10-03).
+function modelRegistered(runtime: HooksRuntime, entry: RoutingEntry): boolean {
+  const { origin } = entry;
+  if (origin.kind === "skill") {
+    return Array.from(runtime.skillHookShares.values()).some(
+      (share) => share.start === origin.start,
+    );
+  }
+
+  if (
+    entry.handlerDecl.type === "agent" &&
+    !runtime
+      .getRoutingBucket(entry.claudeEvent)
+      .some((live) => live.handlerDecl === entry.handlerDecl)
+  ) {
+    return false;
+  }
+
+  return Array.from(runtime.parsedConfigEntries().values()).some(
+    (plugin) =>
+      plugin.scope === entry.scope &&
+      plugin.marketplace === entry.marketplace &&
+      plugin.pluginId === entry.pluginId &&
+      plugin.config[entry.claudeEvent]?.some((group) => group.hooks.includes(entry.handlerDecl)),
+  );
+}
+
+// A deadline ends the wait for a verdict, but a provider or child can ignore
+// abort. A prompt check holds its slot until its request settles. An agent check
+// that is cancelled here closes its response listener, so it holds its slot for
+// the rest of the event. Once every slot is overdue there
+// is no deadline left to wake the queue, so finish the waiters without a call.
+function modelSlots() {
+  const waiting: ((slot: ReturnType<typeof admitted> | undefined) => void)[] = [];
+  let running = 0;
+  let overdue = 0;
+
+  function release() {
+    const next = waiting.shift();
+    if (next === undefined) {
+      running--;
+    } else {
+      next(admitted());
+    }
+  }
+
+  function admitted() {
+    let pending = false;
+    let finished = false;
+    function settled() {
+      pending = false;
+      if (finished) {
+        overdue--;
+        release();
+      }
+    }
+
+    return {
+      trackPrompt: (request: Promise<unknown>) => {
+        pending = true;
+        void request.then(settled, settled);
+      },
+      finish() {
+        finished = true;
+        if (!pending) {
+          release();
+          return;
+        }
+
+        overdue++;
+        if (overdue === MAX_CONCURRENT_MODEL_CHECKS) {
+          for (const wake of waiting.splice(0)) {
+            wake(undefined);
+          }
+        }
+      },
+    };
+  }
+
+  return function reserve() {
+    if (running < MAX_CONCURRENT_MODEL_CHECKS) {
+      running++;
+      return admitted();
+    }
+
+    return new Promise<ReturnType<typeof admitted> | undefined>((resolve) => {
+      waiting.push(resolve);
+    });
+  };
+}
+
+// Every pair of a native edit shares the dispatch's HTTP policy and model slots.
+function eventExecutor(
+  executor: HookExecutor,
+  runtime: HooksRuntime,
+  ctx: ExtensionContext,
+  pi: ExtensionAPI | undefined,
+) {
+  const generation = runtime.currentGeneration();
+  const reserve = modelSlots();
+  let reportedSkip = false;
+  let pending: ReturnType<typeof readHttpPolicy> | undefined;
+  function readHttpLists() {
+    pending ??= readHttpPolicy(runtime, ctx.cwd);
+    return pending;
+  }
+
+  async function runModel(entry: RoutingEntry, event: unknown): Promise<HookExecResult> {
+    const agent = entry.handlerDecl.type === "agent";
+    const lifetime = agent ? runtime.agentCheckSignal : undefined;
+    const caller = modelCaller(runtime, entry, ctx);
+    if (
+      !caller ||
+      caller.signal?.aborted ||
+      lifetime?.aborted ||
+      generation !== runtime.currentGeneration()
+    ) {
+      return { kind: "noop" };
+    }
+
+    const isCurrentRegistration = () =>
+      !caller.signal?.aborted &&
+      !lifetime?.aborted &&
+      generation === runtime.currentGeneration() &&
+      modelCaller(runtime, entry, ctx)?.session === caller.session;
+
+    const reservation = reserve();
+    const queued = reservation instanceof Promise;
+    const slot = queued ? await reservation : reservation;
+    try {
+      if (queued && !isCurrentRegistration()) {
+        hookDebugLog(`${entry.handlerDecl.type}: dropped a queued check of an ended registration`);
+        return { kind: "noop" };
+      }
+
+      if (!slot) {
+        if (agent) {
+          hookDebugLog("agent: capacity");
+          return { kind: "noop", failure: { kind: "agent", cause: "capacity" } };
+        }
+
+        return promptFailure(entry, "capacity");
+      }
+
+      const invocation = { ...entry, trackPrompt: slot.trackPrompt };
+      if (!agent) {
+        return await executor(invocation, event, ctx, pi, runtime);
+      }
+
+      const decision = await executor(
+        { ...invocation, isCurrentRegistration },
+        event,
+        ctx,
+        pi,
+        runtime,
+      );
+      if (isCurrentRegistration()) {
+        return decision;
+      }
+
+      hookDebugLog("agent: dropped the answer of a check of an ended registration");
+      return { kind: "noop" };
+    } finally {
+      slot?.finish();
+    }
+  }
+
+  return (entry: RoutingEntry, event: unknown) => {
+    // D-RG13-04, D-FCH-05: no agent check starts inside a child.
+    if (
+      entry.handlerDecl.type === "agent" &&
+      (runtime.backgroundChild || runtime.foregroundChild)
+    ) {
+      if (!reportedSkip) {
+        const lane = runtime.backgroundChild ? "background" : "foreground";
+        hookDebugLog(`agent: skipped check in a ${lane} child`);
+        reportedSkip = true;
+      }
+
+      return Promise.resolve<HookExecResult>({ kind: "noop" });
+    }
+
+    if (entry.handlerDecl.type === "prompt" || entry.handlerDecl.type === "agent") {
+      return runModel(entry, event);
+    }
+
+    const invocation = entry.handlerDecl.type === "http" ? { ...entry, readHttpLists } : entry;
+    return executor(invocation, event, ctx, pi, runtime);
+  };
+}
+
 /**
- * D-CF5-09: run every hook at once and keep the outcomes in routing order,
+ * D-CF5-09: schedule every hook and keep the outcomes in routing order,
  * or `undefined` when the generation changed while they ran.
  */
 async function runHooks(
@@ -285,7 +502,17 @@ async function runHooks(
 ): Promise<BucketOutcome[] | undefined> {
   const capturedGeneration = runtime.currentGeneration();
   const outcomes = await Promise.all(
-    hooks.map(async (entry) => ({ entry, result: await run(entry) })),
+    hooks.map(async (entry) => {
+      const result = await run(entry);
+      // D-RG10-03: the spend reads no generation. It compares the share's start
+      // with the entry's, so a rebuild that keeps the share still spends the
+      // hook that ran, and a run of an earlier start never spends a later one.
+      if ("succeeded" in result) {
+        spendOnceHooks(runtime, entry);
+      }
+
+      return { entry, result };
+    }),
   );
   return capturedGeneration === runtime.currentGeneration() ? outcomes : undefined;
 }
@@ -312,12 +539,11 @@ export async function collectBucketOutcomes(
   ctx: ExtensionContext,
   pi: ExtensionAPI | undefined,
   matcherFires: (entry: RoutingEntry) => boolean,
-  executor: HookExecutor = dispatchHookExec,
+  executor: HookExecutor = routeHookHandler,
 ): Promise<BucketOutcome[]> {
   const hooks = matchingHooks(bucket, event, ctx, matcherFires);
-  const outcomes = await runHooks(runtime, hooks, (entry) =>
-    executor(entry, event, ctx, pi, runtime),
-  );
+  const execute = eventExecutor(executor, runtime, ctx, pi);
+  const outcomes = await runHooks(runtime, hooks, (entry) => execute(entry, event));
   return outcomes ?? [];
 }
 
@@ -346,8 +572,8 @@ interface MutateOutcome {
   readonly result: MutateResult;
 }
 
-// Every hook's non-empty `additionalContext`, in routing order.
-function contextValues(outcomes: readonly BucketOutcome[]): readonly string[] {
+/** Every hook's non-empty `additionalContext`, in routing order. */
+export function contextValues(outcomes: readonly BucketOutcome[]): readonly string[] {
   return outcomes.flatMap(({ result }) =>
     result.additionalContext === undefined || result.additionalContext === ""
       ? []
@@ -431,6 +657,22 @@ function foldMutations(
   };
 }
 
+// Local rule for mixed hooks (D-RG12-04). The first block supplies the reason.
+// Any block on the same Pi call can end the turn, even on another edit pair.
+function withTurnTermination(
+  decision: HookExecResult,
+  outcomes: readonly BucketOutcome[],
+): HookExecResult {
+  if (
+    decision.kind === "block" &&
+    outcomes.some(({ result }) => result.kind === "block" && result.endsTurn === true)
+  ) {
+    return { ...decision, endsTurn: true };
+  }
+
+  return decision;
+}
+
 /**
  * D-CF5-09 / D-CF5-25: fold outcomes in routing order. Any `stop` wins and
  * the first one supplies its reason; else the first `block` blocks with its
@@ -444,7 +686,7 @@ function foldOutcomes(outcomes: readonly BucketOutcome[]): FoldedBucket {
     outcomes.find(({ result }) => result.kind === "block");
   if (decisive !== undefined) {
     return {
-      result: withContext(decisive.result, context),
+      result: withContext(withTurnTermination(decisive.result, outcomes), context),
       attributedTo: decisive.entry,
       outcomes,
     };
@@ -503,9 +745,8 @@ async function runAndFold(
 ): Promise<FoldedBucket> {
   const { event } = view;
   const hooks = matchingHooks(bucket, event, ctx, matcherFires, view.tool);
-  const outcomes = await runHooks(runtime, hooks, (entry) =>
-    executor(entry, event, ctx, pi, runtime),
-  );
+  const execute = eventExecutor(executor, runtime, ctx, pi);
+  const outcomes = await runHooks(runtime, hooks, (entry) => execute(entry, event));
   return outcomes === undefined ? NOOP_FOLD : foldOutcomes(outcomes);
 }
 
@@ -513,12 +754,26 @@ async function runAndFold(
 // Hook notices (HOOK-05 / D-CF5-14 / D-CF5-24)
 // ──────────────────────────────────────────────────────────────────────────
 
-/** The events whose hooks a composite handler runs and whose notices it shows. */
-type NoticeEvent = CompositeDispatchEvent | "PostToolUse" | "PostToolUseFailure";
+/**
+ * The events whose notices a composite handler or `showOutcomeNotices` shows:
+ * PostModelSwitch's too (HEVT-03).
+ */
+type NoticeEvent =
+  CompositeDispatchEvent | "PostToolUse" | "PostToolUseFailure" | "PostModelSwitch";
 
-/** The events whose failure notices `failureNotices` builds: Stop's too. */
+/**
+ * The events whose failure notices `failureNotices` builds: Stop's too, and
+ * the two subagent events (HEVT-05, HEVT-06), whose `systemMessage` stays out
+ * of `NoticeEvent`.
+ */
 export type FailureNoticeEvent =
-  CompositeDispatchEvent | "PostToolUse" | "PostToolUseFailure" | "Stop";
+  | CompositeDispatchEvent
+  | "PostToolUse"
+  | "PostToolUseFailure"
+  | "PostModelSwitch"
+  | "Stop"
+  | "SubagentStart"
+  | "SubagentStop";
 
 // D-CF5-14: every hook's non-empty `systemMessage`, in routing order.
 function systemMessages(outcomes: readonly BucketOutcome[]): string[] {
@@ -537,6 +792,7 @@ function showsSystemMessages(claudeEvent: NoticeEvent): boolean {
     case "UserPromptSubmit":
     case "UserPromptExpansion":
     case "SessionStart":
+    case "PostModelSwitch":
       return true;
     case "SessionEnd":
     case "PreCompact":
@@ -574,7 +830,8 @@ function systemMessageNotices(
  * block shows in its hook's line after a manual compaction (D-BG-501).
  * A PreCompact block cancels the compaction and shows one notice that names
  * every blocking hook, as Claude Code reports a blocked compaction. A tool
- * block goes to the model instead.
+ * block goes to the model instead. A PostModelSwitch block changes nothing
+ * (D-RG3-05).
  */
 function blockNotices(
   claudeEvent: NoticeEvent,
@@ -613,11 +870,31 @@ function blockNotices(
     case "PostCompact":
       return [];
 
+    case "PostModelSwitch":
+      return modelSwitchBlockNotices(label, folded.outcomes);
+
     case "PreToolUse":
     case "PostToolUse":
     case "PostToolUseFailure":
       return [];
   }
+}
+
+/**
+ * HEVT-03 / D-RG3-05: an exit 2 of a PostModelSwitch hook shows its stderr as
+ * the event's hook error, as SessionStart shows it. A JSON block decision
+ * gives no notice and one debug line.
+ */
+function modelSwitchBlockNotices(label: string, outcomes: readonly BucketOutcome[]): string[] {
+  const blocked = blocks(outcomes);
+  const decided = blocked.filter(({ fromStderr }) => !fromStderr).length;
+  if (decided > 0) {
+    hookDebugLog(`dispatch: ${decided} PostModelSwitch block decision(s) ignored`);
+  }
+
+  return blocked
+    .filter(({ fromStderr }) => fromStderr)
+    .map(({ reason, command }) => hookErrorText(label, reason, command, true));
 }
 
 /**
@@ -627,11 +904,12 @@ function blockNotices(
  * passes it.
  */
 function displayCommand(entry: RoutingEntry): string {
-  const { command, args } = entry.handlerDecl;
-  const words = Array.isArray(args)
-    ? args.map((arg: unknown) => (typeof arg === "string" ? arg : JSON.stringify(arg)))
-    : [];
-  return [command ?? "", ...words].join(" ");
+  const { type, args } = entry.handlerDecl;
+  const words =
+    type === "command" && Array.isArray(args)
+      ? args.map((arg: unknown) => (typeof arg === "string" ? arg : JSON.stringify(arg)))
+      : [];
+  return [hookDisplayName(entry.handlerDecl), ...words].join(" ");
 }
 
 /**
@@ -669,15 +947,14 @@ function postCompactNotices(
   return [lines.join("\n")];
 }
 
-// Each blocking outcome, in routing order, with the hook's declared command,
-// empty when the hook declares none, as the adapters name it.
+// Each blocking outcome in routing order, with its command or safe URL.
 function blocks(outcomes: readonly BucketOutcome[]): HookBlock[] {
   return outcomes.flatMap(({ entry, result }) =>
     result.kind === "block"
       ? [
           {
             reason: result.reason,
-            command: entry.handlerDecl.command ?? "",
+            command: hookDisplayName(entry.handlerDecl),
             fromStderr: result.fromStderr === true,
             ...(result.suppressOriginalPrompt === true ? { suppressOriginalPrompt: true } : {}),
           },
@@ -688,10 +965,13 @@ function blocks(outcomes: readonly BucketOutcome[]): HookBlock[] {
 
 // D-PG5-10: Claude Code shows a hook's non-blocking failure on these events.
 // A SessionEnd failure stays a debug line (D-BG-603), and the line after
-// `/compact` already reports a PostCompact failure (D-BG-501).
+// `/compact` already reports a PostCompact failure (D-BG-501). SubagentStart
+// shows its stderr to the user, and SubagentStop answers as Stop does.
 function showsFailures(claudeEvent: FailureNoticeEvent): boolean {
   switch (claudeEvent) {
     case "Stop":
+    case "SubagentStart":
+    case "SubagentStop":
     case "PreToolUse":
     case "PostToolUse":
     case "PostToolUseFailure":
@@ -699,6 +979,7 @@ function showsFailures(claudeEvent: FailureNoticeEvent): boolean {
     case "UserPromptExpansion":
     case "SessionStart":
     case "PreCompact":
+    case "PostModelSwitch":
       return true;
     case "SessionEnd":
     case "PostCompact":
@@ -710,7 +991,7 @@ function showsFailures(claudeEvent: FailureNoticeEvent): boolean {
 // keys it: the event, a colon, and the declared command with the
 // plugin root filled in.
 function startFailureKey(claudeEvent: FailureNoticeEvent, entry: RoutingEntry): string {
-  const command = (entry.handlerDecl.command ?? "").replaceAll(
+  const command = hookDisplayName(entry.handlerDecl).replaceAll(
     /\$\{CLAUDE_PLUGIN_ROOT\}|\$CLAUDE_PLUGIN_ROOT\b/g,
     () => entry.resolvedSource,
   );
@@ -719,25 +1000,42 @@ function startFailureKey(claudeEvent: FailureNoticeEvent, entry: RoutingEntry): 
 
 /**
  * A notice text, and for a hook that cannot start the key that shows it once
- * in a bridge load (D-PG5-12).
+ * in a bridge load (D-PG5-12). `unchecked` is the line that a failed MCP tool
+ * guard did not check the action, and the key that shows it once in a bridge
+ * load (D-RG14-05). It is a member of its own because a failure text is cut at
+ * 200 characters, and this line must stay whole.
  */
 export interface HookNotice {
   readonly text: string;
   readonly startFailureKey?: string;
+  readonly unchecked?: { readonly text: string; readonly key: string };
 }
 
-// D-PG5-12: a failed exit and a missing script show on every event, and a
-// hook that cannot start shows once for each event and resolved command in a
-// bridge load.
+// D-RG14-05: Claude Code's line for a failed guard. It names the plugin of a
+// plugin's hook and no owner for a skill's hook, and shows once for each owner
+// and `<server>/<tool>`.
+function uncheckedAction(entry: RoutingEntry): NonNullable<HookNotice["unchecked"]> {
+  const owner =
+    entry.origin.kind === "plugin" ? ` of the "${redactShownText(entry.pluginId)}" plugin` : "";
+  const text = `A hook${owner} gave no usable answer, so it didn't check this action.`;
+  return { text, key: `unchecked:${text}:${hookDisplayName(entry.handlerDecl)}` };
+}
+
+// D-PG5-12: only command start failures show once per event and resolved
+// command in a bridge load. HTTP failures show each time (D-RG11-04).
 function failureNotice(
   claudeEvent: FailureNoticeEvent,
   entry: RoutingEntry,
   failure: HookFailure,
   text: string,
 ): HookNotice {
-  return failure.kind === "exit" || failure.kind === "missing-script"
-    ? { text }
-    : { text, startFailureKey: startFailureKey(claudeEvent, entry) };
+  if (failure.kind === "mcp" && claudeEvent === "PreToolUse") {
+    return { text, unchecked: uncheckedAction(entry) };
+  }
+
+  return failure.kind === "spawn" || failure.kind === "run"
+    ? { text, startFailureKey: startFailureKey(claudeEvent, entry) }
+    : { text };
 }
 
 /**
@@ -764,7 +1062,8 @@ export function failureNotices(
     }
 
     const text = hookFailureText(label, result.failure, {
-      command: entry.handlerDecl.command ?? "",
+      command: hookDisplayName(entry.handlerDecl),
+      url: entry.handlerDecl.url,
       plugin: entry.pluginId,
       marketplace: entry.marketplace,
       scope: entry.scope,
@@ -781,7 +1080,8 @@ export function failureNotices(
 /**
  * D-PG5-12: shows `notice` through `show` unless this bridge load already
  * showed its start failure. The start failure is recorded only after `show`
- * returns, so a notice that fails to show can show at the next failure.
+ * returns, so a notice that fails to show can show at the next failure. The
+ * line about an unchecked action follows the text under the same rule.
  */
 export function showHookNotice(
   runtime: HooksRuntime,
@@ -790,6 +1090,13 @@ export function showHookNotice(
 ): void {
   const key = notice.startFailureKey;
   if (key !== undefined && runtime.startFailureNoticeShown(key)) {
+    return;
+  }
+
+  const { unchecked } = notice;
+  if (unchecked !== undefined && !runtime.startFailureNoticeShown(unchecked.key)) {
+    show(`${notice.text}\n${unchecked.text}`);
+    runtime.recordStartFailureNotice(unchecked.key);
     return;
   }
 
@@ -838,7 +1145,8 @@ function hookNotices(
  * never to the model. With no Pi API there is no run to open, so the notices
  * are dropped with a debug line; a notice that fails to show is debug-logged
  * and never fails the event. A start failure is recorded only once shown
- * (D-PG5-12).
+ * (D-PG5-12). The main session shows the notices of a foreground child
+ * (D-FCH-02).
  */
 function showHookNotices(
   runtime: HooksRuntime,
@@ -856,15 +1164,31 @@ function showHookNotices(
   }
 
   try {
-    const run = openNotificationRun(pi, { kind: "hook" });
+    const host = runtime.host({ pi, ctx });
+    const run = openNotificationRun(host.pi, { kind: "hook" });
     for (const notice of notices) {
       showHookNotice(runtime, typeof notice === "string" ? { text: notice } : notice, (text) => {
-        notifyHookNotice(ctx, run, text);
+        notifyHookNotice(host.ctx, run, text);
       });
     }
   } catch (error: unknown) {
     hookDebugLog(`dispatch: hook notice failed: ${errorMessage(error)}`);
   }
+}
+
+/**
+ * HEVT-03: shows the user every notice of `outcomes`, labeled `label`, for a
+ * dispatcher that collects its own outcomes (D-CF5-14, D-PG5-10).
+ */
+export function showOutcomeNotices(
+  runtime: HooksRuntime,
+  ctx: ExtensionContext,
+  pi: ExtensionAPI,
+  claudeEvent: Exclude<FailureNoticeEvent, "Stop" | "SubagentStart" | "SubagentStop">,
+  label: string,
+  outcomes: readonly BucketOutcome[],
+): void {
+  showHookNotices(runtime, ctx, pi, hookNotices(claudeEvent, label, foldOutcomes(outcomes)));
 }
 
 // ──────────────────────────────────────────────────────────────────────────
@@ -913,48 +1237,6 @@ function sendToolContext(
 }
 
 // ──────────────────────────────────────────────────────────────────────────
-// pi-mcp-adapter's proxy (D-CF5-12)
-// ──────────────────────────────────────────────────────────────────────────
-
-const MCP_PROXY_TOOL = "mcp";
-
-/**
- * D-CF5-12: the shape of a call pi-mcp-adapter's proxy makes in call mode:
- * the tool is `mcp` or a namespace proxy `mcp__<server>` (a name with no
- * further `__<tool>` part), the input names a `tool` as a string, and it sets
- * no `action`. The adapter runs the real tool as a nested Pi call, which fires
- * the hooks under the real name, so the outer call fires none. A search,
- * describe, or status call still fires hooks as the proxy tool.
- *
- * MHK-02, D-P5-06: the shape counts only while the adapter is the active MCP
- * implementation (`HookToolView.proxyRuleApplies`). Pi's built-in MCP has no
- * proxy, and a tool name it cut inside the namespace has the same shape.
- * D-PG1-08: an adapter cut is a direct tool even when its input names a `tool`;
- * the adapter's proxy is `mcp`, and this extension registers direct tools.
- * Namespace proxies serve proxy-only servers; a long namespace has `_mcpns_`
- * and a 16-digit hash, so it cannot have the cut shape. A third-party proxy
- * namespace could coincide with a 64-character cut shape by chance; its outer
- * call would then run hooks alongside its nested call.
- */
-function isMcpProxyCall(event: { readonly toolName: string; readonly input: object }): boolean {
-  const { toolName } = event;
-  if (looksLikeCutAdapterToolName(toolName)) {
-    return false;
-  }
-
-  const proxy =
-    toolName === MCP_PROXY_TOOL ||
-    (toolName.startsWith(MCP_TOOL_PREFIX) &&
-      !toolName.slice(MCP_TOOL_PREFIX.length).includes("__"));
-  if (!proxy) {
-    return false;
-  }
-
-  const { tool, action } = event.input as { readonly tool?: unknown; readonly action?: unknown };
-  return typeof tool === "string" && action === undefined;
-}
-
-// ──────────────────────────────────────────────────────────────────────────
 // Composite-handler factories
 // ──────────────────────────────────────────────────────────────────────────
 
@@ -962,13 +1244,51 @@ function isMcpProxyCall(event: { readonly toolName: string; readonly input: obje
  * The event domain served by `compositeHandlerFor`: every dispatchable
  * event except the two `tool_result`-routed events (handled by
  * `toolResultCompositeHandler`), the two settle-routed events (handled
- * in `settle.ts`). Declared once so the exclusion set cannot drift between
- * the factory constraint and its private helpers.
+ * in `settle.ts`), and the events whose own lanes run them through
+ * `collectBucketOutcomes` (PostModelSwitch, the two subagent events of
+ * HEVT-05 and HEVT-06, and Notification, D-RG9-01). Declared once so the exclusion set cannot drift
+ * between the factory constraint and its private helpers.
  */
 export type CompositeDispatchEvent = Exclude<
   DispatchableEvent,
-  "PostToolUse" | "PostToolUseFailure" | "Stop" | "StopFailure"
+  | "PostToolUse"
+  | "PostToolUseFailure"
+  | "Stop"
+  | "StopFailure"
+  | "PostModelSwitch"
+  | "SubagentStart"
+  | "SubagentStop"
+  | "Notification"
 >;
+
+/**
+ * The composite dispatch events whose matcher rule is `name`: a new name-rule
+ * event of this dispatch joins it. The subagent events compare their agent
+ * type in their own dispatch (HEVT-08).
+ */
+type NameRuleEvent = Extract<
+  {
+    [E in BucketAEvent]: (typeof MATCHER_RULES)[E] extends "name" ? E : never;
+  }[BucketAEvent],
+  CompositeDispatchEvent
+>;
+
+type MatchedNameField = "command_name";
+
+// The stdin field that the matcher of each name-rule event compares: the
+// typed command of an expansion (D-PG6-19).
+const MATCHED_NAME_FIELDS: Readonly<Record<NameRuleEvent, MatchedNameField>> = {
+  UserPromptExpansion: "command_name",
+};
+
+function isNameRuleEvent(claudeEvent: CompositeDispatchEvent): claudeEvent is NameRuleEvent {
+  return MATCHER_RULES[claudeEvent] === "name";
+}
+
+// The name that a name-rule event's matcher compares, read from its event.
+function matchedName(claudeEvent: NameRuleEvent, event: unknown): string {
+  return (event as Readonly<Record<MatchedNameField, string>>)[MATCHED_NAME_FIELDS[claudeEvent]];
+}
 
 /**
  * D-CF5-13: a prompt's context belongs to that prompt's own turn. Context an
@@ -1015,7 +1335,7 @@ function monotonicNow(): number {
  * `ToolCallEventResult | undefined`; input returns `InputEventResult |
  * undefined`; observation events return `undefined`).
  *
- * `executor` defaults to `dispatchHookExec` and runs each matching hook.
+ * `executor` defaults to `routeHookHandler` and runs each matching hook.
  * `registerHooksBridge` threads its own optional `executor`
  * into every call here, so a test can register the real bridge against a spy
  * and assert on dispatch without spawning a child (see `HookExecutor`).
@@ -1031,7 +1351,7 @@ export function compositeHandlerFor<E extends CompositeDispatchEvent>(
   claudeEvent: E,
   capturedGeneration: number,
   pi?: ExtensionAPI,
-  executor: HookExecutor = dispatchHookExec,
+  executor: HookExecutor = routeHookHandler,
   tools: HookToolView = createHookToolView(pi),
   now: () => number = monotonicNow,
 ): (event: CompositeEventFor<E>, ctx: ExtensionContext) => Promise<CompositeReturnFor<E>> {
@@ -1056,7 +1376,14 @@ export function compositeHandlerFor<E extends CompositeDispatchEvent>(
       return undefined as CompositeReturnFor<E>;
     }
 
-    const view = hookEventView(runtime, claudeEvent, event, tools);
+    const agentCheck = preToolUseAgentCheck(claudeEvent, event, tools);
+    const view = hookEventView(
+      runtime,
+      claudeEvent,
+      event,
+      tools,
+      agentCheck === undefined ? false : await agentCheck,
+    );
     if (view === undefined) {
       return undefined as CompositeReturnFor<E>;
     }
@@ -1067,11 +1394,9 @@ export function compositeHandlerFor<E extends CompositeDispatchEvent>(
       Array.isArray(((event as ToolCallEvent).input as Record<string, unknown> | null)?.edits)
     ) {
       return (await runEditPreflight(
-        runtime,
+        { runtime, ctx, pi, tools },
         bucket,
         view,
-        ctx,
-        pi,
         executor,
         capturedGeneration,
       )) as CompositeReturnFor<E>;
@@ -1096,7 +1421,7 @@ export function compositeHandlerFor<E extends CompositeDispatchEvent>(
       showHookNotices(runtime, ctx, pi, postCompactNotices(trigger, folded.outcomes));
     }
 
-    const context = { runtime, ctx, pi, attributedTo: folded.attributedTo };
+    const context = { runtime, ctx, pi, attributedTo: folded.attributedTo, tools };
     return (await adaptForEvent(claudeEvent, folded, view.event, context)) as CompositeReturnFor<E>;
   };
 
@@ -1156,14 +1481,13 @@ async function authorizeEditPairs(
 // Each pair carries its own tool use id, while hook stdin sees one Claude Edit
 // input (D-PG6-05). Pi still receives just the original native tool call.
 async function runEditPreflight(
-  runtime: HooksRuntime,
+  adapterBase: Omit<HookAdapterContext, "attributedTo">,
   bucket: readonly RoutingEntry[],
   view: HookEventView,
-  ctx: ExtensionContext,
-  pi: ExtensionAPI | undefined,
   executor: HookExecutor,
   capturedGeneration: number,
 ): Promise<ToolCallEventResult | undefined> {
+  const { runtime, ctx, pi } = adapterBase;
   const nativeEvent = view.event as ToolCallEvent;
   const batch = editPairViews(nativeEvent.input, ctx.cwd, homedir());
   if (batch === undefined) {
@@ -1177,6 +1501,7 @@ async function runEditPreflight(
     (entry) => entryFires("PreToolUse", entry, view),
     view.tool,
   );
+  const execute = eventExecutor(executor, runtime, ctx, pi);
   const runs = await Promise.all(
     batch.pairs.map(async (pair) => {
       const pairEvent: ToolCallEvent = {
@@ -1184,9 +1509,7 @@ async function runEditPreflight(
         toolCallId: editPairToolUseId(nativeEvent.toolCallId, pair.index, batch.pairs.length),
         input: pair.input,
       };
-      const outcomes = await runHooks(runtime, hooks, (entry) =>
-        executor(entry, pairEvent, ctx, pi, runtime),
-      );
+      const outcomes = await runHooks(runtime, hooks, (entry) => execute(entry, pairEvent));
       return outcomes === undefined
         ? undefined
         : { event: pairEvent, folded: foldOutcomes(outcomes) };
@@ -1212,16 +1535,15 @@ async function runEditPreflight(
   showHookNotices(runtime, ctx, pi, failureNotices("PreToolUse", label, outcomes));
 
   const contextFor = (folded: FoldedBucket): HookAdapterContext => ({
-    runtime,
-    ctx,
-    pi,
+    ...adapterBase,
     attributedTo: folded.attributedTo,
   });
   const decisive =
     pairRuns.find(({ folded }) => folded.result.kind === "stop") ??
     pairRuns.find(({ folded }) => folded.result.kind === "block");
   if (decisive !== undefined) {
-    return adaptToolCallResult(decisive.folded.result, decisive.event, contextFor(decisive.folded));
+    const decision = withTurnTermination(decisive.folded.result, outcomes);
+    return adaptToolCallResult(decision, decisive.event, contextFor(decisive.folded));
   }
 
   const authorization = await authorizeEditPairs(
@@ -1307,7 +1629,9 @@ function routedToolResult(event: ToolResultEvent, tools: HookToolView): ToolResu
  * is read only then. While pi-mcp-adapter is the active implementation, a
  * result it marks with an MCP call failure code takes the PostToolUseFailure
  * bucket, and every later step sees it failed (D-BG-404); the handler's
- * return value never sets `isError` itself.
+ * return value never sets `isError` itself. The result of pi-subagents' own
+ * `subagent_launch` call records an approval, not a child's result, so it
+ * runs no hook (D-RG4-02).
  *
  * Returns `ToolResultEventResult | undefined` via
  * `adaptToolResultResult` (D-60-03).
@@ -1322,7 +1646,7 @@ export function toolResultCompositeHandler(
   runtime: HooksRuntime,
   capturedGeneration: number,
   pi?: ExtensionAPI,
-  executor: HookExecutor = dispatchHookExec,
+  executor: HookExecutor = routeHookHandler,
   tools: HookToolView = createHookToolView(pi),
   now: () => number = monotonicNow,
 ): (event: ToolResultEvent, ctx: ExtensionContext) => Promise<ToolResultEventResult | undefined> {
@@ -1345,7 +1669,19 @@ export function toolResultCompositeHandler(
     }
 
     const verifiedName = event.isError ? undefined : adapterResultToolName(event.details);
-    const seen = toolEventView(event, tools, () => toolEventMcpLiterals(runtime), verifiedName);
+    const agentCheck = agentToolCheck(event, tools);
+    const agentCall = agentCheck === undefined ? false : await agentCheck;
+    if (agentCall && event.toolName === SUBAGENT_LAUNCH_TOOL_NAME) {
+      return undefined;
+    }
+
+    const seen = toolEventView(
+      event,
+      tools,
+      () => toolEventMcpLiterals(runtime),
+      agentCall,
+      verifiedName,
+    );
     if (seen === undefined) {
       return undefined;
     }
@@ -1371,6 +1707,7 @@ export function toolResultCompositeHandler(
       ctx,
       pi,
       attributedTo: folded.attributedTo,
+      tools,
     };
     if (folded.result.kind !== "mutate" || view.event.isError) {
       return adaptToolResultResult(folded.result, view.event, adapterContext);
@@ -1418,6 +1755,7 @@ async function runEditResultPairs(
     view.tool,
   );
   const capturedGeneration = runtime.currentGeneration();
+  const execute = eventExecutor(executor, runtime, ctx, pi);
   const runs = await Promise.all(
     pairs.map(({ input }, index) => {
       if (capturedGeneration !== runtime.currentGeneration()) {
@@ -1429,7 +1767,7 @@ async function runEditResultPairs(
         toolCallId: editPairToolUseId(event.toolCallId, index, pairs.length),
         input,
       };
-      return runHooks(runtime, hooks, (entry) => executor(entry, pairEvent, ctx, pi, runtime));
+      return runHooks(runtime, hooks, (entry) => execute(entry, pairEvent));
     }),
   );
   if (!runs.every((outcomes): outcomes is BucketOutcome[] => outcomes !== undefined)) {
@@ -1617,11 +1955,17 @@ function adapterResultToolName(details: unknown): string | undefined {
  * adapter is the active implementation (D-CF5-12, MHK-02). The shape check
  * comes first, so only a proxy-shaped call asks for the implementation
  * (D-P5-07), and a skipped call reads no tool.
+ *
+ * HMAT-01: an `agentCall` (`agentToolCheck`) is seen as `Agent`, in a copy
+ * that shares Pi's `input` and `content` and carries the `hookAgentCall` fact:
+ * `launch` for a `subagent_launch` call, `single` for a `subagent` call
+ * (D-RG4-02).
  */
 function toolEventView<T extends ToolCallEvent | ToolResultEvent>(
   event: T,
   tools: HookToolView,
   candidates: () => readonly string[],
+  agentCall: boolean,
   verifiedName?: string,
 ): { readonly event: T; readonly tool: McpToolIdentity } | undefined {
   if (isMcpProxyCall(event) && tools.proxyRuleApplies()) {
@@ -1629,8 +1973,44 @@ function toolEventView<T extends ToolCallEvent | ToolResultEvent>(
   }
 
   const tool = recoverAdapterToolName(tools.identify(event.toolName), candidates, verifiedName);
+  if (agentCall) {
+    return {
+      event: withToolFacts(
+        { ...event, toolName: AGENT_TOOL_NAME },
+        { hookAgentCall: event.toolName === SUBAGENT_LAUNCH_TOOL_NAME ? "launch" : "single" },
+      ),
+      tool: { ...tool, agentCall: true },
+    };
+  }
+
   const toolName = event.toolName.startsWith("mcp__") ? claudeFormToolName(tool) : event.toolName;
   return { event: toolName === event.toolName ? event : { ...event, toolName }, tool };
+}
+
+/**
+ * HMAT-01, HMAT-03: whether a tool event is a call of pi-subagents' own tool
+ * (D-RG4-01) that starts one child (D-RG4-02): a `subagent` call whose input
+ * starts one child, or a `subagent_launch` call, which approves one child of
+ * a workflow, whatever its input. The name and input are read first, so only
+ * such a call asks the view about the tool's source. Every other event gets
+ * `undefined` at once, so its hooks start with no wait.
+ */
+function agentToolCheck(
+  event: ToolCallEvent | ToolResultEvent,
+  tools: HookToolView,
+): Promise<boolean> | undefined {
+  const startsOneChild =
+    event.toolName === SUBAGENT_LAUNCH_TOOL_NAME ||
+    (event.toolName === SUBAGENT_TOOL_NAME && isAgentSubagentCall(event.input));
+  return startsOneChild ? tools.agentTool(event.toolName) : undefined;
+}
+
+function preToolUseAgentCheck(
+  claudeEvent: CompositeDispatchEvent,
+  event: unknown,
+  tools: HookToolView,
+): Promise<boolean> | undefined {
+  return claudeEvent === "PreToolUse" ? agentToolCheck(event as ToolCallEvent, tools) : undefined;
 }
 
 function hookEventView(
@@ -1638,12 +2018,18 @@ function hookEventView(
   claudeEvent: CompositeDispatchEvent,
   event: unknown,
   tools: HookToolView,
+  agentCall: boolean,
 ): HookEventView | undefined {
   if (claudeEvent !== "PreToolUse") {
     return { event, tool: undefined };
   }
 
-  const seen = toolEventView(event as ToolCallEvent, tools, () => toolEventMcpLiterals(runtime));
+  const seen = toolEventView(
+    event as ToolCallEvent,
+    tools,
+    () => toolEventMcpLiterals(runtime),
+    agentCall,
+  );
   return seen === undefined
     ? undefined
     : { event: withToolFacts(seen.event, mcpServerFacts(runtime, seen.tool)), tool: seen.tool };
@@ -1663,22 +2049,33 @@ function entryFires(
     return matcherFiresOnToolEvent(entry.matcher, view.tool);
   }
 
-  if (claudeEvent === "UserPromptExpansion") {
-    return matcherFiresOnCommandName(
-      entry.matcher,
-      (view.event as UserPromptExpansionEvent).command_name,
-    );
+  if (isNameRuleEvent(claudeEvent)) {
+    return matcherFiresOnCommandName(entry.matcher, matchedName(claudeEvent, view.event));
   }
 
+  switch (MATCHER_RULES[claudeEvent]) {
+    case "none":
+      return true;
+    case "closed-set":
+    case "tool":
+      return matchValueFires(claudeEvent, entry, view.event);
+  }
+}
+
+function matchValueFires(
+  claudeEvent: CompositeDispatchEvent,
+  entry: RoutingEntry,
+  event: unknown,
+): boolean {
   // A late SessionStart runs only the hooks of the plugins that it names (HOOKLATESS-D1).
   if (
     claudeEvent === "SessionStart" &&
-    !sessionStartRunsPlugin(view.event as ClaudeSessionStartEvent, entry)
+    !sessionStartRunsPlugin(event as ClaudeSessionStartEvent, entry)
   ) {
     return false;
   }
 
-  const value = matchValue(claudeEvent, view.event);
+  const value = matchValue(claudeEvent, event);
   return value === undefined || matcherFiresOnClosedSetValue(entry, value);
 }
 

@@ -85,11 +85,17 @@ describe("writeMarketplaceConfigEntry", () => {
     const filePath = path.join(scopeRoot, "claude-plugins.json");
     const current = {
       schemaVersion: 1,
+      allowedHttpHookUrls: ["https://Hooks.invalid/*"],
+      httpHookAllowedEnvVars: [],
       plugins: { "reviewer@other": { enabled: false } },
     } satisfies ScopeConfig;
     const patch = { source: "acme/tools", autoupdate: true } as const;
     const expectedBytes = `{
   "schemaVersion": 1,
+  "allowedHttpHookUrls": [
+    "https://Hooks.invalid/*"
+  ],
+  "httpHookAllowedEnvVars": [],
   "plugins": {
     "reviewer@other": {
       "enabled": false
@@ -154,7 +160,8 @@ describe("writeAutoapplyConfig", () => {
     t.after(() => rm(scopeRoot, { recursive: true, force: true }));
     const filePath = path.join(scopeRoot, "claude-plugins.local.json");
     const current = JSON.parse(
-      '{"plugins":{"reviewer@tools":{}},"autoapply":true,"future":1}',
+      '{"plugins":{"reviewer@tools":{}},"autoapply":true,"future":1,' +
+        '"allowedHttpHookUrls":[],"httpHookAllowedEnvVars":["TOKEN","TOKEN"]}',
     ) as ScopeConfig;
     const expectedBytes = `{
   "plugins": {
@@ -162,6 +169,11 @@ describe("writeAutoapplyConfig", () => {
   },
   "autoapply": false,
   "future": 1,
+  "allowedHttpHookUrls": [],
+  "httpHookAllowedEnvVars": [
+    "TOKEN",
+    "TOKEN"
+  ],
   "schemaVersion": 1
 }
 `;
@@ -236,6 +248,8 @@ describe("deleteMarketplaceConfigEntryWithCascade", () => {
     const filePath = path.join(scopeRoot, "claude-plugins.json");
     const current = {
       schemaVersion: 1,
+      allowedHttpHookUrls: [],
+      httpHookAllowedEnvVars: ["KEY"],
       marketplaces: {
         tools: { source: "acme/tools" },
         other: { source: "acme/other" },
@@ -250,6 +264,10 @@ describe("deleteMarketplaceConfigEntryWithCascade", () => {
     } satisfies ScopeConfig;
     const expectedBytes = `{
   "schemaVersion": 1,
+  "allowedHttpHookUrls": [],
+  "httpHookAllowedEnvVars": [
+    "KEY"
+  ],
   "marketplaces": {
     "other": {
       "source": "acme/other"
@@ -388,11 +406,15 @@ describe("writePluginConfigEntry", () => {
     const filePath = path.join(scopeRoot, "claude-plugins.json");
     const current = {
       schemaVersion: 1,
+      allowedHttpHookUrls: [],
+      httpHookAllowedEnvVars: [],
       marketplaces: { tools: { source: "acme/tools" } },
     } satisfies ScopeConfig;
     const patch = { enabled: true } as const;
     const expectedBytes = `{
   "schemaVersion": 1,
+  "allowedHttpHookUrls": [],
+  "httpHookAllowedEnvVars": [],
   "marketplaces": {
     "tools": {
       "source": "acme/tools"
@@ -465,7 +487,8 @@ describe("deletePluginConfigEntries", () => {
     const filePath = path.join(scopeRoot, "claude-plugins.local.json");
     const current = JSON.parse(
       '{"schemaVersion":1,"plugins":{"a@mp":{"enabled":false},"b@mp":{"future":true},' +
-        '"c@mp":{"enabled":false},"d@mp":{}},"future":1}',
+        '"c@mp":{"enabled":false},"d@mp":{}},"future":1,' +
+        '"allowedHttpHookUrls":["*"],"httpHookAllowedEnvVars":[]}',
     ) as ScopeConfig;
     const expectedText = `{
   "schemaVersion": 1,
@@ -475,7 +498,11 @@ describe("deletePluginConfigEntries", () => {
     },
     "d@mp": {}
   },
-  "future": 1
+  "future": 1,
+  "allowedHttpHookUrls": [
+    "*"
+  ],
+  "httpHookAllowedEnvVars": []
 }
 `;
 
@@ -654,6 +681,8 @@ describe("writeBatchedConfigEntries", () => {
     const filePath = path.join(scopeRoot, "claude-plugins.json");
     const current = {
       schemaVersion: 1,
+      allowedHttpHookUrls: ["https://example.invalid/?key=*"],
+      httpHookAllowedEnvVars: ["Z", "A"],
       marketplaces: { adjacent: { source: "acme/adjacent" } },
       plugins: { "formatter@adjacent": { enabled: false } },
     } satisfies ScopeConfig;
@@ -663,6 +692,13 @@ describe("writeBatchedConfigEntries", () => {
     };
     const expectedBytes = `{
   "schemaVersion": 1,
+  "allowedHttpHookUrls": [
+    "https://example.invalid/?key=*"
+  ],
+  "httpHookAllowedEnvVars": [
+    "Z",
+    "A"
+  ],
   "marketplaces": {
     "adjacent": {
       "source": "acme/adjacent"

@@ -24,6 +24,7 @@ import {
   narrowKindNotes,
   narrowUnsupportedKinds,
   SOURCE_DIR_MISSING_NOTE,
+  STRICT_CONFLICT_NOTE_TAIL,
   USER_CONFIG_MALFORMED_NOTE,
   USER_CONFIG_UNSET_NOTE,
 } from "../../shared/probe-classifiers.ts";
@@ -376,8 +377,14 @@ export function formatOrchestratedCause(err: unknown): string {
   return trailer === "" ? head : `${head}\n\n${trailer}`;
 }
 
-/** Redacts install diagnostics while retaining lock paths needed for recovery. */
-function installDisplayCause(err: unknown): Error | undefined {
+/**
+ * Redacts install diagnostics while retaining lock paths needed for recovery.
+ * A failed enable shows its cause through it too, because an enable installs
+ * the plugin again (T-55-02-02).
+ */
+export function installDisplayCause(err: Error): Error;
+export function installDisplayCause(err: unknown): Error | undefined;
+export function installDisplayCause(err: unknown): Error | undefined {
   if (!(err instanceof Error)) {
     return undefined;
   }
@@ -605,6 +612,12 @@ function classifyResolverReason(reason: string, partialable: boolean): readonly 
     return [];
   }
 
+  // D-RG2-03: the conflicting manifests note embeds the plugin name, so it
+  // runs before every substring arm, mirroring `classifyResolverNote`.
+  if (reason.startsWith("Plugin ") && reason.endsWith(STRICT_CONFLICT_NOTE_TAIL)) {
+    return ["invalid manifest"];
+  }
+
   if (isHooksResolverNote(reason)) {
     return ["unsupported hooks"];
   }
@@ -673,6 +686,9 @@ function classifyResolverReason(reason: string, partialable: boolean): readonly 
 /**
  * Narrow resolver `r.notes` (free-form strings) to the closed `Reason` set
  * for renderer consumption. Classification order:
+ *   00. the conflicting manifests note, `Plugin <name>` and
+ *      `STRICT_CONFLICT_NOTE_TAIL` -> `invalid manifest` (D-RG2-03); it embeds
+ *      the plugin name, so it runs before every substring arm
  *   0. four `hooks.json` prefix families
  *      (`hooks.json is not valid JSON:` / `hooks.json failed schema validation:` /
  *      `unsupported hooks:` / `malformed hooks.json:`) -> `unsupported hooks`

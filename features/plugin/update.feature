@@ -25,6 +25,68 @@ Feature: Plugin update
       | marketplace name | marketplace scope | id            | name | status  | reasons | scope   | from  | to    |
       | fixtures         | project           | demo@fixtures | demo | updated |         | project | 1.0.0 | 1.1.0 |
 
+  Scenario: Updating to a version with a prompt hook on SessionStart names the hook type mismatch
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.1.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the file "hooks/hooks.json" with this text:
+      """
+      {
+        "hooks": {
+          "SessionStart": [
+            { "hooks": [{ "type": "command", "command": "true" }, { "type": "prompt", "prompt": "Check the session." }] }
+          ]
+        }
+      }
+      """
+    When the user runs "/claude:plugin update demo@fixtures --scope project"
+    Then the result has these fields:
+      | kind         | cascade |
+      | severity     | info    |
+      | needs reload | true    |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id            | name | status  | reasons            | scope   | from  | to    |
+      | fixtures         | project           | demo@fixtures | demo | updated | hook type mismatch | project | 1.0.0 | 1.1.0 |
+
+  Scenario: Updating to a version with a PostModelSwitch matcher that matches no Claude Code model name names the hook matcher mismatch
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.1.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the file "hooks/hooks.json" with this text:
+      """
+      {
+        "hooks": {
+          "SessionStart": [{ "hooks": [{ "type": "command", "command": "true" }] }],
+          "PostModelSwitch": [{ "matcher": "opus", "hooks": [{ "type": "command", "command": "true" }] }]
+        }
+      }
+      """
+    When the user runs "/claude:plugin update demo@fixtures --scope project"
+    Then the result has these fields:
+      | kind         | cascade |
+      | severity     | info    |
+      | needs reload | true    |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id            | name | status  | reasons               | scope   | from  | to    |
+      | fixtures         | project           | demo@fixtures | demo | updated | hook matcher mismatch | project | 1.0.0 | 1.1.0 |
+
+  Scenario: Updating to a version that adds only a SubagentStop hook names the missing pi-subagents
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.1.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has these hooks, each recording its runs:
+      | name  | event        | matcher |
+      | guard | SubagentStop |         |
+    When the user runs "/claude:plugin update demo@fixtures --scope project"
+    Then the result has these fields:
+      | kind         | cascade                             |
+      | severity     | warning                             |
+      | needs reload | true                                |
+      | summary      | A plugin operation needs attention. |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id            | name | status  | reasons               | scope   | from  | to    |
+      | fixtures         | project           | demo@fixtures | demo | updated | requires pi-subagents | project | 1.0.0 | 1.1.0 |
+
   Scenario: Fetch and update classify an unknown network error alike
     Given the git repository "unknown" holds these plugins:
       | name    | version | path |
@@ -720,7 +782,7 @@ Feature: Plugin update
       | summary      | A plugin operation has failed. |
     Then the failed update names these repairs:
       | marketplace name | marketplace scope | id            | name | status | reasons          | scope   | from  | version | repair                                                                                                      | cause truncated | leaks | rollback phases |
-      | fixtures         | project           | demo@fixtures | demo | failed | rollback partial | project | 1.0.0 | 1.1.0   | Plugin "demo" failed during physical replace. Run /claude:plugin reinstall demo@fixtures to repair it. | false           |       | mcp             |
+      | fixtures         | project           | demo@fixtures | demo | failed | rollback partial | project | 1.0.0 | 1.1.0   | Plugin "demo" failed during physical replace. Run /claude:plugin reinstall demo@fixtures --keep-data to repair it. | false           |       | mcp             |
     Then the installation record of the project scope holds these plugins:
       | id            | version | enabled |
       | demo@fixtures | 1.0.0   | true    |
@@ -747,9 +809,88 @@ Feature: Plugin update
       | diagnostic | warning  | false        |                                | Plugin "lib" [project] updated; 1 declared component has a note; 1 staging warning. | skill source "skill" in "[redacted path], [helper] dropped fields: color |
     Then the failed update names these repairs:
       | marketplace name | marketplace scope | id        | name | status | reasons          | scope   | from  | version | repair                                                                                              | cause truncated | leaks | rollback phases |
-      | tools            | project           | app@tools | app  | failed | rollback partial | project | 1.0.0 | 1.1.0   | Plugin "app" failed during physical replace. Run /claude:plugin reinstall app@tools to repair it. | false           |       | skills          |
+      | tools            | project           | app@tools | app  | failed | rollback partial | project | 1.0.0 | 1.1.0   | Plugin "app" failed during physical replace. Run /claude:plugin reinstall app@tools --keep-data to repair it. | false           |       | skills          |
     Then the installation record of the project scope holds these plugins:
       | id            | version | enabled |
       | app@tools     | 1.0.0   | true    |
       | demo@fixtures | 1.0.0   | true    |
       | lib@tools     | 2.0.0   | true    |
+
+  Scenario: The plugin list names the missing pi-subagents for a forking command that an update left live when its skills failed
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.1.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the slash command "audit" with this command file:
+      """
+      ---
+      description: Audits a change.
+      context: fork
+      ---
+
+      Audit the change.
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" adds the skill "extra" over a file in the project scope
+    Given the user has run "/claude:plugin update demo@fixtures --scope project", which failed
+    # An upgradable row names no companion, so the marketplace goes back to
+    # the installed version and the row reads installed.
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    When the user runs "/claude:plugin list --scope project"
+    Then the result has these fields:
+      | kind                | cascade     |
+      | severity            | info        |
+      | needs reload        | false       |
+      | tally label         | Plugin list |
+      | tally failures      | 0           |
+      | tally warnings      | 0           |
+      | tally success count | 1           |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id            | name | status    | reasons               | scope   | version |
+      | fixtures         | project           | demo@fixtures | demo | installed | requires pi-subagents | project | 1.0.0   |
+    # demo-extra is the user's file, which the update left in place.
+    Then the project scope stages these skills and prompts:
+      | kind   | name          |
+      | skill  | demo-extra    |
+      | skill  | demo-skill    |
+      | prompt | demo:audit.md |
+
+  Scenario: Info on the plugin names the missing pi-subagents for a forking command that an update left live when its skills failed
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.1.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the slash command "audit" with this command file:
+      """
+      ---
+      description: Audits a change.
+      context: fork
+      ---
+
+      Audit the change.
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" adds the skill "extra" over a file in the project scope
+    Given the user has run "/claude:plugin update demo@fixtures --scope project", which failed
+    When the user runs "/claude:plugin info demo@fixtures"
+    Then the result has these fields:
+      | kind                           | plugin-info                                   |
+      | severity                       | info                                          |
+      | needs reload                   | false                                         |
+      | marketplace name               | fixtures                                      |
+      | marketplace scope              | project                                       |
+      | marketplace details autoupdate | false                                         |
+      | plugin id                      | demo@fixtures                                 |
+      | plugin name                    | demo                                          |
+      | plugin status                  | installed                                     |
+      | plugin reasons                 |                                               |
+      | plugin requires                | [{"companion":"pi-subagents","missing":true}] |
+      | plugin scope                   | project                                       |
+      | plugin version                 | 1.0.0                                         |
+      | plugin components resolved     | true                                          |
+      | plugin components skills       | demo-skill                                    |
+      | plugin components commands     | demo:audit                                    |
+    # demo-extra is the user's file, which the update left in place.
+    Then the project scope stages these skills and prompts:
+      | kind   | name          |
+      | skill  | demo-extra    |
+      | skill  | demo-skill    |
+      | prompt | demo:audit.md |

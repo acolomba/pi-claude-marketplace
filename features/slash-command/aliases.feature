@@ -172,3 +172,21 @@ Feature: Slash command aliases
       | /demo:fancy     | its body            | Ship the branch.\n\nARGUMENTS: production |
       | /fancy          | its body            | Ship the branch.\n\nARGUMENTS: production |
       | /demo:demo-ship | plain text          | /demo:demo-ship production                |
+
+  Scenario: Pi's terminal menu keeps the template row and leaves out the alias of a command the user may not type
+    Given the published plugin "demo" of the marketplace "fixtures" has the slash command "hidden" with this command file:
+      """
+      ---
+      name: hush
+      description: Runs the hidden check.
+      user-invocable: false
+      ---
+
+      Run the hidden check.
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    When the user types the slash command prefix "/demo:h" in pi's terminal
+    Then pi's terminal menu offers these slash commands:
+      | command     | argument hint | description            |
+      | demo:hidden |               | Runs the hidden check. |

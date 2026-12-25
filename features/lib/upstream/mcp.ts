@@ -42,6 +42,7 @@ const SERVER_HAS_PATTERN = new RegExp(String.raw`(${SERVER_KEY})\W*\s+has\b:?(.*
 const NO_MATCH_PATTERN = /\bno tools? match/i;
 const FOUND_PATTERN = /\bfound \d+ tools?\b/i;
 const HINT_PATTERN = /\bmcp\(/;
+const OWN_REFUSAL = "Error: No such tool available: ";
 
 function unreadable(text: string): Error {
   return new Error(`cannot read pi-mcp-adapter's mcp result: ${JSON.stringify(text)}`);
@@ -135,6 +136,12 @@ function projectFound(text: string): string {
 
 /** An `mcp` proxy result, reduced to the facts this extension owns. */
 export function projectMcpResult(text: string): string {
+  // D-RG5-03: this extension's own refusal of a limited tool, which stays as
+  // it is.
+  if (text.startsWith(OWN_REFUSAL)) {
+    return text;
+  }
+
   if (STATUS_HEADER_PATTERN.test(text)) {
     return projectStatus(text);
   }

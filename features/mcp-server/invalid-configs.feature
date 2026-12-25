@@ -159,7 +159,7 @@ Feature: MCP server invalid configs
       """
       {"ok": {"stub": {}}, "broken": {"type": "bogus"}}
       """
-    Given the published plugin "demo" of the marketplace "fixtures" has no plugin.json, so its marketplace entry declares its mcp servers
+    Given the published plugin "demo" of the marketplace "fixtures" has no plugin.json
     Given the marketplace "fixtures" is added to the user scope
     When the user runs "/claude:plugin install demo@fixtures --scope user"
     Then the result has these fields:

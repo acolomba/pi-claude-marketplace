@@ -9,6 +9,7 @@ import assert from "node:assert/strict";
 import { mkdir } from "node:fs/promises";
 import path from "node:path";
 
+import { needsPiSubagents } from "../../domain/components/hooks/pi-subagents-need.ts";
 import { lookupDeclaredPlugin } from "../../domain/manifest-lookup.ts";
 import { loadMarketplaceManifest } from "../../domain/manifest.ts";
 import { asAbsolutePluginRoot } from "../../domain/plugin-root.ts";
@@ -64,8 +65,10 @@ import { installedPluginOutcome, previewInstall } from "./install-outcome.ts";
 import { withCloneNote } from "./install.messaging.ts";
 import { mcpDependencyOf } from "./mcp-verdict.ts";
 import {
+  ledgerHookReasons,
   loadTargetLayers,
   resolveInstallMarketplaceSource,
+  stagedHooksPath,
   writeAdoptingConfigEntries,
 } from "./shared.ts";
 import { surfaceDiscoveryWarnings } from "./staging-diagnostics.ts";
@@ -391,10 +394,11 @@ async function prepareRootDeclarationPreview(args: {
 }
 
 /**
- * What hydrating a materialized member's hooks needs to know about it: where
- * it landed and the hooks config it declared there. Every cascade member
- * carries this; the D-04-07 promotion builds it for the one record it
- * re-materializes.
+ * HSRC-05: fills the hook router with each materialized member that staged
+ * hooks, from its staged copy under the command's own scope, as the load
+ * does. Every cascade member carries what this needs; the D-04-07 promotion
+ * builds it for the one record it re-materializes. A failed fill is a debug
+ * line and never fails the command that committed the state.
  */
 export async function hydrateInstalledHooks(args: {
   readonly hooksRouting: InstallHooksRouting;
@@ -402,17 +406,16 @@ export async function hydrateInstalledHooks(args: {
   readonly cwd: string;
   readonly members: readonly HydratableMember[];
 }): Promise<void> {
-  const withHooks = args.members.flatMap((member) =>
-    member.hooksConfigPath === undefined
-      ? []
-      : [{ member, hooksJsonPath: path.join(member.pluginRoot, member.hooksConfigPath) }],
-  );
+  const withHooks = args.members.filter((member) => member.hasStagedHooks);
   if (withHooks.length === 0) {
     return;
   }
 
-  for (const { member, hooksJsonPath } of withHooks) {
+  const locations = locationsFor(args.scope, args.cwd);
+  for (const member of withHooks) {
     try {
+      // eslint-disable-next-line no-await-in-loop -- hydrates one member at a time, as /reload does
+      const hooksJsonPath = await stagedHooksPath(locations, member.name);
       // eslint-disable-next-line no-await-in-loop -- hydrates one member at a time, as /reload does
       await args.hooksRouting.readAndCachePluginHooks({
         scope: args.scope,
@@ -456,8 +459,16 @@ function droppedKindRowReasons(installCtx: InstallLedgerSummary): readonly Conte
 
 function composeInstalledRow(installCtx: InstallLedgerSummary, probe: SoftDepStatus): InstallMsg {
   const { plugin } = installCtx;
-  const declaresAgents = installCtx.stagedAgentNames.length > 0;
-  const declaresMcp = mcpDependencyOf(Object.values(installCtx.resolved.declaredMcpServers));
+  const declaresAgents = needsPiSubagents(
+    installCtx.stagedAgentNames.length,
+    installCtx.hookEntries,
+    installCtx.forkCount,
+    installCtx,
+  );
+  const declaresMcp = mcpDependencyOf(
+    Object.values(installCtx.resolved.declaredMcpServers),
+    installCtx,
+  );
   const declaresWorkflows = installCtx.stagedWorkflowNames.length > 0;
 
   // The renderer emits the per-row soft-dep markers (`{requires
@@ -480,13 +491,13 @@ function composeInstalledRow(installCtx: InstallLedgerSummary, probe: SoftDepSta
     dependencies.push("workflows");
   }
 
-  // SURF-05 / D-63-08: `{orphan rewake}` fires once per plugin regardless of
-  // how many orphan handlers the resolver saw -- it records a single flag.
-  const reasons: ContentReason[] = [];
-  if (installCtx.resolved.orphanRewake === true) {
-    reasons.push("orphan rewake");
-  }
-
+  // SURF-05 / D-63-08 / D-RG1-02 / D-RG3-02: each hook reason fires once per
+  // plugin, however many hooks the resolver recorded.
+  const reasons: ContentReason[] = ledgerHookReasons({
+    orphanRewake: installCtx.resolved.orphanRewake === true,
+    hookTypeMismatch: (installCtx.resolved.hookTypeMismatches?.length ?? 0) > 0,
+    hookMatcherMismatch: (installCtx.resolved.hookMatcherMismatches?.length ?? 0) > 0,
+  });
   reasons.push(...malformedRowReasons(installCtx));
 
   // SEV-01: a declared-but-unloaded soft-dep companion silently degrades an

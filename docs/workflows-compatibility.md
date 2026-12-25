@@ -4,7 +4,7 @@ Feature-by-feature comparison of Claude Code's plugin `workflows` component agai
 
 Legend: `✓` supported, `✗` not supported, `⚠` partial (see notes), `--` no equivalent on that side, or not stated by the sources read.
 
-The upstream column reflects Claude Code's published plugins and workflows references at [code.claude.com/docs/en/plugins-reference](https://code.claude.com/docs/en/plugins-reference) and [code.claude.com/docs/en/workflows](https://code.claude.com/docs/en/workflows), and the Claude Code 2.1.251, 2.1.267, 2.1.316, and 2.1.323 binaries. The Pi column reflects the bridge sources under `extensions/pi-claude-marketplace/bridges/workflows/` and `extensions/pi-claude-marketplace/domain/`. Source-read claims about the host engine describe `@quintinshaw/pi-dynamic-workflows` 3.15.0, the lowest version that this extension supports. The behavioral scenarios under `features/workflow/` drive engine 3.15.0 inside Pi 1.9.1 and pin what a user sees. Of the two live canaries under `test/live-uat/`, `workflow-agent-failure-canary.mjs` names engine 3.13.1 in its install command and `workflow-storage-canary.mjs` names engine 3.15.0. The section "What a workflow subagent can reach" reads the engine 3.15.0 source and README. The other engine in the comparisons is `@nicknisi/pi-workflows` 0.2.1.
+The upstream column reflects Claude Code's published plugins and workflows references at [code.claude.com/docs/en/plugins-reference](https://code.claude.com/docs/en/plugins-reference) and [code.claude.com/docs/en/workflows](https://code.claude.com/docs/en/workflows), and the Claude Code 2.1.251, 2.1.267, 2.1.316, and 2.1.323 binaries. The Pi column reflects the bridge sources under `extensions/pi-claude-marketplace/bridges/workflows/` and `extensions/pi-claude-marketplace/domain/`. Source-read claims about the host engine describe `@quintinshaw/pi-dynamic-workflows` 3.15.0, the lowest version that this extension supports. The behavioral scenarios under `features/workflow/` drive engine 3.15.0 inside Pi 1.11.0 and pin what a user sees. Of the two live canaries under `test/live-uat/`, `workflow-agent-failure-canary.mjs` names engine 3.13.1 in its install command and `workflow-storage-canary.mjs` names engine 3.15.0. The section "What a workflow subagent can reach" reads the engine 3.15.0 source and README. The other engine in the comparisons is `@nicknisi/pi-workflows` 0.2.1.
 
 Every claim about either engine carries its evidence grade where it is made. The grades are:
 
@@ -248,10 +248,10 @@ Do not list this extension in `providerMiddlewareExtensions`. Its load takes the
 
 The marketplace and the workflow engine each declare a minimum Pi version.
 
-- `pi-claude-marketplace` peers on `@earendil-works/pi-coding-agent >=1.9.1`.
+- `pi-claude-marketplace` peers on `@earendil-works/pi-coding-agent >=1.11.0`.
 - `@quintinshaw/pi-dynamic-workflows` 3.15.0 peers on `@earendil-works/pi-coding-agent >=0.80.8` and `@earendil-works/pi-tui >=0.80.6`, as its published package metadata states.
 
-The engine creates each child session through the host Pi, and not through its own Pi dependency (engine pull request [#233](https://github.com/QuintinShaw/pi-dynamic-workflows/pull/233)). The session and its model requests then come from the same Pi, so their tool formats always match. The pull request states this. The marketplace requires Pi 1.9.1, independent of the engine. Install Pi 1.9.1 or a newer version before you install this extension.
+The engine creates each child session through the host Pi, and not through its own Pi dependency (engine pull request [#233](https://github.com/QuintinShaw/pi-dynamic-workflows/pull/233)). The session and its model requests then come from the same Pi, so their tool formats always match. The pull request states this. The marketplace requires Pi 1.11.0, independent of the engine. Install Pi 1.11.0 or a newer version before you install this extension.
 
 Use engine 3.15.0 or newer. This extension declares 3.15.0 as its lowest supported engine version, with no upper bound, and the tests run 3.15.0 (D-CPR-02). In Pi's RPC mode, result delivery stays pending. The first run that a workflow command starts in a session shows the engine's start notice, which says that the result is posted here when it finishes. Then it shows the warning `[workflow-delivery] delivery for <run id> deferred: endpoint for session <session id> has no thenable send function` (scenario-measured, over RPC with the engine loaded with `--extension`, `features/workflow/run.feature`). The engine shows this warning only once per session, so a later run in the same session shows only the start notice, and its result stays pending all the same (source-read, `src/task-panel.ts`, `warnDelivery`, which sets a flag on the session's delivery endpoint the first time it warns). Every scenario that pins the warning runs one command in a new session. The run still completes, and its progress entry carries the result. The warning means that the engine keeps the result pending and does not post it into the session. The scenarios do not wait for a later post, so that part is source-read (`src/task-panel.ts`, the branch of `deliverAndAck` that warns and returns when the session has no send function). Pi's interactive mode is not measured.
 
@@ -292,7 +292,7 @@ The engine has one environment-variable override for that storage (engine pull r
 
 The engine's README says that setting the variable does not move existing workflow data. To keep the workflows saved under `~/.pi/workflows/`, copy that directory to `$PI_CODING_AGENT_DIR/workflows/`.
 
-This extension does not move them either. It recomputes the root on every command. After you set or change the variable, uninstall, update, reinstall and reconcile look under the new root. Uninstall skips a workflow file that is missing there without an error, so the files under the old root stay in place. After the variable changes, reinstall the bridge-installed workflows or move them.
+This extension does not move them either. It recomputes the root on every command. After you set or change the variable, uninstall, update, reinstall and reconcile look under the new root. Uninstall skips a workflow file that is missing there without an error, so the files under the old root stay in place. After the variable changes, reinstall the bridge-installed workflows or move them. A reinstall deletes the plugin's data unless you add `--keep-data`.
 
 ## Where this extension saves workflows
 
@@ -381,7 +381,7 @@ An install or update can have to move an installed dependency to another version
 
 An update or reinstall to a version that adds a workflow with a taken name also fails with this reason, and nothing of the plugin changes: every component and the record keep the old version (scenario-measured, `features/workflow/shared-folder-ownership.feature`). The dependencies that the new version needs do not move either (scenario-measured, `features/plugin/update-dependencies.feature`). Free the name, then run the command again.
 
-In one rare case the refusal comes late. If another process takes the name after the update checked it, the update has already replaced the plugin's skills, commands, agents, hooks, and MCP servers, and it does not put those back. The record keeps the old version, and the row names the `reinstall` command to run.
+In one rare case the refusal comes late. If another process takes the name after the update checked it, the update has already replaced the plugin's skills, commands, agents, hooks, and MCP servers, and it does not put those back. The record keeps the old version, and the row names the `reinstall` command to run. That command deletes the plugin's data unless you add `--keep-data`.
 
 ## Further reading
 

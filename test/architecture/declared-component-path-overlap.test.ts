@@ -27,11 +27,11 @@ import path from "node:path";
 import test, { type TestContext } from "node:test";
 
 import { discoverPluginCommands } from "../../extensions/pi-claude-marketplace/bridges/commands/discover.ts";
-import { discoverPluginSkills } from "../../extensions/pi-claude-marketplace/bridges/skills/discover.ts";
 import {
   requireInstallable,
   resolveStrict,
 } from "../../extensions/pi-claude-marketplace/domain/plugin-resolver.ts";
+import { discoverPluginSkills } from "../../extensions/pi-claude-marketplace/domain/skill-discovery.ts";
 
 import type { PluginEntry } from "../../extensions/pi-claude-marketplace/domain/components/plugin.ts";
 

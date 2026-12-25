@@ -6,8 +6,8 @@
 // filter. The body:
 //
 //   1. Build a `TranslationContext` from the dispatch-time `ExtensionContext`
-//      and select the per-event payload translator keyed by
-//      `entry.claudeEvent` (PAYL-01 / D-60-04).
+//      and the payload of `entry.claudeEvent` through `buildPayload`
+//      (`./hook-payload.ts`, PAYL-01 / D-60-04, HTYP-01).
 //   2. Serialize the translated payload to JSON, truncating at 256 KB with a
 //      top-level `_truncated: true` marker (EXEC-02 stdin cap).
 //   3. Prepare the env: `process.env` + `CLAUDE_PROJECT_DIR`,
@@ -33,6 +33,9 @@
 //   6. Collect the whole of stdout and stderr through `./stream-text.ts`. As
 //      in Claude Code, a JSON answer of any size decides (EXEC-02); only the
 //      collector's NFR-2 ceiling, far past what a hook prints, bounds it.
+//      A SubagentStart hook of a foreground child also ends when the child's
+//      session does: it settles at once as a noop, and a second ladder sends
+//      the SIGTERM and, 5s later, the SIGKILL (D-FCH-02).
 //   7. Stream stdin: attach `child.stdin.on("error", hookDebugLog)` BEFORE
 //      `child.stdin.end(payload)` so an EPIPE from a fast-exiting child
 //      cannot escape as an unhandled exception.
@@ -79,33 +82,19 @@ import { redactAbsolutePaths } from "../../shared/redact-absolute-paths.ts";
 
 import { spawnAndRegister } from "./async-rewake/registry.ts";
 import { capHookContext } from "./context-cap.ts";
+import { endedResult } from "./ended-result.ts";
 import { installTimerLadder } from "./exec-timer.ts";
 import { hookPathVars, prepareHookEnv } from "./hook-env.ts";
 import { saveHookOutput } from "./hook-output-files.ts";
+import { buildPayload } from "./hook-payload.ts";
 import { onFailureBlock } from "./on-failure.ts";
-import { postCompactRunOf, translatePostCompact } from "./payloads/post-compact.ts";
-import { translatePostToolUseFailure } from "./payloads/post-tool-use-failure.ts";
-import { translatePostToolUse } from "./payloads/post-tool-use.ts";
-import { translatePreCompact } from "./payloads/pre-compact.ts";
-import { translatePreToolUse } from "./payloads/pre-tool-use.ts";
-import { translateSessionEnd } from "./payloads/session-end.ts";
-import { translateSessionStart } from "./payloads/session-start.ts";
-import { translateStopFailure } from "./payloads/stop-failure.ts";
-import { translateStop } from "./payloads/stop.ts";
-import { translateUserPromptExpansion } from "./payloads/user-prompt-expansion.ts";
-import { translateUserPromptSubmit } from "./payloads/user-prompt-submit.ts";
 import { asGroupLeader } from "./process-group.ts";
 import { planSpawn, serializeWithTruncation } from "./spawn-helpers.ts";
 import { ceilingBound, collectStreamText } from "./stream-text.ts";
 import { resolveTimeoutSeconds } from "./timeout.ts";
-import {
-  buildTranslationContext,
-  childHookIdentityOf,
-  type TranslationContext,
-} from "./translation-context.ts";
+import { buildTranslationContext, childHookIdentityOf } from "./translation-context.ts";
 import { parseHookStdout } from "./wire-protocol.ts";
 
-import type { DispatchableEvent } from "../../domain/components/hook-events.ts";
 import type { ScopedLocations } from "../../persistence/locations.ts";
 import type { ExtensionAPI, ExtensionContext } from "../../platform/pi-api.ts";
 import type { ClaudePluginVars } from "../../shared/vars.ts";
@@ -127,33 +116,6 @@ import type { HooksRuntime } from "./runtime.ts";
 // truth keeps the two execution paths from drifting. The cap itself
 // (`STDIN_TRUNCATION_BYTES`) is module-private to spawn-helpers.ts, applied
 // only inside `serializeWithTruncation`; neither execution site names it.
-
-// ──────────────────────────────────────────────────────────────────────────
-// Translator dispatch table (PAYL-01 / D-60-04)
-// ──────────────────────────────────────────────────────────────────────────
-
-/**
- * Key the per-event translators by `DispatchableEvent` (the subset of
- * `BucketAEvent` whose translators are wired; D-87-04). The dispatcher
- * casts the runtime `event: unknown` to the per-translator argument
- * shape at the call site; each translator's typed signature is
- * preserved at compile time, narrowed by the `entry.claudeEvent`
- * discriminator. `Stop` / `StopFailure` receive the synthetic event the
- * settle handler assembles rather than a raw Pi event.
- */
-const TRANSLATORS: Record<DispatchableEvent, (event: never, ctx: TranslationContext) => unknown> = {
-  SessionStart: translateSessionStart,
-  UserPromptSubmit: translateUserPromptSubmit,
-  PreToolUse: translatePreToolUse,
-  PostToolUse: translatePostToolUse,
-  PostToolUseFailure: translatePostToolUseFailure,
-  PreCompact: translatePreCompact,
-  PostCompact: translatePostCompact,
-  SessionEnd: translateSessionEnd,
-  Stop: translateStop,
-  StopFailure: translateStopFailure,
-  UserPromptExpansion: translateUserPromptExpansion,
-};
 
 // ──────────────────────────────────────────────────────────────────────────
 // Public surface
@@ -212,16 +174,17 @@ export async function dispatchHookExec(
       return { kind: "noop" };
     }
 
+    let spawned = false;
     try {
-      const loc = locationsFor(entry.scope, ctx.cwd);
-      await spawnAndRegister(runtime, entry, event, ctx, pi, loc, deps);
+      const loc = locationsFor(entry.scope, runtime.projectFolder(ctx.cwd));
+      spawned = await spawnAndRegister(runtime, entry, event, ctx, pi, loc, deps);
     } catch (err) {
       hookDebugLog(
         `async-rewake: spawnAndRegister threw (${entry.pluginId}/${entry.claudeEvent}): ${errorMessage(err)}`,
       );
     }
 
-    return { kind: "noop" };
+    return spawnedResult(entry, spawned);
   }
 
   try {
@@ -229,10 +192,17 @@ export async function dispatchHookExec(
     const transCtx = buildTranslationContext(ctx, childHookIdentityOf(identity));
     const stdinPayload = buildPayload(entry.claudeEvent, event, transCtx);
     const stdinJson = serializeWithTruncation(stdinPayload);
-    const loc = locationsFor(entry.scope, transCtx.cwd);
+    // D-FCH-02: a foreground child keeps its files in the main session's
+    // project. The hook itself still runs in the child's own folder.
+    const loc = locationsFor(entry.scope, runtime.projectFolder(transCtx.cwd));
     const env = await prepareHookEnv(entry, transCtx, loc);
     const vars = hookPathVars(entry, transCtx, loc);
-    return await spawnAndCollect(entry, vars, env, stdinJson, loc, deps);
+    // D-FCH-02: a foreground child that ended starts no start hook, and its
+    // running one ends with it.
+    const stop = entry.claudeEvent === "SubagentStart" ? runtime.startSignal : undefined;
+    return stop?.aborted === true
+      ? { kind: "noop" }
+      : await spawnAndCollect(entry, vars, env, stdinJson, loc, deps, stop);
   } catch (err) {
     hookDebugLog(`exec: caught (${entry.pluginId}/${entry.claudeEvent}): ${errorMessage(err)}`);
     // D-CF5-18: a hook that cannot start blocks when it sets onFailure "block".
@@ -252,23 +222,14 @@ export async function dispatchHookExec(
 }
 
 /**
- * The result a sync hook settles with: the onFailure block when there is one,
- * else what the wire protocol read. A PostCompact result also carries how the
- * hook ended, for the notice after `/compact` (D-BG-503); every other event's
- * result is returned as it is.
+ * D-RG10-03: the result of a background hook. A skill's background hook is a
+ * success once its spawn started it, and its end is not waited for. Claude
+ * Code's handling of a background `once` hook is not verified.
  */
-function endedResult(
-  entry: RoutingEntry,
-  facts: HookExitFacts,
-  answer: HookExecResult,
-  failure: HookExecResult | undefined,
-): HookExecResult {
-  const result = failure ?? answer;
-  if (entry.claudeEvent !== "PostCompact") {
-    return result;
-  }
-
-  return { ...result, postCompactRun: postCompactRunOf(facts, answer, failure !== undefined) };
+function spawnedResult(entry: RoutingEntry, spawned: boolean): HookExecResult {
+  return spawned && entry.origin.kind === "skill"
+    ? { kind: "noop", succeeded: true }
+    : { kind: "noop" };
 }
 
 /**
@@ -310,72 +271,6 @@ function withoutTimeoutFailure(parsed: HookExecResult, timedOut: boolean): HookE
 }
 
 // ──────────────────────────────────────────────────────────────────────────
-// Translator dispatch
-// ──────────────────────────────────────────────────────────────────────────
-
-/**
- * Per-event required-field set used by `buildPayload`'s defensive runtime
- * probe (WR-03).  The dispatch router upstream (`dispatch.ts` composite
- * handler) already narrows by `entry.claudeEvent`, so this check is a
- * belt-over-suspenders that converts a silent envelope-corruption bug
- * (router lands the wrong event shape on the wrong translator) into an
- * observable `hookDebugLog` signal under
- * `PI_CLAUDE_MARKETPLACE_DEBUG=1`.  The translator still runs after a
- * probe miss so the never-throws contract is preserved -- the goal is
- * diagnostic, not blocking.
- */
-const REQUIRED_EVENT_FIELDS: Record<DispatchableEvent, readonly string[]> = {
-  SessionStart: [],
-  UserPromptSubmit: ["text"],
-  PreToolUse: ["toolName", "input", "toolCallId"],
-  PostToolUse: ["toolName", "input", "toolCallId"],
-  PostToolUseFailure: ["toolName", "input", "toolCallId"],
-  PreCompact: [],
-  PostCompact: [],
-  SessionEnd: [],
-  Stop: [],
-  StopFailure: [],
-  UserPromptExpansion: ["command_name", "command_args"],
-};
-
-function buildPayload(
-  claudeEvent: DispatchableEvent,
-  event: unknown,
-  transCtx: TranslationContext,
-): unknown {
-  const translator = TRANSLATORS[claudeEvent];
-  // WR-03: defensive runtime probe.  The `as never` cast crossing the
-  // unknown-event boundary is necessary (the per-translator argument
-  // shape is per-event and the runtime `event` is `unknown`), but if a
-  // future routing bug or a Pi peer-dep shape change lands a wrong-
-  // shaped event in the wrong translator, JSON.stringify silently elides
-  // the missing fields and the child process receives a partial envelope
-  // with no diagnostic.  Probe the required-field set under
-  // `PI_CLAUDE_MARKETPLACE_DEBUG=1` so a corrupted envelope is at least
-  // observable in the debug seam.  The translator still runs after a
-  // miss -- the never-throws contract is preserved (the user-visible
-  // surface is a translator-emitted JSON envelope; a missing field is
-  // not the bridge's problem to refuse).
-  const required = REQUIRED_EVENT_FIELDS[claudeEvent];
-  if (event === null || typeof event !== "object") {
-    hookDebugLog(
-      `buildPayload: ${claudeEvent} event is ${event === null ? "null" : typeof event}, not an object; partial envelope likely`,
-    );
-  } else if (required.length > 0) {
-    const obj = event as Record<string, unknown>;
-    for (const field of required) {
-      if (!(field in obj)) {
-        hookDebugLog(
-          `buildPayload: ${claudeEvent} event missing required field "${field}"; partial envelope likely`,
-        );
-      }
-    }
-  }
-
-  return translator(event as never, transCtx);
-}
-
-// ──────────────────────────────────────────────────────────────────────────
 // Spawn + stream-and-collect
 // ──────────────────────────────────────────────────────────────────────────
 
@@ -386,6 +281,7 @@ async function spawnAndCollect(
   stdinJson: string,
   loc: ScopedLocations,
   deps: SpawnDeps,
+  stop: AbortSignal | undefined,
 ): Promise<HookExecResult> {
   const spawnImpl = deps.spawnImpl ?? spawn;
   const plan = planSpawn(entry, vars);
@@ -395,6 +291,8 @@ async function spawnAndCollect(
     pluginId: entry.pluginId,
     // This lane awaits the child, so the turn waits with it.
     lane: "blocking",
+    // The router sends this executor command hooks only (HTYP-01).
+    handlerType: "command",
   });
   const ladderLabel = `${entry.pluginId}/${entry.claudeEvent}`;
 
@@ -412,7 +310,8 @@ async function spawnAndCollect(
   return await new Promise<HookExecResult>((resolve) => {
     let settled = false;
 
-    const ladder = installTimerLadder(asGroupLeader(child, deps), timeoutSeconds, ladderLabel);
+    const leader = asGroupLeader(child, deps);
+    const ladder = installTimerLadder(leader, timeoutSeconds, ladderLabel);
 
     // The first end of the process claims the one settle and stops the timer
     // at once; a later end finds it claimed.
@@ -423,8 +322,19 @@ async function spawnAndCollect(
 
       settled = true;
       ladder.cancel();
+      stop?.removeEventListener("abort", end);
       return true;
     };
+
+    // The session does not wait for the process, which gets the SIGTERM now.
+    function end(): void {
+      if (claim()) {
+        installTimerLadder(leader, 0, ladderLabel);
+        resolve({ kind: "noop" });
+      }
+    }
+
+    stop?.addEventListener("abort", end);
 
     const stdout = collectStreamText(
       child.stdout,

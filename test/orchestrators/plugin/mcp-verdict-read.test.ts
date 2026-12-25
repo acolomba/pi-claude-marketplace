@@ -266,13 +266,13 @@ for (const { title, pluginDir, active, baseline } of [
     title: "a neutral record's sse drop under Pi's built-in MCP as readable",
     pluginDir: "mp/plugin",
     active: "builtin",
-    baseline: { unsupported: ["mcpServers"], readable: true },
+    baseline: { unsupported: ["mcpServers"], stored: [], readable: true },
   },
   {
     title: "an uncontained record's stored verdict as unreadable",
     pluginDir: "outside",
     active: "builtin",
-    baseline: { unsupported: [], readable: false },
+    baseline: { unsupported: [], stored: [], readable: false },
   },
 ] as const) {
   test(`D-P3-13: the degrade baseline reader gives ${title}`, async (t) => {
@@ -336,5 +336,50 @@ test("UF-1: the degrade baseline reader reads a git record from the clone its lo
   );
 
   // assert
-  assert.deepStrictEqual(degradeBaseline, { unsupported: ["mcpServers"], readable: true });
+  assert.deepStrictEqual(degradeBaseline, {
+    unsupported: ["mcpServers"],
+    stored: [],
+    readable: true,
+  });
 });
+
+for (const { title, pluginDir, unsupported, recorded, readable } of [
+  {
+    title: "whose servers can be read",
+    pluginDir: "mp/plugin",
+    unsupported: ["lspServers", "mcpServers", "hooks"],
+    recorded: { kind: "recorded", servers: [{ name: "events", config: EVENTS }], bundle: false },
+    readable: true,
+  },
+  {
+    title: "whose servers cannot be read",
+    pluginDir: "outside",
+    unsupported: ["lspServers", "hooks"],
+    recorded: { kind: "unreadable" },
+    readable: false,
+  },
+] as const) {
+  test(`D-RG14-04: reads the MCP tool hook of a record ${title} as unsupported and in need of the adapter`, async (t) => {
+    // arrange
+    const marketplace = await marketplaceFixture(t);
+    const record = completeRecord(path.join(marketplace.root, pluginDir), {
+      compatibility: { installable: false, notes: [], supported: [], unsupported: ["lspServers"] },
+      mcpServerConfigs: [{ name: "events", config: EVENTS }],
+      mcpToolHook: true,
+    });
+    const source = marketplace.sourceFor(record);
+    const readBaseline = recordDegradeBaselineReader("builtin", marketplace.locations);
+
+    // act
+    const verdict = await readRecordMcpVerdict(source, "builtin");
+    const dependency = await readRecordMcpDependency(source);
+    const baseline = await readBaseline(marketplace.marketplaceFor(record), "p1");
+
+    // assert
+    assert.deepStrictEqual(
+      { unsupported: verdict.effective.unsupported, recorded: verdict.recorded, dependency },
+      { unsupported, recorded, dependency: { kind: "mcp", runEvery: "adapter" } },
+    );
+    assert.deepStrictEqual(baseline, { unsupported, stored: ["lspServers"], readable });
+  });
+}

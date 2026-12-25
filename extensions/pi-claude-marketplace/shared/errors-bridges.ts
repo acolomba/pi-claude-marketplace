@@ -224,6 +224,21 @@ export class BridgeStagingError extends Error {
 }
 
 /**
+ * D-RG17-09: the filled frontmatter of a skill or command does not parse, or
+ * it reads other keys, tool limits or another agent than the author wrote.
+ * The message names the component and no path. `cause` is the parse error.
+ */
+export class StagedFrontmatterChangedError extends BridgeStagingError {
+  constructor(label: string, options?: ErrorOptions) {
+    super(
+      `${label} cannot be staged, because writing plugin options, paths and names into its frontmatter would change its keys, its tool limits or its agent`,
+      options,
+    );
+    this.name = "StagedFrontmatterChangedError";
+  }
+}
+
+/**
  * CM-4: one command file whose relative path does not produce a valid
  * generated name (RN-2). `domain/name.ts` knows the failing segment but not
  * the directory the file came from, so the throw site and the call site each
@@ -328,7 +343,9 @@ export class UnsetPluginOptionError extends Error {
  * D-PG10-25: an exec-form hook names `${user_config.KEY}`, and the install
  * record's stored `userConfig` does not parse, so no option has a value and
  * the run fails before the spawn. `plugin` is `<plugin>@<marketplace>`.
- * Claude Code has no install record, so the text is this extension's.
+ * Claude Code has no install record, so the text is this extension's. It
+ * stays short because the hook notice cuts it, and the load's `{unreadable}`
+ * row gives the full commands.
  */
 export class UnreadablePluginOptionsError extends Error {
   readonly plugin: string;
@@ -336,7 +353,7 @@ export class UnreadablePluginOptionsError extends Error {
   constructor(plugin: string, key: string) {
     super(
       `Plugin option "${key}" can't be read: the options in the install record of ${plugin} ` +
-        `do not parse. Run /claude:plugin reinstall ${plugin} to restore them.`,
+        `do not parse. Disable and enable the plugin to restore them.`,
     );
     this.name = "UnreadablePluginOptionsError";
     this.plugin = plugin;
@@ -363,5 +380,23 @@ export class ShellFormOptionReferenceError extends Error {
     this.name = "ShellFormOptionReferenceError";
     this.plugin = plugin;
     this.command = command;
+  }
+}
+
+/**
+ * D-RG10-03: a skill hook's command or an argument of it names
+ * `${CLAUDE_PLUGIN_DATA}`, which only a plugin's own hooks get, so it is not
+ * run. `plugin` is `<plugin>@<marketplace>`. The text is Claude Code's,
+ * verbatim.
+ */
+export class SkillHookDataReferenceError extends Error {
+  readonly plugin: string;
+  constructor(plugin: string) {
+    super(
+      "Hook command references ${CLAUDE_PLUGIN_DATA} but only ${CLAUDE_PLUGIN_ROOT} is " +
+        "available for skill hooks (${CLAUDE_PLUGIN_DATA} is plugin-only).",
+    );
+    this.name = "SkillHookDataReferenceError";
+    this.plugin = plugin;
   }
 }

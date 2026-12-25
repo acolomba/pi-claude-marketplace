@@ -1,12 +1,21 @@
 /**
  * @fileoverview Writes the hooks of a published plugin from one table: a
- * `hooks/hooks.json` whose hooks each run the hook recorder, and the script
+ * `hooks/hooks.json` whose command hooks run the hook recorder, and the script
  * of every hook that runs one (HAR-04, D-CF1-08, D-CF5-26).
  *
  * The hooks table starts with the columns `name`, `event`, and `matcher`. Any
  * of the optional columns below may follow, in any order, and an empty cell
  * leaves its column unset for that row. An unknown or repeated column, or a
  * malformed cell, throws.
+ *
+ * An HTTP row names the scenario's server in `url`. Its optional `headers`
+ * and `allowed env vars` hold a JSON string map and a JSON string array.
+ *
+ * An `mcp_tool` row names the MCP server in `server` and the tool in `tool`,
+ * and it needs both. Its optional `input` is a JSON object. Such a row can
+ * also set `timeout`, `if`, `on failure`, `once`, `async`, and `async rewake`.
+ * An empty cell reads as unset, so a scenario that needs an empty `server` or
+ * `tool` writes the hooks file as text.
  *
  * `form` says how the hook declares its command:
  *
@@ -99,10 +108,13 @@ import { chmod, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 import { HOOK_RECORDER_PATH } from "./hook-recorder.ts";
-import { writePublishedPluginFiles } from "./published-marketplace.ts";
+import { setPublishedEntryField, writePublishedPluginFiles } from "./published-marketplace.ts";
 import { harnessDirectory, readPidFiles } from "./turn-records.ts";
 
 import type { PublishedMarketplace } from "./published-marketplace.ts";
+
+/** The handler type of a published hook. */
+export type RecordingHookType = "command" | "prompt" | "agent" | "http" | "mcp_tool";
 
 /** How a hook declares its command. */
 export type RecordingHookForm = "shell" | "exec" | "script" | "exec script" | "missing";
@@ -115,6 +127,16 @@ export interface RecordingHook {
   readonly name: string;
   readonly event: string;
   readonly matcher: string;
+  readonly type?: RecordingHookType;
+  readonly prompt?: string;
+  readonly model?: string;
+  readonly continueOnBlock?: boolean;
+  readonly url?: string;
+  readonly headers?: Readonly<Record<string, string>>;
+  readonly allowedEnvVars?: readonly string[];
+  readonly server?: string;
+  readonly tool?: string;
+  readonly input?: object;
   readonly form?: RecordingHookForm;
   readonly arguments?: readonly string[];
   readonly output?: string;
@@ -141,6 +163,37 @@ export interface RecordingHook {
 }
 
 const REQUIRED_COLUMNS = ["name", "event", "matcher"] as const;
+
+const TYPES: readonly RecordingHookType[] = ["command", "prompt", "agent", "http", "mcp_tool"];
+const HTTP_ONLY = new Set(["url", "headers", "allowed env vars"]);
+const HTTP_COLUMNS = new Set([
+  ...HTTP_ONLY,
+  "type",
+  "timeout",
+  "if",
+  "on failure",
+  "once",
+  "async",
+]);
+
+const MCP_TOOL_ONLY = new Set(["server", "tool", "input"]);
+const MCP_TOOL_COLUMNS = new Set([
+  ...MCP_TOOL_ONLY,
+  "type",
+  "timeout",
+  "if",
+  "on failure",
+  "once",
+  "async",
+  "async rewake",
+]);
+
+// The columns a prompt hook can set besides the required ones (HTYP-01).
+const PROMPT_ONLY = new Set(["prompt", "model", "continue on block"]);
+const PROMPT_COLUMNS = new Set([...PROMPT_ONLY, "type", "timeout", "if"]);
+
+// The default text of a prompt hook.
+const PROMPT_TEXT = "Check the session.";
 
 const FORMS: readonly RecordingHookForm[] = ["shell", "exec", "script", "exec script", "missing"];
 
@@ -203,13 +256,35 @@ function parseName(cell: string): string {
   return cell;
 }
 
-function parseArguments(cell: string): readonly string[] {
+function parseStrings(cell: string, field: string): readonly string[] {
   const value: unknown = JSON.parse(cell);
   if (!Array.isArray(value) || !value.every((item): item is string => typeof item === "string")) {
-    throw new Error(`a hook's arguments are a JSON array of strings: ${cell}`);
+    throw new Error(`a hook's ${field} are a JSON array of strings: ${cell}`);
   }
 
   return value;
+}
+
+function parseObject(cell: string, field: string): object {
+  const value: unknown = JSON.parse(cell);
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+    throw new Error(`a hook's ${field} must be a JSON object`);
+  }
+
+  return value;
+}
+
+function parseHeaders(cell: string): Readonly<Record<string, string>> {
+  const entries: Array<[string, unknown]> = Object.entries(parseObject(cell, "headers"));
+  return Object.fromEntries(
+    entries.map(([name, text]) => {
+      if (typeof text !== "string") {
+        throw new Error(`the header ${name} must hold a string`);
+      }
+
+      return [name, text];
+    }),
+  );
 }
 
 function parseExitCode(cell: string): number {
@@ -242,8 +317,18 @@ function parseBoolean(cell: string, what: string): boolean {
 
 // Each optional column, and the fields its cell sets.
 const COLUMN_PARSERS: Readonly<Record<string, (cell: string) => Partial<RecordingHook>>> = {
+  type: (cell) => ({ type: oneOf(cell, TYPES, "a hook type") }),
+  prompt: (cell) => ({ prompt: cell }),
+  model: (cell) => ({ model: cell }),
+  "continue on block": (cell) => ({ continueOnBlock: parseBoolean(cell, "continue on block") }),
   form: (cell) => ({ form: oneOf(cell, FORMS, "a hook form") }),
-  arguments: (cell) => ({ arguments: parseArguments(cell) }),
+  arguments: (cell) => ({ arguments: parseStrings(cell, "arguments") }),
+  url: (cell) => ({ url: cell }),
+  headers: (cell) => ({ headers: parseHeaders(cell) }),
+  "allowed env vars": (cell) => ({ allowedEnvVars: parseStrings(cell, "allowed env vars") }),
+  server: (cell) => ({ server: cell }),
+  tool: (cell) => ({ tool: cell }),
+  input: (cell) => ({ input: parseObject(cell, "input") }),
   output: (cell) => ({ output: cell }),
   "when old string": (cell) => ({ whenOldString: cell }),
   "when last message": (cell) => ({ whenLastMessage: cell }),
@@ -308,10 +393,56 @@ function checkBehavior(hook: RecordingHook): void {
   }
 }
 
+// Throws when a prompt hook sets a column only a command hook can use.
+function checkPromptColumns(hook: RecordingHook, columns: readonly string[]): void {
+  if (hook.type !== "prompt" && hook.type !== "agent") {
+    if (columns.some((column) => PROMPT_ONLY.has(column))) {
+      throw new Error(`the hook ${hook.name} sets a column that needs a prompt hook`);
+    }
+
+    return;
+  }
+
+  const commandColumn = columns.find((column) => !PROMPT_COLUMNS.has(column));
+  if (commandColumn !== undefined) {
+    throw new Error(
+      `the ${hook.type} hook ${hook.name} sets ${commandColumn}, which needs a command hook`,
+    );
+  }
+}
+
+function httpHook(hook: RecordingHook, columns: readonly string[], origin?: string): RecordingHook {
+  const token = "{http hook server}";
+  const invalid = columns.find((column) => !HTTP_COLUMNS.has(column));
+  if (invalid !== undefined) {
+    throw new Error(`the http hook ${hook.name} cannot set ${invalid}`);
+  }
+
+  if (origin === undefined || !hook.url?.startsWith(`${token}/`)) {
+    throw new Error(`the http hook ${hook.name} needs a url starting with ${token}/`);
+  }
+
+  return { ...hook, url: origin + hook.url.slice(token.length) };
+}
+
+// Throws when an MCP tool hook lacks its server or tool or sets a column of
+// another type.
+function checkMcpToolColumns(hook: RecordingHook, columns: readonly string[]): void {
+  const invalid = columns.find((column) => !MCP_TOOL_COLUMNS.has(column));
+  if (invalid !== undefined) {
+    throw new Error(`the mcp_tool hook ${hook.name} cannot set ${invalid}`);
+  }
+
+  if (hook.server === undefined || hook.tool === undefined) {
+    throw new Error(`the mcp_tool hook ${hook.name} needs a server and a tool`);
+  }
+}
+
 // Reads one row: the required cells, then each optional cell that is not empty.
 function parseRow(
   row: readonly string[],
   parsers: ReadonlyArray<readonly [string, (cell: string) => Partial<RecordingHook>]>,
+  origin?: string,
 ): RecordingHook {
   const [name, event, matcher, ...cells] = row;
   if (
@@ -324,13 +455,33 @@ function parseRow(
   }
 
   let hook: RecordingHook = { name: parseName(name), event, matcher };
-  for (const [index, [, parser]] of parsers.entries()) {
+  const columns: string[] = [];
+  for (const [index, [column, parser]] of parsers.entries()) {
     const cell = cells[index] ?? "";
     if (cell !== "") {
       hook = { ...hook, ...parser(cell) };
+      columns.push(column);
     }
   }
 
+  if (hook.type === "http") {
+    return httpHook(hook, columns, origin);
+  }
+
+  if (columns.some((column) => HTTP_ONLY.has(column))) {
+    throw new Error(`the hook ${hook.name} sets a column that needs an http hook`);
+  }
+
+  if (hook.type === "mcp_tool") {
+    checkMcpToolColumns(hook, columns);
+    return hook;
+  }
+
+  if (columns.some((column) => MCP_TOOL_ONLY.has(column))) {
+    throw new Error(`the hook ${hook.name} sets a column that needs an mcp_tool hook`);
+  }
+
+  checkPromptColumns(hook, columns);
   checkBehavior(hook);
   return hook;
 }
@@ -340,14 +491,17 @@ function parseRow(
  * unknown, or repeated column, a malformed cell, a `meets` that names no hook
  * of the table, or an empty table.
  */
-export function parseRecordingHooks(rows: readonly (readonly string[])[]): RecordingHook[] {
+export function parseRecordingHooks(
+  rows: readonly (readonly string[])[],
+  origin?: string,
+): RecordingHook[] {
   const [header, ...body] = rows;
   const parsers = columnParsers(header);
   if (body.length === 0) {
     throw new Error("the hooks table lists no hook");
   }
 
-  const hooks = body.map((row) => parseRow(row, parsers));
+  const hooks = body.map((row) => parseRow(row, parsers, origin));
   const names = new Set(hooks.map((hook) => hook.name));
   for (const hook of hooks) {
     if (hook.meets !== undefined && !names.has(hook.meets)) {
@@ -530,11 +684,44 @@ function handlerCommand(hook: RecordingHook): Record<string, unknown> {
   }
 }
 
-// The handler of `hook`: its command and the handler fields its row sets.
-function recordingHandler(hook: RecordingHook): Record<string, unknown> {
+// Leave $ARGUMENTS in the rule for the installed hook to substitute.
+function promptHandler(hook: RecordingHook): Record<string, unknown> {
   return {
-    type: "command",
-    ...handlerCommand(hook),
+    type: hook.type,
+    prompt: hook.prompt ?? PROMPT_TEXT,
+    model: hook.model,
+    continueOnBlock: hook.continueOnBlock,
+    if: hook.if,
+    ...(hook.timeout === undefined ? {} : { timeout: hook.timeout }),
+  };
+}
+
+// The fields that only the handler type of `hook` has. Only command hooks
+// start the recorder.
+function typedFields(hook: RecordingHook): Record<string, unknown> {
+  if (hook.type === "http") {
+    return {
+      type: "http",
+      url: hook.url,
+      headers: hook.headers,
+      allowedEnvVars: hook.allowedEnvVars,
+    };
+  }
+
+  if (hook.type === "mcp_tool") {
+    return { type: "mcp_tool", server: hook.server, tool: hook.tool, input: hook.input };
+  }
+
+  return { type: "command", ...handlerCommand(hook) };
+}
+
+function recordingHandler(hook: RecordingHook): Record<string, unknown> {
+  if (hook.type === "prompt" || hook.type === "agent") {
+    return promptHandler(hook);
+  }
+
+  return {
+    ...typedFields(hook),
     ...(hook.timeout === undefined ? {} : { timeout: hook.timeout }),
     ...(hook.if === undefined ? {} : { if: hook.if }),
     ...(hook.onFailure === undefined ? {} : { onFailure: hook.onFailure }),
@@ -547,10 +734,10 @@ function recordingHandler(hook: RecordingHook): Record<string, unknown> {
 }
 
 /**
- * Returns the text of a `hooks/hooks.json` that holds `hooks`, one matcher
- * group each, in the order given.
+ * Returns the event map that holds `hooks`, one matcher group each, in the
+ * order given.
  */
-export function recordingHooksText(hooks: readonly RecordingHook[]): string {
+function recordingEventMap(hooks: readonly RecordingHook[]): Record<string, unknown[]> {
   const events: Record<string, unknown[]> = {};
   for (const hook of hooks) {
     const groups = events[hook.event] ?? [];
@@ -558,7 +745,47 @@ export function recordingHooksText(hooks: readonly RecordingHook[]): string {
     events[hook.event] = groups;
   }
 
-  return `${JSON.stringify({ hooks: events }, null, 2)}\n`;
+  return events;
+}
+
+/**
+ * Returns the text of a `hooks/hooks.json` that holds `hooks`, one matcher
+ * group each, in the order given.
+ */
+export function recordingHooksText(hooks: readonly RecordingHook[]): string {
+  return `${JSON.stringify({ hooks: recordingEventMap(hooks) }, null, 2)}\n`;
+}
+
+/**
+ * Writes `files` and the scripts that `hooks` need into the published plugin
+ * `plugin`, makes each script executable, and reads every file back.
+ */
+async function writeRecordingFiles(
+  published: PublishedMarketplace,
+  plugin: string,
+  hooks: readonly RecordingHook[],
+  files: Readonly<Record<string, string>>,
+): Promise<void> {
+  const scripts = hooks
+    .filter(writesScript)
+    .map((hook) => [scriptFile(hook), scriptText(hook)] as const);
+  if (scripts.length > 0 && published.kind !== "dir" && published.kind !== "file") {
+    throw new Error(`script hooks need a dir or file publication, not ${published.kind}`);
+  }
+
+  await writePublishedPluginFiles(published, plugin, {
+    ...files,
+    ...Object.fromEntries(scripts),
+  });
+  const directory = path.join(published.root, "plugins", plugin);
+  await Promise.all(scripts.map(async ([file]) => chmod(path.join(directory, file), 0o755)));
+  await Promise.all(
+    [...Object.entries(files), ...scripts].map(async ([file, text]) => {
+      if ((await readFile(path.join(directory, file), "utf8")) !== text) {
+        throw new Error(`the file ${file} of the plugin ${plugin} does not hold the text written`);
+      }
+    }),
+  );
 }
 
 /**
@@ -571,28 +798,102 @@ export async function publishRecordingHooks(
   plugin: string,
   hooks: readonly RecordingHook[],
 ): Promise<string> {
-  const scripts = hooks
-    .filter(writesScript)
-    .map((hook) => [scriptFile(hook), scriptText(hook)] as const);
-  if (scripts.length > 0 && published.kind !== "dir" && published.kind !== "file") {
-    throw new Error(`script hooks need a dir or file publication, not ${published.kind}`);
+  await writeRecordingFiles(published, plugin, hooks, {
+    "hooks/hooks.json": recordingHooksText(hooks),
+  });
+  return path.join(published.root, "plugins", plugin, "hooks", "hooks.json");
+}
+
+/**
+ * Writes `hooks`, inside the `{ "hooks": ... }` wrapper, to the file `file`
+ * of the published plugin `plugin`, with the scripts the table writes, and
+ * returns the path of that file (HSRC-02). It makes each script executable
+ * and reads every file back.
+ */
+export async function publishRecordingHooksFile(
+  published: PublishedMarketplace,
+  plugin: string,
+  file: string,
+  hooks: readonly RecordingHook[],
+): Promise<string> {
+  await writeRecordingFiles(published, plugin, hooks, { [file]: recordingHooksText(hooks) });
+  return path.join(published.root, "plugins", plugin, file);
+}
+
+/**
+ * Declares `hooks` inline in the `hooks` field of the published plugin's
+ * `.claude-plugin/plugin.json` and writes the scripts the table writes
+ * (HSRC-01). A field that is absent becomes the event map. A field that holds
+ * a value or an array becomes an array of its elements followed by the event
+ * map. Every other key of the manifest stays as it was.
+ */
+export async function publishInlineRecordingHooks(
+  published: PublishedMarketplace,
+  plugin: string,
+  hooks: readonly RecordingHook[],
+): Promise<void> {
+  const file = path.join(".claude-plugin", "plugin.json");
+  const manifest: unknown = JSON.parse(
+    await readFile(path.join(published.root, "plugins", plugin, file), "utf8"),
+  );
+  if (typeof manifest !== "object" || manifest === null || Array.isArray(manifest)) {
+    throw new Error(`the plugin.json of the plugin ${plugin} is not an object`);
   }
 
-  await writePublishedPluginFiles(published, plugin, {
-    "hooks/hooks.json": recordingHooksText(hooks),
-    ...Object.fromEntries(scripts),
-  });
-  const directory = path.join(published.root, "plugins", plugin);
-  await Promise.all(
-    scripts.map(async ([file, text]) => {
-      const target = path.join(directory, file);
-      await chmod(target, 0o755);
-      if ((await readFile(target, "utf8")) !== text) {
-        throw new Error(`the hook script ${file} does not hold the text written`);
-      }
-    }),
+  const events = recordingEventMap(hooks);
+  const field: unknown = Reflect.get(manifest, "hooks");
+  const elements: readonly unknown[] = Array.isArray(field) ? field : [field];
+  const text = JSON.stringify(
+    { ...manifest, hooks: field === undefined ? events : [...elements, events] },
+    null,
+    2,
   );
-  return path.join(directory, "hooks", "hooks.json");
+  await writeRecordingFiles(published, plugin, hooks, { [file]: `${text}\n` });
+}
+
+/**
+ * Declares `hooks` inline, as one event map, in the `hooks` field of the
+ * marketplace entry of the published plugin `plugin`, and writes the scripts
+ * the table writes (HSRC-03, HSRC-04). Every other field of the entry stays.
+ */
+export async function publishEntryRecordingHooks(
+  published: PublishedMarketplace,
+  plugin: string,
+  hooks: readonly RecordingHook[],
+): Promise<void> {
+  await writeRecordingFiles(published, plugin, hooks, {});
+  await setPublishedEntryField(published, plugin, "hooks", recordingEventMap(hooks));
+}
+
+/**
+ * Writes the skill `skill` of the published plugin `plugin`, whose own
+ * frontmatter declares `hooks` as one event map, and the scripts the table
+ * writes (D-RG10-01). The map is JSON on the line of the `hooks` key, which
+ * YAML reads as a flow mapping. `frontmatter` holds more lines of the
+ * frontmatter, such as the `context: fork` of a skill that forks and so starts
+ * no hooks (D-RG10-01), written after the `hooks` line.
+ */
+export async function publishSkillRecordingHooks(
+  published: PublishedMarketplace,
+  plugin: string,
+  skill: string,
+  hooks: readonly RecordingHook[],
+  frontmatter: readonly string[] = [],
+): Promise<void> {
+  const text = [
+    "---",
+    `name: ${skill}`,
+    "description: Runs with its own hooks.",
+    `hooks: ${JSON.stringify(recordingEventMap(hooks))}`,
+    ...frontmatter,
+    "---",
+    "",
+    "Follow the task.",
+    "",
+  ].join("\n");
+  await writeRecordingFiles(published, plugin, hooks, {
+    [path.join("skills", skill, "SKILL.md")]: text,
+  });
 }
 
 /**

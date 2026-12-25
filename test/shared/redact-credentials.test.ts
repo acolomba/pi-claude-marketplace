@@ -5,6 +5,7 @@ import { redactAbsolutePaths } from "../../extensions/pi-claude-marketplace/shar
 import {
   redactCredentials,
   redactUrlSpellings,
+  safeUrlForm,
 } from "../../extensions/pi-claude-marketplace/shared/redact-credentials.ts";
 
 const BODY_36 = "0123456789abcdefghijklmnopqrstuvwxyz";
@@ -465,6 +466,32 @@ describe("redactUrlSpellings", () => {
 
       // assert
       assert.strictEqual(redacted, expected);
+    });
+  }
+});
+
+describe("safeUrlForm", () => {
+  for (const { name, url, expected } of [
+    {
+      name: "D-SG-35 clears the userinfo, the query, and the fragment",
+      url: "https://alice:pw@host/x.git?token=abc#frag",
+      expected: "https://host/x.git",
+    },
+    {
+      name: "D-SG-35 replaces a value that is not a URL",
+      url: "git@host:o/r.git",
+      expected: "[redacted URL]",
+    },
+  ]) {
+    test(name, () => {
+      // arrange
+      const remoteUrl = url;
+
+      // act
+      const safe = safeUrlForm(remoteUrl);
+
+      // assert
+      assert.strictEqual(safe, expected);
     });
   }
 });

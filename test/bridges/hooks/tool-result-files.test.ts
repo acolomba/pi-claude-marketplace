@@ -109,6 +109,18 @@ test("write uses executed content, including an empty string", () => {
   );
 });
 
+test("write names an at-prefixed path as written (D-PFL-02)", () => {
+  assert.deepStrictEqual(
+    fileToolResponse(
+      result("write", { path: "@types/x.d.ts", content: "x" }, [
+        { type: "text", text: "Successfully wrote to @types/x.d.ts" },
+      ]),
+      "/work",
+    ),
+    { filePath: "/work/@types/x.d.ts", content: "x" },
+  );
+});
+
 test("edit gives each pair the actual shared patch as validated hunks", () => {
   const patch =
     "--- file.txt\n+++ file.txt\n@@ -1,1 +1,1 @@\n-old\n+new\n@@ -4,0 +5,1 @@\n+added\n\\ No newline at end of file\n";

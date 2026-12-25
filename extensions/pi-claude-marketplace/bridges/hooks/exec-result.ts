@@ -46,6 +46,12 @@
 // exec layer and the wire protocol set it, and only the failure notices read
 // it. A block, a mutation, and a stop decide something, so they carry none.
 //
+// A `noop` or a `mutate` of a skill's hook may also carry `succeeded`: the
+// run counts as the success that removes a `once` hook (D-RG10-03). A `stop`
+// carries it when a prompt hook finds its stop condition impossible
+// (D-RG17-07). Only the exec layer sets it. Its absence means no success, so
+// a writer that forgets it keeps the hook.
+//
 // The union is a pure leaf -- no imports, no module-level state. NFR-7
 // (discriminated unions + exhaustive `kind` switches with no default arm)
 // drives the shape: any future arm requires updating every `kind`-switch
@@ -61,19 +67,52 @@ export interface PostCompactRun {
   readonly output: string;
 }
 
+/** D-RG12-04: a prompt failure identifies the cause without exposing provider text. */
+export type PromptFailureCause =
+  | "unavailable-model"
+  | "provider-error"
+  | "aborted"
+  | "timeout"
+  | "capacity"
+  | "missing-text"
+  | "incomplete-text"
+  | "invalid-json"
+  | "invalid-fields"
+  | "unavailable-input";
+
+/** D-RG13-03: only the failure category can cross the child boundary. */
+export type AgentFailureCause =
+  | "unavailable-input"
+  | "unavailable-model"
+  | "registration"
+  | "guard"
+  | "delegate"
+  | "timeout"
+  | "capacity"
+  | "tool-budget"
+  | "missing-usage"
+  | "invalid-fields"
+  | "missing-result";
+
 /**
  * D-PG5-10: why a synchronous hook failed without blocking. `exit` holds the
  * stderr of an exit other than 0 and 2, as the hook wrote it;
  * `missing-script` holds the stderr of an exit 2 that names a missing script
  * file (D-PG5-08); `spawn` and `run` hold the error text, with absolute paths
  * redacted, of a command that cannot be spawned and of an exception in the
- * runner.
+ * runner. An HTTP failure holds the error text for the request. An MCP tool
+ * failure holds a sentence of this extension, which can name the declared
+ * server and tool but never quotes the server's answer (D-RG14-03).
  */
 export type HookFailure =
   | { readonly kind: "exit"; readonly stderr: string }
   | { readonly kind: "missing-script"; readonly stderr: string }
   | { readonly kind: "spawn"; readonly error: string }
-  | { readonly kind: "run"; readonly error: string };
+  | { readonly kind: "run"; readonly error: string }
+  | { readonly kind: "http"; readonly error: string }
+  | { readonly kind: "mcp"; readonly error: string }
+  | { readonly kind: "prompt"; readonly cause: PromptFailureCause }
+  | { readonly kind: "agent"; readonly cause: AgentFailureCause };
 
 /**
  * D-60-01: four-arm discriminated outcome type. Every wire-protocol parse
@@ -88,11 +127,15 @@ export type HookExecResult =
       systemMessage?: string;
       readonly postCompactRun?: PostCompactRun;
       readonly failure?: HookFailure;
+      /** D-RG10-03: the run is a success that removes a skill's `once` hook. */
+      readonly succeeded?: true;
     }
   | {
       kind: "block";
       reason?: string;
       fromStderr?: true;
+      /** Requests that Pi end the turn after denying this tool call. */
+      readonly endsTurn?: true;
       /** D-PG6-20: the hook's `hookSpecificOutput.suppressOriginalPrompt: true`. */
       suppressOriginalPrompt?: true;
       additionalContext?: string;
@@ -109,6 +152,8 @@ export type HookExecResult =
       permissionDecisionReason?: string;
       systemMessage?: string;
       readonly postCompactRun?: PostCompactRun;
+      /** D-RG10-03: the run is a success that removes a skill's `once` hook. */
+      readonly succeeded?: true;
     }
   | {
       kind: "stop";
@@ -116,4 +161,6 @@ export type HookExecResult =
       additionalContext?: string;
       systemMessage?: string;
       readonly postCompactRun?: PostCompactRun;
+      /** D-RG10-03: the run is a success that removes a skill's `once` hook. */
+      readonly succeeded?: true;
     };

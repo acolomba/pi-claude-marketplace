@@ -1,192 +1,92 @@
-import { homedir } from "node:os";
-import path from "node:path";
+import { hookDebugLog } from "../shared/debug-log.ts";
 
-import { resolveContainedComponentPath, type ComponentPathResolution } from "./component-paths.ts";
-import { parseHooksConfig, type DroppedHook, type HooksConfig } from "./components/hooks.ts";
+import { recordMcpToolHook } from "./components/hooks/mcp-tool-need.ts";
+import { type AgentHookFlags, recordAgentHook } from "./components/hooks/pi-subagents-need.ts";
+import { composeHooks, type ComposedHooks } from "./hooks-composition.ts";
 
+import type { ComponentPathResolution } from "./component-paths.ts";
+import type {
+  DroppedHook,
+  HooksConfig,
+  MatcherMismatchedHook,
+  MismatchedHook,
+} from "./components/hooks.ts";
+import type { McpToolHookFlags } from "./mcp-implementation.ts";
 import type { StatKindReader } from "./resolver-types.ts";
 
 /** Mutable resolver fields owned by hooks configuration resolution. */
 export interface HooksResolution extends Pick<ComponentPathResolution, "supported" | "notes"> {
   unsupported: string[];
-  hooksConfigPath?: string;
+  /**
+   * HSRC-01 / HSRC-05: the supported subset of the composed hooks of every
+   * source, present when it holds at least one event. Install, update, and
+   * reinstall stage this value.
+   */
+  hooksValue?: HooksConfig;
+  agentHookFlags?: AgentHookFlags;
+  mcpToolHookFlags?: McpToolHookFlags;
+  /** Info lists these hosts separately from the hooks that the plugin stages. */
+  skillHttpHookHosts?: string[];
+  /**
+   * HSRC-05: the declared events of a plugin whose composed hooks stage
+   * nothing, so info still shows each one. Absent when `hooksValue` is set.
+   */
+  hooksDeclaredEvents?: string[];
+  /**
+   * HSRC-02: each file that a manifest path names and that the composer
+   * loaded, relative to the plugin root. The stage step checks each again.
+   */
+  hooksNamedFiles?: string[];
+  /**
+   * HSRC-02 / D-RG2-02: the reason that a hooks source is refused, for the
+   * first note of info. It names the source: `hooks/hooks.json`, a file that
+   * a manifest path names, an inline element of the manifest, or the
+   * marketplace entry's inline object. Never saved.
+   */
+  hooksRefusal?: string;
+  /**
+   * D-CF5-20: the marketplace entry's `hooks` is a path or an array, which is
+   * not read. `hooks` is then unsupported. Never saved.
+   */
+  hooksEntryFormRefused?: true;
   orphanRewake?: boolean;
   droppedHooks?: DroppedHook[];
+  /**
+   * HTYP-01 / D-RG1-02: hooks whose type Claude Code does not run on their
+   * event, in declaration order. They are not unsupported, so they never move
+   * the plugin to `partially-available`.
+   */
+  hookTypeMismatches?: MismatchedHook[];
+  /**
+   * HEVT-02 / D-RG3-02: the running hooks under a PostModelSwitch matcher that
+   * matches no Claude Code model name, one per handler, in declaration order,
+   * those of the plugin's own hooks before those of its skills.
+   * They are staged, so they never move the plugin to `partially-available`.
+   */
+  hookMatcherMismatches?: MatcherMismatchedHook[];
   /** Set when a hooks file declares a hooks module. */
   declaresHookModule?: boolean;
 }
 
-interface ResolvedHooksConfig {
-  readonly value: HooksConfig;
-  readonly dropped: readonly DroppedHook[];
-  readonly declaresModule: boolean;
-}
+/** Lists distinct destinations of admitted HTTP hooks without retaining URL secrets. */
+export function httpHookHosts(config: HooksConfig): string[] {
+  const hosts = new Set<string>();
+  for (const group of Object.values(config).flat()) {
+    for (const handler of group.hooks) {
+      if (handler.type !== "http") {
+        continue;
+      }
 
-interface HooksReadDependencies {
-  readonly statKind: StatKindReader;
-  readonly readFileText: (path: string) => Promise<string>;
-}
-
-const DEFAULT_HOOKS_RELATIVE_PATH = path.join("hooks", "hooks.json");
-
-async function readHooksConfig(
-  hooksPath: string,
-  dependencies: HooksReadDependencies,
-): Promise<{ ok: true; value?: ResolvedHooksConfig } | { ok: false; reason: string }> {
-  if ((await dependencies.statKind(hooksPath)) !== "file") {
-    return { ok: true };
-  }
-
-  // Read failures retain their identity for the outer probe classifier.
-  const raw = await dependencies.readFileText(hooksPath);
-  const cwd = process.cwd();
-  const ifContext = { homedir: homedir(), cwd, projectRoot: cwd };
-  const noopCompileIf = JSON.parse.bind(JSON, "null") as () => null;
-  const parsed = parseHooksConfig(raw, ifContext, noopCompileIf, { skipIfMap: true });
-  if (!parsed.ok) {
-    return { ok: false, reason: `malformed hooks.json: ${parsed.reason}` };
-  }
-
-  return {
-    ok: true,
-    value: {
-      value: parsed.value,
-      dropped: parsed.dropped,
-      declaresModule: parsed.declaresModule,
-    },
-  };
-}
-
-/**
- * Lists the raw hooks-file paths that a `hooks` field names. A string names
- * one file and an array names its string elements. An inline matcher record
- * is not a hooks file, so it names nothing.
- */
-function hooksFieldPaths(field: unknown): readonly string[] {
-  if (typeof field === "string") {
-    return [field];
-  }
-
-  if (Array.isArray(field)) {
-    return field.filter((element): element is string => typeof element === "string");
-  }
-
-  return [];
-}
-
-/**
- * Reports whether one referenced hooks file declares a hooks module. A path
- * that `resolveContainedComponentPath` rejects (absolute, or escaping the
- * plugin root, symlinks included) and a path in `probed` are never read. A
- * missing or unparsable file declares nothing.
- */
-async function referenceDeclaresModule(
-  pluginRoot: string,
-  raw: string,
-  probed: Set<string>,
-  dependencies: HooksReadDependencies,
-): Promise<boolean> {
-  const contained = await resolveContainedComponentPath(pluginRoot, raw, "hooks reference");
-  if (!contained.ok || probed.has(contained.absolutePath)) {
-    return false;
-  }
-
-  probed.add(contained.absolutePath);
-  const hooks = await readHooksConfig(contained.absolutePath, dependencies);
-  return hooks.ok && hooks.value?.declaresModule === true;
-}
-
-/**
- * Reads the hooks files that the entry and then the manifest
- * `hooks` field name, each at most once, for a hooks module. `defaultPath` is
- * never read again.
- */
-async function referencedFilesDeclareModule(
-  input: {
-    readonly pluginRoot: string;
-    readonly entry: { readonly hooks?: unknown };
-    readonly manifest: { readonly hooks?: unknown } | null;
-  },
-  defaultPath: string,
-  dependencies: HooksReadDependencies,
-): Promise<boolean> {
-  const probed = new Set<string>([defaultPath]);
-  const references = [
-    ...hooksFieldPaths(input.entry.hooks),
-    ...hooksFieldPaths(input.manifest?.hooks),
-  ];
-  for (const raw of references) {
-    // eslint-disable-next-line no-await-in-loop -- the first module-declaring hooks file ends the probe
-    if (await referenceDeclaresModule(input.pluginRoot, raw, probed, dependencies)) {
-      return true;
+      const url = typeof handler.url === "string" ? URL.parse(handler.url) : null;
+      if (url === null) {
+        hosts.add("[redacted URL]");
+      } else if (url.protocol === "http:" || url.protocol === "https:") {
+        hosts.add(url.host);
+      }
     }
   }
 
-  return false;
-}
-
-// A `hooks` value of `undefined`, `null`, or `""` declares nothing.
-function declaresHooksValue(value: unknown): boolean {
-  return value !== undefined && value !== null && value !== "";
-}
-
-/**
- * D-CF5-27: Claude Code skips a manifest `hooks` path that resolves to the
- * convention file, because that file loads on its own. A path that
- * `resolveContainedComponentPath` rejects names another file. The check only
- * resolves the path and never reads it.
- */
-async function namesConventionFile(
-  pluginRoot: string,
-  raw: string,
-  defaultPath: string,
-): Promise<boolean> {
-  const contained = await resolveContainedComponentPath(pluginRoot, raw, "hooks reference");
-  return contained.ok && contained.absolutePath === defaultPath;
-}
-
-// One string or array element of a manifest `hooks` field declares hooks that
-// the convention file does not supply: a path to another file, or an inline
-// hooks object.
-async function elementDeclaresOtherHooks(
-  pluginRoot: string,
-  element: unknown,
-  defaultPath: string,
-): Promise<boolean> {
-  if (typeof element === "string" && element !== "") {
-    return !(await namesConventionFile(pluginRoot, element, defaultPath));
-  }
-
-  return declaresHooksValue(element);
-}
-
-/**
- * D-CF5-20: reports whether the marketplace entry or the manifest declares
- * hooks that only the merge Claude Code makes would load. That merge is
- * deferred, because it changes the install, enable, and cascade flows. So
- * the plugin reads as partially available with `unsupported hooks` rather
- * than drop those hooks silently. A
- * marketplace entry `hooks` counts in any form. A manifest `hooks` counts
- * unless every path it names is the convention file (D-CF5-27).
- */
-async function declaresUnloadedHooks(
-  input: {
-    readonly pluginRoot: string;
-    readonly entry: { readonly hooks?: unknown };
-    readonly manifest: { readonly hooks?: unknown } | null;
-  },
-  defaultPath: string,
-): Promise<boolean> {
-  if (declaresHooksValue(input.entry.hooks)) {
-    return true;
-  }
-
-  const field = input.manifest?.hooks;
-  const elements: readonly unknown[] = Array.isArray(field) ? field : [field];
-  const verdicts = await Promise.all(
-    elements.map((element) => elementDeclaresOtherHooks(input.pluginRoot, element, defaultPath)),
-  );
-  return verdicts.includes(true);
+  return [...hosts];
 }
 
 function hasOrphanRewake(config: HooksConfig): boolean {
@@ -205,33 +105,52 @@ function hasOrphanRewake(config: HooksConfig): boolean {
   return false;
 }
 
-function recordHooksConfig(resolution: HooksResolution, hooks: ResolvedHooksConfig): void {
+function recordHooksConfig(
+  resolution: HooksResolution,
+  hooks: Extract<ComposedHooks, { ok: true }>,
+): void {
   if (hooks.dropped.length > 0) {
     resolution.unsupported.push("hooks");
     resolution.droppedHooks = [...hooks.dropped];
   }
 
-  if (Object.keys(hooks.value).length > 0) {
-    resolution.supported.push("hooks");
-    resolution.hooksConfigPath = DEFAULT_HOOKS_RELATIVE_PATH;
-    if (hasOrphanRewake(hooks.value)) {
-      resolution.orphanRewake = true;
+  if (hooks.mismatched.length > 0) {
+    resolution.hookTypeMismatches = [...hooks.mismatched];
+  }
+
+  if (hooks.matcherMismatched.length > 0) {
+    resolution.hookMatcherMismatches = [...hooks.matcherMismatched];
+  }
+
+  if (Object.keys(hooks.value).length === 0) {
+    if (hooks.declaredEvents.length > 0) {
+      resolution.hooksDeclaredEvents = [...hooks.declaredEvents];
     }
+
+    return;
+  }
+
+  resolution.supported.push("hooks");
+  resolution.hooksValue = hooks.value;
+  recordAgentHook(resolution, hooks.value);
+  recordMcpToolHook(resolution, hooks.value, "mcpToolHook");
+  if (hasOrphanRewake(hooks.value)) {
+    resolution.orphanRewake = true;
   }
 }
 
 /**
- * Resolves convention hooks, supportability drops, orphan rewake metadata, and
- * the hooks-module declaration. Only the convention file supplies
- * command hooks. Hooks files that the `hooks` field names are read only for a
- * hooks module, and only when the convention file declares none. Hooks that
- * the entry or the manifest declares besides the convention file add `hooks`
- * to the `unsupported` array once (D-CF5-20).
+ * Resolves the composed hooks of every source, supportability drops, orphan
+ * rewake metadata, and the hooks-module declaration (HSRC-01 to HSRC-04,
+ * D-RG2-01). A module counts when `hooks/hooks.json` or a file that a
+ * plugin.json path names declares one. No file that the marketplace entry
+ * names is ever read: its path and array forms add `hooks` to the
+ * `unsupported` array once (D-CF5-20), as a dropped hook does.
  */
 export async function resolveHooks(
   input: {
     readonly pluginRoot: string;
-    readonly entry: { readonly hooks?: unknown };
+    readonly entry: { readonly name: string; readonly hooks?: unknown };
     readonly manifest: { readonly hooks?: unknown } | null;
     readonly resolution: HooksResolution;
   },
@@ -240,29 +159,30 @@ export async function resolveHooks(
     readonly readFileText: (path: string) => Promise<string>;
   },
 ): Promise<boolean> {
-  const defaultPath = path.join(input.pluginRoot, DEFAULT_HOOKS_RELATIVE_PATH);
-  const hooks = await readHooksConfig(defaultPath, dependencies);
+  const hooks = await composeHooks(
+    { ...input, pluginName: input.entry.name },
+    { ...dependencies, debug: hookDebugLog },
+  );
   if (!hooks.ok) {
-    input.resolution.notes.push(hooks.reason);
+    input.resolution.notes.push(hooks.note);
+    input.resolution.hooksRefusal = hooks.refusal;
     return true;
   }
 
-  if (
-    hooks.value?.declaresModule === true ||
-    (await referencedFilesDeclareModule(input, defaultPath, dependencies))
-  ) {
+  if (hooks.declaresModule) {
     input.resolution.declaresHookModule = true;
   }
 
-  if (hooks.value !== undefined) {
-    recordHooksConfig(input.resolution, hooks.value);
+  recordHooksConfig(input.resolution, hooks);
+  if (hooks.namedFiles.length > 0) {
+    input.resolution.hooksNamedFiles = [...hooks.namedFiles];
   }
 
-  if (
-    !input.resolution.unsupported.includes("hooks") &&
-    (await declaresUnloadedHooks(input, defaultPath))
-  ) {
-    input.resolution.unsupported.push("hooks");
+  if (hooks.entryFormRefused === true) {
+    input.resolution.hooksEntryFormRefused = true;
+    if (!input.resolution.unsupported.includes("hooks")) {
+      input.resolution.unsupported.push("hooks");
+    }
   }
 
   return false;

@@ -64,13 +64,13 @@ Feature: Agent companion missing
       | pi-subagents |
     Given pi-subagents hides its builtin agents
     Given the scripted model plays these steps:
-      | reply                | tool     | arguments         |
-      |                      | subagent | {"action":"list"} |
-      | One agent is listed. |          |                   |
+      | reply                | tool            | arguments |
+      |                      | subagent_agents | {}        |
+      | One agent is listed. |                 |           |
     When the user prompts "List the agents."
     Then the model receives these calls:
-      | call | role        | text                                                                                                                |
-      | 1    | user        | List the agents.                                                                                                    |
-      | 2    | user        | List the agents.                                                                                                    |
-      | 2    | assistant   | tool call subagent {"action":"list"}                                                                                |
-      | 2    | tool result | subagent returned: agent demo:reviewer, aliases pi-claude-marketplace-demo-reviewer: Reviews the files it is given. |
+      | call | role        | text                                                                                                                       |
+      | 1    | user        | List the agents.                                                                                                           |
+      | 2    | user        | List the agents.                                                                                                           |
+      | 2    | assistant   | tool call subagent_agents {}                                                                                               |
+      | 2    | tool result | subagent_agents returned: agent demo:reviewer, aliases pi-claude-marketplace-demo-reviewer: Reviews the files it is given. |

@@ -22,7 +22,7 @@ const PID_SUFFIX = ".pid";
 // How long the stand-in check waits for the stand-ins to exit after Pi stops.
 // The margin covers a loaded CI runner, as the shared Pi's reset does.
 const STAND_IN_EXIT_TIMEOUT_MS = 10_000;
-const STAND_IN_EXIT_POLL_MS = 50;
+const PROCESS_EXIT_POLL_MS = 50;
 
 // A stand-in writes each line with one append, so a read sees a line half
 // written only for a moment; a second covers a loaded CI runner. A line still
@@ -115,6 +115,33 @@ export async function readLogLinesSince(
   return new Map(gained.filter(([, lines]) => lines.length > 0));
 }
 
+// How often a wait for log lines reads the logs again.
+const LOG_POLL_MS = 50;
+
+/**
+ * Reads the lines the logs of `directory` gained since `lengths`, as
+ * `readLogLinesSince()` does, until `finished` accepts them, and returns
+ * them. Fails with `what` when `timeoutMs` passes first.
+ */
+export async function waitForLogLines(
+  directory: string,
+  lengths: ReadonlyMap<string, number>,
+  finished: (logs: ReadonlyMap<string, readonly unknown[]>) => boolean,
+  what: string,
+  timeoutMs: number,
+): Promise<ReadonlyMap<string, readonly unknown[]>> {
+  const deadline = Date.now() + timeoutMs;
+  for (;;) {
+    const logs = await readLogLinesSince(directory, lengths);
+    if (finished(logs)) {
+      return logs;
+    }
+
+    assert.ok(Date.now() < deadline, what);
+    await delay(LOG_POLL_MS);
+  }
+}
+
 // The `*.jsonl` logs in `directory` whose last line has no newline.
 async function logsWithPartialLine(directory: string): Promise<string[]> {
   const names = await logNames(directory);
@@ -131,6 +158,21 @@ export function isRunning(pid: number): boolean {
     // EPERM means the process exists but belongs to another user.
     return !(error instanceof Error && "code" in error && error.code === "ESRCH");
   }
+}
+
+/** Waits at most `timeoutMs` for `pids` to end, and returns those that still run. */
+export async function awaitProcessExits(
+  pids: readonly number[],
+  timeoutMs: number,
+): Promise<readonly number[]> {
+  const deadline = Date.now() + timeoutMs;
+  let running = pids.filter((pid) => isRunning(pid));
+  while (running.length > 0 && Date.now() < deadline) {
+    await delay(PROCESS_EXIT_POLL_MS);
+    running = running.filter((pid) => isRunning(pid));
+  }
+
+  return running;
 }
 
 /** One pid file in a harness directory: its name and the pid it holds. */
@@ -192,7 +234,7 @@ export async function assertStandInsStopped(directory: string): Promise<void> {
   const deadline = Date.now() + STAND_IN_EXIT_TIMEOUT_MS;
   let running = stillRunning(standIns);
   while (running.length > 0 && Date.now() < deadline) {
-    await delay(STAND_IN_EXIT_POLL_MS);
+    await delay(PROCESS_EXIT_POLL_MS);
     running = stillRunning(running);
   }
 

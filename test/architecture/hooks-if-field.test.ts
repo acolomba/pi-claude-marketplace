@@ -7,7 +7,10 @@ import {
   MATCH_ALL_IF,
 } from "../../extensions/pi-claude-marketplace/bridges/hooks/if-field/index.ts";
 import { readHooksJson } from "../../extensions/pi-claude-marketplace/bridges/hooks/index.ts";
-import { createRoutingStateOperations } from "../../extensions/pi-claude-marketplace/bridges/hooks/routing-state.ts";
+import {
+  PLUGIN_HOOK_ORIGIN,
+  createRoutingStateOperations,
+} from "../../extensions/pi-claude-marketplace/bridges/hooks/routing-state.ts";
 import { createHooksRuntime } from "../../extensions/pi-claude-marketplace/bridges/hooks/runtime.ts";
 import { parseHooksConfig } from "../../extensions/pi-claude-marketplace/domain/components/hooks.ts";
 import { asAbsolutePluginRoot } from "../../extensions/pi-claude-marketplace/domain/plugin-root.ts";
@@ -53,6 +56,7 @@ test("parseHooksConfig side-map flows into RoutingEntry predicates in declaratio
       rawMatcher: "",
       handlerDecl: { type: "command", command: "echo bash", if: "Bash(git *)" },
       declarationIndex: 0,
+      origin: PLUGIN_HOOK_ORIGIN,
       predicateKind: "bash",
     },
     {
@@ -65,6 +69,7 @@ test("parseHooksConfig side-map flows into RoutingEntry predicates in declaratio
       rawMatcher: "",
       handlerDecl: { type: "command", command: "echo always" },
       declarationIndex: 1,
+      origin: PLUGIN_HOOK_ORIGIN,
       predicateKind: "match-all",
     },
     {
@@ -77,6 +82,7 @@ test("parseHooksConfig side-map flows into RoutingEntry predicates in declaratio
       rawMatcher: "Read|Edit",
       handlerDecl: { type: "command", command: "echo path", if: "Read(src/**)" },
       declarationIndex: 2,
+      origin: PLUGIN_HOOK_ORIGIN,
       predicateKind: "path-tool",
     },
     {
@@ -89,6 +95,7 @@ test("parseHooksConfig side-map flows into RoutingEntry predicates in declaratio
       rawMatcher: "Read|Edit",
       handlerDecl: { type: "command", command: "echo mcp", if: "mcp__files__read" },
       declarationIndex: 3,
+      origin: PLUGIN_HOOK_ORIGIN,
       predicateKind: "mcp-literal",
     },
   ];
@@ -120,6 +127,7 @@ test("parseHooksConfig side-map flows into RoutingEntry predicates in declaratio
     rawMatcher: row.rawMatcher,
     handlerDecl: row.handlerDecl,
     declarationIndex: row.declarationIndex,
+    origin: row.origin,
     predicateKind: row.ifPredicate.kind,
   }));
 

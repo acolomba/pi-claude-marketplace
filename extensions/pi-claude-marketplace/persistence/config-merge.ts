@@ -3,7 +3,7 @@
 // CFG-02 / D-01 / D-09 / D-18 -- base+local merge producing `MergedConfig`
 // with per-entry provenance.
 //
-// The reducer is a PURE function: no I/O, no `node:fs` imports. A scope has
+// The reducer does no I/O. The loaders read each file before the merge. A scope has
 // two layers: the base layer, whose config is `claude-plugins.json`, and the
 // local layer, whose config is `claude-plugins.local.json`. For marketplace and
 // plugin entries alike the override unit is the FIELD (LAYER-09 / D-MF-03): the
@@ -30,6 +30,9 @@
 // D-16: a dangling plugin reference (a plugin entry whose marketplace name
 // does NOT appear in either marketplaces map) is a VALID merged result. The
 // merge does not abort or filter; reconcile soft-fails per-entry at apply time.
+
+import { lstat } from "node:fs/promises";
+import { basename } from "node:path";
 
 import {
   loadConfig,
@@ -203,6 +206,66 @@ export async function loadMergedScopeConfig(loc: ScopedLocations): Promise<Scope
   const merged = mergeScopeConfigs(baseConfig, localConfig);
 
   return { merged, base, local };
+}
+
+/** D-RG11-02: a missing list leaves that setting unrestricted. */
+export type HttpHookLists =
+  | {
+      readonly status: "read";
+      readonly urls?: readonly string[];
+      readonly envVars?: readonly string[];
+    }
+  | { readonly status: "unreadable"; readonly scope: Scope; readonly file: string };
+
+function appendList(previous: string[] | undefined, added: string[] | undefined) {
+  return added === undefined ? previous : (previous ?? []).concat(added);
+}
+
+// readFile reports ENOENT for a broken symlink. lstat checks the link itself.
+async function missingPolicyFile(path: string): Promise<boolean> {
+  try {
+    await lstat(path);
+    return false;
+  } catch (error: unknown) {
+    return (error as NodeJS.ErrnoException).code === "ENOENT";
+  }
+}
+
+/** Reads both layers of each trusted scope. One invalid file blocks all HTTP hooks. */
+export async function loadHttpHookLists(
+  user: ScopedLocations,
+  trustedProject: ScopedLocations | undefined,
+): Promise<HttpHookLists> {
+  let urls: string[] | undefined;
+  let envVars: string[] | undefined;
+  const scopes = trustedProject ? [user, trustedProject] : [user];
+  const layers = await Promise.all(
+    scopes.flatMap(({ scope, baseConfigJsonPath, localConfigJsonPath }) =>
+      [baseConfigJsonPath, localConfigJsonPath].map(async (path) => {
+        const layer = await loadConfig(path);
+        const unreadable =
+          layer.status === "invalid" ||
+          (layer.status === "absent" && !(await missingPolicyFile(path)));
+        return { scope, path, layer, unreadable };
+      }),
+    ),
+  );
+  for (const { scope, path, layer, unreadable } of layers) {
+    if (unreadable) {
+      return { status: "unreadable", scope, file: basename(path) };
+    }
+
+    if (layer.status === "valid") {
+      urls = appendList(urls, layer.config.allowedHttpHookUrls);
+      envVars = appendList(envVars, layer.config.httpHookAllowedEnvVars);
+    }
+  }
+
+  return {
+    status: "read",
+    ...(urls === undefined ? {} : { urls }),
+    ...(envVars === undefined ? {} : { envVars }),
+  };
 }
 
 /** AAP-04: one config file that can set `autoapply`, with its load result. */

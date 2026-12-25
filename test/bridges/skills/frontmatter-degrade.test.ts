@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
 import {
+  descriptionLine,
   foldWhenToUse,
   setDescriptionScalar,
   synthesizeUnparseableSkill,
@@ -132,6 +133,16 @@ describe("truncate1536", () => {
       assert.strictEqual(truncatedText, expectedTruncatedText);
     });
   }
+});
+
+describe("descriptionLine", () => {
+  test("gives one quoted description line that escapes quote marks and line breaks", () => {
+    // act
+    const line = descriptionLine('say "hi"\nthen stop');
+
+    // assert
+    assert.strictEqual(line, 'description: "say \\"hi\\" then stop"');
+  });
 });
 
 describe("setDescriptionScalar", () => {

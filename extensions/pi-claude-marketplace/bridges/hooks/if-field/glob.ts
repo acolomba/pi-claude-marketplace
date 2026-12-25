@@ -4,8 +4,8 @@
 // matcher. Pure data, no I/O. Compiles upstream Claude permission-rule
 // glob patterns into a discriminated `CompiledBashGlob` /
 // `CompiledPowerShellGlob` / `CompiledPathGlob` shape; the runtime
-// `test()` / `testAbsolute()` methods perform a linear recursive-descent
-// match with no regex compilation of user input.
+// `test()` / `testAbsolute()` methods match token by token with no regex
+// compilation of user input.
 //
 // D-61-01: zero new runtime deps. The surface required by Claude's
 // permission-rule grammar is small -- three metacharacters (`*` segment-
@@ -19,9 +19,9 @@
 // grammar requires.
 //
 // NFR-7: the `GlobToken` union and `PathAnchor` union are both
-// discriminated by `kind`; the `matchTokens` switch and the `resolveAnchor`
-// switch list every arm and carry no default. Adding a new arm without
-// updating the switch red-fails `npm run typecheck` and `npm run lint`.
+// discriminated by `kind`; `stepToken` and the `resolveAnchor` switch
+// handle every arm and carry no default. Adding a new arm without
+// handling it red-fails `npm run typecheck` and `npm run lint`.
 //
 // Pure-and-total contract: `compileBashGlob` and `compilePathGlob` MUST
 // never throw. Malformed input compiles to a literal token run (which
@@ -31,18 +31,13 @@
 // portability regression because plugins that install in upstream Claude
 // Code would not install in Pi-Claude.
 //
-// DoS mitigation: zero alternation and zero quantifier-nesting. `**` is
-// segment-bounded (consumes whole path segments, not arbitrary characters);
-// `*` is segment-local in path mode (cannot consume `/`), but consumes
-// across `/` in Bash mode (CR-01) because Bash subcommands carry path
-// arguments (`rm /tmp/foo`, `cat /etc/passwd`). Single-globstar patterns
-// match in linear `O(pattern.length * text.length)` time; multi-globstar
-// patterns are `O(text.length ** N)` in the worst case where N is the
-// number of `**` tokens in the pattern (each globstar independently
-// scans the whole remainder). Realistic plugin-authored patterns use at
-// most 1-2 globstars and bounded path depths; the architecture test
-// pins the truth-table rows and is the regression gate. Recursion depth
-// is bounded by `text.length`.
+// DoS mitigation: zero alternation and zero quantifier-nesting. `*` is
+// segment-local in path mode (cannot consume `/`), but consumes across `/`
+// in Bash mode (CR-01) because Bash subcommands carry path arguments
+// (`rm /tmp/foo`, `cat /etc/passwd`). The match keeps the set of text
+// positions that each token reaches, so every pattern matches in
+// `O(pattern.length * text.length)` time, with no recursion, whatever
+// its number of stars and globstars.
 //
 // Anchor resolution context: callers pass `{ homedir, cwd, projectRoot }`.
 // On Pi the `ExtensionContext` from `@earendil-works/pi-coding-agent` does
@@ -201,91 +196,100 @@ function tokenize(pattern: string): GlobToken[] {
 // ──────────────────────────────────────────────────────────────────────────
 
 /**
- * Recursive-descent glob match. `literal` consumes its text verbatim;
- * `star` consumes within a single segment in path mode (cannot cross
- * `/`) or across `/` in Bash mode (D-61-04); `globstar` consumes zero or
- * more full segments; `slash` consumes exactly `/`.
- *
- * `crossSegment` is the path/Bash mode flag (CR-01). Path-tool callers
- * pass `false` so `*` stops at `/` (`Read(*.ts)` must not match
- * `src/foo.ts`); Bash callers pass `true` so `*` can consume path
- * arguments (`Bash(rm *)` must match `rm -rf /tmp/foo`).
- *
- * Returns true iff the entire token list matches a prefix of `text` AND
- * the consumed prefix equals `text` (i.e. no unmatched trailing
- * characters). Caller-controlled trailing-anchor semantics live on the
- * caller (see `matchCommandGlob` / `matchPathGlob` for the command
- * word-boundary and path-tail-globstar conventions).
+ * A path-mode `*` from the reachable positions in `from`, the first at
+ * `first`: every later position up to and including the next `/`.
  */
-function matchStar(
-  // fallow-ignore-next-line code-duplication -- reviewed: star and globstar are separate glob operators that share only their scan loop; one flag-driven matcher would be harder to read
-  tokens: readonly GlobToken[],
+function stepSegmentStar(
   text: string,
-  ti: number,
-  xi: number,
-  crossSegment: boolean,
-): boolean {
-  // Consume zero or more chars. Path mode stops at "/"; Bash mode (per
-  // CR-01) keeps going so `Bash(rm *)` matches `rm /tmp/foo`.
-  for (let k = xi; k <= text.length; k++) {
-    if (matchTokens(tokens, text, ti + 1, k, crossSegment)) {
-      return true;
+  from: Uint8Array,
+  first: number,
+  next: Uint8Array,
+): Uint8Array {
+  let open = 0;
+  for (let xi = first; xi <= text.length; xi++) {
+    if (from[xi] === 1) {
+      open = 1;
     }
 
-    if (!crossSegment && text[k] === "/") {
-      return false;
+    next[xi] = open;
+    if (text[xi] === "/") {
+      open = 0;
     }
   }
 
-  return false;
+  return next;
 }
 
-function matchGlobstar(
-  tokens: readonly GlobToken[],
+/**
+ * The text positions that one token can reach from the positions in
+ * `from`. `literal` consumes its text verbatim; `slash` consumes exactly
+ * `/`; `globstar` consumes any run of characters; `star` does the same in
+ * Bash mode and stops at `/` in path mode, so it can still end on the `/`
+ * that stops it.
+ */
+function stepToken(
+  tok: GlobToken,
   text: string,
-  ti: number,
-  xi: number,
+  from: Uint8Array,
   crossSegment: boolean,
-): boolean {
-  // Consume zero or more whole segments. Try every position in remainder.
-  for (let k = xi; k <= text.length; k++) {
-    if (matchTokens(tokens, text, ti + 1, k, crossSegment)) {
-      return true;
+): Uint8Array {
+  const next = new Uint8Array(text.length + 1);
+  const first = from.indexOf(1);
+  if (first < 0) {
+    return next;
+  }
+
+  if (tok.kind === "globstar" || (tok.kind === "star" && crossSegment)) {
+    return next.fill(1, first);
+  }
+
+  if (tok.kind === "star") {
+    return stepSegmentStar(text, from, first, next);
+  }
+
+  const fixed = tok.kind === "slash" ? "/" : tok.text;
+  for (let at = text.indexOf(fixed, first); at >= 0; at = text.indexOf(fixed, at + 1)) {
+    if (from[at] === 1) {
+      next[at + fixed.length] = 1;
     }
   }
 
-  return false;
+  return next;
 }
 
+/**
+ * Glob match. `crossSegment` is the path/Bash mode flag (CR-01).
+ * Path-tool callers pass `false` so `*` stops at `/` (`Read(*.ts)` must
+ * not match `src/foo.ts`); Bash callers pass `true` so `*` can consume
+ * path arguments (`Bash(rm *)` must match `rm -rf /tmp/foo`).
+ *
+ * Returns true iff the whole token list, started at one of `starts`,
+ * consumes the text to its end. The match keeps the set of reachable
+ * text positions token by token, so its cost is at most the pattern
+ * length times the text length, and it does not recurse. A backtracking
+ * match costs exponential time on a rule such as `Bash(x * * * * end)`.
+ */
 function matchTokens(
   tokens: readonly GlobToken[],
   text: string,
-  ti: number,
-  xi: number,
+  starts: readonly number[],
   crossSegment: boolean,
 ): boolean {
-  if (ti === tokens.length) {
-    return xi === text.length;
+  let reach: Uint8Array = new Uint8Array(text.length + 1);
+  for (const start of starts) {
+    reach[start] = 1;
   }
 
-  const tok = tokens[ti];
-  if (tok === undefined) {
-    return false;
+  for (let ti = 0; ti < tokens.length; ti++) {
+    const tok = tokens.at(ti);
+    if (tok === undefined) {
+      return false;
+    }
+
+    reach = stepToken(tok, text, reach, crossSegment);
   }
 
-  switch (tok.kind) {
-    case "literal":
-      return (
-        text.startsWith(tok.text, xi) &&
-        matchTokens(tokens, text, ti + 1, xi + tok.text.length, crossSegment)
-      );
-    case "slash":
-      return text[xi] === "/" && matchTokens(tokens, text, ti + 1, xi + 1, crossSegment);
-    case "star":
-      return matchStar(tokens, text, ti, xi, crossSegment);
-    case "globstar":
-      return matchGlobstar(tokens, text, ti, xi, crossSegment);
-  }
+  return reach[text.length] === 1;
 }
 
 // ──────────────────────────────────────────────────────────────────────────
@@ -339,11 +343,11 @@ function matchCommandGlob(
   subcommand: string,
   trailingWordBoundary: boolean,
 ): boolean {
-  if (matchTokens(tokens, subcommand, 0, 0, true)) {
+  if (matchTokens(tokens, subcommand, [0], true)) {
     return true;
   }
 
-  if (trailingWordBoundary && matchTokens(tokens, subcommand + " ", 0, 0, true)) {
+  if (trailingWordBoundary && matchTokens(tokens, subcommand + " ", [0], true)) {
     return true;
   }
 
@@ -496,7 +500,7 @@ function matchPathGlob(
   absPath: string,
 ): boolean {
   if (anchor.kind === "filesystem-root") {
-    return matchTokens(tokens, absPath, 0, 0, false);
+    return matchTokens(tokens, absPath, [0], false);
   }
 
   const tail = stripBase(absoluteBase, absPath);
@@ -508,26 +512,22 @@ function matchPathGlob(
     case "home":
     case "project-root":
     case "cwd":
-      return matchTokens(tokens, tail, 0, 0, false);
+      return matchTokens(tokens, tail, [0], false);
     case "gitignore-bare": {
-      // Bare filename matches at any depth -- try every segment boundary.
-      let scan = 0;
-      while (scan <= tail.length) {
-        if (matchTokens(tokens, tail, 0, scan, false)) {
-          return true;
-        }
-
-        const nextSlash = tail.indexOf("/", scan);
-        if (nextSlash < 0) {
-          break;
-        }
-
-        scan = nextSlash + 1;
+      // Bare filename matches at any depth: start at every segment boundary.
+      const starts = [0];
+      for (let at = tail.indexOf("/"); at >= 0; at = tail.indexOf("/", at + 1)) {
+        starts.push(at + 1);
       }
 
-      return false;
+      return matchTokens(tokens, tail, starts, false);
     }
   }
+}
+
+// A path of the platform of `pathApi` with `/` separators, as a glob reads it.
+function slashed(p: string, pathApi: typeof path): string {
+  return p.split(pathApi.sep).join("/");
 }
 
 /**
@@ -535,11 +535,18 @@ function matchPathGlob(
  *
  * Resolves the anchor at parse time (`//abs` / `~/` / `./` / `/` /
  * gitignore-bare) against the supplied `PathAnchorContext` so the
- * dispatch hot path performs only string-prefix + token matching.
+ * dispatch hot path performs only string-prefix + token matching. The base
+ * and each path are read with `/` separators, so a rule matches a Windows
+ * path too.
  */
-export function compilePathGlob(raw: string, ctx: PathAnchorContext): CompiledPathGlob {
+export function compilePathGlob(
+  raw: string,
+  ctx: PathAnchorContext,
+  pathApi: typeof path = path,
+): CompiledPathGlob {
   const { anchor, absoluteBase, remaining } = resolveAnchor(raw, ctx);
-  const normalizedBase = absoluteBase === "" ? "" : path.normalize(absoluteBase);
+  const normalizedBase =
+    absoluteBase === "" ? "" : slashed(pathApi.normalize(absoluteBase), pathApi);
   const tokens = tokenize(remaining);
   return {
     raw,
@@ -547,7 +554,7 @@ export function compilePathGlob(raw: string, ctx: PathAnchorContext): CompiledPa
     absoluteBase: normalizedBase,
     tokens,
     testAbsolute(absPath: string): boolean {
-      return matchPathGlob(anchor, normalizedBase, tokens, absPath);
+      return matchPathGlob(anchor, normalizedBase, tokens, slashed(absPath, pathApi));
     },
   };
 }

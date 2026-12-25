@@ -256,10 +256,10 @@ test("stages a source led by a byte-order mark without the marker or a duplicate
   await mkdir(commandsRoot, { recursive: true });
   await writeFile(
     path.join(commandsRoot, "deploy.md"),
-    "\uFEFF---\ndescription: Deploy the service\nmodel: sonnet\n---\nDeploy carefully.\n",
+    "\uFEFF---\ndescription: Deploy the service\npaths: src\n---\nDeploy carefully.\n",
   );
   const expectedDeploy =
-    '---\n"description": "Deploy the service"\n"model": "sonnet"\n' +
+    '---\n"description": "Deploy the service"\n"paths": "src"\n' +
     recordLine(pluginRoot, pluginDataDir, "acme:deploy") +
     "---\nDeploy carefully.\n";
 
@@ -290,7 +290,7 @@ test("stages a source led by a byte-order mark without the marker or a duplicate
         targetPath: path.join(locations.promptsTargetDir, "acme:deploy.md"),
       },
     ],
-    warnings: [{ kind: "discovery", message: "[deploy] dropped fields: model" }],
+    warnings: [{ kind: "discovery", message: "[deploy] dropped fields: paths" }],
     degraded: [],
   });
   assert.strictEqual(deployBytes, expectedDeploy);
@@ -554,7 +554,7 @@ test("neutralizes malformed frontmatter and preserves exact substituted body byt
   // The fallback description is the first body line, cut at 100 characters,
   // so that line names no path: a temporary directory can be longer.
   const malformedSource =
-    "---\ntitle: Deploy: the whole thing\ndescription: never reached\n---\n\n" +
+    "---\ntitle: 'Deploy' the whole thing\ndescription: never reached\n---\n\n" +
     "Run the deployment.\n\nRoot: ${CLAUDE_PLUGIN_ROOT}\n";
   const expectedBytes =
     '---\n"description": "Run the deployment."\n' +
@@ -566,8 +566,8 @@ test("neutralizes malformed frontmatter and preserves exact substituted body byt
     "---\n" +
     `\nRun the deployment.\n\nRoot: ${pluginRoot}\n`;
   const expectedParseError =
-    "Nested mappings are not allowed in compact mappings at line 1, column 8:\n\n" +
-    "title: Deploy: the whole thing\n       ^\n";
+    "Unexpected scalar at node end at line 1, column 17:\n\n" +
+    "title: 'Deploy' the whole thing\n                ^^^^^^^^^^^^^^^\n";
   await mkdir(commandsRoot, { recursive: true });
   await writeFile(path.join(commandsRoot, "bad-command.md"), malformedSource);
 
@@ -833,7 +833,7 @@ test("returns a no-op with the warning when a workflow names the only command", 
   assert.strictEqual(stagingExists, false);
 });
 
-test("D-CF3-09 returns the discover warnings, then each dropped-fields line in command order", async (t) => {
+test("D-CF3-09 and D-RG5-06 return the discover warnings, then every install line in command order", async (t) => {
   // arrange
   const locations = await createProjectLocations(t, "commands-stage-dropped-");
   const pluginRoot = await createPluginRoot(t, "commands-source-dropped-");
@@ -842,12 +842,12 @@ test("D-CF3-09 returns the discover warnings, then each dropped-fields line in c
   await mkdir(path.join(commandsRoot, "tools"), { recursive: true });
   await writeFile(
     path.join(commandsRoot, "acme-tools", "lint.md"),
-    "---\ndescription: Lints.\nmodel: opus\neffort: high\n---\nLint.\n",
+    "---\ndescription: Lints.\npaths: src\neffort: high\n---\nLint.\n",
   );
   await writeFile(path.join(commandsRoot, "tools", "lint.md"), "second prompt\n");
   await writeFile(
     path.join(commandsRoot, "deploy.md"),
-    "---\ndescription: Deploys.\nargument-hint: <env>\n---\nDeploy.\n",
+    "---\ndescription: Deploys.\nargument-hint: <env>\neffort: turbo\nagent: helper\n---\nDeploy.\n",
   );
 
   // act
@@ -872,12 +872,63 @@ test("D-CF3-09 returns the discover warnings, then each dropped-fields line in c
           kind: "discovery",
           message: `command source "tools/lint" in "${commandsRoot}" elides to generated name "acme:tools:lint", already produced by command source "acme-tools/lint"; ignoring duplicate.`,
         },
-        { kind: "discovery", message: "[acme-tools/lint] dropped fields: model, effort" },
+        { kind: "discovery", message: "[acme-tools/lint] dropped fields: paths" },
+        {
+          kind: "discovery",
+          message: `[deploy] unknown effort value "turbo" -- the session's thinking level applies`,
+        },
       ],
     },
   );
   assert.strictEqual(abortLeak, undefined);
 });
+
+for (const { label, sources, forkCount } of [
+  {
+    label: "counts the staged commands whose frontmatter forks",
+    sources: {
+      "scan.md": "---\ndescription: Scans.\ncontext: fork\n---\nScan.\n",
+      "plan.md": "---\ndescription: Plans.\ncontext: fork\nbackground: false\n---\nPlan.\n",
+      "tidy.md": "---\ndescription: Tidies.\ncontext: inline\n---\nTidy.\n",
+    },
+    forkCount: 2,
+  },
+  {
+    label: "leaves the fork count out when no staged command forks",
+    sources: { "tidy.md": "---\ndescription: Tidies.\n---\nTidy.\n" },
+    forkCount: undefined,
+  },
+]) {
+  test(`D-RG6-07 ${label}`, async (t) => {
+    // arrange
+    const locations = await createProjectLocations(t, "commands-stage-forks-");
+    const pluginRoot = await createPluginRoot(t, "commands-source-forks-");
+    const commandsRoot = path.join(pluginRoot, "commands");
+    await mkdir(commandsRoot, { recursive: true });
+    await Promise.all(
+      Object.entries(sources).map(([file, text]) => writeFile(path.join(commandsRoot, file), text)),
+    );
+
+    // act
+    const prepared = await prepareStageCommands(createRemovalOps(), {
+      locations,
+      cwd: locations.scopeRoot,
+      options: undefined,
+      pluginName: PLUGIN_NAME,
+      pluginRoot,
+      pluginDataDir: path.join(locations.scopeRoot, "plugin-data", PLUGIN_NAME),
+      resolved: resolvedFor(pluginRoot),
+    });
+    const abortLeak = await abortPreparedCommands(createRemovalOps(), prepared);
+
+    // assert
+    assert.deepStrictEqual(
+      { has: Object.hasOwn(prepared.result, "forkCount"), forkCount: prepared.result.forkCount },
+      { has: forkCount !== undefined, forkCount },
+    );
+    assert.strictEqual(abortLeak, undefined);
+  });
+}
 
 test("rolls back a partial command commit and removes the staging tree", async (t) => {
   // arrange
@@ -1107,9 +1158,10 @@ test("normalizes lone-CR and repeated malformed blocks to exact body bytes", asy
   const locations = await createProjectLocations(t, "commands-stage-malformed-rows-");
   const pluginRoot = await createPluginRoot(t, "commands-malformed-rows-source-");
   const commandsRoot = path.join(pluginRoot, "commands");
-  const loneCrSource = "---\rbad: one: two\r---\r\rLone CR body.\r";
-  const repeatedSource = "---\nalpha: one: two\n---\n---\nbeta: three: four\n---\nRepeated body.\n";
-  const frontmatterOnlySource = "---\nbad: one: two\n---";
+  const loneCrSource = "---\rbad: 'one' two\r---\r\rLone CR body.\r";
+  const repeatedSource =
+    "---\nalpha: 'one' two\n---\n---\nbeta: 'three' four\n---\nRepeated body.\n";
+  const frontmatterOnlySource = "---\nbad: 'one' two\n---";
   await mkdir(commandsRoot, { recursive: true });
   await writeFile(path.join(commandsRoot, "lone-cr.md"), loneCrSource);
   await writeFile(path.join(commandsRoot, "repeated.md"), repeatedSource);
@@ -1170,8 +1222,8 @@ test("cleans staging when a repeated malformed block reaches the no-opening safe
   const locations = await createProjectLocations(t, "commands-stage-no-opening-");
   const pluginRoot = await createPluginRoot(t, "commands-no-opening-source-");
   const commandsRoot = path.join(pluginRoot, "commands");
-  const repeatedRemainder = "---\nbeta: three: four\n---\nPlain body.\n";
-  const commandSource = `---\nalpha: one: two\n---\n${repeatedRemainder}`;
+  const repeatedRemainder = "---\nbeta: 'three' four\n---\nPlain body.\n";
+  const commandSource = `---\nalpha: 'one' two\n---\n${repeatedRemainder}`;
   let remainderOpeningChecks = 0;
   t.mock.method(
     String.prototype,
@@ -1218,8 +1270,8 @@ test("cleans staging when a repeated malformed block reaches the no-close safegu
   const locations = await createProjectLocations(t, "commands-stage-no-close-");
   const pluginRoot = await createPluginRoot(t, "commands-no-close-source-");
   const commandsRoot = path.join(pluginRoot, "commands");
-  const repeatedRemainder = "---\nbeta: three: four\n---\nPlain body.\n";
-  const commandSource = `---\nalpha: one: two\n---\n${repeatedRemainder}`;
+  const repeatedRemainder = "---\nbeta: 'three' four\n---\nPlain body.\n";
+  const commandSource = `---\nalpha: 'one' two\n---\n${repeatedRemainder}`;
   let remainderCloseSearches = 0;
   t.mock.method(
     String.prototype,

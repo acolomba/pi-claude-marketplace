@@ -14,8 +14,11 @@
  * id reads as its `{tool use <n>}` token from `features/lib/hook-run-tokens.ts`
  * (D-PG6-12). A `transcript_path` that names the saved session file of the
  * run's own session reads as `{session file}` from
- * `features/lib/saved-sessions.ts` (D-PG6-16). A turn that ran no hook is
- * stated by the no-runs step.
+ * `features/lib/saved-sessions.ts` (D-PG6-16), and an `agent_transcript_path`
+ * that names the session file of the run's child as `{child session file}`
+ * (D-FCH-02). An `error` reads with the
+ * tokens of `projectHookError` (D-RG4-03). A turn that ran no hook is stated
+ * by the no-runs step.
  *
  * A hook script that outlives its event also appends a start line and an end
  * line to the harness log `hook-lifecycle.jsonl` (D-BG-12). The lifecycle
@@ -28,7 +31,6 @@
 
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
-import { setTimeout as delay } from "node:timers/promises";
 
 import { type DataTable, Given, Then } from "@cucumber/cucumber";
 
@@ -40,10 +42,16 @@ import {
   recordingHooksText,
 } from "../../lib/hook-files.ts";
 import { HOOK_LIFECYCLE_LOG, HOOK_RUNS_LOG } from "../../lib/hook-recorder.ts";
-import { hookRunTokens } from "../../lib/hook-run-tokens.ts";
+import {
+  agentResponseSession,
+  hookRunTokens,
+  projectAgentTotals,
+  projectHookError,
+  projectPiPid,
+} from "../../lib/hook-run-tokens.ts";
 import { projectTokens } from "../../lib/run-tokens.ts";
-import { projectSessionFile } from "../../lib/saved-sessions.ts";
-import { isRunning } from "../../lib/turn-records.ts";
+import { projectChildSessionFile, projectSessionFile } from "../../lib/saved-sessions.ts";
+import { awaitProcessExits } from "../../lib/turn-records.ts";
 
 import type { HookLifecycleEvent, HookRun } from "../../lib/hook-recorder.ts";
 import type { HookRunTokenOf } from "../../lib/hook-run-tokens.ts";
@@ -57,7 +65,6 @@ const LIFECYCLE_COLUMNS: readonly string[] = ["hook", "phase", "exit code"];
 // How long the no-process step waits for a stopped hook process to exit: the
 // stand-in check's wait, which covers a loaded CI runner.
 const HOOK_EXIT_TIMEOUT_MS = 10_000;
-const HOOK_EXIT_POLL_MS = 50;
 
 // The column of each stdin field: its words, with the two the table names
 // differently. Any other field reads as its words, so it shows up as a
@@ -67,11 +74,17 @@ const STDIN_COLUMNS: Readonly<Record<string, string>> = {
   session_id: "session",
 };
 
-// Names each session id by the order it first appears in, across the runs.
+// Names each session id, the child id of an Agent response and the agent_id
+// of a SubagentStart or SubagentStop run in the main session included, by
+// the order it first appears in, across the runs (D-RG4-05).
 function sessionOrdinals(runs: readonly HookRun[]): Map<string, string> {
   const ordinals = new Map<string, string>();
-  for (const run of runs) {
-    const session = run.stdin.session_id;
+  const sessions = runs.flatMap(({ stdin }) => [
+    stdin.session_id,
+    agentResponseSession(stdin),
+    stdin.agent_id,
+  ]);
+  for (const session of sessions) {
     if (typeof session === "string" && !ordinals.has(session)) {
       const ordinal = SESSION_ORDINALS[ordinals.size];
       assert.ok(ordinal !== undefined, `more sessions than ${SESSION_ORDINALS.length}`);
@@ -100,25 +113,49 @@ function cell(value: unknown, tokens: RunTokens, ordinals: ReadonlyMap<string, s
   return projectTokens("text", embedded, tokens);
 }
 
+// The value of the stdin member `key`, with a session file that the run
+// names read as its token.
+function statedPath(
+  key: string,
+  value: unknown,
+  stdin: HookRun["stdin"],
+  tokens: RunTokens,
+): unknown {
+  switch (key) {
+    case "transcript_path":
+      return projectSessionFile(value, stdin.session_id, tokens);
+    case "agent_transcript_path":
+      return projectChildSessionFile(value, stdin.agent_id);
+    default:
+      return value;
+  }
+}
+
 function runRecord(
   run: HookRun,
   tokens: RunTokens,
   ordinals: ReadonlyMap<string, string>,
   tokenOf: HookRunTokenOf,
+  piPids: ReadonlySet<number>,
 ): Map<string, string> {
   assert.strictEqual(run.event, run.stdin.hook_event_name, "the recorded event is the stdin's");
   return fieldRecord([
     ...Object.entries(run.stdin).map(([key, value]) => {
-      const stated =
-        key === "transcript_path" ? projectSessionFile(value, run.stdin.session_id, tokens) : value;
+      const stated = statedPath(key, value, run.stdin, tokens);
+      const shown = tokenOf(key, stated) ?? cell(stated, tokens, ordinals);
+      const projected = key === "tool_response" ? projectAgentTotals(shown) : shown;
       return [
         STDIN_COLUMNS[key] ?? key.replaceAll("_", " "),
-        tokenOf(key, stated) ?? cell(stated, tokens, ordinals),
+        key === "error" ? projectHookError(projected, process.getuid?.() ?? -1) : projected,
       ] as const;
     }),
     ["arguments", projectTokens("text", run.arguments.join(" "), tokens)],
     ...Object.entries(run.environment).map(
-      ([name, value]) => [name, cell(value, tokens, ordinals)] as const,
+      ([name, value]) =>
+        [
+          name,
+          name === "CLAUDE_PID" ? projectPiPid(value, piPids) : cell(value, tokens, ordinals),
+        ] as const,
     ),
   ]);
 }
@@ -138,7 +175,8 @@ function runsTable(world: ScenarioWorld, table: DataTable): string[][] {
   const runs = (world.requireTurn().logs.get(HOOK_RUNS_LOG) ?? []) as readonly HookRun[];
   const ordinals = sessionOrdinals(runs);
   const tokenOf = hookRunTokens(runs);
-  const records = runs.map((run) => runRecord(run, world.tokens, ordinals, tokenOf));
+  const piPids = world.startedPis();
+  const records = runs.map((run) => runRecord(run, world.tokens, ordinals, tokenOf, piPids));
   const [stated = []] = table.raw();
   return recordTable(stated, records);
 }
@@ -206,14 +244,8 @@ Then(
 // A step that finds no hook pid file would check nothing, so it fails. It
 // reads the processes, not the turn, so it leaves the turn uncompared.
 Then("no hook process is running", async function (this: ScenarioWorld) {
-  const deadline = Date.now() + HOOK_EXIT_TIMEOUT_MS;
   const pids = await readHookScriptPids(this.profileHarness());
   assert.notDeepStrictEqual(pids, [], "no hook process started in this scenario");
-  let running = pids.filter((pid) => isRunning(pid));
-  while (running.length > 0 && Date.now() < deadline) {
-    await delay(HOOK_EXIT_POLL_MS);
-    running = running.filter((pid) => isRunning(pid));
-  }
-
+  const running = await awaitProcessExits(pids, HOOK_EXIT_TIMEOUT_MS);
   assert.deepStrictEqual(running, [], "these hook processes are still running");
 });

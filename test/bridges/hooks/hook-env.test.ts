@@ -6,12 +6,15 @@ import {
   hookPathVars,
   prepareHookEnv,
 } from "../../../extensions/pi-claude-marketplace/bridges/hooks/hook-env.ts";
+import { PLUGIN_HOOK_ORIGIN } from "../../../extensions/pi-claude-marketplace/bridges/hooks/routing-state.ts";
 import { asAbsolutePluginRoot } from "../../../extensions/pi-claude-marketplace/domain/plugin-root.ts";
 import { resolveOptions } from "../../../extensions/pi-claude-marketplace/domain/user-config.ts";
 import { locationsFor } from "../../../extensions/pi-claude-marketplace/persistence/locations.ts";
 
 import type { RoutingEntry } from "../../../extensions/pi-claude-marketplace/bridges/hooks/routing-state.ts";
 import type { HookDispatchContext } from "../../../extensions/pi-claude-marketplace/bridges/hooks/translation-context.ts";
+import type { ScopedLocations } from "../../../extensions/pi-claude-marketplace/persistence/locations.ts";
+import type { TestContext } from "node:test";
 
 test("applies every SessionStart environment precedence layer", async (t) => {
   // arrange
@@ -54,7 +57,7 @@ test("applies every SessionStart environment precedence layer", async (t) => {
   process.env.CLAUDE_ENV_FILE = "process-env-file";
   delete process.env.CLAUDE_CODE_REMOTE;
   process.env.P112_HOOK_ENV_INHERITED = "inherited-value";
-  const processInput = { ...process.env };
+  const { CLAUDE_EFFORT: _inheritedEffort, ...processInput } = process.env;
   const entry = {
     scope: "project",
     marketplace: "catalog",
@@ -65,6 +68,7 @@ test("applies every SessionStart environment precedence layer", async (t) => {
     rawMatcher: "",
     handlerDecl: { type: "command", command: "/bin/true" },
     declarationIndex: 4,
+    origin: PLUGIN_HOOK_ORIGIN,
     ifPredicate: { kind: "match-all" },
     options: resolveOptions(undefined),
   } satisfies RoutingEntry;
@@ -99,6 +103,8 @@ test("applies every SessionStart environment precedence layer", async (t) => {
     CLAUDECODE: "1",
     CLAUDE_CODE_SESSION_ID: "session-alpha",
     CLAUDE_SESSION_ID: "session-alpha",
+    CLAUDE_CODE_CHILD_SESSION: "1",
+    CLAUDE_PID: String(process.pid),
     CLAUDE_ENV_FILE: path.join(
       "/scope/project-alpha",
       ".pi",
@@ -168,7 +174,7 @@ test("omits event-specific keys while preserving a user-scope inherited key", as
   delete process.env.CLAUDE_ENV_FILE;
   delete process.env.CLAUDE_CODE_REMOTE;
   process.env.P112_HOOK_ENV_UNKNOWN = "inherited-unknown-value";
-  const processInput = { ...process.env };
+  const { CLAUDE_EFFORT: _inheritedEffort, ...processInput } = process.env;
   const entry = {
     scope: "user",
     marketplace: "catalog",
@@ -179,6 +185,7 @@ test("omits event-specific keys while preserving a user-scope inherited key", as
     rawMatcher: "shutdown",
     handlerDecl: { type: "command", command: "/bin/true" },
     declarationIndex: 7,
+    origin: PLUGIN_HOOK_ORIGIN,
     ifPredicate: { kind: "match-all" },
     options: resolveOptions(undefined),
   } satisfies RoutingEntry;
@@ -203,6 +210,8 @@ test("omits event-specific keys while preserving a user-scope inherited key", as
     CLAUDECODE: "1",
     CLAUDE_CODE_SESSION_ID: "session-beta",
     CLAUDE_SESSION_ID: "session-beta",
+    CLAUDE_CODE_CHILD_SESSION: "1",
+    CLAUDE_PID: String(process.pid),
   } satisfies NodeJS.ProcessEnv;
 
   // act
@@ -256,6 +265,7 @@ test("restores exact process properties after an unsafe plugin name is refused",
     rawMatcher: "Bash",
     handlerDecl: { type: "command", command: "/bin/true" },
     declarationIndex: 9,
+    origin: PLUGIN_HOOK_ORIGIN,
     ifPredicate: { kind: "match-all" },
     options: resolveOptions(undefined),
   } satisfies RoutingEntry;
@@ -307,6 +317,7 @@ test("gives the three path values that the hook environment exports", async () =
     rawMatcher: "",
     handlerDecl: { type: "command", command: "/bin/true", args: [] },
     declarationIndex: 0,
+    origin: PLUGIN_HOOK_ORIGIN,
     ifPredicate: { kind: "match-all" },
     options: resolveOptions(undefined),
   } satisfies RoutingEntry;
@@ -356,6 +367,7 @@ test("names the session variables by the hook-facing session and the env file by
     rawMatcher: "",
     handlerDecl: { type: "command", command: "/bin/true" },
     declarationIndex: 0,
+    origin: PLUGIN_HOOK_ORIGIN,
     ifPredicate: { kind: "match-all" },
     options: resolveOptions(undefined),
   } satisfies RoutingEntry;
@@ -416,6 +428,7 @@ function optionEntry(options: RoutingEntry["options"]): RoutingEntry {
     rawMatcher: "",
     handlerDecl: { type: "command", command: "/bin/true" },
     declarationIndex: 0,
+    origin: PLUGIN_HOOK_ORIGIN,
     ifPredicate: { kind: "match-all" },
     options,
   };
@@ -533,6 +546,240 @@ test("D-PG10-10: sets option variables over the process and under the lane and s
       },
       pluginRoot: "/plugins/plugin-options",
       session: "session-options",
+    },
+  );
+});
+
+const VARIABLE_CONTEXT = {
+  sessionId: "session-variables",
+  ownSessionId: "session-variables",
+  cwd: "/work/project-variables",
+};
+
+// Sets the given process variables for one case, undefined meaning absent,
+// and restores each one's prior state when the case ends.
+function inheritEnvironment(
+  t: TestContext,
+  inherited: Readonly<Record<string, string | undefined>>,
+): void {
+  const priorEnvironment = Object.keys(inherited).map((key) => ({
+    key,
+    existed: Object.hasOwn(process.env, key),
+    value: process.env[key],
+  }));
+  t.after(() => {
+    for (const prior of priorEnvironment) {
+      if (prior.existed) {
+        process.env[prior.key] = prior.value;
+      } else {
+        Reflect.deleteProperty(process.env, prior.key);
+      }
+    }
+  });
+  for (const [key, value] of Object.entries(inherited)) {
+    if (value === undefined) {
+      Reflect.deleteProperty(process.env, key);
+    } else {
+      process.env[key] = value;
+    }
+  }
+}
+
+function ownValues(
+  environment: NodeJS.ProcessEnv,
+  keys: readonly string[],
+): Record<string, string | undefined> {
+  return Object.fromEntries(
+    keys.filter((key) => Object.hasOwn(environment, key)).map((key) => [key, environment[key]]),
+  );
+}
+
+for (const inherited of [
+  { CLAUDE_CODE_CHILD_SESSION: undefined, CLAUDE_PID: undefined },
+  { CLAUDE_CODE_CHILD_SESSION: "0", CLAUDE_PID: "1" },
+  { CLAUDE_CODE_CHILD_SESSION: "", CLAUDE_PID: "" },
+]) {
+  test(`HVAR-01: gives CLAUDE_CODE_CHILD_SESSION=1 and the Pi pid over inherited ${JSON.stringify(inherited)}`, async (t) => {
+    // arrange
+    inheritEnvironment(t, inherited);
+    const processBefore = { ...process.env };
+    const locations = locationsFor("project", "/scope/project-variables");
+
+    // act
+    const environment = await prepareHookEnv(
+      optionEntry(resolveOptions(undefined)),
+      VARIABLE_CONTEXT,
+      locations,
+    );
+
+    // assert
+    assert.deepStrictEqual(ownValues(environment, ["CLAUDE_CODE_CHILD_SESSION", "CLAUDE_PID"]), {
+      CLAUDE_CODE_CHILD_SESSION: "1",
+      CLAUDE_PID: String(process.pid),
+    });
+    assert.deepStrictEqual({ ...process.env }, processBefore);
+  });
+}
+
+for (const level of ["low", "medium", "high", "xhigh", "max"] as const) {
+  test(`HVAR-02: gives CLAUDE_EFFORT=${level} for the session level ${level} over an inherited value`, async (t) => {
+    // arrange
+    inheritEnvironment(t, { CLAUDE_EFFORT: "inherited-effort" });
+    const processBefore = { ...process.env };
+    const locations = locationsFor("project", "/scope/project-variables");
+
+    // act
+    const environment = await prepareHookEnv(
+      optionEntry(resolveOptions(undefined)),
+      { ...VARIABLE_CONTEXT, effort: { level } },
+      locations,
+    );
+
+    // assert
+    assert.deepStrictEqual(ownValues(environment, ["CLAUDE_EFFORT"]), { CLAUDE_EFFORT: level });
+    assert.deepStrictEqual({ ...process.env }, processBefore);
+  });
+}
+
+test("HVAR-02: removes an inherited CLAUDE_EFFORT when the session has no level", async (t) => {
+  // arrange
+  inheritEnvironment(t, { CLAUDE_EFFORT: "max" });
+  const processBefore = { ...process.env };
+  const locations = locationsFor("project", "/scope/project-variables");
+
+  // act
+  const environment = await prepareHookEnv(
+    optionEntry(resolveOptions(undefined)),
+    VARIABLE_CONTEXT,
+    locations,
+  );
+
+  // assert
+  assert.deepStrictEqual(ownValues(environment, ["CLAUDE_EFFORT"]), {});
+  assert.deepStrictEqual({ ...process.env }, processBefore);
+});
+
+test("HVAR-01, HVAR-02: keeps the per-hook values over a lane addition that names them", async () => {
+  // arrange
+  const locations = locationsFor("project", "/scope/project-variables");
+
+  // act
+  const environment = await prepareHookEnv(
+    optionEntry(resolveOptions(undefined)),
+    { ...VARIABLE_CONTEXT, effort: { level: "medium" } },
+    locations,
+    { CLAUDE_CODE_CHILD_SESSION: "lane", CLAUDE_PID: "lane-pid", CLAUDE_EFFORT: "lane-effort" },
+  );
+
+  // assert
+  assert.deepStrictEqual(
+    ownValues(environment, ["CLAUDE_CODE_CHILD_SESSION", "CLAUDE_PID", "CLAUDE_EFFORT"]),
+    {
+      CLAUDE_CODE_CHILD_SESSION: "1",
+      CLAUDE_PID: String(process.pid),
+      CLAUDE_EFFORT: "medium",
+    },
+  );
+});
+
+for (const { inherited, expected } of [
+  { inherited: "1", expected: { CLAUDE_CODE_SESSION_ATTENDED: "1" } },
+  { inherited: "", expected: { CLAUDE_CODE_SESSION_ATTENDED: "" } },
+  { inherited: undefined, expected: {} },
+]) {
+  test(`D-RG1-01: passes an inherited CLAUDE_CODE_SESSION_ATTENDED of ${JSON.stringify(inherited)} through unchanged`, async (t) => {
+    // arrange
+    inheritEnvironment(t, { CLAUDE_CODE_SESSION_ATTENDED: inherited });
+    const processBefore = { ...process.env };
+    const locations = locationsFor("project", "/scope/project-variables");
+
+    // act
+    const environment = await prepareHookEnv(
+      optionEntry(resolveOptions(undefined)),
+      { ...VARIABLE_CONTEXT, effort: { level: "high" } },
+      locations,
+    );
+
+    // assert
+    assert.deepStrictEqual(ownValues(environment, ["CLAUDE_CODE_SESSION_ATTENDED"]), expected);
+    assert.deepStrictEqual({ ...process.env }, processBefore);
+  });
+}
+
+const SKILL_ORIGIN = {
+  kind: "skill",
+  skill: "demo-guard",
+  start: 1,
+  group: 0,
+  handler: 0,
+} as const;
+
+for (const inherited of [undefined, "", "/inherited/data"]) {
+  test(`D-RG10-03: gives a skill hook the plugin root and the project directory but no CLAUDE_PLUGIN_DATA over inherited ${JSON.stringify(inherited)}`, async (t) => {
+    // arrange
+    inheritEnvironment(t, { CLAUDE_PLUGIN_DATA: inherited });
+    const processBefore = { ...process.env };
+    const entry = { ...optionEntry(resolveOptions(undefined)), origin: SKILL_ORIGIN };
+    const locations = locationsFor("project", "/scope/project-variables");
+
+    // act
+    const environment = await prepareHookEnv(entry, VARIABLE_CONTEXT, locations, {
+      CLAUDE_PLUGIN_DATA: "/lane/data",
+    });
+
+    // assert
+    assert.deepStrictEqual(
+      ownValues(environment, ["CLAUDE_PLUGIN_ROOT", "CLAUDE_PLUGIN_DATA", "CLAUDE_PROJECT_DIR"]),
+      {
+        CLAUDE_PLUGIN_ROOT: "/plugins/plugin-options",
+        CLAUDE_PROJECT_DIR: "/work/project-variables",
+      },
+    );
+    assert.deepStrictEqual({ ...process.env }, processBefore);
+  });
+}
+
+test("D-RG10-03: asks for the plugin data directory of a plugin hook and not of a skill hook", async () => {
+  // arrange
+  const asked: string[][] = [];
+  const locations = {
+    ...locationsFor("project", "/scope/project-variables"),
+    pluginDataDir: (marketplace: string, plugin: string): Promise<string> => {
+      asked.push([marketplace, plugin]);
+      return Promise.resolve("/asked");
+    },
+  } satisfies ScopedLocations;
+  const pluginEntry = optionEntry(resolveOptions(undefined));
+
+  // act
+  const skillEnvironment = await prepareHookEnv(
+    { ...pluginEntry, origin: SKILL_ORIGIN },
+    VARIABLE_CONTEXT,
+    locations,
+  );
+  const askedForSkill = asked.length;
+  const pluginEnvironment = await prepareHookEnv(pluginEntry, VARIABLE_CONTEXT, locations);
+
+  // assert
+  assert.deepStrictEqual(
+    {
+      askedForSkill,
+      asked,
+      skillData: Object.hasOwn(skillEnvironment, "CLAUDE_PLUGIN_DATA"),
+      pluginData: pluginEnvironment.CLAUDE_PLUGIN_DATA,
+    },
+    {
+      askedForSkill: 0,
+      asked: [["catalog", "plugin-options"]],
+      skillData: false,
+      pluginData: path.join(
+        "/scope/project-variables",
+        ".pi",
+        "pi-claude-marketplace",
+        "data",
+        "catalog",
+        "plugin-options",
+      ),
     },
   );
 });

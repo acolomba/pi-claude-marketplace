@@ -757,7 +757,47 @@ test("GEN-03: rejects a state-generation-refused payload that carries a reason",
   assert.strictEqual(valid, false);
 });
 
-const SCOPE_ROOTS_REFUSED_MEMBER = NOTIFICATION_PAYLOAD_SCHEMA.anyOf[25];
+const FORK_RESULT_MEMBER = NOTIFICATION_PAYLOAD_SCHEMA.anyOf[25];
+
+function forkResultPayload(): Record<string, unknown> {
+  return {
+    schemaVersion: 1,
+    origin: { kind: "command", commandId: "skill", invocationId: "skill-run" },
+    kind: "fork-result",
+    severity: "info",
+    needsReload: false,
+    name: "/skill:demo-fork",
+    text: "Done.",
+  };
+}
+
+test("FMRUN-04: accepts a command-origin fork-result payload", () => {
+  // arrange
+  const payload = forkResultPayload();
+
+  // act
+  const errors = leafErrors(FORK_RESULT_MEMBER, payload);
+  const valid = Compile(NOTIFICATION_PAYLOAD_SCHEMA).Check(payload);
+
+  // assert
+  assert.deepStrictEqual(errors, []);
+  assert.strictEqual(valid, true);
+});
+
+test("FMRUN-04: rejects a fork-result payload without the typed token", () => {
+  // arrange
+  const { name: _name, ...payload } = forkResultPayload();
+
+  // act
+  const errors = leafErrors(FORK_RESULT_MEMBER, payload);
+  const valid = Compile(NOTIFICATION_PAYLOAD_SCHEMA).Check(payload);
+
+  // assert
+  assert.deepStrictEqual(errors, [{ keyword: "required", instancePath: "" }]);
+  assert.strictEqual(valid, false);
+});
+
+const SCOPE_ROOTS_REFUSED_MEMBER = NOTIFICATION_PAYLOAD_SCHEMA.anyOf[26];
 
 function scopeRootsRefusedPayload(): Record<string, unknown> {
   return {
@@ -812,7 +852,7 @@ test("ISO-03 / D-SI-01: rejects a scope-roots-refused payload that carries a pat
   assert.strictEqual(valid, false);
 });
 
-const SCOPE_ROOTS_SHARED_MEMBER = NOTIFICATION_PAYLOAD_SCHEMA.anyOf[26];
+const SCOPE_ROOTS_SHARED_MEMBER = NOTIFICATION_PAYLOAD_SCHEMA.anyOf[27];
 
 function scopeRootsSharedPayload(): Record<string, unknown> {
   return {
@@ -849,7 +889,7 @@ test("ISO-01: rejects a scope-roots-shared payload without a relation", () => {
   assert.strictEqual(valid, false);
 });
 
-const WORKFLOW_FOLDER_SHARED_MEMBER = NOTIFICATION_PAYLOAD_SCHEMA.anyOf[27];
+const WORKFLOW_FOLDER_SHARED_MEMBER = NOTIFICATION_PAYLOAD_SCHEMA.anyOf[28];
 
 function workflowFolderSharedPayload(): Record<string, unknown> {
   return {
@@ -1186,6 +1226,38 @@ for (const reason of ["requires mcp", "requires builtin mcp"]) {
 test("D-PG10-06: accepts the options not set reason on a partially-available row", () => {
   // arrange
   const payload = cascadePayloadWith({ ...failedRow(), reasons: ["options not set"] });
+  const validator = Compile(NOTIFICATION_PAYLOAD_SCHEMA);
+
+  // act
+  const valid = validator.Check(payload);
+
+  // assert
+  assert.strictEqual(valid, true, JSON.stringify([...validator.Errors(payload)]));
+});
+
+test("D-RG1-02: accepts the hook type mismatch reason on an installed row", () => {
+  // arrange
+  const payload = cascadePayloadWith({
+    ...failedRow(),
+    status: "installed",
+    reasons: ["hook type mismatch"],
+  });
+  const validator = Compile(NOTIFICATION_PAYLOAD_SCHEMA);
+
+  // act
+  const valid = validator.Check(payload);
+
+  // assert
+  assert.strictEqual(valid, true, JSON.stringify([...validator.Errors(payload)]));
+});
+
+test("D-RG3-02: accepts the hook matcher mismatch reason on an installed row", () => {
+  // arrange
+  const payload = cascadePayloadWith({
+    ...failedRow(),
+    status: "installed",
+    reasons: ["hook matcher mismatch"],
+  });
   const validator = Compile(NOTIFICATION_PAYLOAD_SCHEMA);
 
   // act

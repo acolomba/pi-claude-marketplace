@@ -3,6 +3,7 @@ import test from "node:test";
 
 import { mock, verify, when } from "strong-mock";
 
+import { createAgentToolSource } from "../../../extensions/pi-claude-marketplace/bridges/hooks/agent-tool-source.ts";
 import { createHookToolView } from "../../../extensions/pi-claude-marketplace/bridges/hooks/mcp-tool-view.ts";
 import { captureDebugLog } from "../../platform/debug-log-capture.ts";
 import {
@@ -13,6 +14,10 @@ import {
   toolInfo,
 } from "../../platform/pi-inventory-seed.ts";
 
+import type {
+  AgentToolProof,
+  AgentToolSource,
+} from "../../../extensions/pi-claude-marketplace/bridges/hooks/agent-tool-source.ts";
 import type { ExtensionAPI } from "../../../extensions/pi-claude-marketplace/platform/pi-api.ts";
 import type { ToolInfo } from "@earendil-works/pi-coding-agent";
 
@@ -346,5 +351,288 @@ test("writes the debug line once for each generation's view (HOOKTOOLREAD-01)", 
     { piName: PI_NAME, builtinServer: undefined },
   ]);
   assert.deepStrictEqual(logged, [READ_FAILURE_LINE, READ_FAILURE_LINE]);
+  verify(pi);
+});
+
+// A source proof that answers `proof` for every path and records each path.
+function agentToolSource(own: boolean | AgentToolProof, asked: string[]): AgentToolSource {
+  const proof = typeof own === "boolean" ? (own ? "own" : "foreign") : own;
+  return {
+    isPiSubagents: (sourcePath) => {
+      asked.push(sourcePath);
+      return Promise.resolve(proof === "own");
+    },
+    proofOf: (sourcePath) => {
+      asked.push(sourcePath);
+      return Promise.resolve(proof);
+    },
+  } satisfies AgentToolSource;
+}
+
+function subagentTool(name = "subagent"): ToolInfo {
+  return {
+    ...toolInfo(name),
+    sourceInfo: {
+      origin: "top-level",
+      path: "/peers/pi-subagents/bundle/index.js",
+      scope: "temporary",
+      source: "cli",
+    },
+  } satisfies ToolInfo;
+}
+
+const WORKFLOW_SOURCE = "/peers/pi-dynamic-workflows/extensions/workflow.ts";
+
+function workflowTool(name = "workflow"): ToolInfo {
+  return {
+    ...toolInfo(name),
+    sourceInfo: {
+      origin: "top-level",
+      path: WORKFLOW_SOURCE,
+      scope: "temporary",
+      source: "cli",
+    },
+  } satisfies ToolInfo;
+}
+
+for (const own of [true, false]) {
+  test(`answers ${own} for the subagent tool from the source proof of its path, after one tool read (D-RG4-01)`, async () => {
+    // arrange
+    const pi = mock<ToolSource>({ exactParams: true, name: "extension api" });
+    when(() => pi.getAllTools()).thenReturn([toolInfo("bash"), subagentTool()]);
+    const asked: string[] = [];
+    const hookToolView = createHookToolView(pi, agentToolSource(own, asked));
+
+    // act
+    const agentTool = await hookToolView.agentTool("subagent");
+
+    // assert
+    assert.strictEqual(agentTool, own);
+    assert.deepStrictEqual(asked, ["/peers/pi-subagents/bundle/index.js"]);
+    verify(pi);
+  });
+}
+
+for (const piName of [
+  "subagent_launch",
+  "subagent_workflow",
+  "subagent_resume",
+  "subagent_later_name",
+]) {
+  for (const own of [true, false]) {
+    test(`answers ${own} for the ${piName} tool from the source proof of its path, after one tool read (D-RG4-01, D-RG4-02)`, async () => {
+      // arrange
+      const pi = mock<ToolSource>({ exactParams: true, name: "extension api" });
+      when(() => pi.getAllTools()).thenReturn([
+        toolInfo("bash"),
+        subagentTool(),
+        subagentTool(piName),
+      ]);
+      const asked: string[] = [];
+      const hookToolView = createHookToolView(pi, agentToolSource(own, asked));
+
+      // act
+      const agentTool = await hookToolView.agentTool(piName);
+
+      // assert
+      assert.strictEqual(agentTool, own);
+      assert.deepStrictEqual(asked, ["/peers/pi-subagents/bundle/index.js"]);
+      verify(pi);
+    });
+  }
+}
+
+for (const proof of ["own", "foreign", "unknown"] as const) {
+  test(`D-RG5-04: gives the proof ${proof} of the subagent tool's source, after one tool read`, async () => {
+    // arrange
+    const pi = mock<ToolSource>({ exactParams: true, name: "extension api" });
+    when(() => pi.getAllTools()).thenReturn([subagentTool()]);
+    const asked: string[] = [];
+    const hookToolView = createHookToolView(pi, agentToolSource(proof, asked));
+
+    // act
+    const answer = await hookToolView.agentToolProof("subagent");
+
+    // assert
+    assert.strictEqual(answer, proof);
+    assert.deepStrictEqual(asked, ["/peers/pi-subagents/bundle/index.js"]);
+    verify(pi);
+  });
+}
+
+test("D-RG5-04: proves nothing about the subagent tool when the read of Pi's tools throws", async (t) => {
+  // arrange
+  const logged = captureDebugLog(t);
+  const pi = mock<ToolSource>({ exactParams: true, name: "extension api" });
+  when(() => pi.getAllTools()).thenThrow(new Error("no tools"));
+  const asked: string[] = [];
+  const hookToolView = createHookToolView(pi, agentToolSource(true, asked));
+
+  // act
+  const answer = await hookToolView.agentToolProof("subagent");
+
+  // assert
+  assert.strictEqual(answer, "unknown");
+  assert.deepStrictEqual(asked, []);
+  assert.strictEqual(logged.length, 1);
+  verify(pi);
+});
+
+for (const { label, piName, tools } of [
+  { label: "a tool Pi does not list", piName: "subagent", tools: [toolInfo("bash")] },
+  { label: "a tool of another name", piName: "bash", tools: [] },
+]) {
+  test(`D-RG5-04: proves ${label} foreign`, async () => {
+    // arrange
+    const pi = mock<ToolSource>({ exactParams: true, name: "extension api" });
+    if (tools.length > 0) {
+      when(() => pi.getAllTools()).thenReturn(tools);
+    }
+
+    const asked: string[] = [];
+    const hookToolView = createHookToolView(pi, agentToolSource(true, asked));
+
+    // act
+    const answer = await hookToolView.agentToolProof(piName);
+
+    // assert
+    assert.strictEqual(answer, "foreign");
+    assert.deepStrictEqual(asked, []);
+    verify(pi);
+  });
+}
+
+for (const { name, proof } of ["workflow", "workflow_control"].flatMap((name) =>
+  (["own", "foreign", "unknown"] as const).map((proof) => ({ name, proof })),
+)) {
+  test(`D-RG5-04: gives the proof ${proof} of the ${name} tool's source, after one tool read`, async () => {
+    // arrange
+    const pi = mock<ToolSource>({ exactParams: true, name: "extension api" });
+    when(() => pi.getAllTools()).thenReturn([workflowTool(name)]);
+    const asked: string[] = [];
+    const hookToolView = createHookToolView(pi, agentToolSource(true, []), (sourcePath) => {
+      asked.push(sourcePath);
+      return Promise.resolve(proof);
+    });
+
+    // act
+    const answer = await hookToolView.workflowToolProof(name);
+
+    // assert
+    assert.strictEqual(answer, proof);
+    assert.deepStrictEqual(asked, [WORKFLOW_SOURCE]);
+    verify(pi);
+  });
+}
+
+test("D-RG5-04: proves a tool of another name foreign as a workflow tool, with no read", async () => {
+  // arrange
+  const pi = mock<ToolSource>({ exactParams: true, name: "extension api" });
+  const asked: string[] = [];
+  const hookToolView = createHookToolView(pi, agentToolSource(true, asked), (sourcePath) => {
+    asked.push(sourcePath);
+    return Promise.resolve("own");
+  });
+
+  // act
+  const answer = await hookToolView.workflowToolProof("subagent");
+
+  // assert
+  assert.strictEqual(answer, "foreign");
+  assert.deepStrictEqual(asked, []);
+  verify(pi);
+});
+
+test("reads the package of a source path once for the subagent and subagent_launch tools (D-RG4-01, D-RG4-02)", async () => {
+  // arrange
+  const pi = mock<ToolSource>({ exactParams: true, name: "extension api" });
+  when(() => pi.getAllTools())
+    .thenReturn([subagentTool(), subagentTool("subagent_launch")])
+    .times(2);
+  const read: string[] = [];
+  const agentSource = createAgentToolSource((file) => {
+    read.push(file);
+    return Promise.resolve({ kind: "read", text: '{"name":"pi-subagents"}', truncated: false });
+  });
+  const hookToolView = createHookToolView(pi, agentSource);
+
+  // act
+  const answers = [
+    await hookToolView.agentTool("subagent"),
+    await hookToolView.agentTool("subagent_launch"),
+  ];
+
+  // assert
+  assert.deepStrictEqual(answers, [true, true]);
+  assert.deepStrictEqual(read, ["/peers/pi-subagents/bundle/package.json"]);
+  verify(pi);
+});
+
+for (const piName of ["Agent", "Subagent", "subagents", "my_subagent_launch", "bash"]) {
+  test(`answers false for the tool ${piName} and reads nothing (D-RG4-01)`, async () => {
+    // arrange
+    const pi = mock<ToolSource>({ exactParams: true, name: "extension api" });
+    const asked: string[] = [];
+    const hookToolView = createHookToolView(pi, agentToolSource(true, asked));
+
+    // act
+    const agentTool = await hookToolView.agentTool(piName);
+
+    // assert
+    assert.strictEqual(agentTool, false);
+    assert.deepStrictEqual(asked, []);
+    verify(pi);
+  });
+}
+
+test("answers false for the subagent tool when there is no Pi API to read (D-RG4-01)", async () => {
+  // arrange
+  const asked: string[] = [];
+  const hookToolView = createHookToolView(undefined, agentToolSource(true, asked));
+
+  // act
+  const agentTool = await hookToolView.agentTool("subagent");
+
+  // assert
+  assert.strictEqual(agentTool, false);
+  assert.deepStrictEqual(asked, []);
+});
+
+test("answers false for a subagent tool that Pi does not list (D-RG4-01)", async () => {
+  // arrange
+  const pi = mock<ToolSource>({ exactParams: true, name: "extension api" });
+  when(() => pi.getAllTools()).thenReturn([toolInfo("bash")]);
+  const asked: string[] = [];
+  const hookToolView = createHookToolView(pi, agentToolSource(true, asked));
+
+  // act
+  const agentTool = await hookToolView.agentTool("subagent");
+
+  // assert
+  assert.strictEqual(agentTool, false);
+  assert.deepStrictEqual(asked, []);
+  verify(pi);
+});
+
+test("answers false with one debug line when the tool read throws (D-RG4-01, HOOKTOOLREAD-01)", async (t) => {
+  // arrange
+  const logged = captureDebugLog(t);
+  const pi = mock<ToolSource>({ exactParams: true, name: "extension api" });
+  when(() => pi.getAllTools())
+    .thenThrow(new Error("no session"))
+    .times(2);
+  const asked: string[] = [];
+  const hookToolView = createHookToolView(pi, agentToolSource(true, asked));
+
+  // act
+  const answers = [
+    await hookToolView.agentTool("subagent"),
+    await hookToolView.agentTool("subagent"),
+  ];
+
+  // assert
+  assert.deepStrictEqual(answers, [false, false]);
+  assert.deepStrictEqual(asked, []);
+  assert.deepStrictEqual(logged, [READ_FAILURE_LINE]);
   verify(pi);
 });

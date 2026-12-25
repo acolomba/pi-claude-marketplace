@@ -262,6 +262,7 @@ async function applyMarketplaceRemoves(
         run: opts.run,
         name: op.marketplace,
         completionCache: opts.completionCache,
+        hooksRouting: opts.hooksRouting,
         scope: op.scope,
         cwd: opts.cwd,
         notifications: { mode: "orchestrated" },
@@ -851,9 +852,10 @@ async function declaredDisabledInstalls(
  * D-09-09: on `installed`, one `plugin-installed` outcome is pushed PER
  * cascade member -- every materialized member gets a row under its own
  * marketplace block, keyed by that member's OWN name and marketplace, not
- * the bucket entry's. `postCommitWarnings` and the root ledger run's
- * `installedRowDegradation` signals ride only the member whose key equals the
- * entry's root key, and any member that fell back to its current copy carries
+ * the bucket entry's. `postCommitWarnings` rides only the member whose key
+ * equals the entry's root key; every member carries its own ledger run's
+ * `installedRowDegradation` signals, and any member that fell back to its
+ * current copy carries
  * `dependencyCurrentCopy` (TAGS-02); `alreadyInstalled` members are not
  * carried by the outcome at all and get no row (D-09-11). On `failed`, ONE
  * `plugin-install-failed` outcome is pushed keyed by the DEPENDENCY's own
@@ -917,11 +919,7 @@ async function applyDependencyInstalls(
             result.postCommitWarnings.length > 0 && {
               postCommitWarnings: result.postCommitWarnings,
             }),
-          // The root's own degradation signals, gated on the member being the
-          // root exactly as `postCommitWarnings` is above --
-          // `InstallMissingDependencyOutcome` carries them only for the root's
-          // own ledger run, never per member.
-          ...(member.key === rootKey && installedRowDegradation(result)),
+          ...installedRowDegradation(member),
           // AFILE-04: the cascade's notices ride the root's row, like the
           // warnings above; the root is always a materialized member.
           ...(member.key === rootKey && carriedMcpConfigNotices(result)),
@@ -1029,20 +1027,26 @@ interface PluginToggleAxes {
   }) => Extract<PerEntryOutcome, { kind: "plugin-enable-failed" | "plugin-disable-failed" }>;
 }
 
+type InstalledRowDegradation = Pick<
+  EnableDegradationSignals,
+  "orphanRewake" | "hookTypeMismatch" | "hookMatcherMismatch" | "degradedKinds"
+>;
+
 /**
  * SURF-05 / D-63-08 / WARN-01 / D-86-03: the degradation signals an install
  * outcome carries onto its `(installed)` projection, so the reconcile composer
- * pushes the `orphan rewake` token and raises the row to `warning` with the
- * `malformed skill` / `malformed command` token. Both the config-driven
- * install arm and the reload dependency-install arm spread this one
- * derivation. Omitted when false or empty (NREG-01), mirroring the
+ * pushes the `orphan rewake`, `hook type mismatch` (HTYP-01), and
+ * `hook matcher mismatch` (HEVT-02) tokens and raises the row to `warning`
+ * with the `malformed skill` / `malformed command` token. Both the
+ * config-driven install arm and the reload dependency-install arm spread this
+ * one derivation. Omitted when false or empty (NREG-01), mirroring the
  * `postCommitWarnings` conditional spread at each call site.
  */
-function installedRowDegradation(
-  result: Pick<EnableDegradationSignals, "orphanRewake" | "degradedKinds">,
-): Pick<EnableDegradationSignals, "orphanRewake" | "degradedKinds"> {
+function installedRowDegradation(result: InstalledRowDegradation): InstalledRowDegradation {
   return {
     ...(result.orphanRewake === true && { orphanRewake: true }),
+    ...(result.hookTypeMismatch === true && { hookTypeMismatch: true }),
+    ...(result.hookMatcherMismatch === true && { hookMatcherMismatch: true }),
     ...(result.degradedKinds !== undefined &&
       result.degradedKinds.length > 0 && { degradedKinds: result.degradedKinds }),
   };

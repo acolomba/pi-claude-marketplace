@@ -166,6 +166,7 @@ async function removeMp(
   cascade: typeof cascadeUnstagePlugin = cascadeUnstagePlugin,
 ): Promise<void> {
   await removeMarketplace({
+    hooksRouting: createHooksRouting(createHooksRuntime(), { readHooksJson }),
     ctx: boundary.ctx,
     run: runWithNothingLoaded(),
     name: "mp",
@@ -267,6 +268,7 @@ test("a partial remove persists successes and reports every failure in order", a
 
   // act
   await removeMarketplace({
+    hooksRouting: createHooksRouting(createHooksRuntime(), { readHooksJson }),
     ctx: machineBoundary.ctx,
     run: machineBoundary.run,
     name: "mp",
@@ -404,6 +406,7 @@ test("a failure-only remove keeps every plugin and needs no reload", async (t) =
 
   // act
   await removeMarketplace({
+    hooksRouting: createHooksRouting(createHooksRuntime(), { readHooksJson }),
     ctx: machineBoundary.ctx,
     run: machineBoundary.run,
     name: "mp",

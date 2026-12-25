@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { chmodSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import {
   chmod,
   cp,
@@ -53,6 +53,8 @@ import { createCompletionCache } from "../../../extensions/pi-claude-marketplace
 import { AgentTargetOccupiedError } from "../../../extensions/pi-claude-marketplace/shared/errors-bridges.ts";
 import {
   BridgeStagingError,
+  SkillFrontmatterNodeError,
+  StagedFrontmatterChangedError,
   McpConfigFileError,
   McpServerCollisionError,
   WorkflowTargetOccupiedError,
@@ -730,7 +732,7 @@ export async function seedPathMarketplace(opts: {
       );
     }
 
-    // WR-03: seed hooks payload so the resolver advertises hooksConfigPath
+    // WR-03: seed hooks payload so the resolver advertises hooksValue
     // and the update ledger exercises the cache+rebuild path.
     if (spec.hooksJson !== undefined) {
       const hooksDir = path.join(pluginRoot, "hooks");
@@ -3208,9 +3210,9 @@ test("updateSinglePlugin classifies a version changed after preflight as concurr
   });
 });
 
-test("a hooks source corrupted after intent marking becomes an ordered phase failure", async () => {
+test("a hooks staging refusal after intent marking becomes an ordered phase failure", async () => {
   await withHermeticHome(async () => {
-    const cwd = await createCaseDir("update-hooks-reparse-race-");
+    const cwd = await createCaseDir("update-hooks-staging-race-");
     try {
       // arrange
       const locations = locationsFor("project", cwd);
@@ -3229,20 +3231,16 @@ test("a hooks source corrupted after intent marking becomes an ordered phase fai
         },
         installedVersions: { hello: "1.0.0" },
       });
-      const hooksPath = path.join(
-        seeded.marketplaceRoot,
-        "plugins",
-        "hello",
-        "hooks",
-        "hooks.json",
-      );
+      const outsideDir = path.join(cwd, "outside");
+      mkdirSync(outsideDir);
+      const escapeLink = path.join(seeded.marketplaceRoot, "plugins", "hello", "hooks", "escape");
       const stateWatch = observeStateTransition(
         (state) =>
           state.marketplaces["mp"]?.plugins["hello"]?.compatibility.notes.includes(
             "update-in-progress",
           ) === true,
         () => {
-          writeFileSync(hooksPath, "{ invalid hooks");
+          symlinkSync(outsideDir, escapeLink);
         },
       );
       const { ctx, run, notifications } = makeCtx();
@@ -3261,7 +3259,7 @@ test("a hooks source corrupted after intent marking becomes an ordered phase fai
       assert.equal(notifications.length, 1);
       assert.equal(notifications[0]?.severity, "error");
       assert.match(notifications[0]?.message ?? "", /hooks/);
-      assert.match(notifications[0]?.message ?? "", /re-parse failed/);
+      assert.match(notifications[0]?.message ?? "", /hooks subtree symlink/);
       const record = (await loadState(locations.extensionRoot)).marketplaces["mp"]?.plugins[
         "hello"
       ];
@@ -3719,7 +3717,7 @@ test("PUP-6 / D-18-10 phase-3 failure: bridge commit throws -> aggregate error t
       const allText = notifications[0]?.message ?? "";
       assert.match(
         allText,
-        /Run \/claude:plugin reinstall hello@mp to repair it\./,
+        /Run \/claude:plugin reinstall hello@mp --keep-data to repair it\./,
         `expected RECOVERY_PLUGIN_REINSTALL_PREFIX hint in notification:\n${allText}`,
       );
 
@@ -3898,7 +3896,7 @@ test("WR-01: a CLEANLY-UPDATED predecessor before a phase-3a abort stays visible
         `expected 2 notifications, got ${notifications.length.toString()}: ${notifications.map((n) => n.message).join("\n---\n")}`,
       );
       const failure = notifications.find((n) =>
-        n.message.includes("Run /claude:plugin reinstall zzz@mp to repair it."),
+        n.message.includes("Run /claude:plugin reinstall zzz@mp --keep-data to repair it."),
       );
       assert.ok(failure !== undefined, "the zzz phase-3a failure notification must be present");
       const cascade = notifications.find((n) =>
@@ -5893,7 +5891,7 @@ test("phase3a-commands-fail: command target occupied by directory -> phase3aFail
       const allText = notifications.map((n) => n.message).join("\n");
       assert.match(
         allText,
-        /Run \/claude:plugin reinstall hello@mp to repair it\./,
+        /Run \/claude:plugin reinstall hello@mp --keep-data to repair it\./,
         `expected RECOVERY_PLUGIN_REINSTALL_PREFIX hint somewhere in:\n${allText}`,
       );
 
@@ -5976,7 +5974,7 @@ test("phase3a-agents-fail: a read-only agents directory -> commitPreparedAgents 
       const allText = notifications.map((n) => n.message).join("\n");
       assert.match(
         allText,
-        /Run \/claude:plugin reinstall hello@mp to repair it\./,
+        /Run \/claude:plugin reinstall hello@mp --keep-data to repair it\./,
         `expected RECOVERY_PLUGIN_REINSTALL_PREFIX hint somewhere in:\n${allText}`,
       );
 
@@ -6055,7 +6053,7 @@ test("TR-04 matrix: skills-fails-others-succeed", async () => {
       // assert
       assert.equal(notifications.length, 1);
       const allText = notifications[0]?.message ?? "";
-      assert.match(allText, /Run \/claude:plugin reinstall hello@mp to repair it\./);
+      assert.match(allText, /Run \/claude:plugin reinstall hello@mp --keep-data to repair it\./);
 
       const after = await loadState(locations.extensionRoot);
       const rec = after.marketplaces["mp"]?.plugins["hello"];
@@ -6118,7 +6116,7 @@ test("TR-04 matrix: commands-fails-others-succeed", async () => {
       // assert
       assert.equal(notifications.length, 1);
       const allText = notifications[0]?.message ?? "";
-      assert.match(allText, /Run \/claude:plugin reinstall hello@mp to repair it\./);
+      assert.match(allText, /Run \/claude:plugin reinstall hello@mp --keep-data to repair it\./);
 
       const after = await loadState(locations.extensionRoot);
       const rec = after.marketplaces["mp"]?.plugins["hello"];
@@ -6181,7 +6179,7 @@ test("TR-04 matrix: agents-fails-others-succeed", async () => {
       // assert
       assert.equal(notifications.length, 1);
       const allText = notifications[0]?.message ?? "";
-      assert.match(allText, /Run \/claude:plugin reinstall hello@mp to repair it\./);
+      assert.match(allText, /Run \/claude:plugin reinstall hello@mp --keep-data to repair it\./);
 
       const after = await loadState(locations.extensionRoot);
       const rec = after.marketplaces["mp"]?.plugins["hello"];
@@ -6258,7 +6256,7 @@ test("TR-04 retry: partial-success-state-converges-to-new-version", async () => 
       // assert
       assert.equal(notifications.length, 1);
       const call1Text = notifications[0]?.message ?? "";
-      assert.match(call1Text, /Run \/claude:plugin reinstall hello@mp to repair it\./);
+      assert.match(call1Text, /Run \/claude:plugin reinstall hello@mp --keep-data to repair it\./);
 
       // Intermediate post-state assertion: partial-success state.
       const mid = await loadState(locations.extensionRoot);
@@ -11289,7 +11287,7 @@ test("MENV-04: project-scope update re-derives ${CLAUDE_PLUGIN_ROOT} in mcp.json
  * the record's degraded state one command later, and a bare `(updated)` row
  * would contradict it.
  */
-const UNPARSEABLE_FRONTMATTER = "---\nname: [unterminated\n---\n\n# Bad\nBody.\n";
+const UNPARSEABLE_FRONTMATTER = "---\nname: 'one' two\n---\n\n# Bad\nBody.\n";
 
 test("WR-12: an update whose new source skill will not parse names the kind on the `(updated)` row and takes the warning raise", async () => {
   await withHermeticHome(async () => {
@@ -11750,7 +11748,7 @@ test("D-03 fail-continue: a hooks write that cannot land is aggregated, not thro
       assert.match(body, /hooks/, `the failing bridge must be named in:\n${body}`);
       assert.match(
         body,
-        /Run \/claude:plugin reinstall hello@mp to repair it\./,
+        /Run \/claude:plugin reinstall hello@mp --keep-data to repair it\./,
         `a phase-3 aggregate must carry the recovery hint in:\n${body}`,
       );
 
@@ -12645,7 +12643,7 @@ test("D-PL10-12: a phase-3 update failure retains dependency diagnostics before 
               "",
               "● mp [project]",
               "  ⊘ zzz v1.0.0 → v1.0.1 (failed) {rollback partial}",
-              `    cause: Plugin "zzz" failed during physical replace. Run /claude:plugin reinstall zzz@mp to repair it. -> ${rename}`,
+              `    cause: Plugin "zzz" failed during physical replace. Run /claude:plugin reinstall zzz@mp --keep-data to repair it. -> ${rename}`,
               "    [skills] (rollback failed)",
               `      cause: ${rename}`,
               "",
@@ -14094,7 +14092,7 @@ test("WR-03: a workflows failure reaches the rendered rollback-partial row", asy
       );
       assert.match(
         body,
-        /Run \/claude:plugin reinstall hello@mp to repair it\./,
+        /Run \/claude:plugin reinstall hello@mp --keep-data to repair it\./,
         `a phase-3 aggregate must carry the recovery hint in:\n${body}`,
       );
     } finally {
@@ -14625,7 +14623,7 @@ test("AFILE-04: an update that fails after its MCP commit still reports the remo
             "A plugin operation has failed.\n\n" +
             "● mp [project]\n" +
             "  ⊘ hello v1.0.0 → v1.0.1 (failed) {workflow name taken}\n" +
-            `    cause: Plugin "hello" failed during physical replace. Run /claude:plugin reinstall hello@mp to repair it. -> ${refusal}`,
+            `    cause: Plugin "hello" failed during physical replace. Run /claude:plugin reinstall hello@mp --keep-data to repair it. -> ${refusal}`,
           severity: "error",
         },
         PROJECT_COMMENTS_DROPPED_NOTICE,
@@ -15630,6 +15628,63 @@ test("GLK-02 / D-13: a direct update whose staging error wraps EACCES reads perm
     }
   });
 });
+
+for (const { title, staging, cause } of [
+  {
+    title:
+      "D-RG17-15: a direct update refused for a skill's frontmatter reads unreadable and names the skill",
+    staging: new StagedFrontmatterChangedError('skill "hello-greet"'),
+    cause:
+      'skill "hello-greet" cannot be staged, because writing plugin options, paths and names into its frontmatter would change its keys, its tool limits or its agent',
+  },
+  {
+    title:
+      "D-RG17-15: a direct update refused for skill keys in one node reads unreadable and names the line",
+    staging: new SkillFrontmatterNodeError("name", 2, ["name", "description"], "hello-greet"),
+    cause:
+      'The frontmatter of the skill "hello-greet" holds "name" on line 2 in one node with other keys (name, description); write each key on its own line.',
+  },
+]) {
+  test(title, async () => {
+    await withHermeticHome(async () => {
+      // arrange
+      const cwd = await createCaseDir("update-direct-frontmatter-");
+      try {
+        await seedPathMarketplace({
+          cwd,
+          marketplaceRoot: path.join(cwd, "mp-src"),
+          marketplaceName: "mp",
+          manifestPlugins: { hello: { version: "1.1.0", hasSkill: true } },
+          installedVersions: { hello: "1.0.0" },
+        });
+        const operations = convergeOperations({
+          loadState,
+          saveState: () => Promise.reject(staging),
+        });
+        const { ctx, run, notifications } = makeCtx();
+
+        // act
+        await operations.updatePlugins({
+          ctx,
+          run,
+          scope: "project",
+          cwd,
+          target: { kind: "plugin", plugin: "hello", marketplace: "mp" },
+        });
+
+        // assert
+        assert.deepStrictEqual(notifications, [
+          {
+            message: `A plugin operation has failed.\n\n● mp [project]\n  ⊘ hello v1.0.0 → v1.1.0 (failed) {unreadable}\n    cause: ${cause}`,
+            severity: "error",
+          },
+        ]);
+      } finally {
+        await rm(cwd, { recursive: true, force: true });
+      }
+    });
+  });
+}
 
 test("D-13: a source file convergePlugin cannot read fails the move as permission denied", async () => {
   await withHermeticHome(async () => {

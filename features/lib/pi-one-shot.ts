@@ -29,6 +29,8 @@ export interface OneShotLaunch {
   readonly git: RpcGitEnvironment;
   readonly environment: RpcProfileEnvironment;
   readonly extensions: readonly string[];
+  /** Called with the process id of the one-shot Pi once it is spawned. */
+  readonly onPiStarted?: (pid: number | undefined) => void;
 }
 
 /** The exit code of a one-shot Pi and the two streams it wrote, whole. */
@@ -78,6 +80,7 @@ export async function runOneShotPi(
     env: rpcChildEnvironment(sandbox, launch.git, launch.environment),
     stdio: ["ignore", "pipe", "pipe"],
   });
+  launch.onPiStarted?.(child.pid);
   // A second kill could reach an unrelated group that took the id.
   let groupKilled = false;
   const killGroup = (): void => {

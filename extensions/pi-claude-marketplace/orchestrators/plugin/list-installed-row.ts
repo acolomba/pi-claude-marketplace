@@ -1,3 +1,4 @@
+import { needsPiSubagents } from "../../domain/components/hooks/pi-subagents-need.ts";
 import { parsePluginSource } from "../../domain/source.ts";
 import {
   declaredVersionWithPin,
@@ -65,7 +66,14 @@ function dependenciesFromRecord(
   recorded: RecordedMcpServers,
 ): readonly Dependency[] {
   const dependencies: Dependency[] = [];
-  if (record.resources.agents.length > 0) {
+  if (
+    needsPiSubagents(
+      record.resources.agents.length,
+      record.hookEntries,
+      record.forkCount ?? 0,
+      record,
+    )
+  ) {
     dependencies.push("agents");
   }
 

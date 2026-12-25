@@ -21,16 +21,16 @@ Feature: Agent listing
     Given the user has run "/claude:plugin install demo@fixtures --scope user"
     Given the user has reloaded pi
     Given the scripted model plays these steps:
-      | reply                | tool     | arguments         |
-      |                      | subagent | {"action":"list"} |
-      | One agent is listed. |          |                   |
+      | reply                | tool            | arguments |
+      |                      | subagent_agents | {}        |
+      | One agent is listed. |                 |           |
     When the user prompts "List the agents."
     Then the model receives these calls:
-      | call | role        | text                                                                                                                |
-      | 1    | user        | List the agents.                                                                                                    |
-      | 2    | user        | List the agents.                                                                                                    |
-      | 2    | assistant   | tool call subagent {"action":"list"}                                                                                |
-      | 2    | tool result | subagent returned: agent demo:reviewer, aliases pi-claude-marketplace-demo-reviewer: Reviews the files it is given. |
+      | call | role        | text                                                                                                                       |
+      | 1    | user        | List the agents.                                                                                                           |
+      | 2    | user        | List the agents.                                                                                                           |
+      | 2    | assistant   | tool call subagent_agents {}                                                                                               |
+      | 2    | tool result | subagent_agents returned: agent demo:reviewer, aliases pi-claude-marketplace-demo-reviewer: Reviews the files it is given. |
 
   Scenario: The list keeps pi-subagents' own agents beside a bridged one
     Given pi runs with the scripted model and these companions:
@@ -48,16 +48,16 @@ Feature: Agent listing
     Given the user has run "/claude:plugin install demo@fixtures --scope user"
     Given the user has reloaded pi
     Given the scripted model plays these steps:
-      | reply                  | tool     | arguments         |
-      |                        | subagent | {"action":"list"} |
-      | The agents are listed. |          |                   |
+      | reply                  | tool            | arguments |
+      |                        | subagent_agents | {}        |
+      | The agents are listed. |                 |           |
     When the user prompts "List the agents."
     Then the model receives these calls:
-      | call | role        | text                                                                                                                                          |
-      | 1    | user        | List the agents.                                                                                                                              |
-      | 2    | user        | List the agents.                                                                                                                              |
-      | 2    | assistant   | tool call subagent {"action":"list"}                                                                                                          |
-      | 2    | tool result | subagent returned: agent demo:reviewer, aliases pi-claude-marketplace-demo-reviewer: Reviews the files it is given.\npi-subagents' own agents |
+      | call | role        | text                                                                                                                                                 |
+      | 1    | user        | List the agents.                                                                                                                                     |
+      | 2    | user        | List the agents.                                                                                                                                     |
+      | 2    | assistant   | tool call subagent_agents {}                                                                                                                         |
+      | 2    | tool result | subagent_agents returned: agent demo:reviewer, aliases pi-claude-marketplace-demo-reviewer: Reviews the files it is given.\npi-subagents' own agents |
 
   Scenario: Agents without a description are listed with Claude Code's fallback
     Given pi runs with the scripted model and these companions:
@@ -77,16 +77,16 @@ Feature: Agent listing
     Given the user has run "/claude:plugin install demo@fixtures --scope user"
     Given the user has reloaded pi
     Given the scripted model plays these steps:
-      | reply                  | tool     | arguments         |
-      |                        | subagent | {"action":"list"} |
-      | The agents are listed. |          |                   |
+      | reply                  | tool            | arguments |
+      |                        | subagent_agents | {}        |
+      | The agents are listed. |                 |           |
     When the user prompts "List the agents."
     Then the model receives these calls:
-      | call | role        | text                                                                                                                                                                                                                                                                        |
-      | 1    | user        | List the agents.                                                                                                                                                                                                                                                            |
-      | 2    | user        | List the agents.                                                                                                                                                                                                                                                            |
-      | 2    | assistant   | tool call subagent {"action":"list"}                                                                                                                                                                                                                                        |
-      | 2    | tool result | subagent returned: agent demo:dashed, aliases pi-claude-marketplace-demo-dashed: Use it for audits.\nagent demo:noted, aliases pi-claude-marketplace-demo-noted: Use it to review code.\nagent demo:plain, aliases pi-claude-marketplace-demo-plain: Agent from demo plugin |
+      | call | role        | text                                                                                                                                                                                                                                                                               |
+      | 1    | user        | List the agents.                                                                                                                                                                                                                                                                   |
+      | 2    | user        | List the agents.                                                                                                                                                                                                                                                                   |
+      | 2    | assistant   | tool call subagent_agents {}                                                                                                                                                                                                                                                       |
+      | 2    | tool result | subagent_agents returned: agent demo:dashed, aliases pi-claude-marketplace-demo-dashed: Use it for audits.\nagent demo:noted, aliases pi-claude-marketplace-demo-noted: Use it to review code.\nagent demo:plain, aliases pi-claude-marketplace-demo-plain: Agent from demo plugin |
 
   Scenario: Agents of the same name in two plugins are listed under their own plugin names
     Given pi runs with the scripted model and these companions:
@@ -111,16 +111,16 @@ Feature: Agent listing
     Given the user has run "/claude:plugin install tools@fixtures --scope user"
     Given the user has reloaded pi
     Given the scripted model plays these steps:
-      | reply                  | tool     | arguments         |
-      |                        | subagent | {"action":"list"} |
-      | The agents are listed. |          |                   |
+      | reply                  | tool            | arguments |
+      |                        | subagent_agents | {}        |
+      | The agents are listed. |                 |           |
     When the user prompts "List the agents."
     Then the model receives these calls:
-      | call | role        | text                                                                                                                                                                                                                    |
-      | 1    | user        | List the agents.                                                                                                                                                                                                        |
-      | 2    | user        | List the agents.                                                                                                                                                                                                        |
-      | 2    | assistant   | tool call subagent {"action":"list"}                                                                                                                                                                                    |
-      | 2    | tool result | subagent returned: agent demo:reviewer, aliases pi-claude-marketplace-demo-reviewer: Reviews the files it is given.\nagent tools:reviewer, aliases pi-claude-marketplace-tools-reviewer: Reviews the tools it is given. |
+      | call | role        | text                                                                                                                                                                                                                           |
+      | 1    | user        | List the agents.                                                                                                                                                                                                               |
+      | 2    | user        | List the agents.                                                                                                                                                                                                               |
+      | 2    | assistant   | tool call subagent_agents {}                                                                                                                                                                                                   |
+      | 2    | tool result | subagent_agents returned: agent demo:reviewer, aliases pi-claude-marketplace-demo-reviewer: Reviews the files it is given.\nagent tools:reviewer, aliases pi-claude-marketplace-tools-reviewer: Reviews the tools it is given. |
 
   Scenario: Agent files in subfolders are listed under their folder names
     Given pi runs with the scripted model and these companions:
@@ -140,16 +140,16 @@ Feature: Agent listing
     Given the user has run "/claude:plugin install demo@fixtures --scope user"
     Given the user has reloaded pi
     Given the scripted model plays these steps:
-      | reply                  | tool     | arguments         |
-      |                        | subagent | {"action":"list"} |
-      | The agents are listed. |          |                   |
+      | reply                  | tool            | arguments |
+      |                        | subagent_agents | {}        |
+      | The agents are listed. |                 |           |
     When the user prompts "List the agents."
     Then the model receives these calls:
-      | call | role        | text                                                                                                                                                                                                                                                                                                                                                              |
-      | 1    | user        | List the agents.                                                                                                                                                                                                                                                                                                                                                  |
-      | 2    | user        | List the agents.                                                                                                                                                                                                                                                                                                                                                  |
-      | 2    | assistant   | tool call subagent {"action":"list"}                                                                                                                                                                                                                                                                                                                              |
-      | 2    | tool result | subagent returned: agent demo:review:deep:nested-x, aliases pi-claude-marketplace-demo-review-deep-nested-x: Reviews the code in depth.\nagent demo:review:security, aliases pi-claude-marketplace-demo-review-security: Checks the code for security problems.\nagent demo:reviewer, aliases pi-claude-marketplace-demo-reviewer: Reviews the files it is given. |
+      | call | role        | text                                                                                                                                                                                                                                                                                                                                                                     |
+      | 1    | user        | List the agents.                                                                                                                                                                                                                                                                                                                                                         |
+      | 2    | user        | List the agents.                                                                                                                                                                                                                                                                                                                                                         |
+      | 2    | assistant   | tool call subagent_agents {}                                                                                                                                                                                                                                                                                                                                             |
+      | 2    | tool result | subagent_agents returned: agent demo:review:deep:nested-x, aliases pi-claude-marketplace-demo-review-deep-nested-x: Reviews the code in depth.\nagent demo:review:security, aliases pi-claude-marketplace-demo-review-security: Checks the code for security problems.\nagent demo:reviewer, aliases pi-claude-marketplace-demo-reviewer: Reviews the files it is given. |
 
   Scenario: Hidden and upper-case agent files are listed as Claude Code lists them
     Given pi runs with the scripted model and these companions:
@@ -169,16 +169,16 @@ Feature: Agent listing
     Given the user has run "/claude:plugin install demo@fixtures --scope user"
     Given the user has reloaded pi
     Given the scripted model plays these steps:
-      | reply                  | tool     | arguments         |
-      |                        | subagent | {"action":"list"} |
-      | The agents are listed. |          |                   |
+      | reply                  | tool            | arguments |
+      |                        | subagent_agents | {}        |
+      | The agents are listed. |                 |           |
     When the user prompts "List the agents."
     Then the model receives these calls:
-      | call | role        | text                                                                                                                                                                                                                                                                                                                      |
-      | 1    | user        | List the agents.                                                                                                                                                                                                                                                                                                          |
-      | 2    | user        | List the agents.                                                                                                                                                                                                                                                                                                          |
-      | 2    | assistant   | tool call subagent {"action":"list"}                                                                                                                                                                                                                                                                                      |
-      | 2    | tool result | subagent returned: agent demo:.hidden, aliases pi-claude-marketplace-demo-.hidden: Works in a hidden file.\nagent demo:.hiddendir:inside, aliases pi-claude-marketplace-demo-.hiddendir-inside: Works in a hidden folder.\nagent demo:UPPER.MD, aliases pi-claude-marketplace-demo-UPPER.MD: Works in an upper-case file. |
+      | call | role        | text                                                                                                                                                                                                                                                                                                                             |
+      | 1    | user        | List the agents.                                                                                                                                                                                                                                                                                                                 |
+      | 2    | user        | List the agents.                                                                                                                                                                                                                                                                                                                 |
+      | 2    | assistant   | tool call subagent_agents {}                                                                                                                                                                                                                                                                                                     |
+      | 2    | tool result | subagent_agents returned: agent demo:.hidden, aliases pi-claude-marketplace-demo-.hidden: Works in a hidden file.\nagent demo:.hiddendir:inside, aliases pi-claude-marketplace-demo-.hiddendir-inside: Works in a hidden folder.\nagent demo:UPPER.MD, aliases pi-claude-marketplace-demo-UPPER.MD: Works in an upper-case file. |
 
   Scenario: A file without the markdown extension is not listed as an agent
     Given pi runs with the scripted model and these companions:
@@ -197,16 +197,16 @@ Feature: Agent listing
     Given the user has run "/claude:plugin install demo@fixtures --scope user"
     Given the user has reloaded pi
     Given the scripted model plays these steps:
-      | reply                | tool     | arguments         |
-      |                      | subagent | {"action":"list"} |
-      | One agent is listed. |          |                   |
+      | reply                | tool            | arguments |
+      |                      | subagent_agents | {}        |
+      | One agent is listed. |                 |           |
     When the user prompts "List the agents."
     Then the model receives these calls:
-      | call | role        | text                                                                                                                |
-      | 1    | user        | List the agents.                                                                                                    |
-      | 2    | user        | List the agents.                                                                                                    |
-      | 2    | assistant   | tool call subagent {"action":"list"}                                                                                |
-      | 2    | tool result | subagent returned: agent demo:reviewer, aliases pi-claude-marketplace-demo-reviewer: Reviews the files it is given. |
+      | call | role        | text                                                                                                                       |
+      | 1    | user        | List the agents.                                                                                                           |
+      | 2    | user        | List the agents.                                                                                                           |
+      | 2    | assistant   | tool call subagent_agents {}                                                                                               |
+      | 2    | tool result | subagent_agents returned: agent demo:reviewer, aliases pi-claude-marketplace-demo-reviewer: Reviews the files it is given. |
 
   Scenario: A declared agent file is listed under its own name
     Given pi runs with the scripted model and these companions:
@@ -233,16 +233,16 @@ Feature: Agent listing
     Given the user has run "/claude:plugin install demo@fixtures --scope user"
     Given the user has reloaded pi
     Given the scripted model plays these steps:
-      | reply                | tool     | arguments         |
-      |                      | subagent | {"action":"list"} |
-      | One agent is listed. |          |                   |
+      | reply                | tool            | arguments |
+      |                      | subagent_agents | {}        |
+      | One agent is listed. |                 |           |
     When the user prompts "List the agents."
     Then the model receives these calls:
-      | call | role        | text                                                                                                                        |
-      | 1    | user        | List the agents.                                                                                                            |
-      | 2    | user        | List the agents.                                                                                                            |
-      | 2    | assistant   | tool call subagent {"action":"list"}                                                                                        |
-      | 2    | tool result | subagent returned: agent demo:security, aliases pi-claude-marketplace-demo-security: Checks the code for security problems. |
+      | call | role        | text                                                                                                                               |
+      | 1    | user        | List the agents.                                                                                                                   |
+      | 2    | user        | List the agents.                                                                                                                   |
+      | 2    | assistant   | tool call subagent_agents {}                                                                                                       |
+      | 2    | tool result | subagent_agents returned: agent demo:security, aliases pi-claude-marketplace-demo-security: Checks the code for security problems. |
 
   Scenario: An agent whose folder name flattens onto another agent's file name is reported as skipped
     Given the marketplace "fixtures" is published as a dir source
@@ -263,7 +263,7 @@ Feature: Agent listing
       | marketplace name | marketplace scope | id            | name | status    | reasons               | scope | version |
       | fixtures         | user              | demo@fixtures | demo | installed | requires pi-subagents | user  | 1.0.0   |
 
-  Scenario: A reload advertises each bridged agent to the parent model
+  Scenario: After a reload the parent model finds each bridged agent in pi-subagents' agent list
     Given pi runs with the scripted model and these companions:
       | companion    |
       | pi-subagents |
@@ -280,13 +280,13 @@ Feature: Agent listing
     Given the user has run "/claude:plugin install demo@fixtures --scope user"
     Given the user has reloaded pi
     Given the scripted model plays these steps:
-      | reply                                   |
-      | I can use the auditor and the reviewer. |
+      | reply                                   | tool            | arguments |
+      |                                         | subagent_agents | {}        |
+      | I can use the auditor and the reviewer. |                 |           |
     When the user prompts "Which agents can you use?"
-    Then the model call 1 advertises these agents:
-      | name          | description                    |
-      | demo:auditor  | Audits the build.              |
-      | demo:reviewer | Reviews the files it is given. |
     Then the model receives these calls:
-      | call | role | text                      |
-      | 1    | user | Which agents can you use? |
+      | call | role        | text                                                                                                                                                                                                          |
+      | 1    | user        | Which agents can you use?                                                                                                                                                                                     |
+      | 2    | user        | Which agents can you use?                                                                                                                                                                                     |
+      | 2    | assistant   | tool call subagent_agents {}                                                                                                                                                                                  |
+      | 2    | tool result | subagent_agents returned: agent demo:auditor, aliases pi-claude-marketplace-demo-auditor: Audits the build.\nagent demo:reviewer, aliases pi-claude-marketplace-demo-reviewer: Reviews the files it is given. |

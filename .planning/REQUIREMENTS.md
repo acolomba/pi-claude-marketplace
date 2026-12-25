@@ -114,7 +114,7 @@ The production extension must work independently of files in `.planning/`.
 - [ ] **PBL-04**: Browse selection survives filtering, paging and tab changes. The install shortcut includes eligible hidden selections and reports their count. Users can inspect a batch and return without losing options.
 - [ ] **PBL-05**: Batch installation accounts for every selected item. Installed or unavailable items leave the selection. Recoverable failures remain eligible without reinstalling successes.
 - [ ] **PBL-06**: Space and the detail action enable or disable the intended installed record. Users see the effective state, including any overriding layer and dependency consequences.
-- [ ] **PBL-07**: Update and Reinstall target one plugin, a marketplace or the selected scopes and configurations. Honor supported options, disabled records, partial upgrades, skipped work and version changes.
+- [ ] **PBL-07**: Update and Reinstall target one plugin, a marketplace or the selected scopes and configurations. Honor supported options, disabled records, partial upgrades, skipped work and version changes. Reinstall offers Keep data, as `reinstall --keep-data` does (D-RG17-17).
 - [ ] **PBL-08**: Uninstall previews the actual consequences, offers Keep data when relevant and starts with Prune checked. Cancel has focus. Confirming preserves records, data and dependencies that remain required.
 - [ ] **PBL-09**: Prune supports a scoped dry run and execution. Only eligible orphan dependencies disappear, including when disabled dependents or explicit roots must be retained.
 

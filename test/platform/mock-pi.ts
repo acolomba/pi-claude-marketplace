@@ -59,6 +59,9 @@ export function makeMockPi(
     registerTool: (): void => {
       // Not exercised by the e2e assertions.
     },
+    registerMessageRenderer: (): void => {
+      // Not exercised by the e2e assertions.
+    },
     on: (
       event: string,
       handler: (event: unknown, ctx: ExtensionContext) => Promise<ResourceDiscoverResult>,

@@ -147,13 +147,16 @@ export interface MpRemovePartialOutcome extends OutcomeBase {
  * `PluginInstalledMessage` arm fires soft-dep markers correctly when companion
  * extensions are unloaded.
  *
- * WR-04: the two ledger-degradation signals are INHERITED from the shared shape
+ * WR-04: the ledger-degradation signals are INHERITED from the shared shape
  * rather than re-declared here, so all three ledger-driven arms (install,
  * enable, backfill) read one vocabulary and none can be given a signal the
  * others silently lack. `orphanRewake` pushes one `orphan rewake` token onto the
  * row -- one per plugin regardless of N orphan handlers -- and moves no severity
- * channel; `degradedKinds` pushes one `malformed skill` / `malformed command`
- * token per kind and raises the row from `info` to `warning`. A
+ * channel; `hookTypeMismatch` pushes one `hook type mismatch` token the same way
+ * (HTYP-01, D-RG1-02), and `hookMatcherMismatch` one `hook matcher mismatch`
+ * token after it (HEVT-02, D-RG3-02); `degradedKinds` pushes one `malformed skill` /
+ * `malformed command` token per kind and raises the row from `info` to
+ * `warning`. A
  * degraded-but-installed component keeps the `(installed)` row: NOT
  * `(partially-installed)`, which is for DROPPED supported components.
  */
@@ -161,7 +164,10 @@ export interface PluginInstalledOutcome
   extends
     PluginOutcomeBase,
     CloneNoted,
-    Pick<EnableDegradationSignals, "orphanRewake" | "degradedKinds"> {
+    Pick<
+      EnableDegradationSignals,
+      "orphanRewake" | "hookTypeMismatch" | "hookMatcherMismatch" | "degradedKinds"
+    > {
   readonly kind: "plugin-installed";
   readonly version?: string;
   readonly dependencies: readonly Dependency[];
@@ -208,7 +214,7 @@ export interface PluginInstalledOutcome
  * selects the `(partially-installed)` row (partial re-materialize, still degraded).
  *
  * WR-04: the growth move runs the same class of ledger the install and enable
- * arms run, so it INHERITS the same two ledger-degradation signals rather than
+ * arms run, so it INHERITS the same ledger-degradation signals rather than
  * declaring a narrower vocabulary of its own. Without them, a promotion of a
  * plugin whose `hooks.json` declares `rewakeMessage` without `asyncRewake: true`
  * -- or whose skill frontmatter is unparseable -- would render a clean row
@@ -220,7 +226,10 @@ export interface PluginBackfilledOutcome
   extends
     PluginOutcomeBase,
     CloneNoted,
-    Pick<EnableDegradationSignals, "orphanRewake" | "degradedKinds"> {
+    Pick<
+      EnableDegradationSignals,
+      "orphanRewake" | "hookTypeMismatch" | "hookMatcherMismatch" | "degradedKinds"
+    > {
   readonly kind: "plugin-backfilled";
   readonly version?: string;
   /**

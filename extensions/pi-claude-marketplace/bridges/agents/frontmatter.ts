@@ -14,8 +14,8 @@
 // Pi's parseFrontmatter, as Claude Code reads it (D-PG7-01). A quoted value
 // loses its quote marks, a comment after a value is not part of it, and a YAML
 // list arrives as its items joined with a comma. When the first parse fails,
-// the shared single-line repair quotes the values YAML refuses and the block
-// is parsed once more, with only the last copy of a repeated key (D-PG7-19);
+// the shared repair quotes the one-line values YAML refuses and the block is
+// parsed once more, with only the last copy of a repeated key (D-PG7-19);
 // when that fails too, the agent has no fields (D-PG7-02, D-PG7-04). Every
 // value reaches the converter as a string (D-PG7-05).
 //
@@ -35,11 +35,9 @@ import { parseFrontmatter } from "../../platform/pi-api.ts";
 import { stripBom } from "../../shared/bom.ts";
 import { errorMessage } from "../../shared/errors.ts";
 import {
-  blankEarlierDuplicateKeys,
-  colonRepairTrigger,
   emitSafeDoubleQuotedScalar,
   extractBodyAfterFrontmatter,
-  repairSingleLineScalars,
+  repairFrontmatter,
 } from "../../shared/frontmatter-repair.ts";
 import { setOwn } from "../../shared/own-key.ts";
 
@@ -144,29 +142,7 @@ export interface ParsedFrontmatter {
   readonly parseError?: string;
 }
 
-/** D-PG7-02: the one-line plain values, besides a colon, that YAML refuses at their start. */
-const AGENT_REPAIR_OPENER = /^[*&!%@`]/;
-
-/**
- * D-PG7-02 as amended: the agents trigger of `repairSingleLineScalars`. It
- * adds the openers that make YAML refuse a plain value, so `tools: *` still
- * reads as every tool (D-CF4-08).
- */
-function agentRepairTrigger(value: string): boolean {
-  return colonRepairTrigger(value) || AGENT_REPAIR_OPENER.test(value);
-}
-
 type PiParsedFrontmatter = ReturnType<typeof parseFrontmatter>;
-
-/**
- * D-PG7-01: the text of the second parse. The repair keeps the last copy of a
- * repeated key, as Claude Code's YAML reader does (D-PG7-19), and quotes the
- * one-line values YAML refuses. Both change lines in place, so the repaired
- * text keeps the source's line count.
- */
-function repairedText(text: string): string {
-  return repairSingleLineScalars(blankEarlierDuplicateKeys(text), agentRepairTrigger);
-}
 
 /**
  * D-PG7-01: parse first, as Claude Code does, so a comment after a value is
@@ -184,7 +160,7 @@ function parseSource(
     return { parsed: parseFrontmatter(text) };
   } catch (error: unknown) {
     const unmarked = stripBom(text);
-    const repaired = repairedText(unmarked);
+    const repaired = repairFrontmatter(unmarked, parseFrontmatter);
     if (repaired === unmarked) {
       return { parseError: errorMessage(error) };
     }
@@ -304,6 +280,16 @@ export type GeneratedToolsFields =
     };
 
 /**
+ * D-RG15-01: pi-subagents' memory field. `path` is relative to the memory
+ * folder of the scope: `.pi/agent-memory/` of the project, or `agent-memory/`
+ * of Pi's agent folder. It comes from `agentMemoryPath`, so it needs no quotes.
+ */
+export interface GeneratedMemoryField {
+  readonly scope: "project" | "user";
+  readonly path: string;
+}
+
+/**
  * Structured frontmatter fields for a generated agent. Identifiers
  * (name, model, tools, thinking, skills) are drawn from validated enums or
  * assertSafeName-checked tokens; only `description` is free text and goes
@@ -324,6 +310,7 @@ export type GeneratedFrontmatterFields = {
    * `false` for a foreground one. Absent leaves pi-subagents' own default.
    */
   readonly async?: boolean;
+  readonly memory?: GeneratedMemoryField;
 } & GeneratedToolsFields;
 
 /**
@@ -369,7 +356,8 @@ export interface GeneratedProvenanceFields {
  * skills, skillPath (only when skills is
  * non-empty), systemPromptMode, inheritProjectContext, inheritSkills,
  * advertise, async (only when set; the converter sets only `true`, D-PG3-01,
- * D-CF6-10), then the `provenance` mapping (generatedBy, sourcePlugin, sourceAgent,
+ * D-CF6-10), memory (only when set, with its scope and path, D-RG15-01), then
+ * the `provenance` mapping (generatedBy, sourcePlugin, sourceAgent,
  * sourcePath, originalModel [only when defined], droppedFields,
  * droppedTools, warnings -- each list field inline `[]` when empty or a
  * `    - item` block when non-empty).
@@ -466,8 +454,16 @@ export function emitGeneratedAgentFrontmatter(input: {
     lines.push(`async: ${frontmatter.async ? "true" : "false"}`);
   }
 
+  if (frontmatter.memory !== undefined) {
+    lines.push(
+      "memory:",
+      `  scope: ${frontmatter.memory.scope}`,
+      `  path: ${frontmatter.memory.path}`,
+    );
+  }
+
   // T-d8i-01: provenance folded under a single `provenance` mapping,
-  // appended after advertise and async, inside the frontmatter -- so pi-subagents'
+  // appended after advertise, async, and memory, inside the frontmatter -- so pi-subagents'
   // parser stores-and-ignores it and the child subagent's system prompt (the
   // body, verbatim) never sees it. The nested keys and list items carry
   // leading whitespace, so pi-subagents' `^([\w-]+):` key regex skips them

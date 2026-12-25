@@ -241,7 +241,7 @@ test("skips a skill whose frontmatter does not parse", async (t) => {
   const rules = await writeSkill(
     root,
     "rules",
-    "---\ndescription: [unclosed\n---\nFollow the rules.\n",
+    "---\ndescription: 'one' two\n---\nFollow the rules.\n",
   );
 
   // act
@@ -261,6 +261,33 @@ test("parses a skill whose source starts with a byte order mark", async (t) => {
     root,
     "rules",
     "﻿---\ndescription: Marked rules.\n---\nFollow the rules.\n",
+  );
+
+  // act
+  const preloads = await readSkillPreloads(preloadInput(root, [rules]));
+
+  // assert
+  assert.deepStrictEqual(
+    preloads,
+    new Map<string, SkillPreload>([
+      [
+        "acme-rules",
+        {
+          kind: "inline",
+          text: `Base directory for this skill: ${TARGET_ROOT}/acme-rules\n\nFollow the rules.`,
+        },
+      ],
+    ]),
+  );
+});
+
+test("D-RG17-09: preloads a marked skill whose frontmatter only the repair reads", async (t) => {
+  // arrange
+  const root = await createPluginTree(t);
+  const rules = await writeSkill(
+    root,
+    "rules",
+    "\uFEFF---\ndescription: The rules.\ndisallowed-tools: *\n---\nFollow the rules.\n",
   );
 
   // act

@@ -115,9 +115,9 @@ Feature: Plugin component directories
       """
     Given the marketplace "fixtures" is added to the user scope
     Given the scripted model plays these steps:
-      | reply                | tool     | arguments         |
-      |                      | subagent | {"action":"list"} |
-      | One agent is listed. |          |                   |
+      | reply                | tool            | arguments |
+      |                      | subagent_agents | {}        |
+      | One agent is listed. |                 |           |
     When the user runs "/claude:plugin install demo@fixtures --scope user"
     Then the command reports these results:
       | kind       | severity | needs reload | header                                                           | lines                                                                |
@@ -129,11 +129,11 @@ Feature: Plugin component directories
     When the user reloads pi
     When the user prompts "List the agents."
     Then the model receives these calls:
-      | call | role        | text                                                                                      |
-      | 1    | user        | List the agents.                                                                          |
-      | 2    | user        | List the agents.                                                                          |
-      | 2    | assistant   | tool call subagent {"action":"list"}                                                      |
-      | 2    | tool result | subagent returned: agent demo:new, aliases pi-claude-marketplace-demo-new: The new agent. |
+      | call | role        | text                                                                                             |
+      | 1    | user        | List the agents.                                                                                 |
+      | 2    | user        | List the agents.                                                                                 |
+      | 2    | assistant   | tool call subagent_agents {}                                                                     |
+      | 2    | tool result | subagent_agents returned: agent demo:new, aliases pi-claude-marketplace-demo-new: The new agent. |
 
   Scenario: A declared workflows path replaces the workflows folder
     Given pi runs with the scripted model and these companions:

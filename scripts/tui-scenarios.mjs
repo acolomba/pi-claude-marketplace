@@ -110,7 +110,7 @@ function readLeftOut(offers, step) {
 
   if (part === "these hooks") {
     const [{ event, matcher }, ...others] = table(step);
-    assert.deepEqual([event, matcher, others], ["Notification", "", []]);
+    assert.deepEqual([event, matcher, others], ["ConfigChange", "", []]);
     leave({ kind: "Hook: " + event }, "unsupported hooks");
     return;
   }

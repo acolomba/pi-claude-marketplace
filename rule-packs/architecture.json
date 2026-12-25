@@ -66,6 +66,23 @@
       "message": "NFR-11: import the Pi API through platform/pi-api.ts, the single audit point for peer-version bumps."
     },
     {
+      "id": "pi-ai-chokepoint",
+      "kind": "banned-import",
+      "specifiers": [
+        "@earendil-works/pi-ai",
+        "@earendil-works/pi-ai/models",
+        "@earendil-works/pi-ai/session-resources",
+        "@earendil-works/pi-ai/compat",
+        "@earendil-works/pi-ai/oauth",
+        "@earendil-works/pi-ai/bedrock-provider",
+        "@earendil-works/pi-ai/bun-oauth",
+        "@earendil-works/pi-ai/lazy-bedrock-provider",
+        "@earendil-works/pi-ai/lazy-oauth"
+      ],
+      "files": ["extensions/pi-claude-marketplace/**"],
+      "message": "D-RG12-01: use ExtensionContext.modelRegistry through platform/pi-api.ts for all model calls. The extension cannot import pi-ai directly."
+    },
+    {
       "id": "isomorphic-git-chokepoint",
       "kind": "banned-import",
       "specifiers": ["isomorphic-git"],
@@ -110,11 +127,32 @@
       "id": "no-network-modules",
       "kind": "banned-import",
       "specifiers": [
+        "node:dns",
+        "dns",
+        "node:dns/promises",
+        "dns/promises",
         "node:http",
         "node:https",
         "http",
         "https",
-        "node:net",
+        "node:net"
+      ],
+      "files": ["extensions/pi-claude-marketplace/**"],
+      "exclude": ["extensions/pi-claude-marketplace/platform/http-hook-request.ts"],
+      "message": "IL-4 / NFR-5 / D-RG11-03: only platform/http-hook-request.ts can import HTTP, HTTPS, DNS and types from node:net."
+    },
+    {
+      "id": "http-hook-net-types-only",
+      "kind": "banned-import",
+      "specifiers": ["node:net"],
+      "ignoreTypeOnly": true,
+      "files": ["extensions/pi-claude-marketplace/platform/http-hook-request.ts"],
+      "message": "D-RG11-03: use import type for node:net. Send HTTP hooks through node:http or node:https."
+    },
+    {
+      "id": "no-other-network-modules",
+      "kind": "banned-import",
+      "specifiers": [
         "net",
         "node:tls",
         "tls",
@@ -125,7 +163,7 @@
         "undici"
       ],
       "files": ["extensions/pi-claude-marketplace/**"],
-      "message": "IL-4 / NFR-5: the extension opens no network connection of its own. Git traffic goes through platform/git.ts and the git subprocesses platform/git-process.ts starts, and a hosted marketplace catalog is downloaded through platform/hosted-manifest-fetch.ts."
+      "message": "IL-4 / NFR-5 / D-RG11-03: the extension cannot import TCP, TLS, datagram, HTTP/2 or Undici clients."
     },
     {
       "id": "fetch-chokepoint",

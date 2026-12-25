@@ -3,6 +3,7 @@ import { describe, test } from "node:test";
 
 import {
   findMcpServer,
+  hookMcpServerKey,
   mcpServerEntries,
   type McpServerEntry,
   type McpServerNamesReader,
@@ -278,5 +279,59 @@ describe("findMcpServer", () => {
 
     // assert
     assert.deepStrictEqual(server, { name: "plugin:demo:stub", source: "plugin" });
+  });
+});
+
+describe("hookMcpServerKey", () => {
+  const guard: McpServerEntry = {
+    builtinServer: "plugin_demo_guard",
+    adapterKey: "plugin_demo_guard_",
+    server: { name: "plugin:demo:guard", source: "plugin" },
+  };
+  const dotted: McpServerEntry = {
+    builtinServer: "plugin_my-plugin_v1_my-server_v2",
+    adapterKey: "plugin_my-plugin_v1_my-server_v2_",
+    server: { name: "plugin:my-plugin.v1:my-server.v2", source: "plugin" },
+  };
+  const colon: McpServerEntry = {
+    builtinServer: "plugin_demo_db_main",
+    adapterKey: "plugin_demo_db_main_",
+    server: { name: "plugin:demo:db:main", source: "plugin" },
+  };
+  const entries = [guard, dotted, colon];
+
+  for (const { server, key } of [
+    { server: "plugin:demo:guard", key: "plugin_demo_guard_" },
+    { server: "plugin:my-plugin.v1:my-server.v2", key: "plugin_my-plugin_v1_my-server_v2_" },
+    { server: "plugin:demo:db:main", key: "plugin_demo_db_main_" },
+    { server: "plugin:demo:ghost", key: undefined },
+    { server: "plugin:other:guard", key: undefined },
+    { server: "plugin:demo:Guard", key: undefined },
+    { server: "plugin:demo:guard ", key: undefined },
+    { server: "plugin:demo:db", key: undefined },
+    { server: "plugin:my-plugin_v1:my-server_v2", key: undefined },
+    { server: "plugin:", key: undefined },
+    { server: "plugin_demo_guard_", key: undefined },
+    { server: "", key: undefined },
+    { server: "guard", key: "guard" },
+    { server: "Guard", key: "Guard" },
+    { server: " guard ", key: " guard " },
+    { server: "plugin_demo_guard", key: "plugin_demo_guard" },
+  ]) {
+    test(`D-RG14-05: gives ${JSON.stringify(key) ?? "no server"} for the name ${JSON.stringify(server)}`, () => {
+      // act
+      const found = hookMcpServerKey(entries, server);
+
+      // assert
+      assert.strictEqual(found, key);
+    });
+  }
+
+  test("D-RG14-05: gives one key for a plugin that both scopes install", () => {
+    // act
+    const found = hookMcpServerKey([guard, guard], "plugin:demo:guard");
+
+    // assert
+    assert.strictEqual(found, "plugin_demo_guard_");
   });
 });

@@ -71,7 +71,8 @@ function plainRun(facts: HookExitFacts, answer: HookExecResult): PostCompactRun 
  * that the hook failed under `onFailure: "block"`: then, as Claude Code
  * rewrites such a run, it failed with `failed; blocking because
  * onFailure is "block"` (`timed out; ...` after a timeout), followed by its
- * own trimmed output on the next line unless it timed out.
+ * own trimmed output on the next line unless it timed out. A hook that is no
+ * process has the texts of `facts.strict` there (D-RG14-05).
  */
 export function postCompactRunOf(
   facts: HookExitFacts,
@@ -84,7 +85,10 @@ export function postCompactRunOf(
   }
 
   const outcome = facts.timedOut ? "timed out" : "failed";
-  const head = `${outcome}; blocking because onFailure is "block"`;
-  const detail = facts.timedOut ? "" : run.output.trim();
+  const { tail, detail } = facts.strict ?? {
+    tail: "",
+    detail: facts.timedOut ? "" : run.output.trim(),
+  };
+  const head = `${outcome}; blocking because onFailure is "block"${tail}`;
   return { succeeded: false, output: detail === "" ? head : `${head}\n${detail}` };
 }

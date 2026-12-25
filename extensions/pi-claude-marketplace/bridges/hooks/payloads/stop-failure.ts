@@ -7,7 +7,9 @@
 // `classifyStopFailure` maps Pi's rendered `errorMessage` into the closed
 // error-type vocabulary (D-88-02: errorMessage-only), with `unknown`
 // as the in-vocabulary fallback and a deterministic `length ->
-// max_output_tokens` map.
+// max_output_tokens` map. In a pi-subagents child the stdin names the child,
+// as the tool events of a child do, and the failure of a foreground child
+// that the parent observes names that child (HEVT-07).
 
 import type { ClaudeEffort } from "../../../domain/argument-substitution.ts";
 import type { StopFailureErrorType } from "../../../domain/components/hook-events.ts";
@@ -22,6 +24,8 @@ export interface StopFailureStdin {
   readonly error: StopFailureErrorType;
   readonly error_details?: string;
   readonly last_assistant_message?: string;
+  readonly agent_type?: string;
+  readonly agent_id?: string;
   readonly effort?: { readonly level: ClaudeEffort };
 }
 
@@ -36,6 +40,12 @@ export interface StopFailureEvent {
   readonly error: StopFailureErrorType;
   readonly error_details?: string;
   readonly last_assistant_message?: string;
+  /**
+   * HEVT-07: the foreground child that failed, which the parent observes. It
+   * takes the place of the context's child identity in the stdin.
+   */
+  readonly agent_id?: string;
+  readonly agent_type?: string;
 }
 
 export function translateStopFailure(
@@ -52,8 +62,22 @@ export function translateStopFailure(
     ...(event.last_assistant_message !== undefined
       ? { last_assistant_message: event.last_assistant_message }
       : {}),
+    ...childFields(event, ctx),
     ...(ctx.effort === undefined ? {} : { effort: ctx.effort }),
   };
+}
+
+function childFields(
+  event: StopFailureEvent,
+  ctx: TranslationContext,
+): { readonly agent_type?: string; readonly agent_id?: string } {
+  if (event.agent_id !== undefined && event.agent_type !== undefined) {
+    return { agent_type: event.agent_type, agent_id: event.agent_id };
+  }
+
+  return ctx.childIdentity === undefined
+    ? {}
+    : { agent_type: ctx.childIdentity.agentType, agent_id: ctx.childIdentity.sessionId };
 }
 
 /**
@@ -104,7 +128,21 @@ const CLASSIFIER_TABLE: ReadonlyArray<
     ],
   ],
   ["model_not_found", ["model not found", "model_not_found"]],
-  ["invalid_request", ["invalid request", /\b400\b/]],
+  // D-RG17-14: Claude Code names this type only for these API messages. Every
+  // other HTTP 400 is `unknown` there.
+  [
+    "invalid_request",
+    [
+      "prompt is too long",
+      /maximum of \d+ pdf pages/,
+      "the pdf specified is password protected",
+      "the pdf specified was not valid",
+      /image dimensions exceed[^]*many-image/,
+      "`tool_use` ids were found without `tool_result` blocks immediately after",
+      "`tool_use` ids must be unique",
+      /\b413\b/,
+    ],
+  ],
 ];
 
 /**

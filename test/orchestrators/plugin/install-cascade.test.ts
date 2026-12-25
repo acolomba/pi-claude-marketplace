@@ -255,6 +255,7 @@ function unmaterializedSummary(
 ): InstallLedgerSummary {
   return {
     stagedWorkflowNames: [],
+    forkCount: 0,
     locations,
     cwd,
     marketplace: member.marketplace,
@@ -279,6 +280,7 @@ function unmaterializedSummary(
     stagedCommandNames: [],
     stagedAgentNames: [],
     stagedMcpServerNames: [],
+    hookEntries: [],
     bridgeWarnings: [],
     discoveryWarnings: [],
     agentForeignFailures: [],
@@ -418,8 +420,12 @@ test("a materialized member's outcome carries what its own ledger summary report
       state: "partially-available",
       unsupported: ["outputStyles"],
       orphanRewake: true,
+      hookTypeMismatches: [{ event: "SessionStart", handlerType: "prompt", matcher: "" }],
+      hookMatcherMismatches: [{ event: "PostModelSwitch", matcher: "opus" }],
       pluginRoot: path.join(environment.cwd, "bar-root"),
-      hooksConfigPath: "hooks/hooks.json",
+      hooksValue: {
+        PreToolUse: [{ matcher: "Edit", hooks: [{ type: "command", command: "/bin/true" }] }],
+      },
     },
   };
   const fooBase = unmaterializedSummary(locations, environment.cwd, closureMember("foo"));
@@ -465,12 +471,14 @@ test("a materialized member's outcome carries what its own ledger summary report
       version: "1.2.3",
       unsupported: ["outputStyles"],
       orphanRewake: true,
+      hookTypeMismatch: true,
+      hookMatcherMismatch: true,
       degradedKinds: ["command", "skill"],
       declaresAgents: true,
       declaresMcp: false,
       declaresWorkflows: false,
       pluginRoot: path.join(environment.cwd, "bar-root"),
-      hooksConfigPath: "hooks/hooks.json",
+      hasStagedHooks: true,
       options: resolveOptions(undefined),
       discoveryWarnings: [
         {
@@ -491,7 +499,7 @@ test("a materialized member's outcome carries what its own ledger summary report
       declaresMcp: { kind: "mcp", runEvery: "adapter" },
       declaresWorkflows: false,
       pluginRoot: path.join(environment.cwd, "unmaterialized"),
-      hooksConfigPath: undefined,
+      hasStagedHooks: false,
       options: resolveOptions(undefined),
       fellBackToCurrentCopy: false,
       reEnabledFromRecord: false,
@@ -503,6 +511,120 @@ test("a materialized member's outcome carries what its own ledger summary report
     "the root's summary is handed back as the ledger returned it",
   );
 });
+
+const MEMBER_NEED_CASES: readonly {
+  readonly label: string;
+  readonly needs: Partial<InstallLedgerSummary>;
+  readonly needsNot: Partial<InstallLedgerSummary>;
+  readonly declared?: Partial<CascadeMemberOutcome>;
+}[] = [
+  {
+    label: "HMAT-01: a member whose staged hook guards only the Agent tool needs pi-subagents",
+    needs: { hookEntries: [{ event: "PreToolUse", matcher: "Agent" }] },
+    needsNot: { hookEntries: [{ event: "PreToolUse", matcher: "Agent|Bash" }] },
+  },
+  {
+    label: "D-RG6-07: a member whose staged skill or command forks needs pi-subagents",
+    needs: { forkCount: 1 },
+    needsNot: { forkCount: 0 },
+  },
+  {
+    label: "a plugin agent hook requires pi-subagents only on its dependency row",
+    needs: { agentHook: true },
+    needsNot: {},
+  },
+  {
+    label: "a skill agent hook requires pi-subagents only on its dependency row",
+    needs: { skillAgentHook: true },
+    needsNot: {},
+  },
+  {
+    label: "two agent hook sources require pi-subagents once on their dependency row",
+    needs: { agentHook: true, skillAgentHook: true },
+    needsNot: {},
+  },
+  {
+    label: "D-RG14-04: a plugin's MCP tool hook needs the adapter only on its dependency row",
+    needs: { mcpToolHook: true },
+    needsNot: {},
+    declared: { declaresMcp: { kind: "mcp", runEvery: "adapter" } },
+  },
+  {
+    label: "D-RG14-04: a skill's MCP tool hook needs the adapter only on its dependency row",
+    needs: { skillMcpToolHook: true },
+    needsNot: {},
+    declared: { declaresMcp: { kind: "mcp", runEvery: "adapter" } },
+  },
+];
+
+for (const { label, needs, needsNot, declared = { declaresAgents: true } } of MEMBER_NEED_CASES) {
+  test(label, async (t) => {
+    // arrange
+    const environment = await createHermeticEnvironment(t, "install-cascade-hook-need-");
+    const state = await seedMarketplace(environment.cwd, ["bar", "foo"]);
+    const locations = locationsFor("project", environment.cwd);
+    const barSummary: InstallLedgerSummary = {
+      ...unmaterializedSummary(locations, environment.cwd, closureMember("bar")),
+      ...needs,
+    };
+    const fooSummary: InstallLedgerSummary = {
+      ...unmaterializedSummary(locations, environment.cwd, closureMember("foo")),
+      ...needsNot,
+    };
+    const seam: InstallCascadeLedgerSeam = {
+      runInstallLedger: (_state, _locations, options) =>
+        Promise.resolve({
+          kind: "installed",
+          summary: options.plugin === "bar" ? barSummary : fooSummary,
+        }),
+      cascadeUnstagePlugin,
+    };
+
+    // act
+    const cascade = await runInstallCascade({
+      state,
+      locations,
+      rootKey: `foo@${MARKETPLACE}`,
+      lookup: catalog({ [`foo@${MARKETPLACE}`]: [{ name: "bar" }], [`bar@${MARKETPLACE}`]: [] }),
+      ledgerOptionsFor: ledgerOptionsFor(environment.cwd),
+      rootAllowedMarketplaces: new Set<string>(),
+      installedKeys: new Set(),
+      knownMarketplaces: new Set([MARKETPLACE]),
+      seam,
+    });
+
+    // assert
+    assert.ok(cascade.kind === "installed");
+    const common = {
+      marketplace: MARKETPLACE,
+      version: "0.0.1",
+      declaresAgents: false,
+      declaresMcp: false,
+      declaresWorkflows: false,
+      pluginRoot: path.join(environment.cwd, "unmaterialized"),
+      hasStagedHooks: false,
+      options: resolveOptions(undefined),
+      fellBackToCurrentCopy: false,
+      reEnabledFromRecord: false,
+    };
+    assert.deepStrictEqual(cascade.members, [
+      {
+        ...common,
+        key: `bar@${MARKETPLACE}`,
+        name: "bar",
+        requiredBy: `foo@${MARKETPLACE}`,
+        ...declared,
+      },
+      {
+        ...common,
+        key: `foo@${MARKETPLACE}`,
+        name: "foo",
+        requiredBy: undefined,
+      },
+    ]);
+    assert.strictEqual(cascade.root, fooSummary);
+  });
+}
 
 test("D-PG10-10 each materialized member carries the options of its own resolution", async (t) => {
   // arrange

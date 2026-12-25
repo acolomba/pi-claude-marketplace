@@ -28,16 +28,16 @@ Feature: MCP server agent grants
     Given pi runs with the scripted model, pi-subagents, and the mcp implementation
     Given the user has run "/claude:plugin install demo@fixtures --scope user", which did not fail
     Given the scripted model plays these steps:
-      | reply               | tool     | arguments                              |
-      |                     | subagent | {"action":"get","agent":"demo:runner"} |
-      | The agent is shown. |          |                                        |
+      | reply               | tool            | arguments               |
+      |                     | subagent_agents | {"agent":"demo:runner"} |
+      | The agent is shown. |                 |                         |
     When the user prompts "show the runner"
     Then the model receives these calls:
-      | call | role        | text                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
-      | 1    | user        | show the runner                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
-      | 2    | user        | show the runner                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
-      | 2    | assistant   | tool call subagent {"action":"get","agent":"demo:runner"}                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
-      | 2    | tool result | subagent returned: agent demo:runner\npath {agent dir}/agents/pi-claude-marketplace-demo-runner.md\ndescription Excludes the long MCP tool.\naliases pi-claude-marketplace-demo-runner\nexcluded tools mcp__plugin_demo_a-server-whose-name-runs-well-past-the_a4df039c\nsystem prompt mode replace\ninherit project context true\ninherit skills true\nasync true\nsystem prompt:\nCall the tools the task names. |
+      | call | role        | text                                                                                                                                                                                                                                                                                                                                                                                                                      |
+      | 1    | user        | show the runner                                                                                                                                                                                                                                                                                                                                                                                                           |
+      | 2    | user        | show the runner                                                                                                                                                                                                                                                                                                                                                                                                           |
+      | 2    | assistant   | tool call subagent_agents {"agent":"demo:runner"}                                                                                                                                                                                                                                                                                                                                                                         |
+      | 2    | tool result | subagent_agents returned: agent demo:runner\npath {agent dir}/agents/pi-claude-marketplace-demo-runner.md\ndescription Excludes the long MCP tool.\naliases pi-claude-marketplace-demo-runner\nexcluded tools mcp__plugin_demo_a-server-whose-name-runs-well-past-the_a4df039c\nsystem prompt mode replace\ninherit project context true\ninherit skills true\nasync true\nsystem prompt:\nCall the tools the task names. |
 
   @adapter-only
   Scenario: An agent that grants a plugin MCP server and disallows one of its tools lists the grant and the excluded tool under pi-mcp-adapter (PG-AGENT-09, D-PG7-12)
@@ -54,16 +54,15 @@ Feature: MCP server agent grants
     Given pi runs with the scripted model, pi-subagents, and the mcp implementation
     Given the user has run "/claude:plugin install demo@fixtures --scope user", which did not fail
     Given the scripted model plays these steps:
-      | reply                  | tool     | arguments                             |
-      |                        | subagent | {"action":"list","capabilities":true} |
-      | The agents are listed. |          |                                       |
+      | reply                  | tool            | arguments               |
+      |                        | subagent_agents | {"agent":"demo:runner"} |
+      | The agents are listed. |                 |                         |
     When the user prompts "List the agents."
-    Then the model receives these calls:
-      | call | role        | text                                                     |
-      | 1    | user        | List the agents.                                         |
-      | 2    | user        | List the agents.                                         |
-      | 2    | assistant   | tool call subagent {"action":"list","capabilities":true} |
-      | 2    | tool result | subagent returned: agent demo:runner, aliases pi-claude-marketplace-demo-runner: Uses the server but not its echo.; tools read, mcp:plugin_demo_stub_; excluded tools mcp__plugin_demo_stub__echo |
+    Then the model call 2 receives these messages:
+      | role        | text                                                                                                                                                                                                                                                                                                                                                                                                                           |
+      | user        | List the agents.                                                                                                                                                                                                                                                                                                                                                                                                               |
+      | assistant   | tool call subagent_agents {"agent":"demo:runner"}                                                                                                                                                                                                                                                                                                                                                                              |
+      | tool result | subagent_agents returned: agent demo:runner\npath {agent dir}/agents/pi-claude-marketplace-demo-runner.md\ndescription Uses the server but not its echo.\naliases pi-claude-marketplace-demo-runner\ntools read, mcp:plugin_demo_stub_\nexcluded tools mcp__plugin_demo_stub__echo\nsystem prompt mode replace\ninherit project context true\ninherit skills false\nasync true\nsystem prompt:\nCall the tools the task names. |
     Then the agents folder of the user scope holds the file "pi-claude-marketplace-demo-runner.md" with this text:
       """
       ---
@@ -106,16 +105,15 @@ Feature: MCP server agent grants
     Given pi runs with the scripted model, pi-subagents, and the mcp implementation
     Given the user has run "/claude:plugin install demo@fixtures --scope user", which did not fail
     Given the scripted model plays these steps:
-      | reply                  | tool     | arguments                             |
-      |                        | subagent | {"action":"list","capabilities":true} |
-      | The agents are listed. |          |                                       |
+      | reply                  | tool            | arguments               |
+      |                        | subagent_agents | {"agent":"demo:runner"} |
+      | The agents are listed. |                 |                         |
     When the user prompts "List the agents."
-    Then the model receives these calls:
-      | call | role        | text                                                     |
-      | 1    | user        | List the agents.                                         |
-      | 2    | user        | List the agents.                                         |
-      | 2    | assistant   | tool call subagent {"action":"list","capabilities":true} |
-      | 2    | tool result | subagent returned: agent demo:runner, aliases pi-claude-marketplace-demo-runner: Uses the server but not its echo.; tools read, mcp:plugin_demo_stub; excluded tools mcp__plugin_demo_stub__echo |
+    Then the model call 2 receives these messages:
+      | role        | text                                                                                                                                                                                                                                                                                                                                                                                                                          |
+      | user        | List the agents.                                                                                                                                                                                                                                                                                                                                                                                                              |
+      | assistant   | tool call subagent_agents {"agent":"demo:runner"}                                                                                                                                                                                                                                                                                                                                                                             |
+      | tool result | subagent_agents returned: agent demo:runner\npath {agent dir}/agents/pi-claude-marketplace-demo-runner.md\ndescription Uses the server but not its echo.\naliases pi-claude-marketplace-demo-runner\ntools read, mcp:plugin_demo_stub\nexcluded tools mcp__plugin_demo_stub__echo\nsystem prompt mode replace\ninherit project context true\ninherit skills false\nasync true\nsystem prompt:\nCall the tools the task names. |
     Then the agents folder of the user scope holds the file "pi-claude-marketplace-demo-runner.md" with this text:
       """
       ---
@@ -155,16 +153,16 @@ Feature: MCP server agent grants
     Given pi runs with the scripted model, pi-subagents, and the mcp implementation
     Given the user has run "/claude:plugin install demo@fixtures --scope user", which did not fail
     Given the scripted model plays these steps:
-      | reply               | tool     | arguments                              |
-      |                     | subagent | {"action":"get","agent":"demo:runner"} |
-      | The agent is shown. |          |                                        |
+      | reply               | tool            | arguments               |
+      |                     | subagent_agents | {"agent":"demo:runner"} |
+      | The agent is shown. |                 |                         |
     When the user prompts "show the runner"
     Then the model receives these calls:
-      | call | role        | text                                                                                                                                                                                                                                                                                                                                                                     |
-      | 1    | user        | show the runner                                                                                                                                                                                                                                                                                                                                                          |
-      | 2    | user        | show the runner                                                                                                                                                                                                                                                                                                                                                          |
-      | 2    | assistant   | tool call subagent {"action":"get","agent":"demo:runner"}                                                                                                                                                                                                                                                                                                                |
-      | 2    | tool result | subagent returned: agent demo:runner\npath {agent dir}/agents/pi-claude-marketplace-demo-runner.md\ndescription Calls the tools the task names.\naliases pi-claude-marketplace-demo-runner\ntools mcp:plugin_demo_stub_/echo\nsystem prompt mode replace\ninherit project context true\ninherit skills false\nasync true\nsystem prompt:\nCall the tools the task names. |
+      | call | role        | text                                                                                                                                                                                                                                                                                                                                                                            |
+      | 1    | user        | show the runner                                                                                                                                                                                                                                                                                                                                                                 |
+      | 2    | user        | show the runner                                                                                                                                                                                                                                                                                                                                                                 |
+      | 2    | assistant   | tool call subagent_agents {"agent":"demo:runner"}                                                                                                                                                                                                                                                                                                                               |
+      | 2    | tool result | subagent_agents returned: agent demo:runner\npath {agent dir}/agents/pi-claude-marketplace-demo-runner.md\ndescription Calls the tools the task names.\naliases pi-claude-marketplace-demo-runner\ntools mcp:plugin_demo_stub_/echo\nsystem prompt mode replace\ninherit project context true\ninherit skills false\nasync true\nsystem prompt:\nCall the tools the task names. |
 
   @builtin-only
   Scenario: Installing a plugin in a pi session stages its agent with Pi's built-in mcp grant (MGRT-01)
@@ -178,16 +176,16 @@ Feature: MCP server agent grants
     Given pi runs with the scripted model, pi-subagents, and the mcp implementation
     Given the user has run "/claude:plugin install demo@fixtures --scope user", which did not fail
     Given the scripted model plays these steps:
-      | reply               | tool     | arguments                              |
-      |                     | subagent | {"action":"get","agent":"demo:runner"} |
-      | The agent is shown. |          |                                        |
+      | reply               | tool            | arguments               |
+      |                     | subagent_agents | {"agent":"demo:runner"} |
+      | The agent is shown. |                 |                         |
     When the user prompts "show the runner"
     Then the model receives these calls:
-      | call | role        | text                                                                                                                                                                                                                                                                                                                                                                    |
-      | 1    | user        | show the runner                                                                                                                                                                                                                                                                                                                                                         |
-      | 2    | user        | show the runner                                                                                                                                                                                                                                                                                                                                                         |
-      | 2    | assistant   | tool call subagent {"action":"get","agent":"demo:runner"}                                                                                                                                                                                                                                                                                                               |
-      | 2    | tool result | subagent returned: agent demo:runner\npath {agent dir}/agents/pi-claude-marketplace-demo-runner.md\ndescription Calls the tools the task names.\naliases pi-claude-marketplace-demo-runner\ntools mcp:plugin_demo_stub/echo\nsystem prompt mode replace\ninherit project context true\ninherit skills false\nasync true\nsystem prompt:\nCall the tools the task names. |
+      | call | role        | text                                                                                                                                                                                                                                                                                                                                                                           |
+      | 1    | user        | show the runner                                                                                                                                                                                                                                                                                                                                                                |
+      | 2    | user        | show the runner                                                                                                                                                                                                                                                                                                                                                                |
+      | 2    | assistant   | tool call subagent_agents {"agent":"demo:runner"}                                                                                                                                                                                                                                                                                                                              |
+      | 2    | tool result | subagent_agents returned: agent demo:runner\npath {agent dir}/agents/pi-claude-marketplace-demo-runner.md\ndescription Calls the tools the task names.\naliases pi-claude-marketplace-demo-runner\ntools mcp:plugin_demo_stub/echo\nsystem prompt mode replace\ninherit project context true\ninherit skills false\nasync true\nsystem prompt:\nCall the tools the task names. |
 
   @adapter-only
   Scenario: Updating a plugin in a pi session restages its agent with pi-mcp-adapter's mcp grant (MGRT-01)
@@ -206,16 +204,16 @@ Feature: MCP server agent grants
     Given the mcp implementation has listed the tools of the stub mcp server "stub" of the plugin "demo"
     Given the user has run "/claude:plugin update demo@fixtures --scope user", which did not fail
     Given the scripted model plays these steps:
-      | reply               | tool     | arguments                              |
-      |                     | subagent | {"action":"get","agent":"demo:runner"} |
-      | The agent is shown. |          |                                        |
+      | reply               | tool            | arguments               |
+      |                     | subagent_agents | {"agent":"demo:runner"} |
+      | The agent is shown. |                 |                         |
     When the user prompts "show the runner"
     Then the model receives these calls:
-      | call | role        | text                                                                                                                                                                                                                                                                                                                                                                     |
-      | 1    | user        | show the runner                                                                                                                                                                                                                                                                                                                                                          |
-      | 2    | user        | show the runner                                                                                                                                                                                                                                                                                                                                                          |
-      | 2    | assistant   | tool call subagent {"action":"get","agent":"demo:runner"}                                                                                                                                                                                                                                                                                                                |
-      | 2    | tool result | subagent returned: agent demo:runner\npath {agent dir}/agents/pi-claude-marketplace-demo-runner.md\ndescription Calls the tools the task names.\naliases pi-claude-marketplace-demo-runner\ntools mcp:plugin_demo_stub_/echo\nsystem prompt mode replace\ninherit project context true\ninherit skills false\nasync true\nsystem prompt:\nCall the tools the task names. |
+      | call | role        | text                                                                                                                                                                                                                                                                                                                                                                            |
+      | 1    | user        | show the runner                                                                                                                                                                                                                                                                                                                                                                 |
+      | 2    | user        | show the runner                                                                                                                                                                                                                                                                                                                                                                 |
+      | 2    | assistant   | tool call subagent_agents {"agent":"demo:runner"}                                                                                                                                                                                                                                                                                                                               |
+      | 2    | tool result | subagent_agents returned: agent demo:runner\npath {agent dir}/agents/pi-claude-marketplace-demo-runner.md\ndescription Calls the tools the task names.\naliases pi-claude-marketplace-demo-runner\ntools mcp:plugin_demo_stub_/echo\nsystem prompt mode replace\ninherit project context true\ninherit skills false\nasync true\nsystem prompt:\nCall the tools the task names. |
 
   @builtin-only
   Scenario: Updating a plugin in a pi session restages its agent with Pi's built-in mcp grant (MGRT-01)
@@ -235,16 +233,16 @@ Feature: MCP server agent grants
     Given the mcp implementation has listed the tools of the stub mcp server "stub" of the plugin "demo"
     Given the user has run "/claude:plugin update demo@fixtures --scope user", which did not fail
     Given the scripted model plays these steps:
-      | reply               | tool     | arguments                              |
-      |                     | subagent | {"action":"get","agent":"demo:runner"} |
-      | The agent is shown. |          |                                        |
+      | reply               | tool            | arguments               |
+      |                     | subagent_agents | {"agent":"demo:runner"} |
+      | The agent is shown. |                 |                         |
     When the user prompts "show the runner"
     Then the model receives these calls:
-      | call | role        | text                                                                                                                                                                                                                                                                                                                                                                    |
-      | 1    | user        | show the runner                                                                                                                                                                                                                                                                                                                                                         |
-      | 2    | user        | show the runner                                                                                                                                                                                                                                                                                                                                                         |
-      | 2    | assistant   | tool call subagent {"action":"get","agent":"demo:runner"}                                                                                                                                                                                                                                                                                                               |
-      | 2    | tool result | subagent returned: agent demo:runner\npath {agent dir}/agents/pi-claude-marketplace-demo-runner.md\ndescription Calls the tools the task names.\naliases pi-claude-marketplace-demo-runner\ntools mcp:plugin_demo_stub/echo\nsystem prompt mode replace\ninherit project context true\ninherit skills false\nasync true\nsystem prompt:\nCall the tools the task names. |
+      | call | role        | text                                                                                                                                                                                                                                                                                                                                                                           |
+      | 1    | user        | show the runner                                                                                                                                                                                                                                                                                                                                                                |
+      | 2    | user        | show the runner                                                                                                                                                                                                                                                                                                                                                                |
+      | 2    | assistant   | tool call subagent_agents {"agent":"demo:runner"}                                                                                                                                                                                                                                                                                                                              |
+      | 2    | tool result | subagent_agents returned: agent demo:runner\npath {agent dir}/agents/pi-claude-marketplace-demo-runner.md\ndescription Calls the tools the task names.\naliases pi-claude-marketplace-demo-runner\ntools mcp:plugin_demo_stub/echo\nsystem prompt mode replace\ninherit project context true\ninherit skills false\nasync true\nsystem prompt:\nCall the tools the task names. |
 
   @adapter-only
   Scenario: An apply that moves a plugin to its catalog version restages its agent with pi-mcp-adapter's mcp grant (MGRT-01)
@@ -263,16 +261,16 @@ Feature: MCP server agent grants
     Given the mcp implementation has listed the tools of the stub mcp server "stub" of the plugin "demo"
     Given the user has run "/claude:plugin apply --scope user", which did not fail
     Given the scripted model plays these steps:
-      | reply               | tool     | arguments                              |
-      |                     | subagent | {"action":"get","agent":"demo:runner"} |
-      | The agent is shown. |          |                                        |
+      | reply               | tool            | arguments               |
+      |                     | subagent_agents | {"agent":"demo:runner"} |
+      | The agent is shown. |                 |                         |
     When the user prompts "show the runner"
     Then the model receives these calls:
-      | call | role        | text                                                                                                                                                                                                                                                                                                                                                                     |
-      | 1    | user        | show the runner                                                                                                                                                                                                                                                                                                                                                          |
-      | 2    | user        | show the runner                                                                                                                                                                                                                                                                                                                                                          |
-      | 2    | assistant   | tool call subagent {"action":"get","agent":"demo:runner"}                                                                                                                                                                                                                                                                                                                |
-      | 2    | tool result | subagent returned: agent demo:runner\npath {agent dir}/agents/pi-claude-marketplace-demo-runner.md\ndescription Calls the tools the task names.\naliases pi-claude-marketplace-demo-runner\ntools mcp:plugin_demo_stub_/echo\nsystem prompt mode replace\ninherit project context true\ninherit skills false\nasync true\nsystem prompt:\nCall the tools the task names. |
+      | call | role        | text                                                                                                                                                                                                                                                                                                                                                                            |
+      | 1    | user        | show the runner                                                                                                                                                                                                                                                                                                                                                                 |
+      | 2    | user        | show the runner                                                                                                                                                                                                                                                                                                                                                                 |
+      | 2    | assistant   | tool call subagent_agents {"agent":"demo:runner"}                                                                                                                                                                                                                                                                                                                               |
+      | 2    | tool result | subagent_agents returned: agent demo:runner\npath {agent dir}/agents/pi-claude-marketplace-demo-runner.md\ndescription Calls the tools the task names.\naliases pi-claude-marketplace-demo-runner\ntools mcp:plugin_demo_stub_/echo\nsystem prompt mode replace\ninherit project context true\ninherit skills false\nasync true\nsystem prompt:\nCall the tools the task names. |
 
   @builtin-only
   Scenario: An apply that moves a plugin to its catalog version restages its agent with Pi's built-in mcp grant (MGRT-01)
@@ -292,16 +290,16 @@ Feature: MCP server agent grants
     Given the mcp implementation has listed the tools of the stub mcp server "stub" of the plugin "demo"
     Given the user has run "/claude:plugin apply --scope user", which did not fail
     Given the scripted model plays these steps:
-      | reply               | tool     | arguments                              |
-      |                     | subagent | {"action":"get","agent":"demo:runner"} |
-      | The agent is shown. |          |                                        |
+      | reply               | tool            | arguments               |
+      |                     | subagent_agents | {"agent":"demo:runner"} |
+      | The agent is shown. |                 |                         |
     When the user prompts "show the runner"
     Then the model receives these calls:
-      | call | role        | text                                                                                                                                                                                                                                                                                                                                                                    |
-      | 1    | user        | show the runner                                                                                                                                                                                                                                                                                                                                                         |
-      | 2    | user        | show the runner                                                                                                                                                                                                                                                                                                                                                         |
-      | 2    | assistant   | tool call subagent {"action":"get","agent":"demo:runner"}                                                                                                                                                                                                                                                                                                               |
-      | 2    | tool result | subagent returned: agent demo:runner\npath {agent dir}/agents/pi-claude-marketplace-demo-runner.md\ndescription Calls the tools the task names.\naliases pi-claude-marketplace-demo-runner\ntools mcp:plugin_demo_stub/echo\nsystem prompt mode replace\ninherit project context true\ninherit skills false\nasync true\nsystem prompt:\nCall the tools the task names. |
+      | call | role        | text                                                                                                                                                                                                                                                                                                                                                                           |
+      | 1    | user        | show the runner                                                                                                                                                                                                                                                                                                                                                                |
+      | 2    | user        | show the runner                                                                                                                                                                                                                                                                                                                                                                |
+      | 2    | assistant   | tool call subagent_agents {"agent":"demo:runner"}                                                                                                                                                                                                                                                                                                                              |
+      | 2    | tool result | subagent_agents returned: agent demo:runner\npath {agent dir}/agents/pi-claude-marketplace-demo-runner.md\ndescription Calls the tools the task names.\naliases pi-claude-marketplace-demo-runner\ntools mcp:plugin_demo_stub/echo\nsystem prompt mode replace\ninherit project context true\ninherit skills false\nasync true\nsystem prompt:\nCall the tools the task names. |
 
   @adapter-only
   Scenario: Reinstalling a plugin in a pi session restages its agent with pi-mcp-adapter's mcp grant (MGRT-01)
@@ -317,16 +315,16 @@ Feature: MCP server agent grants
     Given the mcp implementation has listed the tools of the stub mcp server "stub" of the plugin "demo"
     Given the user has run "/claude:plugin reinstall demo@fixtures --scope user", which did not fail
     Given the scripted model plays these steps:
-      | reply               | tool     | arguments                              |
-      |                     | subagent | {"action":"get","agent":"demo:runner"} |
-      | The agent is shown. |          |                                        |
+      | reply               | tool            | arguments               |
+      |                     | subagent_agents | {"agent":"demo:runner"} |
+      | The agent is shown. |                 |                         |
     When the user prompts "show the runner"
     Then the model receives these calls:
-      | call | role        | text                                                                                                                                                                                                                                                                                                                                                                     |
-      | 1    | user        | show the runner                                                                                                                                                                                                                                                                                                                                                          |
-      | 2    | user        | show the runner                                                                                                                                                                                                                                                                                                                                                          |
-      | 2    | assistant   | tool call subagent {"action":"get","agent":"demo:runner"}                                                                                                                                                                                                                                                                                                                |
-      | 2    | tool result | subagent returned: agent demo:runner\npath {agent dir}/agents/pi-claude-marketplace-demo-runner.md\ndescription Calls the tools the task names.\naliases pi-claude-marketplace-demo-runner\ntools mcp:plugin_demo_stub_/echo\nsystem prompt mode replace\ninherit project context true\ninherit skills false\nasync true\nsystem prompt:\nCall the tools the task names. |
+      | call | role        | text                                                                                                                                                                                                                                                                                                                                                                            |
+      | 1    | user        | show the runner                                                                                                                                                                                                                                                                                                                                                                 |
+      | 2    | user        | show the runner                                                                                                                                                                                                                                                                                                                                                                 |
+      | 2    | assistant   | tool call subagent_agents {"agent":"demo:runner"}                                                                                                                                                                                                                                                                                                                               |
+      | 2    | tool result | subagent_agents returned: agent demo:runner\npath {agent dir}/agents/pi-claude-marketplace-demo-runner.md\ndescription Calls the tools the task names.\naliases pi-claude-marketplace-demo-runner\ntools mcp:plugin_demo_stub_/echo\nsystem prompt mode replace\ninherit project context true\ninherit skills false\nasync true\nsystem prompt:\nCall the tools the task names. |
 
   @builtin-only
   Scenario: Reinstalling a plugin in a pi session restages its agent with Pi's built-in mcp grant (MGRT-01)
@@ -343,16 +341,16 @@ Feature: MCP server agent grants
     Given the mcp implementation has listed the tools of the stub mcp server "stub" of the plugin "demo"
     Given the user has run "/claude:plugin reinstall demo@fixtures --scope user", which did not fail
     Given the scripted model plays these steps:
-      | reply               | tool     | arguments                              |
-      |                     | subagent | {"action":"get","agent":"demo:runner"} |
-      | The agent is shown. |          |                                        |
+      | reply               | tool            | arguments               |
+      |                     | subagent_agents | {"agent":"demo:runner"} |
+      | The agent is shown. |                 |                         |
     When the user prompts "show the runner"
     Then the model receives these calls:
-      | call | role        | text                                                                                                                                                                                                                                                                                                                                                                    |
-      | 1    | user        | show the runner                                                                                                                                                                                                                                                                                                                                                         |
-      | 2    | user        | show the runner                                                                                                                                                                                                                                                                                                                                                         |
-      | 2    | assistant   | tool call subagent {"action":"get","agent":"demo:runner"}                                                                                                                                                                                                                                                                                                               |
-      | 2    | tool result | subagent returned: agent demo:runner\npath {agent dir}/agents/pi-claude-marketplace-demo-runner.md\ndescription Calls the tools the task names.\naliases pi-claude-marketplace-demo-runner\ntools mcp:plugin_demo_stub/echo\nsystem prompt mode replace\ninherit project context true\ninherit skills false\nasync true\nsystem prompt:\nCall the tools the task names. |
+      | call | role        | text                                                                                                                                                                                                                                                                                                                                                                           |
+      | 1    | user        | show the runner                                                                                                                                                                                                                                                                                                                                                                |
+      | 2    | user        | show the runner                                                                                                                                                                                                                                                                                                                                                                |
+      | 2    | assistant   | tool call subagent_agents {"agent":"demo:runner"}                                                                                                                                                                                                                                                                                                                              |
+      | 2    | tool result | subagent_agents returned: agent demo:runner\npath {agent dir}/agents/pi-claude-marketplace-demo-runner.md\ndescription Calls the tools the task names.\naliases pi-claude-marketplace-demo-runner\ntools mcp:plugin_demo_stub/echo\nsystem prompt mode replace\ninherit project context true\ninherit skills false\nasync true\nsystem prompt:\nCall the tools the task names. |
 
   @adapter-only
   Scenario: Enabling a disabled plugin in a pi session restages its agent with pi-mcp-adapter's mcp grant (MGRT-01)
@@ -369,16 +367,16 @@ Feature: MCP server agent grants
     Given the user has run "/claude:plugin disable demo@fixtures --scope user", which did not fail
     Given the user has run "/claude:plugin enable demo@fixtures --scope user", which did not fail
     Given the scripted model plays these steps:
-      | reply               | tool     | arguments                              |
-      |                     | subagent | {"action":"get","agent":"demo:runner"} |
-      | The agent is shown. |          |                                        |
+      | reply               | tool            | arguments               |
+      |                     | subagent_agents | {"agent":"demo:runner"} |
+      | The agent is shown. |                 |                         |
     When the user prompts "show the runner"
     Then the model receives these calls:
-      | call | role        | text                                                                                                                                                                                                                                                                                                                                                                     |
-      | 1    | user        | show the runner                                                                                                                                                                                                                                                                                                                                                          |
-      | 2    | user        | show the runner                                                                                                                                                                                                                                                                                                                                                          |
-      | 2    | assistant   | tool call subagent {"action":"get","agent":"demo:runner"}                                                                                                                                                                                                                                                                                                                |
-      | 2    | tool result | subagent returned: agent demo:runner\npath {agent dir}/agents/pi-claude-marketplace-demo-runner.md\ndescription Calls the tools the task names.\naliases pi-claude-marketplace-demo-runner\ntools mcp:plugin_demo_stub_/echo\nsystem prompt mode replace\ninherit project context true\ninherit skills false\nasync true\nsystem prompt:\nCall the tools the task names. |
+      | call | role        | text                                                                                                                                                                                                                                                                                                                                                                            |
+      | 1    | user        | show the runner                                                                                                                                                                                                                                                                                                                                                                 |
+      | 2    | user        | show the runner                                                                                                                                                                                                                                                                                                                                                                 |
+      | 2    | assistant   | tool call subagent_agents {"agent":"demo:runner"}                                                                                                                                                                                                                                                                                                                               |
+      | 2    | tool result | subagent_agents returned: agent demo:runner\npath {agent dir}/agents/pi-claude-marketplace-demo-runner.md\ndescription Calls the tools the task names.\naliases pi-claude-marketplace-demo-runner\ntools mcp:plugin_demo_stub_/echo\nsystem prompt mode replace\ninherit project context true\ninherit skills false\nasync true\nsystem prompt:\nCall the tools the task names. |
 
   @builtin-only
   Scenario: Enabling a disabled plugin in a pi session restages its agent with Pi's built-in mcp grant (MGRT-01)
@@ -396,16 +394,16 @@ Feature: MCP server agent grants
     Given the user has run "/claude:plugin disable demo@fixtures --scope user", which did not fail
     Given the user has run "/claude:plugin enable demo@fixtures --scope user", which did not fail
     Given the scripted model plays these steps:
-      | reply               | tool     | arguments                              |
-      |                     | subagent | {"action":"get","agent":"demo:runner"} |
-      | The agent is shown. |          |                                        |
+      | reply               | tool            | arguments               |
+      |                     | subagent_agents | {"agent":"demo:runner"} |
+      | The agent is shown. |                 |                         |
     When the user prompts "show the runner"
     Then the model receives these calls:
-      | call | role        | text                                                                                                                                                                                                                                                                                                                                                                    |
-      | 1    | user        | show the runner                                                                                                                                                                                                                                                                                                                                                         |
-      | 2    | user        | show the runner                                                                                                                                                                                                                                                                                                                                                         |
-      | 2    | assistant   | tool call subagent {"action":"get","agent":"demo:runner"}                                                                                                                                                                                                                                                                                                               |
-      | 2    | tool result | subagent returned: agent demo:runner\npath {agent dir}/agents/pi-claude-marketplace-demo-runner.md\ndescription Calls the tools the task names.\naliases pi-claude-marketplace-demo-runner\ntools mcp:plugin_demo_stub/echo\nsystem prompt mode replace\ninherit project context true\ninherit skills false\nasync true\nsystem prompt:\nCall the tools the task names. |
+      | call | role        | text                                                                                                                                                                                                                                                                                                                                                                           |
+      | 1    | user        | show the runner                                                                                                                                                                                                                                                                                                                                                                |
+      | 2    | user        | show the runner                                                                                                                                                                                                                                                                                                                                                                |
+      | 2    | assistant   | tool call subagent_agents {"agent":"demo:runner"}                                                                                                                                                                                                                                                                                                                              |
+      | 2    | tool result | subagent_agents returned: agent demo:runner\npath {agent dir}/agents/pi-claude-marketplace-demo-runner.md\ndescription Calls the tools the task names.\naliases pi-claude-marketplace-demo-runner\ntools mcp:plugin_demo_stub/echo\nsystem prompt mode replace\ninherit project context true\ninherit skills false\nasync true\nsystem prompt:\nCall the tools the task names. |
 
   @adapter-only
   Scenario: A foreground run of an agent granted a plugin MCP tool starts without the adapter tool (D-CF6-10)
@@ -586,24 +584,24 @@ Feature: MCP server agent grants
       | pi-subagents |
     Given the user has run "/claude:plugin install demo@fixtures --scope user", which did not fail
     Given the scripted model plays these steps:
-      | reply                 | tool     | arguments                              |
-      |                       | subagent | {"action":"get","agent":"demo:runner"} |
-      |                       | subagent | {"action":"get","agent":"demo:helper"} |
-      | The agents are shown. |          |                                        |
+      | reply                 | tool            | arguments               |
+      |                       | subagent_agents | {"agent":"demo:runner"} |
+      |                       | subagent_agents | {"agent":"demo:helper"} |
+      | The agents are shown. |                 |                         |
     When the user restarts pi with pi's built-in mcp turned on
     Then the session reports no results
     When the user prompts "show the agents"
     Then the model receives these calls:
-      | call | role        | text                                                                                                                                                                                                                                                                                                                                                                    |
-      | 1    | user        | show the agents                                                                                                                                                                                                                                                                                                                                                         |
-      | 2    | user        | show the agents                                                                                                                                                                                                                                                                                                                                                         |
-      | 2    | assistant   | tool call subagent {"action":"get","agent":"demo:runner"}                                                                                                                                                                                                                                                                                                               |
-      | 2    | tool result | subagent returned: agent demo:runner\npath {agent dir}/agents/pi-claude-marketplace-demo-runner.md\ndescription Calls the tools the task names.\naliases pi-claude-marketplace-demo-runner\ntools mcp:plugin_demo_stub/echo\nsystem prompt mode replace\ninherit project context true\ninherit skills false\nasync true\nsystem prompt:\nCall the tools the task names. |
-      | 3    | user        | show the agents                                                                                                                                                                                                                                                                                                                                                         |
-      | 3    | assistant   | tool call subagent {"action":"get","agent":"demo:runner"}                                                                                                                                                                                                                                                                                                               |
-      | 3    | tool result | subagent returned: agent demo:runner\npath {agent dir}/agents/pi-claude-marketplace-demo-runner.md\ndescription Calls the tools the task names.\naliases pi-claude-marketplace-demo-runner\ntools mcp:plugin_demo_stub/echo\nsystem prompt mode replace\ninherit project context true\ninherit skills false\nasync true\nsystem prompt:\nCall the tools the task names. |
-      | 3    | assistant   | tool call subagent {"action":"get","agent":"demo:helper"}                                                                                                                                                                                                                                                                                                               |
-      | 3    | tool result | subagent returned: agent demo:helper\npath {agent dir}/agents/pi-claude-marketplace-demo-helper.md\ndescription Reads the files it is given.\naliases pi-claude-marketplace-demo-helper\ntools read\nsystem prompt mode replace\ninherit project context true\ninherit skills false\nsystem prompt:\nRead the files the task names.                                     |
+      | call | role        | text                                                                                                                                                                                                                                                                                                                                                                           |
+      | 1    | user        | show the agents                                                                                                                                                                                                                                                                                                                                                                |
+      | 2    | user        | show the agents                                                                                                                                                                                                                                                                                                                                                                |
+      | 2    | assistant   | tool call subagent_agents {"agent":"demo:runner"}                                                                                                                                                                                                                                                                                                                              |
+      | 2    | tool result | subagent_agents returned: agent demo:runner\npath {agent dir}/agents/pi-claude-marketplace-demo-runner.md\ndescription Calls the tools the task names.\naliases pi-claude-marketplace-demo-runner\ntools mcp:plugin_demo_stub/echo\nsystem prompt mode replace\ninherit project context true\ninherit skills false\nasync true\nsystem prompt:\nCall the tools the task names. |
+      | 3    | user        | show the agents                                                                                                                                                                                                                                                                                                                                                                |
+      | 3    | assistant   | tool call subagent_agents {"agent":"demo:runner"}                                                                                                                                                                                                                                                                                                                              |
+      | 3    | tool result | subagent_agents returned: agent demo:runner\npath {agent dir}/agents/pi-claude-marketplace-demo-runner.md\ndescription Calls the tools the task names.\naliases pi-claude-marketplace-demo-runner\ntools mcp:plugin_demo_stub/echo\nsystem prompt mode replace\ninherit project context true\ninherit skills false\nasync true\nsystem prompt:\nCall the tools the task names. |
+      | 3    | assistant   | tool call subagent_agents {"agent":"demo:helper"}                                                                                                                                                                                                                                                                                                                              |
+      | 3    | tool result | subagent_agents returned: agent demo:helper\npath {agent dir}/agents/pi-claude-marketplace-demo-helper.md\ndescription Reads the files it is given.\naliases pi-claude-marketplace-demo-helper\ntools read\nsystem prompt mode replace\ninherit project context true\ninherit skills false\nsystem prompt:\nRead the files the task names.                                     |
 
   @own-implementation
   Scenario: A new session after a switch to Pi's built-in MCP leaves the agents of a project scope of another generation as they are (GEN-02)
@@ -641,18 +639,18 @@ Feature: MCP server agent grants
       | pi-subagents |
     Given the user has run "/claude:plugin install demo@fixtures --scope user", which did not fail
     Given the scripted model plays these steps:
-      | reply               | tool     | arguments                              |
-      |                     | subagent | {"action":"get","agent":"demo:runner"} |
-      | The agent is shown. |          |                                        |
+      | reply               | tool            | arguments               |
+      |                     | subagent_agents | {"agent":"demo:runner"} |
+      | The agent is shown. |                 |                         |
     When the user restarts pi with no mcp
     Then the session reports no results
     When the user prompts "show the runner"
     Then the model receives these calls:
-      | call | role        | text                                                                                                                                                                                                                                                                                                                                                                    |
-      | 1    | user        | show the runner                                                                                                                                                                                                                                                                                                                                                         |
-      | 2    | user        | show the runner                                                                                                                                                                                                                                                                                                                                                         |
-      | 2    | assistant   | tool call subagent {"action":"get","agent":"demo:runner"}                                                                                                                                                                                                                                                                                                               |
-      | 2    | tool result | subagent returned: agent demo:runner\npath {agent dir}/agents/pi-claude-marketplace-demo-runner.md\ndescription Calls the tools the task names.\naliases pi-claude-marketplace-demo-runner\ntools mcp:plugin_demo_stub/echo\nsystem prompt mode replace\ninherit project context true\ninherit skills false\nasync true\nsystem prompt:\nCall the tools the task names. |
+      | call | role        | text                                                                                                                                                                                                                                                                                                                                                                           |
+      | 1    | user        | show the runner                                                                                                                                                                                                                                                                                                                                                                |
+      | 2    | user        | show the runner                                                                                                                                                                                                                                                                                                                                                                |
+      | 2    | assistant   | tool call subagent_agents {"agent":"demo:runner"}                                                                                                                                                                                                                                                                                                                              |
+      | 2    | tool result | subagent_agents returned: agent demo:runner\npath {agent dir}/agents/pi-claude-marketplace-demo-runner.md\ndescription Calls the tools the task names.\naliases pi-claude-marketplace-demo-runner\ntools mcp:plugin_demo_stub/echo\nsystem prompt mode replace\ninherit project context true\ninherit skills false\nasync true\nsystem prompt:\nCall the tools the task names. |
 
   @own-implementation
   Scenario: A pi-subagents background child leaves an agent's grant in the form it holds (MGRT-02)
@@ -666,18 +664,18 @@ Feature: MCP server agent grants
     Given the user has run "/claude:plugin install demo@fixtures --scope user", which did not fail
     Given pi runs with the scripted model and pi-subagents as a pi-subagents background child
     Given the scripted model plays these steps:
-      | reply               | tool     | arguments                              |
-      |                     | subagent | {"action":"get","agent":"demo:runner"} |
-      | The agent is shown. |          |                                        |
+      | reply               | tool            | arguments               |
+      |                     | subagent_agents | {"agent":"demo:runner"} |
+      | The agent is shown. |                 |                         |
     When the user restarts pi with no mcp
     Then the session reports no results
     When the user prompts "show the runner"
     Then the model receives these calls:
-      | call | role        | text                                                                                                                                                                                                                                                                                                                                                                     |
-      | 1    | user        | show the runner                                                                                                                                                                                                                                                                                                                                                          |
-      | 2    | user        | show the runner                                                                                                                                                                                                                                                                                                                                                          |
-      | 2    | assistant   | tool call subagent {"action":"get","agent":"demo:runner"}                                                                                                                                                                                                                                                                                                                |
-      | 2    | tool result | subagent returned: agent demo:runner\npath {agent dir}/agents/pi-claude-marketplace-demo-runner.md\ndescription Calls the tools the task names.\naliases pi-claude-marketplace-demo-runner\ntools mcp:plugin_demo_stub_/echo\nsystem prompt mode replace\ninherit project context true\ninherit skills false\nasync true\nsystem prompt:\nCall the tools the task names. |
+      | call | role        | text                                                                                                                                                                                                                                                                                                                                                                            |
+      | 1    | user        | show the runner                                                                                                                                                                                                                                                                                                                                                                 |
+      | 2    | user        | show the runner                                                                                                                                                                                                                                                                                                                                                                 |
+      | 2    | assistant   | tool call subagent_agents {"agent":"demo:runner"}                                                                                                                                                                                                                                                                                                                               |
+      | 2    | tool result | subagent_agents returned: agent demo:runner\npath {agent dir}/agents/pi-claude-marketplace-demo-runner.md\ndescription Calls the tools the task names.\naliases pi-claude-marketplace-demo-runner\ntools mcp:plugin_demo_stub_/echo\nsystem prompt mode replace\ninherit project context true\ninherit skills false\nasync true\nsystem prompt:\nCall the tools the task names. |
 
   @mcp
   Scenario: An MCP implementation switch swaps an agent's grant and keeps its stored warnings
@@ -727,3 +725,79 @@ Feature: MCP server agent grants
     When the user restarts pi twice with this profile's mcp implementation
     Then the session reports no results
     Then the installed mcp agent file and index remain byte identical
+
+  @mcp
+  Scenario: An agent that disallows every MCP tool keeps its other tools
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the stub mcp server "stub"
+    Given the published plugin "demo" of the marketplace "fixtures" has these agents:
+      | file      | name   | description              | tools                             | disallowedTools | body                           |
+      | reader.md | reader | Reads files.             | Read, mcp__plugin_demo_stub__echo | mcp__*          | Read the files the task names. |
+      | runner.md | runner | Uses every tool but MCP. |                                   | mcp__*          | Call the tools the task names. |
+    Given the marketplace "fixtures" is added to the user scope
+    Given pi-subagents hides its builtin agents
+    Given pi runs with the scripted model, pi-subagents, and the mcp implementation
+    Given the user has run "/claude:plugin install demo@fixtures --scope user", which did not fail
+    Given the scripted model plays these steps:
+      | reply                     | tool            | arguments               |
+      |                           | subagent_agents | {"agent":"demo:reader"} |
+      |                           | subagent_agents | {"agent":"demo:runner"} |
+      | The agents are described. |                 |                         |
+    When the user prompts "Describe the agents."
+    Then the agents folder of the user scope holds the file "pi-claude-marketplace-demo-reader.md" with this text:
+      """
+      ---
+      name: demo:reader
+      description: Reads files.
+      aliases: pi-claude-marketplace-demo-reader
+      tools: read
+      systemPromptMode: replace
+      inheritProjectContext: true
+      inheritSkills: false
+      advertise: true
+      provenance:
+        generatedBy: pi-claude-marketplace
+        sourcePlugin: demo
+        sourceAgent: reader
+        sourcePath: {home}/marketplaces/fixtures/plugins/demo/agents/reader.md
+        droppedFields: []
+        droppedTools: []
+        warnings: []
+      ---
+
+      Read the files the task names.
+      """
+    Then the agents folder of the user scope holds the file "pi-claude-marketplace-demo-runner.md" with this text:
+      """
+      ---
+      name: demo:runner
+      description: Uses every tool but MCP.
+      aliases: pi-claude-marketplace-demo-runner
+      excludeTools: mcp,mcp__*
+      allowNestedSubagents: true
+      systemPromptMode: replace
+      inheritProjectContext: true
+      inheritSkills: true
+      advertise: true
+      provenance:
+        generatedBy: pi-claude-marketplace
+        sourcePlugin: demo
+        sourceAgent: runner
+        sourcePath: {home}/marketplaces/fixtures/plugins/demo/agents/runner.md
+        droppedFields: []
+        droppedTools: []
+        warnings: []
+      ---
+
+      Call the tools the task names.
+      """
+    Then the model call 3 receives these messages:
+      | role        | text                                                                                                                                                                                                                                                                                                                                                  |
+      | user        | Describe the agents.                                                                                                                                                                                                                                                                                                                                  |
+      | assistant   | tool call subagent_agents {"agent":"demo:reader"}                                                                                                                                                                                                                                                                                                     |
+      | tool result | subagent_agents returned: agent demo:reader\npath {agent dir}/agents/pi-claude-marketplace-demo-reader.md\ndescription Reads files.\naliases pi-claude-marketplace-demo-reader\ntools read\nsystem prompt mode replace\ninherit project context true\ninherit skills false\nsystem prompt:\nRead the files the task names.                            |
+      | assistant   | tool call subagent_agents {"agent":"demo:runner"}                                                                                                                                                                                                                                                                                                     |
+      | tool result | subagent_agents returned: agent demo:runner\npath {agent dir}/agents/pi-claude-marketplace-demo-runner.md\ndescription Uses every tool but MCP.\naliases pi-claude-marketplace-demo-runner\nexcluded tools mcp, mcp__*\nsystem prompt mode replace\ninherit project context true\ninherit skills true\nsystem prompt:\nCall the tools the task names. |

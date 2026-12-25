@@ -46,6 +46,8 @@ function loadComposeInstalledListRow(): Promise<ComposeInstalledListRow> {
 interface PluginRecordOverrides {
   readonly compatibility?: PluginInstallRecord["compatibility"];
   readonly enabled?: boolean;
+  readonly forkCount?: number;
+  readonly hookEntries?: PluginInstallRecord["hookEntries"];
   readonly resources?: PluginInstallRecord["resources"];
   readonly resolvedSha?: string;
   readonly resolvedVersion?: string;
@@ -176,6 +178,129 @@ test("composes a same-scope installed row with exact dependencies and descriptio
   });
 });
 
+for (const { label, scope, flags } of [
+  { label: "plugin", scope: "user", flags: { agentHook: true } },
+  { label: "skill", scope: "project", flags: { skillAgentHook: true } },
+  { label: "plugin and skill", scope: "user", flags: { agentHook: true, skillAgentHook: true } },
+] as const) {
+  test(`a ${scope} record with ${label} agent hooks lists agents once before MCP and workflows`, async (t) => {
+    // arrange
+    const environment = await installedEnvironment(t);
+    const record: PluginInstallRecord = {
+      ...pluginRecord(),
+      ...flags,
+      hookEntries: "agentHook" in flags ? [{ event: "PreToolUse", matcher: "Bash" }] : [],
+      resources: {
+        agents: [],
+        hooks: "agentHook" in flags ? ["alpha"] : [],
+        mcpServers: ["alpha-server"],
+        prompts: [],
+        skills: "skillAgentHook" in flags ? ["alpha-check"] : [],
+        workflows: ["alpha:greet"],
+      },
+    };
+    const before = structuredClone(record);
+
+    // act
+    const row = await composeInstalledListRow(
+      withFacts({
+        ...environment,
+        pluginName: "alpha",
+        pluginScope: scope,
+        marketplaceScope: scope,
+        marketplace: environment.marketplaceFor(record, { scope }),
+        lookup: { kind: "declared", entry: manifestEntry() },
+      }),
+    );
+
+    // assert
+    assert.deepStrictEqual(row, {
+      status: "installed",
+      name: "alpha",
+      dependencies: ["agents", { kind: "mcp", runEvery: "adapter" }, "workflows"],
+      version: "1.0.0",
+      description: "Alpha plugin.",
+      severity: "info",
+      needsReload: false,
+    });
+    assert.deepStrictEqual(record, before);
+  });
+}
+
+for (const { label, hookEntries, dependencies } of [
+  {
+    label: "a SubagentStop hook needs",
+    hookEntries: [{ event: "SubagentStop" }],
+    dependencies: ["agents"],
+  },
+  {
+    label: "a tool hook on Agent|Bash needs no",
+    hookEntries: [{ event: "PreToolUse", matcher: "Agent|Bash" }],
+    dependencies: [],
+  },
+]) {
+  test(`HMAT-01 / HMAT-02: a record with no agent whose ${label} companion`, async (testContext) => {
+    // arrange
+    const composeInstalledListRow = await loadComposeInstalledListRow();
+    const environment = await installedEnvironment(testContext);
+    const record = pluginRecord({ hookEntries });
+
+    // act
+    const row = await composeInstalledListRow({
+      ...environment,
+      pluginName: "alpha",
+      pluginScope: "user",
+      marketplaceScope: "user",
+      marketplace: environment.marketplaceFor(record),
+      lookup: { kind: "declared", entry: manifestEntry() },
+    });
+
+    // assert
+    assert.deepStrictEqual(row, {
+      status: "installed",
+      name: "alpha",
+      dependencies,
+      version: "1.0.0",
+      description: "Alpha plugin.",
+      severity: "info",
+      needsReload: false,
+    });
+  });
+}
+
+for (const { label, overrides, dependencies } of [
+  { label: "a fork count of 1 needs", overrides: { forkCount: 1 }, dependencies: ["agents"] },
+  { label: "no fork count, as an old record has, needs no", overrides: {}, dependencies: [] },
+]) {
+  test(`D-RG6-07: a record with no agent and no hook whose ${label} companion`, async (testContext) => {
+    // arrange
+    const composeInstalledListRow = await loadComposeInstalledListRow();
+    const environment = await installedEnvironment(testContext);
+    const record = pluginRecord(overrides);
+
+    // act
+    const row = await composeInstalledListRow({
+      ...environment,
+      pluginName: "alpha",
+      pluginScope: "user",
+      marketplaceScope: "user",
+      marketplace: environment.marketplaceFor(record),
+      lookup: { kind: "declared", entry: manifestEntry() },
+    });
+
+    // assert
+    assert.deepStrictEqual(row, {
+      status: "installed",
+      name: "alpha",
+      dependencies,
+      version: "1.0.0",
+      description: "Alpha plugin.",
+      severity: "info",
+      needsReload: false,
+    });
+  });
+}
+
 test("composes a cross-scope state-only row with the exact absence reason", async (testContext) => {
   // arrange
   const composeInstalledListRow = await loadComposeInstalledListRow();
@@ -244,6 +369,7 @@ test("composes a disabled row before version drift and partial state", async (te
       unsupported: ["lspServers"],
     },
   });
+  record.agentHook = true;
 
   // act
   const row = await composeInstalledListRow({
@@ -1251,6 +1377,7 @@ test("D-P3-07: a partially-installed row carries only its MCP dependency, never 
     }),
     resolvedSource: path.join(environment.marketplaceRoot, "alpha"),
     compatibilityBasis: "neutral",
+    skillAgentHook: true,
     mcpServerConfigs: [{ name: "tools", config: { command: "node" } }],
   };
 
@@ -1275,3 +1402,46 @@ test("D-P3-07: a partially-installed row carries only its MCP dependency, never 
     description: "Alpha plugin.",
   });
 });
+
+for (const { mcpImplementation, verdict } of [
+  {
+    mcpImplementation: "builtin",
+    verdict: { status: "partially-installed", reasons: ["unsupported hooks"] },
+  },
+  {
+    mcpImplementation: "none",
+    verdict: { status: "installed", severity: "info", needsReload: false },
+  },
+] as const) {
+  test(`D-RG14-04: the ${verdict.status} row of a record whose only MCP part is a skill's MCP tool hook needs the adapter under ${mcpImplementation}`, async (t) => {
+    // arrange
+    const environment = await installedEnvironment(t);
+    const record: PluginInstallRecord = {
+      ...pluginRecord(),
+      resolvedSource: path.join(environment.marketplaceRoot, "alpha"),
+      skillMcpToolHook: true,
+    };
+
+    // act
+    const row = await composeInstalledListRow(
+      withFacts({
+        ...environment,
+        mcpImplementation,
+        pluginName: "alpha",
+        pluginScope: "user",
+        marketplaceScope: "user",
+        marketplace: environment.marketplaceFor(record),
+        lookup: { kind: "declared", entry: manifestEntry() },
+      }),
+    );
+
+    // assert
+    assert.deepStrictEqual(row, {
+      ...verdict,
+      name: "alpha",
+      dependencies: [{ kind: "mcp", runEvery: "adapter" }],
+      version: "1.0.0",
+      description: "Alpha plugin.",
+    });
+  });
+}

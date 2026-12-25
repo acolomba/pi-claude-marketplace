@@ -63,6 +63,8 @@ import { runWithNothingLoaded, runWithSoftDeps } from "../../shared/notification
 
 import type { HooksRouting } from "../../../extensions/pi-claude-marketplace/bridges/hooks/index.ts";
 import type { HooksRuntime } from "../../../extensions/pi-claude-marketplace/bridges/hooks/runtime.ts";
+import type { AgentHookFlags } from "../../../extensions/pi-claude-marketplace/domain/components/hooks/pi-subagents-need.ts";
+import type { McpToolHookFlags } from "../../../extensions/pi-claude-marketplace/domain/mcp-implementation.ts";
 import type { PluginTransportContext } from "../../../extensions/pi-claude-marketplace/orchestrators/github-transport.ts";
 import type {
   EnableDisableTransaction,
@@ -456,7 +458,7 @@ async function seedRealDisabledMarketplace(
     staleInstallableGate?: boolean;
     /**
      * WARN-01 / D-86-03: write the plugin's only skill with unparseable
-     * frontmatter (`name: [unterminated` -- a closed `---` block whose inner
+     * frontmatter (`name: 'one' two` -- a closed `---` block whose inner
      * YAML throws in `parseFrontmatter`), so the enable branch's ledger
      * degrades it into a synthesized `disable-model-invocation` block and still
      * installs it. Orthogonal to `unsupportedKind`: a DEGRADED component is
@@ -527,7 +529,7 @@ async function seedRealDisabledMarketplace(
   await writeFile(
     path.join(skillDir, "SKILL.md"),
     opts.malformedSkill === true
-      ? "---\nname: [unterminated\n---\n\nBody.\n"
+      ? "---\nname: 'one' two\n---\n\nBody.\n"
       : "---\nname: s1\n---\n\nBody.\n",
   );
   if (opts.unsupportedKind === "lspServers") {
@@ -3714,6 +3716,104 @@ test("WR-06 / NREG-01: a re-enable that staged neither agents nor MCP servers re
   });
 });
 
+const AGENT_GUARD_CASES = [
+  {
+    label: "names only Agent renders {requires pi-subagents} at warning severity",
+    matcher: "Agent",
+    severity: "warning",
+    lines: [
+      "A plugin operation needs attention.",
+      "",
+      "● acme-plugins [user]",
+      "  ● foo-plugin v1.2.3 (installed) {requires pi-subagents}",
+    ],
+  },
+  {
+    label: "names Agent and Bash renders no marker and stays info",
+    matcher: "Agent|Bash",
+    severity: undefined,
+    lines: ["● acme-plugins [user]", "  ● foo-plugin v1.2.3 (installed)"],
+  },
+] as const;
+
+for (const { label, matcher, severity, lines } of AGENT_GUARD_CASES) {
+  test(`HMAT-01 / HMAT-02: a re-enable whose only staged hook matcher ${label} when pi-subagents is unloaded`, async () => {
+    await withHermeticHome(async ({ cwd, home }) => {
+      // arrange
+      await seedRealDisabledMarketplace(home, {
+        marketplaceName: "acme-plugins",
+        pluginName: "foo-plugin",
+        version: "1.2.3",
+        hooksJson: {
+          PreToolUse: [{ hooks: [{ command: "echo guard", type: "command" }], matcher }],
+        },
+      });
+      const { ctx, notifications } = makeCtx(cwd);
+
+      // act
+      await setPluginEnabled({
+        ctx,
+        run: runWithNothingLoaded(),
+        cwd,
+        marketplace: "acme-plugins",
+        plugin: "foo-plugin",
+        enable: true,
+        scope: "user",
+      });
+
+      // assert
+      assert.equal(notifications.length, 1);
+      assert.equal(notifications[0]!.severity, severity);
+      assert.equal(
+        notifications[0]!.message,
+        [...lines, "", "/reload to pick up changes"].join("\n"),
+      );
+    });
+  });
+}
+
+test("D-RG6-07: a re-enable whose skill forks renders {requires pi-subagents} at warning severity when pi-subagents is unloaded", async () => {
+  await withHermeticHome(async ({ cwd, home }) => {
+    // arrange
+    const { mpRoot } = await seedRealDisabledMarketplace(home, {
+      marketplaceName: "acme-plugins",
+      pluginName: "foo-plugin",
+      version: "1.2.3",
+    });
+    await writeFile(
+      path.join(mpRoot, "plugins", "foo-plugin", "skills", "s1", "SKILL.md"),
+      "---\nname: s1\ncontext: fork\n---\n\nBody.\n",
+    );
+    const { ctx, notifications } = makeCtx(cwd);
+
+    // act
+    await setPluginEnabled({
+      ctx,
+      run: runWithNothingLoaded(),
+      cwd,
+      marketplace: "acme-plugins",
+      plugin: "foo-plugin",
+      enable: true,
+      scope: "user",
+    });
+
+    // assert
+    assert.equal(notifications.length, 1);
+    assert.equal(notifications[0]!.severity, "warning");
+    assert.equal(
+      notifications[0]!.message,
+      [
+        "A plugin operation needs attention.",
+        "",
+        "● acme-plugins [user]",
+        "  ● foo-plugin v1.2.3 (installed) {requires pi-subagents}",
+        "",
+        "/reload to pick up changes",
+      ].join("\n"),
+    );
+  });
+});
+
 test("DLS-01 / ATTR-08: enable on a delisted root whose installed copy declares a missing dependency refuses as not found", async () => {
   await withHermeticHome(async ({ cwd, home }) => {
     // arrange
@@ -3943,6 +4043,119 @@ test("WR-02: an enable whose persisted installable gate is stale names the dropp
         '    cause: Plugin "foo-plugin" is not installable: contains lspServers',
       ].join("\n"),
     );
+  });
+});
+
+async function seedDisabledPluginWithAbsoluteHooksPath(home: string): Promise<void> {
+  const { mpRoot } = await seedRealDisabledMarketplace(home, {
+    marketplaceName: "mp",
+    pluginName: "foo-plugin",
+    version: "1.2.3",
+  });
+  await writeFile(
+    path.join(mpRoot, "plugins", "foo-plugin", ".claude-plugin", "plugin.json"),
+    JSON.stringify({
+      name: "foo-plugin",
+      version: "1.2.3",
+      hooks: path.join(home, "author", "x.json"),
+    }),
+  );
+}
+
+test("T-55-02-02: an enable whose plugin.json names an absolute hooks path shows only its last segment in the cause", async () => {
+  await withHermeticHome(async ({ cwd, home }) => {
+    // arrange
+    await seedDisabledPluginWithAbsoluteHooksPath(home);
+    const { ctx, notifications } = makeCtx(cwd);
+
+    // act
+    await setPluginEnabled({
+      ctx,
+      run: runWithNothingLoaded(),
+      cwd,
+      marketplace: "mp",
+      plugin: "foo-plugin",
+      enable: true,
+      scope: "user",
+    });
+
+    // assert
+    assert.deepStrictEqual(notifications, [
+      {
+        severity: "error",
+        message: [
+          "A plugin operation has failed.",
+          "",
+          "● mp [user]",
+          "  ⊘ foo-plugin v1.2.3 (failed)",
+          '    cause: Plugin "foo-plugin" is not installable: malformed hooks.json: Path escapes plugin directory: x.json (hooks)',
+        ].join("\n"),
+      },
+    ]);
+  });
+});
+
+test("T-55-02-02: an orchestrated enable whose plugin.json names an absolute hooks path carries the redacted cause", async () => {
+  await withHermeticHome(async ({ cwd, home }) => {
+    // arrange
+    await seedDisabledPluginWithAbsoluteHooksPath(home);
+    const { ctx } = makeCtx(cwd);
+
+    // act
+    const outcome = await setPluginEnabled({
+      ctx,
+      run: runWithNothingLoaded(),
+      cwd,
+      marketplace: "mp",
+      plugin: "foo-plugin",
+      enable: true,
+      scope: "user",
+      notifications: { mode: "orchestrated" },
+    });
+
+    // assert
+    assert.equal(outcome.status, "failed");
+    assert.equal(
+      outcome.status === "failed" ? outcome.cause : undefined,
+      'Plugin "foo-plugin" is not installable: malformed hooks.json: Path escapes plugin directory: x.json (hooks)',
+    );
+  });
+});
+
+test("T-55-02-02: an enable whose plugin source is gone names the source directory by its last segment", async () => {
+  await withHermeticHome(async ({ cwd, home }) => {
+    // arrange
+    await writeUserState(home, {
+      marketplaceName: "mp",
+      pluginName: "foo",
+      disabled: true,
+    });
+    const { ctx, notifications } = makeCtx(cwd);
+
+    // act
+    await setPluginEnabled({
+      ctx,
+      run: runWithNothingLoaded(),
+      cwd,
+      marketplace: "mp",
+      plugin: "foo",
+      enable: true,
+      scope: "user",
+    });
+
+    // assert
+    assert.deepStrictEqual(notifications, [
+      {
+        severity: "error",
+        message: [
+          "A plugin operation has failed.",
+          "",
+          "● mp [user]",
+          "  ⊘ foo v1.2.3 (failed) {source missing}",
+          '    cause: Plugin "foo" is not installable: source dir does not exist: foo',
+        ].join("\n"),
+      },
+    ]);
   });
 });
 
@@ -5345,6 +5558,175 @@ test("orchestrated mode enable-success returns { status: 'enabled', name, versio
   });
 });
 
+const MCP_TOOL_HOOKS = {
+  PreToolUse: [{ matcher: "Bash", hooks: [{ type: "mcp_tool", server: "guard", tool: "echo" }] }],
+};
+
+function ledgerWithHookFacts(
+  plugin: string,
+  flags: AgentHookFlags & McpToolHookFlags,
+): typeof runInstallLedger {
+  return async (...args) => {
+    const ledger = await runInstallLedger(...args);
+    if (ledger.kind !== "installed" || ledger.summary.plugin !== plugin) {
+      return ledger;
+    }
+
+    return { ...ledger, summary: { ...ledger.summary, ...flags } };
+  };
+}
+
+test("enabling a partial plugin reports its skill agent hook separately from dropped hooks", async () => {
+  await withHermeticHome(async ({ cwd, home }) => {
+    // arrange
+    const { statePath } = await seedRealDisabledMarketplace(home, {
+      marketplaceName: "mp",
+      pluginName: "foo",
+      version: "1.2.3",
+      unsupportedKind: "lspServers",
+      hooksJson: {
+        PreToolUse: [{ matcher: "Bash", hooks: [{ type: "future_type" }] }],
+      },
+      mcpServers: { server: { command: "node" } },
+    });
+    const enable = createSetPluginEnabled(
+      {
+        ...REAL_ENABLE_DISABLE_TRANSACTION,
+        runInstallLedger: ledgerWithHookFacts("foo", { skillAgentHook: true }),
+      },
+      createHooksRouting(createHooksRuntime(), { readHooksJson }),
+    );
+    const { ctx, notifications } = makeCtx(cwd);
+    const request = {
+      ctx,
+      cwd,
+      marketplace: "mp",
+      plugin: "foo",
+      scope: "user",
+      enable: true,
+      run: runWithNothingLoaded(),
+      notifications: { mode: "orchestrated" },
+    } as const;
+
+    // act
+    const enabled = await enable(request);
+    const committed = await readFile(statePath);
+    const repeated = await enable(request);
+
+    // assert
+    assert.deepStrictEqual(enabled, {
+      status: "enabled",
+      name: "foo",
+      version: "1.2.3",
+      unsupported: ["hooks", "lspServers"],
+      stagedAgents: true,
+      stagedMcpServers: { kind: "mcp", runEvery: "both" },
+    });
+    assert.deepStrictEqual(repeated, { name: "foo", status: "skipped", reason: "already enabled" });
+    assert.deepStrictEqual(await readFile(statePath), committed);
+    assert.deepStrictEqual(notifications, []);
+  });
+});
+
+test("D-RG14-04: enabling a plugin with an MCP tool hook and no server needs the adapter", async () => {
+  await withHermeticHome(async ({ cwd, home }) => {
+    // arrange
+    await seedRealDisabledMarketplace(home, {
+      marketplaceName: "mp",
+      pluginName: "foo",
+      version: "1.2.3",
+    });
+    const enable = createSetPluginEnabled(
+      {
+        ...REAL_ENABLE_DISABLE_TRANSACTION,
+        runInstallLedger: ledgerWithHookFacts("foo", { mcpToolHook: true }),
+      },
+      createHooksRouting(createHooksRuntime(), { readHooksJson }),
+    );
+
+    // act
+    const enabled = await enable({
+      ctx: makeCtx(cwd).ctx,
+      cwd,
+      marketplace: "mp",
+      plugin: "foo",
+      scope: "user",
+      enable: true,
+      run: runWithNothingLoaded(),
+      notifications: { mode: "orchestrated" },
+    });
+
+    // assert
+    assert.deepStrictEqual(enabled, {
+      status: "enabled",
+      name: "foo",
+      version: "1.2.3",
+      stagedMcpServers: { kind: "mcp", runEvery: "adapter" },
+    });
+  });
+});
+
+for (const { mcpImplementation, summary, row } of [
+  { mcpImplementation: "adapter", summary: [], row: "● foo v1.2.3 (installed)" },
+  {
+    mcpImplementation: "builtin",
+    summary: ["A plugin operation needs attention.", ""],
+    row: "◉ foo v1.2.3 (partially-installed) {unsupported hooks, requires pi-mcp-adapter}",
+  },
+  {
+    mcpImplementation: "none",
+    summary: ["A plugin operation needs attention.", ""],
+    row: "● foo v1.2.3 (installed) {requires pi-mcp-adapter}",
+  },
+] as const) {
+  test(`D-RG14-04: enabling a plugin with only an MCP tool hook needs no --partial with the MCP implementation ${mcpImplementation}`, async () => {
+    await withHermeticHome(async ({ cwd, home }) => {
+      // arrange
+      const { mpRoot, statePath } = await seedRealDisabledMarketplace(home, {
+        marketplaceName: "mp",
+        pluginName: "foo",
+        version: "1.2.3",
+        hooksJson: MCP_TOOL_HOOKS,
+      });
+      await rm(path.join(mpRoot, "plugins", "foo", "skills"), { recursive: true });
+      const { ctx, notifications } = makeCtx(cwd);
+
+      // act
+      await setPluginEnabled({
+        ctx,
+        run: runWithSoftDeps({
+          piSubagentsLoaded: false,
+          mcpImplementation,
+          workflowEngineLoaded: false,
+        }),
+        cwd,
+        marketplace: "mp",
+        plugin: "foo",
+        enable: true,
+        scope: "user",
+      });
+
+      // assert
+      assert.deepStrictEqual(
+        notifications.map(({ message }) => message),
+        [[...summary, "● mp [user]", `  ${row}`, "", "/reload to pick up changes"].join("\n")],
+      );
+      const state = JSON.parse(await readFile(statePath, "utf8")) as {
+        marketplaces: { mp: { plugins: { foo: Record<string, unknown> } } };
+      };
+      const { enabled, mcpToolHook, compatibility } = state.marketplaces.mp.plugins.foo;
+      assert.deepStrictEqual(
+        { enabled, mcpToolHook, compatibility },
+        {
+          enabled: true,
+          mcpToolHook: true,
+          compatibility: { installable: true, notes: [], supported: ["hooks"], unsupported: [] },
+        },
+      );
+    });
+  });
+}
+
 test("orchestrated enable returns every live degradation and companion signal without writing config", async () => {
   await withHermeticHome(async ({ cwd, home }) => {
     // arrange
@@ -5445,6 +5827,129 @@ test("standalone enable renders the exact orphan-rewake byte form", async () => 
       },
     ]);
     assert.doesNotMatch(notifications[0]!.message, /\n\nPlugin (?:enable|disable):/u);
+  });
+});
+
+const SESSION_START_PROMPT_HOOKS = {
+  SessionStart: [
+    {
+      hooks: [
+        { command: "echo start", type: "command" },
+        { prompt: "Check the session.", type: "prompt" },
+      ],
+    },
+  ],
+};
+
+const POST_MODEL_SWITCH_OPUS_HOOKS = {
+  PostModelSwitch: [{ hooks: [{ command: "echo switch", type: "command" }], matcher: "opus" }],
+};
+
+test("HTYP-01 / HEVT-02: orchestrated enable of a plugin with a prompt hook on SessionStart and a never-matching PostModelSwitch matcher carries both mismatches", async () => {
+  await withHermeticHome(async ({ cwd, home }) => {
+    // arrange
+    await seedRealDisabledMarketplace(home, {
+      hooksJson: { ...SESSION_START_PROMPT_HOOKS, ...POST_MODEL_SWITCH_OPUS_HOOKS },
+      marketplaceName: "mp",
+      pluginName: "foo",
+      version: "1.2.3",
+    });
+    const { ctx } = makeCtx(cwd);
+
+    // act
+    const outcome = await setPluginEnabled({
+      ctx,
+      cwd,
+      enable: true,
+      marketplace: "mp",
+      notifications: { mode: "orchestrated" },
+      run: runWithNothingLoaded(),
+      plugin: "foo",
+      scope: "user",
+    });
+
+    // assert
+    assert.deepStrictEqual(outcome, {
+      hookMatcherMismatch: true,
+      hookTypeMismatch: true,
+      name: "foo",
+      status: "enabled",
+      version: "1.2.3",
+    });
+  });
+});
+
+test("HTYP-01 / HEVT-02 / D-RG1-02: standalone enable names the hook type and matcher mismatches at info severity", async () => {
+  await withHermeticHome(async ({ cwd, home }) => {
+    // arrange
+    await seedRealDisabledMarketplace(home, {
+      hooksJson: { ...SESSION_START_PROMPT_HOOKS, ...POST_MODEL_SWITCH_OPUS_HOOKS },
+      marketplaceName: "mp",
+      pluginName: "foo",
+      version: "1.2.3",
+    });
+    const { ctx, notifications } = makeCtx(cwd);
+
+    // act
+    await setPluginEnabled({
+      ctx,
+      cwd,
+      enable: true,
+      marketplace: "mp",
+      run: runWithNothingLoaded(),
+      plugin: "foo",
+      scope: "user",
+    });
+
+    // assert
+    assert.deepStrictEqual(notifications, [
+      {
+        message:
+          "● mp [user]\n  ● foo v1.2.3 (installed) {hook type mismatch, hook matcher mismatch}\n\n/reload to pick up changes",
+      },
+    ]);
+  });
+});
+
+test("HTYP-01 / HEVT-02: standalone enable puts the hook type and matcher mismatches after orphan rewake and before the malformed tokens", async () => {
+  await withHermeticHome(async ({ cwd, home }) => {
+    // arrange
+    await seedRealDisabledMarketplace(home, {
+      hooksJson: {
+        ...SESSION_START_PROMPT_HOOKS,
+        ...POST_MODEL_SWITCH_OPUS_HOOKS,
+        PreToolUse: [
+          {
+            hooks: [{ command: "echo orphan", rewakeMessage: "wake me", type: "command" }],
+            matcher: "",
+          },
+        ],
+      },
+      malformedSkill: true,
+      marketplaceName: "mp",
+      pluginName: "foo",
+      version: "1.2.3",
+    });
+    const { ctx, notifications } = makeCtx(cwd);
+
+    // act
+    await setPluginEnabled({
+      ctx,
+      cwd,
+      enable: true,
+      marketplace: "mp",
+      run: runWithNothingLoaded(),
+      plugin: "foo",
+      scope: "user",
+    });
+
+    // assert
+    assert.equal(notifications.length, 1);
+    assert.match(
+      notifications[0]!.message,
+      /\(installed\) \{orphan rewake, hook type mismatch, hook matcher mismatch, malformed skill\}\n/u,
+    );
+    assert.equal(notifications[0]!.severity, "warning");
   });
 });
 
@@ -6935,6 +7440,137 @@ test("D-P3-13 / D-MB-06: enabling a plugin under Pi's built-in MCP turns on its 
   });
 });
 
+test("D-RG14-04: enabling a plugin under Pi's built-in MCP turns on its disabled dependency with an MCP tool hook without --partial", async () => {
+  await withHermeticHome(async ({ cwd, home }) => {
+    // arrange
+    const { statePath } = await seedEnableCascadeFixture(home, {
+      declareDependency: true,
+      dependencyEnabled: false,
+    });
+    const hooksDir = path.join(home, "tools-src", "plugins", "formatter", "hooks");
+    await mkdir(hooksDir, { recursive: true });
+    await writeFile(path.join(hooksDir, "hooks.json"), JSON.stringify(MCP_TOOL_HOOKS));
+    const { ctx, notifications } = makeCtx(cwd);
+
+    // act
+    await setPluginEnabled({
+      ctx,
+      run: runWithSoftDeps({
+        piSubagentsLoaded: false,
+        mcpImplementation: "builtin",
+        workflowEngineLoaded: false,
+      }),
+      cwd,
+      marketplace: "official",
+      plugin: "helper",
+      enable: true,
+      scope: "user",
+    });
+
+    // assert
+    assert.deepStrictEqual(notifications, [
+      {
+        message: [
+          "● official [user]",
+          "  ● formatter@tools v2.1.0 (installed) {dependency enabled, requires pi-mcp-adapter}",
+          "  ● helper v1.0.0 (installed)",
+          "",
+          "/reload to pick up changes",
+        ].join("\n"),
+      },
+    ]);
+    const state = JSON.parse(await readFile(statePath, "utf8")) as EdepStateShape;
+    assert.equal(state.marketplaces.tools!.plugins.formatter!.enabled, true);
+  });
+});
+
+for (const { source, flags, marker } of [
+  { source: "agent hook", flags: { agentHook: true }, marker: "requires pi-subagents" },
+  { source: "MCP tool hook", flags: { mcpToolHook: true }, marker: "requires pi-mcp-adapter" },
+] as const) {
+  test(`enabling a dependency with a plugin ${source} marks only the dependency`, async () => {
+    await withHermeticHome(async ({ cwd, home }) => {
+      // arrange
+      await seedEnableCascadeFixture(home, { declareDependency: true, dependencyEnabled: false });
+      const enable = createSetPluginEnabled(
+        {
+          ...REAL_ENABLE_DISABLE_TRANSACTION,
+          runInstallLedger: ledgerWithHookFacts("formatter", flags),
+        },
+        createHooksRouting(createHooksRuntime(), { readHooksJson }),
+      );
+      const { ctx, notifications } = makeCtx(cwd);
+
+      // act
+      await enable({
+        ctx,
+        cwd,
+        enable: true,
+        marketplace: "official",
+        plugin: "helper",
+        run: runWithNothingLoaded(),
+        scope: "user",
+      });
+
+      // assert
+      assert.deepStrictEqual(notifications, [
+        {
+          message: [
+            "● official [user]",
+            `  ● formatter@tools v2.1.0 (installed) {dependency enabled, ${marker}}`,
+            "  ● helper v1.0.0 (installed)",
+            "",
+            "/reload to pick up changes",
+          ].join("\n"),
+        },
+      ]);
+    });
+  });
+}
+
+test("HMAT-01: enabling a plugin turns on a dependency whose only hook listens to SubagentStop and names pi-subagents on its row", async () => {
+  await withHermeticHome(async ({ cwd, home }) => {
+    // arrange
+    await seedEnableCascadeFixture(home, {
+      declareDependency: true,
+      dependencyEnabled: false,
+    });
+    const hooksDir = path.join(home, "tools-src", "plugins", "formatter", "hooks");
+    await mkdir(hooksDir, { recursive: true });
+    await writeFile(
+      path.join(hooksDir, "hooks.json"),
+      JSON.stringify({
+        SubagentStop: [{ hooks: [{ command: "echo stopped", type: "command" }] }],
+      }),
+    );
+    const { ctx, notifications } = makeCtx(cwd);
+
+    // act
+    await setPluginEnabled({
+      ctx,
+      run: runWithNothingLoaded(),
+      cwd,
+      marketplace: "official",
+      plugin: "helper",
+      enable: true,
+      scope: "user",
+    });
+
+    // assert
+    assert.deepStrictEqual(notifications, [
+      {
+        message: [
+          "● official [user]",
+          "  ● formatter@tools v2.1.0 (installed) {dependency enabled, requires pi-subagents}",
+          "  ● helper v1.0.0 (installed)",
+          "",
+          "/reload to pick up changes",
+        ].join("\n"),
+      },
+    ]);
+  });
+});
+
 test("EDEP-01 / EDEP-03: enabling a plugin turns on its one disabled dependency and reports both rows", async () => {
   await withHermeticHome(async ({ cwd, home }) => {
     // arrange
@@ -8364,6 +9000,87 @@ test("WR-02: a re-enabled member's hooks are hydrated into the routing cache wit
   });
 });
 
+test("HSRC-05: a re-enabled member's inline plugin.json hooks reach the routing cache from its staged copy with no /reload", async () => {
+  await withHermeticHome(async ({ cwd, home }) => {
+    // arrange
+    const { mpRoot } = await seedEdepGraph(home, [
+      { name: "a", version: "1.0.0", dependencies: [{ name: "b" }], enabled: false },
+      { name: "b", version: "1.0.0", enabled: false },
+    ]);
+    await writeFile(
+      path.join(mpRoot, "plugins", "b", ".claude-plugin", "plugin.json"),
+      JSON.stringify({
+        name: "b",
+        version: "1.0.0",
+        hooks: {
+          PreToolUse: [{ hooks: [{ command: "echo b-inline", type: "command" }], matcher: "" }],
+        },
+      }),
+    );
+    const runtime = createHooksRuntime();
+    const { ctx } = makeCtx(cwd);
+
+    // act
+    await createSetPluginEnabled(
+      REAL_ENABLE_DISABLE_TRANSACTION,
+      createHooksRouting(runtime, { readHooksJson }),
+    )({
+      ctx,
+      run: runWithNothingLoaded(),
+      cwd,
+      marketplace: "official",
+      plugin: "a",
+      enable: true,
+      scope: "user",
+    });
+
+    // assert
+    assert.deepStrictEqual(
+      runtime.getRoutingBucket("PreToolUse").map((entry) => entry.handlerDecl.command),
+      ["echo b-inline"],
+    );
+  });
+});
+
+test("HSRC-05: an enabled plugin's inline plugin.json hooks reach the routing cache from its staged copy with no /reload", async () => {
+  await withHermeticHome(async ({ cwd, home }) => {
+    // arrange
+    const { mpRoot } = await seedEdepGraph(home, [{ name: "a", version: "1.0.0", enabled: false }]);
+    await writeFile(
+      path.join(mpRoot, "plugins", "a", ".claude-plugin", "plugin.json"),
+      JSON.stringify({
+        name: "a",
+        version: "1.0.0",
+        hooks: {
+          PreToolUse: [{ hooks: [{ command: "echo a-inline", type: "command" }], matcher: "" }],
+        },
+      }),
+    );
+    const runtime = createHooksRuntime();
+    const { ctx } = makeCtx(cwd);
+
+    // act
+    await createSetPluginEnabled(
+      REAL_ENABLE_DISABLE_TRANSACTION,
+      createHooksRouting(runtime, { readHooksJson }),
+    )({
+      ctx,
+      run: runWithNothingLoaded(),
+      cwd,
+      marketplace: "official",
+      plugin: "a",
+      enable: true,
+      scope: "user",
+    });
+
+    // assert
+    assert.deepStrictEqual(
+      runtime.getRoutingBucket("PreToolUse").map((entry) => entry.handlerDecl.command),
+      ["echo a-inline"],
+    );
+  });
+});
+
 test("D-PG10-10: a re-enabled member's routing entries hold the options of the resolution it enabled", async () => {
   await withHermeticHome(async ({ cwd, home }) => {
     // arrange
@@ -8516,6 +9233,7 @@ test("CR-03: a root ledger failure AFTER a member materialized unwinds the membe
       { name: "a", version: "1.0.0", dependencies: [{ name: "b" }], enabled: false },
       { name: "b", version: "1.0.0", enabled: false },
     ]);
+    const stageDependency = ledgerWithHookFacts("b", { skillAgentHook: true });
     const failure = new Error("a's own ledger failed");
     const transaction: EnableDisableTransaction = {
       ...REAL_ENABLE_DISABLE_TRANSACTION,
@@ -8524,7 +9242,7 @@ test("CR-03: a root ledger failure AFTER a member materialized unwinds the membe
           return rejectUnknown(failure);
         }
 
-        return REAL_ENABLE_DISABLE_TRANSACTION.runInstallLedger(state, locations, options, capture);
+        return stageDependency(state, locations, options, capture);
       },
     };
     const setPluginEnabledForOwner = createSetPluginEnabled(

@@ -613,6 +613,31 @@ export function generatedAgentName(
 }
 
 /**
+ * D-RG15-01: the folder of one agent's memory, below the memory folder of its
+ * scope. It is `<plugin>-<agent>`, the form of Claude Code's folder name, with
+ * the folder segments of a nested agent between the two. Each character
+ * outside `[A-Za-z0-9_-]` becomes `-`, so the name holds no path separator and
+ * needs no YAML quotes. A name that this changes ends in a hash of the
+ * original, so `v1.2` and `v1-2` keep separate folders. A name that already
+ * ends like such a hash, in either letter case, gets one too, so a plain name
+ * cannot spell the folder of a changed one.
+ */
+export function agentMemoryPath(
+  plugin: string,
+  source: string,
+  namespace: readonly string[] = [],
+): string {
+  const joined = [plugin, ...namespace, source].join("-");
+  const safe = joined.replaceAll(/[^A-Za-z0-9_-]/gu, "-");
+  if (safe === joined && !/-[0-9a-f]{8}$/i.test(joined)) {
+    return safe;
+  }
+
+  const suffix = createHash("sha256").update(joined).digest("hex").slice(0, 8);
+  return `${safe}-${suffix}`;
+}
+
+/**
  * Declared agent name generator (RN-1 / AG-1a).
  *
  * Format: `<plugin>:<agent>` -- the name the agent DECLARES in its frontmatter,
