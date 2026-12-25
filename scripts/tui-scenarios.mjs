@@ -1679,6 +1679,7 @@ const onlyInPi = new Set([
   "A marker that the user moved stays there when the fetch ends",
   "A missing offer in an existing project marketplace prevents fallback",
   "A no-op never reports a new installation",
+  "A plugin name cannot forge a row below a failed installation",
   "A refused reload keeps the notice and says what to do",
   "A pending declaration survives installation in another configuration",
   "A plugin that cannot be read keeps its row and its state",

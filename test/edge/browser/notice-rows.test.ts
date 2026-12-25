@@ -72,6 +72,41 @@ describe("noticeRows", () => {
     });
   }
 
+  for (const { title, name, second } of [
+    {
+      title: "the marker",
+      name: "❯" + "x".repeat(40),
+      second: "  │ ❯" + "x".repeat(40) + ": lock held.",
+    },
+    {
+      title: "a success",
+      name: "✓" + "x".repeat(40),
+      second: "  │ ✓" + "x".repeat(40) + ": lock held.",
+    },
+    {
+      title: "an error behind an invisible character",
+      name: "\u200b⊘" + "x".repeat(40),
+      second: "  │ \u200b⊘" + "x".repeat(40) + ": lock held.",
+    },
+    {
+      title: "the marker in a row without room for the quote",
+      name: "❯" + "x".repeat(42),
+      second: "  │ ❯" + "x".repeat(42) + ": lock he…",
+    },
+  ]) {
+    test("TUI-S61: quotes a second row that starts like " + title, () => {
+      // arrange
+      const text = "Disable failed for " + name + ": lock held.";
+
+      // act
+      const shown = noticeRows({ text, isError: true, pointer: false, width: 60, rows: 2 });
+
+      // assert
+      assert.deepStrictEqual(shown.map(stripVTControlCharacters), ["⊘ Disable failed for", second]);
+      assert.ok(shown.every((row) => visibleWidth(row) <= 57));
+    });
+  }
+
   test("TUI-S61: names Messages from the first word that needs a third row", () => {
     // arrange
     const full = "x".repeat(55) + " " + "y".repeat(55);

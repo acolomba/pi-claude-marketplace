@@ -2,12 +2,13 @@
 
 import { visibleWidth, wrapTextWithAnsi } from "@earendil-works/pi-tui";
 
-import { cut } from "./browser-text.ts";
+import { cut, safeProse } from "./browser-text.ts";
 
 /**
  * TUI-S61: the mark and the text of a result, without colors, in at most `rows`
  * rows. A text that needs more than two names Messages first, which keeps all of
- * it. What does not fit is cut. With `pointer`, a text of one row names Messages
+ * it. A row after the first that starts like a mark is quoted. What does not fit is
+ * cut. With `pointer`, a text of one row names Messages
  * behind it, where the row has room for both.
  */
 export function noticeRows({
@@ -37,6 +38,6 @@ export function noticeRows({
   }
 
   return [...whole, ...(rest ? [rest] : [])].map((line, index) =>
-    cut((index ? "  " : mark) + line, width - 3),
+    cut(index ? "  " + safeProse(line) : mark + line, width - 3),
   );
 }

@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { isDeepStrictEqual } from "node:util";
 
-import { isKeyRelease, parseKey, visibleWidth, wrapTextWithAnsi } from "@earendil-works/pi-tui";
+import { isKeyRelease, parseKey, visibleWidth } from "@earendil-works/pi-tui";
 
 import { marketplaceDescription } from "../marketplace-counts.ts";
 
@@ -2828,14 +2828,9 @@ export class PluginBrowser {
     if (this.page.kind === "root" && ["Browse", "Installed"].includes(this.tab)) {
       const broken = this.markets.find((m) => m.pluginCount === undefined);
       if (broken) {
-        return wrapTextWithAnsi(
-          "  " +
-            this.options.theme.fg(
-              "error",
-              "⊘ Cannot read " + clean(broken.name) + " [" + broken.scope + "].",
-            ),
-          this.width - 2,
-        );
+        const text = "⊘ Cannot read " + clean(broken.name) + " [" + broken.scope + "].";
+        const rows = proseRows({ inspection: text }, this.width - 4);
+        return rows.map((row) => "  " + this.options.theme.fg("error", row));
       }
     }
 

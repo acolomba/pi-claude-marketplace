@@ -216,6 +216,11 @@ const rowFaults = {
     assert.ok(row >= 0, "no message offers Retry");
     return lines.toSpliced(row, 1);
   },
+  "unquoted name": (lines) => {
+    const row = lines.findIndex((line) => line.trimStart().startsWith("│ ❯"));
+    assert.ok(row >= 0, "no quoted name");
+    return lines.with(row, lines[row].replace("│ ", ""));
+  },
   "lost notice": (lines) =>
     lines.with(-3, lines.at(-3).replace("Changes applied. Reload now ^R", "").trimEnd()),
 };

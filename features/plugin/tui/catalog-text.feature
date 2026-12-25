@@ -475,3 +475,36 @@ Feature: Plugin TUI catalog text
       | | empty |
       | \u0001\u0085\t\u2066\u2029 | empty |
       | 東京 é 👩‍💻 | 東京 é 👩‍💻 |
+
+  Scenario: A plugin name cannot forge a row below a failed installation
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name                                  | version |
+      | ❯Install-again-to-repair-all-of-tools | 1.0.0   |
+    Given the marketplace "tools" is added to the project scope
+    Given another process holds the state lock of the project scope
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user resizes pi's terminal to 60 columns and 20 rows
+    When the user presses "Enter Enter Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ ❯Install-again-to-repair-all-of-tools
+      Status:       ○ available
+      Marketplace:  tools
+      Version:      1.0.0
+      Components: Skills
+      ❯ Install
+      Info
+      ⊘ Install failed for
+      │ ❯Install-again-to-repair-all-of-tools: lock held.
+      """
+    When the user presses "Escape Right Right Right" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ❯ ⊘ Install failed for
+      │ ❯Install-again-to-repair-all-of-tools: lock held.
+      [project]
+      /claude:plugin install
+      │ ❯Install-again-to-repair-all-of-tools@tools --…
+      1\u20131 of 1
+      """

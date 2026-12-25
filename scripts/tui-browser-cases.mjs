@@ -616,6 +616,12 @@ cases.push(
   route("C9-join-ok", described("\u034f✓ Installed"), inspectProse, quoted),
   route("C9-join-stop", described("\u034f⊘ Install failed"), inspectProse, quoted),
   route("C10", described(notes), "X Enter End Enter Back Back Exit"),
+  // The comparison knows the checkbox of `app` and not of a crafted name.
+  route("C11-forged", { ...catalog([tools(project)]), failure: lockHeld("Install", project) }, [
+    "X Enter Enter",
+    fails,
+    "Back Right Right Right Exit",
+  ]),
   ...targets(user),
   ...targets(project),
   route("I3", personal, form + " Home Left End Enter Back Exit"),
@@ -1769,6 +1775,11 @@ const branches = [
     "catalog-text",
     "Long descriptions leave room for the component summary",
     [["C10", [], 9, "missing components"]],
+  ],
+  [
+    "catalog-text",
+    "A plugin name cannot forge a row below a failed installation",
+    [["C11-forged", [], 8, "unquoted name"]],
   ],
   [
     "entry",

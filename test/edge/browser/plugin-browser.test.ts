@@ -5929,6 +5929,22 @@ test("PBO-04: an open message stays when another browser cleared it", async () =
   assert.match(page, /‹ Message\nDone\.\n/u);
 });
 
+test("TUI-S61: quotes a catalog name on the second row of its error", () => {
+  // arrange
+  const name = "❯" + "x".repeat(50);
+  const view = setup([market([plugin()]), market([], { name, pluginCount: undefined })]);
+
+  // act
+  const rows = view.browser.render(60).map(stripVTControlCharacters);
+
+  // assert
+  const first = rows.findIndex((row) => row.includes("⊘ Cannot read"));
+  assert.deepStrictEqual(
+    rows.slice(first, first + 3).map((row) => row.trimEnd()),
+    ["  ⊘ Cannot read", "  │ " + name, "  [project]."],
+  );
+});
+
 describe("free use while an operation runs", () => {
   test("PBO-02: its name stands above the hints on every page, in no error color", async () => {
     // arrange
