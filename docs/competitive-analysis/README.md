@@ -60,7 +60,7 @@ Each line ends with where the item stands for us. "Out of scope" refers to the s
 - Command plugin sources, with stored consent: no item.
 - Plugin option values and a `configure` command: USRCFG-01.
 - `http`, `prompt`, and `agent` hook handlers: run since runtime-gaps (D-RG11-01 to D-RG11-06, D-RG12-01 to D-RG12-05, D-RG13-01 to D-RG13-04). `agent` needs pi-subagents here.
-- `FileChanged`: HOOK-18. `SubagentStart` and `SubagentStop`: run since runtime-gaps (D-RG4-01 to D-RG4-05). Start context and a block do not reach a foreground child of pi-subagents: SAGAP-01.
+- `FileChanged`: HOOK-18. `SubagentStart` and `SubagentStop`: run since runtime-gaps (D-RG4-01 to D-RG4-05). Start context and a block also work in a foreground child of pi-subagents (D-FCH-01, D-FCH-04). A child under a capability ceiling that denies extensions gets neither (SAGAP-01).
 - `Notification`: runs for `idle_prompt` since runtime-gaps (D-RG9-01 to D-RG9-04). Pi has no source for the other notification types.
 - `Setup` and `InstructionsLoaded`: no item. We read these as Pi capability gaps.
 - Output styles: OUTSTYLE-01.
@@ -74,7 +74,7 @@ Each line ends with where the item stands for us. "Out of scope" refers to the s
 The full list of 16 items, with source lines, is in [pi-code.md](pi-code.md).
 
 - Hook handler types `http`, `prompt`, `agent`, and `mcp_tool`: run since runtime-gaps (D-RG11-01 to D-RG11-06, D-RG12-01 to D-RG12-05, D-RG13-01 to D-RG13-04, D-RG14-01 to D-RG14-05). `agent` needs pi-subagents here, and `mcp_tool` needs pi-mcp-adapter.
-- `SubagentStart` and `SubagentStop`: run since runtime-gaps (D-RG4-01 to D-RG4-05). pi-code gives start context to each child it runs. We cannot do that for a foreground child of pi-subagents: SAGAP-01. `PostModelSwitch`: HKMS-01, closed in runtime-gaps by D-RG3-01 to D-RG3-05. `Notification` with `idle_prompt`: runs since runtime-gaps (D-RG9-01 to D-RG9-04).
+- `SubagentStart` and `SubagentStop`: run since runtime-gaps (D-RG4-01 to D-RG4-05). pi-code gives start context to each child it runs. We do the same for the children of pi-subagents, foreground ones included (D-FCH-01, D-FCH-04). A child under a capability ceiling that denies extensions does not get it (SAGAP-01). `PostModelSwitch`: HKMS-01, closed in runtime-gaps by D-RG3-01 to D-RG3-05. `Notification` with `idle_prompt`: runs since runtime-gaps (D-RG9-01 to D-RG9-04).
 - Hook matchers for `Skill`, `WebFetch`, and `TodoWrite`: see the candidate items in `pi-code.md`. The `hooks` field of `plugin.json` is closed in runtime-gaps by D-RG2-01 to D-RG2-03, and the matchers `Agent` and `Task` by D-RG4-01.
 - Output styles: OUTSTYLE-01.
 - Skill and command frontmatter `effort`, `context: fork`, `disallowed-tools`, and `hooks`: see the candidate items in `pi-code.md`. `model` is closed in runtime-gaps by D-RG7-01 to D-RG7-07.
@@ -164,7 +164,7 @@ The lists below sort each open item by its relation to Claude Code, because Clau
 - **`prompt` and `mcp_tool` hook handlers:** run since runtime-gaps (D-RG12-01 to D-RG12-05, D-RG14-01 to D-RG14-05). `mcp_tool` needs pi-mcp-adapter. What remains is a Pi gap: Pi's built-in MCP has no tool call for an extension. PRD row HOOK-20.
 - **`http` and `agent` hook handlers:** run since runtime-gaps (D-RG11-01 to D-RG11-06, D-RG13-01 to D-RG13-04). `agent` needs pi-subagents.
 - **`FileChanged`:** needs our own file watcher. PRD row HOOK-18.
-- **`SubagentStart`, `SubagentStop`:** run since runtime-gaps (D-RG4-01 to D-RG4-05). What remains is a pi-subagents gap: start context and a block do not reach a foreground child (SAGAP-01).
+- **`SubagentStart`, `SubagentStop`:** run since runtime-gaps (D-RG4-01 to D-RG4-05). Both act in a background child and in a foreground child (D-FCH-01, D-FCH-04). What remains are two pi-subagents gaps: a child under a capability ceiling that denies extensions runs no hooks of its own (SAGAP-01), and a `SubagentStop` hook that takes longer than one second loses its block (SAGAP-10).
 - **`PostToolBatch`:** only in part, because Pi's turn boundary is not Claude's batch boundary. No item.
 - **Output styles, themes, monitors:** the PRD lists these kinds as not bridged. OUTSTYLE-01 covers output styles.
 - **Plugin `settings.json` `agent`:** runs one of the plugin's agents as the main thread. No item. PRD row CORE-04 covers only that an inert `settings.json` must not block an install.
