@@ -4,6 +4,8 @@
 
 - Enter in Pi's terminal now runs a complete `/claude:plugin` command, such as `update` or `list`, exactly as you typed it. Press Tab to choose an argument from the menu. (#394)
 
+- Pi now starts faster with this extension, most of all on Windows and at the first start after an update. Thanks to @MylesMCook, who reported #381. (#393)
+
 - Plugins now run more of their Claude Code hooks, skill settings, and command settings in Pi. After you upgrade, run `/claude:plugin reinstall --keep-data` once, then `/reload`.
 
   - `reinstall` now takes `--keep-data`, which keeps the data directory of each plugin. Without it, a reinstall still deletes that data.
