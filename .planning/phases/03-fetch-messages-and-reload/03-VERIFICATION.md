@@ -165,9 +165,9 @@ human_verification:
 
 The gap is closed. Info and the plugin page show what the fetch got, also when they were opened during it. No regression was found. The 13 truths hold; what is left needs a person. The check ran on `9fd5ff25`.
 
-The full project check (`npm run check`) is **pending**. The caller runs it and completes this line.
+The full project check passed on `8730b050`: every part of `npm run check`, run in parts by the caller after this verification.
 
-The full evidence runs in `03-CASES.md` are from `55184202`, older than these two fixes. They are **pending** too. The caller repeats them.
+The caller repeated the full evidence on `8730b050` after this verification, and it passed. "Final evidence" in `03-CASES.md` has the counts.
 
 ## Re-verification
 
@@ -202,7 +202,7 @@ The full evidence runs in `03-CASES.md` are from `55184202`, older than these tw
 | T-03-16 Work after closing | Holds. The message is still stored before the lists are read. `settle` does not wait for the added read, which changes nothing |
 | T-03-23 Git processes after closing | Holds. Every fetch starts in `begin`, and its browser stops it when it closes |
 
-`03-SECURITY.md` still names `plugin-browser.ts:1338` for `begin`. It is now at line 1405.
+`03-SECURITY.md` named an old line for `begin`. The caller corrected it to `plugin-browser.ts:1405`.
 
 ## Goal Achievement
 
@@ -224,7 +224,7 @@ Truth 1 was checked in full. The others got a regression check: the diff touches
 | 10 | 03-05: same handler behind both gates; no request except Fetch; a failed fetch keeps data; no reload notice; the page and Info show what the fetched plugin contains | VERIFIED | `runSelection`, `selectedHandler`; `browse` unit tests pass |
 | 11 | 03-06: fetch of a marketplace, a scope or all; progress; Cancel; groups; closing cancels; held lock | VERIFIED | `orchestrators/plugin/fetch.ts`; its 66 tests pass |
 | 12 | 03-07: when Retry shows, what it leaves out, a new question before a removal | VERIFIED | `retry` unit tests pass |
-| 13 | 03-08: one journey, documents in both languages, no rule due in Phase 3 left, evidence on one tree | VERIFIED | Unchanged. The repeat of the evidence on this tree is pending with the caller |
+| 13 | 03-08: one journey, documents in both languages, no rule due in Phase 3 left, evidence on one tree | VERIFIED | Unchanged. The caller repeated the evidence on `8730b050`, and it passed |
 
 **Score:** 13/13 truths verified (0 present, behavior-unverified)
 
@@ -246,7 +246,7 @@ None.
 | `edge/browser/plugin-browser.ts`, `edge/handlers/plugin/browse.ts` | VERIFIED | |
 | `orchestrators/plugin/fetch.ts` | VERIFIED | `FetchControl`: progress, stop and `only` |
 | Feature files `reload-now`, `messages`, `operations`, `fetch`, `fetch-many`, `retry` | VERIFIED | `fetch.feature` has the two new scenarios |
-| `scripts/tui-browser-evidence.json` | VERIFIED as present | Has rows for `X14-info` and `X15-below`; their audit is in the pending runs |
+| `scripts/tui-browser-evidence.json` | VERIFIED as present | Has rows for `X14-info` and `X15-below`; their audit passed in the runs on `8730b050` |
 
 ### Key Link Verification
 

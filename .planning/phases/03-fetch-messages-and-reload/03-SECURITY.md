@@ -46,7 +46,7 @@ The eight plans share the dependency check. The table counts it once. [03-CASES.
 | T-03-10 | Repudiation | Clear messages | medium | mitigate | A question comes first and starts on Cancel. Clearing has one caller and keeps the due reload. `plugin-browser.test.ts` ("TUI-S44: asks first and starts on Cancel"), G9-cancel and G10-clear. | closed |
 | T-03-11 | Denial of service | Timer after closing | medium | mitigate | `dispose()` ends the timer, the timer does not keep Pi alive, and a closed browser draws nothing. `plugin-browser.test.ts` ("TUI-S61: a closed browser draws nothing when the time is over"). | closed |
 | T-03-12 | Tampering | Old lists after a failed refresh | high | mitigate | Install reads its offer again and compares source, layer and confirmation. A toggle reads its plugin first. `extensions/pi-claude-marketplace/orchestrators/plugin/uninstall.ts:578` compares the removal preview under the lock. `browse.test.ts` ("refuses an old offer after a refresh that failed"). | closed |
-| T-03-13 | Tampering | Two operations at once | high | mitigate | Each operation starts in `begin()` (`plugin-browser.ts:1338`), which refuses while `session.work` is set. The review fix made this guard hold for all browsers of a session. The test table "a second operation while one runs", W2-busy and W9-reopen. Escape over an older result keeps the guard: W10-below. | closed |
+| T-03-13 | Tampering | Two operations at once | high | mitigate | Each operation starts in `begin()` (`plugin-browser.ts:1405`), which refuses while `session.work` is set. The review fix made this guard hold for all browsers of a session. The test table "a second operation while one runs", W2-busy and W9-reopen. Escape over an older result keeps the guard: W10-below. | closed |
 | T-03-14 | Tampering | Late result under the marker | high | mitigate | Pages find their objects by scope, marketplace and name (`open-pages.ts`). Input waits for a frame when rows change, and a press that is under way is canceled. "Enter runs nothing on a row that came under the marker unseen", "a result ends a press", W3-late, W6-away and X13-mark. | closed |
 | T-03-15 | Tampering | Old objects on an open page | high | mitigate | Pages get the new records after each result, and `browse.ts` checks again before each change. The new way to install from User when the Project marketplace is gone still passes the form and these checks. W8-gone, and "Install works on a page whose marketplace left its scope meanwhile". | closed |
 | T-03-16 | Repudiation | Work after closing | medium | mitigate | `report()` stores the message and the due reload before the lists are read, and `settle()` waits for the command. The result goes to the browser that is open then, or to the next one. W4-closed, W9-reopen, and "leaves the operation running when it closes, for the browser after it". | closed |
@@ -65,7 +65,7 @@ The eight plans share the dependency check. The table counts it once. [03-CASES.
 | T-03-29 | Tampering | Shown command that runs | medium | mitigate | `retrySelection` in `retry.ts` takes the typed message and never reads the shown command. | closed |
 | T-03-30 | Information disclosure | Credentials in failure texts | high | mitigate | Each cause goes through `shownText` before the store. Y7-secret searches the whole terminal output for the invented password and token. | closed |
 | T-03-31 | Information disclosure | Credentials or home paths in the evidence | medium | mitigate | Runs use temporary homes and invented credentials. The lines that this phase added to committed files hold no real home path. The local report folders that 03-CASES.md names hold paths of the checkout, which lies in the real home folder. The user has not judged this. | open |
-| T-03-32 | Repudiation | Evidence from different trees | medium | mitigate | One frozen revision, `55184202`, after all fixes. New report folders, no name filter, and an audit of the ledger against the new streams. 03-CASES.md has the counts. | closed |
+| T-03-32 | Repudiation | Evidence from different trees | medium | mitigate | One frozen revision, `8730b050`, after all fixes. New report folders, no name filter, and an audit of the ledger against the new streams. 03-CASES.md has the counts. | closed |
 | T-03-33 | Denial of service | A recovery text that does not work | medium | mitigate | Z4-busy proves the refusal and its text. For a failed reload the README names Pi's own `/reload`, as the plan says. 03-08-SUMMARY.md records that the other sentences were tried by hand. Nobody tried a failed reload. | closed |
 | T-03-34 | Repudiation | Result that names a later choice | medium | mitigate | The submit copies the command, and the operation keeps its own target and place. Each choice on the form refuses while it runs. "nothing that was refused runs later, and the result names the submit". | closed |
 | T-03-SC | Tampering | Package installs | high | mitigate | `package.json` and `package-lock.json` did not change since the phase base, and no script of the phase installs a package. | closed |
@@ -84,7 +84,7 @@ No threat has the disposition `accept`. [03-CASES.md](03-CASES.md) names these l
 ## Surface Without a Threat Entry
 
 - **A running operation belongs to the session, so it can outlive its browser.** The review fixes added this. T-03-03, T-03-13, T-03-14, T-03-16 and T-03-23 cover it. Two browsers on top of each other had one gap, which SA-02 in [03-REVIEW-FIX.md](03-REVIEW-FIX.md) closed.
-- **Closing an upper browser also cancels a fetch that the lower one started.** The message says "canceled", and the guard holds. No test covers it.
+- **Two browsers above one another.** Since `d9d86f5a`, closing a browser ends only the fetch that it started. Its `Cancel` still stops the fetch that the row names, also one of the browser below. X15-below and the tests under "browsers above one another" cover the closing.
 - **Pi's own `/reload`, typed after the browser closed during an installation.** From its code, Pi refuses it only during a response or a compaction. Typed commands have the same limit.
 
 ## Security Audit Trail
@@ -93,6 +93,7 @@ No threat has the disposition `accept`. [03-CASES.md](03-CASES.md) names these l
 | --- | --- | --- | --- | --- |
 | 2026-12-25 | 35 | 32 | 3, one of them blocking (T-03-06) | Security auditor, on `d3e3215b`. It read code and tests and ran none |
 | 2026-12-25 | 35 | 34 | 1, below the blocking level (T-03-31) | Orchestrator, on `55184202`. The two fixes were read against the audit, and the full evidence ran again. No new security audit |
+| 2026-12-25 | 35 | 34 | 1, below the blocking level (T-03-31) | Orchestrator and verifier, on `8730b050`. The fixes `277a987a` and `d9d86f5a` were read against T-03-13 to T-03-16 and T-03-23, and the full evidence ran again. No new security audit |
 
 ## Sign-Off
 

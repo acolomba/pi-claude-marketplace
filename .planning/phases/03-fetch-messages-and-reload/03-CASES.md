@@ -681,30 +681,28 @@ The full matrix of every case (`--all`) was not run. The last plan of this phase
 
 ## Final evidence
 
-**Older than the last two fixes.** `277a987a` (the open Info) and `d9d86f5a` (only the own fetch is canceled) came after these runs. The full runs must be repeated. The new totals are 222 comparison cases, 3,562 cells, 234 adapter scenarios and 240 ledger rows. [03-REVIEW-FIX.md](03-REVIEW-FIX.md) lists the checks of both fixes.
+This evidence is from the code after the fixes of the code review, of the security audit and of the phase verification. It replaces earlier full runs on `711c5b3c` and `55184202`, which also passed.
 
-This evidence is from the code after the fixes of the code review and of the security audit. It replaces an earlier full run on `711c5b3c`, which also passed.
-
-All runs used revision `551842025b1b22c3756706d7177b32d0006317e2` with Node v26.15.1 on Linux, on 2026-12-25. No file of the repository changed between the first run and the last one. The commits after it change only planning files.
+All runs used revision `8730b050163a7b746d60109c74fe1e59f976bf41` with Node v26.15.1 on Linux, on 2026-12-25. No file of the repository changed between the first run and the last one. The commits after it change only planning files.
 
 | Check | Result |
 | --- | --- |
-| `tui-reference.mjs --probe` | 3 of 3, 31 seconds |
-| `tui-scenarios.mjs` | 173 of 173 shared scenarios on the pin, 6 seconds |
-| `tui-compare.mjs --self-test` | 44 of 44, 60 seconds |
+| `tui-reference.mjs --probe` | 3 of 3, 32 seconds |
+| `tui-scenarios.mjs` | 173 of 173 shared scenarios on the pin, 7 seconds |
+| `tui-compare.mjs --self-test` | 44 of 44, 62 seconds |
 | `npm run test:tui` | 2 of 2, dark and light, 18 seconds |
-| `tui-compare.mjs`, every cell of `--all` in six parts | 3,530 of 3,530 cells, 40,939 of 40,939 steps, none missing, none twice, none failed. 1,601 seconds |
-| Cucumber with faults | adapter 232 of 232 and builtin 6 of 6 fail with an assertion at their named step |
-| Cucumber without faults | adapter 232 of 232 scenarios and 5,782 steps, builtin 6 of 6 and 119 steps |
+| `tui-compare.mjs`, every cell of `--all` in six parts | 3,562 of 3,562 cells, 41,183 of 41,183 steps, none missing, none twice, none failed. 1,708 seconds |
+| Cucumber with faults | adapter 234 of 234 and builtin 6 of 6 fail with an assertion at their named step |
+| Cucumber without faults | adapter 234 of 234 scenarios and 5,830 steps, builtin 6 of 6 and 119 steps |
 | `tui-browser-cases.mjs --test-audit` | 6 of 6 |
-| Ledger | 238 rows. The replay of the reports is equal to it, so no row changed |
-| `npm run test:modules` | Exit code 0, on `d213092b`. The commit after it changes only documents |
+| Ledger | 240 rows. The replay of the reports is equal to it, so no row changed |
+| `npm run test:modules` | Exit code 0, on `d9d86f5a`. The commits after it change only documents |
 
-Four Cucumber streams: `/var/tmp/pbt/browser-cases.Ch37pQ`
+Four Cucumber streams: `/var/tmp/pbt/browser-cases.J2aLlA`
 
-Parts of the comparison: `/var/tmp/pbt/pi-tui-compare-2PMqqg`, `-iSlgbL`, `-Lawc3K`, `-alytqi`, `-fVACbP` and `-HmI8l2`. The logs of the other checks are in `/var/tmp/pbt/final-p3b`.
+Parts of the comparison: `/var/tmp/pbt/pi-tui-compare-AXlTB7`, `-2VGCEn`, `-qvwzgD`, `-PjnarU`, `-6bGfdA` and `-ZTllk3`. The logs of the other checks are in `/var/tmp/pbt/final-p3c`.
 
-The comparison has 220 cases. 214 of them run in 16 cells: the default size, and 60 by 20, 61 by 21, 79 by 24, 80 by 24 and 100 by 32 in dark, light and monochrome. The five K4 cases and L6 lack the default cell, because they bring their own small terminal. K10-refuse adds a restored cell to each of its 16. A script built the list with the functions of `tui-compare.mjs` before the runs, and it was equal to the list of `--all`. After the runs I compared the six `matrix.json` files and each `run.json` with that list.
+The comparison has 222 cases. 216 of them run in 16 cells: the default size, and 60 by 20, 61 by 21, 79 by 24, 80 by 24 and 100 by 32 in dark, light and monochrome. The five K4 cases and L6 lack the default cell, because they bring their own small terminal. K10-refuse adds a restored cell to each of its 16. A script built the list with the functions of `tui-compare.mjs` before the runs, and it was equal to the list of `--all`. After the runs I compared the six `matrix.json` files and each `run.json` with that list.
 
 ### Finding: paths of the checkout in the reports
 
