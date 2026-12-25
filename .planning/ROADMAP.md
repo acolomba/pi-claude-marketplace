@@ -230,7 +230,7 @@ Retire the temporary result view in D-PBT-05. Restore the two-row limit and “S
   4. Open plugin reads current data. Retry keeps the original scope, layer and options, skips resolved work and asks again before destructive changes. Ineligible actions disappear.
   5. Activation notices remain independent of Pending. Settings joins the tab strip with its first action. Reload now from Settings or the prompt returns control to Pi with the changed artifacts active. A failed reload gives a supported recovery path.
 
-**Plans**: 2/8 plans executed in 8 waves
+**Plans**: 3/8 plans executed in 8 waves
 **UI hint**: yes
 
 Plans:
@@ -241,7 +241,7 @@ Plans:
 - [x] 03-02-PLAN.md — Keep every result of the session in Messages.
 
 **Wave 3** *(blocked on Wave 2 completion)*
-- [ ] 03-03-PLAN.md — Show short results, and clear Messages.
+- [x] 03-03-PLAN.md — Show short results, and clear Messages.
 
 **Wave 4** *(blocked on Wave 3 completion)*
 - [ ] 03-04-PLAN.md — Keep the browser usable while one operation runs.
@@ -339,7 +339,7 @@ the same Inherit choice as the prototype’s Autoapply matrix.
 |-------|----------------|--------|-----------|
 | 1. Persistent Browser and First Install | 17/17 | Complete    | 2026-12-23 |
 | 2. Search and Navigation | 9/9 | Complete    | 2026-12-24 |
-| 3. Fetch, Messages and Reload | 2/8 | In Progress | - |
+| 3. Fetch, Messages and Reload | 3/8 | In Progress | - |
 | 4. Compatibility and Batch Installs | 0/TBD | Not started | - |
 | 5. Installed Plugin Management | 0/TBD | Not started | - |
 | 6. Marketplace Management | 0/TBD | Not started | - |
