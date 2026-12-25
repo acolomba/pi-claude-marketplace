@@ -4150,6 +4150,53 @@ test("D-FCH-04: a load still reads what a child and a fork's child reported once
   );
 });
 
+const UNREAD_LIMITS = {
+  block: true,
+  reason: "The tool limits of this fork cannot be read, so every tool call is refused.",
+};
+
+for (const { label, launchedWith, answers } of [
+  {
+    label: "before its first run",
+    launchedWith: undefined,
+    answers: [UNREAD_LIMITS, UNREAD_LIMITS],
+  },
+  {
+    label: "while its start hooks run",
+    launchedWith: HOOKED_LAUNCH.launch,
+    answers: [OWNED_BLOCK],
+  },
+]) {
+  test(`D-FCH-03: the entry of ordinary children adds no hook to a fork whose launch goes away ${label}`, async (t) => {
+    // arrange
+    const cwd = await offeringProject(t);
+    const main = await offeringSession(t, cwd, "main-session");
+    await main.start();
+    if (launchedWith !== undefined) {
+      setForkLaunch("pcm-fork-1", launchedWith);
+    }
+
+    const bothEntries: typeof childHooks = async (pi, slot, env) => {
+      await forkChild(pi, slot, env);
+      pi.on("before_agent_start", () => {
+        deleteForkLaunch("pcm-fork-1");
+      });
+      await childHooks(pi, slot, env);
+    };
+
+    // act
+    const judged = await runChild(cwd, "child-1", {
+      entry: bothEntries,
+      agent: "pcm-fork-1",
+      calls: [BASH_TOOL_CALL],
+    });
+
+    // assert
+    assert.deepStrictEqual(judged, answers);
+    assert.strictEqual(main.runtime.childReports?.of("child-1"), undefined);
+  });
+}
+
 test("D-FCH-04: a subagent that ran its start does not start again at an update after the shutdown", async (t) => {
   // arrange
   const cwd = await offeringProject(t);

@@ -97,6 +97,8 @@ function tagOf(agent: string): string {
 }
 
 interface Child {
+  /** The child's session manager, which all its extensions share. */
+  readonly session: object;
   readonly pi: ReturnType<typeof makeMockPi>["pi"];
   readonly registered: () => string[];
   /** Runs the child's handlers of `event` in order and gives their answers. */
@@ -126,6 +128,7 @@ function childOf(
   }
 
   return {
+    session: context.sessionManager,
     pi,
     registered: () => [...events.keys()],
     fire,
@@ -183,6 +186,7 @@ async function mainSession(
       expected: () => true,
       hooked: () => runtime.parsedConfigEntries().keys(),
       readLaunch: () => ({ kind: "missing" }),
+      isFork: () => false,
       ...overrides,
     }),
   };
@@ -406,6 +410,36 @@ describe("attach", () => {
       });
     }
   }
+
+  test("D-FCH-03: the entry of ordinary children stands aside in a fork whose launch is gone", async (t) => {
+    // arrange
+    const forks = new WeakSet();
+    const { cwd, log, starts, hooks } = await mainSession(t, {
+      isFork: (session) => forks.has(session),
+    });
+    await install("user", cwd, { guard: guardHooks(log) });
+    const fork = childOf(hooks, cwd, "fork-child");
+    const ordinary = childOf(hooks, cwd, "ordinary-child");
+    forks.add(fork.session);
+    await fork.load("child");
+    await ordinary.load("child");
+
+    // act
+    await fork.run(tagOf("general-purpose-fork-1a2b3c4d"));
+    await ordinary.run();
+    const answers = {
+      fork: await fork.fire("tool_call", BASH_CALL),
+      ordinary: await ordinary.fire("tool_call", BASH_CALL),
+    };
+
+    // assert
+    assert.deepStrictEqual(answers, { fork: [], ordinary: [BLOCKED] });
+    assert.deepStrictEqual(
+      (await starts()).map(({ agent_id }) => agent_id),
+      ["ordinary-child"],
+    );
+    assert.strictEqual(hooks.reports.of("fork-child"), undefined);
+  });
 
   test("D-FCH-04: a plugin that neither session could read leaves a child the hooks of the others", async (t) => {
     // arrange

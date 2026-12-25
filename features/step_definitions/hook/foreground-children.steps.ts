@@ -1,16 +1,23 @@
 /**
  * @fileoverview Steps about the subagents that pi-subagents runs in Pi's own
- * process: the agents that a user wrote, and a session whose ceiling denies
- * extensions to its subagents (D-FCH-01).
+ * process: the agents that a user wrote, a session whose ceiling denies
+ * extensions to its subagents (D-FCH-01), and a subagent that the user detaches,
+ * which goes on after the main session's turn.
  */
 
-import { Given } from "@cucumber/cucumber";
+import assert from "node:assert/strict";
+import { rm } from "node:fs/promises";
+import path from "node:path";
+
+import { Given, When } from "@cucumber/cucumber";
 
 import { userAgentPath } from "../../lib/agent-files.ts";
 import { EXTENSION_CEILING_EXTENSION } from "../../lib/extension-ceiling.ts";
-import { EXTENSION_ENTRY } from "../../lib/pi-rpc.ts";
+import { EXTENSION_ENTRY, promptDisposition } from "../../lib/pi-rpc.ts";
 import { expandTokens } from "../../lib/run-tokens.ts";
+import { promptUntilToolMarker } from "../../lib/running-tool-marker.ts";
 import { writeScenarioFile } from "../../lib/scenario-file.ts";
+import { finishPromptTurn, readTurnStart } from "../../lib/scripted-model/rpc-turn.ts";
 import { PROFILE_PI_START_TIMEOUT_MS } from "../../support/world.ts";
 
 import type { ScenarioWorld } from "../../support/world.ts";
@@ -37,5 +44,35 @@ Given(
       companions: ["pi-subagents"],
       extraExtensions: [EXTENSION_CEILING_EXTENSION],
     });
+  },
+);
+
+// The turn waits for two runs of the main session, one of which waits for the
+// subagent, so it gets twice the time of a turn.
+const DETACH_STEP_TIMEOUT_MS = 60_000;
+
+// The subagent's tool runs until its marker goes, so the main session's run
+// ends while the subagent still works. pi-subagents wakes the main session once
+// the detached subagent ends, and the turn keeps everything up to the end of
+// that second run.
+When(
+  "the user prompts {string}, detaches the subagent once its running tool has created {string}, and waits until the subagent's end wakes the model",
+  { timeout: DETACH_STEP_TIMEOUT_MS },
+  async function (this: ScenarioWorld, text: string, marker: string) {
+    const markerFile = path.join(this.tokens.projectDir, marker);
+    this.onRelease(() => rm(markerFile, { force: true }));
+    const harness = this.profileHarness();
+    const start = await readTurnStart(this.pi, harness);
+    const prompt = expandTokens(text, this.tokens);
+    await promptUntilToolMarker(this.pi, prompt, markerFile);
+    const detached = await this.pi.request({ type: "prompt", message: "/subagents-detach" });
+    assert.strictEqual(promptDisposition(detached.response), "handled");
+    const run = await finishPromptTurn(this.pi, harness, prompt, "started", start);
+    await rm(markerFile);
+    const woken = await finishPromptTurn(this.pi, harness, prompt, "started", {
+      lengths: start.lengths,
+      from: start.from + run.records.length,
+    });
+    this.recordTurn({ ...woken, records: [...run.records, ...woken.records] });
   },
 );

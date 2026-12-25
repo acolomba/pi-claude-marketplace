@@ -480,6 +480,7 @@ The scenarios in [`features/skill/fork.feature`](../features/skill/fork.feature)
 - `features/skill/fork.feature:896`: a waiting fork's child runs its tool hooks with Claude Code's agent name.
 - `features/skill/fork.feature:933`: a waiting fork refuses a call that a hook rewrote into one that `disallowed-tools` names.
 - `features/skill/fork.feature:972`: a waiting fork still refuses a limited tool when a hook fails.
+- `features/skill/fork.feature:1013`: a waiting fork that the user detaches keeps its limits and goes on with its work.
 
 #### Input and matcher
 

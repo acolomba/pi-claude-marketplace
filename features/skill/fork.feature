@@ -1009,3 +1009,48 @@ Feature: Skill fork
       | severity | text                                                                    |
       | info     | PreToolUse:Write hook error: Failed with non-blocking status code: boom |
     Then the project has no file "out.txt" after the fork
+
+  Scenario: A waiting fork that the user detaches goes on under its limits
+    Given pi runs with the scripted model and these companions:
+      | companion    |
+      | pi-subagents |
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the skill "fork" with this skill file:
+      """
+      ---
+      name: fork
+      description: Write the notes.
+      context: fork
+      disallowed-tools: Write
+      background: false
+      ---
+
+      Write the notes.
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project", which did not fail
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply                 | tool  | arguments                                                                                                             |
+      |                       | read  | {"path":"{project dir}/.pi/pi-claude-marketplace/resources/skills/demo-fork/SKILL.md"}                                |
+      |                       | bash  | {"command": "touch child-running; i=0; while [ -e child-running ] && [ $i -lt 600 ]; do sleep 0.1; i=$((i+1)); done"} |
+      | The notes can wait.   |       |                                                                                                                       |
+      |                       | bash  | {"command":"echo kept > notes.txt"}                                                                                   |
+      |                       | write | {"path":"out.txt","content":"changed"}                                                                                |
+      | The notes are done.   |       |                                                                                                                       |
+      | The fork has ended.   |       |                                                                                                                       |
+    When the user prompts "Write the notes.", detaches the subagent once its running tool has created "child-running", and waits until the subagent's end wakes the model
+    Then the model call 6 receives these messages:
+      | role        | text                                                                                                                                |
+      | user        | task Base directory for this skill: {project dir}/.pi/pi-claude-marketplace/resources/skills/demo-fork\n\nWrite the notes.          |
+      | assistant   | tool call bash {"command":"touch child-running; i=0; while [ -e child-running ] && [ $i -lt 600 ]; do sleep 0.1; i=$((i+1)); done"} |
+      | tool result | bash returned: (no output)                                                                                                          |
+      | assistant   | tool call bash {"command":"echo kept > notes.txt"}                                                                                  |
+      | tool result | bash returned: (no output)                                                                                                          |
+      | assistant   | tool call write {"path":"out.txt","content":"changed"}                                                                              |
+      | tool result | write failed: Permission to use Write has been denied.                                                                              |
+    Then the project file "notes.txt" has the text "kept\n" after a tool hook
+    Then the project has no file "out.txt" after a tool hook

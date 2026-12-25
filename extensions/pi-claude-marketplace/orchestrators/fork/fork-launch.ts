@@ -17,6 +17,11 @@
 // mark, so the main session reads it to learn that the child judges its
 // tool calls (D-RG6-04).
 //
+// The entry also claims the child's session in a third slot, a `WeakSet` of
+// Pi's session managers. A launch ends with the main session's wait, and the
+// child can outlive it. The claim ends with the child's session, so the entry of
+// ordinary children always knows a fork's child (D-FCH-03).
+//
 // D-FCH-03: a launch also says whether the child may run the installed hooks.
 // Only a fork gets this permission. The child of an agent hook has a launch
 // without it, so a hook cannot start itself (D-FCH-05).
@@ -33,7 +38,7 @@
 // cannot be read refuse every tool call, as an unreadable inherited value
 // does.
 //
-// The whole extension marks a background child in a third slot once its tool
+// The whole extension marks a background child in a fourth slot once its tool
 // limit handlers are registered there. A limited background fork's agent
 // names the child entry too, and the entry refuses every tool call of a child
 // that holds no mark: one where the whole extension did not load (D-RG6-04).
@@ -46,6 +51,8 @@ import type { ChildLimits } from "../run-settings/child-limits.ts";
 const FORK_LAUNCH_KEY = Symbol.for("pi-claude-marketplace.fork-launch.v1");
 
 const FORK_LAUNCH_LOADED_KEY = Symbol.for("pi-claude-marketplace.fork-launch-loaded.v1");
+
+const FORK_CHILD_KEY = Symbol.for("pi-claude-marketplace.fork-child.v1");
 
 /** What a waiting fork's child needs: the tool limits that it judges as its own. */
 export interface ForkLaunch {
@@ -125,6 +132,34 @@ export function forkLaunchLoaded(name: string, slot: object = globalThis): boole
   } catch {
     return false;
   }
+}
+
+/**
+ * D-FCH-03: claims the child whose session is `session` for the fork's own
+ * entry. It throws when the slot holds something else, so a child that cannot
+ * be claimed reads no launch and refuses every call.
+ */
+export function claimForkChild(session: object, slot: object = globalThis): void {
+  if (Reflect.get(slot, FORK_CHILD_KEY) === undefined) {
+    Reflect.set(slot, FORK_CHILD_KEY, new WeakSet());
+  }
+
+  const claims: unknown = Reflect.get(slot, FORK_CHILD_KEY);
+  if (!(claims instanceof WeakSet)) {
+    throw new TypeError("the slot of the forks' children holds something else");
+  }
+
+  claims.add(session);
+}
+
+/**
+ * Whether the fork's entry claimed the child whose session is `session`. A slot
+ * that holds something else answers yes, because then no child can prove that
+ * it is not a fork's.
+ */
+export function isForkChild(session: object, slot: object = globalThis): boolean {
+  const claims: unknown = Reflect.get(slot, FORK_CHILD_KEY);
+  return claims instanceof WeakSet ? claims.has(session) : claims !== undefined;
 }
 
 const FORK_BINDING_JUDGED_KEY = Symbol.for("pi-claude-marketplace.fork-binding-judged.v1");

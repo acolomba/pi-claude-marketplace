@@ -13,7 +13,8 @@
 //   - The child of an agent hook. Otherwise a hook could start itself
 //     (D-FCH-05).
 //   - A fork, for the entry of an ordinary child. The fork's own entry asks
-//     for itself, so that a limit check follows the hooks (D-FCH-03).
+//     for itself, so that a limit check follows the hooks (D-FCH-03). Its claim
+//     on the session names the fork also when the launch is gone.
 //   - A child that loads this whole extension, because it has a bridge already.
 //   - A child that could not read the hooks of a plugin whose hooks the main
 //     session has. A read that fails leaves only a debug line and a smaller
@@ -66,6 +67,8 @@ export interface ChildHooksDeps {
   /** The keys of the plugins whose hooks the main session holds. */
   readonly hooked: () => Iterable<string>;
   readonly readLaunch: (agent: string) => ChildLaunchRead;
+  /** Whether the entry of forks claimed the child with this session manager. */
+  readonly isFork: (session: object) => boolean;
 }
 
 /** The hooks that a main session gives its children, and what the children report. */
@@ -153,7 +156,7 @@ export function createChildHooks(deps: ChildHooksDeps): ChildHooks {
     asker: ChildHooksAsker,
     runtime: HooksRuntime,
     event: BeforeAgentStartEvent,
-    sessionId: string,
+    { sessionManager }: ExtensionContext,
   ): LaneOwner | undefined {
     const agent = activeAgentName(event.systemPromptOptions);
     if (typeof agent !== "string") {
@@ -162,6 +165,7 @@ export function createChildHooks(deps: ChildHooksDeps): ChildHooks {
 
     if (
       agent.startsWith(HOOK_AGENT_PREFIX) ||
+      (asker === "child" && deps.isFork(sessionManager)) ||
       pi.getCommands().some(({ name }) => EXTENSION_COMMAND.test(name))
     ) {
       return undefined;
@@ -184,7 +188,10 @@ export function createChildHooks(deps: ChildHooksDeps): ChildHooks {
       }
     }
 
-    return { reportKey: asker === "fork" ? agent : sessionId, claudeAgent };
+    return {
+      reportKey: asker === "fork" ? agent : sessionManager.getSessionId(),
+      claudeAgent,
+    };
   }
 
   async function attach(pi: ExtensionAPI, asker: ChildHooksAsker): Promise<void> {
@@ -238,7 +245,7 @@ export function createChildHooks(deps: ChildHooksDeps): ChildHooks {
           throw new Error("its hooks did not register");
         }
 
-        const owner = laneOwner(pi, asker, runtime, event, sessionId);
+        const owner = laneOwner(pi, asker, runtime, event, ctx);
         if (owner !== undefined) {
           const report: KeptReport = { sessionId, marks, closed: false };
           kept.set(owner.reportKey, report);

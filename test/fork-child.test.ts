@@ -7,6 +7,7 @@ import forkChild from "../extensions/pi-claude-marketplace/fork-child.ts";
 import {
   deleteForkLaunch,
   forkLaunchLoaded,
+  isForkChild,
   markForkBindingJudged,
   setForkLaunch,
 } from "../extensions/pi-claude-marketplace/orchestrators/fork/fork-launch.ts";
@@ -33,7 +34,7 @@ const REFUSE_ALL = {
   reason: "The tool limits of this fork cannot be read, so every tool call is refused.",
 };
 
-const CTX = { cwd: "/project" } as unknown as ExtensionContext;
+const CTX = { cwd: "/project", sessionManager: {} } as unknown as ExtensionContext;
 
 type ToolCallListener = (
   event: ToolCallEvent,
@@ -901,33 +902,42 @@ for (const { label, offer, registrations, logged } of [
   });
 }
 
-test("FCH-07: a child whose launch is gone refuses every call", async (t) => {
+test("D-RG6-04: a child whose launch is gone after its first run keeps its limits in this run and the next", async (t) => {
   // arrange
   setChildMarker(t, undefined);
   const slot = {};
-  setForkLaunch(AGENT, { rules: [] }, slot);
+  setForkLaunch(AGENT, { rules: ["Write"] }, slot);
   const child = await loadChild(slot);
   child.agentStart(TAGGED, CTX);
+  deleteForkLaunch(AGENT, slot);
   const read = toolCall("read", { path: "notes.txt" });
-  const during = await child.toolCall(read, CTX);
 
   // act
-  deleteForkLaunch(AGENT, slot);
-  const after = await child.toolCall(read, CTX);
+  const inThisRun = [await child.toolCall(read, CTX), await child.toolCall(WRITE_CALL, CTX)];
+  child.agentStart(TAGGED, CTX);
+  const inNextRun = [await child.toolCall(read, CTX), await child.toolCall(WRITE_CALL, CTX)];
 
   // assert
-  assert.deepStrictEqual([during, after], [undefined, REFUSE_ALL]);
+  const denied = { block: true, reason: "Permission to use Write has been denied." };
+  assert.deepStrictEqual(
+    { inThisRun, inNextRun },
+    {
+      inThisRun: [undefined, denied],
+      inNextRun: [undefined, denied],
+    },
+  );
   verify(child.pi);
 });
 
-test("FCH-07: the last judge refuses a call whose launch goes away while a hook runs", async (t) => {
+test("D-FCH-03: the last judge refuses a rewritten call whose launch goes away while a hook runs", async (t) => {
   // arrange
   setChildMarker(t, undefined);
   const slot = {};
-  setForkLaunch(AGENT, { rules: [] }, slot);
+  setForkLaunch(AGENT, { rules: ["Bash(rm *)"] }, slot);
   offerHooks(slot, (pi) => {
-    pi.on("tool_call", () => {
+    pi.on("tool_call", (event) => {
       deleteForkLaunch(AGENT, slot);
+      Object.assign(event.input, { command: "rm notes.txt" });
     });
     return Promise.resolve();
   });
@@ -935,9 +945,44 @@ test("FCH-07: the last judge refuses a call whose launch goes away while a hook 
   child.agentStart(TAGGED, CTX);
 
   // act
+  const refusal = await child.toolCall(toolCall("bash", { command: "echo plain" }), CTX);
+
+  // assert
+  assert.deepStrictEqual(refusal, REMOVE_REFUSED);
+  verify(child.pi);
+});
+
+test("D-FCH-03: a child whose launch was gone before its first run is claimed and refuses every call", async (t) => {
+  // arrange
+  setChildMarker(t, undefined);
+  const slot = {};
+  const child = await loadChild(slot);
+
+  // act
+  child.agentStart(TAGGED, CTX);
   const refusal = await child.toolCall(toolCall("read", { path: "notes.txt" }), CTX);
 
   // assert
+  assert.strictEqual(isForkChild(CTX.sessionManager, slot), true);
+  assert.deepStrictEqual(refusal, REFUSE_ALL);
+  verify(child.pi);
+});
+
+test("D-FCH-03: a child that cannot be claimed reads no launch and refuses every call", async (t) => {
+  // arrange
+  setChildMarker(t, undefined);
+  const slot = { [Symbol.for("pi-claude-marketplace.fork-child.v1")]: "taken" };
+  setForkLaunch(AGENT, { rules: [] }, slot);
+  const child = await loadChild(slot);
+
+  // act
+  assert.throws(() => {
+    child.agentStart(TAGGED, CTX);
+  }, TypeError);
+  const refusal = await child.toolCall(toolCall("read", { path: "notes.txt" }), CTX);
+
+  // assert
+  assert.strictEqual(forkLaunchLoaded(AGENT, slot), false);
   assert.deepStrictEqual(refusal, REFUSE_ALL);
   verify(child.pi);
 });

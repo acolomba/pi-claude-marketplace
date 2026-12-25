@@ -3,10 +3,12 @@ import { describe, test } from "node:test";
 
 import {
   canonicalBindingsBytes,
+  claimForkChild,
   deleteForkLaunch,
   forkBindingJudged,
   forkBindings,
   forkLaunchLoaded,
+  isForkChild,
   markForkBindingJudged,
   markForkLaunchLoaded,
   readForkBinding,
@@ -265,6 +267,75 @@ describe("forkLaunchLoaded", () => {
 });
 
 const JUDGED = Symbol.for("pi-claude-marketplace.fork-binding-judged.v1");
+
+const FORK_CHILD_KEY = Symbol.for("pi-claude-marketplace.fork-child.v1");
+
+describe("claimForkChild", () => {
+  test("D-FCH-03: claims one session beside the sessions that are claimed already", () => {
+    // arrange
+    const slot = {};
+    const [first, second, other] = [{}, {}, {}];
+
+    // act
+    claimForkChild(first, slot);
+    claimForkChild(second, slot);
+
+    // assert
+    assert.deepStrictEqual(
+      [first, second, other].map((session) => isForkChild(session, slot)),
+      [true, true, false],
+    );
+  });
+
+  test("D-FCH-03: rejects a slot that holds something else and leaves it", () => {
+    // arrange
+    const slot = { [FORK_CHILD_KEY]: "taken" };
+
+    // act & assert
+    assert.throws(() => {
+      claimForkChild({}, slot);
+    }, TypeError);
+    assert.deepStrictEqual(slot, { [FORK_CHILD_KEY]: "taken" });
+  });
+});
+
+describe("isForkChild", () => {
+  test("D-FCH-03: knows no fork in a slot that was never written", () => {
+    // arrange
+    const slot = {};
+
+    // act
+    const claimed = isForkChild({}, slot);
+
+    // assert
+    assert.strictEqual(claimed, false);
+  });
+
+  test("D-FCH-03: takes every child for a fork's when the slot holds something else", () => {
+    // arrange
+    const slot = { [FORK_CHILD_KEY]: new Set() };
+
+    // act
+    const claimed = isForkChild({}, slot);
+
+    // assert
+    assert.strictEqual(claimed, true);
+  });
+
+  test("D-FCH-03: keeps the claim when the launch of the child is deleted", () => {
+    // arrange
+    const slot = {};
+    const session = {};
+    setForkLaunch("demo-fork-1", { rules: [] }, slot);
+    claimForkChild(session, slot);
+
+    // act
+    deleteForkLaunch("demo-fork-1", slot);
+
+    // assert
+    assert.strictEqual(isForkChild(session, slot), true);
+  });
+});
 
 describe("forkBindingJudged", () => {
   test("D-RG6-04: a fresh slot holds no mark", () => {

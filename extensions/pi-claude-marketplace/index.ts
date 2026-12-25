@@ -23,6 +23,7 @@ import { defaultSkillReadPorts, registerSkillReadFill } from "./edge/skill-read.
 import { registerTypedRefusal } from "./edge/typed-refusal.ts";
 import { aggregateDiscoveredResources } from "./orchestrators/discover.ts";
 import {
+  isForkChild,
   markForkBindingJudged,
   readForkBinding,
   readForkLaunch,
@@ -160,6 +161,7 @@ function createChildHooksOffering(
     expected: entry.registered,
     hooked,
     readLaunch: readForkLaunch,
+    isFork: isForkChild,
   });
   const own: ChildHooksOffer = { ...children, isOpen: stands };
   const offered = offeredReports();
