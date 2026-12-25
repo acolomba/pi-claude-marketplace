@@ -17,6 +17,11 @@ import {
 } from "../../../extensions/pi-claude-marketplace/edge/browser/plugin-browser.ts";
 
 import type { Message } from "../../../extensions/pi-claude-marketplace/edge/browser/browser-session.ts";
+import type {
+  FetchControl,
+  FetchedSource,
+  FetchProgress,
+} from "../../../extensions/pi-claude-marketplace/orchestrators/plugin/fetch.ts";
 import type { McpServerStatus } from "../../../extensions/pi-claude-marketplace/shared/notification-types.ts";
 
 const enter = "\r",
@@ -121,9 +126,9 @@ function setup(
     },
     refresh: () => Promise.resolve(markets),
     ...overrides,
-    perform(selection) {
+    perform(selection, offer, control) {
       calls.push(selection);
-      return overrides.perform?.(selection) ?? Promise.resolve(outcome());
+      return overrides.perform?.(selection, offer, control) ?? Promise.resolve(outcome());
     },
   });
   function screen() {
@@ -1074,7 +1079,7 @@ async function delayedInstall(notes: readonly string[]) {
       refreshing = true;
       return Promise.resolve([market([installed(), lib])]);
     },
-    perform: ({ plugin: name, action }) => {
+    perform: ({ plugin: name = "", action }) => {
       if (action === "install") {
         return Promise.resolve(outcome({ notes }));
       }
@@ -2165,7 +2170,7 @@ test("keeps canonically equivalent identities separate after clipping the market
   const first = plugin({ marketplace, name: "é" });
   const second = plugin({ marketplace, name: "é" });
   const view = setup([market([first, second], { name: marketplace })], {
-    perform: ({ plugin: name }) =>
+    perform: ({ plugin: name = "" }) =>
       Promise.resolve(outcome({ info: { name, status: "available", componentsResolved: false } })),
   });
   view.terminal.columns = 60;
@@ -2235,7 +2240,7 @@ test("keeps the installed version on its own page after a second install", async
       Promise.resolve(
         outcome({
           info: {
-            name: selection.plugin,
+            name: selection.plugin ?? "",
             status: "available",
             version: "2",
             componentsResolved: true,
@@ -2448,7 +2453,9 @@ test("confirms that removing Base retains the Local declaration and data", async
 
   // assert
   assert.match(question, /Project \/ Base · fmt[\s\S]*Will retain:/u);
-  assert.deepStrictEqual(view.calls[1]?.expectedRemoval, {
+  const [, removal] = view.calls;
+  assert.ok(removal?.plugin !== undefined);
+  assert.deepStrictEqual(removal.expectedRemoval, {
     marketplace: "tools",
     plugin: "fmt",
     scope: "project",
@@ -2610,7 +2617,7 @@ const tab = "\t";
 const shiftTab = "\x1b[Z";
 const names = (...plugins: string[]) => market(plugins.map((name) => plugin({ name })));
 
-const answer = ({ plugin: name }: PickerResult) =>
+const answer = ({ plugin: name = "" }: PickerResult) =>
   Promise.resolve(
     outcome({ info: { name, status: "available", componentsResolved: true, components: {} } }),
   );
@@ -3809,6 +3816,8 @@ const toReload = [enter, enter, enter, up];
 const toMessages = [enter, enter, enter, escape, right, right, right];
 const toMessage = [...toMessages, enter];
 const toClearing = [...toMessages, clearKey];
+const toMarket = [right, right, enter];
+const toMarketMessage = [...toMarket, down, enter, escape, right, enter];
 
 // Each control with the way to its page, and the keys that do what a click on it does.
 const pointerTargets = [
@@ -3825,6 +3834,19 @@ const pointerTargets = [
   { title: "menu row", text: "Info", route: [enter], keys: [down] },
   { title: "Fetch row", text: "Fetch", route: [down, enter], keys: [down] },
   { title: "marked Fetch row", text: "❯ Fetch", route: [down, enter, down], keys: [enter] },
+  { title: "Fetch plugins row", text: "Fetch plugins", route: toMarket, keys: [down] },
+  {
+    title: "marked Fetch plugins row",
+    text: "❯ Fetch plugins",
+    route: [...toMarket, down],
+    keys: [enter],
+  },
+  {
+    title: "marketplace of a message",
+    text: "❯ Open marketplace",
+    route: toMarketMessage,
+    keys: [enter],
+  },
   { title: "form choice", text: "( ) Local", route: [enter, enter], keys: [up, right] },
   { title: "checkbox", text: "[ ] Unavailable", route: [filtersKey], keys: [down, down, " "] },
   { title: "checkbox label", text: "Unavailable", route: [filtersKey], keys: [down, down] },
@@ -4641,7 +4663,7 @@ describe("a text that does not fit", () => {
   const words = Array.from({ length: 200 }, (_, i) => "word-" + String(i + 100)).join(" ");
   async function openText(...keys: string[]) {
     const view = setup([names("app")], {
-      perform: ({ plugin: name }) =>
+      perform: ({ plugin: name = "" }) =>
         Promise.resolve(
           outcome({
             info: {
@@ -6548,8 +6570,8 @@ describe("Fetch", () => {
     const refused = await view.press(enter);
 
     // assert
-    assert.match(running, /\nFetching fmt…\n/u);
-    assert.match(refused, /\nStill fetching fmt\. Wait for it to finish\.\n/u);
+    assert.match(running, /\nFetching fmt… {3}Cancel \^X\n/u);
+    assert.match(refused, /\nStill fetching\. Wait for it to finish\. {3}Cancel \^X\n/u);
     assert.deepStrictEqual(actionsOf(view), ["info", "fetch"]);
   });
 
@@ -6654,5 +6676,367 @@ describe("Fetch", () => {
     // assert
     assert.ok(page.includes("✓ " + text), page);
     assert.equal(view.session.messages[0]?.isError, false);
+  });
+
+  const cancelKey = "\x18";
+  const report = { fetched: [], failed: [], canceled: [], notStarted: [], unread: [] };
+  const of = (name: string): FetchedSource => ({
+    scope: "project",
+    marketplace: "tools",
+    plugin: name,
+  });
+  /** The rows of a marketplace that a key can choose. */
+  const marketMenuOf = (screen: string) =>
+    screen.match(/^(?:❯ )?(?:Browse plugins \(\d+\)|Info|Fetch plugins)$/gmu);
+
+  /** A browser whose fetch waits for `finish` and reports through `follow`. */
+  function heldFetch(
+    markets: MarketplaceEntry[],
+    overrides: Partial<PluginBrowserOptions> = {},
+    reads: Record<string, Promise<BrowserResult>> = {},
+  ) {
+    const go = delayedCommand();
+    let control: FetchControl | undefined;
+    let aborts = 0;
+    const view = setup(markets, {
+      perform(selection, _offer, given) {
+        if (selection.action === "info") {
+          return reads[selection.plugin] ?? answer(selection);
+        }
+
+        control = given;
+        given?.signal.addEventListener("abort", () => {
+          aborts++;
+        });
+        return go.promise;
+      },
+      ...overrides,
+    });
+    const follow = (event: FetchProgress) => {
+      control?.onProgress(event);
+      return view.screen();
+    };
+
+    const finish = async (changes: Partial<BrowserResult> = {}) => {
+      go.resolve(outcome({ success: false, reload: false, ...changes }));
+      await setImmediate();
+      return view.screen();
+    };
+
+    return { view, aborts: () => aborts, follow, finish };
+  }
+
+  for (const { title, plugins, expected } of [
+    {
+      title: "with a source to fetch offers it last",
+      plugins: [plugin(), remote({ name: "far" })],
+      expected: ["❯ Browse plugins (2)", "Fetch plugins"],
+    },
+    {
+      title: "without a source offers no fetch",
+      plugins: [plugin()],
+      expected: ["❯ Browse plugins (1)"],
+    },
+  ]) {
+    test("PBC-05: a marketplace " + title, async () => {
+      // arrange
+      const view = setup([market(plugins)]);
+
+      // act
+      const page = await view.press(...toMarket);
+
+      // assert
+      assert.deepStrictEqual(marketMenuOf(page), expected, page);
+    });
+  }
+
+  test("PBC-05: a fetch of a marketplace runs in its scope and leaves the marker on it", async () => {
+    // arrange
+    const view = fetching([market([remote()])], undefined, {
+      success: false,
+      report: { ...report, fetched: [of("fmt")] },
+    });
+
+    // act
+    const page = await view.press(...toMarket, down, enter);
+    const message = await view.press(escape, right, enter);
+    const opened = await view.press(enter);
+
+    // assert
+    const selection = { action: "fetch", marketplace: "tools", scope: "project" };
+    assert.deepStrictEqual(view.calls, [selection]);
+    assert.ok(page.includes("✓ Fetched 1 plugin of tools."), page);
+    assert.deepStrictEqual(marketMenuOf(page), ["Browse plugins (1)", "❯ Fetch plugins"]);
+    assert.match(
+      message,
+      /‹ Message\nFetched 1 plugin of tools\.\nScope: \[project\]\n\/claude:plugin fetch @tools --scope project\n❯ Open marketplace\nDismiss message\n/u,
+    );
+    assert.match(opened, /‹ tools \[project\]\n/u);
+    assert.deepStrictEqual(view.session.messages[0]?.selection, selection);
+  });
+
+  test("PBC-05: a fetch names the scope when the other scope has the marketplace too", async () => {
+    // arrange
+    const view = fetching([market([remote()]), inUser(remote())], undefined, {
+      success: false,
+      report: { ...report, fetched: [of("fmt")] },
+    });
+
+    // act
+    const page = await view.press(right, right, down, enter, end, enter);
+
+    // assert
+    assert.ok(page.includes("✓ Fetched 1 plugin of tools in User scope."), page);
+    assert.equal(view.calls[0]?.scope, "user");
+  });
+
+  test("PBC-05: a message offers no marketplace that is gone", async () => {
+    // arrange
+    const view = fetching([market([remote()])], [market([plugin()], { name: "else" })], {
+      success: false,
+      report,
+    });
+
+    // act
+    const message = await view.press(...toMarketMessage);
+
+    // assert
+    assert.match(message, /fetch @tools --scope project\n❯ Dismiss message\n/u);
+    assert.doesNotMatch(message, /Open/u);
+  });
+
+  for (const columns of [60, 61, 79, 80, 100]) {
+    test("PBO-02: the count and Cancel show at " + String(columns) + " columns", async () => {
+      // arrange
+      const name = "a-plugin-with-a-very-long-name-that-goes-on-and-on-over-the-whole-row-and-more";
+      const { view, follow } = heldFetch([market([remote({ name })])]);
+      view.terminal.columns = columns;
+      await view.press(...toMarket, down, enter);
+      follow({ kind: "started", sources: Array.from({ length: 12 }, () => of(name)) });
+
+      // act
+      follow({ kind: "begun", source: of(name) });
+
+      // assert
+      const row = frameOf(view).find((line) => line.includes("Fetching a-plugin"));
+      assert.match(String(row), /^ {2}Fetching a-plugin.*…: 0 of 12 done {3}Cancel \^X *$/u);
+      assert.ok(visibleWidth(String(row).trimEnd()) <= columns - 1, row);
+    });
+  }
+
+  test("PBO-02: the row of a fetch follows its events, and the fetch of one plugin does not", async () => {
+    // arrange
+    const several = heldFetch([market([remote()])]);
+    const single = heldFetch([market([remote()])]);
+    await several.view.press(...toMarket, down, enter);
+    await single.view.press(enter, enter);
+    const events: FetchProgress[] = [
+      { kind: "started", sources: [of("one"), of("two")] },
+      { kind: "begun", source: of("one") },
+      { kind: "settled", source: of("one"), outcome: "fetched" },
+    ];
+
+    // act
+    const frames = several.view.frames();
+    const rows = events.map((event) => /^.*Cancel \^X$/mu.exec(several.follow(event))?.[0]);
+    const drawn = several.view.frames() - frames;
+    const one = events.map((event) => single.follow(event)).at(-1);
+
+    // assert
+    assert.deepStrictEqual(rows, [
+      "Fetching tools…   Cancel ^X",
+      "Fetching one@tools: 0 of 2 done   Cancel ^X",
+      "Fetching one@tools: 1 of 2 done   Cancel ^X",
+    ]);
+    assert.equal(drawn, 3);
+    assert.match(String(one), /\nFetching fmt… {3}Cancel \^X\n/u);
+  });
+
+  for (const { title, cancel } of [
+    {
+      title: "Ctrl+X",
+      cancel: (view: View) => {
+        view.browser.handleInput(cancelKey);
+      },
+    },
+    { title: "a click on Cancel", cancel: (view: View, cell: Cell) => void clickAt(view, cell) },
+  ]) {
+    test("PBO-03: " + title + " stops a fetch once and waits for its result", async () => {
+      // arrange
+      const { view, aborts, finish } = heldFetch([market([remote()])]);
+      await view.press(...toMarket, down, enter);
+      const cell = cellOf(view, "Cancel ^X");
+      const frames = view.frames();
+
+      // act
+      cancel(view, cell);
+      const canceling = view.screen();
+      const drawn = view.frames() - frames;
+      cancel(view, cell);
+      const refused = await view.press(enter);
+      const ended = await finish({
+        report: { ...report, canceled: [of("one")], notStarted: [of("two")] },
+      });
+
+      // assert
+      assert.match(canceling, /\nCanceling…\n/u);
+      assert.doesNotMatch(canceling, /Cancel \^X/u);
+      assert.ok(drawn > 0);
+      assert.equal(aborts(), 1);
+      assert.match(refused, /\nCanceling…\n/u);
+      assert.ok(ended.includes("⊘ Fetch canceled: 1 canceled, 1 not started."), ended);
+      assert.equal(view.session.messages[0]?.isError, true);
+    });
+
+    test("PBO-03: " + title + " stops a fetch while a page is read, which then opens", async () => {
+      // arrange
+      const read = delayedCommand();
+      const markets = [market([plugin({ name: "app" }), remote({ name: "far" })])];
+      const { view, aborts, finish } = heldFetch(markets, {}, { app: read.promise });
+      await view.press(...toMarket, down, enter, escape, left, left, enter);
+      const reading = view.screen();
+      const cell = cellOf(view, "Cancel ^X");
+      const tabCell = cellOf(view, " Marketplaces ");
+
+      // act
+      clickAt(view, tabCell);
+      point(view, "wheel", { x: 8, y: 9 }, { wheelDelta: 1 });
+      view.browser.handleInput("\t");
+      const held = view.screen();
+      cancel(view, cell);
+      cancel(view, cell);
+      const canceling = view.screen();
+      read.resolve(await answer({ ...plugin(), plugin: "app", action: "info" }));
+      await setImmediate();
+      const opened = view.screen();
+      const ended = await finish({ report: { ...report, canceled: [of("far")] } });
+
+      // assert
+      assert.equal(held, reading);
+      assert.equal(aborts(), 1);
+      assert.match(canceling, /\nCanceling…\n/u);
+      assert.match(opened, /‹ app\n[\s\S]*❯ Install\n/u);
+      assert.match(ended, /‹ app\n[\s\S]*⊘ Fetch canceled: 1 canceled\./u);
+    });
+  }
+
+  test("PBO-03: Ctrl+X without a fetch does nothing", async () => {
+    // arrange
+    const view = setup([market([installed()])], { perform: answer });
+    const before = await view.press(right, enter);
+
+    // act
+    const after = await view.press(cancelKey);
+
+    // assert
+    assert.equal(after, before);
+  });
+
+  test("PBO-03: an installation change has no Cancel, no control and no key for it", async () => {
+    // arrange
+    const go = delayedCommand();
+    const given: unknown[] = [];
+    const markets = [market([plugin(), installed({ name: "held" })])];
+    const view = setup(markets, {
+      perform(selection, _offer, control) {
+        given.push(control);
+        return selection.action === "info" ? answer(selection) : go.promise;
+      },
+    });
+    const running = [await view.press(enter, enter, enter)];
+
+    // act
+    running.push(await view.press(cancelKey));
+
+    // assert
+    assert.match(String(running[0]), /\nInstalling fmt…\n/u);
+    assert.equal(running[1], running[0]);
+    assert.doesNotMatch(running.join("\n"), /\^X/u);
+    assert.deepStrictEqual([...new Set(given)], [undefined]);
+  });
+
+  for (const { title, close } of [
+    {
+      title: "Ctrl+C",
+      close: (view: View) => {
+        view.browser.handleInput(closeInput);
+      },
+    },
+    {
+      title: "Pi",
+      close: (view: View) => {
+        view.browser.dispose();
+      },
+    },
+  ]) {
+    test(
+      "PBO-03: a fetch stops when " + title + " closes the browser, and keeps its message",
+      async () => {
+        // arrange
+        const { view, aborts, follow, finish } = heldFetch([market([remote()])]);
+        await view.press(...toMarket, down, enter);
+
+        // act
+        close(view);
+        view.browser.dispose();
+        const frames = view.frames();
+        follow({ kind: "started", sources: [of("one")] });
+        await finish({ report: { ...report, canceled: [of("one")] } });
+
+        // assert
+        assert.equal(aborts(), 1);
+        assert.equal(view.frames(), frames);
+        assert.deepStrictEqual(linesOf(view), [
+          ["Fetch canceled: 1 canceled.", "Canceled: one@tools"],
+        ]);
+      },
+    );
+  }
+
+  test("PBO-03: a fetch whose command ended cannot be canceled while the lists are read", async () => {
+    // arrange
+    const lists = delayedCommand<MarketplaceEntry[]>();
+    const markets = [market([remote()])];
+    const { view, aborts, finish } = heldFetch(markets, { refresh: () => lists.promise });
+    await view.press(...toMarket, down, enter);
+
+    // act
+    const refreshing = await finish({ report: { ...report, fetched: [of("fmt")] } });
+    const after = await view.press(cancelKey);
+    lists.resolve(markets);
+    await setImmediate();
+    const ended = view.screen();
+
+    // assert
+    assert.match(refreshing, /\nFetching tools…\n/u);
+    assert.equal(after, refreshing);
+    assert.equal(aborts(), 0);
+    assert.ok(ended.includes("✓ Fetched 1 plugin of tools."), ended);
+  });
+
+  test("PBO-03: a fetch that finished before the stop keeps its result", async () => {
+    // arrange
+    const { view, finish } = heldFetch([market([remote()])]);
+    await view.press(...toMarket, down, enter, cancelKey);
+
+    // act
+    const ended = await finish({ report: { ...report, fetched: [of("fmt")] } });
+
+    // assert
+    assert.ok(ended.includes("✓ Fetched 1 plugin of tools."), ended);
+    assert.doesNotMatch(ended, /cancel/iu);
+  });
+
+  test("PBO-03: the canceled fetch of one plugin names it and is no success", async () => {
+    // arrange
+    const { view, finish } = heldFetch([market([remote()])]);
+    await view.press(enter, enter, cancelKey);
+
+    // act
+    const ended = await finish({ canceled: true });
+
+    // assert
+    assert.ok(ended.includes("⊘ Fetch canceled for fmt."), ended);
+    assert.deepStrictEqual(linesOf(view), [["Fetch canceled for fmt."]]);
   });
 });

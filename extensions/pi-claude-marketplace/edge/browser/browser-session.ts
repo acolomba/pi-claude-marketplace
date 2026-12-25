@@ -1,10 +1,10 @@
 /** @fileoverview What the browsers of one extension load share, also after one of them closes. */
 
 import type { Scope } from "../../shared/types.ts";
-import type { PickerResult } from "./plugin-browser.ts";
+import type { BulkFetch, PluginSelection } from "./plugin-browser.ts";
 
 /** What an operation was asked to do, without the preview that the user confirmed. */
-export type Selection = Omit<PickerResult, "expectedRemoval">;
+export type Selection = Omit<PluginSelection, "expectedRemoval"> | BulkFetch;
 
 /** The result of one operation. Its texts are safe to show. */
 export interface Message {
@@ -16,8 +16,8 @@ export interface Message {
   /** The typed form, to read only. An operation uses `selection`. */
   readonly commands: readonly string[];
   readonly selection: Selection;
-  /** The scope of the row that the user started from. */
-  readonly from: Scope;
+  /** The scope of the row that the user started from. A fetch of several plugins has no row. */
+  readonly from: Scope | undefined;
 }
 
 export interface BrowserSession {

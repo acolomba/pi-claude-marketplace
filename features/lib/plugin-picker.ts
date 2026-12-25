@@ -51,6 +51,7 @@ export const pickerKeys = {
   "Ctrl+S": "\x13",
   "Ctrl+U": "\x15",
   "Ctrl+W": "\x17",
+  "Ctrl+X": "\x18",
   "Ctrl+Y": "\x19",
   "Alt+B": "\x1bb",
   "Alt+D": "\x1bd",
@@ -414,7 +415,7 @@ export function currentPickerScreen(tui: PiTuiSession): string[] {
  * the same words, but it starts further to the right.
  */
 export function isWorkRow(line: string): boolean {
-  return /^ {2}(?:Working…|(?:Install|Enabl|Disabl|Uninstall|Fetch)ing .*…|Still (?:install|enabl|disabl|uninstall|fetch)ing .+\.) *$/u.test(
+  return /^ {2}(?:Working…|Canceling…|(?:Install|Enabl|Disabl|Uninstall)ing .*…|Still (?:install|enabl|disabl|uninstall)ing .+\.|Fetching .+(?:…|: \d+ of \d+ done)(?: {3}Cancel \^X)?|Still fetching\. Wait for it to finish\. {3}Cancel \^X) *$/u.test(
     line,
   );
 }

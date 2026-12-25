@@ -1,8 +1,11 @@
-/** @fileoverview What the browser says above its hints about the operation that runs. */
+/** @fileoverview What the browser says about the operation that runs, and about how a fetch ended. */
 
 import { visibleWidth } from "@earendil-works/pi-tui";
 
-import { cut } from "./browser-text.ts";
+import { clean, cut } from "./browser-text.ts";
+
+import type { FetchedSource, FetchProgress } from "../../orchestrators/plugin/fetch.ts";
+import type { Scope } from "../../shared/types.ts";
 
 /** Each action as the browser says it while it runs and once it is done. */
 export const words = {
@@ -13,24 +16,223 @@ export const words = {
   fetch: { now: "Fetching", done: "Fetched" },
 } as const;
 
+/** How far a fetch of several plugins is. Only sources that need git count. */
+export interface Progress {
+  readonly current: string;
+  readonly done: number;
+  readonly total: number;
+}
+
 /** The operation that runs, as it was submitted. Its texts are safe to show. */
 export interface Work {
   readonly verb: (typeof words)[keyof typeof words]["now"];
   readonly target: string;
   /** The end of the text of a success, such as " in Local". */
   readonly place: string;
+  /** The scope of the row that the user started from. A fetch of several plugins has no row. */
+  readonly from: Scope | undefined;
   /** The place in the browser that the user started from. */
   readonly start: object;
+  progress?: Progress | undefined;
+  /**
+   * Stops a fetch while its command runs. PBO-03: no other operation has it,
+   * because the others change several files under a lock.
+   */
+  cancel?: AbortController | undefined;
+  /** Whether the user asked for the stop, and the command has not reported yet. */
+  isCanceling?: boolean;
 }
 
-/** PBO-02: the row that names the operation until its result shows. */
-export function workRow({ verb, target }: Work, width: number): string {
-  return cut(verb + " " + target + "…", width);
+/** Takes an event of a fetch into its row. */
+export function progressAfter(
+  progress: Progress | undefined,
+  event: FetchProgress,
+): Progress | undefined {
+  if (event.kind === "started") {
+    return { current: "", done: 0, total: event.sources.length };
+  }
+
+  if (!progress) {
+    return undefined;
+  }
+
+  return event.kind === "begun"
+    ? { ...progress, current: clean(nameOf(event.source)) }
+    : { ...progress, done: progress.done + 1 };
+}
+
+/** PBO-02: the row that names the operation until its result shows. Only the name is cut. */
+export function workRow({ verb, target, progress, isCanceling }: Work, width: number): string {
+  if (isCanceling) {
+    return "Canceling…";
+  }
+
+  if (!progress?.current) {
+    return cut(verb + " " + target + "…", width);
+  }
+
+  const tail = ": " + String(progress.done) + " of " + String(progress.total) + " done";
+  return verb + " " + cut(progress.current, width - visibleWidth(verb + " " + tail)) + tail;
 }
 
 /** PBO-02: what an action says that would start a second operation. Only the name is cut. */
-export function stillRow({ verb, target }: Work, width: number): string {
-  const lead = "Still " + verb.toLowerCase() + " ";
+export function stillRow(work: Work, width: number): string {
+  const { verb, target, cancel } = work;
   const advice = ". Wait for it to finish.";
+  if (work.isCanceling) {
+    return workRow(work, width);
+  }
+
+  // Cancel stands behind this row and leaves no room for a name.
+  if (cancel) {
+    return "Still " + verb.toLowerCase() + advice;
+  }
+
+  const lead = "Still " + verb.toLowerCase() + " ";
   return lead + cut(target, width - visibleWidth(lead + advice)) + advice;
+}
+
+/** A marketplace whose catalog the command could not read. */
+export interface UnreadCatalog {
+  readonly marketplace: string;
+  readonly scope: Scope;
+  readonly reason: string;
+}
+
+/** How a fetch of several plugins ended, for each source that needed git (PBO-03). */
+export interface FetchReport {
+  readonly fetched: readonly FetchedSource[];
+  readonly failed: readonly { readonly source: FetchedSource; readonly reason: string }[];
+  /** The sources that a stop ended while they ran. */
+  readonly canceled: readonly FetchedSource[];
+  /** The sources that a stop kept from beginning. */
+  readonly notStarted: readonly FetchedSource[];
+  readonly unread: readonly UnreadCatalog[];
+}
+
+/**
+ * Sorts the sources of a fetch by the events of its loop alone. A loop that an
+ * error ended has a source without an end, or no start, and gets no report.
+ */
+export function fetchReport(
+  events: readonly FetchProgress[],
+  reasonOf: (source: FetchedSource) => string,
+  unread: readonly UnreadCatalog[],
+): FetchReport | undefined {
+  const [first] = events;
+  const begun = events.filter(({ kind }) => kind === "begun").length;
+  const settled = events.filter((event) => event.kind === "settled");
+  if (first?.kind !== "started" || begun !== settled.length) {
+    return undefined;
+  }
+
+  const endedAs = (outcome: (typeof settled)[number]["outcome"]) =>
+    settled.filter((event) => event.outcome === outcome).map(({ source }) => source);
+  return {
+    fetched: endedAs("fetched"),
+    failed: endedAs("failed").map((source) => ({ source, reason: reasonOf(source) })),
+    canceled: endedAs("canceled"),
+    notStarted: first.sources.slice(begun),
+    unread,
+  };
+}
+
+/** The result of a fetch of several plugins, as a line and what its message adds. */
+export interface FetchEnd {
+  readonly text: string;
+  readonly causes: readonly string[];
+  readonly isError: boolean;
+}
+
+function nameOf({ plugin, marketplace }: FetchedSource): string {
+  return plugin + "@" + marketplace;
+}
+
+function namesOf(label: string, sources: readonly FetchedSource[]): string[] {
+  return sources.length ? [label + ": " + sources.map(nameOf).join(", ")] : [];
+}
+
+function plugins(count: number): string {
+  return String(count) + (count === 1 ? " plugin" : " plugins");
+}
+
+/** A fetch that a stop ended. It claims no more than the loop reported (PBO-03). */
+function canceledEnd({ fetched, failed, canceled, notStarted }: FetchReport): FetchEnd {
+  const groups = [
+    [fetched.length, "fetched"],
+    [failed.length, "failed"],
+    [canceled.length, "canceled"],
+    [notStarted.length, "not started"],
+  ] as const;
+  const counts = groups
+    .filter(([count]) => count)
+    .map(([count, label]) => String(count) + " " + label);
+  return {
+    text: "Fetch canceled: " + counts.join(", ") + ".",
+    causes: [
+      ...namesOf("Fetched", fetched),
+      ...failureLines(failed),
+      ...namesOf("Canceled", canceled),
+      ...namesOf("Not started", notStarted),
+    ],
+    isError: true,
+  };
+}
+
+function failureLines(failed: FetchReport["failed"]): string[] {
+  return failed.map(({ source, reason }) => nameOf(source) + ": " + reason + ".");
+}
+
+/** A fetch that ran to its end. `market` is empty for a fetch of every plugin. */
+function completeEnd({ fetched, failed }: FetchReport, market: string): FetchEnd {
+  const of = market && " of " + market;
+  if (!failed.length && fetched.length) {
+    return { text: "Fetched " + plugins(fetched.length) + of + ".", causes: [], isError: false };
+  }
+
+  if (!failed.length) {
+    const subject = market ? market + " is" : "all plugins are";
+    return { text: "Nothing to fetch: " + subject + " up to date.", causes: [], isError: false };
+  }
+
+  const reasons = [...new Set(failed.map(({ reason }) => reason))].join(", ");
+  const total = plugins(fetched.length + failed.length);
+  return {
+    text: fetched.length
+      ? "Fetched " + String(fetched.length) + " of " + total + of + "."
+      : "Fetch failed" + (market && " for " + market) + ": " + reasons + ".",
+    causes: failureLines(failed),
+    isError: true,
+  };
+}
+
+/**
+ * The result of a fetch of a marketplace, with its scope where another one has
+ * it too, or of every plugin. A catalog that could not be read has no number,
+ * because nothing says how many plugins it holds, and it makes an error.
+ */
+export function fetchEnd(report: FetchReport, market: string): FetchEnd {
+  const { unread } = report;
+  const isStopped = report.canceled.length + report.notStarted.length > 0;
+  const end = isStopped ? canceledEnd(report) : completeEnd(report, market);
+  const [first] = unread;
+  if (!first) {
+    return end;
+  }
+
+  const isAlone = !isStopped && !report.fetched.length && !report.failed.length;
+  if (isAlone && unread.length === 1) {
+    const text = "Fetch failed for " + (market || first.marketplace) + ": " + first.reason + ".";
+    return { text, causes: [], isError: true };
+  }
+
+  const placeOf = ({ marketplace, scope }: UnreadCatalog) => marketplace + " [" + scope + "]";
+  return {
+    text: [
+      isAlone ? "Fetch failed." : end.text,
+      ...unread.map((catalog) => "Cannot read " + placeOf(catalog) + "."),
+    ].join(" "),
+    causes: [...end.causes, ...unread.map((c) => placeOf(c) + ": " + c.reason + ".")],
+    isError: true,
+  };
 }

@@ -11,12 +11,14 @@ import {
   makeBrowseHandler,
   type BrowseActionHandlers,
 } from "../../../../extensions/pi-claude-marketplace/edge/handlers/plugin/browse.ts";
+import { DEFAULT_GIT_OPS } from "../../../../extensions/pi-claude-marketplace/orchestrators/marketplace/shared.ts";
 import { locationsFor } from "../../../../extensions/pi-claude-marketplace/persistence/locations.ts";
 import { STATE_SCHEMA_VERSION } from "../../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
 import {
   createCompletionCache,
   type CompletionCache,
 } from "../../../../extensions/pi-claude-marketplace/shared/completion-cache.ts";
+import { GitCommandError } from "../../../../extensions/pi-claude-marketplace/shared/errors.ts";
 import {
   emitUpdateNoOpCascade,
   notify,
@@ -28,11 +30,19 @@ import { runWithNothingLoaded, runWithSoftDeps } from "../../../shared/notificat
 import { createJsonCapture } from "../../json-capture.ts";
 import { buildInstalledPluginRecord, mergeMarketplaceIntoState } from "../marketplace-seed.ts";
 
+import type { FetchHandler } from "../../../../extensions/pi-claude-marketplace/edge/handlers/plugin/fetch.ts";
 import type { SubcommandHandler } from "../../../../extensions/pi-claude-marketplace/edge/router.ts";
+import type {
+  FetchedSource,
+  FetchProgress,
+} from "../../../../extensions/pi-claude-marketplace/orchestrators/plugin/fetch.ts";
 import type { ExtensionState } from "../../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
 import type { ExtensionCommandContext } from "../../../../extensions/pi-claude-marketplace/platform/pi-api.ts";
 import type { NotificationRun } from "../../../../extensions/pi-claude-marketplace/shared/notification-run.ts";
-import type { PluginNotificationMessage } from "../../../../extensions/pi-claude-marketplace/shared/notification-types.ts";
+import type {
+  MarketplaceNotificationMessage,
+  PluginNotificationMessage,
+} from "../../../../extensions/pi-claude-marketplace/shared/notification-types.ts";
 
 type MarketplaceRecord = ExtensionState["marketplaces"][string];
 type PersistMarketplace = typeof mergeMarketplaceIntoState;
@@ -116,7 +126,7 @@ function createMockActionHandlers(): {
     exactParams: true,
     name: "disable handler",
   });
-  const fetchHandler = mock<SubcommandHandler>({
+  const fetchHandler = mock<FetchHandler>({
     exactParams: true,
     name: "fetch handler",
   });
@@ -461,16 +471,26 @@ async function mount(
     return screen();
   }
 
-  async function choose() {
-    let rows = press(enter);
+  /** Waits until neither an operation nor a read is left. */
+  async function settle() {
+    let rows = screen();
     // An action draws a frame before the read that follows it.
-    while (rows.some((row) => /^(?:Working|\w+ing \S+)…$/u.test(row))) {
+    while (
+      rows.some((row) =>
+        /^(?:Working…|Canceling…|\w+ing .+(?:…|: \d+ of \d+ done)(?: {3}Cancel \^X)?)$/u.test(row),
+      )
+    ) {
       frame = deferred<undefined>();
       await frame.promise;
       rows = screen();
     }
 
     return rows;
+  }
+
+  function choose() {
+    press(enter);
+    return settle();
   }
 
   async function close() {
@@ -488,7 +508,7 @@ async function mount(
     await command;
   }
 
-  return { screen, view, press, choose, close, dismiss, command };
+  return { screen, view, press, choose, settle, close, dismiss, command };
 }
 
 async function renderPluginRows(cwd: string, run: NotificationRun, cache?: CompletionCache) {
@@ -1970,3 +1990,235 @@ test("PBC-05: an installed plugin whose commit is pinned offers no Fetch", async
   assert.ok(!rows.includes("Fetch"), rows.join("\n"));
   await browser.close();
 });
+
+const alpha: FetchedSource = { scope: "project", marketplace: "official", plugin: "alpha" };
+const beta: FetchedSource = { ...alpha, plugin: "beta" };
+
+/** The events of a fetch that ended each source as given. */
+const eventsOf = (
+  ...ends: readonly [FetchedSource, "fetched" | "failed" | "canceled"][]
+): FetchProgress[] => [
+  { kind: "started", sources: ends.map(([source]) => source) },
+  ...ends.flatMap(([source, outcome]): FetchProgress[] => [
+    { kind: "begun", source },
+    { kind: "settled", source, outcome },
+  ]),
+];
+
+/** A fetch that prints and reports what it is given. */
+const fetchThat =
+  (
+    marketplaces: readonly MarketplaceNotificationMessage[],
+    events: readonly FetchProgress[],
+    expected = "@official --scope project",
+  ): FetchHandler =>
+  (args, ctx, run, _view, control) => {
+    assert.equal(args, expected);
+    for (const event of events) {
+      control?.onProgress(event);
+    }
+
+    notify(ctx, run, { marketplaces });
+    return Promise.resolve();
+  };
+
+const officialRows = (
+  ...plugins: PluginNotificationMessage[]
+): MarketplaceNotificationMessage[] => [{ name: "official", scope: "project", plugins }];
+const lockedRow = {
+  status: "failed",
+  name: "beta",
+  reasons: ["lock held"],
+  severity: "error",
+} satisfies PluginNotificationMessage;
+
+/** Fetches the plugins of the one marketplace. Gives the last row and the lines of its message. */
+async function fetchMarket(cwd: string, fetch: FetchHandler) {
+  const browser = await mount(cwd, { pluginInfo: inspect, fetch });
+  browser.press(right, right, enter, "\x1b[F");
+  const rows = await browser.choose();
+  const message = browser.press(escape, right, enter);
+  const end = message.findIndex((row) => row.includes("Scope:"));
+  await browser.close();
+  return { result: rows.at(-1), lines: message.slice(1, end) };
+}
+
+for (const { title, fetch, result, lines } of [
+  {
+    title: "counts the plugins that a fetch of a marketplace read",
+    fetch: fetchThat(
+      officialRows(
+        { status: "available", name: "alpha" },
+        { status: "skipped", name: "gamma", reasons: ["up-to-date"] },
+      ),
+      eventsOf([alpha, "fetched"]),
+    ),
+    result: "✓ Fetched 1 plugin of official.",
+    lines: ["Fetched 1 plugin of official."],
+  },
+  {
+    title: "takes the reason of a failure from its row",
+    fetch: fetchThat(
+      officialRows({ status: "available", name: "alpha" }, lockedRow),
+      eventsOf([alpha, "fetched"], [beta, "failed"]),
+    ),
+    result: "⊘ Fetched 1 of 2 plugins of official.",
+    lines: ["Fetched 1 of 2 plugins of official.", "beta@official: lock held."],
+  },
+  {
+    title: "does not take a reason from a like-named row of another place",
+    fetch: fetchThat(
+      [
+        { name: "other", scope: "project", plugins: [lockedRow] },
+        { name: "official", scope: "user", plugins: [lockedRow] },
+        { name: "official", scope: "project", plugins: [{ status: "remote", name: "beta" }] },
+      ],
+      eventsOf([beta, "failed"]),
+    ),
+    result: "⊘ Fetch failed for official: no outcome.",
+    lines: ["Fetch failed for official: no outcome.", "beta@official: no outcome."],
+  },
+  {
+    title: "names a source that has no row",
+    fetch: fetchThat(officialRows(), eventsOf([beta, "failed"])),
+    result: "⊘ Fetch failed for official: no outcome.",
+    lines: ["Fetch failed for official: no outcome.", "beta@official: no outcome."],
+  },
+  {
+    title: "names a catalog that cannot be read",
+    fetch: fetchThat(
+      [
+        {
+          name: "official",
+          scope: "project",
+          status: "failed",
+          severity: "error",
+          reasons: ["unparseable"],
+          plugins: [],
+        },
+      ],
+      eventsOf(),
+    ),
+    result: "⊘ Fetch failed for official: unparseable.",
+    lines: ["Fetch failed for official: unparseable."],
+  },
+  {
+    title: "names a catalog that cannot be read and gives no reason",
+    fetch: fetchThat(
+      [
+        {
+          name: "official",
+          scope: "project",
+          status: "failed",
+          severity: "error",
+          plugins: [],
+        },
+      ],
+      eventsOf(),
+    ),
+    result: "⊘ Fetch failed for official: unreadable.",
+    lines: ["Fetch failed for official: unreadable."],
+  },
+] satisfies { title: string; fetch: FetchHandler; result: string; lines: string[] }[]) {
+  test("PBC-05: " + title, async (t) => {
+    // arrange
+    const cwd = await seedGitOffer(t);
+
+    // act
+    const shown = await fetchMarket(cwd, fetch);
+
+    // assert
+    assert.deepStrictEqual(shown, { result, lines });
+  });
+}
+
+test("PBC-05: a fetch that an error ends says once what the command printed, and names no plugin", async (t) => {
+  // arrange
+  const cwd = await seedGitOffer(t);
+  const fetch: FetchHandler = (_args, ctx, run, _view, control) => {
+    control?.onProgress({ kind: "started", sources: [alpha] });
+    control?.onProgress({ kind: "begun", source: alpha });
+    notifyDiagnostic(ctx, run, "Skipped", ["hook"]);
+    return Promise.reject(new Error("private"));
+  };
+
+  // act
+  const { result } = await fetchMarket(cwd, fetch);
+
+  // assert
+  assert.match(String(result), /^⊘ Skipped.*hook.* Command failed unexpectedly\.$/u);
+});
+
+for (const name of ["two words", "at@sign", "o'quote"]) {
+  test("refuses to fetch a marketplace whose name no command can hold: " + name, async (t) => {
+    // arrange
+    const { cwd } = await createHermeticScope(t, "unsafe");
+    await seedMarketplace(cwd, name);
+    const catalog = path.join(cwd, "marketplaces", name, ".claude-plugin", "marketplace.json");
+    const plugins = [{ name: "alpha", source: gitSource }];
+    await writeFile(catalog, JSON.stringify({ name, plugins }));
+
+    // act
+    const { result } = await fetchMarket(cwd, () => assert.fail("no command runs"));
+
+    // assert
+    assert.match(String(result), /^⊘ .*Invalid plugin reference/u);
+  });
+}
+
+/** Asks a port of this machine that nothing listens on. Gives how git fails. */
+async function askGit() {
+  const url = "https://127.0.0.1:1/acme/alpha.git";
+  const error: unknown = await DEFAULT_GIT_OPS.resolveRemoteRef({ url }).catch((e: unknown) => e);
+  assert.ok(error instanceof GitCommandError, String(error));
+  return error.kind;
+}
+
+for (const { title, isReached } of [
+  { title: "while the plugin is fetched", isReached: true },
+  { title: "before the plugin is reached", isReached: false },
+]) {
+  test("PBO-03: Cancel stops the git commands of the fetch alone, " + title, async (t) => {
+    // arrange
+    const cwd = await seedGitOffer(t);
+    const kinds: string[] = [];
+    const began = deferred<undefined>();
+    const stopped = deferred<undefined>();
+    const fetch: FetchHandler = async (_args, ctx, run, _view, control) => {
+      control?.onProgress({ kind: "started", sources: [alpha] });
+      control?.signal.addEventListener("abort", () => {
+        stopped.resolve(undefined);
+      });
+      began.resolve(undefined);
+      await stopped.promise;
+      if (isReached) {
+        control?.onProgress({ kind: "begun", source: alpha });
+        kinds.push(await askGit());
+        control?.onProgress({ kind: "settled", source: alpha, outcome: "canceled" });
+      }
+
+      notify(ctx, run, { marketplaces: [] });
+    };
+
+    const pluginInfo: SubcommandHandler = async (args, ctx, run) => {
+      kinds.push(await askGit());
+      return inspect(args, ctx, run);
+    };
+
+    const browser = await mount(cwd, { pluginInfo, fetch });
+    await browser.choose();
+
+    // act
+    const running = browser.press(enter);
+    await began.promise;
+    const canceling = browser.press("\x18");
+    const ended = await browser.settle();
+
+    // assert
+    assert.equal(running.at(-1), "Fetching alpha…   Cancel ^X");
+    assert.equal(canceling.at(-1), "Canceling…");
+    assert.equal(ended.at(-1), "⊘ Fetch canceled for alpha.");
+    assert.deepStrictEqual(kinds, ["network", ...(isReached ? ["aborted"] : []), "network"]);
+    await browser.close();
+  });
+}

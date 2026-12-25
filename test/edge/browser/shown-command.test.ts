@@ -21,6 +21,11 @@ for (const { title, selection, expected } of [
     selection: { ...base, local: true },
     expected: "app@tools --scope project --local",
   },
+  {
+    title: "the plugins of a marketplace",
+    selection: { action: "fetch", marketplace: "tools", scope: "user" },
+    expected: "@tools --scope user",
+  },
 ] as const) {
   test("names " + title + " in the arguments of its command", () => {
     // act

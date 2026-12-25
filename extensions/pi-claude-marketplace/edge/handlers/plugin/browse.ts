@@ -11,6 +11,7 @@ import {
   invalidStoredSourceScope,
   loadVisibleMarketplaces,
   recordedManifestPath,
+  runWithGitAbortSignal,
 } from "../../../orchestrators/marketplace/shared.ts";
 import { loadPluginListPayload } from "../../../orchestrators/plugin/list-flow.ts";
 import { loadTargetLayers, type TargetLayers } from "../../../orchestrators/plugin/shared.ts";
@@ -24,12 +25,14 @@ import { ownValue } from "../../../shared/own-key.ts";
 import { redactShownText } from "../../../shared/redact-absolute-paths.ts";
 import { parseArgs } from "../../args.ts";
 import { marketplaceSource } from "../../browser/marketplace-source.ts";
+import { fetchReport, type UnreadCatalog } from "../../browser/operation.ts";
 import {
   PluginBrowser,
   type OfferCheck,
   type MarketplaceEntry,
   type BrowserResult,
   type PluginEntry,
+  type PluginSelection,
   type PickerResult,
 } from "../../browser/plugin-browser.ts";
 import { commandArgs } from "../../browser/shown-command.ts";
@@ -37,8 +40,13 @@ import { offeredPluginCount } from "../../marketplace-counts.ts";
 import { generationProbeFor, runThroughScopeRootsGate } from "../../scope-roots-gate.ts";
 import { runThroughStateGenerationGate } from "../../state-generation-gate.ts";
 
-import { parsePluginRef, rejectArguments } from "./shared.ts";
+import { parsePluginTarget, rejectArguments, type PluginCommandTarget } from "./shared.ts";
 
+import type {
+  FetchControl,
+  FetchedSource,
+  FetchProgress,
+} from "../../../orchestrators/plugin/fetch.ts";
 import type { ExtensionCommandContext } from "../../../platform/pi-api.ts";
 import type { CompletionCache } from "../../../shared/completion-cache.ts";
 import type { ResolvedRow } from "../../../shared/notification-resolve.ts";
@@ -47,6 +55,7 @@ import type { PluginFailedMessage } from "../../../shared/notification-types.ts"
 import type { Scope } from "../../../shared/types.ts";
 import type { BrowserSession } from "../../browser/browser-session.ts";
 import type { SubcommandHandler } from "../../router.ts";
+import type { FetchHandler } from "./fetch.ts";
 import type { UninstallHandler } from "./uninstall.ts";
 import type { TuiMouseEvent } from "@earendil-works/pi-tui";
 
@@ -64,7 +73,7 @@ export interface BrowseActionHandlers {
   readonly pluginInfo: (...params: [...Parameters<SubcommandHandler>, boolean?]) => Promise<void>;
   readonly enable: SubcommandHandler;
   readonly disable: SubcommandHandler;
-  readonly fetch: SubcommandHandler;
+  readonly fetch: FetchHandler;
   readonly reload: SubcommandHandler;
 }
 
@@ -176,11 +185,27 @@ function pluginLayer({ current, other }: Layers, key: string) {
   return { layer: base ? "base" : "none", toggleLocal: false } as const;
 }
 
+interface RunOptions {
+  readonly offerOnly?: boolean;
+  /** Follows and stops a fetch. Every fetch of the browser has one. */
+  readonly control?: FetchControl | undefined;
+}
+
 function selectedHandler(
   handlers: BrowseActionHandlers,
   selection: PickerResult,
-  offerOnly: boolean,
+  { offerOnly, control }: RunOptions,
 ): SubcommandHandler {
+  if (selection.action === "fetch") {
+    // PBO-03: the abort scope holds this one call. The reads after it are outside.
+    return (input, context, capture, view) => {
+      assert(control);
+      return runWithGitAbortSignal(control.signal, () =>
+        handlers.fetch(input, context, capture, view, control),
+      );
+    };
+  }
+
   if (selection.action === "info") {
     return (input, context, capture, view) =>
       handlers.pluginInfo(input, context, capture, view, offerOnly);
@@ -196,39 +221,47 @@ function selectedHandler(
   return handlers[selection.action];
 }
 
+/** What the parser must make of a selection, or nothing when a name cannot be typed. */
+function targetOf({ plugin, marketplace }: PickerResult): PluginCommandTarget | undefined {
+  // The parser splits on the first @ and treats quotes and spaces as syntax.
+  const isTypable = (name: string) => name !== "" && !/[\s"'\p{Cc}\p{Bidi_Control}]/u.test(name);
+  if (marketplace.includes("@") || !isTypable(marketplace)) {
+    return undefined;
+  }
+
+  if (plugin === undefined) {
+    return { kind: "marketplace", marketplace };
+  }
+
+  return plugin.startsWith("-") || !isTypable(plugin)
+    ? undefined
+    : { kind: "plugin", plugin, marketplace };
+}
+
 /** Runs the same handler behind the same gates as a typed command (ISO-01, GEN-03). */
 async function runSelection(
   handlers: BrowseActionHandlers,
   selection: PickerResult,
   ctx: ExtensionCommandContext,
   run: NotificationRun,
-  offerOnly = false,
+  options: RunOptions = {},
 ): Promise<readonly TuiPresentation[]> {
-  const { action, plugin, marketplace } = selection;
-  const handler = selectedHandler(handlers, selection, offerOnly);
+  const { action } = selection;
+  const handler = selectedHandler(handlers, selection, options);
   const args = commandArgs(selection);
   return captureTuiPresentations(ctx, run, async (derived) => {
-    // The parser splits on the first @ and treats quotes and spaces as syntax.
-    if (
-      !plugin ||
-      !marketplace ||
-      marketplace.includes("@") ||
-      plugin.startsWith("-") ||
-      /[\s"'\p{Cc}\p{Bidi_Control}]/u.test(plugin + marketplace)
-    ) {
+    const target = targetOf(selection);
+    if (!target) {
       notifyUsageError(ctx, derived, { message: "Invalid plugin reference.", usage: USAGE });
       return;
     }
 
     const parsed = parseArgs(args);
-    const token = plugin + "@" + marketplace;
-    const ref = parsePluginRef(token, ctx, derived, USAGE);
-    const expected = selection.local ? [token, "--local"] : [token];
+    const [token, ...flags] = parsed.positional;
     if (
-      ref?.plugin !== plugin ||
-      ref.marketplace !== marketplace ||
+      !isDeepStrictEqual(parsePluginTarget(token, ctx, derived, USAGE), target) ||
       parsed.scope !== selection.scope ||
-      !isDeepStrictEqual(parsed.positional, expected)
+      !isDeepStrictEqual(flags, selection.local ? ["--local"] : [])
     ) {
       notifyUsageError(ctx, derived, { message: "Invalid plugin reference.", usage: USAGE });
       return;
@@ -253,7 +286,7 @@ interface ActionRow {
   readonly row: ResolvedRow;
 }
 
-function declarationNotice({ row, scope }: ActionRow, selection: PickerResult) {
+function declarationNotice({ row, scope }: ActionRow, selection: PluginSelection) {
   if (selection.action === "uninstall") {
     const reason = selection.local
       ? "still installed in base layer"
@@ -382,8 +415,51 @@ function fetchResult(
   return { ...fallback, notes, failure: { reason: row.reasons.join(", "), causes } };
 }
 
-function resultFor(selection: PickerResult, items: readonly TuiPresentation[]): BrowserResult {
-  const text = items.map((item) => item.text).join(" ") || "The command reported no outcome.";
+/** The catalogs that a fetch could not read. Such a block has a reason and no plugins. */
+function unreadCatalogs(items: readonly TuiPresentation[]): UnreadCatalog[] {
+  return items.flatMap(({ presentation }) =>
+    presentation.kind === "cascade"
+      ? presentation.marketplaces
+          .filter((block) => block.status === "failed")
+          .map(({ name, scope, reasons = ["unreadable"] }) => ({
+            marketplace: name,
+            scope,
+            reason: reasons.join(", "),
+          }))
+      : [],
+  );
+}
+
+/** Reads a fetch of several plugins. The events say what ended how, and the rows say why. */
+function bulkResult(
+  items: readonly TuiPresentation[],
+  events: readonly FetchProgress[],
+): BrowserResult {
+  const facts = actionFacts(items);
+  const reasonOf = ({ scope, marketplace, plugin }: FetchedSource) => {
+    const fact = facts.find(
+      (f): f is ActionRow =>
+        typeof f !== "string" &&
+        f.scope === scope &&
+        f.marketplace === marketplace &&
+        f.row.name === plugin,
+    );
+    const reasons = fact?.row.reasons ?? [];
+    return reasons.length ? reasons.join(", ") : "no outcome";
+  };
+
+  const report = fetchReport(events, reasonOf, unreadCatalogs(items));
+  // Without a report the text has the notes too.
+  const notes = report ? facts.filter((fact) => typeof fact === "string") : [];
+  return { text: textOf(items), info: undefined, success: false, reload: false, notes, report };
+}
+
+function textOf(items: readonly TuiPresentation[]): string {
+  return items.map((item) => item.text).join(" ") || "The command reported no outcome.";
+}
+
+function resultFor(selection: PluginSelection, items: readonly TuiPresentation[]): BrowserResult {
+  const text = textOf(items);
   const outcome = items.find((item) => item.isOutcome)?.presentation;
   const info =
     outcome?.kind === "plugin-info" &&
@@ -447,7 +523,7 @@ function resultFor(selection: PickerResult, items: readonly TuiPresentation[]): 
 
 async function checkTarget(
   cwd: string,
-  selection: PickerResult,
+  selection: PluginSelection,
   check: OfferCheck,
   sourceIdentities: WeakMap<MarketplaceEntry, string>,
 ): Promise<string | undefined> {
@@ -477,6 +553,31 @@ async function checkTarget(
   }
 
   return undefined;
+}
+
+/** Runs a fetch and keeps its events, because the rows leave out what a stop ended. */
+async function runFetch(
+  selection: PickerResult,
+  control: FetchControl,
+  runWith: (control: FetchControl) => Promise<readonly TuiPresentation[]>,
+): Promise<BrowserResult> {
+  const events: FetchProgress[] = [];
+  const items = await runWith({
+    signal: control.signal,
+    onProgress(event) {
+      events.push(event);
+      control.onProgress(event);
+    },
+  });
+  const result = bulkResult(items, events);
+  if (selection.plugin === undefined) {
+    return result;
+  }
+
+  // The stop can also come before the one source began.
+  const { report } = result;
+  const canceled = !!report && report.canceled.length + report.notStarted.length > 0;
+  return { ...resultFor(selection, items), canceled };
 }
 
 /**
@@ -547,9 +648,16 @@ export function makeBrowseHandler(
             theme,
             marketplaces,
             refresh,
-            async perform(selection, check) {
+            async perform(selection, check, control) {
+              if (control) {
+                return runFetch(selection, control, (followed) =>
+                  runSelection(handlers, selection, ctx, run, { control: followed }),
+                );
+              }
+
+              assert(selection.plugin !== undefined);
               if (check) {
-                const lookup: PickerResult = {
+                const lookup: PluginSelection = {
                   action: "info",
                   scope: check.source.scope,
                   plugin: selection.plugin,
@@ -557,7 +665,7 @@ export function makeBrowseHandler(
                 };
                 const read = resultFor(
                   lookup,
-                  await runSelection(handlers, lookup, ctx, run, true),
+                  await runSelection(handlers, lookup, ctx, run, { offerOnly: true }),
                 );
                 if (!read.info || read.info.status === "failed") {
                   return read;

@@ -179,7 +179,10 @@ describe("isWorkRow", () => {
     "  Installing app…",
     "  Uninstalling a-long-na…",
     "  Fetching app…",
-    "  Still fetching app. Wait for it to finish.",
+    "  Fetching app…   Cancel ^X",
+    "  Fetching two@gits: 1 of 3 done   Cancel ^X",
+    "  Canceling…",
+    "  Still fetching. Wait for it to finish.   Cancel ^X",
     "  Still enabling app. Wait for it to finish.",
     "  Still disabling a-lo…. Wait for it to finish.",
   ]) {
@@ -196,6 +199,9 @@ describe("isWorkRow", () => {
     "  Installing app",
     "  ⊘ Still installing app.",
     "  Installed app…",
+    "  Installing app…   Cancel ^X",
+    "  Fetched app.   Cancel ^X",
+    "  ⊘ Fetch canceled: 1 fetched, 1 canceled.",
   ]) {
     test("is false for " + (row || "an empty row"), () => {
       assert.equal(isWorkRow(row), false);

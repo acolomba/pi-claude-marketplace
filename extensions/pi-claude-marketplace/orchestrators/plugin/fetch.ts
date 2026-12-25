@@ -123,6 +123,37 @@ export interface FetchStatus {
   readonly resolveListCandidate: typeof resolveListCandidate;
 }
 
+/** One plugin of one marketplace record, as a fetch names it. */
+export interface FetchedSource {
+  readonly scope: Scope;
+  readonly marketplace: string;
+  readonly plugin: string;
+}
+
+/**
+ * What a followed fetch says while it runs (PBO-02). `started` comes once, with
+ * every source that needs git, in the order of the fetch. Then each source is
+ * `begun` and `settled`, unless a stop ends the fetch before it (PBO-03).
+ */
+export type FetchProgress =
+  | { readonly kind: "started"; readonly sources: readonly FetchedSource[] }
+  | { readonly kind: "begun"; readonly source: FetchedSource }
+  | {
+      readonly kind: "settled";
+      readonly source: FetchedSource;
+      readonly outcome: "fetched" | "failed" | "canceled";
+    };
+
+/**
+ * Lets a caller follow a fetch and stop it. The caller also runs the fetch in
+ * the abort scope of `signal`, which stops the git command in flight. This
+ * module only reads the signal.
+ */
+export interface FetchControl {
+  readonly signal: AbortSignal;
+  onProgress(event: FetchProgress): void;
+}
+
 export interface FetchPluginsOptions {
   readonly ctx: ExtensionContext;
   /** D-05: the command run; its soft-dependency snapshot feeds the emission. */
@@ -137,6 +168,8 @@ export interface FetchPluginsOptions {
    * makes one for the command.
    */
   readonly transportContext?: PluginTransportContext;
+  /** Omitted, nothing follows the fetch and it runs to its end. */
+  readonly control?: FetchControl;
 }
 
 /**
@@ -180,13 +213,23 @@ export function createFetchPlugins(
       }
     };
 
+    const { control } = opts;
+    const followed = control && (await startFollowing(targets, control, status));
     for (const target of targets) {
+      if (control?.signal.aborted) {
+        break;
+      }
+
       // A thrown fetch is captured as a `(failed)` row and the sweep continues
       // to the remaining plugins. Only an invalid GitHub base override escapes
       // and ends the sweep (GHB-03).
+      const readRow = (): Promise<FetchMsg> =>
+        fetchOne(target, { run, seam, status, transportContext });
       // eslint-disable-next-line no-await-in-loop -- each unpinned fetch locks the scope (retries: 0)
-      const row = await fetchOne(target, { run, seam, status, transportContext });
-      pushRow(target.scope, target.marketplace, row);
+      const row = await (followed ? followed(target, readRow) : readRow());
+      if (row) {
+        pushRow(target.scope, target.marketplace, row);
+      }
     }
 
     // OUT-04 / D-04: the cardinality is the invocation FORM -- a `<plugin>@<mp>`
@@ -321,6 +364,79 @@ async function enumerateMarketplaceEntries(
   }
 
   return out;
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Progress and stop
+// ─────────────────────────────────────────────────────────────────────────────
+
+/**
+ * Whether a target needs git: `fetchOne` answers any other one from the disk.
+ * A probe that throws counts, because `fetchOne` then fails that target.
+ */
+async function needsGit({ entry, locations }: FetchTargetEntry, status: FetchStatus) {
+  const source = parsePluginSource(entry.source);
+  if (source.kind !== "url" && source.kind !== "git-subdir" && source.kind !== "github") {
+    return false;
+  }
+
+  if (source.sha === undefined) {
+    return true;
+  }
+
+  try {
+    return (await status.makePresenceProbe(locations)(source)).kind !== "materialized";
+  } catch {
+    return true;
+  }
+}
+
+/**
+ * Reports which targets need git, and returns what reports the fetch of each
+ * of them. That function returns no row for a canceled source, because nothing
+ * may name a reason for its failure.
+ */
+async function startFollowing(
+  targets: readonly FetchTargetEntry[],
+  control: FetchControl,
+  status: FetchStatus,
+): Promise<
+  (target: FetchTargetEntry, readRow: () => Promise<FetchMsg>) => Promise<FetchMsg | undefined>
+> {
+  const needs = await Promise.all(targets.map((target) => needsGit(target, status)));
+  const sources = new Map<FetchTargetEntry, FetchedSource>();
+  for (const target of targets.filter((_target, index) => needs[index])) {
+    const { scope, marketplace, entry } = target;
+    sources.set(target, { scope, marketplace, plugin: entry.name });
+  }
+
+  control.onProgress({ kind: "started", sources: [...sources.values()] });
+  return async (target, readRow) => {
+    const source = sources.get(target);
+    if (!source) {
+      return readRow();
+    }
+
+    control.onProgress({ kind: "begun", source });
+    const row = await readRow();
+    const outcome = outcomeOf(row, control.signal);
+    control.onProgress({ kind: "settled", source, outcome });
+    return outcome === "canceled" ? undefined : row;
+  };
+}
+
+/**
+ * PBO-03: the kind of an error does not say whether a stop caused it, so a
+ * failure after the stop counts as canceled. A held or lost lock is the
+ * exception: no stop causes it, and a lost one comes after a finished fetch.
+ * A `remote` row says that the source is still not there.
+ */
+function outcomeOf(row: FetchMsg, signal: AbortSignal): "fetched" | "failed" | "canceled" {
+  if (row.status !== "failed") {
+    return row.status === "remote" ? "failed" : "fetched";
+  }
+
+  return signal.aborted && !row.reasons.includes("lock held") ? "canceled" : "failed";
 }
 
 // ─────────────────────────────────────────────────────────────────────────────

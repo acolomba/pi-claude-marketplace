@@ -1,6 +1,7 @@
 /** @fileoverview Input while an operation of the plugin browser runs, and the row that names the operation. */
 
 import assert from "node:assert/strict";
+import { setTimeout as delay } from "node:timers/promises";
 
 import { Then, When } from "@cucumber/cucumber";
 
@@ -14,7 +15,29 @@ import {
   sendWhileWorking,
 } from "../../lib/plugin-picker.ts";
 
+import type { GitHostRequest } from "../../lib/https-git-host/server.ts";
 import type { ScenarioWorld } from "../../support/world.ts";
+
+/** A canceled git command can take two seconds to end, and a source before it needs a clone. */
+const HOST_MS = 15_000;
+
+/** Waits until the requests for one repository, since the scenario began, are as described. */
+async function waitForRequests(
+  world: ScenarioWorld,
+  repository: string,
+  isReached: (requests: readonly GitHostRequest[]) => boolean,
+): Promise<void> {
+  const { gitHost } = world;
+  const read = () =>
+    gitHost
+      .requestsSince({ requests: 0, connections: 0 })
+      .requests.filter(({ path }) => path.includes("/" + repository + ".git/"));
+  const until = Date.now() + HOST_MS;
+  while (!isReached(read())) {
+    assert.ok(Date.now() < until, repository + ": " + JSON.stringify(read()));
+    await delay(20);
+  }
+}
 
 /** The step "the pending browser read finishes" of picker.steps.ts ends the read. */
 interface HeldWorld extends ScenarioWorld {
@@ -63,3 +86,25 @@ When(
 Then("the browser says {string} above its hints", function (this: ScenarioWorld, row: string) {
   assert.equal(this.requireTuiSession().screenLines().at(-4)?.trim(), row);
 });
+
+Then(
+  "the plugin browser waits until it says {string}",
+  async function (this: ScenarioWorld, row: string) {
+    const says = (lines: readonly string[]) => lines.at(-4)?.trim() === row;
+    await this.requireTuiSession().waitForScreen(says, HOST_MS, "row " + row);
+  },
+);
+
+Then(
+  "the git host is holding a request for {string}",
+  async function (this: ScenarioWorld, repository: string) {
+    await waitForRequests(this, repository, (all) => all.at(-1)?.status === "pending");
+  },
+);
+
+Then(
+  "the git host sees the request for {string} end early",
+  async function (this: ScenarioWorld, repository: string) {
+    await waitForRequests(this, repository, (all) => all.at(-1)?.status === "dropped");
+  },
+);

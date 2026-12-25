@@ -10,6 +10,7 @@ import {
   emptyText,
   firstFilters,
   keepLast,
+  marketPage,
   nearestAction,
 } from "./browser-list.ts";
 import { caption, clean, cleanLine, cut, plain, proseRows, safeProse } from "./browser-text.ts";
@@ -17,7 +18,7 @@ import { componentSummary, infoRows, marks, pageNote, pluginId, statusWords } fr
 import { clearQuestion, messagePage, messageRows, messagesIn, perWidth } from "./message-rows.ts";
 import { noticeRows } from "./notice-rows.ts";
 import { renewPages } from "./open-pages.ts";
-import { stillRow, type Work, words, workRow } from "./operation.ts";
+import { fetchEnd, progressAfter, stillRow, type Work, words, workRow } from "./operation.ts";
 import { PointerTracker } from "./pointer.ts";
 import { shownCommand, shownText } from "./shown-command.ts";
 import { tabAfter, tabs, tabStrip } from "./tab-strip.ts";
@@ -34,6 +35,7 @@ import {
   windowOf,
 } from "./viewport.ts";
 
+import type { FetchControl, FetchProgress } from "../../orchestrators/plugin/fetch.ts";
 import type { RemovalExpectation } from "../../orchestrators/plugin/uninstall.ts";
 import type { Theme } from "../../platform/pi-api.ts";
 import type { PluginInfoRow } from "../../shared/notification-types.ts";
@@ -46,16 +48,17 @@ import type {
   MarketPage,
   ScopeChoice,
 } from "./browser-list.ts";
-import type { BrowserSession, Message } from "./browser-session.ts";
+import type { BrowserSession, Message, Selection } from "./browser-session.ts";
 import type { DocumentLine } from "./browser-text.ts";
 import type { InspectedPlugin } from "./info-rows.ts";
+import type { FetchEnd, FetchReport } from "./operation.ts";
 import type { Button, HitTarget } from "./pointer.ts";
 import type { Tab } from "./tab-strip.ts";
 import type { ListWindow, ScrollState, Sheet, SheetPlace } from "./viewport.ts";
 import type { TuiMouseEvent, TuiMouseEventResult } from "@earendil-works/pi-tui";
 
 export type PickerAction = "install" | "uninstall" | "info" | "enable" | "disable" | "fetch";
-export interface PickerResult {
+export interface PluginSelection {
   readonly action: PickerAction;
   readonly plugin: string;
   readonly marketplace: string;
@@ -63,6 +66,16 @@ export interface PickerResult {
   readonly local?: boolean;
   readonly expectedRemoval?: RemovalExpectation;
 }
+
+/** A fetch of every plugin of a marketplace (PBC-05). */
+export interface BulkFetch {
+  readonly action: "fetch";
+  readonly plugin?: undefined;
+  readonly marketplace: string;
+  readonly scope: Scope;
+  readonly local?: undefined;
+}
+export type PickerResult = PluginSelection | BulkFetch;
 
 /** How long a success stays without input. */
 const NOTICE_MS = 10_000;
@@ -102,6 +115,10 @@ export interface BrowserResult {
   readonly unchanged?: boolean;
   /** Why the command failed. The browser names the operation itself. */
   readonly failure?: { readonly reason: string; readonly causes: readonly string[] };
+  /** Whether a stop ended the fetch of one plugin. */
+  readonly canceled?: boolean;
+  /** How a fetch of several plugins ended. The browser finds the words. */
+  readonly report?: FetchReport | undefined;
 }
 
 /** The source may belong to User even when Project owns the new installation. */
@@ -119,7 +136,12 @@ export interface PluginBrowserOptions {
   readonly theme: Pick<Theme, "fg" | "inverse" | "bold">;
   readonly marketplaces: readonly MarketplaceEntry[];
   readonly refresh: () => Promise<readonly MarketplaceEntry[]>;
-  readonly perform: (selection: PickerResult, offer?: OfferCheck) => Promise<BrowserResult>;
+  /** Runs a command. A fetch gets a control, which nothing else may have (PBO-03). */
+  readonly perform: (
+    selection: PickerResult,
+    offer?: OfferCheck,
+    control?: FetchControl,
+  ) => Promise<BrowserResult>;
   readonly session: BrowserSession;
   /** Closes the view. Its owner reloads Pi after the last operation ended. */
   readonly exit: (next?: "reload") => void;
@@ -128,6 +150,7 @@ export interface PluginBrowserOptions {
 type Operation = Exclude<PickerAction, "info">;
 /** What the browser submits for an operation. */
 type Command = PickerResult & { readonly action: Operation };
+type Subject = Pick<Work, "target" | "place" | "from">;
 /** How an operation ended. */
 interface Outcome extends Omit<BrowserResult, "info"> {
   /** What a failed read printed, for the page of the message. No command ran after it. */
@@ -233,12 +256,40 @@ function initialLocal(plugin: PluginEntry, operation: Operation): boolean {
 
 /** The first line of a result. */
 function summaryOf(action: Operation, target: string, outcome: Outcome): string {
-  const { success, failure, text } = outcome;
+  const { success, failure, canceled, text } = outcome;
   if (success) {
     return words[action].done + " " + target + ".";
   }
 
+  if (canceled) {
+    return caption(action) + " canceled for " + target + ".";
+  }
+
   return failure ? caption(action) + " failed for " + target + ": " + failure.reason + "." : text;
+}
+
+/** How an operation ended, before its texts are safe to show. */
+function endOf({ action }: Command, target: string, outcome: Outcome): FetchEnd {
+  const { report, success, declaration, unchanged, failure, details } = outcome;
+  if (report) {
+    return fetchEnd(report, target);
+  }
+
+  return {
+    text: summaryOf(action, target, outcome),
+    causes: details ?? failure?.causes ?? [],
+    isError: !success && declaration !== "added" && unchanged !== true,
+  };
+}
+
+/** What a retry needs of a command. The preview of a removal is not part of it. */
+function selectionOf(command: Command): Selection {
+  if (command.plugin === undefined) {
+    return command;
+  }
+
+  const { action, plugin, marketplace, scope, local = false } = command;
+  return { action, plugin, marketplace, scope, local };
 }
 
 function removalPreview({ detail, scope, local }: Form): RemovalExpectation {
@@ -407,6 +458,8 @@ export class PluginBrowser {
   }
   dispose(): void {
     this.endNotice();
+    // Nobody can see the result of a fetch any more, and a new one can go on.
+    this.work?.cancel?.abort();
     this.closed = true;
     this.epoch++;
   }
@@ -463,6 +516,7 @@ export class PluginBrowser {
   ): Promise<void> {
     const epoch = ++this.epoch;
     this.reading = true;
+    this.dropFrame();
     return this.options
       .perform(keyFor(plugin, "info"), offer)
       .then(({ info, text }) => {
@@ -704,7 +758,25 @@ export class PluginBrowser {
       });
     }
 
+    if (market.plugins.some((p) => p.fetchable)) {
+      items.push({
+        label: "Fetch plugins",
+        run: () => {
+          this.fetchMarket(market);
+        },
+      });
+    }
+
     return items;
+  }
+  private fetchMarket(market: MarketplaceEntry): void {
+    const { name, scope } = market;
+    const command = { action: "fetch", marketplace: name, scope } as const;
+    const isTwice = this.markets.some((m) => m.name === name && m !== market);
+    const place = isTwice ? " in " + caption(scope) + " scope" : "";
+    this.begin(command, { target: clean(name), place, from: undefined }, (work) =>
+      this.execute(command, work),
+    );
   }
   private targets(plugin: PluginEntry): Scope[] {
     const targets: Scope[] = [];
@@ -898,11 +970,39 @@ export class PluginBrowser {
   }
   /** The plugin of a message in the scope of its operation, else in the one the user started from. */
   private subjectOf({ selection, from }: Message): PluginEntry | undefined {
+    if (selection.plugin === undefined) {
+      return undefined;
+    }
+
     const key = { name: selection.plugin, marketplace: selection.marketplace };
-    return this.find(key, selection.scope) ?? this.find(key, from);
+    return this.find(key, selection.scope) ?? (from && this.find(key, from));
+  }
+  /** Opens what a message is about, while the lists still have it. */
+  private subjectItems(message: Message): Item[] {
+    const plugin = this.subjectOf(message);
+    if (plugin) {
+      const run = () => {
+        this.open(plugin);
+      };
+
+      return [{ label: "Open plugin", run }];
+    }
+
+    const { marketplace, scope, ...selection } = message.selection;
+    const market =
+      selection.plugin === undefined &&
+      this.markets.find((m) => m.name === marketplace && m.scope === scope);
+    if (!market) {
+      return [];
+    }
+
+    const run = () => {
+      this.open(marketPage(market));
+    };
+
+    return [{ label: "Open marketplace", run }];
   }
   private messageItems(message: Message): Item[] {
-    const plugin = this.subjectOf(message);
     const dismiss = {
       label: "Dismiss message",
       run: () => {
@@ -910,15 +1010,7 @@ export class PluginBrowser {
         this.back();
       },
     };
-    if (!plugin) {
-      return [dismiss];
-    }
-
-    const openPlugin = () => {
-      this.open(plugin);
-    };
-
-    return [{ label: "Open plugin", run: openPlugin }, dismiss];
+    return [...this.subjectItems(message), dismiss];
   }
   private actions(page: Page): Item[] {
     switch (page.kind) {
@@ -990,7 +1082,13 @@ export class PluginBrowser {
       operation === "install"
         ? { ...this.offerCheck(plugin, scope), confirmed: detail.info }
         : undefined;
-    this.begin(command, plugin, () => this.execute(command, check));
+    this.begin(command, this.subject(command, plugin), (work) =>
+      this.execute(command, work, check),
+    );
+  }
+  private subject(command: PluginSelection, plugin: PluginEntry): Subject {
+    const place = this.placeOf(command, plugin);
+    return { target: clean(plugin.name), place, from: plugin.scope };
   }
   /** PBO-02: says once more what runs when something has to wait for its end. */
   private refuses(): boolean {
@@ -1003,23 +1101,24 @@ export class PluginBrowser {
    */
   private begin(
     command: Command,
-    plugin: PluginEntry,
-    run: () => Promise<Outcome | undefined>,
+    subject: Subject,
+    run: (work: Work) => Promise<Outcome | undefined>,
   ): void {
     if (this.refuses()) {
       return;
     }
 
-    const work = {
+    const work: Work = {
+      ...subject,
       verb: words[command.action].now,
-      target: clean(command.plugin),
-      place: this.placeOf(command, plugin),
       start: this.position,
+      // PBO-03: a fetch writes only to a cache, so it alone can stop at any time.
+      cancel: command.action === "fetch" ? new AbortController() : undefined,
     };
     this.endNotice();
     this.dropFrame();
     this.work = work;
-    this.pending = this.finish(command, plugin, work, run).finally(() => {
+    this.pending = this.finish(command, work, run).finally(() => {
       if (this.work === work) {
         this.work = undefined;
         this.redraw();
@@ -1029,19 +1128,44 @@ export class PluginBrowser {
   /** Draws again after a change that did not come from input. */
   private redraw(): void {
     this.dropFrame();
+    this.renderOpen();
+  }
+  private renderOpen(): void {
     if (this.isOpen()) {
       this.options.tui.requestRender();
     }
   }
-  private async execute(command: Command, check?: OfferCheck): Promise<Outcome> {
+  /** Stops a running fetch. Returns whether there was one that nobody had stopped yet. */
+  private cancelWork(): boolean {
+    const { work } = this;
+    if (!work?.cancel) {
+      return false;
+    }
+
+    work.cancel.abort();
+    work.cancel = undefined;
+    work.isCanceling = true;
+    return true;
+  }
+  private async execute(command: Command, work: Work, check?: OfferCheck): Promise<Outcome> {
+    const control = work.cancel && {
+      signal: work.cancel.signal,
+      onProgress: (event: FetchProgress) => {
+        // The row of one plugin already says all.
+        if (command.plugin === undefined) {
+          work.progress = progressAfter(work.progress, event);
+          this.renderOpen();
+        }
+      },
+    };
     try {
-      return await this.options.perform(command, check);
+      return await this.options.perform(command, check, control);
     } catch {
       return { text: "Command failed unexpectedly.", success: false, reload: false };
     }
   }
   /** The end of the text of a success. It tells the installation or its layer from another one. */
-  private placeOf({ action, scope, local }: Command, plugin: PluginEntry): string {
+  private placeOf({ action, scope, local }: PluginSelection, plugin: PluginEntry): string {
     if (plugin.layer === "both" && (action === "disable" || action === "enable")) {
       return local ? " in Local" : " in Base";
     }
@@ -1057,16 +1181,16 @@ export class PluginBrowser {
    */
   private async finish(
     command: Command,
-    plugin: PluginEntry,
     work: Work,
-    run: () => Promise<Outcome | undefined>,
+    run: (work: Work) => Promise<Outcome | undefined>,
   ): Promise<void> {
-    const outcome = await run();
+    const outcome = await run(work);
+    work.cancel = undefined;
     if (!outcome) {
       return;
     }
 
-    const message = this.report(command, plugin, work, outcome);
+    const message = this.report(command, work, outcome);
     this.redraw();
     if (this.closed) {
       return;
@@ -1106,8 +1230,7 @@ export class PluginBrowser {
    */
   private report(
     command: Command,
-    { scope: from }: PluginEntry,
-    { target, place }: Work,
+    { target, place, from }: Work,
     outcome: Outcome,
   ): {
     readonly id: number;
@@ -1120,19 +1243,16 @@ export class PluginBrowser {
       session.changed();
     }
 
-    const { action, plugin, marketplace, scope, local = false } = command;
-    const { success, failure, declaration, unchanged, details = failure?.causes ?? [] } = outcome;
+    const { isError, ...end } = endOf(command, target + place, outcome);
     const notes = (outcome.notes ?? []).flatMap((note) => note.split("\n"));
-    const summary = summaryOf(action, target + place, outcome);
-    const text = [summary, ...notes].map(shownText).filter(Boolean).join(" ");
-    const isError = !success && declaration !== "added" && unchanged !== true;
-    const causes = details.map(shownText).filter(Boolean);
+    const text = [end.text, ...notes].map(shownText).filter(Boolean).join(" ");
+    const causes = end.causes.map(shownText).filter(Boolean);
     const id = session.add({
       lines: [text, ...causes],
       isError,
-      scopes: [scope],
+      scopes: [command.scope],
       commands: [shownText(shownCommand(command))],
-      selection: { action, plugin, marketplace, scope, local },
+      selection: selectionOf(command),
       from,
     });
     return { id, text, causes, isError };
@@ -1198,7 +1318,7 @@ export class PluginBrowser {
   }
   /** Shows where an operation that ended leads to (TUI-S71). */
   private async showResult(command: Command, outcome: Outcome, isFresh: boolean): Promise<void> {
-    if (!isFresh) {
+    if (!isFresh || command.plugin === undefined) {
       this.leaveForm();
       return;
     }
@@ -1255,7 +1375,16 @@ export class PluginBrowser {
       return;
     }
 
-    if (this.undersized() || (key !== "escape" && this.isWaiting())) {
+    if (this.undersized()) {
+      return;
+    }
+
+    if (key === "ctrl+x" && this.cancelWork()) {
+      this.options.tui.requestRender();
+      return;
+    }
+
+    if (key !== "escape" && this.isWaiting()) {
       return;
     }
 
@@ -1301,7 +1430,7 @@ export class PluginBrowser {
   private isBlind(): boolean {
     const { terminal } = this.options.tui;
     const isResized = terminal.columns !== this.columns || terminal.rows !== this.height;
-    return isResized || this.isWaiting() || this.undersized();
+    return isResized || this.undersized();
   }
   /**
    * Whether a page is being read, or a result put other rows under the marker
@@ -1559,7 +1688,7 @@ export class PluginBrowser {
   private toggle(p: PluginEntry): void {
     const action = p.status === "disabled" ? "enable" : "disable";
     const command = { ...keyFor(p, action), local: p.toggleLocal };
-    this.begin(command, p, async () => {
+    this.begin(command, this.subject(command, p), async (work) => {
       const details = await this.unreadable(p);
       if (this.closed) {
         return undefined;
@@ -1567,7 +1696,9 @@ export class PluginBrowser {
 
       const lead = caption(action) + " failed for " + p.name + " [" + p.scope + "]. ";
       const text = lead + "Cannot inspect this plugin.";
-      return details ? { text, success: false, reload: false, details } : this.execute(command);
+      return details
+        ? { text, success: false, reload: false, details }
+        : this.execute(command, work);
     });
   }
   /** Reads a plugin. Returns what a failed read printed, else nothing. */
@@ -2326,11 +2457,26 @@ export class PluginBrowser {
 
     return [this.rangeRow(), "  " + this.muted(this.hint()), "  " + this.muted(help.join(" · "))];
   }
+  /** Names the running operation. PBO-03: Cancel stands behind a fetch until its command ends. */
+  private workLine(work: Work): Row {
+    const row = this.isRefused ? stillRow : workRow;
+    const room = this.width - 3;
+    if (!work.cancel) {
+      return { text: "  " + row(work, room) };
+    }
+
+    const gap = "   ";
+    const text = "Cancel " + this.muted("^X");
+    const run = () => {
+      this.cancelWork();
+    };
+
+    return rowOf("  " + row(work, room - visibleWidth(gap + text)) + gap, { text, run });
+  }
   /** What stands above the range, in at most so many rows. */
-  private feedback(most: number): string[] {
+  private feedback(most: number): Line[] {
     if (this.work) {
-      const row = this.isRefused ? stillRow : workRow;
-      return ["  " + row(this.work, this.width - 3)];
+      return [this.workLine(this.work)];
     }
 
     if (this.reading) {
@@ -2424,13 +2570,19 @@ export class PluginBrowser {
     }
 
     lines.push(...notices, ...this.footer());
-    this.placeTargets(lines);
+    this.placeTargets(lines, bottom);
     this.columns = columns;
     return lines.map((line) => cut(textOf(line), width - 1));
   }
-  private placeTargets(lines: readonly Line[]): void {
+  /** While another page is read, only the row of a fetch acts, with its Cancel. */
+  private placeTargets(lines: readonly Line[], workRow: number): void {
+    const isWaiting = this.isWaiting();
+    if (isWaiting) {
+      this.scroller = undefined;
+    }
+
     for (const [y, line] of lines.entries()) {
-      if (typeof line !== "string") {
+      if (typeof line !== "string" && (!isWaiting || y === workRow)) {
         this.hits.push(...(line.targets ?? []).map((target) => ({ ...target, y })));
         this.barTop ??= line.bar ? y : undefined;
       }
