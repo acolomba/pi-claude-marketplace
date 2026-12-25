@@ -406,6 +406,75 @@ Feature: Plugin TUI install results
     Then both scopes' declarations and staged files are unchanged
 
   @mcp
+  Scenario: An install that finds the plugin unavailable shows the reason
+    Given the git repository "app" holds these plugins:
+      | name | version | path |
+      | app  | 1.0.0   |      |
+    Given the marketplace "gits" is published as a dir source
+    Given the marketplace "gits" offers these plugins from git repositories:
+      | name | source kind | repository | pinned |
+      | app  | github      | app        | false  |
+    Given the marketplace "gits" is added to the project scope
+    Given the user has run "/claude:plugin fetch app@gits --scope project"
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Enter Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Install · app
+      ○ app@gits
+      Status: available · Version: 1.0.0
+      Skills · supported
+      No description provided.
+      ⚠ Plugins can run code on your computer.
+      Install only plugins that you trust.
+      Scope: Project (this repository)
+      Configuration: (x) Base  ( ) Local
+      ❯ Install
+      """
+    When the git repository "app" adds this file ".claude-plugin/plugin.json" to the plugin "app":
+      """
+      {"name": "app", "version": "1.0.0", "mcpServers": {"broken": {"type": "bogus"}}}
+      """
+    When the user presses "Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Info
+      ⊘ app@gits [project]
+      Version: 1.0.0
+      Status: unavailable
+      No description provided.
+      Skills · supported
+      ⊘ malformed mcp
+      Partial cannot override this unavailable result.
+      ⊘ This plugin is unavailable and cannot be installed.
+      """
+    Then the "claude-plugins.json" file of the project scope declares no plugins
+    Then the installation record of the project scope holds no plugins
+    When the user presses "Escape" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ app
+      Status:       ⊘ unavailable
+      Marketplace:  gits
+      Version:      1.0.0
+      malformed mcp
+      Components: Skills
+      ❯ Fetch
+      Info
+      """
+    When the user presses "Escape Right Right Right Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Message
+      This plugin is unavailable and cannot be installed.
+      malformed mcp
+      Scope: [project]
+      /claude:plugin install app@gits --scope project
+      ❯ Open plugin
+      Dismiss message
+      """
+
+  @mcp
   Scenario: A failed install leaves the browser usable
     Given the marketplace "tools" is published as a dir source
     Given the marketplace "tools" offers these plugins:

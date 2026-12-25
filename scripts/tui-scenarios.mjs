@@ -1679,6 +1679,7 @@ const onlyInPi = new Set([
   "A result never takes the page of a user who went elsewhere",
   "A second action during an installation only says what still runs",
   "A toggle lets the user go elsewhere",
+  "An install that finds the plugin unavailable shows the reason",
   "An install warning stays with the installed plugin",
   "An unreadable catalog leaves the other offers usable",
   "An unreadable configuration prevents an install",

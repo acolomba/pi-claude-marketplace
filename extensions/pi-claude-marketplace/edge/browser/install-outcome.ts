@@ -1,0 +1,39 @@
+/** @fileoverview How a typed install ended for one plugin, read from its row and never from its text. */
+
+import type { PluginNotificationMessage, Reason } from "../../shared/notification-types.ts";
+
+/** The reasons that name what a partial install left out. Any other names a need of the plugin. */
+const omissions: readonly Reason[] = [
+  "lsp",
+  "unsupported component",
+  "unsupported hooks",
+  "unsupported mcp",
+  "options not set",
+];
+
+export type InstallOutcome =
+  | { readonly kind: "installed" | "needs-partial" | "unavailable" | "failed" }
+  | { readonly kind: "partial"; readonly omitted: readonly Reason[] };
+
+/** Returns nothing for a row that says neither that the plugin was installed nor what prevented it. */
+export function installOutcome(
+  status: PluginNotificationMessage["status"],
+  reasons: readonly Reason[],
+): InstallOutcome | undefined {
+  if (status === "partially-installed") {
+    return { kind: "partial", omitted: omissions.filter((name) => reasons.includes(name)) };
+  }
+
+  if (status === "partially-available") {
+    return { kind: "needs-partial" };
+  }
+
+  // A plugin can ask to be disabled at first. Without that reason, the row is not about an install.
+  if (status === "disabled" && reasons.includes("installs disabled")) {
+    return { kind: "installed" };
+  }
+
+  return status === "installed" || status === "unavailable" || status === "failed"
+    ? { kind: status }
+    : undefined;
+}

@@ -65,7 +65,7 @@ These rules have no end, because each is a decided difference. They come from [0
 
 | Case | Result and what must not happen | Fault |
 | --- | --- | --- |
-| J9-broken (Pi only) | `app@gits` was fetched while it could be installed. Then its repository gets a malformed server. The install says that the plugin is unavailable, Info shows `Status: unavailable` and `⊘ malformed mcp`, and Escape goes back to the page of the plugin. The Project scope declares and records no plugin | `wrong reason` |
+| J9-broken (Pi only, both MCP implementations) | `app@gits` was fetched while it could be installed. Then its repository gets a malformed server. The install says that the plugin is unavailable, Info shows `Status: unavailable` and `⊘ malformed mcp`, and Escape goes back to the page of the plugin. The Project scope declares and records no plugin | `wrong reason` |
 
 ## The form of one plugin
 
@@ -173,7 +173,7 @@ None is new in this plan. 04-02 records the two of PBL-01 and PBL-03.
 
 | Cases | What the comparison shows instead |
 | --- | --- |
-| J9-broken | ROUTE |
+| J9-broken | The page of a remote plugin, its fetch, and the form of its install, up to the last screen before the install |
 
 ## Evidence
 
@@ -182,3 +182,9 @@ None is new in this plan. 04-02 records the two of PBL-01 and PBL-03.
 Before the change, I1, X1-fetch and D6 failed at 60x20 in their first step: row 6, column 5 has `[` on the pin and the mark of the plugin in Pi. The self-test passed 43 of 44.
 
 After it, all 222 cases match at their first size and at 60x20: 446 cells in four runs, `pi-tui-compare-{cCtQN2,Rrg4ff,6CbR1v,mTIaX4}` under `/var/tmp/pbt`. The self-test passes 46 of 46. `node scripts/tui-scenarios.mjs` passes 173 of 173 on the pin.
+
+### The ends of an install
+
+Before the change, J9-broken failed in Pi at the step with the result. The page of the plugin stood there with `⊘ A plugin operation has failed.  ● gits [project]   ⊘ app (unavailable) {malformed mcp}` and the clone note of the command.
+
+After it, the case passes under both MCP implementations. With its fault it fails at that step, because `⊘ source missing` stands in the place of `⊘ malformed mcp`. The reports are in `/var/tmp/pbt/browser-selected.3GWMqd`. The route matches at 120x40 and 60x20 in `/var/tmp/pbt/pi-tui-compare-EcJKSh`. The ledger has 242 rows, 235 for pi-mcp-adapter and 7 for the built-in MCP. No row of another case changed.

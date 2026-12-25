@@ -196,11 +196,13 @@ const rowFaults = {
     return lines.with(-4, lines.at(-4).replace("Cancel ^X", ""));
   },
   "wrong reason": (lines) => {
-    assert.ok(
-      lines.some((line) => line.includes(": lock held.")),
-      "no failure",
-    );
-    return lines.map((line) => line.replace(": lock held.", ": network unreachable."));
+    const reasons = [
+      [": lock held.", ": network unreachable."],
+      ["  ⊘ malformed mcp", "  ⊘ source missing"],
+    ];
+    const reason = reasons.find(([text]) => lines.some((line) => line.includes(text)));
+    assert.ok(reason, "no failure");
+    return lines.map((line) => line.replace(...reason));
   },
   "lost hints": (lines) => lines.toSpliced(-2, 2, "", ""),
   "forged action": (lines) => {

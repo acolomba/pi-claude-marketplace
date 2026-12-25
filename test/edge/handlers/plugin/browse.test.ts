@@ -1175,6 +1175,39 @@ test("a skipped disable cannot claim a declaration was added", async (t) => {
   await browser.close();
 });
 
+test("a disable that fails without a reason keeps the text of its command", async (t) => {
+  // arrange
+  const { cwd } = await createHermeticScope(t, "fail-disable");
+  await seedMarketplace(cwd, "official", oneInstalledPlugin());
+  const browser = await mount(cwd, {
+    pluginInfo: inspect,
+    disable: (_args, ctx, run) => {
+      const row = {
+        name: "alpha",
+        status: "failed",
+        reasons: [],
+        cause: new Error("broken"),
+        severity: "error",
+        needsReload: false,
+      } as const;
+      notify(ctx, run, {
+        marketplaces: [{ name: "official", scope: "project", plugins: [row] }],
+      });
+      return Promise.resolve();
+    },
+  });
+  browser.press(right);
+  await browser.choose();
+
+  // act
+  const rows = await browser.choose();
+
+  // assert
+  assert.match(rows.join(" "), /⊘ A plugin operation has failed\..*alpha \(failed\)/u);
+  assert.doesNotMatch(rows.join(" "), /Disabled|Reload now/u);
+  await browser.close();
+});
+
 test("keeps command ownership of a failed install after dismissal", async (t) => {
   // arrange
   const started = deferred<undefined>();
@@ -1405,6 +1438,108 @@ for (const [row, message] of [
     assert.doesNotMatch(lines, /✓ Installed|Reload now/u);
   });
 }
+
+for (const { row, others, lines, isError, reload } of [
+  {
+    row: {
+      name: "alpha",
+      status: "partially-installed",
+      reasons: ["lsp"],
+      severity: "warning",
+      needsReload: true,
+      dependencies: [],
+    },
+    others: [],
+    lines: ["Installed alpha. lsp ⚠ Warning hook"],
+    isError: false,
+    reload: true,
+  },
+  {
+    row: {
+      name: "alpha",
+      status: "unavailable",
+      reasons: ["malformed mcp", "lsp"],
+      severity: "error",
+    },
+    others: [
+      {
+        name: "beta",
+        status: "failed",
+        reasons: [],
+        cause: new Error("broken"),
+        severity: "error",
+        needsReload: false,
+      },
+    ],
+    lines: [
+      "This plugin is unavailable and cannot be installed. beta@official failed ⚠ Warning hook",
+      "malformed mcp",
+      "lsp",
+    ],
+    isError: true,
+    reload: false,
+  },
+] as const) {
+  test("PBL-01: an install that ends as " + row.status + " says so in its message", async (t) => {
+    // arrange
+    const cwd = await seedOffer(t);
+    const session = createBrowserSession();
+    const install: SubcommandHandler = (_args, ctx, run) => {
+      notify(ctx, run, {
+        marketplaces: [{ name: "official", scope: "project", plugins: [row, ...others] }],
+      });
+      notifyDiagnostic(ctx, run, "Warning", ["hook"]);
+      return Promise.resolve();
+    };
+
+    const browser = await mount(
+      cwd,
+      { pluginInfo: inspect, install },
+      undefined,
+      undefined,
+      session,
+    );
+    await browser.choose();
+    await browser.choose();
+
+    // act
+    await browser.choose();
+
+    // assert
+    assert.deepStrictEqual(
+      session.messages.map((message) => ({
+        lines: message.lines,
+        isError: message.isError,
+        mayRetry: message.mayRetry,
+      })),
+      [{ lines, isError, mayRetry: false }],
+    );
+    assert.equal(session.reloadDue, reload);
+    await browser.close();
+  });
+}
+
+test("PBL-01: an install that needs Partial keeps the text of its command", async (t) => {
+  // arrange
+  const install: SubcommandHandler = (_args, ctx, run) => {
+    const row = {
+      name: "alpha",
+      status: "partially-available",
+      reasons: ["lsp"],
+      severity: "error",
+      partialHint: true,
+    } as const;
+    notify(ctx, run, { marketplaces: [{ name: "official", scope: "project", plugins: [row] }] });
+    return Promise.resolve();
+  };
+
+  // act
+  const lines = await confirmWith(t, install);
+
+  // assert
+  assert.match(lines, /⊖ alpha \(partially-available\) \{lsp\}/u);
+  assert.doesNotMatch(lines, /✓ Installed|Reload now/u);
+});
 
 for (const [name, scope, reason, committed] of [
   ["alpha", "project", "installs disabled", true],

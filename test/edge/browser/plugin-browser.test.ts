@@ -5650,6 +5650,102 @@ describe("a refresh that fails after an operation", () => {
   });
 });
 
+describe("an install that finds its plugin unavailable", () => {
+  const sentence = "This plugin is unavailable and cannot be installed.";
+  const barred = {
+    success: false,
+    reload: false,
+    outcome: { kind: "unavailable" },
+    text: sentence,
+    failure: { reason: "malformed mcp", causes: ["malformed mcp"] },
+  } as const;
+  const broken = {
+    name: "fmt",
+    status: "unavailable",
+    componentsResolved: false,
+    version: "2",
+    reasons: ["malformed mcp"],
+  } as const;
+  /** Ends an install of fmt that way. Without a catalog, the refresh after it fails. */
+  function brokenBrowser(after?: MarketplaceEntry[]) {
+    let ended = false;
+    return setup(undefined, {
+      refresh: () => (after ? Promise.resolve(after) : Promise.reject(new Error("private"))),
+      perform: ({ action }) => {
+        if (action === "install") {
+          ended = true;
+          return Promise.resolve(outcome(barred));
+        }
+
+        return Promise.resolve(outcome(ended ? { info: broken } : {}));
+      },
+    });
+  }
+
+  test("PBL-01: shows its Info in the place of the form, and Escape goes to its page", async () => {
+    // arrange
+    const view = brokenBrowser([market([plugin({ status: "unavailable" })])]);
+
+    // act
+    const info = await view.press(enter, enter, enter);
+    const page = view.key(escape);
+    const list = view.key(escape);
+
+    // assert
+    assert.ok(
+      info.includes(
+        [
+          "‹ Info",
+          "⊘ fmt@tools [project]",
+          "Version: 2",
+          "Status: unavailable",
+          "No description provided.",
+          "⊘ malformed mcp",
+          "Partial cannot override this unavailable result.",
+          "⊘ " + sentence,
+        ].join("\n"),
+      ),
+      info,
+    );
+    assert.doesNotMatch(info, /See Messages|❯ Install/u);
+    assert.match(page, /‹ fmt\nStatus: +⊘ unavailable\n[\s\S]*❯ Info/u);
+    assert.doesNotMatch(page, /This plugin is unavailable|Install\n/u);
+    assert.match(list, /No plugins to install/u);
+  });
+
+  test("PBL-01: keeps the reason in its message, which offers no Retry", async () => {
+    // arrange
+    const view = brokenBrowser([market([plugin({ status: "unavailable" })])]);
+
+    // act
+    await view.press(enter, enter, enter);
+    const page = await view.press(escape, escape, right, right, right, enter);
+
+    // assert
+    assert.deepStrictEqual(
+      view.session.messages.map(({ lines, isError, mayRetry }) => ({ lines, isError, mayRetry })),
+      [{ lines: [sentence, "malformed mcp"], isError: true, mayRetry: false }],
+    );
+    assert.match(page, /‹ Message\nThis plugin is unavailable[^\n]*\nmalformed mcp\n/u);
+    assert.doesNotMatch(page, /Retry/u);
+  });
+
+  test("PBL-01: leaves the page of the plugin there when the lists cannot be read", async () => {
+    // arrange
+    const view = brokenBrowser();
+
+    // act
+    const page = await view.press(enter, enter, enter);
+
+    // assert
+    assert.match(page, /‹ fmt\nStatus: +○ available\n[\s\S]*❯ Install\nInfo\n/u);
+    assert.match(
+      page,
+      /\n⊘ This plugin is unavailable and cannot be installed\. Could not refresh the browser\. Close it and\ntry again\.\n/u,
+    );
+  });
+});
+
 describe("how long a result stays", () => {
   const success = "✓ Disabled fmt.";
   const failure = "⊘ Refused.";

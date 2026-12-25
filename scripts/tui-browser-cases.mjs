@@ -916,6 +916,12 @@ cases.push(
   ),
   // The pin has one browser at a time. This is the fetch of the lower one.
   route("X15-below", catalog([gits(project)], [remotely(ghp)]), "X Enter Enter Back Exit"),
+  // The pin has no source that changes after the offer, so this is the form before the install.
+  route(
+    "J9-broken",
+    catalog([gits(project)], [remotely({ ...ghp, name: "app" })]),
+    "X Enter Enter Up Enter Back Back Exit",
+  ),
   route(
     "Y1-fetch",
     {
@@ -2035,6 +2041,11 @@ const branches = [
     "An unavailable inspection replaces installation choices with Info",
     [["R9", [], 10, "lost result"]],
   ],
+  [
+    "install-results",
+    "An install that finds the plugin unavailable shows the reason",
+    [["J9-broken", [], 11, "wrong reason"]],
+  ],
   ["install-results", "A failed install leaves the browser usable", [["R6", [], 8, "lost result"]]],
   [
     "install-results",
@@ -2791,7 +2802,9 @@ function profilesOf(id) {
     return ["builtin"];
   }
 
-  return ["R6", "I10", "D6", "D9-variables"].includes(id) ? ["adapter", "builtin"] : ["adapter"];
+  return ["R6", "I10", "D6", "D9-variables", "J9-broken"].includes(id)
+    ? ["adapter", "builtin"]
+    : ["adapter"];
 }
 
 export const productionCases = branches.flatMap(([file, name, examples]) =>

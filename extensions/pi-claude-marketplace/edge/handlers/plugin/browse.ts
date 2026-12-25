@@ -24,6 +24,7 @@ import {
 import { ownValue } from "../../../shared/own-key.ts";
 import { redactShownText } from "../../../shared/redact-absolute-paths.ts";
 import { parseArgs } from "../../args.ts";
+import { installOutcome } from "../../browser/install-outcome.ts";
 import { marketplaceSource } from "../../browser/marketplace-source.ts";
 import { fetchReport, type UnreadCatalog } from "../../browser/operation.ts";
 import {
@@ -381,7 +382,6 @@ function actionNotes(facts: readonly (ActionRow | string)[], target: ActionRow):
 }
 
 const appliedStatus = {
-  install: "installed",
   disable: "disabled",
   enable: "installed",
   uninstall: "uninstalled",
@@ -467,6 +467,17 @@ function textOf(items: readonly TuiPresentation[]): string {
   return items.map((item) => item.text).join(" ") || "The command reported no outcome.";
 }
 
+/** What the command said beside the row of its plugin. */
+function otherNotes(target: ActionRow, facts: readonly (ActionRow | string)[]): string[] {
+  return facts.flatMap((fact) => {
+    if (typeof fact === "string") {
+      return [fact];
+    }
+
+    return fact === target ? [] : [describeMember(fact)];
+  });
+}
+
 /** The failure of an install, an enable, a disable or a removal, whose row says why. */
 function changeFailure(
   target: ActionRow,
@@ -481,14 +492,37 @@ function changeFailure(
   }
 
   // The failure already has the causes of its own row.
-  const notes = facts.flatMap((fact) => {
-    if (typeof fact === "string") {
-      return [fact];
-    }
+  return { ...fallback, notes: otherNotes(target, facts), failure };
+}
 
-    return fact === target ? [] : [describeMember(fact)];
-  });
-  return { ...fallback, notes, failure };
+/** Reads the row of an install. Only this function says how an install ended (PBL-01). */
+function installResult(
+  target: ActionRow,
+  facts: readonly (ActionRow | string)[],
+  fallback: BrowserResult,
+): BrowserResult {
+  const { row, scope } = target;
+  const outcome = installOutcome(row.status, row.reasons);
+  const ended = { ...fallback, outcome };
+  switch (outcome?.kind) {
+    case "installed":
+    case "partial":
+      return { ...ended, success: true, notes: actionNotes(facts, target) };
+    case "unavailable":
+      return {
+        ...ended,
+        text: "This plugin is unavailable and cannot be installed.",
+        notes: otherNotes(target, facts),
+        failure: { reason: row.reasons.join(", "), causes: row.reasons },
+      };
+    case "failed":
+      return row.reasons.length > 0
+        ? changeFailure(target, facts, ended)
+        : { ...ended, text: `Install failed for ${row.name} [${scope}]. ${fallback.text}` };
+    case "needs-partial":
+    case undefined:
+      return ended;
+  }
 }
 
 function resultFor(selection: PluginSelection, items: readonly TuiPresentation[]): BrowserResult {
@@ -536,22 +570,15 @@ function resultFor(selection: PluginSelection, items: readonly TuiPresentation[]
     return { ...fallback, text: "No change. " + text };
   }
 
+  if (selection.action === "install") {
+    return installResult(target, facts, fallback);
+  }
+
   if (row.status === "failed" && row.reasons.length > 0) {
     return changeFailure(target, facts, fallback);
   }
 
-  if (selection.action === "install" && row.status === "failed") {
-    return {
-      ...fallback,
-      text: "Install failed for " + row.name + " [" + target.scope + "]. " + text,
-    };
-  }
-
-  const installedDisabled =
-    selection.action === "install" &&
-    row.status === "disabled" &&
-    row.reasons.includes("installs disabled");
-  if (!installedDisabled && appliedStatus[selection.action] !== row.status) {
+  if (appliedStatus[selection.action] !== row.status) {
     return fallback;
   }
 

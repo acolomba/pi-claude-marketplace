@@ -65,6 +65,7 @@ import type {
 import type { BrowserSession, ConfirmedOffer, Message, Selection } from "./browser-session.ts";
 import type { DocumentLine } from "./browser-text.ts";
 import type { InspectedPlugin } from "./info-rows.ts";
+import type { InstallOutcome } from "./install-outcome.ts";
 import type { FetchEnd, FetchReport } from "./operation.ts";
 import type { Button, HitTarget } from "./pointer.ts";
 import type { Tab } from "./tab-strip.ts";
@@ -138,6 +139,8 @@ export interface BrowserResult {
   readonly failure?: { readonly reason: string; readonly causes: readonly string[] };
   /** Whether a stop ended the fetch of one plugin. */
   readonly canceled?: boolean;
+  /** How an install ended, as far as its row says it. */
+  readonly outcome?: InstallOutcome | undefined;
   /** How a fetch of several plugins ended. The browser finds the words. */
   readonly report?: FetchReport | undefined;
 }
@@ -293,9 +296,18 @@ function initialLocal(plugin: PluginEntry, operation: Operation): boolean {
   return operation === "uninstall" && plugin.layer === "local";
 }
 
+/** Whether an install found that nobody can install the plugin. */
+function isBarred({ outcome }: Outcome): boolean {
+  return outcome?.kind === "unavailable";
+}
+
 /** The first line of a result. */
 function summaryOf(action: Operation, target: string, outcome: Outcome): string {
   const { success, failure, canceled, text } = outcome;
+  if (isBarred(outcome)) {
+    return text;
+  }
+
   if (success) {
     return words[action].done + " " + target + ".";
   }
@@ -1026,16 +1038,7 @@ export class PluginBrowser {
       (detail) => {
         const { info } = detail;
         if (info.status !== "available") {
-          assert.ok(info.status !== "failed");
-          const plugin = {
-            ...source,
-            status: info.status,
-            scope: info.scope ?? source.scope,
-            version: info.version,
-            description: info.description,
-          };
-          const lines = infoRows({ ...detail, plugin }, "info");
-          this.position = newPosition({ kind: "document", lines });
+          this.showSupport(source, info);
           return;
         }
 
@@ -1052,6 +1055,18 @@ export class PluginBrowser {
       },
       this.offerCheck(source, scope),
     );
+  }
+  /** Puts Info in the place of a form whose plugin cannot be installed. */
+  private showSupport(source: PluginEntry, info: PluginInfoRow): void {
+    assert.ok(info.status !== "failed");
+    const plugin = {
+      ...source,
+      status: info.status,
+      scope: info.scope ?? source.scope,
+      version: info.version,
+      description: info.description,
+    };
+    this.position = newPosition({ kind: "document", lines: infoRows({ plugin, info }, "info") });
   }
   private offerCheck(plugin: PluginEntry, target: Scope): OfferCheck {
     const source = this.findMarket(plugin.marketplace, plugin.scope);
@@ -1583,7 +1598,8 @@ export class PluginBrowser {
       commands: [shownText(shownCommand(command))],
       selection: selectionOf(command),
       from,
-      mayRetry: isError && outcome.declaration !== "removed" && isTypable(command),
+      mayRetry:
+        isError && !isBarred(outcome) && outcome.declaration !== "removed" && isTypable(command),
       unfinished: outcome.unfinished,
       confirmed: outcome.confirmed,
     };
@@ -1725,6 +1741,11 @@ export class PluginBrowser {
       const label = marked ?? (command.action === "fetch" ? "Fetch" : undefined);
       if (label !== undefined) {
         this.markAction(this.position, label);
+      }
+
+      if (isBarred(outcome)) {
+        this.stack.push(this.position);
+        this.showSupport(detail.plugin, detail.info);
       }
     });
   }
