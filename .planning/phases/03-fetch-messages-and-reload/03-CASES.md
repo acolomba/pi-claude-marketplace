@@ -11,7 +11,7 @@ A new case needs all of these:
 
 A scenario that the pin cannot run goes into the `onlyInPi` list of `scripts/tui-scenarios.mjs`. Its comparison case then has a route with the nearest screens that both sides have.
 
-The letters of the inventory rows G, N, F, R and S are taken by older cases, so the cases of this phase have the letter that their plan gives them. Z stands for Reload now and Settings, and G for Messages.
+The letters of the inventory rows G, N, F, R and S are taken by older cases, so the cases of this phase have the letter that their plan gives them. Z stands for Reload now and Settings, G for Messages, and W for the work of a running operation.
 
 ## Production feature files
 
@@ -19,6 +19,7 @@ The letters of the inventory rows G, N, F, R and S are taken by older cases, so 
 | --- | --- |
 | [reload-now.feature](../../../features/plugin/tui/reload-now.feature) | Z1-key, Z2-click, Z3-settings, Z4-busy |
 | [messages.feature](../../../features/plugin/tui/messages.feature) | G1-empty, G2-list, G3-scope, G4-page, G5-gone, G6-dismiss, G7-many, G8-reopen, G9-cancel, G10-clear, G11-error, G12-fade |
+| [operations.feature](../../../features/plugin/tui/operations.feature) | W1-move, W2-busy, W3-late, W4-closed, W5-toggle, W6-away, W7-unread |
 | [install-results.feature](../../../features/plugin/tui/install-results.feature) | R8, R13-overflow and R14-long, changed in 03-03 |
 
 The scenario "An empty search field passes the tab keys to the tabs" in search.feature (N3) now ends the same way on the pin and in Pi, because both have Settings behind Browse.
@@ -116,6 +117,36 @@ The route of G7-many opens the list and goes to its end. No step of a route wait
 | R13-overflow | 34 | lost final warning | the message without its last warning |
 | R14-long | 52 | lost final warning | the message without its last warning |
 
+## Operations
+
+These cases own no inventory row. The pin ends each operation at once, so nothing on it shows what happens during one. All scenarios are in operations.feature and run in Pi only. Their comparison routes send the same keys, and each operation has ended before the next key.
+
+Project marketplace `tools` offers `app` and `lib`. W3-late also has `cli`. In W5 to W7 `app` and `lib` are installed in Project. The installation of `app` is held while it owns the lock of the project scope. For a toggle the read of the catalog is held.
+
+| ID | Scenario title | Initial facts, keys and observable result |
+| --- | --- | --- |
+| W1-move | Users can move, search and read Info while an installation runs | Row: `Installing app…`. Escape goes back twice to the list, `/`, `li` and Enter search it, Enter opens `lib`, its Info opens and closes, Escape and Right show Installed. The row stays the whole time. Then the installation ends: `✓ Installed app.` |
+| W2-busy | A second action during an installation only says what still runs | `kit` of a user marketplace was disabled first, so the reload notice is due. Then Enter on the form of `app`, Enter on `Install` of `lib`, Ctrl+R, Space on `kit`, a click on the notice, and `Reload now` in Settings each say `Still installing app. Wait for it to finish.` The key after each brings `Installing app…` back. At the end the record of Project holds `app` alone, and the project lock was taken once. |
+| W3-late | A result never takes the page of a user who went elsewhere | During the installation the user searches Browse for `li`, and the caret stands between the two letters. After the result the same tab, search text, caret and rows are there, with `✓ Installed app.`, and the strip says `Messages (1)`. |
+| W4-closed | A result after closing waits for the next browser | Ctrl+C during the installation. Pi has its editor back, and no browser row appears later. The installation ends. The next browser has the reload notice and one message, `Installed app.` |
+| W5-toggle | Space changes a plugin without leaving the list | The marker is on `lib`. Space, with the read held: both rows stay, `❯ ● lib (installed)`, and the row says `Disabling lib…`. Then `✓ Disabled lib.` and `❯ ◍ lib (disabled)`. The record of `app` is as before. |
+| W6-away | A toggle lets the user go elsewhere | Space on `app` with the read held, then Down and Right. On Marketplaces the row says `Disabling app…`, then `✓ Disabled app.`, and page and marker stay. Left shows `◍ app (disabled)`. |
+| W7-unread | A plugin that cannot be read keeps its row and its state | The catalog of `tools` is no longer valid JSON. Space on `lib`: both rows and the marker stay, with `⊘ Disable failed for lib [project]. Cannot inspect this plugin.` Record and configuration are unchanged. Messages has one message, and its page shows the text of the read below the error. |
+
+The route of W3-late has `lint` in the place of `cli`, because the comparison knows the names `app`, `lib` and `lint` in a list with boxes for a selection. The route of W7-unread disables `lib` and opens its message, because the catalog of the pin cannot break.
+
+### Fault runs of the operations
+
+| ID | Step | Fault | What the step then reads |
+| --- | --- | --- | --- |
+| W1-move | 21 | lost progress | an empty row above the hints on Installed |
+| W2-busy | 18 | lost progress | an empty row above the hints on the page of `lib` |
+| W3-late | 15 | submitted paste | the marker on the first plugin and no caret in the field |
+| W4-closed | 15 | lost result | no count in the strip after the browser opened again |
+| W5-toggle | 9 | lost progress | the two rows without `Disabling lib…` |
+| W6-away | 13 | lost focus | no `❯` on `tools` after the result |
+| W7-unread | 11 | lost result | the two rows without the error |
+
 ## Inventory rows
 
 "Unit" means a test in `test/edge/`. A case proves its row with its scenario, its fault run and its frames. A row without a proof names the plan or the phase that owes it.
@@ -181,9 +212,11 @@ No tool checks these sentences as a whole. Each row says where to look.
 | PBO-06. The browser must never drop the reload notice before Pi has reloaded, and no text may claim a reload that did not happen | `browser-session.ts` has no code that clears the flag. Case Z4-busy, and the unit tests in `register.test.ts` titled `PBO-06`. Only Pi itself prints that it reloaded |
 | PBO-06. No text may ask the user to restart Pi (NFR-2) | The refusal names Reload now and `/reload`. The notice and Settings name Reload now |
 | PBO-04. A message must never hold a credential, and its content must never reach a file, a session entry or the debug log | `report` in `plugin-browser.ts` is the only code that makes a message. It sends every line and command through `shownText`. Unit in `browser/shown-command.test.ts`, and "a refusal with credentials and paths" in `browser/plugin-browser.test.ts`. `browser-session.ts` and `message-rows.ts` import no file, session or log function |
-| PBO-04. A shortened, timed out or replaced result must never hide a failure | `noticeRows` puts the mark first, so no cut takes it. Only a success starts the timer. `mutate` stores the message through `report` before it draws the result, and only `Dismiss message` and `Clear` remove one. Cases R8, R13-overflow and G11-error. Unit in `browser/notice-rows.test.ts` |
+| PBO-04. A shortened, timed out or replaced result must never hide a failure | `noticeRows` puts the mark first, so no cut takes it. Only a success starts the timer. `finish` stores the message through `report` as soon as the command ends, before it reads the lists or draws the result, and only `Dismiss message` and `Clear` remove one. Cases R8, R13-overflow and G11-error. Unit in `browser/notice-rows.test.ts` |
 | PBO-04. A user must never lose the history by one key | `Ctrl+L` only opens a question, and Cancel is selected. `clear` has one caller, the button `Clear`. Cases G9-cancel and G10-clear |
 | PBO-04. The browser must never run the command that a message shows, and no function takes such a text as input for an operation | `Open plugin` reads `selection`, which holds typed values. `commands` is read in `message-rows.ts` only |
+| PBO-02. A late result must never take the page, the focus or a typed text of the user, and it must never run an action | `finish` in `plugin-browser.ts` calls `showResult` only while the user stands on the `Position` that started the operation. `renew` keeps the pages and finds each marker by id or label. Input waits only when another record came under the marker. Cases W3-late and W6-away |
+| PBO-03. Closing must never stop an installation change half way, and no text may say that it was canceled | `settle` waits for the whole operation, and nothing in the browser can stop a command. A toggle whose read has not ended starts no command. `Cancel` of the question about the running removal says `Still uninstalling …`. Case W4-closed |
 
 ## Pi only
 
@@ -194,8 +227,12 @@ The pin draws screens and has no Pi behind it. It cannot show these results, so 
 | The same Pi has the new skill, or has it no longer, after Reload now | Cases Z1-key, Z2-click and Z3-settings ask the running Pi for its skills before and after. |
 | A busy Pi refuses, and the text names the next step | Case Z4-busy. Unit in `handlers/plugin/reload.test.ts` for both texts. |
 | The notice survives closing the browser and a refused, rejected or empty reload, and ends with a new load of the extension | Case Z4-busy. Unit in `register.test.ts`, titled `PBO-06`. |
-| The browser asks for the reload once, and only after its view is gone and its last operation has ended | Unit in `handlers/plugin/browse.test.ts`, titled `PBO-06`. Today no key but Ctrl+C works during an operation, so a reload during one cannot start. 03-04 opens the browser for keys then and must test that order. |
+| The browser asks for the reload once, and only after its view is gone and its last operation has ended | Unit in `handlers/plugin/browse.test.ts`, titled `PBO-06`. During an operation Ctrl+R, the notice and Settings only say what still runs, so no reload can start then: case W2-busy, and unit in `browser/plugin-browser.test.ts`, the four rows "Reload now" of "a second operation while one runs". |
 | A failed refresh keeps the old lists, and each operation still reads its offer again before it acts (T-03-12) | Case R8. Unit in `browser/plugin-browser.test.ts`, "a refresh that fails after an operation", and in `handlers/plugin/browse.test.ts`: an offer that changed after the failed refresh is refused. |
+| The browser works while a command runs, and only one command runs | Cases W1-move and W2-busy. The pin has no time between an action and its result. Unit in `browser/plugin-browser.test.ts`, under "free use while an operation runs" and "a second operation while one runs", for every action, choice and button. |
+| A late result keeps page, marker, search text and caret | Cases W3-late and W6-away. Unit in `browser/plugin-browser.test.ts` for a success, an error and a failed refresh, on a list with an open field and on the page of another plugin. |
+| Closing during a change lets the command finish, and the next browser has its message and the notice | Case W4-closed. Unit in `browser/plugin-browser.test.ts`, titled `PBO-03` and `PBO-04`, also for a refusal, an unexpected failure, and a toggle whose read had not ended (no command runs). |
+| Space changes a plugin on its list, also when it cannot be read | Cases W5-toggle and W7-unread. The pin draws no page for it either, but it reads nothing and cannot fail to read. |
 | A reload that fails halfway | Not proved. Pi has no way to force it, so a unit test only covers that the notice stays when `reload()` rejects. |
 
 ## Evidence
@@ -247,5 +284,21 @@ All runs were on 2026-12-24 on Linux, on revision `0861d36c`. The commits after 
 | Cucumber with faults | adapter 197 of 197 and builtin 6 of 6 fail with an assertion at their named step |
 | Cucumber without faults | adapter 197 of 197, builtin 6 of 6. Reports of both runs: `/var/tmp/pbt/browser-cases.duBVbu` |
 | Ledger | 203 rows, and the replay of the reports is equal to it. Four rows are new. R8, R13-overflow, R14-long, G2-list and G3-scope have a new digest, because their steps changed. In 129 other rows only the line of the assertion moved |
+
+### Operations
+
+All runs were on 2026-12-24 on Linux, on revision `b874d94f`. The commits after it change the fault rows, the ledger and planning files.
+
+| Check | Result |
+| --- | --- |
+| `tui-scenarios.mjs` | 160 of 160 shared scenarios on the pin. No new scenario runs there |
+| `tui-compare.mjs --self-test` | 39 of 39 |
+| `tui-compare.mjs`, every case at its default size and at 60 by 20 | 386 of 386 cells, 5,074 steps, none failed. Four parts: `/var/tmp/pbt/pi-tui-compare-rVSue2`, `-fVrrzo`, `-8rbnTR` and `-3Fa3Me` |
+| `tui-compare.mjs`, W1 to W7 at five more sizes in dark, light and monochrome, and at the default size | 112 of 112 cells |
+| Cucumber with faults | adapter 204 of 204 and builtin 6 of 6 fail with an assertion at their named step |
+| Cucumber without faults | adapter 204 of 204, builtin 6 of 6. Reports of both runs: `/var/tmp/pbt/browser-cases.qPwIqV` |
+| Ledger | 210 rows, and the replay of the reports is equal to it. Seven rows are new. No older row changed |
+
+No older scenario needed a correction. The two that close the browser during an operation use Ctrl+C.
 
 The full matrix of every case (`--all`) was not run. The last plan of this phase runs it.

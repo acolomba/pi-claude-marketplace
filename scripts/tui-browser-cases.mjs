@@ -2378,6 +2378,38 @@ const branches = [
     "The result of a finished action disappears after ten seconds",
     [["G12-fade", [], 8, "lost result"]],
   ],
+  [
+    "operations",
+    "Users can move, search and read Info while an installation runs",
+    [["W1-move", [], 21, "lost progress"]],
+  ],
+  [
+    "operations",
+    "A second action during an installation only says what still runs",
+    [["W2-busy", [], 18, "lost progress"]],
+  ],
+  // This fault puts the marker of the field on the first row of the list.
+  [
+    "operations",
+    "A result never takes the page of a user who went elsewhere",
+    [["W3-late", [], 15, "submitted paste"]],
+  ],
+  [
+    "operations",
+    "A result after closing waits for the next browser",
+    [["W4-closed", [], 15, "lost result"]],
+  ],
+  [
+    "operations",
+    "Space changes a plugin without leaving the list",
+    [["W5-toggle", [], 9, "lost progress"]],
+  ],
+  ["operations", "A toggle lets the user go elsewhere", [["W6-away", [], 13, "lost focus"]]],
+  [
+    "operations",
+    "A plugin that cannot be read keeps its row and its state",
+    [["W7-unread", [], 11, "lost result"]],
+  ],
 ];
 
 function profilesOf(id) {

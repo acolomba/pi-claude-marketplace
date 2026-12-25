@@ -6,7 +6,7 @@ import path from "node:path";
 
 import { AfterStep, Before, BeforeStep } from "@cucumber/cucumber";
 
-import { isControlRow, searchField } from "../features/lib/plugin-picker.ts";
+import { isControlRow, isWorkRow, searchField } from "../features/lib/plugin-picker.ts";
 
 import { productionCases } from "./tui-browser-cases.mjs";
 import { indexCases, signature } from "./tui-case-audit.mjs";
@@ -182,6 +182,10 @@ const rowFaults = {
   "lingering result": (lines) => {
     assert.equal(lines.at(-4).trim(), "", "a result shows already");
     return lines.with(-4, "  ⊘ app stays installed: uninstall it from Local too.");
+  },
+  "lost progress": (lines) => {
+    assert.ok(isWorkRow(lines.at(-4)), "no operation runs");
+    return lines.with(-4, "");
   },
   "lost hints": (lines) => lines.toSpliced(-2, 2, "", ""),
   "lost notice": (lines) =>
