@@ -175,7 +175,7 @@ function readOffer(offers, name, step) {
   }
 
   if (text.endsWith("offers these plugins from git repositories:")) {
-    offers.set(name, table(step).map(gitOffer));
+    offers.get(name).push(...table(step).map(gitOffer));
   }
 
   if (text.endsWith("offers these plugins with dependencies:")) {
@@ -390,7 +390,10 @@ function fixtureFor(steps, title) {
 
 // The pin counts the entries of a name on its marketplace page. So only a
 // scenario that opens no such page can have one entry for each scope record.
-const entryPerRecord = new Set(["A marketplace in both scopes has one checkbox"]);
+const entryPerRecord = new Set([
+  "A marketplace in both scopes has one checkbox",
+  "Fetching for one of two scopes names the scope",
+]);
 
 function populatePlugins(fixture, offers, perRecord) {
   for (const name of new Set(fixture.markets.map((market) => market.name))) {
@@ -1577,6 +1580,7 @@ const onlyInPi = new Set([
   "A changed generation blocks the confirmed install",
   "A concurrent install in the same layer is refused without another write",
   "A dependency already installed is reported as skipped",
+  "A failed fetch keeps the version that was there",
   "A failed install leaves the browser usable",
   "A failed refresh cannot erase the installation result",
   "A missing offer in an existing project marketplace prevents fallback",

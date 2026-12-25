@@ -417,9 +417,13 @@ async function checkPluginLayers(root, read, { layers, enabledLayers }, home) {
 }
 
 /** Moves a plugin into a bare repository and gives its source, which needs no network. */
-async function publishRepository(folder, home, { name, pinned }) {
+async function publishRepository(folder, home, { name, pinned, components, fetchedSupport }) {
   const root = path.join(folder, "plugins", name);
   const bare = path.join(home, "repositories", name + ".git");
+  if ((fetchedSupport?.components ?? components)?.length === 0) {
+    await rm(path.join(root, "skills"), { recursive: true });
+  }
+
   await runGit(root, home, "init");
   await runGit(root, home, "add", ".");
   await runGit(root, home, "commit", "--message", "Publish " + name);

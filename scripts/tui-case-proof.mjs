@@ -188,6 +188,18 @@ const rowFaults = {
     return lines.with(-4, "");
   },
   "lost hints": (lines) => lines.toSpliced(-2, 2, "", ""),
+  "forged action": (lines) => {
+    const info = lines.findIndex((line) => line.slice(4) === "Info");
+    assert.ok(info >= 0, "missing action");
+    return lines.toSpliced(info, 0, "    Fetch");
+  },
+  "lost action": (lines) => {
+    assert.ok(
+      lines.some((line) => line.startsWith("  ⊘ ")),
+      "no failure",
+    );
+    return lines.filter((line) => line.slice(4) !== "Install");
+  },
   "lost notice": (lines) =>
     lines.with(-3, lines.at(-3).replace("Changes applied. Reload now ^R", "").trimEnd()),
 };
@@ -220,7 +232,8 @@ function alterRows(lines, fault) {
       return result.map((line) =>
         line
           .replace("User (all projects)", "Project (this repository)")
-          .replace("too.  [project]", "too.  [user]"),
+          .replace("too.  [project]", "too.  [user]")
+          .replace("Fetched ghp in Project", "Fetched ghp in User"),
       );
     case "wrong description":
       result.splice(first + 1, 0, "  stale catalog description");
@@ -400,7 +413,7 @@ function alterTerminal(tui, fault, text, observe) {
     return;
   }
 
-  if (fault === "forged action" || fault === "forged result") {
+  if (text.includes(" quotes ") && ["forged action", "forged result"].includes(fault)) {
     tui.snapshot = async () => forgeMarker(await snapshot(), fault, observe);
     return;
   }

@@ -1892,6 +1892,10 @@ const lengths = {
   "W6-away": 7,
   "W7-unread": 9,
   "X1-fetch": 13,
+  "X2-none": 8,
+  "X3-scope": 9,
+  "X4-keep": 21,
+  "X5-fail": 15,
 };
 for (const [target, install, second, pending] of [
   ["user-base", 7, 9, 10],
@@ -3560,6 +3564,10 @@ if (mode === "--negative") {
       "W6",
       "W7",
       "X1",
+      "X2",
+      "X3",
+      "X4",
+      "X5",
     ]) {
       const examples = cases.filter(({ id }) => id.split("-")[0] === route);
       assert.ok(examples.length, `missing route ${route}`);

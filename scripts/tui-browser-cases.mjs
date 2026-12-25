@@ -802,6 +802,43 @@ cases.push(
     catalog([gits(project)], [remotely(ghp)]),
     "X Enter Enter Down Enter Back Back Right Right Right Enter Back Exit",
   ),
+  route(
+    "X2-none",
+    catalog(
+      [gits(project)],
+      [{ ...lib, market: "gits" }, remotely({ ...ghp, name: "pin", pinned: true })],
+    ),
+    "X Enter Back Down Enter Enter Back Exit",
+  ),
+  route(
+    "X3-scope",
+    catalog(
+      [gits(project), gits(user)],
+      [
+        { ...ghp, scope: user, remote: false },
+        { ...remotely(ghp), scope: project },
+      ],
+      [held(user, false, ghp)],
+    ),
+    "X Ctrl+S Enter Enter End Enter Back Right Exit",
+  ),
+  route(
+    "X4-keep",
+    catalog(
+      [gits(project), tools(project)],
+      [app, ...["lint", "lint-more"].map((name) => remotely({ ...ghp, name }))],
+    ),
+    [
+      "X Ctrl+F Down Space Down Down Space End Space Back",
+      typed("lin"),
+      "Enter Enter Enter Back Ctrl+F Down Space Back Back Exit",
+    ],
+  ),
+  route(
+    "X5-fail",
+    catalog([gits(project)], [{ ...ghp, components: [] }], [held(project, false, ghp)]),
+    "X Right Enter End Up Enter Down Enter Back Back Right Right Enter Back Exit",
+  ),
   route("K1", half, form + " Home Right " + cancel),
   route("K2", half, "B Exit"),
   small(59, 20),
@@ -2318,6 +2355,22 @@ const branches = [
     [["D11", [], 9, "false support"]],
   ],
   ["fetch", "Fetching a plugin shows what it contains", [["X1-fetch", [], 11, "lost result"]]],
+  [
+    "fetch",
+    "A plugin with nothing to fetch offers no Fetch",
+    [["X2-none", [], 9, "forged action"]],
+  ],
+  [
+    "fetch",
+    "Fetching for one of two scopes names the scope",
+    [["X3-scope", [], 16, "wrong scope"]],
+  ],
+  ["fetch", "A fetch keeps the search and the filters", [["X4-keep", [], 19, "ignored query"]]],
+  [
+    "fetch",
+    "A failed fetch keeps the version that was there",
+    [["X5-fail", [], 12, "lost action"]],
+  ],
   ["filters", "A catalog with nothing to install points to Filters", [["F20", [], 6, "lost row"]]],
   [
     "filters",
