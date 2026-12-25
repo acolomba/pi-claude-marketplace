@@ -11,7 +11,7 @@ A new case needs all of these:
 
 A scenario that the pin cannot run goes into the `onlyInPi` list of `scripts/tui-scenarios.mjs`. Its comparison case then has a route with the nearest screens that both sides have.
 
-The letters of the inventory rows G, N, F, R and S are taken by older cases, so the cases of this phase have the letter that their plan gives them. Z stands for Reload now and Settings, G for Messages, and W for the work of a running operation.
+The letters of the inventory rows G, N, F, R and S are taken by older cases, so the cases of this phase have the letter that their plan gives them. Z stands for Reload now and Settings, G for Messages, W for the work of a running operation, X for Fetch and Y for Retry.
 
 ## Production feature files
 
@@ -22,6 +22,7 @@ The letters of the inventory rows G, N, F, R and S are taken by older cases, so 
 | [operations.feature](../../../features/plugin/tui/operations.feature) | W1-move, W2-busy, W3-late, W4-closed, W5-toggle, W6-away, W7-unread |
 | [fetch.feature](../../../features/plugin/tui/fetch.feature) | X1-fetch, X2-none, X3-scope, X4-keep, X5-fail |
 | [fetch-many.feature](../../../features/plugin/tui/fetch-many.feature) | X6-market, X7-all, X8-none, X9-cancel, X10-again, X11-closed, X12-lock |
+| [retry.feature](../../../features/plugin/tui/retry.feature) | Y1-fetch, Y2-install, Y3-gone, Y4-remove, Y5-canceled, Y6-market, Y7-secret |
 | [install-results.feature](../../../features/plugin/tui/install-results.feature) | R8, R13-overflow and R14-long, changed in 03-03 |
 | [plugin-info.feature](../../../features/plugin/tui/plugin-info.feature) | D11, changed in 03-05: the page of a remote plugin starts with `Fetch`, so its keys reach Info with End |
 
@@ -39,6 +40,7 @@ The scenario "An empty search field passes the tab keys to the tabs" in search.f
 | `hiddenRows`: `Prune unused dependencies` | Omits this row of `Plugin actions`. | 5 | Phase 5 |
 | `Actions ^A` on Installed | Omits the control, but only where the fixture of the case has no git plugin. Pi offers it when a plugin can be fetched, and the pin when a plugin is installed. The same control on Marketplaces stays hidden until Phase 6. | 5 | Phase 5 |
 | `stepToShown` | The marker of the pin can stand on a row that Pi does not have yet. Then the pin gets Down until it stands on a shared row. One rule for every page and for Settings. It replaces the special End key for Info and the one for a page that starts on `Install`. | 4 to 8 | the last hidden row |
+| `leaveFailure` | After a failure it gives the pin Escape until its form or question is gone, then puts the rows of the failure back. See "A failure on both sides". | none | Permanent. See "Reviewed differences" |
 | `nameFetch` | On Messages, reads `/claude:plugin info --fetch` as `/claude:plugin fetch`, and joins the scope to the same row when it fits then. | none | Permanent. See "Reviewed differences" |
 
 A selected tab always stays in the strip, so a pin that stands on a hidden tab fails the comparison. A rule that is due in Phase 4 and still there after the last plan of this phase fails the phase.
@@ -236,6 +238,60 @@ A source that fails after the stop is canceled, whatever its error says, because
 
 X10 and X11 passed on their first run, because the stop of X9 already had the code that they need. Two temporary changes showed that they can fail: one abort signal for every fetch turned X10 red with `Fetch canceled: 3 not started.`, and closing without the stop turned X11 red because the request stayed open.
 
+## Retry
+
+All scenarios are in retry.feature. A failure comes from a state lock that another process holds, or from the git host. No scenario waits for a fixed time.
+
+| ID | Scenario title | Initial facts, keys and observable result |
+| --- | --- | --- |
+| Y1-fetch | Retry fetches the plugin that could not be fetched | The host answers 404 for `ghp`: `⊘ Fetch failed for ghp: source missing. See Messages.` The message has the causes, the scope, the command, and `❯ Open plugin`, `Retry`, `Dismiss message`. The host answers again. Down and Enter: the list of Messages with `✓ Fetched ghp.` first and marked. Pi only: a remote plugin that is not pinned can be fetched again, so the first message still offers Retry. |
+| Y2-install | Retry installs in the scope and configuration of the first attempt | An install of `app` in User and Local fails with `lock held`. After the release Retry installs it without a form. Both messages show `/claude:plugin install app@tools --scope user --local`. The first message has no `Retry` any more. Pi also checks that only the Local file of User declares `app`. |
+| Y3-gone | A failure that was settled offers no Retry | Disabling `app` fails. After the release Space disables it on Installed. The old message has only `Open plugin` and `Dismiss message`. Pi only: enabling fails, its message is open, and the other Pi enables `app` with the typed command. Enter on `Retry`: `✓ Nothing left to retry.` and no new message. |
+| Y4-remove | Retry of a removal asks again | Uninstalling `app` fails, and the marker stays on `Uninstall`. Retry shows `Uninstall app?` with its preview and `Cancel` selected. Enter keeps the plugin and returns to the message in its list. Retry again, Right, Enter: `✓ Uninstalled app.` |
+| Y5-canceled | Retry after a cancellation fetches only the rest | The state after X9-cancel. Retry: `✓ Fetched 2 plugins of gits.` The log of the host has no second request for `one`. |
+| Y6-market | Retry repeats the fetch of a marketplace | Both plugins of `gits` fail: `⊘ Fetch failed for gits: source missing. See Messages.` Retry: `✓ Fetched 2 plugins of gits.` Both messages offer `Open marketplace`, and only the first one offered `Retry`. |
+| Y7-secret | A failed fetch shows no credential of its source | The address of `ghp` has a user, a password and a token, and the host refuses. The notice, Info and the message have none of them. |
+
+### The rule
+
+`retrySelection` in `browser/retry.ts` decides from the stored intent and the lists that were read last. It reads no text. The page of a message and the action `Retry` ask it, each after a new read. A message that succeeded, whose declaration was removed while the plugin stays, or whose names no command accepts, never offers Retry.
+
+| Operation | Retry is offered while |
+| --- | --- |
+| Fetch of one plugin | its entry in that scope still has a source to fetch |
+| Fetch of many | at least one source that is not done is still offered and has a source to fetch. Only those run |
+| Install | the scope can install the plugin with that configuration, and the configuration does not declare it |
+| Enable, Disable | the record is there, the configuration declares it, and the change is still to be made |
+| Uninstall | the record is there and the configuration declares it |
+
+`Retry` then goes back to the list of messages and starts in the scope and configuration of the first attempt. An install reads its offer first. When it is not the offer that the user confirmed, the form opens with the first choices and `The offer changed. Check it again.` A removal only opens its question, with a new preview and `Cancel` selected. When nothing is left: `Nothing left to retry.`, without a message. While the catalog of a target cannot be read, the message keeps its `Retry`, but choosing it starts nothing and says `Cannot read tools [project].` A fetch in which only a catalog failed offers no Retry.
+
+An error row ends with ` See Messages.` only when its message offers Retry and the words fit in the row.
+
+### A failure on both sides
+
+The pin can let one operation fail (`failNext`), and it always gives the reason `source unreachable`.
+
+- The fixture has `failure`, with the operation, the reason and the causes. The launcher of the pin puts this reason and these causes into the message. They never come from the screen of Pi. The self-test "a wrong reason of a failure changes the comparison" turns the comparison red.
+- Pi fails for real. The runner moves the repository away or holds the state lock until the result is there.
+- After a failure the pin stays on its form or its question. Pi goes back to the page of the plugin or marketplace. The pin gets one Escape for each page, saved as `N-left-1` and so on. The Escape removes the error too, so its rows of the frame before are put back at the same place. The rule stops when they would cover a row. A failed change from a list, as in Y3, has no form, so nothing of this happens. `run.json` names both changes under `left`.
+
+Y5 and Y7 have no part on the pin in the stand-in replay, because the pin fetches at once, so nothing can be stopped there, and its plugins have no address with a credential. Their routes compare the nearest pages that both sides have: a complete fetch of `gits` with its message, and the page and Info of a remote plugin. Y3 stops on the pin before the second failure, because it can fail only once and has no other Pi.
+
+### Fault runs of Retry
+
+| ID | Step | Fault | What the step then reads |
+| --- | --- | --- | --- |
+| Y1-fetch | 10 | lost retry | the page of the message without `Retry` |
+| Y2-install | 14 | wrong scope | `✓ Installed app.  [project]` |
+| Y3-gone | 21 | stale acceptance | `✓ Installed app.` instead of `✓ Nothing left to retry.` |
+| Y4-remove | 14 | lost focus | no marker on the message after `Cancel` |
+| Y5-canceled | 16 | wrong count | `✓ Fetched 1 plugins of gits.` |
+| Y6-market | 12 | lost retry | the page of the message without `Retry` |
+| Y7-secret | 14 | leaked source | a part of the address in the output of the terminal |
+
+`lost retry` is new.
+
 ## Inventory rows
 
 "Unit" means a test in `test/edge/`. A case proves its row with its scenario, its fault run and its frames. A row without a proof names the plan or the phase that owes it.
@@ -252,13 +308,13 @@ X10 and X11 passed on their first run, because the stop of X9 already had the co
 | G8, newest first | Cases G2-list and G7-many. |
 | G9, `Clear messages ^L` | Cases G9-cancel and G10-clear. G3-scope shows it while the scope has no message, G1-empty and G10-clear show that it goes with the last message. Unit in `browser/plugin-browser.test.ts`: its row of the `TUI-S83` table for the click. |
 | G10, the question before Clear | Cases G9-cancel and G10-clear. Unit in `browser/plugin-browser.test.ts`: the arrows, Tab, both buttons, one message, and that Clear adds neither a message nor a result. |
-| G11, the page of a message | Cases G4-page, G5-gone and G6-dismiss for the text, `Open plugin` and `Dismiss message`. Unit in `browser/plugin-browser.test.ts`, under "the page of a message" and "Open plugin", for several lines and for scrolling. Case X6-market for `Open marketplace`, 03-07 for `Retry`. |
+| G11, the page of a message | Cases G4-page, G5-gone and G6-dismiss for the text, `Open plugin` and `Dismiss message`. Unit in `browser/plugin-browser.test.ts`, under "the page of a message" and "Open plugin", for several lines and for scrolling. Case X6-market for `Open marketplace`, cases Y1-fetch and Y3-gone for `Retry`. |
 | G12, the empty text | Cases G1-empty and G3-scope. |
 | G13, `Open marketplace` | Case X6-market. Unit in `browser/plugin-browser.test.ts`: its row of the `TUI-S83` table, and "a message offers no marketplace that is gone". |
 | G14, the fixture of 105 messages | Not used. G7-many makes 101 real results. |
 | N1, a success clears | Cases G11-error for a key and G12-fade for the time. Unit in `browser/plugin-browser.test.ts`, titled `TUI-S61`: 9.9 and 10 seconds, a key, a paste, a click, the wheel, and a closed browser. |
 | N2, an error stays until its page changes | Case G11-error. Unit in `browser/plugin-browser.test.ts`, titled `TUI-S61`: 30 seconds without input, another page, Back, another tab, typing, the scope, and a new result. |
-| N3, `See Messages.` after an error that can be tried again | 03-07 |
+| N3, `See Messages.` after an error that can be tried again | Cases Y1-fetch, Y2-install, Y4-remove and Y6-market, and W7-unread. Unit in `browser/notice-rows.test.ts` for a row that has no room for it, and in `browser/plugin-browser.test.ts` for errors without a Retry. |
 | N4, at most two rows | Cases R13-overflow and R14-long. Unit in `browser/notice-rows.test.ts`. |
 | N5, a long success starts with `See Messages.` | Cases R13-overflow and R14-long. Unit in `browser/notice-rows.test.ts`, also for a long error. |
 | N6, the notice and its click | Cases Z1-key and Z2-click. Unit in `browser/plugin-browser.test.ts`: the rows "reload notice" of the `TUI-S83` table, and the tests titled `PBO-06` for the first and last cell, a row without a due reload and a result of two rows. |
@@ -269,11 +325,11 @@ X10 and X11 passed on their first run, because the stop of X9 already had the co
 | F3, a form that only names its scope runs at once | Case X1-fetch without a form, case X3-scope with one. |
 | F4, the scope page of `Fetch plugins` | Cases X7-all and X8-none. Unit in `browser/plugin-browser.test.ts`: sources in both scopes, in Project alone and in User alone, and `Actions ^A` from the search field and without a source. |
 | F5, results of a fetch | One plugin: cases X1-fetch and X5-fail. Unit in `handlers/plugin/browse.test.ts` for available, partially available, unavailable, nothing new and failed. Several plugins: cases X6-market, X7-all, X9-cancel and X12-lock. Unit in `browser/operation.test.ts` and in `handlers/plugin/browse.test.ts`, titled `PBC-05`, for each row of the table of results. |
-| F6, a failed fetch | Case X5-fail. Unit in `handlers/plugin/browse.test.ts` and `browser/plugin-browser.test.ts`, titled `PBO-04`, for a source with a password, a private path, and lists that cannot be read after it. `Retry`: 03-07. |
+| F6, a failed fetch | Case X5-fail. Unit in `handlers/plugin/browse.test.ts` and `browser/plugin-browser.test.ts`, titled `PBO-04`, for a source with a password, a private path, and lists that cannot be read after it. `Retry`: cases Y1-fetch and Y6-market. |
 | F7, the scope in the result | Case X3-scope. Unit in `browser/plugin-browser.test.ts`, "a fetch in one of two scopes". |
 | F8, the page after a fetch | Cases X1-fetch, X2-none and X4-keep. |
 | F9, an unavailable plugin leaves the selection | Phase 4 |
-| R1, R2, R3, R4, R5, R6, R7 | 03-07 |
+| R1, R2, R3, R4, R5, R6, R7 | Cases Y1-fetch to Y7-secret. Unit in `browser/retry.test.ts` for each row of the rule: possible, settled, plugin gone, marketplace gone, other scope only. Unit in `browser/plugin-browser.test.ts`, titled `PBO-05` and under "Retry of a change": the arguments of both attempts for each operation, a changed offer, a new preview, and catalogs that cannot be read. |
 | S, `Reload now` | Case Z3-settings. Unit in `browser/plugin-browser.test.ts`: the tests titled `TUI-S5` and `PBO-06` about Settings, and the rows of the `TUI-S83` table for the item and its note. |
 | S, Autoapply | Phase 7 |
 | S, Import, Reset, Help | Phase 8 |
@@ -285,7 +341,9 @@ X10 and X11 passed on their first run, because the stop of X9 already had the co
 | Reload now closes the browser on the pin and reloads nothing | The pin has no Pi behind it. Only Pi runs the steps after it. |
 | Pi keeps the notice after a refused or failed reload, the pin forgets it on Ctrl+R | T-03-02: no code can see that a reload failed, so only a new load of the extension ends the notice. |
 | The message of a fetch has `/claude:plugin info --fetch` on the pin and `/claude:plugin fetch` in Pi | PBC-05: both commands do the same. Pi names the one that it runs. |
-| A failed fetch gives the reason of the command, such as `source missing`. The pin always says `source unreachable` | The command knows the reason. No compared frame has a failure. |
+| A failed fetch gives the reason of the command, such as `source missing`. The pin always says `source unreachable` | The command knows the reason. The fixture names it for the pin. See "A failure on both sides". |
+| After a failure the pin keeps the form or the question. Pi leaves it, with the marker on the action that failed | 03-04: a result shows on the page of its subject. See "A failure on both sides". |
+| The pin repeats an install at once when its offer changed. Pi opens the form | T-03-26: a user must see what they install. No compared frame has a changed offer. |
 | A marketplace in both scopes: the pin opens a form with Scope. Pi fetches in the scope of the page and names it in the result | The page already names its scope. No compared frame has such a marketplace. Unit in `browser/plugin-browser.test.ts`, "a fetch names the scope when the other scope has the marketplace too". |
 | Only Pi has the row with the progress and `Cancel ^X`, `Canceling…`, and the result `Fetched 1 of 2 plugins.` | The pin finishes a fetch at once and has no result for a fetch that ended in part. |
 | Z3-settings: the pin needs three more Down keys to reach `Reload now` | The rows above it come in Phases 7 and 8. |
@@ -316,6 +374,8 @@ No tool checks these sentences as a whole. Each row says where to look.
 
 | PBC-05. The browser must never offer Fetch for a folder plugin, nor for a pinned plugin that is here | `offers` in `handlers/plugin/browse.ts` is the only code that decides it, from the status and the source of the catalog. Case X2-none and the unit table of sources |
 | PBC-05. The browser must have no second way to fetch beside the typed command | `register.ts` makes one fetch handler and gives it to both. `handlers/plugin/browse.ts` calls it behind the scope check and the generation check, and takes from the git code only the scope that stops a command. For several plugins it passes `@marketplace`, `--scope` or nothing, and the handler parses that as typed |
+| PBO-05. Retry must never remove a plugin without a new question | `startAgain` in `plugin-browser.ts` sends an uninstall to `askAgain`, which opens the question and starts nothing. Only the button `Uninstall` submits it, with the preview that the question shows. `Message.selection` has no place for a preview. Case Y4-remove. Unit in `browser/plugin-browser.test.ts`, under "Retry of a change" |
+| PBO-05. Retry must never act in another scope or configuration than the first attempt, and never run a command text | `startAgain` passes the stored `selection`. A fetch of many gets only fewer sources. No function takes `commands`. Case Y2-install. Unit in `browser/plugin-browser.test.ts` compares the arguments of both attempts for each operation, and in `handlers/plugin/browse.test.ts` the text that the handler gets |
 
 ## Pi only
 
@@ -337,6 +397,9 @@ The pin draws screens and has no Pi behind it. It cannot show these results, so 
 | Closing ends a running fetch, and its message waits for the next browser | Case X11-closed. Unit in `browser/plugin-browser.test.ts`, "a fetch stops when … closes the browser, and keeps its message". |
 | A held lock fails only the plugins of its scope | Case X12-lock, with a real lock of another process. |
 | A failed fetch leaves the copy that was there, the configuration and the record | Case X5-fail. |
+| Retry decides on data that it read anew, when the message opens and when Retry is chosen | Case Y3-gone, where another Pi settles the failure while the message is open. Unit in `browser/plugin-browser.test.ts`, titled `PBO-05`. |
+| Retry after a cancellation asks the host only for the rest | Case Y5-canceled, with the log of the host. |
+| No credential of a source in the terminal, after a real refusal | Case Y7-secret looks at the whole output of the terminal. |
 | A reload that fails halfway | Not proved. Pi has no way to force it, so a unit test only covers that the notice stays when `reload()` rejects. |
 
 ## Evidence
@@ -438,5 +501,21 @@ All runs were on 2026-12-25 on Linux, on revision `b24e7677` with the changes of
 | X9-cancel, X11-closed and X12-lock, three times in a row | 9 of 9 |
 | Time from Ctrl+X to the result in X9 | 2,052, 2,042 and 2,050 ms. Pi waits one second after it asks git to end and one more after it kills the process group, also when git ends sooner |
 | Ledger | 222 rows. It is equal to the replay of the reports. Seven rows are new. W1-move and W2-busy only have a new line number of their step. No older row has another step, fault, assertion or digest |
+
+The full matrix of every case (`--all`) was not run. The last plan of this phase runs it.
+
+### Retry
+
+All runs were on 2026-12-25 on Linux, on revision `3e562819`. The commits after it change only the ledger and documents.
+
+| Check | Result |
+| --- | --- |
+| `tui-scenarios.mjs` | 172 of 172 shared scenarios on the pin |
+| `tui-compare.mjs --self-test` | 44 of 44 |
+| `tui-compare.mjs`, Y1 to Y7 at five more sizes in dark, light and monochrome, and at the default size | 112 of 112 cells: `/var/tmp/pbt/pi-tui-compare-8ZDnZj` |
+| `tui-compare.mjs`, every case at its default size and at 60 by 20 | 418 of 418 cells, 5,639 steps, none failed: `/var/tmp/pbt/pi-tui-compare-rOOyw3`. 422 were asked for. Six cases have 60 by 20 as their default size, and one run takes such a cell once. K10-refuse adds a second cell to each of its two |
+| Cucumber with faults | adapter 223 of 223 and builtin 6 of 6 fail with an assertion at their named step |
+| Cucumber without faults | adapter 223 of 223, builtin 6 of 6. Reports of both runs: `/var/tmp/pbt/browser-cases.qtcfhS` |
+| Ledger | 229 rows. It is equal to the replay of the reports. Seven rows are new. X5-fail, X9-cancel, X10-again, X11-closed, X12-lock and W7-unread have a new digest, because their failures now point to Messages or offer Retry. X11-closed, W4-closed, G2-list, G7-many, G8-reopen, G10-clear, R13-overflow and R14-long have a new line number, because messages.steps.ts has one more step above theirs. No older row has another step, fault or assertion |
 
 The full matrix of every case (`--all`) was not run. The last plan of this phase runs it.
