@@ -1,6 +1,6 @@
 /** @fileoverview Admission, offline catalogs and scoped dispatch in Pi's live overlay. */
 import assert from "node:assert/strict";
-import { mkdir, rm, writeFile } from "node:fs/promises";
+import { mkdir, rm, symlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { test, type TestContext } from "node:test";
 
@@ -116,6 +116,10 @@ function createMockActionHandlers(): {
     exactParams: true,
     name: "disable handler",
   });
+  const fetchHandler = mock<SubcommandHandler>({
+    exactParams: true,
+    name: "fetch handler",
+  });
   const reloadHandler = mock<SubcommandHandler>({
     exactParams: true,
     name: "reload handler",
@@ -128,6 +132,7 @@ function createMockActionHandlers(): {
       pluginInfo: pluginInfoHandler,
       enable: enableHandler,
       disable: disableHandler,
+      fetch: fetchHandler,
       reload: reloadHandler,
     },
     installHandler,
@@ -1749,5 +1754,219 @@ test("shows the active autoupdate setting on the marketplace page", async (t) =>
     "Autoupdate:  on",
     "❯ Browse plugins (2)",
   ]);
+  await browser.close();
+});
+
+const gitSource = { source: "url", url: "https://alice:demo@example.test/alpha.git" };
+
+/** An offer from a git repository that no clone holds yet. */
+async function seedGitOffer(t: TestContext, source: object = gitSource) {
+  const cwd = await seedOffer(t);
+  const plugins = [{ name: "alpha", source }];
+  await writeCatalog(cwd, JSON.stringify({ name: "official", plugins }));
+  return cwd;
+}
+
+/** Opens the page of alpha, runs its Fetch and gives what the page shows then. */
+async function fetchWith(cwd: string, fetch: SubcommandHandler) {
+  const browser = await mount(cwd, { pluginInfo: inspect, fetch });
+  const page = await browser.choose();
+  const rows = await browser.choose();
+  return { browser, page, rows };
+}
+
+const fetchRow =
+  (row: PluginNotificationMessage): SubcommandHandler =>
+  (args, ctx, run) => {
+    assert.equal(args, "alpha@official --scope project");
+    notify(ctx, run, {
+      marketplaces: [{ name: "official", scope: "project", plugins: [row] }],
+    });
+    return Promise.resolve();
+  };
+
+for (const row of [
+  { status: "available", name: "alpha", version: "2.0.0" },
+  { status: "partially-available", name: "alpha", reasons: ["lsp"] },
+  { status: "unavailable", name: "alpha", reasons: ["unsupported source"] },
+] satisfies PluginNotificationMessage[]) {
+  test("PBC-05: a fetch that finds an " + row.status + " plugin is a success", async (t) => {
+    // arrange
+    const cwd = await seedGitOffer(t);
+
+    // act
+    const { browser, page, rows } = await fetchWith(cwd, fetchRow(row));
+
+    // assert
+    assert.ok(page.includes("❯ Fetch"), page.join("\n"));
+    assert.equal(rows.at(-1), "✓ Fetched alpha.");
+    await browser.close();
+  });
+}
+
+test("PBC-05: a fetch that finds nothing new says so and keeps the page", async (t) => {
+  // arrange
+  const cwd = await seedGitOffer(t);
+  const fetch = fetchRow({ status: "skipped", name: "alpha", reasons: ["up-to-date"] });
+
+  // act
+  const { browser, page, rows } = await fetchWith(cwd, fetch);
+
+  // assert
+  assert.deepStrictEqual(rows, [...page, "✓ Nothing to fetch: alpha is up to date."]);
+  await browser.close();
+});
+
+test("PBC-05: a fetch with a row that it never prints shows the text of the command", async (t) => {
+  // arrange
+  const cwd = await seedGitOffer(t);
+
+  // act
+  const { browser, rows } = await fetchWith(cwd, fetchRow({ status: "remote", name: "alpha" }));
+
+  // assert
+  assert.match(String(rows.at(-1)), /^⊘ .*alpha.*remote/u);
+  await browser.close();
+});
+
+test("PBO-04: a failed fetch gives its reason and its causes without the password of the source", async (t) => {
+  // arrange
+  const cwd = await seedGitOffer(t);
+  const cause = new Error("cannot clone " + gitSource.url, {
+    cause: new Error("fatal: no repository in " + path.join(cwd, "clones", "alpha")),
+  });
+  const fetch: SubcommandHandler = async (args, ctx, run) => {
+    notifyDiagnostic(ctx, run, "Skipped", ["hook"]);
+    await fetchRow({
+      status: "failed",
+      name: "alpha",
+      reasons: ["source missing"],
+      cause,
+      severity: "error",
+    })(args, ctx, run);
+  };
+
+  // act
+  const { browser, page, rows } = await fetchWith(cwd, fetch);
+  const message = browser.press(escape, right, right, right, enter);
+
+  // assert
+  assert.deepStrictEqual(rows.slice(0, page.length), page);
+  assert.match(String(rows.at(-1)), /^⊘ Fetch failed for alpha: source missing\. .*Skipped/u);
+  assert.ok(
+    message.includes("cannot clone https://***@example.test/alpha.git"),
+    message.join("\n"),
+  );
+  assert.ok(message.includes("fatal: no repository in alpha"), message.join("\n"));
+  assert.doesNotMatch([...rows, ...message].join("\n"), /demo|alice/u);
+  assert.ok(![...rows, ...message].join("\n").includes(cwd));
+  await browser.close();
+});
+
+test("PBC-05: a failed fetch without a cause still gives its reason", async (t) => {
+  // arrange
+  const cwd = await seedGitOffer(t);
+  const fetch = fetchRow({
+    status: "failed",
+    name: "alpha",
+    reasons: ["network unreachable"],
+    severity: "error",
+  });
+
+  // act
+  const { browser, rows } = await fetchWith(cwd, fetch);
+
+  // assert
+  assert.equal(rows.at(-1), "⊘ Fetch failed for alpha: network unreachable.");
+  await browser.close();
+});
+
+test("NFR-5: opening the browser, a page and Info calls no fetch", async (t) => {
+  // arrange
+  const cwd = await seedGitOffer(t);
+  const browser = await mount(cwd, { pluginInfo: inspect });
+
+  // act
+  await browser.choose();
+  const info = browser.press("\x1b[F", enter);
+
+  // assert
+  assert.equal(info[0], "‹ Info");
+  await browser.close();
+});
+
+test("ISO-01: an action behind the browser is refused when both scopes come to share one folder", async (t) => {
+  // arrange
+  const cwd = await seedGitOffer(t);
+  const browser = await mount(cwd, { pluginInfo: inspect });
+  await browser.choose();
+  const user = locationsFor("user", cwd).scopeRoot;
+  await rm(user, { recursive: true, force: true });
+  await mkdir(path.dirname(user), { recursive: true });
+  await symlink(locationsFor("project", cwd).scopeRoot, user);
+
+  // act
+  const rows = await browser.choose();
+
+  // assert
+  assert.match(rows.join(" "), /⊘ project and user scopes refused: /u);
+  await browser.close();
+});
+
+for (const { title, source, offered } of [
+  { title: "a GitHub repository", source: { source: "github", repo: "acme/alpha" }, offered: true },
+  { title: "a git address", source: gitSource, offered: true },
+  {
+    title: "a folder of a repository",
+    source: { source: "git-subdir", url: gitSource.url, path: "plugins/alpha" },
+    offered: true,
+  },
+  {
+    title: "a pinned commit that is not here",
+    source: { ...gitSource, sha: "a".repeat(40) },
+    offered: true,
+  },
+  { title: "a folder of the marketplace", source: "./plugins/alpha", offered: false },
+  {
+    title: "a kind that is not supported",
+    source: { source: "npm", package: "a" },
+    offered: false,
+  },
+]) {
+  test("PBC-05: " + (offered ? "offers Fetch" : "offers no Fetch") + " for " + title, async (t) => {
+    // arrange
+    const cwd = await seedOffer(t);
+    const plugins = [{ name: "alpha", source, version: "1.0.0" }];
+    await writeCatalog(cwd, JSON.stringify({ name: "official", plugins }));
+    const browser = await mount(cwd, { pluginInfo: inspect });
+
+    // act
+    const rows = await browser.choose();
+
+    // assert
+    assert.equal(
+      rows.some((row) => /^(?:❯ )?Fetch$/u.test(row)),
+      offered,
+      rows.join("\n"),
+    );
+    await browser.close();
+  });
+}
+
+test("PBC-05: an installed plugin whose commit is pinned offers no Fetch", async (t) => {
+  // arrange
+  const { cwd } = await createHermeticScope(t, "pinned");
+  await seedMarketplace(cwd, "official", oneInstalledPlugin());
+  const plugins = [{ name: "alpha", source: { ...gitSource, sha: "a".repeat(40) } }];
+  await writeCatalog(cwd, JSON.stringify({ name: "official", plugins }));
+  const browser = await mount(cwd, { pluginInfo: inspect });
+  browser.press(right);
+
+  // act
+  const rows = await browser.choose();
+
+  // assert
+  assert.ok(rows.includes("Uninstall"), rows.join("\n"));
+  assert.ok(!rows.includes("Fetch"), rows.join("\n"));
   await browser.close();
 });

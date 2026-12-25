@@ -54,7 +54,7 @@ import type { Tab } from "./tab-strip.ts";
 import type { ListWindow, ScrollState, Sheet, SheetPlace } from "./viewport.ts";
 import type { TuiMouseEvent, TuiMouseEventResult } from "@earendil-works/pi-tui";
 
-export type PickerAction = "install" | "uninstall" | "info" | "enable" | "disable";
+export type PickerAction = "install" | "uninstall" | "info" | "enable" | "disable" | "fetch";
 export interface PickerResult {
   readonly action: PickerAction;
   readonly plugin: string;
@@ -78,6 +78,8 @@ export interface PluginEntry {
   readonly description: string | undefined;
   readonly status: keyof typeof marks;
   readonly installed: boolean;
+  /** Whether a fetch can get something that is not here yet (PBC-05). */
+  readonly fetchable: boolean;
 }
 export interface MarketplaceEntry {
   readonly name: string;
@@ -96,6 +98,10 @@ export interface BrowserResult {
   readonly reload: boolean;
   readonly notes?: readonly string[];
   readonly declaration?: "added" | "removed";
+  /** Whether there was nothing to do, which `text` says and which is no error. */
+  readonly unchanged?: boolean;
+  /** Why the command failed. The browser names the operation itself. */
+  readonly failure?: { readonly reason: string; readonly causes: readonly string[] };
 }
 
 /** The source may belong to User even when Project owns the new installation. */
@@ -124,7 +130,7 @@ type Operation = Exclude<PickerAction, "info">;
 type Command = PickerResult & { readonly action: Operation };
 /** How an operation ended. */
 interface Outcome extends Omit<BrowserResult, "info"> {
-  /** What a failed read printed, for the page of the message. */
+  /** What a failed read printed, for the page of the message. No command ran after it. */
   readonly details?: readonly string[];
 }
 interface Detail extends InspectedPlugin {
@@ -223,6 +229,16 @@ function initialLocal(plugin: PluginEntry, operation: Operation): boolean {
   }
 
   return operation === "uninstall" && plugin.layer === "local";
+}
+
+/** The first line of a result. */
+function summaryOf(action: Operation, target: string, outcome: Outcome): string {
+  const { success, failure, text } = outcome;
+  if (success) {
+    return words[action].done + " " + target + ".";
+  }
+
+  return failure ? caption(action) + " failed for " + target + ": " + failure.reason + "." : text;
 }
 
 function removalPreview({ detail, scope, local }: Form): RemovalExpectation {
@@ -712,6 +728,10 @@ export class PluginBrowser {
   private findMarket(name: string, scope: Scope): MarketplaceEntry | undefined {
     return this.markets.find((m) => m.name === name && m.scope === scope);
   }
+  /** The scopes whose own entry of a plugin has a source to fetch (PBC-05). */
+  private fetchScopes(plugin: PluginEntry): Scope[] {
+    return (["project", "user"] as const).filter((scope) => this.find(plugin, scope)?.fetchable);
+  }
   private detailItems(detail: Detail): Item[] {
     const { plugin: p } = detail;
     const items: Item[] = [];
@@ -727,6 +747,11 @@ export class PluginBrowser {
     if (targets.length && (p.installed || p.status === "available")) {
       const label = p.installed ? "Install in " + caption(at(targets, 0)) + " scope" : "Install";
       items.push(this.operation(detail, "install", label, targets));
+    }
+
+    const sources = this.fetchScopes(p);
+    if (sources.includes(p.scope)) {
+      items.push(this.operation(detail, "fetch", "Fetch", sources));
     }
 
     items.push({
@@ -746,7 +771,8 @@ export class PluginBrowser {
           return;
         }
 
-        const scope = at(scopes, -1);
+        // Only an install starts in the scope that most users want.
+        const scope = operation === "install" ? at(scopes, -1) : detail.plugin.scope;
         const form: Form = {
           kind: "form",
           scope,
@@ -757,7 +783,7 @@ export class PluginBrowser {
         };
         if (operation === "install") {
           this.inspectOffer(form);
-        } else if (operation !== "uninstall" && detail.plugin.layer !== "both") {
+        } else if (operation !== "uninstall" && scopes.length === 1 && !this.chooseLayer(form)) {
           this.submit(form);
         } else {
           this.push(form);
@@ -820,9 +846,12 @@ export class PluginBrowser {
     );
   }
   private chooseLayer(form: Form): boolean {
-    return form.operation === "install"
-      ? !this.localOnly(form)
-      : form.detail.plugin.layer === "both";
+    if (form.operation === "install") {
+      return !this.localOnly(form);
+    }
+
+    // A fetch writes no declaration.
+    return form.operation !== "fetch" && form.detail.plugin.layer === "both";
   }
   private formItems(form: Form): Item[] {
     const { operation, scope, scopes } = form;
@@ -833,7 +862,11 @@ export class PluginBrowser {
         options: scopes.map((s) => ({ name: scopeNames[s], selected: s === scope })),
         run: () => {
           const next = scope === "user" ? "project" : "user";
-          this.inspectOffer({ ...form, scope: next }, true);
+          if (operation === "install") {
+            this.inspectOffer({ ...form, scope: next }, true);
+          } else {
+            form.scope = next;
+          }
         },
       });
     }
@@ -1052,7 +1085,7 @@ export class PluginBrowser {
       waits = this.renew(markets) || isThere;
     } else {
       text += " Could not refresh the browser. Close it and try again.";
-      this.options.session.amend(message.id, [text]);
+      this.options.session.amend(message.id, [text, ...message.causes]);
     }
 
     this.endNotice();
@@ -1076,28 +1109,33 @@ export class PluginBrowser {
     { scope: from }: PluginEntry,
     { target, place }: Work,
     outcome: Outcome,
-  ): { readonly id: number; readonly text: string; readonly isError: boolean } {
+  ): {
+    readonly id: number;
+    readonly text: string;
+    readonly causes: readonly string[];
+    readonly isError: boolean;
+  } {
     const { session } = this.options;
     if (outcome.reload) {
       session.changed();
     }
 
     const { action, plugin, marketplace, scope, local = false } = command;
-    const summary = outcome.success
-      ? words[action].done + " " + target + place + "."
-      : outcome.text;
+    const { success, failure, declaration, unchanged, details = failure?.causes ?? [] } = outcome;
     const notes = (outcome.notes ?? []).flatMap((note) => note.split("\n"));
+    const summary = summaryOf(action, target + place, outcome);
     const text = [summary, ...notes].map(shownText).filter(Boolean).join(" ");
-    const isError = !outcome.success && outcome.declaration !== "added";
+    const isError = !success && declaration !== "added" && unchanged !== true;
+    const causes = details.map(shownText).filter(Boolean);
     const id = session.add({
-      lines: [text, ...(outcome.details ?? []).map(shownText).filter(Boolean)],
+      lines: [text, ...causes],
       isError,
       scopes: [scope],
       commands: [shownText(shownCommand(command))],
       selection: { action, plugin, marketplace, scope, local },
       from,
     });
-    return { id, text, isError };
+    return { id, text, causes, isError };
   }
   private restoreList(root: Position, catalog: Position | undefined): boolean {
     if (catalog?.page.kind !== "catalog") {
@@ -1195,6 +1233,10 @@ export class PluginBrowser {
           ? this.detailItems(detail).length - 1
           : cursor;
       this.position = newPosition(detail, focus);
+      if (command.action === "fetch") {
+        // Install can stand above Fetch now, and Fetch can be gone.
+        this.markAction(this.position, "Fetch");
+      }
     });
   }
   private undersized(): boolean {
@@ -1738,7 +1780,7 @@ export class PluginBrowser {
       fixed.push("    Scope: " + scopeNames[form.scope]);
     }
 
-    if (!this.chooseLayer(form)) {
+    if (form.operation !== "fetch" && !this.chooseLayer(form)) {
       fixed.push(
         "    Configuration: " +
           (form.local || (form.operation === "install" && this.localOnly(form)) ? "Local" : "Base"),

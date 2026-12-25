@@ -206,6 +206,8 @@ export interface PluginListPayloadOptions {
       /** SMF-01: the display name of the catalog entry, when it has one that is text. */
       readonly displayName?: string;
       readonly description: string | undefined;
+      /** The unread source of the catalog entry, if the catalog has one. It can hold a credential. */
+      readonly source?: unknown;
       readonly installed: boolean;
     }[];
   }) => Promise<ReadonlySet<string>>;
@@ -354,7 +356,10 @@ function rowCandidatesOf(record: SelectionRecord): RowCandidate[] {
     const lookup = manifestLookupFor(scopedManifest, name);
     return {
       name,
-      ...(lookup.kind === "declared" && displayNameOf(lookup.entry)),
+      ...(lookup.kind === "declared" && {
+        ...displayNameOf(lookup.entry),
+        source: lookup.entry.source,
+      }),
       description: lookup.kind === "declared" ? lookup.entry.description : undefined,
       installed: true,
     };
@@ -370,6 +375,7 @@ function rowCandidatesOf(record: SelectionRecord): RowCandidate[] {
         name: entry.name,
         ...displayNameOf(entry),
         description: entry.description,
+        source: entry.source,
         installed: false,
       });
     }

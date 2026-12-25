@@ -414,7 +414,7 @@ export function currentPickerScreen(tui: PiTuiSession): string[] {
  * the same words, but it starts further to the right.
  */
 export function isWorkRow(line: string): boolean {
-  return /^ {2}(?:Working…|(?:Install|Enabl|Disabl|Uninstall)ing .*…|Still (?:install|enabl|disabl|uninstall)ing .+\.) *$/u.test(
+  return /^ {2}(?:Working…|(?:Install|Enabl|Disabl|Uninstall|Fetch)ing .*…|Still (?:install|enabl|disabl|uninstall|fetch)ing .+\.) *$/u.test(
     line,
   );
 }

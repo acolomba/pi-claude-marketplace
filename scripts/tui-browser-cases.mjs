@@ -272,6 +272,15 @@ const ranked = catalog(
   ],
 );
 
+// A plugin in a git repository, before and after a fetch.
+const gits = (scope) => ({ name: "gits", scope, local: false });
+const ghp = { name: "ghp", market: "gits", version: "1.0.0", sourceType: "git" };
+const remotely = ({ version, ...plugin }) => ({
+  ...plugin,
+  remote: true,
+  components: [],
+  fetchedSupport: { version, components: [{ kind: "Skills", state: "supported" }] },
+});
 const lintOffer = { ...app, name: "lint" };
 const formatter = { ...app, name: "formatter" };
 const pair = [app, lintOffer];
@@ -786,7 +795,12 @@ cases.push(
       [tools(project)],
       [{ ...app, name: "lib", remote: true, components: [], version: undefined }],
     ),
-    form + " " + cancel,
+    "X Enter End Enter " + cancel,
+  ),
+  route(
+    "X1-fetch",
+    catalog([gits(project)], [remotely(ghp)]),
+    "X Enter Enter Down Enter Back Back Right Right Right Enter Back Exit",
   ),
   route("K1", half, form + " Home Right " + cancel),
   route("K2", half, "B Exit"),
@@ -2303,6 +2317,7 @@ const branches = [
     "Info of a plugin that was not fetched says what is unknown",
     [["D11", [], 9, "false support"]],
   ],
+  ["fetch", "Fetching a plugin shows what it contains", [["X1-fetch", [], 11, "lost result"]]],
   ["filters", "A catalog with nothing to install points to Filters", [["F20", [], 6, "lost row"]]],
   [
     "filters",

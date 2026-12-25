@@ -10,6 +10,7 @@ export const words = {
   enable: { now: "Enabling", done: "Enabled" },
   disable: { now: "Disabling", done: "Disabled" },
   uninstall: { now: "Uninstalling", done: "Uninstalled" },
+  fetch: { now: "Fetching", done: "Fetched" },
 } as const;
 
 /** The operation that runs, as it was submitted. Its texts are safe to show. */

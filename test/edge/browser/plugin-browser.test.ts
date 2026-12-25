@@ -47,6 +47,7 @@ function plugin(overrides: Partial<PluginEntry> = {}): PluginEntry {
     scope: "project",
     layer: "none",
     toggleLocal: false,
+    fetchable: false,
     ...overrides,
   };
 }
@@ -3793,7 +3794,9 @@ function longList() {
 }
 
 async function openRoute(keys: readonly string[], columns = 100): Promise<View> {
-  const view = setup(mixed(["app", "lint"], ["held"]), { perform: answer });
+  const lint = plugin({ name: "lint", fetchable: true });
+  const markets = [market([plugin({ name: "app" }), lint, installed({ name: "held" })])];
+  const view = setup(markets, { perform: answer });
   view.terminal.columns = columns;
   await view.press(...keys);
   return view;
@@ -3820,6 +3823,8 @@ const pointerTargets = [
   { title: "page title", text: "‹ app", route: [enter], keys: [escape] },
   { title: "marked menu row", text: "❯ Install", route: [enter], keys: [enter] },
   { title: "menu row", text: "Info", route: [enter], keys: [down] },
+  { title: "Fetch row", text: "Fetch", route: [down, enter], keys: [down] },
+  { title: "marked Fetch row", text: "❯ Fetch", route: [down, enter, down], keys: [enter] },
   { title: "form choice", text: "( ) Local", route: [enter, enter], keys: [up, right] },
   { title: "checkbox", text: "[ ] Unavailable", route: [filtersKey], keys: [down, down, " "] },
   { title: "checkbox label", text: "Unavailable", route: [filtersKey], keys: [down, down] },
@@ -6413,5 +6418,241 @@ describe("a second operation while one runs", () => {
 
     // assert
     assert.equal(after, before);
+  });
+});
+
+describe("Fetch", () => {
+  const remote = (more: Partial<PluginEntry> = {}) =>
+    plugin({ status: "remote", version: undefined, fetchable: true, ...more });
+  const inUser = (entry: PluginEntry) => market([{ ...entry, scope: "user" }], { scope: "user" });
+  /** The controls of a plugin page, with the marker. */
+  const menuOf = (screen: string) =>
+    screen.match(/^(?:❯ )?(?:Install|Disable plugin|Uninstall|Fetch|Info)(?=$| in )/gmu);
+
+  /** A browser whose lists are `after` when the fetch has ended with `changes`. */
+  const fetching = (
+    before: MarketplaceEntry[],
+    after: MarketplaceEntry[] = before,
+    changes: Partial<BrowserResult> = {},
+  ) =>
+    setup(before, {
+      refresh: () => Promise.resolve(after),
+      perform: (selection) =>
+        selection.action === "info"
+          ? answer(selection)
+          : Promise.resolve(outcome({ reload: false, ...changes })),
+    });
+
+  for (const { title, entry, keys, expected } of [
+    { title: "a remote plugin", entry: remote(), keys: [enter], expected: ["❯ Fetch", "Info"] },
+    {
+      title: "an available plugin that can change",
+      entry: plugin({ fetchable: true }),
+      keys: [enter],
+      expected: ["❯ Install", "Fetch", "Info"],
+    },
+    {
+      title: "an installed plugin that can change",
+      entry: installed({ fetchable: true }),
+      keys: [right, enter],
+      expected: ["❯ Disable plugin", "Uninstall", "Fetch", "Info"],
+    },
+    {
+      title: "a plugin with nothing to fetch",
+      entry: plugin(),
+      keys: [enter],
+      expected: ["❯ Install", "Info"],
+    },
+  ]) {
+    test("PBC-05: the page of " + title + " offers " + expected.join(", "), async () => {
+      // arrange
+      const view = setup([market([entry])], { perform: answer });
+
+      // act
+      const page = await view.press(...keys);
+
+      // assert
+      assert.deepStrictEqual(menuOf(page), expected, page);
+    });
+  }
+
+  test("PBC-05: a page offers no Fetch when only the other scope can fetch", async () => {
+    // arrange
+    const view = setup([market([installed()]), inUser(plugin({ fetchable: true }))], {
+      perform: answer,
+    });
+
+    // act
+    const page = await view.press(right, enter);
+
+    // assert
+    assert.deepStrictEqual(menuOf(page), ["❯ Disable plugin", "Uninstall", "Install", "Info"]);
+  });
+
+  test("PBC-05: one press fetches, and the page and the list show what is there now", async () => {
+    // arrange
+    const view = fetching([market([remote()])], [market([plugin({ fetchable: true })])]);
+    await view.press(enter);
+
+    // act
+    const page = await view.press(enter);
+    const list = await view.press(escape);
+
+    // assert
+    assert.match(page, /Status: +○ available[\s\S]*Version: +1\n[\s\S]*✓ Fetched fmt\.\n/u);
+    assert.deepStrictEqual(menuOf(page), ["Install", "❯ Fetch", "Info"]);
+    assert.doesNotMatch(page, /Reload now/u);
+    assert.equal(focusedRow(list), "❯ ○ fmt (available)  @tools  [project]");
+    assert.deepStrictEqual(actionsOf(view), ["info", "fetch", "info"]);
+    const selection = {
+      action: "fetch",
+      plugin: "fmt",
+      marketplace: "tools",
+      scope: "project",
+      local: false,
+    };
+    assert.deepStrictEqual(view.calls[1], selection);
+    assert.deepStrictEqual(view.session.messages, [
+      {
+        id: 0,
+        lines: ["Fetched fmt."],
+        isError: false,
+        scopes: ["project"],
+        commands: ["/claude:plugin fetch fmt@tools --scope project"],
+        selection,
+        from: "project",
+      },
+    ]);
+  });
+
+  test("PBC-05: the marker goes to Info when nothing is left to fetch", async () => {
+    // arrange
+    const view = fetching([market([remote()])], [market([plugin()])]);
+
+    // act
+    const page = await view.press(enter, enter);
+
+    // assert
+    assert.deepStrictEqual(menuOf(page), ["Install", "❯ Info"]);
+  });
+
+  test("PBO-02: the row names the fetch, and a second one waits", async () => {
+    // arrange
+    const go = delayedCommand();
+    const view = setup([market([remote()])], {
+      perform: (selection) => (selection.action === "info" ? answer(selection) : go.promise),
+    });
+
+    // act
+    const running = await view.press(enter, enter);
+    const refused = await view.press(enter);
+
+    // assert
+    assert.match(running, /\nFetching fmt…\n/u);
+    assert.match(refused, /\nStill fetching fmt\. Wait for it to finish\.\n/u);
+    assert.deepStrictEqual(actionsOf(view), ["info", "fetch"]);
+  });
+
+  for (const { title, keys, scope, place } of [
+    { title: "the scope of the page", keys: [end, enter], scope: "project", place: "Project" },
+    {
+      title: "the scope that the user chooses",
+      keys: [up, right, end, enter],
+      scope: "user",
+      place: "User",
+    },
+  ]) {
+    test("PBC-05: a fetch in one of two scopes runs in " + title, async () => {
+      // arrange
+      const held = installed({ fetchable: true });
+      const view = fetching([market([held]), inUser(held)]);
+      await view.press(right, enter, end, up);
+      const form = await view.press(enter);
+
+      // act
+      const page = await view.press(...keys);
+
+      // assert
+      assert.match(form, /‹ Fetch · fmt\n/u);
+      assert.match(
+        form,
+        /Scope: \(x\) Project \(this repository\) {2}\( \) User \(all projects\)/u,
+      );
+      assert.doesNotMatch(form, /Configuration/u);
+      assert.equal(view.calls.at(-2)?.scope, scope);
+      assert.equal(view.calls.filter(({ action }) => action === "fetch").length, 1);
+      assert.ok(page.includes("✓ Fetched fmt in " + place + " scope."), page);
+    });
+  }
+
+  test("PBO-04: a failed fetch says why, without a credential or a private path", async () => {
+    // arrange
+    const view = fetching([market([plugin({ fetchable: true })])], undefined, {
+      success: false,
+      text: "unused",
+      failure: {
+        reason: "source missing",
+        causes: [
+          "git clone failed: not-found, exit code 128",
+          "fatal: https://alice:demo@example.test/fmt.git not found in /home/alice/clones/fmt",
+        ],
+      },
+    });
+
+    // act
+    const page = await view.press(enter, down, enter);
+
+    // assert
+    assert.match(page, /⊘ Fetch failed for fmt: source missing\.$/mu);
+    assert.match(page, /Version: +1\n/u);
+    assert.deepStrictEqual(menuOf(page), ["Install", "❯ Fetch", "Info"]);
+    assert.equal(view.session.messages[0]?.isError, true);
+    assert.deepStrictEqual(linesOf(view), [
+      [
+        "Fetch failed for fmt: source missing.",
+        "git clone failed: not-found, exit code 128",
+        "fatal: https://***@example.test/fmt.git not found in fmt",
+      ],
+    ]);
+  });
+
+  test("PBO-04: a failed fetch keeps its causes when the lists cannot be read after it", async () => {
+    // arrange
+    const failure = { reason: "network unreachable", causes: ["git clone failed: network"] };
+    const view = setup([market([remote()])], {
+      refresh: () => Promise.reject(new Error("private")),
+      perform: (selection) =>
+        selection.action === "info"
+          ? answer(selection)
+          : Promise.resolve(outcome({ success: false, reload: false, failure })),
+    });
+
+    // act
+    await view.press(enter, enter);
+
+    // assert
+    assert.deepStrictEqual(linesOf(view), [
+      [
+        "Fetch failed for fmt: network unreachable. Could not refresh the browser. Close it and try again.",
+        "git clone failed: network",
+      ],
+    ]);
+  });
+
+  test("PBC-05: a plugin that is up to date is a result and no error", async () => {
+    // arrange
+    const text = "Nothing to fetch: fmt is up to date.";
+    const view = fetching([market([plugin({ fetchable: true })])], undefined, {
+      success: false,
+      text,
+      unchanged: true,
+    });
+
+    // act
+    const page = await view.press(enter, down, enter);
+
+    // assert
+    assert.ok(page.includes("✓ " + text), page);
+    assert.equal(view.session.messages[0]?.isError, false);
   });
 });

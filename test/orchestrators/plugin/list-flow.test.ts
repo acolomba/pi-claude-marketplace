@@ -4932,9 +4932,9 @@ test("SRCH-04 / SPD-01: a selection composes rows only for the selected names, a
         pluginScope: "user",
         mpName: "mp1",
         candidates: [
-          { name: "a", description: undefined, installed: true },
-          { name: "b", description: undefined, installed: false },
-          { name: "c", description: undefined, installed: false },
+          { name: "a", description: undefined, source: "./a", installed: true },
+          { name: "b", description: undefined, source: "./b", installed: false },
+          { name: "c", description: undefined, source: "./c", installed: false },
         ],
       },
     ]);
@@ -5060,12 +5060,12 @@ test("SRCH-04: the fold asks the selection for the project clone's record and th
       {
         pluginScope: "project",
         mpName: "mp1",
-        candidates: [{ name: "alpha", description: undefined, installed: true }],
+        candidates: [{ name: "alpha", description: undefined, source: "./alpha", installed: true }],
       },
       {
         pluginScope: "user",
         mpName: "mp1",
-        candidates: [{ name: "beta", description: undefined, installed: false }],
+        candidates: [{ name: "beta", description: undefined, source: "./beta", installed: false }],
       },
     ]);
     verify(ctx);
@@ -5127,7 +5127,7 @@ test("SRCH-05: the fold asks for an unreadable clone catalog with no manifest an
       {
         pluginScope: "user",
         mpName: "mp1",
-        candidates: [{ name: "beta", description: undefined, installed: false }],
+        candidates: [{ name: "beta", description: undefined, source: "./beta", installed: false }],
       },
     ]);
     verify(ctx);
@@ -5313,15 +5313,17 @@ test("SRCH-09 / WR-02 / SMF-01: a block's own call names its installed records, 
             name: "alpha",
             displayName: "Alpha Reviewer",
             description: "Reviews code",
+            source: "./alpha",
             installed: true,
           },
           {
             name: "beta",
             displayName: "Beta Styler",
             description: "Checks style",
+            source: "./beta",
             installed: false,
           },
-          { name: "gamma", description: undefined, installed: false },
+          { name: "gamma", description: undefined, source: "./gamma", installed: false },
         ],
       },
     ]);
@@ -5371,7 +5373,7 @@ test("SRCH-09: an installed record that the loaded catalog does not declare is a
         pluginScope: "project",
         candidates: [
           { name: "zeta", description: undefined, installed: true },
-          { name: "beta", description: "Lints", installed: true },
+          { name: "beta", description: "Lints", source: "./beta", installed: true },
         ],
       },
     ]);
@@ -5379,9 +5381,9 @@ test("SRCH-09: an installed record that the loaded catalog does not declare is a
   });
 });
 
-for (const { cloneManifest, cloneDescription } of [
-  { cloneManifest: "readable", cloneDescription: "Reviews code" },
-  { cloneManifest: "unreadable", cloneDescription: undefined },
+for (const { cloneManifest, declared } of [
+  { cloneManifest: "readable", declared: { description: "Reviews code", source: "./alpha" } },
+  { cloneManifest: "unreadable", declared: { description: undefined } },
 ] as const) {
   test(`SRCH-09: with no filter, the fold's clone call names only the clone's installed records (${cloneManifest} clone catalog), and the user call leaves them out`, async () => {
     await withHermeticHome(async ({ home, cwd }) => {
@@ -5398,11 +5400,13 @@ for (const { cloneManifest, cloneDescription } of [
       assert.deepStrictEqual(calls, [
         {
           pluginScope: "project",
-          candidates: [{ name: "alpha", description: cloneDescription, installed: true }],
+          candidates: [{ name: "alpha", ...declared, installed: true }],
         },
         {
           pluginScope: "user",
-          candidates: [{ name: "beta", description: "Checks style", installed: false }],
+          candidates: [
+            { name: "beta", description: "Checks style", source: "./beta", installed: false },
+          ],
         },
       ]);
       verify(ctx);
@@ -5431,11 +5435,11 @@ test("SRCH-09: the candidates of each call do not depend on the selection's answ
     const expectedCalls = [
       {
         pluginScope: "project",
-        candidates: [{ name: "alpha", description: undefined, installed: true }],
+        candidates: [{ name: "alpha", description: undefined, source: "./alpha", installed: true }],
       },
       {
         pluginScope: "user",
-        candidates: [{ name: "beta", description: undefined, installed: false }],
+        candidates: [{ name: "beta", description: undefined, source: "./beta", installed: false }],
       },
     ];
     assert.deepStrictEqual(nothing.calls, expectedCalls);
@@ -5504,11 +5508,14 @@ for (const { filters, userCandidates } of [
   {
     filters: { available: true },
     userCandidates: [
-      { name: "alpha", description: undefined, installed: false },
-      { name: "beta", description: undefined, installed: false },
+      { name: "alpha", description: undefined, source: "./alpha", installed: false },
+      { name: "beta", description: undefined, source: "./beta", installed: false },
     ],
   },
-  { filters: {}, userCandidates: [{ name: "beta", description: undefined, installed: false }] },
+  {
+    filters: {},
+    userCandidates: [{ name: "beta", description: undefined, source: "./beta", installed: false }],
+  },
 ] as const) {
   test(`SRCH-10: the user call's candidates name the rows the user block composes under ${JSON.stringify(filters)}`, async () => {
     await withHermeticHome(async ({ home, cwd }) => {
@@ -5524,7 +5531,9 @@ for (const { filters, userCandidates } of [
       assert.deepStrictEqual(calls, [
         {
           pluginScope: "project",
-          candidates: [{ name: "alpha", description: undefined, installed: true }],
+          candidates: [
+            { name: "alpha", description: undefined, source: "./alpha", installed: true },
+          ],
         },
         { pluginScope: "user", candidates: userCandidates },
       ]);

@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { isDeepStrictEqual } from "node:util";
 
 import { effectiveMarketplaceAutoupdate } from "../../../domain/official-marketplaces.ts";
-import { sourceLogical, type ParsedSource } from "../../../domain/source.ts";
+import { parsePluginSource, sourceLogical, type ParsedSource } from "../../../domain/source.ts";
 import {
   invalidStoredSourceScope,
   loadVisibleMarketplaces,
@@ -29,10 +29,12 @@ import {
   type OfferCheck,
   type MarketplaceEntry,
   type BrowserResult,
+  type PluginEntry,
   type PickerResult,
 } from "../../browser/plugin-browser.ts";
 import { commandArgs } from "../../browser/shown-command.ts";
 import { offeredPluginCount } from "../../marketplace-counts.ts";
+import { generationProbeFor, runThroughScopeRootsGate } from "../../scope-roots-gate.ts";
 import { runThroughStateGenerationGate } from "../../state-generation-gate.ts";
 
 import { parsePluginRef, rejectArguments } from "./shared.ts";
@@ -62,6 +64,7 @@ export interface BrowseActionHandlers {
   readonly pluginInfo: (...params: [...Parameters<SubcommandHandler>, boolean?]) => Promise<void>;
   readonly enable: SubcommandHandler;
   readonly disable: SubcommandHandler;
+  readonly fetch: SubcommandHandler;
   readonly reload: SubcommandHandler;
 }
 
@@ -75,6 +78,15 @@ function layer(base: object | undefined, local: object | undefined, key: string)
   return Object.hasOwn(base ?? {}, key) ? " (Base, Local)" : " (Local)";
 }
 
+/** Whether a fetch can find a newer revision. A pinned commit never changes. */
+function isMovable(source: unknown): boolean {
+  const parsed = parsePluginSource(source);
+  return (
+    (parsed.kind === "github" || parsed.kind === "url" || parsed.kind === "git-subdir") &&
+    parsed.sha === undefined
+  );
+}
+
 async function readScope(
   ctx: ExtensionCommandContext,
   cwd: string,
@@ -83,7 +95,7 @@ async function readScope(
   completionCache: CompletionCache | undefined,
   identities: WeakMap<MarketplaceEntry, string>,
 ): Promise<MarketplaceEntry[]> {
-  const displayNames = new Map<string, string>();
+  const offers = new Map<string, Pick<PluginEntry, "displayName" | "fetchable">>();
   const [visible, blocks, layers] = await Promise.all([
     loadVisibleMarketplaces({ cwd, scope }),
     loadPluginListPayload({
@@ -92,12 +104,12 @@ async function readScope(
       scope,
       mcpImplementation: run.softDeps.mcpImplementation,
       completionCache,
-      // The rows carry no display name, but each candidate does.
+      // The rows carry neither, but each candidate does. A source can hold a
+      // credential, so it ends here.
       select: ({ pluginScope, mpName, candidates }) => {
-        for (const { name, displayName } of candidates) {
-          if (displayName !== undefined) {
-            displayNames.set(JSON.stringify([pluginScope, mpName, name]), displayName);
-          }
+        for (const { name, displayName, source } of candidates) {
+          const offer = { displayName, fetchable: isMovable(source) };
+          offers.set(JSON.stringify([pluginScope, mpName, name]), offer);
         }
 
         return Promise.resolve(new Set(candidates.map(({ name }) => name)));
@@ -129,17 +141,21 @@ async function readScope(
         source: marketplaceSource(source),
         installedCount: Object.keys(record.plugins).length,
         layer: layer(layers.current.marketplaces, layers.other.marketplaces, name),
-        plugins: rows.map((row) => ({
-          name: row.name,
-          displayName: displayNames.get(JSON.stringify([scope, name, row.name])),
-          marketplace: name,
-          scope,
-          status: row.status,
-          version: row.version,
-          description: row.description,
-          installed: Object.hasOwn(record.plugins, row.name),
-          ...pluginLayer(layers, row.name + "@" + name),
-        })),
+        plugins: rows.map((row) => {
+          const offer = offers.get(JSON.stringify([scope, name, row.name]));
+          return {
+            name: row.name,
+            displayName: offer?.displayName,
+            marketplace: name,
+            scope,
+            status: row.status,
+            version: row.version,
+            description: row.description,
+            installed: Object.hasOwn(record.plugins, row.name),
+            fetchable: row.status === "remote" || offer?.fetchable === true,
+            ...pluginLayer(layers, row.name + "@" + name),
+          };
+        }),
       };
       identities.set(entry, identity);
       return entry;
@@ -166,8 +182,8 @@ function selectedHandler(
   offerOnly: boolean,
 ): SubcommandHandler {
   if (selection.action === "info") {
-    return (input, context, capture) =>
-      handlers.pluginInfo(input, context, capture, undefined, offerOnly);
+    return (input, context, capture, view) =>
+      handlers.pluginInfo(input, context, capture, view, offerOnly);
   }
 
   if (selection.action === "uninstall") {
@@ -180,7 +196,7 @@ function selectedHandler(
   return handlers[selection.action];
 }
 
-/** Runs the same handler and generation check as a typed command. */
+/** Runs the same handler behind the same gates as a typed command (ISO-01, GEN-03). */
 async function runSelection(
   handlers: BrowseActionHandlers,
   selection: PickerResult,
@@ -218,11 +234,15 @@ async function runSelection(
       return;
     }
 
-    await runThroughStateGenerationGate(
-      { commandId: `plugin ${action}`, handler, args },
-      ctx,
-      derived,
-      () => handler(args, ctx, derived),
+    const route = { commandId: `plugin ${action}`, handler, args } as const;
+    await runThroughScopeRootsGate(route, ctx, derived, (view) =>
+      runThroughStateGenerationGate(
+        route,
+        ctx,
+        derived,
+        () => handler(args, ctx, derived, view),
+        generationProbeFor(view),
+      ),
     );
   });
 }
@@ -335,6 +355,33 @@ const appliedStatus = {
   uninstall: "uninstalled",
 };
 
+/** The statuses of a plugin that a fetch just read, whatever it contains. */
+const fetchedStatuses = new Set(["available", "partially-available", "unavailable"]);
+
+/** Reads the one row of a fetch. Its page says what the plugin contains, so the result does not. */
+function fetchResult(
+  row: ResolvedRow,
+  facts: readonly (ActionRow | string)[],
+  fallback: BrowserResult,
+): BrowserResult {
+  const notes = facts.filter((fact) => typeof fact === "string");
+  if (fetchedStatuses.has(row.status)) {
+    return { ...fallback, notes, success: true };
+  }
+
+  if (row.status === "skipped") {
+    const text = `Nothing to fetch: ${row.name} is up to date.`;
+    return { ...fallback, notes, text, unchanged: true };
+  }
+
+  if (row.status !== "failed") {
+    return fallback;
+  }
+
+  const causes = row.failure?.cause?.causeChain ?? [];
+  return { ...fallback, notes, failure: { reason: row.reasons.join(", "), causes } };
+}
+
 function resultFor(selection: PickerResult, items: readonly TuiPresentation[]): BrowserResult {
   const text = items.map((item) => item.text).join(" ") || "The command reported no outcome.";
   const outcome = items.find((item) => item.isOutcome)?.presentation;
@@ -367,6 +414,10 @@ function resultFor(selection: PickerResult, items: readonly TuiPresentation[]): 
   }
 
   const { row } = target;
+  if (selection.action === "fetch") {
+    return fetchResult(row, facts, fallback);
+  }
+
   if (row.status === "skipped") {
     const declaration = declarationNotice(target, selection);
     if (declaration) {

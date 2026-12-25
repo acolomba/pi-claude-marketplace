@@ -36,6 +36,7 @@ test("PBO-04: shows the command that a user could type, with the same arguments"
   const commands = (["install", "uninstall", "enable", "disable"] as const).map((action) =>
     shownCommand({ ...base, action, local: true }),
   );
+  const fetch = shownCommand({ ...base, action: "fetch" });
 
   // assert
   assert.deepStrictEqual(
@@ -44,6 +45,7 @@ test("PBO-04: shows the command that a user could type, with the same arguments"
       (action) => "/claude:plugin " + action + " app@tools --scope project --local",
     ),
   );
+  assert.equal(fetch, "/claude:plugin fetch app@tools --scope project");
 });
 
 for (const { title, line, expected } of [

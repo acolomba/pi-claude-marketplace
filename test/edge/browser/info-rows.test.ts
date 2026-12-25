@@ -29,6 +29,7 @@ function plugin(overrides: Partial<PluginEntry> = {}): PluginEntry {
     scope: "project",
     layer: "none",
     toggleLocal: false,
+    fetchable: false,
     ...overrides,
   };
 }

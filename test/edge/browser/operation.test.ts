@@ -34,6 +34,11 @@ for (const { action, target = "app", width = 57, row, still } of [
     still: "Still uninstalling app. Wait for it to finish.",
   },
   {
+    action: "fetch",
+    row: "Fetching app…",
+    still: "Still fetching app. Wait for it to finish.",
+  },
+  {
     action: "uninstall",
     target: longName + longName,
     row: "Uninstalling a-plugin-with-a-very-long-namea-plugin-with…",

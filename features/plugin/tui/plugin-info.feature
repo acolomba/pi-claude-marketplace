@@ -493,9 +493,10 @@ Feature: Plugin TUI plugin info
       Status:       ◌ remote
       Marketplace:  tools
       Version:      unknown
-      ❯ Info
+      ❯ Fetch
+      Info
       """
-    When the user presses "Enter" in the plugin browser
+    When the user presses "End Enter" in the plugin browser
     Then the plugin browser shows these rows:
       """
       ‹ Info
@@ -505,7 +506,7 @@ Feature: Plugin TUI plugin info
       No description provided.
       Compatibility unknown until the source is fetched.
       """
-    When the user presses "Escape Escape Down Enter Enter" in the plugin browser
+    When the user presses "Escape Escape Down Enter End Enter" in the plugin browser
     Then the plugin browser shows these rows:
       """
       ‹ Info

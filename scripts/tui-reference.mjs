@@ -19,6 +19,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { wrapTextWithAnsi } from "@earendil-works/pi-tui";
 
+import { runGit } from "../features/lib/hermetic-git.ts";
 import {
   readMarketplaceRecord,
   rewriteMarketplaceRecord,
@@ -415,6 +416,38 @@ async function checkPluginLayers(root, read, { layers, enabledLayers }, home) {
   }
 }
 
+/** Moves a plugin into a bare repository and gives its source, which needs no network. */
+async function publishRepository(folder, home, { name, pinned }) {
+  const root = path.join(folder, "plugins", name);
+  const bare = path.join(home, "repositories", name + ".git");
+  await runGit(root, home, "init");
+  await runGit(root, home, "add", ".");
+  await runGit(root, home, "commit", "--message", "Publish " + name);
+  await rm(bare, { recursive: true, force: true });
+  await runGit(root, home, "clone", "--bare", root, bare);
+  await rm(root, { recursive: true });
+  const sha = await runGit(bare, home, "rev-parse", "HEAD");
+  return { source: "url", url: pathToFileURL(bare).href, ...(pinned && { sha }) };
+}
+
+/** Offers the git plugins of a marketplace from their repositories, without a version. */
+async function publishRepositories(folder, home, offers) {
+  const plugins = offers.filter(({ sourceType }) => sourceType === "git");
+  if (!plugins.length) {
+    return;
+  }
+
+  const file = path.join(folder, ".claude-plugin", "marketplace.json");
+  const manifest = JSON.parse(await readFile(file, "utf8"));
+  for (const plugin of plugins) {
+    const entry = manifest.plugins.find((p) => p.name === plugin.name);
+    entry.source = await publishRepository(folder, home, plugin);
+    delete entry.version;
+  }
+
+  await writeFile(file, JSON.stringify(manifest));
+}
+
 async function publishComponents(folder, plugin) {
   const root = path.join(folder, "plugins", plugin.name);
   for (const agent of plugin.agents ?? []) {
@@ -464,8 +497,14 @@ async function publishComponents(folder, plugin) {
     await publishOutputStyle({ kind: "dir", root: folder }, plugin.name);
   }
 
+  await describeOffer(folder, plugin);
+}
+
+/** Writes what only the catalog says of a plugin. */
+async function describeOffer(folder, plugin) {
   const { defaultEnabled, displayName, remote } = plugin;
-  if (defaultEnabled === false || displayName || remote) {
+  const isElsewhere = remote && plugin.sourceType !== "git";
+  if (defaultEnabled === false || displayName || isElsewhere) {
     const file = path.join(folder, ".claude-plugin", "marketplace.json");
     const manifest = JSON.parse(await readFile(file, "utf8"));
     Object.assign(
@@ -474,7 +513,7 @@ async function publishComponents(folder, plugin) {
         defaultEnabled,
         displayName,
         // Browse shows this plugin without reading its repository.
-        ...(remote && { source: { source: "github", repo: "example/" + plugin.name } }),
+        ...(isElsewhere && { source: { source: "github", repo: "example/" + plugin.name } }),
       },
     );
     await writeFile(file, JSON.stringify(manifest));
@@ -508,7 +547,7 @@ async function setup({ tui, sandbox }, fixture) {
     await writeMarketplace(
       folder,
       market.name,
-      plugins,
+      plugins.map((plugin) => ({ ...plugin, ...plugin.fetchedSupport })),
       path.join(folder, ".claude-plugin", "marketplace.json"),
     );
     for (const plugin of plugins) {
@@ -534,6 +573,7 @@ async function setup({ tui, sandbox }, fixture) {
       );
     }
 
+    await publishRepositories(folder, sandbox.home, plugins);
     await command(
       "marketplace add " + folder + flags(market),
       "(added)",

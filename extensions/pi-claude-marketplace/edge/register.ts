@@ -196,6 +196,7 @@ export function registerClaudePluginCommand(
   const pluginInfo = makePluginInfoHandler(deps.mcpStatus);
   const enable = makeEnableDisableHandler(true, hooksRouting);
   const disable = makeEnableDisableHandler(false, hooksRouting);
+  const fetch = makeFetchHandler();
   const list = makeListHandler(deps.completionCache);
   // RELOADCMD-D1: Pi makes a fresh command context for each invocation
   // (`core/agent-session.js:1791`), so a context names one invocation, and the
@@ -213,6 +214,7 @@ export function registerClaudePluginCommand(
       pluginInfo,
       enable,
       disable,
+      fetch,
       reload: makeReloadHandler(requestReload, "browser"),
     },
     createBrowserSession(),
@@ -225,7 +227,7 @@ export function registerClaudePluginCommand(
     uninstall,
     prune,
     update: makeUpdateHandler(updatePlugins),
-    fetch: makeFetchHandler(),
+    fetch,
     reinstall: makeReinstallHandler(reinstallPlugins),
     list,
     pluginInfo,

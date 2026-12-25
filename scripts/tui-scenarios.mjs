@@ -134,6 +134,18 @@ function readLeftOut(offers, step) {
   assert.ok(plugin.optionsUnset.length);
 }
 
+/** A plugin of a git repository, which no clone holds yet. Its repository has its name. */
+function gitOffer({ name, repository, pinned }) {
+  assert.equal(repository, name);
+  return {
+    name,
+    sourceType: "git",
+    remote: true,
+    ...(pinned === "true" && { pinned: true }),
+    fetchedSupport: { version: "1.0.0", components: [{ kind: "Skills", state: "supported" }] },
+  };
+}
+
 function readOffer(offers, name, step) {
   const { text } = step;
   if (text.endsWith("is published as a dir source")) {
@@ -160,6 +172,10 @@ function readOffer(offers, name, step) {
   if (worded) {
     const description = numberedWords(Number(worded[2]));
     offers.set(name, [{ name: worded[1], version: "1.0.0", description }]);
+  }
+
+  if (text.endsWith("offers these plugins from git repositories:")) {
+    offers.set(name, table(step).map(gitOffer));
   }
 
   if (text.endsWith("offers these plugins with dependencies:")) {
@@ -382,7 +398,11 @@ function populatePlugins(fixture, offers, perRecord) {
       const markets = fixture.markets.filter((m) => m.name === name);
       if (markets.length > 1 && (perRecord || markets.some((m) => m.local))) {
         for (const { scope } of markets) {
-          fixture.plugins.push({ ...plugin, market: name, scope });
+          const isHere = fixture.installations.some(
+            (p) => p.name === plugin.name && p.market === name && p.scope === scope,
+          );
+          const fetched = isHere && plugin.remote && { remote: false, ...plugin.fetchedSupport };
+          fixture.plugins.push({ ...plugin, ...fetched, market: name, scope });
         }
       } else {
         fixture.plugins.push({ ...plugin, market: name });
@@ -391,11 +411,13 @@ function populatePlugins(fixture, offers, perRecord) {
   }
 }
 
-// Pi offers Info alone on these pages. Fetch and an install of what Pi supports
-// only in part come in later phases.
+// An install of what Pi supports only in part, and one that fetches first, come later.
 const laterOffer = /^ {2}Status: +(⊖ partially available|◌ remote) *$/u;
 
-function sharedRows(app) {
+const pageLines = (app) => app.render().slice(3, -2).map(stripVTControlCharacters);
+
+/** The rows of a page of the pin that Pi does not have yet. */
+function hiddenLabels(lines) {
   const hidden = new Set([
     "Add marketplace ^N   Actions ^A   Bootstrap ^B",
     "Bootstrap ^B",
@@ -418,13 +440,17 @@ function sharedRows(app) {
     "Help",
     "Keys, plugin states and the command reference",
   ]);
-  const lines = app.render().slice(3, -2).map(stripVTControlCharacters);
   if (lines.some((line) => laterOffer.test(line))) {
-    for (const label of ["Install", "Fetch", "Install shows what Partial will omit."]) {
-      hidden.add(label);
-    }
+    hidden.add("Install");
+    hidden.add("Install shows what Partial will omit.");
   }
 
+  return hidden;
+}
+
+function sharedRows(app) {
+  const lines = pageLines(app);
+  const hidden = hiddenLabels(lines);
   const rows = lines
     .filter((line) => !isControlRow(line))
     .map((line) => line.trim())
@@ -462,6 +488,13 @@ function sharedRows(app) {
   const implementation = rows.indexOf("MCP implementation: builtin");
   if (implementation >= 0) {
     rows.splice(implementation, 1, ...(rows[0] === "‹ Info" ? ["Requires mcp"] : []));
+  }
+
+  // The typed `fetch` and `info --fetch` do the same. Pi runs and names the first one.
+  if (rows[0] === "‹ Message") {
+    return rows.map((line) =>
+      line.replace(/^\/claude:plugin info --fetch /u, "/claude:plugin fetch "),
+    );
   }
 
   return rows.map((line) =>
@@ -756,7 +789,7 @@ const firstOnlyInPi = new Map([
   ["Info lists the declared dependencies", 'the user presses "End Enter" in the plugin browser'],
   [
     "Info of a plugin that was not fetched says what is unknown",
-    'the user presses "Escape Escape Down Enter Enter" in the plugin browser',
+    'the user presses "Escape Escape Down Enter End Enter" in the plugin browser',
   ],
   [
     "A quoted search lists the same plugins in the same order as the search command",
@@ -1455,7 +1488,7 @@ function effectCheck(app, fixture, steps) {
     } else {
       assert.match(
         text,
-        /^(the user starts tracing the confirmation|the terminal has exposed no source credentials|the installation record of |the config and installation record bytes of |the git host receives no request|the staged skills directory|the staged project skill of "lib-\d\d" is unchanged|the "claude-plugins|the browser and typed installations match before and after reload|the user runs "\/claude:plugin list --installed"|the result lists these plugins:|pi's terminal shows this result of the command:|the browser saves the stub server|the running pi has |both scopes' declarations and staged files are unchanged)/,
+        /^(the user starts tracing the confirmation|the terminal has exposed no source credentials|the installation record of |the config and installation record bytes of |the git host receives (?:no request|these requests:)|the staged skills directory|the staged project skill of "lib-\d\d" is unchanged|the "claude-plugins|the browser and typed installations match before and after reload|the user runs "\/claude:plugin list --installed"|the result lists these plugins:|pi's terminal shows this result of the command:|the browser saves the stub server|the running pi has |both scopes' declarations and staged files are unchanged)/,
       );
     }
   };
@@ -1659,24 +1692,30 @@ function referenceKeys(app, fixture, sequence) {
   return sequence;
 }
 
-/** The pin opens the page of a partial or a remote plugin on Install, and Pi on Info. */
-function stepToInfo(app) {
-  const lines = plainLines(app).map((line) => line.trimEnd());
-  if (lines.includes("  ❯ Install") && lines.some((line) => laterOffer.test(line))) {
-    app.handleInput(pickerKeys.End);
-    app.render();
+/** Takes the marker of the pin down from rows that Pi does not have, once from each. */
+function stepToShown(app) {
+  const passed = new Set();
+  for (;;) {
+    const lines = pageLines(app);
+    const marked = lines
+      .find((line) => line.startsWith("  ❯ "))
+      ?.slice(4)
+      .trimEnd();
+    // A control row of a tab, such as Bootstrap ^B, is no item of its list.
+    if (!marked || marked.includes("^") || !hiddenLabels(lines).has(marked)) {
+      return;
+    }
+
+    assert.ok(!passed.has(marked), "the pin does not reach the row that Pi marks");
+    passed.add(marked);
+    app.handleInput(pickerKeys.Down);
   }
 }
 
-/** Takes the pin past Pending, and in Settings to the one item that Pi has. */
-function passHiddenTabs(app, input) {
+/** Takes the pin past Pending. */
+function passHiddenTab(app, input) {
   while (app.page === "root" && app.tab === 3) {
     app.handleInput(input);
-    app.render();
-  }
-
-  while (app.page === "root" && app.tab === 5 && app.cursor < 3) {
-    app.handleInput(pickerKeys.Down);
     app.render();
   }
 }
@@ -1687,8 +1726,7 @@ function pressKeys(app, sequence, isClosed, record) {
     app.handleInput(pickerKeys[key]);
     app.render();
     record?.(key);
-    passHiddenTabs(app, pickerKeys[key]);
-    stepToInfo(app);
+    passHiddenTab(app, pickerKeys[key]);
     if (sharedRows(app).includes("❯ [ ] Keep data")) {
       assert.match(sequence, /^(Right Enter )?End Up Enter( |$)/);
       assert.equal(key, "Enter");
@@ -1704,6 +1742,8 @@ function pressKeys(app, sequence, isClosed, record) {
         }
       }
     }
+
+    stepToShown(app);
   }
 }
 

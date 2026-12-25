@@ -363,9 +363,18 @@ function selectedTab({ rows: [, row] }) {
 
 const down = { name: "Down", text: "\x1b[B" };
 
+/** The due phase and the text of each row that Pi does not have on this page. */
+function hiddenOn(rows, tab) {
+  return [
+    ...hiddenRows,
+    ...(rows.some((row) => laterOffer.test(row)) ? [[4, "    Install"]] : []),
+    ...(tab === "Settings" ? settingsRows.map(([due, label]) => [due, "    " + label]) : []),
+  ];
+}
+
 /**
- * What the pin still needs to reach the page that Pi shows: the same key again on
- * a hidden tab, and in Settings the way to the one item that Pi has.
+ * What the pin still needs to reach the row that Pi marks: the same key again on
+ * a hidden tab, and Down on a row that the comparison takes out.
  */
 function stepToShown(frame, step, phase) {
   const tab = selectedTab(frame);
@@ -374,8 +383,11 @@ function stepToShown(frame, step, phase) {
     return step;
   }
 
-  const isOnReload = frame.rows.some((row) => rowText(row) === "  ❯ Reload now");
-  return phase < 8 && tab === "Settings" && !isOnReload ? down : undefined;
+  const rows = frame.rows.map(rowText);
+  const marked = rows.find((row) => row.startsWith("  ❯ "))?.replace("❯", " ");
+  // A control row of a tab, such as Bootstrap ^B, is no item of its list.
+  const isHidden = hiddenOn(rows, tab).some(([due, row]) => phase < due && row === marked);
+  return isHidden && !marked.includes("^") ? { ...down, row: marked } : undefined;
 }
 
 // Takes cells out of the strip. The free cells land before the logo, or at the end of the row.
@@ -1013,13 +1025,8 @@ function alphabeticalSummary(frame, { id }, changes) {
   });
 }
 
-// Pi offers Info alone on the page of a partial or a remote plugin. The pin
-// starts on Install, so the reference goes to Info before the comparison.
+// Pi offers no Install yet on the page of a partial or a remote plugin.
 const laterOffer = /^ {2}Status: +(?:⊖ partially available|◌ remote)(?: |$)/u;
-
-function startsOnInstall(lines, phase) {
-  return phase < 4 && lines.includes("  ❯ Install") && lines.some((line) => laterOffer.test(line));
-}
 
 function omitOffer(frame, context, changes) {
   const { rows } = frame;
@@ -1028,7 +1035,6 @@ function omitOffer(frame, context, changes) {
   }
 
   omitRow(frame, "    Install", 4, context, changes);
-  omitRow(frame, "    Fetch", 4, context, changes);
   const note = "  Install shows what Partial will omit.";
   const y = rows.findIndex((row) => rowText(row) === note);
   omitRow(frame, note, 4, context, changes);
@@ -1086,6 +1092,37 @@ function nameCompanion({ columns, rows }, context, changes) {
   });
 }
 
+// The typed `fetch` and `info --fetch` do the same. Pi runs and names the first one.
+function nameFetch(frame, context, changes) {
+  if (selectedTab(frame) !== "Messages") {
+    return;
+  }
+
+  const due = "typed command in the prototype";
+  for (const [line, row] of frame.rows.entries()) {
+    const [lead] = /^ +\/claude:plugin (?=info --fetch )/u.exec(rowText(row)) ?? [];
+    if (!lead) {
+      continue;
+    }
+
+    const removed = row.cells.splice(lead.length, "info --".length);
+    row.cells.push(...removed.map(() => structuredClone(blank)));
+    const control = "Command of a fetch";
+    changes.push({ ...context, decision: "PBC-05", control, row: line + 1, removed, due });
+
+    // The end of a command that no longer needs a second row goes back to the first.
+    const text = rowText(row);
+    const rest = rowText(frame.rows[line + 1]);
+    const indent = " ".repeat(lead.indexOf("/"));
+    if (rest === indent + "project" && text.length + " project".length <= frame.columns - 5) {
+      const cells = row.cells[lead.length].slice(1);
+      const end = [..." project"].map((glyph) => [glyph, ...structuredClone(cells)]);
+      row.cells.splice(text.length, end.length, ...end);
+      omitRow(frame, rest, due, context, changes);
+    }
+  }
+}
+
 function stageLocal(frame, context, changes) {
   alphabeticalSummary(frame, context, changes);
   // At 60 and 61 columns Filters with a count starts the second row of controls.
@@ -1120,7 +1157,8 @@ function stageLocal(frame, context, changes) {
   spaceAboveWarning(frame, context, changes);
 
   for (const [line, row] of frame.rows.entries()) {
-    const [, mark] = /^ {2}[❯ ] \[ \] ([○⊖◌] )(?:formatter|lint|app|lib)/u.exec(rowText(row)) ?? [];
+    const [, mark] =
+      /^ {2}[❯ ] \[ \] ([○⊖◌] )(?:formatter|lint|app|lib|ghp|pin)/u.exec(rowText(row)) ?? [];
     if (mark) {
       const change = applyControl(
         frame,
@@ -1212,6 +1250,7 @@ function staged(expected, context) {
     rowText(frame.rows[1]).startsWith("  Plugins ")
   ) {
     stageSettings(frame, context, changes);
+    nameFetch(frame, context, changes);
     hideTabs(frame, context, changes);
     if (context.id !== "E1") {
       stageLocal(frame, context, changes);
@@ -1525,13 +1564,16 @@ function checkPlainDestination(scenario, index, lines) {
 /** Takes the pin to the page that Pi shows, and saves each extra step beside the numbered one. */
 async function shownFrame(folder, scenario, index, expected, host, first) {
   let shown = first;
+  const passed = new Set();
   for (let n = 1; ; n += 1) {
     const next = stepToShown(shown.raw, scenario.events[index], scenario.phase);
     if (!next) {
       return shown.normalized;
     }
 
-    assert.ok(n < 6, "the pin does not reach the page that Pi shows");
+    const from = next.row ?? selectedTab(shown.raw);
+    assert.ok(!passed.has(from), "the pin does not reach the page that Pi shows");
+    passed.add(from);
     shown = await record(expected, next, index, true, host, shown.normalized);
     await save(folder, index + "-shown-" + n, shown);
     assert.equal(checkTransition(shown, next, index, true), undefined);
@@ -1571,20 +1613,13 @@ async function live(folder, scenario, pair, report) {
       record(actual, step, index, false, rightHost, right.at(-1)?.normalized),
     ]);
     await pairEvidence(folder, index, a, b);
+    let shown = a;
     if (needsRemovalControls(scenario, index, left)) {
       assert.equal(checkTransition(a, step, index, true), undefined);
-      const end = await removalStops(folder, scenario, index, pair, leftHost, a, report);
-      a.normalized = end.normalized;
+      shown = await removalStops(folder, scenario, index, pair, leftHost, a, report);
     }
 
-    a.normalized = await shownFrame(folder, scenario, index, expected, leftHost, a);
-    if (startsOnInstall(a.raw.rows.map(rowText), scenario.phase)) {
-      const info = { name: "End", text: "\x1b[F" };
-      const end = await record(expected, info, index, true, leftHost);
-      await save(folder, index + "-info", end);
-      assert.equal(checkTransition(end, info, index, true), undefined);
-      a.normalized = end.normalized;
-    }
+    a.normalized = await shownFrame(folder, scenario, index, expected, leftHost, shown);
 
     left.push(a);
     right.push(b);
@@ -1739,7 +1774,7 @@ const lengths = {
   "D9-state": 8,
   "D9-disable": 13,
   D10: 7,
-  D11: 6,
+  D11: 7,
   "R14-control": 13,
   "R14-short": 13,
   "R14-long": 17,
@@ -1856,6 +1891,7 @@ const lengths = {
   "W5-toggle": 5,
   "W6-away": 7,
   "W7-unread": 9,
+  "X1-fetch": 13,
 };
 for (const [target, install, second, pending] of [
   ["user-base", 7, 9, 10],
@@ -3035,8 +3071,8 @@ if (mode === "--negative") {
       {
         status: "◌ remote",
         rows: ["    Install", "    Fetch", "  ❯ Info"],
-        kept: ["  ❯ Info"],
-        controls: ["Install", "Fetch"],
+        kept: ["    Fetch", "  ❯ Info"],
+        controls: ["Install"],
       },
       { status: "○ available", rows: ["    Install", "  ❯ Info"], controls: [] },
     ]) {
@@ -3053,11 +3089,52 @@ if (mode === "--negative") {
         ...Array(19 - wanted.length).fill(""),
       ]);
     }
+  });
+  test("the marker of the pin leaves the rows that Pi does not have yet", async () => {
+    const enter = { name: "Enter", text: "\r" };
+    const next = async (rows, phase = 3) =>
+      stepToShown(await draw(60, 20, ["  Plugins  Browse", "", "  ‹ app", ...rows]), enter, phase)
+        ?.name;
+    const remote = ["  Status:       ◌ remote", "  ❯ Install", "    Fetch", "    Info"];
+    assert.equal(await next(remote), "Down");
+    assert.equal(await next(remote, 4), undefined);
+    assert.equal(await next(["  Status:       ○ available", "  ❯ Install"]), undefined);
+    assert.equal(await next(["  ❯ Update now", "    Uninstall"]), "Down");
+    assert.equal(await next(["  ❯ Update now", "    Uninstall"], 5), undefined);
+    assert.equal(await next(["  ❯ Uninstall"]), undefined);
+    assert.equal(await next(["  ❯ Bootstrap ^B"]), undefined);
+  });
+  test("only Messages says fetch where the pin says info --fetch", async () => {
+    const command = "/claude:plugin info --fetch ghp@gits --scope project";
+    for (const tab of ["Messages", "Browse"]) {
+      const strip =
+        "  Plugins  Browse  Installed  Marketplaces  Pending  Messages  Settings ".replace(
+          " " + tab + " ",
+          "\x1b[7m " + tab + " \x1b[0m",
+        );
+      const page = [strip, "", "  ✓ Fetched ghp.", "      " + command];
+      const frame = await draw(80, 24, page);
+      const { frame: approved, changes } = staged(frame, { id: "D6", phase: 3 });
+      const isShort = tab === "Messages";
+      const wanted = isShort ? command.replace("info --fetch", "fetch") : command;
+      assert.equal(rowText(approved.rows[4]), "      " + wanted);
+      const named = changes.filter(({ control }) => control === "Command of a fetch");
+      assert.equal(named.length, isShort ? 1 : 0);
+    }
 
-    const opened = page("◌ remote", ["  ❯ Install", "    Fetch", "    Info"]);
-    assert.equal(startsOnInstall(opened, 2), true);
-    assert.equal(startsOnInstall(opened, 4), false);
-    assert.equal(startsOnInstall(page("○ available", ["  ❯ Install"]), 2), false);
+    const wrapped = await draw(60, 20, [
+      "  Plugins  ‹ \x1b[7mMessages\x1b[0m 5/6 ›",
+      "",
+      "  ❯ ✓ Fetched ghp.  [project]",
+      "      /claude:plugin info --fetch ghp@gits --scope",
+      "      project",
+    ]);
+    const { frame: joined } = staged(wrapped, { id: "D6", phase: 3 });
+    assert.deepEqual(joined.rows.slice(3, 6).map(rowText), [
+      "  ❯ ✓ Fetched ghp.  [project]",
+      "      /claude:plugin fetch ghp@gits --scope project",
+      "",
+    ]);
   });
   test("a companion fills the two rows of a short form that later controls take", async () => {
     for (const [columns, rows, last] of [
@@ -3482,6 +3559,7 @@ if (mode === "--negative") {
       "W5",
       "W6",
       "W7",
+      "X1",
     ]) {
       const examples = cases.filter(({ id }) => id.split("-")[0] === route);
       assert.ok(examples.length, `missing route ${route}`);

@@ -178,6 +178,8 @@ describe("isWorkRow", () => {
     "  Working…",
     "  Installing app…",
     "  Uninstalling a-long-na…",
+    "  Fetching app…",
+    "  Still fetching app. Wait for it to finish.",
     "  Still enabling app. Wait for it to finish.",
     "  Still disabling a-lo…. Wait for it to finish.",
   ]) {

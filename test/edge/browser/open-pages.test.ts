@@ -24,6 +24,7 @@ function plugin(changes: Partial<PluginEntry> = {}): PluginEntry {
     scope: "project",
     layer: "none",
     toggleLocal: false,
+    fetchable: false,
     ...changes,
   };
 }
