@@ -14,14 +14,14 @@ The maintainer decided that this work ships with `features/runtime-gaps`
 
 ### Tool hooks
 
-- [ ] **FCH-01**: A plugin's `PreToolUse` hook sees each tool call of a foreground child, with the child's `agent_id` and `agent_type`, before the tool runs. It can block the call or change its input.
-- [ ] **FCH-02**: `PostToolUse` and `PostToolUseFailure` hooks see the results of those calls, with the same identity, and their feedback reaches the child.
+- [x] **FCH-01**: A plugin's `PreToolUse` hook sees each tool call of a foreground child, with the child's `agent_id` and `agent_type`, before the tool runs. It can block the call or change its input.
+- [x] **FCH-02**: `PostToolUse` and `PostToolUseFailure` hooks see the results of those calls, with the same identity, and their feedback reaches the child.
 
 ### Start and end hooks
 
-- [ ] **FCH-03**: The added context of a `SubagentStart` hook reaches a foreground child before its first model request.
-- [ ] **FCH-04**: A `SubagentStop` hook that blocks keeps a foreground child running with its reason, under the same limit of 8 continuations as `Stop`.
-- [ ] **FCH-05**: Each start, end and failure event of a child runs once. The main session goes on observing a child that does not run its own hooks.
+- [x] **FCH-03**: The added context of a `SubagentStart` hook reaches a foreground child before its first model request.
+- [x] **FCH-04**: A `SubagentStop` hook that blocks keeps a foreground child running with its reason, under the same limit of 8 continuations as `Stop`.
+- [x] **FCH-05**: Each start, end and failure event of a child runs once. The main session goes on observing a child that does not run its own hooks.
 
 ### Which children
 
@@ -29,9 +29,9 @@ The maintainer decided that this work ships with `features/runtime-gaps`
 
 ### Safety
 
-- [ ] **FCH-07**: Tool limits still hold in a waiting fork and still refuse every call when they cannot be read. A failure in the hooks code never ends the child or Pi and never lifts a limit.
-- [ ] **FCH-08**: A foreground child changes no state of the main session: its environment variables, its hook state, its process tables and its session files. Project trust and shared scope roots decide which hooks run, as in the main session.
-- [ ] **FCH-09**: An agent hook's own child runs no plugin hook, so a hook cannot start itself again.
+- [x] **FCH-07**: Tool limits still hold in a waiting fork and still refuse every call when they cannot be read. A failure in the hooks code never ends the child or Pi and never lifts a limit.
+- [x] **FCH-08**: A foreground child changes no state of the main session: its environment variables, its hook state, its process tables and its session files. Project trust and shared scope roots decide which hooks run, as in the main session.
+- [x] **FCH-09**: An agent hook's own child runs no plugin hook, so a hook cannot start itself again.
 
 ### Documents
 
@@ -57,13 +57,13 @@ final tree.
 
 | Requirement | Phase   | Status  |
 | ----------- | ------- | ------- |
-| FCH-01      | Phase 1 | Pending |
-| FCH-02      | Phase 1 | Pending |
-| FCH-03      | Phase 1 | Pending |
-| FCH-04      | Phase 1 | Pending |
-| FCH-05      | Phase 1 | Pending |
+| FCH-01      | Phase 1 | Complete |
+| FCH-02      | Phase 1 | Complete |
+| FCH-03      | Phase 1 | Complete |
+| FCH-04      | Phase 1 | Complete |
+| FCH-05      | Phase 1 | Complete |
 | FCH-06      | Phase 1 | Pending |
-| FCH-07      | Phase 1 | Pending |
-| FCH-08      | Phase 1 | Pending |
-| FCH-09      | Phase 1 | Pending |
+| FCH-07      | Phase 1 | Complete |
+| FCH-08      | Phase 1 | Complete |
+| FCH-09      | Phase 1 | Complete |
 | FCH-10      | Phase 1 | Pending |
