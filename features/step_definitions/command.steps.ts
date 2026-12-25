@@ -186,6 +186,27 @@ When(
   },
 );
 
+// The keys a scenario presses, as pi-tui reads them.
+const TERMINAL_KEYS: ReadonlyMap<string, string> = new Map([
+  ["Enter", "\r"],
+  ["Tab", "\t"],
+]);
+
+// Pi looks up a line's completions after each keystroke, so the step presses
+// the key once the terminal is quiet, when a menu for the line would be open.
+When(
+  "the user types {string} in pi's terminal and presses {string}",
+  async function (this: ScenarioWorld, typed: string, key: string) {
+    const keystroke = TERMINAL_KEYS.get(key);
+    assert.ok(keystroke !== undefined, `no terminal key is named ${key}`);
+    const tui = this.startedTuiSession() ?? (await this.startTuiSession());
+    tui.typeText(expandTokens(typed, this.tokens));
+    await tui.waitForQuiet(TERMINAL_QUIET_MS, TERMINAL_COMMAND_MS);
+    tui.typeText(keystroke);
+    await tui.waitForQuiet(TERMINAL_QUIET_MS, TERMINAL_COMMAND_MS);
+  },
+);
+
 When(
   "the user resizes pi's terminal to {int} columns and {int} rows",
   async function (this: ScenarioWorld, columns: number, rows: number) {
@@ -394,6 +415,47 @@ Then(
     );
     await tui.waitForQuiet(TERMINAL_QUIET_MS, TERMINAL_COMMAND_MS);
     assert.strictEqual(terminalNotice(screen(), anchor), expected);
+  },
+);
+
+// The text of Pi's editor and the menu rows under it. The editor is the last
+// frame on the screen: a border row, its text, and a border row. Each menu row
+// starts with a marker column, and the first row under the menu names the
+// project folder.
+function terminalPrompt(world: ScenarioWorld): { text: string; menu: readonly string[] } {
+  const lines = world.requireTuiSession().screenLines();
+  const borders = lines.flatMap((line, index) => (/^─+$/u.test(line) ? [index] : []));
+  const [top, bottom] = borders.slice(-2);
+  assert.ok(
+    top !== undefined && bottom !== undefined,
+    `pi's terminal shows no editor:\n${lines.join("\n")}`,
+  );
+  const below = lines.slice(bottom + 1);
+  const menuEnd = below.findIndex((line) => !/^(?:→| ) \S/u.test(line));
+  return {
+    text: lines
+      .slice(top + 1, bottom)
+      .join("\n")
+      .trim(),
+    menu: below.slice(0, menuEnd).map((line) => line.slice(2)),
+  };
+}
+
+Then(
+  "pi's terminal waits with {string} typed and no menu",
+  function (this: ScenarioWorld, typed: string) {
+    assert.deepStrictEqual(terminalPrompt(this), { text: typed, menu: [] });
+  },
+);
+
+Then(
+  "pi's terminal waits with {string} typed and a menu of these arguments:",
+  function (this: ScenarioWorld, typed: string, table: DataTable) {
+    const { text, menu } = terminalPrompt(this);
+    assert.deepStrictEqual(
+      { text, menu: [["argument"], ...menu.map((row) => [row])] },
+      { text: typed, menu: table.raw() },
+    );
   },
 );
 

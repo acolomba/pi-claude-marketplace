@@ -106,11 +106,7 @@ import type { NotificationRun } from "../../extensions/pi-claude-marketplace/sha
 import type { Scope } from "../../extensions/pi-claude-marketplace/shared/types.ts";
 import type { Notification } from "./notification-boundary.ts";
 import type { ExtensionToolContext } from "@earendil-works/pi-coding-agent";
-import type {
-  AutocompleteItem,
-  AutocompleteProvider,
-  AutocompleteSuggestions,
-} from "@earendil-works/pi-tui";
+import type { AutocompleteItem, AutocompleteProvider } from "@earendil-works/pi-tui";
 
 type MarketplaceRecord = ExtensionState["marketplaces"][string];
 type ImportDelegate = NonNullable<EdgeDeps["importClaudeSettings"]>;
@@ -3487,37 +3483,28 @@ describe("registerClaudePluginCommand autocomplete wrapper", () => {
     verifyBoundary();
   });
 
-  test("returns the underlying provider's suggestions unchanged (TC-7)", async (t) => {
+  test("keeps the menu closed on a command line that can run as typed (TC-10)", async (t) => {
     // arrange
     await createHermeticScope(t, "suggestions");
     const { wrap, verifyBoundary } = installAutocompleteWrapper();
-    const underlyingSuggestions = {
-      items: [{ label: "install", value: "install " }],
-      prefix: "ins",
-    } satisfies AutocompleteSuggestions;
-    const requests: [string[], number, number, { signal: AbortSignal; force?: boolean }][] = [];
     const current = {
-      getSuggestions: (lines, cursorLine, cursorCol, options) => {
-        requests.push([lines, cursorLine, cursorCol, options]);
-        return Promise.resolve(underlyingSuggestions);
-      },
+      getSuggestions: () =>
+        Promise.resolve({ items: [{ label: "hub", value: "list hub " }], prefix: "list" }),
       applyCompletion: () => {
-        throw new Error("the suggestion pass-through must not apply a completion");
+        throw new Error("a suggestion request must not apply a completion");
       },
       shouldTriggerFileCompletion: () => {
-        throw new Error("the suggestion pass-through must not test the file trigger");
+        throw new Error("a suggestion request must not test the file trigger");
       },
     } satisfies AutocompleteProvider;
     const wrapper = wrap(current);
-    const options = { signal: new AbortController().signal, force: true };
-    const expectedRequests = [[[OWN_COMMAND_LINE], 0, 23, options]];
+    const options = { signal: new AbortController().signal };
 
     // act
-    const suggestions = await wrapper.getSuggestions([OWN_COMMAND_LINE], 0, 23, options);
+    const suggestions = await wrapper.getSuggestions(["/claude:plugin list"], 0, 19, options);
 
     // assert
-    assert.deepStrictEqual(suggestions, underlyingSuggestions);
-    assert.deepStrictEqual(requests, expectedRequests);
+    assert.strictEqual(suggestions, null);
     verifyBoundary();
   });
 

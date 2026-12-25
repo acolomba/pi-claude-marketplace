@@ -1,0 +1,56 @@
+Feature: Plugin command completion
+
+  Protects what Enter and Tab do to a /claude:plugin command typed in pi's terminal, where a menu
+  offers its arguments. A local marketplace stands in for a published one.
+
+  Background:
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+
+  Scenario Outline: Enter runs a complete command as typed (TC-10)
+    When the user types "/claude:plugin <command>" in pi's terminal and presses "Enter"
+    Then pi's terminal shows this result of the command:
+      """
+      <result>
+      """
+
+    Examples:
+      | command                | result                                                                                                                                                                                                |
+      | autoapply              | Autoapply: off (default)\n\nclaude-plugins.json [user]: not set\nclaude-plugins.local.json [user]: not set\nclaude-plugins.json [project]: not set\nclaude-plugins.local.json [project]: not set |
+      | update                 | Plugin update: nothing to update                                                                                                                                                                      |
+      | reinstall              | ● fixtures [project]\n  ● demo v1.0.0 (reinstalled)\n\nPlugin reinstall: 1 success\n\n/reload to pick up changes                                                                                      |
+      | list                   | ● fixtures [project]\n  ● demo v1.0.0 (installed)\n\nPlugin list: 1 success                                                                                                                           |
+      | marketplace update     | ● fixtures [project] (skipped) {up-to-date}\n\nMarketplace update: 1 success                                                                                                                          |
+      | marketplace autoupdate | ● fixtures [project] <autoupdate>\n\nMarketplace autoupdate: 1 success                                                                                                                                |
+      | info demo@fixtures     | ● fixtures [project] <no autoupdate>\n  ● demo v1.0.0 (installed)\n    skills: demo-skill                                                                                                             |
+
+  Scenario: Enter finishes a partly typed argument and does not run the command
+    When the user types "/claude:plugin list fix" in pi's terminal and presses "Enter"
+    Then pi's terminal waits with "/claude:plugin list fixtures" typed and no menu
+
+  Scenario: Tab offers the arguments of a command that can run without one (TC-10)
+    When the user types "/claude:plugin autoapply" in pi's terminal and presses "Tab"
+    Then pi's terminal waits with "/claude:plugin autoapply" typed and a menu of these arguments:
+      | argument |
+      | on       |
+      | off      |
+
+  Scenario: Tab inserts the only argument a command can take
+    When the user types "/claude:plugin list" in pi's terminal and presses "Tab"
+    Then pi's terminal waits with "/claude:plugin list fixtures" typed and no menu
+
+  Scenario: Enter runs a command as typed after Tab opened its menu (TC-10)
+    When the user types "/claude:plugin autoapply" in pi's terminal and presses "Tab"
+    When the user types " off --scope project" in pi's terminal and presses "Enter"
+    Then pi's terminal shows this result of the command:
+      """
+      Set autoapply to off in claude-plugins.json [project].
+
+      Autoapply: off (claude-plugins.json [project])
+
+      claude-plugins.json [project]: off
+      """
