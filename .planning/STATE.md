@@ -5,16 +5,16 @@ milestone_name: Plugin Browser TUI
 current_phase: 4
 current_phase_name: Compatibility and Batch Installs
 status: executing
-stopped_at: Phase 4 is planned and checked, and main is merged. Next is 04-01.
+stopped_at: Plan 04-01 is done and checked. Next is 04-02.
 last_updated: "2026-12-25T22:13:20.046Z"
 last_activity: 2026-12-25
-last_activity_desc: Phase 4 planned in eight plans
+last_activity_desc: Plan 04-01 finished
 state_head: b26deeddd5515ec1f27d24381591c663f2f3e98e
 progress:
   total_phases: 8
   completed_phases: 3
   total_plans: 42
-  completed_plans: 34
+  completed_plans: 35
   percent: 38
 ---
 
@@ -32,9 +32,9 @@ component as a working Pi artifact.
 ## Current Position
 
 Phase: 04 — Compatibility and Batch Installs
-Plan: 1 of 8
+Plan: 2 of 8
 Status: Ready to execute
-Last activity: 2026-12-25 — Phase 4 planned in eight plans
+Last activity: 2026-12-25 — Plan 04-01 finished
 
 Progress: [████░░░░░░] 38% of the milestone (3 of 8 phases complete)
 
