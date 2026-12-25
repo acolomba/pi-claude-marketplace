@@ -908,6 +908,12 @@ cases.push(
     catalog([gits(project)], [{ ...ghp, components: [] }], [held(project, false, ghp)]),
     "X Right Enter End Up Enter Home Back Right Right Enter Back Exit",
   ),
+  // The pin has ended the fetch before Info can open, so this is Info after a fetch.
+  route(
+    "X14-info",
+    catalog([tools(project)], [{ ...remotely(ghp), market: "tools" }]),
+    "X Enter Enter Down Enter Back Back Exit",
+  ),
   route(
     "Y1-fetch",
     {
@@ -2569,6 +2575,11 @@ const branches = [
     "fetch",
     "A marker that the user moved stays there when the fetch ends",
     [["X13-mark", [], 14, "lost focus"]],
+  ],
+  [
+    "fetch",
+    "Info that opened during a fetch shows what the fetch got",
+    [["X14-info", [], 13, "stale contents"]],
   ],
   [
     "fetch-many",

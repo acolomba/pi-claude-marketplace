@@ -1,16 +1,20 @@
 /** @fileoverview Gives the open pages the current records after the browser read its data again. */
 
 import { marketPage, type MarketPage } from "./browser-list.ts";
+import { same } from "./retry.ts";
 
 import type { Scope } from "../../shared/types.ts";
 import type { InspectedPlugin } from "./info-rows.ts";
 import type { MarketplaceEntry, PluginEntry } from "./plugin-browser.ts";
 
+type DetailPage = InspectedPlugin & { readonly kind: "detail" };
+
 /** The pages that hold a record of the lists. */
 type RecordPage =
   | MarketPage
   | { readonly kind: "catalog"; readonly market: MarketplaceEntry }
-  | (InspectedPlugin & { readonly kind: "detail" })
+  | DetailPage
+  | { readonly kind: "info"; readonly of: MarketPage | DetailPage }
   | { readonly kind: "form" | "remove"; readonly detail: InspectedPlugin };
 
 /** The pages that show no record, or look it up when they are drawn. */
@@ -28,25 +32,49 @@ interface Records {
   readonly plugin: (plugin: PluginEntry) => PluginEntry | undefined;
 }
 
+function renewMarket({ market }: MarketPage, records: Records): MarketPage {
+  return marketPage(records.market(market.name, market.scope) ?? market);
+}
+
 function renewDetail<T extends InspectedPlugin>(detail: T, records: Records): T {
   return { ...detail, plugin: records.plugin(detail.plugin) ?? detail.plugin };
 }
 
 /**
  * Finds the marketplace and the plugin of every open page again, by scope and
- * name. A page keeps the record that is gone, so its text stays.
+ * name. A page keeps the record that is gone, so its text stays. The Info of a
+ * plugin waits for `renewInspection`, so that all of its text is from one time.
  */
 // fallow-ignore-next-line private-type-leak -- The page types name the fields that this module reads. The browser owns the pages.
 export function renewPages(positions: readonly OpenPage[], records: Records): void {
   for (const position of positions) {
     const { page } = position;
-    if (page.kind === "market" || page.kind === "catalog") {
+    if (page.kind === "market") {
+      position.page = renewMarket(page, records);
+    } else if (page.kind === "catalog") {
       const market = records.market(page.market.name, page.market.scope) ?? page.market;
-      position.page = page.kind === "market" ? marketPage(market) : { ...page, market };
+      position.page = { ...page, market };
+    } else if (page.kind === "info" && page.of.kind === "market") {
+      position.page = { ...page, of: renewMarket(page.of, records) };
     } else if (page.kind === "detail") {
       position.page = renewDetail(page, records);
     } else if (page.kind === "form" || page.kind === "remove") {
       position.page = { ...page, detail: renewDetail(page.detail, records) };
+    }
+  }
+}
+
+/** Gives the open pages of a plugin what was just read about it. */
+// fallow-ignore-next-line private-type-leak -- The same page types as those of `renewPages`.
+export function renewInspection(positions: readonly OpenPage[], current: InspectedPlugin): void {
+  const isOf = ({ plugin }: InspectedPlugin) =>
+    same(plugin, current.plugin) && plugin.scope === current.plugin.scope;
+  for (const position of positions) {
+    const { page } = position;
+    if (page.kind === "detail" && isOf(page)) {
+      position.page = { ...page, ...current };
+    } else if (page.kind === "info" && page.of.kind === "detail" && isOf(page.of)) {
+      position.page = { ...page, of: { ...page.of, ...current } };
     }
   }
 }

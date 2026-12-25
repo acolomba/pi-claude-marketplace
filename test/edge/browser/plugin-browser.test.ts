@@ -6108,7 +6108,9 @@ describe("free use while an operation runs", () => {
       assert.match(ended, /‹ lib\n[\s\S]*❯ Info\n/u);
       assert.ok(ended.includes("\n" + notice + "\n"), ended);
       assert.match(String(focusedRow(back)), /❯ ○ lib /u);
-      assert.deepStrictEqual(actionsOf(view), ["info", "info", "install", "info"]);
+      // The page is read again only when the lists are new.
+      const renewed = after ? ["info"] : [];
+      assert.deepStrictEqual(actionsOf(view), ["info", "info", "install", "info", ...renewed]);
     });
   }
 
@@ -7836,7 +7838,7 @@ describe("a browser that opens while the operation of an earlier one runs", () =
     }
 
     assert.deepStrictEqual(view.exits(), 0);
-    assert.deepStrictEqual(actionsOf(view), ["info"]);
+    assert.deepStrictEqual(actionsOf(view), ["info", "info"]);
     assert.match(page, /‹ lib\n[\s\S]*\n✓ Installed app\.\n/u);
     assert.equal(focusedRow(list), "❯ ○ lib (available)  @tools  [project]");
     assert.doesNotMatch(list, /○ app/u);
@@ -8296,5 +8298,286 @@ describe("Retry of a change", () => {
     // assert
     assert.ok(page.includes("⊘ " + text + "\n"), page);
     assert.equal(view.session.messages[0]?.mayRetry, false);
+  });
+});
+
+describe("pages that are open when an operation ends", () => {
+  const before = plugin({ status: "remote", version: undefined, fetchable: true });
+  const after = plugin({ fetchable: true });
+  const unknown = "Compatibility unknown until the source is fetched.";
+  const old: BrowserResult = outcome({
+    info: { name: "fmt", status: "remote", componentsResolved: false },
+  });
+  const current: BrowserResult = outcome();
+
+  /**
+   * A browser whose fetch waits for `finish`. Its Info reads give `old` before
+   * that. After it they give `read`, so that a test can hold or break them.
+   */
+  function fetching(
+    read: () => Promise<BrowserResult> = () => Promise.resolve(current),
+    overrides: Partial<PluginBrowserOptions> = {},
+  ) {
+    const go = delayedCommand();
+    let isOver = false;
+    const other = plugin({ name: "lib" });
+    const view = setup([market([before, other])], {
+      refresh: () => Promise.resolve([market([after, other])]),
+      perform(selection) {
+        if (selection.action !== "info") {
+          return go.promise;
+        }
+
+        if (selection.plugin !== "fmt") {
+          return answer(selection);
+        }
+
+        return isOver ? read() : Promise.resolve(old);
+      },
+      ...overrides,
+    });
+    const finish = async () => {
+      isOver = true;
+      go.resolve(outcome({ reload: false }));
+      await setImmediate();
+      return view.screen();
+    };
+
+    return { view, finish };
+  }
+
+  /** Opens the page of the plugin, starts its fetch and opens Info. */
+  const toInfo = [enter, enter, end, enter];
+
+  test("PBC-05: Info that opened during the fetch shows what the fetch got", async () => {
+    // arrange
+    const { view, finish } = fetching();
+    const held = await view.press(...toInfo);
+
+    // act
+    const info = await finish();
+    const page = await view.press(escape);
+    const again = await view.press(end, enter);
+
+    // assert
+    assert.ok(held.includes("Status: remote") && held.includes(unknown), held);
+    for (const text of [info, again]) {
+      assert.match(text, /‹ Info\n○ fmt@tools \[project\]\nVersion: 1\nStatus: available\n/u);
+      assert.match(text, /\nSkills · supported\nMCP servers · supported\n/u);
+      assert.ok(!text.includes(unknown), text);
+    }
+
+    assert.match(info, /\n✓ Fetched fmt\.\n/u);
+    assert.match(page, /‹ fmt\n[\s\S]*Components: Skills, MCP servers\n[\s\S]*❯ Info\n/u);
+  });
+
+  test("PBC-05: a page that opened again during the fetch shows what the fetch got", async () => {
+    // arrange
+    const { view, finish } = fetching();
+    const held = await view.press(enter, enter, escape, enter, end);
+
+    // act
+    const page = await finish();
+
+    // assert
+    assert.doesNotMatch(held, /Components: /u);
+    assert.match(page, /Components: Skills, MCP servers\n[\s\S]*❯ Info\n✓ Fetched fmt\.\n/u);
+  });
+
+  test("PBC-05: a fetch of the marketplace renews Info of one of its plugins", async () => {
+    // arrange
+    const { view, finish } = fetching();
+    await view.press(right, right, enter, down, enter, escape);
+
+    // act
+    const held = await view.press(left, left, enter, end, enter);
+    const info = await finish();
+
+    // assert
+    assert.ok(held.includes("Fetching tools…") && held.includes(unknown), held);
+    assert.match(info, /‹ Info\n[\s\S]*Status: available\n[\s\S]*Skills · supported\n/u);
+  });
+
+  test("PBO-02: an installation renews the open Info of another plugin", async () => {
+    // arrange
+    const read = (description: string) =>
+      Promise.resolve(
+        outcome({
+          info: { name: "lib", status: "available", description, componentsResolved: false },
+        }),
+      );
+    const reads = { lib: read("Old text") };
+    const { view, finish } = heldBrowser({}, reads);
+    const held = await view.press(...toInstall, escape, escape, down, enter, end, enter);
+
+    // act
+    reads.lib = read("New text");
+    await finish([market([plugin({ name: "lib", version: "2" })])]);
+
+    // assert
+    assert.match(held, /Version: 1\nStatus: available\nOld text\n/u);
+    assert.match(view.screen(), /Version: 2\nStatus: available\nNew text\n/u);
+  });
+
+  test("PBC-05: a page that was being read when the fetch ended is read again", async () => {
+    // arrange
+    const first = delayedCommand();
+    const go = delayedCommand();
+    const reads = [Promise.resolve(old), first.promise, Promise.resolve(current)];
+    const { view } = fetching(undefined, {
+      perform: (selection) =>
+        selection.action === "info" ? (reads.shift() ?? answer(selection)) : go.promise,
+    });
+    await view.press(enter, enter, escape, enter);
+    go.resolve(outcome({ reload: false }));
+    await setImmediate();
+
+    // act
+    first.resolve(old);
+    await setImmediate();
+
+    // assert
+    assert.match(view.screen(), /‹ fmt\n[\s\S]*Components: Skills, MCP servers\n/u);
+  });
+
+  for (const { title, read } of [
+    { title: "breaks", read: () => Promise.reject(new Error("private")) },
+    { title: "fails", read: () => Promise.resolve(outcome({ info: undefined })) },
+  ]) {
+    test("PBC-05: Info stays as it was when the read after the fetch " + title, async () => {
+      // arrange
+      const { view, finish } = fetching(read);
+      const held = await view.press(...toInfo);
+
+      // act
+      const info = await finish();
+
+      // assert
+      const textOf = (screen: string) =>
+        screen.slice(screen.indexOf("‹ Info"), screen.indexOf(unknown) + unknown.length);
+      assert.match(textOf(info), /Status: remote\n[\s\S]*fetched\.$/u);
+      assert.equal(textOf(info), textOf(held));
+      assert.match(info, /\n✓ Fetched fmt\.\n/u);
+    });
+  }
+
+  test("PBO-02: the user goes on during the read after the fetch, and it moves nothing", async () => {
+    // arrange
+    const read = delayedCommand();
+    const { view, finish } = fetching(() => read.promise);
+    await view.press(...toInfo);
+    const waiting = await finish();
+    const field = await view.press(escape, escape, "l", "i", left);
+
+    // act
+    read.resolve(current);
+    await setImmediate();
+
+    // assert
+    assert.doesNotMatch(waiting, /Working|Fetching/u);
+    assert.match(field, /⌕ li\n[\s\S]*○ lib/u);
+    assert.equal(view.screen(), field);
+    assert.match(await view.press("x"), /⌕ lxi\n/u);
+  });
+
+  test("PBO-02: Info that opened during the read after the fetch gets its data", async () => {
+    // arrange
+    const read = delayedCommand();
+    const { view, finish } = fetching(() => read.promise);
+    await view.press(...toInfo);
+    await finish();
+    await view.press(escape, enter);
+
+    // act
+    read.resolve(current);
+    await setImmediate();
+
+    // assert
+    assert.match(view.screen(), /‹ Info\n[\s\S]*Skills · supported\n/u);
+  });
+
+  test("PBO-02: Info keeps its scroll position when its text changes", async () => {
+    // arrange
+    const read = (word: string) => {
+      const description = Array.from({ length: 200 }, (_, index) => word + String(index)).join(" ");
+      return Promise.resolve(
+        outcome({
+          info: { name: "lib", status: "available", description, componentsResolved: false },
+        }),
+      );
+    };
+
+    const reads = { lib: read("old") };
+    const { view, finish } = heldBrowser({}, reads);
+    view.terminal.rows = 20;
+    const opened = [...toInstall, escape, escape, down, enter, end, enter];
+    const held = await view.press(...opened, down, down, down, down);
+
+    // act
+    reads.lib = read("new");
+    await finish(mixed(["lib"], ["app"]));
+    const moved = view.screen();
+
+    // assert
+    assert.match(held, /old\d[\s\S]*\n5\u201316 of 18\n/u);
+    assert.match(moved, /new\d[\s\S]*\n5\u201316 of 18 /u);
+  });
+
+  test("PBO-02: a slow read cannot overwrite what a later operation read", async () => {
+    // arrange
+    const slow = delayedCommand();
+    const reads = [slow.promise, Promise.resolve(current)];
+    const { view, finish } = fetching(() => reads.shift() ?? Promise.resolve(current));
+    await view.press(...toInfo);
+    await finish();
+    const page = await view.press(escape, up, enter);
+
+    // act
+    slow.resolve(old);
+    await setImmediate();
+
+    // assert
+    assert.deepStrictEqual(actionsOf(view), ["info", "fetch", "info", "fetch", "info"]);
+    assert.match(page, /Components: Skills, MCP servers\n/u);
+    assert.equal(view.screen(), page);
+  });
+
+  test("PBO-02: a browser that closed during the read draws nothing", async () => {
+    // arrange
+    const read = delayedCommand();
+    const { view, finish } = fetching(() => read.promise);
+    await view.press(...toInfo);
+    await finish();
+    await view.press(closeInput);
+    const frames = view.frames();
+
+    // act
+    read.resolve(current);
+    await setImmediate();
+
+    // assert
+    assert.equal(view.frames(), frames);
+    assert.equal(view.screen(), "");
+  });
+
+  test("PBO-02: an operation renews the open Info of a marketplace", async () => {
+    // arrange
+    const source = "https://example.com/" + "a".repeat(100);
+    const go = delayedCommand();
+    const view = setup([market([before], { source: source + "/old" })], {
+      refresh: () => Promise.resolve([market([after], { source: source + "/new" })]),
+      perform: () => go.promise,
+    });
+    const held = await view.press(right, right, enter, end, enter, up, enter);
+
+    // act
+    go.resolve(outcome({ reload: false }));
+    await setImmediate();
+
+    // assert
+    const shown = (screen: string) => screen.replaceAll("\n", "");
+    assert.match(held, /‹ Info\ntools \[project\]\nSource:/u);
+    assert.match(shown(held), /a\/old/u);
+    assert.match(shown(view.screen()), /a\/new/u);
   });
 });

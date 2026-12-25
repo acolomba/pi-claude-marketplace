@@ -168,3 +168,12 @@ When(
     await this.requireTuiSession().waitForScreen(isOpen, HOST_MS, "row " + row);
   },
 );
+
+/** The browser reads the plugin of an open page after it shows the result. */
+Then(
+  "the open page of the plugin browser gets the row {string}",
+  async function (this: ScenarioWorld, row: string) {
+    const hasRow = (lines: readonly string[]) => lines.some((line) => line.trim() === row);
+    await this.requireTuiSession().waitForScreen(hasRow, HOST_MS, "row " + row);
+  },
+);

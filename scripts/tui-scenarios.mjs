@@ -1701,6 +1701,7 @@ const onlyInPi = new Set([
   "Catalog text cannot forge an action",
   "Closing during installation lets the real command finish once",
   "Closing the browser cancels the fetch that runs",
+  "Info that opened during a fetch shows what the fetch got",
   "Install works on a page whose marketplace left the scope meanwhile",
   "Interrupting the browser returns control to Pi",
   "JSON mode directs both browser commands to list",

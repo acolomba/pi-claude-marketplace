@@ -350,3 +350,52 @@ Feature: Plugin TUI fetch
       ⊘ Fetch canceled for ghp. See Messages.
       1\u20133 of 3
       """
+
+  Scenario: Info that opened during a fetch shows what the fetch got
+    Given the git repository "ghp" holds these plugins:
+      | name | version | path |
+      | ghp  | 1.0.0   |      |
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins from git repositories:
+      | name | source kind | repository | pinned |
+      | ghp  | github      | ghp        | false  |
+    Given the marketplace "tools" is added to the project scope
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Enter" in the plugin browser
+    When the user presses "Enter" while the read of the plugin is pending
+    When the user presses "Down" while the browser works and sees "❯ Info"
+    When the user presses "Enter" while the browser works and sees "Compatibility unknown until the source is fetched."
+    Then the plugin browser shows these rows:
+      """
+      ‹ Info
+      ◌ ghp@tools [project]
+      Version: unknown
+      Status: remote
+      No description provided.
+      Compatibility unknown until the source is fetched.
+      Fetching ghp…   Cancel ^X
+      """
+    When the pending browser read finishes
+    Then the open page of the plugin browser gets the row "Skills · supported"
+    Then the plugin browser shows these rows:
+      """
+      ‹ Info
+      ○ ghp@tools [project]
+      Version: 1.0.0
+      Status: available
+      No description provided.
+      Skills · supported
+      ✓ Fetched ghp.
+      """
+    When the user presses "Escape" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ ghp
+      Status:       ○ available
+      Marketplace:  tools
+      Version:      1.0.0
+      Components: Skills
+      Install
+      Fetch
+      ❯ Info
+      """

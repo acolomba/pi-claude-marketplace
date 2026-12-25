@@ -1,7 +1,10 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import { renewPages } from "../../../extensions/pi-claude-marketplace/edge/browser/open-pages.ts";
+import {
+  renewInspection,
+  renewPages,
+} from "../../../extensions/pi-claude-marketplace/edge/browser/open-pages.ts";
 
 import type {
   MarketplaceEntry,
@@ -107,6 +110,23 @@ describe("renewPages", () => {
     });
   }
 
+  test("PBO-02: renews the Info of a marketplace and leaves that of a plugin", () => {
+    // arrange
+    const ofPlugin = { kind: "info", of: detail } as const;
+    const positions = [
+      { page: { kind: "info", of: { kind: "market", market: old, installed: [] } } },
+      { page: ofPlugin },
+    ] as const;
+    const renewed = positions.map((position) => ({ ...position }));
+
+    // act
+    renewPages(renewed, records(fresh));
+
+    // assert
+    const of = { kind: "market", market: fresh, installed: ["app", "lib"] };
+    assert.deepStrictEqual(renewed, [{ page: { kind: "info", of } }, { page: ofPlugin }]);
+  });
+
   test("PBO-02: the pages of a marketplace that is gone keep it", () => {
     // arrange
     const positions = pages()
@@ -131,5 +151,57 @@ describe("renewPages", () => {
 
     // assert
     assert.ok(positions.every(({ page }, index) => page === before[index]));
+  });
+});
+
+describe("renewInspection", () => {
+  const read: PluginInfoRow = { ...info, status: "installed", description: "New" };
+
+  test("PBC-05: gives the page and the Info of a plugin what was read", () => {
+    // arrange
+    const positions = [{ page: detail }, { page: { kind: "info", of: detail } }] as const;
+    const renewed = positions.map((position) => ({ ...position }));
+
+    // act
+    renewInspection(renewed, { plugin: current, info: read });
+
+    // assert
+    const now = { kind: "detail", plugin: current, info: read };
+    assert.deepStrictEqual(renewed, [{ page: now }, { page: { kind: "info", of: now } }]);
+  });
+
+  for (const [title, other] of [
+    ["name", { name: "lib" }],
+    ["marketplace", { marketplace: "more" }],
+    ["scope", { scope: "user" }],
+  ] as const) {
+    test("PBC-05: leaves the pages of a plugin with another " + title, () => {
+      // arrange
+      const page = { ...detail, plugin: plugin(other) };
+      const positions = [{ page }, { page: { kind: "info", of: page } }] as const;
+      const renewed = positions.map((position) => ({ ...position }));
+
+      // act
+      renewInspection(renewed, { plugin: current, info: read });
+
+      // assert
+      assert.deepStrictEqual(renewed, [...positions]);
+    });
+  }
+
+  test("PBC-05: leaves a form with what the user confirms, and the Info of a marketplace", () => {
+    // arrange
+    const of = { kind: "market", market: old, installed: [] } as const;
+    const positions = [...pages(), { page: { kind: "info", of } }] as const;
+    const renewed = positions
+      .filter(({ page }) => page.kind !== "detail")
+      .map((position) => ({ ...position }));
+    const before = structuredClone(renewed);
+
+    // act
+    renewInspection(renewed, { plugin: current, info: read });
+
+    // assert
+    assert.deepStrictEqual(renewed, before);
   });
 });

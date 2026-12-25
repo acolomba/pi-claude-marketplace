@@ -162,6 +162,10 @@ const rowFaults = {
         .replace(/⊖ (.+) · unsupported.*$/u, "$1 · supported")
         .replace(/Compatibility unknown.*$/u, "Skills · supported"),
     ),
+  "stale contents": (lines) =>
+    lines.map((line) =>
+      line.replace("Skills · supported", "Compatibility unknown until the source is fetched."),
+    ),
   "stale state": (lines) => {
     const fact = lines.findIndex((line) => line.includes("Runtime: MCP server: web "));
     assert.ok(fact >= 0, "missing server fact");

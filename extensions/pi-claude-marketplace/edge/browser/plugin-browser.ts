@@ -18,7 +18,7 @@ import { caption, clean, cleanLine, cut, plain, proseRows, safeProse } from "./b
 import { componentSummary, infoRows, marks, pageNote, pluginId, statusWords } from "./info-rows.ts";
 import { clearQuestion, messagePage, messageRows, messagesIn, perWidth } from "./message-rows.ts";
 import { noticeRows } from "./notice-rows.ts";
-import { renewPages } from "./open-pages.ts";
+import { renewInspection, renewPages } from "./open-pages.ts";
 import {
   fetchEnd,
   progressAfter,
@@ -205,6 +205,11 @@ type Choice = Pick<Form, "scope" | "scopes" | "local">;
 interface BulkPage {
   readonly kind: "actions" | "scopes";
 }
+/** The Info of a plugin or a marketplace. Each frame takes its text from the record. */
+interface InfoPage {
+  readonly kind: "info";
+  readonly of: Detail | MarketPage;
+}
 /** The question before Clear removes every message. */
 interface Clearing {
   readonly kind: "clear";
@@ -219,6 +224,8 @@ type Page =
   | { readonly kind: "message"; readonly message: Message }
   | Clearing
   | BulkPage
+  | InfoPage
+  /** A text that stays as it was read. */
   | { kind: "document"; lines: DocumentLine[] };
 type ListRecord = PluginEntry | MarketPage | FilterRow | Message;
 interface Position {
@@ -401,6 +408,16 @@ function labelFor(p: PluginEntry, width: number, showMarket: boolean) {
     name: cut(raw, room - visibleWidth(head + tail)),
     suffix: (show ? word : "") + tail,
   };
+}
+
+function marketTitle({ name, scope, layer }: MarketplaceEntry): string {
+  return clean(name) + " [" + scope + "]" + layer;
+}
+
+function infoLines({ of }: InfoPage): DocumentLine[] {
+  return of.kind === "detail"
+    ? infoRows(of, "info")
+    : [marketTitle(of.market), "Source: " + of.market.source];
 }
 
 /** Whether a page asks before it removes something. Its first button is Cancel (TUI-S44). */
@@ -587,6 +604,7 @@ export class PluginBrowser {
     offer?: OfferCheck,
   ): Promise<void> {
     const epoch = ++this.epoch;
+    const { markets } = this;
     this.reading = true;
     this.dropFrame();
     return this.options
@@ -601,6 +619,9 @@ export class PluginBrowser {
         } else {
           // A result can have renewed the lists during the read.
           open({ kind: "detail", plugin: this.find(plugin, plugin.scope) ?? plugin, info });
+          if (this.markets !== markets) {
+            void this.inspectOpen();
+          }
         }
       })
       .catch(() => {
@@ -619,6 +640,31 @@ export class PluginBrowser {
           this.options.tui.requestRender();
         }
       });
+  }
+  /**
+   * PBC-05: reads the plugin of the open pages again after an operation. The user
+   * goes on meanwhile, and a failed read changes nothing. A form does not need it:
+   * only an install shows Info, which it reads as an offer of its own.
+   */
+  private async inspectOpen(): Promise<void> {
+    const { markets } = this;
+    const page = this.positions().find(({ page: { kind } }) => kind === "detail")?.page;
+    const plugin = page?.kind === "detail" && this.find(page.plugin, page.plugin.scope);
+    if (!plugin) {
+      return;
+    }
+
+    const read = this.options.perform(keyFor(plugin, "info"));
+    const info = await read.then((result) => result.info).catch(() => undefined);
+    // A later operation reads the plugin again itself.
+    if (info?.name === plugin.name && info.status !== "failed" && this.markets === markets) {
+      renewInspection(this.positions(), { plugin, info });
+      this.redraw();
+    }
+  }
+  /** Every open page, with the one that shows at the end. */
+  private positions(): Position[] {
+    return [...this.stack, this.position];
   }
   /** The entries that the current state asks for, even before the next frame. */
   private entries(): readonly ListEntry<ListRecord>[] {
@@ -831,15 +877,14 @@ export class PluginBrowser {
         },
       },
     ];
-    const title = clean(market.name) + " [" + market.scope + "]" + market.layer;
     if (
       visibleWidth(clean(market.source)) > this.width - 16 ||
-      visibleWidth(title) > this.width - 5
+      visibleWidth(marketTitle(market)) > this.width - 5
     ) {
       items.push({
         label: "Info",
         run: () => {
-          this.push({ kind: "document", lines: [title, "Source: " + market.source] });
+          this.push({ kind: "info", of: page });
         },
       });
     }
@@ -902,7 +947,7 @@ export class PluginBrowser {
     items.push({
       label: "Info",
       run: () => {
-        this.push({ kind: "document", lines: infoRows(detail, "info") });
+        this.push({ kind: "info", of: detail });
       },
     });
     return items;
@@ -1230,6 +1275,7 @@ export class PluginBrowser {
       case "filters":
       case "catalog":
       case "document":
+      case "info":
         return [];
       case "actions":
         return this.bulkItems();
@@ -1479,6 +1525,8 @@ export class PluginBrowser {
     work.isRunning = false;
     if (isThere) {
       await this.showResult(command, outcome, { isFresh: markets !== undefined, hasMoved });
+    } else if (markets) {
+      void this.inspectOpen();
     }
 
     return true;
@@ -1544,7 +1592,7 @@ export class PluginBrowser {
    * and its marked item. Returns whether another record has the marker.
    */
   private renew(markets: readonly MarketplaceEntry[]): boolean {
-    const positions = [...this.stack, this.position];
+    const positions = this.positions();
     const labels = positions.map(({ page, cursor }) => this.actions(page)[cursor]?.label);
     const { id } = this.position;
     this.dropFrame();
@@ -1616,7 +1664,7 @@ export class PluginBrowser {
       page.kind === "detail" && hasMoved
         ? this.actions(page)[this.position.cursor]?.label
         : undefined;
-    const route = [...this.stack, this.position];
+    const route = this.positions();
     const previous = route.find((position) => position.page.kind === "detail");
     if (this.tab === "Messages" && !previous) {
       // A retry leads to its own message, which is the newest.
@@ -1822,6 +1870,7 @@ export class PluginBrowser {
     const { kind } = this.page;
     return (
       kind === "document" ||
+      kind === "info" ||
       kind === "message" ||
       isQuestion(this.page) ||
       (kind === "form" && this.scroller !== undefined)
@@ -2038,7 +2087,7 @@ export class PluginBrowser {
       this.place(next, sheet);
     } else if (direction) {
       this.turnPage(direction);
-    } else if (page.kind === "document" || isQuestion(page)) {
+    } else if (page.kind === "document" || page.kind === "info" || isQuestion(page)) {
       this.scrollTo(offset + delta);
     } else {
       this.moveTo(cursor + delta, delta);
@@ -2114,12 +2163,13 @@ export class PluginBrowser {
       case "message":
         return "Message";
       case "document":
+      case "info":
         return "Info";
       case "detail":
         return clean(page.plugin.name);
       case "market":
       case "catalog":
-        return clean(page.market.name) + " [" + page.market.scope + "]" + page.market.layer;
+        return marketTitle(page.market);
       case "form":
         return caption(page.operation) + " · " + clean(page.detail.plugin.name);
       case "remove":
@@ -2400,6 +2450,8 @@ export class PluginBrowser {
         return this.message(this.current(page.message), space);
       case "document":
         return this.document(page.lines.map(cleanLine), space);
+      case "info":
+        return this.document(infoLines(page).map(cleanLine), space);
       case "detail":
         return [...this.details(page, space), ...this.buttons()];
       case "market": {

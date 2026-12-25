@@ -53,6 +53,7 @@
   ["X4-keep","adapter","65cb8c54ca2af5fff75e1f15247bfba79a7275c558ecd51a7ba58562e54e0653",19,"the plugin browser shows these rows:","ignored query","plugin/picker.steps.ts:352",24],
   ["X5-fail","adapter","78d070a61589367a127ecdd2fcc2ed20a2d9b6f62a0a32d7efc3ae1789d98841",12,"the plugin browser shows these rows:","lost action","plugin/picker.steps.ts:352",17],
   ["X13-mark","adapter","becd83e851c04ed5a33a8df11c6a275ac73e365f4626f38bf809776c77f3a86a",14,"the plugin browser shows these rows:","lost focus","plugin/picker.steps.ts:352",20],
+  ["X14-info","adapter","e841ccb8b0eb41fe69bbedc81e3e82b3a4752154c800db0e5ab02db99a72984c",13,"the plugin browser shows these rows:","stale contents","plugin/picker.steps.ts:352",15],
   ["F1","adapter","cdb04bf37279d15235bf23c9d5fea79c03b6b6caa7e628d404adb6ae2731f572",13,"the plugin browser shows these rows:","ignored scope","plugin/picker.steps.ts:352",29],
   ["N12","adapter","bb36b0ef917995e9546a40c2c1a98d1085997bd66e9bfff1f03678fec288df7c",11,"the plugin browser shows these rows:","lost focus","plugin/picker.steps.ts:352",13],
   ["F21","adapter","e692e721eea7b5c1ef357d44f09447afff913de3f37b59cc68a48dc41465d0bf",6,"the plugin browser shows these rows:","ignored scope","plugin/picker.steps.ts:352",17],
