@@ -2222,9 +2222,12 @@ test("a removal whose preview is out of date says to review it again", async (t)
 
   // act
   const rows = await browser.choose();
+  browser.press(escape, right, right);
+  const message = await browser.choose();
 
   // assert
-  assert.equal(rows.at(-1), "⊘ " + sentence);
+  assert.equal(rows.at(-1), "⊘ " + sentence + " See Messages.");
+  assert.ok(message.includes("Retry"), message.join("\n"));
   await browser.close();
 });
 
