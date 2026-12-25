@@ -59,7 +59,7 @@ coverage:
     requirement: PBO-06
     verification:
       - kind: manual_procedural
-        ref: "the README sentences tried in a harness session, except a busy session and a failed reload"
+        ref: "the README sentences tried in a harness session. Cancel, closing during a fetch and a busy session are proved by X9-cancel, X11-closed and Z4-busy, and a failed reload was not tried"
         status: pass
     human_judgment: true
     rationale: "It is a prohibition of the plan. 03-CASES.md says where to look."
