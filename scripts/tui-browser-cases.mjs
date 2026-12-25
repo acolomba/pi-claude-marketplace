@@ -682,8 +682,8 @@ cases.push(
   route(
     "R13-overflow",
     overflow,
-    form + " Enter End Back Enter " + cancel,
-    "Pi skips eleven installed dependencies and stages duplicate agents. D-PBT-05 opens the full result until Phase 3.",
+    form + " Enter Enter Back Back Right Right Right Enter End Back Exit",
+    "Pi skips eleven installed dependencies and stages duplicate agents.",
   ),
   route(
     "R14-control",
@@ -700,8 +700,8 @@ cases.push(
   route(
     "R14-long",
     overflow,
-    scopedDetail + " Enter Enter End Back Back Back Back Exit",
-    "Only Pi holds the read and acknowledges Down. D-PBT-05 opens the full result until Phase 3.",
+    scopedDetail + " Enter Enter Back Back Back Right Enter End Back Exit",
+    "Only Pi holds the read and acknowledges Down.",
   ),
   route(
     "D6",
@@ -1720,7 +1720,7 @@ const branches = [
   [
     "install-results",
     "A long installation result keeps its last warning reachable",
-    [["R13-overflow", [], 34, "lost result"]],
+    [["R13-overflow", [], 34, "lost final warning"]],
   ],
   [
     "install-results",

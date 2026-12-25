@@ -390,6 +390,14 @@ export function stripMessages(lines: readonly string[]): string | undefined {
   return /Messages(?: \(\d+\+?\))?/u.exec(lines[1] ?? "")?.[0];
 }
 
+/** The whole text of the message whose page these trimmed rows show. */
+export function messageText(rows: readonly string[]): string {
+  const facts = rows.findIndex((row) => row.startsWith("Scope: "));
+  assert.equal(rows[0], "‹ Message");
+  assert.ok(facts > 1, rows.join("\n"));
+  return rows.slice(1, facts).join(" ");
+}
+
 /** All content rows but the controls, including the focus marker, notice and range. */
 export function currentPickerScreen(tui: PiTuiSession): string[] {
   const lines = tui.screenLines();

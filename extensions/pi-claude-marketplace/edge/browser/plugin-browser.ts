@@ -15,6 +15,7 @@ import {
 import { caption, clean, cleanLine, cut, plain, proseRows, safeProse } from "./browser-text.ts";
 import { componentSummary, infoRows, marks, pageNote, pluginId, statusWords } from "./info-rows.ts";
 import { clearQuestion, messagePage, messageRows, messagesIn, perWidth } from "./message-rows.ts";
+import { noticeRows } from "./notice-rows.ts";
 import { PointerTracker } from "./pointer.ts";
 import { shownCommand, shownText } from "./shown-command.ts";
 import { tabAfter, tabs, tabStrip } from "./tab-strip.ts";
@@ -142,7 +143,7 @@ type Page =
   | Form
   | { readonly kind: "message"; readonly message: Message }
   | Clearing
-  | { kind: "document"; lines: DocumentLine[]; result?: boolean };
+  | { kind: "document"; lines: DocumentLine[] };
 type ListRecord = PluginEntry | MarketPage | FilterRow | Message;
 interface Position {
   readonly page: Page;
@@ -347,7 +348,8 @@ export class PluginBrowser {
   private reading = false;
   private writing = false;
   private pending: Promise<void> | undefined;
-  private notice: { readonly lines: string[]; presented: boolean } | undefined;
+  private notice:
+    { readonly text: string; readonly isError: boolean; presented: boolean } | undefined;
   /** The rows that the last frame gave to the notice. */
   private noticeRows = 0;
   // The rows of a page that is not a list.
@@ -937,38 +939,36 @@ export class PluginBrowser {
       };
     }
 
-    const lines = this.report(selection, form, result);
+    const markets = this.closed ? undefined : await this.options.refresh().catch(() => undefined);
+    const isStale = !markets && this.isOpen();
+    const { text, isError } = this.report(selection, form, result, isStale);
     if (this.closed) {
       return;
     }
 
-    this.notice = { lines, presented: false };
-    try {
-      const markets = await this.options.refresh();
-      if (this.isOpen()) {
-        this.reconcile(markets, selection, result);
-      }
-    } catch {
-      if (!this.isOpen()) {
-        return;
-      }
-
-      this.markets = [];
-      this.lists = createBrowserList(this.markets);
-      this.stack.length = 0;
-      this.position = newPosition({
-        kind: "document",
-        result: true,
-        lines: [...this.notice.lines, "Could not refresh the browser. Close it and try again."],
-      });
-      this.notice = undefined;
+    this.notice = { text, isError, presented: false };
+    if (markets) {
+      this.reconcile(markets, selection, result);
+    } else {
+      this.leaveForm();
+    }
+  }
+  /** Keeps the old lists and goes back from the form or the read that led to the operation. */
+  private leaveForm(): void {
+    while (["form", "remove", "document"].includes(this.page.kind)) {
+      this.back();
     }
   }
   /**
    * PBO-04: the session gets one message for each operation and the reload that
    * it needs, also when the browser closed before the result came.
    */
-  private report(selection: PickerResult, form: Form, result: BrowserResult): string[] {
+  private report(
+    selection: PickerResult,
+    form: Form,
+    result: BrowserResult,
+    isStale: boolean,
+  ): { readonly text: string; readonly isError: boolean } {
     const { session } = this.options;
     if (result.reload) {
       session.changed();
@@ -976,21 +976,21 @@ export class PluginBrowser {
 
     const summary = result.success
       ? past[form.operation] + " " + clean(selection.plugin) + this.resultTarget(form) + "."
-      : clean(result.text);
-    const notes = (result.notes ?? []).flatMap((note) =>
-      note.split("\n").map(clean).filter(Boolean),
-    );
+      : result.text;
+    const notes = (result.notes ?? []).flatMap((note) => note.split("\n"));
+    const warning = isStale ? "Could not refresh the browser. Close it and try again." : "";
+    const text = [summary, ...notes, warning].map(shownText).filter(Boolean).join(" ");
     const isError = !result.success && result.declaration !== "added";
     const { action, plugin, marketplace, scope, local = false } = selection;
     session.add({
-      lines: [[summary, ...notes].map(shownText).join(" ")],
+      lines: [text],
       isError,
       scopes: [scope],
       commands: [shownText(shownCommand(selection))],
       selection: { action, plugin, marketplace, scope, local },
       from: form.detail.plugin.scope,
     });
-    return [(isError ? "⊘ " : "✓ ") + summary, ...notes];
+    return { text, isError };
   }
   private restoreList(root: Position, catalog: Position | undefined): boolean {
     if (catalog?.page.kind !== "catalog") {
@@ -1450,7 +1450,7 @@ export class PluginBrowser {
       case "message":
         return "Message";
       case "document":
-        return page.result ? "Result" : "Info";
+        return "Info";
       case "detail":
         return clean(page.plugin.name);
       case "market":
@@ -1679,16 +1679,8 @@ export class PluginBrowser {
 
     return lines;
   }
-  private document(lines: readonly DocumentLine[], room: number, result = false): Line[] {
-    const width = this.width - 9;
-    const rows = lines.flatMap((line, index) => {
-      if (result && index === 0 && typeof line === "string") {
-        const color = line.startsWith("✓") ? "accent" : "error";
-        return wrapTextWithAnsi(line, width).map((row) => this.options.theme.fg(color, row));
-      }
-
-      return proseRows(line, width);
-    });
+  private document(lines: readonly DocumentLine[], room: number): Line[] {
+    const rows = lines.flatMap((line) => proseRows(line, this.width - 9));
     const visible = this.textWindow(rows, room);
     return this.scroller ? this.withScrollbar(visible, this.scroller) : visible;
   }
@@ -1725,7 +1717,7 @@ export class PluginBrowser {
       case "message":
         return this.message(page.message, space);
       case "document":
-        return this.document(page.lines.map(cleanLine), space, page.result);
+        return this.document(page.lines.map(cleanLine), space);
       case "detail":
         return [...this.details(page, space), ...this.buttons()];
       case "market": {
@@ -1954,7 +1946,9 @@ export class PluginBrowser {
 
     const rows = entries
       .slice(offset, end)
-      .flatMap((entry, index) => this.entryRows(entry, offset + index));
+      .flatMap((entry, index) => this.entryRows(entry, offset + index))
+      // One message can be taller than the list. Its page has the rest.
+      .slice(0, room);
     if (shown === total) {
       return [...lines, ...rows];
     }
@@ -2107,26 +2101,17 @@ export class PluginBrowser {
 
     return [this.rangeRow(), "  " + this.muted(this.hint()), "  " + this.muted(help.join(" · "))];
   }
-  private feedback(): string[] {
+  /** What stands above the range, in at most so many rows. */
+  private feedback(most: number): string[] {
     if (this.reading || this.writing) {
       return ["  Working…"];
     }
 
     if (this.notice) {
-      const text = this.notice.lines.join(" ");
-      const wrapped = wrapTextWithAnsi(text.slice(2), this.width - 5);
-      if (wrapped.length > 2) {
-        this.push({ kind: "document", result: true, lines: this.notice.lines });
-        this.notice = undefined;
-        return [""];
-      }
-
+      const { text, isError } = this.notice;
       this.notice.presented = true;
-      const color = text.startsWith("✓") ? "accent" : "error";
-      return wrapped.map(
-        (line, i) =>
-          "  " + this.options.theme.fg(color, (i === 0 ? text.slice(0, 2) : "  ") + line),
-      );
+      const rows = noticeRows({ text, isError, width: this.width, rows: Math.min(2, most) });
+      return rows.map((row) => "  " + this.options.theme.fg(isError ? "error" : "accent", row));
     }
 
     if (this.page.kind === "root" && ["Browse", "Installed"].includes(this.tab)) {
@@ -2170,7 +2155,8 @@ export class PluginBrowser {
         .map((line) => cut(line, width));
     }
 
-    const notices = this.feedback().slice(0, Math.min(6, height - 17));
+    const most = Math.min(6, height - 17);
+    const notices = this.feedback(most).slice(0, most);
     // A press clears the notice. Its rows stay free until the release, so that the
     // release finds the same target (TUI-S81).
     while (this.pointer.capturing && notices.length < this.noticeRows) {
@@ -2205,7 +2191,6 @@ export class PluginBrowser {
 
     lines.push(...notices, ...this.footer());
     this.placeTargets(lines);
-    // Set last, because a long result opens its own page and drops the frame before it.
     this.columns = columns;
     return lines.map((line) => cut(textOf(line), width - 1));
   }

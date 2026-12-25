@@ -1225,6 +1225,45 @@ for (const [fault, message] of [
   });
 }
 
+for (const [change, message] of [
+  ["the installation", "Already installed in project scope: alpha."],
+  ["another source", "The marketplace changed. Check the offer again."],
+] as const) {
+  test("refuses an old offer after a refresh that failed and " + change, async (t) => {
+    // arrange
+    const cwd = await seedOffer(t);
+    const config = locationsFor("project", cwd).localConfigJsonPath;
+    let installs = 0;
+    const browser = await mount(cwd, {
+      pluginInfo: inspect,
+      async install(_args, ctx, run) {
+        installs++;
+        await writeFile(config, "{");
+        notifyDiagnostic(ctx, run, "Skipped", ["hook"]);
+      },
+    });
+    await browser.choose();
+    await browser.choose();
+    const kept = await browser.choose();
+    if (change === "the installation") {
+      await rm(config);
+      await seedMarketplace(cwd, "official", oneInstalledPlugin());
+    } else {
+      await writeFile(config, JSON.stringify({ marketplaces: { official: { source: cwd } } }));
+    }
+
+    // act
+    const refusal = await browser.choose();
+
+    // assert
+    assert.ok(kept.includes("❯ Install"), kept.join("\n"));
+    assert.match(kept.join(" "), /Could not refresh the browser/u);
+    assert.ok(refusal.join(" ").includes(message), refusal.join("\n"));
+    assert.equal(installs, 1);
+    await browser.close();
+  });
+}
+
 test("checks the User catalog again for a Project installation without a Project marketplace", async (t) => {
   // arrange
   const cwd = await seedOffer(t);

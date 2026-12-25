@@ -1145,7 +1145,7 @@ for (const [timing, before, after] of [
     assert.equal(view.calls.length, 4);
   });
 
-  test("keeps the paged install result " + timing, async () => {
+  test("TUI-S61: points a long install result to Messages " + timing, async () => {
     // arrange
     const notes = Array.from({ length: 16 }, (_, i) => "Skipped lib-" + String(i + 1));
     const { view, finish } = await delayedInstall([...notes, "⚠ Last warning"]);
@@ -1160,19 +1160,20 @@ for (const [timing, before, after] of [
       view.browser.handleInput(input);
     }
 
-    const result = view.screen();
-    const last = view.key(end);
-    const restored = view.key(escape);
+    const result = stripVTControlCharacters(view.screen());
+    const next = view.key(up);
 
     // assert
-    assert.match(result, /‹ Result\n✓ Installed fmt\.[^\n]*\nSkipped lib-1\b/u);
-    assert.doesNotMatch(result, /Last warning/u);
+    const [message, ...others] = view.session.messages;
     assert.match(
-      last,
-      /Skipped lib-16[^\n]*\n⚠ Last warning[\s\S]*Changes applied\. Reload now \^R/u,
+      result,
+      /‹ fmt\n[\s\S]*● installed[\s\S]*❯ Info\n✓ See Messages\. Installed fmt\. Skipped lib-1 [^\n]+\n[^\n]+…\nChanges applied\. Reload now \^R/u,
     );
-    assert.match(restored, /‹ fmt\n[\s\S]*● installed[\s\S]*Scope: +project[\s\S]*❯ Info/u);
-    assert.doesNotMatch(restored, /Installed fmt|Last warning/u);
+    assert.match(next, /❯ Uninstall\nInfo\nChanges applied\. Reload now \^R/u);
+    assert.deepStrictEqual(others, []);
+    assert.deepStrictEqual(message?.lines, [
+      ["Installed fmt.", ...notes, "⚠ Last warning"].join(" "),
+    ]);
     assert.equal(view.calls.length, 4);
   });
 }
@@ -1298,27 +1299,6 @@ for (const [reason, exit, exits] of [
   });
 }
 
-test("a failed marketplace refresh leaves no stale action on Back", async () => {
-  // arrange
-  const view = setup([market([installed()])], {
-    refresh: () => Promise.reject(new Error("unavailable")),
-  });
-
-  // act
-  const message = await view.press(right, right, enter, enter, enter, enter);
-  const unchanged = view.key(enter);
-  view.key(escape);
-
-  // assert
-  assert.match(message, /Could not refresh the browser/u);
-  assert.equal(unchanged, message);
-  assert.equal(view.exits(), 1);
-  assert.deepStrictEqual(
-    view.calls.map(({ action }) => action),
-    ["info", "disable"],
-  );
-});
-
 test("retains the selected record across a change in sort order", async () => {
   // arrange
   const view = setup([market([installed()])], {
@@ -1328,16 +1308,6 @@ test("retains the selected record across a change in sort order", async () => {
   const rows = await view.press(right, enter, enter, escape);
   // assert
   assert.match(rows, /❯ ● fmt /u);
-});
-
-test("replaces obsolete actions with an explanation when a reload fails", async () => {
-  // arrange
-  const view = setup(undefined, { refresh: () => Promise.reject(new Error("read failed")) });
-  // act
-  const lines = await view.press(enter, enter, enter);
-  // assert
-  assert.match(lines, /✓ Installed fmt\.\nCould not refresh/u);
-  assert.doesNotMatch(lines, /❯/u);
 });
 
 test("keeps a failed action in the browser without leaking error details", async () => {
@@ -2569,98 +2539,54 @@ test("names the only plugin and shows the complete source in Info", async () => 
   assert.ok(info.replaceAll("\n", "").includes(source));
 });
 
-test("pages the entire result and returns to Info on the refreshed disabled plugin", async () => {
+test("TUI-S61: a long result stays under the page of the refreshed plugin", async () => {
   // arrange
-  const notes = Array.from(
-    { length: 40 },
-    (_, index) => "Skipped dependency-" + String(index) + " (already installed)",
-  );
+  const notes = Array.from({ length: 40 }, (_, i) => "Skipped dependency-" + String(i));
   const view = setup(undefined, {
-    perform: () => Promise.resolve(outcome({ notes: [...notes, "⚠ Last warning"], reload: false })),
+    perform: () => Promise.resolve(outcome({ notes, reload: false })),
     refresh: () => Promise.resolve([market([installed({ status: "disabled" })])]),
   });
 
   // act
-  const first = await view.press(enter, enter, enter);
-  const unchanged = view.key(enter);
-  const ignored = view.key("x");
-  const second = view.key(pageDown);
-  const previous = view.key(pageUp);
-  view.terminal.columns = 60;
-  view.terminal.rows = 20;
-  const last = view.key(end);
-  const top = view.key(home);
-  const restored = view.key(escape);
+  const wide = stripVTControlCharacters(await view.press(enter, enter, enter));
+  Object.assign(view.terminal, { columns: 60, rows: 20 });
+  const narrow = stripVTControlCharacters(view.screen());
   const info = await view.press(enter);
 
   // assert
-  assert.match(first, /‹ Result\n✓ Installed fmt\./u);
-  assert.equal(first, unchanged);
-  assert.equal(first, ignored);
-  assert.match(second, /⚠ Last warning/u);
-  assert.equal(previous, first);
-  assert.match(last, /⚠ Last warning/u);
-  assert.match(last, /PgUp\/Dn page · Home\/End\nEsc back/u);
-  assert.match(top, /✓ Installed fmt\./u);
-  assert.doesNotMatch(top, /Last warning|Changes applied\. Reload now \^R/u);
-  assert.match(restored, /◍ disabled[\s\S]*❯ Info/u);
+  assert.match(
+    wide,
+    /◍ disabled[\s\S]*❯ Info\n✓ See Messages\. Installed fmt\. [^\n]+\n[^\n]+…\n↑/u,
+  );
+  assert.match(
+    narrow,
+    /◍ disabled[\s\S]*❯ Info\n✓ See Messages\. Installed fmt\. [^\n]+\n[^\n]+…\n↑/u,
+  );
+  assert.ok(narrow.split("\n").every((line) => visibleWidth(line) < 60));
   assert.match(info, /‹ Info[\s\S]*Status: disabled/u);
-  assert.doesNotMatch(restored + info, /✓ Installed|Last warning/u);
+  assert.doesNotMatch(info, /Installed fmt/u);
   assert.deepStrictEqual(
     view.calls.map((call) => call.action),
     ["info", "info", "install", "info"],
   );
-  assert.ok(last.split("\n").every((line) => visibleWidth(line) < 60));
 });
 
-test("keeps an overflowing refusal read-only and restores the install action", async () => {
+test("TUI-S61: a long refusal keeps its mark and the page of the plugin", async () => {
   // arrange
+  const text = "Refused. " + "details ".repeat(80) + "Try again.";
   const view = setup(undefined, {
-    perform: () =>
+    perform: ({ action }) =>
       Promise.resolve(
-        outcome({
-          success: false,
-          text: "Refused. " + "details ".repeat(80) + "Try again.",
-          reload: false,
-        }),
+        action === "install" ? outcome({ success: false, text, reload: false }) : outcome(),
       ),
   });
 
   // act
-  const refusal = await view.press(enter, enter, enter);
-  const afterEnter = view.key(enter);
-  const restored = view.key(escape);
+  const refusal = stripVTControlCharacters(await view.press(enter, enter, enter));
 
   // assert
-  assert.match(refusal, /‹ Result\n⊘ Refused\.[\s\S]*Try again\./u);
-  assert.equal(afterEnter, refusal);
-  assert.match(restored, /❯ Install/u);
-  assert.doesNotMatch(restored, /Refused|Changes applied\. Reload now \^R/u);
-});
-
-test("keeps the last warning and the refresh failure on one result page", async () => {
-  // arrange
-  const view = setup(undefined, {
-    perform: () =>
-      Promise.resolve(outcome({ notes: Array<string>(30).fill("⚠ Read the instructions.") })),
-    refresh: () => Promise.reject(new Error("private")),
-  });
-  view.terminal.columns = 60;
-  view.terminal.rows = 20;
-
-  // act
-  const first = await view.press(enter, enter, enter);
-  const last = view.key(end);
-  view.key(escape);
-
-  // assert
-  assert.match(first, /‹ Result\n✓ Installed fmt\./u);
-  assert.match(
-    last,
-    /⚠ Read the instructions\.[\s\S]*Could not refresh[\s\S]*Changes applied\. Reload now \^R/u,
-  );
-  assert.doesNotMatch(last, /private/u);
-  assert.equal(view.exits(), 1);
+  assert.match(refusal, /❯ Install\nInfo\n⊘ See Messages\. Refused\. [^\n]+\n[^\n]+…\n/u);
+  assert.deepStrictEqual(view.session.messages[0]?.lines, [text]);
 });
 
 test("wraps a long result without repeating the success mark", async () => {
@@ -4777,51 +4703,6 @@ describe("a text that does not fit", () => {
   });
 });
 
-describe("the first frame of a Result page", () => {
-  const cell = { x: 4, y: 3 };
-  for (const { title, act, range } of [
-    {
-      title: "a page key",
-      act: (view: View) => {
-        view.browser.handleInput(pageDown);
-      },
-      range: "24\u201346 of 61",
-    },
-    {
-      title: "a turn of the wheel",
-      act: (view: View) => point(view, "wheel", { x: 8, y: 9 }, { wheelDelta: 1 }),
-      range: "2\u201324 of 61",
-    },
-    {
-      title: "a click on its title",
-      act: (view: View) => {
-        point(view, "press", cell);
-        point(view, "release", cell);
-      },
-      range: undefined,
-    },
-  ]) {
-    test("TUI-S18: takes " + title + " at once", async () => {
-      // arrange
-      const notes = Array.from({ length: 60 }, (_, i) => "Note " + String(i + 1));
-      const view = setup([market([installed()])], {
-        perform: () => Promise.resolve(outcome({ notes })),
-      });
-      await view.press(right, enter);
-      view.browser.handleInput(enter);
-      await setImmediate();
-      const result = view.screen();
-
-      // act
-      act(view);
-
-      // assert
-      assert.match(result, /‹ Result\n✓ Disabled fmt\./u);
-      assert.equal(rangeOf(view.screen()), range);
-    });
-  }
-});
-
 describe("a click while a notice of two rows shows", () => {
   const smallest = { columns: 60, rows: 20 };
   async function openNotice() {
@@ -5312,6 +5193,33 @@ describe("Open plugin", () => {
   });
 });
 
+for (const { title, others, range } of [
+  { title: "alone", others: [], range: "1\u20131 of 1" },
+  { title: "above other messages", others: [kept("first")], range: "1\u20131 of 2" },
+]) {
+  test(
+    "TUI-S15: a message taller than the list leaves the range and the keys in view, " + title,
+    () => {
+      // arrange
+      const view = messagesView([...others, kept("Skipped lib. ".repeat(80) + "Last word.")]);
+      Object.assign(view.terminal, { columns: 60, rows: 20 });
+
+      // act
+      const list = view.screen();
+      const height = view.browser.render(60).length;
+      const page = view.key(enter);
+      const last = view.key(end);
+
+      // assert
+      assert.equal(rangeOf(list), range);
+      assert.match(list, /\n↑↓ move · Enter open\n[^\n]*Esc close$/u);
+      assert.equal(height, 20);
+      assert.doesNotMatch(list + page, /Last word/u);
+      assert.match(last, /Last word\./u);
+    },
+  );
+}
+
 test("PBO-04: Dismiss message leaves the marker on the next message or on the last one", () => {
   // arrange
   const view = messagesView(["first", "second", "third"].map((line) => kept(line)));
@@ -5539,5 +5447,72 @@ describe("the messages of a session", () => {
     // assert
     assert.equal(view.next(), "reload");
     assert.deepStrictEqual(view.session.messages, []);
+  });
+});
+
+describe("a refresh that fails after an operation", () => {
+  const sentence = "Could not refresh the browser. Close it and try again.";
+  const refresh = () => Promise.reject(new Error("private"));
+  const rowsOf = (screen: string) => screen.split("\n").filter((line) => /[○●◍] /u.test(line));
+
+  test("PBO-04: keeps the pages, the search and the marker under one message", async () => {
+    // arrange
+    const markets = mixed(["app", "lib", "lint"], []);
+    const view = setup(markets, { refresh, perform: answer });
+    const list = await view.press("l", down, down);
+
+    // act
+    const detail = await view.press(enter);
+    const installed = await view.press(enter, enter);
+    const back = view.key(escape);
+
+    // assert
+    assert.equal(
+      bodyOf(installed),
+      bodyOf(detail).replace(
+        "\nInfo\n",
+        "\nInfo\n✓ Installed lint. " + sentence + "\n" + reloadNotice + "\n",
+      ),
+    );
+    assert.deepStrictEqual(rowsOf(back), rowsOf(list));
+    assert.equal(focusedRow(back), focusedRow(list));
+    assert.match(String(focusedRow(back)), /❯ ○ lint /u);
+    assert.doesNotMatch(installed + back, /private/u);
+    assert.deepStrictEqual(
+      view.session.messages.map(({ lines, isError }) => [lines, isError]),
+      [[["Installed lint. " + sentence], false]],
+    );
+  });
+
+  test("PBO-04: keeps the list under a change that it started", async () => {
+    // arrange
+    const view = setup(mixed([], ["app", "lib"]), { refresh, perform: answer });
+    const before = await view.press(right, down);
+
+    // act
+    const after = await view.press(" ");
+
+    // assert
+    assert.deepStrictEqual(rowsOf(after), rowsOf(before));
+    assert.ok(after.includes("\n✓ Disabled lib. " + sentence + "\n"), after);
+  });
+
+  test("PBO-04: keeps the mark of an operation that failed too", async () => {
+    // arrange
+    const view = setup(mixed([], ["app"]), {
+      refresh,
+      perform: (selection) =>
+        selection.action === "info"
+          ? answer(selection)
+          : Promise.resolve(outcome({ success: false, reload: false, text: "No." })),
+    });
+
+    // act
+    const after = await view.press(right, enter, end, up, enter, enter, right, enter);
+
+    // assert
+    assert.match(after, /‹ app\n[\s\S]*❯ Uninstall\n/u);
+    assert.ok(after.includes("\n⊘ No. " + sentence + "\n"), after);
+    assert.equal(view.session.messages[0]?.isError, true);
   });
 });

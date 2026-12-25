@@ -17,6 +17,7 @@ import {
   isControlRow,
   markedRows,
   pickerControls,
+  messageText,
   pickerKeys,
   pickerPaste,
   pickerRange,
@@ -31,7 +32,13 @@ import {
 
 import { catalogSource, referenceDescription } from "./tui-browser-cases.mjs";
 import { scenarios } from "./tui-gherkin.mjs";
-import { checkRemovalForm, removalPath, seed, withReference } from "./tui-reference.mjs";
+import {
+  checkRemovalForm,
+  removalPath,
+  seed,
+  seedResult,
+  withReference,
+} from "./tui-reference.mjs";
 
 function table(step) {
   const [header, ...rows] = step.argument.dataTable.rows;
@@ -183,13 +190,14 @@ function readOffer(offers, name, step) {
   }
 
   const agent =
-    /^the published plugin "app" of the marketplace "tools" has (the agent|two agents named) "helper"/.test(
+    /^the published plugin "app" of the marketplace "tools" has (the agent|two agents named) "helper"/.exec(
       text,
     );
   if (agent) {
     const app = offers.get("tools").find((p) => p.name === "app");
     app.components = ["Skills", "Agents"].map((kind) => ({ kind, state: "supported" }));
     app.runtimeRequirements = ["pi-subagents"];
+    app.agents = agent[1] === "the agent" ? ["helper"] : ["first", "second"];
   }
 
   readStatus(offers, name, text);
@@ -497,6 +505,7 @@ function checkDelayedFixture(fixture, overflow) {
       market: "tools",
       components: ["Skills", "Agents"].map((kind) => ({ kind, state: "supported" })),
       runtimeRequirements: ["pi-subagents"],
+      agents: overflow ? ["first", "second"] : ["helper"],
       ...(overflow && { dependencies: libraries.map((name) => name + "@tools") }),
     },
     ...libraries.map((name) => ({ name, version: "1.0.0", market: "tools", dependencies: [] })),
@@ -514,7 +523,7 @@ async function replayDelayed(Browser, fixture, size, steps, setup, name) {
   assert.ok(submit > 0);
   // Only Pi can hold the read, receive Down and page the real diagnostics.
   // On the pin Enter synchronously returns to the installed detail.
-  const detail = submit + (overflow ? 5 : 1);
+  const detail = submit + 1;
   if (overflow) {
     // Partial and Map model occupy two rows on the pin until Phase 4.
     // The compact Pi form has room for the complete offer from the wide form.
@@ -527,27 +536,6 @@ async function replayDelayed(Browser, fixture, size, steps, setup, name) {
     assert.equal(compact.pop(), "Info 1\u20136 of 7");
     compact.push("Info 1\u20134 of 7");
     steps[submit - 1] = { ...form, argument: { docString: { content: compact.join("\n") } } };
-    assert.deepEqual(
-      steps.slice(submit + 1, detail).map((s) => s.text),
-      [
-        'the browser reports "✓ Installed app." and "‹ Result" with reload',
-        "the user reads to the end of the installation result",
-        'the last warning about "agent source" completes this installation result:',
-        'the user presses "Escape" in the plugin browser',
-      ],
-    );
-  }
-
-  const success = "✓ Installed app.";
-  const rows = steps[detail].argument.docString.content.split("\n");
-  if (overflow) {
-    rows.splice(-1, 0, success);
-  } else {
-    assert.equal(
-      rows.at(-2),
-      success + " Running agents requires pi-subagents. Install pi-subagents to use them.",
-    );
-    rows[rows.length - 2] = success;
   }
 
   const closed = steps.findIndex(
@@ -557,13 +545,9 @@ async function replayDelayed(Browser, fixture, size, steps, setup, name) {
   const route = [
     ...steps.slice(0, submit),
     { text: 'the user presses "Enter" in the plugin browser' },
-    {
-      text: "the plugin browser shows these rows:",
-      argument: { docString: { content: rows.join("\n") } },
-    },
-    ...steps.slice(detail + 1, closed + 1),
+    ...steps.slice(detail, closed + 1),
   ];
-  assert.equal(await replayEntry(Browser, fixture, size, route, setup), overflow ? 14 : 12);
+  assert.equal(await replayEntry(Browser, fixture, size, route, setup), overflow ? 15 : 12);
 }
 
 function initialSize(setup) {
@@ -1268,11 +1252,26 @@ const repeatedKeys = (text) =>
       start + Array(Number(count)).fill(key).join(" ") + quote + end,
   );
 
-/** Checks a step about one row of the browser. */
-const checkRow = (app, text) =>
-  checkMarkedRow(app, text) || checkStrip(app, text) || checkRange(app, text);
+function checkInstalledInfo(app, text) {
+  if (text !== 'the browser reports "‹ Info" and "● app@tools [project]" with reload') {
+    return false;
+  }
 
-function productionBoundary(fixture, setup, text, keys, checked) {
+  const rows = sharedRows(app);
+  assert.deepEqual(rows.slice(0, 2), ["‹ Info", "● app@tools [project]"]);
+  assert.equal(rows.at(-1), "Changes applied. Reload now ^R");
+  return true;
+}
+
+/** Checks a step about one or two rows of the browser. */
+const checkRow = (app, text) =>
+  checkInstalledInfo(app, text) ||
+  checkMarkedRow(app, text) ||
+  checkStrip(app, text) ||
+  checkRange(app, text);
+
+/** Whether only Pi can go on, because it reads a file or a companion that the pin has not. */
+function endsOnlyInPi(fixture, setup, text, keys, checked) {
   if (text.startsWith("the stored project source token")) {
     // Only Pi can replace the persisted token and reject the pending confirmation.
     assert.equal(checked, 2, "check the Project offer and selected form before replacement");
@@ -1291,17 +1290,6 @@ function productionBoundary(fixture, setup, text, keys, checked) {
   if (text === "the user confirms while the configuration read is pending") {
     assert.equal(checked, 1, "check the selected install form before the competing command");
     assert.deepEqual(fixture.installations, []);
-    return true;
-  }
-
-  if (text === 'the browser reports "✓ Installed app." and "‹ Result" with reload') {
-    assert.equal(checked, 3);
-    const dependencies = fixture.plugins[0].dependencies;
-    assert.equal(dependencies.length, 11);
-    assert.deepEqual(
-      fixture.installations.map((p) => p.name + "@" + p.market),
-      dependencies,
-    );
     return true;
   }
 
@@ -1344,6 +1332,20 @@ function productionBoundary(fixture, setup, text, keys, checked) {
   }
 
   return false;
+}
+
+/** Checks a step that holds the text of a page. */
+const checkText = (app, text, argument) =>
+  checkMessage(app, text, argument) || checkQuoted(app, text, argument);
+
+function checkMessage(app, text, argument) {
+  if (!text.endsWith(" completes this message:")) {
+    return false;
+  }
+
+  const lines = pickerText(argument.docString.content).split("\n");
+  assert.equal(messageText(sharedRows(app)), lines.join(" "));
+  return true;
 }
 
 function checkQuoted(app, text, argument) {
@@ -1453,10 +1455,17 @@ function effectCheck(app, fixture, steps) {
     } else {
       assert.match(
         text,
-        /^(the user starts tracing the confirmation|the terminal has exposed no source credentials|the installation record of |the config and installation record bytes of |the git host receives no request|the staged skills directory|the "claude-plugins|the browser and typed installations match before and after reload|the user runs "\/claude:plugin list --installed"|the result lists these plugins:|pi's terminal shows this result of the command:|the browser saves the stub server|the running pi has |both scopes' declarations and staged files are unchanged)/,
+        /^(the user starts tracing the confirmation|the terminal has exposed no source credentials|the installation record of |the config and installation record bytes of |the git host receives no request|the staged skills directory|the staged project skill of "lib-\d\d" is unchanged|the "claude-plugins|the browser and typed installations match before and after reload|the user runs "\/claude:plugin list --installed"|the result lists these plugins:|pi's terminal shows this result of the command:|the browser saves the stub server|the running pi has |both scopes' declarations and staged files are unchanged)/,
       );
     }
   };
+}
+
+/** The pin installs agents without a word about their companion or what else Pi reports. */
+function seedAgents(app, fixture) {
+  if (fixture.plugins[0]?.agents) {
+    seedResult(app, fixture);
+  }
 }
 
 async function replayEntry(Browser, fixture, size, steps, setup, palette) {
@@ -1472,6 +1481,7 @@ async function replayEntry(Browser, fixture, size, steps, setup, palette) {
   );
   try {
     seed(app, fixture);
+    seedAgents(app, fixture);
     app.render();
     const checkEffect = effectCheck(app, fixture, steps);
     let checked = 0;
@@ -1480,7 +1490,7 @@ async function replayEntry(Browser, fixture, size, steps, setup, palette) {
       const text = repeatedKeys(written);
       const press = /^the user presses "(.+)" in the plugin browser$/.exec(text);
       const focus = /^the removal question highlights "(Cancel|Uninstall|Clear)"$/.exec(text);
-      if (productionBoundary(fixture, setup, text, press?.[1], checked)) {
+      if (endsOnlyInPi(fixture, setup, text, press?.[1], checked)) {
         return;
       }
 
@@ -1510,7 +1520,7 @@ async function replayEntry(Browser, fixture, size, steps, setup, palette) {
         ignoredInput(app, text) ||
         checkRow(app, text) ||
         (!closed && (await checkSearch(app, size, text, argument))) ||
-        checkQuoted(app, text, argument)
+        checkText(app, text, argument)
       ) {
         assert.equal(closed, false);
         checked++;

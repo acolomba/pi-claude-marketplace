@@ -6,7 +6,13 @@ import path from "node:path";
 
 import { Then, When } from "@cucumber/cucumber";
 
-import { pressPickerKey, stripMessages } from "../../lib/plugin-picker.ts";
+import {
+  currentPickerScreen,
+  messageText,
+  pickerText,
+  pressPickerKey,
+  stripMessages,
+} from "../../lib/plugin-picker.ts";
 import { rewritePublishedManifest } from "../../lib/published-marketplace.ts";
 
 import type { ScenarioWorld } from "../../support/world.ts";
@@ -26,6 +32,16 @@ When(
       // Each press changes the result of the one before, so none is lost.
       await pressPickerKey(this.requireTuiSession(), key);
     }
+  },
+);
+
+Then(
+  "the last warning about {string} completes this message:",
+  function (this: ScenarioWorld, warning: string, expected: string) {
+    const lines = pickerText(expected).split("\n");
+    const text = messageText(currentPickerScreen(this.requireTuiSession()));
+    assert.ok(lines.at(-1)?.includes(warning));
+    assert.equal(text, lines.join(" "));
   },
 );
 

@@ -1,0 +1,66 @@
+import assert from "node:assert/strict";
+import { describe, test } from "node:test";
+import { stripVTControlCharacters } from "node:util";
+
+import { visibleWidth } from "@earendil-works/pi-tui";
+
+import { noticeRows } from "../../../extensions/pi-claude-marketplace/edge/browser/notice-rows.ts";
+
+const long = "Installed app. " + "Skipped lib-01@tools (already installed) ".repeat(6).trim();
+
+describe("noticeRows", () => {
+  for (const { title, text, isError = false, rows = 2, expected } of [
+    { title: "a success in one row", text: "Disabled app.", expected: ["✓ Disabled app."] },
+    { title: "an error in one row", text: "Refused.", isError: true, expected: ["⊘ Refused."] },
+    {
+      title: "a text of two rows",
+      text: "app stays installed in Project scope: uninstall it from Local too.",
+      isError: true,
+      expected: ["⊘ app stays installed in Project scope: uninstall it from", "  Local too."],
+    },
+    {
+      title: "a text of two rows where only one is free",
+      text: "app stays installed in Project scope: uninstall it from Local too.",
+      isError: true,
+      rows: 1,
+      expected: ["⊘ app stays installed in Project scope: uninstall it fro…"],
+    },
+    {
+      title: "a success of many rows, and Messages first",
+      text: long,
+      expected: [
+        "✓ See Messages. Installed app. Skipped lib-01@tools",
+        "  (already installed) Skipped lib-01@tools (already inst…",
+      ],
+    },
+    {
+      title: "an error of many rows, and Messages first, in one row",
+      text: long,
+      isError: true,
+      rows: 1,
+      expected: ["⊘ See Messages. Installed app. Skipped lib-01@tools (alr…"],
+    },
+  ]) {
+    test("TUI-S61: shows " + title, () => {
+      // act
+      const shown = noticeRows({ text, isError, width: 60, rows });
+
+      // assert
+      assert.deepStrictEqual(shown.map(stripVTControlCharacters), expected);
+    });
+  }
+
+  test("TUI-S61: names Messages from the first word that needs a third row", () => {
+    // arrange
+    const full = "x".repeat(55) + " " + "y".repeat(55);
+
+    // act
+    const fits = noticeRows({ text: full, isError: false, width: 60, rows: 2 });
+    const over = noticeRows({ text: full + " z", isError: false, width: 60, rows: 2 });
+
+    // assert
+    assert.deepStrictEqual(fits, ["✓ " + "x".repeat(55), "  " + "y".repeat(55)]);
+    assert.ok(over[0]?.startsWith("✓ See Messages."), over[0]);
+    assert.ok(over.every((row) => visibleWidth(row) <= 57));
+  });
+});

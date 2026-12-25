@@ -183,14 +183,28 @@ Feature: Plugin TUI install results
     When the user presses "Enter Enter" in the plugin browser
     Then the browser reports "❯ Install" and "Agents · supported" without reload
     When the user presses "Enter" in the plugin browser
-    Then the browser reports "✓ Installed app." and "‹ Result" with reload
-    When the user presses "PgDn" in the plugin browser
-    Then the browser reports "‹ Result" and "⚠ Plugin \"app\" [project] installed" with reload
-    When the user presses "PgUp" in the plugin browser
-    When the user reads to the end of the installation result
-    Then the last warning about "agent source" completes this installation result:
+    Then the plugin browser shows these rows:
       """
-      ✓ Installed app.
+      ‹ app
+      Status:       ● installed
+      Marketplace:  tools
+      Scope:        project
+      Version:      1.0.0
+      Installed components: Skills, Agents
+      Disable plugin
+      Uninstall
+      ❯ Info
+      ✓ See Messages. Installed app. Running agents requires
+      pi-subagents. Install pi-subagents to use them. Skippe…
+      Changes applied. Reload now ^R
+      """
+    When the user presses "Enter" in the plugin browser
+    Then the browser reports "‹ Info" and "● app@tools [project]" with reload
+    When the user presses "Escape Escape Right Right Right Enter End" in the plugin browser
+    When the user resizes pi's terminal to 100 columns and 32 rows
+    Then the last warning about "agent source" completes this message:
+      """
+      Installed app.
       Running agents requires pi-subagents. Install pi-subagents to use them.
       Skipped lib-01@tools (already installed)
       Skipped lib-02@tools (already installed)
@@ -206,11 +220,7 @@ Feature: Plugin TUI install results
       ⚠ Plugin "app" [project] installed; 1 declared component has a note.
       agent source "helper" at "[redacted path]
       """
-    When the user presses "Escape" in the plugin browser
-    Then the browser reports "❯ Info" and "Installed components: Skills, Agents" with reload
-    When the user presses "Enter" in the plugin browser
-    Then the browser reports "‹ Info" and "● app@tools [project]" with reload
-    When the user presses "Escape Escape Escape" in the plugin browser
+    When the user presses "Escape Escape" in the plugin browser
     Then the plugin picker is closed without a duplicate notice
     Then the installation record of the project scope holds these plugins:
       | id           | version | enabled |
@@ -422,16 +432,55 @@ Feature: Plugin TUI install results
       | app  | 1.0.0   |
     Given the marketplace "tools" is added to the project scope
     When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
-    When the user presses "Enter Enter" in the plugin browser
+    When the user presses "Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ app
+      Status:       ○ available
+      Marketplace:  tools
+      Version:      1.0.0
+      Components: Skills
+      ❯ Install
+      Info
+      """
+    When the user presses "Enter" in the plugin browser
     When the user confirms while the companion read is pending
     When the user file "claude-plugins.local.json" becomes unreadable
     When the pending browser read finishes
-    Then the browser reports "✓ Installed app." and "Could not refresh" with reload
+    Then the plugin browser shows these rows:
+      """
+      ‹ app
+      Status:       ○ available
+      Marketplace:  tools
+      Version:      1.0.0
+      Components: Skills
+      ❯ Install
+      Info
+      ✓ Installed app. Could not refresh the browser. Close it and try again.
+      Changes applied. Reload now ^R
+      """
+    When the user presses "Escape" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ❯ ○ app (available)  @tools  [project]
+      1\u20131 of 1   Changes applied. Reload now ^R
+      """
+    When the user presses "Right Right Right Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Message
+      Installed app. Could not refresh the browser. Close it and try again.
+      Scope: [project]
+      /claude:plugin install app@tools --scope project
+      ❯ Open plugin
+      Dismiss message
+      Changes applied. Reload now ^R
+      """
     Then the installation record of the project scope holds these plugins:
       | id        | version | enabled |
       | app@tools | 1.0.0   | true    |
     When the user repairs the unreadable configuration
-    When the user presses "Escape" in the plugin browser
+    When the user presses "Escape Escape" in the plugin browser
     Then the plugin picker is closed without a duplicate notice
     When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
     When the user presses "Right" in the plugin browser
@@ -937,27 +986,6 @@ Feature: Plugin TUI install results
       Info 1\u20136 of 7
       """
     When the user confirms the installation and presses "Down" during the marketplace refresh
-    Then the browser reports "✓ Installed app." and "‹ Result" with reload
-    When the user reads to the end of the installation result
-    Then the last warning about "agent source" completes this installation result:
-      """
-      ✓ Installed app.
-      Running agents requires pi-subagents. Install pi-subagents to use them.
-      Skipped lib-01@tools (already installed)
-      Skipped lib-02@tools (already installed)
-      Skipped lib-03@tools (already installed)
-      Skipped lib-04@tools (already installed)
-      Skipped lib-05@tools (already installed)
-      Skipped lib-06@tools (already installed)
-      Skipped lib-07@tools (already installed)
-      Skipped lib-08@tools (already installed)
-      Skipped lib-09@tools (already installed)
-      Skipped lib-10@tools (already installed)
-      Skipped lib-11@tools (already installed)
-      ⚠ Plugin "app" [project] installed; 1 declared component has a note.
-      agent source "helper" at "[redacted path]
-      """
-    When the user presses "Escape" in the plugin browser
     Then the plugin browser shows these rows:
       """
       ‹ app
@@ -969,6 +997,8 @@ Feature: Plugin TUI install results
       Disable plugin
       Uninstall
       ❯ Info
+      ✓ See Messages. Installed app. Running agents requires
+      pi-subagents. Install pi-subagents to use them. Skippe…
       Changes applied. Reload now ^R
       """
     When the user resizes pi's terminal to 240 columns and 40 rows
@@ -1010,7 +1040,26 @@ Feature: Plugin TUI install results
       12 available • 12 installed -- {home}/marketplaces/tools
       1\u20132 of 2   Changes applied. Reload now ^R
       """
-    When the user presses "Escape" in the plugin browser
+    When the user presses "Right Enter End" in the plugin browser
+    Then the last warning about "agent source" completes this message:
+      """
+      Installed app.
+      Running agents requires pi-subagents. Install pi-subagents to use them.
+      Skipped lib-01@tools (already installed)
+      Skipped lib-02@tools (already installed)
+      Skipped lib-03@tools (already installed)
+      Skipped lib-04@tools (already installed)
+      Skipped lib-05@tools (already installed)
+      Skipped lib-06@tools (already installed)
+      Skipped lib-07@tools (already installed)
+      Skipped lib-08@tools (already installed)
+      Skipped lib-09@tools (already installed)
+      Skipped lib-10@tools (already installed)
+      Skipped lib-11@tools (already installed)
+      ⚠ Plugin "app" [project] installed; 1 declared component has a note.
+      agent source "helper" at "[redacted path]
+      """
+    When the user presses "Escape Escape" in the plugin browser
     Then the plugin picker is closed without a duplicate notice
     When the user runs "/claude:plugin list" in the same terminal after closing the plugin picker
     Then the config and installation record bytes of the user scope are unchanged

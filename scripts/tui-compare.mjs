@@ -20,13 +20,7 @@ import {
 } from "../features/lib/plugin-picker.ts";
 
 import { cases, journeys, referenceDescription } from "./tui-browser-cases.mjs";
-import {
-  checkRemovalForm,
-  openResult,
-  removalPath,
-  withPair,
-  withReference,
-} from "./tui-reference.mjs";
+import { checkRemovalForm, removalPath, withPair, withReference } from "./tui-reference.mjs";
 
 const deadline = 15_000;
 // Enter can apply a real installation before the terminal has a result.
@@ -945,10 +939,14 @@ function stageCatalog(frame, context, changes) {
 
 function stageDetails(frame, context, changes) {
   const rows = frame.rows;
+  // Both rows of the result stand below the actions.
+  const start = ["R13-overflow", "R14-long"].includes(context.id)
+    ? "  ✓ See Messages. Installed app. Running agents requires"
+    : "  ✓ Installed app. Running agents requires pi-subagents.";
   const companion =
-    ["R11-agent", "R14-control", "R14-short"].includes(context.id) &&
+    ["R11-agent", "R13-overflow", "R14-control", "R14-short", "R14-long"].includes(context.id) &&
     rowText(rows[8]) === "  Installed components: Skills, Agents" &&
-    rowText(rows[15]) === "  ✓ Installed app. Running agents requires pi-subagents.";
+    rowText(rows[15]) === start;
   if (
     frame.columns === 60 &&
     rows.length === 20 &&
@@ -1307,7 +1305,7 @@ function hasCue(frame, context) {
   }
 
   // A read-only document has a Back heading, and no selectable row.
-  if (frame.rows.some((row) => ["  ‹ Info", "  ‹ Result"].includes(rowText(row)))) {
+  if (frame.rows.some((row) => rowText(row) === "  ‹ Info")) {
     return true;
   }
 
@@ -1473,60 +1471,6 @@ async function removalStops(folder, scenario, index, pair, host, original, repor
   assert.fail("missing Uninstall destination");
 }
 
-const overflowCases = new Set(["R13-overflow", "R14-long"]);
-
-function checkResultPrompt(scenario, index, lines, decisionRow) {
-  assert.ok(overflowCases.has(scenario.id), "unexpected overflow route " + scenario.id);
-  assert.ok(scenario.phase < 4, "expired D-PBT-05");
-  assert.ok(
-    decisionRow?.includes("Temporary exception to D-PBT-01 for overflow only."),
-    "missing D-PBT-05",
-  );
-  assert.deepEqual(
-    scenario.events.slice(index - 2).map((step) => step.text),
-    [
-      "\r",
-      "\r",
-      "\r",
-      "\x1b[F",
-      "\x1b",
-      scenario.id === "R14-long" ? "\x1b" : "\r",
-      "\x1b",
-      "\x1b",
-      "\x1b",
-    ],
-    "wrong result keys",
-  );
-  assert.ok(
-    lines.at(-5).startsWith("  ✓ See Messages. Installed app. Running agents"),
-    "unexpected result prompt",
-  );
-  assert.ok(lines.at(-4).trim(), "missing second result row");
-  assert.ok(lines.includes("  ❯ Info"), "missing restored selection");
-}
-
-async function resultDocument(folder, scenario, index, pair, host, original, report) {
-  const project = await readFile(new URL("../.planning/PROJECT.md", import.meta.url), "utf8");
-  const decisionRow = project
-    .split("\n")
-    .find((line) => line.startsWith("| **D-PBT-05 (plugin-browser-tui)**"));
-  checkResultPrompt(scenario, index, original.raw.rows.map(rowText), decisionRow);
-  assert.equal(checkTransition(original, scenario.events[index], index, true), undefined);
-  const frame = await record(pair.expected, openResult, index, true, host);
-  await save(folder, index + "-document", frame);
-  assert.equal(checkTransition(frame, openResult, index, true), undefined);
-  assert.ok(frame.raw.rows.map(rowText).includes("  ‹ Result"));
-  report.result = {
-    index,
-    decision: "D-PBT-05",
-    due: 4,
-    before: index + "-expected",
-    input: frame.input,
-    after: index + "-document",
-  };
-  return frame.normalized;
-}
-
 function needsRemovalControls(scenario, index, frames) {
   if (scenario.id === "K10-remove") {
     // Only the prescribed scoped path, including the optional size recovery.
@@ -1641,10 +1585,6 @@ async function live(folder, scenario, pair, report) {
       a.normalized = end.normalized;
     }
 
-    if (overflowCases.has(scenario.id) && scenario.events[index + 1]?.name === "End") {
-      a.normalized = await resultDocument(folder, scenario, index, pair, leftHost, a, report);
-    }
-
     left.push(a);
     right.push(b);
     checkPlainDestination(scenario, index, a.snapshot.lines);
@@ -1680,11 +1620,9 @@ function environment(scenario) {
 async function runLive(root, source, scenario) {
   // The entire Source document fits on the taller screens. End must then
   // preserve every cell on both sides, including focus and the scroll bar.
-  // The companion warning needs one extra row at 79 columns.
   if (
-    (["C8-long", "C8-apostrophe-info", "C8-question-info"].includes(scenario.id) &&
-      scenario.columns >= 79) ||
-    (overflowCases.has(scenario.id) && scenario.columns >= 80)
+    ["C8-long", "C8-apostrophe-info", "C8-question-info"].includes(scenario.id) &&
+    scenario.columns >= 79
   ) {
     const events = scenario.events.map((step) =>
       step.name === "End" ? { ...step, unchanged: true } : step,
@@ -1791,7 +1729,7 @@ const lengths = {
   "R11-agent": 8,
   "R11-dependent": 10,
   "R12-disabled": 8,
-  "R13-overflow": 10,
+  "R13-overflow": 14,
   D6: 6,
   D7: 13,
   D8: 4,
@@ -1803,7 +1741,7 @@ const lengths = {
   D11: 6,
   "R14-control": 13,
   "R14-short": 13,
-  "R14-long": 15,
+  "R14-long": 17,
   K1: 8,
   K2: 2,
   K3: 8,
@@ -2922,38 +2860,6 @@ if (mode === "--negative") {
     );
     assert.throws(() => checkRemovalForm(form, removalPath[1], 5), /expired/);
   });
-  test("only the approved overflow may open the result document (D-PBT-05)", () => {
-    const scenario = { ...cases.find((c) => c.id === "R13-overflow"), phase: 1 };
-    const prompt = [
-      "  ❯ Info",
-      "  ✓ See Messages. Installed app. Running agents requires",
-      "    pi-subagents…",
-      "",
-      "",
-      "",
-    ];
-    const approval = "Temporary exception to D-PBT-01 for overflow only.";
-    checkResultPrompt(scenario, 3, prompt, approval);
-    assert.throws(() => checkResultPrompt(scenario, 3, prompt), /missing D-PBT-05/);
-    assert.throws(
-      () => checkResultPrompt({ ...scenario, phase: 4 }, 3, prompt, approval),
-      /expired/,
-    );
-    assert.throws(
-      () => checkResultPrompt({ ...scenario, id: "R11-agent" }, 3, prompt, approval),
-      /R11-agent/,
-    );
-    assert.throws(() => checkResultPrompt(scenario, 4, prompt, approval), /wrong result keys/);
-    assert.throws(
-      () => checkResultPrompt(scenario, 3, prompt.with(1, "  ✓ Installed app."), approval),
-      /unexpected result prompt/,
-    );
-    assert.throws(
-      () => checkResultPrompt(scenario, 3, prompt.with(0, "  ❯ Disable plugin"), approval),
-      /missing restored selection/,
-    );
-  });
-
   test("inspection routes keep the file change and second selection before Info", () => {
     const blocked = cases.find((item) => item.id === "R9");
     const delayed = cases.find((item) => item.id === "K9");
@@ -3068,46 +2974,26 @@ if (mode === "--negative") {
           "\r",
           "\r",
           "\r",
-          ...(long ? ["\x1b[F", "\x1b"] : []),
           "\x1b",
           "\x1b",
           "\x1b",
+          ...(long ? ["\x1b[C", "\r", "\x1b[F", "\x1b"] : []),
           "\x1b",
         ],
       );
     }
 
-    const scenario = { ...routes[2], phase: 1 };
-    const approval = "Temporary exception to D-PBT-01 for overflow only.";
-    const prompt = [
-      "  ❯ Info",
-      "  ✓ See Messages. Installed app. Running agents requires",
-      "    pi-subagents…",
-      "",
-      "",
-      "",
-    ];
-    checkResultPrompt(scenario, 8, prompt, approval);
-    const missing = scenario.events.toSpliced(9, 1);
-    assert.throws(
-      () => checkResultPrompt({ ...scenario, events: missing }, 8, prompt, approval),
-      /wrong result keys/u,
-    );
-    assert.throws(
-      () => checkResultPrompt({ ...routes[1], phase: 1 }, 8, prompt, approval),
-      /R14-short/u,
-    );
     const frame = await replay([
       { kind: "resize", columns: 60, rows: 20 },
       {
         kind: "output",
-        text: '\x1b[4;1H  ‹ Result\x1b[16;5Hagent source "helper" at "[redacted path]',
+        text: '\x1b[4;1H  ‹ Message\x1b[16;5Hagent source "helper" at "[redacted path]\x1b[17;3H❯ Dismiss message',
       },
     ]);
     for (const column of [3, 4]) {
       const altered = structuredClone(frame);
       altered.rows[15].cells[column][0] = column === 4 ? " " : "a";
-      const { failure } = compareCells(frame, altered, { id: scenario.id, step: {}, phase: 1 });
+      const { failure } = compareCells(frame, altered, { id: "R14-long", step: {}, phase: 1 });
       assert.deepEqual([failure.kind, failure.row, failure.column], ["cell", 16, column + 1]);
     }
   });

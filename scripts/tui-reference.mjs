@@ -17,6 +17,8 @@ import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
+import { wrapTextWithAnsi } from "@earendil-works/pi-tui";
+
 import {
   readMarketplaceRecord,
   rewriteMarketplaceRecord,
@@ -213,8 +215,7 @@ export function seed(app, fixture) {
 
 // Only the command outcome is a fixture. The pin owns the operation, focus,
 // installed detail, Info, document layout and every subsequent key.
-export const openResult = { name: "Open result fixture", text: "\x1b[24~" };
-function seedResult(app, { plugins, installations, missingSource }, theme) {
+export function seedResult(app, { plugins, installations, missingSource }) {
   if (missingSource) {
     // Preserve the available detail and its Back target. Only the inspection
     // receives the new data. The archived browser builds the document.
@@ -240,6 +241,12 @@ function seedResult(app, { plugins, installations, missingSource }, theme) {
 
   const requires = "Running agents requires pi-subagents. Install pi-subagents to use them.";
   const headline = removal ? "Uninstalled app." : "Installed app.";
+  const warnings = [
+    requires,
+    ...installations.map((p) => "Skipped " + p.name + "@tools (already installed)"),
+    '⚠ Plugin "app" [project] installed; 1 declared component has a note.',
+    'agent source "helper" at "[redacted path]',
+  ];
   const notify = app.notify.bind(app);
   app.notify = (text, error, ...args) => {
     assert.equal(text, headline);
@@ -257,33 +264,19 @@ function seedResult(app, { plugins, installations, missingSource }, theme) {
       note = "dependents unsatisfied required by lib@tools";
     }
 
-    const result = headline + " " + note;
-    if (agent?.length === 2) {
-      const notes = [
-        requires,
-        ...installations.map((p) => "Skipped " + p.name + "@tools (already installed)"),
-        '⚠ Plugin "app" [project] installed; 1 declared component has a note.',
-        'agent source "helper" at "[redacted path]',
-      ];
-      seedOverflow(app, [theme.fg("accent", "✓ " + headline), ...notes]);
-      notify(["See Messages.", headline, ...notes].join(" "), false, ...args);
-    } else {
-      notify(result, false, ...args);
-    }
+    const notes = agent?.length === 2 ? warnings : [note];
+    notify([headline, ...notes].join(" "), false, ...args);
+    pointToMessages(app);
   };
 }
 
-// A reference-only input opens the pin's own read-only document after the
-// terminal has recorded its original two-row feedback. Pi never receives it.
-function seedOverflow(app, paragraphs) {
-  const input = app.handleInput.bind(app);
-  app.handleInput = (data) => {
-    assert.equal(data, openResult.text);
-    app.handleInput = input;
-    app.dismissNotice();
-    app.go("document", { title: "Result", paragraphs });
-    app.redraw();
-  };
+/** TUI-S61: only Pi names Messages first when a result needs more than two rows. */
+function pointToMessages(app) {
+  const { text } = app.notice;
+  Object.defineProperty(app.notice, "text", {
+    get: () =>
+      wrapTextWithAnsi(text, app.size().columns - 5).length > 2 ? "See Messages. " + text : text,
+  });
 }
 
 // Pi loads this entry only in the reference child. Resolve the renderer from
@@ -311,7 +304,7 @@ export default async function registerReference(pi) {
             themePalette(theme),
           );
           seed(app, fixture);
-          seedResult(app, fixture, theme);
+          seedResult(app, fixture);
           return app;
         },
         { overlay: true, overlayOptions: { width: "100%", maxHeight: "100%", anchor: "top-left" } },
