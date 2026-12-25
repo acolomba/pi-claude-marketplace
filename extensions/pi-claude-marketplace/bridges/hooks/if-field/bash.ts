@@ -173,10 +173,8 @@ interface FillBudget {
   left: number;
 }
 
-function freshReading(
-  limit: boolean,
-  fill: FillBudget = { left: MAX_FILLED_LENGTH },
-): CommandReading {
+function freshReading(limit: boolean, budget?: FillBudget): CommandReading {
+  const fill = budget ?? { left: MAX_FILLED_LENGTH };
   return { limit, variables: new Map(), scripts: [], fill, loneUnknown: false };
 }
 
