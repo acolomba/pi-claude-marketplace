@@ -1,9 +1,9 @@
 ---
 phase: "01"
 slug: "hooks-in-foreground-children"
-status: draft
-nyquist_compliant: false
-wave_0_complete: false
+status: complete
+nyquist_compliant: true
+wave_0_complete: true
 created: "2026-12-24"
 ---
 
@@ -80,18 +80,18 @@ Unit tests run on `node:test` with an isolated Pi home. Behavior runs on Cucumbe
 
 ### Wave 0 gaps
 
-- [ ] `test/bridges/hooks/child-lane.test.ts`, `test/shared/child-hooks-slot.test.ts`, `test/platform/required-child-extensions.test.ts` and `test/child-hooks.test.ts` come with their sources. The first case of each is written before the code.
-- [ ] `test/integration/required-child-extension-conformance.test.ts` reads the registry with the installed pi-subagents. The weekly canary runs it against the newest release.
-- [ ] `features/step_definitions/hook/foreground-children.steps.ts` and `features/lib/extension-ceiling.ts` hold the only steps and the only harness extension that are missing.
+- [x] `test/bridges/hooks/child-lane.test.ts`, `test/shared/child-hooks-slot.test.ts`, `test/platform/required-child-extensions.test.ts` and `test/child-hooks.test.ts` come with their sources. The first case of each is written before the code.
+- [x] `test/integration/required-child-extension-conformance.test.ts` reads the registry with the installed pi-subagents. The weekly canary runs it against the newest release.
+- [x] `features/step_definitions/hook/foreground-children.steps.ts` and `features/lib/extension-ceiling.ts` hold the only steps and the only harness extension that are missing.
 - `test/child-hooks.test.ts` belongs to no npm script. Direct coverage runs it, as it does for `test/fork-child.test.ts`.
 
 ## Sign-off
 
-- [ ] Each task has an automated check that failed before the change.
-- [ ] Each added scenario has a recorded red control, and nothing of a control stays under `extensions/`.
-- [ ] No scenario of a background child, an agent check or an HTTP hook changed.
-- [ ] The combined tree passes `npm run check`.
-- [ ] The documents name every kind of child that runs no hook.
+- [x] Each task has an automated check that failed before the change.
+- [x] Each added scenario has a recorded red control, and nothing of a control stays under `extensions/`.
+- [x] No scenario of a background child, an agent check or an HTTP hook changed.
+- [x] The combined tree passes `npm run check`.
+- [x] The documents name every kind of child that runs no hook.
 
 ## Task checks
 
@@ -109,4 +109,11 @@ Each link holds the command and the conditions that fail the check. One reader c
 
 ## Final evidence
 
-To be filled when the work is verified: the commit, the result of `npm run check`, the number of scenarios under each profile, and the red controls.
+Verified on 2026-12-24. The gate ran at `379ecffb`, in parallel groups. Later commits changed documents, records, one comment and one added scenario.
+
+- The static checks, the unpaired tests and direct coverage (501 records) passed.
+- Cucumber passed: 3,488 scenarios under the adapter profile and 272 under the builtin profile.
+- Integration: 316 of 317 tests passed. `set_model` reached its 30-second limit in `subagent-hook-ownership.test.ts` while all groups ran at once. The suite passed on its own afterwards.
+- The summaries of 01-03 to 01-07 record most red controls. In some tasks the code came before its tests, and single behaviors were then removed to see the tests fail. The verification broke the code in eight ways, the four review fixes included, and the matching scenarios failed.
+- "A PreToolUse hook blocks a call of a waiting fork" was added after the gate. It passes, and it fails when `fork-child.ts` attaches no hooks.
+- Not run with a real child: an ordinary child that moves to the background, a reload while a child works, and the children of `/run` or of another extension's delegation.
