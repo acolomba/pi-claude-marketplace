@@ -1,8 +1,8 @@
 Feature: Slash command run effort
 
-  Protects the thinking level of a run that a typed command starts: each model call of the run uses
-  the command's frontmatter effort. A local marketplace and a scripted model that reasons stand in
-  for published and real ones.
+  Protects the thinking level of a command's frontmatter effort: the model calls of a run use it
+  once a typed command or the model's run_plugin_command call starts the command. A local
+  marketplace and a scripted model that reasons stand in for published and real ones.
 
   Scenario: A typed command with an effort runs each model call of its run at that thinking level
     Given pi runs with a scripted model that reasons

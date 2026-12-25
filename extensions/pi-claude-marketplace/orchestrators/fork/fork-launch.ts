@@ -26,9 +26,8 @@
 // Only a fork gets this permission. The child of an agent hook has a launch
 // without it, so a hook cannot start itself (D-FCH-05).
 //
-// Each function takes the slot as a defaulted last parameter, so a test
-// passes an object of its own. Production passes nothing.
-
+// Each function that uses a slot takes it as a defaulted last parameter, so a
+// test passes an object of its own. Production passes nothing.
 //
 // D-RG6-04 / D-RG5-07: a background fork's child is a separate Pi that loads
 // the whole extension. pi-subagents writes the `extensionBindings` of each
@@ -50,7 +49,7 @@ import type { ChildLimits } from "../run-settings/child-limits.ts";
 
 const FORK_LAUNCH_KEY = Symbol.for("pi-claude-marketplace.fork-launch.v1");
 
-const FORK_LAUNCH_LOADED_KEY = Symbol.for("pi-claude-marketplace.fork-launch-loaded.v1");
+export const FORK_LAUNCH_LOADED_KEY = Symbol.for("pi-claude-marketplace.fork-launch-loaded.v1");
 
 const FORK_CHILD_KEY = Symbol.for("pi-claude-marketplace.fork-child.v1");
 

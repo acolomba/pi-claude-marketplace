@@ -1543,12 +1543,15 @@ describe("stagedSkillFork", () => {
     {
       title: "a file that is not a SKILL.md",
       overrides: { file: `${PROJECT_SKILL_DIR}/notes.md`, text: FORK_SKILL },
-      files: {},
+      files: {
+        [PROJECT_SKILL]: FORK_SKILL,
+        [`${PROJECT_SKILL_DIR}/notes.md`]: FORK_SKILL,
+      },
     },
     {
       title: "a project skill in a project Pi does not trust",
       overrides: { projectTrusted: false, text: FORK_SKILL },
-      files: {},
+      files: { [PROJECT_SKILL]: FORK_SKILL },
     },
   ]) {
     test(`D-RG6-01: ${title} starts no fork`, async () => {

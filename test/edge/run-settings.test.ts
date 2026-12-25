@@ -120,26 +120,27 @@ function capturedListener<E, R = void>(
 
 type ToolCallListener = Listener<ToolCallEvent, Promise<ToolCallEventResult | undefined>>;
 
-/**
- * A judge that the handler may only ask, `times` times or any number of
- * times, whether the load inherited limits, which it did not.
- */
-function quietJudge(times?: number): ToolLimitJudge {
-  const judge = mock<ToolLimitJudge>({ exactParams: true, name: "tool limit judge" });
-  const asked = when(() => judge.inheritsLimits()).thenReturn(false);
-  if (times === undefined) {
-    asked.anyTimes();
-  } else {
-    asked.times(times);
-  }
+/** A judge that no case may reach. */
+function idleJudge(): ToolLimitJudge {
+  return mock<ToolLimitJudge>({ exactParams: true, name: "tool limit judge" });
+}
 
+/**
+ * A judge that the handler may only ask, once, whether the load inherited
+ * limits, which it did not.
+ */
+function quietJudge(): ToolLimitJudge {
+  const judge = idleJudge();
+  when(() => judge.inheritsLimits())
+    .thenReturn(false)
+    .times(1);
   return judge;
 }
 
 /** Registers the late handlers on a strict Pi mock, in order, and captures their listeners. */
 function register(
   record: RunRecord,
-  judge: ToolLimitJudge = quietJudge(),
+  judge: ToolLimitJudge = idleJudge(),
 ): {
   readonly pi: ExtensionAPI;
   readonly messageStart: Listener<MessageStartEvent, Promise<void>>;
@@ -194,7 +195,7 @@ function register(
 /** Registers the early handlers on a strict Pi mock and captures their listeners. */
 function registerEarly(
   record: RunRecord,
-  judge: ToolLimitJudge = quietJudge(),
+  judge: ToolLimitJudge = idleJudge(),
 ): {
   readonly pi: ExtensionAPI;
   readonly sessionStart: Listener<SessionStartEvent, Promise<void>>;
@@ -514,7 +515,8 @@ async function sessionLookup(
   const ctx = branchContext([OPEN_ENTRY], HAIKU);
   when(() => ctx.modelRegistry)
     .thenReturn(registry)
-    .anyTimes();
+    // The lookup reads the registry again to check the key of a model it found.
+    .times(found === undefined ? 1 : 2);
   const { sessionStart } = registerEarly(record);
   await sessionStart(STARTED, ctx);
   const [lookup] = lookups;
@@ -646,7 +648,7 @@ const WRITE_REFUSAL: ToolCallEventResult = {
 test("FMRUN-02: a tool call while the record holds no limit reads nothing and is left", async () => {
   // arrange
   const { record } = recordingRecord();
-  const judge = quietJudge(1);
+  const judge = quietJudge();
   const ctx = mock<ExtensionContext>({ exactParams: true, name: "context" });
   const { pi, toolCall } = register(record, judge);
 
@@ -788,7 +790,7 @@ const MCP_REFUSAL: ToolCallEventResult = {
 test("FMRUN-02: an early tool call while the record holds no limit reads nothing and is left", async () => {
   // arrange
   const { record } = recordingRecord();
-  const judge = quietJudge(1);
+  const judge = quietJudge();
   const ctx = mock<ExtensionContext>({ exactParams: true, name: "context" });
   const { pi, toolCall } = registerEarly(record, judge);
 
@@ -960,7 +962,7 @@ test("D-RG6-04: judgedToolCall with no rule and no inherited limit decides nothi
     name: "decide",
   });
   const ctx = mock<ExtensionContext>({ exactParams: true, name: "context" });
-  const handler = judgedToolCall(() => [], quietJudge(1), decide);
+  const handler = judgedToolCall(() => [], quietJudge(), decide);
 
   // act
   const outcome = await handler(WRITE_CALL, ctx);

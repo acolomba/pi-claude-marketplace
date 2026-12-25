@@ -499,11 +499,9 @@ describe("readForkBinding", () => {
   });
 });
 
-const EXPLORE_BINDING = (rules: readonly string[]): ForkBinding => ({
-  claudeAgent: "Explore",
-  skill: "demo-scan",
-  rules,
-});
+function exploreBinding(rules: readonly string[]): ForkBinding {
+  return { claudeAgent: "Explore", skill: "demo-scan", rules };
+}
 
 describe("withForkRules", () => {
   for (const { label, inherited, rules, expectedLimits } of [
@@ -539,7 +537,7 @@ describe("withForkRules", () => {
   }[]) {
     test(`D-RG5-07 / D-RG6-04: ${label}`, () => {
       // arrange
-      const binding = EXPLORE_BINDING(rules);
+      const binding = exploreBinding(rules);
 
       // act
       const limits = withForkRules(inherited, binding);
@@ -575,7 +573,7 @@ describe("withForkRules", () => {
 describe("forkBindings", () => {
   test("D-RG6-02: holds the binding under this extension's one namespace", () => {
     // arrange
-    const binding = EXPLORE_BINDING(["Write"]);
+    const binding = exploreBinding(["Write"]);
 
     // act
     const bindings = forkBindings(binding);
@@ -585,7 +583,7 @@ describe("forkBindings", () => {
   });
 });
 
-// The bindings of `EXPLORE_BINDING(["Bash(é)", ""])` are the 96 characters
+// The bindings of `exploreBinding(["Bash(é)", ""])` are the 96 characters
 // {"pi-claude-marketplace/1":{"claudeAgent":"Explore","skill":"demo-scan","rules":["Bash(é)",""]}}
 // and `é` takes two bytes in UTF-8, so they take 97 bytes, and each character
 // of the second rule adds one.
@@ -598,7 +596,7 @@ describe("canonicalBindingsBytes", () => {
       const rules = ["Bash(é)", "x".repeat(bytes - EMPTY_FILLER_BYTES)];
 
       // act
-      const counted = canonicalBindingsBytes(forkBindings(EXPLORE_BINDING(rules)));
+      const counted = canonicalBindingsBytes(forkBindings(exploreBinding(rules)));
 
       // assert
       assert.strictEqual(counted, bytes);

@@ -1406,7 +1406,7 @@ Feature: Hook tool use
       | event      | session | tool name | tool use id  | tool input                                                  | cwd           | transcript path | arguments | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                        | CLAUDE_PLUGIN_DATA                                         | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE | CLAUDE_CODE_CHILD_SESSION | CLAUDE_PID |
       | PreToolUse | first   | Write     | {tool use 1} | {"file_path":"{project dir}/before.txt","content":"before"} | {project dir} |                 | rewrite   | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
     Then the project directory holds the file "written.txt" with the text "after"
-    Then the project has no file "before.txt" after a tool hook
+    Then the project has no file "before.txt"
     Then the model receives these calls:
       | call | role        | text                                                          |
       | 1    | user        | write the original file                                       |
@@ -1463,7 +1463,7 @@ Feature: Hook tool use
       | event      | session | tool name | tool use id  | tool input                                                                 | cwd           | transcript path | arguments | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                        | CLAUDE_PLUGIN_DATA                                         | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE | CLAUDE_CODE_CHILD_SESSION | CLAUDE_PID |
       | PreToolUse | first   | Bash      | {tool use 1} | {"command":"printf original > original.txt; echo original","timeout":1000} | {project dir} |                 | rewrite   | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
     Then the project directory holds the file "original.txt" with the text "original"
-    Then the project has no file "replacement.txt" after a tool hook
+    Then the project has no file "replacement.txt"
     Then the hooks show the user these messages:
       | severity | text                                                   |
       | info     | PreToolUse:Bash ignored input rewrite (value)          |

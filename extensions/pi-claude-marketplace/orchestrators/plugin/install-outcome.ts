@@ -1999,11 +1999,10 @@ export function installedPluginOutcome(
  * it recorded a PostModelSwitch matcher that matches no Claude Code model name,
  * and one `degradedKinds` entry per component kind whose frontmatter did not
  * parse.
- * Every projection of a ledger summary spreads this one derivation
- * (`installedPluginOutcome` here, each cascade member's record in
- * `install-cascade.ts`), so a signal added to it reaches each row without a
- * per-projection edit. Each member is omitted when the run did not raise it
- * (NREG-01).
+ * `installedPluginOutcome` here and each cascade member's record in
+ * `install-cascade.ts` spread this one derivation, so a signal added to it
+ * reaches both without a per-projection edit. Each member is omitted when the
+ * run did not raise it (NREG-01).
  */
 export function ledgerDegradationSignals(
   summary: InstallLedgerSummary,

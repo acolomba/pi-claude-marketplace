@@ -182,6 +182,7 @@ test("refuses a literal before it connects", async (t) => {
   const url = await listen(t, (_, response) => {
     response.end();
   });
+  t.mock.method(Socket.prototype, "connect", () => assert.fail("unexpected connection"));
 
   // act & assert
   await assert.rejects(
@@ -633,7 +634,10 @@ test("uses the first checked address when the socket requests one answer", async
   url.hostname = "single.test";
 
   // act
-  const reply = await requestHttpHook(request(url));
+  const reply = await requestHttpHook({
+    ...request(url),
+    resolve: () => Promise.resolve([LOOPBACK, { address: "127.0.0.2", family: 4 }]),
+  });
 
   // assert
   assert.deepStrictEqual(reply, { status: 200, body: url.host });

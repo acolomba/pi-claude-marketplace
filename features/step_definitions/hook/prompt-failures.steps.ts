@@ -7,6 +7,16 @@ import { type DataTable, Given, Then } from "@cucumber/cucumber";
 import { tuiNoticeTexts } from "../../lib/pi-tui.ts";
 import { PROFILE_PI_START_TIMEOUT_MS, type ScenarioWorld } from "../../support/world.ts";
 
+Given(
+  "the user starts a wide terminal for prompt warnings",
+  { timeout: PROFILE_PI_START_TIMEOUT_MS },
+  async function (this: ScenarioWorld) {
+    // Keep the warning on one row so that the notice reader can compare it in full.
+    await this.startTuiSession("scripted", 240);
+    this.expectTuiNotices();
+  },
+);
+
 Then(
   "the prompt hook debug log reports only these failures:",
   function (this: ScenarioWorld, table: DataTable) {
@@ -18,16 +28,6 @@ Then(
       log.split("\n").filter((line) => line.startsWith("[hooks] prompt: ")),
       failures.map(([event, cause]) => `[hooks] prompt: demo/${event} ${cause}`),
     );
-  },
-);
-
-Given(
-  "the user starts a wide terminal for prompt warnings",
-  { timeout: PROFILE_PI_START_TIMEOUT_MS },
-  async function (this: ScenarioWorld) {
-    // Keep the warning on one row so that the notice reader can compare it in full.
-    await this.startTuiSession("scripted", 240);
-    this.expectTuiNotices();
   },
 );
 

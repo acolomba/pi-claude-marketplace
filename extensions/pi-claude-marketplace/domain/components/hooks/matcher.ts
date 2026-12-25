@@ -142,9 +142,9 @@ export function parseNameMatcher(raw: string): ParsedMatcher {
 }
 
 /**
- * D-PG6-19 / D-PG2-10 / D-RG3-01: a name matcher selects a name, the command
- * name of a UserPromptExpansion or the canonical model name of a
- * PostModelSwitch: an exact-list member equals it, a regular expression is
+ * D-PG6-19 / D-PG2-10 / D-RG3-01: a name matcher selects a name, such as a
+ * command name, a canonical model name, an agent type, or a notification
+ * type: an exact-list member equals it, a regular expression is
  * tested against it unanchored and case-sensitive, and an empty matcher or
  * `*` selects every name.
  */

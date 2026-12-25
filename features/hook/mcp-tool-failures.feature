@@ -44,7 +44,7 @@ Feature: Hook MCP tool failures
       | 2    | user        | create the file                                                                                                                                                                                                                                                                                                                                     |
       | 2    | assistant   | tool call bash {"command":"touch blocked"}                                                                                                                                                                                                                                                                                                          |
       | 2    | tool result | bash failed: PreToolUse:Bash hook error: [<server>/<tool>]: failed; blocking because onFailure is "block" and the hook got no usable answer from its MCP server. The user needs to fix the cause (in a session, /mcp shows the server's state) or ask whoever manages the hook; Claude should not change the hook or work around it.\n<second line> |
-    Then the project has no file "blocked" after a tool hook
+    Then the project has no file "blocked"
     Then the hooks show the user no messages
 
     Examples:
@@ -82,7 +82,7 @@ Feature: Hook MCP tool failures
       | 2    | user        | create the file                                                                                                                                                                                                                                                                                                                                            |
       | 2    | assistant   | tool call bash {"command":"touch blocked"}                                                                                                                                                                                                                                                                                                                 |
       | 2    | tool result | bash failed: PreToolUse:Bash hook error: [plugin:demo:guard/echo]: failed; blocking because onFailure is "block" and the hook got no usable answer from its MCP server. The user needs to fix the cause (in a session, /mcp shows the server's state) or ask whoever manages the hook; Claude should not change the hook or work around it.\n<second line> |
-    Then the project has no file "blocked" after a tool hook
+    Then the project has no file "blocked"
     Then the hooks show the user no messages
 
     Examples:
@@ -225,7 +225,7 @@ Feature: Hook MCP tool failures
       | 2    | user        | create the file                                                                                                                                                                                                                                                                                                                             |
       | 2    | assistant   | tool call bash {"command":"touch blocked"}                                                                                                                                                                                                                                                                                                  |
       | 2    | tool result | bash failed: PreToolUse:Bash hook error: a PreToolUse mcp_tool hook could not run (MCP tool "echo" on server "plugin:demo:guard" answered without its text, which happens when a result is too large, so this hook gave no verdict. If this keeps happening, the tool must send a smaller answer.); refusing rather than skipping that gate |
-    Then the project has no file "blocked" after a tool hook
+    Then the project has no file "blocked"
     Then the hooks show the user no messages
     Then the hooks' stub mcp server "guard" of the plugin "demo" has received these tool calls:
       | tool | arguments        |
@@ -259,7 +259,7 @@ Feature: Hook MCP tool failures
       | 2    | user        | create the file                                        |
       | 2    | assistant   | tool call bash {"command":"touch blocked"}             |
       | 2    | tool result | bash failed: PreToolUse:Bash hook error: policy denied |
-    Then the project has no file "blocked" after a tool hook
+    Then the project has no file "blocked"
     Then the hooks show the user no messages
     Then the hooks' stub mcp server "guard" of the plugin "demo" has received these tool calls:
       | tool | arguments        |
@@ -293,7 +293,7 @@ Feature: Hook MCP tool failures
       | 2    | user        | create the file                                                                                                                                                                                                                                                                                                                                |
       | 2    | assistant   | tool call bash {"command":"touch blocked"}                                                                                                                                                                                                                                                                                                     |
       | 2    | tool result | bash failed: PreToolUse:Bash hook error: [plugin:demo:guard/echo]: timed out; blocking because onFailure is "block" and the hook got no usable answer from its MCP server. The user needs to fix the cause (in a session, /mcp shows the server's state) or ask whoever manages the hook; Claude should not change the hook or work around it. |
-    Then the project has no file "blocked" after a tool hook
+    Then the project has no file "blocked"
     Then the hooks show the user no messages
     Then the hooks' stub mcp server "guard" of the plugin "demo" has received these tool calls:
       | tool | arguments        |
@@ -350,5 +350,5 @@ Feature: Hook MCP tool failures
       | 2    | user        | create the file                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
       | 2    | assistant   | tool call bash {"command":"echo ran > marker"}                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
       | 2    | tool result | bash failed: PreToolUse:Bash hook error: [guard/echo]: failed; blocking because onFailure is "block" and the hook got no usable answer from its MCP server. The user needs to fix the cause (in a session, /mcp shows the server's state) or ask whoever manages the hook; Claude should not change the hook or work around it.\nThe call to the MCP server failed. Details are left out of this message, since the MCP server may have written them. To see the failure code, start Pi with PI_CLAUDE_MARKETPLACE_DEBUG=1 and try again. |
-    Then the project has no file "marker" after a tool hook
+    Then the project has no file "marker"
     Then the hooks show the user no messages

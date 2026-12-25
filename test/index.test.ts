@@ -1861,7 +1861,7 @@ test("constructs one runtime, completion cache, reconcile operation and reset op
     path.join(import.meta.dirname, "../extensions/pi-claude-marketplace/index.ts"),
     "utf8",
   );
-  const runtimeConstructions = source.match(/buildRuntime\([^)]*\)/g) ?? [];
+  const runtimeConstructions = source.match(/(?:buildRuntime|createHooksRuntime)\([^)]*\)/g) ?? [];
   const cacheConstructions = source.match(/createCompletionCache\(\)/g) ?? [];
   const routingConstructions =
     source.match(/createHooksRouting\(hooksRuntime, \{ readHooksJson \}\)/g) ?? [];

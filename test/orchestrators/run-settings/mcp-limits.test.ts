@@ -109,7 +109,7 @@ test("FMRUN-02: a proxy call that names a limited tool Pi does not list is refus
 
 test("MHK-02: a proxy-shaped call while the adapter's proxy rule does not apply is judged as a direct call", () => {
   // arrange
-  const name = "mcp__plugin_demo_srv";
+  const name = "mcp__plugin_demo_srv_";
   const view = proxyView(false);
 
   // act

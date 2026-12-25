@@ -121,12 +121,12 @@ function capSessionEndTimeout(
  *
  * A positive, finite `raw` is the handler's own declared value, and it wins
  * over every default. Prompt and agent hooks get at least one second
- * (D-RG12-01, D-RG13-02). Agents keep their 60 seconds on UserPromptSubmit.
- * Anything else -- absent, non-number, zero, negative,
+ * (D-RG12-01, D-RG13-02). Anything else -- absent, non-number, zero, negative,
  * non-finite -- yields the default, so malformed config degrades rather than
  * breaking dispatch. On the `blocking` lane the default is the event's
  * turn-blocking default when it has one, else the default of `handlerType`
- * (HTYP-02).
+ * (HTYP-02). An agent hook on `UserPromptSubmit` takes the default of its
+ * type there, not the event's.
  *
  * `lane` decides which default applies, and it matters. Upstream lowers the
  * budget on `UserPromptSubmit` and `SessionEnd` because the handler holds up
@@ -138,9 +138,10 @@ function capSessionEndTimeout(
  * has no timer at all and does not reach this function (D-PG5-17).
  *
  * A value that was DECLARED but cannot be used emits a `hookDebugLog` line
- * that omits the raw value for prompt and agent hooks. Most handlers declare
- * no timeout at all. Note this fires per dispatch, not per config load, so a
- * handler with a bad value repeats the line on every dispatch it survives;
+ * that names it, except for a prompt or agent hook. Absence is not a degrade
+ * and stays quiet -- most handlers declare no timeout at all. Note this fires
+ * per dispatch, not per config load, so a handler with a bad value repeats the
+ * line on every dispatch it survives;
  * that is the site holding the plugin, event, and lane needed to attribute it.
  *
  * The general upper bound lives with the timer, not here:

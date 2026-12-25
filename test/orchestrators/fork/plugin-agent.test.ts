@@ -280,7 +280,8 @@ test("T-06-10: the debug line shows a value with breaks, escapes, and format cha
   const logged = captureDebugLog(t);
 
   // act
-  await resolveForkAgent("demo-fork", "evil\n\u001B[31mred​\ttab", {
+  // U+200B is a zero-width space, a format character.
+  await resolveForkAgent("demo-fork", "evil\n\u001B[31mred\u200B\ttab", {
     cwd: environment.cwd,
     projectTrusted: true,
   });

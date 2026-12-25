@@ -979,7 +979,7 @@ Feature: Plugin subagent child
     When the user prompts "create the file" in pi's startup session
     Then the child and its tool hook use only the child session model
     Then the prompt hook leaves this failed bash result "PreToolUse:Bash hook error: [Check $ARGUMENTS]: No files."
-    Then the project has no file "blocked" after a tool hook
+    Then the project has no file "blocked"
 
   Scenario: Concurrent companion children keep separate hook identities
     When a pi-subagents runner process starts these child sessions of a plugin whose hooks record every event at once, prompts them all at once twice, and starts them again as new sessions:

@@ -442,17 +442,23 @@ describe("attach", () => {
     }
   }
 
-  for (const { title, change } of [
+  for (const { title, userPlugins, projectPlugins, change } of [
     {
       title: "removed from the user scope",
+      userPlugins: ["guard", "other"],
+      projectPlugins: [],
       change: (cwd: string, log: string) => install("user", cwd, { guard: guardHooks(log) }),
     },
     {
       title: "removed from the project scope",
+      userPlugins: ["guard"],
+      projectPlugins: ["other"],
       change: (cwd: string) => install("project", cwd, {}),
     },
     {
       title: "disabled in the project scope",
+      userPlugins: ["guard"],
+      projectPlugins: ["other"],
       change: (cwd: string) => {
         const record = pluginRecord(path.join(cwd, "plugins", "other"), false);
         const disabled = { ...record, resources: { ...record.resources, hooks: ["other"] } };
@@ -466,13 +472,10 @@ describe("attach", () => {
     test(`D-FCH-04: a plugin that another Pi ${title} leaves a child the hooks of the others`, async (t) => {
       // arrange
       const { cwd, log, notices, readHooks, hooks } = await mainSession(t);
-      const scope = title.endsWith("user scope") ? "user" : "project";
-      const other = { other: guardHooks(log) };
-      await install("user", cwd, {
-        guard: guardHooks(log),
-        ...(scope === "user" ? other : {}),
-      });
-      await install("project", cwd, scope === "project" ? other : {});
+      const guarded = (plugins: readonly string[]) =>
+        Object.fromEntries(plugins.map((plugin) => [plugin, guardHooks(log)]));
+      await install("user", cwd, guarded(userPlugins));
+      await install("project", cwd, guarded(projectPlugins));
       await readHooks();
       await change(cwd, log);
       const child = childOf(hooks, cwd, "child-1");

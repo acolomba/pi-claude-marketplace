@@ -1,9 +1,9 @@
 // bridges/hooks/hook-payload.ts -- the one hook payload builder (HTYP-01).
 //
 // `buildPayload(claudeEvent, event, transCtx)` builds the stdin payload of a
-// hook for every dispatchable event (PAYL-01 / D-60-04). The synchronous lane
-// (`dispatch-exec.ts`) and the async-rewake lane (`async-rewake/registry.ts`)
-// both call it, so the two lanes send the same payload for the same event.
+// hook for every dispatchable event (PAYL-01 / D-60-04). Every lane that sends
+// a hook its event payload calls it, so all lanes build the same payload for
+// the same event.
 //
 // The module imports no `node:child_process` and no dispatch module, so it
 // stays a leaf of the bridges-hooks zone. It is intentionally NOT re-exported

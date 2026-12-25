@@ -1,9 +1,10 @@
 // fork-child.ts
 //
 // FMRUN-04 / D-RG6-04: the second entry of this extension, which only the
-// child of a fork loads. Each waiting fork's runtime agent, and each limited
-// background fork's, names this file in `subagentOnlyExtensions`, and
-// `package.json` `pi.extensions` never names it, so no main session loads it.
+// child of a fork or of an agent hook loads. Each waiting fork's runtime
+// agent, each limited background fork's, and each agent hook's (D-RG13-01)
+// names this file in `subagentOnlyExtensions`, and `package.json`
+// `pi.extensions` never names it, so no main session loads it.
 // In a waiting fork's child it judges each tool call with the judge of
 // FMRUN-02, against the launch that the main session left under the child's
 // agent name. The fork's limits are the child's own run's rules, so a refusal

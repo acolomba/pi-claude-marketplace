@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { test, type TestContext } from "node:test";
 
 import { dispatchAgentHook } from "../../../extensions/pi-claude-marketplace/bridges/hooks/dispatch-agent.ts";
 import { MATCH_ALL_IF } from "../../../extensions/pi-claude-marketplace/bridges/hooks/if-field/index.ts";
@@ -13,6 +13,8 @@ import { createSubagentBusFake } from "../../platform/subagent-bus-fake.ts";
 import { createPromptRegistry } from "./prompt-registry.ts";
 
 import type { HookInvocation } from "../../../extensions/pi-claude-marketplace/bridges/hooks/http-exec.ts";
+import type { HooksRuntime } from "../../../extensions/pi-claude-marketplace/bridges/hooks/runtime.ts";
+import type { ExtensionContext } from "../../../extensions/pi-claude-marketplace/platform/pi-api.ts";
 import type { SubagentBusFakeOptions } from "../../platform/subagent-bus-fake.ts";
 
 const ENTRY: HookInvocation = {
@@ -175,14 +177,17 @@ test("sends only the guarded tools and bounded event in a fresh check", async ()
   });
 });
 
-for (const [claudeEvent, event] of [
-  ["UserPromptSubmit", { text: "check" }],
-  ["UserPromptExpansion", { command_name: "go", command_args: "" }],
-  ["Stop", { last_assistant_message: "final", stop_hook_active: false }],
-  ["PostToolUse", { ...EVENT, type: "tool_result", isError: false, content: [] }],
+const STOPPED = { kind: "stop", stopReason: "Not ready" };
+
+for (const [claudeEvent, event, expected] of [
+  ["UserPromptSubmit", { text: "check" }, STOPPED],
+  ["UserPromptExpansion", { command_name: "go", command_args: "" }, STOPPED],
+  ["Stop", { last_assistant_message: "final", stop_hook_active: false }, BLOCK],
+  ["PostToolUse", { ...EVENT, type: "tool_result", isError: false, content: [] }, BLOCK],
   [
     "PostToolUseFailure",
     { ...EVENT, type: "tool_result", isError: true, content: [{ type: "text", text: "error" }] },
+    BLOCK,
   ],
 ] as const) {
   test(`a denial on ${claudeEvent} ignores impossible and keeps the event contract`, async (t) => {
@@ -190,13 +195,12 @@ for (const [claudeEvent, event] of [
     const { run, ctx, bus } = setup();
     t.mock.method(ctx.sessionManager, "getSessionFile", () => "/saved/file.jsonl");
     const promptHistory = [{ role: "user", content: "PRIVATE_HISTORY", timestamp: 0 }] as const;
-    const submitted = claudeEvent === "UserPromptSubmit" || claudeEvent === "UserPromptExpansion";
 
     // act
     const decision = await run({ ...ENTRY, claudeEvent, promptHistory }, ctx, event);
 
     // assert
-    assert.deepStrictEqual(decision, submitted ? { kind: "stop", stopReason: "Not ready" } : BLOCK);
+    assert.deepStrictEqual(decision, expected);
     assert.match(JSON.stringify(bus.emitted), /saved\/file.jsonl/);
     assert.doesNotMatch(JSON.stringify(bus.emitted), /PRIVATE_HISTORY/);
   });
@@ -428,7 +432,26 @@ test("a completed check above the tool limit has no verdict", async () => {
   assert.deepStrictEqual(decision, failed("tool-budget"));
 });
 
-for (const stop of ["caller", "generation", "shutdown"]) {
+for (const { stop, cancel } of [
+  {
+    stop: "caller",
+    cancel: (_runtime: HooksRuntime, caller: AbortController) => {
+      caller.abort();
+    },
+  },
+  {
+    stop: "generation",
+    cancel: (runtime: HooksRuntime) => {
+      runtime.advanceGeneration();
+    },
+  },
+  {
+    stop: "shutdown",
+    cancel: (runtime: HooksRuntime) => {
+      runtime.cancelAgentChecks();
+    },
+  },
+]) {
   test(`a silent peer cannot hold the event on ${stop} cancellation`, async () => {
     // arrange
     const { run, runtime, bus, ctx, state } = setup({ answer: "started" });
@@ -436,13 +459,7 @@ for (const stop of ["caller", "generation", "shutdown"]) {
     const pending = run(ENTRY, { ...ctx, signal: caller.signal });
 
     // act
-    if (stop === "caller") {
-      caller.abort();
-    } else if (stop === "generation") {
-      runtime.advanceGeneration();
-    } else {
-      runtime.cancelAgentChecks();
-    }
+    cancel(runtime, caller);
 
     // assert
     assert.deepStrictEqual(await pending, { kind: "noop" });
@@ -595,25 +612,45 @@ for (const [label, terminal] of [
   });
 }
 
-for (const change of ["session", "generation", "shutdown", "invalidated context"]) {
+type ReplaceOwner = (t: TestContext, ctx: ExtensionContext, runtime: HooksRuntime) => void;
+
+const OWNER_REPLACEMENTS: readonly { readonly change: string; readonly replace: ReplaceOwner }[] = [
+  {
+    change: "session",
+    replace: (t, ctx) => {
+      t.mock.method(ctx.sessionManager, "getSessionId", () => "new");
+    },
+  },
+  {
+    change: "generation",
+    replace: (_t, _ctx, runtime) => {
+      runtime.advanceGeneration();
+    },
+  },
+  {
+    change: "shutdown",
+    replace: (_t, _ctx, runtime) => {
+      runtime.cancelAgentChecks();
+    },
+  },
+  {
+    change: "invalidated context",
+    replace: (t, ctx) => {
+      t.mock.method(ctx.sessionManager, "getSessionId", () => {
+        throw new Error("expired");
+      });
+    },
+  },
+];
+
+for (const { change, replace } of OWNER_REPLACEMENTS) {
   test(`ignores a reported charge after ${change} replacement`, async (t) => {
     // arrange
     const { run, ctx, reports, runtime } = setup();
     const pending = run();
 
     // act
-    if (change === "session") {
-      t.mock.method(ctx.sessionManager, "getSessionId", () => "new");
-    } else if (change === "generation") {
-      runtime.advanceGeneration();
-    } else if (change === "shutdown") {
-      runtime.cancelAgentChecks();
-    } else {
-      t.mock.method(ctx.sessionManager, "getSessionId", () => {
-        throw new Error("expired");
-      });
-    }
-
+    replace(t, ctx, runtime);
     const decision = await pending;
 
     // assert
@@ -622,27 +659,46 @@ for (const change of ["session", "generation", "shutdown", "invalidated context"
   });
 }
 
-for (const change of ["trust", "registration", "caller"]) {
+interface Authority {
+  readonly ctx: ExtensionContext;
+  readonly runtime: HooksRuntime;
+  readonly caller: AbortController;
+  readonly registration: { live: boolean };
+}
+
+for (const { change, lose } of [
+  {
+    change: "trust",
+    lose: ({ ctx, runtime }: Authority) => {
+      runtime.recordProjectTrust(ctx.cwd, false);
+    },
+  },
+  {
+    change: "registration",
+    lose: ({ registration }: Authority) => {
+      registration.live = false;
+    },
+  },
+  {
+    change: "caller",
+    lose: ({ caller }: Authority) => {
+      caller.abort();
+    },
+  },
+]) {
   test(`the live session still owns a terminal report after losing ${change}`, async () => {
     // arrange
     const { run, ctx, reports, runtime } = setup();
     runtime.recordProjectTrust(ctx.cwd, true);
     const caller = new AbortController();
-    let registered = true;
+    const registration = { live: true };
     const pending = run(
-      { ...ENTRY, scope: "project", isCurrentRegistration: () => registered },
+      { ...ENTRY, scope: "project", isCurrentRegistration: () => registration.live },
       { ...ctx, signal: caller.signal },
     );
 
     // act
-    if (change === "trust") {
-      runtime.recordProjectTrust(ctx.cwd, false);
-    } else if (change === "registration") {
-      registered = false;
-    } else {
-      caller.abort();
-    }
-
+    lose({ ctx, runtime, caller, registration });
     const decision = await pending;
 
     // assert

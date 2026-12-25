@@ -33,7 +33,7 @@ Feature: Hook MCP tool hooks
       | 2    | user        | create the file                                        |
       | 2    | assistant   | tool call bash {"command":"touch blocked"}             |
       | 2    | tool result | bash failed: PreToolUse:Bash hook error: policy denied |
-    Then the project has no file "blocked" after a tool hook
+    Then the project has no file "blocked"
     Then the hooks show the user no messages
     Then the hooks' stub mcp server "guard" of the plugin "demo" has received these tool calls:
       | tool | arguments                |
@@ -99,7 +99,7 @@ Feature: Hook MCP tool hooks
       | 2    | user        | create the file                                        |
       | 2    | assistant   | tool call bash {"command":"touch blocked"}             |
       | 2    | tool result | bash failed: PreToolUse:Bash hook error: policy denied |
-    Then the project has no file "blocked" after a tool hook
+    Then the project has no file "blocked"
     Then the hooks' stub mcp server "guard" of the plugin "user" has received these tool calls:
       | tool | arguments                |
       | echo | {"text":"touch blocked"} |
@@ -220,7 +220,7 @@ Feature: Hook MCP tool hooks
       | 2    | user        | create the file                                                                                                                                                                                                                                            |
       | 2    | assistant   | tool call bash {"command":"touch blocked"}                                                                                                                                                                                                                 |
       | 2    | tool result | bash failed: PreToolUse:Bash hook error: Blocked, and retrying will not help. An MCP tool hook can't run because the input in its definition is nested more than 256 levels deep. Fix or remove that hook.\nThis hook comes from the demo@fixtures plugin. |
-    Then the project has no file "blocked" after a tool hook
+    Then the project has no file "blocked"
     Then the hooks show the user no messages
     Then the hooks' stub mcp server "guard" of the plugin "demo" has received no tool call
 
@@ -428,7 +428,7 @@ Feature: Hook MCP tool hooks
       | 2    | user        | create the file                                        |
       | 2    | assistant   | tool call bash {"command":"touch blocked"}             |
       | 2    | tool result | bash failed: PreToolUse:Bash hook error: policy denied |
-    Then the project has no file "blocked" after a tool hook
+    Then the project has no file "blocked"
     Then the hooks show the user no messages
     Then the hooks' stub mcp server "guard" of the plugin "demo" has received these tool calls:
       | tool | arguments                |

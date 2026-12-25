@@ -78,7 +78,7 @@ Feature: Hook HTTP settings
       Given the project scope's local config lists the http hook pattern "<project local>"
       When the user prompts "create the file"
       Then the hooks show the user no messages
-      Then the project has no file "marker" after a tool hook
+      Then the project has no file "marker"
       Then the http hook server has received these requests:
         | method | path and query | headers                                                                                                                                                                   | body                                                                                                                                                                                            |
         | POST   | /Check?q=yes   | {"accept":["application/json, text/plain, */*"],"content-type":["application/json"],"content-length":["{body bytes}"],"host":["{http hook host}"],"connection":["close"]} | {"session_id":"{session id}","transcript_path":"","cwd":"{project dir}","hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"touch marker"},"tool_use_id":"{tool use 1}"} |
@@ -147,7 +147,7 @@ Feature: Hook HTTP settings
       Then the hooks show the user these messages:
         | severity | text                                                                                         |
         | info     | PreToolUse:Bash hook error: HTTP hook blocked: cannot read project claude-plugins.local.json |
-      Then the project has no file "first" after a tool hook
+      Then the project has no file "first"
       Then the project file "marker" has the text "" after a tool hook
       Then the http hook server has received these requests:
         | method | path and query | headers                                                                                                                                                                   | body                                                                                                                                                                                           |
@@ -172,7 +172,7 @@ Feature: Hook HTTP settings
       Given the project scope's local config lists the http hook pattern "{http hook server}/Check?q=yes"
       When the user prompts "create the file"
       Then the hooks show the user no messages
-      Then the project has no file "marker" after a tool hook
+      Then the project has no file "marker"
       Then the project file "first" has the text "" after a tool hook
       Then the http hook server has received these requests:
         | method | path and query | headers                                                                                                                                                                   | body                                                                                                                                                                                            |
@@ -227,7 +227,7 @@ Feature: Hook HTTP settings
         | Done. |      |                            |
       When the user prompts "create the file"
       Then the hooks show the user no messages
-      Then the project has no file "marker" after a tool hook
+      Then the project has no file "marker"
       Then the http hook server has received these requests:
         | method | path and query | headers                                                                                                                                                                   | body                                                                                                                                                                                            |
         | POST   | /Check?q=yes   | {"accept":["application/json, text/plain, */*"],"content-type":["application/json"],"host":["localhost"],"content-length":["{body bytes}"],"connection":["close"]} | {"session_id":"{session id}","transcript_path":"","cwd":"{project dir}","hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"touch marker"},"tool_use_id":"{tool use 1}"} |
@@ -294,7 +294,7 @@ Feature: Hook HTTP settings
         | Done. |      |                            |
       When the user prompts "create the file"
       Then the hooks show the user no messages
-      Then the project has no file "marker" after a tool hook
+      Then the project has no file "marker"
       Then the http hook server has received these requests:
         | method | path and query | headers                                                                                                                                                                   | body                                                                                                                                                                                            |
         | POST   | /Check?q=yes   | {"accept":["application/json, text/plain, */*"],"content-type":["application/json"],"content-length":["{body bytes}"],"host":["{http hook host}"],"connection":["close"]} | {"session_id":"{session id}","transcript_path":"","cwd":"{project dir}","hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"touch marker"},"tool_use_id":"{tool use 1}"} |
@@ -326,7 +326,7 @@ Feature: Hook HTTP settings
         | Done. |      |                            |
       When the user prompts "create the file"
       Then the hooks show the user no messages
-      Then the project has no file "marker" after a tool hook
+      Then the project has no file "marker"
       Then the http hook server has received these requests:
         | method | path and query | headers                                                                                                                                                                                                                                                                | body                                                                                                                                                                                                                        |
         | POST   | /Check?q=yes   | {"accept":["application/json, text/plain, */*"],"content-type":["application/json"],"x-mix":["pre-alpha-beta-post"],"x-slash":["\\\\alpha"],"x-gaps":["::"],"x-lines":["onetwo"],"content-length":["{body bytes}"],"host":["{http hook host}"],"connection":["close"]} | {"session_id":"{session id}","transcript_path":"","cwd":"{project dir}","hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"touch marker"},"tool_use_id":"{tool use 1}","effort":{"level":"medium"}} |
@@ -354,7 +354,7 @@ Feature: Hook HTTP settings
         | Done. |      |                            |
       When the user prompts "create the file"
       Then the hooks show the user no messages
-      Then the project has no file "marker" after a tool hook
+      Then the project has no file "marker"
       Then the http hook server has received these requests:
         | method | path and query | headers                                                                                                                                                                                                                                                   | body                                                                                                                                                                                                                        |
         | POST   | /Check?q=yes   | {"accept":["application/json, text/plain, */*"],"content-type":["application/json"],"x-key":[""],"x-cloud":[""],"x-registry":[""],"x-custom":["explicitly-allowed"],"content-length":["{body bytes}"],"host":["{http hook host}"],"connection":["close"]} | {"session_id":"{session id}","transcript_path":"","cwd":"{project dir}","hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"touch marker"},"tool_use_id":"{tool use 1}","effort":{"level":"medium"}} |
@@ -379,7 +379,7 @@ Feature: Hook HTTP settings
         | Done. |      |                                   |
       When the user prompts "create the file"
       Then the hooks show the user no messages
-      Then the project has no file "marker" after a tool hook
+      Then the project has no file "marker"
       Then the http hook server has received these requests:
         | method | path and query | headers                                                                                                                                                                                                                                        | body                                                                                                                                                                                                   |
         | POST   | /Check?q=yes   | {"accept":["application/json, text/plain, */*"],"content-type":["text/plain"],"user-agent":["local-hook"],"content-length":["{body bytes}"],"host":["{http hook host}"],"authorization":["Basic Zml4dHVyZTpwcml2YXRl"],"connection":["close"]} | {"session_id":"{session id}","transcript_path":"","cwd":"{project dir}","hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"touch marker # café"},"tool_use_id":"{tool use 1}"} |
@@ -450,7 +450,7 @@ Feature: Hook HTTP settings
       Given the local stand-in for private http destinations is active
       When the user prompts "create the file"
       Then the hooks show the user no messages
-      Then the project has no file "marker" after a tool hook
+      Then the project has no file "marker"
       Then the private http stand-in records only "redirect 10.0.0.5 to loopback"
       Then the http hook server has received these requests:
         | method | path and query | headers                                                                                                                                                           | body                                                                                                                                                                                            |

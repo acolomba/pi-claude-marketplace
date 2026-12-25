@@ -25,7 +25,7 @@
  */
 
 import assert from "node:assert/strict";
-import { readFile, realpath, rm } from "node:fs/promises";
+import { realpath, rm } from "node:fs/promises";
 import path from "node:path";
 
 import { type DataTable, Given, Then, When } from "@cucumber/cucumber";
@@ -298,15 +298,6 @@ Then("the turn reports this warning diagnostic:", function (this: ScenarioWorld,
   );
   this.markTurnCompared();
 });
-
-// D-RG6-04: a tool call that a fork's limits refuse in its child writes
-// nothing, which the project directory shows.
-Then(
-  "the project has no file {string} after the fork",
-  async function (this: ScenarioWorld, name: string) {
-    await assert.rejects(readFile(path.join(this.tokens.projectDir, name)), { code: "ENOENT" });
-  },
-);
 
 function realFork(world: ScenarioWorld): RealForkObservation {
   const [observed] = (world.requireTurn().logs.get(REAL_FORK_LOG) ?? []) as RealForkObservation[];

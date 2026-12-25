@@ -160,22 +160,27 @@ Then(
   },
 );
 
+/** Checks that the check's child asked its model twice, the second time with a tool result. */
+function assertAskedAgain(calls: ReturnType<typeof readAgentActivity>["calls"]): void {
+  assert.deepStrictEqual(
+    calls.map(({ messages }) => messages.map(([role]) => role)),
+    [["user"], ["user", "assistant", "tool result"]],
+  );
+}
+
 Then(
   "the agent check corrects its invalid answer in the same child without a failure log",
   function (this: ScenarioWorld) {
     const { failures, status, calls } = agentDiagnostics(this);
     assert.deepStrictEqual(failures, []);
     assert.strictEqual(status, "completed");
-    assert.deepStrictEqual(
-      calls.map(({ messages }) => messages.map(([role]) => role)),
-      [["user"], ["user", "assistant", "tool result"]],
-    );
+    assertAskedAgain(calls);
   },
 );
 
 Then("the agent check asks the model again with the file result", function (this: ScenarioWorld) {
   const { calls } = readAgentActivity(this.profileHarness());
-  assert.ok(calls.some(({ messages }) => messages.some(([role]) => role === "tool result")));
+  assertAskedAgain(calls);
 });
 
 // Each stop asks one new child, whose only message is the rule with the event

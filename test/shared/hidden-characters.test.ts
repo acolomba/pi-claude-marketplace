@@ -17,9 +17,9 @@ for (const { label, text, shown } of [
 ]) {
   test(`T-03-25: shows ${label} by its code point`, () => {
     // act
-    const result = showHiddenCharacters(text);
+    const shownText = showHiddenCharacters(text);
 
     // assert
-    assert.strictEqual(result, shown);
+    assert.strictEqual(shownText, shown);
   });
 }

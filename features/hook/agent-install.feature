@@ -146,7 +146,7 @@ Feature: Hook agent install
       | user        | create the file                                                  |
       | assistant   | tool call bash {"command":"touch blocked"}                       |
       | tool result | bash failed: PreToolUse:Bash hook error: [agent hook]: No files. |
-    Then the project has no file "blocked" after a tool hook
+    Then the project has no file "blocked"
     Then the installed agent checks have these outcomes:
       | check | model       | outcome         | child calls |
       |       |             | no pi-subagents | 0           |
@@ -357,7 +357,7 @@ Feature: Hook agent install
       | fail  | faux/faux-1 | failed    | 1           |
       | allow | faux/faux-1 | completed | 1           |
     Then the project file "marker" has the text "abc" after a tool hook
-    Then the project has no file "blocked" after a tool hook
+    Then the project has no file "blocked"
     Then the hooks show the user these messages:
       | severity | text                                                                                                                |
       | info     | PreToolUse:Bash hook error: demo@fixtures agent hook: The agent request failed. The hook did not check this action. |
@@ -379,7 +379,7 @@ Feature: Hook agent install
       | fail  | faux/faux-1 | failed    | 1           |
       | allow | faux/faux-1 | completed | 1           |
       | deny  | faux/faux-1 | completed | 1           |
-    Then the project has no file "blocked" after a tool hook
+    Then the project has no file "blocked"
     Then the hooks show the user no messages
 
   Scenario: A check that a skill runs once still refuses the second replacement of an edit
@@ -721,7 +721,7 @@ Feature: Hook agent install
     Then the installed agent checks have these outcomes:
       | check | model       | outcome   | child calls |
       | check | faux/faux-1 | completed | 1           |
-    Then the project has no file "blocked" after a tool hook
+    Then the project has no file "blocked"
     Then the model call 2 receives these messages:
       | role        | text                                                             |
       | user        | create the file                                                  |
@@ -779,7 +779,7 @@ Feature: Hook agent install
       | check | model       | outcome   | child calls |
       | check | faux/faux-1 | completed | 1           |
       | check | faux/faux-1 | completed | 1           |
-    Then the project has no file "blocked" after a tool hook
+    Then the project has no file "blocked"
     Then the hooks show the user no messages
 
   Scenario: Apply reports the requirement on the dependency it installs
@@ -881,7 +881,7 @@ Feature: Hook agent install
       | fixtures         | project           | demo@fixtures | demo | partially-installed | unsupported hooks | project | 1.0.0   |
     When the user runs "/claude:plugin info demo@fixtures"
     Then the plugin info names the companion ""
-    Then the project installation of "demo" holds no agent check
+    Then the project installation of "demo@fixtures" holds no agent check
     When the user reloads pi
     Then the session reports no results
     When the user prompts "say hello"
@@ -916,7 +916,7 @@ Feature: Hook agent install
     Then the installed agent checks have these outcomes:
       | check | model       | outcome   | child calls |
       | check | faux/faux-1 | completed | 1           |
-    Then the project has no file "blocked" after a tool hook
+    Then the project has no file "blocked"
     Then the project file "guarded" has the text "rr" after a tool hook
     Then the hooks show the user no messages
 
@@ -962,7 +962,7 @@ Feature: Hook agent install
       | fixtures         | project           | demo@fixtures | demo | partially-installed | unsupported hooks | project | 1.0.0   |
     When the user runs "/claude:plugin info demo@fixtures"
     Then the plugin info names the companion ""
-    Then the project installation of "demo" holds no agent check
+    Then the project installation of "demo@fixtures" holds no agent check
     When the user reloads pi
     Then the session reports these results:
       | kind    | severity | needs reload | needs apply | tally label       | tally failures | tally warnings | tally success count |
@@ -1002,6 +1002,6 @@ Feature: Hook agent install
     Then the installed agent checks have these outcomes:
       | check | model       | outcome   | child calls |
       | check | faux/faux-1 | completed | 1           |
-    Then the project has no file "blocked" after a tool hook
+    Then the project has no file "blocked"
     Then the project file "guarded" has the text "rr" after a tool hook
     Then the hooks show the user no messages

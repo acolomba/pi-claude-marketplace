@@ -144,6 +144,7 @@ export function toHookToolInput(
   return input;
 }
 
+/** The decoded form of a rewrite that applies, with the tool's own input. */
 export function accepted(input: Record<string, unknown>): DecodedToolInput {
   return { kind: "accepted", input };
 }

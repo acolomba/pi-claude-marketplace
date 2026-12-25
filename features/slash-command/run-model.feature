@@ -1,8 +1,8 @@
 Feature: Slash command run model
 
-  Protects the model of a run that a command starts: a command that the model runs keeps the
-  session's model whatever model its frontmatter names. A local marketplace and a scripted model
-  stand in for published and real ones.
+  Protects the model of a command's frontmatter: a typed command runs on it, or its forked child
+  does, and a command that the model runs inline keeps the session's model. A local marketplace
+  and a scripted model stand in for published and real ones.
 
   Scenario: A command that the model runs with run_plugin_command runs on the session's model whatever model its frontmatter names
     Given pi runs with the scripted model and the extra model "claude-haiku-5-5"

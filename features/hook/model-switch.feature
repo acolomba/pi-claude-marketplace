@@ -276,7 +276,10 @@ Feature: Hook model switch
       | reply     |
       | Reviewed. |
       | Done.     |
-    Given the user has prompted "/skill:demo-review"
+    When the user prompts "/skill:demo-review"
+    Then the model calls run on these models:
+      | call | model                 |
+      | 1    | faux/claude-haiku-5-5 |
     When the user prompts "Thanks."
     Then no model call holds a user message containing "PostModelSwitch hook additional context"
     Then the model calls run on these models:
@@ -658,6 +661,9 @@ Feature: Hook model switch
       | reply |
       | Done. |
     When the user switches the model to "claude-opus-4-6" and prompts "hello"
+    Then the hooks record these runs:
+      | event           | session | from model | to model        | requested model | source | context tokens | cwd           | transcript path | arguments | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                        | CLAUDE_PLUGIN_DATA                                         | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE | CLAUDE_CODE_CHILD_SESSION | CLAUDE_PID |
+      | PostModelSwitch | first   | faux-1     | claude-opus-4-6 | claude-opus-4-6 | sdk    | 0              | {project dir} |                 | stopper   | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
     Then the hooks show the user no messages
     Then the model receives these calls:
       | call | role | text  |
@@ -679,6 +685,9 @@ Feature: Hook model switch
       | reply |
       | Done. |
     When the user switches the model to "claude-opus-4-6" and prompts "hello"
+    Then the hooks record these runs:
+      | event           | session | from model | to model        | requested model | source | context tokens | cwd           | transcript path | arguments | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                        | CLAUDE_PLUGIN_DATA                                         | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE | CLAUDE_CODE_CHILD_SESSION | CLAUDE_PID |
+      | PostModelSwitch | first   | faux-1     | claude-opus-4-6 | claude-opus-4-6 | sdk    | 0              | {project dir} |                 | blocker   | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
     Then the hooks show the user no messages
     Then the model receives these calls:
       | call | role | text  |

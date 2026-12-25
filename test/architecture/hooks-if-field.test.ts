@@ -127,7 +127,7 @@ test("parseHooksConfig side-map flows into RoutingEntry predicates in declaratio
     rawMatcher: row.rawMatcher,
     handlerDecl: row.handlerDecl,
     declarationIndex: row.declarationIndex,
-    origin: PLUGIN_HOOK_ORIGIN,
+    origin: row.origin,
     predicateKind: row.ifPredicate.kind,
   }));
 

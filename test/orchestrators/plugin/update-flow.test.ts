@@ -53,6 +53,7 @@ import { createCompletionCache } from "../../../extensions/pi-claude-marketplace
 import { AgentTargetOccupiedError } from "../../../extensions/pi-claude-marketplace/shared/errors-bridges.ts";
 import {
   BridgeStagingError,
+  SkillFrontmatterNodeError,
   StagedFrontmatterChangedError,
   McpConfigFileError,
   McpServerCollisionError,
@@ -15630,47 +15631,62 @@ test("GLK-02 / D-13: a direct update whose staging error wraps EACCES reads perm
   });
 });
 
-test("D-RG17-15: a direct update refused for a skill's frontmatter reads unreadable and names the skill", async () => {
-  await withHermeticHome(async () => {
-    // arrange
-    const cwd = await createCaseDir("update-direct-frontmatter-");
-    try {
-      await seedPathMarketplace({
-        cwd,
-        marketplaceRoot: path.join(cwd, "mp-src"),
-        marketplaceName: "mp",
-        manifestPlugins: { hello: { version: "1.1.0", hasSkill: true } },
-        installedVersions: { hello: "1.0.0" },
-      });
-      const staging = new StagedFrontmatterChangedError('skill "hello-greet"');
-      const operations = convergeOperations({
-        loadState,
-        saveState: () => Promise.reject(staging),
-      });
-      const { ctx, run, notifications } = makeCtx();
+for (const { title, staging, cause } of [
+  {
+    title:
+      "D-RG17-15: a direct update refused for a skill's frontmatter reads unreadable and names the skill",
+    staging: new StagedFrontmatterChangedError('skill "hello-greet"'),
+    cause:
+      'skill "hello-greet" cannot be staged, because writing plugin options, paths and names into its frontmatter would change its keys, its tool limits or its agent',
+  },
+  {
+    title:
+      "D-RG17-15: a direct update refused for skill keys in one node reads unreadable and names the line",
+    staging: new SkillFrontmatterNodeError("name", 2, ["name", "description"], "hello-greet"),
+    cause:
+      'The frontmatter of the skill "hello-greet" holds "name" on line 2 in one node with other keys (name, description); write each key on its own line.',
+  },
+]) {
+  test(title, async () => {
+    await withHermeticHome(async () => {
+      // arrange
+      const cwd = await createCaseDir("update-direct-frontmatter-");
+      try {
+        await seedPathMarketplace({
+          cwd,
+          marketplaceRoot: path.join(cwd, "mp-src"),
+          marketplaceName: "mp",
+          manifestPlugins: { hello: { version: "1.1.0", hasSkill: true } },
+          installedVersions: { hello: "1.0.0" },
+        });
+        const operations = convergeOperations({
+          loadState,
+          saveState: () => Promise.reject(staging),
+        });
+        const { ctx, run, notifications } = makeCtx();
 
-      // act
-      await operations.updatePlugins({
-        ctx,
-        run,
-        scope: "project",
-        cwd,
-        target: { kind: "plugin", plugin: "hello", marketplace: "mp" },
-      });
+        // act
+        await operations.updatePlugins({
+          ctx,
+          run,
+          scope: "project",
+          cwd,
+          target: { kind: "plugin", plugin: "hello", marketplace: "mp" },
+        });
 
-      // assert
-      assert.deepStrictEqual(notifications, [
-        {
-          message:
-            'A plugin operation has failed.\n\n● mp [project]\n  ⊘ hello v1.0.0 → v1.1.0 (failed) {unreadable}\n    cause: skill "hello-greet" cannot be staged, because writing plugin options, paths and names into its frontmatter would change its keys, its tool limits or its agent',
-          severity: "error",
-        },
-      ]);
-    } finally {
-      await rm(cwd, { recursive: true, force: true });
-    }
+        // assert
+        assert.deepStrictEqual(notifications, [
+          {
+            message: `A plugin operation has failed.\n\n● mp [project]\n  ⊘ hello v1.0.0 → v1.1.0 (failed) {unreadable}\n    cause: ${cause}`,
+            severity: "error",
+          },
+        ]);
+      } finally {
+        await rm(cwd, { recursive: true, force: true });
+      }
+    });
   });
-});
+}
 
 test("D-13: a source file convergePlugin cannot read fails the move as permission denied", async () => {
   await withHermeticHome(async () => {

@@ -1187,8 +1187,10 @@ describe("createSkillHookSession", () => {
     const runtime = createHooksRuntime();
     const dependencies = mock<SkillHookDependencies>({ exactParams: true, name: "dependencies" });
     const ctx = mock<StarterContext>({ exactParams: true, name: "context" });
-    const starter = createSkillHookStarter(
+    const { starter } = createSkillHookSession(
+      { appendEntry: () => undefined },
       createHooksRouting(runtime, { readHooksJson }),
+      runtime.skillHookChanges,
       dependencies,
     );
 

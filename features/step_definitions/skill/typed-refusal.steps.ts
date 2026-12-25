@@ -5,8 +5,6 @@
  */
 
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
-import path from "node:path";
 
 import { Then } from "@cucumber/cucumber";
 import { Type } from "typebox";
@@ -71,14 +69,5 @@ Then(
       },
     );
     this.markTurnCompared();
-  },
-);
-
-// D-RG8-01: a refused line runs no `!` command of the body, which the project
-// directory shows.
-Then(
-  "the project has no file {string} after the refusal",
-  async function (this: ScenarioWorld, name: string) {
-    await assert.rejects(readFile(path.join(this.tokens.projectDir, name)), { code: "ENOENT" });
   },
 );

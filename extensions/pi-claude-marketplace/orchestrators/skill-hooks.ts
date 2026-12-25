@@ -56,6 +56,7 @@ export interface SkillHooksStart {
 
 type StarterContext = Pick<ExtensionContext, "cwd" | "isProjectTrusted">;
 
+/** Starts the hooks of one skill; the start never rejects. */
 export interface SkillHookStarter {
   readonly start: (
     start: SkillHooksStart | undefined,
@@ -68,6 +69,7 @@ export const NO_SKILL_HOOK_STARTER: SkillHookStarter = {
   start: () => Promise.resolve(),
 };
 
+/** The reads of the starter and the replay. */
 export interface SkillHookDependencies {
   readonly loadState: (extensionRoot: string) => Promise<{
     readonly marketplaces: Readonly<
@@ -216,6 +218,7 @@ type StartResult =
       plugin: string;
       outcome: ReturnType<HooksRouting["startSkillHooks"]>;
     };
+
 async function startInScope(
   start: SkillHooksStart,
   found: FoundScope,
@@ -270,6 +273,7 @@ async function startInScope(
   return { scope: found.scope, marketplace: owner.marketplace, plugin: owner.pluginId, outcome };
 }
 
+/** The skill hooks of one extension load: the starter and the session start replay. */
 export interface SkillHookSession {
   readonly starter: SkillHookStarter;
   readonly sessionStart: (
@@ -286,7 +290,11 @@ function report(skill: string, reason: string | undefined): void {
   }
 }
 
-/** D-RG10-02: Pi restores the session before it discovers extension skills. */
+/**
+ * Creates the skill hook session, which records each start in the session and
+ * replays the live starts on reload. D-RG10-02: Pi restores the session before
+ * it discovers extension skills, so replay reads each staged file itself.
+ */
 export function createSkillHookSession(
   pi: Pick<ExtensionAPI, "appendEntry">,
   routing: Pick<HooksRouting, "startSkillHooks" | "endSkillHooks" | "pluginHookDrops">,

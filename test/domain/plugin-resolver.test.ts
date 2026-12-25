@@ -954,12 +954,12 @@ describe("resolveStrict", () => {
     });
   }
 
-  for (const [key, value] of [
-    ["mcpServers", {}],
-    ["lspServers", {}],
-    ["userConfig", {}],
-    ["workflows", []],
-    ["syntaxHighlighting", "./syn"],
+  for (const [key, value, state, notes] of [
+    ["mcpServers", {}, "installable", []],
+    ["lspServers", {}, "partially-available", ["contains lspServers"]],
+    ["userConfig", {}, "installable", []],
+    ["workflows", [], "installable", []],
+    ["syntaxHighlighting", "./syn", "partially-available", ["contains syntaxHighlighting"]],
   ] as const) {
     test(`D-RG2-03: an entry with strict false that declares ${key} beside a plugin.json starts no conflict`, async () => {
       // arrange
@@ -972,11 +972,8 @@ describe("resolveStrict", () => {
       );
 
       // assert
-      assert.ok(
-        !resolvedPlugin.notes.includes(STRICT_CONFLICT_NOTE),
-        `notes: ${resolvedPlugin.notes.join(" / ")}`,
-      );
-      assert.notStrictEqual(resolvedPlugin.state, "unavailable");
+      assert.strictEqual(resolvedPlugin.state, state);
+      assert.deepStrictEqual(resolvedPlugin.notes, notes);
     });
   }
 

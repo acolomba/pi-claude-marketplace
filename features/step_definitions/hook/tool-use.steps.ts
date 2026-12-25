@@ -276,13 +276,6 @@ Given(
 );
 
 Then(
-  "the project has no file {string} after a tool hook",
-  async function (this: ScenarioWorld, name: string) {
-    await assert.rejects(readFile(path.join(this.tokens.projectDir, name)), { code: "ENOENT" });
-  },
-);
-
-Then(
   "the project file {string} has the text {string} after a tool hook",
   async function (this: ScenarioWorld, name: string, text: string) {
     assert.strictEqual(

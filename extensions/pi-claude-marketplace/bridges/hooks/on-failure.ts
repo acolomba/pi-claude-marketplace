@@ -1,6 +1,7 @@
 // bridges/hooks/on-failure.ts
 //
-// D-CF5-18 (FG-22): the `onFailure` field of a command hook. Claude Code treats
+// D-CF5-18 (FG-22): the `onFailure` field of a hook. HTTP and MCP tool hooks use
+// the field too, with failures of their own. Claude Code treats
 // five outcomes of a command hook as a failure: it cannot start, it exits with
 // a code other than 0 and 2, its timeout kills it, it prints broken JSON, or it
 // exits 2 because its script is missing (D-PG5-09). The wire protocol decides
@@ -11,10 +12,11 @@
 // is a success. With `onFailure: "block"` a failure does what exit code 2 does
 // on the event, and the reason is
 //
-//   [<command>]: failed; blocking because onFailure is "block"
+//   [<name>]: failed; blocking because onFailure is "block"
 //   <stderr>
 //
-// with `timed out` in place of `failed` after a timeout. Upstream leaves the
+// with `timed out` in place of `failed` after a timeout. `hookDisplayName`
+// gives the name, which is the command of a command hook. Upstream leaves the
 // original prompt out of such a block's notice (D-PG6-20). The default,
 // `"continue"`, lets the failure pass, which the wire protocol already does.
 // Upstream ignores the field on Stop hooks, because a Stop block sends the
@@ -129,9 +131,10 @@ export function blocksOnFailure({ onFailure }: HookHandlerEntry): boolean {
  * `undefined` when the hook did not fail, sets no such `onFailure`, runs where
  * upstream ignores the field, or printed a JSON block or deny. `answer` is
  * what the wire protocol read from the hook's output; when it is a block, the
- * caller applies it with its own reason. The command in the reason is the
- * declared `command` text, placeholders included, and the reason ends with the
- * trimmed stderr when the hook printed any, or with the text of `facts.strict`.
+ * caller applies it with its own reason. The reason names the hook by
+ * `hookDisplayName`, which for a command hook is the declared `command` text,
+ * placeholders included. It ends with the trimmed stderr when the hook printed
+ * any, or with the text of `facts.strict`.
  */
 export function onFailureBlock(
   entry: RoutingEntry,

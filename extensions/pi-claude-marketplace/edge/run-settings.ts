@@ -140,10 +140,9 @@ export function registerRunSettingsEarly(
  * handler (NFR-2).
  *
  * FMRUN-05 / D-RG7-04: the handlers await the record, so the model of a typed
- * start is the session's before Pi's first model call of the run, and Pi
- * awaits the end of the run's return before it reports the run settled.
- * `agent_settled` passes the session's model, which Pi's API reads only from
- * the context.
+ * start is the session's before Pi's first model call of the run, and the
+ * model is back before Pi reports the run settled. `agent_settled` passes the
+ * session's model, which Pi's API reads only from the context.
  *
  * FMRUN-02 / D-RG5-03: a tool call that the open record's limits name is
  * refused after the hooks bridge's PreToolUse handler, so `judge` reads the

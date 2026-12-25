@@ -528,7 +528,13 @@ test("writes each fall-open line of a compile to the log it is given", () => {
   ];
 
   // assert
-  assert.strictEqual(predicates.filter((predicate) => predicate === MATCH_ALL_IF).length, 4);
+  assert.deepStrictEqual(predicates, [
+    MATCH_ALL_IF,
+    { kind: "tool-less-event" },
+    MATCH_ALL_IF,
+    MATCH_ALL_IF,
+    MATCH_ALL_IF,
+  ]);
   assert.deepStrictEqual(lines, [
     "compileIfPredicate: empty if value on PreToolUse; falling open",
     'compileIfPredicate: if value "Bash(x)" on non-tool event SessionStart; the hook never runs',
@@ -773,8 +779,8 @@ for (const { rule, command, limit } of [
   });
 }
 
-// Claude Code's verdicts in sandboxed runs, for a tool limit and for a hook's
-// `if` with the same rule. A row leaves out a verdict that was not probed.
+// Claude Code's verdicts, for a tool limit and for a hook's `if` with the same
+// rule. A row leaves out a verdict that is not known.
 const CLAUDE_CODE_VERDICTS: ReadonlyArray<{
   readonly rule: string;
   readonly command: string;

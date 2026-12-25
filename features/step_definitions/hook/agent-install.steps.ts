@@ -7,6 +7,7 @@ import path from "node:path";
 import { type DataTable, Then, When } from "@cucumber/cucumber";
 
 import { resolveCompanion } from "../../lib/companions.ts";
+import { readPluginRecord, splitPluginId } from "../../lib/installation-record.ts";
 import { envelopeFields } from "../../lib/result-rows.ts";
 import { readAgentActivity } from "../../lib/scripted-model/script.ts";
 
@@ -84,17 +85,22 @@ Then(
   },
 );
 
+// The kind and the severity tell an info result with no companion from a command
+// that found no plugin to describe.
 Then(
   "the plugin info names the companion {string}",
   function (this: ScenarioWorld, expected: string) {
-    const requires = envelopeFields(this.lastResult(), this.tokens).get("plugin requires");
+    const fields = envelopeFields(this.lastResult(), this.tokens);
     const missing = expected.endsWith(", missing");
     const companion = expected.replace(/, missing$/u, "");
-    assert.strictEqual(
-      requires,
-      expected === "" ? undefined : JSON.stringify([{ companion, missing }]),
+    assert.deepStrictEqual(
+      [fields.get("kind"), fields.get("severity"), fields.get("plugin requires")],
+      [
+        "plugin-info",
+        "info",
+        expected === "" ? undefined : JSON.stringify([{ companion, missing }]),
+      ],
     );
-    this.markResultsCompared();
   },
 );
 
@@ -102,10 +108,11 @@ Then(
 // the two marks of an agent check, and a staged copy without the check.
 Then(
   "the project installation of {string} holds no agent check",
-  async function (this: ScenarioWorld, plugin: string) {
+  async function (this: ScenarioWorld, pluginId: string) {
+    await readPluginRecord(this.scopeRoot("project"), pluginId);
+    const { plugin } = splitPluginId(pluginId);
     const root = path.join(this.scopeRoot("project"), "pi-claude-marketplace");
     const record = await readFile(path.join(root, "state.json"), "utf8");
-    assert.ok(record.includes(`"${plugin}"`));
     assert.doesNotMatch(record, /agentHook/iu);
     const staged = await readFile(path.join(root, "hooks", plugin, "hooks.json"), "utf8");
     assert.doesNotMatch(staged, /"agent"/u);

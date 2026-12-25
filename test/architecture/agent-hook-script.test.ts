@@ -290,11 +290,12 @@ test("records the extra tool and every call past the last answer", async (t) => 
 
   // act
   const failure = await play(messages);
-  assert.strictEqual((await play(messages)).errorMessage, "scripted model: call has no step");
+  const overflow = await play(messages);
   const history = readAgentActivity(harness).calls;
 
   // assert
   assert.strictEqual(failure.errorMessage, "private");
+  assert.strictEqual(overflow.errorMessage, "scripted model: call has no step");
   const check = {
     model: MODEL,
     tag: "judge-a",
@@ -321,10 +322,11 @@ for (const { description, tag, observed } of [
     launch("a");
 
     // act
-    assert.strictEqual((await play(request(tag))).errorMessage, "scripted model: call has no step");
+    const refusal = await play(request(tag));
     const reply = await child("a");
 
     // assert
+    assert.strictEqual(refusal.errorMessage, "scripted model: call has no step");
     assert.deepStrictEqual(reply.content, [{ type: "text", text: "original" }]);
     assert.deepStrictEqual(
       readAgentActivity(harness).calls.map((call) => [call.tag, call.key, call.overflow]),
@@ -366,10 +368,12 @@ test("distinguishes an unarmed child from a tool with the wrong schema", async (
   ]);
 
   // act
-  assert.strictEqual((await child("b")).errorMessage, "scripted model: call has no step");
-  assert.strictEqual((await play(wrong)).errorMessage, "scripted model: call has no step");
+  const unarmed = await child("b");
+  const mismatched = await play(wrong);
 
   // assert
+  assert.strictEqual(unarmed.errorMessage, "scripted model: call has no step");
+  assert.strictEqual(mismatched.errorMessage, "scripted model: call has no step");
   assert.deepStrictEqual(
     readAgentActivity(harness).calls.map((call) => [call.key, call.wrapped, call.overflow]),
     [

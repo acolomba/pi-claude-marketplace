@@ -309,9 +309,9 @@ export type Reason =
   // unreachable` is, because `requires git` would read as a soft-dependency
   // marker.
   | "git missing"
-  // D-RG1-02: a hook whose type its event does not take in Claude Code
-  // 2.1.346. One token per plugin at severity info, like `orphan rewake`: no
-  // severity channel moves, and `info` names each hook.
+  // D-RG1-02: a hook whose type its event does not take in Claude Code. One
+  // token per plugin at severity info, like `orphan rewake`: no severity
+  // channel moves, and `info` names each hook.
   | "hook type mismatch"
   // D-RG3-02: a PostModelSwitch matcher that matches no Claude Code model
   // name. The hook still runs, for a model that Claude Code has no name for.

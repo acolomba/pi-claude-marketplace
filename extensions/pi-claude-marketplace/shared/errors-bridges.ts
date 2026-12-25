@@ -386,8 +386,8 @@ export class ShellFormOptionReferenceError extends Error {
 /**
  * D-RG10-03: a skill hook's command or an argument of it names
  * `${CLAUDE_PLUGIN_DATA}`, which only a plugin's own hooks get, so it is not
- * run. `plugin` is `<plugin>@<marketplace>`. The text is Claude Code's
- * 2.1.348, verbatim.
+ * run. `plugin` is `<plugin>@<marketplace>`. The text is Claude Code's,
+ * verbatim.
  */
 export class SkillHookDataReferenceError extends Error {
   readonly plugin: string;

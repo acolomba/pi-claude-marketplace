@@ -61,7 +61,7 @@ Feature: Hook HTTP
       | 2    | user        | create the file                                              |
       | 2    | assistant   | tool call bash {"command":"touch blocked"}                   |
       | 2    | tool result | bash failed: PreToolUse:Bash hook error: Blocked by the hook |
-    Then the project has no file "blocked" after a tool hook
+    Then the project has no file "blocked"
     Then the http hook server has received these requests:
       | method | path and query | headers                                                                                                                                                                   | body                                                                                                                                                                                             |
       | POST   | /check         | {"accept":["application/json, text/plain, */*"],"content-type":["application/json"],"content-length":["{body bytes}"],"host":["{http hook host}"],"connection":["close"]} | {"session_id":"{session id}","transcript_path":"","cwd":"{project dir}","hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"touch blocked"},"tool_use_id":"{tool use 1}"} |
@@ -113,7 +113,7 @@ Feature: Hook HTTP
       | 2    | user        | create the file                                              |
       | 2    | assistant   | tool call bash {"command":"touch blocked"}                   |
       | 2    | tool result | bash failed: PreToolUse:Bash hook error: Blocked by the hook |
-    Then the project has no file "blocked" after a tool hook
+    Then the project has no file "blocked"
     Then the http hook server has received these requests:
       | method | path and query | headers                                                                                                                                                                                     | body                                                                                                                                                                                             |
       | POST   | /check         | {"accept":["application/json, text/plain, */*"],"content-type":["application/json"],"x-copy":["last"],"content-length":["{body bytes}"],"host":["{http hook host}"],"connection":["close"]} | {"session_id":"{session id}","transcript_path":"","cwd":"{project dir}","hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"touch blocked"},"tool_use_id":"{tool use 1}"} |
@@ -145,7 +145,7 @@ Feature: Hook HTTP
       | 2    | user        | create the file                                              |
       | 2    | assistant   | tool call bash {"command":"touch blocked"}                   |
       | 2    | tool result | bash failed: PreToolUse:Bash hook error: Blocked by the hook |
-    Then the project has no file "blocked" after a tool hook
+    Then the project has no file "blocked"
     Then the http hook server has received these requests in any order:
       | method | path and query | headers                                                                                                                                                                                          | body                                                                                                                                                                                             |
       | POST   | /check         | {"accept":["application/json, text/plain, */*"],"content-type":["application/json"],"x-copy":["plain"],"content-length":["{body bytes}"],"host":["{http hook host}"],"connection":["close"]}     | {"session_id":"{session id}","transcript_path":"","cwd":"{project dir}","hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"touch blocked"},"tool_use_id":"{tool use 1}"} |
@@ -182,8 +182,8 @@ Feature: Hook HTTP
       | 3    | tool result | bash failed: PreToolUse:Bash hook error: Blocked by the hook |
       | 3    | assistant   | tool call bash {"command":"touch again"}                     |
       | 3    | tool result | bash failed: PreToolUse:Bash hook error: Blocked by the hook |
-    Then the project has no file "again" after a tool hook
-    Then the project has no file "blocked" after a tool hook
+    Then the project has no file "again"
+    Then the project has no file "blocked"
     Then the http hook server has received these requests:
       | method | path and query | headers                                                                                                                                                                   | body                                                                                                                                                                                             |
       | POST   | /check         | {"accept":["application/json, text/plain, */*"],"content-type":["application/json"],"content-length":["{body bytes}"],"host":["{http hook host}"],"connection":["close"]} | {"session_id":"{session id}","transcript_path":"","cwd":"{project dir}","hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"touch blocked"},"tool_use_id":"{tool use 1}"} |

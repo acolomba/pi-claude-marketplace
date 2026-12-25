@@ -1014,6 +1014,23 @@ test("continues Stop when a condition still needs work", async () => {
   assert.match(last, /"stop_hook_active":false/);
 });
 
+test("ends the main Stop on an impossible condition", async () => {
+  // arrange
+  const { answer, ctx, pi, runtime } = setup();
+  const entry = { ...ENTRY, claudeEvent: "Stop", promptHistory: HISTORY } as const;
+  answer.resolve(reply('{"ok":false,"reason":"private","impossible":true}'));
+
+  // act
+  const result = await dispatchPromptHook(entry, STOP_EVENT, ctx, pi, runtime);
+
+  // assert
+  assert.deepStrictEqual(result, {
+    kind: "stop",
+    stopReason: "The prompt hook condition is impossible.",
+    succeeded: true,
+  });
+});
+
 const CHILD_STOP_EVENT = {
   ...STOP_EVENT,
   agent_id: "session",

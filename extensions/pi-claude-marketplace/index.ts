@@ -722,7 +722,7 @@ export default async function claudeMarketplaceExtension(
     randomUUID,
     skillHookStarter,
   );
-  // FMRUN-04 / R9: the renderer of a fork's result, and the end of every
+  // FMRUN-04: the renderer of a fork's result, and the end of every
   // open fork when the session shuts down.
   registerForkOutput(pi, forks);
   // D-CF1-01 / D-CF1-02: Pi runs input handlers in registration order, so the

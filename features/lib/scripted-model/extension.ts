@@ -43,10 +43,12 @@
  * When the harness directory holds the extra-models file at registration, a
  * JSON array of models, the provider registers `faux-1` first and then each
  * listed model, so a scenario can switch the model to a named one (HEVT-01).
- * A listed model is an id, which takes the fields of `faux-1`, or an id with
+ * A listed model is an id, which takes the fields of `faux-1`; an id with
  * a prompt cache lifetime in seconds for each retention and its prices in US
  * dollars per million tokens, so a scenario can show the cost fields of a
- * switch (D-RG3-03). `faux-1` keeps no prompt cache and a zero cost.
+ * switch (D-RG3-03); or an id with Pi's thinking level map, so a scenario can
+ * use a model that lacks a level (D-RG5-02). `faux-1` keeps no prompt cache
+ * and a zero cost.
  *
  * When the harness directory holds the keyless-provider file at registration,
  * the extension also registers a provider of the named name that offers the

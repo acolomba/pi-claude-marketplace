@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 import { createLimitCompiler, namedRules } from "../run-settings/limit-rules.ts";
 
 import {
+  FORK_LAUNCH_LOADED_KEY,
   deleteForkLaunch,
   forkLaunchLoaded,
   readForkLaunch,
@@ -15,7 +16,6 @@ import type { ExtensionContext } from "../../platform/pi-api.ts";
 
 const CHILD_ENTRY = fileURLToPath(new URL("../../fork-child.ts", import.meta.url));
 const INSPECTION = ["read", "grep", "find", "ls"] as const;
-const MARKS = Symbol.for("pi-claude-marketplace.fork-launch-loaded.v1");
 
 function snapshot(openLimits: () => readonly string[]): string[] {
   const rules = openLimits();
@@ -68,7 +68,7 @@ export function createAgentGuard(
 ): NonNullable<HooksRuntime["acquireAgentGuard"]> {
   return (name, ctx) => {
     try {
-      const marks: unknown = Reflect.get(slot, MARKS);
+      const marks: unknown = Reflect.get(slot, FORK_LAUNCH_LOADED_KEY);
       if (!entryExists() || (marks !== undefined && (!(marks instanceof Set) || marks.has(name)))) {
         return undefined;
       }

@@ -17,8 +17,9 @@
 //
 // The view also answers whether a tool named `subagent` or `subagent_launch`
 // is pi-subagents' own, from the tool's source (D-RG4-01, D-RG4-02). It reads
-// the tool list only for those names, and its source proof keeps one answer
-// for each source path.
+// the tool list for those names, and its source proof keeps one answer
+// for each source path. It proves in the same way that a tool named `workflow`
+// or `workflow_control` is pi-dynamic-workflows' own (D-RG5-04).
 
 import { SUBAGENT_TOOL_NAME } from "../../domain/components/hooks/agent-call.ts";
 import { MCP_TOOL_PREFIX } from "../../domain/components/hooks/builtin-mcp-tool-names.ts";

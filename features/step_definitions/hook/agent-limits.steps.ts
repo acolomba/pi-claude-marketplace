@@ -125,7 +125,7 @@ Given(
   },
 );
 
-// The provider waits up to 15 seconds. Stop a missing delegation first.
+// Stop waiting for a missing delegation before the held provider gives up.
 async function observe(harness: string, ready: (activity: Activity) => boolean, what: string) {
   await waitForLogLines(harness, new Map(), () => ready(readAgentActivity(harness)), what, 10_000);
 }

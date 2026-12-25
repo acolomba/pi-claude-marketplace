@@ -14,7 +14,7 @@ import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
  * bus and returns at once; a timer ends the run `releaseAfterMs` later.
  *
  * It emits only the two channels that the extension's bus reads, with the
- * payload fields that pi-subagents 0.89.2 emits and the bus reads: `id` on
+ * payload fields that pi-subagents emits and the bus reads: `id` on
  * `subagent:async-started`, and `runId` or `id` on `subagent:async-complete`.
  * Given `parentWorkflowRunId`, the run is a workflow's child that its workflow
  * does not await: pi-subagents puts that field on its start and, through the

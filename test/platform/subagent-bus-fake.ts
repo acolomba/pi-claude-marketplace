@@ -53,6 +53,7 @@ export interface EmittedPayload {
   readonly data: unknown;
 }
 
+/** The fake bus, with what a case reads from it and sends through it. */
 export interface SubagentBusFake extends PiEventBus {
   /** Every payload emitted, in order, through `emit` or `emitRaw`. */
   readonly emitted: readonly EmittedPayload[];

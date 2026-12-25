@@ -6,7 +6,9 @@
 // through the actions that start no child and refuses every other one, an
 // unknown one included (D-RG5-04). The list of the actions that start no child
 // names the actions of one pi-subagents version, so a new, renamed, or removed
-// action fails here until someone has read what it does.
+// action fails here until someone has read what it does. No scenario reads
+// the installed list, so none shows an action that the extension never heard
+// of.
 
 import assert from "node:assert/strict";
 import { test } from "node:test";

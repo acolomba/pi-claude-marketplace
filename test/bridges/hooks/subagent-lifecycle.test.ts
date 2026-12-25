@@ -2696,7 +2696,9 @@ describe("the order of a workflow's children (HEVT-07)", () => {
 
     // assert
     assert.deepStrictEqual(runs, ["starter", "stopper", "starter"]);
-    assert.ok(logged.length > 0);
+    assert.deepStrictEqual(logged, [
+      "[hooks] SubagentStart: the update of tool call call-1 failed (Error)",
+    ]);
   });
 
   test("HEVT-07: a bridge load while the next child waits keeps its SubagentStart from running", async (t) => {

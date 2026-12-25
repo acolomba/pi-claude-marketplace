@@ -12,6 +12,7 @@ import { hookDebugLog } from "../shared/debug-log.ts";
 import type { ExtensionAPI } from "../platform/pi-api.ts";
 import type { SessionBranch } from "./run-settings/run-entry.ts";
 
+/** The session entry type of the skill hooks history. */
 export const SKILL_HOOKS_ENTRY_TYPE = "claude-skill-hooks";
 
 const OWNER = {
@@ -43,12 +44,15 @@ const ENTRY = Type.Union([
   Type.Object({ kind: Type.Literal("boundary") }, CLOSED),
 ]);
 const VALIDATOR = Compile(ENTRY);
+/** One event of the skill hooks history. */
 export type SkillHooksEntry = Type.Static<typeof ENTRY>;
 
+/** A start that no later entry ended, with the slots spent since it. */
 export type LiveSkillStart = Omit<Extract<SkillHooksEntry, { kind: "started" }>, "kind"> & {
   readonly spent: ReadonlySet<string>;
 };
 
+/** Appends `entry` to the session. */
 export function appendSkillHooksEntry(
   pi: Pick<ExtensionAPI, "appendEntry">,
   entry: SkillHooksEntry,
@@ -57,6 +61,7 @@ export function appendSkillHooksEntry(
   pi.appendEntry(SKILL_HOOKS_ENTRY_TYPE, entry);
 }
 
+/** Reads the valid entries after the last boundary, in branch order. */
 export function skillHooksEntriesSinceBoundary(branch: SessionBranch): readonly SkillHooksEntry[] {
   const entries: SkillHooksEntry[] = [];
   for (const entry of [...branch].reverse()) {
@@ -108,12 +113,15 @@ export function skillHooksDigest(value: unknown): string {
   return createHash("sha256").update(canonicalJson(value)).digest("hex");
 }
 
+/** The scope, plugin, and skill that a start belongs to. */
 export type SkillIdentity = Pick<LiveSkillStart, "scope" | "marketplace" | "plugin" | "skill">;
 
+/** Gives the map key of one skill identity. */
 export function skillStartKey({ scope, marketplace, plugin, skill }: SkillIdentity): string {
   return JSON.stringify([scope, marketplace, plugin, skill]);
 }
 
+/** Deletes the starts that `removal` names and tells whether it deleted any. */
 export function removeSkillStarts<T extends SkillIdentity>(
   starts: Map<string, T>,
   removal: Extract<SkillHooksEntry, { kind: "removed" }>,
@@ -133,6 +141,7 @@ export function removeSkillStarts<T extends SkillIdentity>(
   return starts.size !== before;
 }
 
+/** Folds `entries` into the live starts, in start order. */
 export function liveSkillStarts(entries: readonly SkillHooksEntry[]): readonly LiveSkillStart[] {
   const starts = new Map<string, LiveSkillStart & { spent: Set<string> }>();
   for (const entry of entries) {

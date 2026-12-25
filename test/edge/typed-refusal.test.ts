@@ -171,6 +171,7 @@ test("NFR-2: a resolver that rejects gives one debug line and passes the line on
     { result: CONTINUE, logged: ["[skills] typed refusal skipped: no commands"] },
   );
   verify(pi);
+  verify(resolve);
 });
 
 test("NFR-2: a refusal whose post throws gives one debug line and is still handled", async (t) => {
@@ -212,6 +213,7 @@ test("NFR-2: a refusal whose post throws gives one debug line and is still handl
     },
   );
   verify(pi);
+  verify(resolve);
 });
 
 test("T-06-05 / D-RG8-01: the registered renderer draws the refusal as plain text", () => {

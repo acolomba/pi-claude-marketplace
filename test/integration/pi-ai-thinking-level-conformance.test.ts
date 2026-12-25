@@ -5,7 +5,8 @@
 // holds a copy of `getSupportedThinkingLevels`. This test compares the copy
 // with pi-ai's function, and checks that the down-first choice is a level
 // pi-ai reports and never `off`. pi-ai is a devDependency of this package, so
-// the test imports it directly.
+// the test imports it directly. No scenario can show that the copy agrees
+// with pi-ai for every kind of model and level.
 
 import assert from "node:assert/strict";
 import test from "node:test";

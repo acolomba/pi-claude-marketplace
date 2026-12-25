@@ -379,8 +379,8 @@ test("D-RG9-01: a run announced twice ends with one completion", () => {
 });
 
 // The start of a workflow's child and its end, in the fields that
-// pi-subagents 0.89.2 sends: the start from `executeAsyncSingle`, the end of
-// an awaited child from `emitWorkflowAwaitedChildComplete`, and the end of a
+// pi-subagents sends: the start from `executeAsyncSingle`, the end of an
+// awaited child from `emitWorkflowAwaitedChildComplete`, and the end of a
 // child that its workflow does not await from the result watcher, which sends
 // the runner's result with `runId`.
 const WORKFLOW_CHILD_START = {
@@ -1191,10 +1191,10 @@ test("D-RG6-02: a refused spawn gives pi-subagents' error and removes its listen
   assert.strictEqual(bus.listenerCount(SPAWN_REPLY_CHANNEL), 0);
 });
 
-for (const { label, details } of [
-  { label: "no details", details: undefined },
-  { label: "no async id", details: {} },
-  { label: "an empty async id", details: { asyncId: "" } },
+for (const { label, data } of [
+  { label: "no details", data: {} },
+  { label: "no async id", data: { details: {} } },
+  { label: "an empty async id", data: { details: { asyncId: "" } } },
 ]) {
   test(`D-RG6-02: a successful reply with ${label} gives a refusal that names no background run`, async () => {
     // arrange
@@ -1206,7 +1206,7 @@ for (const { label, details } of [
       version: 1,
       requestId: "req-1",
       success: true,
-      data: details === undefined ? {} : { details },
+      data,
     });
 
     // assert
@@ -1422,7 +1422,7 @@ const USAGE = {
 
 test("HTYP-06: a structured delegation returns the inner value and terminal usage", async () => {
   // arrange
-  const value = { ok: false, reason: "Run the checks." };
+  const verdict = { ok: false, reason: "Run the checks." };
   const bus = createSubagentBusFake({
     answer: "terminal",
     terminal: {
@@ -1430,7 +1430,7 @@ test("HTYP-06: a structured delegation returns the inner value and terminal usag
       runId: "run-9",
       model: "provider/effective",
       usage: { ...USAGE, extra: "private" },
-      result: { kind: "structured", value },
+      result: { kind: "structured", value: verdict },
     },
   });
 
@@ -1444,7 +1444,7 @@ test("HTYP-06: a structured delegation returns the inner value and terminal usag
     text: "",
     error: undefined,
     runId: "run-9",
-    value,
+    value: verdict,
     model: "provider/effective",
     usage: USAGE,
   });

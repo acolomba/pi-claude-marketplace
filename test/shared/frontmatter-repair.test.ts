@@ -612,9 +612,7 @@ describe("repairFrontmatter", () => {
       assert.strictEqual(dedupedContent, expectedContent);
     });
   }
-});
 
-describe("repairFrontmatter for values that Claude Code quotes", () => {
   for (const { description, sourceLines, expectedLines } of [
     {
       description: "a bare * with a comment line under it",

@@ -239,8 +239,13 @@ Feature: Skill fork
     Then the model receives these calls:
       | call | role | text                                                                                                                     |
       | 1    | user | task Base directory for this skill: {project dir}/.pi/pi-claude-marketplace/resources/skills/demo-fork\n\nFind the notes. |
-    Then the model call 1 is offered the tool "read"
-    Then the model call 1 is not offered the tool "write"
+    Then the agent's model call 1 is offered these of the tools an agent can name:
+      | tool  |
+      | read  |
+      | grep  |
+      | find  |
+      | ls    |
+      | bash  |
 
   Scenario: A typed skill that forks to a plugin agent runs in a child with that agent's tools
     Given pi runs with the scripted model and these companions:
@@ -275,8 +280,9 @@ Feature: Skill fork
     Then the model receives these calls:
       | call | role | text                                                                                                                      |
       | 1    | user | task Base directory for this skill: {project dir}/.pi/pi-claude-marketplace/resources/skills/demo-fork\n\nCheck the notes. |
-    Then the model call 1 is offered the tool "read"
-    Then the model call 1 is not offered the tool "bash"
+    Then the agent's model call 1 is offered these of the tools an agent can name:
+      | tool  |
+      | read  |
 
   Scenario: A typed skill that forks to an agent that does not exist runs in a general-purpose child
     Given pi runs with the scripted model and these companions:
@@ -308,7 +314,15 @@ Feature: Skill fork
     Then the model receives these calls:
       | call | role | text                                                                                                                        |
       | 1    | user | task Base directory for this skill: {project dir}/.pi/pi-claude-marketplace/resources/skills/demo-fork\n\nSummarize the notes. |
-    Then the model call 1 is offered the tool "write"
+    Then the agent's model call 1 is offered these of the tools an agent can name:
+      | tool  |
+      | read  |
+      | grep  |
+      | find  |
+      | ls    |
+      | bash  |
+      | edit  |
+      | write |
 
   Scenario: A typed skill that forks with an effort runs its child at that thinking level
     Given pi runs with a scripted model that reasons and these companions:
@@ -447,7 +461,12 @@ Feature: Skill fork
     Then the model call 1 receives these messages:
       | role | text                                                                                                                     |
       | user | task Base directory for this skill: {project dir}/.pi/pi-claude-marketplace/resources/skills/demo-fork\n\nWrite the notes. |
-    Then the project has no file "out.txt" after the fork
+    Then the model call 2 receives these messages:
+      | role        | text                                                                                                                       |
+      | user        | task Base directory for this skill: {project dir}/.pi/pi-claude-marketplace/resources/skills/demo-fork\n\nWrite the notes. |
+      | assistant   | tool call write {"path":"out.txt","content":"changed"}                                                                     |
+      | tool result | write failed: Permission to use Write has been denied.                                                                     |
+    Then the project has no file "out.txt"
     When the user prompts "And then?"
     Then the model receives these calls:
       | call | role | text                      |
@@ -1004,7 +1023,7 @@ Feature: Skill fork
       | user        | task Base directory for this skill: {project dir}/.pi/pi-claude-marketplace/resources/skills/demo-fork\n\nWrite the notes. |
       | assistant   | tool call write {"path":"out.txt","content":"changed"}                                                                     |
       | tool result | write failed: PreToolUse:Write hook error: no new files                                                                    |
-    Then the project has no file "out.txt" after the fork
+    Then the project has no file "out.txt"
 
   Scenario: A waiting fork still refuses a tool that its disallowed-tools names when a hook fails
     Given pi runs with the scripted model and these companions:
@@ -1045,7 +1064,7 @@ Feature: Skill fork
     Then the hooks show the user these messages:
       | severity | text                                                                    |
       | info     | PreToolUse:Write hook error: Failed with non-blocking status code: boom |
-    Then the project has no file "out.txt" after the fork
+    Then the project has no file "out.txt"
 
   Scenario: A waiting fork that the user detaches goes on under its limits and runs its own end hooks
     Given pi runs with the scripted model and these companions:
@@ -1095,7 +1114,7 @@ Feature: Skill fork
       | assistant   | tool call write {"path":"out.txt","content":"changed"}                                                                              |
       | tool result | write failed: Permission to use Write has been denied.                                                                              |
     Then the project file "notes.txt" has the text "kept\n" after a tool hook
-    Then the project has no file "out.txt" after a tool hook
+    Then the project has no file "out.txt"
     Then the hooks record these runs:
       | event         | session | agent type      | agent id | stop hook active | last assistant message | cwd           | transcript path | arguments | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                        | CLAUDE_PLUGIN_DATA                                         | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE | CLAUDE_CODE_CHILD_SESSION | CLAUDE_PID | agent transcript path |
       | SubagentStart | first   | general-purpose | second   |                  |                        | {project dir} |                 | start     | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |                       |

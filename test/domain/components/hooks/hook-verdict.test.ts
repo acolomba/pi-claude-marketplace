@@ -21,10 +21,10 @@ describe("verdictOf", () => {
       const expected = { kind: "no-verdict", cause: "invalid-fields" };
 
       // act
-      const result = verdictOf(value);
+      const verdict = verdictOf(value);
 
       // assert
-      assert.deepStrictEqual(result, expected);
+      assert.deepStrictEqual(verdict, expected);
     });
   }
 
@@ -33,10 +33,10 @@ describe("verdictOf", () => {
     const value = { ok: false, extra: true };
 
     // act
-    const result = verdictOf(value);
+    const verdict = verdictOf(value);
 
     // assert
-    assert.deepStrictEqual(result, {
+    assert.deepStrictEqual(verdict, {
       kind: "verdict",
       ok: false,
       reason: undefined,
@@ -63,10 +63,10 @@ describe("readHookVerdict", () => {
       const expected = { kind: "parsed", value };
 
       // act
-      const result = readHookVerdict(text);
+      const reading = readHookVerdict(text);
 
       // assert
-      assert.deepStrictEqual(result, expected);
+      assert.deepStrictEqual(reading, expected);
     });
   }
 
@@ -101,10 +101,10 @@ describe("readHookVerdict", () => {
       const expected = { kind: "no-verdict", cause: "invalid-json" };
 
       // act
-      const result = readHookVerdict(text);
+      const reading = readHookVerdict(text);
 
       // assert
-      assert.deepStrictEqual(result, expected);
+      assert.deepStrictEqual(reading, expected);
     });
   }
 });

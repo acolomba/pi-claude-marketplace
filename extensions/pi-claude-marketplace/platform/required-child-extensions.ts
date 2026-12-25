@@ -22,7 +22,7 @@
 // entry back. A ceiling that cannot be read counts as denying, because a wrong
 // guess would refuse the user's launch.
 //
-// Four cases stay open:
+// These cases stay open:
 // - A ceiling that another extension sets after a refresh, or sends with its
 //   own request, refuses each launch until the next refresh. `/run`, RPC and
 //   another extension's delegation start a child without one.

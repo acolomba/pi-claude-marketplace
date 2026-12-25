@@ -59,6 +59,7 @@ export function projectContext(reads = 1): ExtensionContext {
   return ctx;
 }
 
+/** A `tool_call` event of `toolName` with `input`. */
 export function toolCall(toolName: string, input: Record<string, unknown>): ToolCallEvent {
   return { type: "tool_call", toolCallId: "call-1", toolName, input };
 }
@@ -91,10 +92,13 @@ export function quietView(): HookToolView {
   return mock<HookToolView>({ exactParams: true, name: "hook tool view" });
 }
 
+/** A `subagent` call that starts one child. */
 export const RUNNER_CALL = toolCall("subagent", { agent: "demo:runner", task: "Run the tests." });
 
+/** The refusal of a call under a whole `Agent` rule. */
 export const AGENT_REFUSAL = { block: true, reason: "Permission to use Agent has been denied." };
 
+/** The Pi name of a plugin MCP tool that pi-mcp-adapter serves. */
 export const ADAPTER_PONG = "mcp__plugin_demo_srv__pong";
 
 /** The identity of a tool that no built-in MCP server serves. */
@@ -122,9 +126,11 @@ export function proxyView(applies: boolean): HookToolView {
 
 type PiCommand = ReturnType<ExtensionAPI["getCommands"]>[number];
 
+/** The staged `SKILL.md` of the project skill `demo-review`. */
 export const STAGED_REVIEW =
   "/project/.pi/pi-claude-marketplace/resources/skills/demo-review/SKILL.md";
 
+/** The command that Pi lists for the skill file `file`. */
 export function skillCommand(name: string, file: string): PiCommand {
   return {
     name,
@@ -133,6 +139,7 @@ export function skillCommand(name: string, file: string): PiCommand {
   };
 }
 
+/** The command of the staged `demo-review` skill. */
 export const REVIEW_COMMAND = skillCommand("skill:demo-review", STAGED_REVIEW);
 
 /** A Pi whose command list the judge reads once. */
@@ -179,4 +186,5 @@ export function readContext(trust: number): ExtensionContext {
   return ctx;
 }
 
+/** The refusal of a call that a `Skill` rule limits. */
 export const SKILL_BLOCKED = { block: true, reason: "Skill execution blocked by permission rules" };

@@ -72,7 +72,7 @@ test("SCN-F025: BUCKET_A_EVENTS is the closed 15-entry admitted-event set", () =
   // D-PG6-21: +1 for `UserPromptExpansion` (10 -> 11).
   // HEVT-01: +1 for `PostModelSwitch` (11 -> 12).
   // HEVT-05, HEVT-06: +2 for `SubagentStart` / `SubagentStop` (12 -> 14).
-  // HEVT-09: +1 for Notification (14 -> 15)
+  // HEVT-09: +1 for `Notification` (14 -> 15).
 
   // arrange
   const expectedEventCount = 15;

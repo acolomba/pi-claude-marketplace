@@ -77,8 +77,8 @@ const SKILL_BLOCKED = "Skill execution blocked by permission rules";
 const SKILL_FILE = "SKILL.md";
 
 /**
- * The management actions of pi-subagents 0.89.2 that start no child, now or
- * on a schedule. Every other action, an unknown one included, can start one
+ * The management actions of pi-subagents that start no child, now or on a
+ * schedule. Every other action, an unknown one included, can start one
  * with no `subagent_launch` call: `resume`, `refine`, `append-step`,
  * `project.open`, and the schedule actions that run or plan a run. An
  * integration test compares it with the peer's own list of actions.
@@ -348,8 +348,8 @@ export async function mayBeWorkflowTool(
 
 /**
  * D-RG5-04: Claude Code's text for a call of pi-dynamic-workflows' `workflow`
- * tool under a `Workflow` limit. Claude Code 2.1.348 refused its own
- * `Workflow` tool with it. An `Agent` limit does not refuse the call, as in
+ * tool under a `Workflow` limit. Claude Code refuses its own `Workflow` tool
+ * with it. An `Agent` limit does not refuse the call, as in
  * Claude Code.
  */
 export async function judgeWorkflowCall(

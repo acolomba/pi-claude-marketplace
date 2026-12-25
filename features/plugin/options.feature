@@ -365,3 +365,6 @@ Feature: Plugin options
     Then the data directory of "demo@fixtures" in the project scope holds these files:
       | file      | text              |
       | notes.txt | Kept by the user. |
+    Then the installation record of the project scope holds these options of "demo@fixtures":
+      | option | type   | title | description | default |
+      | mode   | string | Mode  | The mode.   | fast    |

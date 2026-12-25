@@ -24,7 +24,7 @@
 // `Task(*)` compile to `{ kind: "agent-call" }`, which fires only for a call
 // the source proof made an Agent call. `Agent(<x>)` or `Task(<x>)` with any
 // other argument compiles to `{ kind: "no-call" }`, which never fires, as in
-// Claude Code 2.1.347.
+// Claude Code.
 //
 // NFR-7: the dispatch switch over `predicate.kind` lists every arm of the
 // `IfPredicate` union and carries no default. Adding an arm without
@@ -514,8 +514,8 @@ function bashArm(
 /**
  * D-RG5-04: whether a command limit refuses the call. It tests a `Bash`
  * rule on each form of each command, also by the command's name without
- * its path, because Claude Code refused `/bin/rm a` under `Bash(rm *)` and
- * ran a hook whose `if` is `Bash(rm *)` for no such call. A command whose
+ * its path, because Claude Code refuses `/bin/rm a` under `Bash(rm *)` and
+ * runs a hook whose `if` is `Bash(rm *)` for no such call. A command whose
  * name cannot be read is judged as written, and text that cannot be read
  * refuses the call.
  */

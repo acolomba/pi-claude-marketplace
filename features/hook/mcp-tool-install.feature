@@ -283,7 +283,7 @@ Feature: Hook MCP tool install
       | 2    | user        | create the file                                        |
       | 2    | assistant   | tool call bash {"command":"touch blocked"}             |
       | 2    | tool result | bash failed: PreToolUse:Bash hook error: policy denied |
-    Then the project has no file "blocked" after a tool hook
+    Then the project has no file "blocked"
 
   @own-implementation
   Scenario: After a switch from pi-mcp-adapter to Pi's built-in MCP a plugin's MCP tool hook is skipped and the list shows the plugin as partial

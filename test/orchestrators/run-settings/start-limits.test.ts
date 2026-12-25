@@ -257,7 +257,7 @@ const TASKS_CALL = toolCall("subagent", {
   ],
 });
 
-// Each action of pi-subagents 0.89.2 that can start a child, with spellings
+// Each action of pi-subagents that can start a child, with spellings
 // that pi-subagents reads as one of them, an action of a later version, and
 // values that name no known action.
 for (const action of [
@@ -295,7 +295,7 @@ for (const action of [
   });
 }
 
-// Each other action of pi-subagents 0.89.2: none starts a child.
+// Each other action of pi-subagents: none starts a child.
 for (const action of [
   "list",
   "get",

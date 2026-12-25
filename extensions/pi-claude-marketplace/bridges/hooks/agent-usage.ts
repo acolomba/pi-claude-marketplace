@@ -6,8 +6,8 @@ import { hookDebugLog } from "../../shared/debug-log.ts";
 import type { ExtensionAPI, PiModel } from "../../platform/pi-api.ts";
 import type { HookInvocation } from "./http-exec.ts";
 
-// The shared slot tracks an unknown result. Only a child attempt with a
-// complete token and cost report can contribute to this session's totals.
+// Only a child attempt with a complete token and cost report counts toward
+// this session's totals.
 const COUNT = Type.Integer({ minimum: 0, maximum: Number.MAX_SAFE_INTEGER });
 const REPORT = Compile(
   Type.Object({

@@ -22,6 +22,7 @@ const USAGE = {
   toolCalls: 1,
   durationMs: 2,
 };
+const REGISTER = "pi-subagents:runtime-agent-register:v1";
 const VALUE = { ok: false };
 const END = { status: "completed", usage: USAGE, result: { kind: "structured", value: VALUE } };
 
@@ -67,6 +68,61 @@ function setup(options: SubagentBusFakeOptions = {}) {
 
   return { run, ids, bus, controller, state, runtime, check, ctx };
 }
+
+test("D-RG13-02: registers a guarded agent and delegates one bounded structured check to it", async () => {
+  // arrange
+  const { run, bus } = setup({ answer: "terminal", terminal: END });
+
+  // act
+  await run();
+
+  // assert
+  assert.deepStrictEqual(
+    bus.emitted.slice(0, 2).map(({ channel }) => channel),
+    [REGISTER, REQUEST],
+  );
+  const registration = bus.emitted[0]?.data as { name: string; definition: unknown };
+  assert.match(registration.name, /^pcm-hook-[a-z0-9-]+$/);
+  assert.deepStrictEqual(registration.definition, {
+    description: "Check one hook condition",
+    systemPrompt: "inspect",
+    systemPromptMode: "replace",
+    inheritProjectContext: false,
+    inheritGlobalContext: false,
+    inheritSkills: false,
+    allowNestedSubagents: false,
+    tools: ["read"],
+    excludeTools: ["grep", "find", "ls"],
+    subagentOnlyExtensions: ["guard.ts"],
+  });
+  const request = bus.emitted[1]?.data as { requestId: string; ownerRunId: string; nodeId: string };
+  const { requestId, ownerRunId, nodeId } = request;
+  assert.deepStrictEqual(request, {
+    requestId,
+    ownerRunId,
+    nodeId,
+    agent: registration.name,
+    model: "faux/local",
+    task: "check",
+    cwd: "/work",
+    context: "fresh",
+    intercomBridge: { mode: "off" },
+    timeoutMs: 1250,
+    toolBudget: { hard: 50, block: "*" },
+    result: {
+      kind: "structured",
+      schema: {
+        type: "object",
+        required: ["ok"],
+        properties: {
+          ok: { type: "boolean" },
+          reason: { type: "string" },
+          impossible: { type: "boolean" },
+        },
+      },
+    },
+  });
+});
 
 for (const [status, cause] of [
   ["timed_out", "timeout"],

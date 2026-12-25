@@ -90,8 +90,8 @@ function wrapper(
 
 /**
  * The process wrappers whose command is judged too, by their name. Claude
- * Code refused `rm a` under `Bash(rm *)` behind each of them, with and
- * without their options, and a rule on the wrapper itself still matched the
+ * Code refuses `rm a` under `Bash(rm *)` behind each of them, with and
+ * without their options, and a rule on the wrapper itself still matches the
  * whole command (D-RG5-04).
  */
 const WRAPPERS: ReadonlyMap<string, WrapperSpec> = new Map([
@@ -124,8 +124,8 @@ const WRAPPERS: ReadonlyMap<string, WrapperSpec> = new Map([
 
 /**
  * D-RG5-04: the shells whose `-c` script a tool limit reads, and the
- * removals that make it read one. Claude Code refused `sh -c 'rm a'` under
- * `Bash(rm *)` and `sh -c 'rmdir a; ls a'` under `Bash(ls *)`, and ran
+ * removals that make it read one. Claude Code refuses `sh -c 'rm a'` under
+ * `Bash(rm *)` and `sh -c 'rmdir a; ls a'` under `Bash(ls *)`, and runs
  * `sh -c 'ls a'` under `Bash(ls *)` and `fish -c 'rm a'` under `Bash(rm *)`.
  */
 const SCRIPT_SHELLS: ReadonlySet<string> = new Set(["sh", "bash", "zsh", "dash", "ksh"]);
@@ -134,7 +134,7 @@ const REMOVAL_FORM_RE = /^rm(?:dir)?(?: |$)/;
 
 /**
  * The commands whose `NAME=value` words set a variable, and whether a hook's
- * `if` reads them too: Claude Code read `local R=rm; $R a` as `rm a` for a
+ * `if` reads them too: Claude Code reads `local R=rm; $R a` as `rm a` for a
  * limit and as a name that cannot be read for a hook.
  */
 const DECLARATIONS: ReadonlyMap<string, boolean> = new Map([

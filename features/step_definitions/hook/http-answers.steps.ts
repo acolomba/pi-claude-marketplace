@@ -113,11 +113,6 @@ Then("pi closes the unanswered http request", async function (this: ScenarioWorl
   await request.closed;
 });
 
-Then("the http hook server receives no requests", function (this: ScenarioWorld) {
-  assert.ok(this.httpHookServer);
-  assert.deepStrictEqual(this.httpHookServer.requests, []);
-});
-
 Then(
   "the model receives these calls with the first {int} characters of the http context:",
   function (this: ScenarioWorld, count: number, table: DataTable) {

@@ -16,6 +16,7 @@
 /** Starts one timer that calls `fire` after `delayMs`, and returns its cancel. */
 export type IdleTimer = (fire: () => void, delayMs: number) => () => void;
 
+/** The idle wait after a run, which its owner tells what happens (D-RG9-01). */
 export interface IdleClock {
   /** A run ended and may arm the clock. */
   readonly runEnded: () => void;
@@ -29,6 +30,7 @@ export interface IdleClock {
 
 type IdleState = "idle" | "held" | "waiting" | "stopped";
 
+/** Creates an idle clock that calls `onFire` when a wait ends (D-RG9-01). */
 export function createIdleClock(options: {
   readonly delayMs: number;
   readonly timer: IdleTimer;

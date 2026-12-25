@@ -100,6 +100,7 @@ export interface EveryToolLimit {
   readonly kind: "every";
 }
 
+/** One rule read as a limit on the tools of a run. */
 export type ToolLimit =
   | WholeToolLimit
   | CommandLimit
@@ -121,8 +122,10 @@ export interface CompiledLimits {
 
 const WHOLE_SERVER_SUFFIX = "__*";
 
+/** Claude Code's name of its Skill tool. */
 export const SKILL_TOOL = "Skill";
 
+/** Claude Code's name of its Workflow tool. */
 export const WORKFLOW_TOOL = "Workflow";
 
 const PI_TOOL_NAMES: ReadonlyMap<string, PiToolName> = new Map(
@@ -155,7 +158,6 @@ function ifContext(ctx: ExtensionContext, home: string): CompileIfPredicateConte
   return { homedir: home, cwd, projectRoot: cwd };
 }
 
-// A specifier that is empty, `*`, or not closed limits every agent type.
 // AG-1a: the alias of the file of the plugin agent of type `<plugin>:<agent>`,
 // with its folders between the two, or none for a type no install generates.
 function pluginAgentAlias(agentType: string): readonly string[] {
@@ -172,6 +174,7 @@ function pluginAgentAlias(agentType: string): readonly string[] {
   }
 }
 
+// A specifier that is empty, `*`, or not closed limits every agent type.
 function agentLimit(rule: string, open: number): AgentLimit {
   const inner = open > 0 && rule.endsWith(")") ? rule.slice(open + 1, -1) : "";
   const agentType = inner === "" || inner === "*" ? undefined : inner;

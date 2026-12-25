@@ -168,7 +168,7 @@ Feature: Skill typed refusal
 
       This skill can only be invoked by Claude, not directly by users. Ask Claude to use the "skill:demo-quiet" skill for you.
       """
-    Then the project has no file "quiet-ran" after the refusal
+    Then the project has no file "quiet-ran"
 
   Scenario: A skill that the user may not type starts no fork when typed
     Given pi runs with the scripted model and a stand-in for pi-subagents' launches
@@ -269,7 +269,7 @@ Feature: Skill typed refusal
       | The work is done. |
     When the user prompts "/skill:demo-quiet"
     Then the model receives these calls:
-      | call | role | text                                                                                                                                                                                                                                                                                 |
+      | call | role | text                                                                                                                                                                                                                                               |
       | 1    | user | <skill name="demo-quiet" location="{project dir}/.pi/pi-claude-marketplace/resources/skills/demo-quiet/SKILL.md">\nReferences are relative to {project dir}/.pi/pi-claude-marketplace/resources/skills/demo-quiet.\n\nDo the quiet work.\n</skill> |
 
     Examples:

@@ -146,11 +146,6 @@ Then(
   },
 );
 
-Then("the http hook server receives no session requests", function (this: ScenarioWorld) {
-  assert.ok(this.httpHookServer);
-  assert.deepStrictEqual(this.httpHookServer.requests, []);
-});
-
 Then(
   "the child's http hook server has received these requests:",
   async function (this: ScenarioWorld, table: DataTable) {

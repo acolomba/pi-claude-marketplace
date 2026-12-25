@@ -41,15 +41,15 @@ import type { ClaudeHookEvent } from "../../shared/concerns/hooks.ts";
  * other events open/advance one. Both are admitted at the resolver layer
  * here; their matcher dispositions live in the tables below (`Stop`: the
  * `none` rule like `UserPromptSubmit`; `StopFailure`: the closed error-type
- * set like `SessionStart`). `UserPromptExpansion` is
- * appended last (D-PG6-21): its matcher selects on `command_name` by the rules
- * of a tool matcher, with no tool name map (D-PG6-19). `PostModelSwitch` is
- * appended last, and its matcher selects on the canonical model name
- * (D-RG3-01). `Notification` is appended last, and its matcher selects on
- * `notification_type`, the one type `idle_prompt` that the idle clock raises
- * (D-RG9-03). Every admitted event
- * currently has a dispatch translator; each dispatch owner pins that invariant
- * with an exhaustive record keyed by `DispatchableEvent`.
+ * set like `SessionStart`). `UserPromptExpansion` comes
+ * next (D-PG6-21): its matcher selects on `command_name` by the rules
+ * of a tool matcher, with no tool name map (D-PG6-19). The matcher of
+ * `PostModelSwitch` selects on the canonical model name (D-RG3-01).
+ * `SubagentStart` and `SubagentStop` match the child's agent type (D-RG4-04).
+ * `Notification` is last, and its matcher selects on `notification_type`, the
+ * one type `idle_prompt` that the idle clock raises (D-RG9-03). Every admitted
+ * event currently has a dispatch translator; each dispatch owner pins that
+ * invariant with an exhaustive record keyed by `DispatchableEvent`.
  */
 const ADMITTED_EVENT_NAMES = [
   "SessionStart",
@@ -164,6 +164,8 @@ type MatcherRule = "tool" | "closed-set" | "name" | "model-name" | "notification
  * | StopFailure      | `error`        | `stopReason` error-type classification                       |
  * | UserPromptExpansion | `command_name` | the Claude-form name of the typed command (D-PG6-19)      |
  * | PostModelSwitch  | `to_model`     | the canonical Claude Code name of the target model (D-RG3-01) |
+ * | SubagentStart    | `agent_type`   | the child's agent name (D-RG4-04)                            |
+ * | SubagentStop     | `agent_type`   | the child's agent name (D-RG4-04)                            |
  * | Notification     | `notification_type` | the fixed idle_prompt of the idle clock (D-RG9-03) |
  *
  * D-CF5-01, D-CF5-02, D-CF5-03, D-CF5-04, D-CF5-21: dispatch compares a
@@ -177,9 +179,10 @@ type MatcherRule = "tool" | "closed-set" | "name" | "model-name" | "notification
  * A `none` event (`UserPromptSubmit`, and `Stop`, ADMIT-01) has no upstream
  * matcher support: its hooks run whatever their matcher says.
  *
- * A `name` matcher (`UserPromptExpansion`, D-PG6-19, D-PG6-21) is an exact
- * list of names or a regular expression, which `parseNameMatcher` reads. Only
- * an expression that does not compile drops its group.
+ * A `name` matcher (`UserPromptExpansion`, D-PG6-19, D-PG6-21;
+ * `SubagentStart` and `SubagentStop`, D-RG4-04) is an exact list of names or a
+ * regular expression, which `parseNameMatcher` reads. Only an expression that
+ * does not compile drops its group.
  *
  * A `model-name` matcher (`PostModelSwitch`) is read as a `name` matcher and
  * tested against the canonical name of the target model (D-RG3-01). No group
@@ -373,6 +376,9 @@ export type SessionEndReason = (typeof SESSION_END_REASONS)[number];
  *   - **UserPromptExpansion**: omitted entirely. Its matcher selects on an
  *     open command name (D-PG6-19), so no value set bounds it.
  *
+ *   - **SubagentStart** and **SubagentStop**: omitted entirely. An agent type
+ *     is an open name.
+ *
  *   - **PostModelSwitch**: omitted entirely. Its matcher selects on a model
  *     name (D-RG3-01), and a closed set would drop a matcher that names no
  *     model in it, which Claude Code keeps (D-RG3-02).
@@ -398,6 +404,7 @@ export const NON_TOOL_EVENT_CLOSED_SETS = {
   // UserPromptSubmit and Stop intentionally omitted -- their `none` rule in
   // MATCHER_RULES is their no-matcher-support disposition.
   // UserPromptExpansion is omitted too: its command name has no closed set.
+  // SubagentStart and SubagentStop are omitted too: an agent type is open.
   // PostModelSwitch is omitted too: its model name has no closed set.
   // Notification is omitted too: no group drops for its matcher (D-RG9-03).
   // SFAIL-03: the closed error-type vocabulary for StopFailure, built from

@@ -789,7 +789,11 @@ test("T-06-21: an aborted call signal ends the fork's wait with Claude Code's in
     undefined,
     ctx as Parameters<ToolDefinition["execute"]>[4],
   );
-  while (bus.listenerCount("prompt-template:subagent:response") === 0) {
+  let settled = false;
+  void running.finally(() => {
+    settled = true;
+  });
+  while (!settled && bus.listenerCount("prompt-template:subagent:response") === 0) {
     await new Promise((resolve) => setImmediate(resolve));
   }
 

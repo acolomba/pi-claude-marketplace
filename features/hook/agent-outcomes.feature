@@ -68,7 +68,7 @@ Feature: Hook agent outcomes
       | 2    | user        | run the action                                                                  |
       | 2    | assistant   | tool call bash {"command":"printf ran >> marker && printf ready"}               |
       | 2    | tool result | bash failed: PreToolUse:Bash hook error: [agent hook]: The hook gave no reason. |
-    Then the project has no file "marker" after a tool hook
+    Then the project has no file "marker"
     Then pi reports a bash failure after the agent check and replies "Done."
     Then the prompt hook models receive no calls
     Then the hooks show the user no messages
@@ -100,7 +100,7 @@ Feature: Hook agent outcomes
       | 2    | user        | run the action                                                     |
       | 2    | assistant   | tool call bash {"command":"printf ran >> marker && printf ready"}  |
       | 2    | tool result | bash failed: PreToolUse:Bash hook error: [agent hook]: No changes. |
-    Then the project has no file "marker" after a tool hook
+    Then the project has no file "marker"
     Then pi reports a bash failure after the agent check and replies "Done."
     Then the prompt hook models receive no calls
     Then the hooks show the user no messages
@@ -137,7 +137,7 @@ Feature: Hook agent outcomes
       | call | role | text           |
       | 1    | user | run the action |
     Then the prompt hook leaves this failed bash result "PreToolUse:Bash hook error: [agent hook]: No changes."
-    Then the project has no file "marker" after a tool hook
+    Then the project has no file "marker"
     Then the hooks show the user no messages
 
   Scenario: A stricter sibling still ends the turn when it runs first
@@ -172,7 +172,7 @@ Feature: Hook agent outcomes
       | call | role | text           |
       | 1    | user | run the action |
     Then the prompt hook leaves this failed bash result "PreToolUse:Bash hook error: [Review $ARGUMENTS]: End here."
-    Then the project has no file "marker" after a tool hook
+    Then the project has no file "marker"
     Then the hooks show the user no messages
 
   Scenario Outline: The tool result survives an agent's feedback
@@ -288,7 +288,7 @@ Feature: Hook agent outcomes
     Then the agent hook sends these messages to one structured child:
       | key   | model       | index | overflow | wrapped | tools                                           | role | text                                                                                                                                                                                                                                                                                             |
       | check | faux/faux-1 | 0     | false    | true    | ["find","grep","ls","read","structured_output"] | user | task [[check]] {"session_id":"{session id}","transcript_path":"","cwd":"{project dir}","hook_event_name":"UserPromptExpansion","expansion_type":"slash_command","command_name":"demo:deploy","command_args":"production east","command_source":"plugin","prompt":"/demo:deploy production east"} |
-    Then the project has no file "marker" after a tool hook
+    Then the project has no file "marker"
     Then the hooks show the user these messages:
       | severity | text                                             |
       | info     | Operation stopped by hook: Deployment is frozen. |
@@ -395,4 +395,4 @@ Feature: Hook agent outcomes
     When the user presses escape, which pi's terminal sends as "ESC"
     Then pi's terminal comes to show "aborted"
     Then the agent hook "check" is cancelled after 0 tool calls
-    Then the project has no file "marker" after a tool hook
+    Then the project has no file "marker"

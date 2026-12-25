@@ -309,9 +309,9 @@ export interface SpawnDeps {
  * installed inside this function. Never throws -- every error arm
  * resolves with `hookDebugLog` so the composite-handler reducer's
  * `{ kind: "noop" }` arm is the only observable downstream effect.
- * Resolves `true` when the hook's process started and stays recorded, and
- * `false` on every error arm, so a skill's background `once` hook is spent
- * only after its spawn (D-RG10-03).
+ * Resolves `true` when the hook's process started and still runs, and `false`
+ * otherwise, so a skill's background `once` hook is spent only after its
+ * spawn (D-RG10-03).
  *
  * The signature accepts the dispatching `pi: ExtensionAPI` alongside
  * `ctx: ExtensionContext` because `sendMessage` lives on `ExtensionAPI`

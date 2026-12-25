@@ -3617,7 +3617,7 @@ test("D-RG10-02: a project hydrate in a project that Pi does not trust moves the
   await createHooksHydration(runtime, EMPTY_STATE_READER).hydrateProjectScopeForCwd(root, false);
 
   // assert
-  assert.notStrictEqual(routing.pluginHookDrops(), drops);
+  assert.strictEqual(routing.pluginHookDrops(), drops + 1);
 });
 
 test("D-RG10-03: the load's hydration rebuild routes the skill hooks again", async (t) => {
@@ -3724,22 +3724,41 @@ test("rebuildRoutingTables parses the matchers of every admitted event by the ev
   // arrange
   const runtime = createHooksRuntime();
   const rawMatchers = ["", "*", "Bash|startup", "demo:.*", "["];
-  const parseOf: Record<BucketAEvent, (rawMatcher: string) => ParsedMatcher> = {
-    SessionStart: parseMatcher,
-    UserPromptSubmit: () => parseMatcher(""),
-    PreToolUse: parseMatcher,
-    PostToolUse: parseMatcher,
-    PostToolUseFailure: parseMatcher,
-    PreCompact: parseMatcher,
-    PostCompact: parseMatcher,
-    SessionEnd: parseMatcher,
-    Stop: () => parseMatcher(""),
-    StopFailure: parseMatcher,
-    UserPromptExpansion: parseNameMatcher,
-    PostModelSwitch: parseNameMatcher,
-    SubagentStart: parseNameMatcher,
-    SubagentStop: parseNameMatcher,
-    Notification: parseNameMatcher,
+  const matchAll: ParsedMatcher = { kind: "match-all" };
+  const demoRegex: ParsedMatcher = { kind: "regex", pattern: /demo:.*/ };
+  const invalid: ParsedMatcher = { kind: "invalid-pattern" };
+  // One verdict for each of `rawMatchers`, by matcher rule.
+  const byTool: ParsedMatcher[] = [
+    matchAll,
+    matchAll,
+    { kind: "tool-set", toolNames: new Set(["bash"]) },
+    demoRegex,
+    invalid,
+  ];
+  const byName: ParsedMatcher[] = [
+    matchAll,
+    matchAll,
+    { kind: "name-set", names: new Set(["Bash", "startup"]) },
+    demoRegex,
+    invalid,
+  ];
+  const ignored: ParsedMatcher[] = rawMatchers.map(() => matchAll);
+  const verdictsOf: Record<BucketAEvent, ParsedMatcher[]> = {
+    SessionStart: byTool,
+    UserPromptSubmit: ignored,
+    PreToolUse: byTool,
+    PostToolUse: byTool,
+    PostToolUseFailure: byTool,
+    PreCompact: byTool,
+    PostCompact: byTool,
+    SessionEnd: byTool,
+    Stop: ignored,
+    StopFailure: byTool,
+    UserPromptExpansion: byName,
+    PostModelSwitch: byName,
+    SubagentStart: byName,
+    SubagentStop: byName,
+    Notification: byName,
   };
   const config: HooksConfig = Object.fromEntries(
     BUCKET_A_EVENTS.map((event) => [
@@ -3769,7 +3788,7 @@ test("rebuildRoutingTables parses the matchers of every admitted event by the ev
   // assert
   assert.deepStrictEqual(
     routed,
-    BUCKET_A_EVENTS.map((event) => rawMatchers.map((rawMatcher) => parseOf[event](rawMatcher))),
+    BUCKET_A_EVENTS.map((event) => verdictsOf[event]),
   );
 });
 
@@ -8537,7 +8556,14 @@ function policyModel(id: string): NonNullable<ExtensionContext["model"]> {
 function policyRuns(claudeEvent: BucketAEvent, child: boolean): BucketAEvent[] {
   if (child) {
     return (
-      ["PreToolUse", "PostToolUse", "PostToolUseFailure", "StopFailure"] as BucketAEvent[]
+      [
+        "PreToolUse",
+        "PostToolUse",
+        "PostToolUseFailure",
+        "StopFailure",
+        "SubagentStart",
+        "SubagentStop",
+      ] as BucketAEvent[]
     ).includes(claudeEvent)
       ? [claudeEvent]
       : [];
@@ -8683,9 +8709,15 @@ const POLICY_FIRES: Record<BucketAEvent, (run: PolicyRun) => Promise<void>> = {
   Stop: (run) => fireSettle(run, "stop"),
   StopFailure: (run) => fireSettle(run, "error"),
   PostModelSwitch: fireModelSelect,
-  // HEVT-05, HEVT-06: no event the router registers runs either one.
-  SubagentStart: (run) => fireSettle(run, "stop"),
-  SubagentStop: (run) => fireSettle(run, "stop"),
+  // HEVT-05, HEVT-06: the run start of a named agent runs SubagentStart, and
+  // its stop boundary runs SubagentStop, both in a child only.
+  SubagentStart: async ({ registrations, context }) => {
+    await registeredHandler(registrations, "before_agent_start")(RUNNER_TURN, context);
+  },
+  SubagentStop: async (run) => {
+    await registeredHandler(run.registrations, "before_agent_start")(RUNNER_TURN, run.context);
+    await fireSettle(run, "stop");
+  },
   // D-RG9-01: the idle clock runs it in the main terminal session only.
   Notification: fireIdle,
 };

@@ -122,8 +122,8 @@ import type { HooksRuntime } from "./runtime.ts";
  * What an adapter knows besides the folded result: the hooks runtime, the
  * Pi context and API of the event, the routing entry the folded result is
  * attributed to (`undefined` for a fold of noops), and the source proof of
- * pi-subagents' tool (D-RG4-01). The block texts name the attributed entry's
- * command or safe URL (D-CF5-11).
+ * pi-subagents' tool (D-RG4-01). The block texts name the attributed entry as
+ * `hookDisplayName` shows it (D-CF5-11).
  */
 export interface HookAdapterContext {
   readonly runtime: HooksRuntime;

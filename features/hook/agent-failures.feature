@@ -79,7 +79,7 @@ Feature: Hook agent failures
       | 2    | user        | run the action                                                          |
       | 2    | assistant   | tool call bash {"command":"printf ran >> marker && printf ready"}       |
       | 2    | tool result | bash failed: PreToolUse:Bash hook error: [agent hook]: Wait for review. |
-    Then the project has no file "marker" after a tool hook
+    Then the project has no file "marker"
     Then pi reports a bash failure after the agent check and replies "Done."
     Then the prompt hook models receive no calls
     Then the hooks show the user no messages

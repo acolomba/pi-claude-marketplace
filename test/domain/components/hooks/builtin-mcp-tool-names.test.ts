@@ -72,7 +72,11 @@ describe("isMcpProxyToolName", () => {
     { toolName: "read", proxy: false },
   ]) {
     test(`reads ${toolName} as a proxy name: ${proxy} (D-CF5-12)`, () => {
-      assert.strictEqual(isMcpProxyToolName(toolName), proxy);
+      // act
+      const proxyName = isMcpProxyToolName(toolName);
+
+      // assert
+      assert.strictEqual(proxyName, proxy);
     });
   }
 });

@@ -247,7 +247,7 @@ Feature: Hook MCP tool sessions
       | 2    | user        | create the file                                        |
       | 2    | assistant   | tool call bash {"command":"touch blocked"}             |
       | 2    | tool result | bash failed: PreToolUse:Bash hook error: policy denied |
-    Then the project has no file "blocked" after a tool hook
+    Then the project has no file "blocked"
     Then the hooks' stub mcp server "guard" of the plugin "demo" has received these tool calls:
       | tool | arguments                |
       | echo | {"text":"touch blocked"} |
@@ -324,7 +324,7 @@ Feature: Hook MCP tool sessions
       | user        | task Create the file.                                  |
       | assistant   | tool call bash {"command":"touch blocked"}             |
       | tool result | bash failed: PreToolUse:Bash hook error: policy denied |
-    Then the project has no file "blocked" after a tool hook
+    Then the project has no file "blocked"
     Then the hooks' stub mcp server "guard" of the plugin "demo" has received these tool calls:
       | tool | arguments                |
       | echo | {"text":"touch blocked"} |

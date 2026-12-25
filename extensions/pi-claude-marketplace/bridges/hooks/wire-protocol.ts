@@ -22,10 +22,10 @@
 //                        as an `exit` failure (debug-log; D-PG5-10)
 //   - signal-kill     -> the same failure noop (debug-log; `exitCode === null`)
 //   - exit 0 + empty  -> noop
-//   - exit 0 + plain text -> on SessionStart and UserPromptSubmit, a mutate
-//                        whose `additionalContext` is the trimmed stdout, as
-//                        Claude Code adds plain stdout as context on those
-//                        events; on every other event noop (debug-log)
+//   - exit 0 + plain text -> on the events that `PLAIN_STDOUT_IS_CONTEXT`
+//                        marks, a mutate whose `additionalContext` is the
+//                        trimmed stdout, as Claude Code adds plain stdout as
+//                        context on those events; on every other event noop (debug-log)
 //                        (D-CF5-13)
 //   - exit 0 + JSON  -> normalize per § 4 (block / mutate / stop / noop);
 //                        stdout that starts with `{` and ends with `}` but

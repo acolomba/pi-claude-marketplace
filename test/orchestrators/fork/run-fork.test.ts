@@ -438,7 +438,7 @@ test("D-RG6-05: a background fork with no registration owner runs inline as not 
   assert.deepStrictEqual(channels(bus), [REGISTER]);
 });
 
-test("R11: a background fork whose registration is refused fails with the reason and spawns nothing", async () => {
+test("D-RG6-02: a background fork whose registration is refused fails with the reason and spawns nothing", async () => {
   // arrange
   const { bus, runner } = runnerOn({ owner: "refused", refusal: "Name taken.", spawn: "launched" });
 
@@ -666,12 +666,21 @@ for (const { label, agent, runId } of [
   });
 }
 
-for (const { label, end } of [
+for (const { label, halt, end } of [
   {
     label: "the stop",
+    halt: (stop: AbortController) => {
+      stop.abort();
+    },
     end: { kind: "result", status: "cancelled", text: "[Request interrupted by user]" },
   },
-  { label: "endAll", end: { kind: "shutdown" } },
+  {
+    label: "endAll",
+    halt: (_stop: AbortController, runner: ReturnType<typeof createForkRunner>) => {
+      runner.endAll();
+    },
+    end: { kind: "shutdown" },
+  },
 ] as const) {
   test(`T-06-02 / T-06-21: a spawn reply that never comes ends at ${label}, and a late reply or completion disposes nothing again`, async () => {
     // arrange
@@ -685,12 +694,7 @@ for (const { label, end } of [
     await delegationOpened();
 
     // act
-    if (end.kind === "shutdown") {
-      runner.endAll();
-    } else {
-      stop.abort();
-    }
-
+    halt(stop, runner);
     const ended = await started;
     bus.replySpawn(REQUEST_ID);
     bus.complete("run-1", AGENT);
@@ -1055,7 +1059,7 @@ test("FMRUN-04: a fork with no registration owner runs inline as not loaded", as
   );
 });
 
-test("R11: a refused registration fails the fork with the reason and delegates nothing", async () => {
+test("D-RG6-02: a refused registration fails the fork with the reason and delegates nothing", async () => {
   // arrange
   const { bus, runner } = runnerOn({ owner: "refused", refusal: "too many agents" });
 
@@ -1123,7 +1127,7 @@ test("FMRUN-04 / T-06-04: a fork registers, delegates, waits, and disposes in th
   });
 });
 
-test("R9: endAll cancels an open delegation and ends its wait as a shutdown", async () => {
+test("D-RG6-02: endAll cancels an open delegation and ends its wait as a shutdown", async () => {
   // arrange
   const { bus, runner } = runnerOn({ owner: "registered", answer: "started" });
   const running = runner.run(START, CTX);
@@ -1231,7 +1235,7 @@ test("T-06-21: a stop after the fork ended sends nothing", async () => {
   assert.strictEqual(bus.emitted.length, sent);
 });
 
-test("R9: endAll with no open fork sends nothing", () => {
+test("D-RG6-02: endAll with no open fork sends nothing", () => {
   // arrange
   const { bus, runner } = runnerOn({ owner: "registered" });
 
@@ -1297,7 +1301,7 @@ test("NFR-2: a delegation whose emit throws runs inline as not loaded and holds 
   );
 });
 
-test("R9: a response after endAll changes nothing", async () => {
+test("D-RG6-02: a response after endAll changes nothing", async () => {
   // arrange
   const { bus, runner } = runnerOn({ owner: "registered", answer: "started" });
   const running = runner.run(START, CTX);

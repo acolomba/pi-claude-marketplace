@@ -279,11 +279,12 @@ describe("start", () => {
     const record = createRunRecord(level.pi, { env: {}, ownSwitches: createOwnModelSwitches() });
 
     // act
-    record.start({ effort: undefined, limits: [] }, undefined);
+    record.start({ effort: undefined, limits: ["Write"] }, undefined);
+    const during = record.limits();
     await record.settle(undefined);
 
     // assert
-    assert.deepStrictEqual(level.set, []);
+    assert.deepStrictEqual({ during, set: level.set }, { during: ["Write"], set: [] });
   });
 
   test("D-RG5-01: two starts end at the second effort, and the end restores the first level once", async () => {
@@ -301,6 +302,7 @@ describe("start", () => {
     assert.strictEqual(during, "low");
     assert.deepStrictEqual(level.set, ["high", "low", "medium"]);
   });
+
   test("D-RG5-02: appends an open entry with the level to restore and the level it sets before it sets the level", () => {
     // arrange
     const level = sessionLevel("medium");
@@ -807,7 +809,11 @@ describe("sessionStarted", () => {
     const record = createRunRecord(level.pi, { env: {}, ownSwitches: createOwnModelSwitches() });
 
     // act
-    await record.sessionStarted(branchOf(OPEN_ON_HAIKU), OPUS, noLookup);
+    await record.sessionStarted(
+      branchOf(OPEN_ON_HAIKU),
+      OPUS,
+      registryLookup(level.calls, [FAUX, HAIKU]),
+    );
 
     // assert
     assert.deepStrictEqual(
@@ -862,7 +868,11 @@ describe("sessionStarted", () => {
       const record = createRunRecord(level.pi, { env: {}, ownSwitches: createOwnModelSwitches() });
 
       // act
-      await record.sessionStarted(branchOf(entry), HAIKU, noLookup);
+      await record.sessionStarted(
+        branchOf(entry),
+        HAIKU,
+        registryLookup(level.calls, [FAUX, HAIKU]),
+      );
 
       // assert
       assert.deepStrictEqual(

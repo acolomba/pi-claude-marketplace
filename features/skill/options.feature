@@ -165,8 +165,8 @@ Feature: Skill options
       | needs reload | false                          |
       | summary      | A plugin operation has failed. |
     Then the result lists these plugins:
-      | marketplace name | marketplace scope | id            | name | status | reasons    | scope   | cause chain | cause truncated | leaks | rollback partial | version |
-      | fixtures         | project           | demo@fixtures | demo | failed | unreadable | project | skill "demo-files" cannot be staged, because writing plugin options, paths and names into its frontmatter would change its keys, its tool limits or its agent | false | | | 1.0.0   |
+      | marketplace name | marketplace scope | id            | name | status | reasons    | scope   | cause chain                                                                                                                                                   | cause truncated | leaks | rollback partial | version |
+      | fixtures         | project           | demo@fixtures | demo | failed | unreadable | project | skill "demo-files" cannot be staged, because writing plugin options, paths and names into its frontmatter would change its keys, its tool limits or its agent | false           |       |                  | 1.0.0   |
 
   Scenario: Update names the skill whose tool limits a new option default would change, and keeps the installed one (D-RG17-15)
     Given the marketplace "fixtures" is published as a dir source
@@ -225,5 +225,5 @@ Feature: Skill options
       | needs reload | false                          |
       | summary      | A plugin operation has failed. |
     Then the result lists these plugins:
-      | marketplace name | marketplace scope | id            | name | status | reasons    | scope   | from  | version | cause chain | cause truncated | leaks | rollback partial |
-      | fixtures         | project           | demo@fixtures | demo | failed | unreadable | project | 1.0.0 | 1.1.0 | skill "demo-files" cannot be staged, because writing plugin options, paths and names into its frontmatter would change its keys, its tool limits or its agent | false | | |
+      | marketplace name | marketplace scope | id            | name | status | reasons    | scope   | from  | version | cause chain                                                                                                                                                   | cause truncated | leaks | rollback partial |
+      | fixtures         | project           | demo@fixtures | demo | failed | unreadable | project | 1.0.0 | 1.1.0   | skill "demo-files" cannot be staged, because writing plugin options, paths and names into its frontmatter would change its keys, its tool limits or its agent | false           |       |                  |

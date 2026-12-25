@@ -62,7 +62,7 @@ Feature: Hook HTTP answers
       | 2    | user        | run the command                                           |
       | 2    | assistant   | tool call bash {"command":"echo ran > marker && echo ok"} |
       | 2    | tool result | bash failed: PreToolUse:Bash hook error: policy denied    |
-    Then the project has no file "marker" after a tool hook
+    Then the project has no file "marker"
     Then the hooks show the user no messages
     Then the http hook server has received these requests:
       | method | path and query | headers                                                                                                                                                                   | body                                                                                                                                                                                                            |
@@ -87,7 +87,7 @@ Feature: Hook HTTP answers
       | 2    | user        | run the command                                           |
       | 2    | assistant   | tool call bash {"command":"echo ran > marker && echo ok"} |
       | 2    | tool result | bash returned: new\n                                      |
-    Then the project has no file "marker" after a tool hook
+    Then the project has no file "marker"
     Then the project file "changed" has the text "rewritten\n" after a tool hook
     Then the hooks show the user no messages
     Then the http hook server has received these requests:
@@ -109,7 +109,7 @@ Feature: Hook HTTP answers
     Then the model receives these calls:
       | call | role | text            |
       | 1    | user | run the command |
-    Then the project has no file "marker" after a tool hook
+    Then the project has no file "marker"
     Then the hooks show the user these messages:
       | severity | text                                            |
       | info     | PreToolUse:Bash hook stopped continuation: halt |
@@ -345,7 +345,7 @@ Feature: Hook HTTP answers
       | 2    | user        | run the command                                                                                                                  |
       | 2    | assistant   | tool call bash {"command":"echo ran > marker && echo ok"}                                                                        |
       | 2    | tool result | bash failed: PreToolUse:Bash hook error: [http://{http hook host}/guard]: failed; blocking because onFailure is "block"\n<error> |
-    Then the project has no file "marker" after a tool hook
+    Then the project has no file "marker"
     Then the hooks show the user no messages
     Then the http hook server has received these requests:
       | method | path and query | headers                                                                                                                                                                   | body                                                                                                                                                                                                            |
@@ -409,7 +409,7 @@ Feature: Hook HTTP answers
       | 2    | user        | run the command                                                                                                            |
       | 2    | assistant   | tool call bash {"command":"echo ran > marker && echo ok"}                                                                  |
       | 2    | tool result | bash failed: PreToolUse:Bash hook error: [http://{http hook host}/guard]: timed out; blocking because onFailure is "block" |
-    Then the project has no file "marker" after a tool hook
+    Then the project has no file "marker"
     Then the hooks show the user no messages
     Then the http hook server has received these requests:
       | method | path and query | headers                                                                                                                                                                   | body                                                                                                                                                                                                            |
@@ -497,7 +497,7 @@ Feature: Hook HTTP answers
       | 2    | user        | run the command                                                                                                                         |
       | 2    | assistant   | tool call bash {"command":"echo ran > marker && echo ok"}                                                                               |
       | 2    | tool result | bash failed: PreToolUse:Bash hook error: [http://{http hook host}/guard]: failed; blocking because onFailure is "block"\nsocket hang up |
-    Then the project has no file "marker" after a tool hook
+    Then the project has no file "marker"
     Then the hooks show the user no messages
     Then the http hook server has received these requests:
       | method | path and query | headers                                                                                                                                                                   | body                                                                                                                                                                                                            |
@@ -526,7 +526,7 @@ Feature: Hook HTTP answers
     Then the hooks show the user these messages:
       | severity | text                                                 |
       | info     | PreToolUse:Bash hook error: HTTP hook request failed |
-    Then the http hook server receives no requests
+    Then the http hook server has received no requests
 
   Scenario: A refused connection blocks a guarded call
     Given the http hook server refuses connections
@@ -547,9 +547,9 @@ Feature: Hook HTTP answers
       | 2    | user        | run the command                                                                                                                                   |
       | 2    | assistant   | tool call bash {"command":"echo ran > marker && echo ok"}                                                                                         |
       | 2    | tool result | bash failed: PreToolUse:Bash hook error: [http://{http hook host}/guard]: failed; blocking because onFailure is "block"\nHTTP hook request failed |
-    Then the project has no file "marker" after a tool hook
+    Then the project has no file "marker"
     Then the hooks show the user no messages
-    Then the http hook server receives no requests
+    Then the http hook server has received no requests
 
   Scenario Outline: An HTTP redirect blocks a guarded call
     Given the http hook server redirects with status <status> to a denial at "/redirected"
@@ -570,7 +570,7 @@ Feature: Hook HTTP answers
       | 2    | user        | run the command                                                                                                                                                           |
       | 2    | assistant   | tool call bash {"command":"echo ran > marker && echo ok"}                                                                                                                 |
       | 2    | tool result | bash failed: PreToolUse:Bash hook error: [http://{http hook host}/guard]: failed; blocking because onFailure is "block"\nHTTP <status> from http://{http hook host}/guard |
-    Then the project has no file "marker" after a tool hook
+    Then the project has no file "marker"
     Then the hooks show the user no messages
     Then the http hook server has received these requests:
       | method | path and query | headers                                                                                                                                                                   | body                                                                                                                                                                                                            |
@@ -603,7 +603,7 @@ Feature: Hook HTTP answers
       | 2    | user        | run the command                                                                                                                                                             |
       | 2    | assistant   | tool call bash {"command":"echo ran > marker && echo ok"}                                                                                                                   |
       | 2    | tool result | bash failed: PreToolUse:Bash hook error: [http://{http hook host}/canary]: failed; blocking because onFailure is "block"\nHTTP <status> from http://{http hook host}/canary |
-    Then the project has no file "marker" after a tool hook
+    Then the project has no file "marker"
     Then the hooks show the user no messages
     Then the http hook server has received these requests:
       | method | path and query      | headers                                                                                                                                                                                                          | body                                                                                                                                                                                                            |
@@ -767,7 +767,7 @@ Feature: Hook HTTP answers
     Then the stop sequence has these counts:
       | run starts | model calls |
       | 1          | 1           |
-    Then the http hook server receives no requests
+    Then the http hook server has received no requests
 
   Scenario: A long HTTP hook URL leaves room for the refusal reason
     Given the published plugin "demo" of the marketplace "fixtures" has these http hooks:
@@ -790,4 +790,4 @@ Feature: Hook HTTP answers
       PreToolUse:Bash hook error: HTTP hook blocked: {http hook server}/… does not match any pattern in allowedHttpHookUrls
       """
     Then the project file "marker" has the text "" after a tool hook
-    Then the http hook server receives no requests
+    Then the http hook server has received no requests

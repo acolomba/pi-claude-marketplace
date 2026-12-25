@@ -15,12 +15,15 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, test } from "node:test";
 
+import { createChildHooks as definingCreateChildHooks } from "../../../extensions/pi-claude-marketplace/bridges/hooks/child-lane.ts";
 import { createHooksHydration as definingCreateHooksHydration } from "../../../extensions/pi-claude-marketplace/bridges/hooks/event-router.ts";
 import {
   idleNotificationDelayMs as definingIdleNotificationDelayMs,
   startUnrefIdleTimer as definingStartUnrefIdleTimer,
 } from "../../../extensions/pi-claude-marketplace/bridges/hooks/idle-notification.ts";
 import {
+  createChildHooks,
+  createForkHookObserver,
   createHooksHydration,
   idleNotificationDelayMs,
   readHooksJson,
@@ -28,6 +31,7 @@ import {
   startUnrefIdleTimer,
   writeHookConfig,
 } from "../../../extensions/pi-claude-marketplace/bridges/hooks/index.ts";
+import { createForkHookObserver as definingCreateForkHookObserver } from "../../../extensions/pi-claude-marketplace/bridges/hooks/observed-subagent.ts";
 import { createHooksRuntime as definingCreateHooksRuntime } from "../../../extensions/pi-claude-marketplace/bridges/hooks/runtime.ts";
 import {
   readHooksJson as definingReadHooksJson,
@@ -128,6 +132,32 @@ describe("createHooksRuntime", () => {
 
     // assert
     assert.strictEqual(hooksCreateHooksRuntime, expectedCreateHooksRuntime);
+  });
+});
+
+describe("createChildHooks", () => {
+  test("re-exports the defining binding", () => {
+    // arrange
+    const expectedCreateChildHooks = definingCreateChildHooks;
+
+    // act
+    const hooksCreateChildHooks = createChildHooks;
+
+    // assert
+    assert.strictEqual(hooksCreateChildHooks, expectedCreateChildHooks);
+  });
+});
+
+describe("createForkHookObserver", () => {
+  test("re-exports the defining binding", () => {
+    // arrange
+    const expectedCreateForkHookObserver = definingCreateForkHookObserver;
+
+    // act
+    const hooksCreateForkHookObserver = createForkHookObserver;
+
+    // assert
+    assert.strictEqual(hooksCreateForkHookObserver, expectedCreateForkHookObserver);
   });
 });
 

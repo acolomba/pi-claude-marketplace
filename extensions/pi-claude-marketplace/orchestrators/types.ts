@@ -441,7 +441,7 @@ export interface PluginUpdateUpdatedOutcome extends PluginUpdateBase, LedgerDegr
    */
   readonly staleWorkflowCommand?: boolean;
   /**
-   * WR-01: the three inherited signals this verb spells elsewhere, pinned to
+   * WR-01: the four inherited signals this verb spells elsewhere, pinned to
    * `never` so a producer cannot populate a second spelling of a fact the
    * outcome already carries. `never` still satisfies the inherited optional
    * `boolean` / `McpDependency` / `string[]`, so the inheritance itself is

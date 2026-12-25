@@ -50,14 +50,13 @@ interface IdleScenarioWorld extends ScenarioWorld {
   idleLogLengths?: ReadonlyMap<string, number>;
 }
 
-// The witness writes its line four delays after the run's end, at most eight
-// seconds with the scenarios' delays of 1000 and 2000 ms; the margin covers a
-// loaded CI runner and stays below the step timeout.
+// The witness writes its line four delays after the run's end. The limit covers
+// the scenarios' delays and a loaded CI runner, and the step timeout is longer.
 const IDLE_WITNESS_TIMEOUT_MS = 20_000;
 const IDLE_STEP_TIMEOUT_MS = IDLE_WITNESS_TIMEOUT_MS + 10_000;
 
-// A hook run starts a Node process that appends one line to the hook log,
-// about 200 ms on an idle machine. A proof needs ten times that between the
+// A hook run starts a Node process that appends one line to the hook log. A
+// proof needs this long, enough for that line on a loaded machine, between the
 // point at which a hook was due and the line that ends its window.
 const HOOK_RUN_SHOW_MS = 2_000;
 

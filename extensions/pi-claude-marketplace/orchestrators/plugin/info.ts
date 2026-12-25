@@ -1152,8 +1152,9 @@ const ENTRY_HOOKS_FORM_NOTE =
  * never stored.
  *
  * HTYP-01 / D-RG1-02: one note per hook whose type Claude Code does not run on
- * its event comes last, in declaration order. Only the materializable arms
- * carry the list, so an unavailable plugin gets no such note.
+ * its event comes after them, in declaration order. Only the materializable
+ * arms carry the list, so an unavailable plugin gets no such note. The HEVT-02
+ * matcher notes and the HTTP hook hosts follow.
  *
  * HSRC-02 / D-RG2-02: the reason that a hooks source is refused comes first.
  * It holds a path as the manifest writes it, and an absolute path is reduced,

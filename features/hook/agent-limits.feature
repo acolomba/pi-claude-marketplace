@@ -76,7 +76,7 @@ Feature: Hook agent limits
       | 3    | tool result | bash failed: PreToolUse:Bash hook error: [agent hook]: First command refused. |
       | 3    | assistant   | tool call bash {"command":"echo yes >> allowed && echo ok"}                   |
       | 3    | tool result | bash returned: ok\n                                                           |
-    Then the project has no file "blocked" after a tool hook
+    Then the project has no file "blocked"
     Then the project file "allowed" has the text "yes\n" after a tool hook
     Then the four agent replies arrive in this order:
       | rule   | command                        |
@@ -154,7 +154,7 @@ Feature: Hook agent limits
       | 2    | assistant   | tool call bash {"command":"touch blocked"}                                     |
       | 2    | tool result | bash failed: PreToolUse:Bash hook error: [agent hook]: The evidence disagrees. |
     Then the hooks show the user no messages
-    Then the project has no file "blocked" after a tool hook
+    Then the project has no file "blocked"
     Then the agent hook "check" completes with 50 tool calls
 
   Scenario: A check that exhausts its budget leaves the action unchecked
@@ -209,7 +209,7 @@ Feature: Hook agent limits
       | 4    | assistant   | tool call bash {"command":"touch blocked"}                                       |
       | 4    | tool result | bash failed: PreToolUse:Bash hook error: [agent hook]: The next check disagrees. |
     Then the hooks show the user no messages
-    Then the project has no file "blocked" after a tool hook
+    Then the project has no file "blocked"
     Then the agent hook "next" completes with 2 tool calls
 
   Scenario: A malformed answer still counts toward the budget

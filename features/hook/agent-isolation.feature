@@ -151,7 +151,7 @@ Feature: Hook agent isolation
         | 2    | user        | parent only                          |
         | 2    | assistant   | tool call bash {"command":"echo ok"} |
         | 2    | tool result | bash returned: ok\n                  |
-      Then the project has no file "forbidden" after a tool hook
+      Then the project has no file "forbidden"
 
   Rule: Only the main session evaluates checks
 

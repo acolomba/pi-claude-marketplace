@@ -142,8 +142,8 @@ async function directoryBasenames(directory: string): Promise<readonly string[]>
 }
 
 /**
- * `lstat` of `target`, or `undefined` when it cannot be inspected. A path the
- * bridge cannot inspect names no installed command, as a missing one names none.
+ * `lstat` of `target`, or `undefined` when it cannot be inspected. Such a path
+ * names no installed command, as a missing one names none.
  */
 async function lstatTolerant(target: string): Promise<Stats | undefined> {
   try {

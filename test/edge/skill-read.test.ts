@@ -782,11 +782,12 @@ test("D-RG6-01: a fork whose skill the name table lacks is named by its generate
     status: "completed",
     text: "Greeted.",
   });
+  const names = namesOf(undefined);
   const { pi, listener } = register(
     mock<ReadFill>({ exactParams: true, name: "read fill" }),
     idleRecord(),
     undefined,
-    { forks, names: namesOf(undefined), forkOf: () => Promise.resolve(READ_FORK) },
+    { forks, names, forkOf: () => Promise.resolve(READ_FORK) },
   );
   armFill(pi);
 
@@ -803,6 +804,10 @@ test("D-RG6-01: a fork whose skill the name table lacks is named by its generate
     ],
     isError: false,
   });
+  verify(forks);
+  verify(names);
+  verify(pi);
+  verify(ctx);
 });
 
 test("NFR-2: a fork whose name table read fails still runs, named by its generated name, with one debug line", async (t) => {
@@ -844,6 +849,8 @@ test("NFR-2: a fork whose name table read fails still runs, named by its generat
   ]);
   verify(forks);
   verify(names);
+  verify(pi);
+  verify(ctx);
 });
 
 /** A notice entry with its random invocation id left out. */
@@ -1008,8 +1015,10 @@ test("FMRUN-04: two reads that fork in one tool batch each get their own child's
   when(() => pi.getThinkingLevel())
     .thenReturn("low")
     .times(2);
-  const greeting = listener(readResult({ path: SKILL }, "Greet."), forkContext(undefined));
-  const waving = listener(readResult({ path: wave }, "Wave."), forkContext(undefined));
+  const greetingContext = forkContext(undefined);
+  const wavingContext = forkContext(undefined);
+  const greeting = listener(readResult({ path: SKILL }, "Greet."), greetingContext);
+  const waving = listener(readResult({ path: wave }, "Wave."), wavingContext);
   while (waiting.size < 2) {
     await new Promise((resolve) => setImmediate(resolve));
   }
@@ -1042,6 +1051,10 @@ test("FMRUN-04: two reads that fork in one tool batch each get their own child's
       },
     ],
   );
+  verify(names);
+  verify(pi);
+  verify(greetingContext);
+  verify(wavingContext);
 });
 
 type RegistryModel = ReturnType<ExtensionContext["modelRegistry"]["getAll"]>[number];

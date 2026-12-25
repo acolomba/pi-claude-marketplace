@@ -69,7 +69,7 @@ export interface UpdatedRowSeverity {
  * threaded onto one form while a caller short-circuits past it on the other
  * (CR-01).
  *
- * The partition carries six INDEPENDENT degradation axes and the row names
+ * The partition carries seven INDEPENDENT degradation axes and the row names
  * whichever are present:
  *
  *  - D-10-15, the CURRENT-COPY axis: a constrained path source with no
@@ -101,6 +101,9 @@ export interface UpdatedRowSeverity {
  *    whose type Claude Code does not run on its event. One token per plugin
  *    regardless of N such hooks, and it moves NO severity channel, as the
  *    orphan rewake does.
+ *  - HEVT-02 / D-RG3-02, the HOOK-MATCHER axis: the new version declares a
+ *    hook whose matcher matches no Claude Code name. One token per plugin
+ *    regardless of N such hooks, and it moves NO severity channel.
  *  - WLIF-06, the STALE-COMMAND axis: the new version withdrew or renamed a
  *    workflow the record named, and the host exposes no unregister call, so the
  *    command that envelope registered stays live until a reload. One token per
@@ -108,7 +111,7 @@ export interface UpdatedRowSeverity {
  *    the brace on both row forms -- the tail position the closed set itself
  *    gives it -- so a reader meets it in the same place on every surface.
  *
- * An update can do all six at once, and the row then carries every token in
+ * An update can do all seven at once, and the row then carries every token in
  * ONE brace in the install row's established emit order -- current copy, then
  * orphan rewake, then hook type mismatch, then hook matcher mismatch, then
  * malformed kinds, then dropped kinds (`docs/output-catalog.md`,

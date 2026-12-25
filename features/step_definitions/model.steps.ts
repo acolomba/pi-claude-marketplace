@@ -23,10 +23,10 @@
  * restored for it, and names the default model in the user's settings before
  * Pi starts, so that a resumed session's PostModelSwitch run has a fresh
  * model to switch from (D-RG3-04). A scenario reads the thinking level Pi
- * holds over RPC, as the user sees it in Pi's footer (FMRUN-03), and switch
- * the model while the tool of a prompt runs: the step waits for a marker file
- * that the running tool creates, switches, and removes the marker, which ends
- * the tool's wait loop.
+ * holds over RPC, as the user sees it in Pi's footer (FMRUN-03). It can also
+ * switch the model while the tool of a prompt runs: the step waits for a marker
+ * file that the running tool creates, switches, and removes the marker, which
+ * ends the tool's wait loop.
  */
 
 import assert from "node:assert/strict";
@@ -389,6 +389,96 @@ Given(
   },
 );
 
+// Pi lowers a level the model cannot take to one it can, so the step reads
+// the level back and fails on one Pi changed.
+Given(
+  "the user has set the thinking level {string}",
+  async function (this: ScenarioWorld, level: string) {
+    const set = await this.pi.request({ type: "set_thinking_level", level });
+    assert.strictEqual(set.response.success, true, JSON.stringify(set.response));
+    const { response } = await this.pi.request({ type: "get_state" });
+    assert.strictEqual(response.success, true, JSON.stringify(response));
+    assert.strictEqual((response.data as { readonly thinkingLevel?: string }).thinkingLevel, level);
+  },
+);
+
+// Pi loads every extension twice in a project that needs a trust decision,
+// once to ask the extensions and once with the decision, so this start gets
+// two trusted starts' budget.
+const UNTRUSTED_START_TIMEOUT_MS = 2 * PROFILE_PI_START_TIMEOUT_MS;
+
+// D-CF1-07: the profile Pi starts with no entry in Pi's trust store. With a pi
+// settings file in the project, that alone makes Pi distrust the project.
+Given(
+  "pi runs with the scripted model in an untrusted project",
+  { timeout: UNTRUSTED_START_TIMEOUT_MS },
+  async function (this: ScenarioWorld) {
+    await this.usePiWithProfile({ companions: [], trust: "untrusted" });
+    await assert.rejects(access(path.join(this.tokens.agentDir, "trust.json")), {
+      code: "ENOENT",
+    });
+  },
+);
+
+// D-SI-01: the profile Pi's agent folder is this project's .pi folder, so both
+// scope roots are one folder, with no entry in Pi's trust store there.
+Given(
+  "pi runs with the scripted model and its agent folder at this project's .pi folder, in an untrusted project",
+  { timeout: UNTRUSTED_START_TIMEOUT_MS },
+  async function (this: ScenarioWorld) {
+    await this.usePiWithProfile({
+      companions: [],
+      trust: "untrusted",
+      agentFolder: "this project's .pi folder",
+    });
+    const { agentDir, projectDir } = this.tokens;
+    assert.strictEqual(agentDir, path.join(projectDir, ".pi"));
+    await assert.rejects(access(path.join(agentDir, "trust.json")), { code: "ENOENT" });
+  },
+);
+
+// D-SI-01: as above, with the project trusted in the trust store of that folder.
+Given(
+  "pi runs with the scripted model and its agent folder at this project's .pi folder, trusting the project",
+  { timeout: PROFILE_PI_START_TIMEOUT_MS },
+  async function (this: ScenarioWorld) {
+    await this.usePiWithProfile({ companions: [], agentFolder: "this project's .pi folder" });
+    const { agentDir, projectDir } = this.tokens;
+    assert.strictEqual(agentDir, path.join(projectDir, ".pi"));
+    assert.deepStrictEqual(JSON.parse(await readFile(path.join(agentDir, "trust.json"), "utf8")), {
+      [await realpath(projectDir)]: true,
+    });
+  },
+);
+
+// D-PG10-17: the profile Pi starts with `false` saved for the project in Pi's
+// trust store, which is what Pi's "Do not trust" option saves. A saved `false`
+// wins even in a folder that holds none of Pi's trust-requiring resources.
+Given(
+  'pi runs with the scripted model in a project the user marked "do not trust"',
+  { timeout: PROFILE_PI_START_TIMEOUT_MS },
+  async function (this: ScenarioWorld) {
+    await this.usePiWithProfile({ companions: [], trust: "refused" });
+    const { agentDir, projectDir } = this.tokens;
+    assert.deepStrictEqual(JSON.parse(await readFile(path.join(agentDir, "trust.json"), "utf8")), {
+      [await realpath(projectDir)]: false,
+    });
+  },
+);
+
+Given(
+  "the scripted model plays these steps:",
+  async function (this: ScenarioWorld, table: DataTable) {
+    const rows = table.raw().map((cells) => cells.map((cell) => expandTokens(cell, this.tokens)));
+    const steps = parseScriptTable(rows);
+    const harness = this.profileHarness();
+    await writeModelScript(harness, steps);
+    assert.deepStrictEqual(await readModelScript(harness), steps);
+  },
+);
+
+// One row per message of every call of the last turn, system messages aside,
+// in call order: each call repeats the conversation so far.
 When(
   "the user switches the model to {string} and waits for {int} hook run(s)",
   async function (this: ScenarioWorld, model: string, count: number) {
@@ -563,96 +653,6 @@ When(
   },
 );
 
-// Pi lowers a level the model cannot take to one it can, so the step reads
-// the level back and fails on one Pi changed.
-Given(
-  "the user has set the thinking level {string}",
-  async function (this: ScenarioWorld, level: string) {
-    const set = await this.pi.request({ type: "set_thinking_level", level });
-    assert.strictEqual(set.response.success, true, JSON.stringify(set.response));
-    const { response } = await this.pi.request({ type: "get_state" });
-    assert.strictEqual(response.success, true, JSON.stringify(response));
-    assert.strictEqual((response.data as { readonly thinkingLevel?: string }).thinkingLevel, level);
-  },
-);
-
-// Pi loads every extension twice in a project that needs a trust decision,
-// once to ask the extensions and once with the decision, so this start gets
-// two trusted starts' budget.
-const UNTRUSTED_START_TIMEOUT_MS = 2 * PROFILE_PI_START_TIMEOUT_MS;
-
-// D-CF1-07: the profile Pi starts with no entry in Pi's trust store. With a pi
-// settings file in the project, that alone makes Pi distrust the project.
-Given(
-  "pi runs with the scripted model in an untrusted project",
-  { timeout: UNTRUSTED_START_TIMEOUT_MS },
-  async function (this: ScenarioWorld) {
-    await this.usePiWithProfile({ companions: [], trust: "untrusted" });
-    await assert.rejects(access(path.join(this.tokens.agentDir, "trust.json")), {
-      code: "ENOENT",
-    });
-  },
-);
-
-// D-SI-01: the profile Pi's agent folder is this project's .pi folder, so both
-// scope roots are one folder, with no entry in Pi's trust store there.
-Given(
-  "pi runs with the scripted model and its agent folder at this project's .pi folder, in an untrusted project",
-  { timeout: UNTRUSTED_START_TIMEOUT_MS },
-  async function (this: ScenarioWorld) {
-    await this.usePiWithProfile({
-      companions: [],
-      trust: "untrusted",
-      agentFolder: "this project's .pi folder",
-    });
-    const { agentDir, projectDir } = this.tokens;
-    assert.strictEqual(agentDir, path.join(projectDir, ".pi"));
-    await assert.rejects(access(path.join(agentDir, "trust.json")), { code: "ENOENT" });
-  },
-);
-
-// D-SI-01: as above, with the project trusted in the trust store of that folder.
-Given(
-  "pi runs with the scripted model and its agent folder at this project's .pi folder, trusting the project",
-  { timeout: PROFILE_PI_START_TIMEOUT_MS },
-  async function (this: ScenarioWorld) {
-    await this.usePiWithProfile({ companions: [], agentFolder: "this project's .pi folder" });
-    const { agentDir, projectDir } = this.tokens;
-    assert.strictEqual(agentDir, path.join(projectDir, ".pi"));
-    assert.deepStrictEqual(JSON.parse(await readFile(path.join(agentDir, "trust.json"), "utf8")), {
-      [await realpath(projectDir)]: true,
-    });
-  },
-);
-
-// D-PG10-17: the profile Pi starts with `false` saved for the project in Pi's
-// trust store, which is what Pi's "Do not trust" option saves. A saved `false`
-// wins even in a folder that holds none of Pi's trust-requiring resources.
-Given(
-  'pi runs with the scripted model in a project the user marked "do not trust"',
-  { timeout: PROFILE_PI_START_TIMEOUT_MS },
-  async function (this: ScenarioWorld) {
-    await this.usePiWithProfile({ companions: [], trust: "refused" });
-    const { agentDir, projectDir } = this.tokens;
-    assert.deepStrictEqual(JSON.parse(await readFile(path.join(agentDir, "trust.json"), "utf8")), {
-      [await realpath(projectDir)]: false,
-    });
-  },
-);
-
-Given(
-  "the scripted model plays these steps:",
-  async function (this: ScenarioWorld, table: DataTable) {
-    const rows = table.raw().map((cells) => cells.map((cell) => expandTokens(cell, this.tokens)));
-    const steps = parseScriptTable(rows);
-    const harness = this.profileHarness();
-    await writeModelScript(harness, steps);
-    assert.deepStrictEqual(await readModelScript(harness), steps);
-  },
-);
-
-// One row per message of every call of the last turn, system messages aside,
-// in call order: each call repeats the conversation so far.
 Then("the model receives these calls:", function (this: ScenarioWorld, table: DataTable) {
   const rows = callMessageRows(modelCallsOf(this.requireTurn().logs)).map(([call, role, text]) => [
     call,

@@ -33,7 +33,7 @@ Feature: Hook HTTP sessions
         | kind   | needs reload | marketplace status |
         | <kind> | <reload>     | <marketplace>      |
       Then the session end command records only "other"
-      Then the http hook server receives no session requests
+      Then the http hook server has received no requests
 
       Examples:
         | command                  | kind        | status      | reload | marketplace |
@@ -45,14 +45,14 @@ Feature: Hook HTTP sessions
     Scenario: An untouched load without autoapply stays offline through exit
       When the user closes pi without another turn
       Then the session end command records only "other"
-      Then the http hook server receives no session requests
+      Then the http hook server has received no requests
 
     Scenario: Reloading plugins sends no HTTP hook request
       When the user reloads pi
       Then the session reports no results
       When the user closes pi without another turn
       Then the session end command records only "other"
-      Then the http hook server receives no session requests
+      Then the http hook server has received no requests
 
     Scenario: An ordinary session sends its final HTTP event
       Given the scripted model plays these steps:
@@ -72,10 +72,10 @@ Feature: Hook HTTP sessions
       Given the user has prompted "finish"
       When the user reloads pi
       Then the session reports no results
-      Then the http hook server receives no session requests
+      Then the http hook server has received no requests
       When the user reloads pi
       Then the session reports no results
-      Then the http hook server receives no session requests
+      Then the http hook server has received no requests
       When the user closes pi without another turn
       Then the session end command records only "other"
       Then the http hook server has received these requests:
@@ -215,7 +215,7 @@ Feature: Hook HTTP sessions
         |       | bash | {"command":"echo checked"} |
         | Done. |      |                            |
       When the user prompts "run the echo" in pi's startup session
-      Then the http hook server receives no session requests
+      Then the http hook server has received no requests
       Then the model receives these calls:
         | call | role        | text                                      |
         | 1    | user        | run the echo                              |

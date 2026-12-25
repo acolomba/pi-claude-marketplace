@@ -42,7 +42,7 @@ Feature: Hook foreground children
     Then the hooks record these runs:
       | event      | session | agent type | agent id | tool name | tool use id  | tool input                           | cwd           | transcript path | arguments | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                        | CLAUDE_PLUGIN_DATA                                   | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE | CLAUDE_CODE_CHILD_SESSION | CLAUDE_PID |
       | PreToolUse | first   | <agent>    | second   | Bash      | {tool use 1} | {"command":"echo changed > out.txt"} | {project dir} |                 | guard     | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {agent dir}/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
-    Then the project has no file "out.txt" after a tool hook
+    Then the project has no file "out.txt"
     Then the model call 3 receives these messages:
       | role        | text                                                  |
       | user        | task Write the notes.                                 |
@@ -85,7 +85,7 @@ Feature: Hook foreground children
       | user        | task Write the notes.                               |
       | assistant   | tool call bash {"command":"echo changed > out.txt"} |
       | tool result | bash returned: from-hook\n                          |
-    Then the project has no file "out.txt" after a tool hook
+    Then the project has no file "out.txt"
 
   Scenario: The feedback of PostToolUse and PostToolUseFailure hooks reaches a waiting subagent
     Given pi runs with the scripted model and these companions:
@@ -159,7 +159,7 @@ Feature: Hook foreground children
     Then the hooks record these runs:
       | event      | session | agent type    | agent id | tool name | tool use id  | tool input                           | cwd           | transcript path | arguments | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                        | CLAUDE_PLUGIN_DATA                                   | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE | CLAUDE_CODE_CHILD_SESSION | CLAUDE_PID |
       | PreToolUse | first   | demo:reviewer | second   | Bash      | {tool use 1} | {"command":"echo changed > out.txt"} | {project dir} |                 | guard     | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {agent dir}/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
-    Then the project has no file "out.txt" after a tool hook
+    Then the project has no file "out.txt"
     Then the model call 3 receives these messages:
       | role        | text                                                  |
       | user        | task Write the notes.                                 |
@@ -352,7 +352,7 @@ Feature: Hook foreground children
       | event      | session | agent type    | agent id | tool name | tool use id  | tool input                           | cwd           | transcript path | arguments | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                        | CLAUDE_PLUGIN_DATA                                   | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE | CLAUDE_CODE_CHILD_SESSION | CLAUDE_PID |
       | PreToolUse | first   | demo:reviewer | second   | Bash      | {tool use 1} | {"command":"echo changed > out.txt"} | {project dir} |                 | guard     | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {agent dir}/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
     Then the hooks show the user no messages
-    Then the project has no file "out.txt" after a tool hook
+    Then the project has no file "out.txt"
 
   Scenario: The main session says once that a waiting subagent runs without the plugin hooks because one plugin's hooks cannot be read
     Given pi runs with the scripted model and these companions:

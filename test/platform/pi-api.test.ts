@@ -1193,10 +1193,10 @@ describe("thinkingLevelAtOrBelow", () => {
   ] as const) {
     test(`D-RG5-02: chooses ${label}`, () => {
       // act
-      const result = thinkingLevelAtOrBelow(model, level);
+      const clamped = thinkingLevelAtOrBelow(model, level);
 
       // assert
-      assert.strictEqual(result, chosen);
+      assert.strictEqual(clamped, chosen);
     });
   }
 });

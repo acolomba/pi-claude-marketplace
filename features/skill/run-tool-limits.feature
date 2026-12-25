@@ -119,18 +119,18 @@ Feature: Skill run tool limits
       Keep the notes as they are.
       """
     Given the published plugin "demo" of the marketplace "fixtures" has these hooks, each recording its runs:
-      | name           | event       | matcher | form   | if                    | output |
+      | name           | event       | matcher | form   | if                    | output                                                                                          |
       | rewrite-remove | PreToolUse  | Bash    | script | Bash(echo rewrite-me) | {"hookSpecificOutput":{"hookEventName":"PreToolUse","updatedInput":{"command":"rm -f nofile"}}} |
-      | rewrite-echo   | PreToolUse  | Bash    | script | Bash(rm -f nofile2)   | {"hookSpecificOutput":{"hookEventName":"PreToolUse","updatedInput":{"command":"echo safe2"}}} |
-      | after          | PostToolUse | Bash    | shell  |                       |        |
+      | rewrite-echo   | PreToolUse  | Bash    | script | Bash(rm -f nofile2)   | {"hookSpecificOutput":{"hookEventName":"PreToolUse","updatedInput":{"command":"echo safe2"}}}   |
+      | after          | PostToolUse | Bash    | shell  |                       |                                                                                                 |
     Given the marketplace "fixtures" is added to the project scope
     Given the user has run "/claude:plugin install demo@fixtures --scope project", which did not fail
     Given the user has reloaded pi
     Given the scripted model plays these steps:
-      | reply | tool | arguments                      |
+      | reply | tool | arguments                     |
       |       | bash | {"command":"echo rewrite-me"} |
       |       | bash | {"command":"rm -f nofile2"}   |
-      | Kept. |      |                                |
+      | Kept. |      |                               |
     When the user prompts "/skill:demo-guard"
     Then the model call 3 receives these messages:
       | role        | text                                                                                                                                                                                                                                                        |
@@ -279,18 +279,18 @@ Feature: Skill run tool limits
       Keep the notes as they are.
       """
     Given the published plugin "demo" of the marketplace "fixtures" has these hooks, each recording its runs:
-      | name           | event       | matcher | form   | if                    | output |
+      | name           | event       | matcher | form   | if                    | output                                                                                                                       |
       | rewrite-remove | PreToolUse  | Bash    | script | Bash(echo rewrite-me) | {"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"allow","updatedInput":{"command":"rm -f nofile"}}} |
-      | rewrite-echo   | PreToolUse  | Bash    | script | Bash(rm -f nofile2)   | {"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"allow","updatedInput":{"command":"echo safe2"}}} |
-      | after          | PostToolUse | Bash    | shell  |                       |        |
+      | rewrite-echo   | PreToolUse  | Bash    | script | Bash(rm -f nofile2)   | {"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"allow","updatedInput":{"command":"echo safe2"}}}   |
+      | after          | PostToolUse | Bash    | shell  |                       |                                                                                                                              |
     Given the marketplace "fixtures" is added to the project scope
     Given the user has run "/claude:plugin install demo@fixtures --scope project", which did not fail
     Given the user has reloaded pi
     Given the scripted model plays these steps:
-      | reply | tool | arguments                      |
+      | reply | tool | arguments                     |
       |       | bash | {"command":"echo rewrite-me"} |
       |       | bash | {"command":"rm -f nofile2"}   |
-      | Kept. |      |                                |
+      | Kept. |      |                               |
     When the user prompts "/skill:demo-guard"
     Then the model call 3 receives these messages:
       | role        | text                                                                                                                                                                                                                                                        |
@@ -335,9 +335,9 @@ Feature: Skill run tool limits
     Given the user has run "/claude:plugin install demo@fixtures --scope project", which did not fail
     Given the user has reloaded pi
     Given the scripted model plays these steps:
-      | reply | tool     | arguments                                                  |
+      | reply | tool     | arguments                                                     |
       |       | subagent | {"agent":"demo:runner","task":"Run the tests.","async":false} |
-      | Idle. |          |                                                            |
+      | Idle. |          |                                                               |
     When the user prompts "/skill:demo-guard"
     Then the model receives these calls:
       | call | role        | text                                                                                                                                                                                                                                                  |
@@ -375,10 +375,10 @@ Feature: Skill run tool limits
     Given the user has run "/claude:plugin install demo@fixtures --scope project", which did not fail
     Given the user has reloaded pi
     Given the scripted model plays these steps:
-      | reply | tool     | arguments                                                                         |
+      | reply | tool     | arguments                                                                           |
       |       | subagent | {"agent":"pi-claude-marketplace-demo-runner","task":"Run the tests.","async":false} |
-      |       | subagent | {"agent":" demo:runner ","task":"Run the tests.","async":false}                   |
-      | Idle. |          |                                                                                   |
+      |       | subagent | {"agent":" demo:runner ","task":"Run the tests.","async":false}                     |
+      | Idle. |          |                                                                                     |
     When the user prompts "/skill:demo-guard"
     Then the model call 3 receives these messages:
       | role        | text                                                                                                                                                                                                                                                  |
@@ -414,10 +414,10 @@ Feature: Skill run tool limits
     Given the user has run "/claude:plugin install demo@fixtures --scope project", which did not fail
     Given the user has reloaded pi
     Given the scripted model plays these steps:
-      | reply | tool     | arguments                                                    |
-      |       | subagent | {"action":"resume","id":"run-1","message":"Go on."}          |
+      | reply | tool     | arguments                                                   |
+      |       | subagent | {"action":"resume","id":"run-1","message":"Go on."}         |
       |       | subagent | {"tasks":[{"agent":"demo:runner","task":"Run the tests."}]} |
-      | Idle. |          |                                                              |
+      | Idle. |          |                                                             |
     When the user prompts "/skill:demo-guard"
     Then the model call 3 receives these messages:
       | role        | text                                                                                                                                                                                                                                                  |
@@ -449,24 +449,24 @@ Feature: Skill run tool limits
     Given the user has run "/claude:plugin install demo@fixtures --scope project", which did not fail
     Given the user has reloaded pi
     Given the scripted model plays these steps:
-      | reply | tool     | arguments                                                                              |
-      |       | subagent | {"action":"refine","agent":"worker"}                                                   |
-      |       | subagent | {"action":"steer","id":"run-1","message":"Go on."}                                     |
-      |       | subagent | {"action":"stop","id":"run-1"}                                                         |
+      | reply | tool     | arguments                                                                               |
+      |       | subagent | {"action":"refine","agent":"worker"}                                                    |
+      |       | subagent | {"action":"steer","id":"run-1","message":"Go on."}                                      |
+      |       | subagent | {"action":"stop","id":"run-1"}                                                          |
       |       | subagent | {"action":"steer","id":"run-1","message":"Go on.","options":{"steeringRecovery":false}} |
-      | Idle. |          |                                                                                        |
+      | Idle. |          |                                                                                         |
     When the user prompts "/skill:demo-guard"
     Then the model call 5 receives these messages:
-      | role        | text                                                                                                                                                                                                                                                      |
+      | role        | text                                                                                                                                                                                                                                                     |
       | user        | <skill name="demo-guard" location="{project dir}/.pi/pi-claude-marketplace/resources/skills/demo-guard/SKILL.md">\nReferences are relative to {project dir}/.pi/pi-claude-marketplace/resources/skills/demo-guard.\n\nKeep the subagents idle.\n</skill> |
-      | assistant   | tool call subagent {"action":"refine","agent":"worker"}                                                                                                                                                                                                   |
-      | tool result | subagent failed: Permission to use Agent has been denied.                                                                                                                                                                                                 |
-      | assistant   | tool call subagent {"action":"steer","id":"run-1","message":"Go on."}                                                                                                                                                                                     |
-      | tool result | subagent failed: Permission to use Agent has been denied.                                                                                                                                                                                                 |
-      | assistant   | tool call subagent {"action":"stop","id":"run-1"}                                                                                                                                                                                                         |
-      | tool result | subagent failed: error                                                                                                                                                                                                                                    |
-      | assistant   | tool call subagent {"action":"steer","id":"run-1","message":"Go on.","options":{"steeringRecovery":false}}                                                                                                                                                |
-      | tool result | subagent failed: error                                                                                                                                                                                                                                    |
+      | assistant   | tool call subagent {"action":"refine","agent":"worker"}                                                                                                                                                                                                  |
+      | tool result | subagent failed: Permission to use Agent has been denied.                                                                                                                                                                                                |
+      | assistant   | tool call subagent {"action":"steer","id":"run-1","message":"Go on."}                                                                                                                                                                                    |
+      | tool result | subagent failed: Permission to use Agent has been denied.                                                                                                                                                                                                |
+      | assistant   | tool call subagent {"action":"stop","id":"run-1"}                                                                                                                                                                                                        |
+      | tool result | subagent failed: error                                                                                                                                                                                                                                   |
+      | assistant   | tool call subagent {"action":"steer","id":"run-1","message":"Go on.","options":{"steeringRecovery":false}}                                                                                                                                               |
+      | tool result | subagent failed: error                                                                                                                                                                                                                                   |
 
   Scenario: An Agent type limit refuses a refine, which starts the reviewer agent, while a resume that names no agent reaches pi-subagents
     Given pi runs with the scripted model, the tool allowlist "read,bash,subagent", and these companions:
@@ -816,7 +816,7 @@ Feature: Skill run tool limits
       | user        | <skill name="demo-guard" location="{project dir}/.pi/pi-claude-marketplace/resources/skills/demo-guard/SKILL.md">\nReferences are relative to {project dir}/.pi/pi-claude-marketplace/resources/skills/demo-guard.\n\nRun nothing of the plugin.\n</skill> |
       | assistant   | tool call run_plugin_command {"command":"demo:deploy"}                                                                                                                                                                                                     |
       | tool result | run_plugin_command failed: Permission to use Skill has been denied.                                                                                                                                                                                        |
-      | assistant   | tool call read {"path":"{project dir}/.pi/pi-claude-marketplace/resources/skills/demo-review/SKILL.md"}                                                                                                                                                   |
+      | assistant   | tool call read {"path":"{project dir}/.pi/pi-claude-marketplace/resources/skills/demo-review/SKILL.md"}                                                                                                                                                    |
       | tool result | read failed: Permission to use Skill has been denied.                                                                                                                                                                                                      |
 
   Scenario: A Skill name limit refuses a plugin command the model runs by its Claude Code name, which its Pi name shortens or its frontmatter name replaces
