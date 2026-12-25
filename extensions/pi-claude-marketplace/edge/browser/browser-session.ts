@@ -1,10 +1,20 @@
 /** @fileoverview What the browsers of one extension load share, also after one of them closes. */
 
+import type { FetchedSource } from "../../orchestrators/plugin/fetch.ts";
+import type { PluginInfoRow } from "../../shared/notification-types.ts";
 import type { Scope } from "../../shared/types.ts";
 import type { BulkFetch, PluginSelection } from "./plugin-browser.ts";
 
 /** What an operation was asked to do, without the preview that the user confirmed. */
 export type Selection = Omit<PluginSelection, "expectedRemoval"> | BulkFetch;
+
+/** What the user saw and accepted before an install. */
+export interface ConfirmedOffer {
+  readonly info: PluginInfoRow;
+  /** The scope of the marketplace, and its source without a credential. */
+  readonly scope: Scope;
+  readonly source: string;
+}
 
 /** The result of one operation. Its texts are safe to show. */
 export interface Message {
@@ -18,6 +28,12 @@ export interface Message {
   readonly selection: Selection;
   /** The scope of the row that the user started from. A fetch of several plugins has no row. */
   readonly from: Scope | undefined;
+  /** Whether the operation is one to try again, if the current data allow it (PBO-05). */
+  readonly mayRetry: boolean;
+  /** The sources that a fetch of several plugins did not get. */
+  readonly unfinished: readonly FetchedSource[];
+  /** Only an install has one. */
+  readonly confirmed?: ConfirmedOffer | undefined;
 }
 
 export interface BrowserSession {

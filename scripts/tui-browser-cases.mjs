@@ -425,6 +425,9 @@ function pointer(type, target, unchanged = false) {
   return { name, pointer: type, target, ...(unchanged && { unchanged }) };
 }
 
+// The operation that this key starts fails on both sides.
+const fails = { ...keys.Enter, name: "Enter, which fails", fails: true };
+
 // The press of a click draws nothing.
 const click = (target) => [pointer("press", target, true), pointer("release", target)];
 const bar = (part) => ({ bar: part });
@@ -882,6 +885,42 @@ cases.push(
     "Enter Interrupt",
   ]),
   route("X12-lock", everywhere, "X Right Ctrl+A Enter End Enter Back Right Right Enter Back Exit"),
+  route(
+    "Y1-fetch",
+    {
+      ...catalog([gits(project)], [remotely(ghp)]),
+      failure: {
+        operation: "Fetch",
+        reason: "source missing",
+        causes: [
+          "git clone --depth failed: repository-not-found, exit code 128",
+          "git printed: Cloning into '{mirror of ghp}'...; fatal: 'ghp.git' does not appear to be a git " +
+            "repository; fatal: Could not read from remote repository.; Please make sure you have the " +
+            "correct access rights; and the repository exists.",
+        ],
+        repositories: ["ghp"],
+      },
+    },
+    ["X Enter", fails, "Back Right Right Right Enter Down Enter Down Enter Back Exit"],
+  ),
+  route(
+    "Y6-market",
+    {
+      ...catalog([gits(project)], remotes("one", "two")),
+      failure: {
+        operation: "Fetch",
+        reason: "source missing",
+        causes: ["one@gits: source missing.", "two@gits: source missing."],
+        repositories: ["one", "two"],
+      },
+    },
+    [
+      "X Right Right Enter",
+      ...click("Fetch plugins"),
+      fails,
+      "Back Right Enter Down Enter Enter Back Exit",
+    ],
+  ),
   route("K1", half, form + " Home Right " + cancel),
   route("K2", half, "B Exit"),
   small(59, 20),

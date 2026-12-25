@@ -55,6 +55,7 @@ import type {
 } from "../../../extensions/pi-claude-marketplace/orchestrators/marketplace/shared.ts";
 import type {
   FetchCloneCacheSeam,
+  FetchedSource,
   FetchProgress,
   FetchStatus,
   FetchTarget,
@@ -3267,7 +3268,12 @@ async function seedMixedSources(cwd: string) {
   };
 
   /** Runs one form, followed or not. Gives what it printed and reported. */
-  async function run(target: FetchTarget, isFollowed: boolean, scope?: Scope) {
+  async function run(
+    target: FetchTarget,
+    isFollowed: boolean,
+    scope?: Scope,
+    only?: readonly FetchedSource[],
+  ) {
     const boundary = notificationBoundary("mixed sources");
     const events: string[] = [];
     await createFetchPlugins(status)({
@@ -3280,6 +3286,7 @@ async function seedMixedSources(cwd: string) {
       ...(isFollowed && {
         control: {
           signal: new AbortController().signal,
+          only,
           onProgress: (event: FetchProgress) => {
             events.push(shownProgress(event));
           },
@@ -3292,6 +3299,51 @@ async function seedMixedSources(cwd: string) {
   await run({ kind: "plugin", marketplace: "mp", plugin: "warm" }, false);
   return run;
 }
+
+test("PBO-05: a fetch of named sources counts, runs and prints only them", async () => {
+  await withWorkspace(async ({ cwd }) => {
+    // arrange
+    const run = await seedMixedSources(cwd);
+    const named: FetchedSource[] = [
+      { scope: "user", marketplace: "mp", plugin: "other" },
+      { scope: "project", marketplace: "mp", plugin: "floating" },
+      { scope: "project", marketplace: "mp", plugin: "other" },
+    ];
+
+    // act
+    const { events, notifications } = await run({ kind: "all" }, true, undefined, named);
+
+    // assert
+    assert.deepStrictEqual(events, [
+      "started project/mp/floating user/mp/other",
+      "begun project/mp/floating",
+      "settled fetched project/mp/floating",
+      "begun user/mp/other",
+      "settled fetched user/mp/other",
+    ]);
+    // The catalog of `torn` cannot be read, and nobody asked for it.
+    assert.doesNotMatch(notifications[0]?.message ?? "", /torn|cold|folder|unread/u);
+  });
+});
+
+test("PBO-05: a source outside the target is left out", async () => {
+  await withWorkspace(async ({ cwd }) => {
+    // arrange
+    const run = await seedMixedSources(cwd);
+    const named: FetchedSource[] = [{ scope: "user", marketplace: "mp", plugin: "other" }];
+
+    // act
+    const { events } = await run(
+      { kind: "marketplace", marketplace: "mp" },
+      true,
+      "project",
+      named,
+    );
+
+    // assert
+    assert.deepStrictEqual(events, ["started "]);
+  });
+});
 
 test("PBO-02: a followed fetch counts the sources that need git, in the order of the fetch", async () => {
   await withWorkspace(async ({ cwd }) => {

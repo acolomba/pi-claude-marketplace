@@ -396,6 +396,14 @@ export function messageText(rows: readonly string[]): string {
   return rows.slice(1, facts).join(" ");
 }
 
+/** The rows of a message page from its first action on. */
+export function messageActions(rows: readonly string[]): readonly string[] {
+  assert.equal(rows[0], "‹ Message");
+  const first = rows.findIndex((row) => /^(?:❯ )?(?:Open |Retry$|Dismiss )/u.test(row));
+  assert.ok(first > 1, rows.join("\n"));
+  return rows.slice(first);
+}
+
 /** All content rows but the controls, including the focus marker, notice and range. */
 export function currentPickerScreen(tui: PiTuiSession): string[] {
   const lines = tui.screenLines();

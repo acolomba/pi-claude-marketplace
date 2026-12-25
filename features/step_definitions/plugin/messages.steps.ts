@@ -8,6 +8,7 @@ import { Then, When } from "@cucumber/cucumber";
 
 import {
   currentPickerScreen,
+  messageActions,
   messageText,
   pickerText,
   pressPickerKey,
@@ -54,6 +55,13 @@ Then(
     assert.equal(text, lines.join(" "));
   },
 );
+
+Then("the message offers these actions:", function (this: ScenarioWorld, expected: string) {
+  assert.deepEqual(
+    messageActions(currentPickerScreen(this.requireTuiSession())),
+    pickerText(expected).split("\n"),
+  );
+});
 
 When(
   "the marketplace {string} stops offering the plugin {string}",

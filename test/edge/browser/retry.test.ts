@@ -1,0 +1,352 @@
+import assert from "node:assert/strict";
+import { describe, test } from "node:test";
+
+import {
+  installScopes,
+  retrySelection,
+  same,
+  unreadMarket,
+} from "../../../extensions/pi-claude-marketplace/edge/browser/retry.ts";
+
+import type {
+  Message,
+  Selection,
+} from "../../../extensions/pi-claude-marketplace/edge/browser/browser-session.ts";
+import type {
+  MarketplaceEntry,
+  PluginEntry,
+} from "../../../extensions/pi-claude-marketplace/edge/browser/plugin-browser.ts";
+import type { FetchedSource } from "../../../extensions/pi-claude-marketplace/orchestrators/plugin/fetch.ts";
+import type { Scope } from "../../../extensions/pi-claude-marketplace/shared/types.ts";
+
+function plugin(changes: Partial<PluginEntry> = {}): PluginEntry {
+  return {
+    name: "app",
+    displayName: undefined,
+    marketplace: "tools",
+    version: "1.0.0",
+    description: undefined,
+    status: "available",
+    installed: false,
+    scope: "project",
+    layer: "none",
+    toggleLocal: false,
+    fetchable: false,
+    ...changes,
+  };
+}
+
+const installed = (changes: Partial<PluginEntry> = {}) =>
+  plugin({ installed: true, status: "installed", layer: "base", ...changes });
+const disabled = (changes: Partial<PluginEntry> = {}) =>
+  installed({ status: "disabled", ...changes });
+const remote = (changes: Partial<PluginEntry> = {}) =>
+  plugin({ status: "remote", fetchable: true, ...changes });
+
+function market(
+  plugins: readonly PluginEntry[],
+  changes: Partial<MarketplaceEntry> = {},
+): MarketplaceEntry {
+  const { scope = "project" } = changes;
+  return {
+    name: "tools",
+    scope,
+    layer: "",
+    source: "/tools",
+    pluginCount: plugins.length,
+    installedCount: 0,
+    plugins: plugins.map((p) => ({ ...p, scope })),
+    ...changes,
+  };
+}
+
+const inUser = (plugins: readonly PluginEntry[], changes: Partial<MarketplaceEntry> = {}) =>
+  market(plugins, { scope: "user", ...changes });
+const unread = market([installed()], { pluginCount: undefined });
+
+function failed(selection: Selection, changes: Partial<Message> = {}): Message {
+  return {
+    id: 1,
+    lines: ["Failed."],
+    isError: true,
+    scopes: ["project"],
+    commands: ["/claude:plugin reset"],
+    selection,
+    from: "project",
+    mayRetry: true,
+    unfinished: [],
+    ...changes,
+  };
+}
+
+const change = (
+  action: "install" | "enable" | "disable" | "uninstall" | "fetch",
+  scope: Scope = "project",
+  local = false,
+) => ({ action, plugin: "app", marketplace: "tools", scope, local }) as const;
+
+describe("retrySelection", () => {
+  for (const [title, selection, markets] of [
+    ["a fetch with a source", change("fetch"), [market([remote()])]],
+    ["a fetch of an installed plugin", change("fetch"), [market([installed({ fetchable: true })])]],
+    ["an install that the scope offers", change("install"), [market([plugin()])]],
+    ["an install in Project from the User marketplace", change("install"), [inUser([plugin()])]],
+    [
+      "an install in Project of what User has installed",
+      change("install"),
+      [inUser([installed()])],
+    ],
+    [
+      "an install in Local of a marketplace that only Local declares",
+      change("install", "project", true),
+      [market([plugin()], { layer: " (Local)" })],
+    ],
+    [
+      "an install in Local of what only Base declares",
+      change("install", "project", true),
+      [market([plugin({ layer: "base" })])],
+    ],
+    ["an enable of a disabled plugin", change("enable"), [market([disabled()])]],
+    [
+      "an enable in Local with both declarations",
+      change("enable", "project", true),
+      [market([disabled({ layer: "both" })])],
+    ],
+    ["a disable of an enabled plugin", change("disable"), [market([installed()])]],
+    ["a removal of an installed plugin", change("uninstall"), [market([installed()])]],
+    ["a removal of a disabled plugin", change("uninstall"), [market([disabled()])]],
+    ["a removal in User", change("uninstall", "user"), [market([plugin()]), inUser([installed()])]],
+    ["a change while the catalog cannot be read", change("enable"), [unread]],
+    [
+      "an install while the catalog of User cannot be read",
+      change("install"),
+      [inUser([], { pluginCount: undefined })],
+    ],
+  ] satisfies [string, Selection, MarketplaceEntry[]][]) {
+    test("PBO-05: offers again " + title + ", with the same scope and configuration", () => {
+      // arrange
+      const message = failed(selection);
+
+      // act
+      const again = retrySelection(message, markets);
+
+      // assert
+      assert.equal(again, selection);
+    });
+  }
+
+  for (const [title, selection, markets] of [
+    ["a fetch without a source", change("fetch"), [market([plugin()])]],
+    ["a fetch of a plugin that is gone", change("fetch"), [market([])]],
+    ["a fetch that only the other scope can run", change("fetch"), [inUser([remote()])]],
+    ["an install that is done", change("install"), [market([installed()])]],
+    ["an install of a plugin that is gone", change("install"), [market([])]],
+    ["an install without its marketplace", change("install"), []],
+    [
+      "an install in User that only Project offers",
+      change("install", "user"),
+      [market([plugin()])],
+    ],
+    [
+      "an install in Project whose own marketplace has no offer",
+      change("install"),
+      [market([]), inUser([plugin()])],
+    ],
+    [
+      "an install in Base of a marketplace that only Local declares",
+      change("install"),
+      [market([plugin()], { layer: " (Local)" })],
+    ],
+    ["an install that Base declares now", change("install"), [market([plugin({ layer: "base" })])]],
+    [
+      "an install that Local declares now",
+      change("install", "project", true),
+      [market([plugin({ layer: "both" })])],
+    ],
+    ["an enable of an enabled plugin", change("enable"), [market([installed()])]],
+    ["a disable of a disabled plugin", change("disable"), [market([disabled()])]],
+    ["an enable of a plugin that is not installed", change("enable"), [market([plugin()])]],
+    [
+      "a disable in Local without its declaration",
+      change("disable", "project", true),
+      [market([installed()])],
+    ],
+    ["a removal that is done", change("uninstall"), [market([plugin()])]],
+    [
+      "a removal in Base without its declaration",
+      change("uninstall"),
+      [market([installed({ layer: "local" })])],
+    ],
+    ["a removal that only the other scope can run", change("uninstall"), [inUser([installed()])]],
+    ["a removal without its marketplace", change("uninstall"), []],
+  ] satisfies [string, Selection, MarketplaceEntry[]][]) {
+    test("PBO-05: does not offer " + title, () => {
+      // arrange
+      const message = failed(selection);
+
+      // act
+      const again = retrySelection(message, markets);
+
+      // assert
+      assert.equal(again, undefined);
+    });
+  }
+
+  test("PBO-05: a message that may not be tried again offers nothing", () => {
+    // arrange
+    const message = failed(change("enable"), { mayRetry: false });
+
+    // act
+    const again = retrySelection(message, [market([disabled()])]);
+
+    // assert
+    assert.equal(again, undefined);
+  });
+
+  const source = (name: string, changes: Partial<FetchedSource> = {}): FetchedSource => ({
+    scope: "project",
+    marketplace: "tools",
+    plugin: name,
+    ...changes,
+  });
+  const names = (...all: string[]) => all.map((name) => remote({ name }));
+
+  test("PBO-05: a fetch of many keeps the unfinished sources that are still offered, in order", () => {
+    // arrange
+    const selection = { action: "fetch", scope: "project" } as const;
+    const unfinished = [
+      source("two"),
+      source("gone"),
+      source("one"),
+      source("done"),
+      source("far", { marketplace: "lost" }),
+      source("one", { scope: "user" }),
+      source("three", { marketplace: "torn" }),
+    ];
+    const torn = market([], { name: "torn", pluginCount: undefined });
+    const markets = [market([...names("one", "two", "other"), plugin({ name: "done" })]), torn];
+
+    // act
+    const again = retrySelection(failed(selection, { unfinished }), markets);
+
+    // assert
+    assert.deepStrictEqual(again, {
+      ...selection,
+      only: [source("two"), source("one"), source("three", { marketplace: "torn" })],
+    });
+  });
+
+  for (const [title, unfinished] of [
+    ["only a catalog failed", []],
+    ["nothing is left", [source("gone")]],
+  ] satisfies [string, FetchedSource[]][]) {
+    test("PBO-05: a fetch of many offers nothing when " + title, () => {
+      // arrange
+      const message = failed(
+        { action: "fetch", marketplace: "tools", scope: "project" },
+        {
+          unfinished,
+        },
+      );
+
+      // act
+      const again = retrySelection(message, [market(names("one"))]);
+
+      // assert
+      assert.equal(again, undefined);
+    });
+  }
+});
+
+describe("unreadMarket", () => {
+  const torn = market([], { name: "torn", pluginCount: undefined });
+  const many = (marketplace: string) =>
+    failed({ action: "fetch" }, { unfinished: [{ scope: "project", marketplace, plugin: "app" }] });
+  for (const { title, message, markets, expected } of [
+    {
+      title: "a catalog that a change needs",
+      message: failed(change("enable")),
+      markets: [unread],
+      expected: unread,
+    },
+    {
+      title: "no other catalog of a change",
+      message: failed(change("enable")),
+      markets: [torn, market([])],
+      expected: undefined,
+    },
+    {
+      title: "a catalog that a fetch of many needs",
+      message: many("torn"),
+      markets: [market([]), torn],
+      expected: torn,
+    },
+    {
+      title: "no catalog without an unfinished source",
+      message: many("tools"),
+      markets: [market([]), torn],
+      expected: undefined,
+    },
+    {
+      title: "no catalog of a marketplace that is gone",
+      message: many("lost"),
+      markets: [torn],
+      expected: undefined,
+    },
+  ]) {
+    test("PBO-05: names " + title, () => {
+      // act
+      const found = unreadMarket(message, markets);
+
+      // assert
+      assert.equal(found, expected);
+    });
+  }
+});
+
+describe("installScopes", () => {
+  const key = { name: "app", marketplace: "tools" };
+  for (const { title, markets, expected } of [
+    {
+      title: "both scopes with an offer",
+      markets: [market([plugin()]), inUser([plugin()])],
+      expected: ["project", "user"],
+    },
+    {
+      title: "both scopes from User alone",
+      markets: [inUser([plugin()])],
+      expected: ["project", "user"],
+    },
+    { title: "Project when User has it", markets: [inUser([installed()])], expected: ["project"] },
+    {
+      title: "User when Project has it",
+      markets: [market([installed()]), inUser([plugin()])],
+      expected: ["user"],
+    },
+    { title: "no scope for a plugin to fetch first", markets: [market([remote()])], expected: [] },
+  ] satisfies { title: string; markets: MarketplaceEntry[]; expected: Scope[] }[]) {
+    test("gives " + title, () => {
+      // act
+      const scopes = installScopes(markets, key);
+
+      // assert
+      assert.deepStrictEqual(scopes, expected);
+    });
+  }
+});
+
+describe("same", () => {
+  for (const [plugin, isSame] of [
+    [{ name: "app", marketplace: "tools" }, true],
+    [{ name: "lib", marketplace: "tools" }, false],
+    [{ name: "app", marketplace: "docs" }, false],
+  ] as const) {
+    test("compares app of tools with " + plugin.name + " of " + plugin.marketplace, () => {
+      // act
+      const result = same({ name: "app", marketplace: "tools" }, plugin);
+
+      // assert
+      assert.equal(result, isSame);
+    });
+  }
+});

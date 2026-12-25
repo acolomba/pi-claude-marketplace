@@ -18,9 +18,18 @@ import { componentSummary, infoRows, marks, pageNote, pluginId, statusWords } fr
 import { clearQuestion, messagePage, messageRows, messagesIn, perWidth } from "./message-rows.ts";
 import { noticeRows } from "./notice-rows.ts";
 import { renewPages } from "./open-pages.ts";
-import { fetchEnd, progressAfter, stillRow, type Work, words, workRow } from "./operation.ts";
+import {
+  fetchEnd,
+  progressAfter,
+  stillRow,
+  unfinishedAfter,
+  type Work,
+  words,
+  workRow,
+} from "./operation.ts";
 import { PointerTracker } from "./pointer.ts";
-import { shownCommand, shownText } from "./shown-command.ts";
+import { installScopes, retrySelection, same, unreadMarket } from "./retry.ts";
+import { isTypable, shownCommand, shownText } from "./shown-command.ts";
 import { tabAfter, tabs, tabStrip } from "./tab-strip.ts";
 import { CutRing, SearchEditor, typedText } from "./text-editor.ts";
 import {
@@ -35,7 +44,11 @@ import {
   windowOf,
 } from "./viewport.ts";
 
-import type { FetchControl, FetchProgress } from "../../orchestrators/plugin/fetch.ts";
+import type {
+  FetchControl,
+  FetchedSource,
+  FetchProgress,
+} from "../../orchestrators/plugin/fetch.ts";
 import type { RemovalExpectation } from "../../orchestrators/plugin/uninstall.ts";
 import type { Theme } from "../../platform/pi-api.ts";
 import type { PluginInfoRow } from "../../shared/notification-types.ts";
@@ -48,7 +61,7 @@ import type {
   MarketPage,
   ScopeChoice,
 } from "./browser-list.ts";
-import type { BrowserSession, Message, Selection } from "./browser-session.ts";
+import type { BrowserSession, ConfirmedOffer, Message, Selection } from "./browser-session.ts";
 import type { DocumentLine } from "./browser-text.ts";
 import type { InspectedPlugin } from "./info-rows.ts";
 import type { FetchEnd, FetchReport } from "./operation.ts";
@@ -75,6 +88,8 @@ export interface BulkFetch {
   /** Without one, the fetch covers both scopes. */
   readonly scope?: Scope | undefined;
   readonly local?: undefined;
+  /** The only sources to fetch. A retry leaves out what is done (PBO-05). */
+  readonly only?: readonly FetchedSource[] | undefined;
 }
 export type PickerResult = PluginSelection | BulkFetch;
 
@@ -153,7 +168,8 @@ type Operation = Exclude<PickerAction, "info">;
 type Command = PickerResult & { readonly action: Operation };
 type Subject = Pick<Work, "target" | "place" | "from">;
 /** How an operation ended. */
-interface Outcome extends Omit<BrowserResult, "info"> {
+interface Outcome
+  extends Omit<BrowserResult, "info">, Partial<Pick<Message, "unfinished" | "confirmed">> {
   /** What a failed read printed, for the page of the message. No command ran after it. */
   readonly details?: readonly string[];
 }
@@ -244,10 +260,6 @@ function at<T>(items: readonly T[], index: number): T {
 
 type PluginName = Pick<PluginEntry, "name" | "marketplace">;
 
-function same(a: PluginName, b: PluginName): boolean {
-  return a.name === b.name && a.marketplace === b.marketplace;
-}
-
 function keyFor<A extends PickerAction>(plugin: PluginEntry, action: A) {
   return { action, plugin: plugin.name, marketplace: plugin.marketplace, scope: plugin.scope };
 }
@@ -286,6 +298,10 @@ function endOf({ action, marketplace }: Command, target: string, outcome: Outcom
     causes: details ?? failure?.causes ?? [],
     isError: !success && declaration !== "added" && unchanged !== true,
   };
+}
+
+function confirmedOffer(info: PluginInfoRow, { scope, source }: MarketplaceEntry): ConfirmedOffer {
+  return { info, scope, source };
 }
 
 /** What a retry needs of a command. The preview of a removal is not part of it. */
@@ -422,6 +438,7 @@ export class PluginBrowser {
   private readonly messagesIn = keepLast(messagesIn);
   private readonly messageRows = perWidth(messageRows);
   private readonly messagePage = perWidth(messagePage);
+  private readonly retrySelection = keepLast(retrySelection);
   /** The search of the marketplaces in Filters. */
   private checklistQuery = "";
   private readonly ring = new CutRing();
@@ -441,6 +458,8 @@ export class PluginBrowser {
     | {
         readonly text: string;
         readonly isError: boolean;
+        /** Whether the message of the result offers a new attempt. */
+        readonly pointer: boolean;
         /** Whether other rows stand under the marker, so that input waits for a frame. */
         readonly waits: boolean;
         presented: boolean;
@@ -740,6 +759,13 @@ export class PluginBrowser {
   private open(record: PluginEntry | MarketPage | Message): void {
     if (isMessage(record)) {
       this.push({ kind: "message", message: record });
+      // An operation reads the lists again at its end.
+      if (record.mayRetry && !this.work) {
+        void this.reread().then(() => {
+          this.redraw();
+        });
+      }
+
       return;
     }
 
@@ -783,7 +809,7 @@ export class PluginBrowser {
       items.push({
         label: "Fetch plugins",
         run: () => {
-          this.fetchSeveral(market.scope, market);
+          this.fetchSeveral({ marketplace: market.name, scope: market.scope });
         },
       });
     }
@@ -791,31 +817,16 @@ export class PluginBrowser {
     return items;
   }
   /** Fetches a marketplace, or every plugin of a scope or of both. */
-  private fetchSeveral(scope: Scope | undefined, market?: MarketplaceEntry): void {
-    const command = { action: "fetch", marketplace: market?.name, scope } as const;
-    const isTwice = market && this.markets.some((m) => m.name === market.name && m !== market);
+  private fetchSeveral(target: Omit<BulkFetch, "action">): void {
+    const command = { action: "fetch", ...target } as const;
+    const { marketplace, scope } = target;
+    const isTwice = this.markets.some((m) => m.name === marketplace && m.scope !== scope);
     const subject = {
-      target: market ? clean(market.name) : "plugins",
-      place: isTwice ? " in " + caption(market.scope) + " scope" : "",
+      target: marketplace === undefined ? "plugins" : clean(marketplace),
+      place: scope && isTwice ? " in " + caption(scope) + " scope" : "",
       from: undefined,
     };
     this.begin(command, subject, (work) => this.execute(command, work));
-  }
-  private targets(plugin: PluginEntry): Scope[] {
-    const targets: Scope[] = [];
-    const user = this.find(plugin, "user");
-    const project = this.markets.some((m) => m.name === plugin.marketplace && m.scope === "project")
-      ? this.find(plugin, "project")
-      : user;
-    if (project?.status === "available" || (project === user && user?.installed)) {
-      targets.push("project");
-    }
-
-    if (user?.status === "available") {
-      targets.push("user");
-    }
-
-    return targets;
   }
   private find(plugin: PluginName, scope: Scope): PluginEntry | undefined {
     return this.findMarket(plugin.marketplace, scope)?.plugins.find((p) => same(plugin, p));
@@ -838,7 +849,7 @@ export class PluginBrowser {
       );
     }
 
-    const targets = this.targets(p);
+    const targets = installScopes(this.markets, p);
     if (targets.length && (p.installed || p.status === "available")) {
       const label = p.installed ? "Install in " + caption(at(targets, 0)) + " scope" : "Install";
       items.push(this.operation(detail, "install", label, targets));
@@ -1033,7 +1044,82 @@ export class PluginBrowser {
         this.back();
       },
     };
-    return [...this.subjectItems(message), dismiss];
+    const retry = {
+      label: "Retry",
+      run: () => {
+        void this.retry(message);
+      },
+    };
+    const canRetry = this.retrySelection(message, this.markets) !== undefined;
+    return [...this.subjectItems(message), ...(canRetry ? [retry] : []), dismiss];
+  }
+  /**
+   * Reads the lists again for the open page, whose text stays. Returns whether
+   * they are new, or nothing when the user left the page before.
+   */
+  private async reread(): Promise<boolean | undefined> {
+    const epoch = ++this.epoch;
+    this.reading = true;
+    this.dropFrame();
+    const markets = await this.options.refresh().catch(() => undefined);
+    if (epoch !== this.epoch) {
+      return undefined;
+    }
+
+    this.reading = false;
+    if (markets) {
+      this.renew(markets);
+    }
+
+    return markets !== undefined;
+  }
+  /**
+   * PBO-05: does again what the operation of a message left undone. The lists
+   * are read anew, because another Pi can have settled or changed it since. The
+   * stored selection decides what runs, and never the shown command.
+   */
+  private async retry(message: Message): Promise<void> {
+    if (this.refuses()) {
+      return;
+    }
+
+    const isFresh = await this.reread();
+    if (isFresh === undefined) {
+      return;
+    }
+
+    this.back();
+    const unread = unreadMarket(message, this.markets);
+    const selection = this.retrySelection(message, this.markets);
+    if (!isFresh) {
+      this.say("Could not refresh the browser. Close it and try again.", true);
+    } else if (unread) {
+      this.say("Cannot read " + clean(unread.name) + " [" + unread.scope + "].", true);
+    } else if (selection) {
+      this.startAgain(selection);
+    } else {
+      this.say("Nothing left to retry.", false);
+    }
+
+    this.redraw();
+  }
+  /** Shows a result that belongs to no operation, so Messages does not get it. */
+  private say(text: string, isError: boolean): void {
+    this.endNotice();
+    this.notice = { text, isError, pointer: false, waits: false, presented: false };
+  }
+  /** Starts an operation from the list of messages, on the plugin that the lists have now. */
+  private startAgain(selection: Selection): void {
+    if (selection.plugin === undefined) {
+      this.fetchSeveral(selection);
+      return;
+    }
+
+    const { plugin: name, marketplace, scope } = selection;
+    const plugin = this.find({ name, marketplace }, scope);
+    assert.ok(plugin);
+    const command = { ...selection, action: "fetch" } as const;
+    this.begin(command, this.subject(command, plugin), (work) => this.execute(command, work));
   }
   private actions(page: Page): Item[] {
     switch (page.kind) {
@@ -1088,7 +1174,7 @@ export class PluginBrowser {
       .map((scope) => ({
         label: caption(scope ?? "all"),
         run: () => {
-          this.fetchSeveral(scope);
+          this.fetchSeveral({ scope });
         },
       }));
   }
@@ -1197,20 +1283,27 @@ export class PluginBrowser {
     return true;
   }
   private async execute(command: Command, work: Work, check?: OfferCheck): Promise<Outcome> {
+    let unfinished: readonly FetchedSource[] = [];
+    const isBulk = command.plugin === undefined;
     const control = work.cancel && {
       signal: work.cancel.signal,
+      ...(isBulk && { only: command.only }),
       onProgress: (event: FetchProgress) => {
         // The row of one plugin already says all.
-        if (command.plugin === undefined) {
+        if (isBulk) {
+          unfinished = unfinishedAfter(unfinished, event);
           work.progress = progressAfter(work.progress, event);
           this.renderOpen();
         }
       },
     };
+    const confirmed = check?.confirmed && confirmedOffer(check.confirmed, check.source);
     try {
-      return await this.options.perform(command, check, control);
+      const outcome = await this.options.perform(command, check, control);
+      return { ...outcome, unfinished, confirmed };
     } catch {
-      return { text: "Command failed unexpectedly.", success: false, reload: false };
+      const text = "Command failed unexpectedly.";
+      return { text, success: false, reload: false, unfinished, confirmed };
     }
   }
   /** The end of the text of a success. It tells the installation or its layer from another one. */
@@ -1240,6 +1333,7 @@ export class PluginBrowser {
     }
 
     const message = this.report(command, work, outcome);
+    const [result = "", ...causes] = message.lines;
     this.redraw();
     if (this.closed) {
       return;
@@ -1251,18 +1345,19 @@ export class PluginBrowser {
       return;
     }
 
-    let { text } = message;
+    let text = result;
     const isThere = this.position === work.start;
     let waits = isThere;
     if (markets) {
       waits = this.renew(markets) || isThere;
     } else {
       text += " Could not refresh the browser. Close it and try again.";
-      this.options.session.amend(message.id, [text, ...message.causes]);
+      this.options.session.amend(message.id, [text, ...causes]);
     }
 
     this.endNotice();
-    this.notice = { text, isError: message.isError, waits, presented: false };
+    const pointer = this.retrySelection(message, this.markets) !== undefined;
+    this.notice = { text, isError: message.isError, pointer, waits, presented: false };
     if (isThere) {
       await this.showResult(command, outcome, markets !== undefined);
     }
@@ -1281,16 +1376,7 @@ export class PluginBrowser {
    * PBO-04: the session gets one message for each operation and the reload that
    * it needs, also when the browser closed before the result came.
    */
-  private report(
-    command: Command,
-    { target, place, from }: Work,
-    outcome: Outcome,
-  ): {
-    readonly id: number;
-    readonly text: string;
-    readonly causes: readonly string[];
-    readonly isError: boolean;
-  } {
+  private report(command: Command, { target, place, from }: Work, outcome: Outcome): Message {
     const { session } = this.options;
     if (outcome.reload) {
       session.changed();
@@ -1300,15 +1386,18 @@ export class PluginBrowser {
     const notes = (outcome.notes ?? []).flatMap((note) => note.split("\n"));
     const text = [end.text, ...notes].map(shownText).filter(Boolean).join(" ");
     const causes = end.causes.map(shownText).filter(Boolean);
-    const id = session.add({
+    const message: Omit<Message, "id"> = {
       lines: [text, ...causes],
       isError,
       scopes: command.scope ? [command.scope] : ["project", "user"],
       commands: [shownText(shownCommand(command))],
       selection: selectionOf(command),
       from,
-    });
-    return { id, text, causes, isError };
+      mayRetry: isError && command.action === "fetch" && isTypable(command),
+      unfinished: outcome.unfinished ?? [],
+      confirmed: outcome.confirmed,
+    };
+    return { ...message, id: session.add(message) };
   }
   private restoreList(root: Position, catalog: Position | undefined): boolean {
     if (catalog?.page.kind !== "catalog") {
@@ -1371,6 +1460,12 @@ export class PluginBrowser {
   }
   /** Shows where an operation that ended leads to (TUI-S71). */
   private async showResult(command: Command, outcome: Outcome, isFresh: boolean): Promise<void> {
+    if (this.tab === "Messages" && !this.stack.length) {
+      // Only a retry starts here. Its own message is the newest.
+      this.position = newPosition(this.page);
+      return;
+    }
+
     if (!isFresh || command.plugin === undefined) {
       this.leaveForm();
       return;
@@ -2560,13 +2655,19 @@ export class PluginBrowser {
     }
 
     if (this.notice) {
-      const { text, isError, presented } = this.notice;
+      const { text, isError, pointer, presented } = this.notice;
       if (!presented && !isError) {
         this.startNoticeTimer();
       }
 
       this.notice.presented = true;
-      const rows = noticeRows({ text, isError, width: this.width, rows: Math.min(2, most) });
+      const rows = noticeRows({
+        text,
+        isError,
+        pointer,
+        width: this.width,
+        rows: Math.min(2, most),
+      });
       return rows.map((row) => "  " + this.options.theme.fg(isError ? "error" : "accent", row));
     }
 

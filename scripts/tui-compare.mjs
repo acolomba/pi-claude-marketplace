@@ -21,7 +21,13 @@ import {
 } from "../features/lib/plugin-picker.ts";
 
 import { cases, journeys, referenceDescription } from "./tui-browser-cases.mjs";
-import { checkRemovalForm, removalPath, withPair, withReference } from "./tui-reference.mjs";
+import {
+  checkRemovalForm,
+  obstruct,
+  removalPath,
+  withPair,
+  withReference,
+} from "./tui-reference.mjs";
 
 const deadline = 15_000;
 // Enter can apply a real installation before the terminal has a result.
@@ -1575,6 +1581,55 @@ function checkPlainDestination(scenario, index, lines) {
   }
 }
 
+const back = { name: "Back", text: "\x1b" };
+const failureRule = "03-CASES.md#a-failure-on-both-sides";
+// The pin keeps the form or the question of an operation that failed. Pi leaves it.
+const isForm = ({ rows }) =>
+  /^ {2}‹ (?:(?:Install|Fetch(?: plugins)?|Uninstall|Enable|Disable) · .+|Uninstall .+\?)$/u.test(
+    rowText(rows[3]),
+  );
+
+/** Puts the failure that `from` shows at its place in `frame`, which has free rows there. */
+function keepFailure(from, frame, context, changes) {
+  const end = from.rows.length - 3;
+  const start = from.rows.findLastIndex((row, y) => y < end && rowText(row).startsWith("  ⊘ "));
+  assert.ok(start >= end - 2, "the pin shows no failure");
+  for (let y = start; y < end; y += 1) {
+    assert.equal(rowText(frame.rows[y]), "", "the failure hides a row of the page");
+    frame.rows[y] = structuredClone(from.rows[y]);
+    changes.push({
+      ...context,
+      control: "Failure notice",
+      row: y + 1,
+      text: rowText(from.rows[y]),
+    });
+  }
+}
+
+/** Leaves what Pi leaves after a failure, and puts back the notice that the extra key clears. */
+async function leaveFailure(folder, index, expected, host, first, report) {
+  const changes = [];
+  let shown = first;
+  for (let n = 1; isForm(shown.raw); n += 1) {
+    shown = await record(expected, back, index, true, host, shown.normalized);
+    await save(folder, index + "-left-" + n, shown);
+    assert.equal(checkTransition(shown, back, index, true), undefined);
+    changes.push({
+      index,
+      decision: failureRule,
+      control: "Extra Escape",
+      after: index + "-left-" + n,
+    });
+  }
+
+  if (changes.length) {
+    keepFailure(first.raw, shown.normalized, { index, decision: failureRule }, changes);
+  }
+
+  report.left = changes;
+  return shown.normalized;
+}
+
 /** Takes the pin to the page that Pi shows, and saves each extra step beside the numbered one. */
 async function shownFrame(folder, scenario, index, expected, host, first) {
   let shown = first;
@@ -1615,6 +1670,7 @@ async function live(folder, scenario, pair, report) {
       await rename(app, app + ".removed");
     }
 
+    const restore = step.fails && (await obstruct(actual.sandbox, scenario.fixture.failure));
     const [a, b] = await Promise.all([
       record(
         expected,
@@ -1625,7 +1681,7 @@ async function live(folder, scenario, pair, report) {
         left.at(-1)?.normalized,
       ),
       record(actual, step, index, false, rightHost, right.at(-1)?.normalized),
-    ]);
+    ]).finally(() => restore?.());
     await pairEvidence(folder, index, a, b);
     let shown = a;
     if (needsRemovalControls(scenario, index, left)) {
@@ -1633,7 +1689,9 @@ async function live(folder, scenario, pair, report) {
       shown = await removalStops(folder, scenario, index, pair, leftHost, a, report);
     }
 
-    a.normalized = await shownFrame(folder, scenario, index, expected, leftHost, shown);
+    a.normalized = step.fails
+      ? await leaveFailure(folder, index, expected, leftHost, shown, report)
+      : await shownFrame(folder, scenario, index, expected, leftHost, shown);
 
     left.push(a);
     right.push(b);
@@ -1917,6 +1975,8 @@ const lengths = {
   "X10-again": 13,
   "X11-closed": 8,
   "X12-lock": 12,
+  "Y1-fetch": 14,
+  "Y6-market": 15,
 };
 for (const [target, install, second, pending] of [
   ["user-base", 7, 9, 10],
@@ -3609,6 +3669,8 @@ if (mode === "--negative") {
       "X10",
       "X11",
       "X12",
+      "Y1",
+      "Y6",
     ]) {
       const examples = cases.filter(({ id }) => id.split("-")[0] === route);
       assert.ok(examples.length, `missing route ${route}`);
@@ -3625,6 +3687,48 @@ if (mode === "--negative") {
         }
       }
     }
+  });
+  test("a failure moves with its rows to the page that Pi shows, and hides none there", async () => {
+    const failure = ["  ⊘ Fetch failed for ghp: source", "    missing. See Messages."];
+    const form = [
+      "  Plugins",
+      "",
+      "  ‹ Fetch · ghp",
+      ...Array(11).fill(""),
+      ...failure,
+      "",
+      "  hints",
+    ];
+    const page = ["  Plugins", "", "  ‹ ghp", "  ❯ Fetch"];
+    const from = await draw(60, 20, form);
+    assert.ok(isForm(from));
+    const frame = await draw(60, 20, page);
+    assert.ok(!isForm(frame));
+    const changes = [];
+    keepFailure(from, frame, { index: 2 }, changes);
+    assert.deepEqual(frame.rows.slice(15, 17), from.rows.slice(15, 17));
+    assert.deepEqual(
+      changes.map(({ control, row, text }) => [control, row, text]),
+      failure.map((text, i) => ["Failure notice", 16 + i, text]),
+    );
+    const full = await draw(60, 20, [...page, ...Array(11).fill("  row")]);
+    assert.throws(() => keepFailure(from, full, {}, []), /hides a row/u);
+    assert.throws(() => keepFailure(frame, from, {}, []), /hides a row/u);
+    assert.throws(() => keepFailure(full, frame, {}, []), /shows no failure/u);
+  });
+  test("a wrong reason of a failure changes the comparison", async () => {
+    const wanted = cases.find((c) => c.id === "Y1-fetch");
+    const { fixture } = wanted;
+    const failure = { ...fixture.failure, reason: "network unreachable" };
+    const scenario = {
+      ...journeys({ ...wanted, fixture: { ...fixture, failure } }, false).next().value,
+      events: wanted.events.slice(0, 3),
+      phase: await currentPhase(),
+    };
+    const report = await withReference((source) => runLive(folder, source, scenario));
+    assert.equal(report.transitions.length, 3);
+    const { index, kind, expected, actual } = report.failure;
+    assert.deepEqual([index, kind, expected[0], actual[0]], [2, "cell", "n", "s"]);
   });
   test("focus styling on identical text changes the comparison", async (context) => {
     context.diagnostic(`Control artifacts: ${folder}`);

@@ -16,6 +16,7 @@ import {
 import {
   isControlRow,
   markedRows,
+  messageActions,
   pickerControls,
   messageText,
   pickerKeys,
@@ -36,6 +37,7 @@ import {
   checkRemovalForm,
   removalPath,
   seed,
+  seedFailure,
   seedResult,
   withReference,
 } from "./tui-reference.mjs";
@@ -494,18 +496,14 @@ function sharedRows(app) {
     rows.splice(implementation, 1, ...(rows[0] === "‹ Info" ? ["Requires mcp"] : []));
   }
 
-  // The typed `fetch` and `info --fetch` do the same. Pi runs and names the first one.
-  if (rows[0] === "‹ Message") {
-    return rows.map((line) =>
-      line.replace(/^\/claude:plugin info --fetch /u, "/claude:plugin fetch "),
-    );
-  }
-
   return rows.map((line) =>
-    line.replace(
-      "No plugins in your marketplaces. Add a marketplace, or update the ones you have.",
-      "No plugins in your marketplaces. See Installed.",
-    ),
+    line
+      .replace(
+        "No plugins in your marketplaces. Add a marketplace, or update the ones you have.",
+        "No plugins in your marketplaces. See Installed.",
+      )
+      // The typed `fetch` and `info --fetch` do the same. Pi runs and names the first one.
+      .replace(/^\/claude:plugin info --fetch /u, "/claude:plugin fetch "),
   );
 }
 
@@ -698,7 +696,7 @@ async function replay(Browser, scenario, ansiPalette) {
   assert.ok(first >= 0);
   const setup = steps.slice(0, first);
   const size = initialSize(setup);
-  const fixture = fixtureFor(setup, scenario.name);
+  const fixture = { ...fixtureFor(setup, scenario.name), failure: readFailure(setup) };
   const palette = setup.some(({ text }) => text === "the terminal has inverse styling disabled")
     ? { ...ansiPalette(), inverse: (text) => text }
     : undefined;
@@ -1381,6 +1379,14 @@ const checkText = (app, text, argument) =>
   checkMessage(app, text, argument) || checkQuoted(app, text, argument);
 
 function checkMessage(app, text, argument) {
+  if (text === "the message offers these actions:") {
+    assert.deepEqual(
+      messageActions(sharedRows(app)),
+      pickerText(argument.docString.content).split("\n"),
+    );
+    return true;
+  }
+
   if (!text.endsWith(" completes this message:")) {
     return false;
   }
@@ -1497,7 +1503,7 @@ function effectCheck(app, fixture, steps) {
     } else {
       assert.match(
         text,
-        /^(the user starts tracing the confirmation|the terminal has exposed no source credentials|the installation record of |the config and installation record bytes of |the git host receives (?:no request|these requests:)|the staged skills directory|the staged project skill of "lib-\d\d" is unchanged|the "claude-plugins|the browser and typed installations match before and after reload|the user runs "\/claude:plugin list --installed"|the result lists these plugins:|pi's terminal shows this result of the command:|the browser saves the stub server|the running pi has |both scopes' declarations and staged files are unchanged)/,
+        /^(the user starts tracing the confirmation|the terminal has exposed no source credentials|the installation record of |the config and installation record bytes of |the git host receives (?:no request|these requests:)|the git host serves the plugin |the staged skills directory|the staged project skill of "lib-\d\d" is unchanged|the "claude-plugins|the browser and typed installations match before and after reload|the user runs "\/claude:plugin list --installed"|the result lists these plugins:|pi's terminal shows this result of the command:|the browser saves the stub server|the running pi has |both scopes' declarations and staged files are unchanged)/,
       );
     }
   };
@@ -1508,6 +1514,58 @@ function seedAgents(app, fixture) {
   if (fixture.plugins[0]?.agents) {
     seedResult(app, fixture);
   }
+
+  if (fixture.failure) {
+    seedFailure(app, fixture.failure);
+    leaveAfterFailure(app);
+  }
+}
+
+/** The pin keeps the form or the question of an operation that failed. Pi leaves it. */
+function leaveAfterFailure(app) {
+  const handleInput = app.handleInput.bind(app);
+  app.handleInput = (input) => {
+    const { failNext } = app;
+    handleInput(input);
+    if (!failNext || app.failNext) {
+      return;
+    }
+
+    const { notice } = app;
+    while (["operation", "removal"].includes(app.page)) {
+      app.render();
+      handleInput(pickerKeys.Escape);
+    }
+
+    app.notice = notice;
+  };
+}
+
+/** What makes the first operation of the scenario fail, with the reason and the causes in Pi. */
+function readFailure(setup) {
+  const lost = setup.flatMap(
+    ({ text }) => /^the git host answers 404 for the plugin "(.+)"$/u.exec(text)?.[1] ?? [],
+  );
+  if (lost.length === 1) {
+    const [name] = lost;
+    const url = "https://{git host}/acme/" + name + ".git";
+    const causes = [
+      "404 on " + url,
+      "git clone --depth failed: repository-not-found, exit code 128",
+      "git printed: Cloning into 'mirror-66356916cc08'...; fatal: repository '" +
+        url +
+        "/' not found",
+      "fetched " + url,
+    ];
+    return { operation: "Fetch", reason: "source missing", causes };
+  }
+
+  if (lost.length > 1) {
+    const causes = lost.map((name) => name + "@gits: source missing.");
+    return { operation: "Fetch", reason: "source missing", causes };
+  }
+
+  return undefined;
 }
 
 async function replayEntry(Browser, fixture, size, steps, setup, palette) {

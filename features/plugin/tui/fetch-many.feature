@@ -116,7 +116,7 @@ Feature: Plugin TUI fetch many
       | GET    | /acme/two.git/info/refs?service=git-upload-pack   | pending |
     When the user presses "Ctrl+X" while the browser works and sees "Canceling…"
     Then the git host sees the request for "two" end early
-    Then the plugin browser waits until it says "⊘ Fetch canceled: 1 fetched, 1 canceled, 1 not started."
+    Then the plugin browser waits until it says "⊘ Fetch canceled: 1 fetched, 1 canceled, 1 not started. See Messages."
     Then the git host receives no request
     Then the plugin browser shows these rows:
       """
@@ -127,7 +127,7 @@ Feature: Plugin TUI fetch many
       Autoupdate:  off
       Browse plugins (3)
       ❯ Fetch plugins
-      ⊘ Fetch canceled: 1 fetched, 1 canceled, 1 not started.
+      ⊘ Fetch canceled: 1 fetched, 1 canceled, 1 not started. See Messages.
       """
     When the user presses "Up Enter" in the plugin browser
     Then the plugin browser shows these rows:
@@ -149,6 +149,7 @@ Feature: Plugin TUI fetch many
       Scope: [project]
       /claude:plugin fetch @gits --scope project
       ❯ Open marketplace
+      Retry
       Dismiss message
       """
     Then the config and installation record bytes of the project scope are unchanged
@@ -300,7 +301,7 @@ Feature: Plugin TUI fetch many
     When the user presses "Enter" while the browser works and sees "Fetching two@gits: 1 of 3 done   Cancel ^X"
     Then the git host is holding a request for "two"
     When the user presses "Ctrl+X" while the browser works and sees "Canceling…"
-    Then the plugin browser waits until it says "⊘ Fetch canceled: 1 fetched, 1 canceled, 1 not started."
+    Then the plugin browser waits until it says "⊘ Fetch canceled: 1 fetched, 1 canceled, 1 not started. See Messages."
     When the git host stops holding the response body for the plugin "two"
     When the user presses "Enter" in the plugin browser
     Then the plugin browser shows these rows:
@@ -368,6 +369,7 @@ Feature: Plugin TUI fetch many
       Scope: [project]
       /claude:plugin fetch @gits --scope project
       ❯ Open marketplace
+      Retry
       Dismiss message
       """
     Then the config and installation record bytes of the project scope are unchanged
@@ -402,7 +404,7 @@ Feature: Plugin TUI fetch many
       """
       ‹ Plugin actions
       ❯ Fetch plugins
-      ⊘ Fetched 1 of 2 plugins.
+      ⊘ Fetched 1 of 2 plugins. See Messages.
       """
     When the user presses "Escape Left" in the plugin browser
     Then the plugin browser shows these rows:
@@ -419,7 +421,8 @@ Feature: Plugin TUI fetch many
       one@gits: lock held.
       Scope: [project] [user]
       /claude:plugin fetch
-      ❯ Dismiss message
+      ❯ Retry
+      Dismiss message
       """
     Then the config and installation record bytes of the user scope are unchanged
     Then the config and installation record bytes of the project scope are unchanged

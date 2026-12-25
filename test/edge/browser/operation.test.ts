@@ -9,6 +9,7 @@ import {
   fetchReport,
   type FetchReport,
   progressAfter,
+  unfinishedAfter,
   stillRow,
   type Work,
   words,
@@ -126,6 +127,25 @@ test("PBO-02: the row of a fetch follows its events and counts what ended, in an
     "Fetching two@gits: 1 of 2 done",
     "Fetching two@gits: 2 of 2 done",
   ]);
+});
+
+test("PBO-05: a fetch leaves what it did not fetch, however it ended", () => {
+  // arrange
+  const events = [
+    { kind: "started", sources: [one, two, three, { ...one, scope: "user" }] },
+    { kind: "begun", source: one },
+    { kind: "settled", source: { ...one }, outcome: "fetched" },
+    { kind: "begun", source: two },
+    { kind: "settled", source: two, outcome: "failed" },
+    { kind: "begun", source: three },
+    { kind: "settled", source: three, outcome: "canceled" },
+  ] satisfies FetchProgress[];
+
+  // act
+  const unfinished = events.reduce<readonly FetchedSource[]>(unfinishedAfter, []);
+
+  // assert
+  assert.deepStrictEqual(unfinished, [two, three, { ...one, scope: "user" }]);
 });
 
 test("PBO-02: an event without a start changes no row", () => {

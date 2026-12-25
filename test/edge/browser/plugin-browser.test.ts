@@ -3800,10 +3800,14 @@ function longList() {
   return view;
 }
 
-async function openRoute(keys: readonly string[], columns = 100): Promise<View> {
+async function openRoute(
+  keys: readonly string[],
+  columns = 100,
+  perform: PluginBrowserOptions["perform"] = answer,
+): Promise<View> {
   const lint = plugin({ name: "lint", fetchable: true });
   const markets = [market([plugin({ name: "app" }), lint, installed({ name: "held" })])];
-  const view = setup(markets, { perform: answer });
+  const view = setup(markets, { perform });
   view.terminal.columns = columns;
   await view.press(...keys);
   return view;
@@ -3815,6 +3819,12 @@ const toReload = [enter, enter, enter, up];
 // An installation leaves one message.
 const toMessages = [enter, enter, enter, escape, right, right, right];
 const toMessage = [...toMessages, enter];
+/** The message of the failed fetch of "lint". */
+const toRetry = [down, enter, down, enter, escape, right, right, right, enter];
+const failedFetch = (selection: PickerResult) =>
+  selection.action === "fetch"
+    ? Promise.resolve(outcome({ success: false, failure: { reason: "lost", causes: [] } }))
+    : answer(selection);
 const toClearing = [...toMessages, clearKey];
 const toMarket = [right, right, enter];
 const actionsKey = "\x01";
@@ -3878,6 +3888,14 @@ const pointerTargets = [
     route: [...toMessage, down],
     keys: [enter],
   },
+  { title: "Retry row", text: "Retry", route: toRetry, keys: [down], perform: failedFetch },
+  {
+    title: "marked Retry row",
+    text: "❯ Retry",
+    route: [...toRetry, down],
+    keys: [enter],
+    perform: failedFetch,
+  },
   { title: "Clear control", text: "Clear messages ^L", route: toMessages, keys: [clearKey] },
   { title: "Cancel button before Clear", text: "Cancel", route: toClearing, keys: [enter] },
   { title: "Clear button", text: "Clear \n", route: toClearing, keys: [right, enter] },
@@ -3891,11 +3909,11 @@ const pointerTargets = [
   },
 ];
 
-for (const { title, text, route, columns = 100, keys } of pointerTargets) {
+for (const { title, text, route, columns = 100, keys, perform } of pointerTargets) {
   test("TUI-S83: a click on a " + title + " does what its keys do", async () => {
     // arrange
-    const clicked = await openRoute(route, columns);
-    const typed = await openRoute(route, columns);
+    const clicked = await openRoute(route, columns, perform);
+    const typed = await openRoute(route, columns, perform);
     const before = clicked.screen();
 
     // act
@@ -3950,7 +3968,7 @@ for (const { title, text, route, columns = 100, keys } of pointerTargets) {
   ]) {
     test("TUI-S81: " + name + " takes back a press on a " + title, async () => {
       // arrange
-      const view = await openRoute(route, columns);
+      const view = await openRoute(route, columns, perform);
       const cell = cellOf(view, text);
       const before = view.screen();
       const calls = view.calls.length;
@@ -4864,6 +4882,8 @@ function kept(line: string, changes: Partial<Omit<Message, "id">> = {}): Omit<Me
     commands: ["/claude:plugin enable fmt@tools --scope project"],
     selection: { action: "enable", plugin: "fmt", marketplace: "tools", scope: "project" },
     from: "project",
+    mayRetry: false,
+    unfinished: [],
     ...changes,
   };
 }
@@ -5433,7 +5453,12 @@ describe("the messages of a session", () => {
         const [message, ...others] = view.session.messages;
         assert.ok(message);
         assert.deepStrictEqual(others, []);
-        assert.deepStrictEqual(message, {
+        const { confirmed, ...rest } = message;
+        assert.deepStrictEqual(
+          [confirmed?.info.name, confirmed?.scope, confirmed?.source],
+          ["fmt", "project", "/tools"],
+        );
+        assert.deepStrictEqual(rest, {
           id: message.id,
           lines: [line],
           isError,
@@ -5447,6 +5472,8 @@ describe("the messages of a session", () => {
             local: false,
           },
           from: "project",
+          mayRetry: false,
+          unfinished: [],
         });
         assert.equal(view.exits(), Number(isClosed));
       });
@@ -6550,6 +6577,9 @@ describe("Fetch", () => {
         commands: ["/claude:plugin fetch fmt@tools --scope project"],
         selection,
         from: "project",
+        mayRetry: false,
+        unfinished: [],
+        confirmed: undefined,
       },
     ]);
   });
@@ -6632,7 +6662,7 @@ describe("Fetch", () => {
     const page = await view.press(enter, down, enter);
 
     // assert
-    assert.match(page, /⊘ Fetch failed for fmt: source missing\.$/mu);
+    assert.match(page, /⊘ Fetch failed for fmt: source missing\. See Messages\.$/mu);
     assert.match(page, /Version: +1\n/u);
     assert.deepStrictEqual(menuOf(page), ["Install", "❯ Fetch", "Info"]);
     assert.equal(view.session.messages[0]?.isError, true);
@@ -7211,5 +7241,267 @@ describe("Fetch", () => {
     assert.match(String(running[0]), /\nFetching plugins… {3}Cancel \^X\n/u);
     assert.match(String(running[2]), /‹ Plugin actions\n[\s\S]*\nStill fetching\. Wait/u);
     assert.equal(view.calls.length, 1);
+  });
+});
+
+/** A failed operation of `selection`, which its message offers again while the lists allow it. */
+const failedTo = (
+  selection: Message["selection"],
+  changes: Partial<Omit<Message, "id">> = {},
+): Omit<Message, "id"> =>
+  kept("Failed.", {
+    isError: true,
+    mayRetry: true,
+    commands: ["/typed text"],
+    selection,
+    ...changes,
+  });
+const toFirstMessage = [right, right, right, enter];
+const messageMenuOf = (screen: string) =>
+  screen.match(/^(?:❯ )?(?:Open \w+|Retry|Dismiss message)$/gmu);
+
+/** A browser with one failed message, whose next lists a test can replace. */
+function failedView(
+  message: Omit<Message, "id">,
+  markets: MarketplaceEntry[],
+  perform: PluginBrowserOptions["perform"] = answerAll(),
+) {
+  let fresh: MarketplaceEntry[] | undefined = markets;
+  let reads = 0;
+  const controls: (FetchControl | undefined)[] = [];
+  const view = setup(markets, {
+    refresh: () => {
+      reads++;
+      return fresh ? Promise.resolve(fresh) : Promise.reject(new Error("private"));
+    },
+    perform(selection, offer, control) {
+      controls.push(control);
+      return perform(selection, offer, control);
+    },
+  });
+  view.session.add(message);
+  return {
+    view,
+    controls,
+    reads: () => reads,
+    /** What the next read gives. Without lists it fails. */
+    next: (after?: MarketplaceEntry[]) => {
+      fresh = after;
+    },
+  };
+}
+
+/** Answers an Info with the plugin as offered, and any other command with `changes`. */
+function answerAll(changes: Partial<BrowserResult> = {}): PluginBrowserOptions["perform"] {
+  return (selection) =>
+    selection.action === "info" ? answer(selection) : Promise.resolve(outcome(changes));
+}
+
+describe("Retry of a fetch", () => {
+  const far = (name: string) => plugin({ name, status: "remote", fetchable: true });
+  const of = (name: string): FetchedSource => ({
+    scope: "project",
+    marketplace: "tools",
+    plugin: name,
+  });
+  const one = { action: "fetch", plugin: "fmt", marketplace: "tools", scope: "project" } as const;
+  const many = { action: "fetch", marketplace: "tools", scope: "project" } as const;
+
+  test("PBO-05: runs what the first attempt ran, and its result is the first message", async () => {
+    // arrange
+    let isFixed = false;
+    const failure = { reason: "source missing", causes: [] };
+    const view = setup([market([far("fmt")])], {
+      perform: (selection) => {
+        if (selection.action === "info") {
+          return answer(selection);
+        }
+
+        return Promise.resolve(outcome({ reload: false, success: isFixed, failure }));
+      },
+    });
+    const page = await view.press(enter, enter);
+    const opened = await view.press(escape, ...toFirstMessage);
+    isFixed = true;
+
+    // act
+    const list = await view.press(down, enter);
+
+    // assert
+    assert.match(page, /⊘ Fetch failed for fmt: source missing\. See Messages\.$/mu);
+    assert.deepStrictEqual(messageMenuOf(opened), ["❯ Open plugin", "Retry", "Dismiss message"]);
+    const [first, second] = view.calls.filter(({ action }) => action === "fetch");
+    assert.deepStrictEqual(second, { ...first, local: false });
+    assert.match(
+      list,
+      /❯ ✓ Fetched fmt\.[\s\S]*\n⊘ Fetch failed for fmt[\s\S]*\n✓ Fetched fmt\.\n/u,
+    );
+    assert.equal(view.session.messages.length, 2);
+  });
+
+  test("PBO-05: fetches only the sources that are left, and says so of them", async () => {
+    // arrange
+    const markets = [market([far("a"), far("b"), far("c"), far("d")])];
+    const message = failedTo(many, { unfinished: [of("a"), of("b"), of("gone")] });
+    const report = {
+      fetched: [of("a")],
+      failed: [],
+      canceled: [of("b")],
+      notStarted: [],
+      unread: [],
+    };
+    const { view, controls } = failedView(message, markets, (_selection, _offer, control) => {
+      control?.onProgress({ kind: "started", sources: control.only ?? [] });
+      control?.onProgress({ kind: "settled", source: of("a"), outcome: "fetched" });
+      control?.onProgress({ kind: "settled", source: of("b"), outcome: "canceled" });
+      return Promise.resolve(outcome({ success: false, reload: false, report }));
+    });
+    const opened = await view.press(...toFirstMessage);
+
+    // act
+    const list = await view.press(down, enter);
+    await view.press(enter, down, enter);
+
+    // assert
+    assert.deepStrictEqual(messageMenuOf(opened), [
+      "❯ Open marketplace",
+      "Retry",
+      "Dismiss message",
+    ]);
+    assert.ok(list.includes("⊘ Fetch canceled: 1 fetched, 1 canceled. See Messages."), list);
+    assert.deepStrictEqual(
+      controls.map((control) => control?.only),
+      [[of("a"), of("b")], [of("b")]],
+    );
+    const [first] = view.calls;
+    assert.deepStrictEqual(
+      [first?.action, first?.marketplace, first?.scope],
+      ["fetch", "tools", "project"],
+    );
+  });
+
+  test("PBO-05: a fetch in which only a catalog failed offers no new attempt", async () => {
+    // arrange
+    const unread = [{ marketplace: "tools", scope: "project", reason: "unparseable" }] as const;
+    const report = { fetched: [], failed: [], canceled: [], notStarted: [], unread };
+    const view = setup([market([far("fmt")])], {
+      perform: () => Promise.resolve(outcome({ success: false, reload: false, report })),
+    });
+
+    // act
+    const page = await view.press(...toMarket, down, enter);
+    const opened = await view.press(escape, right, enter);
+
+    // assert
+    assert.match(page, /⊘ Fetch failed for tools: unparseable\.$/mu);
+    assert.deepStrictEqual(messageMenuOf(opened), ["❯ Open marketplace", "Dismiss message"]);
+  });
+
+  test("PBO-05: reads the lists when the message opens, and offers what they allow", async () => {
+    // arrange
+    const { view, next, reads } = failedView(failedTo(one), [market([far("fmt")])]);
+    next([market([plugin()])]);
+    await view.press(right, right, right);
+
+    // act
+    const pending = view.key(enter);
+    await setImmediate();
+    const opened = view.key(down);
+
+    // assert
+    assert.match(pending, /‹ Message\nFailed\.[\s\S]*\nWorking…\n/u);
+    assert.deepStrictEqual(messageMenuOf(opened), ["Open plugin", "❯ Dismiss message"]);
+    assert.equal(reads(), 1);
+  });
+
+  test("PBO-05: reads the lists again before it runs, and says when nothing is left", async () => {
+    // arrange
+    const { view, next, reads } = failedView(failedTo(one), [market([far("fmt")])]);
+    const opened = await view.press(...toFirstMessage, down);
+    next([market([plugin()])]);
+
+    // act
+    const list = await view.press(enter);
+    const again = await view.press(enter);
+
+    // assert
+    assert.match(opened, /❯ Retry/u);
+    assert.match(list, /❯ ⊘ Failed\.[\s\S]*\n✓ Nothing left to retry\.\n/u);
+    assert.deepStrictEqual(messageMenuOf(again), ["❯ Open plugin", "Dismiss message"]);
+    assert.equal(reads(), 3);
+    assert.deepStrictEqual(view.calls, []);
+    assert.equal(view.session.messages.length, 1);
+  });
+
+  test("PBO-05: starts nothing while a catalog cannot be read, and stays on offer", async () => {
+    // arrange
+    const broken = [market([], { pluginCount: undefined })];
+    const { view, next } = failedView(failedTo(one), [market([far("fmt")])]);
+    await view.press(...toFirstMessage, down);
+    next(broken);
+
+    // act
+    const list = await view.press(enter);
+    const again = await view.press(enter);
+
+    // assert
+    assert.match(list, /\n⊘ Cannot read tools \[project\]\.\n/u);
+    assert.deepStrictEqual(messageMenuOf(again), ["❯ Retry", "Dismiss message"]);
+    assert.deepStrictEqual(view.calls, []);
+    assert.equal(view.session.messages.length, 1);
+  });
+
+  test("PBO-05: starts nothing when the lists cannot be read", async () => {
+    // arrange
+    const { view, next } = failedView(failedTo(one), [market([far("fmt")])]);
+    next();
+    const opened = await view.press(...toFirstMessage);
+
+    // act
+    const list = await view.press(down, enter);
+
+    // assert
+    assert.deepStrictEqual(messageMenuOf(opened), ["❯ Open plugin", "Retry", "Dismiss message"]);
+    assert.match(list, /\n⊘ Could not refresh the browser\. Close it and try again\.\n/u);
+    assert.deepStrictEqual(view.calls, []);
+  });
+
+  test("PBO-05: Escape during the read before a new attempt runs nothing", async () => {
+    // arrange
+    const lists = delayedCommand<MarketplaceEntry[]>();
+    const markets = [market([far("fmt")])];
+    let isHeld = false;
+    const view = setup(markets, {
+      refresh: () => (isHeld ? lists.promise : Promise.resolve(markets)),
+    });
+    view.session.add(failedTo(one));
+    await view.press(...toFirstMessage, down);
+    isHeld = true;
+    const reading = view.key(enter);
+    const left = view.key(escape);
+
+    // act
+    lists.resolve([market([plugin()])]);
+    await setImmediate();
+
+    // assert
+    assert.match(reading, /❯ Retry[\s\S]*\nWorking…\n/u);
+    assert.equal(view.screen(), left);
+    assert.deepStrictEqual(view.calls, []);
+  });
+
+  test("PBO-02: a new attempt waits while an operation runs, and the message reads nothing", async () => {
+    // arrange
+    const go = delayedCommand();
+    const { view, reads } = failedView(failedTo(one), [market([far("fmt")])], () => go.promise);
+    await view.press(...toFirstMessage, down, enter);
+
+    // act
+    const refused = await view.press(enter, down, enter);
+
+    // assert
+    assert.match(refused, /❯ Retry[\s\S]*\nStill fetching\. Wait for it to finish\./u);
+    assert.equal(view.calls.length, 1);
+    assert.equal(reads(), 2);
   });
 });

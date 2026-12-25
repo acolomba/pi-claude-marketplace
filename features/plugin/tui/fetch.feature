@@ -277,7 +277,7 @@ Feature: Plugin TUI fetch
       Install
       ❯ Fetch
       Info
-      ⊘ Fetch failed for ghp: source missing.
+      ⊘ Fetch failed for ghp: source missing. See Messages.
       """
     When the user presses "End Enter" in the plugin browser
     Then the plugin browser shows these rows:
@@ -301,6 +301,7 @@ Feature: Plugin TUI fetch
       Scope: [project]
       /claude:plugin fetch ghp@gits --scope project
       ❯ Open plugin
+      Retry
       Dismiss message
       """
     Then the config and installation record bytes of the project scope are unchanged

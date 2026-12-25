@@ -152,6 +152,11 @@ export type FetchProgress =
 export interface FetchControl {
   readonly signal: AbortSignal;
   onProgress(event: FetchProgress): void;
+  /**
+   * The only sources to fetch. The fetch leaves out every other one, and every
+   * catalog without one of them, before it reads or counts (PBO-05).
+   */
+  readonly only?: readonly FetchedSource[] | undefined;
 }
 
 export interface FetchPluginsOptions {
@@ -304,10 +309,8 @@ interface FetchEnumeration {
  * aborting the whole sweep, so healthy marketplaces still fetch.
  */
 async function enumerateFetchTargets(opts: FetchPluginsOptions): Promise<FetchEnumeration> {
-  const { cwd, target } = opts;
+  const { cwd } = opts;
   const scopes: readonly Scope[] = opts.scope === undefined ? ["project", "user"] : [opts.scope];
-  const wantMarketplace = target.kind === "all" ? undefined : target.marketplace;
-  const wantPlugin = target.kind === "plugin" ? target.plugin : undefined;
 
   const targets: FetchTargetEntry[] = [];
   const manifestFailures: ManifestFailure[] = [];
@@ -317,14 +320,15 @@ async function enumerateFetchTargets(opts: FetchPluginsOptions): Promise<FetchEn
     const state = await loadState(locations.extensionRoot);
 
     for (const [mpName, mp] of Object.entries(state.marketplaces)) {
-      if (wantMarketplace !== undefined && mpName !== wantMarketplace) {
+      const isWanted = wantedIn(opts, scope, mpName);
+      if (!isWanted) {
         continue;
       }
 
       try {
         targets.push(
           // eslint-disable-next-line no-await-in-loop -- bounded by the scope's marketplaces, one manifest load each
-          ...(await enumerateMarketplaceEntries(mpName, mp, scope, locations, wantPlugin)),
+          ...(await enumerateMarketplaceEntries(mpName, mp, scope, locations, isWanted)),
         );
       } catch (err) {
         manifestFailures.push({ marketplace: mpName, scope, reason: narrowProbeError(err) });
@@ -335,23 +339,44 @@ async function enumerateFetchTargets(opts: FetchPluginsOptions): Promise<FetchEn
   return { targets, manifestFailures };
 }
 
+/** Says which plugins of a marketplace a fetch takes, or nothing when it takes none of them. */
+function wantedIn(
+  { target, control }: FetchPluginsOptions,
+  scope: Scope,
+  marketplace: string,
+): ((plugin: string) => boolean) | undefined {
+  if (target.kind !== "all" && target.marketplace !== marketplace) {
+    return undefined;
+  }
+
+  const named = control?.only?.filter((s) => s.scope === scope && s.marketplace === marketplace);
+  if (named?.length === 0) {
+    return undefined;
+  }
+
+  const names = named && new Set(named.map(({ plugin }) => plugin));
+  const wanted = target.kind === "plugin" ? target.plugin : undefined;
+  return (plugin) =>
+    (wanted === undefined || plugin === wanted) && (names === undefined || names.has(plugin));
+}
+
 /**
  * Read a single marketplace's manifest and project its plugin entries into
- * fetch targets, filtered to `wantPlugin` when the single (`<plugin>@<mp>`) form
- * requested one. Extracted from `enumerateFetchTargets` to keep the scope/
- * marketplace iteration inside the cognitive-complexity ceiling.
+ * fetch targets, filtered to those that the fetch wants. Extracted from
+ * `enumerateFetchTargets` to keep the scope/marketplace iteration inside the
+ * cognitive-complexity ceiling.
  */
 async function enumerateMarketplaceEntries(
   mpName: string,
   mp: { manifestPath: string; marketplaceRoot: string; source: unknown },
   scope: Scope,
   locations: ScopedLocations,
-  wantPlugin: string | undefined,
+  isWanted: (plugin: string) => boolean,
 ): Promise<FetchTargetEntry[]> {
   const manifest = await loadMarketplaceManifest(mp.manifestPath);
   const out: FetchTargetEntry[] = [];
   for (const entry of manifest.plugins) {
-    if (wantPlugin === undefined || entry.name === wantPlugin) {
+    if (isWanted(entry.name)) {
       out.push({
         entry,
         marketplace: mpName,

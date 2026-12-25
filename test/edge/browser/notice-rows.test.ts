@@ -9,7 +9,7 @@ import { noticeRows } from "../../../extensions/pi-claude-marketplace/edge/brows
 const long = "Installed app. " + "Skipped lib-01@tools (already installed) ".repeat(6).trim();
 
 describe("noticeRows", () => {
-  for (const { title, text, isError = false, rows = 2, expected } of [
+  for (const { title, text, isError = false, pointer = false, rows = 2, expected } of [
     { title: "a success in one row", text: "Disabled app.", expected: ["✓ Disabled app."] },
     { title: "an error in one row", text: "Refused.", isError: true, expected: ["⊘ Refused."] },
     {
@@ -40,10 +40,32 @@ describe("noticeRows", () => {
       rows: 1,
       expected: ["⊘ See Messages. Installed app. Skipped lib-01@tools (alr…"],
     },
+    {
+      title: "an error of many rows with its one lead to Messages",
+      text: long,
+      isError: true,
+      pointer: true,
+      rows: 1,
+      expected: ["⊘ See Messages. Installed app. Skipped lib-01@tools (alr…"],
+    },
+    {
+      title: "a lead to a new attempt that fills the row",
+      text: "x".repeat(41),
+      isError: true,
+      pointer: true,
+      expected: ["⊘ " + "x".repeat(41) + " See Messages."],
+    },
+    {
+      title: "no lead where the row is one column short",
+      text: "x".repeat(42),
+      isError: true,
+      pointer: true,
+      expected: ["⊘ " + "x".repeat(42)],
+    },
   ]) {
     test("TUI-S61: shows " + title, () => {
       // act
-      const shown = noticeRows({ text, isError, width: 60, rows });
+      const shown = noticeRows({ text, isError, pointer, width: 60, rows });
 
       // assert
       assert.deepStrictEqual(shown.map(stripVTControlCharacters), expected);
@@ -55,8 +77,14 @@ describe("noticeRows", () => {
     const full = "x".repeat(55) + " " + "y".repeat(55);
 
     // act
-    const fits = noticeRows({ text: full, isError: false, width: 60, rows: 2 });
-    const over = noticeRows({ text: full + " z", isError: false, width: 60, rows: 2 });
+    const fits = noticeRows({ text: full, isError: false, pointer: false, width: 60, rows: 2 });
+    const over = noticeRows({
+      text: full + " z",
+      isError: false,
+      pointer: false,
+      width: 60,
+      rows: 2,
+    });
 
     // assert
     assert.deepStrictEqual(fits, ["✓ " + "x".repeat(55), "  " + "y".repeat(55)]);

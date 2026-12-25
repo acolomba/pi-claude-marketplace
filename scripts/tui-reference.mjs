@@ -2,6 +2,7 @@
 
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import {
   mkdir,
   mkdtemp,
@@ -29,6 +30,7 @@ import { writeMarketplace } from "../features/lib/path-marketplace.ts";
 import { piArguments } from "../features/lib/pi-rpc.ts";
 import { hasTuiFrame, PiTuiSession } from "../features/lib/pi-tui.ts";
 import { publishOutputStyle } from "../features/lib/published-marketplace.ts";
+import { holdStateLock } from "../features/lib/state-lock-holder.ts";
 
 import { cases, referenceDescription } from "./tui-browser-cases.mjs";
 
@@ -280,6 +282,41 @@ function pointToMessages(app) {
   });
 }
 
+/**
+ * Makes the first operation of the pin fail as it fails in Pi. The pin has one reason for
+ * every failure and no causes, so its open message gets those of the fixture.
+ */
+export function seedFailure(app, failure) {
+  if (!failure) {
+    return;
+  }
+
+  const { operation, reason, causes } = failure;
+  const notify = app.notify.bind(app);
+  app.failNext = true;
+  app.notify = (text, ...args) => {
+    const generic = ": source unreachable.";
+    if (!text.endsWith(generic)) {
+      notify(text, ...args);
+      return;
+    }
+
+    assert.ok(text.startsWith(operation + " failed for "), text);
+    notify(text.slice(0, -generic.length) + ": " + reason + ".", ...args);
+    const [message] = app.messages;
+    const { text: line } = message;
+    // PBC-05: Pi types `fetch`. With causes the page can scroll, so the comparison could not
+    // take back a second row of the longer command.
+    message.command = message.command.replace(" info --fetch ", " fetch ");
+    Object.defineProperty(message, "text", {
+      get: () =>
+        app.page === "message" && app.detail.message === message
+          ? [line, ...causes].join("\n")
+          : line,
+    });
+  };
+}
+
 // Pi loads this entry only in the reference child. Resolve the renderer from
 // that child's private archive, never through the working copy.
 export default async function registerReference(pi) {
@@ -306,6 +343,7 @@ export default async function registerReference(pi) {
           );
           seed(app, fixture);
           seedResult(app, fixture);
+          seedFailure(app, fixture.failure);
           return app;
         },
         { overlay: true, overlayOptions: { width: "100%", maxHeight: "100%", anchor: "top-left" } },
@@ -416,10 +454,12 @@ async function checkPluginLayers(root, read, { layers, enabledLayers }, home) {
   }
 }
 
+const repositoryOf = (home, name) => path.join(home, "repositories", name + ".git");
+
 /** Moves a plugin into a bare repository and gives its source, which needs no network. */
 async function publishRepository(folder, home, { name, pinned, components, fetchedSupport }) {
   const root = path.join(folder, "plugins", name);
-  const bare = path.join(home, "repositories", name + ".git");
+  const bare = repositoryOf(home, name);
   if ((fetchedSupport?.components ?? components)?.length === 0) {
     await rm(path.join(root, "skills"), { recursive: true });
   }
@@ -629,12 +669,34 @@ async function installFixtures(installations, command, sandbox, flags) {
   }
 }
 
+/** Names the folder that Pi clones a repository into, by the hash of its address without `.git`. */
+function namesMirrors({ failure }, home) {
+  if (!failure) {
+    return {};
+  }
+
+  const folderOf = (_, name) => {
+    const { href } = pathToFileURL(repositoryOf(home, name));
+    return (
+      "mirror-" +
+      createHash("sha256")
+        .update(href.replace(/\.git$/u, ""))
+        .digest("hex")
+        .slice(0, 12)
+    );
+  };
+
+  const causes = failure.causes.map((cause) => cause.replace(/\{mirror of (\S+)\}/u, folderOf));
+  return { failure: { ...failure, causes } };
+}
+
 export function withPair(source, fixture, options, run) {
   assert.equal(options.reference, undefined, "only the expected terminal may select the reference");
   return temporary(path.join(tmpdir(), "pi-actual-"), (actualRoot) =>
     temporary(path.join(source.root, "expected-"), async (root) => {
       // The source label is fixture data. Only production reads that directory.
-      const marketRoot = path.join(actualRoot, "home", "marketplaces");
+      const home = path.join(actualRoot, "home");
+      const marketRoot = path.join(home, "marketplaces");
       const plugins = fixture.plugins.map((plugin) => ({
         ...plugin,
         description: referenceDescription(plugin.description, options.columns),
@@ -644,7 +706,13 @@ export function withPair(source, fixture, options, run) {
       );
       await writeFile(
         path.join(root, "fixture.json"),
-        JSON.stringify({ ...fixture, plugins, markets, marketRoot }),
+        JSON.stringify({
+          ...fixture,
+          plugins,
+          markets,
+          marketRoot,
+          ...namesMirrors(fixture, home),
+        }),
       );
       return terminal(root, { ...options, reference: "browser" }, (expected) =>
         terminal(actualRoot, options, async (actual) => {
@@ -655,6 +723,23 @@ export function withPair(source, fixture, options, run) {
       );
     }),
   );
+}
+
+/**
+ * Makes the operation of `failure` fail in Pi for real: another process holds the lock of
+ * the scope, or the repositories are gone. The returned function takes that back.
+ */
+export async function obstruct({ home, cwd }, { lock, repositories = [] }) {
+  if (lock) {
+    const scopeRoot = lock === "user" ? path.join(home, ".pi", "agent") : path.join(cwd, ".pi");
+    const extensionRoot = path.join(scopeRoot, "pi-claude-marketplace");
+    return holdStateLock(extensionRoot, path.join(extensionRoot, ".state-lock"));
+  }
+
+  assert.ok(repositories.length, "nothing makes the operation fail");
+  const present = repositories.map((name) => repositoryOf(home, name));
+  await Promise.all(present.map((folder) => rename(folder, folder + ".gone")));
+  return () => Promise.all(present.map((folder) => rename(folder + ".gone", folder)));
 }
 
 async function probe(source, scenario, context) {

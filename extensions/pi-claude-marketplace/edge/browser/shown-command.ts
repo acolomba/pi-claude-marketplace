@@ -6,6 +6,23 @@ import { clean } from "./browser-text.ts";
 
 import type { PickerResult } from "./plugin-browser.ts";
 
+/** Whether the parser takes a name. It splits on the first @ and reads quotes and spaces as syntax. */
+function isTypableName(name: string): boolean {
+  return name !== "" && !/[\s"'\p{Cc}\p{Bidi_Control}]/u.test(name);
+}
+
+/** Whether a command can name the target of a selection. */
+export function isTypable({
+  plugin,
+  marketplace,
+}: Pick<PickerResult, "plugin" | "marketplace">): boolean {
+  const isMarketplace =
+    marketplace === undefined || (!marketplace.includes("@") && isTypableName(marketplace));
+  return (
+    isMarketplace && (plugin === undefined || (!plugin.startsWith("-") && isTypableName(plugin)))
+  );
+}
+
 /** The arguments of the typed command, for its handler and for the shown command. */
 export function commandArgs(selection: PickerResult): string {
   const { plugin = "", marketplace, scope, local } = selection;

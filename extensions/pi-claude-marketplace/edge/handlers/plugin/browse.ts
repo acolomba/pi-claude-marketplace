@@ -35,7 +35,7 @@ import {
   type PluginSelection,
   type PickerResult,
 } from "../../browser/plugin-browser.ts";
-import { commandArgs } from "../../browser/shown-command.ts";
+import { commandArgs, isTypable } from "../../browser/shown-command.ts";
 import { offeredPluginCount } from "../../marketplace-counts.ts";
 import { generationProbeFor, runThroughScopeRootsGate } from "../../scope-roots-gate.ts";
 import { runThroughStateGenerationGate } from "../../state-generation-gate.ts";
@@ -222,23 +222,18 @@ function selectedHandler(
 }
 
 /** What the parser must make of a selection, or nothing when a name cannot be typed. */
-function targetOf({ plugin, marketplace }: PickerResult): PluginCommandTarget | undefined {
-  // The parser splits on the first @ and treats quotes and spaces as syntax.
-  const isTypable = (name: string) => name !== "" && !/[\s"'\p{Cc}\p{Bidi_Control}]/u.test(name);
+function targetOf(selection: PickerResult): PluginCommandTarget | undefined {
+  if (!isTypable(selection)) {
+    return undefined;
+  }
+
+  const { plugin, marketplace } = selection;
   if (marketplace === undefined) {
     return { kind: "all" };
   }
 
-  if (marketplace.includes("@") || !isTypable(marketplace)) {
-    return undefined;
-  }
-
-  if (plugin === undefined) {
-    return { kind: "marketplace", marketplace };
-  }
-
-  return plugin.startsWith("-") || !isTypable(plugin)
-    ? undefined
+  return plugin === undefined
+    ? { kind: "marketplace", marketplace }
     : { kind: "plugin", plugin, marketplace };
 }
 
@@ -567,7 +562,7 @@ async function runFetch(
 ): Promise<BrowserResult> {
   const events: FetchProgress[] = [];
   const items = await runWith({
-    signal: control.signal,
+    ...control,
     onProgress(event) {
       events.push(event);
       control.onProgress(event);

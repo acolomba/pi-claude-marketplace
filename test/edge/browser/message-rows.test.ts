@@ -24,6 +24,8 @@ function message(changes: Partial<Message> = {}): Message {
     commands: [command],
     selection: { action: "install", plugin: "app", marketplace: "tools", scope: "project" },
     from: "project",
+    mayRetry: false,
+    unfinished: [],
     ...changes,
   };
 }

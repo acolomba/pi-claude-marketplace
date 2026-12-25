@@ -1897,7 +1897,7 @@ test("PBC-05: a failed fetch without a cause still gives its reason", async (t) 
   const { browser, rows } = await fetchWith(cwd, fetch);
 
   // assert
-  assert.equal(rows.at(-1), "⊘ Fetch failed for alpha: network unreachable.");
+  assert.equal(rows.at(-1), "⊘ Fetch failed for alpha: network unreachable. See Messages.");
   await browser.close();
 });
 
@@ -2146,7 +2146,41 @@ test("PBC-05: a fetch that an error ends says once what the command printed, and
   const { result } = await fetchMarket(cwd, fetch);
 
   // assert
-  assert.match(String(result), /^⊘ Skipped.*hook.* Command failed unexpectedly\.$/u);
+  assert.match(String(result), /^⊘ Skipped.*hook.* Command failed unexpectedly\. See Messages\.$/u);
+});
+
+test("PBO-05: a new attempt gives the command the sources that are left", async (t) => {
+  // arrange
+  const cwd = await seedGitOffer(t);
+  const fails = fetchThat(
+    officialRows({
+      status: "failed",
+      name: "alpha",
+      reasons: ["source missing"],
+      severity: "error",
+    }),
+    eventsOf([beta, "fetched"], [alpha, "failed"]),
+  );
+  const only: (readonly FetchedSource[] | undefined)[] = [];
+  const fetch: FetchHandler = (args, ctx, run, view, control) => {
+    only.push(control?.only);
+    return fails(args, ctx, run, view, control);
+  };
+
+  const browser = await mount(cwd, { pluginInfo: inspect, fetch });
+  browser.press(right, right, enter, "\x1b[F");
+  await browser.choose();
+  browser.press(escape, right);
+  const message = await browser.choose();
+  browser.press("\x1b[B");
+
+  // act
+  await browser.choose();
+
+  // assert
+  assert.ok(message.includes("Retry"), message.join("\n"));
+  assert.deepStrictEqual(only, [undefined, [alpha]]);
+  await browser.close();
 });
 
 /** Two marketplaces of the project offer a git plugin each, and `official` has one installed. */
@@ -2305,7 +2339,7 @@ for (const { title, isReached } of [
     // assert
     assert.equal(running.at(-1), "Fetching alpha…   Cancel ^X");
     assert.equal(canceling.at(-1), "Canceling…");
-    assert.equal(ended.at(-1), "⊘ Fetch canceled for alpha.");
+    assert.equal(ended.at(-1), "⊘ Fetch canceled for alpha. See Messages.");
     assert.deepStrictEqual(kinds, ["network", ...(isReached ? ["aborted"] : []), "network"]);
     await browser.close();
   });

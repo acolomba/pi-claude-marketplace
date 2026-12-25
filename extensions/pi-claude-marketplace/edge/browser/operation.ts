@@ -61,6 +61,24 @@ export function progressAfter(
     : { ...progress, done: progress.done + 1 };
 }
 
+function isSame(a: FetchedSource, b: FetchedSource): boolean {
+  return a.plugin === b.plugin && a.marketplace === b.marketplace && a.scope === b.scope;
+}
+
+/** Takes an event of a fetch into the sources that it did not get yet (PBO-05). */
+export function unfinishedAfter(
+  unfinished: readonly FetchedSource[],
+  event: FetchProgress,
+): readonly FetchedSource[] {
+  if (event.kind === "started") {
+    return event.sources;
+  }
+
+  return event.kind === "settled" && event.outcome === "fetched"
+    ? unfinished.filter((source) => !isSame(source, event.source))
+    : unfinished;
+}
+
 /** PBO-02: the row that names the operation until its result shows. Only the name is cut. */
 export function workRow({ verb, target, progress, isCanceling }: Work, width: number): string {
   if (isCanceling) {

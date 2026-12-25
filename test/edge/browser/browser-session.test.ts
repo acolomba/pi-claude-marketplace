@@ -40,6 +40,8 @@ const result = (line: string): Omit<Message, "id"> => ({
   commands: ["/claude:plugin enable app@tools --scope project"],
   selection: { action: "enable", plugin: "app", marketplace: "tools", scope: "project" },
   from: "project",
+  mayRetry: false,
+  unfinished: [],
 });
 
 test("PBO-04: a session keeps every result, newest first, each with an id of its own", () => {

@@ -3,6 +3,7 @@ import test from "node:test";
 
 import {
   commandArgs,
+  isTypable,
   shownCommand,
   shownText,
 } from "../../../extensions/pi-claude-marketplace/edge/browser/shown-command.ts";
@@ -39,6 +40,27 @@ for (const { title, selection, expected } of [
 
     // assert
     assert.equal(args, expected);
+  });
+}
+
+for (const { plugin, marketplace, expected } of [
+  { expected: true },
+  { marketplace: "tools", expected: true },
+  { plugin: "app", marketplace: "tools", expected: true },
+  { plugin: "@acme/app", marketplace: "tools", expected: true },
+  { plugin: "--local", marketplace: "tools", expected: false },
+  { plugin: "", marketplace: "tools", expected: false },
+  { plugin: "my app", marketplace: "tools", expected: false },
+  { plugin: "app", marketplace: "to@ols", expected: false },
+  { marketplace: "", expected: false },
+]) {
+  const name = JSON.stringify([plugin, marketplace]);
+  test("a command " + (expected ? "can" : "cannot") + " name the target " + name, () => {
+    // act
+    const isNamed = isTypable({ plugin, marketplace });
+
+    // assert
+    assert.equal(isNamed, expected);
   });
 }
 
