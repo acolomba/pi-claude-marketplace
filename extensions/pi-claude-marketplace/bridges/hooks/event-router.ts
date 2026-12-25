@@ -1772,8 +1772,10 @@ function lateSessionStartRun(
 function sessionShutdownCallback(
   sessionEndHandler: CompositeHandler<"SessionEnd">,
   runtime: HooksRuntime,
+  stopFollowing: () => void,
 ): (event: SessionShutdownEvent, ctx: ExtensionContext) => Promise<undefined> {
   return async (event, ctx) => {
+    stopFollowing();
     runtime.cancelAgentChecks();
     try {
       let mode: ExtensionMode;
@@ -2137,12 +2139,28 @@ async function registerHooksBridgeWith(
     },
     opts.idleNotification,
   );
+  // D-P5-07: both tool handlers of this generation share one view, so they
+  // read the proxy rule's implementation at most once together. Creating the
+  // view reads nothing (MSEL-01).
+  const tools = createHookToolView(pi);
+  // HEVT-05, HEVT-06: the observer of this generation's foreground children.
+  // A child's updates may start it, and its result ends it before the
+  // result's PostToolUse hooks run, so the order is Claude Code's.
+  const subagents = createSubagentLifecycle(
+    runtime,
+    capturedGeneration,
+    pi,
+    tools,
+    opts.executor,
+    opts.isBackgroundRun,
+  );
   pi.on(
     "session_shutdown",
     bind((generation) =>
       sessionShutdownCallback(
         compositeHandlerFor(runtime, "SessionEnd", generation, pi, opts.executor),
         runtime,
+        subagents.stopFollowing,
       ),
     ),
   );
@@ -2195,21 +2213,6 @@ async function registerHooksBridgeWith(
         opts.resolveTypedExpansion,
       ),
     ),
-  );
-  // D-P5-07: both tool handlers of this generation share one view, so they
-  // read the proxy rule's implementation at most once together. Creating the
-  // view reads nothing (MSEL-01).
-  const tools = createHookToolView(pi);
-  // HEVT-05, HEVT-06: the observer of this generation's foreground children.
-  // A child's updates may start it, and its result ends it before the
-  // result's PostToolUse hooks run, so the order is Claude Code's.
-  const subagents = createSubagentLifecycle(
-    runtime,
-    capturedGeneration,
-    pi,
-    tools,
-    opts.executor,
-    opts.isBackgroundRun,
   );
   // HEVT-07: a workflow's `subagent_launch` call waits for the ends in
   // progress of its workflow call before its PreToolUse hooks, so the next

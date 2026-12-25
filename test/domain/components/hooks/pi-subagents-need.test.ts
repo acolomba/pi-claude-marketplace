@@ -185,7 +185,7 @@ for (const { label, entry } of [
 ]) {
   test(`HMAT-01: ${label} needs pi-subagents`, () => {
     // act
-    const needed = needsPiSubagents(0, [entry], 0);
+    const needed = needsPiSubagents(0, [entry], 0, undefined);
 
     // assert
     assert.strictEqual(needed, true);
@@ -235,7 +235,7 @@ for (const { label, entry } of [
 ] as const) {
   test(`HMAT-02: ${label} does not need pi-subagents`, () => {
     // act
-    const needed = needsPiSubagents(0, [entry], 0);
+    const needed = needsPiSubagents(0, [entry], 0, undefined);
 
     // assert
     assert.strictEqual(needed, false);
@@ -248,6 +248,7 @@ test("HMAT-01: one entry that needs pi-subagents among others is enough", () => 
     0,
     [{ event: "PreToolUse", matcher: "Bash" }, { event: "SubagentStop" }],
     0,
+    undefined,
   );
 
   // assert
@@ -256,7 +257,7 @@ test("HMAT-01: one entry that needs pi-subagents among others is enough", () => 
 
 test("HMAT-01: a plugin with an agent needs pi-subagents with no hook", () => {
   // act
-  const needed = needsPiSubagents(1, [], 0);
+  const needed = needsPiSubagents(1, [], 0, undefined);
 
   // assert
   assert.strictEqual(needed, true);
@@ -264,7 +265,7 @@ test("HMAT-01: a plugin with an agent needs pi-subagents with no hook", () => {
 
 test("HMAT-02: a plugin with no agent and no hook does not need pi-subagents", () => {
   // act
-  const needed = needsPiSubagents(0, [], 0);
+  const needed = needsPiSubagents(0, [], 0, undefined);
 
   // assert
   assert.strictEqual(needed, false);
@@ -272,7 +273,7 @@ test("HMAT-02: a plugin with no agent and no hook does not need pi-subagents", (
 
 test("HMAT-02: a plugin with no agent whose hooks commit did not run does not need pi-subagents", () => {
   // act
-  const needed = needsPiSubagents(0, undefined, 0);
+  const needed = needsPiSubagents(0, undefined, 0, undefined);
 
   // assert
   assert.strictEqual(needed, false);
@@ -280,7 +281,7 @@ test("HMAT-02: a plugin with no agent whose hooks commit did not run does not ne
 
 test("D-RG6-07: a plugin whose staged skill or command forks needs pi-subagents with no agent and no hook", () => {
   // act
-  const needed = needsPiSubagents(0, [], 1);
+  const needed = needsPiSubagents(0, [], 1, undefined);
 
   // assert
   assert.strictEqual(needed, true);
@@ -288,7 +289,7 @@ test("D-RG6-07: a plugin whose staged skill or command forks needs pi-subagents 
 
 test("D-RG6-07: a fork count needs pi-subagents when no hooks commit ran", () => {
   // act
-  const needed = needsPiSubagents(0, undefined, 2);
+  const needed = needsPiSubagents(0, undefined, 2, undefined);
 
   // assert
   assert.strictEqual(needed, true);

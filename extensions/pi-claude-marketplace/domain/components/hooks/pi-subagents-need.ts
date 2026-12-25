@@ -107,7 +107,7 @@ export function needsPiSubagents(
       }[]
     | undefined,
   forkCount: number,
-  flags?: AgentHookFlags,
+  flags: AgentHookFlags | undefined,
 ): boolean {
   return (
     agentCount > 0 ||

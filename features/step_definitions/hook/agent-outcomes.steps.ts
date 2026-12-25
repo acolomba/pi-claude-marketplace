@@ -16,6 +16,7 @@ import {
   modelCallsOf,
   readAgentActivity,
 } from "../../lib/scripted-model/script.ts";
+import { SUBAGENT_REGISTRATION_MUTE_EXTENSION } from "../../lib/subagent-registration-mute.ts";
 import { PROFILE_PI_START_TIMEOUT_MS, type ScenarioWorld } from "../../support/world.ts";
 
 Given(
@@ -45,6 +46,17 @@ Given(
       extraExtensions: [PI_LAUNCH_ENVIRONMENT_EXTENSION],
     });
     assert.deepStrictEqual(await readAppliedLaunchEnvironments(this.profileHarness()), [variables]);
+  },
+);
+
+Given(
+  "pi runs the agent hook companion whose registration answer never arrives",
+  { timeout: PROFILE_PI_START_TIMEOUT_MS },
+  async function (this: ScenarioWorld) {
+    await this.usePiWithProfile({
+      companions: ["pi-subagents"],
+      leadingExtensions: [SUBAGENT_REGISTRATION_MUTE_EXTENSION],
+    });
   },
 );
 

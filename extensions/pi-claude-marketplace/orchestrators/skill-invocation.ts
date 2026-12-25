@@ -594,7 +594,16 @@ export async function stagedSkillFork(
 
   const read = await filledRead(request, dependencies);
   const fork = read === undefined ? undefined : forkFrontmatterOf(read.frontmatter);
-  if (read === undefined || fork === undefined || read.content !== request.text) {
+  if (read === undefined || fork === undefined) {
+    return undefined;
+  }
+
+  // Pi's read tool cuts a large file, and a cut text starts no fork.
+  if (read.content !== request.text) {
+    hookDebugLog(
+      `skill ${read.skill.name} forks, but the read did not return its whole file, so it runs in the session`,
+      "fork",
+    );
     return undefined;
   }
 

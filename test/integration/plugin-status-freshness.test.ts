@@ -98,7 +98,7 @@ async function loadPi(cwd: string): Promise<PiProcess> {
     async raise(event, payload) {
       const { ctx, notifications } = makeCtx(cwd);
       for (const handler of events.get(event) ?? []) {
-        await handler(payload, ctx);
+        await handler(payload, { ...ctx, isIdle: () => true });
       }
 
       return notifications;

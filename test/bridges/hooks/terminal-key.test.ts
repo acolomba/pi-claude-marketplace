@@ -8,6 +8,7 @@ const BEL = "\u0007";
 
 for (const { label, data } of [
   { label: "a printable character", data: "a" },
+  { label: "a kitty key repeat", data: `${ESC}[97;1:2u` },
   { label: "a carriage return", data: "\r" },
   { label: "a lone escape byte", data: ESC },
   { label: "the tab byte", data: "\t" },

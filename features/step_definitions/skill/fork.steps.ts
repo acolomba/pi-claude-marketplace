@@ -43,6 +43,7 @@ import {
   SUBAGENT_LAUNCH_STAND_IN_EXTENSION,
   SUBAGENT_LAUNCH_STAND_IN_LOG,
 } from "../../lib/subagent-launch-stand-in.ts";
+import { SUBAGENT_UNREADABLE_ANSWER_EXTENSION } from "../../lib/subagent-unreadable-answer-stand-in.ts";
 import { readLogLengths, readLogLinesSince } from "../../lib/turn-records.ts";
 import { projectSubagentNotice } from "../../lib/upstream/subagents.ts";
 import { PROFILE_PI_START_TIMEOUT_MS } from "../../support/world.ts";
@@ -155,6 +156,19 @@ Given(
     await this.usePiWithProfile({
       companions: [],
       extraExtensions: [SUBAGENT_LAUNCH_STAND_IN_EXTENSION],
+    });
+  },
+);
+
+// FMRUN-04: no companion loads, and the stand-in answers a delegation with a
+// status that no release of this extension knows.
+Given(
+  "pi runs with the scripted model and a stand-in for pi-subagents that answers a delegation unreadably",
+  { timeout: PROFILE_PI_START_TIMEOUT_MS },
+  async function (this: ScenarioWorld) {
+    await this.usePiWithProfile({
+      companions: [],
+      extraExtensions: [SUBAGENT_UNREADABLE_ANSWER_EXTENSION],
     });
   },
 );

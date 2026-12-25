@@ -1499,6 +1499,29 @@ describe("stagedSkillFork", () => {
     );
   });
 
+  test("D-RG6-01: a whole read that Pi's read tool cut leaves one debug line for a skill that forks", async (t) => {
+    // arrange
+    const lines = captureDebugLog(t);
+    const content = [...FORK_SKILL.split("\n"), ...Array.from({ length: 2000 }, () => "line")];
+    const text = [
+      ...content.slice(0, 2000),
+      "",
+      `[Showing lines 1-2000 of ${content.length}. Use offset=2001 to continue.]`,
+    ].join("\n");
+
+    // act
+    const read = await stagedSkillFork(
+      readRequest({ text }),
+      dependencies({ [PROJECT_SKILL]: content.join("\n") }),
+    );
+
+    // assert
+    assert.strictEqual(read, undefined);
+    assert.deepStrictEqual(lines, [
+      "[fork] skill demo-greet forks, but the read did not return its whole file, so it runs in the session",
+    ]);
+  });
+
   for (const { title, overrides, files } of [
     {
       title: "a read that starts at line 2",

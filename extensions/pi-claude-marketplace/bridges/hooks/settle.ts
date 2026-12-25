@@ -705,7 +705,8 @@ async function runStopFailure(
 /**
  * Runs the StopFailure bucket observation-only for `event` (SFAIL-01), the
  * failure of the main session or of a foreground child that the parent
- * observes (HEVT-07). An empty bucket is a no-op.
+ * observes (HEVT-07). An empty bucket is a no-op. A child's event names its
+ * `agent_id`, and it runs none of the main session's skill hooks (D-RG10-01).
  */
 export async function runStopFailureEvent(
   event: StopFailureEvent,
@@ -715,7 +716,9 @@ export async function runStopFailureEvent(
   pi: ExtensionAPI,
   executor?: HookExecutor,
 ): Promise<void> {
-  const bucket = runtime.getRoutingBucket("StopFailure");
+  const routed = runtime.getRoutingBucket("StopFailure");
+  const bucket =
+    event.agent_id === undefined ? routed : routed.filter(({ origin }) => origin.kind !== "skill");
   if (bucket.length === 0) {
     return;
   }

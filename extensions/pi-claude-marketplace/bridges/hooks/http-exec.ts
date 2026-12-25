@@ -117,9 +117,15 @@ function boundedRefusal(message: string, destination: string, url?: URL): string
   return message.replace(destination, () => `${compact.slice(0, available - 1)}…`);
 }
 
-function httpFailure(entry: RoutingEntry, cause: string, timedOut = false): HookExecResult {
+function httpFailure(
+  entry: RoutingEntry,
+  cause: string,
+  timedOut = false,
+  errorClass?: string,
+): HookExecResult {
   const error = redactHttpHookText(cause, entry.handlerDecl.url).slice(0, FAILURE_LIMIT);
-  hookDebugLog(`http: ${error}`);
+  const suffix = errorClass === undefined ? "" : ` (${errorClass})`;
+  hookDebugLog(`http: ${error}${suffix}`);
   const failure: HookExecResult = { kind: "noop", failure: { kind: "http", error } };
   const facts = {
     startFailed: true,
@@ -191,11 +197,15 @@ async function readReply(
   return endedResult(entry, facts, answer, undefined);
 }
 
-// A transport error can quote a header value or text chosen by the peer.
-function requestError(error: unknown, refusal: string | undefined): string {
+// A transport error can quote a header value or text chosen by the peer. An
+// error code such as ECONNREFUSED holds neither, so the failure can name it.
+function requestError(
+  error: unknown,
+  refusal: string | undefined,
+): { cause: string; errorClass?: string } {
   if (error instanceof Error) {
     if (error.message === refusal) {
-      return refusal;
+      return { cause: refusal };
     }
 
     switch (error.message) {
@@ -203,13 +213,18 @@ function requestError(error: unknown, refusal: string | undefined): string {
       case "HTTP hook proxy tunnel failed":
       case "HTTP hook response exceeded the text limit":
       case "socket hang up":
-        return error.message;
+        return { cause: error.message };
       default:
         break;
     }
+
+    if ("code" in error && typeof error.code === "string" && /^[A-Z0-9_]+$/.test(error.code)) {
+      return { cause: `HTTP hook request failed (${error.code})` };
+    }
   }
 
-  return "HTTP hook request failed";
+  const errorClass = error instanceof Error ? error.constructor.name : typeof error;
+  return { cause: "HTTP hook request failed", errorClass };
 }
 
 function authorize(entry: HookInvocation, lists: HttpHookLists, env: NodeJS.ProcessEnv) {
@@ -254,14 +269,28 @@ export function dispatchHttpHook(ports: HttpPorts) {
     _pi: ExtensionAPI | undefined,
     runtime: HooksRuntime,
   ): Promise<HookExecResult> => {
+    // Pi invalidates a context at a reload or a session switch, and then a
+    // read of it throws.
+    let caller: AbortSignal | undefined;
+    let trusted: boolean;
+    try {
+      caller = ctx.signal;
+      trusted = runtime.isProjectTrusted(ctx.cwd);
+    } catch {
+      return { kind: "noop" };
+    }
+
     const generation = runtime.currentGeneration();
-    const trusted = runtime.isProjectTrusted(ctx.cwd);
     function stale(): boolean {
-      return (
-        ctx.signal?.aborted === true ||
-        generation !== runtime.currentGeneration() ||
-        trusted !== runtime.isProjectTrusted(ctx.cwd)
-      );
+      try {
+        return (
+          caller?.aborted === true ||
+          generation !== runtime.currentGeneration() ||
+          trusted !== runtime.isProjectTrusted(ctx.cwd)
+        );
+      } catch {
+        return true;
+      }
     }
 
     let refusal: string | undefined;
@@ -270,7 +299,7 @@ export function dispatchHttpHook(ports: HttpPorts) {
         return { kind: "noop" };
       }
 
-      const exchange = await withHookDeadline(hookBudget(entry), ctx.signal, async (signal) => {
+      const exchange = await withHookDeadline(hookBudget(entry), caller, async (signal) => {
         const lists = await (entry.readHttpLists?.() ?? readHttpPolicy(runtime, ctx.cwd));
         if (signal.aborted || stale()) {
           return { kind: "noop" } as const;
@@ -331,7 +360,8 @@ export function dispatchHttpHook(ports: HttpPorts) {
         return { kind: "noop" };
       }
 
-      return httpFailure(entry, requestError(error, refusal));
+      const { cause, errorClass } = requestError(error, refusal);
+      return httpFailure(entry, cause, false, errorClass);
     }
   };
 }

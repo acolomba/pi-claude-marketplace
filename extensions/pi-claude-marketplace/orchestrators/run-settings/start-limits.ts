@@ -414,9 +414,15 @@ async function loadedNames(
   return pluginNames.get(cwd, await projectScopeLoads(cwd, ctx.isProjectTrusted()));
 }
 
+/**
+ * The name of a start that the table lacks while it could not read a scope, so
+ * the name may be one that a limit names.
+ */
+const UNREAD_NAME = Symbol("unread name");
+
 /** A call that starts a plugin skill or command, with the lookup of its Claude-form name. */
 export interface SkillStart {
-  readonly claudeName: () => Promise<string | undefined>;
+  readonly claudeName: () => Promise<string | typeof UNREAD_NAME | undefined>;
 }
 
 /**
@@ -436,11 +442,14 @@ export function skillStart(
     // judged by its Pi name, as Pi lists it.
     const piName = commandCallName(event);
     return {
-      claudeName: async () =>
-        piName === undefined
-          ? undefined
-          : ((await loadedNames(pluginNames, ctx.cwd, ctx)).commandClaudeNames.get(piName) ??
-            piName),
+      claudeName: async () => {
+        if (piName === undefined) {
+          return undefined;
+        }
+
+        const names = await loadedNames(pluginNames, ctx.cwd, ctx);
+        return names.commandClaudeNames.get(piName) ?? (names.incomplete ? UNREAD_NAME : piName);
+      },
     };
   }
 
@@ -458,8 +467,10 @@ export function skillStart(
   return generatedName === undefined
     ? undefined
     : {
-        claudeName: async () =>
-          (await loadedNames(pluginNames, cwd, ctx)).skills.get(generatedName),
+        claudeName: async () => {
+          const names = await loadedNames(pluginNames, cwd, ctx);
+          return names.skills.get(generatedName) ?? (names.incomplete ? UNREAD_NAME : undefined);
+        },
       };
 }
 
@@ -467,7 +478,7 @@ export function skillStart(
  * Resolves to the refusal of a call that the Skill limits among `limits`
  * limit, or to `undefined` for a call they leave. The whole limit refuses
  * first, with its own text; a name limit refuses a start whose Claude-form
- * name it accepts.
+ * name it accepts, and a start whose name cannot be read (D-RG5-04).
  */
 export async function judgeSkillCall(
   pi: PiTools,
@@ -488,7 +499,8 @@ export async function judgeSkillCall(
   }
 
   const claudeName = await start.claudeName();
-  return claudeName !== undefined && skillLimits.some((limit) => limit.names?.(claudeName))
-    ? { block: true, reason: SKILL_BLOCKED }
-    : undefined;
+  const limited =
+    claudeName === UNREAD_NAME ||
+    (claudeName !== undefined && skillLimits.some((limit) => limit.names?.(claudeName)));
+  return limited ? { block: true, reason: SKILL_BLOCKED } : undefined;
 }

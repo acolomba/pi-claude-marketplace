@@ -119,8 +119,10 @@ export function registerRunSettingsEarly(
     }
   });
 
-  pi.on("input", (event) => {
-    record.inputArrived(event.streamingBehavior !== undefined);
+  pi.on("input", (event, ctx) => {
+    // Pi runs this handler before it rejects a prompt that a running agent
+    // cannot queue, so a busy session also keeps the pending starts.
+    record.inputArrived(event.streamingBehavior !== undefined || !ctx.isIdle());
     return CONTINUE;
   });
 

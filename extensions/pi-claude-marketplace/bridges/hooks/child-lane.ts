@@ -159,13 +159,13 @@ export function createChildHooks(deps: ChildHooksDeps): ChildHooks {
       return;
     }
 
-    shown.add(reason);
     try {
       notifyHookNotice(
         host.ctx,
         openNotificationRun(host.pi, { kind: "hook" }),
         `Plugin hooks do not run in a subagent: ${reason}. No hook checks its tool calls.`,
       );
+      shown.add(reason);
     } catch (error: unknown) {
       hookDebugLog(`a child's hooks: notice failed: ${errorMessage(error)}`);
     }

@@ -541,16 +541,23 @@ for (const { label, found, keyed, model } of [
   });
 }
 
-for (const { label, behavior, queued } of [
-  { label: "an idle input", behavior: undefined, queued: false },
-  { label: "a steer", behavior: "steer" as const, queued: true },
-  { label: "a follow-up", behavior: "followUp" as const, queued: true },
+for (const { label, behavior, idle, queued } of [
+  { label: "an idle input", behavior: undefined, idle: true, queued: false },
+  { label: "a steer", behavior: "steer" as const, idle: undefined, queued: true },
+  { label: "a follow-up", behavior: "followUp" as const, idle: undefined, queued: true },
+  { label: "an input with no delivery mode during a run", idle: false, queued: true },
 ]) {
   test(`FMRUN-03: ${label} reaches the record as queued ${String(queued)} and continues`, () => {
     // arrange
     const { record, calls } = recordingRecord();
     const ctx = mock<ExtensionContext>({ exactParams: true, name: "context" });
-    const { input: inputListener } = registerEarly(record);
+    if (idle !== undefined) {
+      when(() => ctx.isIdle())
+        .thenReturn(idle)
+        .times(1);
+    }
+
+    const { pi, input: inputListener } = registerEarly(record);
 
     // act
     const outcome = inputListener(input(behavior), ctx);
@@ -558,6 +565,8 @@ for (const { label, behavior, queued } of [
     // assert
     assert.deepStrictEqual(outcome, { action: "continue" });
     assert.deepStrictEqual(calls, [`input arrived, queued ${String(queued)}`]);
+    verify(pi);
+    verify(ctx);
   });
 }
 

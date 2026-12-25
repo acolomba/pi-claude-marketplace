@@ -996,3 +996,43 @@ Feature: Skill hooks
     Then the result lists these plugins:
       | marketplace name | marketplace scope | id            | name | status    | reasons               | scope   | version |
       | fixtures         | project           | demo@fixtures | demo | installed | requires pi-subagents | project | 1.0.0   |
+
+  Scenario: A skill's stop failure hook does not run when a subagent of the session fails
+    Given pi runs with the scripted model and pi-subagents, and another extension denies extensions to its subagents
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the skill "guard" with these hooks, each recording its runs:
+      | name          | event       | matcher |
+      | skill-failure | StopFailure |         |
+    Given the published plugin "demo" of the marketplace "fixtures" has the skill "fork" with this skill file:
+      """
+      ---
+      name: fork
+      description: Finds the files.
+      context: fork
+      agent: Explore
+      background: false
+      ---
+
+      Find the files.
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has these hooks, each recording its runs:
+      | name    | event       | matcher |
+      | failure | StopFailure |         |
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project", which did not fail
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply | error                             |
+      | Done. |                                   |
+      |       | The provider refused the request. |
+    When the user prompts "/skill:demo-guard"
+    Then the model receives these calls:
+      | call | role | text                                                                                                                                                                                                                                             |
+      | 1    | user | <skill name="demo-guard" location="{project dir}/.pi/pi-claude-marketplace/resources/skills/demo-guard/SKILL.md">\nReferences are relative to {project dir}/.pi/pi-claude-marketplace/resources/skills/demo-guard.\n\nFollow the task.\n</skill> |
+    When the user prompts "/skill:demo-fork"
+    Then the hooks record these runs:
+      | event       | session | agent type | agent id | error   | last assistant message            | cwd           | transcript path | arguments | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                        | CLAUDE_PLUGIN_DATA                                         | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE | CLAUDE_CODE_CHILD_SESSION | CLAUDE_PID |
+      | StopFailure | first   | Explore    | second   | unknown | The provider refused the request. | {project dir} |                 | failure   | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |

@@ -10,8 +10,13 @@
 // trusted project only, then of the user scope. A row keeps no namespace
 // (D-CF4-01), so a row matches when both its declared name and its generated
 // name are those of the value's namespace. NFR-10: its generated file is read
-// only from inside the scope's agents directory. A read or parse failure runs
-// the fork as `general-purpose`, with one debug line naming the failure class.
+// only from inside the scope's agents directory.
+//
+// Corrupt data fails closed: when an index or the generated file cannot be
+// read, or an index with a dropped row has no matching row, the agent is
+// `unreadable` and the fork must not run without the author's prompt and tool
+// list. A project scope that does not read hides what would shadow the user
+// scope, so it fails too. One debug line names the failure class.
 
 import { readFile } from "node:fs/promises";
 import path from "node:path";
@@ -74,8 +79,21 @@ function shownAgent(agent: string): string {
   return cutAtCodePoint(compactOutput(agent), MAX_SHOWN_AGENT_LENGTH);
 }
 
+/** A scope whose agents index dropped a row and names the agent in no other. */
+class DroppedRowError extends Error {
+  constructor(scope: Scope) {
+    super(`the ${scope} scope's agents index holds a dropped row`);
+    this.name = "DroppedRowError";
+  }
+}
+
 // OBS-01: a failure is named by its class, since its message may name a path.
-function failureClass(error: unknown): string {
+// A dropped row's message is fixed text.
+function failureReason(error: unknown): string {
+  if (error instanceof DroppedRowError) {
+    return error.message;
+  }
+
   return error instanceof Error ? error.name : typeof error;
 }
 
@@ -106,6 +124,11 @@ async function scopeAgent(
   const index = await loadAgentsIndex(locations);
   const row = index.agents.find((candidate) => rowNames(candidate, agent));
   if (row === undefined) {
+    // AG-4: a dropped row may be the one that names the agent.
+    if (index.corruptions.length > 0) {
+      throw new DroppedRowError(scope);
+    }
+
     return undefined;
   }
 
@@ -125,14 +148,15 @@ async function pluginAgent(
 
 /**
  * D-RG6-03: the agent that the fork of `skillName` runs for its `agent`
- * value. A value that names no available agent runs as `general-purpose`.
+ * value. A value that names no available agent runs as `general-purpose`, and
+ * a plugin agent that cannot be read is `unreadable`.
  */
 export async function resolveForkAgent(
   skillName: string,
   agent: string | undefined,
   place: ForkAgentPlace,
   reads: ForkAgentReads = FILE_READS,
-): Promise<ResolvedForkAgent> {
+): Promise<ResolvedForkAgent | "unreadable"> {
   if (agent === undefined || agent === "") {
     return generalPurpose();
   }
@@ -147,10 +171,10 @@ export async function resolveForkAgent(
     definition = agent.includes(":") ? await pluginAgent(agent, place, reads) : undefined;
   } catch (error) {
     hookDebugLog(
-      `Forked command ${skillName}: agent '${shownAgent(agent)}' did not read (${failureClass(error)}), running on 'general-purpose'`,
+      `Forked command ${skillName}: agent '${shownAgent(agent)}' did not read (${failureReason(error)}), so the fork failed`,
       "fork",
     );
-    return generalPurpose();
+    return "unreadable";
   }
 
   if (definition === undefined) {

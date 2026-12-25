@@ -810,6 +810,23 @@ test("does not charge a replacement session for a late result", async (t) => {
   assert.deepStrictEqual(diagnostics, []);
 });
 
+test("D-RG12-03: charges the live session for a reply that follows the caller's cancel", async () => {
+  // arrange
+  const { ctx, run, answer, reports } = setup();
+  const controller = new AbortController();
+  const pending = run(ENTRY, { ...ctx, signal: controller.signal });
+
+  // act
+  controller.abort();
+  const decision = await pending;
+  answer.resolve(reply(DENY));
+  await nextTurn();
+
+  // assert
+  assert.deepStrictEqual(decision, { kind: "noop" });
+  assert.strictEqual(reports.length, 1);
+});
+
 test("ignores a late provider rejection after cancellation", async (t) => {
   // arrange
   const { ctx, run, answer, reports } = setup();

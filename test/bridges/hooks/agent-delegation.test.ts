@@ -3,6 +3,7 @@ import { test } from "node:test";
 
 import { delegateAgent } from "../../../extensions/pi-claude-marketplace/bridges/hooks/agent-delegation.ts";
 import { createHooksRuntime } from "../../../extensions/pi-claude-marketplace/bridges/hooks/runtime.ts";
+import { captureDebugLog } from "../../platform/debug-log-capture.ts";
 import { makeCtx } from "../../platform/mock-pi.ts";
 import { createSubagentBusFake } from "../../platform/subagent-bus-fake.ts";
 
@@ -50,6 +51,7 @@ function setup(options: SubagentBusFakeOptions = {}) {
     seconds: 1.25,
     signal: controller.signal,
     current: () => state.current,
+    companionLoaded: () => Promise.resolve(false),
     track: undefined,
   };
   function run() {
@@ -171,7 +173,7 @@ for (const [label, usage, expected] of [
 }
 
 for (const [label, options, expected] of [
-  ["no owner", { owner: "none" }, undefined],
+  ["no owner without pi-subagents", { owner: "none" }, undefined],
   ["refusal", { owner: "refused" }, "registration"],
   ["no start", { answer: "none" }, "delegate"],
 ] as const) {
@@ -187,6 +189,34 @@ for (const [label, options, expected] of [
     assert.strictEqual(state.releaseCount, 1);
   });
 }
+
+test("D-RG17-13: a loaded pi-subagents that does not answer the registration is a failure", async (t) => {
+  // arrange
+  const lines = captureDebugLog(t);
+  const { bus, ctx, runtime, check, state } = setup({ owner: "none" });
+  const loaded = { ...check, companionLoaded: () => Promise.resolve(true) };
+
+  // act
+  const outcome = await delegateAgent(bus, ctx, runtime, loaded);
+
+  // assert
+  assert.strictEqual(outcome, "registration");
+  assert.strictEqual(state.releaseCount, 1);
+  assert.deepStrictEqual(lines, []);
+});
+
+test("an agent check without pi-subagents is skipped with one debug line", async (t) => {
+  // arrange
+  const lines = captureDebugLog(t);
+  const { run } = setup({ owner: "none" });
+
+  // act
+  const outcome = await run();
+
+  // assert
+  assert.strictEqual(outcome, undefined);
+  assert.deepStrictEqual(lines, ["[hooks] agent: skipped check without pi-subagents"]);
+});
 
 test("never registers without an active guard factory", async () => {
   // arrange

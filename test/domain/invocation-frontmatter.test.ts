@@ -460,3 +460,47 @@ test("FMRUN-08: repeated reads keep the hooks line last", () => {
   ]);
   assert.deepStrictEqual(second, first);
 });
+
+for (const { label, value, shown } of [
+  {
+    label: "a list that holds a mapping",
+    value: ["Write", { "Bash(rm -rf": "x)" }],
+    shown: "a mapping",
+  },
+  { label: "a list that holds a list", value: [["Bash"]], shown: "a list" },
+  { label: "a mapping", value: { Bash: true }, shown: "a mapping" },
+  { label: "a number", value: 5, shown: "5" },
+]) {
+  test(`D-RG5-04: names a disallowed-tools value that is ${label}`, () => {
+    // act
+    const fieldWarnings = invocationFieldWarnings(
+      "deploy",
+      { "disallowed-tools": value },
+      "command",
+    );
+
+    // assert
+    assert.deepStrictEqual(fieldWarnings, [
+      `[deploy] unknown disallowed-tools value ${shown} -- it limits no tool`,
+    ]);
+  });
+}
+
+for (const { label, value } of [
+  { label: "a string", value: "Write Bash" },
+  { label: "a list of strings", value: ["Write", "Bash(rm *)"] },
+  { label: "a list with an empty item", value: ["Write", null] },
+  { label: "empty", value: null },
+]) {
+  test(`D-RG5-04: names no disallowed-tools value that is ${label}`, () => {
+    // act
+    const fieldWarnings = invocationFieldWarnings(
+      "deploy",
+      { "disallowed-tools": value },
+      "command",
+    );
+
+    // assert
+    assert.deepStrictEqual(fieldWarnings, []);
+  });
+}

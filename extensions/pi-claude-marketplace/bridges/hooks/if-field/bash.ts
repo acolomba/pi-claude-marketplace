@@ -39,6 +39,7 @@ const UNREADABLE = "a command cannot be read";
 
 const MAX_HEADS = 64;
 const MAX_SCRIPT_DEPTH = 8;
+const MAX_FILLED_LENGTH = 1_000_000;
 
 /** The one feature of a call that leaves it readable to a hook's `if`. */
 const READABLE_FEATURE: ShellFeature = "command-substitution";
@@ -103,7 +104,7 @@ const WRAPPERS: ReadonlyMap<string, WrapperSpec> = new Map([
   ["xargs", wrapper([], [], { optionsStop: true })],
   [
     "env",
-    wrapper(["-u", "--unset", "-C", "--chdir"], ["-S", "--split-string"], {
+    wrapper(["-u", "--unset", "-C", "--chdir", "-a", "--argv0"], ["-S", "--split-string"], {
       assignments: true,
       loneDash: true,
     }),
@@ -152,17 +153,31 @@ const UNKNOWN_SETTERS: ReadonlySet<string> = new Set(["read", "unset", "mapfile"
  * What the forms of one call read and collect across its commands: whether
  * a tool limit reads them, the values of its variables so far (null for a
  * variable that the call sets to a value that is not known), the shell `-c`
- * scripts it runs, and whether a hook reads a lone variable that is not known.
+ * scripts it runs, how much text its variables may still fill in, and whether
+ * a hook reads a lone variable that is not known.
  */
 interface CommandReading {
   readonly limit: boolean;
   readonly variables: Map<string, string | null>;
   readonly scripts: string[];
+  readonly fill: FillBudget;
   loneUnknown: boolean;
 }
 
-function freshReading(limit: boolean): CommandReading {
-  return { limit, variables: new Map(), scripts: [], loneUnknown: false };
+/**
+ * The characters of variable values that the words of one call, its nested
+ * scripts included, may still take. A few short assignments can double a
+ * value many times over, so a call that takes more cannot be read.
+ */
+interface FillBudget {
+  left: number;
+}
+
+function freshReading(
+  limit: boolean,
+  fill: FillBudget = { left: MAX_FILLED_LENGTH },
+): CommandReading {
+  return { limit, variables: new Map(), scripts: [], fill, loneUnknown: false };
 }
 
 // ──────────────────────────────────────────────────────────────────────────
@@ -182,17 +197,24 @@ function expansionStep(
   word: string,
   i: number,
   inDouble: boolean,
-  variables: ReadonlyMap<string, string | null>,
+  reading: CommandReading,
 ): WordStep | undefined {
   const variable = VARIABLE_RE.exec(word.slice(i));
   if (variable === null) {
     return i + 1 === word.length ? { text: "$", end: i + 1, inDouble } : undefined;
   }
 
-  const value = variables.get(variable[0].slice(1));
-  return typeof value === "string"
-    ? { text: value, end: i + variable[0].length, inDouble }
-    : undefined;
+  const value = reading.variables.get(variable[0].slice(1));
+  if (typeof value !== "string") {
+    return undefined;
+  }
+
+  reading.fill.left -= value.length;
+  if (reading.fill.left < 0) {
+    throw new Error("variable values too long");
+  }
+
+  return { text: value, end: i + variable[0].length, inDouble };
 }
 
 // One character or quoted part of `readWord`. Claude Code drops each
@@ -202,7 +224,7 @@ function wordStep(
   word: string,
   i: number,
   inDouble: boolean,
-  variables: ReadonlyMap<string, string | null>,
+  reading: CommandReading,
 ): WordStep | undefined {
   const c = word.charAt(i);
   if (c === "\\") {
@@ -221,7 +243,7 @@ function wordStep(
   }
 
   if (c === "$") {
-    return expansionStep(word, i, inDouble, variables);
+    return expansionStep(word, i, inDouble, reading);
   }
 
   return c === "`" ? undefined : { text: c, end: i + 1, inDouble };
@@ -232,12 +254,12 @@ function wordStep(
  * the known variables filled in, or undefined when it holds an expansion
  * whose value is not known here.
  */
-function readWord(word: string, variables: ReadonlyMap<string, string | null>): string | undefined {
+function readWord(word: string, reading: CommandReading): string | undefined {
   let text = "";
   let at = 0;
   let inDouble = false;
   while (at < word.length) {
-    const step = wordStep(word, at, inDouble, variables);
+    const step = wordStep(word, at, inDouble, reading);
     if (step === undefined) {
       return undefined;
     }
@@ -248,6 +270,11 @@ function readWord(word: string, variables: ReadonlyMap<string, string | null>): 
   }
 
   return text;
+}
+
+/** An option or assignment word of a wrapper or a shell without its quotes. */
+function withoutQuotes(word: string): string {
+  return word.replaceAll(/["'\\]/g, "");
 }
 
 /** A command word without its path, such as `rm` for `/bin/rm`. */
@@ -281,8 +308,7 @@ function noteAssignment(word: string, reading: CommandReading, scoped: boolean):
   const cut = head.search(/[[+]/);
   const name = cut < 0 ? head : head.slice(0, cut);
   const raw = word.slice(split + 1);
-  const value =
-    name === head && !raw.startsWith("(") ? readWord(raw, reading.variables) : undefined;
+  const value = name === head && !raw.startsWith("(") ? readWord(raw, reading) : undefined;
   setVariable(reading.variables, name, value, scoped);
 }
 
@@ -366,12 +392,13 @@ function clusterLength(spec: WrapperSpec, word: string): number | undefined {
 
 /**
  * The number of words that one word after a wrapper's name takes: 1 or 2
- * for an option, 1 for an assignment that `env` reads, 0 when the command
- * starts there, and undefined when the wrapper runs no command.
+ * for an option, 1 for a word with a `=`, which `env` reads as an
+ * assignment, 0 when the command starts there, and undefined when the
+ * wrapper runs no command.
  */
 function wrapperWordLength(spec: WrapperSpec, word: string): number | undefined {
   if (word === "-" || !word.startsWith("-")) {
-    const takes = word === "-" ? spec.loneDash : spec.assignments && ASSIGNMENT_RE.test(word);
+    const takes = word === "-" ? spec.loneDash : spec.assignments && word.includes("=");
     return takes ? 1 : 0;
   }
 
@@ -386,37 +413,57 @@ function wrapperWordLength(spec: WrapperSpec, word: string): number | undefined 
   return SHORT_CLUSTER_RE.test(word) ? clusterLength(spec, word) : 1;
 }
 
+// The index of the word `count` words after `at`, past the redirections
+// between them, or the token count when there are fewer words.
+function skipWords(tokens: readonly ShellToken[], at: number, count: number): number {
+  let index = at;
+  for (let left = count; left > 0 && index < tokens.length; left--) {
+    do {
+      index++;
+    } while (tokens[index]?.redirect === true);
+  }
+
+  return index;
+}
+
 /**
- * The number of tokens from `head` that `spec`'s wrapper reads before the
- * command it runs, or 0 when it runs no command of its words.
+ * The index of the token where the command that `spec`'s wrapper at `head`
+ * runs starts, or the token count when it runs no command of its words. A
+ * redirection may stand between any two words of the wrapper.
  */
-function wrapperLength(spec: WrapperSpec, tokens: readonly ShellToken[], head: number): number {
-  let at = head + 1;
+function wrappedHead(spec: WrapperSpec, tokens: readonly ShellToken[], head: number): number {
+  let at = skipWords(tokens, head, 1);
   for (let token = tokens[at]; token !== undefined; token = tokens[at]) {
-    if (token.text === "--" && !token.redirect) {
-      return at + 1 - head + spec.operands;
+    const word = withoutQuotes(token.text);
+    if (word === "--") {
+      return skipWords(tokens, at, 1 + spec.operands);
     }
 
-    const length = token.redirect ? 1 : wrapperWordLength(spec, token.text);
+    const length = wrapperWordLength(spec, word);
     if (length === undefined) {
-      return 0;
+      return tokens.length;
     }
 
     if (length === 0) {
       break;
     }
 
-    at += length;
+    at = skipWords(tokens, at, length);
   }
 
-  return at - head + spec.operands;
+  return skipWords(tokens, at, spec.operands);
 }
 
 /** The script word of a shell call's `args`: its first operand when an option word holds `-c`. */
 function scriptWord(args: readonly string[]): string | undefined {
   let at = 0;
   let script = false;
-  for (let word = args[at]; word !== undefined && /^[-+]./.test(word); word = args[at]) {
+  for (;;) {
+    const word = withoutQuotes(args[at] ?? "");
+    if (!/^[-+]./.test(word)) {
+      break;
+    }
+
     at++;
     if (word === "--") {
       break;
@@ -437,17 +484,13 @@ function scriptWord(args: readonly string[]): string | undefined {
 
 // Claude Code runs a hook whatever its `if` for `eval` and a shell `-c` whose
 // code holds an expansion that cannot be read.
-function codeUnreadable(
-  name: string,
-  args: readonly string[],
-  variables: ReadonlyMap<string, string | null>,
-): boolean {
+function codeUnreadable(name: string, args: readonly string[], reading: CommandReading): boolean {
   if (name === "eval") {
-    return args.some((word) => readWord(word, variables) === undefined);
+    return args.some((word) => readWord(word, reading) === undefined);
   }
 
   const script = scriptWord(args);
-  return script !== undefined && readWord(script, variables) === undefined;
+  return script !== undefined && readWord(script, reading) === undefined;
 }
 
 /** One command's tokens, joined once, and the offset of each token in the text. */
@@ -492,13 +535,12 @@ function readCommandName(
   word: string,
   reading: CommandReading,
 ): string | undefined {
-  const name = readWord(word, reading.variables);
+  const name = readWord(word, reading);
   const bare = commandName(name ?? "");
   const code = bare === "eval" || SCRIPT_SHELLS.has(bare);
   if (
     !reading.limit &&
-    (name === undefined ||
-      (code && codeUnreadable(bare, wordsFrom(command, head + 1), reading.variables)))
+    (name === undefined || (code && codeUnreadable(bare, wordsFrom(command, head + 1), reading)))
   ) {
     throw new Error(UNREADABLE);
   }
@@ -515,7 +557,7 @@ function noteScript(
 ): void {
   const script =
     reading.limit && SCRIPT_SHELLS.has(bare) ? scriptWord(wordsFrom(command, head + 1)) : undefined;
-  const text = script === undefined ? undefined : readWord(script, reading.variables);
+  const text = script === undefined ? undefined : readWord(script, reading);
   if (text !== undefined) {
     reading.scripts.push(text);
   }
@@ -552,8 +594,7 @@ function nextHead(
 
   noteScript(command, head, bare, reading);
   const spec = WRAPPERS.get(bare);
-  const skip = spec === undefined ? 0 : wrapperLength(spec, command.tokens, head);
-  return skip === 0 ? end : head + skip;
+  return spec === undefined ? end : wrappedHead(spec, command.tokens, head);
 }
 
 /**
@@ -599,15 +640,15 @@ function readCommands(text: ShellText, reading: CommandReading): string[] {
 
 // The forms of each script in `scripts` that runs a removal, with the
 // scripts that it runs in turn.
-function removalScriptForms(scripts: readonly string[], depth: number): string[] {
+function removalScriptForms(scripts: readonly string[], fill: FillBudget, depth: number): string[] {
   if (depth >= MAX_SCRIPT_DEPTH && scripts.length > 0) {
     throw new Error("max recursion depth exceeded");
   }
 
-  return scripts.flatMap((script) => {
-    const reading = freshReading(true);
+  return [...new Set(scripts)].flatMap((script) => {
+    const reading = freshReading(true, fill);
     const forms = readCommands(lexShell(script), reading);
-    forms.push(...removalScriptForms(reading.scripts, depth + 1));
+    forms.push(...removalScriptForms(reading.scripts, fill, depth + 1));
     return forms.some((form) => REMOVAL_FORM_RE.test(form)) ? forms : [];
   });
 }
@@ -641,7 +682,7 @@ export function parseShellScripts(command: string): ParseResult {
   try {
     const reading = freshReading(true);
     readCommands(lexShell(command), reading);
-    const subcommands = [...new Set(removalScriptForms(reading.scripts, 0))];
+    const subcommands = [...new Set(removalScriptForms(reading.scripts, reading.fill, 0))];
     return { ok: true, subcommands, hasInterpolation: false };
   } catch (err) {
     return { ok: false, reason: errorMessage(err) };

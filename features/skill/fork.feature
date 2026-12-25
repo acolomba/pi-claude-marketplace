@@ -1119,3 +1119,89 @@ Feature: Skill fork
       | event         | session | agent type      | agent id | stop hook active | last assistant message | cwd           | transcript path | arguments | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                        | CLAUDE_PLUGIN_DATA                                         | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE | CLAUDE_CODE_CHILD_SESSION | CLAUDE_PID | agent transcript path |
       | SubagentStart | first   | general-purpose | second   |                  |                        | {project dir} |                 | start     | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |                       |
       | SubagentStop  | first   | general-purpose | second   | false            | The notes are done.    | {project dir} |                 | stop      | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   | {child session file}  |
+
+  Scenario: A typed skill that forks to a plugin agent whose file cannot be read fails and starts no child
+    Given pi runs with the scripted model and these companions:
+      | companion    |
+      | pi-subagents |
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has these agents:
+      | file        | name     | description        | tools | body              |
+      | reviewer.md | reviewer | Reviews the notes. | Read  | Review the notes. |
+    Given the published plugin "demo" of the marketplace "fixtures" has the skill "fork" with this skill file:
+      """
+      ---
+      name: fork
+      description: Reviews the notes.
+      context: fork
+      agent: demo:reviewer
+      background: false
+      ---
+
+      Check the notes.
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project", which did not fail
+    Given the agents folder of the project scope holds the file "pi-claude-marketplace-demo-reviewer.md" damaged, with this text:
+      """
+      ---
+      name: [
+      ---
+
+      Review the notes.
+      """
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply                 |
+      | They need no summary. |
+    When the user prompts "/skill:demo-fork"
+    Then the turn calls no model and posts one fork result message with this content:
+      """
+      /skill:demo-fork
+
+      The installed agent of this fork cannot be read, so the fork failed.
+      """
+    When the user prompts "And then?"
+    Then the model receives these calls:
+      | call | role | text                                                                                     |
+      | 1    | user | /skill:demo-fork\n\nThe installed agent of this fork cannot be read, so the fork failed. |
+      | 1    | user | And then?                                                                                |
+
+  Scenario: A typed skill that forks fails when pi-subagents answers with a response that cannot be read
+    Given pi runs with the scripted model and a stand-in for pi-subagents that answers a delegation unreadably
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the skill "fork" with this skill file:
+      """
+      ---
+      name: fork
+      description: Summarizes the notes.
+      context: fork
+      background: false
+      ---
+
+      Summarize the notes.
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project", which did not fail
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply                 |
+      | They need no summary. |
+    When the user prompts "/skill:demo-fork"
+    Then the turn calls no model and posts one fork result message with this content:
+      """
+      /skill:demo-fork
+
+      pi-subagents sent a response that cannot be read.
+      """
+    When the user prompts "And then?"
+    Then the model receives these calls:
+      | call | role | text                                                                  |
+      | 1    | user | /skill:demo-fork\n\npi-subagents sent a response that cannot be read. |
+      | 1    | user | And then?                                                             |

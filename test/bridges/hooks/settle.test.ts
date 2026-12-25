@@ -3177,3 +3177,48 @@ test("shows a safe warning for a malformed answer without continuing Stop", asyn
   ]);
   assert.doesNotMatch(JSON.stringify(host.notified), /private/);
 });
+
+for (const { title, identity, expected } of [
+  {
+    title: "the main session's failure runs the plugin's and the skill's StopFailure hooks",
+    identity: {},
+    expected: ["plugin", "skill"],
+  },
+  {
+    title: "a child's failure runs no StopFailure hook of the main session's skills",
+    identity: { agent_id: "child-session", agent_type: "demo:runner" },
+    expected: ["plugin"],
+  },
+]) {
+  test(`D-RG10-01: ${title}`, async () => {
+    // arrange
+    const runtime = createHooksRuntime();
+    runtime.setRoutingBucket("StopFailure", [
+      failureEntry("plugin"),
+      {
+        ...failureEntry("skill"),
+        origin: { kind: "skill", skill: "guard", start: 1, group: 0, handler: 0 },
+      },
+    ]);
+    const ran: string[] = [];
+    const executor: HookExecutor = (entry) => {
+      ran.push(entry.pluginId);
+      return Promise.resolve({ kind: "noop" });
+    };
+
+    const { ctx } = makeContext();
+
+    // act
+    await runStopFailureEvent(
+      { error: "unknown", ...identity },
+      runtime,
+      runtime.currentGeneration(),
+      ctx,
+      makePi().pi,
+      executor,
+    );
+
+    // assert
+    assert.deepStrictEqual(ran, expected);
+  });
+}

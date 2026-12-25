@@ -38,9 +38,13 @@ function dispatch(
   signal?: AbortSignal,
   cwd = "/project",
   runtime = createHooksRuntime(),
-  settings: Partial<HookInvocation> & { env?: NodeJS.ProcessEnv; event?: unknown } = {},
+  settings: Partial<HookInvocation> & {
+    env?: NodeJS.ProcessEnv;
+    event?: unknown;
+    holdContext?: (ctx: ExtensionContext) => void;
+  } = {},
 ) {
-  const { env = {}, event: input, ...overrides } = settings;
+  const { env = {}, event: input, holdContext, ...overrides } = settings;
   const entry: HookInvocation = {
     scope: "user",
     marketplace: "example",
@@ -61,6 +65,7 @@ function dispatch(
     sessionManager: SessionManager.inMemory(cwd, { id: "session" }),
     signal,
   };
+  holdContext?.(ctx);
   const execute = dispatchHttpHook({
     request,
     proxyEnv: env,
@@ -619,7 +624,96 @@ test("redacts a connection error in the result and debug log", async (t) => {
     kind: "noop",
     failure: { kind: "http", error: "HTTP hook request failed" },
   });
-  assert.deepStrictEqual(diagnostics, ["[hooks] http: HTTP hook request failed"]);
+  assert.deepStrictEqual(diagnostics, ["[hooks] http: HTTP hook request failed (Error)"]);
+});
+
+for (const { name, thrown, detail } of [
+  { name: "an exception of our own code", thrown: new TypeError("secret"), detail: "TypeError" },
+  {
+    name: "a code that is not an error code",
+    thrown: Object.assign(new Error("secret"), { code: "secret at http://local.test/" }),
+    detail: "Error",
+  },
+  { name: "a code that is not text", thrown: { code: 7 }, detail: "object" },
+]) {
+  test(`logs only the class of ${name}`, async (t) => {
+    // arrange
+    const diagnostics = captureDebugLog(t);
+
+    // act
+    const decision = await dispatch("http://local.test/", () =>
+      // eslint-disable-next-line @typescript-eslint/prefer-promise-reject-errors -- a port can reject with any value
+      Promise.reject(thrown),
+    );
+
+    // assert
+    assert.deepStrictEqual(decision, {
+      kind: "noop",
+      failure: { kind: "http", error: "HTTP hook request failed" },
+    });
+    assert.deepStrictEqual(diagnostics, [`[hooks] http: HTTP hook request failed (${detail})`]);
+  });
+}
+
+for (const { name, reply } of [
+  { name: "a reply", reply: () => Promise.resolve({ status: 200, body: '{"decision":"block"}' }) },
+  { name: "a failure", reply: () => Promise.reject(new Error("secret")) },
+]) {
+  test(`decides nothing for ${name} that arrives after Pi ended the context`, async (t) => {
+    // arrange
+    const diagnostics = captureDebugLog(t);
+    const held: ExtensionContext[] = [];
+
+    // act
+    const decision = await dispatch(
+      "http://local.test/",
+      () => {
+        for (const key of ["cwd", "signal", "sessionManager"]) {
+          Object.defineProperty(held[0], key, {
+            get: () => {
+              throw new Error("the context is stale");
+            },
+          });
+        }
+
+        return reply();
+      },
+      undefined,
+      "/project",
+      createHooksRuntime(),
+      { holdContext: (ctx) => held.push(ctx) },
+    );
+
+    // assert
+    assert.deepStrictEqual(decision, { kind: "noop" });
+    assert.deepStrictEqual(diagnostics, []);
+  });
+}
+
+test("sends nothing for a context that Pi has ended", async () => {
+  // arrange
+  const url = "http://local.test/";
+
+  // act
+  const decision = await dispatch(
+    url,
+    () => assert.fail("unexpected request"),
+    undefined,
+    "/project",
+    createHooksRuntime(),
+    {
+      holdContext: (ctx) => {
+        Object.defineProperty(ctx, "signal", {
+          get: () => {
+            throw new Error("the context is stale");
+          },
+        });
+      },
+    },
+  );
+
+  // assert
+  assert.deepStrictEqual(decision, { kind: "noop" });
 });
 
 for (const scheme of ["http", "https"]) {
@@ -1014,6 +1108,30 @@ for (const { body, expected } of [
     assert.deepStrictEqual(decision, expected);
   });
 }
+
+test("blocks a failed HTTP guard that answers with a redirect and no body", async () => {
+  // arrange
+  const url = "http://local.test/";
+  const handlerDecl = { type: "http", url, onFailure: "block" };
+
+  // act
+  const decision = await dispatch(
+    url,
+    () => Promise.resolve({ status: 302, body: "" }),
+    undefined,
+    "/project",
+    createHooksRuntime(),
+    { handlerDecl },
+  );
+
+  // assert
+  assert.deepStrictEqual(decision, {
+    kind: "block",
+    reason:
+      '[http://local.test/]: failed; blocking because onFailure is "block"\nHTTP 302 from http://local.test/',
+    suppressOriginalPrompt: true,
+  });
+});
 
 const PRIVATE_URL = "http://alice:password@local.test/rule?token=canary#private";
 const COMPACTION = { reason: "manual", compactionEntry: { summary: "short" } };
@@ -1516,8 +1634,7 @@ for (const code of ["ECONNREFUSED", "ECONNRESET", "ENOTFOUND", "CERT_HAS_EXPIRED
     // assert
     assert.deepStrictEqual(decision, {
       kind: "block",
-      reason:
-        '[https://local.test/]: failed; blocking because onFailure is "block"\nHTTP hook request failed',
+      reason: `[https://local.test/]: failed; blocking because onFailure is "block"\nHTTP hook request failed (${code})`,
       suppressOriginalPrompt: true,
     });
   });

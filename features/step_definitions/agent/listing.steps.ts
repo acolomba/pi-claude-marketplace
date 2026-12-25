@@ -199,6 +199,15 @@ Given(
   },
 );
 
+// D-RG6-03: the file of an installed agent after damage, with its index row
+// kept. The doc string holds the text without the line feed that ends the file.
+Given(
+  "the agents folder of the {word} scope holds the file {string} damaged, with this text:",
+  async function (this: ScenarioWorld, scope: string, fileName: string, text: string) {
+    await replaceStagedAgentFile(this.tokens, scope, fileName, `${text}\n`);
+  },
+);
+
 // D-CF4-14: the agents pi-subagents advertises to the parent model, as Claude
 // Code lists plugin agents to its model, each with the name and description
 // the agents bridge writes. Calls are numbered from 1 as the calls step

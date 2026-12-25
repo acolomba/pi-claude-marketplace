@@ -14,6 +14,8 @@
 
 import path from "node:path";
 
+import { hookDebugLog } from "../../shared/debug-log.ts";
+
 import { readFileHead } from "./bounded-read.ts";
 
 const STATUS_FILE = "status.json";
@@ -132,7 +134,11 @@ async function readWorkflowStatus(runDirectory: string): Promise<WorkflowStatus 
  */
 function waitForNextRead(next: () => Promise<void>): void {
   setTimeout(() => {
-    next().catch(() => undefined);
+    next().catch((error: unknown) => {
+      // OBS-01: the message can quote a child's output, so only the class.
+      const failure = error instanceof Error ? error.name : typeof error;
+      hookDebugLog(`SubagentStart: a timed status read failed (${failure})`);
+    });
   }, STATUS_READ_MS).unref();
 }
 

@@ -509,6 +509,39 @@ describe("attach", () => {
     assert.deepStrictEqual(notices, [closedNotice("its launch cannot be read")]);
   });
 
+  test("D-FCH-04: a reason that did not show is shown for the next child", async (t) => {
+    // arrange
+    const main: { host?: HooksHost } = {};
+    const { cwd, hooks } = await mainSession(t, {
+      host: () => main.host,
+      readLaunch: () => ({ kind: "unreadable" }),
+    });
+    const shown = makeCtx(cwd);
+    let broken = true;
+    const ctx = sessionContext(cwd, "main-session", shown);
+    const notify = ctx.ui.notify.bind(ctx.ui);
+    t.mock.method(ctx.ui, "notify", (message: string, severity?: "info" | "warning" | "error") => {
+      if (broken) {
+        broken = false;
+        throw new Error("no terminal");
+      }
+
+      notify(message, severity);
+    });
+    main.host = { pi: makeMockPi([]).pi, ctx };
+    const first = childOf(hooks, cwd, "child-1");
+    const second = childOf(hooks, cwd, "child-2");
+    await first.load();
+    await second.load();
+
+    // act
+    await first.run();
+    await second.run();
+
+    // assert
+    assert.deepStrictEqual(shown.notifications, [closedNotice("its launch cannot be read")]);
+  });
+
   for (const { title, breakHost, lines } of [
     {
       title: "whose main session cannot show a notice",

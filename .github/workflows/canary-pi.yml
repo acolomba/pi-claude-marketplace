@@ -31,7 +31,7 @@ jobs:
     name: newest Pi, ${{ matrix.name }} (Node 24)
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    # The three behavioral legs copy the behavioral matrix of ci.yml. Change
+    # The four behavioral legs copy the behavioral matrix of ci.yml. Change
     # the two together.
     strategy:
       fail-fast: false
@@ -47,7 +47,11 @@ jobs:
             suite: behavioral
             profile: adapter
             paths: >-
-              features/skill features/slash-command features/agent features/hook features/mcp-server features/workflow
+              features/skill features/slash-command features/agent features/mcp-server features/workflow
+          - name: behavioral adapter hooks
+            suite: behavioral
+            profile: adapter
+            paths: features/hook
           - name: behavioral builtin
             suite: behavioral
             profile: builtin

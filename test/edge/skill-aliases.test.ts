@@ -83,6 +83,7 @@ function aliasCache(
       commands: new Set(),
       commandClaudeNames: new Map(),
       notUserInvocable,
+      incomplete: false,
     })),
   );
 }

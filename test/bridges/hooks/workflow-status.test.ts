@@ -5,6 +5,7 @@ import path from "node:path";
 import { describe, test, type TestContext } from "node:test";
 
 import { WORKFLOW_STATUS_READER } from "../../../extensions/pi-claude-marketplace/bridges/hooks/workflow-status.ts";
+import { captureDebugLog } from "../../platform/debug-log-capture.ts";
 
 const { read: readWorkflowStatus, wait: waitForNextRead } = WORKFLOW_STATUS_READER;
 
@@ -261,25 +262,40 @@ describe("wait", () => {
     assert.strictEqual(timers(), before);
   });
 
-  test("NFR-2: a next read that rejects ends at the timer", async (t) => {
-    // arrange
-    t.mock.timers.enable({ apis: ["setTimeout"] });
-    const rejections: unknown[] = [];
-    const onRejection = (reason: unknown): void => {
-      rejections.push(reason);
-    };
+  const thrown: readonly { label: string; failure: unknown; named: string }[] = [
+    { label: "an error", failure: new TypeError("read failed"), named: "TypeError" },
+    { label: "a string", failure: "read failed", named: "string" },
+  ];
+  for (const { label, failure, named } of thrown) {
+    test(`NFR-2: a next read that rejects with ${label} ends at the timer`, async (t) => {
+      // arrange
+      t.mock.timers.enable({ apis: ["setTimeout"] });
+      const rejections: unknown[] = [];
+      const onRejection = (reason: unknown): void => {
+        rejections.push(reason);
+      };
 
-    process.on("unhandledRejection", onRejection);
-    t.after(() => process.off("unhandledRejection", onRejection));
-    waitForNextRead(() => Promise.reject(new Error("read failed")));
+      process.on("unhandledRejection", onRejection);
+      t.after(() => process.off("unhandledRejection", onRejection));
+      const logged = captureDebugLog(t);
+      // `throwIfAborted` throws the reason as it is, also one that is no Error.
+      waitForNextRead(() =>
+        Promise.resolve().then(() => {
+          AbortSignal.abort(failure).throwIfAborted();
+        }),
+      );
 
-    // act
-    t.mock.timers.tick(500);
-    await new Promise((resolve) => {
-      setImmediate(resolve);
+      // act
+      t.mock.timers.tick(500);
+      await new Promise((resolve) => {
+        setImmediate(resolve);
+      });
+
+      // assert
+      assert.deepStrictEqual(rejections, []);
+      assert.deepStrictEqual(logged, [
+        `[hooks] SubagentStart: a timed status read failed (${named})`,
+      ]);
     });
-
-    // assert
-    assert.deepStrictEqual(rejections, []);
-  });
+  }
 });

@@ -309,7 +309,7 @@ test("T-06-10: the debug line cuts a long value to 128 code units at a code poin
   ]);
 });
 
-test("NFR-10: a generated file outside the scope's agents directory runs as general-purpose", async (t) => {
+test("NFR-10: a generated file outside the scope's agents directory is unreadable", async (t) => {
   // arrange
   const environment = await environmentOf(t);
   const root = scopeRoot(environment, "user");
@@ -323,13 +323,13 @@ test("NFR-10: a generated file outside the scope's agents directory runs as gene
   });
 
   // assert
-  assert.deepStrictEqual(resolved, GENERAL_PURPOSE);
+  assert.deepStrictEqual(resolved, "unreadable");
   assert.deepStrictEqual(logged, [
-    "[fork] Forked command demo-fork: agent 'demo:reviewer' did not read (PathContainmentError), running on 'general-purpose'",
+    "[fork] Forked command demo-fork: agent 'demo:reviewer' did not read (PathContainmentError), so the fork failed",
   ]);
 });
 
-test("D-RG6-03: an agents index that does not read runs as general-purpose", async (t) => {
+test("D-RG6-03: an agents index that does not read is unreadable", async (t) => {
   // arrange
   const environment = await environmentOf(t);
   await writeIndexText(scopeRoot(environment, "project"), "{ not json");
@@ -342,13 +342,13 @@ test("D-RG6-03: an agents index that does not read runs as general-purpose", asy
   });
 
   // assert
-  assert.deepStrictEqual(resolved, GENERAL_PURPOSE);
+  assert.deepStrictEqual(resolved, "unreadable");
   assert.deepStrictEqual(logged, [
-    "[fork] Forked command demo-fork: agent 'demo:reviewer' did not read (TypeError), running on 'general-purpose'",
+    "[fork] Forked command demo-fork: agent 'demo:reviewer' did not read (TypeError), so the fork failed",
   ]);
 });
 
-test("D-RG6-03: a generated file that does not parse runs as general-purpose", async (t) => {
+test("D-RG6-03: a generated file that does not parse is unreadable", async (t) => {
   // arrange
   const environment = await environmentOf(t);
   await installAgents(scopeRoot(environment, "user"), [
@@ -363,13 +363,13 @@ test("D-RG6-03: a generated file that does not parse runs as general-purpose", a
   });
 
   // assert
-  assert.deepStrictEqual(resolved, GENERAL_PURPOSE);
+  assert.deepStrictEqual(resolved, "unreadable");
   assert.deepStrictEqual(logged, [
-    "[fork] Forked command demo-fork: agent 'demo:reviewer' did not read (YAMLParseError), running on 'general-purpose'",
+    "[fork] Forked command demo-fork: agent 'demo:reviewer' did not read (YAMLParseError), so the fork failed",
   ]);
 });
 
-test("D-RG6-03: a generated file that is missing runs as general-purpose", async (t) => {
+test("D-RG6-03: a generated file that is missing is unreadable", async (t) => {
   // arrange
   const environment = await environmentOf(t);
   const root = scopeRoot(environment, "user");
@@ -387,9 +387,9 @@ test("D-RG6-03: a generated file that is missing runs as general-purpose", async
   });
 
   // assert
-  assert.deepStrictEqual(resolved, GENERAL_PURPOSE);
+  assert.deepStrictEqual(resolved, "unreadable");
   assert.deepStrictEqual(logged, [
-    "[fork] Forked command demo-fork: agent 'demo:reviewer' did not read (Error), running on 'general-purpose'",
+    "[fork] Forked command demo-fork: agent 'demo:reviewer' did not read (Error), so the fork failed",
   ]);
 });
 
@@ -412,8 +412,69 @@ test("OBS-01: a thrown value that is no error is named by its type", async (t) =
   );
 
   // assert
-  assert.deepStrictEqual(resolved, GENERAL_PURPOSE);
+  assert.deepStrictEqual(resolved, "unreadable");
   assert.deepStrictEqual(logged, [
-    "[fork] Forked command demo-fork: agent 'demo:reviewer' did not read (string), running on 'general-purpose'",
+    "[fork] Forked command demo-fork: agent 'demo:reviewer' did not read (string), so the fork failed",
   ]);
+});
+
+test("D-RG6-03: a project agents index that does not read hides the user scope's copy", async (t) => {
+  // arrange
+  const environment = await environmentOf(t);
+  await installAgents(scopeRoot(environment, "user"), [reviewer("user")]);
+  await writeIndexText(scopeRoot(environment, "project"), "{ not json");
+
+  // act
+  const resolved = await resolveForkAgent("demo-fork", "demo:reviewer", {
+    cwd: environment.cwd,
+    projectTrusted: true,
+  });
+
+  // assert
+  assert.deepStrictEqual(resolved, "unreadable");
+});
+
+test("D-RG6-03: a project agent runs although the user agents index does not read", async (t) => {
+  // arrange
+  const environment = await environmentOf(t);
+  await installAgents(scopeRoot(environment, "project"), [reviewer("project")]);
+  await writeIndexText(scopeRoot(environment, "user"), "{ not json");
+
+  // act
+  const resolved = await resolveForkAgent("demo-fork", "demo:reviewer", {
+    cwd: environment.cwd,
+    projectTrusted: true,
+  });
+
+  // assert
+  assert.deepStrictEqual(resolved, {
+    claudeName: "demo:reviewer",
+    definition: reviewerCopy("project"),
+  });
+});
+
+test("AG-4: an agents index whose row was dropped cannot say that an agent does not exist", async (t) => {
+  // arrange
+  const environment = await environmentOf(t);
+  await installAgents(scopeRoot(environment, "user"), [reviewer("user")]);
+  await writeIndexText(
+    scopeRoot(environment, "project"),
+    JSON.stringify({ schemaVersion: 1, agents: [{ plugin: "demo" }] }),
+  );
+  const logged = captureDebugLog(t);
+
+  // act
+  const resolved = await resolveForkAgent("demo-fork", "demo:reviewer", {
+    cwd: environment.cwd,
+    projectTrusted: true,
+  });
+
+  // assert
+  assert.deepStrictEqual(resolved, "unreadable");
+  assert.deepStrictEqual(
+    logged.filter((line) => line.startsWith("[fork]")),
+    [
+      "[fork] Forked command demo-fork: agent 'demo:reviewer' did not read (the project scope's agents index holds a dropped row), so the fork failed",
+    ],
+  );
 });

@@ -12,6 +12,7 @@ import {
   setForkLaunch,
 } from "../../../extensions/pi-claude-marketplace/orchestrators/fork/fork-launch.ts";
 import { createAgentGuard } from "../../../extensions/pi-claude-marketplace/orchestrators/fork/hook-guard.ts";
+import { captureDebugLog } from "../../platform/debug-log-capture.ts";
 import { projectContext, quietContext } from "../run-settings/tool-call-doubles.ts";
 
 const NAME = "pcm-judge-1";
@@ -150,8 +151,9 @@ test("a path-specific Read rule excludes every inspection tool before the guard 
   verify(ctx);
 });
 
-test("a missing child entry prevents registration", () => {
+test("a missing child entry prevents registration", (t) => {
   // arrange
+  const lines = captureDebugLog(t);
   const slot = {};
   const acquire = createAgentGuard(() => [], { slot, entryExists: () => false });
 
@@ -161,10 +163,12 @@ test("a missing child entry prevents registration", () => {
   // assert
   assert.strictEqual(guard, undefined);
   assert.deepStrictEqual(slot, {});
+  assert.deepStrictEqual(lines, ["[hooks] agent guard refused: the child entry is missing"]);
 });
 
-test("a duplicate hook launch cannot displace the first or claim its confirmation", () => {
+test("a duplicate hook launch cannot displace the first or claim its confirmation", (t) => {
   // arrange
+  const lines = captureDebugLog(t);
   const slot = {};
   const acquire = createAgentGuard(() => [], { slot });
   const first = acquire(NAME, quietContext());
@@ -186,6 +190,10 @@ test("a duplicate hook launch cannot displace the first or claim its confirmatio
   assert.strictEqual(first?.loaded(), false);
   assert.strictEqual(next?.current(), true);
   assert.strictEqual(forkLaunchLoaded(NAME, slot), false);
+  assert.deepStrictEqual(lines, [
+    "[hooks] agent guard refused: the launch could not be set",
+    "[hooks] agent guard refused: the loaded marks cannot be trusted",
+  ]);
 });
 
 test("a replaced registration invalidates the old guard without losing the replacement", () => {
@@ -241,9 +249,9 @@ for (const [label, value] of [
   });
 }
 
-for (const [label, slot] of [
-  ["launch map", { [LAUNCHES]: 1 }],
-  ["mark set", { [MARKS]: {} }],
+for (const [label, slot, reason] of [
+  ["launch map", { [LAUNCHES]: 1 }, "the launch could not be set"],
+  ["mark set", { [MARKS]: {} }, "the loaded marks cannot be trusted"],
   [
     "throwing slot",
     new Proxy(
@@ -254,10 +262,25 @@ for (const [label, slot] of [
         },
       },
     ),
+    "Error",
+  ],
+  [
+    "slot that throws a value that is no error",
+    new Proxy(
+      {},
+      {
+        get(): never {
+          // eslint-disable-next-line @typescript-eslint/only-throw-error -- the refusal names a thrown value by its type
+          throw "unreadable";
+        },
+      },
+    ),
+    "string",
   ],
 ] as const) {
-  test(`a hook guard refuses an unreadable registry with a bad ${label}`, () => {
+  test(`a hook guard refuses an unreadable registry with a bad ${label}`, (t) => {
     // arrange
+    const lines = captureDebugLog(t);
     const acquire = createAgentGuard(() => [], { slot });
 
     // act
@@ -265,11 +288,13 @@ for (const [label, slot] of [
 
     // assert
     assert.strictEqual(guard, undefined);
+    assert.deepStrictEqual(lines, [`[hooks] agent guard refused: ${reason}`]);
   });
 }
 
-test("a failed registration read leaves no launch behind", () => {
+test("a failed registration read leaves no launch behind", (t) => {
   // arrange
+  const lines = captureDebugLog(t);
   const registry = new Map<string, unknown>();
   const slot = { [LAUNCHES]: registry };
   const acquire = createAgentGuard(() => [], { slot });
@@ -281,4 +306,5 @@ test("a failed registration read leaves no launch behind", () => {
   // assert
   assert.strictEqual(guard, undefined);
   assert.strictEqual(registry.has(NAME), false);
+  assert.deepStrictEqual(lines, ["[hooks] agent guard refused: the launch did not read back"]);
 });

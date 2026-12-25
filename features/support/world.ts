@@ -520,6 +520,9 @@ export class ScenarioWorld extends World {
   // unseen. The steps that state the fields of every result call
   // `markResultsCompared()`.
   uncomparedSessionResults: readonly string[] = [];
+  // The faults that a turn which runs a tool must hold, one record for each.
+  // The `Given` that adds the source of a fault states them.
+  expectedTurnFaults: readonly string[] = [];
   // A TUI message may produce background notices; its assertion compares the complete set.
   uncomparedTuiNotices = false;
   // Where the TUI output stood when the scenario sent its message, so a notice

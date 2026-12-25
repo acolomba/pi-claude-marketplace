@@ -7075,8 +7075,9 @@ describe("agent registration during dispatch", () => {
     "Pi refusal",
     "expired context",
   ]) {
-    test(`rejects the pending verdict and skips the queued agent after ${change}`, async () => {
+    test(`rejects the pending verdict and skips the queued agent after ${change}`, async (t) => {
       // arrange
+      const diagnostics = captureDebugLog(t);
       const runtime = createHooksRuntime();
       const ctx = createExtensionContext("/workspace/agent");
       const controller = new AbortController();
@@ -7153,6 +7154,13 @@ describe("agent registration during dispatch", () => {
       // assert
       assert.deepStrictEqual(agents, ["active"]);
       assert.deepStrictEqual(authority, [true, false]);
+      assert.deepStrictEqual(
+        diagnostics.filter((line) => line.includes("ended registration")),
+        [
+          "[hooks] agent: dropped the answer of a check of an ended registration",
+          "[hooks] agent: dropped a queued check of an ended registration",
+        ],
+      );
       assert.deepStrictEqual(
         outcomes.filter(({ entry }) => entry.handlerDecl.type === "agent"),
         change === "reload"
@@ -7974,8 +7982,9 @@ describe("prompt concurrency per event", () => {
   });
 
   for (const change of ["abort", "reload", "trust loss", "Pi refusal", "invalid context"]) {
-    test(`skips queued prompts after ${change}`, async () => {
+    test(`skips queued prompts after ${change}`, async (t) => {
       // arrange
+      const diagnostics = captureDebugLog(t);
       const runtime = createHooksRuntime();
       const controller = new AbortController();
       const ctx = createExtensionContext("/workspace/stale");
@@ -8036,6 +8045,13 @@ describe("prompt concurrency per event", () => {
       assert.deepStrictEqual(
         outcomes.slice(12).map((outcome) => outcome.result),
         change === "reload" ? [] : [{ kind: "noop" }, { kind: "noop" }],
+      );
+      assert.deepStrictEqual(
+        diagnostics.filter((line) => line.includes("ended registration")),
+        Array.from(
+          { length: 2 },
+          () => "[hooks] prompt: dropped a queued check of an ended registration",
+        ),
       );
     });
   }

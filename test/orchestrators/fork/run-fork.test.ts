@@ -2249,3 +2249,26 @@ test("D-FCH-04: a limited fork whose child did not load its entry reports its st
     ],
   );
 });
+
+for (const waits of [true, false]) {
+  test(`D-RG6-03: a fork ${waits ? "that waits" : "in the background"} whose plugin agent cannot be read fails and registers nothing`, async (t) => {
+    // arrange
+    const cwd = await reviewerScope(t);
+    await writeFile(
+      path.join(process.env.PI_CODING_AGENT_DIR ?? "", "pi-claude-marketplace/agents-index.json"),
+      "{ not json",
+    );
+    const { bus, runner } = runnerOn({ owner: "registered", answer: "terminal", terminal: DONE });
+
+    // act
+    const end = await runner.run({ ...START, cwd, fork: { agent: "demo:reviewer", waits } }, CTX);
+
+    // assert
+    assert.deepStrictEqual(end, {
+      kind: "result",
+      status: "failed",
+      text: "The installed agent of this fork cannot be read, so the fork failed.",
+    });
+    assert.deepStrictEqual(bus.emitted, []);
+  });
+}

@@ -97,7 +97,8 @@ function skillHookWarnings(
  * frontmatter sets, in frontmatter key order, then the D-RG5-06 line for an
  * own `effort` value that does not apply, then the D-RG6-07 line for an own
  * `context` value other than `fork`, under which the body runs in the main
- * session. The last line explains why skill hooks failed to parse or names
+ * session, then the line for the first `disallowed-tools` entry that is not
+ * text. The last line explains why skill hooks failed to parse or names
  * events that do not run from a skill (D-RG10-04).
  *
  * Some fields Pi ignores are not listed. `allowed-tools` only grants tools,
@@ -130,6 +131,17 @@ export function invocationFieldWarnings(
   if (context !== undefined && context !== "fork") {
     warnings.push(
       `[${sourceName}] unknown context value ${shownValue(context)} -- the body runs in the main session`,
+    );
+  }
+
+  // D-RG5-04: a `disallowed-tools` entry that is not text, such as the mapping
+  // that YAML reads from `Bash(rm: x)`, names no tool.
+  const unread = [setValue(frontmatter, "disallowed-tools")]
+    .flat()
+    .find((entry) => entry !== undefined && entry !== null && typeof entry !== "string");
+  if (unread !== undefined) {
+    warnings.push(
+      `[${sourceName}] unknown disallowed-tools value ${shownValue(unread)} -- it limits no tool`,
     );
   }
 

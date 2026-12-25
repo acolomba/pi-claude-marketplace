@@ -432,6 +432,25 @@ test("D-CF2-02: logs the scope root whose state cannot be read", async (t) => {
   verify(pi);
 });
 
+for (const { label, states, unread } of [
+  { label: "both scope states read", states: [AGENT_DIR, PROJECT_ROOT], unread: false },
+  { label: "the user scope state cannot be read", states: [PROJECT_ROOT], unread: true },
+  { label: "the project scope state cannot be read", states: [AGENT_DIR], unread: true },
+]) {
+  test(`D-RG5-04: the table says incomplete ${String(unread)} when ${label}`, async () => {
+    // arrange
+    const pi = piWith([]);
+    const readable = Object.fromEntries(states.map((root) => [root, stateWith({})]));
+
+    // act
+    const names = await loadPluginNames(pi, CWD, true, dependencies(readable, {}));
+
+    // assert
+    assert.strictEqual(names.incomplete, unread);
+    verify(pi);
+  });
+}
+
 test("D-CF2-02: logs the staged file that cannot be read", async (t) => {
   // arrange
   const diagnostics = captureDebugLog(t);
@@ -453,6 +472,33 @@ test("D-CF2-02: logs the staged file that cannot be read", async (t) => {
   ]);
   verify(pi);
 });
+
+for (const { label, files } of [
+  { label: "no longer reads", files: {} },
+  { label: "no longer parses", files: { "demo-broken": "---\nname: [\n---\n" } },
+]) {
+  test(`D-RG5-04: a table is incomplete when a loaded staged file ${label}`, async () => {
+    // arrange
+    const file = stagedPath(PROJECT_ROOT, "demo-broken");
+    const pi = piWith([skillCommand("demo-broken", file)]);
+    const contents = Object.fromEntries(Object.values(files).map((text) => [file, text] as const));
+
+    // act
+    const names = await loadPluginNames(
+      pi,
+      CWD,
+      true,
+      dependencies(
+        { [AGENT_DIR]: stateWith({}), [PROJECT_ROOT]: stateWith({ demo: ["demo-broken"] }) },
+        contents,
+      ),
+    );
+
+    // assert
+    assert.strictEqual(names.incomplete, true);
+    verify(pi);
+  });
+}
 
 // The invariant: every stored name of every loaded skill maps to that skill
 // unless a command of another source or an earlier claim holds it.
@@ -1168,6 +1214,7 @@ function namesWith(alias: string): PluginNames {
     commands: new Set(),
     commandClaudeNames: new Map(),
     notUserInvocable: new Set(),
+    incomplete: false,
   };
 }
 
@@ -1398,3 +1445,27 @@ for (const { written, argumentHint } of [
     verify(pi);
   });
 }
+
+test("D-RG5-04: the name cache does not keep an incomplete table", async () => {
+  // arrange
+  const pi = mock<ExtensionAPI>({ exactParams: true, name: "extension API" });
+  let loads = 0;
+  const cache = createPluginNamesCache(pi, () => {
+    loads += 1;
+    return Promise.resolve({ ...namesWith(`demo:${loads}`), incomplete: loads === 1 });
+  });
+
+  // act
+  const tables = [
+    await cache.get(CWD, true),
+    await cache.get(CWD, true),
+    await cache.get(CWD, true),
+  ];
+
+  // assert
+  assert.deepStrictEqual(
+    { loads, unread: tables.map((names) => names.incomplete) },
+    { loads: 2, unread: [true, false, false] },
+  );
+  verify(pi);
+});

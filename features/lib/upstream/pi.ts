@@ -9,6 +9,8 @@
  * - a tool call whose arguments Pi's validation refuses reads as
  *   `invalid arguments: <path>, <path>`: the refused argument paths, which
  *   are the tool's parameter names, each once and sorted.
+ * - a turn fault that refuses a message with no delivery mode, sent while the
+ *   agent runs, reads as `UNQUEUED_MESSAGE_REFUSED`.
  */
 
 // Pi ends a partial read with one bracketed line on its own, after a blank
@@ -61,4 +63,14 @@ export function projectArgumentValidationFailure(tool: string, text: string): st
 
   const sorted = [...new Set(paths)].sort((left, right) => left.localeCompare(right));
   return `invalid arguments: ${sorted.join(", ")}`;
+}
+
+/** The fault of a turn in which Pi refused a message that names no delivery mode. */
+export const UNQUEUED_MESSAGE_REFUSED = "{message with no delivery mode refused}";
+
+const UNQUEUED_REFUSAL_PATTERN = /^Agent is already processing\. Specify streamingBehavior\b/u;
+
+/** The text of one turn fault as a step states it. */
+export function projectTurnFault(error: string): string {
+  return UNQUEUED_REFUSAL_PATTERN.test(error) ? UNQUEUED_MESSAGE_REFUSED : error;
 }

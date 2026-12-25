@@ -14,6 +14,7 @@ import assert from "node:assert/strict";
 import { DIALOG_METHODS } from "../pi-process.ts";
 import { promptDisposition } from "../pi-rpc.ts";
 import { readLogLengths, readLogLinesSince } from "../turn-records.ts";
+import { projectTurnFault } from "../upstream/pi.ts";
 
 import { modelCallsOf } from "./script.ts";
 
@@ -77,6 +78,7 @@ export async function runPromptTurn(
  * Waits for the end of the turn of `prompt`, which Pi took with
  * `disposition`, and returns the turn from `start` on. Fails when the turn
  * ends aborted, faults, or calls the model past the end of its script.
+ * `expected` names the faults that the turn must hold, one record for each.
  */
 export async function finishPromptTurn(
   pi: PiProcess,
@@ -84,6 +86,7 @@ export async function finishPromptTurn(
   prompt: string,
   disposition: string,
   start: TurnStart,
+  expected: readonly string[] = [],
 ): Promise<PromptTurn> {
   if (disposition !== "handled") {
     const settled = await pi.waitForRecord(
@@ -95,7 +98,13 @@ export async function finishPromptTurn(
   }
 
   const records = pi.recordsSince(start.from);
-  assert.deepStrictEqual(records.filter(isTurnFault), []);
+  const faults = records.filter(isTurnFault);
+  assert.deepStrictEqual(
+    faults.map((record) =>
+      typeof record.error === "string" ? projectTurnFault(record.error) : record,
+    ),
+    expected,
+  );
   const logs = await readLogLinesSince(harness, start.lengths);
   const overflow = modelCallsOf(logs).filter((call) => call.overflow);
   assert.deepStrictEqual(

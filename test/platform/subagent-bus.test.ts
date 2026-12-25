@@ -910,8 +910,9 @@ for (const { label, payload } of [
   },
   { label: "a getter that throws", payload: THROWING_GETTER },
 ]) {
-  test(`T-06-01: a response with ${label} resolves nothing`, async () => {
+  test(`T-06-01: a response with ${label} settles as failed, with one debug line`, async (t) => {
     // arrange
+    const lines = captureDebugLog(t);
     const bus = createSubagentBusFake({ answer: "started" });
     const delegation = delegate(bus, DELEGATION);
     assert.strictEqual(delegation.kind, "answered");
@@ -922,13 +923,30 @@ for (const { label, payload } of [
 
     // assert
     assert.deepStrictEqual(await delegation.response, {
-      status: "cancelled",
+      status: "failed",
       text: "",
-      error: undefined,
+      error: "pi-subagents sent a response that cannot be read.",
       runId: undefined,
     });
+    assert.deepStrictEqual(lines, ["[fork] delegation r-1 response malformed"]);
   });
 }
+
+test("T-06-01: a response of another run that cannot be read does not settle the delegation", async (t) => {
+  // arrange
+  const lines = captureDebugLog(t);
+  const bus = createSubagentBusFake({ answer: "started" });
+  const delegation = delegate(bus, DELEGATION);
+  assert.strictEqual(delegation.kind, "answered");
+
+  // act
+  bus.emitRaw(RESPONSE, { ...IDS, nodeId: "another", status: "unknown" });
+  bus.respond("r-1", { status: "cancelled" });
+
+  // assert
+  assert.strictEqual((await delegation.response).status, "cancelled");
+  assert.deepStrictEqual(lines, []);
+});
 
 test("T-06-01: a started event with a getter that throws does not answer the delegation", () => {
   // arrange

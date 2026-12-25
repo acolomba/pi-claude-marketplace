@@ -6,6 +6,7 @@ import { delegateAgent, type AgentCheck } from "./agent-delegation.ts";
 import { recordAgentUsage } from "./agent-usage.ts";
 import { selectPromptModel } from "./hook-model.ts";
 import { buildPayload } from "./hook-payload.ts";
+import { createHookToolView } from "./mcp-tool-view.ts";
 import { promptInput } from "./prompt-request.ts";
 import { serializeWithTruncation } from "./spawn-helpers.ts";
 import { resolveTimeoutSeconds } from "./timeout.ts";
@@ -153,6 +154,9 @@ export async function dispatchAgentHook(
       instruction: systemPrompt(entry.claudeEvent, context.transcriptPath),
       model: `${model.provider}/${model.id}`,
       current: owner.current,
+      // A source that could not be read proves nothing against pi-subagents.
+      companionLoaded: async () =>
+        (await createHookToolView(pi).agentToolProof("subagent")) !== "foreign",
       signal: owner.signal,
       track: (pending) => {
         // A reported charge belongs to this session even if the rule lost authority.

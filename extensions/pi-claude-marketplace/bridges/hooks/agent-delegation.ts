@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 
 import { delegate, registerRuntimeAgent } from "../../platform/subagent-bus.ts";
+import { hookDebugLog } from "../../shared/debug-log.ts";
 
 import { withHookDeadline } from "./abort.ts";
 
@@ -30,6 +31,8 @@ export interface AgentCheck {
   readonly seconds: number;
   readonly signal: AbortSignal;
   readonly current: () => boolean;
+  /** Whether pi-subagents is loaded and supplies the `subagent` tool. */
+  readonly companionLoaded: () => Promise<boolean>;
   readonly track: ((promise: Promise<unknown>) => void) | undefined;
 }
 
@@ -154,7 +157,11 @@ async function runChild(
   }
 }
 
-/** Runs a guarded foreground check. An absent owner or stale launch has no outcome. */
+/**
+ * Runs a guarded foreground check. A stale launch has no outcome, and so does a
+ * check without pi-subagents. A loaded pi-subagents that does not answer the
+ * registration is a failure (D-RG17-13).
+ */
 export async function delegateAgent(
   events: PiEventBus,
   ctx: ExtensionContext,
@@ -187,7 +194,12 @@ export async function delegateAgent(
 
   if (registration.kind !== "registered") {
     guard.release();
-    return registration.kind === "refused" ? "registration" : undefined;
+    if (registration.kind === "refused" || (await check.companionLoaded())) {
+      return "registration";
+    }
+
+    hookDebugLog("agent: skipped check without pi-subagents");
+    return undefined;
   }
 
   let released = false;

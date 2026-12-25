@@ -396,3 +396,27 @@ Feature: Hook agent outcomes
     Then pi's terminal comes to show "aborted"
     Then the agent hook "check" is cancelled after 0 tool calls
     Then the project has no file "marker"
+
+  Scenario: A loaded pi-subagents that does not answer the registration is reported
+    Given pi runs the agent hook companion whose registration answer never arrives
+    Given the published plugin "demo" of the marketplace "fixtures" has these hooks, each recording its runs:
+      | name  | event      | matcher | type  | prompt               | model       | timeout | continue on block |
+      | check | PreToolUse | Bash    | agent | [[check]] $ARGUMENTS | faux/faux-1 | 30      |                   |
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply | tool | arguments                                          |
+      |       | bash | {"command":"printf ran >> marker && printf ready"} |
+      | Done. |      |                                                    |
+    When the user prompts "run the action"
+    Then the model receives these calls:
+      | call | role        | text                                                              |
+      | 1    | user        | run the action                                                    |
+      | 2    | user        | run the action                                                    |
+      | 2    | assistant   | tool call bash {"command":"printf ran >> marker && printf ready"} |
+      | 2    | tool result | bash returned: ready                                              |
+    Then the project file "marker" has the text "ran" after a tool hook
+    Then the hooks show the user these messages:
+      | severity | text                                                                                                                         |
+      | info     | PreToolUse:Bash hook error: demo@fixtures agent hook: The agent could not be registered. The hook did not check this action. |

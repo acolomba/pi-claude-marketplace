@@ -56,6 +56,8 @@ import {
   writeModelScript,
 } from "../lib/scripted-model/script.ts";
 import { readLogLengths, waitForLogLines } from "../lib/turn-records.ts";
+import { UNQUEUED_SENDER_EXTENSION } from "../lib/unqueued-sender.ts";
+import { UNQUEUED_MESSAGE_REFUSED } from "../lib/upstream/pi.ts";
 import { PROFILE_PI_START_TIMEOUT_MS, SCRIPTED_TUI_READY_MS } from "../support/world.ts";
 
 import type { RunTokens } from "../lib/run-tokens.ts";
@@ -202,6 +204,17 @@ Given(
       models: [model],
       extraExtensions: [INPUT_REWRITER_EXTENSION],
     });
+  },
+);
+
+// D-RG5-01: Pi runs the `input` handlers of this message and then refuses it,
+// while a queued typed start waits for its message.
+Given(
+  "pi runs with the scripted model and an extension that sends a message with no delivery mode after each tool result, which pi refuses",
+  { timeout: PROFILE_PI_START_TIMEOUT_MS },
+  async function (this: ScenarioWorld) {
+    await this.usePiWithProfile({ companions: [], extraExtensions: [UNQUEUED_SENDER_EXTENSION] });
+    this.expectedTurnFaults = [UNQUEUED_MESSAGE_REFUSED];
   },
 );
 
@@ -562,7 +575,9 @@ async function promptAndActWhileToolRuns(
   await promptUntilToolMarker(world.pi, prompt, markerFile);
   await act();
   await rm(markerFile, { force: true });
-  world.recordTurn(await finishPromptTurn(world.pi, harness, prompt, "started", start));
+  world.recordTurn(
+    await finishPromptTurn(world.pi, harness, prompt, "started", start, world.expectedTurnFaults),
+  );
 }
 
 When(
@@ -621,7 +636,7 @@ async function promptAndSteerWhileToolRuns(
   marker: string,
   disposition: string,
 ): Promise<void> {
-  await promptAndActWhileToolRuns(world, text, marker, async () => {
+  async function steer(): Promise<void> {
     const steered = await world.pi.request({
       type: "prompt",
       message: expandTokens(steerText, world.tokens),
@@ -632,7 +647,9 @@ async function promptAndSteerWhileToolRuns(
       disposition,
       JSON.stringify(steered.response),
     );
-  });
+  }
+
+  await promptAndActWhileToolRuns(world, text, marker, steer);
 }
 
 // D-RG5-01: the steer is queued while the tool still runs, so it joins the

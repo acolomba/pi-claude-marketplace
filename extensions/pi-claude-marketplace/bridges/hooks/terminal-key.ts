@@ -28,7 +28,7 @@ const CSI = `${ESC}[[]`;
 
 // Each pattern matches one report at the start of the rest of the chunk.
 const TERMINAL_REPORTS: readonly RegExp[] = [
-  new RegExp(String.raw`^${CSI}[IO]`),
+  new RegExp(`^${CSI}[IO]`),
   new RegExp(String.raw`^${CSI}<\d+;\d+;\d+[Mm]`),
   new RegExp(String.raw`^${CSI}M[\s\S]{3}`),
   new RegExp(String.raw`^${CSI}\d+(?:;\d+)*t`),

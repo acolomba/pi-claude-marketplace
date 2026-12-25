@@ -1,6 +1,7 @@
 import { statSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
+import { hookDebugLog } from "../../shared/debug-log.ts";
 import { createLimitCompiler, namedRules } from "../run-settings/limit-rules.ts";
 
 import {
@@ -29,6 +30,12 @@ function snapshot(openLimits: () => readonly string[]): string[] {
   }
 
   return copy;
+}
+
+// OBS-01: why one check got no guard. No rule, path, or error text.
+function refused(reason: string): ReturnType<NonNullable<HooksRuntime["acquireAgentGuard"]>> {
+  hookDebugLog(`agent guard refused: ${reason}`);
+  return undefined;
 }
 
 // A path rule cannot be represented by a native tool name. Remove every
@@ -69,8 +76,12 @@ export function createAgentGuard(
   return (name, ctx) => {
     try {
       const marks: unknown = Reflect.get(slot, FORK_LAUNCH_LOADED_KEY);
-      if (!entryExists() || (marks !== undefined && (!(marks instanceof Set) || marks.has(name)))) {
-        return undefined;
+      if (!entryExists()) {
+        return refused("the child entry is missing");
+      }
+
+      if (marks !== undefined && (!(marks instanceof Set) || marks.has(name))) {
+        return refused("the loaded marks cannot be trusted");
       }
 
       const active = snapshot(openLimits);
@@ -80,13 +91,13 @@ export function createAgentGuard(
       // hook would give no verdict.
       const rules = [...new Set([...namedRules(active), "Agent", "Workflow"])];
       if (setForkLaunch(name, { rules }, slot) !== "set") {
-        return undefined;
+        return refused("the launch could not be set");
       }
 
       const registered = readForkLaunch(name, slot);
       if (registered.kind !== "launch") {
         deleteForkLaunch(name, slot);
-        return undefined;
+        return refused("the launch did not read back");
       }
 
       const launch = registered.launch;
@@ -119,8 +130,8 @@ export function createAgentGuard(
           }
         },
       };
-    } catch {
-      return undefined;
+    } catch (error: unknown) {
+      return refused(error instanceof Error ? error.name : typeof error);
     }
   };
 }

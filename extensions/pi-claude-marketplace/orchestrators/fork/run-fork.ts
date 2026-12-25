@@ -48,7 +48,8 @@
 // one debug line.
 //
 // D-RG6-03 / D-RG6-04: the fork runs on the agent its frontmatter names, and
-// the skill's effort wins over that agent's own thinking level.
+// the skill's effort wins over that agent's own thinking level. A plugin agent
+// that cannot be read fails the fork in both lanes, and nothing registers.
 //
 // D-RG7-06: the start's model, which the edge resolved from Pi's registry,
 // wins over that agent's own model in both lanes. The definition names it as
@@ -193,6 +194,8 @@ const MAX_SPAWN_BINDINGS_BYTES = 16_384;
 
 const ENTRY_MISSING =
   "The file fork-child.ts of this extension is missing, so a fork with tool limits cannot run.";
+
+const AGENT_UNREADABLE = "The installed agent of this fork cannot be read, so the fork failed.";
 
 const CHILD_NOT_LOADED = "The child of this fork did not load its tool limits, so the fork failed.";
 
@@ -620,7 +623,7 @@ export function createForkRunner(
     const stillRunning = [...running].some(({ name }) => name === start.name);
     const waits = forkLane(start.fork, start.mode, stillRunning) === "wait";
     const withEntry = await entryExists();
-    const { claudeName, definition } = await resolveForkAgent(start.name, start.fork.agent, start);
+    const forkAgent = await resolveForkAgent(start.name, start.fork.agent, start);
     // T-06-02: a shutdown or a stop can come while the entry file or the
     // agent file is read, before a delegation is open to cancel.
     if (shutdowns !== shutdownsAtStart) {
@@ -631,6 +634,11 @@ export function createForkRunner(
       return STOPPED;
     }
 
+    if (forkAgent === "unreadable") {
+      return { kind: "result", status: "failed", text: AGENT_UNREADABLE };
+    }
+
+    const { claudeName, definition } = forkAgent;
     const rules = launchRules(start, openLimits);
     if (!withEntry && rules.length > 0) {
       return { kind: "result", status: "failed", text: ENTRY_MISSING };

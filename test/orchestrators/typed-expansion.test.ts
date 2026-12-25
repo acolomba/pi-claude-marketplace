@@ -56,6 +56,7 @@ const NAMES: PluginNames = {
   commands: new Set(["demo:cmd"]),
   commandClaudeNames: new Map(),
   notUserInvocable: new Set(),
+  incomplete: false,
 };
 
 /** Pi, answering `getCommands()` once with `commands`. */
@@ -371,6 +372,7 @@ const REFUSING_NAMES: PluginNames = {
   ]),
   commands: new Set(["demo:cmd", "demo:hidden"]),
   notUserInvocable: new Set(),
+  incomplete: false,
 };
 
 /** The reads of a refusal: the user scope root `/agent` and `files` by path, each path recorded in `reads`. */

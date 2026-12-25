@@ -19,6 +19,12 @@ for (const { name, url, patterns, allowed } of [
     allowed: true,
   },
   {
+    name: "ignores the default https port in a pattern",
+    url: "https://local.test/x",
+    patterns: ["https://local.test:443/*"],
+    allowed: true,
+  },
+  {
     name: "keeps a nondefault port",
     url: "https://local.test:8443/",
     patterns: ["https://local.test:443/"],

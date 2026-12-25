@@ -50,6 +50,7 @@ function prepare(cwd: string, rule: string, entryExists: boolean) {
       seconds: 10,
       signal: new AbortController().signal,
       current: () => true,
+      companionLoaded: () => Promise.resolve(false),
       track: undefined,
     });
   return { bus, run, slot };

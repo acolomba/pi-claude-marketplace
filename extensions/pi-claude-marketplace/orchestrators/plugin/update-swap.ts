@@ -1081,8 +1081,8 @@ function applyAllSuccessRecordFields(sRecord: PluginStateRecord, preflight: Plug
  *
  * Called AFTER `finalizeUpdateRecord`'s `withStateGuard` has already
  * committed the new record, so a throw here is post-commit hygiene, not a
- * finalize failure: state.json is already truthful, only the hot
- * cache/routing table is stale. Mirrors `uninstall.ts::dropCachedHooks` --
+ * finalize failure: state.json is already truthful. The old routes go first,
+ * so a later throw leaves the plugin with no routed hooks. Mirrors `uninstall.ts::dropCachedHooks` --
  * self-contained try/catch, debug-only log, never propagates -- so the
  * caller cannot mistake this for a `state finalize failed` outcome.
  */
@@ -1109,7 +1109,7 @@ async function refreshHooksCacheAfterUpdate(
     }
   } catch (cacheErr) {
     hookDebugLog(
-      `update: post-finalize cache/routing mutation failed for ${plugin}@${marketplace}: ${errorMessage(cacheErr)} -- hooks for this plugin remain stale until /reload rebuilds routing from state.json`,
+      `update: post-finalize cache/routing mutation failed for ${plugin}@${marketplace}: ${errorMessage(cacheErr)} -- hooks for this plugin may not run until /reload rebuilds routing from state.json`,
     );
   }
 }

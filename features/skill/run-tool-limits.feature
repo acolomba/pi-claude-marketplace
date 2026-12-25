@@ -1414,3 +1414,155 @@ Feature: Skill run tool limits
       | tool result | run_plugin_command failed: Skill execution blocked by permission rules                                                                                                                                                                                     |
       | assistant   | tool call run_plugin_command {"command":"demo:ship"}                                                                                                                                                                                                       |
       | tool result | run_plugin_command failed: Skill execution blocked by permission rules                                                                                                                                                                                     |
+
+  Scenario: A Skill name limit refuses a skill whose name cannot be read from a broken installation record (D-RG5-04)
+    Given pi runs with the scripted model
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the skill "guard" with this skill file:
+      """
+      ---
+      name: guard
+      description: Guards the plugin.
+      disallowed-tools: Skill(demo:review)
+      ---
+
+      Run nothing of the plugin.
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has the skill "review" with this skill file:
+      """
+      ---
+      name: review
+      description: Reviews the change.
+      ---
+
+      Review the change.
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project", which did not fail
+    Given the user has reloaded pi
+    Given the installation record of the project scope is not valid json
+    Given the scripted model plays these steps:
+      | reply    | tool | arguments                                                                                |
+      |          | read | {"path":"{project dir}/.pi/pi-claude-marketplace/resources/skills/demo-review/SKILL.md"} |
+      | Stopped. |      |                                                                                          |
+    When the user prompts "/skill:demo-guard"
+    Then the model call 2 receives these messages:
+      | role        | text                                                                                                                                                                                                                                                       |
+      | user        | <skill name="demo-guard" location="{project dir}/.pi/pi-claude-marketplace/resources/skills/demo-guard/SKILL.md">\nReferences are relative to {project dir}/.pi/pi-claude-marketplace/resources/skills/demo-guard.\n\nRun nothing of the plugin.\n</skill> |
+      | assistant   | tool call read {"path":"{project dir}/.pi/pi-claude-marketplace/resources/skills/demo-review/SKILL.md"}                                                                                                                                                    |
+      | tool result | read failed: Skill execution blocked by permission rules                                                                                                                                                                                                   |
+
+  Scenario: A queued skill keeps its limit when another extension sends a message with no delivery mode during the run (D-RG5-01)
+    Given pi runs with the scripted model and an extension that sends a message with no delivery mode after each tool result, which pi refuses
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the skill "guard" with this skill file:
+      """
+      ---
+      name: guard
+      description: Guards the notes.
+      disallowed-tools: Write
+      ---
+
+      Keep the notes as they are.
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project", which did not fail
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply | tool  | arguments                                                                                                           |
+      |       | bash  | {"command": "touch tool-running; i=0; while [ -e tool-running ] && [ $i -lt 200 ]; do sleep 0.1; i=$((i+1)); done"} |
+      |       | write | {"path":"notes.txt","content":"changed"}                                                                            |
+      | Kept. |       |                                                                                                                     |
+    When the user prompts "check the build" and steers with "/skill:demo-guard" once the running tool has created "tool-running"
+    Then the model call 3 receives these messages:
+      | role        | text                                                                                                                                                                                                                                                        |
+      | user        | check the build                                                                                                                                                                                                                                             |
+      | assistant   | tool call bash {"command":"touch tool-running; i=0; while [ -e tool-running ] && [ $i -lt 200 ]; do sleep 0.1; i=$((i+1)); done"}                                                                                                                           |
+      | tool result | bash returned: (no output)                                                                                                                                                                                                                                  |
+      | user        | <skill name="demo-guard" location="{project dir}/.pi/pi-claude-marketplace/resources/skills/demo-guard/SKILL.md">\nReferences are relative to {project dir}/.pi/pi-claude-marketplace/resources/skills/demo-guard.\n\nKeep the notes as they are.\n</skill> |
+      | assistant   | tool call write {"path":"notes.txt","content":"changed"}                                                                                                                                                                                                    |
+      | tool result | write failed: Permission to use Write has been denied.                                                                                                                                                                                                      |
+
+  Scenario Outline: A command rule judges <form> (D-RG5-04)
+    Given pi runs with the scripted model
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the skill "guard" with this skill file:
+      """
+      ---
+      name: guard
+      description: Guards the notes.
+      disallowed-tools: Bash(rm *)
+      ---
+
+      Keep the notes as they are.
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project", which did not fail
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply | tool | arguments   |
+      |       | bash | <arguments> |
+      | Done. |      |             |
+    When the user prompts "/skill:demo-guard"
+    Then the model call 2 receives these messages:
+      | role        | text                                                                                                                                                                                                                                                        |
+      | user        | <skill name="demo-guard" location="{project dir}/.pi/pi-claude-marketplace/resources/skills/demo-guard/SKILL.md">\nReferences are relative to {project dir}/.pi/pi-claude-marketplace/resources/skills/demo-guard.\n\nKeep the notes as they are.\n</skill> |
+      | assistant   | tool call bash <arguments>                                                                                                                                                                                                                                  |
+      | tool result | <result>                                                                                                                                                                                                                                                    |
+
+    Examples:
+      | form                                       | arguments                                                        | result                                                                                                           |
+      | the command after a quoted heredoc         | {"command":"cat <<$'EOF'\\nkept\\nEOF\\nrm -f nofile"}           | bash failed: Permission to use Bash with command cat <<$'EOF'\nkept\nEOF\nrm -f nofile has been denied.          |
+      | the command behind a quoted option         | {"command":"env \"A=1\" rm -f nofile"}                           | bash failed: Permission to use Bash with command env "A=1" rm -f nofile has been denied.                         |
+      | a group in a branch, which runs            | {"command":"if true; then { echo kept; } fi"}                    | bash returned: kept\n                                                                                            |
+      | the command after a redirected duration    | {"command":"timeout -- >f 5 rm -f nofile"}                       | bash failed: Permission to use Bash with command timeout -- >f 5 rm -f nofile has been denied.                   |
+      | a command that a heredoc in a $(...) hides | {"command":"x=$(cat <<EOF\\nkept\\nEOF rm -f nofile)\\nEOF\\n)"} | bash failed: Permission to use Bash with command x=$(cat <<EOF\nkept\nEOF rm -f nofile)\nEOF\n) has been denied. |
+
+  Scenario: A Skill name limit refuses a skill after a staged file of the plugin stops parsing (D-RG5-04)
+    Given pi runs with the scripted model
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the skill "guard" with this skill file:
+      """
+      ---
+      name: guard
+      description: Guards the plugin.
+      disallowed-tools: Skill(demo:review)
+      ---
+
+      Run nothing of the plugin.
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has the skill "review" with this skill file:
+      """
+      ---
+      name: review
+      description: Reviews the change.
+      ---
+
+      Review the change.
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project", which did not fail
+    Given the user has reloaded pi
+    Given the staged skill "demo-review" of the project scope no longer parses
+    Given the scripted model plays these steps:
+      | reply    | tool | arguments                                                                                |
+      |          | read | {"path":"{project dir}/.pi/pi-claude-marketplace/resources/skills/demo-review/SKILL.md"} |
+      | Stopped. |      |                                                                                          |
+    When the user prompts "/skill:demo-guard"
+    Then the model call 2 receives these messages:
+      | role        | text                                                                                                                                                                                                                                                       |
+      | user        | <skill name="demo-guard" location="{project dir}/.pi/pi-claude-marketplace/resources/skills/demo-guard/SKILL.md">\nReferences are relative to {project dir}/.pi/pi-claude-marketplace/resources/skills/demo-guard.\n\nRun nothing of the plugin.\n</skill> |
+      | assistant   | tool call read {"path":"{project dir}/.pi/pi-claude-marketplace/resources/skills/demo-review/SKILL.md"}                                                                                                                                                    |
+      | tool result | read failed: Skill execution blocked by permission rules                                                                                                                                                                                                   |

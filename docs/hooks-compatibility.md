@@ -338,7 +338,7 @@ The `source` of a switch (D-RG3-04):
 
 The bridge never sends `auto`, because Pi has no automatic model switch. Pi's `restore` source runs nothing.
 
-A switch that you make during the run of a skill or command with a `model` still runs the hooks, with the source of the table. A switch of this extension does not drop the hook context of your earlier switch, which still waits for the next request. The scenario `features/hook/model-switch.feature:286` proves the first case. The unit case "an own switch after a user's switch keeps the slot of the user's switch" in `test/bridges/hooks/model-switch.test.ts` proves the second. See [Model](skills-commands-compatibility.md#model).
+A switch that you make during the run of a skill or command with a `model` still runs the hooks, with the source of the table. A switch of this extension does not drop the hook context of your earlier switch, which still waits for the next request. The scenario `features/hook/model-switch.feature:289` proves the first case. The unit case "an own switch after a user's switch keeps the slot of the user's switch" in `test/bridges/hooks/model-switch.test.ts` proves the second. See [Model](skills-commands-compatibility.md#model).
 
 A resume runs the hooks after the `SessionStart` hooks of the resumed session, when the `SessionStart` source is `resume`. That is a launch with `--continue`, `--resume`, or `--session` on a saved session, or `/resume` inside Pi. Pi emits no `model_select` event on a resume, so the bridge compares three models:
 
@@ -456,7 +456,7 @@ The main session runs `SubagentStart` of a single child at the first live update
 - For a single child that fails before any live update reports it, no event runs. For one that succeeds before any update starts it, `SubagentStart` runs at the result, just before `SubagentStop`.
 - pi-subagents sends an update at most every 100 ms, so a short child can end before any update shows it running. Such a child starts at the first update that shows its end, or at the workflow's result, just before its end event, when its `subagent_launch` call passed and pi-subagents did not announce its run as a background run. Under a tool allowlist without `subagent_launch`, it runs neither event (SAGAP-07).
 - A final text whose last line in the session file is longer than 1 MiB is left out of `last_assistant_message`.
-- A background workflow whose children run in pi's own process (`asyncByDefault` set to `false`) gets no live update after the call's result. So the main session reads the run's status file every half second until the run ends, and runs from it the two events of each child that it observes. The hooks can run up to half a second after the child starts or ends. The launch of the next child reads the file once before its `PreToolUse` hooks, so the order of the events stays the order of Claude Code. The two outputs do not reach the child, as for any child that the main session observes (SAGAP-01). The bridge stops reading at the read that shows the run ended, at a bridge load, when it drops the call, or after 20 reads in a row that find no status. Children that run in runners run their own events.
+- A background workflow whose children run in pi's own process (`asyncByDefault` set to `false`) gets no live update after the call's result. So the main session reads the run's status file every half second until the run ends, and runs from it the two events of each child that it observes. The hooks can run up to half a second after the child starts or ends. The launch of the next child reads the file once before its `PreToolUse` hooks, so the order of the events stays the order of Claude Code. The two outputs do not reach the child, as for any child that the main session observes (SAGAP-01). The bridge stops reading at the read that shows the run ended, when you quit, reload, or leave the session, when it drops the call, or after 20 reads in a row that find no status. Children that run in runners run their own events.
 - While a child runs that can still run its own `SubagentStart`, the main session waits. If the child ends with no mark, `SubagentStart` runs just before its end event.
 - The bridge follows at most 64 foreground calls at a time. A workflow call counts once, with all its in-process children. The bridge drops the call that has gone longest without an update, with a debug line.
 
@@ -474,14 +474,14 @@ A skill or command with `context: fork` runs in a pi-subagents child that this e
 
 The scenarios in [`features/skill/fork.feature`](../features/skill/fork.feature) prove these rows:
 
-- `features/skill/fork.feature:344`: a waiting fork runs `SubagentStart` and `SubagentStop`, with Claude Code's agent name and the child's session id.
-- `features/skill/fork.feature:381`: a failed waiting fork runs `StopFailure`.
-- `features/skill/fork.feature:546`: a background fork's child runs its hooks with Claude Code's agent name.
-- `features/skill/fork.feature:619`: a real background fork's child runs `SubagentStart`, `PreToolUse`, and `SubagentStop`.
-- `features/skill/fork.feature:896`: a waiting fork's child runs its tool hooks with Claude Code's agent name.
-- `features/skill/fork.feature:933`: a waiting fork refuses a call that a hook rewrote into one that `disallowed-tools` names.
-- `features/skill/fork.feature:972`: a waiting fork still refuses a limited tool when a hook fails.
-- `features/skill/fork.feature:1013`: a waiting fork that the user detaches keeps its limits, goes on with its work, and runs one `SubagentStop` when it ends.
+- `features/skill/fork.feature:358`: a waiting fork runs `SubagentStart` and `SubagentStop`, with Claude Code's agent name and the child's session id.
+- `features/skill/fork.feature:395`: a failed waiting fork runs `StopFailure`.
+- `features/skill/fork.feature:565`: a background fork's child runs its hooks with Claude Code's agent name.
+- `features/skill/fork.feature:638`: a real background fork's child runs `SubagentStart`, `PreToolUse`, and `SubagentStop`.
+- `features/skill/fork.feature:915`: a waiting fork's child runs its tool hooks with Claude Code's agent name.
+- `features/skill/fork.feature:952`: a waiting fork refuses a call that a hook rewrote into one that `disallowed-tools` names.
+- `features/skill/fork.feature:1028`: a waiting fork still refuses a limited tool when a hook fails.
+- `features/skill/fork.feature:1069`: a waiting fork that the user detaches keeps its limits, goes on with its work, and runs one `SubagentStop` when it ends.
 
 #### Input and matcher
 
@@ -901,6 +901,8 @@ HTTP hooks default to 600 seconds. `UserPromptSubmit` and `PostModelSwitch` defa
 | 2xx with other text, a JSON array, scalar, `null` or a non-boolean `continue` | `Invalid HTTP hook response`. Pi does not echo the body in the error.                                                                  |
 | Other status, including a redirect                                            | `HTTP <status> from <url>`. Pi ignores the body, follows no redirect and never retries.                                                |
 | Policy refusal, connection or TLS error, oversized reply or timeout           | Failure without a verdict. Pi limits response text as for command stdout. A timeout gives `Hook cancelled`.                            |
+
+A connection or TLS error that has an error code shows it, for example `HTTP hook request failed (ECONNREFUSED)`. Pi never shows the text of the error, which can hold a URL or a secret. Without a code, the notice is `HTTP hook request failed`, and the debug log adds the class of the error. `socket hang up` is an exception: it has an error code, but the notice keeps the fixed text `socket hang up`.
 
 By default a failure lets the action proceed. `onFailure: "block"` treats failure like command exit 2 wherever the event permits a block. The reason names the URL and distinguishes a timeout from another failure. Pi reports failures on each event that shows notices. The Claude Code probe saw at most one general notice across repeated failures.
 
@@ -1634,7 +1636,7 @@ Each plugin's skills share a limit of 1,024 hooks and 16,384 matcher characters 
 
 A `hooks` value that is not a map registers nothing. Install reports the parser's reason, for example `[watch] hooks: must be object`. An unknown event or one of the four excluded events loses only its own entry. Install names the events together, for example `[watch] hooks: Notification, "FooEvent" hooks do not run from a skill`. Neither case makes the plugin partial (D-RG10-04, `features/skill/frontmatter.feature:470`, `features/skill/frontmatter.feature:454`, `features/skill/hooks.feature:790`).
 
-A skill hook that Claude Code would run but Pi cannot run makes the plugin partially available. Install and update then need `--partial`. A reinstall does not ask for it and keeps the parts that Pi can run (D-18-06). The hook breakdown in `info` lists the dropped skill hooks only (D-RG10-05, `features/skill/hooks.feature:703`, `features/skill/hooks.feature:769`, `features/skill/hooks.feature:742`). Hooks on a skill with `context: fork` never run and do not require `--partial` (`features/skill/hooks.feature:725`). A skill's `PostModelSwitch` hook under a matcher that matches no Claude Code model name gives `{hook matcher mismatch}` (see [PostModelSwitch](#postmodelswitch)). A skill's tool hook on only `Agent` and `Task` gives `{requires pi-subagents}` while pi-subagents is not loaded (see [The companion marker](#the-companion-marker)). The separate `HTTP hook hosts` note includes eligible skill destinations, even before the skill starts.
+A skill hook that Claude Code would run but Pi cannot run makes the plugin partially available. Install and update then need `--partial`. A reinstall does not ask for it and keeps the parts that Pi can run (D-18-06). The hook breakdown in `info` lists the dropped skill hooks only (D-RG10-05, `features/skill/hooks.feature:703`, `features/skill/hooks.feature:769`, `features/skill/hooks.feature:742`). Hooks on a skill with `context: fork` never run and do not require `--partial` (`features/skill/hooks.feature:742`). A skill's `PostModelSwitch` hook under a matcher that matches no Claude Code model name gives `{hook matcher mismatch}` (see [PostModelSwitch](#postmodelswitch)). A skill's tool hook on only `Agent` and `Task` gives `{requires pi-subagents}` while pi-subagents is not loaded (see [The companion marker](#the-companion-marker)). The separate `HTTP hook hosts` note includes eligible skill destinations, even before the skill starts.
 
 #### Differences from Claude Code
 

@@ -1285,6 +1285,24 @@ test("D-RG5-07: an inherited path rule refuses a read before the hooks with the 
   verify(ctx);
 });
 
+for (const { own, file, reads } of [
+  { own: "its own", file: "b.txt", reads: 2 },
+  { own: "an inherited", file: "a.txt", reads: 3 },
+]) {
+  test(`D-RG5-07: a child with an inherited and an own path rule refuses a read that ${own} rule names`, async () => {
+    // arrange
+    const ctx = projectContext(reads);
+    const judge = createToolLimitJudge(quietPi(), idleNames(), inheritedRules("Read(./a.txt)"));
+
+    // act
+    const refusal = await judge.early(toolCall("read", { path: file }), ctx, ["Read(./b.txt)"]);
+
+    // assert
+    assert.deepStrictEqual(refusal, PATH_DENIED);
+    verify(ctx);
+  });
+}
+
 const ADAPTER_PING = "mcp__plugin_demo_srv__ping";
 
 test("D-RG5-07: an inherited path rule refuses a hook's rewrite into the path with the two lines of the rewrite text", async () => {

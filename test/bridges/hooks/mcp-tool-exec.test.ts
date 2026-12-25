@@ -23,7 +23,10 @@ import { adapterCommand } from "../../platform/pi-inventory-seed.ts";
 
 import type { RoutingEntry } from "../../../extensions/pi-claude-marketplace/bridges/hooks/routing-state.ts";
 import type { HooksHost } from "../../../extensions/pi-claude-marketplace/bridges/hooks/runtime.ts";
-import type { ExtensionContext } from "../../../extensions/pi-claude-marketplace/platform/pi-api.ts";
+import type {
+  BeforeAgentStartEvent,
+  ExtensionContext,
+} from "../../../extensions/pi-claude-marketplace/platform/pi-api.ts";
 
 const CHANNEL = "pi-mcp-adapter:runtime-tool-call:v1";
 const EVENT = {
@@ -149,6 +152,32 @@ test("D-RG14-01: the server's answer decides like a command hook's output", asyn
       version: 1,
       tool: "check",
       args: { text: "Bash: date", session: "session" },
+      server: "plugin_policy_guard",
+    },
+  ]);
+});
+
+test("fills the input of a child's hook with the child's identity", async () => {
+  // arrange
+  const runtime = createHooksRuntime({ backgroundChild: true });
+  runtime.captureChildIdentity(
+    {
+      type: "before_agent_start",
+      systemPromptOptions: { customPrompt: '<active_agent name="reviewer"/>\n\n' },
+    } as BeforeAgentStartEvent,
+    "session",
+  );
+  const { requests, run } = setup(() => Promise.resolve(textAnswer("")), "/project", [], runtime);
+
+  // act
+  await run({ fields: { input: { id: "${agent_id}", type: "${agent_type}" } } });
+
+  // assert
+  assert.deepStrictEqual(requests, [
+    {
+      version: 1,
+      tool: "check",
+      args: { id: "session", type: "reviewer" },
       server: "plugin_policy_guard",
     },
   ]);

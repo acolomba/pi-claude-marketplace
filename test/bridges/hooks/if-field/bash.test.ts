@@ -468,11 +468,11 @@ describe("parseBashSubcommands", () => {
   test("judges the command behind env, sudo, command, and exec, with their options and assignments", () => {
     // arrange
     const command =
-      "env -i -u HOME -C /tmp FOO=1 npm test && sudo -u root -n npm test && command -p npm test && exec -a x npm test && /usr/bin/env npm test && env - npm a && sudo -iu root npm b";
+      "env -i -u HOME -C /tmp -a x --argv0 y FOO=1 npm test && sudo -u root -n npm test && command -p npm test && exec -a x npm test && /usr/bin/env npm test && env - npm a && sudo -iu root npm b";
     const expectedParse = {
       ok: true,
       subcommands: [
-        "env -i -u HOME -C /tmp FOO=1 npm test",
+        "env -i -u HOME -C /tmp -a x --argv0 y FOO=1 npm test",
         "npm test",
         "sudo -u root -n npm test",
         "command -p npm test",
@@ -491,6 +491,58 @@ describe("parseBashSubcommands", () => {
 
     // assert
     assert.deepStrictEqual(parsedCommand, expectedParse);
+  });
+
+  test("reads the quoted options and assignments of a wrapper before its command", () => {
+    // arrange
+    const command =
+      "sudo \"-E\" '-u' root rm a && env \"A=1\" \"B=$x\" 'C D'=1 rm b && nohup '--' rm c && command '-v' rm";
+    const expectedParse = {
+      ok: true,
+      subcommands: [
+        "sudo \"-E\" '-u' root rm a",
+        "rm a",
+        'env "A=1" "B=$x" \'C D\'=1 rm b',
+        "rm b",
+        "nohup '--' rm c",
+        "rm c",
+        "command '-v' rm",
+      ],
+      hasInterpolation: false,
+    };
+
+    // act
+    const parsedCommand = parseBashSubcommands(command, true);
+
+    // assert
+    assert.deepStrictEqual(parsedCommand, expectedParse);
+  });
+
+  test("reads the words of a wrapper around the redirections between them", () => {
+    // arrange
+    const command =
+      "timeout -k >f 1 5 rm a && nice -n >f 5 rm b && timeout -- >f 5 rm c && timeout 5 >f rm d && env -- >f";
+    const expectedParse = {
+      ok: true,
+      subcommands: [
+        "timeout -k >f 1 5 rm a",
+        "rm a",
+        "nice -n >f 5 rm b",
+        "rm b",
+        "timeout -- >f 5 rm c",
+        "rm c",
+        "timeout 5 >f rm d",
+        "rm d",
+        "env -- >f",
+      ],
+      hasInterpolation: false,
+    };
+
+    // act
+    const parsed = [parseBashSubcommands(command), parseBashSubcommands(command, true)];
+
+    // assert
+    assert.deepStrictEqual(parsed, [expectedParse, expectedParse]);
   });
 
   test("keeps a wrapper as written when it runs no command of its words", () => {
@@ -865,6 +917,45 @@ describe("parseBashSubcommands", () => {
     // assert
     assert.deepStrictEqual(parsedCommand, expectedParse);
   });
+
+  for (const { command, text } of [
+    { command: "a name", text: "$v a" },
+    { command: "an eval word", text: "eval $v" },
+    { command: "an assignment", text: "w=$v" },
+  ]) {
+    test(`refuses a call that fills more than a million characters into ${command}`, () => {
+      // arrange
+      const value = `v=${"x".repeat(1000)}; `;
+      const expectedParse = [
+        { ok: true, reason: undefined },
+        { ok: false, reason: "variable values too long" },
+      ];
+
+      // act
+      const parsed = [1000, 1001].map((uses) =>
+        parseBashSubcommands(`${value}${`${text}; `.repeat(uses)}`),
+      );
+
+      // assert
+      assert.deepStrictEqual(
+        parsed.map((parse) => ({ ok: parse.ok, reason: parse.ok ? undefined : parse.reason })),
+        expectedParse,
+      );
+    });
+  }
+
+  test("refuses a few short assignments that multiply a value for a hook and a limit", () => {
+    // arrange
+    const steps = [1, 2, 3, 4, 5, 6, 7].map((step) => `v${step}=${`$v${step - 1}`.repeat(10)}`);
+    const command = ["v0=xxxxxxxxxxxxxxxxxxxx", ...steps, "$v7 a"].join("; ");
+    const expectedParse = { ok: false, reason: "variable values too long" };
+
+    // act
+    const parsed = [parseBashSubcommands(command), parseBashSubcommands(command, true)];
+
+    // assert
+    assert.deepStrictEqual(parsed, [expectedParse, expectedParse]);
+  });
 });
 
 describe("parseShellScripts", () => {
@@ -919,6 +1010,7 @@ describe("parseShellScripts", () => {
     { command: "bash -c -- 'rm f'", script: "rm f" },
     { command: "bash -c -x 'rm g'", script: "rm g" },
     { command: "bash --rcfile x.rc -c 'rm h'", script: "rm h" },
+    { command: "bash \"-c\" 'rm i'", script: "rm i" },
   ]) {
     test(`reads the script of ${command} after the values of its options`, () => {
       // arrange
@@ -971,6 +1063,24 @@ describe("parseShellScripts", () => {
       );
     });
   }
+
+  test("counts the characters that the scripts of one call fill in together", () => {
+    // arrange
+    const script = `v=${"x".repeat(1000)}; ${"$v a; ".repeat(600)}`;
+    const expectedParse = [
+      { ok: true, subcommands: [], hasInterpolation: false },
+      { ok: false, reason: "variable values too long" },
+    ];
+
+    // act
+    const parsedScripts = [
+      parseShellScripts(`sh -c '${script}'`),
+      parseShellScripts(`sh -c '${script}'; sh -c '${script}b'`),
+    ];
+
+    // assert
+    assert.deepStrictEqual(parsedScripts, expectedParse);
+  });
 });
 
 describe("bashSubcommandFires", () => {

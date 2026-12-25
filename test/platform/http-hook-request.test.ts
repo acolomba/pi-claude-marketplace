@@ -242,6 +242,57 @@ for (const [protocol, port] of [
   });
 }
 
+test("keeps an HTTPS request off the proxy that HTTP_PROXY names", async (t) => {
+  // arrange
+  const proxy = await listen(t, (_, response) => {
+    response.end("proxy");
+  });
+
+  // act & assert
+  await assert.rejects(
+    requestHttpHook({
+      ...request(new URL("https://hook.test/")),
+      proxyEnv: { HTTP_PROXY: proxy.origin },
+      destination: () => ({ loopback: false, refusal: "Blocked literal" }),
+    }),
+    { message: "Blocked literal" },
+  );
+});
+
+for (const [protocol, contacted] of [
+  ["http:", "HTTP_PROXY request"],
+  ["https:", "HTTPS_PROXY connect"],
+] as const) {
+  test(`sends an ${protocol} request to the proxy of its own protocol`, async (t) => {
+    // arrange
+    const requests: string[] = [];
+    async function recordingProxy(name: string): Promise<string> {
+      const server = createServer((_, response) => {
+        requests.push(`${name} request`);
+        response.end();
+      });
+      server.on("connect", (_, socket) => {
+        requests.push(`${name} connect`);
+        socket.end("HTTP/1.1 502 Bad Gateway\r\n\r\n");
+      });
+      return (await start(t, server)).origin;
+    }
+
+    const proxyEnv = {
+      HTTP_PROXY: await recordingProxy("HTTP_PROXY"),
+      HTTPS_PROXY: await recordingProxy("HTTPS_PROXY"),
+    };
+
+    // act
+    await Promise.allSettled([
+      requestHttpHook({ ...request(new URL(`${protocol}//hook.test/`)), proxyEnv }),
+    ]);
+
+    // assert
+    assert.deepStrictEqual(requests, [contacted]);
+  });
+}
+
 test("sends the absolute URL to the lowercase proxy without resolving the target", async (t) => {
   // arrange
   const requests: unknown[] = [];
@@ -440,6 +491,23 @@ async function trustedRequest(url: URL, ca: string, proxy = "", host = ""): Prom
 test("rejects a self-signed certificate without the test CA", async (t) => {
   // arrange
   const { url } = await tlsFixture(t);
+
+  // act & assert
+  await assert.rejects(requestHttpHook(request(url)), { code: "DEPTH_ZERO_SELF_SIGNED_CERT" });
+});
+
+test("D-RG11-05: rejects a self-signed certificate when the environment turns TLS checks off", async (t) => {
+  // arrange
+  const previous = process.env.NODE_TLS_REJECT_UNAUTHORIZED;
+  t.after(() => {
+    if (previous === undefined) {
+      delete process.env.NODE_TLS_REJECT_UNAUTHORIZED;
+    } else {
+      process.env.NODE_TLS_REJECT_UNAUTHORIZED = previous;
+    }
+  });
+  const { url } = await tlsFixture(t);
+  process.env.NODE_TLS_REJECT_UNAUTHORIZED = "0";
 
   // act & assert
   await assert.rejects(requestHttpHook(request(url)), { code: "DEPTH_ZERO_SELF_SIGNED_CERT" });

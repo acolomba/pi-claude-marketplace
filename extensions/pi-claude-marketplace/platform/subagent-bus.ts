@@ -529,6 +529,21 @@ function responseOf(
   }
 }
 
+const MALFORMED_RESPONSE = "pi-subagents sent a response that cannot be read.";
+
+// A text response with the ids of the request and another shape ends it as
+// failed, because a waiting fork has no time limit of its own. The peer's text
+// is not kept. A structured check has a deadline, and it waits for a response
+// that can carry its usage.
+function malformedResponseOf(payload: unknown, ids: DelegationIds): DelegationResponse | undefined {
+  if (!isStartedOf(payload, ids)) {
+    return undefined;
+  }
+
+  hookDebugLog(`delegation ${ids.requestId} response malformed`, "fork");
+  return { status: "failed", text: "", error: MALFORMED_RESPONSE, runId: undefined };
+}
+
 // Read progress fields independently. A malicious output getter cannot mask an overrun.
 function progressField(payload: Record<string, unknown>, key: string): unknown {
   try {
@@ -584,7 +599,8 @@ function updateOf(
 /**
  * FMRUN-04 / T-06-01: asks pi-subagents to run `request.task` in a fresh
  * child and wait for its result. Only an answer that passes its schema and
- * names the request's three ids counts, and the response settles once.
+ * names the request's three ids counts, and the response settles once. A text
+ * response with those ids that fails its schema settles as failed.
  * `onUpdate` gets each update of the request until the response settles.
  * Cancelling or closing a structured check stops listening immediately.
  * The caller ends its own wait if no terminal arrives.
@@ -655,7 +671,9 @@ export function delegate(
         [
           DELEGATION_RESPONSE_CHANNEL,
           (payload: unknown): void => {
-            const answer = responseOf(payload, ids, structured);
+            const answer =
+              responseOf(payload, ids, structured) ??
+              (structured ? undefined : malformedResponseOf(payload, ids));
             if (answer === undefined || state.closed) {
               return;
             }

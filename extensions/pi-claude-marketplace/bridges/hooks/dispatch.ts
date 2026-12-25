@@ -431,6 +431,7 @@ function eventExecutor(
     const slot = queued ? await reservation : reservation;
     try {
       if (queued && !isCurrentRegistration()) {
+        hookDebugLog(`${entry.handlerDecl.type}: dropped a queued check of an ended registration`);
         return { kind: "noop" };
       }
 
@@ -455,7 +456,12 @@ function eventExecutor(
         pi,
         runtime,
       );
-      return isCurrentRegistration() ? decision : { kind: "noop" };
+      if (isCurrentRegistration()) {
+        return decision;
+      }
+
+      hookDebugLog("agent: dropped the answer of a check of an ended registration");
+      return { kind: "noop" };
     } finally {
       slot?.finish();
     }

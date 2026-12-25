@@ -154,12 +154,14 @@ export function commandsPi(...commands: PiCommand[]): ExtensionAPI {
 /**
  * A plugin name table that the judge reads once, with the project loaded
  * unless `projectLoads` is false, mapping `skills`, and the Pi names of
- * commands to their Claude-form names.
+ * commands to their Claude-form names, with `incomplete` for a table that
+ * could not read a scope or a staged file.
  */
 export function namesOf(
   skills: Record<string, string>,
   commands: Record<string, string> = {},
   projectLoads = true,
+  incomplete = false,
 ): Pick<PluginNamesCache, "get"> {
   const names = mock<Pick<PluginNamesCache, "get">>({ exactParams: true, name: "plugin names" });
   when(() => names.get("/project", projectLoads))
@@ -169,6 +171,7 @@ export function namesOf(
       commands: new Set(Object.keys(commands)),
       commandClaudeNames: new Map(Object.entries(commands)),
       notUserInvocable: new Set(),
+      incomplete,
     })
     .times(1);
   return names;

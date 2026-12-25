@@ -524,8 +524,8 @@ Feature: Hook HTTP answers
       | 2    | tool result | bash returned: ok\n                                       |
     Then the project file "marker" has the text "ran\n" after a tool hook
     Then the hooks show the user these messages:
-      | severity | text                                                 |
-      | info     | PreToolUse:Bash hook error: HTTP hook request failed |
+      | severity | text                                                                |
+      | info     | PreToolUse:Bash hook error: HTTP hook request failed (ECONNREFUSED) |
     Then the http hook server has received no requests
 
   Scenario: A refused connection blocks a guarded call
@@ -542,11 +542,11 @@ Feature: Hook HTTP answers
       | Done. |      |                                            |
     When the user prompts "run the command"
     Then the model receives these calls:
-      | call | role        | text                                                                                                                                              |
-      | 1    | user        | run the command                                                                                                                                   |
-      | 2    | user        | run the command                                                                                                                                   |
-      | 2    | assistant   | tool call bash {"command":"echo ran > marker && echo ok"}                                                                                         |
-      | 2    | tool result | bash failed: PreToolUse:Bash hook error: [http://{http hook host}/guard]: failed; blocking because onFailure is "block"\nHTTP hook request failed |
+      | call | role        | text                                                                                                                                                             |
+      | 1    | user        | run the command                                                                                                                                                  |
+      | 2    | user        | run the command                                                                                                                                                  |
+      | 2    | assistant   | tool call bash {"command":"echo ran > marker && echo ok"}                                                                                                        |
+      | 2    | tool result | bash failed: PreToolUse:Bash hook error: [http://{http hook host}/guard]: failed; blocking because onFailure is "block"\nHTTP hook request failed (ECONNREFUSED) |
     Then the project has no file "marker"
     Then the hooks show the user no messages
     Then the http hook server has received no requests

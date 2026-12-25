@@ -1,4 +1,7 @@
 import assert from "node:assert/strict";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import { test, type TestContext } from "node:test";
 
 import { dispatchAgentHook } from "../../../extensions/pi-claude-marketplace/bridges/hooks/dispatch-agent.ts";
@@ -98,6 +101,7 @@ test("a guarded structured denial blocks only the tool call", async () => {
 
 const REQUEST = "prompt-template:subagent:request";
 const REGISTER = "pi-subagents:runtime-agent-register:v1";
+const CANCEL = "prompt-template:subagent:cancel";
 
 function failed(cause: string) {
   return { kind: "noop", failure: { kind: "agent", cause } };
@@ -175,6 +179,18 @@ test("sends only the guarded tools and bounded event in a fresh check", async ()
       },
     },
   });
+});
+
+test("gives the check the timeout of its declaration", async () => {
+  // arrange
+  const { run, bus } = setup();
+
+  // act
+  await run({ ...ENTRY, handlerDecl: { ...ENTRY.handlerDecl, timeout: 5 } });
+
+  // assert
+  const request = bus.emitted.find(({ channel }) => channel === REQUEST)?.data;
+  assert.strictEqual((request as { timeoutMs: number }).timeoutMs, 5000);
 });
 
 const STOPPED = { kind: "stop", stopReason: "Not ready" };
@@ -452,16 +468,19 @@ for (const { stop, cancel } of [
     },
   },
 ]) {
-  test(`a silent peer cannot hold the event on ${stop} cancellation`, async () => {
+  test(`a silent peer cannot hold the event on ${stop} cancellation`, async (t) => {
     // arrange
+    t.mock.timers.enable({ apis: ["setTimeout"] });
     const { run, runtime, bus, ctx, state } = setup({ answer: "started" });
     const caller = new AbortController();
     const pending = run(ENTRY, { ...ctx, signal: caller.signal });
 
     // act
     cancel(runtime, caller);
+    const cancels = bus.emitted.filter(({ channel }) => channel === CANCEL).length;
 
     // assert
+    assert.strictEqual(cancels, 1);
     assert.deepStrictEqual(await pending, { kind: "noop" });
     assert.strictEqual(bus.disposals(), 1);
     assert.strictEqual(state.released, 1);
@@ -479,6 +498,38 @@ test("a missing companion never starts an inline fallback", async () => {
   assert.deepStrictEqual(decision, { kind: "noop" });
   assert.deepStrictEqual(calls, []);
   assert.strictEqual(bus.emitted.length, 1);
+});
+
+test("D-RG17-13: a loaded pi-subagents that does not answer the registration fails the check", async (t) => {
+  // arrange
+  const root = await mkdtemp(path.join(tmpdir(), "dispatch-agent-owner-"));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  await writeFile(path.join(root, "package.json"), JSON.stringify({ name: "pi-subagents" }));
+  const { pi, runtime, ctx } = setup({ owner: "none" });
+  const listed = {
+    name: "subagent",
+    sourceInfo: { path: path.join(root, "index.ts") },
+  };
+  const loaded = Object.assign(pi, { getAllTools: () => [listed] });
+
+  // act
+  const decision = await dispatchAgentHook(ENTRY, EVENT, ctx, loaded, runtime);
+
+  // assert
+  assert.deepStrictEqual(decision, failed("registration"));
+});
+
+test("D-RG17-13: a subagent tool whose source proves nothing still reports the failed registration", async () => {
+  // arrange
+  const { pi, runtime, ctx } = setup({ owner: "none" });
+  const listed = { name: "subagent", sourceInfo: { path: "<inline:other>" } };
+  const unproven = Object.assign(pi, { getAllTools: () => [listed] });
+
+  // act
+  const decision = await dispatchAgentHook(ENTRY, EVENT, ctx, unproven, runtime);
+
+  // assert
+  assert.deepStrictEqual(decision, failed("registration"));
 });
 
 test("tracks overlapping peer completions separately in reverse order", async () => {

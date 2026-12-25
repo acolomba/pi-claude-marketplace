@@ -1,13 +1,16 @@
 import assert from "node:assert/strict";
 import { ChildProcess, spawn, type SpawnOptions } from "node:child_process";
 import * as fs from "node:fs";
-import { mkdir, mkdtemp, readdir, rm, utimes, writeFile } from "node:fs/promises";
+import fsPromises, { mkdir, mkdtemp, readdir, rm, utimes, writeFile } from "node:fs/promises";
+import { syncBuiltinESMExports } from "node:module";
 import { homedir, tmpdir } from "node:os";
 import path from "node:path";
 import { PassThrough } from "node:stream";
 import { test, type TestContext } from "node:test";
+import { setImmediate as nextTurn } from "node:timers/promises";
 
 import { SessionManager } from "@earendil-works/pi-coding-agent";
+import { Type } from "typebox";
 
 import {
   pidTablePath,
@@ -10356,3 +10359,95 @@ test(
     ]);
   },
 );
+
+test("HEVT-07: session_shutdown ends the reads of a followed background workflow", async (t) => {
+  // arrange
+  const { root } = await createHermeticEnvironment(t, "hooks-router-workflow-shutdown-");
+  const cwd = path.join(root, "project");
+  const sessionFile = path.join(root, "child.jsonl");
+  await writeFile(sessionFile, '{"type":"session","id":"child-session"}\n', "utf8");
+  await writeFile(
+    path.join(root, "status.json"),
+    JSON.stringify({
+      state: "running",
+      steps: [{ workflowKey: "task-1", async: false }],
+      workflowChildren: {
+        children: [{ childId: "task-1", state: "running", agent: "demo:plain", sessionFile }],
+      },
+    }),
+    "utf8",
+  );
+  const runtime = createHooksRuntime();
+  const recording = makeRecordingPi();
+  const pi = Object.assign(recording.pi, {
+    getAllTools: (): ToolInfo[] => [
+      {
+        name: "subagent",
+        description: "",
+        parameters: Type.Object({}),
+        exposure: "direct",
+        sourceInfo: {
+          path: "<inline:pi-subagents:fanout-child>",
+          source: "inline",
+          scope: "temporary",
+          origin: "top-level",
+        },
+      },
+    ],
+    getCommands: (): SlashCommandInfo[] => [],
+  });
+  const ran: string[] = [];
+  await createHooksHydration(runtime, EMPTY_STATE_READER).registerHooksBridge(pi, {
+    cwd,
+    executor: (entry) => {
+      ran.push(entry.claudeEvent);
+      return Promise.resolve({ kind: "noop" });
+    },
+  });
+  runtime.setRoutingBucket("SubagentStart", [
+    routeEntry("SubagentStart", "", "SubagentStart", cwd),
+  ]);
+  const context = makeContext(cwd, root);
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const opened: string[] = [];
+  const open = fsPromises.open.bind(fsPromises);
+  t.mock.method(fsPromises, "open", (...args: Parameters<typeof open>) => {
+    opened.push(String(args[0]));
+    return open(...args);
+  });
+  syncBuiltinESMExports();
+  t.after(() => {
+    t.mock.restoreAll();
+    syncBuiltinESMExports();
+  });
+  await registeredHandler(recording.registrations, "tool_result")(
+    {
+      type: "tool_result",
+      toolCallId: "workflow-call",
+      toolName: "subagent",
+      input: { workflow: "parallel", args: { tasks: [] }, async: true },
+      content: [],
+      isError: false,
+      details: { mode: "workflow", asyncId: "run-1", asyncDir: root, results: [] },
+    },
+    context,
+  );
+
+  // act
+  await registeredHandler(recording.registrations, "session_shutdown")(
+    { type: "session_shutdown", reason: "reload" },
+    context,
+  );
+  // Two of the reader's half-second waits. A read that still runs opens the
+  // status file before the next turn of the event loop.
+  for (let wait = 0; wait < 2; wait += 1) {
+    t.mock.timers.tick(500);
+    await nextTurn();
+  }
+
+  // assert
+  assert.deepStrictEqual(
+    { opened: opened.filter((file) => file === path.join(root, "status.json")), ran },
+    { opened: [], ran: [] },
+  );
+});

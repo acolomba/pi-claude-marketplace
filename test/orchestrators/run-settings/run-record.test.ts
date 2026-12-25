@@ -1005,6 +1005,23 @@ describe("inputArrived", () => {
   });
 });
 
+describe("messageStarted", () => {
+  test("FMRUN-03: a queued start that begins before an earlier one keeps the earlier one pending", async () => {
+    // arrange
+    const level = sessionLevel("medium");
+    const record = createRunRecord(level.pi, { env: {}, ownSwitches: createOwnModelSwitches() });
+    record.expect("<skill>review</skill>", { effort: undefined, limits: ["Write"] });
+    record.expect("<skill>audit</skill>", { effort: undefined, limits: ["Bash"] });
+
+    // act
+    await record.messageStarted("<skill>audit</skill>", undefined);
+    await record.messageStarted("<skill>review</skill>", undefined);
+
+    // assert
+    assert.deepStrictEqual(record.limits(), ["Bash", "Write"]);
+  });
+});
+
 describe("runStarting", () => {
   test("FMRUN-03: closes a record that is still open when the next run starts", async () => {
     // arrange
@@ -1402,6 +1419,27 @@ describe("a typed start on a model", () => {
         model: HAIKU,
         tail: ["model faux-1", "set low", `entry ${JSON.stringify({ state: "closed" })}`],
         diagnostics: ["[run-settings] model switch failed: no configured key"],
+      },
+    );
+  });
+
+  test("D-RG7-04: a refused switch of a second start still gives the model from before the run back", async () => {
+    // arrange
+    const level = sessionLevel("low", undefined, { answers: ["switch", "refuse"] });
+    const record = typedRecord(level, { effort: undefined, limits: [] }, HAIKU);
+    record.expect("<skill>audit</skill>", { effort: undefined, limits: [] }, OPUS);
+    await record.messageStarted(REVIEW, FAUX);
+    await record.messageStarted("<skill>audit</skill>", level.model());
+
+    // act
+    await record.settle(level.model());
+
+    // assert
+    assert.deepStrictEqual(
+      { model: level.model(), switches: level.calls.filter((call) => call.startsWith("model ")) },
+      {
+        model: FAUX,
+        switches: ["model claude-haiku-5-5", "model claude-opus-5-5", "model faux-1"],
       },
     );
   });

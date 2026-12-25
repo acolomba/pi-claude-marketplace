@@ -72,11 +72,11 @@
 // read gives the rows of the children whose step runs in pi's process, and
 // those rows start and end their children as a live update's rows do, so the
 // hooks run up to half a second after the child's start or end. The reads
-// stop at the read that shows the run in an end state, when a bridge load
-// starts a new generation, when the cap drops the call, or after
-// `MAX_UNREAD_STATUS` reads in a row that find no status. The launch call of
-// the next child reads the status once before it waits for the ends in
-// progress.
+// stop at the read that shows the run in an end state, at the session's
+// `session_shutdown` (Pi reloads or replaces the session, or quits), when the
+// cap drops the call, or after `MAX_UNREAD_STATUS` reads in a row that find
+// no status. The launch call of the next child reads the status once before it
+// waits for the ends in progress.
 
 import {
   SUBAGENT_TOOL_NAME,
@@ -140,6 +140,11 @@ export interface SubagentLifecycle {
    * workflow call that made it, or `undefined` when there is none (HEVT-07).
    */
   readonly beforeLaunch: (event: ToolCallEvent) => Promise<void> | undefined;
+  /**
+   * Ends the reads of every followed background workflow. The observer's
+   * contexts are stale after `session_shutdown`.
+   */
+  readonly stopFollowing: () => void;
 }
 
 type Fields = Readonly<Record<string, unknown>>;
@@ -515,19 +520,6 @@ export function createSubagentLifecycle(
     );
   }
 
-  // HEVT-07: a halted child gets no end event. One that the observer saw and
-  // did not start yet gets its start now.
-  async function settleStart(
-    entry: ChildEntry,
-    toolCallId: string,
-    ctx: ExtensionContext,
-  ): Promise<void> {
-    await entry.starting;
-    if (entry.agentId !== undefined) {
-      await start(entry, toolCallId, ctx, true);
-    }
-  }
-
   function ranItsEnd(agentId: string): boolean {
     return runtime.childReports?.of(agentId)?.marks.ended === true;
   }
@@ -738,7 +730,7 @@ export function createSubagentLifecycle(
     ctx: ExtensionContext,
   ): Promise<void> {
     if (state !== "completed" && state !== "failed") {
-      await settleStart(entry, toolCallId, ctx);
+      await start(entry, toolCallId, ctx, true);
       return;
     }
 
@@ -834,7 +826,7 @@ export function createSubagentLifecycle(
       hookDebugLog(
         `SubagentStop: the result of tool call ${toolCallId} holds no entry of a workflow child`,
       );
-      await settleStart(entry, toolCallId, ctx);
+      await start(entry, toolCallId, ctx, true);
       return;
     }
 
@@ -846,7 +838,7 @@ export function createSubagentLifecycle(
     noteResult(entry, result, undefined);
     noteEnding(entry, result);
     if (entry.halted === true) {
-      await settleStart(entry, toolCallId, ctx);
+      await start(entry, toolCallId, ctx, true);
       return;
     }
 
@@ -1061,7 +1053,8 @@ export function createSubagentLifecycle(
     noteProgress(entry, firstOf(details.progress));
     const { agentType, sessionFile } = entry;
     if (entry.halted === true) {
-      await settleStart(entry, event.toolCallId, ctx);
+      // HEVT-07: a halted child gets no end event, only a start that is missing.
+      await start(entry, event.toolCallId, ctx, true);
       return {};
     }
 
@@ -1103,6 +1096,9 @@ export function createSubagentLifecycle(
 
       const run = runs.get(parent);
       return run === undefined ? endsOf(parent) : readThenEnds(run);
+    },
+    stopFollowing() {
+      runs.clear();
     },
   };
 }

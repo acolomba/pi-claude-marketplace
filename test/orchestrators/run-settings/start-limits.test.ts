@@ -1255,3 +1255,107 @@ for (const { label, rules, toolName, input } of [
     verify(view);
   });
 }
+
+for (const { label, command, commands, rule, refusal } of [
+  {
+    label: "a command that the table lacks",
+    command: "demo:review",
+    commands: {},
+    rule: "Skill(demo:other)",
+    refusal: SKILL_BLOCKED,
+  },
+  {
+    label: "a command that the table names and the rule accepts",
+    command: "demo:ship",
+    commands: { "demo:ship": "demo:fancy" },
+    rule: "Skill(demo:fancy)",
+    refusal: SKILL_BLOCKED,
+  },
+  {
+    label: "a command that the table names and the rule does not accept",
+    command: "demo:ship",
+    commands: { "demo:ship": "demo:fancy" },
+    rule: "Skill(demo:other)",
+    refusal: undefined,
+  },
+]) {
+  test(`D-RG5-04: an incomplete table judges ${label}`, async () => {
+    // arrange
+    const names = namesOf({}, commands, true, true);
+
+    const pi = quietPi();
+    const ctx = readContext(1);
+
+    // act
+    const judged = await judgeSkillCall(
+      pi,
+      names,
+      homedir,
+      limitsOf([rule]),
+      toolCall("run_plugin_command", { command }),
+      ctx,
+    );
+
+    // assert
+    assert.deepStrictEqual(judged, refusal);
+    verify(names);
+    verify(pi);
+    verify(ctx);
+  });
+}
+
+for (const { label, skills, rule, refusal } of [
+  {
+    label: "lacks the skill",
+    skills: {},
+    rule: "Skill(demo:other)",
+    refusal: SKILL_BLOCKED,
+  },
+  {
+    label: "names the skill, which the rule does not accept",
+    skills: { "demo-review": "demo:review" },
+    rule: "Skill(demo:other)",
+    refusal: undefined,
+  },
+]) {
+  test(`D-RG5-04: a read of a staged SKILL.md under an incomplete table and ${label}`, async () => {
+    // arrange
+    const names = namesOf(skills, {}, true, true);
+
+    const pi = commandsPi(REVIEW_COMMAND);
+    const ctx = readContext(1);
+
+    // act
+    const judged = await judgeSkillCall(
+      pi,
+      names,
+      homedir,
+      limitsOf([rule]),
+      toolCall("read", { path: STAGED_REVIEW }),
+      ctx,
+    );
+
+    // assert
+    assert.deepStrictEqual(judged, refusal);
+    verify(names);
+    verify(pi);
+    verify(ctx);
+  });
+}
+
+for (const command of [" demo:review ", " /demo:review "]) {
+  test(`D-RG5-04: the limit Skill(demo:review) refuses a run_plugin_command call of ${JSON.stringify(command)}`, async () => {
+    // act
+    const judged = await judgeSkillCall(
+      quietPi(),
+      namesOf({}),
+      homedir,
+      limitsOf(["Skill(demo:review)"]),
+      toolCall("run_plugin_command", { command }),
+      readContext(1),
+    );
+
+    // assert
+    assert.deepStrictEqual(judged, SKILL_BLOCKED);
+  });
+}

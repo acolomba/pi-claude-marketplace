@@ -417,25 +417,72 @@ describe("createSkillHookSession", () => {
     assert.deepStrictEqual(routedHooks(enabled.runtime), []);
   });
 
-  test("a failed change append logs one line without the error text", (t) => {
+  const thrownValues: readonly { readonly thrown: unknown; readonly failure: string }[] = [
+    { thrown: new Error("guard-pre"), failure: "Error" },
+    { thrown: "guard-pre", failure: "string" },
+  ];
+  for (const { thrown, failure } of thrownValues) {
+    test(`a change append that throws a value of type ${failure} logs one line without its text`, (t) => {
+      // arrange
+      const lines = captureDebugLog(t);
+      const runtime = createHooksRuntime();
+      createSkillHookSession(
+        {
+          appendEntry: () => {
+            throw thrown;
+          },
+        },
+        createHooksRouting(runtime, { readHooksJson }),
+        runtime.skillHookChanges,
+      );
+
+      // act
+      runtime.skillHookChanges.emit(SPENT);
+
+      // assert
+      assert.deepStrictEqual(lines, [
+        `[skill-hooks] could not record spent entry of skill demo-guard (${failure})`,
+      ]);
+    });
+  }
+
+  test("D-RG10-02: a start whose append fails stays routed, and a later removal still records it", async (t) => {
     // arrange
     const lines = captureDebugLog(t);
     const runtime = createHooksRuntime();
-    createSkillHookSession(
+    const appended: unknown[] = [];
+    let failing = true;
+    const session = createSkillHookSession(
       {
-        appendEntry: () => {
-          throw new Error("guard-pre");
+        appendEntry: (_type, data) => {
+          if (failing) {
+            throw new Error("guard-pre");
+          }
+
+          appended.push(data);
         },
       },
       createHooksRouting(runtime, { readHooksJson }),
       runtime.skillHookChanges,
+      {
+        getAgentDir: () => AGENT_DIR,
+        loadState: () => Promise.resolve(stateWith("user", guardPlugin())),
+        readFile: () => Promise.resolve(""),
+      },
     );
 
     // act
-    runtime.skillHookChanges.emit(SPENT);
+    await session.starter.start(guardStart(), context(false));
+    const routed = routedHooks(runtime).length;
+    failing = false;
+    runtime.skillHookChanges.emit(DROP);
 
     // assert
-    assert.deepStrictEqual(lines, ["[skill-hooks] could not record spent skill hooks entry"]);
+    assert.strictEqual(routed, 1);
+    assert.deepStrictEqual(lines, [
+      "[skill-hooks] could not record started entry of skill demo-guard (Error)",
+    ]);
+    assert.deepStrictEqual(appended, [DROP]);
   });
 
   test("reload reads the staged file and routes the matching start without appending", async () => {

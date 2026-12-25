@@ -1327,7 +1327,11 @@ describe("a failed child (HEVT-07)", () => {
     await lifecycle.beforeToolResult(result("call-1", details), host.context);
 
     // assert
-    assert.deepStrictEqual(runs, []);
+    // D-FCH-04: the child ran, so its missing start runs at the result.
+    assert.deepStrictEqual(
+      runs.map(({ pluginId }) => pluginId),
+      ["starter"],
+    );
   });
 
   test("HEVT-07: a flag that is not true does not halt the child", async (t) => {
@@ -3651,7 +3655,17 @@ describe("a child of a background workflow (HEVT-07)", () => {
     // act
     const wait = lifecycle.beforeLaunch(nestedCall("subagent_launch", "call-1"));
     const launched = wait?.then(() => [...steps]);
-    await begun;
+    // A launch that does not read the status settles before the end it should
+    // wait for begins.
+    const first = await Promise.race([
+      begun.then(() => "the end began"),
+      Promise.resolve(launched).then(() => "the launch went on"),
+    ]);
+    assert.strictEqual(
+      first,
+      "the end began",
+      "the launch must read the status before it waits for the ends in progress",
+    );
     const readsWhileHeld = [...status.reads];
     release();
     const stepsAtLaunch = await launched;
@@ -4259,4 +4273,85 @@ describe("a child whose main session loaded its hooks again", () => {
     assert.deepStrictEqual(runsOfFormerLoad, []);
     assert.deepStrictEqual(runsByChild(runs), ["starter child-1", "stopper child-1"]);
   });
+});
+
+describe("stopFollowing", () => {
+  test("HEVT-07: ends the reads of a followed background workflow", async (t) => {
+    // arrange
+    const file = await endedSessionFile(await sessionDirectory(t), "child-1", ANSWERED);
+    const { executor, runs } = recordingExecutor();
+    const host = noticeHost();
+    const status = scriptedReader([runningRun(statusRow("task-1", "running", file))]);
+    const lifecycle = backgroundLifecycle(childRuntime(), host, executor, status.reader);
+    await lifecycle.beforeToolResult(backgroundResult("call-1"), host.context);
+
+    // act
+    lifecycle.stopFollowing();
+    await status.nextRead();
+
+    // assert
+    assert.deepStrictEqual(status.reads, []);
+    assert.deepStrictEqual(runs, []);
+    assert.strictEqual(status.waits.length, 0);
+  });
+});
+
+describe("a background workflow that waits to run (HEVT-07)", () => {
+  test("HEVT-07: a queued read keeps the run followed, and a later read starts its child", async (t) => {
+    // arrange
+    const file = await endedSessionFile(await sessionDirectory(t), "child-1", ANSWERED);
+    const { executor, runs } = recordingExecutor();
+    const host = noticeHost();
+    const status = scriptedReader([
+      { state: "queued", rows: [] },
+      runningRun(statusRow("task-1", "running", file)),
+    ]);
+    const lifecycle = backgroundLifecycle(childRuntime(), host, executor, status.reader);
+    await lifecycle.beforeToolResult(backgroundResult("call-1"), host.context);
+
+    // act
+    await status.nextRead();
+    await status.nextRead();
+
+    // assert
+    assert.deepStrictEqual(runs, [{ pluginId: "starter", event: START_EVENT }]);
+    assert.strictEqual(status.waits.length, 1);
+  });
+});
+
+describe("a halted child whose session header did not read at an update (D-FCH-04)", () => {
+  for (const halt of ["stopped", "interrupted", "detached"]) {
+    test(`D-FCH-04: a ${halt} child starts at its result, once the header reads`, async (t) => {
+      // arrange
+      const file = await sessionFile(await sessionDirectory(t), "child-1");
+      const { executor, runs } = recordingExecutor();
+      const host = noticeHost();
+      const readHeaderId = t.mock.fn(readSessionHeaderId);
+      readHeaderId.mock.mockImplementationOnce(() => Promise.resolve(undefined));
+      const lifecycle = lifecycleOf(
+        childRuntime(),
+        host.pi,
+        executor,
+        OWN_TOOL,
+        undefined,
+        readHeaderId,
+      );
+      await lifecycle.onUpdate(
+        update("call-1", { agent: "demo:plain", sessionFile: file }),
+        host.context,
+      );
+
+      // act
+      await lifecycle.beforeToolResult(
+        result("call-1", {
+          mode: "single",
+          results: [{ agent: "demo:plain", sessionFile: file, [halt]: true }],
+        }),
+        host.context,
+      );
+
+      // assert
+      assert.deepStrictEqual(runs, [{ pluginId: "starter", event: START_EVENT }]);
+    });
+  }
 });

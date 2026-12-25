@@ -45,6 +45,11 @@
 // (D-RG8-03), and the alias menu leaves them out. Their aliases stay in the
 // table, so a typed refusal finds the item of an alias; the refusal reads the
 // item's staged file itself when the line is typed (D-RG8-02).
+//
+// D-RG5-04: a scope whose state cannot be read is left out, and a loaded staged
+// file that no longer reads or parses gives no name. The table says that it is
+// incomplete, because a `Skill(<name>)` limit cannot tell the names of such
+// items. Such a table is not cached.
 
 import { readFile } from "node:fs/promises";
 import path from "node:path";
@@ -202,6 +207,8 @@ interface EntryClaim {
   readonly menu: AliasMenuText;
   /** D-RG8-03: whether the user may type the entry; a file that cannot be read stays invocable. */
   readonly userInvocable: boolean;
+  /** D-RG5-04: whether the staged file did not read or parse, so it gave no name. */
+  readonly unread: boolean;
 }
 
 /** A frontmatter value as menu text: a string with text, as pi-tui shows one. */
@@ -253,6 +260,7 @@ async function entryClaim(
       names: [],
       menu: { description: undefined, argumentHint: undefined },
       userInvocable: true,
+      unread: true,
     };
   }
 
@@ -261,6 +269,7 @@ async function entryClaim(
     names: kind.names(entry, frontmatter),
     menu: menuText(frontmatter),
     userInvocable: isUserInvocable(frontmatter),
+    unread: false,
   };
 }
 
@@ -290,15 +299,16 @@ interface ReadScope {
 }
 
 /**
- * The scope roots whose state can be read, user first. T-02-17: the project
- * root is read only when Pi trusts the project (`projectTrusted`), as Claude
- * Code loads no project-scope plugin before the workspace is trusted.
+ * The scope roots whose state can be read, user first, and whether a state
+ * could not be read. T-02-17: the project root is read only when Pi trusts the
+ * project (`projectTrusted`), as Claude Code loads no project-scope plugin
+ * before the workspace is trusted.
  */
 async function readScopes(
   cwd: string,
   projectTrusted: boolean,
   resolved: SkillAliasDependencies,
-): Promise<readonly ReadScope[]> {
+): Promise<{ readonly scopes: readonly ReadScope[]; readonly unreadScope: boolean }> {
   const roots = [resolved.getAgentDir(), ...(projectTrusted ? [path.join(cwd, ".pi")] : [])];
   const scopes: ReadScope[] = [];
   for (const root of roots) {
@@ -314,7 +324,7 @@ async function readScopes(
     scopes.push({ root, state });
   }
 
-  return scopes;
+  return { scopes, unreadScope: scopes.length < roots.length };
 }
 
 /** The claims of the loaded entries of `kind`, user root first, state order within a root. */
@@ -410,6 +420,11 @@ export interface PluginNames {
    * not listed.
    */
   readonly notUserInvocable: ReadonlySet<string>;
+  /**
+   * D-RG5-04: whether the state of a scope root or a loaded staged file could
+   * not be read, so the table may lack the names of loaded skills and commands.
+   */
+  readonly incomplete: boolean;
 }
 
 /** D-RG8-04: the Pi name of the item that an alias names. */
@@ -429,7 +444,7 @@ export async function loadPluginNames(
   const reserved = new Set(
     commands.filter((command) => command.source !== "skill").map((command) => command.name),
   );
-  const scopes = await readScopes(cwd, projectTrusted, resolved);
+  const { scopes, unreadScope } = await readScopes(cwd, projectTrusted, resolved);
   const [skillClaims, commandClaims] = await Promise.all([
     kindClaims(SKILL_KIND, commands, scopes, resolved),
     kindClaims(COMMAND_KIND, commands, scopes, resolved),
@@ -454,6 +469,7 @@ export async function loadPluginNames(
       ...skillClaims.filter(refused).map(({ entry }) => `skill:${entry.name}`),
       ...commandClaims.filter(refused).map(({ entry }) => entry.name),
     ]),
+    incomplete: unreadScope || [...skillClaims, ...commandClaims].some(({ unread }) => unread),
   };
 }
 
@@ -484,12 +500,19 @@ export function createPluginNamesCache(
         const loading = load(pi, cwd, projectTrusted);
         names = loading;
         cache.set(key, loading);
-        // A rejected load is not kept: the next lookup loads the table again.
-        loading.catch(() => {
+        // A rejected load, or an incomplete table, is not kept: the next
+        // lookup loads the table again.
+        function drop(): void {
           if (cache.get(key) === loading) {
             cache.delete(key);
           }
-        });
+        }
+
+        void loading.then((table) => {
+          if (table.incomplete) {
+            drop();
+          }
+        }, drop);
       }
 
       return names;

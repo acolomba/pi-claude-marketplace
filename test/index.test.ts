@@ -3825,6 +3825,21 @@ const SUBAGENT_TOOL_CALL = { type: "tool_call", toolName: "subagent", input: {} 
 const FORK_SKILL = "hook-owner-scan";
 const FORK_SKILL_TEXT = `---\nname: ${FORK_SKILL}\ncontext: fork\n---\nScan.`;
 
+const FORK_COMMAND = "demo:scan";
+const FORK_COMMAND_TEXT = `---\ndescription: Scans.\ncontext: fork\n---\nScan.`;
+
+const LIMITING_SKILL = "no-writes";
+const LIMITING_SKILL_TEXT = `---\nname: ${LIMITING_SKILL}\ndisallowed-tools: Write\n---\nRead only.`;
+
+function forkCommandFile(cwd: string): string {
+  const prompts = path.join(cwd, ".pi", "pi-claude-marketplace", "resources", "prompts");
+  return path.join(prompts, `${FORK_COMMAND}.md`);
+}
+
+function limitingSkillFile(cwd: string): string {
+  return forkSkillFile(cwd).replace(FORK_SKILL, LIMITING_SKILL);
+}
+
 function forkSkillFile(cwd: string): string {
   const skills = path.join(cwd, ".pi", "pi-claude-marketplace", "resources", "skills");
   return path.join(skills, FORK_SKILL, "SKILL.md");
@@ -3845,6 +3860,12 @@ interface OfferingSession {
   readonly start: () => Promise<void>;
   /** Has the model read the skill that forks, and gives the launch and the entries of that moment. */
   readonly fork: () => Promise<{ readonly launch: unknown; readonly entries: unknown }[]>;
+  /** Has the model read the skill that limits its run's tools. */
+  readonly limit: () => Promise<void>;
+  /** Types the command that forks, and gives what {@link OfferingSession.fork} gives. */
+  readonly typeCommand: () => Promise<{ readonly launch: unknown; readonly entries: unknown }[]>;
+  /** Has the model run the command that forks through `run_plugin_command`, likewise. */
+  readonly runCommandTool: () => Promise<{ readonly launch: unknown; readonly entries: unknown }[]>;
   /** Makes each read of the session's context fail, as Pi does once it replaced the session. */
   readonly replace: () => void;
 }
@@ -3861,13 +3882,32 @@ async function offeringSession(
     scope: "temporary",
     origin: "top-level",
   };
-  const commands = [{ name: `skill:${FORK_SKILL}`, source: "skill", sourceInfo }];
+  const commands = [
+    { name: `skill:${FORK_SKILL}`, source: "skill", sourceInfo },
+    {
+      name: `skill:${LIMITING_SKILL}`,
+      source: "skill",
+      sourceInfo: { ...sourceInfo, path: limitingSkillFile(cwd) },
+    },
+    {
+      name: FORK_COMMAND,
+      source: "prompt",
+      sourceInfo: { ...sourceInfo, path: forkCommandFile(cwd) },
+    },
+  ];
   const { pi, events } = makeMockPi(tools, commands);
-  Object.assign(pi, { getThinkingLevel: () => "off" });
+  type Execute = (...args: unknown[]) => Promise<unknown>;
+  const registered = new Map<string, Execute>();
+  Object.assign(pi, {
+    getThinkingLevel: () => "off",
+    registerTool: (tool: { readonly name: string; readonly execute: Execute }) => {
+      registered.set(tool.name, tool.execute);
+    },
+  });
   const sessionManager = SessionManager.inMemory(cwd, { id: sessionId });
   let replaced = false;
   const ctx = Object.defineProperty(
-    Object.assign(makeCtx(cwd).ctx, { mode: "print" }),
+    Object.assign(makeCtx(cwd).ctx, { mode: "print", isIdle: () => true }),
     "sessionManager",
     {
       get: () => {
@@ -3898,22 +3938,44 @@ async function offeringSession(
     const { name } = request as { readonly name: string };
     launches.push({ launch: readForkLaunch(name), entries: requiredEntries() });
   });
+  async function read(file: string, text: string): Promise<void> {
+    await fire(
+      Object.assign(
+        { type: "tool_result" },
+        {
+          toolCallId: "read-1",
+          toolName: "read",
+          input: { path: file },
+          content: [{ type: "text", text }],
+          isError: false,
+        },
+      ),
+    );
+  }
+
   return {
     runtime,
     fire,
+    limit: () => read(limitingSkillFile(cwd), LIMITING_SKILL_TEXT),
+    typeCommand: async () => {
+      await fire(
+        Object.assign({ type: "input" }, { text: `/${FORK_COMMAND}`, source: "interactive" }),
+      );
+      return launches.splice(0);
+    },
+    runCommandTool: async () => {
+      await fire({ type: "before_agent_start" });
+      const execute = registered.get("run_plugin_command");
+      assert.ok(execute);
+      await execute("call-1", { command: FORK_COMMAND }, undefined, undefined, ctx);
+      return launches.splice(0);
+    },
     start: async () => {
       await fire(Object.assign({ type: "session_start" }, { reason: "startup" }));
       await fire(discoverEvent(cwd));
     },
     fork: async () => {
-      const content = [{ type: "text", text: FORK_SKILL_TEXT }];
-      const input = { path: forkSkillFile(cwd) };
-      await fire(
-        Object.assign(
-          { type: "tool_result" },
-          { toolCallId: "read-1", toolName: "read", input, content, isError: false },
-        ),
-      );
+      await read(forkSkillFile(cwd), FORK_SKILL_TEXT);
       return launches.splice(0);
     },
     replace: () => {
@@ -3929,6 +3991,10 @@ async function offeringProject(t: TestContext): Promise<string> {
   await seedBlockingHookPlugin(cwd, [FORK_SKILL]);
   await mkdir(path.dirname(forkSkillFile(cwd)), { recursive: true });
   await writeFile(forkSkillFile(cwd), FORK_SKILL_TEXT);
+  await mkdir(path.dirname(limitingSkillFile(cwd)), { recursive: true });
+  await writeFile(limitingSkillFile(cwd), LIMITING_SKILL_TEXT);
+  await mkdir(path.dirname(forkCommandFile(cwd)), { recursive: true });
+  await writeFile(forkCommandFile(cwd), FORK_COMMAND_TEXT);
   return cwd;
 }
 
@@ -4022,6 +4088,24 @@ const VISIBLE_LAUNCHES: ReadonlyArray<{
     unofferedOutcome: [PLAIN_LAUNCH],
   },
   {
+    label: "a typed command that forks",
+    launch: async ({ typeCommand }) => {
+      const [first, ...rest] = await typeCommand();
+      return { outcome: [first?.launch, ...rest], entries: first?.entries };
+    },
+    outcome: [HOOKED_LAUNCH],
+    unofferedOutcome: [PLAIN_LAUNCH],
+  },
+  {
+    label: "a run_plugin_command fork",
+    launch: async ({ runCommandTool }) => {
+      const [first, ...rest] = await runCommandTool();
+      return { outcome: [first?.launch, ...rest], entries: first?.entries };
+    },
+    outcome: [HOOKED_LAUNCH],
+    unofferedOutcome: [PLAIN_LAUNCH],
+  },
+  {
     label: "an agent check",
     launch: ({ runtime }, ctx) => {
       const guard = runtime.acquireAgentGuard?.("pcm-hook-1", ctx);
@@ -4049,6 +4133,31 @@ for (const { label, launch, outcome } of VISIBLE_LAUNCHES) {
     assert.deepStrictEqual(launched, { outcome, entries: { "main-session": CHILD_HOOKS_ENTRY } });
   });
 }
+
+test("D-RG6-04: a fork in a run with a tool limit holds the run's limits", async (t) => {
+  // arrange
+  const cwd = await offeringProject(t);
+  const main = await offeringSession(t, cwd, "main-session");
+  await main.start();
+  await main.limit();
+
+  // act
+  const launched = await main.fork();
+
+  // assert
+  assert.deepStrictEqual(
+    launched.map(({ launch }) => launch),
+    [
+      {
+        kind: "launch",
+        launch: {
+          rules: ["Write", "Agent", "Workflow"],
+          hooks: { claudeAgent: "general-purpose" },
+        },
+      },
+    ],
+  );
+});
 
 test("D-FCH-01: a call of another tool does not refresh the offer", async (t) => {
   // arrange

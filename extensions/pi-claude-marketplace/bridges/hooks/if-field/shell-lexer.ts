@@ -103,6 +103,10 @@ interface Bookkeeping {
   conditional: boolean;
 }
 
+/**
+ * What a command list holds so far. `closed` is true right after a compound
+ * command, where a closing or continuation word needs no `;` before it.
+ */
 interface ListState {
   readonly stop: ListStop;
   readonly scoped: boolean;
@@ -110,6 +114,7 @@ interface ListState {
   book: Bookkeeping;
   draft: Draft | undefined;
   atStart: boolean;
+  closed: boolean;
   prefixOnly: boolean;
   joined: boolean;
 }
@@ -118,6 +123,7 @@ interface PendingHeredoc {
   readonly delimiter: string;
   readonly strip: boolean;
   readonly quoted: boolean;
+  readonly plain: boolean;
   readonly nth: number;
 }
 
@@ -165,10 +171,64 @@ const ASSIGNMENT_OPERATOR = /\+?=/y;
 const SUBSCRIPT_STOP = /[\]\s]/g;
 const HEREDOC_SUBSTITUTION_HEAD = /\$\(cat[ \t]*<<[ \t]*(?:'(\w+)'|"(\w+)"|\\(\w+))\n/y;
 const VARIABLE_NAME = /[A-Za-z_]\w*|[\d?$#@*!-]/y;
-const DIGITS = /^\d+$/;
+const DESCRIPTOR = /^(?:\d+|\{[A-Za-z_]\w*(?:\[[^\]]*\])?\})$/;
+// The words that may follow a closed compound command, as in `{ (ls) }`.
+const AFTER_COMPOUND: ReadonlySet<string> = new Set([
+  "then",
+  "do",
+  "else",
+  "elif",
+  "fi",
+  "done",
+  "}",
+  "esac",
+]);
+// The parts of a heredoc's delimiter that quote: `'...'`, `$'...'`, `"..."`,
+// `$"..."`, and a backslash with its character. A line continuation is removed.
+const DELIMITER_QUOTES = /\$?'([^']*)'|\$?"((?:[^"\\]|\\[^])*)"|\\(?:\n|([^]))/g;
+// The parts that the shell reads as an expansion when it finds the delimiter,
+// with its own rules for the quotes in them.
+const DELIMITER_EXPANSION = /`|\$(?:[({[$]|\\\n)/;
+const DOUBLE_QUOTED_ESCAPE = /\\(?:\n|([$`"\\]))/g;
 
 function freshBook(at: number): Bookkeeping {
   return { andOrStart: at, elementStart: at, piped: false, conditional: false };
+}
+
+/**
+ * The delimiter line of the heredoc whose word is `target`: its text without
+ * quotes. Throws for a word that holds an expansion other than `$name`.
+ */
+function heredocDelimiter(target: string): string {
+  if (DELIMITER_EXPANSION.test(target)) {
+    throw new Error(UNREADABLE);
+  }
+
+  return target.replaceAll(
+    DELIMITER_QUOTES,
+    (quote: string, single?: string, double?: string, escaped?: string) => {
+      if (single !== undefined) {
+        // The shell decodes the escapes of `$'...'`, and this module does not.
+        if (quote.startsWith("$") && single.includes("\\")) {
+          throw new Error(UNREADABLE);
+        }
+
+        return single;
+      }
+
+      return double?.replaceAll(DOUBLE_QUOTED_ESCAPE, "$1") ?? escaped ?? "";
+    },
+  );
+}
+
+// Whether a backslash that no other backslash escapes ends `line`.
+function continues(line: string): boolean {
+  let at = line.length;
+  while (line[at - 1] === "\\") {
+    at--;
+  }
+
+  return (line.length - at) % 2 === 1;
 }
 
 class ShellLexer {
@@ -204,6 +264,7 @@ class ShellLexer {
       book: freshBook(this.shared.drafts.length),
       draft: undefined,
       atStart: true,
+      closed: false,
       prefixOnly: false,
       joined: false,
     };
@@ -288,6 +349,14 @@ class ShellLexer {
       return false;
     }
 
+    // `!(ls)` at the start of a command is a negated subshell. bash reads a
+    // pattern there only under `extglob`, so a hook's `if` cannot read it.
+    if (list.atStart && this.src.startsWith("!(", this.i)) {
+      this.shared.features.add("extended-glob");
+      this.i++;
+      return false;
+    }
+
     return this.word(list);
   }
 
@@ -326,14 +395,14 @@ class ShellLexer {
 
     if (c === "|") {
       this.i += next === "&" ? 2 : 1;
-      this.markScoped(list.book.elementStart);
+      this.markScoped(list, list.book.elementStart);
       list.book.piped = true;
       this.startElement(list);
       return;
     }
 
     this.i++;
-    this.markScoped(list.book.andOrStart);
+    this.markScoped(list, list.book.andOrStart);
     this.separator(list);
   }
 
@@ -354,6 +423,7 @@ class ShellLexer {
       }
 
       list.atStart = false;
+      list.closed = true;
       return;
     }
 
@@ -390,6 +460,11 @@ class ShellLexer {
     const start = this.i;
     this.claimSlot(list);
     const { text, variables } = this.readToken();
+    if (list.closed && AFTER_COMPOUND.has(text)) {
+      this.separator(list);
+    }
+
+    list.closed = false;
     if (list.atStart) {
       if (text === "esac" && list.stop === "arm") {
         this.i = start;
@@ -402,7 +477,7 @@ class ShellLexer {
       }
     }
 
-    if (DIGITS.test(text) && this.redirectAt(this.i)) {
+    if (DESCRIPTOR.test(text) && this.redirectAt(this.i)) {
       this.redirect(list, text);
       return false;
     }
@@ -454,6 +529,7 @@ class ShellLexer {
         this.dropPrefix(list);
         this.readConditional(list);
         list.atStart = false;
+        list.closed = true;
         return true;
       default:
         return this.timeOption(list, text);
@@ -487,6 +563,7 @@ class ShellLexer {
   private openCompound(list: ListState): void {
     this.dropPrefix(list);
     this.endCommand(list);
+    this.enter();
     list.compounds.push(list.book);
     list.book = freshBook(this.shared.drafts.length);
     list.atStart = true;
@@ -499,8 +576,10 @@ class ShellLexer {
       throw new Error(UNREADABLE);
     }
 
+    this.leave();
     list.book = outer;
     list.atStart = false;
+    list.closed = true;
   }
 
   private loopHead(list: ListState): void {
@@ -669,7 +748,12 @@ class ShellLexer {
     list.atStart = true;
   }
 
-  private markScoped(from: number): void {
+  // Each draft of a scoped list or a compound command is already scoped.
+  private markScoped(list: ListState, from: number): void {
+    if (list.scoped || list.compounds.length > 0) {
+      return;
+    }
+
     const { drafts } = this.shared;
     for (let at = from; at < drafts.length; at++) {
       const draft = drafts[at];
@@ -707,6 +791,7 @@ class ShellLexer {
       variables: heredoc ? [] : variables,
     });
     list.atStart = false;
+    list.closed = false;
     list.prefixOnly = false;
     if (heredoc) {
       this.heredoc(operator, target);
@@ -716,11 +801,13 @@ class ShellLexer {
   }
 
   private heredoc(operator: string, target: string): void {
-    const quoted = /['"\\]/.test(target);
+    // A line continuation in the word is no quote.
+    const quoted = /['"\\]/.test(target.replaceAll("\\\n", ""));
     this.pending.push({
-      delimiter: target.replaceAll(/['"\\]/g, ""),
+      delimiter: heredocDelimiter(target),
       strip: operator === "<<-",
       quoted,
+      plain: !/['"\\$]/.test(target),
       nth: this.pending.length + 1,
     });
     const { features } = this.shared;
@@ -753,29 +840,55 @@ class ShellLexer {
     }
   }
 
-  // The end of a heredoc's body, with the cursor moved past its delimiter line.
+  // The end of a heredoc's body, with the cursor moved past its delimiter
+  // line. The shell ends a body with no delimiter line at the end of the text.
+  // After a word that quotes or expands, that body may hide commands instead.
   private heredocEnd(heredoc: PendingHeredoc): number {
+    while (this.i < this.src.length) {
+      const end = this.i;
+      const line = this.heredocLine(heredoc);
+      if (line === heredoc.delimiter) {
+        return end;
+      }
+
+      // In a substitution, bash may end the body at a line that only starts
+      // with the delimiter, and run the rest of the line. Only a `)` of the
+      // substitution right after the delimiter is read here.
+      if (this.shared.substitutions > 0 && line.startsWith(heredoc.delimiter)) {
+        const rest = line.slice(heredoc.delimiter.length);
+        if (this.inSubstitution && /^[ \t]*\)/.test(rest)) {
+          this.i = this.src.indexOf(")", end + heredoc.delimiter.length);
+          return end;
+        }
+
+        if (rest.includes(")")) {
+          throw new Error(UNREADABLE);
+        }
+      }
+    }
+
+    if (!heredoc.plain) {
+      throw new Error(UNREADABLE);
+    }
+
+    return this.src.length;
+  }
+
+  // The line of a heredoc's body at the cursor, which moves past it. In a body
+  // that expands, a backslash at the end of a line joins the next line to it.
+  private heredocLine(heredoc: PendingHeredoc): string {
+    let text = "";
     for (;;) {
       const newline = this.src.indexOf("\n", this.i);
       const lineEnd = newline < 0 ? this.src.length : newline;
       const line = this.src.slice(this.i, lineEnd);
-      const end = this.i;
-      this.i = newline < 0 ? this.src.length : newline + 1;
-      const text = heredoc.strip ? line.replace(/^\t+/, "") : line;
-      if (text === heredoc.delimiter) {
-        return end;
+      this.i = Math.min(lineEnd + 1, this.src.length);
+      if (heredoc.quoted || newline < 0 || !continues(line)) {
+        text += line;
+        return heredoc.strip ? text.replace(/^\t+/, "") : text;
       }
 
-      // In a substitution, bash ends the body at the delimiter before its `)`.
-      const rest = text.slice(heredoc.delimiter.length);
-      if (this.inSubstitution && text.startsWith(heredoc.delimiter) && /^[ \t]*\)/.test(rest)) {
-        this.i = end + line.length - rest.length;
-        return end;
-      }
-
-      if (newline < 0) {
-        return this.src.length;
-      }
+      text += line.slice(0, -1);
     }
   }
 
@@ -987,6 +1100,11 @@ class ShellLexer {
         this.readCommandSubstitution(split);
       }
     } else if (next === "{") {
+      // Bash 5.3 runs the commands of `${ cmd; }` and `${| cmd; }`.
+      if (/[\s|]/.test(this.src.charAt(this.i + 2))) {
+        throw new Error(UNREADABLE);
+      }
+
       this.i += 2;
       this.readParameter(mode);
       this.shared.features.add("parameter-expansion");
@@ -1228,12 +1346,20 @@ class ShellLexer {
   }
 
   private lexSubstitution(heredocCandidate: boolean): void {
-    const { inSubstitution, heredocCandidate: outer } = this;
+    const { inSubstitution, heredocCandidate: outer, pending } = this;
+    this.pending = [];
     this.inSubstitution = true;
     this.heredocCandidate = heredocCandidate;
     this.i += 2;
     this.enterSubstitution();
     this.lexList("paren", true);
+    // bash ends a heredoc at the `)` of its substitution, so the lines after
+    // it are commands.
+    if (this.pending.length > 0) {
+      throw new Error(UNREADABLE);
+    }
+
+    this.pending = pending;
     this.i++;
     this.shared.substitutions--;
     this.inSubstitution = inSubstitution;

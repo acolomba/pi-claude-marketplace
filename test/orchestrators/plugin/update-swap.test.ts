@@ -2713,6 +2713,7 @@ test("UPR-02: the updated outcome stamps the record's and the candidate's commit
 test("finalizes the update ledger even when the post-finalize hooks-cache refresh fails", async (t) => {
   await withHermeticHome(async () => {
     // arrange
+    const lines = captureDebugLog(t);
     const cwd = await mkdtemp(path.join(tmpdir(), "update-swap-hooks-cache-fault-"));
     try {
       await seedPathMarketplace({
@@ -2764,6 +2765,12 @@ test("finalizes the update ledger even when the post-finalize hooks-cache refres
       const state = await loadState(locations.extensionRoot);
       const record = state.marketplaces.mp?.plugins.hello;
       assert.strictEqual(record?.version, "2.0.0");
+      assert.deepStrictEqual(
+        lines.filter((line) => line.includes("post-finalize")),
+        [
+          "[hooks] update: post-finalize cache/routing mutation failed for hello@mp: routing rebuild denied -- hooks for this plugin may not run until /reload rebuilds routing from state.json",
+        ],
+      );
     } finally {
       await rm(cwd, { recursive: true, force: true });
     }

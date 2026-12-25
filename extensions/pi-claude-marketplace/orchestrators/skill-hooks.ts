@@ -303,13 +303,18 @@ export function createSkillHookSession(
 ): SkillHookSession {
   const starts = new Map<string, SkillIdentity>();
 
-  function record(change: Extract<SkillHooksEntry, { kind: "spent" | "removed" }>): void {
+  function record(change: Exclude<SkillHooksEntry, { kind: "boundary" }>): void {
     try {
-      if (change.kind === "spent" || removeSkillStarts(starts, change)) {
+      if (change.kind !== "removed" || removeSkillStarts(starts, change)) {
         appendSkillHooksEntry(pi, change);
       }
-    } catch {
-      hookDebugLog(`could not record ${change.kind} skill hooks entry`, "skill-hooks");
+    } catch (error) {
+      // OBS-01: the message can name a path, so only the class.
+      const failure = error instanceof Error ? error.name : typeof error;
+      hookDebugLog(
+        `could not record ${change.kind} entry of skill ${change.skill} (${failure})`,
+        "skill-hooks",
+      );
     }
   }
 
@@ -403,12 +408,10 @@ export function createSkillHookSession(
             return;
           }
 
-          appendSkillHooksEntry(pi, {
-            kind: "started",
-            ...identity,
-            digest: skillHooksDigest(start.hooks),
-          });
+          // The hooks are routed now, so a later removal must find the start
+          // even when the append fails.
           starts.set(skillStartKey(identity), identity);
+          record({ kind: "started", ...identity, digest: skillHooksDigest(start.hooks) });
         } catch (error) {
           report(start.skill, failedReason(error));
         }
