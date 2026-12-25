@@ -202,7 +202,6 @@ function fillRequest(overrides: Partial<SkillReadRequest>): SkillReadRequest {
 
 for (const { requested, file } of [
   { requested: SKILL, file: SKILL },
-  { requested: `@${SKILL}`, file: SKILL },
   { requested: ".pi/pi-claude-marketplace/resources/skills/demo-greet/SKILL.md", file: SKILL },
   { requested: "~/skills/SKILL.md", file: "/home/ada/skills/SKILL.md" },
   { requested: "~", file: "/home/ada" },

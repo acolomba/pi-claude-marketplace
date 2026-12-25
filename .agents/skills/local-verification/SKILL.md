@@ -8,9 +8,10 @@ description: Select and schedule this repository's build checks when planning, i
 Each check runs at the scope that its moment needs:
 
 - A commit checks the files that it stages. The pre-commit hook `npm-check` runs `npm run check:commit` when a staged file is a build input.
-- At final PR handoff, require `npm run check` only if the full PR diff against its base changes a build input.
-- Run `npm run check` on the combined tree for every release and at each GSD post-merge wave, phase, and merge gate, regardless of which files changed.
-- For changes to build inputs, pull request CI checks the whole tree on a clean machine with network access. It also runs the e2e tests and lints from an empty ESLint cache, which `npm run check` does not.
+- A task that can change behavior runs the scenarios that its change can break, not the whole behavioral suite. `.agents/skills/local-verification/rules/focused-scenarios.md` says how to choose them.
+- A combined tree, after a GSD wave or a quick task merges, runs `npm run check:merge`. It is `npm run check` without the behavioral suite, which takes most of that check's time.
+- The full `npm run check` runs at the checkpoints: the end of each GSD phase, and every release.
+- For changes to build inputs, pull request CI is the last checkpoint before a merge. It checks the whole tree on a clean machine with network access, behavioral suite included. It also runs the e2e tests and lints from an empty ESLint cache, which `npm run check` does not. Final PR handoff therefore requires `npm run check:merge` locally, only if the full PR diff against its base changes a build input.
 - CI on `main` repeats those checks for changes to build inputs.
 - The marketplace canary (`canary-marketplace.yml`) runs the e2e tests each day against the newest `main` of the official Claude marketplace, to catch upstream drift.
 - The Pi canary (`canary-pi.yml`) runs the type check and the integration, behavioral, and pinned e2e tests each week against the newest Pi and the newest companion extensions. A red canary gates no pull request and no release.
@@ -21,8 +22,9 @@ This scheduling policy takes precedence over generic instructions to run the who
 
 ## Read before you act
 
-| When you                                                             | Read                                                  |
-| -------------------------------------------------------------------- | ----------------------------------------------------- |
-| run a check, one test module, one pair's coverage, or one named test | `.agents/skills/local-verification/rules/commands.md` |
-| finish a task, pass a gate, or reuse a passing result                | `.agents/skills/local-verification/rules/gates.md`    |
-| commit                                                               | `.agents/skills/committing/SKILL.md`                  |
+| When you                                                             | Read                                                           |
+| -------------------------------------------------------------------- | -------------------------------------------------------------- |
+| run a check, one test module, one pair's coverage, or one named test | `.agents/skills/local-verification/rules/commands.md`          |
+| choose the scenarios to run for a change                             | `.agents/skills/local-verification/rules/focused-scenarios.md` |
+| finish a task, pass a gate, or reuse a passing result                | `.agents/skills/local-verification/rules/gates.md`             |
+| commit                                                               | `.agents/skills/committing/SKILL.md`                           |

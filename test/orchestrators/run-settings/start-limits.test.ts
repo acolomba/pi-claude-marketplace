@@ -970,7 +970,6 @@ test("FMRUN-02: a name limit passes a run_plugin_command call whose command is n
 
 for (const { label, requested, home } of [
   { label: "the plain path", requested: STAGED_REVIEW, home: "/home/ada" },
-  { label: "a path with @", requested: `@${STAGED_REVIEW}`, home: "/home/ada" },
   {
     label: "a path with ~",
     requested: "~/.pi/pi-claude-marketplace/resources/skills/demo-review/SKILL.md",

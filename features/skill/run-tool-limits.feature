@@ -674,29 +674,29 @@ Feature: Skill run tool limits
       description: Guards the keys and a file.
       disallowed-tools:
         - Read(~/keys/**)
-        - Read(./a.txt)
+        - Read(./a b.txt)
       ---
 
-      Leave the keys and a.txt unread.
+      Leave the keys and a b.txt unread.
       """
     Given the marketplace "fixtures" is added to the project scope
     Given the user has run "/claude:plugin install demo@fixtures --scope project", which did not fail
     Given the user has reloaded pi
-    Given the project holds the file "a.txt" with the text "secret" for a tool hook
+    Given the project holds the file "a b.txt" with the text "secret" for a tool hook
     Given the project holds the file "b.txt" with the text "open" for a tool hook
     Given the scripted model plays these steps:
       | reply | tool | arguments                |
       |       | read | {"path":"~/keys/id.txt"} |
-      |       | read | {"path":"@a.txt"}        |
+      |       | read | {"path":"file://{project dir}/a%E2%80%89b.txt"}        |
       |       | read | {"path":"b.txt"}         |
       | Read. |      |                          |
     When the user prompts "/skill:demo-guard"
     Then the model call 4 receives these messages:
       | role        | text                                                                                                                                                                                                                                                             |
-      | user        | <skill name="demo-guard" location="{project dir}/.pi/pi-claude-marketplace/resources/skills/demo-guard/SKILL.md">\nReferences are relative to {project dir}/.pi/pi-claude-marketplace/resources/skills/demo-guard.\n\nLeave the keys and a.txt unread.\n</skill> |
+      | user        | <skill name="demo-guard" location="{project dir}/.pi/pi-claude-marketplace/resources/skills/demo-guard/SKILL.md">\nReferences are relative to {project dir}/.pi/pi-claude-marketplace/resources/skills/demo-guard.\n\nLeave the keys and a b.txt unread.\n</skill> |
       | assistant   | tool call read {"path":"~/keys/id.txt"}                                                                                                                                                                                                                          |
       | tool result | read failed: File is in a directory that is denied by your permission settings.                                                                                                                                                                                  |
-      | assistant   | tool call read {"path":"@a.txt"}                                                                                                                                                                                                                                 |
+      | assistant   | tool call read {"path":"file://{project dir}/a%E2%80%89b.txt"}                                                                                                                                                                                                                                 |
       | tool result | read failed: File is in a directory that is denied by your permission settings.                                                                                                                                                                                  |
       | assistant   | tool call read {"path":"b.txt"}                                                                                                                                                                                                                                  |
       | tool result | read returned: open                                                                                                                                                                                                                                              |

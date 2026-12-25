@@ -5,6 +5,7 @@ import { mkdtemp, open, rm } from "node:fs/promises";
 import { availableParallelism, tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { parseArgs } from "node:util";
 
 import ts from "typescript";
 
@@ -440,6 +441,9 @@ function repeatedValues(records, field) {
 // the current one-to-one name mapping, so a check written to catch it could never fire and would
 // prove nothing. What is assertable is the invariant that makes it unreachable: every row maps to its
 // test and back to itself, and no two rows share either member.
+//
+// A shard's run answers for the modules of its shard, and the shards 1/n to n/n together hold every
+// module once.
 function assertReportComplete(records, modulePaths) {
   for (const field of ["sourcePath", "testPath"]) {
     const repeated = repeatedValues(records, field);
@@ -659,8 +663,20 @@ async function enforcePairs(pairs, hooks = {}) {
   return records;
 }
 
-async function runAllPairs({ lcovPath } = {}) {
-  const modulePaths = productionPaths();
+/**
+ * The modules of shard `index` of `total`: every n-th module of the sorted list, starting at module
+ * `index`. Without a shard, every module.
+ */
+function shardModules(modulePaths, shard) {
+  if (shard === undefined) {
+    return modulePaths;
+  }
+
+  return modulePaths.filter((_, position) => position % shard.total === shard.index - 1);
+}
+
+async function runAllPairs({ lcovPath, shard } = {}) {
+  const modulePaths = shardModules(productionPaths(), shard);
   const pairs = modulePaths.map((modulePath) => pairForPath(modulePath));
   const startedAt = process.hrtime.bigint();
 
@@ -670,8 +686,9 @@ async function runAllPairs({ lcovPath } = {}) {
 
   if (process.env.CI) {
     const elapsedMs = Number((process.hrtime.bigint() - startedAt) / 1000000n);
+    const shardText = shard === undefined ? "" : ` of shard ${shard.index}/${shard.total}`;
     process.stdout.write(
-      `All-pair run complete: ${records.length} pairs in ${(elapsedMs / 1000).toFixed(1)}s (${elapsedMs}ms) on ${process.version}\n`,
+      `All-pair run complete: ${records.length} pairs${shardText} in ${(elapsedMs / 1000).toFixed(1)}s (${elapsedMs}ms) on ${process.version}\n`,
     );
   }
 
@@ -751,18 +768,47 @@ async function runStagedPairs() {
   await enforcePairs(selected.pairs);
 }
 
-const usage = "Pass source or test paths, --all [--lcov <path>], --base <ref>, or --staged";
+const usage =
+  "Pass source or test paths, --all [--lcov <path>] [--shard <i>/<n>], --base <ref>, or --staged";
+
+// Two whole numbers without a leading zero, joined by a slash.
+const shardPattern = /^(?<index>[1-9][0-9]*)\/(?<total>[1-9][0-9]*)$/;
+
+function parseShard(value) {
+  const match = shardPattern.exec(value);
+  const index = Number(match?.groups.index);
+  const total = Number(match?.groups.total);
+
+  if (
+    match === null ||
+    !Number.isSafeInteger(index) ||
+    !Number.isSafeInteger(total) ||
+    index > total
+  ) {
+    throw new Error(`--shard takes <i>/<n> with i from 1 to n, not ${value}`);
+  }
+
+  return { index, total };
+}
 
 function parseAllPairOptions(options) {
-  if (options.length === 0) {
-    return {};
+  let values;
+
+  try {
+    ({ values } = parseArgs({
+      args: options,
+      options: { lcov: { type: "string" }, shard: { type: "string" } },
+      strict: true,
+      allowPositionals: false,
+    }));
+  } catch {
+    throw new Error(usage);
   }
 
-  if (options.length === 2 && options[0] === "--lcov") {
-    return { lcovPath: options[1] };
-  }
-
-  throw new Error(usage);
+  return {
+    ...(values.lcov === undefined ? {} : { lcovPath: values.lcov }),
+    ...(values.shard === undefined ? {} : { shard: parseShard(values.shard) }),
+  };
 }
 
 async function main() {

@@ -105,16 +105,16 @@ Feature: Agent invocation
     Given the user has run "/claude:plugin install demo@fixtures --scope user"
     Given the user has reloaded pi
     Given the scripted model plays these steps:
-      | reply               | tool     | arguments                               |
-      |                     | subagent | {"action":"get","agent":"demo:reviewer"} |
-      | The agent is shown. |          |                                         |
+      | reply               | tool            | arguments                 |
+      |                     | subagent_agents | {"agent":"demo:reviewer"} |
+      | The agent is shown. |                 |                           |
     When the user prompts "Show the reviewer."
     Then the model receives these calls:
-      | call | role        | text                                                                                                                                                                                                                                                                                                                                                                               |
-      | 1    | user        | Show the reviewer.                                                                                                                                                                                                                                                                                                                                                                 |
-      | 2    | user        | Show the reviewer.                                                                                                                                                                                                                                                                                                                                                                 |
-      | 2    | assistant   | tool call subagent {"action":"get","agent":"demo:reviewer"}                                                                                                                                                                                                                                                                                                                        |
-      | 2    | tool result | subagent returned: agent demo:reviewer\npath {agent dir}/agents/pi-claude-marketplace-demo-reviewer.md\ndescription Reviews the files it is given.\naliases pi-claude-marketplace-demo-reviewer\nsystem prompt mode replace\ninherit project context true\ninherit skills true\nsystem prompt:\nReview the files named in the task and report every problem you find.              |
+      | call | role        | text                                                                                                                                                                                                                                                                                                                                                                         |
+      | 1    | user        | Show the reviewer.                                                                                                                                                                                                                                                                                                                                                           |
+      | 2    | user        | Show the reviewer.                                                                                                                                                                                                                                                                                                                                                           |
+      | 2    | assistant   | tool call subagent_agents {"agent":"demo:reviewer"}                                                                                                                                                                                                                                                                                                                          |
+      | 2    | tool result | subagent_agents returned: agent demo:reviewer\npath {agent dir}/agents/pi-claude-marketplace-demo-reviewer.md\ndescription Reviews the files it is given.\naliases pi-claude-marketplace-demo-reviewer\nsystem prompt mode replace\ninherit project context true\ninherit skills true\nsystem prompt:\nReview the files named in the task and report every problem you find. |
 
   Scenario: An agent does not preload a skill the model cannot invoke
     Given pi runs with the scripted model and these companions:
@@ -176,16 +176,16 @@ Feature: Agent invocation
     Given the user has run "/claude:plugin update demo@fixtures --scope user"
     Given the user has reloaded pi
     Given the scripted model plays these steps:
-      | reply               | tool     | arguments                                |
-      |                     | subagent | {"action":"get","agent":"demo:reviewer"} |
-      | The agent is shown. |          |                                          |
+      | reply               | tool            | arguments                 |
+      |                     | subagent_agents | {"agent":"demo:reviewer"} |
+      | The agent is shown. |                 |                           |
     When the user prompts "Show the reviewer."
     Then the model receives these calls:
-      | call | role        | text                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
-      | 1    | user        | Show the reviewer.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
-      | 2    | user        | Show the reviewer.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
-      | 2    | assistant   | tool call subagent {"action":"get","agent":"demo:reviewer"}                                                                                                                                                                                                                                                                                                                                                                                                                                          |
-      | 2    | tool result | subagent returned: agent demo:reviewer\npath {agent dir}/agents/pi-claude-marketplace-demo-reviewer.md\ndescription Reviews the files it is given.\naliases pi-claude-marketplace-demo-reviewer\nsystem prompt mode replace\ninherit project context true\ninherit skills true\nsystem prompt:\nReview the files named in the task and report every problem you find.\n\nBase directory for this skill: {agent dir}/pi-claude-marketplace/resources/skills/demo-skill\n\nVersion 1.1.0.              |
+      | call | role        | text                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+      | 1    | user        | Show the reviewer.                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+      | 2    | user        | Show the reviewer.                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+      | 2    | assistant   | tool call subagent_agents {"agent":"demo:reviewer"}                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+      | 2    | tool result | subagent_agents returned: agent demo:reviewer\npath {agent dir}/agents/pi-claude-marketplace-demo-reviewer.md\ndescription Reviews the files it is given.\naliases pi-claude-marketplace-demo-reviewer\nsystem prompt mode replace\ninherit project context true\ninherit skills true\nsystem prompt:\nReview the files named in the task and report every problem you find.\n\nBase directory for this skill: {agent dir}/pi-claude-marketplace/resources/skills/demo-skill\n\nVersion 1.1.0. |
 
   Scenario: Apply reports an agent's preloaded skill that the model cannot invoke
     Given the marketplace "fixtures" is published as a dir source
@@ -405,13 +405,15 @@ Feature: Agent invocation
       Ask the helper to do the task.
       """
     Then the model receives these calls:
-      | call | role        | text                                                                               |
-      | 1    | user        | Ask the lead to check the README.                                                  |
-      | 2    | user        | task Review the README.                                                            |
-      | 3    | user        | task Review the README.                                                            |
-      | 4    | user        | Ask the lead to check the README.                                                  |
-      | 4    | assistant   | tool call subagent {"agent":"demo:lead","task":"Review the README.","async":false} |
-      | 4    | tool result | subagent returned: The README has no problems.                                     |
+      | call | role        | text                                                                                 |
+      | 1    | user        | Ask the lead to check the README.                                                    |
+      | 2    | user        | task Review the README.                                                              |
+      | 3    | user        | task Review the README.                                                              |
+      | 3    | assistant   | tool call subagent {"agent":"demo:helper","task":"Review the README.","async":false} |
+      | 3    | tool result | subagent failed: error                                                               |
+      | 4    | user        | Ask the lead to check the README.                                                    |
+      | 4    | assistant   | tool call subagent {"agent":"demo:lead","task":"Review the README.","async":false}   |
+      | 4    | tool result | subagent returned: The README has no problems.                                       |
 
   Scenario: An agent with project memory saves a note and starts its next run with it
     Given pi runs with the scripted model and these companions:

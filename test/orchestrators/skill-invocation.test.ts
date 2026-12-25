@@ -1785,7 +1785,7 @@ describe("stagedSkillStart", () => {
 describe("skillReadPath", () => {
   for (const { requested, file } of [
     { requested: PROJECT_SKILL, file: PROJECT_SKILL },
-    { requested: `@${PROJECT_SKILL}`, file: PROJECT_SKILL },
+    { requested: `@${PROJECT_SKILL}`, file: `/work/@${PROJECT_SKILL}` },
     {
       requested: ".pi/pi-claude-marketplace/resources/skills/demo-greet/SKILL.md",
       file: PROJECT_SKILL,
@@ -1795,18 +1795,41 @@ describe("skillReadPath", () => {
       file: PROJECT_SKILL,
     },
     { requested: "~/skills/SKILL.md", file: "/home/ada/skills/SKILL.md" },
-    { requested: "@~/skills/SKILL.md", file: "/home/ada/skills/SKILL.md" },
+    { requested: "@~/skills/SKILL.md", file: "/work/@~/skills/SKILL.md" },
     { requested: "~", file: "/home/ada" },
     { requested: "~ada/SKILL.md", file: "/work/~ada/SKILL.md" },
   ]) {
     test(`D-RG5-05: resolves the read path ${requested} as Pi's read tool does`, () => {
       // act
-      const resolved = skillReadPath(requested, CWD, "/home/ada");
+      const resolved = skillReadPath(
+        { commands: readRequest().commands, requested, cwd: CWD, home: "/home/ada" },
+        dependencies({}),
+      );
 
       // assert
       assert.strictEqual(resolved, file);
     });
   }
+});
+
+test("D-RG5-05: finds the staged skill under another spelling that Pi's read tool tries", () => {
+  // arrange
+  const cwd = "/my work";
+  const file = `${cwd}/.pi/pi-claude-marketplace/resources/skills/demo-greet/SKILL.md`;
+
+  // act
+  const resolved = skillReadPath(
+    {
+      commands: [skillCommand("skill:demo-greet", file)],
+      requested: file.replace(" ", "\u00a0"),
+      cwd,
+      home: "/home/ada",
+    },
+    dependencies({}),
+  );
+
+  // assert
+  assert.strictEqual(resolved, file);
 });
 
 describe("stagedSkillName", () => {

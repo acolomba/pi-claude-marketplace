@@ -113,7 +113,7 @@ test("projects a native find result under its expanded search root", () => {
     type: "tool_result",
     toolCallId: "find-home",
     toolName: "find",
-    input: { path: "@~/docs", pattern: "*.txt" },
+    input: { path: "~/docs", pattern: "*.txt" },
     content: [{ type: "text", text: "a.txt" }],
     details: undefined,
     isError: false,

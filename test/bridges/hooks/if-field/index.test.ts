@@ -1557,8 +1557,7 @@ test("evaluates a path in each spelling that Pi's tools open", () => {
   const sourcePredicate = compileIfPredicate("Read(./my notes/**)", "PreToolUse", compileContext);
   const rows = [
     { name: "home tilde", predicate: homePredicate, path: "~/keys/a" },
-    { name: "at sign and home tilde", predicate: homePredicate, path: "@~/keys/a" },
-    { name: "at sign", predicate: sourcePredicate, path: "@my notes/a" },
+    { name: "at sign before the home tilde", predicate: homePredicate, path: "@~/keys/a" },
     { name: "file URL", predicate: sourcePredicate, path: "file:///workspace/plugin/my%20notes/a" },
     { name: "Unicode space", predicate: sourcePredicate, path: "my\u2007notes/a" },
     {
@@ -1570,8 +1569,7 @@ test("evaluates a path in each spelling that Pi's tools open", () => {
   ];
   const expected = [
     { name: "home tilde", fires: true },
-    { name: "at sign and home tilde", fires: true },
-    { name: "at sign", fires: true },
+    { name: "at sign before the home tilde", fires: false },
     { name: "file URL", fires: true },
     { name: "Unicode space", fires: true },
     { name: "file URL that does not convert", fires: false },

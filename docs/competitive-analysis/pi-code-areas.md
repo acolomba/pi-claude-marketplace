@@ -361,7 +361,7 @@ All of this is `[D]`. Under the decisions of 2026-12-13, it is a difference in a
 | Static gates          | biome, strict `tsc`, knip `[S]`                                                          | ESLint, fallow, Prettier, strict `tsc`                                   |
 | CI workflows          | `pr-check`, `publish`, `codeql`, `pi-canary` `[S]`                                       | `ci`, `lint`, `sonarcloud`, `canary-marketplace`, `canary-pi`, `publish` |
 | Test against a new Pi | A weekly job installs the newest Pi packages and runs the whole gate `[S]`               | A weekly job tests the newest Pi and the newest companions               |
-| Pi peer range         | `*`, with a floor of 0.80.5 that only warns `[S]`                                        | `>=1.9.1`                                                                |
+| Pi peer range         | `*`, with a floor of 0.80.5 that only warns `[S]`                                        | `>=1.11.0`                                                               |
 | Dependencies          | One: `@modelcontextprotocol/sdk` `[S]`                                                   | `proper-lockfile`, `write-file-atomic`                                   |
 | Node                  | `>=22.19` `[S]`                                                                          | `^22.22.2 \|\| ^24.15.0 \|\| >=26.0.0`                                   |
 | Releases              | 118 versions in about five months (separate survey)                                      | v0.24.0                                                                  |

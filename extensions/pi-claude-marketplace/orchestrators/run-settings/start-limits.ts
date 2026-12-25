@@ -51,6 +51,7 @@ import {
   WORKFLOW_CONTROL_TOOL_NAME,
   WORKFLOW_TOOL_NAME,
 } from "../../bridges/hooks/mcp-tool-view.ts";
+import { toolPaths } from "../../bridges/hooks/tool-input.ts";
 import {
   isAgentSubagentCall,
   startsWorkflowChildren,
@@ -459,11 +460,14 @@ export function skillStart(
   }
 
   const { cwd } = ctx;
-  const file = skillReadPath(requested, cwd, home());
-  const generatedName =
-    path.basename(file) === SKILL_FILE
-      ? stagedSkillName({ commands: pi.getCommands(), file, cwd })
-      : undefined;
+  const homeFolder = home();
+  if (path.basename(toolPaths(requested, cwd, homeFolder)[0]) !== SKILL_FILE) {
+    return undefined;
+  }
+
+  const commands = pi.getCommands();
+  const file = skillReadPath({ commands, requested, cwd, home: homeFolder });
+  const generatedName = stagedSkillName({ commands, file, cwd });
   return generatedName === undefined
     ? undefined
     : {

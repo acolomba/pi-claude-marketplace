@@ -175,23 +175,23 @@ Feature: Hook configuration
     Given the published plugin "demo" of the marketplace "fixtures" has these hooks, each recording its runs:
       | name  | event      | matcher | if              |
       | keys  | PreToolUse | Read    | Read(~/keys/**) |
-      | local | PreToolUse | Read    | Read(./a.txt)   |
+      | local | PreToolUse | Read    | Read(./a b.txt)   |
     Given the marketplace "fixtures" is added to the project scope
     Given the user has run "/claude:plugin install demo@fixtures --scope project"
     Given the user has reloaded pi
-    Given the project holds the file "a.txt" with the text "first" for a tool hook
+    Given the project holds the file "a b.txt" with the text "first" for a tool hook
     Given the project holds the file "b.txt" with the text "second" for a tool hook
     Given the scripted model plays these steps:
       | reply | tool | arguments                |
       |       | read | {"path":"~/keys/id.txt"} |
-      |       | read | {"path":"@a.txt"}        |
+      |       | read | {"path":"file://{project dir}/a%20b.txt"}        |
       |       | read | {"path":"b.txt"}         |
       | Done. |      |                          |
     When the user prompts "read the files"
     Then the hooks record these runs:
       | event      | session | tool name | tool use id  | tool input                          | cwd           | transcript path | arguments | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                        | CLAUDE_PLUGIN_DATA                                         | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE | CLAUDE_CODE_CHILD_SESSION | CLAUDE_PID |
       | PreToolUse | first   | Read      | {tool use 1} | {"file_path":"{home}/keys/id.txt"}  | {project dir} |                 | keys      | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
-      | PreToolUse | first   | Read      | {tool use 2} | {"file_path":"{project dir}/a.txt"} | {project dir} |                 | local     | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
+      | PreToolUse | first   | Read      | {tool use 2} | {"file_path":"{project dir}/a b.txt"} | {project dir} |                 | local     | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
 
   Scenario: A hook marked once runs on every matching tool call
     Given pi runs with the scripted model

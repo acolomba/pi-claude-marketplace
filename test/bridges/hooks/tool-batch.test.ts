@@ -55,6 +55,29 @@ test("preserves every valid pair in native order, including equal values", () =>
   assert.ok(Object.isFrozen(result.pairs[0]?.input));
 });
 
+test("names an at-prefixed batch target as written (D-PFL-02)", () => {
+  const result = editPairViews(
+    { path: "@types/x.d.ts", edits: [{ oldText: "a", newText: "b" }] },
+    cwd,
+    home,
+  );
+  assert.deepStrictEqual(result?.pairs, [
+    { index: 0, input: { file_path: `${cwd}/@types/x.d.ts`, old_string: "a", new_string: "b" } },
+  ]);
+});
+
+test("accepts a rewrite to an at-prefixed target as written (D-PFL-02)", () => {
+  assert.deepStrictEqual(
+    decideEditBatch(
+      batch(),
+      [[rewrite("first", "one", "@document.txt")], [rewrite("second", "two", "@document.txt")]],
+      cwd,
+      home,
+    ),
+    { kind: "accepted", input: { ...native, path: `${cwd}/@document.txt` } },
+  );
+});
+
 test("passes zero, malformed and null pairs back to Pi without manufacturing views", () => {
   for (const input of [
     null,

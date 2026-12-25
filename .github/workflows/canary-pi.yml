@@ -31,31 +31,38 @@ jobs:
     name: newest Pi, ${{ matrix.name }} (Node 24)
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    # The four behavioral legs copy the behavioral matrix of ci.yml. Change
-    # the two together.
+    # The behavioral legs copy the behavioral matrix of ci.yml. Change the two
+    # together.
     strategy:
       fail-fast: false
       matrix:
         include:
           - name: types and integration
             suite: integration
-          - name: behavioral adapter lifecycle
+          - name: behavioral adapter 1/5
             suite: behavioral
             profile: adapter
-            paths: features/marketplace features/plugin
-          - name: behavioral adapter components
+            shard: 1/5
+          - name: behavioral adapter 2/5
             suite: behavioral
             profile: adapter
-            paths: >-
-              features/skill features/slash-command features/agent features/mcp-server features/workflow
-          - name: behavioral adapter hooks
+            shard: 2/5
+          - name: behavioral adapter 3/5
             suite: behavioral
             profile: adapter
-            paths: features/hook
-          - name: behavioral builtin
+            shard: 3/5
+          - name: behavioral adapter 4/5
+            suite: behavioral
+            profile: adapter
+            shard: 4/5
+          - name: behavioral adapter 5/5
+            suite: behavioral
+            profile: adapter
+            shard: 5/5
+          - name: behavioral builtin 1/1
             suite: behavioral
             profile: builtin
-            paths: features
+            shard: 1/1
           - name: pinned e2e
             suite: e2e
     steps:
@@ -114,15 +121,14 @@ jobs:
           sudo apt-get install -y ripgrep fd-find
           sudo ln -s "$(command -v fdfind)" /usr/local/bin/fd
 
-      # The profile and the paths reach the shell only through the environment
-      # (zizmor template injection), and the unquoted expansion splits the
-      # paths into arguments.
+      # The profile and the shard reach the shell only through the environment
+      # (zizmor template injection).
       - name: Run the behavioral tests
         if: matrix.suite == 'behavioral'
         env:
           PROFILE: ${{ matrix.profile }}
-          SHARD_PATHS: ${{ matrix.paths }}
-        run: npm run test:cucumber:profile -- --profile "$PROFILE" $SHARD_PATHS
+          SHARD: ${{ matrix.shard }}
+        run: npm run test:cucumber:profile -- --profile "$PROFILE" --shard "$SHARD" features
 
       - name: Install exact Pi peer-floor fixture
         if: matrix.suite == 'e2e'

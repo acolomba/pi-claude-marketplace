@@ -37,7 +37,7 @@ Record the head SHA (`gh pr view <PR#> --json headRefOid`), then run `gh pr upda
    - Find the failing run (the check's `link`, or `gh run list --branch <headRefName> --limit 5`) and read it: `gh run view <run-id> --log-failed`.
    - Diagnose the real cause -- usually the bump changed an API, a type, or tripped a lint rule. Fix the code, not the pin: a bump's whole point is to land, so holding the dependency back or reverting the version change to make CI pass defeats it. If a genuine fix isn't mechanical, stop and report this PR instead of merging a workaround.
    - Run tests only through the npm scripts. They point Pi at a throwaway home; a bare `node --test` on a test file can write to the user's real `~/.pi/agent`.
-   - Before committing, run `npm run check`: a dependency bump can break anything, and the commit hook does not run the integration or cucumber suites. Then commit on the detached HEAD as `.agents/skills/committing/SKILL.md` describes, without `--no-verify`, and push with `git push origin HEAD:<headRefName>`.
+   - Before committing, rerun the check that failed, and run `npm run test:integration`, which the commit hook does not run. The PR's CI runs the full check after the push. Then commit on the detached HEAD as `.agents/skills/committing/SKILL.md` describes, without `--no-verify`, and push with `git push origin HEAD:<headRefName>`.
    - Back to step 1.
 4. Cap at 4 fix rounds. If a round doesn't shrink the failing-check count, or a fix reappears, stop, leave this PR unmerged, and move to the next one in the queue.
 5. When every check passes or skips, check the two things CI does not fail on:

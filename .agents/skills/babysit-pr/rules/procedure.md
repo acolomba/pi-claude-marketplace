@@ -24,7 +24,7 @@ Converge the PR's diff to review-clean before Sonar even runs. One review pass i
 
 4. **Triage.** Separate Critical + Important (actionable now) from Suggestions (advisory -- these never block finishing).
 
-5. **Fix, one cause at a time.** Address each Critical and Important finding at its root. Fix the actual defect; do not silence the reviewer with a blanket lint-disable or by deleting the test that caught it. After each fix, run the project's checks (`npm run check` and the pre-commit hooks) so a fix cannot quietly break the build, then commit it atomically. Never `--no-verify`. Delegate independent fixes to subagents.
+5. **Fix, one cause at a time.** Address each Critical and Important finding at its root. Fix the actual defect; do not silence the reviewer with a blanket lint-disable or by deleting the test that caught it. After each fix, run the project's checks (the focused scenarios of `.agents/skills/local-verification/rules/focused-scenarios.md` and the pre-commit hooks; the PR's CI runs the full check after the push) so a fix cannot quietly break the build, then commit it atomically. Never `--no-verify`. Delegate independent fixes to subagents.
 
 6. **Re-review.** Return to step 2 for every `.ts` file and `features/` file the fixes touched, then to step 3. The re-review is the point: it confirms the fixes landed and catches anything they introduced.
 

@@ -14,6 +14,7 @@ const RESULT_PROJECTORS: ReadonlyMap<string, (text: string, failed: boolean) => 
   ["mcp", projectMcpResult],
   ["read", projectReadResult],
   ["subagent", projectSubagentResult],
+  ["subagent_agents", projectSubagentResult],
   ["workflow", projectWorkflowResult],
 ]);
 

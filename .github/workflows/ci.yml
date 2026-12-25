@@ -92,9 +92,6 @@ jobs:
           NODE_OPTIONS: --max-old-space-size=6144
         run: npm run check:static
 
-      - name: Run the unit tests that have no source pair
-        run: npm run test:unpaired
-
   integration:
     name: integration tests (Node 24)
     runs-on: ubuntu-latest
@@ -117,6 +114,11 @@ jobs:
       - name: Show the git version
         run: git --version
 
+      # These tests run in this short job, so they do not lengthen the static
+      # job.
+      - name: Run the unit tests that have no source pair
+        run: npm run test:unpaired
+
       # npm run test:integration first runs scripts/install-test-peers.mjs,
       # which installs pi-mcp-adapter, pi-subagents, and pi-dynamic-workflows
       # at the versions the suites run (D-PG1-02). PIFL-03 keeps them out of the
@@ -124,39 +126,36 @@ jobs:
       - name: Run the integration tests
         run: npm run test:integration
 
-  # DUAL-03: the behavioral matrix has a profile axis. Each job runs one
-  # cucumber profile on one path shard: the adapter profile as three shards,
-  # lifecycle, components, and hooks, so the scenarios that start a profile Pi
-  # do not lengthen the lifecycle run (D-CF1-16), and the builtin profile,
-  # which runs far fewer scenarios, as one shard of every feature file.
-  # fail-fast is off, so one job's failure does not hide another's result.
-  # Each timeout is at least 1.5 times the job's run on a hosted runner and
-  # never below 15 minutes (D-CF1-16). The four legs share one value, which
-  # the slowest leg sets.
-  # test/architecture/behavioral-shard-coverage.test.ts fails when a profile
-  # has no shard, or when a feature file is in no shard of a profile or in
-  # two, so a new directory cannot drop out of CI.
+  # DUAL-03: the behavioral matrix has a profile axis. Each leg runs one
+  # shard of one cucumber profile over every feature file. cucumber-js deals
+  # the scenarios of the profile out to the shards in turn, so the shards of a
+  # profile are about equal (D-CF1-16). The builtin profile runs far fewer
+  # scenarios, so it has fewer shards. fail-fast is off, so one leg's failure
+  # does not hide another's result. Each timeout is at least 1.5 times the
+  # leg's run on a hosted runner and never below 15 minutes (D-CF1-16).
+  # cucumber-js passes a shard that selects no scenario, so
+  # test/architecture/behavioral-shard-coverage.test.ts fails unless the
+  # shards of each profile are exactly 1/n to n/n over features.
   behavioral:
     name: behavioral tests, ${{ matrix.profile }} ${{ matrix.shard }} (Node 24)
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
         include:
           - profile: adapter
-            shard: lifecycle
-            paths: features/marketplace features/plugin
+            shard: 1/5
           - profile: adapter
-            shard: components
-            paths: >-
-              features/skill features/slash-command features/agent features/mcp-server features/workflow
+            shard: 2/5
           - profile: adapter
-            shard: hooks
-            paths: features/hook
+            shard: 3/5
+          - profile: adapter
+            shard: 4/5
+          - profile: adapter
+            shard: 5/5
           - profile: builtin
-            shard: all
-            paths: features
+            shard: 1/1
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -186,16 +185,15 @@ jobs:
 
       # The single-profile script first runs scripts/install-test-peers.mjs,
       # which installs the three companions at the versions the suites run, and then
-      # cucumber with the job's profile and paths. npm passes extra arguments to
+      # cucumber with the job's profile and shard. npm passes extra arguments to
       # the last command of a chain only, so the two-profile test:cucumber
-      # cannot take a shard. The profile and the paths reach the shell only
-      # through the environment (zizmor template injection), and the unquoted
-      # expansion splits the paths into arguments.
+      # cannot take a shard. The profile and the shard reach the shell only
+      # through the environment (zizmor template injection).
       - name: Run the behavioral tests
         env:
           PROFILE: ${{ matrix.profile }}
-          SHARD_PATHS: ${{ matrix.paths }}
-        run: npm run test:cucumber:profile -- --profile "$PROFILE" $SHARD_PATHS
+          SHARD: ${{ matrix.shard }}
+        run: npm run test:cucumber:profile -- --profile "$PROFILE" --shard "$SHARD" features
 
   sonarcloud:
     needs: [direct-coverage]
@@ -246,12 +244,18 @@ jobs:
   # that it never names, and only a whole-tree run sees that before merge.
   # The timeout leaves room for a slower runner.
   #
-  # The run also writes coverage/direct.lcov, which merges the record of each
-  # pair for its own source. The sonarcloud job reads it.
+  # Each leg measures one shard of the pairs. The number of legs is the shard
+  # total, so the legs hold every pair, and the script refuses an index above
+  # the total. Each leg saves the records of its own pairs, and the sonarcloud
+  # job joins them into coverage/direct.lcov.
   direct-coverage:
-    name: direct coverage (Node 24)
+    name: direct coverage ${{ matrix.shard }}/${{ strategy.job-total }} (Node 24)
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -270,21 +274,28 @@ jobs:
       - name: Show the git version
         run: git --version
 
-      - name: Run direct coverage for every pair
-        run: npm run test:coverage:direct:all
+      - name: Run direct coverage for the pairs of the shard
+        env:
+          SHARD: ${{ matrix.shard }}/${{ strategy.job-total }}
+        run: npm run test:coverage:direct:all -- --shard "$SHARD"
 
       - name: Save the direct coverage report
         uses: actions/upload-artifact@v7
         with:
-          name: direct-coverage-lcov
+          name: direct-coverage-lcov-${{ matrix.shard }}
           path: coverage/direct.lcov
           if-no-files-found: error
           overwrite: true
           retention-days: 7
 
+  # npm pack needs no installed dependency, so this job waits for no other
+  # job and installs nothing. publish.yml waits for the whole workflow, so the
+  # release path does not depend on the order of the jobs. The Node setup has
+  # no npm cache: this job is now the fastest, so on a new lockfile it would
+  # save an almost empty npm cache under the key that every other job
+  # restores.
   package:
     name: package manifest
-    needs: [static, integration, behavioral, e2e-tests, direct-coverage]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -297,10 +308,6 @@ jobs:
         uses: actions/setup-node@v7
         with:
           node-version: "24"
-          cache: "npm"
-
-      - name: Install dependencies
-        run: npm ci --ignore-scripts
 
       - name: Validate package manifest
         run: npm pack --dry-run

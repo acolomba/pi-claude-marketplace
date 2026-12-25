@@ -22,7 +22,7 @@
  */
 
 import assert from "node:assert/strict";
-import { readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 import { type DataTable, Given, Then } from "@cucumber/cucumber";
@@ -267,11 +267,9 @@ Given(
 Given(
   "the project holds the file {string} with the text {string} for a tool hook",
   async function (this: ScenarioWorld, name: string, text: string) {
-    await writeScenarioFile(
-      this,
-      path.join(this.tokens.projectDir, name),
-      text.replaceAll("\\n", "\n"),
-    );
+    const file = path.join(this.tokens.projectDir, name);
+    await mkdir(path.dirname(file), { recursive: true });
+    await writeScenarioFile(this, file, text.replaceAll("\\n", "\n"));
   },
 );
 

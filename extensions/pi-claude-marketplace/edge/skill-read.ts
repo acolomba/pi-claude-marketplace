@@ -205,7 +205,7 @@ export function registerSkillReadFill(
       const piTrusts = ctx.isProjectTrusted();
       request = {
         commands,
-        file: skillReadPath(requested, cwd, home()),
+        file: skillReadPath({ commands, requested, cwd, home: home() }),
         text,
         offset: numberInput(event.input.offset),
         limit: numberInput(event.input.limit),

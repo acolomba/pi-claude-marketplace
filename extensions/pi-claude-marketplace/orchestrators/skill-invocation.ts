@@ -45,7 +45,7 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 
-import { toolPath } from "../bridges/hooks/tool-input.ts";
+import { toolPaths } from "../bridges/hooks/tool-input.ts";
 import { readSkillRecord } from "../bridges/skills/skill-names.ts";
 import {
   claudeEffort,
@@ -367,16 +367,6 @@ export interface SkillReadRequest {
 }
 
 /**
- * The file a read tool call names, resolved as Pi's read tool resolves it
- * (`toolPath`). The read's fill, its start, and the `Skill` limit all resolve
- * a read with it, and a path limit judges a read with `toolPath` too, so they
- * agree on the file (D-RG5-05).
- */
-export function skillReadPath(requested: string, cwd: string, home: string): string {
-  return toolPath(requested, cwd, home);
-}
-
-/**
  * The 0-based index of the first body line of `content`, found as Pi's
  * frontmatter parser finds the closing fence: the first line after the first
  * that starts with `---`, when the text starts with `---`. A text without a
@@ -427,6 +417,32 @@ export function stagedSkillName(
   dependencies: Pick<SkillInvocationDependencies, "getAgentDir"> = DEFAULT_DEPENDENCIES,
 ): string | undefined {
   return readSkill(request, dependencies.getAgentDir())?.name;
+}
+
+/**
+ * The file a read tool call names: the staged skill that one of the spellings
+ * Pi's read tool tries names, or else the path as written (`toolPaths`). The
+ * read's fill, its start, and the `Skill` limit all resolve a read with it,
+ * and a path limit judges the same spellings, so they agree on the file
+ * (D-RG5-05).
+ */
+export function skillReadPath(
+  {
+    commands,
+    requested,
+    cwd,
+    home,
+  }: Pick<SkillReadRequest, "commands" | "cwd"> & {
+    readonly requested: string;
+    readonly home: string;
+  },
+  dependencies: Pick<SkillInvocationDependencies, "getAgentDir"> = DEFAULT_DEPENDENCIES,
+): string {
+  const files = toolPaths(requested, cwd, home);
+  const staged = files.find(
+    (file) => stagedSkillName({ commands, file, cwd }, dependencies) !== undefined,
+  );
+  return staged ?? files[0];
 }
 
 /**

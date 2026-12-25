@@ -16,7 +16,7 @@
     "ui_phase": false,
     "ui_safety_gate": false,
     "ui_review": false,
-    "test_command": "npm run check",
+    "test_command": "npm run check:merge",
     "use_worktrees": true,
     "research_before_questions": true,
     "nyquist_validation": true,
