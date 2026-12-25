@@ -1,7 +1,7 @@
 ---
 phase: 03-fetch-messages-and-reload
 verified: 2026-12-25T17:01:40Z
-status: human_needed
+status: passed
 score: 13/13 must-haves verified
 covered_files:
   - ".planning/phases/03-fetch-messages-and-reload/03-01-PLAN.md"
@@ -160,10 +160,10 @@ human_verification:
 
 **Phase Goal:** Users can inspect remote plugins, monitor work and recover without restarting Pi.
 **Verified:** 2026-12-25T17:01:40Z
-**Status:** human_needed
+**Status:** passed
 **Re-verification:** Yes, after gap closure (`277a987a`, `d9d86f5a`, documents `9fd5ff25`)
 
-The gap is closed. Info and the plugin page show what the fetch got, also when they were opened during it. No regression was found. The 13 truths hold; what is left needs a person. The check ran on `9fd5ff25`.
+The gap is closed. Info and the plugin page show what the fetch got, also when they were opened during it. No regression was found. The 13 truths hold. The maintainer accepted the 15 points that need a person on 2026-12-25. [03-UAT.md](03-UAT.md) records them. The check ran on `9fd5ff25`.
 
 The full project check passed on `8730b050`: every part of `npm run check`, run in parts by the caller after this verification.
 
@@ -320,7 +320,7 @@ These verdicts come from an LLM reading code and tests. They are not authoritati
 | PBC-05: typed fetch unchanged; no second fetch path | Holds |
 | PBC-05: no Fetch for a folder plugin or a pinned one that is here | Holds |
 | PBO-05: no removal without a question; no other scope or configuration | Holds |
-| PBO-04: evidence holds no credential or real home folder | Open (T-03-31) |
+| PBO-04: evidence holds no credential or real home folder | Paths of the checkout accepted by the maintainer on 2026-12-25 (T-03-31) |
 
 ### Anti-Patterns Found
 
@@ -355,7 +355,7 @@ Fifteen questions, each with what was tested and what stays unknown, are in `hum
 
 ### Summary
 
-The browser now reads the plugin of an open page again after an operation, and Info takes its text from that read. A closing browser ends only the fetch that it started. Both behaviors have unit tests and a scenario in a real Pi. No truth failed. The status is `human_needed` because of the fifteen questions.
+The browser now reads the plugin of an open page again after an operation, and Info takes its text from that read. A closing browser ends only the fetch that it started. Both behaviors have unit tests and a scenario in a real Pi. No truth failed. The maintainer accepted the fifteen points on 2026-12-25.
 
 ---
 

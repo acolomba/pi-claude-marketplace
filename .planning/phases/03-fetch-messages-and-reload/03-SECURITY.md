@@ -9,7 +9,7 @@ created: "2026-12-25"
 
 # Phase 3 — Security
 
-`threats_open` counts what blocks: open threats of high severity. One threat of medium severity, T-03-31, is open until the user judges it.
+`threats_open` counts what blocks: open threats of high severity. No threat is open. The user accepted the rest of T-03-31 on 2026-12-25.
 
 ## Trust Boundaries
 
@@ -64,7 +64,7 @@ The eight plans share the dependency check. The table counts it once. [03-CASES.
 | T-03-28 | Elevation of privilege | Wider scope or configuration | high | mitigate | Retry takes scope, configuration and target from the stored selection. A fetch that failed before it began repeats only its first target. "runs … with the arguments of the first attempt" and Y2-install. | closed |
 | T-03-29 | Tampering | Shown command that runs | medium | mitigate | `retrySelection` in `retry.ts` takes the typed message and never reads the shown command. | closed |
 | T-03-30 | Information disclosure | Credentials in failure texts | high | mitigate | Each cause goes through `shownText` before the store. Y7-secret searches the whole terminal output for the invented password and token. | closed |
-| T-03-31 | Information disclosure | Credentials or home paths in the evidence | medium | mitigate | Runs use temporary homes and invented credentials. The lines that this phase added to committed files hold no real home path. The local report folders that 03-CASES.md names hold paths of the checkout, which lies in the real home folder. The user has not judged this. | open |
+| T-03-31 | Information disclosure | Credentials or home paths in the evidence | medium | mitigate | Runs use temporary homes and invented credentials. The lines that this phase added to committed files hold no real home path. The local report folders that 03-CASES.md names hold paths of the checkout, which lies in the real home folder. The user accepted these paths on 2026-12-25 (accepted risk below). | closed |
 | T-03-32 | Repudiation | Evidence from different trees | medium | mitigate | One frozen revision, `8730b050`, after all fixes. New report folders, no name filter, and an audit of the ledger against the new streams. 03-CASES.md has the counts. | closed |
 | T-03-33 | Denial of service | A recovery text that does not work | medium | mitigate | Z4-busy proves the refusal and its text. For a failed reload the README names Pi's own `/reload`, as the plan says. 03-08-SUMMARY.md records that the other sentences were tried by hand. Nobody tried a failed reload. | closed |
 | T-03-34 | Repudiation | Result that names a later choice | medium | mitigate | The submit copies the command, and the operation keeps its own target and place. Each choice on the form refuses while it runs. "nothing that was refused runs later, and the result names the submit". | closed |
@@ -72,13 +72,14 @@ The eight plans share the dependency check. The table counts it once. [03-CASES.
 
 ## Accepted Risks Log
 
-No threat has the disposition `accept`. [03-CASES.md](03-CASES.md) names these limits for a person to judge:
+No threat has the disposition `accept`. The user accepted these limits on 2026-12-25. [03-UAT.md](03-UAT.md) records it.
 
 | Limit | Rationale |
 | --- | --- |
 | The message history has no upper limit | It lives in memory for one load of the extension, and a frame reads only visible rows |
 | After Cancel, the ssh check (3 seconds at most) and a local git command run to their end | They change no installed plugin. Cancel was tried with one git, on Linux, with a local host |
 | Another Pi can act between the last read of Retry and the lock of its command | The command decides again under its own lock |
+| Local, uncommitted reports hold paths of this checkout, with the name of the home folder (T-03-31) | They leave this computer with no commit. The search found no other home path, credential or token |
 | A reload that fails halfway is unproven | Pi has no way to force such a failure |
 
 ## Surface Without a Threat Entry
@@ -94,12 +95,13 @@ No threat has the disposition `accept`. [03-CASES.md](03-CASES.md) names these l
 | 2026-12-25 | 35 | 32 | 3, one of them blocking (T-03-06) | Security auditor, on `d3e3215b`. It read code and tests and ran none |
 | 2026-12-25 | 35 | 34 | 1, below the blocking level (T-03-31) | Orchestrator, on `55184202`. The two fixes were read against the audit, and the full evidence ran again. No new security audit |
 | 2026-12-25 | 35 | 34 | 1, below the blocking level (T-03-31) | Orchestrator and verifier, on `8730b050`. The fixes `277a987a` and `d9d86f5a` were read against T-03-13 to T-03-16 and T-03-23, and the full evidence ran again. No new security audit |
+| 2026-12-25 | 35 | 35 | 0 | The user accepted the paths of the checkout in local reports (T-03-31) |
 
 ## Sign-Off
 
 - [x] All threats have a disposition
-- [x] No accepted risk needs an entry in the log
+- [x] Accepted risks are in the log
 - [x] `threats_open: 0` confirmed for the blocking level
-- [ ] T-03-31 judged by the user
+- [x] T-03-31 judged by the user
 
 **Approval:** verified 2026-12-25

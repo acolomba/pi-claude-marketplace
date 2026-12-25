@@ -410,7 +410,7 @@ No tool checks these sentences as a whole. Each row says where to look.
 | PBO-05. Retry must never remove a plugin without a new question | `startAgain` in `plugin-browser.ts` sends an uninstall to `askAgain`, which opens the question and starts nothing. Only the button `Uninstall` submits it, with the preview that the question shows. `Message.selection` has no place for a preview. Case Y4-remove. Unit in `browser/plugin-browser.test.ts`, under "Retry of a change" |
 | PBO-05. Retry must never act in another scope or configuration than the first attempt, and never run a command text | `startAgain` passes the stored `selection`. A fetch of many gets only fewer sources. No function takes `commands`. Case Y2-install. Unit in `browser/plugin-browser.test.ts` compares the arguments of both attempts for each operation, and in `handlers/plugin/browse.test.ts` the text that the handler gets |
 | PBO-06. No document may tell the user to start Pi again to recover from a failed reload | "plugin browse" in `README.md` and `README.es.md` names `/reload`. `docs/interactive-tui-harness.md`, `CHANGELOG.md` and the texts of `edge/browser/` name no restart |
-| PBO-04. The evidence must never hold a credential, a token or a real home folder | **Open, for a person to judge.** The local reports hold paths of this checkout, which lies in the real home folder. See "Finding: paths of the checkout in the reports" under "Final evidence". Case Y7-secret uses an invented user, password and token |
+| PBO-04. The evidence must never hold a credential, a token or a real home folder | **Accepted on 2026-12-25 for paths of this checkout.** The local reports hold them, and the checkout lies in the real home folder. See "Finding: paths of the checkout in the reports" under "Final evidence". Case Y7-secret uses an invented user, password and token |
 
 ## Flagged assumptions
 
@@ -706,7 +706,7 @@ The comparison has 222 cases. 216 of them run in 16 cells: the default size, and
 
 ### Finding: paths of the checkout in the reports
 
-**Open, for a person to judge.** The plan asked to stop at a finding, and the earlier run stopped here. The new reports have the same property, and I searched them again. The orchestrator then had this record written with the finding open. The user has not judged it.
+**Accepted.** The plan asked to stop at a finding, and the earlier run stopped here. The new reports have the same property, and I searched them again. On 2026-12-25 the user chose the first option below: paths of this checkout may stand in local reports.
 
 - The four Cucumber streams, the six parts of the comparison and one log hold paths of this checkout. The checkout lies in the real home folder, so its name is in them. The startup warning of Pi names its documents in `node_modules`, and stack traces name step files.
 - No path of the home folder outside the checkout was found.
