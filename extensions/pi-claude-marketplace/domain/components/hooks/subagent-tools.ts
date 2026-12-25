@@ -38,7 +38,7 @@ const NO_CHILD_CALLS: ReadonlyMap<string, NoChildCalls> = new Map<string, NoChil
 
 // A steer that the run does not answer pauses the run and resumes it, unless
 // the call gives one of these modes.
-const STEER_MODES_WITHOUT_RESUME: readonly unknown[] = ["follow_up", "auto"];
+const STEER_MODES_WITHOUT_RESUME: ReadonlySet<unknown> = new Set(["follow_up", "auto"]);
 
 /**
  * D-RG5-04: whether a call of pi-subagents' tool `toolName` with `input` is
@@ -49,7 +49,7 @@ export function startsNoSubagent(
   input: Readonly<Record<string, unknown>>,
 ): boolean {
   if (toolName === "subagent_steer") {
-    return STEER_MODES_WITHOUT_RESUME.includes(input.mode);
+    return STEER_MODES_WITHOUT_RESUME.has(input.mode);
   }
 
   if (toolName === "subagent_workflow") {

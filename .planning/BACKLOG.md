@@ -5918,6 +5918,8 @@ Corrected 2026-12-23 (runtime-gaps, Phase 17). pi-subagents 0.89.2 does have a s
 
 Updated 2026-12-24 (D-FCH-04): a child that runs its own hooks keeps them when it moves to the background, and it runs its own end there. The scenario "A waiting fork that the user detaches goes on under its limits and runs its own end hooks" in `features/skill/fork.feature` shows it for a fork. For another child it was read in the code and not run. So the event only matters for a child that the main session observes, and the first step above has little value now.
 
+Updated 2026-12-25 (D-CPR-03): the documents of pi-subagents 0.91.0 name the event (`docs/observability.md`), so the first half of the request below is met.
+
 Drafted request to pi-subagents ([draft](upstream/pi-subagents-child-lifecycle-events.md)):
 
 > When a foreground child that moved to the background ends, `subagent:foreground-complete` tells the parent, but no document names this event. Could it become part of the documented events, with the final text and the error in separate fields and the id of the tool call that started the child?
