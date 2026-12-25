@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Pi's `/` menu now suggests plugin skill aliases before you type a colon, in place of the matching `/skill:` rows. Thanks to @rakesh-vs, who reported #389. (#392)
+
 - Plugins now run more of their Claude Code hooks, skill settings, and command settings in Pi. After you upgrade, run `/claude:plugin reinstall --keep-data` once, then `/reload`.
 
   - `reinstall` now takes `--keep-data`, which keeps the data directory of each plugin. Without it, a reinstall still deletes that data.
