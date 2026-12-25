@@ -1,3 +1,12 @@
+# Requirements Archive: foreground-child-hooks Foreground Child Hooks
+
+**Archived:** 2026-12-25
+**Status:** Completed in PR #391
+
+For current requirements, see `.planning/REQUIREMENTS.md`.
+
+---
+
 # Requirements: Foreground Child Hooks
 
 **Milestone:** foreground-child-hooks

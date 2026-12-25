@@ -2,40 +2,39 @@
 gsd_state_version: "1.0"
 milestone: foreground-child-hooks
 milestone_name: Foreground Child Hooks
-current_phase: "01"
-current_phase_name: hooks-in-foreground-children
 status: completed
-stopped_at: Phase 1 complete — all phases complete
-last_updated: "2026-12-25T02:23:19.467Z"
-last_activity: 2026-12-24
-last_activity_desc: Phase 1 complete
-state_head: 718503d3f65221e7d529521527e3a2398cb355a1
+stopped_at: Milestone foreground-child-hooks complete — PR #391 waits for the merge
+last_updated: "2026-12-25T17:26:54.945Z"
+last_activity: 2026-12-25
+last_activity_desc: Milestone foreground-child-hooks completed and archived
+state_head: bfbad0edb020a92520756af8a20339472da270a3
 progress:
   total_phases: 1
   completed_phases: 1
   total_plans: 9
   completed_plans: 9
   percent: 100
+current_phase: 01
+current_phase_name: hooks-in-foreground-children
 ---
 
 # Project State
 
 ## Project Reference
 
-See: `.planning/PROJECT.md` (updated 2026-12-24 after the runtime-gaps milestone)
+See: `.planning/PROJECT.md` (updated 2026-12-25 after the foreground-child-hooks milestone)
 
 **Core value:** A Pi user can install a Claude plugin and load each supported
 component as a working Pi artifact.
 
-**Current focus:** Phase 01, hooks in foreground children
+**Current focus:** None. PR #391 waits for the maintainer.
 
 ## Current Position
 
-Phase: 01 (hooks-in-foreground-children) — COMPLETE
-Plan: 9 of 9
-Status: Phase verified; the pull request and the milestone close are open
-Last activity: 2026-12-24 — Phase 1 complete
-
+Phase: Milestone foreground-child-hooks complete
+Plan: —
+Status: Awaiting next milestone
+Last activity: 2026-12-25 — Milestone foreground-child-hooks completed and archived
 
 ## Known Snags for the Next Close
 
@@ -101,8 +100,8 @@ Earlier quick tasks are in [STATE-ARCHIVE.md](STATE-ARCHIVE.md).
 
 ## Operator Next Steps
 
-- Review the runtime-gaps decisions (D-RG1-01 to D-RG17-12) and the accepted
-  risks, then open the pull request for `features/runtime-gaps`
+- Review D-RG1-01 to D-RG17-12, D-FCH-01 to D-FCH-05 and the accepted risks,
+  then merge PR #391
 - Start the next milestone with /new-gsd-milestone <name>
 
 ## Performance Metrics

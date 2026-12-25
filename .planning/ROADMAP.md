@@ -2,40 +2,10 @@
 
 ## Milestones
 
-### In progress milestone foreground-child-hooks -- Foreground Child Hooks
-
-- [x] **Phase 1: Hooks in Foreground Children** - A plugin's hooks run inside a subagent that the main session waits for (completed 2026-12-24)
-
-#### Phase Details
-
-### Phase 1: Hooks in Foreground Children
-
-**Goal**: A plugin's guard, start and stop hooks work inside a subagent that the main session waits for, as they do in Claude Code
-**Depends on**: Nothing
-**Requirements**: FCH-01, FCH-02, FCH-03, FCH-04, FCH-05, FCH-06, FCH-07, FCH-08, FCH-09, FCH-10
-**Success Criteria** (what must be TRUE):
-
-1. A plugin's `PreToolUse` guard blocks a tool call of a waiting fork, of a plugin agent and of an in-process workflow child, and the hook's input names the child.
-2. `SubagentStart` context appears in the child's first model request, and a `SubagentStop` block makes the child go on.
-3. No event of a child runs twice, and a child that cannot run its own hooks is still observed by the main session.
-4. A limited fork still refuses a forbidden tool, also when a hook fails, and the main session's environment and hook state do not change.
-5. The documents say which children run hooks and which do not, with evidence.
-
-**Plans**: 9/9 plans complete
-
-- [x] 01-01-PLAN.md — The hooks bridge in a foreground child: its own session, its own hook processes (wave 1)
-- [x] 01-02-PLAN.md — The way into a child: the child entry, the slot and pi-subagents' registry (wave 1)
-- [x] 01-03-PLAN.md — Start, end and notices of a foreground child (wave 2)
-- [x] 01-04-PLAN.md — One side runs each event: the child lane and the observer (wave 2)
-- [x] 01-05-PLAN.md — Hooks between the tool limits of a waiting fork (wave 2)
-- [x] 01-06-PLAN.md — Switch the hooks on and restate the scenarios that change (wave 3)
-- [x] 01-07-PLAN.md — Scenarios with real children, failures included, each with a red control (wave 4)
-- [x] 01-08-PLAN.md — User documents, research pages and changelog (wave 5)
-- [x] 01-09-PLAN.md — Decision rows, backlog, unsent drafts and codebase maps (wave 5)
-
 ### Completed milestones
 
-- ✅ **runtime-gaps** Claude Code Run-time Parity Gaps — completed 2026-12-24 on branch `features/runtime-gaps` (no pull request yet); 17 phases, 166 plans, 45/45 requirements closed (25 in full, 15 with a named limit, 5 not shipped). [Archive](milestones/runtime-gaps-ROADMAP.md), [requirements](milestones/runtime-gaps-REQUIREMENTS.md), [audit](milestones/runtime-gaps-MILESTONE-AUDIT.md).
+- ✅ **foreground-child-hooks** Foreground Child Hooks — completed 2026-12-25 on branch `features/runtime-gaps` (PR [#391](https://github.com/acolomba/pi-claude-marketplace/pull/391)); 1 phase, 9 plans, 10/10 requirements. [Archive](milestones/foreground-child-hooks-ROADMAP.md), [requirements](milestones/foreground-child-hooks-REQUIREMENTS.md), [audit](milestones/foreground-child-hooks-MILESTONE-AUDIT.md).
+- ✅ **runtime-gaps** Claude Code Run-time Parity Gaps — completed 2026-12-24 on branch `features/runtime-gaps` (PR [#391](https://github.com/acolomba/pi-claude-marketplace/pull/391)); 17 phases, 166 plans, 45/45 requirements closed (25 in full, 15 with a named limit, 5 not shipped). [Archive](milestones/runtime-gaps-ROADMAP.md), [requirements](milestones/runtime-gaps-REQUIREMENTS.md), [audit](milestones/runtime-gaps-MILESTONE-AUDIT.md).
 - ✅ **scope-isolation** Scope Isolation — completed 2026-12-19 on branch `features/scope-isolation` (PR [#380](https://github.com/acolomba/pi-claude-marketplace/pull/380)); 2 phases, 24 plans, 12/12 requirements. [Archive](milestones/scope-isolation-ROADMAP.md), [requirements](milestones/scope-isolation-REQUIREMENTS.md), [audit](milestones/scope-isolation-MILESTONE-AUDIT.md).
 - ✅ **plugin-search** Plugin Search — completed 2026-12-16 on branch `features/plugin-search` (first closed 2026-12-15, reopened for the maintainer's decisions; PR [#374](https://github.com/acolomba/pi-claude-marketplace/pull/374), merged to main 2026-12-16 as squash `7d82fec3`); 6 phases, 35 plans, 42/42 active requirements (5 retired). [Archive](milestones/plugin-search-ROADMAP.md), [requirements](milestones/plugin-search-REQUIREMENTS.md), [audit](milestones/plugin-search-MILESTONE-AUDIT.md).
 - ✅ **new-backwards-compatibility** New Backwards Compatibility — completed 2026-12-07 on branch `features/new-backwards-compatibility` (PR [#353](https://github.com/acolomba/pi-claude-marketplace/pull/353), merged to main 2026-12-08 as squash `5b2a3900`; released in npm 0.24.0); 7 phases, 74 plans, 24/24 requirements. [Archive](milestones/new-backwards-compatibility-ROADMAP.md), [requirements](milestones/new-backwards-compatibility-REQUIREMENTS.md), [audit](milestones/new-backwards-compatibility-MILESTONE-AUDIT.md).
@@ -60,6 +30,15 @@
 Earlier milestones remain in [MILESTONES.md](MILESTONES.md).
 
 ## Phases
+
+<details>
+<summary>✅ foreground-child-hooks — Foreground Child Hooks — COMPLETED 2026-12-25</summary>
+
+- [x] Phase 1: Hooks in Foreground Children (9/9 plans) — completed 2026-12-24
+
+**Outcome:** 10/10 requirements, 1/1 phase, 5/5 integration seams, and 5/5 flows. The audit reads `tech_debt` with no blockers.
+
+</details>
 
 <details>
 <summary>✅ runtime-gaps — Claude Code Run-time Parity Gaps — COMPLETED 2026-12-24</summary>
@@ -201,6 +180,7 @@ Earlier milestones remain in [MILESTONES.md](MILESTONES.md).
 
 ## Carried Forward
 
+- foreground-child-hooks: BACKLOG FGCHILDHOOK-01 (narrowed to plugin MCP tools), FGCHILDLIMIT-01, FGCHILDCOPY-01, FGCHILDRETRY-01, and FGCHILDCOST-01 in [BACKLOG.md](BACKLOG.md); threat T-01-06 and the other tech-debt items in [the archived audit](milestones/foreground-child-hooks-MILESTONE-AUDIT.md); the maintainer's review of D-FCH-01 to D-FCH-05 and of the agent change at a workflow launch (D-RG4-02)
 - runtime-gaps: BACKLOG SAGAP-01 to SAGAP-07, SKEFFCHILD-01, OWNSERVERLIMIT-01, RUNFIELDALIAS-01, and IMPORTHOOKREASON-01 in [BACKLOG.md](BACKLOG.md); the open `[runtime-gaps]` window in [WINDOWS.md](WINDOWS.md); the tech-debt items in [the archived audit](milestones/runtime-gaps-MILESTONE-AUDIT.md); the maintainer's review of D-RG1-01 to D-RG17-12 and of the accepted risks; the drafted companion requests in `.planning/upstream/`
 - scope-isolation: BACKLOG NESTEDROOT-01 in [BACKLOG.md](BACKLOG.md); the tech-debt items in [the archived audit](milestones/scope-isolation-MILESTONE-AUDIT.md), among them a relative agent folder that starts with `..`, a project plugin that stays declared after a reset at home drops it, and three missing tests; the checks on macOS, Windows, Android, and AFS
 - plugin-search: BACKLOG ARGQUOTE-01, ATOMICTMP-01, CATALOGCTRL-01, DISPLAYNAME-01, and ENTRYSTUB-01 in [BACKLOG.md](BACKLOG.md)

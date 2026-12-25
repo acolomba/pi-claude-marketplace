@@ -1,8 +1,25 @@
 # Milestones: pi-claude-marketplace
 
+## foreground-child-hooks Foreground Child Hooks (Completed: 2026-12-25)
+
+**Branch:** `features/runtime-gaps` (PR [#391](https://github.com/acolomba/pi-claude-marketplace/pull/391), open, version not raised).
+
+**Phases completed:** 1 phase, 9 plans
+
+**Key accomplishments:**
+
+- A plugin's hooks run inside a subagent that the main session waits for: a waiting fork, a child of any agent, and a workflow child in Pi's own process.
+- A `PreToolUse` guard sees and can block the child's tool calls, `SubagentStart` context reaches the child, and a `SubagentStop` block keeps it running.
+- The tool limits of a fork hold before and after the hooks, and the main session keeps its own state.
+- The hooks, the `Agent` limits, and the cost of agent hooks follow the split tools of pi-subagents 0.91.
+
+This milestone closes the limits that HEVT-05 and HEVT-06 of runtime-gaps name below.
+
+**Archives:** [roadmap](milestones/foreground-child-hooks-ROADMAP.md), [requirements](milestones/foreground-child-hooks-REQUIREMENTS.md), [audit](milestones/foreground-child-hooks-MILESTONE-AUDIT.md).
+
 ## runtime-gaps Claude Code Run-time Parity Gaps (Completed: 2026-12-24)
 
-**Branch:** `features/runtime-gaps` (not pushed, no pull request yet, version not raised).
+**Branch:** `features/runtime-gaps` (PR [#391](https://github.com/acolomba/pi-claude-marketplace/pull/391), open, version not raised).
 
 **Phases completed:** 17 phases, 166 plans
 

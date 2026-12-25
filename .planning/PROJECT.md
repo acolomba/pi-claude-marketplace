@@ -21,11 +21,11 @@ Use these terms in code, messages, docs, and planning (user decisions 2026-10-17
 - **Declaration:** an entry in a layer. **Installation:** the plugin's artifacts and record in a scope.
 - **Effective configuration:** a scope's two layers merged field by field, local winning on conflicts. The same intent may be declared in both layers.
 
-## Current Milestone: foreground-child-hooks -- Foreground Child Hooks
+## Previous Milestone: foreground-child-hooks -- Foreground Child Hooks (branch: features/runtime-gaps, started 2026-12-24, completed 2026-12-25)
 
 **Goal:** Run a plugin's hooks inside a subagent that the main session waits
-for, as Claude Code does. Started 2026-12-24 on branch `features/runtime-gaps`,
-and it ships in the same pull request as runtime-gaps (D-RG17-16).
+for, as Claude Code does. It ships in PR [#391](https://github.com/acolomba/pi-claude-marketplace/pull/391),
+the same pull request as runtime-gaps (D-RG17-16).
 
 **Target features:**
 
@@ -1277,7 +1277,12 @@ Four distinct categories of unsupported Claude hook events. All cause plugin `(u
 
 ## Current State
 
-**Completed on branch `features/runtime-gaps`, not merged yet:** milestone
+**Completed on branch `features/runtime-gaps`, PR [#391](https://github.com/acolomba/pi-claude-marketplace/pull/391), not merged yet:**
+milestone `foreground-child-hooks` (2026-12-25, Phase 1, 9 plans, 10/10
+requirements; archived to `.planning/milestones/foreground-child-hooks-*`). A
+plugin's hooks also run inside a subagent that the main session waits for.
+
+**Completed on the same branch and in the same pull request:** milestone
 `runtime-gaps` (2026-12-24, Phases 1-17, 166 plans, 45/45 requirements closed;
 archived to `.planning/milestones/runtime-gaps-*`). Hooks of all five Claude
 Code handler types run, skills and commands apply their run settings, and an
@@ -1505,8 +1510,10 @@ window ledger is fully disposed at `.planning/WINDOWS.md`. PR #181 merged on 202
 
 ### Active
 
-The ten FCH requirements of foreground-child-hooks are in
-[REQUIREMENTS.md](REQUIREMENTS.md).
+No milestone is active.
+
+The ten FCH requirements of foreground-child-hooks are validated and archived in
+[milestones/foreground-child-hooks-REQUIREMENTS.md](milestones/foreground-child-hooks-REQUIREMENTS.md).
 
 The 45 runtime-gaps requirements are closed and archived in
 [milestones/runtime-gaps-REQUIREMENTS.md](milestones/runtime-gaps-REQUIREMENTS.md).
