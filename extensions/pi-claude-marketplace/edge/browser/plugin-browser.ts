@@ -1087,6 +1087,10 @@ export class PluginBrowser {
 
     return [{ label: "Open marketplace", run }];
   }
+  /** A message as the session has it now, because a failed refresh adds a line to it. */
+  private current(message: Message): Message {
+    return this.options.session.messages.find(({ id }) => id === message.id) ?? message;
+  }
   private messageItems(message: Message): Item[] {
     const dismiss = {
       label: "Dismiss message",
@@ -1218,7 +1222,7 @@ export class PluginBrowser {
   private actions(page: Page): Item[] {
     switch (page.kind) {
       case "message":
-        return this.messageItems(page.message);
+        return this.messageItems(this.current(page.message));
       case "market":
         return this.marketItems(page);
       case "root":
@@ -2390,7 +2394,7 @@ export class PluginBrowser {
       case "scopes":
         return this.scopeRows();
       case "message":
-        return this.message(page.message, space);
+        return this.message(this.current(page.message), space);
       case "document":
         return this.document(page.lines.map(cleanLine), space);
       case "detail":

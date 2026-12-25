@@ -5895,6 +5895,40 @@ const linesOf = ({ session }: View) => session.messages.map(({ lines }) => lines
 const actionsOf = (view: View) => view.calls.map(({ action }) => action);
 const closeInput = "\x03";
 
+test("PBO-04: an open message shows what a failed refresh adds to it", async () => {
+  // arrange
+  const lists = delayedCommand<MarketplaceEntry[]>();
+  const { view, finish } = heldBrowser({ refresh: () => lists.promise });
+  await view.press(...toInstall, escape, escape, right, right, right);
+  await finish();
+  const opened = await view.press(enter);
+
+  // act
+  lists.reject(new Error("private"));
+  await setImmediate();
+  const page = view.screen();
+
+  // assert
+  assert.match(opened, /‹ Message\nInstalled app\.\nScope: /u);
+  assert.match(
+    page,
+    /‹ Message\nInstalled app\. Could not refresh the browser\. Close it and try again\.\nScope: /u,
+  );
+});
+
+test("PBO-04: an open message stays when another browser cleared it", async () => {
+  // arrange
+  const view = messagesView([kept("Done.")]);
+  await view.press(enter);
+
+  // act
+  view.session.clear();
+  const page = view.screen();
+
+  // assert
+  assert.match(page, /‹ Message\nDone\.\n/u);
+});
+
 describe("free use while an operation runs", () => {
   test("PBO-02: its name stands above the hints on every page, in no error color", async () => {
     // arrange
