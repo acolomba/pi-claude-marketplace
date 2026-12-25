@@ -447,7 +447,7 @@ Open the browser in Pi's terminal with either command.
 /claude:plugin
 ```
 
-Use Left and Right to switch between **Browse**, **Installed** and **Marketplaces**. Move with Up and Down. Press Enter to open the selected row. If you have no marketplaces, close the browser and use `/claude:plugin marketplace add <source>`.
+Use Left and Right to switch between **Browse**, **Installed**, **Marketplaces**, **Messages** and **Settings**. Move with Up and Down. Press Enter to open the selected row. If you have no marketplaces, close the browser and use `/claude:plugin marketplace add <source>`.
 
 To search a list, start to type. A plugin must match every word, and quotes turn several words into one phrase. The best match comes first. Press `/` to start again with an empty search. On a list with a search, Esc clears the search first.
 
@@ -455,13 +455,19 @@ Press Ctrl+S to change the **Scope** of a list: all scopes, the project, or the 
 
 Page Up and Page Down move through a long list or text. If Pi runs in fullscreen mode, you can also use the mouse. Click a row to select it, click it again to open it, and turn the wheel or drag the scrollbar to scroll.
 
+The browser shows a plugin from a git repository as `remote` until you fetch it. Open the plugin and choose **Fetch** to see what it contains. **Fetch plugins** on the page of a marketplace fetches all of its plugins. If you have installed a plugin, you can also press Ctrl+A on **Installed** and fetch the plugins of a whole scope. You can use the browser during a fetch, and Ctrl+X cancels it. Plugins that were already fetched stay.
+
+**Messages** keeps the result of each operation until Pi reloads, and shows the command that does the same. If an operation failed and a new attempt can help, its message offers **Retry**. Press Ctrl+L to clear the list. The browser asks you to confirm first.
+
 Plugins can run code on your computer. Only install plugins you trust. Open a plugin, check its marketplace and version, then choose **Install**.
 
 If you can choose the **Scope** or **Configuration**, move to that row and use Left or Right to change it. **Project** applies to this repository and **User** applies across projects. **Base** writes to `claude-plugins.json` and **Local** writes to `claude-plugins.local.json`. Review the offer again after changing scope. Select **Install** and press Enter to confirm.
 
 Under **Installed**, check the scope before pressing Space to enable or disable a plugin. Open its details to view **Info** or choose **Uninstall**. The browser leaves unused dependencies installed. To remove them too, use the [uninstall command](#plugin-uninstall) with `--prune`.
 
-Esc goes back one screen and closes the browser from the top level. Ctrl+C returns to Pi from any screen. Closing the browser lets a confirmed operation finish. If Pi prompts you to reload, run `/reload` after closing the browser.
+Esc goes back one screen and closes the browser from the top level. Ctrl+C returns to Pi from any screen. Closing the browser cancels a fetch. Any other operation that you confirmed finishes.
+
+When your changes need a reload, press Ctrl+R, or choose **Reload now** under **Settings**. The browser closes and Pi loads the changes. If Pi says that the session is busy, wait until it is idle and try again. If Pi reports that the reload failed, run `/reload`.
 
 For a text list, use `/claude:plugin list`. You can also install directly with `/claude:plugin install <plugin>@<marketplace>`.
 

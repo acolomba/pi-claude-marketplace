@@ -447,7 +447,7 @@ Abre el explorador en la terminal de Pi con cualquiera de estos comandos.
 /claude:plugin
 ```
 
-Usa las flechas izquierda y derecha para cambiar entre **Browse** (explorar), **Installed** (instalados) y **Marketplaces** (mercados). Desplázate con las flechas arriba y abajo. Pulsa Intro para abrir la fila seleccionada. Si no tienes mercados configurados, cierra el explorador y usa `/claude:plugin marketplace add <source>`.
+Usa las flechas izquierda y derecha para cambiar entre **Browse** (explorar), **Installed** (instalados), **Marketplaces** (mercados), **Messages** (mensajes) y **Settings** (ajustes). Desplázate con las flechas arriba y abajo. Pulsa Intro para abrir la fila seleccionada. Si no tienes mercados configurados, cierra el explorador y usa `/claude:plugin marketplace add <source>`.
 
 Para buscar en una lista, empieza a escribir. Un complemento debe coincidir con todas las palabras, y las comillas convierten varias palabras en una sola frase. La mejor coincidencia aparece primero. Pulsa `/` para empezar de nuevo con una búsqueda vacía. En una lista con una búsqueda, Esc borra primero la búsqueda.
 
@@ -455,13 +455,19 @@ Pulsa Ctrl+S para cambiar el ámbito (**Scope**) de una lista: todos los ámbito
 
 Re Pág y Av Pág recorren una lista o un texto largos. Si Pi se ejecuta en modo de pantalla completa, también puedes usar el ratón. Haz clic en una fila para seleccionarla, vuelve a hacer clic para abrirla y gira la rueda o arrastra la barra de desplazamiento para desplazarte.
 
+El explorador muestra un complemento de un repositorio git como `remote` hasta que lo obtienes. Abre el complemento y elige **Fetch** para ver qué contiene. **Fetch plugins**, en la página de un mercado, obtiene todos sus complementos. Si has instalado algún complemento, también puedes pulsar Ctrl+A en **Installed** y obtener los complementos de todo un ámbito. Puedes usar el explorador mientras se obtienen, y Ctrl+X cancela la operación. Los complementos que ya se obtuvieron se conservan.
+
+**Messages** conserva el resultado de cada operación hasta que Pi se recarga y muestra el comando que hace lo mismo. Si una operación falló y un nuevo intento puede ayudar, su mensaje ofrece **Retry**. Pulsa Ctrl+L para borrar la lista. Antes, el explorador te pide que lo confirmes.
+
 Los complementos pueden ejecutar código en tu equipo. Instala solo complementos de confianza. Abre un complemento, comprueba el mercado y la versión y elige **Install**.
 
 Si puedes elegir el ámbito (**Scope**) o la configuración (**Configuration**), ve a la fila correspondiente y usa las flechas izquierda y derecha para cambiar el valor. **Project** se aplica al repositorio actual y **User** a todos los proyectos. **Base** escribe en `claude-plugins.json` y **Local** en `claude-plugins.local.json`. Si cambias el ámbito, vuelve a revisar los datos del complemento. Selecciona **Install** y pulsa Intro para confirmar.
 
 En **Installed**, comprueba el ámbito antes de pulsar la barra espaciadora para activar o desactivar un complemento. Abre los detalles para consultar **Info** o elegir **Uninstall**. El navegador deja instaladas las dependencias que ya no se usan. Para eliminarlas también, usa el [comando de desinstalación](#plugin-uninstall) con `--prune`.
 
-Esc vuelve a la pantalla anterior y cierra el explorador desde la pantalla principal. Ctrl+C te devuelve a Pi desde cualquier pantalla. Si cierras el explorador, las operaciones que ya hayas confirmado siguen hasta terminar. Si Pi te pide que recargues, ejecuta `/reload` después de cerrar el explorador.
+Esc vuelve a la pantalla anterior y cierra el explorador desde la pantalla principal. Ctrl+C te devuelve a Pi desde cualquier pantalla. Si cierras el explorador mientras obtiene complementos, esa operación se cancela. Cualquier otra operación que hayas confirmado sigue hasta terminar.
+
+Cuando tus cambios necesiten una recarga, pulsa Ctrl+R o elige **Reload now** en **Settings**. El explorador se cierra y Pi carga los cambios. Si Pi indica que la sesión está ocupada, espera a que quede inactiva e inténtalo de nuevo. Si Pi indica que la recarga falló, ejecuta `/reload`.
 
 Para ver una lista en formato de texto, usa `/claude:plugin list`. También puedes instalar directamente con `/claude:plugin install <plugin>@<marketplace>`.
 

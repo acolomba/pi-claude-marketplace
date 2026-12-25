@@ -7,6 +7,9 @@
   - Type on a list to search it, and choose the scopes, statuses, and marketplaces that it shows.
   - The page keys move through long lists, and the mouse works when Pi runs in fullscreen mode.
   - **Info** says which parts of a plugin Pi runs, which parts it leaves out, and why.
+  - Fetch plugins from their git repositories, follow the progress, and press Ctrl+X to cancel.
+  - **Messages** keeps the results of the session, and **Retry** repeats what failed.
+  - **Reload now** (Ctrl+R) loads your changes from inside the browser.
 
 - If the project and user scopes share a folder, `/claude:plugin` lists plugins once under the user scope and blocks changes. (#380)
 

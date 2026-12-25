@@ -44,9 +44,11 @@ The first JSON line gives the run directory under `$TMPDIR`. For a sweep, start 
 
 After exit, the comparison marks only cells that match that terminal's idle Pi screen at the same size. On the resize screen this rule applies only below the first four rows. It checks glyphs, widths, wrapping, attributes and colors. The monochrome projection drops foreground and background colors and keeps the other attributes. The [case record](../.planning/phases/01-persistent-browser-and-first-install/01-CASES.md) lists each temporary change to a control or its spacing and when it expires. When a control ships, delete its rule from `scripts/tui-compare.mjs` and `scripts/tui-scenarios.mjs`. Scope, Filters and the search fields have no rule, so each of their cells must match. Review the recorded changes alongside the raw frames. To check the diagnostics, run `node scripts/tui-compare.mjs --negative focus`, then repeat with `control` and `missing-transition`. Each must exit with code 1 and save both sides.
 
-The marker of the pin can stand on a row that Pi does not have yet, such as `Install` on the page of a remote plugin. The driver then sends Down to the pin alone until the marker stands on a row that both sides have. It saves each of these frames beside the numbered one, as `N-shown-1.json` and so on, and compares the last one.
+The marker of the pin can stand on a row that Pi does not have yet, such as `Install` on the page of a remote plugin or `Autoapply` on Settings. The driver then sends Down to the pin alone until the marker stands on a row that both sides have. It saves each of these frames beside the numbered one, as `N-shown-1.json` and so on, and compares the last one.
 
 A plugin with `sourceType: "git"` comes from a bare repository in the home folder of the run, with a `file://` address. So a fetch in the comparison runs the real git and uses no network. The pin receives the contents of the plugin from the fixture. On Messages, the pin names the command `info --fetch` where Pi names `fetch`. The comparison reads both as the same command and records the change in `run.json`.
+
+A fixture can have a `failure` with an operation, a reason and its causes. Pi fails for real: the driver moves the repository away, or another process holds the state lock, until Pi shows the result. The launcher gives the pin the same reason and causes, because the pin always says `source unreachable`. In a route, `fails` and `failing(...)` mark the step whose operation fails. After a failure the pin stays on its form or its question, and Pi goes back to the page. So the pin alone gets one Escape for each of these pages. The driver saves the frames as `N-left-1.json` and so on, and puts the rows of the failure back where they were. It stops when they would cover another row.
 
 A pointer event of a route names its target, for example a row, a checkbox or a part of the scrollbar. The driver finds that target in the last frame of each side, because one route runs at six sizes. A target that is missing or appears twice fails the case before any report is sent. `run.json` holds the reports that each side got.
 
@@ -136,7 +138,7 @@ Review the changed rows and the failures before you copy the candidate into the 
 
 ### Repeat the full comparison
 
-The full comparison takes about two hours, so start it in the background and keep its output. Before handoff, keep the code, fixtures and tests fixed. Run the full shared scenarios, probe, self-tests and `node scripts/tui-compare.mjs --all` from the comparison section. Check every planned transition in `matrix.json`. Repeat the production checks below in a new directory without a name filter. Never combine selected runs or reuse old reports. A matching fingerprint can still point to an old assertion line. Review the full candidate and audit the updated ledger against all four fresh reports.
+The full comparison has 3,402 folders, 16 for nearly every case. As one run it takes about two hours, so start it in the background and keep its output. To finish sooner, split the folder names over several runs with `--case` and start them at the same time. `K10-refuse` folders bring their `K10-refuse-restored` folder with them, so leave the restored names out of the lists. Then the `matrix.json` files of all parts together must name each folder of `--all` once. Before handoff, keep the code, fixtures and tests fixed. Run the full shared scenarios, probe, self-tests and `node scripts/tui-compare.mjs --all` from the comparison section. Check every planned transition in `matrix.json`. Repeat the production checks below in a new directory without a name filter. Never combine selected runs or reuse old reports. A matching fingerprint can still point to an old assertion line. Review the full candidate and audit the updated ledger against all four fresh reports.
 
 ## Write a browser scenario
 
@@ -152,7 +154,16 @@ The steps in `features/step_definitions/plugin/picker-input.steps.ts` work in Pi
 | Click, or press, drag and release one at a time   | `the user clicks "lint" in the plugin browser`, `the user presses the pointer on "Uninstall"`            |
 | Turn the wheel or use the scrollbar               | `the user turns the wheel down over the plugin browser`, `the user drags the scrollbar thumb to the end` |
 
-Several of these steps also exist with `, which changes nothing` at the end. They wait for a quiet terminal and require the same screen text. Use that form for input that has nothing to do, because the ordinary form waits for a change.
+The steps in `features/step_definitions/plugin/operations.steps.ts` act while an operation runs. The pin finishes each operation at once, so these scenarios run in Pi only.
+
+| To do this                                     | Use a step such as                                                                                      |
+| ---------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| Press, type or click before the operation ends | `the user presses "Down" while the browser works and sees "❯ ○ lint"`                                   |
+| Check the row that names the running operation | `the browser says "Installing app…" above its hints`                                                    |
+| Wait for a result                              | `the plugin browser waits until it says "✓ Installed app."`                                             |
+| Stop a fetch while its request is open         | `the git host is holding a request for "two"`, then `the git host sees the request for "two" end early` |
+
+Several of the steps in the first table also exist with `, which changes nothing` at the end. They wait for a quiet terminal and require the same screen text. Use that form for input that has nothing to do, because the ordinary form waits for a change.
 
 The click steps find a text on the screen, and the text must appear there once. A small terminal draws the resize page over the browser, so a click on a word of that page can test the hidden control at the same place.
 

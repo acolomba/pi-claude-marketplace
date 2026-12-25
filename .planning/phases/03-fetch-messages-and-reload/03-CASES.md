@@ -298,43 +298,49 @@ Y5 and Y7 have no part on the pin in the stand-in replay, because the pin fetche
 
 "Unit" means a test in `test/edge/`. A case proves its row with its scenario, its fault run and its frames. A row without a proof names the plan or the phase that owes it.
 
-| Inventory row | Proved by, or owed by |
-| --- | --- |
-| G1, tabs in the order of the pin | Settings: case Z3-settings. Unit in `browser/tab-strip.test.ts`, titled `TUI-S5`. Messages: cases G1-empty and G2-list. Pending: Phase 7. |
-| G2, `Messages (N)` in the strip | Cases G2-list, G3-scope and G7-many. Unit in `browser/tab-strip.test.ts`, titled `TUI-S15`, for 1, 100 and 101. |
-| G3, a message never moves the layout | Unit in `browser/plugin-browser.test.ts`, titled `TUI-S30`: only the width of the terminal decides the form of the strip, at 79, 80, 87 and 88 columns. The same test checks these widths with `Messages (100+)`, and 60 columns. |
-| G4, the count beside the compact strip | The frames of G2-list, G3-scope and G7-many at 60 by 20. The row "number of messages in the compact strip" of the `TUI-S83` table for its click. |
-| G5, Scope row of Messages | Cases G1-empty, G2-list and G3-scope. |
-| G6, a row of Messages | Cases G2-list and G3-scope. Unit in `browser/message-rows.test.ts` for a message of two scopes and a long text. |
-| G7, the command in the second line | Case G2-list for one command. Unit in `browser/message-rows.test.ts` for several. Phase 4 for the batches that make them. |
-| G8, newest first | Cases G2-list and G7-many. |
-| G9, `Clear messages ^L` | Cases G9-cancel and G10-clear. G3-scope shows it while the scope has no message, G1-empty and G10-clear show that it goes with the last message. Unit in `browser/plugin-browser.test.ts`: its row of the `TUI-S83` table for the click. |
-| G10, the question before Clear | Cases G9-cancel and G10-clear. Unit in `browser/plugin-browser.test.ts`: the arrows, Tab, both buttons, one message, and that Clear adds neither a message nor a result. |
-| G11, the page of a message | Cases G4-page, G5-gone and G6-dismiss for the text, `Open plugin` and `Dismiss message`. Unit in `browser/plugin-browser.test.ts`, under "the page of a message" and "Open plugin", for several lines and for scrolling. Case X6-market for `Open marketplace`, cases Y1-fetch and Y3-gone for `Retry`. |
-| G12, the empty text | Cases G1-empty and G3-scope. |
-| G13, `Open marketplace` | Case X6-market. Unit in `browser/plugin-browser.test.ts`: its row of the `TUI-S83` table, and "a message offers no marketplace that is gone". |
-| G14, the fixture of 105 messages | Not used. G7-many makes 101 real results. |
-| N1, a success clears | Cases G11-error for a key and G12-fade for the time. Unit in `browser/plugin-browser.test.ts`, titled `TUI-S61`: 9.9 and 10 seconds, a key, a paste, a click, the wheel, and a closed browser. |
-| N2, an error stays until its page changes | Case G11-error. Unit in `browser/plugin-browser.test.ts`, titled `TUI-S61`: 30 seconds without input, another page, Back, another tab, typing, the scope, and a new result. |
-| N3, `See Messages.` after an error that can be tried again | Cases Y1-fetch, Y2-install, Y4-remove and Y6-market, and W7-unread. Unit in `browser/notice-rows.test.ts` for a row that has no room for it, and in `browser/plugin-browser.test.ts` for errors without a Retry. |
-| N4, at most two rows | Cases R13-overflow and R14-long. Unit in `browser/notice-rows.test.ts`. |
-| N5, a long success starts with `See Messages.` | Cases R13-overflow and R14-long. Unit in `browser/notice-rows.test.ts`, also for a long error. |
-| N6, the notice and its click | Cases Z1-key and Z2-click. Unit in `browser/plugin-browser.test.ts`: the rows "reload notice" of the `TUI-S83` table, and the tests titled `PBO-06` for the first and last cell, a row without a due reload and a result of two rows. |
-| N7, Ctrl+R on every page while a reload is due, and only then | Cases Z1-key and Z3-settings. Unit in `browser/plugin-browser.test.ts`, titled `PBO-06`: a list, a search field and a page, with and without a change. |
-| N8, which results make a reload due | Fetch never does: the page and the list of X1-fetch have no notice after it, and unit in `browser/plugin-browser.test.ts`, under "Fetch". For the other commands: unit in `browser/plugin-browser.test.ts`, "a result with reload … counts after the browser closed". |
-| F1, `Fetch` on a plugin page | Cases X1-fetch, X2-none and X5-fail. Unit in `handlers/plugin/browse.test.ts`, "offers Fetch for" and "offers no Fetch for", for each kind of source. The rows of `Fetch` in the `TUI-S83` table for its key and its click. |
-| F2, `Fetch plugins` on a marketplace page | Case X6-market. Unit in `browser/plugin-browser.test.ts`: a marketplace with and without a source, one in both scopes, and the rows of `Fetch plugins` in the `TUI-S83` table. |
-| F3, a form that only names its scope runs at once | Case X1-fetch without a form, case X3-scope with one. |
-| F4, the scope page of `Fetch plugins` | Cases X7-all and X8-none. Unit in `browser/plugin-browser.test.ts`: sources in both scopes, in Project alone and in User alone, and `Actions ^A` from the search field and without a source. |
-| F5, results of a fetch | One plugin: cases X1-fetch and X5-fail. Unit in `handlers/plugin/browse.test.ts` for available, partially available, unavailable, nothing new and failed. Several plugins: cases X6-market, X7-all, X9-cancel and X12-lock. Unit in `browser/operation.test.ts` and in `handlers/plugin/browse.test.ts`, titled `PBC-05`, for each row of the table of results. |
-| F6, a failed fetch | Case X5-fail. Unit in `handlers/plugin/browse.test.ts` and `browser/plugin-browser.test.ts`, titled `PBO-04`, for a source with a password, a private path, and lists that cannot be read after it. `Retry`: cases Y1-fetch and Y6-market. |
-| F7, the scope in the result | Case X3-scope. Unit in `browser/plugin-browser.test.ts`, "a fetch in one of two scopes". |
-| F8, the page after a fetch | Cases X1-fetch, X2-none and X4-keep. |
-| F9, an unavailable plugin leaves the selection | Phase 4 |
-| R1, R2, R3, R4, R5, R6, R7 | Cases Y1-fetch to Y7-secret. Unit in `browser/retry.test.ts` for each row of the rule: possible, settled, plugin gone, marketplace gone, other scope only. Unit in `browser/plugin-browser.test.ts`, titled `PBO-05` and under "Retry of a change": the arguments of both attempts for each operation, a changed offer, a new preview, and catalogs that cannot be read. |
-| S, `Reload now` | Case Z3-settings. Unit in `browser/plugin-browser.test.ts`: the tests titled `TUI-S5` and `PBO-06` about Settings, and the rows of the `TUI-S83` table for the item and its note. |
-| S, Autoapply | Phase 7 |
-| S, Import, Reset, Help | Phase 8 |
+| ID | Behavior | Proved by, or owed by |
+| --- | --- | --- |
+| G1 | Tabs in the order of the pin | Settings: case Z3-settings. Unit in `browser/tab-strip.test.ts`, titled `TUI-S5`. Messages: cases G1-empty and G2-list. Pending: Phase 7. |
+| G2 | `Messages (N)` in the strip | Cases G2-list, G3-scope and G7-many. Unit in `browser/tab-strip.test.ts`, titled `TUI-S15`, for 1, 100 and 101. |
+| G3 | A message never moves the layout | Unit in `browser/plugin-browser.test.ts`, titled `TUI-S30`: only the width of the terminal decides the form of the strip, at 79, 80, 87 and 88 columns. The same test checks these widths with `Messages (100+)`, and 60 columns. |
+| G4 | The count beside the compact strip | The frames of G2-list, G3-scope and G7-many at 60 by 20. The row "number of messages in the compact strip" of the `TUI-S83` table for its click. |
+| G5 | Scope row of Messages | Cases G1-empty, G2-list and G3-scope. |
+| G6 | A row of Messages | Cases G2-list and G3-scope. Unit in `browser/message-rows.test.ts` for a message of two scopes and a long text. |
+| G7 | The command in the second line | Case G2-list for one command. Unit in `browser/message-rows.test.ts` for several. Phase 4 for the batches that make them. |
+| G8 | Newest first | Cases G2-list and G7-many. |
+| G9 | `Clear messages ^L` | Cases G9-cancel and G10-clear. G3-scope shows it while the scope has no message, G1-empty and G10-clear show that it goes with the last message. Unit in `browser/plugin-browser.test.ts`: its row of the `TUI-S83` table for the click. |
+| G10 | The question before Clear | Cases G9-cancel and G10-clear. Unit in `browser/plugin-browser.test.ts`: the arrows, Tab, both buttons, one message, and that Clear adds neither a message nor a result. |
+| G11 | The page of a message | Cases G4-page, G5-gone and G6-dismiss for the text, `Open plugin` and `Dismiss message`. Unit in `browser/plugin-browser.test.ts`, under "the page of a message" and "Open plugin", for several lines and for scrolling. Case X6-market for `Open marketplace`, cases Y1-fetch and Y3-gone for `Retry`. |
+| G12 | The empty text | Cases G1-empty and G3-scope. |
+| G13 | `Open marketplace` | Case X6-market. Unit in `browser/plugin-browser.test.ts`: its row of the `TUI-S83` table, and "a message offers no marketplace that is gone". |
+| G14 | The fixture of 105 messages | Not used. G7-many makes 101 real results. |
+| N1 | A success clears | Cases G11-error for a key and G12-fade for the time. Unit in `browser/plugin-browser.test.ts`, titled `TUI-S61`: 9.9 and 10 seconds, a key, a paste, a click, the wheel, and a closed browser. |
+| N2 | An error stays until its page changes | Case G11-error. Unit in `browser/plugin-browser.test.ts`, titled `TUI-S61`: 30 seconds without input, another page, Back, another tab, typing, the scope, and a new result. |
+| N3 | `See Messages.` after an error that can be tried again | Cases Y1-fetch, Y2-install, Y4-remove and Y6-market, and W7-unread. Unit in `browser/notice-rows.test.ts` for a row that has no room for it, and in `browser/plugin-browser.test.ts` for errors without a Retry. |
+| N4 | At most two rows | Cases R13-overflow and R14-long. Unit in `browser/notice-rows.test.ts`. |
+| N5 | A long success starts with `See Messages.` | Cases R13-overflow and R14-long. Unit in `browser/notice-rows.test.ts`, also for a long error. |
+| N6 | The notice and its click | Cases Z1-key and Z2-click. Unit in `browser/plugin-browser.test.ts`: the rows "reload notice" of the `TUI-S83` table, and the tests titled `PBO-06` for the first and last cell, a row without a due reload and a result of two rows. |
+| N7 | Ctrl+R on every page while a reload is due, and only then | Cases Z1-key and Z3-settings. Unit in `browser/plugin-browser.test.ts`, titled `PBO-06`: a list, a search field and a page, with and without a change. |
+| N8 | Which results make a reload due | Fetch never does: the page and the list of X1-fetch have no notice after it, and unit in `browser/plugin-browser.test.ts`, under "Fetch". For the other commands: unit in `browser/plugin-browser.test.ts`, "a result with reload … counts after the browser closed". |
+| F1 | `Fetch` on a plugin page | Cases X1-fetch, X2-none and X5-fail. Unit in `handlers/plugin/browse.test.ts`, "offers Fetch for" and "offers no Fetch for", for each kind of source. The rows of `Fetch` in the `TUI-S83` table for its key and its click. |
+| F2 | `Fetch plugins` on a marketplace page | Case X6-market. Unit in `browser/plugin-browser.test.ts`: a marketplace with and without a source, one in both scopes, and the rows of `Fetch plugins` in the `TUI-S83` table. |
+| F3 | A form that only names its scope runs at once | Case X1-fetch without a form, case X3-scope with one. |
+| F4 | The scope page of `Fetch plugins` | Cases X7-all and X8-none. Unit in `browser/plugin-browser.test.ts`: sources in both scopes, in Project alone and in User alone, and `Actions ^A` from the search field and without a source. |
+| F5 | Results of a fetch | One plugin: cases X1-fetch and X5-fail. Unit in `handlers/plugin/browse.test.ts` for available, partially available, unavailable, nothing new and failed. Several plugins: cases X6-market, X7-all, X9-cancel and X12-lock. Unit in `browser/operation.test.ts` and in `handlers/plugin/browse.test.ts`, titled `PBC-05`, for each row of the table of results. |
+| F6 | A failed fetch | Case X5-fail. Unit in `handlers/plugin/browse.test.ts` and `browser/plugin-browser.test.ts`, titled `PBO-04`, for a source with a password, a private path, and lists that cannot be read after it. `Retry`: cases Y1-fetch and Y6-market. |
+| F7 | The scope in the result | Case X3-scope. Unit in `browser/plugin-browser.test.ts`, "a fetch in one of two scopes". |
+| F8 | The page after a fetch | Cases X1-fetch, X2-none and X4-keep. |
+| F9 | An unavailable plugin leaves the selection | Phase 4 |
+| R1 | Retry needs an error and a stored intent | Cases Y1-fetch and Y6-market: the failure has `Retry`, its later success has none. Case W7-unread for a change. Unit in `browser/retry.test.ts`, "a message that may not be tried again offers nothing". |
+| R2 | Retry of an install | Case Y2-install. Unit in `browser/retry.test.ts`: each install that is offered again, and each that is not. |
+| R3 | Retry of a fetch | Cases Y1-fetch, Y5-canceled and Y6-market. Unit in `browser/retry.test.ts` for a source, a plugin or a marketplace that is gone, and for a fetch of many. |
+| R4 | Retry of a change needs the record and its declaration | Cases Y3-gone and Y4-remove. Unit in `browser/retry.test.ts` for each operation, with and without the declaration. |
+| R5 | Disable only while enabled, Enable only while disabled | Case Y3-gone. Unit in `browser/retry.test.ts`, "an enable of an enabled plugin" and "a disable of a disabled plugin". |
+| R6 | Retry checks again, returns to Messages, then runs. A removal asks first | Cases Y3-gone and Y4-remove. Unit in `browser/plugin-browser.test.ts`, under "Retry of a fetch" and "Retry of a change": the arguments of both attempts for each operation, a changed offer, a new preview, and catalogs that cannot be read. |
+| R7 | After a retry the list starts at its top | Cases Y1-fetch and Y6-market: the new result is first and has the marker. |
+| S | `Reload now` | Case Z3-settings. Unit in `browser/plugin-browser.test.ts`: the tests titled `TUI-S5` and `PBO-06` about Settings, and the rows of the `TUI-S83` table for the item and its note. |
+| S | Autoapply | Phase 7 |
+| S | Import, Reset, Help | Phase 8 |
 
 ## Reviewed differences
 
@@ -349,7 +355,6 @@ Y5 and Y7 have no part on the pin in the stand-in replay, because the pin fetche
 | A marketplace in both scopes: the pin opens a form with Scope. Pi fetches in the scope of the page and names it in the result | The page already names its scope. No compared frame has such a marketplace. Unit in `browser/plugin-browser.test.ts`, "a fetch names the scope when the other scope has the marketplace too". |
 | Only Pi has the row with the progress and `Cancel ^X`, `Canceling…`, and the result `Fetched 1 of 2 plugins.` | The pin finishes a fetch at once and has no result for a fetch that ended in part. |
 | Z3-settings: the pin needs three more Down keys to reach `Reload now` | The rows above it come in Phases 7 and 8. |
-
 | At an odd number of rows the pin leaves out the spare row of a list only when every message takes two rows. Pi looks only at the messages in view | PBC-07: Pi must not format every message to draw a page. No case has such a list, so no frame differs. |
 | The pin keeps the timer of a result from the end of the operation. Pi starts it with the first frame that shows the result | A terminal below 60 by 20 hides the result, and the user must be able to read it. No compared frame depends on it. |
 | The pin starts each browser without messages and has one fixed catalog | G5-gone and G8-reopen run in Pi from the step that needs more. |
@@ -373,11 +378,22 @@ No tool checks these sentences as a whole. Each row says where to look.
 | PBO-03. The browser must never say that a fetch was canceled when it had ended, or for a change of an installation | `fetchReport` in `operation.ts` counts only the events of the loop, and `outcomeOf` in `orchestrators/plugin/fetch.ts` calls a source canceled only when it failed after the stop. Unit in `browser/plugin-browser.test.ts`, "a fetch that finished before the stop keeps its result" and "a fetch whose command ended cannot be canceled while the lists are read" |
 | PBO-03. The abort scope must surround the call of the fetch handler and nothing else | `selectedHandler` in `handlers/plugin/browse.ts` has the only call of `runWithGitAbortSignal` in the browser. Unit in `handlers/plugin/browse.test.ts`, "Cancel stops the git commands of the fetch alone": a real git before and after the fetch runs to its own end |
 | PBC-05. The output of the typed fetch must not change | The loop takes the control as an optional value, and the router never passes one. `test/orchestrators/plugin/fetch.test.ts` keeps every older case unchanged. All scenarios of `features/plugin/fetch.feature` pass unchanged |
-
 | PBC-05. The browser must never offer Fetch for a folder plugin, nor for a pinned plugin that is here | `offers` in `handlers/plugin/browse.ts` is the only code that decides it, from the status and the source of the catalog. Case X2-none and the unit table of sources |
 | PBC-05. The browser must have no second way to fetch beside the typed command | `register.ts` makes one fetch handler and gives it to both. `handlers/plugin/browse.ts` calls it behind the scope check and the generation check, and takes from the git code only the scope that stops a command. For several plugins it passes `@marketplace`, `--scope` or nothing, and the handler parses that as typed |
 | PBO-05. Retry must never remove a plugin without a new question | `startAgain` in `plugin-browser.ts` sends an uninstall to `askAgain`, which opens the question and starts nothing. Only the button `Uninstall` submits it, with the preview that the question shows. `Message.selection` has no place for a preview. Case Y4-remove. Unit in `browser/plugin-browser.test.ts`, under "Retry of a change" |
 | PBO-05. Retry must never act in another scope or configuration than the first attempt, and never run a command text | `startAgain` passes the stored `selection`. A fetch of many gets only fewer sources. No function takes `commands`. Case Y2-install. Unit in `browser/plugin-browser.test.ts` compares the arguments of both attempts for each operation, and in `handlers/plugin/browse.test.ts` the text that the handler gets |
+| PBO-06. No document may tell the user to start Pi again to recover from a failed reload | "plugin browse" in `README.md` and `README.es.md` names `/reload`. `docs/interactive-tui-harness.md`, `CHANGELOG.md` and the texts of `edge/browser/` name no restart |
+| PBO-04. The evidence must never hold a credential, a token or a real home folder | Every run has its own home folder. "Final evidence" gives the search of the reports. Case Y7-secret uses an invented user, password and token |
+
+## Flagged assumptions
+
+The edge probe could not classify these three requirements. Each text says what the work assumes and what nothing proves.
+
+- PBO-06: a refused and a failed reload need no more than a notice that stays, the text of the browser and the error line of Pi. Pi has no way to force `Reload failed`, so nothing proves what a reload that fails halfway leaves behind.
+- PBO-04: "session Messages" means one Pi process between two reloads. The history is in memory and has no upper limit. Nothing measures the memory of a very long session.
+- PBO-03: Fetch is the only operation that a user can cancel, and a canceled fetch changes no installation. After Cancel the ssh check (3 seconds at most) and a local git command run to their own end. The stop was tried with one git, on Linux, with a host on the same computer.
+
+One more limit has no row above. Retry reads the lists right before it runs, and another Pi can still act between that read and the lock of the command. The command then decides under its lock, as it does for a typed line.
 
 ## Pi only
 
@@ -403,6 +419,104 @@ The pin draws screens and has no Pi behind it. It cannot show these results, so 
 | Retry after a cancellation asks the host only for the rest | Case Y5-canceled, with the log of the host. |
 | No credential of a source in the terminal, after a real refusal | Case Y7-secret looks at the whole output of the terminal. |
 | A reload that fails halfway | Not proved. Pi has no way to force it, so a unit test only covers that the notice stays when `reload()` rejects. |
+
+## Where the two sides are not compared
+
+"Pi only" lists the behaviors that the pin cannot show. The routes of these cases therefore stop early or take another way in the comparison:
+
+| Cases | What the comparison shows instead |
+| --- | --- |
+| Z4-busy, G5-gone, G8-reopen, G12-fade, R8 | The same screens up to the step that needs a real Pi, a second process or time |
+| W1-move to W6-away | The same keys, but each operation has ended before the next key |
+| W7-unread | Disabling `lib` with success, and its message |
+| X5-fail | A fetch on the page of an installed plugin, with success |
+| X9-cancel, X10-again, X11-closed, X12-lock | The nearest page on both sides: a row of the scope page, two fetches, and closing after a result |
+| Y3-gone | The first failure alone |
+| Y5-canceled, Y7-secret | A complete fetch with its message, and the page and Info of a remote plugin |
+| Z1-key, Z2-click, Z3-settings, Z5-journey | The last step closes the browser. What Pi loads then is checked in Pi only |
+
+## Allowances that stay in the comparison
+
+I read every rule of `scripts/tui-compare.mjs` and `scripts/tui-scenarios.mjs` on 2026-12-25. No rule is due in Phase 3, and none hides a control of this area.
+
+| Rules | End |
+| --- | --- |
+| Selection checkbox, its columns and its description row, `Space select`, Partial, Map model, `PgUp/PgDn info` and the rows that they take from a form, `Install` and its Partial note on the page of a partial or a remote plugin (`omitOffer`) | Phase 4 |
+| `Actions ^A` on Installed where no plugin comes from git, Update now, Reinstall and its spare row, Update plugins, Reinstall plugins, Keep data, Prune and its removal keys, `Prune unused dependencies` | Phase 5 |
+| `Bootstrap ^B`, `Add marketplace ^N`, marketplace `Actions ^A`, Update marketplace, Enable autoupdate, Remove marketplace, and the sentences that name them | Phase 6 |
+| The tab Pending in the full and in the compact strip, and `Autoapply` on Settings | Phase 7 |
+| `? help`, and `Import`, `Reset` and `Help` on Settings | Phase 8 |
+
+`stepToShown` moves the marker of the pin over a row of this table. It has no phase of its own and ends with the last hidden row.
+
+These rules have no end, because each is a decided difference:
+
+- D-PBT-06: the marker of a question in a terminal without inverse styling.
+- D-PBT-07: installed names in alphabetical order on the page of a marketplace.
+- PBC-04: the line `Dependencies:` in Info, and `Requires mcp` where the pin names the MCP implementation.
+- PBC-05: `nameFetch`, the command of a fetch in Messages.
+- PBO-05: `leaveFailure`, the page after a failed operation.
+
+## Source audit
+
+"Covered" means that a case or a unit test fails without the behavior. Rows of the inventory have their proofs in the table above.
+
+| Source | ID | Required outcome | Status | Proof |
+| --- | --- | --- | --- | --- |
+| Goal | 1 | Fetch only for sources that need it. One, a marketplace and all. A failure keeps the data | Covered | X1 to X8, X12 |
+| Goal | 2 | Progress, free navigation, no second operation, late results, Cancel | Covered in Pi only | W1 to W7, X9 to X11 |
+| Goal | 3 | Short feedback, Messages with counts, scope, details and command, Clear on Cancel | Covered | G1 to G12, R13-overflow, R14-long |
+| Goal | 4 | Open plugin reads again. Retry keeps its choices, skips what is done, and asks before a removal | Covered | G4, G5, Y1 to Y6 |
+| Goal | 5 | Reload notice without Pending, Settings, Reload now with the new plugin active, a way out of a failure | Covered. A failure halfway through a reload cannot be forced | Z1 to Z5, "Flagged assumptions" |
+| Requirement | PBC-05 | Fetch | Covered | X1 to X8, X12, Z5 |
+| Requirement | PBO-02 | Work in progress and late results | Covered in Pi only | W1 to W7 |
+| Requirement | PBO-03 | Cancel, and an honest result | Covered in Pi only | X9 to X12, Y5, W4 |
+| Requirement | PBO-04 | Feedback and Messages | Covered | G1 to G12, Y7 |
+| Requirement | PBO-05 | Open plugin and Retry | Covered | G4, G5, Y1 to Y6 |
+| Requirement | PBO-06 | Reload notice and Reload now | Covered. See Goal 5 | Z1 to Z5, G8 |
+| Decision | D-01 | Where Fetch shows | Covered | X1, X2, X6, X7, X8. Unit tables of sources in `browse.test.ts` |
+| Decision | D-02 | The handler of the typed command behind its gates | Covered | Unit in `browse.test.ts`: "an action behind the browser is refused when both scopes come to share one folder", "rechecks state generation before invoking the Info handler", and the results of the handler, titled `PBC-05` |
+| Decision | D-03 | New rows, Info, filters and counts. View state stays | Covered | X1, X4, X5, R8 |
+| Decision | D-04 | The row of the running operation, with a count | Covered in Pi only | W1, X9 |
+| Decision | D-05 | Free navigation, a refused second action, no queue | Covered in Pi only | W1, W2 |
+| Decision | D-06 | A result never moves a user who went elsewhere | Covered in Pi only | W3, W4, W6 |
+| Decision | D-07 | Only Fetch has Cancel | Covered in Pi only | X9. Unit, "an installation change has no Cancel, no control and no key for it" |
+| Decision | D-08 | Three groups, `⊘`, Retry for the rest | Covered in Pi only | X9, Y5 |
+| Decision | D-09 | Closing cancels a fetch and no other operation | Covered in Pi only | X11, W4 |
+| Decision | D-10 | When a result clears, two rows, `See Messages.` | Covered | G11, G12, R13-overflow, R14-long |
+| Decision | D-11 | Every result, newest first, full count | Covered | G2, G3, G7 |
+| Decision | D-12 | The history lives until a reload and stays off the disk | Covered in Pi only | G8. `browser-session.ts` writes nothing |
+| Decision | D-13 | Text, scope and safe command. The browser never runs it | Covered | G4, Y7. Unit in `shown-command.test.ts` |
+| Decision | D-14 | Clear asks first, one message can go alone | Covered | G6, G9, G10 |
+| Decision | D-15 | Only visible rows are formatted | Covered | Unit titled `PBC-07` in `plugin-browser.test.ts`, with thousands of messages |
+| Decision | D-16 | Open plugin reads the catalog | Covered | G4, G5 |
+| Decision | D-17 | When Retry shows, checked twice | Covered | Y1 to Y6. Unit in `retry.test.ts` |
+| Decision | D-18 | The same scope and configuration, no finished target, a new question | Covered | Y2, Y4, Y5 |
+| Decision | D-19 | The notice shows after a change, never after a fetch, and stays | Covered | Z1, Z4, X1, W4 |
+| Decision | D-20 | Settings with Reload now | Covered | Z3 |
+| Decision | D-21 | The browser closes, then Pi reloads, and the browser stays closed | Covered in Pi only | Z1, Z2, Z3, Z5 |
+| Decision | D-22 | A refused reload keeps the notice and names the next step | Covered. A failed reload in a unit test only | Z4. Unit in `reload.test.ts` and `register.test.ts` |
+| Decision | D-23 | The order of the tabs | Covered | Z3, G1 |
+| Edge | PBC-05, in parallel | Another process holds a scope, or another list read ends late | Covered in Pi only | X12. Unit in `browse.test.ts`, "a read of the lists that ends late leaves the offers of a newer read as they are" |
+| Edge | PBO-02, twice | A second press while an operation runs starts nothing | Covered in Pi only | W2 |
+| Edge | PBO-02, in parallel | A result meets a user on another page, or a closed browser | Covered in Pi only | W3, W4, W6 |
+| Edge | PBO-03 | A fetch that is stopped | Covered, with one assumption | X9, X10, "Flagged assumptions" |
+| Edge | PBO-04 | How long the history lasts | Covered, with one assumption | G7, G8, "Flagged assumptions" |
+| Edge | PBO-05, twice | A second Retry after the first one succeeded | Covered | Y2, Y3 |
+| Edge | PBO-05, in parallel | Another Pi settles the failure first | Covered up to the last read | Y3, "Flagged assumptions" |
+| Edge | PBO-06 | A refused or a failed reload | Covered, with one assumption | Z4, "Flagged assumptions" |
+| Research | Progress and stop | The loop reports each target, and the stop reaches git alone | Covered | X9. Unit in `test/orchestrators/plugin/fetch.test.ts` |
+| Research | Reads and writes during a fetch | Info and lists are read while a fetch runs | Covered | W1 for an install. Unit under "free use while an operation runs", and "stops a fetch while a page is read, which then opens" |
+| Research | Which plugins can be fetched | The same rule as the typed command | Covered | X2, X8, the unit tables of sources |
+| Research | Who owns the history | One session for each load of the extension | Covered | G8, Z4. Unit in `browser-session.test.ts` and `register.test.ts` |
+| Research | What Pi does on reload | The browser closes first, and a busy Pi refuses | Covered in Pi only | Z1, Z4 |
+| Research | The input lock and its races | Input stays free, and no late result takes it | Covered in Pi only | W1 to W7 |
+| Research | Inventory of the prototype | G, N, F, R and S | Covered. G7 with several commands and F9 belong to Phase 4 | "Inventory rows" |
+| Research | Retry in Pi | The confirmed offer is compared again | Covered | Y2, Y4. Unit under "Retry of a change" |
+| Research | The Cancel key | Ctrl+X, in the row of the progress, also for the mouse | Covered in Pi only | X9. Unit in `plugin-browser.test.ts`, "stops a fetch once and waits for its result" |
+| Research | The evidence tools | No old rule left, faults for each case | Covered | "Allowances that stay in the comparison", the fault runs, the self-test |
+| Research | The shown command | Built from names, redacted, never run | Covered | G2, Y7. Unit in `shown-command.test.ts` |
+| Research | Threat patterns | Credentials, false rows, changed targets, processes left behind | Covered | Y7, X9, X10, Y3. Unit titled `PBO-04` and `PBO-05` |
 
 ## Evidence
 
