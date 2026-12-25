@@ -1,8 +1,8 @@
 ---
 phase: 03-fetch-messages-and-reload
-verified: 2026-12-25T15:39:13Z
-status: gaps_found
-score: 12/13 must-haves verified
+verified: 2026-12-25T17:01:40Z
+status: human_needed
+score: 13/13 must-haves verified
 covered_files:
   - ".planning/phases/03-fetch-messages-and-reload/03-01-PLAN.md"
   - ".planning/phases/03-fetch-messages-and-reload/03-01-SUMMARY.md"
@@ -98,21 +98,16 @@ covered_files:
   - "test/edge/register.test.ts"
   - "test/orchestrators/plugin/fetch.test.ts"
   - "test/orchestrators/plugin/list-flow.test.ts"
-covered_digest: "v4:sha256:2d95b892d4ea438b22ea343371580e8bca8aac657f4d5599b2073023777f5a06"
+covered_digest: "v4:sha256:7c7453f315ae9cb5f7078489af2cd72ae5119b7cf92c676b1797b4e172039345"
 behavior_unverified: 0
 overrides_applied: 0
-gaps:
-  - truth: "SC1 and D-03: after a fetch, the plugin's page and Info show what the fetched plugin contains"
-    status: failed
-    reason: "A plugin page or Info page that is opened while the fetch runs keeps the Info that was read before the fetch. After a successful fetch, Info still says 'Status: remote' and 'Compatibility unknown until the source is fetched', or (reopened) lists no components. It stays so until the user leaves the page and opens the plugin again. Reproduced against the real PluginBrowser."
-    artifacts:
-      - path: "extensions/pi-claude-marketplace/edge/browser/open-pages.ts"
-        issue: "Lines 31-33: renewDetail replaces the plugin record of an open page and keeps the old info. A 'document' page (Info) is not renewed at all."
-      - path: "extensions/pi-claude-marketplace/edge/browser/plugin-browser.ts"
-        issue: "Lines 1466 and 1480-1482: show() reads Info again only when the user still stands where the operation started. Every other open page of the fetched plugin keeps the old info."
-    missing:
-      - "After a fetch, read Info again for each open page of a fetched plugin (or mark it stale and read it when it is next shown), and redraw an open Info page, without moving the page or the marker"
-      - "A unit test and a scenario that open Info, and reopen the plugin page, while the fetch is held"
+re_verification:
+  previous_status: gaps_found
+  previous_score: 12/13
+  gaps_closed:
+    - "SC1 and D-03: after a fetch, the plugin's page and Info show what the fetched plugin contains"
+  gaps_remaining: []
+  regressions: []
 human_verification:
   - test: "If Pi refuses or fails a reload, is it enough that the browser keeps the line 'Changes applied. Reload now ^R', with Pi's own error and /reload as the way out?"
     expected: "The line stays, nothing claims that a reload happened, and the user can recover."
@@ -138,15 +133,15 @@ human_verification:
   - test: "Is it acceptable that another Pi can change the plugin in the instant between Retry's last check and the command?"
     expected: "Yes, the command decides again under its own lock."
     why_human: "Tested: another Pi that settles the failure before Retry is chosen. Unknown: a change inside that instant was not tried."
-  - test: "While an operation runs and the user goes elsewhere, does the finished result ever move them, change what they typed, or start something?"
-    expected: "No."
-    why_human: "Tested: unit tests and scenarios with another tab, a search field, a moved marker and a closed browser. It depends on timing that tests choose."
+  - test: "While an operation runs and the user goes elsewhere, does the finished result ever move them, change what they typed, or start something that changes a plugin?"
+    expected: "No. After the result the browser only reads an open plugin page again."
+    why_human: "Tested: unit tests and scenarios with another tab, a search field, a moved marker, a closed browser and a read that ends late. It depends on timing that tests choose."
   - test: "Does the browser ever say that something was canceled when it had finished, or say it about an install or removal?"
     expected: "No."
     why_human: "Tested: stops before, between, inside and after the downloads. Known limit: a download that fails for its own reason just after Ctrl+X is also reported as canceled, because the error does not say which it was."
-  - test: "Is it acceptable that only Fetch can be canceled, that Cancel stops only that fetch, and that some steps still finish after Ctrl+X?"
+  - test: "Is it acceptable that only Fetch can be canceled, and that some steps still finish after Ctrl+X? When one browser is open above another, Ctrl+X in the upper one stops the fetch that its row names, also one that the lower one started."
     expected: "Yes."
-    why_human: "Tested: other git commands run to their end, and the stop took about two seconds with one git version, on Linux, with a local host. Unknown: other git versions, systems and remote hosts. The ssh check (3 seconds at most) and a local git command are not stopped. No test covers that closing a browser on top also cancels a fetch that the browser below started."
+    why_human: "Tested: other git commands run to their end, and the stop took about two seconds with one git version, on Linux, with a local host. Closing a browser ends only the fetch that it started (unit tests, and one scenario in a real Pi). Unknown: other git versions, systems and remote hosts. The ssh check (3 seconds at most) and a local git command are not stopped."
   - test: "Does the typed command /claude:plugin fetch behave as it did before, and is it the only code that fetches for the browser?"
     expected: "Yes."
     why_human: "Tested: the older tests of the typed command pass unchanged here, and the browser calls the same handler. A claim that no output changed anywhere is a judgment."
@@ -156,72 +151,102 @@ human_verification:
   - test: "Is it acceptable that the local, uncommitted test reports contain the path of this checkout, which includes your home folder name?"
     expected: "You accept it, or you ask for the runs to be repeated from a checkout outside the home folder, or for the folder names to leave the record."
     why_human: "Tested: 03-CASES.md records that no path outside the checkout and no real credential or token was found; committed files of this phase hold no home path. The rule said that the evidence holds no real home folder, so only you can narrow it (T-03-31, open)."
+  - test: "A fetch works, but the browser then cannot read the plugin again. Info keeps its old text ('Status: remote') under '✓ Fetched <name>.', and the plugin page shows the new status without its components. Nothing says that the read failed. Is that acceptable?"
+    expected: "Yes, or you ask for a line that says so."
+    why_human: "Tested: with a read that rejects, fails or returns nothing, the old Info stays whole and the result row shows. Unknown: whether a real fetched plugin can produce this. It is a choice about wording, not a fault that a test can judge."
 ---
 
 # Phase 3: Fetch, Messages and Reload Verification Report
 
 **Phase Goal:** Users can inspect remote plugins, monitor work and recover without restarting Pi.
-**Verified:** 2026-12-25T15:39:13Z
-**Status:** gaps_found
-**Re-verification:** No, initial verification
+**Verified:** 2026-12-25T17:01:40Z
+**Status:** human_needed
+**Re-verification:** Yes, after gap closure (`277a987a`, `d9d86f5a`, documents `9fd5ff25`)
 
-One gap: Info can stay as it was before a successful fetch. The rest of the phase holds in the code, in the unit tests run here and in the recorded runs. The check ran on `55184202`, the revision of the final evidence. No code, test, feature or script file differs from it.
+The gap is closed. Info and the plugin page show what the fetch got, also when they were opened during it. No regression was found. The 13 truths hold; what is left needs a person. The check ran on `9fd5ff25`.
 
 The full project check (`npm run check`) is **pending**. The caller runs it and completes this line.
+
+The full evidence runs in `03-CASES.md` are from `55184202`, older than these two fixes. They are **pending** too. The caller repeats them.
+
+## Re-verification
+
+| Item | Result | Evidence |
+| --- | --- | --- |
+| Info opened during a fetch keeps the old text | Closed | `open-pages.ts` `renewInspection`; `plugin-browser.ts` `inspectOpen` (670) and `show` (1522). Real handlers and real git: Info changed to `available`, 1.0.0, `Skills · supported` while it was open |
+| Plugin page left and opened again during a fetch | Closed | Same run: `Components: Skills`, marker stays on `Fetch` |
+| User on another tab when it ends | Holds | Screen and tab stay. Reopening reads the plugin anew |
+| Failed read after the fetch | Old Info stays, result row shows | Rejected, `failed` and empty reads. See the last human point |
+| Second operation before the added read ends | Holds | It starts; the late read changes nothing |
+| Browser closed before the added read ends | Holds | No frame, no unhandled rejection, no work or view left |
+| Info of a marketplace | Holds | New source text after the lists were read |
+| Install consent form | Holds | The form keeps its own offer, and Enter passes exactly that offer |
+| No network in the added read | Holds | The read has no `--fetch` and runs outside `runWithGitAbortSignal`. The git log showed one `rev-parse` after the clone |
+| Cancel, Escape, closed browser | Hold | Cancel in any browser stops the fetch. Escape releases only the browser's own finished work |
+| Toggle whose plugin is still being read | Holds | Closing its browser runs no command; closing another one leaves it running |
+| Two browsers, lower or upper closes first | Holds | Each closing cancels only its own fetch; the open one stays the view |
+
+### How the cases were run
+
+- Real extension factory with a stand-in `pi` object, real handlers and real git, a temporary `HOME` and `PI_CODING_AGENT_DIR`. A `git` wrapper on `PATH` logged each call, held the clone and pointed one `url` source at a local bare repository. Covered: Info during the fetch, reopened page, another tab, closing during the fetch.
+- Scratch programs against the real `PluginBrowser` with a stand-in command runner that can hold or break a read. Covered: the other rows of the table. The program that showed the gap at `55184202` now passes.
+- Real Pi, three Cucumber scenarios: `Info that opened during a fetch ...`, `Closing a browser leaves the fetch of the one below it running` and `A browser below another one ...`; 74 steps pass.
+
+### Threats
+
+| Threat | Result |
+| --- | --- |
+| T-03-13 Two operations at once | Holds. `begin` still refuses while `session.work` is set. A closing browser now frees only its own work, so it can no longer drop the guard of the one below. The added read takes no lock |
+| T-03-14 Late result under the marker | Holds. The added read changes text only, not the actions or the marker; `redraw` ends a press and waits for a frame |
+| T-03-15 Old objects on an open page | Holds, and is stronger. Info now follows the new data. Forms keep their offer, and `browse.ts` checks it before the change |
+| T-03-16 Work after closing | Holds. The message is still stored before the lists are read. `settle` does not wait for the added read, which changes nothing |
+| T-03-23 Git processes after closing | Holds. Every fetch starts in `begin`, and its browser stops it when it closes |
+
+`03-SECURITY.md` still names `plugin-browser.ts:1338` for `begin`. It is now at line 1405.
 
 ## Goal Achievement
 
 ### Observable Truths
 
+Truth 1 was checked in full. The others got a regression check: the diff touches only `open-pages.ts` and `plugin-browser.ts`, and the focused tests pass.
+
 | # | Truth | Status | Evidence |
 | --- | --- | --- | --- |
-| 1 | SC1: Fetch only for eligible sources; single, marketplace and bulk requests refresh details, filters and selection; a failed request keeps usable data | FAILED | Eligibility, filters, selection and failure hold. Details do not refresh on a page opened during the fetch. See the gap |
-| 2 | SC2: progress, free navigation, no second operation, late results, Cancel, honest result | VERIFIED | `begin` refuses while `session.work` is set; `show` checks `isOpen`; `fetchReport` counts only loop events. Unit tests passed here; W1 to W10 and X9 to X12 in the recorded runs |
-| 3 | SC3: feedback clears, Messages tab, errors kept, counts, scope, details, safe command, Clear starts on Cancel | VERIFIED | `browser-session.ts`, `report`, `confirmation` (Cancel first). G1 to G13, R13-overflow, R14-long |
-| 4 | SC4: Open plugin reads current data; Retry keeps scope, layer and options, skips resolved work, asks again, drops ineligible actions | VERIFIED | `retrySelection`, `askAgain`, `reread` before Retry. Y1 to Y9, G4, G5. See the first note |
-| 5 | SC5: notice apart from Pending; Settings; Reload now activates changes; a failed reload has a way out | VERIFIED | `reloadDue` is never cleared; `browse.ts` reloads after `settle`; `reload.ts` checks idle. Z1 to Z5 in a real Pi; `register.test.ts` passed here |
-| 6 | 03-01: notice survives closing; Settings last; Ctrl+R and click; busy refusal; only working tabs | VERIFIED | `tab-strip.ts`, Z1 to Z4 |
-| 7 | 03-02: history in memory only; no time; bounded formatting; count in the compact strip | VERIFIED | No file or log call in `edge/browser`; the PBC-07 unit test passed here; G7, G8 |
-| 8 | 03-03: two rows at most; success ends after ten seconds; no Result page; a failed refresh keeps the lists | VERIFIED | `notice-rows.ts`; G11, G12, R8 |
-| 9 | 03-04: the row names the operation; one operation; closing lets an install finish | VERIFIED | `workLine`, `dispose`, `present`; W1 to W10 |
-| 10 | 03-05: same handler behind both gates; no request except Fetch; a failed fetch keeps data; no reload notice (its refresh rule is in truth 1) | VERIFIED | `runSelection`, `isMovable`; X1 to X5, X13 |
-| 11 | 03-06: fetch of a marketplace, a scope or all; progress; Cancel; groups; closing cancels; held lock | VERIFIED | `startFollowing`, `canceledEnd`; X6 to X12 |
-| 12 | 03-07: when Retry shows, what it leaves out, a new question before a removal | VERIFIED | `retry.ts`; its unit tests passed here; Y1 to Y9 |
-| 13 | 03-08: one journey, documents in both languages, no rule due in Phase 3 left, evidence on one tree | VERIFIED | Z5; README.md and README.es.md; no `due: 3` rule in `tui-compare.mjs`; logs read, see below |
+| 1 | SC1: Fetch only for eligible sources; single, marketplace and bulk requests refresh details, filters and selection; a failed request keeps usable data | VERIFIED | See Re-verification. Unit tests under "pages that are open when an operation ends" and X14-info in a real Pi |
+| 2 | SC2: progress, free navigation, no second operation, late results, Cancel, honest result | VERIFIED | `begin`, `show`, `fetchReport`; "browsers above one another"; W10 in a real Pi |
+| 3 | SC3: feedback clears, Messages tab, errors kept, counts, scope, details, safe command, Clear starts on Cancel | VERIFIED | `browser-session.ts`, `report`, `confirmation`. Not touched |
+| 4 | SC4: Open plugin reads current data; Retry keeps scope, layer and options, skips resolved work, asks again, drops ineligible actions | VERIFIED | `retrySelection`, `askAgain`, `reread`; `retry` unit tests pass. See the first note |
+| 5 | SC5: notice apart from Pending; Settings; Reload now activates changes; a failed reload has a way out | VERIFIED | `browse.ts`, `reload.ts`; `register` and `reload` unit tests pass. Not touched |
+| 6 | 03-01: notice survives closing; Settings last; Ctrl+R and click; busy refusal; only working tabs | VERIFIED | `tab-strip.ts`. Not touched |
+| 7 | 03-02: history in memory only; no time; bounded formatting; count in the compact strip | VERIFIED | No file or log call added |
+| 8 | 03-03: two rows at most; success ends after ten seconds; no Result page; a failed refresh keeps the lists | VERIFIED | `notice-rows` unit tests pass |
+| 9 | 03-04: the row names the operation; one operation; closing lets an install finish | VERIFIED | `dispose` cancels only a fetch; `present` passes over a closed browser |
+| 10 | 03-05: same handler behind both gates; no request except Fetch; a failed fetch keeps data; no reload notice; the page and Info show what the fetched plugin contains | VERIFIED | `runSelection`, `selectedHandler`; `browse` unit tests pass |
+| 11 | 03-06: fetch of a marketplace, a scope or all; progress; Cancel; groups; closing cancels; held lock | VERIFIED | `orchestrators/plugin/fetch.ts`; its 66 tests pass |
+| 12 | 03-07: when Retry shows, what it leaves out, a new question before a removal | VERIFIED | `retry` unit tests pass |
+| 13 | 03-08: one journey, documents in both languages, no rule due in Phase 3 left, evidence on one tree | VERIFIED | Unchanged. The repeat of the evidence on this tree is pending with the caller |
 
-**Score:** 12/13 truths verified (0 present, behavior-unverified)
-
-### The gap
-
-A scratch program drove the real `PluginBrowser` with a held fetch of a remote plugin.
-
-| Path | What shows after `✓ Fetched ghp.` |
-| --- | --- |
-| Fetch, then open Info, fetch ends | Info still says `Status: remote` and `Compatibility unknown until the source is fetched.` |
-| Then Escape to the plugin page | `available`, version 1.0.0, but no `Components:` row |
-| Then open Info again | `available`, but no component lines. The page reuses the old Info |
-| Fetch, leave the page, open the plugin again, fetch ends | `available`; Info has no component lines |
-| Control: open the plugin after the fetch, or stay on the page during it | Correct (X1) |
-
-D-05 lets users open Info while an operation runs, so this is an ordinary path. It fails the roadmap's "refresh the intended details" and the 03-05 must-have "After a fetch the page, Info, the lists, the filters and the counts show what the fetched plugin contains". The 767 browser unit tests pass with it, so no test covers it. Neither the code review nor `03-CASES.md` names it. No later phase of the roadmap covers it.
-
-An install, enable or disable leaves the same old Info on such a page. The effect there is smaller, mainly the runtime state of MCP servers. That was read in the code and not run.
+**Score:** 13/13 truths verified (0 present, behavior-unverified)
 
 ### Deferred Items
 
-None from the gaps. PBN-03 (Phase 7), PBN-07 (Phase 6) and TUI-S87 (Phase 4) do not belong to this phase. Controls of later phases are hidden on purpose.
+None. PBN-03 (Phase 7), PBN-07 (Phase 6) and TUI-S87 (Phase 4) do not belong to this phase.
+
+### Advisory (New Scope, Unevidenced)
+
+None.
 
 ### Required Artifacts
 
 | Artifact | Status | Details |
 | --- | --- | --- |
-| `edge/browser/browser-session.ts` | VERIFIED | One per extension load, made in `register.ts` |
-| `edge/browser/{tab-strip,shown-command,message-rows,notice-rows,operation,retry}.ts` | VERIFIED | Each imported and used by the browser or the browse handler |
-| `edge/browser/open-pages.ts` | VERIFIED with a gap | Wired; renews records but not Info |
-| `edge/browser/plugin-browser.ts`, `edge/handlers/plugin/browse.ts` | VERIFIED with a gap | See truth 1 |
+| `edge/browser/browser-session.ts` | VERIFIED | One per extension load |
+| `edge/browser/{tab-strip,shown-command,message-rows,notice-rows,operation,retry}.ts` | VERIFIED | Each imported and used |
+| `edge/browser/open-pages.ts` | VERIFIED | `renewPages` and `renewInspection`, both used by the browser |
+| `edge/browser/plugin-browser.ts`, `edge/handlers/plugin/browse.ts` | VERIFIED | |
 | `orchestrators/plugin/fetch.ts` | VERIFIED | `FetchControl`: progress, stop and `only` |
-| Feature files `reload-now`, `messages`, `operations`, `fetch`, `fetch-many`, `retry` | VERIFIED | The scenarios exist and are in the recorded runs |
-| `scripts/tui-browser-evidence.json` | VERIFIED | Has `Z5-journey`; audit log: 232 and 6 failing and passing runs |
+| Feature files `reload-now`, `messages`, `operations`, `fetch`, `fetch-many`, `retry` | VERIFIED | `fetch.feature` has the two new scenarios |
+| `scripts/tui-browser-evidence.json` | VERIFIED as present | Has rows for `X14-info` and `X15-below`; their audit is in the pending runs |
 
 ### Key Link Verification
 
@@ -229,35 +254,36 @@ None from the gaps. PBN-03 (Phase 7), PBN-07 (Phase 6) and TUI-S87 (Phase 4) do 
 | --- | --- | --- |
 | `browse.ts` | reload handler, after `settle()` | WIRED |
 | `register.ts` | one `createBrowserSession`, one fetch handler for both paths | WIRED |
-| `begin` in `plugin-browser.ts` | `session.work` guard | WIRED |
+| `begin` | `session.work` guard | WIRED |
 | `browse.ts` | `runWithGitAbortSignal`, around the fetch handler only | WIRED |
 | Fetch handler | `fetchPlugins` with `control` | WIRED |
 | Message page and action Retry | `retrySelection` | WIRED |
-| Operation result | open pages (`renewPages`) | PARTIAL: records only |
+| Operation result | open pages (`renewPages`, `renewInspection`) | WIRED |
 
 ### Data-Flow Trace (Level 4)
 
 | Value | Source | Status |
 | --- | --- | --- |
-| Lists, counts, marketplace pages | Records, catalogs and config layers, read again after each result | FLOWING |
+| Lists, counts, marketplace pages and their Info | Records, catalogs and config layers, read again after each result | FLOWING |
 | Messages | `report`, from the command's own output | FLOWING |
 | Progress row | Events of the fetch loop | FLOWING |
-| Info of a page not at the start of the operation | Kept from before the operation | STATIC (the gap) |
+| Plugin page and Info | The `info` command, read again after an operation | FLOWING |
 
 ### Behavioral Spot-Checks
 
-Single unit test files, run here with a temporary home.
+Run on `9fd5ff25` with a temporary home.
 
-| File | Result | Status |
+| File or run | Result | Status |
 | --- | --- | --- |
-| `test/edge/browser/plugin-browser.test.ts` | 767 of 767 | PASS |
-| `test/edge/browser/{retry,operation,browser-session,notice-rows}.test.ts` | 62, 31, 6 and 14, all pass | PASS |
+| `test/edge/browser/plugin-browser.test.ts` | 787 of 787 | PASS |
+| `test/edge/browser/{open-pages,retry,operation,browser-session,notice-rows}.test.ts` | 11, 62, 31, 6 and 14, all pass | PASS |
 | `test/edge/handlers/plugin/{browse,reload}.test.ts` | 120 and 7, all pass | PASS |
 | `test/orchestrators/plugin/fetch.test.ts` | 66 of 66 | PASS |
 | `test/edge/register.test.ts` | 356 of 356 | PASS |
-| Scratch program: Info during a fetch | Old Info after success | FAIL |
+| Three Cucumber scenarios in a real Pi | 3 scenarios, 74 steps | PASS |
+| Scratch programs of "How the cases were run" | All cases as described | PASS |
 
-Recorded runs on `55184202`, whose logs were read and not repeated: 3,530 comparison cells and 40,939 steps matched; adapter 232 and builtin 6 Cucumber scenarios pass, and all 238 fail with their fault; 173 pin scenarios; 44 self-tests; 6 audit tests; 2 `test:tui`; the ledger replay.
+Not run here: `npm run check`, direct coverage, the full Cucumber suite and the comparison. The fault runs of X14-info and X15-below were not repeated. No remote git host was used.
 
 ### Probe Execution
 
@@ -267,9 +293,9 @@ SKIPPED. The phase declares no `probe-*.sh` script.
 
 | Requirement | Status | Evidence |
 | --- | --- | --- |
-| PBC-05 | BLOCKED | "Refresh details" fails in the case of the gap. The rest holds |
-| PBO-02 | SATISFIED | Truths 2 and 9 |
-| PBO-03 | SATISFIED, with a human point | Truths 2 and 11 |
+| PBC-05 | SATISFIED, with human points | Truths 1 and 10 |
+| PBO-02 | SATISFIED, with a human point | Truths 2 and 9 |
+| PBO-03 | SATISFIED, with human points | Truths 2 and 11 |
 | PBO-04 | SATISFIED, with human points | Truths 3, 7 and 8 |
 | PBO-05 | SATISFIED, with human points | Truths 4 and 12 |
 | PBO-06 | SATISFIED, with a human point | Truths 5 and 6 |
@@ -298,18 +324,18 @@ These verdicts come from an LLM reading code and tests. They are not authoritati
 
 ### Anti-Patterns Found
 
-No `TBD`, `FIXME`, `XXX`, `TODO` or `HACK` marker is in a file that the phase changed. `package.json` and the lockfile did not change.
+No `TBD`, `FIXME`, `XXX`, `TODO` or `HACK` marker is in a file that the two fixes changed.
 
 ### Notes (not gaps)
 
-- A message without Retry does not read the lists when it opens (`plugin-browser.ts` 802). `Open plugin` then shows status and actions from the browser's last read, although Info itself is read at that moment. A change by another Pi since that read shows only after the next operation or a new browser. Read in the code, not run.
+- A message without Retry does not read the lists when it opens (`plugin-browser.ts` 867). `Open plugin` then shows status and actions from the browser's last read, although Info itself is read at that moment. Read in the code, not run.
+- With two browsers on top of each other, the lower one keeps its old lists when the upper one showed a result and closed afterwards. A scratch program showed this. It was so before the fixes, needs two browsers opened during one turn of the model, and ends at the next operation.
 - `Actions ^A` needs an installed plugin, as in the prototype. With none installed, a fetch of a whole scope is reachable only by the typed command. README says so.
-- 03-REVIEW-FIX.md marks its fixes "requires human verification". Unit tests run here and recorded scenarios exercise them, so they add no human point.
-- `03-CASES.md` is modified and `03-SECURITY.md` is untracked in the worktree.
+- 03-REVIEW-FIX.md marks its fixes "requires human verification". The unit tests and scenarios run here exercise them.
 
 ### Human Verification Required
 
-Fourteen questions, each with what was tested and what stays unknown, are in `human_verification` in the frontmatter:
+Fifteen questions, each with what was tested and what stays unknown, are in `human_verification` in the frontmatter:
 
 1. Is a kept notice enough when a reload is refused or fails?
 2. Can anything lead a user to restart Pi?
@@ -319,18 +345,19 @@ Fourteen questions, each with what was tested and what stays unknown, are in `hu
 6. Does the browser ever run the command line that it shows?
 7. Is Retry as careful as the first attempt?
 8. Is the instant between Retry's last check and the command acceptable?
-9. Can a late result move the user or start something?
+9. Can a late result move the user or start a change?
 10. Can "canceled" be said of work that finished?
 11. Are the limits of Cancel acceptable?
 12. Is the typed fetch unchanged, and the only fetch path?
 13. Is Fetch offered only where there is something to get?
 14. Are checkout paths in the local reports acceptable (T-03-31)?
+15. Is a silent, failed read after a successful fetch acceptable?
 
-### Gaps Summary
+### Summary
 
-The browser renews its lists after a fetch but keeps the Info of any plugin page other than the one where the fetch started. A user who reads Info while waiting sees the pre-fetch text under a success message, and the plugin's components stay missing until the page is opened anew. The fix is local to `open-pages.ts` and `show` in `plugin-browser.ts`, with a test for Info opened during a held fetch.
+The browser now reads the plugin of an open page again after an operation, and Info takes its text from that read. A closing browser ends only the fetch that it started. Both behaviors have unit tests and a scenario in a real Pi. No truth failed. The status is `human_needed` because of the fifteen questions.
 
 ---
 
-_Verified: 2026-12-25T15:39:13Z_
+_Verified: 2026-12-25T17:01:40Z_
 _Verifier: Claude (gsd-verifier)_
