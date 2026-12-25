@@ -1707,6 +1707,7 @@ const onlyInPi = new Set([
   "Reloading Pi after browser exit leaves one usable browser",
   "Retry after a cancellation fetches only the rest",
   "Retry changes a dependency that no configuration declares",
+  "Retry repeats a fetch that failed before it named a plugin",
   "Space changes a plugin without leaving the list",
   "The plugin command with no subcommand is refused as browse outside the terminal UI",
   "The result of a finished action disappears after ten seconds",

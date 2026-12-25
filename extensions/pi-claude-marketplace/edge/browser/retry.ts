@@ -92,7 +92,7 @@ const isUnread = (market: MarketplaceEntry | undefined) => market?.pluginCount =
  * read. Until it can, nobody knows what is left to do.
  */
 export function unreadMarket(
-  { selection, unfinished }: Message,
+  { selection, unfinished = [] }: Message,
   markets: readonly MarketplaceEntry[],
 ): MarketplaceEntry | undefined {
   const { action, plugin, marketplace, scope } = selection;
@@ -106,8 +106,9 @@ export function unreadMarket(
 /**
  * What a new attempt would do now, or nothing when nothing is left. It has the
  * scope, the configuration and the options of the first attempt, and of a fetch
- * of several plugins only the sources that are not done. A target counts while
- * its catalog cannot be read.
+ * of several plugins only the sources that are not done. Such a fetch runs whole
+ * when it failed before it named a source. A target counts while its catalog
+ * cannot be read.
  */
 export function retrySelection(
   message: Message,
@@ -120,6 +121,17 @@ export function retrySelection(
 
   if (selection.plugin !== undefined) {
     const isOpen = unreadMarket(message, markets) ?? isPending(markets, selection);
+    return isOpen ? selection : undefined;
+  }
+
+  if (!unfinished) {
+    const { marketplace, scope } = selection;
+    const isOpen = markets.some(
+      (m) =>
+        (marketplace === undefined || m.name === marketplace) &&
+        (scope === undefined || m.scope === scope) &&
+        (isUnread(m) || m.plugins.some((p) => p.fetchable)),
+    );
     return isOpen ? selection : undefined;
   }
 

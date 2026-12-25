@@ -1389,8 +1389,9 @@ export class PluginBrowser {
   }
   private async execute(command: Command, work: Work, check?: OfferCheck): Promise<Outcome> {
     work.isRunning = true;
-    let unfinished: readonly FetchedSource[] = [];
     const isBulk = command.plugin === undefined;
+    // Until the command names its sources, only a retry knows what is left.
+    let unfinished: readonly FetchedSource[] | undefined = isBulk ? command.only : [];
     const control = work.cancel && {
       signal: work.cancel.signal,
       ...(isBulk && { only: command.only }),
@@ -1514,7 +1515,7 @@ export class PluginBrowser {
       selection: selectionOf(command),
       from,
       mayRetry: isError && outcome.declaration !== "removed" && isTypable(command),
-      unfinished: outcome.unfinished ?? [],
+      unfinished: outcome.unfinished,
       confirmed: outcome.confirmed,
     };
     return { ...message, id: session.add(message) };
@@ -1998,7 +1999,7 @@ export class PluginBrowser {
       const lead = caption(command.action) + " failed for " + p.name + " [" + p.scope + "]. ";
       const text = lead + "Cannot inspect this plugin.";
       return details
-        ? { text, success: false, reload: false, details }
+        ? { text, success: false, reload: false, details, unfinished: [] }
         : this.execute(command, work);
     });
   }

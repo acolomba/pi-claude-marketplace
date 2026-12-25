@@ -278,6 +278,46 @@ describe("retrySelection", () => {
   }
 });
 
+describe("a fetch of many that failed before it named a source", () => {
+  const many = { action: "fetch", marketplace: "tools", scope: "project" } as const;
+  const everything = { action: "fetch" } as const;
+  for (const [title, selection, markets, expected] of [
+    ["the whole selection", many, [market([remote()])], many],
+    ["every scope and marketplace", everything, [market([]), inUser([remote()])], everything],
+    ["a selection whose catalog cannot be read", many, [unread], many],
+    ["nothing without a source to fetch", many, [market([plugin()])], undefined],
+    ["nothing that only another scope can fetch", many, [inUser([remote()])], undefined],
+    [
+      "nothing that only another marketplace can fetch",
+      many,
+      [market([remote()], { name: "other" })],
+      undefined,
+    ],
+  ] satisfies [string, Selection, MarketplaceEntry[], Selection | undefined][]) {
+    test("PBO-05: offers again " + title, () => {
+      // arrange
+      const message = failed(selection, { unfinished: undefined });
+
+      // act
+      const again = retrySelection(message, markets);
+
+      // assert
+      assert.deepStrictEqual(again, expected);
+    });
+  }
+
+  test("PBO-05: waits for no catalog, because its command names those that fail", () => {
+    // arrange
+    const message = failed(many, { unfinished: undefined });
+
+    // act
+    const market = unreadMarket(message, [unread]);
+
+    // assert
+    assert.equal(market, undefined);
+  });
+});
+
 describe("unreadMarket", () => {
   const torn = market([], { name: "torn", pluginCount: undefined });
   const many = (marketplace: string) =>

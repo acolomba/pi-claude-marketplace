@@ -71,15 +71,15 @@ function isSame(a: FetchedSource, b: FetchedSource): boolean {
 
 /** Takes an event of a fetch into the sources that it did not get yet (PBO-05). */
 export function unfinishedAfter(
-  unfinished: readonly FetchedSource[],
+  unfinished: readonly FetchedSource[] | undefined,
   event: FetchProgress,
-): readonly FetchedSource[] {
+): readonly FetchedSource[] | undefined {
   if (event.kind === "started") {
     return event.sources;
   }
 
   return event.kind === "settled" && event.outcome === "fetched"
-    ? unfinished.filter((source) => !isSame(source, event.source))
+    ? unfinished?.filter((source) => !isSame(source, event.source))
     : unfinished;
 }
 

@@ -150,7 +150,10 @@ test("PBO-05: a fetch leaves what it did not fetch, however it ended", () => {
   ] satisfies FetchProgress[];
 
   // act
-  const unfinished = events.reduce<readonly FetchedSource[]>(unfinishedAfter, []);
+  const unfinished = events.reduce<readonly FetchedSource[] | undefined>(
+    unfinishedAfter,
+    undefined,
+  );
 
   // assert
   assert.deepStrictEqual(unfinished, [two, three, { ...one, scope: "user" }]);

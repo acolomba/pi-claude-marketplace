@@ -7471,6 +7471,42 @@ describe("Retry of a fetch", () => {
     assert.equal(view.session.messages.length, 2);
   });
 
+  test("PBO-05: Retry repeats a fetch that failed before it named a source", async () => {
+    // arrange
+    const failure = { reason: "unreadable", causes: [] };
+    const view = setup([market([far("a")])], {
+      perform: () => Promise.resolve(outcome({ reload: false, success: false, failure })),
+    });
+    await view.press(right, right, enter, down, enter);
+
+    // act
+    const opened = await view.press(escape, right, enter);
+    await view.press(down, enter);
+
+    // assert
+    assert.deepStrictEqual(messageMenuOf(opened), [
+      "❯ Open marketplace",
+      "Retry",
+      "Dismiss message",
+    ]);
+    assert.deepStrictEqual(view.calls, [many, many]);
+  });
+
+  test("PBO-05: keeps what is left when a retry fails before it names a source", async () => {
+    // arrange
+    const markets = [market([far("a"), far("b")])];
+    const message = failedTo(many, { unfinished: [of("b")] });
+    const { view } = failedView(message, markets, () =>
+      Promise.resolve(outcome({ success: false, reload: false })),
+    );
+
+    // act
+    await view.press(...toFirstMessage, down, enter);
+
+    // assert
+    assert.deepStrictEqual(view.session.messages[0]?.unfinished, [of("b")]);
+  });
+
   test("PBO-05: fetches only the sources that are left, and says so of them", async () => {
     // arrange
     const markets = [market([far("a"), far("b"), far("c"), far("d")])];
@@ -7517,7 +7553,10 @@ describe("Retry of a fetch", () => {
     const unread = [{ marketplace: "tools", scope: "project", reason: "unparseable" }] as const;
     const report = { fetched: [], failed: [], canceled: [], notStarted: [], unread };
     const view = setup([market([far("fmt")])], {
-      perform: () => Promise.resolve(outcome({ success: false, reload: false, report })),
+      perform: (_selection, _offer, control) => {
+        control?.onProgress({ kind: "started", sources: [] });
+        return Promise.resolve(outcome({ success: false, reload: false, report }));
+      },
     });
 
     // act

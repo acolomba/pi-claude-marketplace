@@ -990,6 +990,12 @@ cases.push(
     },
     ["X Right", failing("Space"), "Right Right Enter Down Enter Exit"],
   ),
+  // The pin has no records of an earlier release, so its fetch works at once.
+  route("Y9-refused", catalog([gits(project)], remotes("one", "two")), [
+    "X Right Right Enter",
+    ...click("Fetch plugins"),
+    "Enter Back Right Enter Back Exit",
+  ]),
   route("K1", half, form + " Home Right " + cancel),
   route("K2", half, "B Exit"),
   small(59, 20),
@@ -2633,6 +2639,11 @@ const branches = [
     "retry",
     "Retry changes a dependency that no configuration declares",
     [["Y8-dependency", [], 11, "lost retry"]],
+  ],
+  [
+    "retry",
+    "Retry repeats a fetch that failed before it named a plugin",
+    [["Y9-refused", [], 11, "lost retry"]],
   ],
   ["messages", "Messages says that there are none yet", [["G1-empty", [], 8, "lost row"]]],
   [

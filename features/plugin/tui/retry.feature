@@ -464,3 +464,44 @@ Feature: Plugin TUI retry
       1\u20133 of 3   Changes applied. Reload now ^R
       """
     Then the installation record of the project scope holds no plugins
+
+  Scenario: Retry repeats a fetch that failed before it named a plugin
+    Given the git repository "one" holds these plugins:
+      | name | version | path |
+      | one  | 1.0.0   |      |
+    Given the git repository "two" holds these plugins:
+      | name | version | path |
+      | two  | 1.0.0   |      |
+    Given the marketplace "gits" is published as a dir source
+    Given the marketplace "gits" offers these plugins from git repositories:
+      | name | source kind | repository | pinned |
+      | one  | github      | one        | false  |
+      | two  | github      | two        | false  |
+    Given the marketplace "gits" is added to the project scope
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Right Right Enter Down" in the plugin browser
+    When the installation record of the project scope is rewritten as release "0.23.0" wrote it
+    When the user presses "Enter" in the plugin browser
+    When the user presses "Escape Right Enter" in the plugin browser
+    Then the message offers these actions:
+      """
+      ❯ Open marketplace
+      Retry
+      Dismiss message
+      """
+    When the user runs "/claude:plugin reset --scope project"
+    Then the result lists these marketplaces:
+      | name | scope   | status |
+      | gits | project | added  |
+    When the user presses "Down Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ❯ ✓ Fetched 2 plugins of gits.  [project]
+      /claude:plugin fetch @gits --scope project
+      ⊘ project scope refused: this release does not read its state.json (schema version 3), so nothing was changed.
+      Run /claude:plugin reset --scope project --keep-data to rebuild it. Could not refresh the browser. Close it and
+      try again.  [project]
+      /claude:plugin fetch @gits --scope project
+      ✓ Fetched 2 plugins of gits.
+      1\u20132 of 2
+      """
