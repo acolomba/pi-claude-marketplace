@@ -2414,6 +2414,33 @@ const branches = [
     "A failed fetch keeps the version that was there",
     [["X5-fail", [], 12, "lost action"]],
   ],
+  [
+    "fetch-many",
+    "Fetching the plugins of a marketplace says how many",
+    [["X6-market", [], 12, "wrong count"]],
+  ],
+  ["fetch-many", "A fetch of every plugin takes a scope", [["X7-all", [], 21, "wrong count"]]],
+  [
+    "fetch-many",
+    "A scope with nothing to fetch cannot be chosen",
+    [["X8-none", [], 12, "lost focus"]],
+  ],
+  [
+    "fetch-many",
+    "Canceling a fetch says what was fetched and what was not",
+    [["X9-cancel", [], 12, "lost cancel"]],
+  ],
+  [
+    "fetch-many",
+    "A canceled fetch can start again at once",
+    [["X10-again", [], 16, "lost result"]],
+  ],
+  [
+    "fetch-many",
+    "Closing the browser cancels the fetch that runs",
+    [["X11-closed", [], 20, "lost result"]],
+  ],
+  ["fetch-many", "A held scope fails only its own plugins", [["X12-lock", [], 20, "wrong reason"]]],
   ["filters", "A catalog with nothing to install points to Filters", [["F20", [], 6, "lost row"]]],
   [
     "filters",

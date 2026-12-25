@@ -187,6 +187,17 @@ const rowFaults = {
     assert.ok(isWorkRow(lines.at(-4)), "no operation runs");
     return lines.with(-4, "");
   },
+  "lost cancel": (lines) => {
+    assert.ok(lines.at(-4).includes("Cancel ^X"), "nothing to cancel");
+    return lines.with(-4, lines.at(-4).replace("Cancel ^X", ""));
+  },
+  "wrong reason": (lines) => {
+    assert.ok(
+      lines.some((line) => line.includes(": lock held.")),
+      "no failure",
+    );
+    return lines.map((line) => line.replace(": lock held.", ": network unreachable."));
+  },
   "lost hints": (lines) => lines.toSpliced(-2, 2, "", ""),
   "forged action": (lines) => {
     const info = lines.findIndex((line) => line.slice(4) === "Info");
@@ -266,7 +277,9 @@ function alterRows(lines, fault) {
       break;
     case "wrong count":
       return result.map((line) =>
-        line.replace(/Filters \((\d+)\)/u, (_, count) => "Filters (" + (count - 1) + ")"),
+        line
+          .replace(/Filters \((\d+)\)/u, (_, count) => "Filters (" + (count - 1) + ")")
+          .replace(/Fetched (\d+) plugins/u, (_, count) => "Fetched " + (count - 1) + " plugins"),
       );
     case "wrong range":
       return result.with(

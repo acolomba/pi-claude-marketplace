@@ -106,6 +106,7 @@ Feature: Plugin TUI fetch many
     When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
     When the user presses "Right Right Enter Down" in the plugin browser
     When the user presses "Enter" while the browser works and sees "Fetching two@gits: 1 of 3 done   Cancel ^X"
+    Then the browser says "Fetching two@gits: 1 of 3 done   Cancel ^X" above its hints
     Then the git host is holding a request for "two"
     Then the git host receives these requests:
       | method | path                                              | status  |

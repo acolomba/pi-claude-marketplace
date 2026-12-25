@@ -21,6 +21,7 @@ The letters of the inventory rows G, N, F, R and S are taken by older cases, so 
 | [messages.feature](../../../features/plugin/tui/messages.feature) | G1-empty, G2-list, G3-scope, G4-page, G5-gone, G6-dismiss, G7-many, G8-reopen, G9-cancel, G10-clear, G11-error, G12-fade |
 | [operations.feature](../../../features/plugin/tui/operations.feature) | W1-move, W2-busy, W3-late, W4-closed, W5-toggle, W6-away, W7-unread |
 | [fetch.feature](../../../features/plugin/tui/fetch.feature) | X1-fetch, X2-none, X3-scope, X4-keep, X5-fail |
+| [fetch-many.feature](../../../features/plugin/tui/fetch-many.feature) | X6-market, X7-all, X8-none, X9-cancel, X10-again, X11-closed, X12-lock |
 | [install-results.feature](../../../features/plugin/tui/install-results.feature) | R8, R13-overflow and R14-long, changed in 03-03 |
 | [plugin-info.feature](../../../features/plugin/tui/plugin-info.feature) | D11, changed in 03-05: the page of a remote plugin starts with `Fetch`, so its keys reach Info with End |
 
@@ -35,6 +36,8 @@ The scenario "An empty search field passes the tab keys to the tabs" in search.f
 | `hiddenTabs`: Pending | Takes the tab out of the full strip. In the compact strip it corrects the place and the total. | 7 | Phase 7 |
 | `stageSettings` | Omits `Autoapply` (7), `Import`, `Reset` and `Help` (8) on Settings, each with its second row. | 7 and 8 | Phases 7 and 8 |
 | `omitOffer` | Omits `Install` on the page of a remote or partial plugin, with the note about Partial. It no longer omits `Fetch`. | 4 | Phase 4 |
+| `hiddenRows`: `Prune unused dependencies` | Omits this row of `Plugin actions`. | 5 | Phase 5 |
+| `Actions ^A` on Installed | Omits the control, but only where the fixture of the case has no git plugin. Pi offers it when a plugin can be fetched, and the pin when a plugin is installed. The same control on Marketplaces stays hidden until Phase 6. | 5 | Phase 5 |
 | `stepToShown` | The marker of the pin can stand on a row that Pi does not have yet. Then the pin gets Down until it stands on a shared row. One rule for every page and for Settings. It replaces the special End key for Info and the one for a page that starts on `Install`. | 4 to 8 | the last hidden row |
 | `nameFetch` | On Messages, reads `/claude:plugin info --fetch` as `/claude:plugin fetch`, and joins the scope to the same row when it fits then. | none | Permanent. See "Reviewed differences" |
 
@@ -181,6 +184,58 @@ The route of X3 does not open Marketplaces, because the pin counts one plugin fo
 
 `forged action` now also adds a row `Fetch` before `Info`. Before, it could only change a quoted catalog text.
 
+## Fetch many plugins
+
+All scenarios are in fetch-many.feature. A fetch of a marketplace, of a scope or of both scopes downloads one plugin after another. The loopback git host holds its answer for one plugin where a scenario needs a fetch that still runs. No scenario waits for a fixed time: each step waits for a row of the browser or for a request in the log of the host.
+
+| ID | Scenario title | Initial facts, keys and observable result |
+| --- | --- | --- |
+| X6-market | Fetching the plugins of a marketplace says how many | Project `gits` offers the remote plugins `one` and `two`, and `app` from its folder. Its page has `Browse plugins (3)` and `Fetch plugins`, and opening it sends no request. Enter on `Fetch plugins`: `✓ Fetched 2 plugins of gits.` The page stays with the marker on the action, and the host got the requests of two clones. The message has `/claude:plugin fetch @gits --scope project`, and `Open marketplace` opens the page of `gits`. |
+| X7-all | A fetch of every plugin takes a scope | Project `gits` offers `one` and `two`, User `more` offers `three`, and `app` is installed. Installed has `Actions ^A`. Ctrl+A: `‹ Plugin actions` with `❯ Fetch plugins`. Enter: `‹ Fetch plugins` with `Scope`, `❯ All`, `Project` and `User`, and still no request. Enter: `✓ Fetched 3 plugins.` on `Plugin actions`. The message has `Scope: [project] [user]` and `/claude:plugin fetch`. |
+| X8-none | A scope with nothing to fetch cannot be chosen | User has only `tools`, a folder marketplace. `No sources need fetching in this scope` stands under `User`. Down from `Project` changes nothing. Enter on `Project`: `✓ Fetched 1 plugin.` The message has `/claude:plugin fetch --scope project`. |
+| X9-cancel | Canceling a fetch says what was fetched and what was not | Pi only. `one`, `two` and `three` are remote, and the host holds its answer for `two`. The row above the hints says `Fetching two@gits: 1 of 3 done   Cancel ^X`. Ctrl+X: `Canceling…`, then `⊘ Fetch canceled: 1 fetched, 1 canceled, 1 not started.` The host saw the request for `two` end early and none for `three`. `one` is available, the others are remote. The message names each group. The configuration and the record are byte for byte the same. |
+| X10-again | A canceled fetch can start again at once | Pi only. After the same Cancel the host answers again. Enter on the same action: `✓ Fetched 3 plugins of gits.` Project then has three clones and no unfinished one. Each plugin took the lock of the scope for itself, so the canceled one had given it back. |
+| X11-closed | Closing the browser cancels the fetch that runs | Pi only. Ctrl+C while the host holds `two`. Pi has its editor back at once, the host sees the request end, and no row of the browser appears. The next browser has `Messages (1)`, the message of X9 and no reload notice. |
+| X12-lock | A held scope fails only its own plugins | Pi only. Another process holds the lock of Project. All: `⊘ Fetched 1 of 2 plugins.` The message says `one@gits: lock held.` The plugin of User is available. The configuration and the record of both scopes are byte for byte the same. |
+
+X9 to X12 have no part on the pin. The pin finishes a fetch in the same step that starts it, so nothing can stop it, close it or run beside it. It also has no lock and no other process. Their routes compare the nearest screens that both sides have: `Project` on the scope page (X9), the same fetch twice (X10), Ctrl+C after a result (X11), and `User` on the scope page (X12).
+
+The routes of X6, X10 and X11 click `Fetch plugins` instead of pressing Down. In a narrow terminal a long source adds the row `Info` to the page of a marketplace, so the number of Down keys depends on the width.
+
+The first version of the scope page drew the sentence under a scope in the muted color. The frames of X8 showed that the pin draws it in the normal one, and Pi now does the same.
+
+**With no installed plugin a fetch of every plugin cannot be reached.** `Actions ^A` is absent on an empty Installed, as on the pin. The page of each marketplace still has `Fetch plugins`.
+
+### Results of a fetch of several plugins
+
+| What happened | Text |
+| --- | --- |
+| Every plugin was fetched | `✓ Fetched 2 plugins of gits.`, or `✓ Fetched 3 plugins.` without a marketplace |
+| Some failed | `⊘ Fetched 1 of 2 plugins.`, and a line for each failure in the message, such as `one@gits: lock held.` |
+| All failed | `⊘ Fetch failed for gits: ` with each reason once |
+| A catalog cannot be read | It has no number. `⊘ Fetched 1 plugin. Cannot read tools [project].` When nothing else was to fetch: `⊘ Fetch failed for tools: unparseable.` |
+| Stopped | `⊘ Fetch canceled: ` with the numbers of fetched, failed, canceled and not started plugins. An empty group is left out |
+| Stopped after the last plugin ended | The result of a complete fetch. Nothing was canceled, so nothing says so |
+| Stopped, one plugin | `⊘ Fetch canceled for ghp.` |
+
+A source that fails after the stop is canceled, whatever its error says, because a git that is stopped can fail in several ways. `lock held` is the exception: no git ran for it. A failure before the stop keeps its reason.
+
+### Fault runs of Fetch many plugins
+
+| ID | Step | Fault | What the step then reads |
+| --- | --- | --- | --- |
+| X6-market | 12 | wrong count | `✓ Fetched 1 plugins of gits.` |
+| X7-all | 21 | wrong count | `✓ Fetched 2 plugins.` |
+| X8-none | 12 | lost focus | no marker on `Project` |
+| X9-cancel | 12 | lost cancel | the row of the fetch without `Cancel ^X` |
+| X10-again | 16 | lost result | no result of the second fetch |
+| X11-closed | 20 | lost result | no `Messages (1)` in the next browser |
+| X12-lock | 20 | wrong reason | another reason than `lock held` |
+
+`lost cancel` and `wrong reason` are new. `wrong count` now also changes the number in `Fetched N plugins`.
+
+X10 and X11 passed on their first run, because the stop of X9 already had the code that they need. Two temporary changes showed that they can fail: one abort signal for every fetch turned X10 red with `Fetch canceled: 3 not started.`, and closing without the stop turned X11 red because the request stayed open.
+
 ## Inventory rows
 
 "Unit" means a test in `test/edge/`. A case proves its row with its scenario, its fault run and its frames. A row without a proof names the plan or the phase that owes it.
@@ -197,9 +252,9 @@ The route of X3 does not open Marketplaces, because the pin counts one plugin fo
 | G8, newest first | Cases G2-list and G7-many. |
 | G9, `Clear messages ^L` | Cases G9-cancel and G10-clear. G3-scope shows it while the scope has no message, G1-empty and G10-clear show that it goes with the last message. Unit in `browser/plugin-browser.test.ts`: its row of the `TUI-S83` table for the click. |
 | G10, the question before Clear | Cases G9-cancel and G10-clear. Unit in `browser/plugin-browser.test.ts`: the arrows, Tab, both buttons, one message, and that Clear adds neither a message nor a result. |
-| G11, the page of a message | Cases G4-page, G5-gone and G6-dismiss for the text, `Open plugin` and `Dismiss message`. Unit in `browser/plugin-browser.test.ts`, under "the page of a message" and "Open plugin", for several lines and for scrolling. 03-06 for `Open marketplace`, 03-07 for `Retry`. |
+| G11, the page of a message | Cases G4-page, G5-gone and G6-dismiss for the text, `Open plugin` and `Dismiss message`. Unit in `browser/plugin-browser.test.ts`, under "the page of a message" and "Open plugin", for several lines and for scrolling. Case X6-market for `Open marketplace`, 03-07 for `Retry`. |
 | G12, the empty text | Cases G1-empty and G3-scope. |
-| G13, `Open marketplace` | 03-06 |
+| G13, `Open marketplace` | Case X6-market. Unit in `browser/plugin-browser.test.ts`: its row of the `TUI-S83` table, and "a message offers no marketplace that is gone". |
 | G14, the fixture of 105 messages | Not used. G7-many makes 101 real results. |
 | N1, a success clears | Cases G11-error for a key and G12-fade for the time. Unit in `browser/plugin-browser.test.ts`, titled `TUI-S61`: 9.9 and 10 seconds, a key, a paste, a click, the wheel, and a closed browser. |
 | N2, an error stays until its page changes | Case G11-error. Unit in `browser/plugin-browser.test.ts`, titled `TUI-S61`: 30 seconds without input, another page, Back, another tab, typing, the scope, and a new result. |
@@ -210,10 +265,10 @@ The route of X3 does not open Marketplaces, because the pin counts one plugin fo
 | N7, Ctrl+R on every page while a reload is due, and only then | Cases Z1-key and Z3-settings. Unit in `browser/plugin-browser.test.ts`, titled `PBO-06`: a list, a search field and a page, with and without a change. |
 | N8, which results make a reload due | Fetch never does: the page and the list of X1-fetch have no notice after it, and unit in `browser/plugin-browser.test.ts`, under "Fetch". For the other commands: unit in `browser/plugin-browser.test.ts`, "a result with reload … counts after the browser closed". |
 | F1, `Fetch` on a plugin page | Cases X1-fetch, X2-none and X5-fail. Unit in `handlers/plugin/browse.test.ts`, "offers Fetch for" and "offers no Fetch for", for each kind of source. The rows of `Fetch` in the `TUI-S83` table for its key and its click. |
-| F2, `Fetch plugins` on a marketplace page | 03-06 |
+| F2, `Fetch plugins` on a marketplace page | Case X6-market. Unit in `browser/plugin-browser.test.ts`: a marketplace with and without a source, one in both scopes, and the rows of `Fetch plugins` in the `TUI-S83` table. |
 | F3, a form that only names its scope runs at once | Case X1-fetch without a form, case X3-scope with one. |
-| F4, the scope page of `Fetch plugins` | 03-06 |
-| F5, results of a fetch | One plugin: cases X1-fetch and X5-fail. Unit in `handlers/plugin/browse.test.ts` for available, partially available, unavailable, nothing new and failed. Several plugins: 03-06. |
+| F4, the scope page of `Fetch plugins` | Cases X7-all and X8-none. Unit in `browser/plugin-browser.test.ts`: sources in both scopes, in Project alone and in User alone, and `Actions ^A` from the search field and without a source. |
+| F5, results of a fetch | One plugin: cases X1-fetch and X5-fail. Unit in `handlers/plugin/browse.test.ts` for available, partially available, unavailable, nothing new and failed. Several plugins: cases X6-market, X7-all, X9-cancel and X12-lock. Unit in `browser/operation.test.ts` and in `handlers/plugin/browse.test.ts`, titled `PBC-05`, for each row of the table of results. |
 | F6, a failed fetch | Case X5-fail. Unit in `handlers/plugin/browse.test.ts` and `browser/plugin-browser.test.ts`, titled `PBO-04`, for a source with a password, a private path, and lists that cannot be read after it. `Retry`: 03-07. |
 | F7, the scope in the result | Case X3-scope. Unit in `browser/plugin-browser.test.ts`, "a fetch in one of two scopes". |
 | F8, the page after a fetch | Cases X1-fetch, X2-none and X4-keep. |
@@ -231,6 +286,8 @@ The route of X3 does not open Marketplaces, because the pin counts one plugin fo
 | Pi keeps the notice after a refused or failed reload, the pin forgets it on Ctrl+R | T-03-02: no code can see that a reload failed, so only a new load of the extension ends the notice. |
 | The message of a fetch has `/claude:plugin info --fetch` on the pin and `/claude:plugin fetch` in Pi | PBC-05: both commands do the same. Pi names the one that it runs. |
 | A failed fetch gives the reason of the command, such as `source missing`. The pin always says `source unreachable` | The command knows the reason. No compared frame has a failure. |
+| A marketplace in both scopes: the pin opens a form with Scope. Pi fetches in the scope of the page and names it in the result | The page already names its scope. No compared frame has such a marketplace. Unit in `browser/plugin-browser.test.ts`, "a fetch names the scope when the other scope has the marketplace too". |
+| Only Pi has the row with the progress and `Cancel ^X`, `Canceling…`, and the result `Fetched 1 of 2 plugins.` | The pin finishes a fetch at once and has no result for a fetch that ended in part. |
 | Z3-settings: the pin needs three more Down keys to reach `Reload now` | The rows above it come in Phases 7 and 8. |
 
 | At an odd number of rows the pin leaves out the spare row of a list only when every message takes two rows. Pi looks only at the messages in view | PBC-07: Pi must not format every message to draw a page. No case has such a list, so no frame differs. |
@@ -252,10 +309,13 @@ No tool checks these sentences as a whole. Each row says where to look.
 | PBO-04. A user must never lose the history by one key | `Ctrl+L` only opens a question, and Cancel is selected. `clear` has one caller, the button `Clear`. Cases G9-cancel and G10-clear |
 | PBO-04. The browser must never run the command that a message shows, and no function takes such a text as input for an operation | `Open plugin` reads `selection`, which holds typed values. `commands` is read in `message-rows.ts` only |
 | PBO-02. A late result must never take the page, the focus or a typed text of the user, and it must never run an action | `finish` in `plugin-browser.ts` calls `showResult` only while the user stands on the `Position` that started the operation. `renew` keeps the pages and finds each marker by id or label. Input waits only when another record came under the marker. Cases W3-late and W6-away |
-| PBO-03. Closing must never stop an installation change half way, and no text may say that it was canceled | `settle` waits for the whole operation, and nothing in the browser can stop a command. A toggle whose read has not ended starts no command. `Cancel` of the question about the running removal says `Still uninstalling …`. Case W4-closed |
+| PBO-03. Closing must never stop an installation change half way, and no text may say that it was canceled | `settle` waits for the whole operation, and only a fetch has something to stop: `begin` in `plugin-browser.ts` makes an `AbortController` for the action `fetch` alone. A toggle whose read has not ended starts no command. `Cancel` of the question about the running removal says `Still uninstalling …`. Case W4-closed. Unit in `browser/plugin-browser.test.ts`, "an installation change has no Cancel, no control and no key for it" |
+| PBO-03. The browser must never say that a fetch was canceled when it had ended, or for a change of an installation | `fetchReport` in `operation.ts` counts only the events of the loop, and `outcomeOf` in `orchestrators/plugin/fetch.ts` calls a source canceled only when it failed after the stop. Unit in `browser/plugin-browser.test.ts`, "a fetch that finished before the stop keeps its result" and "a fetch whose command ended cannot be canceled while the lists are read" |
+| PBO-03. The abort scope must surround the call of the fetch handler and nothing else | `selectedHandler` in `handlers/plugin/browse.ts` has the only call of `runWithGitAbortSignal` in the browser. Unit in `handlers/plugin/browse.test.ts`, "Cancel stops the git commands of the fetch alone": a real git before and after the fetch runs to its own end |
+| PBC-05. The output of the typed fetch must not change | The loop takes the control as an optional value, and the router never passes one. `test/orchestrators/plugin/fetch.test.ts` keeps every older case unchanged. All scenarios of `features/plugin/fetch.feature` pass unchanged |
 
 | PBC-05. The browser must never offer Fetch for a folder plugin, nor for a pinned plugin that is here | `offers` in `handlers/plugin/browse.ts` is the only code that decides it, from the status and the source of the catalog. Case X2-none and the unit table of sources |
-| PBC-05. The browser must have no second way to fetch beside the typed command | `register.ts` makes one fetch handler and gives it to both. `handlers/plugin/browse.ts` calls it behind the scope check and the generation check, and imports nothing from the git modules |
+| PBC-05. The browser must have no second way to fetch beside the typed command | `register.ts` makes one fetch handler and gives it to both. `handlers/plugin/browse.ts` calls it behind the scope check and the generation check, and takes from the git code only the scope that stops a command. For several plugins it passes `@marketplace`, `--scope` or nothing, and the handler parses that as typed |
 
 ## Pi only
 
@@ -273,6 +333,9 @@ The pin draws screens and has no Pi behind it. It cannot show these results, so 
 | Closing during a change lets the command finish, and the next browser has its message and the notice | Case W4-closed. Unit in `browser/plugin-browser.test.ts`, titled `PBO-03` and `PBO-04`, also for a refusal, an unexpected failure, and a toggle whose read had not ended (no command runs). |
 | Space changes a plugin on its list, also when it cannot be read | Cases W5-toggle and W7-unread. The pin draws no page for it either, but it reads nothing and cannot fail to read. |
 | A fetch asks the git host only after Enter, once, and never when a page, Info or the lists are read (NFR-5) | Cases X1-fetch, with the log of the host at each step. Unit in `handlers/plugin/browse.test.ts`, titled `NFR-5`. |
+| Cancel ends the running git command, and nothing after it begins | Cases X9-cancel and X10-again, with the log of the host. Unit in `test/orchestrators/plugin/fetch.test.ts`. |
+| Closing ends a running fetch, and its message waits for the next browser | Case X11-closed. Unit in `browser/plugin-browser.test.ts`, "a fetch stops when … closes the browser, and keeps its message". |
+| A held lock fails only the plugins of its scope | Case X12-lock, with a real lock of another process. |
 | A failed fetch leaves the copy that was there, the configuration and the record | Case X5-fail. |
 | A reload that fails halfway | Not proved. Pi has no way to force it, so a unit test only covers that the notice stays when `reload()` rejects. |
 
@@ -357,5 +420,23 @@ All runs were on 2026-12-24 and 2026-12-25 on Linux, on revision `1e336a2f`. The
 | Cucumber with faults | adapter 209 of 209 and builtin 6 of 6 fail with an assertion at their named step |
 | Cucumber without faults | adapter 209 of 209, builtin 6 of 6. Reports of both runs: `/var/tmp/pbt/browser-cases.gH2viI` |
 | Ledger | 215 rows, and the replay of the reports is equal to it. Five rows are new. D11 has a new digest, because its keys go to Info with End. No older row has another step, fault or assertion |
+
+The full matrix of every case (`--all`) was not run. The last plan of this phase runs it.
+
+### Fetch many plugins
+
+All runs were on 2026-12-25 on Linux, on revision `b24e7677` with the changes of the evidence commit, which touches only scripts, one more step of X9 and documents.
+
+| Check | Result |
+| --- | --- |
+| `tui-scenarios.mjs` | 167 of 167 shared scenarios on the pin |
+| `tui-compare.mjs --self-test` | 42 of 42 |
+| `tui-compare.mjs`, X6 to X12 at five more sizes in dark, light and monochrome, and at the default size | 112 of 112 cells: `/var/tmp/pbt/pi-tui-compare-Ctjy26` |
+| `tui-compare.mjs`, every case at its default size and at 60 by 20 | 410 of 410 cells, 5,452 steps, none failed. 408 were asked for, and K10-refuse adds a second cell to each of its two. 404 cells are different, because six cases have 60 by 20 as their default size. Four parts: `/var/tmp/pbt/pi-tui-compare-xHYvcd`, `-XDbutk`, `-siApCu` and `-P369hc` |
+| Cucumber with faults | adapter 216 of 216 and builtin 6 of 6 fail with an assertion at their named step |
+| Cucumber without faults | adapter 216 of 216, builtin 6 of 6. Reports of both runs: `/var/tmp/pbt/browser-cases.QIIksy`. The fault of X12-lock got its own name after that. Its new row comes from another run of the seven cases, 7 of 7 with and without their fault: `/var/tmp/pbt/browser-selected.GL2eUE` |
+| X9-cancel, X11-closed and X12-lock, three times in a row | 9 of 9 |
+| Time from Ctrl+X to the result in X9 | 2,052, 2,042 and 2,050 ms. Pi waits one second after it asks git to end and one more after it kills the process group, also when git ends sooner |
+| Ledger | 222 rows. It is equal to the replay of the reports. Seven rows are new. W1-move and W2-busy only have a new line number of their step. No older row has another step, fault, assertion or digest |
 
 The full matrix of every case (`--all`) was not run. The last plan of this phase runs it.
