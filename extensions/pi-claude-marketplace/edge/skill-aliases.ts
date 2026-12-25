@@ -62,38 +62,67 @@ function menuDescription({ description, argumentHint }: AliasMenuText): string |
     : `${argumentHint}${HINT_SEPARATOR}${description}`;
 }
 
-/** Adds unclaimed skill aliases alongside Pi's native suggestions. */
-function appendAliasSuggestions(
+/**
+ * Checks whether `alias` is a command's name with only the separators changed.
+ * Pi joins a command's name with dots on Windows, where the alias has colons.
+ */
+function isRespelledCommand(alias: string, target: PluginAliasTarget): boolean {
+  return (
+    target.kind === "command" && target.name.replaceAll(".", ":") === alias.replaceAll(".", ":")
+  );
+}
+
+/**
+ * Adds the matching aliases to Pi's own suggestions. The rows of a skill's
+ * aliases take the place of Pi's `skill:` row of it, so the menu does not list
+ * the skill in two forms; any other alias follows Pi's rows. An alias that only
+ * respells a command that Pi lists is left out. An alias typed in full goes
+ * first, because Enter runs the first row.
+ */
+function mergeAliasSuggestions(
   typed: string,
   suggestions: Suggestions,
   aliases: Iterable<[string, PluginAliasTarget]>,
 ): Suggestions {
   const query = typed.slice(1).toLowerCase();
   const nativeItems = suggestions?.items ?? [];
-  const existing = new Set(nativeItems.map((item) => item.value));
+  const nativeRanks = new Map(nativeItems.map((item, index) => [item.value, index]));
   const matches = [...aliases].filter(
-    ([alias]) => alias.toLowerCase().includes(query) && !existing.has(alias),
+    ([alias, target]) =>
+      alias.toLowerCase().includes(query) &&
+      !nativeRanks.has(alias) &&
+      !(nativeRanks.has(aliasPiName(target)) && isRespelledCommand(alias, target)),
   );
+  if (matches.length === 0) {
+    return suggestions;
+  }
 
-  return matches.length === 0
-    ? suggestions
-    : {
-        items: [
-          ...nativeItems,
-          ...matches.map(([alias, target]) => {
-            const description = menuDescription(target.menu);
-            return {
-              value: alias,
-              label: alias,
-              ...(description !== undefined && { description }),
-            };
-          }),
-        ],
-        prefix: suggestions?.prefix ?? typed,
-      };
+  const replaced = new Set(
+    matches
+      .filter(([, target]) => target.kind === "skill")
+      .map(([, target]) => aliasPiName(target)),
+  );
+  const nativeRows = nativeItems
+    .map((item, rank) => ({ rank, item }))
+    .filter(({ item }) => !replaced.has(item.value));
+  const aliasRows = matches.map(([alias, target]) => {
+    const description = menuDescription(target.menu);
+    const skillRank = target.kind === "skill" ? nativeRanks.get(aliasPiName(target)) : undefined;
+    return {
+      rank: alias.toLowerCase() === query ? -1 : (skillRank ?? nativeItems.length),
+      item: { value: alias, label: alias, ...(description !== undefined && { description }) },
+    };
+  });
+
+  return {
+    items: [...nativeRows, ...aliasRows]
+      .sort((left, right) => left.rank - right.rank)
+      .map(({ item }) => item),
+    prefix: suggestions?.prefix ?? typed,
+  };
 }
 
-/** Wraps Pi's suggestions with plugin-qualified skill and command aliases. */
+/** Wraps Pi's suggestions with the skill and command aliases, qualified and bare. */
 function aliasProvider(
   ctx: ExtensionContext,
   current: AutocompleteProvider,
@@ -102,12 +131,14 @@ function aliasProvider(
   return {
     getSuggestions: async (lines, line, col, options) => {
       const suggestions = await current.getSuggestions(lines, line, col, options);
-      const typed = (lines[line] ?? "").slice(0, col);
+      // Pi's own provider also ignores spaces before the slash, and completes a
+      // file path instead of a command when `force` is set.
+      const typed = (lines[line] ?? "").slice(0, col).trimStart();
       if (
+        options.force === true ||
         !typed.startsWith("/") ||
         typed.startsWith("/skill:") ||
-        typed.includes(" ") ||
-        !typed.includes(":")
+        typed.includes(" ")
       ) {
         return suggestions;
       }
@@ -125,7 +156,12 @@ function aliasProvider(
         const offered = [...aliases].filter(
           ([, target]) => !notUserInvocable.has(aliasPiName(target)),
         );
-        return appendAliasSuggestions(typed, suggestions, offered);
+        // D-RG8-04: when the typed text is a refused alias, the menu adds no
+        // alias row, because Enter would run the row of a longer name.
+        const exact = aliases.get(typed.slice(1));
+        return exact !== undefined && notUserInvocable.has(aliasPiName(exact))
+          ? suggestions
+          : mergeAliasSuggestions(typed, suggestions, offered);
       } catch (err) {
         hookDebugLog(`alias completion skipped: ${errorMessage(err)}`, "skills");
         return suggestions;

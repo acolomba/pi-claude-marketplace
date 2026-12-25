@@ -270,6 +270,89 @@ Feature: Skill aliases
       | command    | argument hint | description       |
       | demo:fancy | <change>      | Reviews a change. |
 
+  Scenario: Pi's terminal menu lists a plugin's skills by their aliases, not by pi's names, before the user types a colon
+    Given the published plugin "demo" of the marketplace "fixtures" has the skill "review" with this skill file:
+      """
+      ---
+      name: fancy
+      description: Reviews a change.
+      ---
+
+      Review the change.
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has the file "commands/deploy.md" with this text:
+      """
+      ---
+      description: Deploys the app.
+      ---
+
+      Deploys the app.
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    When the user types the slash command prefix "/demo" in pi's terminal
+    Then pi's terminal menu offers these slash commands:
+      | command         | argument hint | description            |
+      | demo:deploy     |               | Deploys the app.       |
+      | demo:review     |               | Reviews a change.      |
+      | demo:fancy      |               | Reviews a change.      |
+      | demo:demo-skill |               | A skill of demo 1.0.0. |
+      | demo-skill      |               | A skill of demo 1.0.0. |
+
+  Scenario: Pi's terminal menu offers a skill's bare alias
+    Given the published plugin "demo" of the marketplace "fixtures" has the skill "review" with this skill file:
+      """
+      ---
+      name: fancy
+      description: Reviews a change.
+      ---
+
+      Reviews a change.
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    When the user types the slash command prefix "/fanc" in pi's terminal
+    Then pi's terminal menu offers these slash commands:
+      | command    | argument hint | description       |
+      | demo:fancy |               | Reviews a change. |
+      | fancy      |               | Reviews a change. |
+
+  Scenario: Pi's terminal menu puts an alias that the user types in full first
+    Given the published plugin "demo" of the marketplace "fixtures" has the skill "alpha" with this skill file:
+      """
+      ---
+      name: fancy-tools
+      description: Lists the tools.
+      ---
+
+      Lists the tools.
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has the skill "beta" with this skill file:
+      """
+      ---
+      name: fancy
+      description: Reviews a change.
+      ---
+
+      Reviews a change.
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has the file "commands/fancy-list.md" with this text:
+      """
+      ---
+      description: Lists the fancy things.
+      ---
+
+      Lists the fancy things.
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    When the user types the slash command prefix "/demo:fancy" in pi's terminal
+    Then pi's terminal menu offers these slash commands:
+      | command          | argument hint | description             |
+      | demo:fancy       |               | Reviews a change.       |
+      | demo:fancy-list  |               | Lists the fancy things. |
+      | demo:fancy-tools |               | Lists the tools.        |
+
   Scenario: Pi's terminal menu shows a skill's bracketed argument hint without its brackets (PG-SKILL-11)
     Given the published plugin "demo" of the marketplace "fixtures" has the skill "review" with this skill file:
       """
