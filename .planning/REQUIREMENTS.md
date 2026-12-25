@@ -25,7 +25,7 @@ The maintainer decided that this work ships with `features/runtime-gaps`
 
 ### Which children
 
-- [ ] **FCH-06**: The hooks run in a waiting fork, in a child of a plugin's agent and in an in-process child of a workflow. For an agent that no plugin installed, they run too where pi-subagents gives this extension a way. Where it gives none, the documents name the limit and its evidence.
+- [x] **FCH-06**: The hooks run in a waiting fork, in a child of a plugin's agent and in an in-process child of a workflow. For an agent that no plugin installed, they run too where pi-subagents gives this extension a way. Where it gives none, the documents name the limit and its evidence.
 
 ### Safety
 
@@ -62,7 +62,7 @@ final tree.
 | FCH-03      | Phase 1 | Complete |
 | FCH-04      | Phase 1 | Complete |
 | FCH-05      | Phase 1 | Complete |
-| FCH-06      | Phase 1 | Pending |
+| FCH-06      | Phase 1 | Complete |
 | FCH-07      | Phase 1 | Complete |
 | FCH-08      | Phase 1 | Complete |
 | FCH-09      | Phase 1 | Complete |

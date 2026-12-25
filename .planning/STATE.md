@@ -5,16 +5,16 @@ milestone_name: Foreground Child Hooks
 current_phase: "01"
 current_phase_name: hooks-in-foreground-children
 status: executing
-stopped_at: Completed 01-07-PLAN.md
-last_updated: "2026-12-24T23:57:06.000Z"
+stopped_at: Completed 01-08-PLAN.md
+last_updated: "2026-12-25T00:17:46.000Z"
 last_activity: 2026-12-24
-last_activity_desc: Completed 01-07-PLAN.md
-state_head: 8375464eef8c0694f9193293b28f5ab285db5795
+last_activity_desc: Completed 01-08-PLAN.md
+state_head: c68381b2a668a32bdb26c44cfdfa7499f26c9bdd
 progress:
   total_phases: 1
   completed_phases: 0
   total_plans: 9
-  completed_plans: 7
+  completed_plans: 8
   percent: 0
 ---
 
@@ -32,9 +32,9 @@ component as a working Pi artifact.
 ## Current Position
 
 Phase: 01 (hooks-in-foreground-children) — EXECUTING
-Plan: 8 of 9
+Plan: 9 of 9
 Status: Executing Phase 01
-Last activity: 2026-12-24 — Completed 01-07-PLAN.md
+Last activity: 2026-12-24 — Completed 01-08-PLAN.md
 
 
 ## Known Snags for the Next Close
@@ -200,6 +200,7 @@ Entries of closed milestones are in [STATE-ARCHIVE.md](STATE-ARCHIVE.md).
 | Phase 01 P05 | 23 min | 3 tasks | 10 files |
 | Phase 01 P06 | 50 min | 3 tasks | 15 files |
 | Phase 01 P07 | 55 min | 3 tasks | 10 files |
+| Phase 01 P08 | 25 min | 3 tasks | 13 files |
 
 ## Decisions
 
@@ -416,6 +417,6 @@ None.
 
 ## Session Continuity
 
-Last session: 2026-12-24T23:57:06.000Z
-Stopped at: Completed 01-07-PLAN.md
+Last session: 2026-12-25T00:17:46.000Z
+Stopped at: Completed 01-08-PLAN.md
 Resume file: None
