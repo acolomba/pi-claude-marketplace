@@ -493,6 +493,10 @@ export class PluginBrowser {
   /** Whether the last input chose something that waits for the end of the operation. */
   private isRefused = false;
   private pending: Promise<void> | undefined;
+  /** The operation that this browser started, or whose result it shows. */
+  private own: Work | undefined;
+  /** The browser that was open before this one. Pi shows it again when this one closes. */
+  private readonly below: PluginBrowser | undefined;
   private notice:
     | {
         readonly text: string;
@@ -524,6 +528,7 @@ export class PluginBrowser {
     this.options = options;
     this.markets = options.marketplaces;
     this.lists = createBrowserList(this.markets);
+    this.below = options.session.view;
     options.session.view = this;
   }
   invalidate(): void {
@@ -537,17 +542,33 @@ export class PluginBrowser {
 
     const { session } = this.options;
     this.endNotice();
-    // Nobody can see the result of a fetch any more, and a new one can go on.
-    this.cancelWork();
-    // A toggle that was still reading its plugin does not run its command now, and
-    // a result that shows waits for nothing.
-    if (!session.work?.isRunning) {
-      session.work = undefined;
-    }
-
-    session.view = undefined;
     this.closed = true;
     this.epoch++;
+    // PBO-03: only the user of this browser asked for its fetch. That of a browser
+    // below it goes on.
+    if (session.work === this.own) {
+      this.cancelWork();
+    }
+
+    this.release();
+    if (session.view === this) {
+      session.view = this.openBelow();
+    }
+  }
+  private openBelow(): PluginBrowser | undefined {
+    const { below } = this;
+    return below?.isOpen() === false ? below.openBelow() : below;
+  }
+  /**
+   * Lets the next operation start, unless the command of this one still runs. A
+   * toggle that was still reading its plugin does not run its command after the
+   * browser closed, and a result that shows waits for nothing.
+   */
+  private release(): void {
+    const { session } = this.options;
+    if (session.work === this.own && !session.work?.isRunning) {
+      session.work = undefined;
+    }
   }
   async settle(): Promise<void> {
     this.dispose();
@@ -1402,8 +1423,7 @@ export class PluginBrowser {
     this.dropFrame();
     const { session } = this.options;
     session.work = work;
-    // Another browser can have opened above this one and closed again.
-    session.view = this;
+    this.own = work;
     this.pending = this.finish(command, work, run).finally(() => {
       if (session.work === work) {
         session.work = undefined;
@@ -1523,6 +1543,7 @@ export class PluginBrowser {
     const pointer = this.retrySelection(message, this.markets) !== undefined;
     this.notice = { text, isError: message.isError, pointer, waits, presented: false };
     work.isRunning = false;
+    this.own = work;
     if (isThere) {
       await this.showResult(command, outcome, { isFresh: markets !== undefined, hasMoved });
     } else if (markets) {
@@ -1926,11 +1947,10 @@ export class PluginBrowser {
     } else if (this.query) {
       this.search("");
     } else {
-      const { session } = this.options;
       // The operation is over, and only the page of its result was still being read.
       // An older result can also show while a browser above this one started another.
-      if (this.notice && !session.work?.isRunning) {
-        session.work = undefined;
+      if (this.notice) {
+        this.release();
       }
 
       this.back();

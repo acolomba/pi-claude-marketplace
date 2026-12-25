@@ -399,3 +399,46 @@ Feature: Plugin TUI fetch
       Fetch
       ❯ Info
       """
+
+  Scenario: Closing a browser leaves the fetch of the one below it running
+    Given the git repository "ghp" holds these plugins:
+      | name | version | path |
+      | ghp  | 1.0.0   |      |
+    Given the marketplace "gits" is published as a dir source
+    Given the marketplace "gits" offers these plugins from git repositories:
+      | name | source kind | repository | pinned |
+      | ghp  | github      | ghp        | false  |
+    Given the marketplace "gits" is added to the project scope
+    Given the git host holds the response body for the plugin "ghp"
+    Given pi runs with the scripted model
+    Given the scripted model plays these steps:
+      | reply | tool | arguments                                                    |
+      |       | bash | {"command": "until [ -e tool-may-end ]; do sleep 0.1; done"} |
+      | Done. |      |                                                              |
+    Given the user starts the prompt "Wait for the file" in pi's terminal, whose tool keeps running
+    When the user runs "/claude:plugin browse", and its first read of the project scope is pending
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Enter" in the plugin browser
+    When the user presses "Enter" while the browser works and sees "Fetching ghp…   Cancel ^X"
+    Then the git host is holding a request for "ghp"
+    When the pending read finishes, and a browser opens on "❯ ◌ ghp (remote)  @gits  [project]"
+    Then the browser says "Fetching ghp…   Cancel ^X" above its hints
+    When the user presses "Ctrl+C" while the browser works and sees "❯ Fetch"
+    Then the browser says "Fetching ghp…   Cancel ^X" above its hints
+    Then the git host is holding a request for "ghp"
+    When the user presses "Ctrl+X" while the browser works and sees "Canceling…"
+    Then the git host sees the request for "ghp" end early
+    Then the plugin browser waits until it says "⊘ Fetch canceled for ghp. See Messages."
+    Then the plugin browser shows these rows:
+      """
+      ‹ ghp
+      Status:       ◌ remote
+      Marketplace:  gits
+      Version:      unknown
+      ❯ Fetch
+      Info
+      ⊘ Fetch canceled for ghp. See Messages.
+      """
+    Then the tab strip names "Messages (1)"
+    When the user presses "Escape Escape" in the plugin browser
+    When the tool of the running prompt ends

@@ -8581,3 +8581,154 @@ describe("pages that are open when an operation ends", () => {
     assert.match(shown(view.screen()), /a\/new/u);
   });
 });
+
+describe("browsers above one another", () => {
+  /** A browser that offers the remote plugin fmt. */
+  function lower(perform: PluginBrowserOptions["perform"]) {
+    const remote = plugin({ status: "remote", fetchable: true });
+    return setup([market([remote])], {
+      perform,
+      refresh: () => Promise.resolve([market([plugin({ fetchable: true })])]),
+    });
+  }
+
+  const above = (below: View, overrides: Partial<PluginBrowserOptions> = {}) =>
+    setup([market([plugin({ name: "lib" })])], {
+      session: below.session,
+      perform: answer,
+      ...overrides,
+    });
+
+  /** A command that waits, with the signal of its fetch. */
+  function heldFetch() {
+    const go = delayedCommand();
+    let signal: AbortSignal | undefined;
+    const perform: PluginBrowserOptions["perform"] = (selection, _offer, control) => {
+      signal = control?.signal ?? signal;
+      return selection.action === "info" ? answer(selection) : go.promise;
+    };
+
+    const finish = async () => {
+      go.resolve(outcome({ reload: false }));
+      await setImmediate();
+    };
+
+    return { perform, isStopped: () => signal?.aborted, finish };
+  }
+
+  for (const { title, input } of [
+    { title: "Escape", input: escape },
+    { title: "Ctrl+C", input: closeInput },
+  ]) {
+    test("PBO-03: " + title + " in the upper one leaves the fetch of the lower one", async () => {
+      // arrange
+      const { perform, isStopped, finish } = heldFetch();
+      const below = lower(perform);
+      await below.press(enter, enter);
+      const upper = above(below);
+      const seen = upper.screen();
+
+      // act
+      await upper.press(input);
+      const running = below.screen();
+      const wasStopped = isStopped();
+      await finish();
+
+      // assert
+      assert.match(seen, /\nFetching fmt… {3}Cancel \^X\n/u);
+      assert.equal(upper.exits(), 1);
+      assert.equal(wasStopped, false);
+      assert.match(running, /\nFetching fmt… {3}Cancel \^X\n/u);
+      assert.match(below.screen(), /‹ fmt\n[\s\S]*○ available[\s\S]*\n✓ Fetched fmt\.\n/u);
+      assert.deepStrictEqual(linesOf(below), [["Fetched fmt."]]);
+    });
+  }
+
+  test("PBO-03: Cancel in the upper one still stops the fetch of the lower one", async () => {
+    // arrange
+    const { perform, isStopped } = heldFetch();
+    const below = lower(perform);
+    await below.press(enter, enter);
+    const upper = above(below);
+
+    // act
+    const screen = await upper.press("\x18");
+
+    // assert
+    assert.equal(isStopped(), true);
+    assert.match(screen, /\nCanceling…\n/u);
+  });
+
+  test("PBO-03: closing the upper one stops the fetch that it started", async () => {
+    // arrange
+    const { perform, isStopped } = heldFetch();
+    const below = setup();
+    const fetched = plugin({ name: "lib", status: "remote", fetchable: true });
+    const upper = setup([market([fetched])], { session: below.session, perform });
+    await upper.press(enter, enter);
+
+    // act
+    await upper.press(closeInput);
+
+    // assert
+    assert.equal(isStopped(), true);
+    assert.match(below.screen(), /\nCanceling…\n/u);
+  });
+
+  test("PBO-02: the lower one shows the result of a change that the upper one started", async () => {
+    // arrange
+    const below = setup(mixed(["app", "lib"], []), {
+      perform: answer,
+      refresh: () => Promise.resolve(mixed(["app"], ["lib"])),
+    });
+    const go = delayedCommand();
+    const upper = above(below, {
+      perform: (selection) => (selection.action === "info" ? answer(selection) : go.promise),
+    });
+    await upper.press(...toInstall, closeInput);
+
+    // act
+    go.resolve(outcome());
+    await setImmediate();
+
+    // assert
+    const list = below.screen();
+    assert.match(list, /❯ ○ app[\s\S]*\n✓ Installed lib\.\n/u);
+    assert.doesNotMatch(list, /○ lib/u);
+  });
+
+  test("PBO-02: a result passes over a lower one that closed first", async () => {
+    // arrange
+    const lowest = setup(mixed(["app"], []), { perform: answer });
+    const middle = above(lowest);
+    const go = delayedCommand();
+    const upper = above(lowest, {
+      perform: (selection) => (selection.action === "info" ? answer(selection) : go.promise),
+    });
+    middle.browser.dispose();
+    await upper.press(...toInstall, closeInput);
+
+    // act
+    go.resolve(outcome());
+    await setImmediate();
+
+    // assert
+    assert.match(lowest.screen(), /\n✓ Installed lib\.\n/u);
+    assert.equal(middle.screen(), "");
+  });
+
+  test("PBO-02: closing the upper one keeps the change that the lower one still reads", async () => {
+    // arrange
+    const below = setup([market([installed()])], { perform: () => delayedCommand().promise });
+    await below.press(right, " ");
+    const upper = above(below);
+
+    // act
+    await upper.press(closeInput);
+    const refused = await below.press(" ");
+
+    // assert
+    assert.match(refused, /\nStill disabling fmt\. Wait for it to finish\.\n/u);
+    assert.deepStrictEqual(actionsOf(below), ["info"]);
+  });
+});

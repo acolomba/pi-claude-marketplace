@@ -434,6 +434,7 @@ Feature: Plugin TUI operations
       Components: Skills
       ❯ Install
       Info
+      ✓ Installed lib.
       Changes applied. Reload now ^R
       """
     Then the tab strip names "Messages (2)"

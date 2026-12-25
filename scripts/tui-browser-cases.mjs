@@ -914,6 +914,8 @@ cases.push(
     catalog([tools(project)], [{ ...remotely(ghp), market: "tools" }]),
     "X Enter Enter Down Enter Back Back Exit",
   ),
+  // The pin has one browser at a time. This is the fetch of the lower one.
+  route("X15-below", catalog([gits(project)], [remotely(ghp)]), "X Enter Enter Back Exit"),
   route(
     "Y1-fetch",
     {
@@ -2580,6 +2582,11 @@ const branches = [
     "fetch",
     "Info that opened during a fetch shows what the fetch got",
     [["X14-info", [], 13, "stale contents"]],
+  ],
+  [
+    "fetch",
+    "Closing a browser leaves the fetch of the one below it running",
+    [["X15-below", [], 17, "lost cancel"]],
   ],
   [
     "fetch-many",

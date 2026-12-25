@@ -1699,6 +1699,7 @@ const onlyInPi = new Set([
   "Canceling a fetch says what was fetched and what was not",
   "Cancelling on the first screen leaves both scopes unchanged",
   "Catalog text cannot forge an action",
+  "Closing a browser leaves the fetch of the one below it running",
   "Closing during installation lets the real command finish once",
   "Closing the browser cancels the fetch that runs",
   "Info that opened during a fetch shows what the fetch got",
