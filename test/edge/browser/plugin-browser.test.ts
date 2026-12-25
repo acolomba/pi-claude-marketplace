@@ -1,6 +1,6 @@
 /** @fileoverview Drives the public Pi component with scoped catalog snapshots. */
 import assert from "node:assert/strict";
-import { describe, test } from "node:test";
+import { describe, test, type TestContext } from "node:test";
 import { setImmediate } from "node:timers/promises";
 import { stripVTControlCharacters } from "node:util";
 
@@ -1178,7 +1178,7 @@ for (const [timing, before, after] of [
   });
 }
 
-test("keeps a refusal in the error color until navigation without adding a reload reminder", async () => {
+test("keeps a refusal in the error color until its page changes, without a reload reminder", async () => {
   // arrange
   const view = setup(undefined, {
     perform: ({ action }) =>
@@ -1201,12 +1201,13 @@ test("keeps a refusal in the error color until navigation without adding a reloa
   view.browser.handleInput(down);
   const first = view.screen();
   const next = view.key(down);
+  const back = view.key(escape);
 
   // assert
   assert.match(first, /❯ Install[\s\S]*<error>⊘ Refused\.<\/error>/u);
-  assert.match(next, /❯ Info/u);
-  assert.doesNotMatch(next, /Refused/u);
-  assert.doesNotMatch(first + next, /Reload now/u);
+  assert.match(next, /❯ Info\n<error>⊘ Refused\.<\/error>/u);
+  assert.doesNotMatch(back, /Refused/u);
+  assert.doesNotMatch(first + next + back, /Reload now/u);
 });
 
 test("keeps feedback through undersized frames and a release key", async () => {
@@ -5514,5 +5515,216 @@ describe("a refresh that fails after an operation", () => {
     assert.match(after, /‹ app\n[\s\S]*❯ Uninstall\n/u);
     assert.ok(after.includes("\n⊘ No. " + sentence + "\n"), after);
     assert.equal(view.session.messages[0]?.isError, true);
+  });
+});
+
+describe("how long a result stays", () => {
+  const success = "✓ Disabled fmt.";
+  const failure = "⊘ Refused.";
+  /** The page of an installed plugin after Disable. */
+  async function resultOf(changes: Partial<BrowserResult> = {}, before: readonly string[] = []) {
+    const view = setup(mixed([], ["fmt", "lint"]), {
+      perform: (selection) =>
+        selection.action === "info" ? answer(selection) : Promise.resolve(outcome(changes)),
+    });
+    await view.press(right, ...before, enter, enter);
+    return view;
+  }
+
+  const refused = { success: false, reload: false, text: "Refused." };
+  const useTimers = (t: TestContext) => {
+    t.mock.timers.enable({ apis: ["setTimeout"] });
+  };
+
+  test("TUI-S61: a success goes ten seconds after its first frame", async (t) => {
+    // arrange
+    useTimers(t);
+    const view = await resultOf();
+    const first = view.screen();
+
+    // act
+    t.mock.timers.tick(9_900);
+    const before = view.screen();
+    const frames = view.frames();
+    t.mock.timers.tick(100);
+    const drawn = view.frames() - frames;
+    const after = view.screen();
+
+    // assert
+    assert.ok(first.includes(success), first);
+    assert.equal(before, first);
+    assert.equal(drawn, 1);
+    assert.equal(after, first.replace(success + "\n", ""));
+  });
+
+  test("TUI-S61: the time of a success starts when the terminal can show it", async (t) => {
+    // arrange
+    useTimers(t);
+    const view = setup([market([installed()])]);
+    await view.press(right, enter);
+    view.browser.handleInput(enter);
+    view.terminal.columns = 59;
+    await setImmediate();
+    view.screen();
+
+    // act
+    t.mock.timers.tick(30_000);
+    view.terminal.columns = 100;
+    const first = view.screen();
+    t.mock.timers.tick(9_900);
+    const before = view.screen();
+    t.mock.timers.tick(100);
+    const after = view.screen();
+
+    // assert
+    assert.ok(first.includes(success), first);
+    assert.equal(before, first);
+    assert.ok(!after.includes(success), after);
+  });
+
+  test("TUI-S61: an error has no time limit", async (t) => {
+    // arrange
+    useTimers(t);
+    const view = await resultOf(refused);
+    const first = view.screen();
+    const frames = view.frames();
+
+    // act
+    t.mock.timers.tick(30_000);
+
+    // assert
+    assert.ok(first.includes(failure), first);
+    assert.equal(view.screen(), first);
+    assert.equal(view.frames(), frames);
+  });
+
+  test("TUI-S61: a new result has its own ten seconds", async (t) => {
+    // arrange
+    useTimers(t);
+    const view = await resultOf();
+    t.mock.timers.tick(9_000);
+
+    // act
+    const second = await view.press(enter);
+    t.mock.timers.tick(9_900);
+    const before = view.screen();
+    t.mock.timers.tick(100);
+    const after = view.screen();
+
+    // assert
+    assert.ok(second.includes(success), second);
+    assert.equal(before, second);
+    assert.ok(!after.includes(success), after);
+  });
+
+  test("TUI-S61: a closed browser draws nothing when the time is over", async (t) => {
+    // arrange
+    useTimers(t);
+    const view = await resultOf();
+    view.browser.dispose();
+    const frames = view.frames();
+
+    // act
+    t.mock.timers.tick(30_000);
+
+    // assert
+    assert.equal(view.frames(), frames);
+    assert.equal(view.screen(), "");
+  });
+
+  const cell = { x: 8, y: 9 };
+  for (const [name, act] of [
+    ["a key", (view: View) => view.key(up)],
+    ["a paste", (view: View) => view.key("\x1b[200~lint\x1b[201~")],
+    ["a click", (view: View) => click(view, "Info")],
+    [
+      "a turn of the wheel",
+      (view: View) => {
+        point(view, "wheel", cell, { wheelDelta: 1 });
+        return view.screen();
+      },
+    ],
+  ] as const) {
+    test("TUI-S61: " + name + " ends a success and leaves an error", async () => {
+      // arrange
+      const done = await resultOf();
+      const failed = await resultOf(refused);
+      const shown = [done.screen(), failed.screen()];
+
+      // act
+      const after = [act(done), act(failed)];
+
+      // assert
+      assert.deepStrictEqual(
+        [shown[0]?.includes(success), shown[1]?.includes(failure)],
+        [true, true],
+      );
+      assert.deepStrictEqual(
+        [after[0]?.includes(success), after[1]?.includes(failure)],
+        [false, true],
+      );
+    });
+  }
+
+  for (const [name, input] of [
+    ["another page", [end, enter]],
+    ["Back", [escape]],
+  ] as const) {
+    test("TUI-S61: " + name + " ends an error", async () => {
+      // arrange
+      const view = await resultOf(refused);
+      const first = view.screen();
+
+      // act
+      const after = await view.press(...input);
+      const back = await view.press(escape);
+
+      // assert
+      assert.ok(first.includes(failure), first);
+      assert.doesNotMatch(after + back, /Refused/u);
+    });
+  }
+
+  test("TUI-S61: another tab ends an error, and scope and typing keep it", async () => {
+    // arrange
+    const view = setup(mixed([], ["fmt", "lint"]), {
+      perform: (selection) =>
+        selection.action === "info" ? answer(selection) : Promise.resolve(outcome(refused)),
+    });
+    const list = await view.press(right, " ");
+
+    // act
+    const kept = ["l", escape, scopeKey, scopeKey, scopeKey].map((input) => view.key(input));
+    const other = view.key(right);
+    const back = view.key(left);
+
+    // assert
+    assert.ok(list.includes(failure), list);
+    assert.ok(
+      kept.every((screen) => screen.includes(failure)),
+      kept.join("\n"),
+    );
+    assert.doesNotMatch(other + back, /Refused/u);
+  });
+
+  test("TUI-S61: a success takes the place of an error", async () => {
+    // arrange
+    let works = false;
+    const view = setup(mixed([], ["fmt"]), {
+      perform: (selection) =>
+        selection.action === "info"
+          ? answer(selection)
+          : Promise.resolve(outcome(works ? {} : refused)),
+    });
+    const first = await view.press(right, enter, enter);
+
+    // act
+    works = true;
+    const second = await view.press(enter);
+
+    // assert
+    assert.ok(first.includes(failure), first);
+    assert.ok(second.includes(success), second);
+    assert.doesNotMatch(second, /Refused/u);
   });
 });

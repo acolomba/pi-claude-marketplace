@@ -359,3 +359,98 @@ Feature: Plugin TUI messages
     Then the installation record of the project scope holds these plugins:
       | id        | version | enabled |
       | app@tools | 1.0.0   | true    |
+
+  Scenario: An error stays until its page changes, a success until the next key
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | app  | 1.0.0   |
+    Given the marketplace "extras" is published as a dir source
+    Given the marketplace "extras" offers these plugins:
+      | name | version |
+      | fmt  | 1.0.0   |
+    Given the marketplace "tools" is added to the project scope
+    Given the marketplace "extras" is added to the user scope
+    Given the user has run "/claude:plugin install app@tools --scope project"
+    Given the user has run "/claude:plugin install app@tools --scope project --local"
+    Given the user has run "/claude:plugin install fmt@extras --scope user"
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Right Enter" in the plugin browser
+    When the user presses "End Up Enter" in the plugin browser
+    When the user presses "End Enter Right Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ app
+      Status:       ● installed
+      Marketplace:  tools
+      Scope:        project (Local)
+      Version:      1.0.0
+      Installed components: Skills
+      Disable plugin
+      ❯ Uninstall
+      Info
+      ⊘ app stays installed: uninstall it from Local too.
+      """
+    When the user presses "Down" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ app
+      Status:       ● installed
+      Marketplace:  tools
+      Scope:        project (Local)
+      Version:      1.0.0
+      Installed components: Skills
+      Disable plugin
+      Uninstall
+      ❯ Info
+      ⊘ app stays installed: uninstall it from Local too.
+      """
+    When the user presses "Escape" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ❯ ● app (installed)  @tools  [project]
+      ● fmt (installed)  @extras  [user]
+      1\u20132 of 2
+      """
+    When the user presses "Down Space" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ● app (installed)  @tools  [project]
+      ❯ ◍ fmt (disabled)  @extras  [user]
+      ✓ Disabled fmt.
+      1\u20132 of 2   Changes applied. Reload now ^R
+      """
+    When the user presses "Down" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ● app (installed)  @tools  [project]
+      ❯ ◍ fmt (disabled)  @extras  [user]
+      1\u20132 of 2   Changes applied. Reload now ^R
+      """
+
+  Scenario: The result of a finished action disappears after ten seconds
+    Given the marketplace "extras" is published as a dir source
+    Given the marketplace "extras" offers these plugins:
+      | name | version |
+      | fmt  | 1.0.0   |
+      | lib  | 1.0.0   |
+    Given the marketplace "extras" is added to the user scope
+    Given the user has run "/claude:plugin install fmt@extras --scope user"
+    Given the user has run "/claude:plugin install lib@extras --scope user"
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Right Down Space" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ● fmt (installed)  @extras  [user]
+      ❯ ◍ lib (disabled)  @extras  [user]
+      ✓ Disabled lib.
+      1\u20132 of 2   Changes applied. Reload now ^R
+      """
+    Then the result of the browser disappears without input
+    Then the plugin browser shows these rows:
+      """
+      ● fmt (installed)  @extras  [user]
+      ❯ ◍ lib (disabled)  @extras  [user]
+      1\u20132 of 2   Changes applied. Reload now ^R
+      """
+    Then the tab strip names "Messages (1)"

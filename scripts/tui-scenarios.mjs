@@ -1567,6 +1567,7 @@ const onlyInPi = new Set([
   "Print mode leaves both browser commands silent",
   "Reloading Pi after browser exit leaves one usable browser",
   "The plugin command with no subcommand is refused as browse outside the terminal UI",
+  "The result of a finished action disappears after ten seconds",
   "The terminal rejects browse arguments before opening the browser",
 ]);
 

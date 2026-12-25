@@ -179,6 +179,10 @@ const rowFaults = {
     assert.ok(row >= 0, "missing message");
     return lines.toSpliced(row, 2);
   },
+  "lingering result": (lines) => {
+    assert.equal(lines.at(-4).trim(), "", "a result shows already");
+    return lines.with(-4, "  ⊘ app stays installed: uninstall it from Local too.");
+  },
   "lost hints": (lines) => lines.toSpliced(-2, 2, "", ""),
   "lost notice": (lines) =>
     lines.with(-3, lines.at(-3).replace("Changes applied. Reload now ^R", "").trimEnd()),
@@ -445,7 +449,8 @@ function alterTerminal(tui, fault, text, observe) {
   }
 
   if (fault === "lost result") {
-    const [, result] = text.split('"');
+    // A step without quotes shows every row, and the result has a mark of its own.
+    const [, result = /^ {2}[✓⊘] .*$/u] = text.split('"');
     tui.screenLines = () => read().map((line) => line.replace(result, ""));
     return;
   }

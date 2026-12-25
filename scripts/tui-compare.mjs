@@ -1846,6 +1846,8 @@ const lengths = {
   "G8-reopen": 6,
   "G9-cancel": 15,
   "G10-clear": 12,
+  "G11-error": 16,
+  "G12-fade": 6,
 };
 for (const [target, install, second, pending] of [
   ["user-base", 7, 9, 10],
@@ -3456,6 +3458,8 @@ if (mode === "--negative") {
       "G8",
       "G9",
       "G10",
+      "G11",
+      "G12",
     ]) {
       const examples = cases.filter(({ id }) => id.split("-")[0] === route);
       assert.ok(examples.length, `missing route ${route}`);

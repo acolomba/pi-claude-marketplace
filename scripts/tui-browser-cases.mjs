@@ -330,6 +330,12 @@ const twoResults = catalog(
   [{ ...held(project), layers: twoLayers }, held(user, false, fmt)],
 );
 
+const lastLib = { ...fmt, name: "lib" };
+const twoOfUser = catalog(
+  [{ name: "extras", scope: user }],
+  [fmt, lastLib],
+  [held(user, false, fmt), held(user, false, lastLib)],
+);
 const twoHeld = catalog(
   [tools(project)],
   [app, lib],
@@ -1316,6 +1322,16 @@ cases.push(
     repository,
     "X Enter Enter Enter Back Right Right Right Ctrl+L Right Enter Exit",
   ),
+  route("G11-error", twoResults, [
+    "X Right Enter End Up Enter End Enter Right Enter",
+    "Down Back Down Space Down Exit",
+  ]),
+  route(
+    "G12-fade",
+    twoOfUser,
+    "X Right Down Space Down Exit",
+    "Pi waits in a scenario until the result goes by itself.",
+  ),
   {
     ...route("L5", searchable, ["X", typed("lint"), "Enter Enter Enter Home Back Back Back Exit"]),
     unstyled: true,
@@ -1735,7 +1751,7 @@ const branches = [
   [
     "install-results",
     "Down during a marketplace refresh preserves the last warning",
-    [["R14-long", [], 45, "lost final warning"]],
+    [["R14-long", [], 52, "lost final warning"]],
   ],
   ["install-results", "A no-op never reports a new installation", [["R10", [], 10, "lost result"]]],
   [
@@ -1752,7 +1768,7 @@ const branches = [
   [
     "install-results",
     "A failed refresh cannot erase the installation result",
-    [["R8", [], 9, "lost result"]],
+    [["R8", [], 11, "lost result"]],
   ],
   [
     "install-scope",
@@ -2333,6 +2349,16 @@ const branches = [
     "messages",
     "Clear empties the history and leaves the plugins alone",
     [["G10-clear", [], 9, "wrong total"]],
+  ],
+  [
+    "messages",
+    "An error stays until its page changes, a success until the next key",
+    [["G11-error", [], 18, "lingering result"]],
+  ],
+  [
+    "messages",
+    "The result of a finished action disappears after ten seconds",
+    [["G12-fade", [], 8, "lost result"]],
   ],
 ];
 

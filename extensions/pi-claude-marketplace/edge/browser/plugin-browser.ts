@@ -62,6 +62,8 @@ export interface PickerResult {
   readonly expectedRemoval?: RemovalExpectation;
 }
 
+/** How long a success stays without input. */
+const NOTICE_MS = 10_000;
 const layerLabels = { none: "", base: "", local: " (Local)", both: " (Base, Local)" };
 export interface PluginEntry {
   readonly name: string;
@@ -350,6 +352,7 @@ export class PluginBrowser {
   private pending: Promise<void> | undefined;
   private notice:
     { readonly text: string; readonly isError: boolean; presented: boolean } | undefined;
+  private noticeTimer: NodeJS.Timeout | undefined;
   /** The rows that the last frame gave to the notice. */
   private noticeRows = 0;
   // The rows of a page that is not a list.
@@ -374,6 +377,7 @@ export class PluginBrowser {
     // No cached lines. Pi supplies the current dimensions on its next render.
   }
   dispose(): void {
+    this.endNotice();
     this.closed = true;
     this.epoch++;
   }
@@ -404,6 +408,7 @@ export class PluginBrowser {
     this.pointer.cancel();
   }
   private push(page: Page, cursor = 0): void {
+    this.leaveNotice();
     this.dropFrame();
     this.stack.push(this.position);
     this.position = newPosition(page, cursor);
@@ -411,6 +416,7 @@ export class PluginBrowser {
   private back(): void {
     this.epoch++;
     this.reading = false;
+    this.leaveNotice();
     this.dropFrame();
     const previous = this.stack.pop();
     if (previous === undefined) {
@@ -1128,7 +1134,7 @@ export class PluginBrowser {
     const { scroller } = this;
     const row = y - (this.barTop ?? Infinity);
     if (type === "press") {
-      this.dismissNotice();
+      this.settleNotice();
       this.pointer.press(x, y, this.hits);
       if (scroller && x === this.width - 4 && row >= 0 && row < scroller.room) {
         this.pressScrollbar(row, scroller);
@@ -1140,7 +1146,7 @@ export class PluginBrowser {
     } else {
       this.pointer.cancel();
       if (wheelDelta) {
-        this.dismissNotice();
+        this.settleNotice();
         this.scrollTo(this.position.offset + Math.sign(wheelDelta));
       }
     }
@@ -1211,13 +1217,32 @@ export class PluginBrowser {
       (kind === "form" && this.scroller !== undefined)
     );
   }
-  private dismissNotice(): void {
-    if (this.notice?.presented) {
-      this.notice = undefined;
+  private endNotice(): void {
+    clearTimeout(this.noticeTimer);
+    this.notice = undefined;
+  }
+  /** Any input ends a success that the user could read. An error stays (TUI-S61). */
+  private settleNotice(): void {
+    if (!this.notice?.isError) {
+      this.leaveNotice();
     }
   }
+  /** Another page ends every result that the user could read. */
+  private leaveNotice(): void {
+    if (this.notice?.presented) {
+      this.endNotice();
+    }
+  }
+  /** A success goes by itself, counted from its first frame. */
+  private startNoticeTimer(): void {
+    this.noticeTimer = setTimeout(() => {
+      this.endNotice();
+      this.dropFrame();
+      this.options.tui.requestRender();
+    }, NOTICE_MS).unref();
+  }
   private act(data: string, key: string | undefined): void {
-    this.dismissNotice();
+    this.settleNotice();
     const control = this.controls().find((c) => c.key === key);
     if (key === "escape") {
       this.escape();
@@ -1276,6 +1301,7 @@ export class PluginBrowser {
   }
   /** Shows a tab. A click on one also leaves the pages above it. */
   private openTab(tab: Tab): void {
+    this.leaveNotice();
     this.dropFrame();
     this.editing = false;
     this.stack.length = 0;
@@ -2108,7 +2134,11 @@ export class PluginBrowser {
     }
 
     if (this.notice) {
-      const { text, isError } = this.notice;
+      const { text, isError, presented } = this.notice;
+      if (!presented && !isError) {
+        this.startNoticeTimer();
+      }
+
       this.notice.presented = true;
       const rows = noticeRows({ text, isError, width: this.width, rows: Math.min(2, most) });
       return rows.map((row) => "  " + this.options.theme.fg(isError ? "error" : "accent", row));

@@ -20,6 +20,9 @@ import type { ScenarioWorld } from "../../support/world.ts";
 /** One step can wait for the results of a hundred operations. */
 const PRESSES_STEP_TIMEOUT_MS = 120_000;
 
+/** A result stays for ten seconds. The other five are for the frame after it. */
+const RESULT_GONE_MS = 15_000;
+
 Then("the tab strip names {string}", function (this: ScenarioWorld, label: string) {
   assert.equal(stripMessages(this.requireTuiSession().screenLines()), label);
 });
@@ -34,6 +37,13 @@ When(
     }
   },
 );
+
+Then("the result of the browser disappears without input", async function (this: ScenarioWorld) {
+  const tui = this.requireTuiSession();
+  const hasResult = (lines: readonly string[]) => lines.some((line) => line.startsWith("  ✓ "));
+  assert.ok(hasResult(tui.screenLines()));
+  await tui.waitForScreen((lines) => !hasResult(lines), RESULT_GONE_MS, "the end of a result");
+});
 
 Then(
   "the last warning about {string} completes this message:",
