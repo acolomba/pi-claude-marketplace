@@ -454,3 +454,78 @@ Feature: Plugin TUI messages
       1\u20132 of 2   Changes applied. Reload now ^R
       """
     Then the tab strip names "Messages (1)"
+
+  Scenario: A change that a message led to stays on the page of the plugin
+    Given the git repository "one" holds these plugins:
+      | name | version | path |
+      | one  | 1.0.0   |      |
+    Given the marketplace "gits" is published as a dir source
+    Given the marketplace "gits" offers these plugins:
+      | name | version |
+      | app  | 1.0.0   |
+    Given the marketplace "gits" offers these plugins from git repositories:
+      | name | source kind | repository | pinned |
+      | one  | github      | one        | false  |
+    Given the marketplace "gits" is added to the project scope
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Right Right Enter Down Enter Escape Right Enter Enter Enter Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ app
+      Status:       ○ available
+      Marketplace:  gits
+      Version:      1.0.0
+      Components: Skills
+      ❯ Install
+      Info
+      """
+    When the user presses "Enter Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ app
+      Status:       ● installed
+      Marketplace:  gits
+      Scope:        project
+      Version:      1.0.0
+      Installed components: Skills
+      Disable plugin
+      Uninstall
+      ❯ Info
+      ✓ Installed app.
+      Changes applied. Reload now ^R
+      """
+    When another process holds the state lock of the project scope
+    When the user presses "Home Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ app
+      Status:       ● installed
+      Marketplace:  gits
+      Scope:        project
+      Version:      1.0.0
+      Installed components: Skills
+      ❯ Disable plugin
+      Uninstall
+      Info
+      ⊘ Disable failed for app: lock held. See Messages.
+      Changes applied. Reload now ^R
+      """
+    When the user presses "Escape" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ gits [project]
+      ❯ ● app (installed)  [project]
+      ○ one (available)  [project]
+      1\u20132 of 2   Changes applied. Reload now ^R
+      """
+    When the user presses "Escape Escape" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Message
+      Fetched 1 plugin of gits.
+      Scope: [project]
+      /claude:plugin fetch @gits --scope project
+      ❯ Open marketplace
+      Dismiss message
+      Changes applied. Reload now ^R
+      """

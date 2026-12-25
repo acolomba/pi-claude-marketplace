@@ -5252,6 +5252,73 @@ describe("Open plugin", () => {
   });
 });
 
+describe("a change of a plugin that a message led to over its marketplace", () => {
+  const about = { action: "fetch", marketplace: "tools", scope: "project" } as const;
+  const toPlugin = [right, right, right, enter, enter, enter, enter];
+  const toUninstall = [down, enter, enter, right, enter];
+
+  /** The pages that Escape leads through, by their title or their marked row. */
+  async function wayBack(view: View): Promise<string[]> {
+    const titles: string[] = [];
+    while (!view.exits()) {
+      const page = view.screen();
+      titles.push(/^‹ .*$/mu.exec(page)?.[0] ?? String(focusedRow(page)));
+      await view.press(escape);
+    }
+
+    return titles;
+  }
+
+  for (const { title, act, success, after, marked, notice, way } of [
+    {
+      title: "stays on its page after a success",
+      act: [enter],
+      success: true,
+      after: installed({ status: "disabled" }),
+      marked: "❯ Enable plugin",
+      notice: "✓ Disabled fmt.",
+      way: ["‹ fmt", "‹ tools [project]", "‹ tools [project]", "‹ Message", "❯ ✓ Done.  [project]"],
+    },
+    {
+      title: "stays on its page after a failure, with the marker on the action",
+      act: toUninstall,
+      success: false,
+      after: installed(),
+      marked: "❯ Uninstall",
+      notice: "⊘ Uninstall failed for fmt: lock held. See Messages.",
+      way: ["‹ fmt", "‹ tools [project]", "‹ tools [project]", "‹ Message", "❯ ✓ Done.  [project]"],
+    },
+    {
+      title: "goes back to the catalog after a removal",
+      act: toUninstall,
+      success: true,
+      after: plugin(),
+      marked: "❯ ○ fmt (available)  [project]",
+      notice: "✓ Uninstalled fmt.",
+      way: ["‹ tools [project]", "‹ tools [project]", "‹ Message", "❯ ✓ Done.  [project]"],
+    },
+  ]) {
+    test("TUI-S71: " + title, async () => {
+      // arrange
+      const failure = { reason: "lock held", causes: [] };
+      const view = setup([market([installed()])], {
+        refresh: () => Promise.resolve([market([after])]),
+        perform: answerAll({ success, reload: false, ...(!success && { failure }) }),
+      });
+      view.session.add(kept("Done.", { selection: about }));
+      await view.press(...toPlugin);
+
+      // act
+      const page = await view.press(...act);
+
+      // assert
+      assert.equal(focusedRow(page), marked);
+      assert.ok(page.includes("\n" + notice + "\n"), page);
+      assert.deepStrictEqual(await wayBack(view), way);
+    });
+  }
+});
+
 for (const { title, others, range } of [
   { title: "alone", others: [], range: "1\u20131 of 1" },
   { title: "above other messages", others: [kept("first")], range: "1\u20131 of 2" },

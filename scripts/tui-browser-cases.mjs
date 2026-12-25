@@ -1524,6 +1524,11 @@ cases.push(
     "X Right Down Space Down Exit",
     "Pi waits in a scenario until the result goes by itself.",
   ),
+  route("G13-market", catalog([gits(project)], [inGits, ...remotes("one")]), [
+    "X Right Right Enter",
+    ...click("Fetch plugins"),
+    "Enter Back Right Enter Enter Enter Enter Enter Enter",
+  ]),
   // The pin ends each operation at once. These routes send the keys of the
   // scenarios, and the scenarios check what Pi shows while an operation runs.
   route("W1-move", siblingsOfProject, [
@@ -2653,6 +2658,11 @@ const branches = [
     "messages",
     "The result of a finished action disappears after ten seconds",
     [["G12-fade", [], 8, "lost result"]],
+  ],
+  [
+    "messages",
+    "A change that a message led to stays on the page of the plugin",
+    [["G13-market", [], 10, "lost focus"]],
   ],
   [
     "operations",

@@ -127,6 +127,7 @@
   ["G10-clear","adapter","8ec945b0407553a7931dd3a9edeadde6b45692615b1be9d19c2724b537903b28",9,"the tab strip names \"Messages\"","wrong total","plugin/messages.steps.ts:47",15],
   ["G11-error","adapter","7b93e75cfd7677a7497c9eed07c7f84678fd9f56da48b68a7c38024a1c4a8fe1",18,"the plugin browser shows these rows:","lingering result","plugin/picker.steps.ts:352",22],
   ["G12-fade","adapter","4076329883cebac81375932d856896ab76b6502a122d59a317bb83b1708a3a25",8,"the plugin browser shows these rows:","lost result","plugin/picker.steps.ts:352",11],
+  ["G13-market","adapter","53339d52165b49b0496a4badf48f97b3f945780cead5d4512c681fd4f2b2e311",10,"the plugin browser shows these rows:","lost focus","plugin/picker.steps.ts:352",17],
   ["K10-install","adapter","1451bc83395e0432b2485ad160f183da2984f36987763bdbb861f5d85dc957f3",29,"the plugin browser shows these rows:","lost focus","plugin/picker.steps.ts:352",40],
   ["K10-fresh","adapter","f56639ac560d28946c3f9383b666a8e3b79654806d25d67991bf36441c007a71",15,"the plugin browser shows these rows:","installation order","plugin/picker.steps.ts:352",22],
   ["K10-reopen","adapter","cbd34b29ae3a21dd8127ac7217ff80cc4858579da24791d0bc64b9fe6d65532b",36,"the plugin browser shows these rows:","installation order","plugin/picker.steps.ts:352",49],

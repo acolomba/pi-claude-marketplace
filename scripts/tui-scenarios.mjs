@@ -1666,6 +1666,7 @@ async function replayEntry(Browser, fixture, size, steps, setup, palette) {
 // prototype models none of them.
 const onlyInPi = new Set([
   "A canceled fetch can start again at once",
+  "A change that a message led to stays on the page of the plugin",
   "A changed generation blocks the confirmed install",
   "A concurrent install in the same layer is refused without another write",
   "A dependency already installed is reported as skipped",

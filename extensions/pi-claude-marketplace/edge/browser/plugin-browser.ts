@@ -1528,6 +1528,25 @@ export class PluginBrowser {
     const nearest = page.kind === "detail" ? last : Math.min(cursor, last);
     position.cursor = index < 0 ? nearest : index;
   }
+  /** Goes to the page that led to the one of a plugin. Returns false when it lost the plugin. */
+  private goAbove(route: readonly Position[]): boolean {
+    this.stack.length = 0;
+    if (this.tab === "Messages") {
+      const above = route.slice(
+        0,
+        route.findIndex(({ page }) => page.kind === "detail"),
+      );
+      this.stack.push(...above.slice(0, -1));
+      this.position = at(above, -1);
+      return true;
+    }
+
+    this.position = at(route, 0);
+    return this.restoreList(
+      this.position,
+      route.find(({ page }) => page.kind === "catalog"),
+    );
+  }
   /** Shows where an operation that ended leads to (TUI-S71). */
   private async showResult(command: Command, outcome: Outcome, isFresh: boolean): Promise<void> {
     const route = [...this.stack, this.position];
@@ -1544,17 +1563,8 @@ export class PluginBrowser {
       return;
     }
 
-    const catalog = route.find(({ page }) => page.kind === "catalog");
-    const message = route.find(({ page }) => page.kind === "message");
-    this.stack.length = 0;
-    this.position = at(route, 0);
-    if (!this.restoreList(this.position, catalog) || previous?.page.kind !== "detail") {
+    if (!this.goAbove(route) || previous?.page.kind !== "detail") {
       return;
-    }
-
-    if (message) {
-      this.stack.push(this.position);
-      this.position = message;
     }
 
     const p = previous.page.plugin;

@@ -1962,6 +1962,7 @@ const lengths = {
   "G10-clear": 12,
   "G11-error": 16,
   "G12-fade": 6,
+  "G13-market": 15,
   "W1-move": 14,
   "W2-busy": 10,
   "W3-late": 10,
