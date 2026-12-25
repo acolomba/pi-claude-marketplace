@@ -45,6 +45,8 @@
 | FMRUN-08 | Pi has no event for a skill whose file the model reads itself, so its arguments and `!` commands do not apply (SKILLMODEL-01) |
 | AGFD-01 | pi-subagents has no `local` memory scope (D-RG15-02, AGTMEM-01) |
 
+Correction, 2026-12-24: the rows HEVT-05, HEVT-06, HEVT-07 and FMRUN-02 describe the state at the close. Later that day a child in Pi's own process got its own plugin hooks (D-FCH-01 to D-FCH-05), so it gets start context, a block keeps it running, and it runs its own end, also after it moves to the background. The gaps of SAGAP-01, SAGAP-02 and SAGAP-04 now concern only a child that cannot run its own hooks. A `SubagentStop` hook that takes longer than one second still loses its block (SAGAP-10). The missing tool limits of FMRUN-02 in a child of Pi's own process are now FGCHILDLIMIT-01.
+
 The other 25 requirements shipped in full. The table "Closing states" in [the archived requirements](milestones/runtime-gaps-REQUIREMENTS.md) names the evidence of all 45. Drafted requests to the companion projects are in `.planning/upstream/`. None was sent.
 
 **Closeout:** Audit `tech_debt`, no blockers: 45/45 requirements have a closing state, 17/17 phases passed, 7/7 integration seams, 9/9 flows. Every part of `npm run check` passes at `cc5382c3` (3,464 adapter and 271 builtin scenarios). The close ran unattended: the maintainer has not yet reviewed decisions D-RG1-01 to D-RG17-12 or the accepted risks. The open-item scan also lists one dormant seed that this milestone does not touch (SEED-261212-hfz).
