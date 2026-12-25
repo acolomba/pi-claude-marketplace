@@ -1893,7 +1893,7 @@ test("creates a plugin-qualified completion when Pi has none", async () => {
   verify(ui);
 });
 
-test("leaves ordinary text and explicit skill completion to Pi", async () => {
+test("leaves ordinary text, arguments, file completion, and /skill: to Pi", async () => {
   // arrange
   const pi = mock<ExtensionAPI>({ exactParams: true, name: "extension API" });
   const ctx = mock<ExtensionContext>({ exactParams: true, name: "context" });
@@ -2211,36 +2211,41 @@ test("D-RG8-04: the menu keeps Pi's own row of a command the user may not type a
   assert.deepStrictEqual(suggestions, { items: nativeItems, prefix: "/demo:h" });
 });
 
-for (const { title, typed, native, expected } of [
+for (const { title, typed, native, expected, prefix } of [
   {
     title: "offers every matching alias, qualified or bare, before the user types a colon",
     typed: "/fan",
     native: [],
     expected: ["demo:fancy", "fancy", "demo:fancy-tools"],
+    prefix: "/fan",
   },
   {
     title: "ignores spaces before the slash",
     typed: "  /demo",
     native: [],
     expected: ["demo:fancy", "demo:fancy-tools"],
+    prefix: "/demo",
   },
   {
     title: "puts a skill's aliases in the place of Pi's own row of it and keeps Pi's other rows",
     typed: "/demo",
     native: ["demo:ship", "skill:demo-fancy", "skill:my-demo"],
     expected: ["demo:ship", "demo:fancy", "skill:my-demo", "demo:fancy-tools"],
+    prefix: "/demo",
   },
   {
     title: "keeps Pi's own row of a skill when no alias of it matches",
-    typed: "/demo-fancy",
+    typed: "/fancy-t",
     native: ["skill:demo-fancy", "skill:demo-fancy-tools"],
-    expected: ["skill:demo-fancy", "skill:demo-fancy-tools"],
+    expected: ["skill:demo-fancy", "demo:fancy-tools"],
+    prefix: "/fancy-t",
   },
   {
     title: "puts an alias typed in full first",
     typed: "/fancy",
     native: ["skill:fancy-notes", "skill:demo-fancy"],
     expected: ["fancy", "skill:fancy-notes", "demo:fancy", "demo:fancy-tools"],
+    prefix: "/fancy",
   },
 ]) {
   test(`the menu ${title}`, async () => {
@@ -2258,7 +2263,7 @@ for (const { title, typed, native, expected } of [
     // assert
     assert.deepStrictEqual(suggestions, {
       items: expected.map((value) => ({ value, label: value })),
-      prefix: native.length === 0 ? typed.trimStart() : typed,
+      prefix,
     });
   });
 }

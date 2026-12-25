@@ -63,7 +63,7 @@ function menuDescription({ description, argumentHint }: AliasMenuText): string |
 }
 
 /**
- * Whether `alias` is the name of a command with only the separators changed.
+ * Checks whether `alias` is a command's name with only the separators changed.
  * Pi joins a command's name with dots on Windows, where the alias has colons.
  */
 function isRespelledCommand(alias: string, target: PluginAliasTarget): boolean {
