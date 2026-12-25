@@ -6,6 +6,7 @@ import { describe, test } from "node:test";
 import { finishRefresh } from "../../features/lib/picker-inspection.ts";
 import {
   isControlRow,
+  messageText,
   openPicker,
   pickerControls,
   pickerHints,
@@ -920,4 +921,28 @@ describe("post-install inspection", () => {
     await assert.rejects(completion, /pending inspection/u);
     assert.equal(release.mock.callCount(), 0);
   });
+});
+
+describe("the text on the page of a message", () => {
+  test("joins every row up to the scope", () => {
+    // act
+    const text = messageText(["‹ Message", "One warning", "and its end.", "Scope: [user]", "/x"]);
+
+    // assert
+    assert.equal(text, "One warning and its end.");
+  });
+
+  for (const [name, rows] of [
+    ["another page", ["‹ app", "Text.", "Scope: [user]"]],
+    ["a page without a text", ["‹ Message", "Scope: [user]"]],
+    ["a page that shows no scope", ["‹ Message", "Text."]],
+  ] as const) {
+    test("refuses " + name, () => {
+      // act
+      const read = () => messageText(rows);
+
+      // assert
+      assert.throws(read, assert.AssertionError);
+    });
+  }
 });

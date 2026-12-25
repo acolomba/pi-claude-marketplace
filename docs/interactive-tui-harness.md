@@ -54,6 +54,12 @@ Run `node scripts/tui-compare.mjs --case E2,K3,K10-fresh,K10-reopen,R14-long`. B
 
 The marketplace summary on the pin lists installations in insertion order. D-PBT-07 requires alphabetical names in Pi. K10-fresh installs `lib` before `app` and opens a new browser. K10-reopen installs `app` while browsing. Both must show `app, lib` in Pi. R14-long checks the same behavior for a long list after the refresh. The comparison keeps the raw rows and records the exact name change in `run.json`. On narrow screens it checks where the alphabetical text is clipped. The adjustment applies only to those summaries.
 
+### Compare the result of an operation
+
+A result takes at most two rows above the footer, and the page stays where it was. When a result does not fit, its first row starts with `See Messages.` and Messages holds the whole text. The reference launcher gives the pin the same lines as Pi in the same order, and the rows must match. R13-overflow and R14-long then open the message and scroll to its end.
+
+A successful result disappears on the next input or after ten seconds. The routes send their keys sooner, so no comparison sees a result go by itself. The scenario of G12-fade checks that in Pi, and the unit tests check the ten seconds with a mocked clock.
+
 ### Replay a restored refusal
 
 To replay only the restored 60×20 dark terminal with color, run this command.
@@ -82,7 +88,7 @@ Pi leaves unused dependencies installed while the Prune option is hidden. The pi
 
 For each removal form, `N-expected.json` shows the initial checked value. `N-removal-0.json` through `N-removal-2.json` record the three inputs and resulting frames. The `removal` entry in `run.json` links each input to its before and after frames. Retire these extra keys when the option ships in Phase 5. Check both choices then, with Prune on by default.
 
-To test a terminal without inverse styling, run `node scripts/tui-compare.mjs --case M3-plain-cancel,M3-plain-confirm`. Both hosts use `FORCE_COLOR=0` and `TERM=xterm-256color`. The ordinary monochrome comparison keeps inverse styling. On the plain prompt, the pin shows identical choices after each arrow key. Pi replaces one space with `❯` at column 3 for Cancel or column 13 for Uninstall. This is the only prompt difference that D-PBT-06 allows. Compare the raw frames before Enter and the destination after Enter. Left must restore Cancel.
+To test a terminal without inverse styling, run `node scripts/tui-compare.mjs --case M3-plain-cancel,M3-plain-confirm`. Both hosts use `FORCE_COLOR=0` and `TERM=xterm-256color`. The ordinary monochrome comparison keeps inverse styling. On the plain prompt, the pin shows identical choices after each arrow key. Pi replaces one space with `❯` at column 3 for Cancel or column 13 for Uninstall. This is the only prompt difference that D-PBT-06 allows. Compare the raw frames before Enter and the destination after Enter. Left must restore Cancel. The question before `Clear messages ^L` has the same rule, and `Clear` is its second choice.
 
 Case L5 uses the same terminal for a search, its result and the install form. Those parts have a marker on both sides, so the comparison allows no difference there. Neither side draws a caret in the field.
 

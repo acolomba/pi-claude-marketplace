@@ -18,7 +18,8 @@ The letters of the inventory rows G, N, F, R and S are taken by older cases, so 
 | Feature | Cases |
 | --- | --- |
 | [reload-now.feature](../../../features/plugin/tui/reload-now.feature) | Z1-key, Z2-click, Z3-settings, Z4-busy |
-| [messages.feature](../../../features/plugin/tui/messages.feature) | G1-empty, G2-list, G3-scope, G4-page, G5-gone, G6-dismiss, G7-many, G8-reopen |
+| [messages.feature](../../../features/plugin/tui/messages.feature) | G1-empty, G2-list, G3-scope, G4-page, G5-gone, G6-dismiss, G7-many, G8-reopen, G9-cancel, G10-clear, G11-error, G12-fade |
+| [install-results.feature](../../../features/plugin/tui/install-results.feature) | R8, R13-overflow and R14-long, changed in 03-03 |
 
 The scenario "An empty search field passes the tab keys to the tabs" in search.feature (N3) now ends the same way on the pin and in Pi, because both have Settings behind Browse.
 
@@ -29,14 +30,14 @@ The scenario "An empty search field passes the tab keys to the tabs" in search.f
 | Rule | What it does to the frame of the pin | Due | Ends with |
 | --- | --- | --- | --- |
 | `hiddenTabs`: Pending | Takes the tab out of the full strip. In the compact strip it corrects the place and the total. | 7 | Phase 7 |
-| `Clear messages ^L` in the row of controls | Takes it out. At 60 and 61 columns it has a row of its own, and `hiddenRows` omits that row. | 4 | 03-03 |
 | `stageSettings` | Omits `Autoapply` (7), `Import`, `Reset` and `Help` (8) on Settings, each with its second row. | 7 and 8 | Phases 7 and 8 |
 | `Fetch` on the page of a remote or partial plugin | Omits the row. | 4 | 03-05 |
-| D-PBT-05, the prompt of a long result | Compares the page that Pi opens with the text of the pin. | 4 | 03-03 |
 
 A selected tab always stays in the strip, so a pin that stands on a hidden tab fails the comparison. A rule that is due in Phase 4 and still there after the last plan of this phase fails the phase.
 
-Gone since Phase 2: the rule that rewrote the strip as one text, the rule that read `Changes applied. Reload now ^R` as the old sentence, and the rule for `Settings`. With 03-02 the rule that hid the tab Messages and its count is gone too, so every frame compares the count.
+Gone since Phase 2: the rule that rewrote the strip as one text, the rule that read `Changes applied. Reload now ^R` as the old sentence, and the rule for `Settings`. With 03-02 the rule that hid the tab Messages and its count is gone too, so every frame compares the count. 03-03 ended the rule for `Clear messages ^L` and D-PBT-05, the automatic page of a long result. No rule for Messages is left.
+
+D-PBT-06, the marker of a question without inverse styling, now reads the words of both buttons and covers Clear messages too. The spare row for the later `Reinstall`, due in Phase 5, applies to R13-overflow and R14-long as well, because they now end on the same page as R11 and R14-short.
 
 The pin has more tabs and more rows in Settings, so it needs more keys to reach the same page. On a hidden tab it gets the same key again. On Settings it gets Down until the marker is on `Reload now`. Each of these steps is saved beside the numbered one, as `N-shown-1` and so on, with its frame, its input and its check for a new frame. Only a key can do this. A pointer event that lands on a hidden tab stops the comparison.
 
@@ -80,8 +81,20 @@ Project marketplace `tools` offers `app`, `lib` and `lint`. User marketplace `ex
 | G6-dismiss | Dismissing a message removes that one alone | Three results. Dismissing the second leaves two, and the marker is on the third. Dismissing that last row leaves one with the marker. The strip counts along. |
 | G7-many | Messages keeps every result and counts more than a hundred as 100+ | Space on `lib` in Installed 101 times, each after the result of the one before. The strip says `Messages (100)`, then `Messages (100+)`. `End` marks the first result, and the range is `87–101 of 101`. |
 | G8-reopen | Messages survive closing the browser and end with a reload | Installing `app` leaves a message. Pi only: after closing the browser, a typed command and opening it again, the message is there. After a reload of Pi there is none, and no reload notice. |
+| G9-cancel | Clearing the messages asks first and starts on Cancel | Two results. Ctrl+L asks `Clear all messages?`, says `Delete all 2 messages of the history.`, and has Cancel selected. Enter returns to the same marked message, and nothing is gone. Asked again, Right selects Clear and Escape returns with both messages. |
+| G10-clear | Clear empties the history and leaves the plugins alone | Installing `app` leaves a message. Ctrl+L, Right and Enter: the strip says `Messages`, the list has its empty text, the control is gone, and there is no result. `app` stays installed. |
+| G11-error | An error stays until its page changes, a success until the next key | Uninstalling Base of `app` gives `⊘ app stays installed: uninstall it from Local too.` on its page. Down keeps it, Escape removes it. Space on `fmt` gives `✓ Disabled fmt.`, and Down removes it. |
+| G12-fade | The result of a finished action disappears after ten seconds | Pi only. Space on `lib` gives `✓ Disabled lib.` Without input it is gone within 15 seconds. The rows, the marker and `Messages (1)` stay. |
 
-The route of G7-many in the comparison stops at Installed with `Messages (100+)`. On the pin the list has one row less at 60 and 61 columns, because `Clear messages ^L` takes a row of its own there. 03-03 adds that control, and then the route can open the list too.
+Three older cases changed with them. All use the plugin `app` with two agents of one name, or a marketplace that Pi cannot read after the write.
+
+| ID | What it now shows |
+| --- | --- |
+| R13-overflow | At 60 by 20 the result has two rows, `✓ See Messages. Installed app. …`, and the page of `app` stays. Messages then shows the last warning at the end of the text. |
+| R14-long | The same after Down during the refresh, in a wide and in a narrow terminal. |
+| R8 | Pi only. The refresh after the install fails. The result ends with `Could not refresh the browser. Close it and try again.` The page and the list stay, and Messages has both sentences in one message. |
+
+The route of G7-many opens the list and goes to its end. No step of a route waits without input, so the route of G12-fade ends the result with Down. The route of R8 stops before the failed refresh.
 
 ### Fault runs of Messages
 
@@ -95,6 +108,13 @@ The route of G7-many in the comparison stops at Installed with `Messages (100+)`
 | G6-dismiss | 13 | lost sibling | the message of `lint` is gone too |
 | G7-many | 10 | wrong total | `Messages (9)` instead of `Messages (100+)` |
 | G8-reopen | 11 | lost result | no count in the strip after the browser opened again |
+| G9-cancel | 14 | lost focus | no `❯` on the message after Cancel |
+| G10-clear | 9 | wrong total | `Messages (9)` instead of `Messages` |
+| G11-error | 18 | lingering result | the error still stands on the list |
+| G12-fade | 8 | lost result | no `✓ Disabled lib.` before the wait |
+| R8 | 11 | lost result | no result on the page after the failed refresh |
+| R13-overflow | 34 | lost final warning | the message without its last warning |
+| R14-long | 52 | lost final warning | the message without its last warning |
 
 ## Inventory rows
 
@@ -110,17 +130,17 @@ The route of G7-many in the comparison stops at Installed with `Messages (100+)`
 | G6, a row of Messages | Cases G2-list and G3-scope. Unit in `browser/message-rows.test.ts` for a message of two scopes and a long text. |
 | G7, the command in the second line | Case G2-list for one command. Unit in `browser/message-rows.test.ts` for several. Phase 4 for the batches that make them. |
 | G8, newest first | Cases G2-list and G7-many. |
-| G9, `Clear messages ^L` | 03-03 |
-| G10, the question before Clear | 03-03 |
+| G9, `Clear messages ^L` | Cases G9-cancel and G10-clear. G3-scope shows it while the scope has no message, G1-empty and G10-clear show that it goes with the last message. Unit in `browser/plugin-browser.test.ts`: its row of the `TUI-S83` table for the click. |
+| G10, the question before Clear | Cases G9-cancel and G10-clear. Unit in `browser/plugin-browser.test.ts`: the arrows, Tab, both buttons, one message, and that Clear adds neither a message nor a result. |
 | G11, the page of a message | Cases G4-page, G5-gone and G6-dismiss for the text, `Open plugin` and `Dismiss message`. Unit in `browser/plugin-browser.test.ts`, under "the page of a message" and "Open plugin", for several lines and for scrolling. 03-06 for `Open marketplace`, 03-07 for `Retry`. |
 | G12, the empty text | Cases G1-empty and G3-scope. |
 | G13, `Open marketplace` | 03-06 |
 | G14, the fixture of 105 messages | Not used. G7-many makes 101 real results. |
-| N1, a success clears | 03-03 |
-| N2, an error stays until its page changes | 03-03 |
+| N1, a success clears | Cases G11-error for a key and G12-fade for the time. Unit in `browser/plugin-browser.test.ts`, titled `TUI-S61`: 9.9 and 10 seconds, a key, a paste, a click, the wheel, and a closed browser. |
+| N2, an error stays until its page changes | Case G11-error. Unit in `browser/plugin-browser.test.ts`, titled `TUI-S61`: 30 seconds without input, another page, Back, another tab, typing, the scope, and a new result. |
 | N3, `See Messages.` after an error that can be tried again | 03-07 |
-| N4, at most two rows | 03-03 |
-| N5, a long success starts with `See Messages.` | 03-03 |
+| N4, at most two rows | Cases R13-overflow and R14-long. Unit in `browser/notice-rows.test.ts`. |
+| N5, a long success starts with `See Messages.` | Cases R13-overflow and R14-long. Unit in `browser/notice-rows.test.ts`, also for a long error. |
 | N6, the notice and its click | Cases Z1-key and Z2-click. Unit in `browser/plugin-browser.test.ts`: the rows "reload notice" of the `TUI-S83` table, and the tests titled `PBO-06` for the first and last cell, a row without a due reload and a result of two rows. |
 | N7, Ctrl+R on every page while a reload is due, and only then | Cases Z1-key and Z3-settings. Unit in `browser/plugin-browser.test.ts`, titled `PBO-06`: a list, a search field and a page, with and without a change. |
 | N8, which results make a reload due | 03-05 for Fetch. For the other commands: unit in `browser/plugin-browser.test.ts`, "a result with reload … counts after the browser closed". |
@@ -147,6 +167,7 @@ The route of G7-many in the comparison stops at Installed with `Messages (100+)`
 | Z3-settings: the pin needs three more Down keys to reach `Reload now` | The rows above it come in Phases 7 and 8. |
 
 | At an odd number of rows the pin leaves out the spare row of a list only when every message takes two rows. Pi looks only at the messages in view | PBC-07: Pi must not format every message to draw a page. No case has such a list, so no frame differs. |
+| The pin keeps the timer of a result from the end of the operation. Pi starts it with the first frame that shows the result | A terminal below 60 by 20 hides the result, and the user must be able to read it. No compared frame depends on it. |
 | The pin starts each browser without messages and has one fixed catalog | G5-gone and G8-reopen run in Pi from the step that needs more. |
 
 No count in the strip differs between the pin and Pi in any compared frame.
@@ -160,6 +181,8 @@ No tool checks these sentences as a whole. Each row says where to look.
 | PBO-06. The browser must never drop the reload notice before Pi has reloaded, and no text may claim a reload that did not happen | `browser-session.ts` has no code that clears the flag. Case Z4-busy, and the unit tests in `register.test.ts` titled `PBO-06`. Only Pi itself prints that it reloaded |
 | PBO-06. No text may ask the user to restart Pi (NFR-2) | The refusal names Reload now and `/reload`. The notice and Settings name Reload now |
 | PBO-04. A message must never hold a credential, and its content must never reach a file, a session entry or the debug log | `report` in `plugin-browser.ts` is the only code that makes a message. It sends every line and command through `shownText`. Unit in `browser/shown-command.test.ts`, and "a refusal with credentials and paths" in `browser/plugin-browser.test.ts`. `browser-session.ts` and `message-rows.ts` import no file, session or log function |
+| PBO-04. A shortened, timed out or replaced result must never hide a failure | `noticeRows` puts the mark first, so no cut takes it. Only a success starts the timer. `mutate` stores the message through `report` before it draws the result, and only `Dismiss message` and `Clear` remove one. Cases R8, R13-overflow and G11-error. Unit in `browser/notice-rows.test.ts` |
+| PBO-04. A user must never lose the history by one key | `Ctrl+L` only opens a question, and Cancel is selected. `clear` has one caller, the button `Clear`. Cases G9-cancel and G10-clear |
 | PBO-04. The browser must never run the command that a message shows, and no function takes such a text as input for an operation | `Open plugin` reads `selection`, which holds typed values. `commands` is read in `message-rows.ts` only |
 
 ## Pi only
@@ -172,6 +195,7 @@ The pin draws screens and has no Pi behind it. It cannot show these results, so 
 | A busy Pi refuses, and the text names the next step | Case Z4-busy. Unit in `handlers/plugin/reload.test.ts` for both texts. |
 | The notice survives closing the browser and a refused, rejected or empty reload, and ends with a new load of the extension | Case Z4-busy. Unit in `register.test.ts`, titled `PBO-06`. |
 | The browser asks for the reload once, and only after its view is gone and its last operation has ended | Unit in `handlers/plugin/browse.test.ts`, titled `PBO-06`. Today no key but Ctrl+C works during an operation, so a reload during one cannot start. 03-04 opens the browser for keys then and must test that order. |
+| A failed refresh keeps the old lists, and each operation still reads its offer again before it acts (T-03-12) | Case R8. Unit in `browser/plugin-browser.test.ts`, "a refresh that fails after an operation", and in `handlers/plugin/browse.test.ts`: an offer that changed after the failed refresh is refused. |
 | A reload that fails halfway | Not proved. Pi has no way to force it, so a unit test only covers that the notice stays when `reload()` rejects. |
 
 ## Evidence
@@ -209,3 +233,19 @@ All runs were on 2026-12-24 on Linux. The comparison ran on revision `8c11be2f`,
 | Ledger | 199 rows, and the replay of the reports is equal to it. Eight rows are new. Of the older rows only N3 changed, because it now crosses Messages |
 
 The first full run of the shared scenarios found N3: Shift+Tab from Settings now reaches Messages before Marketplaces. The scenario now reads the empty text of Messages there (`809f8660`).
+
+### Feedback, its time, and Clear messages
+
+All runs were on 2026-12-24 on Linux, on revision `0861d36c`. The commits after it change a unit test, the ledger, the harness guide and planning files.
+
+| Check | Result |
+| --- | --- |
+| `tui-scenarios.mjs` | 160 of 160 shared scenarios on the pin |
+| `tui-compare.mjs --self-test` | 39 of 39. The test of the long result page is gone with its rule |
+| `tui-compare.mjs`, every case at its default size and at 60 by 20 | 372 of 372 cells, 4,910 steps, none failed. Four parts: `/var/tmp/pbt/pi-tui-compare-xBrmoC`, `-dXtTRd`, `-gGiWKz` and `-GZUriA` |
+| `tui-compare.mjs`, five more sizes in dark, light and monochrome, and the default size | 16 cells each for G9-cancel, G10-clear, G2-list, G3-scope, R13-overflow, R14-long, R14-short and G11-error, all matched |
+| Cucumber with faults | adapter 197 of 197 and builtin 6 of 6 fail with an assertion at their named step |
+| Cucumber without faults | adapter 197 of 197, builtin 6 of 6. Reports of both runs: `/var/tmp/pbt/browser-cases.duBVbu` |
+| Ledger | 203 rows, and the replay of the reports is equal to it. Four rows are new. R8, R13-overflow, R14-long, G2-list and G3-scope have a new digest, because their steps changed. In 129 other rows only the line of the assertion moved |
+
+The full matrix of every case (`--all`) was not run. The last plan of this phase runs it.
