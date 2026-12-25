@@ -278,6 +278,16 @@ const ROWS: ReadonlyArray<{
     features: ["array-assignment"],
   },
   {
+    text: "a[;b[;c[1]=(x);d[",
+    commands: [
+      command(words("a[")),
+      command(words("b[")),
+      command(words("c[1]=(x)")),
+      command(words("d[")),
+    ],
+    features: ["array-assignment"],
+  },
+  {
     text: "rm !(keep) @(a|b) *(c) +(d) ?(e)",
     commands: [command(words("rm !(keep) @(a|b) *(c) +(d) ?(e)"))],
     features: ["extended-glob"],

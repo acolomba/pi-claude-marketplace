@@ -45,6 +45,7 @@ for (const { name, reply } of [
   },
   { name: "content of another kind", reply: { content: [{ type: "image" }] } },
   { name: "no content", reply: { content: [] } },
+  { name: "a kind of its own", reply: { content: [], kind: "unanswered" } },
 ]) {
   test(`gives back an answer with ${name}`, async () => {
     // arrange
@@ -54,7 +55,7 @@ for (const { name, reply } of [
     const outcome = await callMcpTool(bus, REQUEST);
 
     // assert
-    assert.deepStrictEqual(outcome, { kind: "result", ...reply });
+    assert.deepStrictEqual(outcome, { ...reply, kind: "result" });
   });
 }
 

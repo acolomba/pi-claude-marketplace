@@ -44,6 +44,7 @@ describe("isAgentSubagentCall", () => {
     { label: "a resume action", input: { agent: "x", action: "resume", id: "r", message: "m" } },
     { label: "a steer action", input: { agent: "x", action: "steer", id: "r", message: "m" } },
     { label: "a named workflow", input: { agent: "x", workflow: "parallel" } },
+    { label: "the workflow of the reply", input: { agent: "x", workflow: true } },
     { label: 'workflow "False"', input: { agent: "x", workflow: "False" } },
     { label: "a tasks list with one task", input: { agent: "x", tasks: [{}] } },
     { label: "a chain with one step", input: { agent: "x", chain: [{}] } },

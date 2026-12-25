@@ -157,6 +157,17 @@ test("D-RG7-02: a value with a slash that names no registry model is read as a n
   assert.deepStrictEqual(choice, UNKNOWN);
 });
 
+test("D-RG7-02: a claude- id with no canonical name matches a registry id spelled the same way", () => {
+  // arrange
+  const snapshot = snapshotOf(["vendor/claude-Nova-1.2"], ["vendor"], undefined);
+
+  // act
+  const choice = resolveClaudeModel("claude-Nova-1.2", snapshot);
+
+  // assert
+  assert.deepStrictEqual(choice, chosen("vendor/claude-Nova-1.2"));
+});
+
 test("D-RG7-02: a claude- id with no canonical name matches a registry id with a dot between digits", () => {
   // arrange
   const snapshot = snapshotOf(

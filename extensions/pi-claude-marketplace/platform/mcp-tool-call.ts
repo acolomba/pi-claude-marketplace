@@ -90,7 +90,7 @@ function readAnswer(answer: unknown): McpToolAnswer {
       return callFailed("bad_answer");
     }
 
-    return answer.ok ? { kind: "result", ...answer.result } : failureOf(answer.error.message);
+    return answer.ok ? { ...answer.result, kind: "result" } : failureOf(answer.error.message);
   } catch {
     // A getter of the answer can throw.
     return callFailed("bad_answer");

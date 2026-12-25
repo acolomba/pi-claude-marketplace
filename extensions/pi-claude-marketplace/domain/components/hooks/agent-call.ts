@@ -31,7 +31,7 @@ function namesText(value: unknown): boolean {
 }
 
 function namesWorkflow(value: unknown): boolean {
-  return namesText(value) && value !== "false";
+  return value === true || (namesText(value) && value !== "false");
 }
 
 function holdsSteps(value: unknown): boolean {
@@ -78,8 +78,7 @@ export function startsWorkflowChildren(input: unknown): boolean {
   return (
     isFields(input) &&
     !namesText(input.action) &&
-    (input.workflow === true ||
-      namesWorkflow(input.workflow) ||
+    (namesWorkflow(input.workflow) ||
       holdsSteps(input.tasks) ||
       holdsSteps(input.chain) ||
       holdsScript(input.options))

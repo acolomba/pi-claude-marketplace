@@ -78,7 +78,7 @@ export interface ModelRef {
   readonly id: string;
 }
 
-/** The mapped id of a value and the canonical Claude name of that id, if it has one. */
+/** The folded mapped id of a value and the canonical Claude name of that id, if it has one. */
 interface MappedName {
   readonly mapped: string;
   readonly name: string | undefined;
@@ -126,7 +126,9 @@ function mappedName(value: string): MappedName | undefined {
     ? value.slice(0, -LONG_CONTEXT_SUFFIX.length)
     : value;
   const mapped = aliasModel(value) ?? fullModelId(plain);
-  return mapped === undefined ? undefined : { mapped, name: canonicalModelName(mapped) };
+  return mapped === undefined
+    ? undefined
+    : { mapped: foldedId(mapped), name: canonicalModelName(mapped) };
 }
 
 function namesModel(id: string, { mapped, name }: MappedName): boolean {

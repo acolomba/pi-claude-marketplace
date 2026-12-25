@@ -160,7 +160,9 @@ const REDIRECT_OPERATORS = [
   ">",
 ];
 
-const ASSIGNMENT_HEAD = /[A-Za-z_]\w*(?:\[[^\]\s]*\])?\+?=/y;
+const ASSIGNMENT_NAME = /[A-Za-z_]\w*/y;
+const ASSIGNMENT_OPERATOR = /\+?=/y;
+const SUBSCRIPT_STOP = /[\]\s]/g;
 const HEREDOC_SUBSTITUTION_HEAD = /\$\(cat[ \t]*<<[ \t]*(?:'(\w+)'|"(\w+)"|\\(\w+))\n/y;
 const VARIABLE_NAME = /[A-Za-z_]\w*|[\d?$#@*!-]/y;
 const DIGITS = /^\d+$/;
@@ -176,6 +178,9 @@ class ShellLexer {
   private pending: PendingHeredoc[] = [];
   private uses: VariableUse[] = [];
   private assignmentValue = false;
+  // The last subscript scan: where it started and where it stopped.
+  private scanFrom = 0;
+  private scanStop = -1;
   // Whether the innermost `(` list is a substitution's, and whether it may be
   // one that only prints a quoted heredoc.
   private inSubstitution = false;
@@ -785,10 +790,9 @@ class ShellLexer {
     const outer = this.uses;
     const outerValue = this.assignmentValue;
     this.uses = [];
-    ASSIGNMENT_HEAD.lastIndex = this.i;
     const word: WordState = {
       start: this.i,
-      assignmentEnd: ASSIGNMENT_HEAD.test(this.src) ? ASSIGNMENT_HEAD.lastIndex : -1,
+      assignmentEnd: this.assignmentEndAt(this.i),
       braces: 0,
       list: false,
     };
@@ -801,6 +805,39 @@ class ShellLexer {
     this.uses = outer;
     this.assignmentValue = outerValue;
     return { text: this.src.slice(word.start, this.i), variables };
+  }
+
+  // Where the `NAME=`, `NAME+=`, or `NAME[...]=` at `at` ends; -1 when none is there.
+  private assignmentEndAt(at: number): number {
+    ASSIGNMENT_NAME.lastIndex = at;
+    if (!ASSIGNMENT_NAME.test(this.src)) {
+      return -1;
+    }
+
+    let end = ASSIGNMENT_NAME.lastIndex;
+    if (this.src[end] === "[") {
+      end = this.subscriptStop(end + 1);
+      if (this.src[end] !== "]") {
+        return -1;
+      }
+
+      end++;
+    }
+
+    ASSIGNMENT_OPERATOR.lastIndex = end;
+    return ASSIGNMENT_OPERATOR.test(this.src) ? ASSIGNMENT_OPERATOR.lastIndex : -1;
+  }
+
+  // The first `]` or blank at or after `from`, or the end of the text. The last
+  // answer serves each start that its scan passed, so many `[` cost one scan.
+  private subscriptStop(from: number): number {
+    if (from < this.scanFrom || from > this.scanStop) {
+      SUBSCRIPT_STOP.lastIndex = from;
+      this.scanFrom = from;
+      this.scanStop = SUBSCRIPT_STOP.exec(this.src)?.index ?? this.src.length;
+    }
+
+    return this.scanStop;
   }
 
   private wordPart(word: WordState): boolean {
