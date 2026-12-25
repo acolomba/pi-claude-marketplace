@@ -6210,6 +6210,7 @@ function foregroundRuntime(main?: HooksHost): HooksRuntime {
       host: () => main,
       isOpen: () => true,
       marks: { started: false, ended: false },
+      ended: new AbortController().signal,
     },
   });
   runtime.advanceGeneration();

@@ -3322,6 +3322,7 @@ describe("stop notices (D-PG5-13)", () => {
           host: () => (pi === undefined ? undefined : { pi, ctx }),
           isOpen: () => true,
           marks: { started: false, ended: false },
+          ended: new AbortController().signal,
         },
       }),
     };

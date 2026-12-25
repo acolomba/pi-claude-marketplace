@@ -3,6 +3,7 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import path from "node:path";
 import { describe, test, type TestContext } from "node:test";
+import { setImmediate, setTimeout as delay } from "node:timers/promises";
 
 import { SessionManager } from "@earendil-works/pi-coding-agent";
 
@@ -136,7 +137,11 @@ function childOf(
       await hooks.attach(pi, asker);
       await fire("session_start", { type: "session_start", reason: "startup" });
     },
-    run: (agentTag = tagOf("demo:runner")) => fire("before_agent_start", runStart(agentTag)),
+    async run(agentTag = tagOf("demo:runner")) {
+      const answers = await fire("before_agent_start", runStart(agentTag));
+      await fire("agent_start", { type: "agent_start" });
+      return answers;
+    },
     shutdown: () => fire("session_shutdown", { type: "session_shutdown", reason: "quit" }),
   };
 }
@@ -632,6 +637,65 @@ describe("reports", () => {
       { afterNewLoad: undefined, expectedAgain: true },
     );
     assert.deepStrictEqual(hooks.reports.of("child-1"), { ...afterShutdown, closed: false });
+  });
+
+  test("D-FCH-02: the end of a stopped child's session ends its slow start hook and waits until its run started", async (t) => {
+    // arrange
+    const { cwd, log, hooks } = await mainSession(t);
+    await install("user", cwd, {
+      slow: {
+        SubagentStart: [{ hooks: [{ type: "command", command: `echo up > '${log}'; sleep 30` }] }],
+      },
+    });
+    const child = childOf(hooks, cwd, "child-1");
+    await child.load();
+    const order: string[] = [];
+    const run = child.fire("before_agent_start", runStart(tagOf("demo:runner"))).then(() => {
+      order.push("hooks ended");
+    });
+    while ((await readFile(log, "utf8").catch(() => "")) === "") {
+      await delay(20);
+    }
+
+    // act
+    const end = child.shutdown().then(() => {
+      order.push("session ended");
+    });
+    await run;
+    await setImmediate();
+    order.push("run starts");
+    await child.fire("agent_start", { type: "agent_start" });
+    await end;
+
+    // assert
+    assert.deepStrictEqual(order, ["hooks ended", "run starts", "session ended"]);
+    assert.strictEqual(hooks.reports.of("child-1")?.closed, true);
+  });
+
+  test("D-FCH-02: the end of a child's session waits one second at most for a run that never starts", async (t) => {
+    // arrange
+    const { cwd, log, hooks } = await mainSession(t);
+    await install("user", cwd, { guard: guardHooks(log) });
+    const child = childOf(hooks, cwd, "child-1");
+    await child.load();
+    await child.fire("before_agent_start", runStart(tagOf("demo:runner")));
+    t.mock.timers.enable({ apis: ["setTimeout"] });
+    let ended = false;
+    const end = child.shutdown().then(() => {
+      ended = true;
+    });
+    await setImmediate();
+
+    // act
+    t.mock.timers.tick(999);
+    await setImmediate();
+    const beforeLimit = ended;
+    t.mock.timers.tick(1);
+    await end;
+
+    // assert
+    assert.strictEqual(beforeLimit, false);
+    assert.strictEqual(ended, true);
   });
 
   test("D-FCH-04: a new load of a session keeps the reports of the other children", async (t) => {

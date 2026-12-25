@@ -1664,6 +1664,7 @@ function foregroundChild(overrides: Partial<ForegroundChild> = {}): ForegroundCh
     host: () => undefined,
     isOpen: () => true,
     marks: { started: false, ended: false },
+    ended: new AbortController().signal,
     ...overrides,
   };
 }
@@ -1907,4 +1908,23 @@ test("D-FCH-04: a runtime hands out the child reports it was given", () => {
   // assert
   assert.strictEqual(runtime.childReports, childReports);
   assert.strictEqual(createHooksRuntime().childReports, undefined);
+});
+
+test("D-FCH-02: only a foreground child has a signal that ends its start hooks with its session", () => {
+  // arrange
+  const { signal } = new AbortController();
+
+  // act
+  const signals = [
+    createHooksRuntime({ foreground: foregroundChild({ ended: signal }) }),
+    createHooksRuntime(),
+    createHooksRuntime({ backgroundChild: true }),
+  ].map(({ startSignal }) => startSignal);
+
+  // assert
+  assert.deepStrictEqual(
+    signals.map((given) => given === signal),
+    [true, false, false],
+  );
+  assert.deepStrictEqual(signals.slice(1), [undefined, undefined]);
 });

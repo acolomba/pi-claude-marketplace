@@ -507,6 +507,15 @@ async function resolveChildRoot(
   return true;
 }
 
+// D-FCH-02: Pi gives a session no signal before its run starts, so the start
+// hooks of a foreground child get the one that its session's end aborts.
+function startContext(runtime: HooksRuntime, ctx: ExtensionContext): ExtensionContext {
+  const { startSignal } = runtime;
+  return startSignal === undefined
+    ? ctx
+    : (Object.create(ctx, { signal: { value: startSignal } }) as ExtensionContext);
+}
+
 // HEVT-05: the context part of a child's SubagentStart hooks. A run that
 // rejects gives no part (NFR-2).
 async function subagentStartPart(
@@ -519,7 +528,7 @@ async function subagentStartPart(
   try {
     return hookContextPart(
       "SubagentStart",
-      await runSubagentStart(runtime, pi, ctx, executor, start),
+      await runSubagentStart(runtime, pi, startContext(runtime, ctx), executor, start),
     );
   } catch (error: unknown) {
     hookDebugLog(`SubagentStart: hook run failed: ${errorMessage(error)}`);
@@ -1633,8 +1642,8 @@ async function prepareSessionStartDataDirs(
   return true;
 }
 
-// Whether `promise` settles within `ms`. The timer never outlives the race.
-async function settlesWithin(promise: Promise<unknown>, ms: number): Promise<boolean> {
+/** Whether `promise` settles within `ms`. The timer never outlives the race. */
+export async function settlesWithin(promise: Promise<unknown>, ms: number): Promise<boolean> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const elapsed = new Promise<boolean>((resolve) => {
     timer = setTimeout(() => {

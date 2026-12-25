@@ -35,7 +35,7 @@ import { hookDebugLog } from "../../shared/debug-log.ts";
 import { errorMessage } from "../../shared/errors.ts";
 
 import { HOOK_AGENT_PREFIX } from "./agent-delegation.ts";
-import { createHooksHydration } from "./event-router.ts";
+import { createHooksHydration, settlesWithin } from "./event-router.ts";
 import { createHooksRuntime } from "./runtime.ts";
 
 import type {
@@ -76,6 +76,10 @@ export interface ChildHooks {
   readonly attach: AttachChildHooks;
   readonly reports: ChildReports;
 }
+
+// How long the end of a stopped child's session waits for the run that its
+// start hooks held up. pi-subagents bounds the whole end at 5 seconds.
+const HELD_RUN_WAIT_MS = 1_000;
 
 // D-FCH-04: how many closed reports and decided lanes stay, the newest ones.
 const MAX_KEPT = 256;
@@ -211,6 +215,9 @@ export function createChildHooks(deps: ChildHooksDeps): ChildHooks {
     let registered = false;
     let decidedOnce = false;
     let lane: OpenLane | undefined;
+    const ending = new AbortController();
+    let heldRun = Promise.resolve();
+    const runWaiters: Array<() => void> = [];
     const runtime = createHooksRuntime({
       foreground: {
         root: {
@@ -222,6 +229,7 @@ export function createChildHooks(deps: ChildHooksDeps): ChildHooks {
         host: deps.host,
         isOpen: () => lane !== undefined,
         marks,
+        ended: ending.signal,
       },
       childReports: reports,
     });
@@ -262,16 +270,36 @@ export function createChildHooks(deps: ChildHooksDeps): ChildHooks {
       }
     }
 
+    // A child can be stopped while its start hooks hold up its run. Pi applies
+    // that stop when the run starts, and only while the session stands. So the
+    // session's end stops the hooks and waits until the run started, or the
+    // stopped child would still send model requests.
+    async function endLane(): Promise<void> {
+      if (lane === undefined) {
+        return;
+      }
+
+      closeReport(lane);
+      ending.abort();
+      await settlesWithin(heldRun, HELD_RUN_WAIT_MS);
+    }
+
     pi.on("session_start", forgetFormerLoad);
-    pi.on("before_agent_start", decide);
+    pi.on("before_agent_start", (event, ctx) => {
+      heldRun = new Promise((resolve) => {
+        runWaiters.push(resolve);
+      });
+      decide(event, ctx);
+    });
+    pi.on("agent_start", () => {
+      for (const release of runWaiters.splice(0)) {
+        release();
+      }
+    });
+    pi.on("session_shutdown", endLane);
     await createHooksHydration(runtime, deps.hydration).registerHooksBridge(pi, {
       cwd: homedir(),
       isBackgroundRun: createSubagentBus(pi.events).isBackgroundRun,
-    });
-    pi.on("session_shutdown", () => {
-      if (lane !== undefined) {
-        closeReport(lane);
-      }
     });
     registered = true;
   }

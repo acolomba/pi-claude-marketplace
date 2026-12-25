@@ -33,6 +33,9 @@
 //   6. Collect the whole of stdout and stderr through `./stream-text.ts`. As
 //      in Claude Code, a JSON answer of any size decides (EXEC-02); only the
 //      collector's NFR-2 ceiling, far past what a hook prints, bounds it.
+//      A SubagentStart hook of a foreground child also ends when the child's
+//      session does: it settles at once as a noop, and a second ladder sends
+//      the SIGTERM and, 5s later, the SIGKILL (D-FCH-02).
 //   7. Stream stdin: attach `child.stdin.on("error", hookDebugLog)` BEFORE
 //      `child.stdin.end(payload)` so an EPIPE from a fast-exiting child
 //      cannot escape as an unhandled exception.
@@ -194,7 +197,12 @@ export async function dispatchHookExec(
     const loc = locationsFor(entry.scope, runtime.projectFolder(transCtx.cwd));
     const env = await prepareHookEnv(entry, transCtx, loc);
     const vars = hookPathVars(entry, transCtx, loc);
-    return await spawnAndCollect(entry, vars, env, stdinJson, loc, deps);
+    // D-FCH-02: a foreground child that ended starts no start hook, and its
+    // running one ends with it.
+    const stop = entry.claudeEvent === "SubagentStart" ? runtime.startSignal : undefined;
+    return stop?.aborted === true
+      ? { kind: "noop" }
+      : await spawnAndCollect(entry, vars, env, stdinJson, loc, deps, stop);
   } catch (err) {
     hookDebugLog(`exec: caught (${entry.pluginId}/${entry.claudeEvent}): ${errorMessage(err)}`);
     // D-CF5-18: a hook that cannot start blocks when it sets onFailure "block".
@@ -273,6 +281,7 @@ async function spawnAndCollect(
   stdinJson: string,
   loc: ScopedLocations,
   deps: SpawnDeps,
+  stop: AbortSignal | undefined,
 ): Promise<HookExecResult> {
   const spawnImpl = deps.spawnImpl ?? spawn;
   const plan = planSpawn(entry, vars);
@@ -301,7 +310,8 @@ async function spawnAndCollect(
   return await new Promise<HookExecResult>((resolve) => {
     let settled = false;
 
-    const ladder = installTimerLadder(asGroupLeader(child, deps), timeoutSeconds, ladderLabel);
+    const leader = asGroupLeader(child, deps);
+    const ladder = installTimerLadder(leader, timeoutSeconds, ladderLabel);
 
     // The first end of the process claims the one settle and stops the timer
     // at once; a later end finds it claimed.
@@ -312,8 +322,19 @@ async function spawnAndCollect(
 
       settled = true;
       ladder.cancel();
+      stop?.removeEventListener("abort", end);
       return true;
     };
+
+    // The session does not wait for the process, which gets the SIGTERM now.
+    function end(): void {
+      if (claim()) {
+        installTimerLadder(leader, 0, ladderLabel);
+        resolve({ kind: "noop" });
+      }
+    }
+
+    stop?.addEventListener("abort", end);
 
     const stdout = collectStreamText(
       child.stdout,

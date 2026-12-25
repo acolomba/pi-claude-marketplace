@@ -96,6 +96,8 @@ export interface ForegroundChild {
   /** Whether this child runs its own hooks. */
   readonly isOpen: () => boolean;
   readonly marks: ChildMarks;
+  /** Aborted once the child's session ends. */
+  readonly ended: AbortSignal;
 }
 
 /** D-FCH-04: a child that runs its own hooks. Its existence is the `ready` mark. */
@@ -194,6 +196,11 @@ export interface HooksRuntime {
    * the main session of a foreground child while that is open, else `own`.
    */
   readonly host: (own: HooksHost) => HooksHost;
+  /**
+   * D-FCH-02: ends the start hooks of a foreground child with its session.
+   * Undefined in every other session.
+   */
+  readonly startSignal: AbortSignal | undefined;
   /**
    * D-FCH-04: records whether a foreground child ran its own end event. A
    * turn that starts later takes the mark back. It does nothing in any other
@@ -607,6 +614,7 @@ export function createHooksRuntime({
     backgroundChild,
     foregroundChild: foreground !== undefined,
     childReports,
+    startSignal: foreground?.ended,
     childSession,
     isOpen(): boolean {
       return foreground?.isOpen() ?? true;

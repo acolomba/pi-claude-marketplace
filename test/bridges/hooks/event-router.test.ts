@@ -9766,6 +9766,7 @@ function foregroundOf(
     host: () => undefined,
     isOpen: () => true,
     marks: { started: false, ended: false },
+    ended: new AbortController().signal,
     ...overrides,
   };
 }
@@ -10286,5 +10287,40 @@ test(
     assert.deepStrictEqual(signals, ["child-hook:SIGKILL"]);
     assert.deepStrictEqual(mainState(), stateBefore);
     assert.deepStrictEqual({ ...process.env }, environmentBefore);
+  },
+);
+
+test(
+  "D-FCH-02: the start hooks of a foreground child get the signal that its session's end aborts, and its tool hooks keep Pi's",
+  { concurrency: false },
+  async (t) => {
+    // arrange
+    const { cwd } = await createHermeticEnvironment(t, "hooks-router-foreground-signal-");
+    await stageScopeHooks("project", cwd, "every", EVERY_EVENT_CONFIG);
+    const session = new AbortController();
+    const seen: unknown[] = [];
+    const { registrations } = await registerForegroundChild(t, cwd, {
+      foreground: { ended: session.signal },
+      executor: (entry, _event, ctx) => {
+        seen.push([
+          entry.claudeEvent,
+          ctx.signal === session.signal,
+          ctx.sessionManager.getSessionId(),
+        ]);
+        return Promise.resolve({ kind: "noop" });
+      },
+    });
+    const { context } = childSessionContext(cwd, undefined);
+    await startChildSession(registrations, context);
+
+    // act
+    await registeredHandler(registrations, "before_agent_start")(RUNNER_TURN, context);
+    await registeredHandler(registrations, "tool_call")(CHILD_BASH_CALL, context);
+
+    // assert
+    assert.deepStrictEqual(seen, [
+      ["SubagentStart", true, "router-child"],
+      ["PreToolUse", false, "router-child"],
+    ]);
   },
 );

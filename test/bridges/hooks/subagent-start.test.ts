@@ -310,6 +310,7 @@ for (const { title, mainCtx, notices, debug } of [
       host: () => ({ pi: mainPi, ctx: mainCtx as unknown as ExtensionContext }),
       isOpen: () => true,
       marks: { started: false, ended: false },
+      ended: new AbortController().signal,
     });
     const { executor } = recordingExecutor({
       failer: { kind: "noop", failure: { kind: "exit", stderr: "boom" } },

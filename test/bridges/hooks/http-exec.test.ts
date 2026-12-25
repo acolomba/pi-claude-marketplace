@@ -1580,6 +1580,7 @@ function foregroundRuntime(projectFolder: string, trusted: boolean) {
       host: () => undefined,
       isOpen: () => true,
       marks: { started: false, ended: false },
+      ended: new AbortController().signal,
     },
   });
   runtime.recordProjectTrust(projectFolder, trusted);

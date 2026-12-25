@@ -1051,6 +1051,7 @@ function setupForeground(answer: () => unknown, projectFolder = "/project") {
       host: () => main,
       isOpen: () => true,
       marks: { started: false, ended: false },
+      ended: new AbortController().signal,
     },
   });
   const { requests: childRequests, run } = setup(() => undefined, "/elsewhere", [], runtime);

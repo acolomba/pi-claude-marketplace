@@ -1,7 +1,7 @@
 /**
  * @fileoverview Steps about failed tool calls that no frozen module offers: a
- * stub MCP server whose tool calls fail, and a prompt whose running tool the
- * user interrupts.
+ * stub MCP server whose tool calls fail, and a prompt that the user interrupts
+ * while its tool or a hook runs.
  *
  * The failing server is a small wrapper the published plugin carries: it runs
  * the frozen stub server as its child and marks each `tools/call` answer
@@ -9,12 +9,14 @@
  * frozen stub servers always succeed (P4-DC-04). The stub still logs its
  * requests and keeps its pid file, so the frozen listing waits work with it.
  *
- * The interrupting `When` sends the prompt, waits until the running tool has
- * created a marker file, and sends Pi's RPC `abort`. Pi answers the abort only
- * after the turn has settled, aborted, so the step then reads that settle and
- * keeps every record and stand-in log line from the prompt on as the last
- * turn (HAR-03). The marker's removal is registered before the prompt, and it
- * ends the command's wait loop whatever fails.
+ * An interrupting `When` sends the prompt, waits until the running tool has
+ * created a marker file or the hook has logged its start, and sends Pi's RPC
+ * `abort`. Pi answers the abort only after the turn has settled, aborted, so
+ * the step then reads that settle and keeps every record and stand-in log line
+ * from the prompt on as the last turn (HAR-03). The marker's removal is
+ * registered before the prompt, and it ends the command's wait loop whatever
+ * fails. An interrupted hook waits for a release that never comes, so only Pi
+ * ends it in time.
  */
 
 import assert from "node:assert/strict";
@@ -23,13 +25,15 @@ import path from "node:path";
 
 import { Given, When } from "@cucumber/cucumber";
 
+import { waitForHookLifecycle } from "../../lib/hook-recorder.ts";
 import { MCP_STUB_SERVER } from "../../lib/mcp-stub-server.ts";
 import { DIALOG_METHODS } from "../../lib/pi-process.ts";
+import { promptDisposition } from "../../lib/pi-rpc.ts";
 import { writePublishedPluginFiles } from "../../lib/published-marketplace.ts";
 import { expandTokens } from "../../lib/run-tokens.ts";
 import { promptUntilToolMarker } from "../../lib/running-tool-marker.ts";
 import { modelCallsOf } from "../../lib/scripted-model/script.ts";
-import { readLogLengths, readLogLinesSince } from "../../lib/turn-records.ts";
+import { awaitProcessExits, readLogLengths, readLogLinesSince } from "../../lib/turn-records.ts";
 
 import type { RpcRecord } from "../../lib/pi-process.ts";
 import type { ScenarioWorld } from "../../support/world.ts";
@@ -80,6 +84,10 @@ child.on("exit", (code) => process.exit(code ?? 0));
 // keeping the step below its 30-second timeout.
 const ABORTED_SETTLE_TIMEOUT_MS = 15_000;
 
+// A hook logs its start, and ends after a signal, well within this time on a
+// loaded runner. A hook that waits for its release runs for a minute.
+const HOOK_TIMEOUT_MS = 10_000;
+
 // The records of the run that no turn may print: an extension error, or a
 // dialog Pi opened.
 function unexpectedRecords(records: readonly RpcRecord[]): readonly RpcRecord[] {
@@ -93,6 +101,34 @@ function unexpectedRecords(records: readonly RpcRecord[]): readonly RpcRecord[] 
 // The numbers of the model calls that went past the end of the script.
 function overflowingCalls(logs: ReadonlyMap<string, readonly unknown[]>): readonly number[] {
   return modelCallsOf(logs).flatMap((call) => (call.overflow ? [call.index + 1] : []));
+}
+
+// Starts a turn with `start`, interrupts it, and keeps it as the last turn once
+// it settled.
+async function interruptTurn(
+  world: ScenarioWorld,
+  prompt: string,
+  start: () => Promise<void>,
+): Promise<void> {
+  const harness = world.profileHarness();
+  const lengths = await readLogLengths(harness);
+  const from = world.pi.recordCount();
+
+  await start();
+  const abort = await world.pi.request({ type: "abort" });
+  assert.strictEqual(abort.response.success, true, JSON.stringify(abort.response));
+  const settled = await world.pi.waitForRecord(
+    from,
+    (record) => record.type === "agent_settled",
+    ABORTED_SETTLE_TIMEOUT_MS,
+  );
+  assert.strictEqual(settled.aborted, true, JSON.stringify(settled));
+
+  const records = world.pi.recordsSince(from);
+  assert.deepStrictEqual(unexpectedRecords(records), []);
+  const logs = await readLogLinesSince(harness, lengths);
+  assert.deepStrictEqual(overflowingCalls(logs), [], "the model was called past its script");
+  world.recordTurn({ prompt, disposition: "started", records, logs });
 }
 
 // A dir source installs in place, so the wrapper's absolute path in the
@@ -125,24 +161,26 @@ When(
     const prompt = expandTokens(text, this.tokens);
     const markerFile = path.join(this.tokens.projectDir, marker);
     this.onRelease(() => rm(markerFile, { force: true }));
+    await interruptTurn(this, prompt, () => promptUntilToolMarker(this.pi, prompt, markerFile));
+  },
+);
+
+When(
+  "the user prompts {string} and interrupts pi while the hook {string} runs, which ends the hook",
+  async function (this: ScenarioWorld, text: string, hook: string): Promise<void> {
+    const prompt = expandTokens(text, this.tokens);
     const harness = this.profileHarness();
     const lengths = await readLogLengths(harness);
-    const from = this.pi.recordCount();
+    const pids: number[] = [];
 
-    await promptUntilToolMarker(this.pi, prompt, markerFile);
-    const abort = await this.pi.request({ type: "abort" });
-    assert.strictEqual(abort.response.success, true, JSON.stringify(abort.response));
-    const settled = await this.pi.waitForRecord(
-      from,
-      (record) => record.type === "agent_settled",
-      ABORTED_SETTLE_TIMEOUT_MS,
-    );
-    assert.strictEqual(settled.aborted, true, JSON.stringify(settled));
+    await interruptTurn(this, prompt, async () => {
+      const started = await this.pi.request({ type: "prompt", message: prompt });
+      assert.strictEqual(promptDisposition(started.response), "started");
+      const run = await waitForHookLifecycle(harness, hook, "start", lengths, HOOK_TIMEOUT_MS);
+      pids.push(run.pid);
+    });
 
-    const records = this.pi.recordsSince(from);
-    assert.deepStrictEqual(unexpectedRecords(records), []);
-    const logs = await readLogLinesSince(harness, lengths);
-    assert.deepStrictEqual(overflowingCalls(logs), [], "the model was called past its script");
-    this.recordTurn({ prompt, disposition: "started", records, logs });
+    const running = await awaitProcessExits(pids, HOOK_TIMEOUT_MS);
+    assert.deepStrictEqual(running, [], `the hook ${hook} runs on after the interrupted turn`);
   },
 );

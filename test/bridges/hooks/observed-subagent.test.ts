@@ -753,6 +753,7 @@ test("D-FCH-02: the notice of a child that a foreground child observes shows in 
       host: () => ({ pi: main.pi, ctx: main.ctx }),
       isOpen: () => true,
       marks: { started: true, ended: false },
+      ended: new AbortController().signal,
     },
   });
   runtime.setRoutingBucket("SubagentStop", base.getRoutingBucket("SubagentStop"));

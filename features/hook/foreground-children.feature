@@ -281,6 +281,41 @@ Feature: Hook foreground children
       | event      | session | tool name | tool use id  | tool input                              | cwd           | transcript path | arguments | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                        | CLAUDE_PLUGIN_DATA                                   | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE | CLAUDE_CODE_CHILD_SESSION | CLAUDE_PID |
       | PreToolUse | first   | Read      | {tool use 1} | {"file_path":"{project dir}/notes.txt"} | {project dir} |                 | before    | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {agent dir}/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
 
+  Scenario: Interrupting pi while a waiting subagent's start hook runs ends the hook, and the subagent calls no model
+    Given pi runs with the scripted model and these companions:
+      | companion    |
+      | pi-subagents |
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the agent "reviewer" described as "Reviews the files it is given." with this body:
+      """
+      Review the files named in the task and report every problem you find.
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has these hooks, each recording its runs:
+      | name  | event         | matcher | form   | waits |
+      | start | SubagentStart |         | script | true  |
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope user"
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply | tool     | arguments                                                          |
+      |       | subagent | {"agent":"demo:reviewer","task":"Review the notes.","async":false} |
+      | Done. |          |                                                                    |
+    When the user prompts "Have the notes reviewed." and interrupts pi while the hook "start" runs, which ends the hook
+    Then the model receives these calls:
+      | call | role | text                     |
+      | 1    | user | Have the notes reviewed. |
+    When the user prompts "Go on."
+    Then the model call 2 receives these messages:
+      | role        | text                                                                                  |
+      | user        | Have the notes reviewed.                                                              |
+      | assistant   | tool call subagent {"agent":"demo:reviewer","task":"Review the notes.","async":false} |
+      | tool result | subagent failed: error                                                                |
+      | assistant   |                                                                                       |
+      | user        | Go on.                                                                                |
+
   Scenario: A subagent whose agent lists this extension leaves the hooks of the next subagent alone
     Given pi-subagents runs the children of a foreground workflow in pi's own process, with workflow scripts disabled
     Given pi runs with the scripted model and these companions:

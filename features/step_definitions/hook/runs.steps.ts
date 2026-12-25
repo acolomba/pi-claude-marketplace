@@ -31,7 +31,6 @@
 
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
-import { setTimeout as delay } from "node:timers/promises";
 
 import { type DataTable, Given, Then } from "@cucumber/cucumber";
 
@@ -52,7 +51,7 @@ import {
 } from "../../lib/hook-run-tokens.ts";
 import { projectTokens } from "../../lib/run-tokens.ts";
 import { projectChildSessionFile, projectSessionFile } from "../../lib/saved-sessions.ts";
-import { isRunning } from "../../lib/turn-records.ts";
+import { awaitProcessExits } from "../../lib/turn-records.ts";
 
 import type { HookLifecycleEvent, HookRun } from "../../lib/hook-recorder.ts";
 import type { HookRunTokenOf } from "../../lib/hook-run-tokens.ts";
@@ -66,7 +65,6 @@ const LIFECYCLE_COLUMNS: readonly string[] = ["hook", "phase", "exit code"];
 // How long the no-process step waits for a stopped hook process to exit: the
 // stand-in check's wait, which covers a loaded CI runner.
 const HOOK_EXIT_TIMEOUT_MS = 10_000;
-const HOOK_EXIT_POLL_MS = 50;
 
 // The column of each stdin field: its words, with the two the table names
 // differently. Any other field reads as its words, so it shows up as a
@@ -246,14 +244,8 @@ Then(
 // A step that finds no hook pid file would check nothing, so it fails. It
 // reads the processes, not the turn, so it leaves the turn uncompared.
 Then("no hook process is running", async function (this: ScenarioWorld) {
-  const deadline = Date.now() + HOOK_EXIT_TIMEOUT_MS;
   const pids = await readHookScriptPids(this.profileHarness());
   assert.notDeepStrictEqual(pids, [], "no hook process started in this scenario");
-  let running = pids.filter((pid) => isRunning(pid));
-  while (running.length > 0 && Date.now() < deadline) {
-    await delay(HOOK_EXIT_POLL_MS);
-    running = running.filter((pid) => isRunning(pid));
-  }
-
+  const running = await awaitProcessExits(pids, HOOK_EXIT_TIMEOUT_MS);
   assert.deepStrictEqual(running, [], "these hook processes are still running");
 });

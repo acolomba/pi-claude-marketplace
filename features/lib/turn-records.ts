@@ -22,7 +22,7 @@ const PID_SUFFIX = ".pid";
 // How long the stand-in check waits for the stand-ins to exit after Pi stops.
 // The margin covers a loaded CI runner, as the shared Pi's reset does.
 const STAND_IN_EXIT_TIMEOUT_MS = 10_000;
-const STAND_IN_EXIT_POLL_MS = 50;
+const PROCESS_EXIT_POLL_MS = 50;
 
 // A stand-in writes each line with one append, so a read sees a line half
 // written only for a moment; a second covers a loaded CI runner. A line still
@@ -160,6 +160,21 @@ export function isRunning(pid: number): boolean {
   }
 }
 
+/** Waits at most `timeoutMs` for `pids` to end, and returns those that still run. */
+export async function awaitProcessExits(
+  pids: readonly number[],
+  timeoutMs: number,
+): Promise<readonly number[]> {
+  const deadline = Date.now() + timeoutMs;
+  let running = pids.filter((pid) => isRunning(pid));
+  while (running.length > 0 && Date.now() < deadline) {
+    await delay(PROCESS_EXIT_POLL_MS);
+    running = running.filter((pid) => isRunning(pid));
+  }
+
+  return running;
+}
+
 /** One pid file in a harness directory: its name and the pid it holds. */
 export interface PidFile {
   readonly file: string;
@@ -219,7 +234,7 @@ export async function assertStandInsStopped(directory: string): Promise<void> {
   const deadline = Date.now() + STAND_IN_EXIT_TIMEOUT_MS;
   let running = stillRunning(standIns);
   while (running.length > 0 && Date.now() < deadline) {
-    await delay(STAND_IN_EXIT_POLL_MS);
+    await delay(PROCESS_EXIT_POLL_MS);
     running = stillRunning(running);
   }
 

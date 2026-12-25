@@ -6675,6 +6675,7 @@ function foregroundRuntime(t: TestContext, projectFolder: string, main?: HooksHo
       host: () => main,
       isOpen: () => true,
       marks: { started: false, ended: false },
+      ended: new AbortController().signal,
     },
   });
 }

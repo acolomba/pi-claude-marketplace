@@ -26,6 +26,7 @@ import type { StopFailureEvent } from "../../../extensions/pi-claude-marketplace
 import type { StopEvent } from "../../../extensions/pi-claude-marketplace/bridges/hooks/payloads/stop.ts";
 import type { UserPromptExpansionEvent } from "../../../extensions/pi-claude-marketplace/bridges/hooks/payloads/user-prompt-expansion.ts";
 import type { RoutingEntry } from "../../../extensions/pi-claude-marketplace/bridges/hooks/routing-state.ts";
+import type { HooksRuntime } from "../../../extensions/pi-claude-marketplace/bridges/hooks/runtime.ts";
 import type { DispatchableEvent } from "../../../extensions/pi-claude-marketplace/domain/components/hook-events.ts";
 import type {
   ExtensionAPI,
@@ -3699,6 +3700,7 @@ for (const lane of [
           host: () => undefined,
           isOpen: () => true,
           marks: { started: false, ended: false },
+          ended: new AbortController().signal,
         },
       });
       t.after(() => shutdownInMemoryChildren(runtime));
@@ -3771,3 +3773,139 @@ for (const lane of [
     },
   );
 }
+
+// A runtime of a foreground child whose session ends when `session` aborts.
+function endingChildRuntime(cwd: string, session: AbortController): HooksRuntime {
+  return createHooksRuntime({
+    foreground: {
+      root: LAUNCHING_SESSION,
+      projectFolder: cwd,
+      claudeAgent: () => undefined,
+      host: () => undefined,
+      isOpen: () => true,
+      marks: { started: false, ended: false },
+      ended: session.signal,
+    },
+  });
+}
+
+const CHILD_START = { agent_id: "child-session", agent_type: "demo:runner" };
+
+test("D-FCH-02: the end of a foreground child's session ends its running start hook, with SIGKILL after the grace", async (t) => {
+  // arrange
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const caseRoot = await makeCaseRoot(t, "dispatch-start-ends-");
+  const processChild = makeInjectedChild(t, { pid: 52_105 });
+  const processBoundary = observeSpawn(t, processChild);
+  const signals: Array<readonly [number, NodeJS.Signals | 0 | undefined]> = [];
+  const session = new AbortController();
+  const pendingOutcome = dispatchHookExec(
+    makeEntry(caseRoot, { claudeEvent: "SubagentStart", timeout: 60 }),
+    CHILD_START,
+    makeContext(caseRoot, "child-session"),
+    undefined,
+    endingChildRuntime(caseRoot, session),
+    {
+      spawnImpl: processBoundary.spawnImpl,
+      signalGroup: (pid, signal) => {
+        signals.push([pid, signal]);
+      },
+    },
+  );
+  await processBoundary.spawned;
+
+  // act
+  session.abort();
+  const outcome = await pendingOutcome;
+  t.mock.timers.tick(1);
+  const atEnd = [...signals];
+  t.mock.timers.tick(5_000);
+
+  // assert
+  assert.deepStrictEqual(outcome, { kind: "noop" });
+  assert.deepStrictEqual(atEnd, [[52_105, "SIGTERM"]]);
+  assert.deepStrictEqual(signals, [
+    [52_105, "SIGTERM"],
+    [52_105, "SIGKILL"],
+  ]);
+});
+
+test("D-FCH-02: a start hook that ended gets no signal at the end of its child's session", async (t) => {
+  // arrange
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const caseRoot = await makeCaseRoot(t, "dispatch-start-ended-");
+  const processChild = makeInjectedChild(t);
+  const processBoundary = observeSpawn(t, processChild);
+  const session = new AbortController();
+  const pendingOutcome = dispatchHookExec(
+    makeEntry(caseRoot, { claudeEvent: "SubagentStart" }),
+    CHILD_START,
+    makeContext(caseRoot, "child-session"),
+    undefined,
+    endingChildRuntime(caseRoot, session),
+    { spawnImpl: processBoundary.spawnImpl },
+  );
+  await processBoundary.spawned;
+  processChild.stdout?.write("house style");
+  await processChild.close(0);
+  const outcome = await pendingOutcome;
+
+  // act
+  session.abort();
+  t.mock.timers.tick(5_000);
+
+  // assert
+  assert.deepStrictEqual(outcome, { kind: "noop" });
+  assert.deepStrictEqual(processChild.killSignals, []);
+});
+
+test("D-FCH-02: a foreground child whose session ended starts no start hook", async (t) => {
+  // arrange
+  const caseRoot = await makeCaseRoot(t, "dispatch-start-late-");
+  const spawnImpl = t.mock.fn();
+  const session = new AbortController();
+  session.abort();
+
+  // act
+  const outcome = await dispatchHookExec(
+    makeEntry(caseRoot, { claudeEvent: "SubagentStart" }),
+    CHILD_START,
+    makeContext(caseRoot, "child-session"),
+    undefined,
+    endingChildRuntime(caseRoot, session),
+    { spawnImpl: spawnImpl as unknown as typeof spawn },
+  );
+
+  // assert
+  assert.deepStrictEqual(outcome, { kind: "noop" });
+  assert.strictEqual(spawnImpl.mock.callCount(), 0);
+});
+
+test("D-FCH-02: the end of a foreground child's session leaves its running end hook alone", async (t) => {
+  // arrange
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const caseRoot = await makeCaseRoot(t, "dispatch-stop-runs-on-");
+  const processChild = makeInjectedChild(t);
+  const processBoundary = observeSpawn(t, processChild);
+  const session = new AbortController();
+  const pendingOutcome = dispatchHookExec(
+    makeEntry(caseRoot, { claudeEvent: "SubagentStop" }),
+    { ...CHILD_START, stop_hook_active: false },
+    makeContext(caseRoot, "child-session"),
+    undefined,
+    endingChildRuntime(caseRoot, session),
+    { spawnImpl: processBoundary.spawnImpl },
+  );
+  await processBoundary.spawned;
+
+  // act
+  session.abort();
+  t.mock.timers.tick(1);
+  processChild.stderr?.write("go on");
+  await processChild.close(2);
+  const outcome = await pendingOutcome;
+
+  // assert
+  assert.strictEqual(outcome.kind, "block");
+  assert.deepStrictEqual(processChild.killSignals, []);
+});

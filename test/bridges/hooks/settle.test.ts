@@ -2705,6 +2705,7 @@ function foregroundChild(main?: HooksHost): {
       host: () => main,
       isOpen: () => true,
       marks,
+      ended: new AbortController().signal,
     },
   });
   runtime.advanceGeneration();
