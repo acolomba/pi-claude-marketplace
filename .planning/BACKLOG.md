@@ -5839,33 +5839,36 @@ Install no longer fails on such a pattern (T-03-27), so a plugin can bring one i
 
 Noted again 2026-12-16 (runtime-gaps, Phase 4, D-RG4-01, D-RG4-05). An `Agent` call now tests each regular-expression tool matcher against two names, `Agent` and `Task`, and the two subagent events test theirs against the agent name. So the unbounded test also runs at each subagent start and stop, and the fix covers those paths too.
 
-## SAGAP-01: a foreground child of pi-subagents takes no start context and no block
+## SAGAP-01: a capability ceiling keeps the hooks out of a foreground child, and the registry key is undocumented
 
-Noted 2026-12-16 (runtime-gaps, Phase 4, D-RG4-02, D-RG4-04). A foreground child runs in the parent Pi process and loads no ambient extension, this one included. So the main session runs its `SubagentStart` and `SubagentStop` hooks as an observer: start context does not reach the child, a `SubagentStop` block cannot keep it running, and the child's own tool calls run no plugin hook. A file that pi-subagents loads only in a child, such as an agent's `subagentOnlyExtensions` entry, needs no child marker, because pi-subagents loads it only there. So the missing part is not a gap of pi-subagents: `registerRequiredChildExtensions` is reached only by an import of pi-subagents, which this project does not do, and the lane for plugin agents, a child-only entry that the generated agent file names in `subagentOnlyExtensions`, is not built.
+Noted 2026-12-16 (runtime-gaps, Phase 4, D-RG4-02, D-RG4-04). A foreground child runs in the parent Pi process and loads no ambient extension, this one included. Until 2026-12-24, no plugin hook ran in it, and the main session only observed its `SubagentStart` and `SubagentStop`.
 
-Corrected 2026-12-17 (runtime-gaps, Phase 6, R6).
+Built 2026-12-24 (D-FCH-01 to D-FCH-04): this extension puts its file `child-hooks.ts` into pi-subagents' registry of required child extensions, so the hooks run in the child itself, with start context, a `SubagentStop` block and the tool hooks. The earlier request for a child marker is not needed any more. Two things stay open:
+
+- A child under a capability ceiling with `denyExtensions` cannot load the file, and pi-subagents refuses the launch while the file is registered. So this extension takes the file out, and the child runs no tool hook. The main session observes its start and its end. Only a program that embeds Pi, or another extension, can set such a ceiling.
+- The registry is under the key `Symbol.for("pi-subagents.required-child-extensions.v1")` of `globalThis`. pi-subagents documents only its function, which this project cannot import, and that function takes one registration for each session. If a later release moves the registry, the hooks no longer run in these children, and the main session observes them. `test/integration/required-child-extension-conformance.test.ts` checks the shape, also in the weekly canary run.
 
 Drafted request to pi-subagents ([draft](upstream/pi-subagents-hook-lifecycle.md)):
 
-> A foreground child loads no ambient extension, so a parent extension cannot add context to the child's first request or keep the child running at its end. Could required child extensions of a foreground child get a stable child marker and the agent name, or could pi-subagents offer a per-child start hook (returning context) and a before-settle hook (returning continue) to the parent?
+> Could the registry of required child extensions get a documented and stable entry point that an extension can use without an import, and that takes the entries of more than one host for a session? And under a capability ceiling that denies extensions, could a host's required entry stay, or could the launch go on and report that the entry did not load?
 
-It would unblock start context and a `SubagentStop` block for a foreground child, and plugin tool hooks for its tool calls, as Claude Code runs them.
-
-The request is kept, but a child-only entry, not a marker, is the lane for plugin agents: the fork's `fork-child.ts` shows that it loads in the child and judges its calls (D-RG6-04).
+It would make the way into these children safe against a change in pi-subagents, and it would let a guard run in a child under a ceiling.
 
 Drafted only; nothing sent (D-RG-02).
 
-Noted 2026-12-17 (runtime-gaps, Phase 5, D-RG5-07). A skill's `disallowed-tools` do not reach a child that pi-subagents runs in pi's own process either: a foreground child or an in-process workflow child. Such a child loads none of this extension's code, so nothing in the child judges its tool calls. An `Agent` or `Task` limit still refuses the call that starts the child, because the main session judges that call. A background child gets the limits through `PI_CLAUDE_MARKETPLACE_RUN_SETTINGS`. Candidate direction: an entry of this extension that pi-subagents loads only in a child could judge the child's calls against the limits of the run that started it. Phase 6 looks at such an entry.
+The part of this entry about a skill's `disallowed-tools` moved to FGCHILDLIMIT-01.
 
 ## SAGAP-02: a workflow child's end carries no text or error, and not every end is reported
 
 Noted 2026-12-16 (runtime-gaps, Phase 4, D-RG4-02, D-RG4-04). pi-subagents gives the parent no start or end event for each child of a workflow. The bridge starts an in-process child at the first live update that shows it running. A child that ends before any update shows it running starts at the first update that shows its end, just before its end event, when its `subagent_launch` call passed; under a tool allowlist without `subagent_launch` it runs neither event (SAGAP-07). The bridge ends an in-process child at the first live update of the workflow call that shows its end state. That update holds neither the child's final text nor its error, so the bridge reads both from the end of the child's session file, and a last line over 1 MiB gives no text. A started child whose end no update reports, and that has no matching entry in the workflow's result, gets neither `SubagentStop` nor `StopFailure`. A failed workflow's result lists no child.
 
+Updated 2026-12-24 (D-FCH-04): a workflow child in Pi's own process now runs its own start and end, with its own text or error. So this request only serves a child that the main session still observes, such as one under a ceiling that denies extensions or one whose hooks could not start.
+
 Drafted request to pi-subagents ([draft](upstream/pi-subagents-child-lifecycle-events.md)):
 
 > Workflow children pass `subagent_launch` before they start, and a live update of the workflow call shows when an in-process child ends. But that update holds neither the child's final output nor its error, and a child whose end no update shows has no end signal at all. Could pi-subagents emit one end event per workflow child with its session file, final output, and error?
 
-It would unblock an end event for every workflow child, with `last_assistant_message` and the error, with no read of the child's session file.
+It would unblock an end event for every observed workflow child, with `last_assistant_message` and the error, with no read of the child's session file.
 
 Drafted only; nothing sent (D-RG-02).
 
@@ -5885,11 +5888,13 @@ Drafted only; nothing sent (D-RG-02).
 
 Noted 2026-12-16 (runtime-gaps, Phase 4, D-RG4-02, D-RG4-04). A delegation through `prompt-template:subagent:request` makes no tool call. Its start event and its updates name no child session, so the main session runs neither subagent event for a foreground delegation child. Its background children run their own.
 
+Updated 2026-12-24 (D-FCH-01, D-FCH-04): the child of a foreground delegation loads the hooks of the main session and runs its own two events, as long as an earlier `subagent` call, a fork, an agent check or the load offered them. This was read in the code and not run for another extension's delegation. So the request only serves a delegation child that does not run its own hooks.
+
 Drafted request to pi-subagents ([draft](upstream/pi-subagents-child-lifecycle-events.md)):
 
 > `prompt-template:subagent:started` and its updates name no child session. Could they carry the agent name and the child's session file?
 
-It would unblock `SubagentStart` and `SubagentStop` for a foreground delegation child.
+It would unblock `SubagentStart` and `SubagentStop` for a foreground delegation child whose own hooks do not run.
 
 Drafted only; nothing sent (D-RG-02).
 
@@ -5911,17 +5916,21 @@ Noted 2026-12-16 (runtime-gaps, Phase 4, D-RG4-02, D-RG4-04). When pi-subagents 
 
 Corrected 2026-12-23 (runtime-gaps, Phase 17). pi-subagents 0.89.2 does have a signal for this end. When a detached single child ends, its code emits `subagent:foreground-complete` on `pi.events` with the run id, the agent, the end state, the session file and a summary text (`src/runs/foreground/subagent-executor.js`). The closed entry SAEVT-01 names the same event. The documents of pi-subagents do not, and this extension does not listen to it, so the child still runs no end event here. This was read in the code and not run. The first step is work of this project: listen to that event and run the child's end hooks. The request asks pi-subagents to document the event.
 
+Updated 2026-12-24 (D-FCH-04): a child that runs its own hooks keeps them when it moves to the background, and it runs its own end there. The scenario "A waiting fork that the user detaches goes on under its limits and runs its own end hooks" in `features/skill/fork.feature` shows it for a fork. For another child it was read in the code and not run. So the event only matters for a child that the main session observes, and the first step above has little value now.
+
 Drafted request to pi-subagents ([draft](upstream/pi-subagents-child-lifecycle-events.md)):
 
 > When a foreground child that moved to the background ends, `subagent:foreground-complete` tells the parent, but no document names this event. Could it become part of the documented events, with the final text and the error in separate fields and the id of the tool call that started the child?
 
-It would give an end event for a detached child a documented source.
+It would give the end event of an observed child that moves to the background a documented source.
 
 Drafted only; nothing sent (D-RG-02).
 
 ## SAGAP-07: workflow children start with no approval call under a tool allowlist without `subagent_launch`
 
 Noted 2026-12-16 (runtime-gaps, Phase 4, D-RG4-02, D-RG4-04). `approveWorkflowChildLaunch` (pi-subagents 0.89.2 `src/extension/subagent-launch-tool.js`) returns at once, with no tool call, when the session's tools do not hold `subagent_launch` or when a start has no tool call behind it. A tool allowlist that leaves `subagent_launch` out unregisters it, so no `Agent` guard sees a workflow, `tasks`, or `chain` child. The user's remedy is to list `subagent_launch` next to `subagent`. The same holds for a start from a schedule tick, an automatic resume, or RPC, which the allowlist remedy does not reach. A single child that RPC `spawn`, `/run`, `/prompt-workflow`, or a `prompt-template:subagent:request` delegation starts has no tool call either, so no `Agent` guard sees it. A single `subagent` call keeps its guard either way.
+
+Updated 2026-12-24 (D-FCH-01): the guard on the start is still missing. But the child's own tool calls now run the plugin's hooks, in Pi's own process as in a runner, so a guard on `Bash` or `Write` sees them. The only children that escape it are those that run no hooks of their own.
 
 Drafted request to pi-subagents ([draft](upstream/pi-subagents-launch-approval.md)):
 
@@ -5943,7 +5952,7 @@ Noted 2026-12-16 (runtime-gaps, Phase 4, probes p14 to p17 in `04-UPSTREAM-PROBE
 
 ## ~~WFBGCHILD-01: an in-process child of a background workflow runs no subagent event~~ -- CLOSED
 
-**CLOSED 2026-12-16** by commit e704d23e (HEVT-07, D-RG4-04). The main session follows a background workflow call of pi-subagents' own tool through the run's `status.json`, read every half second by `bridges/hooks/workflow-status.ts`, and runs `SubagentStart` and `SubagentStop` or `StopFailure` once for each child that runs in pi's own process, as an observer. The hooks can run up to half a second after the child's start or end, and their outputs do not reach the child (SAGAP-01). The scenario "Each in-process child of a background workflow runs SubagentStart and then SubagentStop once in the main session" in `features/plugin/subagent-child.feature` pins it. Original report follows.
+**CLOSED 2026-12-16** by commit e704d23e (HEVT-07, D-RG4-04). The main session follows a background workflow call of pi-subagents' own tool through the run's `status.json`, read every half second by `bridges/hooks/workflow-status.ts`, and runs `SubagentStart` and `SubagentStop` or `StopFailure` once for each child that runs in pi's own process, as an observer. The hooks can run up to half a second after the child's start or end, and their outputs do not reach the child (SAGAP-01). The scenario "Each in-process child of a background workflow runs SubagentStart and then SubagentStop once" in `features/plugin/subagent-child.feature` pins the two events. Since 2026-12-24 such a child runs them itself, and the main session runs them only for a child without a mark (D-FCH-04). Original report follows.
 
 Noted 2026-12-16 (runtime-gaps, Phase 4, D-RG4-04). A background workflow whose children run in pi's own process (`asyncByDefault` set to `false`, and a workflow call with `async: true`) runs neither `SubagentStart` nor `SubagentStop` for them. The bridge follows the live updates of the workflow call, and those stop at the call's result. This is our gap and not one of pi-subagents: 0.89.2 emits `subagent:child-status` with the child's key, agent, and run id when the child starts (`docs/observability.md`, `src/runs/foreground/subagent-executor.js`), and it keeps the end in the status file of the workflow run. The event is a hint that can repeat, and it reports no normal end, so the bridge would have to read the status file. The default setup is not affected: there the children run in runners and run their own events. The `Agent` guard sees these children.
 
@@ -5951,11 +5960,46 @@ Noted 2026-12-16 (runtime-gaps, Phase 4, D-RG4-04). A background workflow whose 
 
 Noted 2026-12-17 (runtime-gaps, Phase 5, ruling R11, D-RG5-07). This is our own open item, not a request to pi-subagents. In Claude Code 2.1.347, an `Agent` child that a skill starts runs at the skill's effort when the agent sets no effort of its own (probe run c7 in `docs/research/claude-skill-run-settings.md`). In Pi, no child gets the skill's effort: a background child, a foreground child, and a workflow child all run at their own level. The reason (R11): a child must take the skill's effort only when its agent sets none, and a child session does not show whether its thinking level came from its agent or from a default. So the extension cannot tell when to apply the skill's effort. The limits of `disallowed-tools` do reach a background child (D-RG5-07). Candidate direction: pass the run's effort beside the limits, and let the child apply it only when pi-subagents shows that the agent sets no thinking level.
 
-## FGCHILDHOOK-01: a waiting fork's child runs no plugin hook and has no plugin MCP tool
+## FGCHILDHOOK-01: a child in Pi's own process has no plugin MCP tool
 
-Scheduled 2026-12-24: the maintainer decided that this ships with `features/runtime-gaps`, in a phase of its own (D-RG17-16).
+Noted 2026-12-17 (runtime-gaps, Phase 6, D-RG6-03, D-RG6-04). This is our own open item, not a request to pi-subagents.
 
-Noted 2026-12-17 (runtime-gaps, Phase 6, D-RG6-03, D-RG6-04). This is our own open item, not a request to pi-subagents. A waiting fork's child runs in Pi's process and loads only `fork-child.ts` of this extension, which judges its tool limits. So these do not happen in the child, where Claude Code runs them: `PreToolUse` and `PostToolUse` of the child's tool calls with the child's identity, `SubagentStart` context, a `SubagentStop` block, and the plugin's MCP tools. The main session runs the fork's `SubagentStart` and `SubagentStop` as an observer. Candidate direction: the child entry takes the hooks lane. Its `tool_call` and `tool_result` handlers could dispatch the plugin's tool hooks, its `before_agent_start` could add `SubagentStart` context, and its `agent_before_settle` with `continue: true` could run a `SubagentStop` block. A probe showed that the last of these makes the child run once more (research run bind). Plugin MCP tools have no proved lane: pi-mcp-adapter loads in no foreground child, and whether the entry can register Pi's built-in MCP servers there is not known.
+The hooks part is built (2026-12-24, D-RG17-16, D-FCH-01 to D-FCH-05). A child that pi-subagents runs in Pi's own process, a waiting fork included, runs the plugin's tool hooks with its own identity, gets the context of `SubagentStart`, and goes on after a `SubagentStop` block.
+
+What stays open is the plugin's MCP tools. Claude Code offers them in a forked skill. Here pi-mcp-adapter loads in no foreground child. Candidate direction for Pi's built-in MCP: `docs/agents.md` of pi-subagents 0.89.2 says that a foreground child gets the MCP servers that its required child extensions register. So `child-hooks.ts` could register the plugin's servers in the child. Nobody has tried it. It needs an answer to three questions: which servers the child's agent asked for, whether a second connection for each child is acceptable, and how the tool limits of a fork see these tools.
+
+## FGCHILDLIMIT-01: a skill's `disallowed-tools` do not reach a subagent in Pi's own process that is no fork
+
+Noted 2026-12-17 (runtime-gaps, Phase 5, D-RG5-07), an entry of its own since 2026-12-24. This is our own open item, not a request to pi-subagents. While a skill or command with `disallowed-tools` runs, the model can start a subagent. When that child runs in Pi's own process, as a foreground child or as an in-process child of a workflow, nothing judges its tool calls against the limits. The maintainer confirmed this state on 2026-12-24. An `Agent` or `Task` limit still refuses the call that starts the child. A background child gets the limits through `PI_CLAUDE_MARKETPLACE_RUN_SETTINGS`, and a waiting fork's child judges them itself.
+
+The entry that was proposed for this exists now: `child-hooks.ts` loads in each such child (D-FCH-01). It checks no limit. Candidate direction: the main session's offer also holds the limits of the open run, and the entry checks each call before the hooks and once more after them, as `fork-child.ts` does (D-FCH-03). A check that cannot read the limits must refuse the call (T-06-12), and the entry must still never end a launch.
+
+## FGCHILDCOPY-01: a child whose agent lists this extension loads a second copy of all of it in Pi's own process
+
+Noted 2026-12-24 (D-FCH-02). An agent file can name this package under `extensions`. A foreground child of that agent then loads a second copy of the whole extension in Pi's own process, where pi-subagents sets no child marker. So the copy takes itself for a main session. The following was read in the code and is older than the hooks of these children:
+
+- It sets the session variables of Pi's process, such as `CLAUDE_SESSION_ID`, to the id of the child.
+- It removes `PI_CLAUDE_MARKETPLACE_RUN_SETTINGS`, the tool limits of the main session's open run, from the environment. A background child that starts later gets no limits.
+- It takes the running async hooks of the main session for orphans of an earlier load and stops them. It can do this on Linux only.
+- It can rewrite the MCP grants in the files of installed agents.
+
+D-FCH-02 only keeps the copy away from the hooks of other children, and the scenario "A subagent whose agent lists this extension leaves the hooks of the next subagent alone" in `features/hook/foreground-children.feature` proves it. The user's remedy is to take this extension out of the agent file, because the hooks run without it.
+
+Candidate direction: when another load of this extension has an open session in the same process, a new load leaves the environment, the process tables and the agent files alone. The slot of the offer already shows such a session.
+
+## FGCHILDRETRY-01: a retry of pi-subagents runs `SubagentStart` twice for one call
+
+Noted 2026-12-24 (D-FCH-04, finding IN-01 of the code review). When the provider ends a foreground child's run after a compaction, pi-subagents 0.89.2 can start the child again on the same session file within one `subagent` call (`runSync` in `src/runs/foreground/execution.js`). The entry then loads again, and `forgetFormerLoad` in `bridges/hooks/child-lane.ts` drops the report of the first attempt. So the child runs `SubagentStart` a second time with the same `agent_id`. If the first attempt ended with an error, its `StopFailure` ran too. This was read in the code and not run. `docs/hooks-compatibility.md` names it.
+
+The child cannot tell such a retry from a resume of the same session, where a second start is right. A fix needs a sign of the running tool call, for example from the main session, which knows the call.
+
+**When to pick up:** when a user reports a hook that ran twice, or with the next change to the reports of the children.
+
+## FGCHILDCOST-01: the cost of a foreground child's prompt hooks shows in no total that the user sees
+
+Noted 2026-12-24 (D-FCH-02, D-RG12-03, finding IN-02 of the code review). A prompt hook records its usage in the session where it runs. In a foreground child that is the child's own session. pi-subagents adds up only the usage of the child's assistant messages. So neither the footer of the main session nor the result of the subagent holds this cost. This was read in the code and not run. `docs/hooks-compatibility.md` names it.
+
+Candidate direction: record the usage in the main session, which already shows the notices of the child (`runtime.host` in `bridges/hooks/runtime.ts`). That changes D-RG12-03 and needs a decision, because the usage of a background child also stays in its own session.
 
 ## AGTWORKTREE-01: `isolation: worktree` of a plugin agent has no effect
 
@@ -5978,11 +6022,13 @@ Recommended on 2026-12-24: direction 1, with the field ignored until both change
 
 Noted 2026-12-17 (runtime-gaps, Phase 6, D-RG6-02). A background child that RPC `spawn` starts loads the whole extension, so its plugin hooks and plugin MCP tools work. But its end always sends pi-subagents' completion notice, which starts a model turn. No `spawn` option turns that off (research run full, pi-subagents 0.89.2 `src/runs/background/notify.js:792`). So a waiting fork cannot run in such a child, and it runs in a delegation child instead, which loads only the child entry (FGCHILDHOOK-01).
 
+Updated 2026-12-24 (D-FCH-03): the plugin hooks now run in a delegation child too. What a runner child would add for a waiting fork is the plugin's MCP tools.
+
 Drafted request to pi-subagents ([draft](upstream/pi-subagents-background-wake.md)):
 
 > An RPC `spawn` always ends with a completion notice that starts a turn of the parent's model. Could `spawn` take an option that delivers no notice, so that the caller waits for `subagent:async-complete` itself? An extension could then wait for a child that loads the ambient extensions.
 
-It would unblock a waiting fork in a runner child, with every plugin hook and plugin MCP tool, as Claude Code runs it.
+It would unblock a waiting fork in a runner child, with the plugin's MCP tools, as Claude Code runs it.
 
 Drafted only; nothing sent (D-RG-02).
 
@@ -5995,6 +6041,20 @@ Drafted request to pi-subagents ([draft](upstream/pi-subagents-runtime-agent-col
 > When a runtime agent's name or alias collides with a configured agent, every later launch fails, also a launch of another agent. Could a collision fail only the launches of that name, or could the registration refuse the agent with a reason?
 
 It would unblock the registration of `Explore` and `Plan` under their own names, so a child's prompt shows Claude Code's agent name.
+
+Drafted only; nothing sent (D-RG-02).
+
+## SAGAP-10: a `SubagentStop` hook that takes longer than one second loses its block
+
+Noted 2026-12-24 (D-FCH-04). pi-subagents ends a child that does not settle within one second after its last answer (`FINAL_STOP_GRACE_MS` in 0.89.2, `src/runs/foreground/execution.js` and `src/runs/background/run-child-session.js`). Pi runs the `SubagentStop` hooks in this time. In a run of 2026-12-24, a hook that waited two seconds and then blocked lost its block, in a foreground child and in a background child. The child took no second turn, and pi-subagents reported a success. With a wait of a tenth of a second, the foreground child got the feedback and answered again ([evidence](../docs/research/claude-subagent-hooks.md#extensions-and-the-end-of-a-child)). In Claude Code the hook has its full timeout.
+
+Drafted request to pi-subagents ([draft](upstream/pi-subagents-hook-lifecycle.md)):
+
+> pi-subagents aborts a child one second after its last answer, while a handler of `agent_before_settle` can still run and ask for another turn. Could the final step wait for the handlers of `agent_before_settle` before the one second starts?
+
+It would unblock a `SubagentStop` hook of any length in both kinds of child, for example one that runs a test suite.
+
+This project could also make a fix alone: run the `SubagentStop` hooks when the child's last message ends, before pi-subagents starts to count, and hand their answer to Pi at the settle. Nobody has tried it. It must not run the hooks for a message that is not the last one.
 
 Drafted only; nothing sent (D-RG-02).
 
