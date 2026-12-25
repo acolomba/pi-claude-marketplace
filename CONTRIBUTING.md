@@ -34,7 +34,7 @@ It installs the npm dependencies, including the pinned Pi version, and these too
 The script has two stages, and you can run each one alone:
 
 - `scripts/init/init.sh --tools` installs the agent tooling: the third-party skills, gsd-core, and the fallow skills. This tooling does not depend on the checked-out code.
-- `scripts/init/init.sh --deps` installs what depends on the checked-out code: the git hooks, the npm dependencies, and the codegraph index.
+- `scripts/init/init.sh --deps` installs what depends on the checked-out code: the git hooks, the npm dependencies, and the codegraph index. `--packages` does the same without the index.
 
 ### Claude Code cloud sessions
 
@@ -44,6 +44,8 @@ Create a cloud environment for this repository only, and do not use it for sessi
 #!/bin/bash
 pi-claude-marketplace/scripts/init/cloud-env-setup.sh
 ```
+
+The threads of a Claude project do not run the hooks in `.claude/settings.json` or start the servers in `.mcp.json`. They start with the npm dependencies and the git hooks that this script installed, and `CLAUDE.md` gives them the rules in `AGENTS.md`. If you need the codegraph or fallow server, open a session on the repository instead.
 
 ## Running Pi against the checkout
 

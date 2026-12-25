@@ -5,14 +5,16 @@
 # the branch.
 set -euo pipefail
 
-usage="usage: scripts/init/init.sh [--tools | --deps]
+usage="usage: scripts/init/init.sh [--tools | --deps | --packages]
 
-  --tools  only the agent tooling, which does not depend on the checked-out code
-  --deps   only what depends on the checked-out code"
+  --tools     only the agent tooling, which does not depend on the checked-out code
+  --deps      only what depends on the checked-out code
+  --packages  like --deps, but without the codegraph index"
 case ${1-} in
-    "") tools=true deps=true ;;
-    --tools) tools=true deps=false ;;
-    --deps) tools=false deps=true ;;
+    "") tools=true deps=true index=true ;;
+    --tools) tools=true deps=false index=false ;;
+    --deps) tools=false deps=true index=true ;;
+    --packages) tools=false deps=true index=false ;;
     -h | --help)
         echo "$usage"
         exit 0
@@ -56,9 +58,16 @@ if $deps; then
     # shellcheck disable=SC2086 -- the variable holds zero or more flags
     git lfs install --local $lfs_install_flags
     pre-commit install
+    if $remote; then
+        # a project thread runs no SessionStart hook, so its shell lacks these
+        # settings, and the commit hook loads them itself
+        sed -i '1a source scripts/init/cloud-env.sh' "$(git rev-parse --git-path hooks)/pre-commit"
+    fi
 
     npm install
+fi
 
+if $index; then
     # only the index: `codegraph install` would rewrite the committed agent
     # configs. A sync fails while a running daemon holds the index lock, and
     # that daemon's watcher then keeps the index current
