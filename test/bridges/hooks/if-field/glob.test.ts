@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import path from "node:path";
 import { describe, test } from "node:test";
 
 import {
@@ -246,6 +247,22 @@ describe("compileBashGlob", () => {
 
     // assert
     assert.deepStrictEqual(metadata, expectedMetadata);
+    assert.deepStrictEqual(matches, expectedMatches);
+  });
+
+  test("judges a rule of many spaced stars against a long command in one pass", () => {
+    // arrange
+    const bashGlob = compileBashGlob(`x${" *".repeat(24)} end`);
+    const words = "a ".repeat(400);
+    const expectedMatches = { withoutEnd: false, withEnd: true };
+
+    // act
+    const matches = {
+      withoutEnd: bashGlob.test(`x ${words}`),
+      withEnd: bashGlob.test(`x ${words}end`),
+    };
+
+    // assert
     assert.deepStrictEqual(matches, expectedMatches);
   });
 
@@ -774,6 +791,26 @@ describe("compilePathGlob", () => {
     assert.deepStrictEqual(matches, expectedMatches);
   });
 
+  test("judges many globstars against a deep path in one pass", () => {
+    // arrange
+    const pathGlob = compilePathGlob(`./${"**/".repeat(12)}z`, {
+      homedir: "/home/reader",
+      cwd: "/workspace/project",
+      projectRoot: "/workspace/root",
+    });
+    const deep = `/workspace/project/${"d/".repeat(300)}`;
+    const expectedMatches = { withoutZ: false, withZ: true };
+
+    // act
+    const matches = {
+      withoutZ: pathGlob.testAbsolute(`${deep}y`),
+      withZ: pathGlob.testAbsolute(`${deep}z`),
+    };
+
+    // assert
+    assert.deepStrictEqual(matches, expectedMatches);
+  });
+
   test("tokenizes a globstar followed immediately by a star", () => {
     // arrange
     const expectedMetadata = {
@@ -813,4 +850,28 @@ describe("compilePathGlob", () => {
     assert.deepStrictEqual(metadata, expectedMetadata);
     assert.deepStrictEqual(matches, expectedMatches);
   });
+
+  for (const { raw, file, fires } of [
+    { raw: "~/secret/**", file: "C:\\Users\\me\\secret\\a.txt", fires: true },
+    { raw: "./src/*.ts", file: "C:\\work\\src\\a.ts", fires: true },
+    { raw: "/docs/**", file: "C:\\work\\docs\\a\\b.md", fires: true },
+    { raw: "a.txt", file: "C:\\work\\deep\\a.txt", fires: true },
+    { raw: "~/secret/**", file: "C:\\Users\\me\\open\\a.txt", fires: false },
+    { raw: "./src/*.ts", file: "C:\\work\\src\\deep\\a.ts", fires: false },
+  ]) {
+    test(`matches ${raw} against the Windows path ${file} (${fires}) by its segments`, () => {
+      // arrange
+      const pathGlob = compilePathGlob(
+        raw,
+        { homedir: "C:\\Users\\me", cwd: "C:\\work", projectRoot: "C:\\work" },
+        path.win32,
+      );
+
+      // act
+      const matched = pathGlob.testAbsolute(file);
+
+      // assert
+      assert.strictEqual(matched, fires);
+    });
+  }
 });

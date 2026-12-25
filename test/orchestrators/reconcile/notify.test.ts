@@ -1710,6 +1710,207 @@ describe("buildReconcileAppliedCascade", () => {
     });
   });
 
+  for (const { row, outcome, expectedRow } of [
+    {
+      row: "install",
+      outcome: {
+        kind: "plugin-installed",
+        scope: "project",
+        marketplace: "mp",
+        plugin: "cr",
+        version: "1.0.0",
+        dependencies: [],
+        hookTypeMismatch: true,
+        hookMatcherMismatch: true,
+      },
+      expectedRow: {
+        status: "installed",
+        name: "cr",
+        version: "1.0.0",
+        dependencies: [],
+        reasons: ["hook type mismatch", "hook matcher mismatch"],
+        severity: "info",
+        needsReload: true,
+      },
+    },
+    {
+      row: "enable",
+      outcome: {
+        kind: "plugin-enabled",
+        scope: "project",
+        marketplace: "mp",
+        plugin: "cr",
+        version: "1.0.0",
+        hookTypeMismatch: true,
+        hookMatcherMismatch: true,
+      },
+      expectedRow: {
+        status: "installed",
+        name: "cr",
+        version: "1.0.0",
+        dependencies: [],
+        reasons: ["hook type mismatch", "hook matcher mismatch"],
+        severity: "info",
+        needsReload: true,
+      },
+    },
+    {
+      row: "backfill",
+      outcome: {
+        kind: "plugin-backfilled",
+        scope: "project",
+        marketplace: "mp",
+        plugin: "cr",
+        version: "1.0.0",
+        dependencies: [],
+        installable: true,
+        unsupported: [],
+        hookTypeMismatch: true,
+        hookMatcherMismatch: true,
+      },
+      expectedRow: {
+        status: "installed",
+        name: "cr",
+        version: "1.0.0",
+        dependencies: [],
+        reasons: ["components now supported", "hook type mismatch", "hook matcher mismatch"],
+        severity: "info",
+        needsReload: true,
+      },
+    },
+  ] satisfies readonly {
+    row: string;
+    outcome: PerEntryOutcome;
+    expectedRow: ReconcileAppliedMsg;
+  }[]) {
+    test(`HTYP-01 / HEVT-02 / D-RG1-02: names the hook type and matcher mismatches on the ${row} row at info severity`, () => {
+      // arrange
+      const outcomes: readonly PerEntryOutcome[] = [outcome];
+
+      // act
+      const cascade = buildReconcileAppliedCascade(outcomes);
+
+      // assert
+      assert.deepStrictEqual(cascade, {
+        kind: "reconcile-applied-cascade",
+        marketplaces: [{ name: "mp", scope: "project", plugins: [expectedRow] }],
+      });
+    });
+  }
+
+  for (const { row, outcome, expectedRow } of [
+    {
+      row: "install",
+      outcome: {
+        kind: "plugin-installed",
+        scope: "project",
+        marketplace: "mp",
+        plugin: "cr",
+        version: "1.0.0",
+        dependencies: [],
+        orphanRewake: true,
+        hookTypeMismatch: true,
+        hookMatcherMismatch: true,
+        degradedKinds: ["skill"],
+      },
+      expectedRow: {
+        status: "installed",
+        name: "cr",
+        version: "1.0.0",
+        dependencies: [],
+        reasons: [
+          "orphan rewake",
+          "hook type mismatch",
+          "hook matcher mismatch",
+          "malformed skill",
+        ],
+        severity: "warning",
+        needsReload: true,
+      },
+    },
+    {
+      row: "enable",
+      outcome: {
+        kind: "plugin-enabled",
+        scope: "project",
+        marketplace: "mp",
+        plugin: "cr",
+        version: "1.0.0",
+        unsupported: ["lspServers"],
+        orphanRewake: true,
+        hookTypeMismatch: true,
+        hookMatcherMismatch: true,
+        degradedKinds: ["skill"],
+      },
+      expectedRow: {
+        status: "partially-installed",
+        name: "cr",
+        version: "1.0.0",
+        dependencies: [],
+        reasons: [
+          "orphan rewake",
+          "hook type mismatch",
+          "hook matcher mismatch",
+          "malformed skill",
+          "lsp",
+        ],
+        severity: "warning",
+        needsReload: true,
+      },
+    },
+    {
+      row: "backfill",
+      outcome: {
+        kind: "plugin-backfilled",
+        scope: "project",
+        marketplace: "mp",
+        plugin: "cr",
+        version: "1.0.0",
+        dependencies: [],
+        installable: false,
+        unsupported: ["themes"],
+        orphanRewake: true,
+        hookTypeMismatch: true,
+        hookMatcherMismatch: true,
+        degradedKinds: ["command"],
+      },
+      expectedRow: {
+        status: "partially-installed",
+        name: "cr",
+        version: "1.0.0",
+        dependencies: [],
+        reasons: [
+          "components now supported",
+          "orphan rewake",
+          "hook type mismatch",
+          "hook matcher mismatch",
+          "malformed command",
+          "unsupported component",
+        ],
+        severity: "warning",
+        needsReload: true,
+      },
+    },
+  ] satisfies readonly {
+    row: string;
+    outcome: PerEntryOutcome;
+    expectedRow: ReconcileAppliedMsg;
+  }[]) {
+    test(`HTYP-01 / HEVT-02: puts hook type mismatch, then hook matcher mismatch, after orphan rewake and before the malformed tokens on the ${row} row`, () => {
+      // arrange
+      const outcomes: readonly PerEntryOutcome[] = [outcome];
+
+      // act
+      const cascade = buildReconcileAppliedCascade(outcomes);
+
+      // assert
+      assert.deepStrictEqual(cascade, {
+        kind: "reconcile-applied-cascade",
+        marketplaces: [{ name: "mp", scope: "project", plugins: [expectedRow] }],
+      });
+    });
+  }
+
   test("D-05-16: carries the refusal cause on a plugin-uninstall-failed row that names one", () => {
     // arrange
     const cause = new UninstallRefusedError(

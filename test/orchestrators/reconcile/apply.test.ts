@@ -381,6 +381,10 @@ interface PluginTree {
   readonly hooks?: boolean;
   /** hooks.json whose kept handler carries a rewake field without `asyncRewake: true`. */
   readonly orphanRewakeHooks?: boolean;
+  /** hooks.json with a SessionStart `prompt` hook beside a UserPromptSubmit command hook. */
+  readonly hookTypeMismatchHooks?: boolean;
+  /** Adds a PostModelSwitch command hook under the matcher `opus` to those hooks. */
+  readonly hookMatcherMismatchHooks?: boolean;
   /** `.lsp.json` convention file -- a component kind the resolver cannot support. */
   readonly lsp?: boolean;
   /** A single well-formed `workflows/` script (ENBL-07's stagedWorkflows signal). */
@@ -395,25 +399,46 @@ interface PluginTree {
   readonly dependencies?: readonly string[];
 }
 
+function hooksConfigOf(tree: PluginTree): object | undefined {
+  if (tree.hookTypeMismatchHooks === true) {
+    return {
+      SessionStart: [{ hooks: [{ type: "prompt", prompt: "Check the session." }] }],
+      UserPromptSubmit: [{ hooks: [{ type: "command", command: "echo hi" }] }],
+      ...(tree.hookMatcherMismatchHooks === true && {
+        PostModelSwitch: [{ matcher: "opus", hooks: [{ type: "command", command: "echo hi" }] }],
+      }),
+    };
+  }
+
+  if (tree.orphanRewakeHooks === true) {
+    return {
+      PreToolUse: [
+        {
+          matcher: "",
+          hooks: [{ type: "command", command: "echo orphan", rewakeMessage: "wake me" }],
+        },
+      ],
+    };
+  }
+
+  if (tree.hooks === true) {
+    return { PreToolUse: [{ matcher: "", hooks: [{ type: "command", command: "echo hi" }] }] };
+  }
+
+  return undefined;
+}
+
 /**
  * The `hooks.json` arm, extracted so `writePluginTree` stays inside the
- * project's cognitive-complexity ceiling: both the orphan-rewake variant and
- * the workflow arm landed on that one function, and it is the arm that carries
- * a nested conditional of its own.
+ * project's cognitive-complexity ceiling.
  */
 async function writeHooksConfig(pluginRoot: string, tree: PluginTree): Promise<void> {
-  if (tree.hooks !== true && tree.orphanRewakeHooks !== true) {
+  const hooksConfig = hooksConfigOf(tree);
+  if (hooksConfig === undefined) {
     return;
   }
 
-  const hook =
-    tree.orphanRewakeHooks === true
-      ? { type: "command", command: "echo orphan", rewakeMessage: "wake me" }
-      : { type: "command", command: "echo hi" };
-  await writeUnder(
-    path.join(pluginRoot, "hooks", "hooks.json"),
-    JSON.stringify({ PreToolUse: [{ matcher: "", hooks: [hook] }] }),
-  );
+  await writeUnder(path.join(pluginRoot, "hooks", "hooks.json"), JSON.stringify(hooksConfig));
 }
 
 async function writePluginTree(
@@ -435,7 +460,7 @@ async function writePluginTree(
     await writeUnder(
       path.join(pluginRoot, "skills", "tool", "SKILL.md"),
       tree.skill === "malformed"
-        ? "---\nname: [unterminated\n---\n\nbody\n"
+        ? "---\nname: 'one' two\n---\n\nbody\n"
         : "---\nname: tool\n---\n\nbody\n",
     );
   }
@@ -2942,10 +2967,10 @@ describe("applyReconcile", () => {
         message:
           "1 post-install warning surfaced from reconcile installs.\n" +
           "\n" +
-          "soft/soft-tool: Flow sequence in block collection must be sufficiently indented and end with a ] at line 1, column 20:\n" +
+          "soft/soft-tool: Unexpected scalar at node end at line 1, column 13:\n" +
           "\n" +
-          "name: [unterminated\n" +
-          "                   ^\n",
+          "name: 'one' two\n" +
+          "            ^^^\n",
         severity: "warning",
       },
     ]);
@@ -3014,6 +3039,65 @@ describe("applyReconcile", () => {
       ["orphan"],
     );
     assert.deepStrictEqual(peerRuntime.getRoutingBucket("PreToolUse"), []);
+    assert.deepStrictEqual(clonedUrls(), []);
+    verifyBoundary();
+  });
+
+  test("HTYP-01 / HEVT-02 / D-RG1-02: an install with a prompt hook on SessionStart and a never-matching PostModelSwitch matcher names both mismatches on its installed row", async (t) => {
+    // arrange
+    const { cwd, project } = await createHermeticScopes(t, "install-mismatch");
+    const { manifestPath, marketplaceRoot } = await writeMarketplaceSource(cwd, "mp-src", "mp", {
+      mismatch: { hookTypeMismatchHooks: true, hookMatcherMismatchHooks: true, skill: "clean" },
+    });
+    await writeUnder(
+      project.baseConfigJsonPath,
+      configBytes({
+        marketplaces: { mp: { source: marketplaceRoot } },
+        plugins: { "mismatch@mp": {} },
+      }),
+    );
+    await seedState(project, {
+      schemaVersion: STATE_SCHEMA_VERSION,
+      marketplaces: {
+        mp: marketplaceRecord({
+          cwd,
+          scope: "project",
+          marketplace: "mp",
+          rawSource: marketplaceRoot,
+          manifestPath,
+          marketplaceRoot,
+        }),
+      },
+    });
+    const { ctx, notifications, verifyBoundary } = createNotificationBoundary(1);
+    const { gitOps, clonedUrls } = createOfflineGitOps();
+    const ownerRuntime = createHooksRuntime();
+    ownerRuntime.recordProjectTrust(cwd, true);
+    const hooksRouting = createHooksRouting(ownerRuntime, { readHooksJson });
+
+    // act
+    await applyReconcileWithRouting({
+      ctx,
+      run: runWithNothingLoaded(),
+      cwd,
+      scope: "project",
+      completionCache: createCompletionCache(),
+      gitOps,
+      hooksRouting,
+    });
+
+    // assert
+    assert.deepStrictEqual(notifications, [
+      {
+        message:
+          "● mp [project]\n  ● mismatch v1.0.0 (installed) {hook type mismatch, hook matcher mismatch}\n\nReconcile: 1 success\n\n/reload to pick up changes",
+      },
+    ]);
+    assert.deepStrictEqual(
+      ownerRuntime.getRoutingBucket("UserPromptSubmit").map((entry) => entry.pluginId),
+      ["mismatch"],
+    );
+    assert.deepStrictEqual(ownerRuntime.getRoutingBucket("SessionStart"), []);
     assert.deepStrictEqual(clonedUrls(), []);
     verifyBoundary();
   });
@@ -6160,6 +6244,202 @@ describe("applyReconcile", () => {
           "Reconcile: 1 success\n" +
           "\n" +
           "/reload to pick up changes",
+      },
+    ]);
+    assert.deepStrictEqual(clonedUrls(), []);
+    verifyBoundary();
+  });
+
+  test("HTYP-01 / HEVT-02 / D-RG1-02: hook mismatches on a closure member other than the missing dependency are named on that member's row only", async (t) => {
+    // arrange
+    const { cwd, project } = await createHermeticScopes(t, "dependency-reload-member-mismatch");
+    const { manifestPath, marketplaceRoot } = await writeMarketplaceSource(cwd, "mp-src", "mp", {
+      "deploy-kit": { dependencies: ["secrets-vault"], skill: "clean" },
+      "secrets-vault": { dependencies: ["crypto-core"], skill: "clean" },
+      "crypto-core": {
+        hookTypeMismatchHooks: true,
+        hookMatcherMismatchHooks: true,
+        skill: "clean",
+      },
+    });
+    await writeUnder(
+      project.baseConfigJsonPath,
+      configBytes({
+        marketplaces: { mp: { source: marketplaceRoot } },
+        plugins: { "deploy-kit@mp": {} },
+      }),
+    );
+    await seedState(project, {
+      schemaVersion: STATE_SCHEMA_VERSION,
+      marketplaces: {
+        mp: marketplaceRecord({
+          cwd,
+          scope: "project",
+          marketplace: "mp",
+          rawSource: marketplaceRoot,
+          manifestPath,
+          marketplaceRoot,
+          plugins: {
+            "deploy-kit": pluginRecord({
+              supported: ["skills"],
+              pluginRoot: path.join(marketplaceRoot, "plugins", "deploy-kit"),
+            }),
+          },
+        }),
+      },
+    });
+    const { ctx, notifications, verifyBoundary } = createNotificationBoundary(1);
+    const { gitOps, clonedUrls } = createOfflineGitOps();
+
+    // act
+    await applyReconcile({
+      ctx,
+      run: runWithNothingLoaded(),
+      cwd,
+      scope: "project",
+      gitOps,
+    });
+
+    // assert
+    assert.deepStrictEqual(notifications, [
+      {
+        message:
+          "● mp [project]\n" +
+          "  ● crypto-core v1.0.0 (installed) {dependency installed, hook type mismatch, hook matcher mismatch}\n" +
+          "  ● secrets-vault v1.0.0 (installed) {dependency installed}\n" +
+          "\n" +
+          "Reconcile: 2 successes\n" +
+          "\n" +
+          "/reload to pick up changes",
+      },
+    ]);
+    assert.deepStrictEqual(clonedUrls(), []);
+    verifyBoundary();
+  });
+
+  test("SURF-05: an orphan rewake on a closure member other than the missing dependency names it on that member's row only", async (t) => {
+    // arrange
+    const { cwd, project } = await createHermeticScopes(t, "dependency-reload-member-orphan");
+    const { manifestPath, marketplaceRoot } = await writeMarketplaceSource(cwd, "mp-src", "mp", {
+      "deploy-kit": { dependencies: ["secrets-vault"], skill: "clean" },
+      "secrets-vault": { dependencies: ["crypto-core"], skill: "clean" },
+      "crypto-core": { orphanRewakeHooks: true, skill: "clean" },
+    });
+    await writeUnder(
+      project.baseConfigJsonPath,
+      configBytes({
+        marketplaces: { mp: { source: marketplaceRoot } },
+        plugins: { "deploy-kit@mp": {} },
+      }),
+    );
+    await seedState(project, {
+      schemaVersion: STATE_SCHEMA_VERSION,
+      marketplaces: {
+        mp: marketplaceRecord({
+          cwd,
+          scope: "project",
+          marketplace: "mp",
+          rawSource: marketplaceRoot,
+          manifestPath,
+          marketplaceRoot,
+          plugins: {
+            "deploy-kit": pluginRecord({
+              supported: ["skills"],
+              pluginRoot: path.join(marketplaceRoot, "plugins", "deploy-kit"),
+            }),
+          },
+        }),
+      },
+    });
+    const { ctx, notifications, verifyBoundary } = createNotificationBoundary(1);
+    const { gitOps, clonedUrls } = createOfflineGitOps();
+
+    // act
+    await applyReconcile({
+      ctx,
+      run: runWithNothingLoaded(),
+      cwd,
+      scope: "project",
+      gitOps,
+    });
+
+    // assert
+    assert.deepStrictEqual(notifications, [
+      {
+        message:
+          "● mp [project]\n" +
+          "  ● crypto-core v1.0.0 (installed) {dependency installed, orphan rewake}\n" +
+          "  ● secrets-vault v1.0.0 (installed) {dependency installed}\n" +
+          "\n" +
+          "Reconcile: 2 successes\n" +
+          "\n" +
+          "/reload to pick up changes",
+      },
+    ]);
+    assert.deepStrictEqual(clonedUrls(), []);
+    verifyBoundary();
+  });
+
+  test("WARN-01: a malformed skill on a closure member other than the missing dependency raises that member's row to warning", async (t) => {
+    // arrange
+    const { cwd, project } = await createHermeticScopes(t, "dependency-reload-member-malformed");
+    const { manifestPath, marketplaceRoot } = await writeMarketplaceSource(cwd, "mp-src", "mp", {
+      "deploy-kit": { dependencies: ["secrets-vault"], skill: "clean" },
+      "secrets-vault": { dependencies: ["crypto-core"], skill: "clean" },
+      "crypto-core": { skill: "malformed" },
+    });
+    await writeUnder(
+      project.baseConfigJsonPath,
+      configBytes({
+        marketplaces: { mp: { source: marketplaceRoot } },
+        plugins: { "deploy-kit@mp": {} },
+      }),
+    );
+    await seedState(project, {
+      schemaVersion: STATE_SCHEMA_VERSION,
+      marketplaces: {
+        mp: marketplaceRecord({
+          cwd,
+          scope: "project",
+          marketplace: "mp",
+          rawSource: marketplaceRoot,
+          manifestPath,
+          marketplaceRoot,
+          plugins: {
+            "deploy-kit": pluginRecord({
+              supported: ["skills"],
+              pluginRoot: path.join(marketplaceRoot, "plugins", "deploy-kit"),
+            }),
+          },
+        }),
+      },
+    });
+    const { ctx, notifications, verifyBoundary } = createNotificationBoundary(1);
+    const { gitOps, clonedUrls } = createOfflineGitOps();
+
+    // act
+    await applyReconcile({
+      ctx,
+      run: runWithNothingLoaded(),
+      cwd,
+      scope: "project",
+      gitOps,
+    });
+
+    // assert
+    assert.deepStrictEqual(notifications, [
+      {
+        message:
+          "A plugin operation needs attention.\n" +
+          "\n" +
+          "● mp [project]\n" +
+          "  ● crypto-core v1.0.0 (installed) {dependency installed, malformed skill}\n" +
+          "  ● secrets-vault v1.0.0 (installed) {dependency installed}\n" +
+          "\n" +
+          "Reconcile: 1 warning, 1 success\n" +
+          "\n" +
+          "/reload to pick up changes",
+        severity: "warning",
       },
     ]);
     assert.deepStrictEqual(clonedUrls(), []);
@@ -11270,6 +11550,35 @@ describe("applyReconcile catalog convergence", () => {
           "\n" +
           "/reload to pick up changes",
         severity: "warning",
+      },
+    ]);
+    verifyBoundary();
+  });
+
+  test("HTYP-01 / HEVT-02 / D-RG1-02: a growth move names the hook mismatches its re-materialize found at info severity", async (t) => {
+    // arrange
+    const { cwd } = await seedConvergenceScope(t, "converge-grown-hook-type", {
+      trees: {
+        demo: { skill: "clean", hookTypeMismatchHooks: true, hookMatcherMismatchHooks: true },
+      },
+      supported: { demo: ["skills"] },
+    });
+    const { ctx, notifications, verifyBoundary } = createNotificationBoundary(1);
+    const { gitOps } = createOfflineGitOps();
+
+    // act
+    await applyReconcile({ ctx, run: runWithNothingLoaded(), cwd, scope: "project", gitOps });
+
+    // assert
+    assert.deepStrictEqual(notifications, [
+      {
+        message:
+          "● mp [project]\n" +
+          "  ● demo v1.0.0 (installed) {components now supported, hook type mismatch, hook matcher mismatch}\n" +
+          "\n" +
+          "Reconcile: 1 success\n" +
+          "\n" +
+          "/reload to pick up changes",
       },
     ]);
     verifyBoundary();

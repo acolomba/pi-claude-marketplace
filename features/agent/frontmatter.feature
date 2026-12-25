@@ -430,7 +430,7 @@ Feature: Agent frontmatter
       | demo:runner        | background | complete | recorded       | first   |
       | demo:granted       | background | complete | recorded       | second  |
       | demo:granted-false | background | complete | recorded       | third   |
-      | demo:plain         | foreground |          | none           |         |
+      | demo:plain         | foreground |          | none           | fourth  |
     Then the real children's hooks record these runs in any order, and no main-session run names a child:
       | session | event              | tool name                   | agent type         | agent id | transcript path      | CLAUDE_CODE_SESSION_ID |
       | main    | PreToolUse         | Bash                        | demo:runner        | first    | session file of main | main                   |
@@ -441,6 +441,8 @@ Feature: Agent frontmatter
       | main    | PostToolUse        | mcp__plugin_demo_stub__echo | demo:granted       | second   | session file of main | main                   |
       | main    | PreToolUse         | mcp__plugin_demo_stub__echo | demo:granted-false | third    | session file of main | main                   |
       | main    | PostToolUse        | mcp__plugin_demo_stub__echo | demo:granted-false | third    | session file of main | main                   |
+      | main    | PreToolUse         | Bash                        | demo:plain         | fourth   | session file of main | main                   |
+      | main    | PostToolUse        | Bash                        | demo:plain         | fourth   | session file of main | main                   |
 
   Scenario: Effort levels are listed as the thinking levels pi-subagents runs
     Given pi runs with the scripted model and these companions:
@@ -694,13 +696,13 @@ Feature: Agent frontmatter
       | name | version |
       | demo | 1.1.0   |
     Given the published plugin "demo" of the marketplace "fixtures" has these agents:
-      | file      | name   | description          | initialPrompt | observer | observerMessage | observeSubagents | memory | maxTurns | body                |
-      | helper.md | helper | Helps with the task. | Start here.   | true     | Watch the run.  | true             | user   | 5        | Help with the task. |
+      | file      | name   | description          | initialPrompt | observer | observerMessage | observeSubagents | maxTurns | isolation | body                |
+      | helper.md | helper | Helps with the task. | Start here.   | true     | Watch the run.  | true             | 5        | worktree  | Help with the task. |
     When the user runs "/claude:plugin apply --scope project"
     Then the command reports these results:
-      | kind                      | severity | needs reload | tally label | tally failures | tally warnings | tally success count | header                                               | lines                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
-      | reconcile-applied-cascade | info     | true         | Reconcile   | 0              | 0              | 1                   |                                                      |                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
-      | diagnostic                | warning  | false        |             |                |                |                     | Plugin "demo" [project] updated; 5 staging warnings. | [helper] agent-level `initialPrompt` is not converted -- dropped (Claude Code ignores it for plugin agents too)., [helper] agent-level `observer` is not converted -- dropped (Claude Code ignores it for plugin agents too)., [helper] agent-level `observerMessage` is not converted -- dropped (Claude Code ignores it for plugin agents too)., [helper] agent-level `observeSubagents` is not converted -- dropped (Claude Code ignores it for plugin agents too)., [helper] dropped fields: memory, maxTurns |
+      | kind                      | severity | needs reload | tally label | tally failures | tally warnings | tally success count | header                                               | lines                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+      | reconcile-applied-cascade | info     | true         | Reconcile   | 0              | 0              | 1                   |                                                      |                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+      | diagnostic                | warning  | false        |             |                |                |                     | Plugin "demo" [project] updated; 5 staging warnings. | [helper] agent-level `initialPrompt` is not converted -- dropped (Claude Code ignores it for plugin agents too)., [helper] agent-level `observer` is not converted -- dropped (Claude Code ignores it for plugin agents too)., [helper] agent-level `observerMessage` is not converted -- dropped (Claude Code ignores it for plugin agents too)., [helper] agent-level `observeSubagents` is not converted -- dropped (Claude Code ignores it for plugin agents too)., [helper] dropped fields: maxTurns, isolation |
     Then the results list these marketplaces and plugins:
       | marketplace name | marketplace scope | id            | name | status  | reasons               | scope   | from  | to    |
       | fixtures         | project           | demo@fixtures | demo | updated | requires pi-subagents | project | 1.0.0 | 1.1.0 |
@@ -954,7 +956,7 @@ Feature: Agent frontmatter
       """
       ---
       description: Fixes: the code
-      tools: [Read
+      tools: 'Read' Grep
       ---
 
       Answer the task.
@@ -962,9 +964,9 @@ Feature: Agent frontmatter
     Given the marketplace "fixtures" is added to the user scope
     When the user runs "/claude:plugin install demo@fixtures --scope user"
     Then the command reports these results:
-      | kind       | severity | needs reload | summary                             | header                                                           | lines                                                                                                                                                                                                                                                                                   |
-      | cascade    | warning  | true         | A plugin operation needs attention. |                                                                  |                                                                                                                                                                                                                                                                                         |
-      | diagnostic | warning  | false        |                                     | Plugin "demo" [user] installed; 1 declared component has a note. | agent "demo:broken": its source frontmatter could not be parsed (Flow sequence in block collection must be sufficiently indented and end with a ] at line 2, column 13); the agent is loaded with no frontmatter fields, so its tools, model, and description settings are not applied. |
+      | kind       | severity | needs reload | summary                             | header                                                           | lines                                                                                                                                                                                                                                |
+      | cascade    | warning  | true         | A plugin operation needs attention. |                                                                  |                                                                                                                                                                                                                                      |
+      | diagnostic | warning  | false        |                                     | Plugin "demo" [user] installed; 1 declared component has a note. | agent "demo:broken": its source frontmatter could not be parsed (Unexpected scalar at node end at line 2, column 15); the agent is loaded with no frontmatter fields, so its tools, model, and description settings are not applied. |
     Then the results list these marketplaces and plugins:
       | marketplace name | marketplace scope | id            | name | status    | reasons               | scope | version |
       | fixtures         | user              | demo@fixtures | demo | installed | requires pi-subagents | user  | 1.0.0   |
@@ -1507,3 +1509,140 @@ Feature: Agent frontmatter
       | 3    | user        | Ask the agent.                                                                |
       | 3    | assistant   | tool call subagent {"agent":"demo:inherit","task":"Answer it.","async":false} |
       | 3    | tool result | subagent returned: The answer.                                                |
+
+  Scenario: Reinstalling a plugin gives an agent of an earlier release its memory
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has these agents:
+      | file      | name   | description            | tools | memory | body                          |
+      | keeper.md | keeper | Keeps the build notes. | Grep  | user   | Keep notes about the project. |
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope user", which warned
+    Given the agents folder of the user scope holds the file "pi-claude-marketplace-demo-keeper.md" as an earlier release wrote it, with this text:
+      """
+      ---
+      name: demo:keeper
+      description: Keeps the build notes.
+      aliases: pi-claude-marketplace-demo-keeper
+      tools: grep
+      systemPromptMode: replace
+      inheritProjectContext: true
+      inheritSkills: false
+      advertise: true
+      provenance:
+        generatedBy: pi-claude-marketplace
+        sourcePlugin: demo
+        sourceAgent: keeper
+        sourcePath: {home}/marketplaces/fixtures/plugins/demo/agents/keeper.md
+        droppedFields:
+          - memory
+        droppedTools: []
+        warnings: []
+      ---
+
+      Keep notes about the project.
+      """
+    When the user runs "/claude:plugin reinstall demo@fixtures --scope user"
+    Then the result has these fields:
+      | kind         | cascade                             |
+      | severity     | warning                             |
+      | needs reload | true                                |
+      | summary      | A plugin operation needs attention. |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id            | name | status      | reasons               | scope | version |
+      | fixtures         | user              | demo@fixtures | demo | reinstalled | requires pi-subagents | user  | 1.0.0   |
+    Then the agents folder of the user scope holds the file "pi-claude-marketplace-demo-keeper.md" with this text:
+      """
+      ---
+      name: demo:keeper
+      description: Keeps the build notes.
+      aliases: pi-claude-marketplace-demo-keeper
+      tools: grep,write,edit,read
+      systemPromptMode: replace
+      inheritProjectContext: true
+      inheritSkills: false
+      advertise: true
+      memory:
+        scope: user
+        path: demo-keeper
+      provenance:
+        generatedBy: pi-claude-marketplace
+        sourcePlugin: demo
+        sourceAgent: keeper
+        sourcePath: {home}/marketplaces/fixtures/plugins/demo/agents/keeper.md
+        droppedFields: []
+        droppedTools: []
+        warnings: []
+      ---
+
+      Keep notes about the project.
+      """
+
+  Scenario: Installing an agent with memory whose own tools have no Pi form gives it the memory tools
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has these agents:
+      | file      | name   | description            | tools    | memory | body                          |
+      | keeper.md | keeper | Keeps the build notes. | WebFetch | user   | Keep notes about the project. |
+    Given the marketplace "fixtures" is added to the user scope
+    When the user runs "/claude:plugin install demo@fixtures --scope user"
+    Then the result has these fields:
+      | kind         | cascade                             |
+      | severity     | warning                             |
+      | needs reload | true                                |
+      | summary      | A plugin operation needs attention. |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id            | name | status    | reasons               | scope | version |
+      | fixtures         | user              | demo@fixtures | demo | installed | requires pi-subagents | user  | 1.0.0   |
+    Then the agents folder of the user scope holds the file "pi-claude-marketplace-demo-keeper.md" with this text:
+      """
+      ---
+      name: demo:keeper
+      description: Keeps the build notes.
+      aliases: pi-claude-marketplace-demo-keeper
+      tools: write,edit,read
+      systemPromptMode: replace
+      inheritProjectContext: true
+      inheritSkills: false
+      advertise: true
+      memory:
+        scope: user
+        path: demo-keeper
+      provenance:
+        generatedBy: pi-claude-marketplace
+        sourcePlugin: demo
+        sourceAgent: keeper
+        sourcePath: {home}/marketplaces/fixtures/plugins/demo/agents/keeper.md
+        droppedFields: []
+        droppedTools:
+          - WebFetch
+        warnings: []
+      ---
+
+      Keep notes about the project.
+      """
+
+  Scenario: Applying a config that declares a plugin with a local memory agent reports the memory field as dropped
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has these agents:
+      | file      | name   | description            | memory | body                          |
+      | keeper.md | keeper | Keeps the build notes. | local  | Keep notes about the project. |
+    Given the marketplace "fixtures" is added to the project scope
+    Given a config in scope project and layer base, with these plugins:
+      | marketplace | plugin | enabled |
+      | fixtures    | demo   |         |
+    When the user runs "/claude:plugin apply --scope project"
+    Then the command reports these results:
+      | kind                      | severity | needs reload | tally label | tally failures | tally warnings | tally success count | header                                                   | lines                           |
+      | reconcile-applied-cascade | info     | true         | Reconcile   | 0              | 0              | 1                   |                                                          |                                 |
+      | diagnostic                | warning  | false        |             |                |                |                     | 1 post-install warning surfaced from reconcile installs. | [keeper] dropped fields: memory |
+    Then the results list these marketplaces and plugins:
+      | marketplace name | marketplace scope | id            | name | status    | reasons               | scope   | version |
+      | fixtures         | project           | demo@fixtures | demo | installed | requires pi-subagents | project | 1.0.0   |

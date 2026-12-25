@@ -16,9 +16,9 @@
 //
 // HOOK_HANDLER_SCHEMA admits `timeout` at any type, the same lenient stance it
 // takes with the asyncRewake family, so this module is the sole narrowing
-// point. One exported function resolves the field, its lane, and its per-event
-// default together: both exec lanes call it, so neither can pair a value with
-// the wrong default.
+// point. One exported function resolves the field, its lane, its per-event
+// default, and the default of its handler type together: both exec lanes call
+// it, so neither can pair a value with the wrong default.
 //
 // Lives beside its two consumers rather than in `shared/` because the default
 // table keys on `BucketAEvent`, and `.fallowrc.json` allows the `shared` zone
@@ -27,15 +27,20 @@
 import { hookDebugLog } from "../../shared/debug-log.ts";
 
 import type { BucketAEvent } from "../../domain/components/hook-events.ts";
+import type { ClaudeHandlerType } from "../../domain/components/hooks/handler-types.ts";
 
 /**
- * Claude Code's default for a `command` handler. It documents the same 600 s
- * for `http` and `mcp_tool` handlers, and 30 s / 60 s for `prompt` / `agent`;
- * the bridge supports none of those handler types -- `partitionGroupHandlers`
- * drops every non-`command` handler at parse time -- so no other default has
- * anything to attach to.
+ * HTYP-02: Claude Code's default for each handler type, which applies when
+ * neither the handler nor a turn-blocking event sets a timeout.
+ * `docs/research/claude-hook-handler-types.md` holds the upstream evidence.
  */
-const COMMAND_DEFAULT_SECONDS = 600;
+const HANDLER_TYPE_DEFAULT_SECONDS: Readonly<Record<ClaudeHandlerType, number>> = {
+  command: 600,
+  http: 600,
+  mcp_tool: 600,
+  prompt: 30,
+  agent: 60,
+};
 
 /**
  * Claude Code's SessionEnd budget, in seconds. A plugin hook's own `timeout`
@@ -48,8 +53,8 @@ const SESSION_END_BUDGET_SECONDS = 1.5;
  *
  * Total rather than `Partial` on purpose: a new `BucketAEvent` is a compile
  * error at this literal, which forces a decision about its budget instead of
- * silently inheriting 600 s. `undefined` reads as "upstream does not lower this
- * one". The same argument is made for `NON_TOOL_EVENT_FIELDS` in
+ * silently inheriting the type default. `undefined` reads as "upstream does
+ * not lower this one". The same argument is made for `MATCHER_RULES` in
  * `domain/components/hook-events.ts`.
  *
  * `UserPromptSubmit` is an exact match for upstream's 30 s. `SessionEnd` takes
@@ -77,7 +82,17 @@ const BLOCKING_EVENT_DEFAULT_SECONDS: Record<BucketAEvent, number | undefined> =
   Stop: undefined,
   StopFailure: undefined,
   UserPromptExpansion: undefined,
+  PostModelSwitch: 30,
+  SubagentStart: undefined,
+  SubagentStop: undefined,
+  Notification: undefined,
 };
+
+function timeoutLabel(handlerType: ClaudeHandlerType, raw: unknown): string {
+  return handlerType === "prompt" || handlerType === "agent"
+    ? `${handlerType} timeout`
+    : `timeout ${JSON.stringify(raw)}`;
+}
 
 /**
  * A declared turn-blocking SessionEnd value above the budget, capped at it
@@ -88,13 +103,14 @@ function capSessionEndTimeout(
   event: BucketAEvent,
   pluginId: string,
   lane: "blocking" | "background",
+  handlerType: ClaudeHandlerType,
 ): number {
   if (lane !== "blocking" || event !== "SessionEnd" || seconds <= SESSION_END_BUDGET_SECONDS) {
     return seconds;
   }
 
   hookDebugLog(
-    `resolveTimeoutSeconds: timeout ${seconds} on ${pluginId}/${event} (${lane}) ` +
+    `resolveTimeoutSeconds: ${timeoutLabel(handlerType, seconds)} on ${pluginId}/${event} (${lane}) ` +
       `exceeds the ${SESSION_END_BUDGET_SECONDS}s SessionEnd budget; using the budget`,
   );
   return SESSION_END_BUDGET_SECONDS;
@@ -103,10 +119,14 @@ function capSessionEndTimeout(
 /**
  * Resolve a hook handler's timeout, in SECONDS.
  *
- * A positive, finite `raw` is the handler's own declared value. Anything else
- * -- absent, non-number, zero, negative, non-finite -- yields the default for
- * the lane and event, so malformed config degrades rather than breaking
- * dispatch.
+ * A positive, finite `raw` is the handler's own declared value, and it wins
+ * over every default. Prompt and agent hooks get at least one second
+ * (D-RG12-01, D-RG13-02). Anything else -- absent, non-number, zero, negative,
+ * non-finite -- yields the default, so malformed config degrades rather than
+ * breaking dispatch. On the `blocking` lane the default is the event's
+ * turn-blocking default when it has one, else the default of `handlerType`
+ * (HTYP-02). An agent hook on `UserPromptSubmit` takes the default of its
+ * type there, not the event's.
  *
  * `lane` decides which default applies, and it matters. Upstream lowers the
  * budget on `UserPromptSubmit` and `SessionEnd` because the handler holds up
@@ -114,13 +134,14 @@ function capSessionEndTimeout(
  * also runs in the background) is registered and left to run while
  * dispatch returns immediately, so those budgets have no rationale there and
  * would silently truncate long-running background work, and `background`
- * keeps the 600 s `command` default on every event. A plain `async` hook has
- * no timer at all and does not reach this function (D-PG5-17).
+ * keeps the default of its handler type on every event. A plain `async` hook
+ * has no timer at all and does not reach this function (D-PG5-17).
  *
  * A value that was DECLARED but cannot be used emits a `hookDebugLog` line
- * naming it. Absence is not a degrade and stays quiet -- most handlers declare
- * no timeout at all. Note this fires per dispatch, not per config load, so a
- * handler with a bad value repeats the line on every dispatch it survives;
+ * that names it, except for a prompt or agent hook. Absence is not a degrade
+ * and stays quiet -- most handlers declare no timeout at all. Note this fires
+ * per dispatch, not per config load, so a handler with a bad value repeats the
+ * line on every dispatch it survives;
  * that is the site holding the plugin, event, and lane needed to attribute it.
  *
  * The general upper bound lives with the timer, not here:
@@ -133,20 +154,24 @@ export function resolveTimeoutSeconds(opts: {
   readonly event: BucketAEvent;
   readonly pluginId: string;
   readonly lane: "blocking" | "background";
+  readonly handlerType: ClaudeHandlerType;
 }): number {
-  const { raw, event, pluginId, lane } = opts;
+  const { raw, event, pluginId, lane, handlerType } = opts;
   if (typeof raw === "number" && Number.isFinite(raw) && raw > 0) {
-    return capSessionEndTimeout(raw, event, pluginId, lane);
+    const seconds = handlerType === "prompt" || handlerType === "agent" ? Math.max(raw, 1) : raw;
+    return capSessionEndTimeout(seconds, event, pluginId, lane, handlerType);
   }
 
-  const fallback =
-    lane === "blocking"
-      ? (BLOCKING_EVENT_DEFAULT_SECONDS[event] ?? COMMAND_DEFAULT_SECONDS)
-      : COMMAND_DEFAULT_SECONDS;
+  const typeDefault = HANDLER_TYPE_DEFAULT_SECONDS[handlerType];
+  const useEventDefault =
+    lane === "blocking" && !(handlerType === "agent" && event === "UserPromptSubmit");
+  const fallback = useEventDefault
+    ? (BLOCKING_EVENT_DEFAULT_SECONDS[event] ?? typeDefault)
+    : typeDefault;
 
   if (raw !== undefined) {
     hookDebugLog(
-      `resolveTimeoutSeconds: unusable timeout ${JSON.stringify(raw)} on ` +
+      `resolveTimeoutSeconds: unusable ${timeoutLabel(handlerType, raw)} on ` +
         `${pluginId}/${event} (${lane}); using the ${fallback}s default`,
     );
   }

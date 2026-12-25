@@ -41,6 +41,13 @@ export interface ClaudeSessionStartEvent {
    */
   readonly newPluginsOnly?: ReadonlySet<string>;
   /**
+   * D-RG14-05: which side of a split run this is. `left-out` runs every hook
+   * but the MCP tool hooks, `only` runs those hooks alone, and an absent value
+   * runs every hook. Dispatch selects on it, and `translateSessionStart` never
+   * writes it to stdin.
+   */
+  readonly mcpToolHooks?: "left-out" | "only";
+  /**
    * HOOKLATESS-D1: set by the late run of a load. Called when the hooks end,
    * it says whether Pi already went on to the first prompt after the
    * 10-second wait, so the context waits for the next prompt, as Claude Code

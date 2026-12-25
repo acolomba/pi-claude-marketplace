@@ -8,12 +8,13 @@
 //
 // RINST-01 / D-67-03: reinstall is a pure repair primitive whose overwrite of
 // collisions and foreign content is unconditional. There is no command-local
-// overwrite flag; any `--` token beyond `--scope`/`--local` errors as an
-// UNKNOWN flag.
+// overwrite flag; any option beyond `--scope`, `--local` and `--keep-data`
+// (D-RG17-17) errors as an UNKNOWN flag.
 
 import { errorMessage } from "../../../shared/errors.ts";
 import { notifyUsageError } from "../../../shared/notification-dispatch.ts";
 import { parseArgs } from "../../args.ts";
+import { KEEP_DATA_FLAG, passThroughFlagNames } from "../../flag-catalog.ts";
 import { extractLocalFlag } from "../shared.ts";
 
 import { parsePluginTarget } from "./shared.ts";
@@ -22,14 +23,14 @@ import type { ReinstallPluginsFn } from "../../../orchestrators/plugin/reinstall
 import type { SubcommandHandler } from "../../router.ts";
 
 const USAGE =
-  "Usage: /claude:plugin reinstall [<plugin>@<marketplace> | @<marketplace>] [--scope user|project] [--local]";
+  "Usage: /claude:plugin reinstall [<plugin>@<marketplace> | @<marketplace>] [--scope user|project] [--keep-data] [--local]";
+
+const CONSUMED_FLAGS = { consumeLongFlags: passThroughFlagNames("reinstall") };
 
 export function makeReinstallHandler(reinstallPlugins: ReinstallPluginsFn): SubcommandHandler {
   return async (args, ctx, run): Promise<void> => {
-    // Shared scanner; see edge/handlers/shared.ts. No command-local long flags
-    // are passed through (RINST-01 / D-67-03: reinstall takes no overwrite
-    // flag), so any unrecognized `--` token is rejected here as an UNKNOWN flag.
-    const localFlag = extractLocalFlag(args, { ctx, run, usage: USAGE }, []);
+    // Shared scanner; see edge/handlers/shared.ts.
+    const localFlag = extractLocalFlag(args, { ctx, run, usage: USAGE }, CONSUMED_FLAGS);
     if (localFlag === undefined) {
       return;
     }
@@ -59,6 +60,8 @@ export function makeReinstallHandler(reinstallPlugins: ReinstallPluginsFn): Subc
       cwd: ctx.cwd,
       target,
       ...(parsed.scope !== undefined && { scope: parsed.scope }),
+      // D-RG17-17: omission is the deletion default, as on uninstall.
+      ...(localFlag.consumedFlags.has(KEEP_DATA_FLAG) && { keepData: true }),
       ...(localFlag.local && { local: true }),
     });
   };

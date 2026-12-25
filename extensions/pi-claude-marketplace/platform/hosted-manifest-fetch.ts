@@ -5,7 +5,7 @@
 // applies to the same download. This is the only module that calls `fetch`.
 //
 // It sends no credential and no header of its own, because Claude Code's add
-// sends none. The Node network modules are banned in the extension, so the
+// sends none. This module cannot import the Node network modules, so the
 // host checks below read the hostname as text. They refuse an address
 // literal, including an IPv6 form that embeds a refused IPv4 address, and
 // the names in the list below. They cannot see where a DNS name resolves: a
@@ -13,6 +13,7 @@
 // passes. Closing that gap needs a resolver, which `no-network-modules` bans.
 
 import { HostedManifestFetchError, HostedManifestHttpError } from "../shared/errors.ts";
+import { expandIpv6 } from "../shared/ipv6.ts";
 
 const DOWNLOAD_TIMEOUT_MS = 10_000;
 const MAX_CATALOG_BYTES = 5 * 1024 * 1024;
@@ -80,27 +81,6 @@ function ipv4Octets(host: string): readonly [number, number, number, number] | u
   return match === null
     ? undefined
     : [Number(match[1]), Number(match[2]), Number(match[3]), Number(match[4])];
-}
-
-/**
- * The 32 hex digits of the IPv6 address `host`, as the URL parser writes it:
- * lowercase groups without a dotted quad, with at most one `::`.
- */
-function expandIpv6(host: string): string {
-  const hex = (part: string): string =>
-    part
-      .split(":")
-      .filter((group) => group !== "")
-      .map((group) => group.padStart(4, "0"))
-      .join("");
-  const gap = host.indexOf("::");
-  if (gap === -1) {
-    return hex(host);
-  }
-
-  const head = hex(host.slice(0, gap));
-  const tail = hex(host.slice(gap + 2));
-  return head + "0".repeat(32 - head.length - tail.length) + tail;
 }
 
 /**

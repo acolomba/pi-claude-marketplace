@@ -4,7 +4,7 @@ Feature: Hook configuration
   reported, and none is dropped silently. The scenarios use a local
   marketplace, a scripted model, and hooks that record each run.
 
-  Scenario Outline: Info on a plugin whose manifest declares hooks names it partially available with unsupported hooks
+  Scenario Outline: Info on a plugin whose manifest names a missing hooks file names it unavailable with unsupported hooks
     Given the marketplace "fixtures" is published as a dir source
     Given the marketplace "fixtures" offers these plugins:
       | name | version |
@@ -16,27 +16,29 @@ Feature: Hook configuration
     Given the marketplace "fixtures" is added to the project scope
     When the user runs "/claude:plugin info demo@fixtures"
     Then the result has these fields:
-      | kind                           | plugin-info         |
-      | marketplace details autoupdate | false               |
-      | marketplace name               | fixtures            |
-      | marketplace scope              | project             |
-      | needs reload                   | false               |
-      | plugin components resolved     | true                |
-      | plugin components skills       | demo-skill          |
-      | plugin id                      | demo@fixtures       |
-      | plugin name                    | demo                |
-      | plugin reasons                 | unsupported hooks   |
-      | plugin status                  | partially-available |
-      | plugin version                 | 1.0.0               |
-      | severity                       | info                |
+      | kind                           | plugin-info                                |
+      | marketplace details autoupdate | false                                      |
+      | marketplace name               | fixtures                                   |
+      | marketplace scope              | project                                    |
+      | needs reload                   | false                                      |
+      | plugin components resolved     | true                                       |
+      | plugin components skills       | demo-skill                                 |
+      | plugin id                      | demo@fixtures                              |
+      | plugin name                    | demo                                       |
+      | plugin notes                   | Path not found: ./extra/hooks.json (hooks) |
+      | plugin reasons                 | unsupported hooks                          |
+      | plugin status                  | unavailable                                |
+      | plugin version                 | 1.0.0                                      |
+      | severity                       | info                                       |
 
     Examples:
-      | hooks field                                                                                      |
-      | "./extra/hooks.json"                                                                             |
-      | ["./extra/hooks.json"]                                                                           |
-      | { "PreToolUse": [{ "matcher": "Bash", "hooks": [{ "type": "command", "command": "echo x" }] }] } |
+      | hooks field                                                                                                              |
+      | "./extra/hooks.json"                                                                                                     |
+      | ["./extra/hooks.json"]                                                                                                   |
+      | ["./extra/hooks.json", "./more/hooks.json"]                                                                              |
+      | ["./extra/hooks.json", { "PreToolUse": [{ "matcher": "Bash", "hooks": [{ "type": "command", "command": "echo x" }] }] }] |
 
-  Scenario: Info on a plugin whose marketplace entry declares hooks names it partially available with unsupported hooks
+  Scenario: Info on a plugin whose marketplace entry declares hooks inline names it available with its hooks
     Given the marketplace "fixtures" is published as a dir source
     Given the marketplace "fixtures" offers these plugins:
       | name | version |
@@ -59,19 +61,20 @@ Feature: Hook configuration
     Given the marketplace "fixtures" is added to the project scope
     When the user runs "/claude:plugin info demo@fixtures"
     Then the result has these fields:
-      | kind                           | plugin-info         |
-      | marketplace details autoupdate | false               |
-      | marketplace name               | fixtures            |
-      | marketplace scope              | project             |
-      | needs reload                   | false               |
-      | plugin components resolved     | true                |
-      | plugin components skills       | demo-skill          |
-      | plugin id                      | demo@fixtures       |
-      | plugin name                    | demo                |
-      | plugin reasons                 | unsupported hooks   |
-      | plugin status                  | partially-available |
-      | plugin version                 | 1.0.0               |
-      | severity                       | info                |
+      | kind                           | plugin-info                               |
+      | marketplace details autoupdate | false                                     |
+      | marketplace name               | fixtures                                  |
+      | marketplace scope              | project                                   |
+      | needs reload                   | false                                     |
+      | plugin components hooks        | [{"event":"PreToolUse","matcher":"Bash"}] |
+      | plugin components resolved     | true                                      |
+      | plugin components skills       | demo-skill                                |
+      | plugin id                      | demo@fixtures                             |
+      | plugin name                    | demo                                      |
+      | plugin reasons                 |                                           |
+      | plugin status                  | available                                 |
+      | plugin version                 | 1.0.0                                     |
+      | severity                       | info                                      |
 
   Scenario: A manifest that names the convention hooks file keeps the plugin available
     Given the marketplace "fixtures" is published as a dir source
@@ -103,7 +106,7 @@ Feature: Hook configuration
       | plugin version                 | 1.0.0                                     |
       | severity                       | info                                      |
 
-  Scenario: Installing a plugin whose manifest declares hooks needs --partial
+  Scenario: Installing a plugin whose manifest names a missing hooks file is refused
     Given the marketplace "fixtures" is published as a dir source
     Given the marketplace "fixtures" offers these plugins:
       | name | version |
@@ -120,8 +123,8 @@ Feature: Hook configuration
       | needs reload | false                          |
       | summary      | A plugin operation has failed. |
     Then the result lists these plugins:
-      | marketplace name | marketplace scope | id            | name | status              | reasons           | hint            |
-      | fixtures         | project           | demo@fixtures | demo | partially-available | unsupported hooks | partial-install |
+      | marketplace name | marketplace scope | id            | name | status      | reasons           |
+      | fixtures         | project           | demo@fixtures | demo | unavailable | unsupported hooks |
 
   Scenario: A hook with an if condition on a session event does not run
     Given pi runs with the scripted model
@@ -138,8 +141,8 @@ Feature: Hook configuration
     Given the user has started a new pi session
     When the user starts a new pi session with the hooks recording
     Then the hooks record these runs:
-      | event        | session | source | model  | cwd           | transcript path | arguments | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                        | CLAUDE_PLUGIN_DATA                                         | CLAUDE_ENV_FILE                                                           | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE |
-      | SessionStart | first   | clear  | faux-1 | {project dir} |                 | open      | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | {project dir}/.pi/pi-claude-marketplace/data/_shared/claude-env-first.env | first                  | first             | 1          |
+      | event        | session | source | model  | cwd           | transcript path | arguments | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                        | CLAUDE_PLUGIN_DATA                                         | CLAUDE_ENV_FILE                                                           | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE | CLAUDE_CODE_CHILD_SESSION | CLAUDE_PID |
+      | SessionStart | first   | clear  | faux-1 | {project dir} |                 | open      | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | {project dir}/.pi/pi-claude-marketplace/data/_shared/claude-env-first.env | first                  | first             | 1          | 1                         | {pi pid}   |
 
   Scenario: An if condition selects the tool calls a hook runs on
     Given pi runs with the scripted model
@@ -160,8 +163,35 @@ Feature: Hook configuration
       | Done. |      |                                |
     When the user prompts "run the echo"
     Then the hooks record these runs:
-      | event      | session | tool name | tool use id  | tool input                    | cwd           | transcript path | arguments | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                        | CLAUDE_PLUGIN_DATA                                         | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE |
-      | PreToolUse | first   | Bash      | {tool use 1} | {"command":"echo from-model"} | {project dir} |                 | echo-only | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          |
+      | event      | session | tool name | tool use id  | tool input                    | cwd           | transcript path | arguments | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                        | CLAUDE_PLUGIN_DATA                                         | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE | CLAUDE_CODE_CHILD_SESSION | CLAUDE_PID |
+      | PreToolUse | first   | Bash      | {tool use 1} | {"command":"echo from-model"} | {project dir} |                 | echo-only | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
+
+  Scenario: An if path condition selects a read in the spellings that pi's read tool opens
+    Given pi runs with the scripted model
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has these hooks, each recording its runs:
+      | name  | event      | matcher | if              |
+      | keys  | PreToolUse | Read    | Read(~/keys/**) |
+      | local | PreToolUse | Read    | Read(./a b.txt)   |
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the user has reloaded pi
+    Given the project holds the file "a b.txt" with the text "first" for a tool hook
+    Given the project holds the file "b.txt" with the text "second" for a tool hook
+    Given the scripted model plays these steps:
+      | reply | tool | arguments                |
+      |       | read | {"path":"~/keys/id.txt"} |
+      |       | read | {"path":"file://{project dir}/a%20b.txt"}        |
+      |       | read | {"path":"b.txt"}         |
+      | Done. |      |                          |
+    When the user prompts "read the files"
+    Then the hooks record these runs:
+      | event      | session | tool name | tool use id  | tool input                          | cwd           | transcript path | arguments | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                        | CLAUDE_PLUGIN_DATA                                         | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE | CLAUDE_CODE_CHILD_SESSION | CLAUDE_PID |
+      | PreToolUse | first   | Read      | {tool use 1} | {"file_path":"{home}/keys/id.txt"}  | {project dir} |                 | keys      | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
+      | PreToolUse | first   | Read      | {tool use 2} | {"file_path":"{project dir}/a b.txt"} | {project dir} |                 | local     | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
 
   Scenario: A hook marked once runs on every matching tool call
     Given pi runs with the scripted model
@@ -182,9 +212,9 @@ Feature: Hook configuration
       | Done. |      |                         |
     When the user prompts "run two echoes"
     Then the hooks record these runs:
-      | event      | session | tool name | tool use id  | tool input             | cwd           | transcript path | arguments | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                        | CLAUDE_PLUGIN_DATA                                         | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE |
-      | PreToolUse | first   | Bash      | {tool use 1} | {"command":"echo one"} | {project dir} |                 | every     | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          |
-      | PreToolUse | first   | Bash      | {tool use 2} | {"command":"echo two"} | {project dir} |                 | every     | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          |
+      | event      | session | tool name | tool use id  | tool input             | cwd           | transcript path | arguments | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                        | CLAUDE_PLUGIN_DATA                                         | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE | CLAUDE_CODE_CHILD_SESSION | CLAUDE_PID |
+      | PreToolUse | first   | Bash      | {tool use 1} | {"command":"echo one"} | {project dir} |                 | every     | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
+      | PreToolUse | first   | Bash      | {tool use 2} | {"command":"echo two"} | {project dir} |                 | every     | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
 
   Scenario Outline: Info on a plugin with a hook on an event pi does not support names the event unsupported
     Given the marketplace "fixtures" is published as a dir source
@@ -214,10 +244,10 @@ Feature: Hook configuration
       | severity                       | info                                                                                                  |
 
     Examples:
-      | hook event     |
-      | Notification   |
-      | DirectoryAdded |
-      | PreModelSwitch |
+      | hook event        |
+      | PermissionRequest |
+      | DirectoryAdded    |
+      | PreModelSwitch    |
 
   Scenario: Info on a plugin with a UserPromptExpansion hook names the plugin available
     Given the marketplace "fixtures" is published as a dir source
@@ -263,6 +293,212 @@ Feature: Hook configuration
       | marketplace name | marketplace scope | id            | name | status    | reasons | scope   | version |
       | fixtures         | project           | demo@fixtures | demo | installed |         | project | 1.0.0   |
 
+  Scenario: A plugin whose only hook guards the Agent tool installs without --partial
+    Given pi runs with the scripted model and these companions:
+      | companion    |
+      | pi-subagents |
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has these hooks, each recording its runs:
+      | name  | event      | matcher     |
+      | guard | PreToolUse | Agent\|Task |
+    Given the marketplace "fixtures" is added to the project scope
+    When the user runs "/claude:plugin install demo@fixtures --scope project"
+    Then the result has these fields:
+      | kind         | cascade |
+      | severity     | info    |
+      | needs reload | true    |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id            | name | status    | reasons | scope   | version |
+      | fixtures         | project           | demo@fixtures | demo | installed |         | project | 1.0.0   |
+
+  Scenario: Installing a plugin whose only hook guards the Agent tool without pi-subagents names the missing companion
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has these hooks, each recording its runs:
+      | name  | event      | matcher |
+      | guard | PreToolUse | Agent   |
+    Given the marketplace "fixtures" is added to the project scope
+    When the user runs "/claude:plugin install demo@fixtures --scope project"
+    Then the result has these fields:
+      | kind         | cascade                             |
+      | severity     | warning                             |
+      | needs reload | true                                |
+      | summary      | A plugin operation needs attention. |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id            | name | status    | reasons               | scope   | version |
+      | fixtures         | project           | demo@fixtures | demo | installed | requires pi-subagents | project | 1.0.0   |
+
+  Scenario: Info on a plugin with a PostModelSwitch hook names the plugin available
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has these hooks, each recording its runs:
+      | name  | event           | matcher         |
+      | guard | PostModelSwitch | claude-opus-4-6 |
+    Given the marketplace "fixtures" is added to the project scope
+    When the user runs "/claude:plugin info demo@fixtures"
+    Then the result has these fields:
+      | kind                           | plugin-info                   |
+      | marketplace details autoupdate | false                         |
+      | marketplace name               | fixtures                      |
+      | marketplace scope              | project                       |
+      | needs reload                   | false                         |
+      | plugin components hooks        | [{"event":"PostModelSwitch"}] |
+      | plugin components resolved     | true                          |
+      | plugin components skills       | demo-skill                    |
+      | plugin id                      | demo@fixtures                 |
+      | plugin name                    | demo                          |
+      | plugin reasons                 |                               |
+      | plugin status                  | available                     |
+      | plugin version                 | 1.0.0                         |
+      | severity                       | info                          |
+
+  Scenario: A plugin whose only hook listens to PostModelSwitch installs without --partial
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has these hooks, each recording its runs:
+      | name  | event           | matcher         |
+      | guard | PostModelSwitch | claude-opus-4-6 |
+    Given the marketplace "fixtures" is added to the project scope
+    When the user runs "/claude:plugin install demo@fixtures --scope project"
+    Then the result has these fields:
+      | kind         | cascade |
+      | severity     | info    |
+      | needs reload | true    |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id            | name | status    | reasons | scope   | version |
+      | fixtures         | project           | demo@fixtures | demo | installed |         | project | 1.0.0   |
+
+  Scenario: Info on a plugin with SubagentStart and SubagentStop hooks names the plugin available
+    Given pi runs with the scripted model and these companions:
+      | companion    |
+      | pi-subagents |
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has these hooks, each recording its runs:
+      | name  | event         | matcher       |
+      | start | SubagentStart | demo:reviewer |
+      | stop  | SubagentStop  | demo:reviewer |
+    Given the marketplace "fixtures" is added to the project scope
+    When the user runs "/claude:plugin info demo@fixtures"
+    Then the result has these fields:
+      | kind                           | plugin-info                                          |
+      | marketplace details autoupdate | false                                                |
+      | marketplace name               | fixtures                                             |
+      | marketplace scope              | project                                              |
+      | needs reload                   | false                                                |
+      | plugin components hooks        | [{"event":"SubagentStart"},{"event":"SubagentStop"}] |
+      | plugin components resolved     | true                                                 |
+      | plugin components skills       | demo-skill                                           |
+      | plugin id                      | demo@fixtures                                        |
+      | plugin name                    | demo                                                 |
+      | plugin reasons                 |                                                      |
+      | plugin requires                | [{"companion":"pi-subagents","missing":false}]       |
+      | plugin status                  | available                                            |
+      | plugin version                 | 1.0.0                                                |
+      | severity                       | info                                                 |
+
+  Scenario: Info on a plugin with SubagentStart and SubagentStop hooks names pi-subagents missing while pi does not load it
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has these hooks, each recording its runs:
+      | name  | event         | matcher       |
+      | start | SubagentStart | demo:reviewer |
+      | stop  | SubagentStop  | demo:reviewer |
+    Given the marketplace "fixtures" is added to the project scope
+    When the user runs "/claude:plugin info demo@fixtures"
+    Then the result has these fields:
+      | kind                           | plugin-info                                          |
+      | marketplace details autoupdate | false                                                |
+      | marketplace name               | fixtures                                             |
+      | marketplace scope              | project                                              |
+      | needs reload                   | false                                                |
+      | plugin components hooks        | [{"event":"SubagentStart"},{"event":"SubagentStop"}] |
+      | plugin components resolved     | true                                                 |
+      | plugin components skills       | demo-skill                                           |
+      | plugin id                      | demo@fixtures                                        |
+      | plugin name                    | demo                                                 |
+      | plugin reasons                 |                                                      |
+      | plugin requires                | [{"companion":"pi-subagents","missing":true}]        |
+      | plugin status                  | available                                            |
+      | plugin version                 | 1.0.0                                                |
+      | severity                       | info                                                 |
+
+  Scenario: A plugin whose only hook listens to SubagentStop installs without --partial
+    Given pi runs with the scripted model and these companions:
+      | companion    |
+      | pi-subagents |
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has these hooks, each recording its runs:
+      | name | event        | matcher       |
+      | stop | SubagentStop | demo:reviewer |
+    Given the marketplace "fixtures" is added to the project scope
+    When the user runs "/claude:plugin install demo@fixtures --scope project"
+    Then the result has these fields:
+      | kind         | cascade |
+      | severity     | info    |
+      | needs reload | true    |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id            | name | status    | reasons | scope   | version |
+      | fixtures         | project           | demo@fixtures | demo | installed |         | project | 1.0.0   |
+
+  Scenario: The list row of a plugin whose only hook listens to SubagentStop names the missing companion
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has these hooks, each recording its runs:
+      | name  | event        | matcher |
+      | guard | SubagentStop |         |
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project", which warned
+    When the user runs "/claude:plugin list --scope project"
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id            | name | status    | reasons               | scope   | version |
+      | fixtures         | project           | demo@fixtures | demo | installed | requires pi-subagents | project | 1.0.0   |
+
+  Scenario: Info on a plugin with a PreModelSwitch hook and a PostModelSwitch hook names only PreModelSwitch unsupported
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has these hooks, each recording its runs:
+      | name   | event           | matcher |
+      | before | PreModelSwitch  |         |
+      | after  | PostModelSwitch |         |
+    Given the marketplace "fixtures" is added to the project scope
+    When the user runs "/claude:plugin info demo@fixtures"
+    Then the result has these fields:
+      | kind                           | plugin-info                                                                                 |
+      | marketplace details autoupdate | false                                                                                       |
+      | marketplace name               | fixtures                                                                                    |
+      | marketplace scope              | project                                                                                     |
+      | needs reload                   | false                                                                                       |
+      | plugin components hooks        | [{"event":"PostModelSwitch"},{"kind":"lenient","event":"PreModelSwitch","supported":false}] |
+      | plugin components resolved     | true                                                                                        |
+      | plugin components skills       | demo-skill                                                                                  |
+      | plugin id                      | demo@fixtures                                                                               |
+      | plugin name                    | demo                                                                                        |
+      | plugin reasons                 | unsupported hooks                                                                           |
+      | plugin status                  | partially-available                                                                         |
+      | plugin version                 | 1.0.0                                                                                       |
+      | severity                       | info                                                                                        |
+
   Scenario: A plugin with an unsupported hook event still runs its supported hooks after a partial install
     Given pi runs with the scripted model
     Given the marketplace "fixtures" is published as a dir source
@@ -270,9 +506,9 @@ Feature: Hook configuration
       | name | version |
       | demo | 1.0.0   |
     Given the published plugin "demo" of the marketplace "fixtures" has these hooks, each recording its runs:
-      | name   | event        | matcher |
-      | guard  | PreToolUse   | Bash    |
-      | notice | Notification |         |
+      | name   | event             | matcher |
+      | guard  | PreToolUse        | Bash    |
+      | notice | PermissionRequest |         |
     Given the marketplace "fixtures" is added to the project scope
     Given the user has run "/claude:plugin install demo@fixtures --scope project --partial"
     Given the user has reloaded pi
@@ -282,5 +518,5 @@ Feature: Hook configuration
       | Done. |      |                                |
     When the user prompts "run the echo"
     Then the hooks record these runs:
-      | event      | session | tool name | tool use id  | tool input                    | cwd           | transcript path | arguments | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                        | CLAUDE_PLUGIN_DATA                                         | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE |
-      | PreToolUse | first   | Bash      | {tool use 1} | {"command":"echo from-model"} | {project dir} |                 | guard     | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          |
+      | event      | session | tool name | tool use id  | tool input                    | cwd           | transcript path | arguments | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                        | CLAUDE_PLUGIN_DATA                                         | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE | CLAUDE_CODE_CHILD_SESSION | CLAUDE_PID |
+      | PreToolUse | first   | Bash      | {tool use 1} | {"command":"echo from-model"} | {project dir} |                 | guard     | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |

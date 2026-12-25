@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test, type TestContext } from "node:test";
 
+import { PLUGIN_HOOK_ORIGIN } from "../../../extensions/pi-claude-marketplace/bridges/hooks/routing-state.ts";
 import { createHooksRuntime } from "../../../extensions/pi-claude-marketplace/bridges/hooks/runtime.ts";
 import { asAbsolutePluginRoot } from "../../../extensions/pi-claude-marketplace/domain/plugin-root.ts";
 import { resolveOptions } from "../../../extensions/pi-claude-marketplace/domain/user-config.ts";
@@ -16,10 +17,15 @@ import type {
   PendingFollowUpContext,
   PendingPromptContext,
   RoutingEntry,
+  SkillHookShare,
 } from "../../../extensions/pi-claude-marketplace/bridges/hooks/routing-state.ts";
 import type {
+  ChildReports,
+  ForegroundChild,
+  HooksHost,
   HooksRuntime,
   HooksRuntimeChildEntry,
+  SkillHookChange,
 } from "../../../extensions/pi-claude-marketplace/bridges/hooks/runtime.ts";
 import type { McpToolIdentity } from "../../../extensions/pi-claude-marketplace/domain/components/hooks/builtin-mcp-tool-names.ts";
 import type {
@@ -56,6 +62,7 @@ function routingEntry(pluginId: string, declarationIndex: number): RoutingEntry 
     rawMatcher: "",
     handlerDecl: { type: "command", command: `echo ${pluginId}` },
     declarationIndex,
+    origin: PLUGIN_HOOK_ORIGIN,
     ifPredicate: { kind: "match-all" },
     options: resolveOptions(undefined),
   };
@@ -155,6 +162,42 @@ for (const { title, records, expected } of [
   });
 }
 
+test("an agent check belongs to one runtime generation", () => {
+  // arrange
+  const runtime = createHooksRuntime();
+  const first = runtime.agentCheckSignal;
+  const other = createHooksRuntime();
+
+  // act
+  runtime.advanceGeneration();
+  const next = runtime.agentCheckSignal;
+  const renewed = !next.aborted;
+  runtime.cancelAgentChecks();
+
+  // assert
+  assert.strictEqual(first.aborted, true);
+  assert.notStrictEqual(first, next);
+  assert.strictEqual(renewed, true);
+  assert.strictEqual(next.aborted, true);
+  assert.strictEqual(runtime.agentCheckSignal, next);
+  assert.strictEqual(other.agentCheckSignal.aborted, false);
+});
+
+test("agent check options belong to the load that supplied them", () => {
+  // arrange
+  const acquireAgentGuard = () => undefined;
+
+  // act
+  const runtime = createHooksRuntime({ acquireAgentGuard });
+  const child = createHooksRuntime({ backgroundChild: true });
+
+  // assert
+  assert.strictEqual(runtime.acquireAgentGuard, acquireAgentGuard);
+  assert.strictEqual(runtime.backgroundChild, false);
+  assert.strictEqual(child.backgroundChild, true);
+  assert.strictEqual(child.acquireAgentGuard, undefined);
+});
+
 test("keeps every state family isolated between runtime instances", () => {
   // arrange
   const firstRuntime = createHooksRuntime();
@@ -208,6 +251,59 @@ test("keeps every state family isolated between runtime instances", () => {
   assert.deepStrictEqual(calls, []);
 });
 
+test("D-RG10-03: numbers the skill hook starts of one load from 1, and of a new load from 1 again", () => {
+  // arrange
+  const firstRuntime = createHooksRuntime();
+  const secondRuntime = createHooksRuntime();
+
+  // act
+  const firstStarts = [
+    firstRuntime.nextSkillHookStart(),
+    firstRuntime.nextSkillHookStart(),
+    firstRuntime.nextSkillHookStart(),
+  ];
+  const secondStarts = [secondRuntime.nextSkillHookStart(), secondRuntime.nextSkillHookStart()];
+
+  // assert
+  assert.deepStrictEqual(
+    { firstStarts, secondStarts },
+    { firstStarts: [1, 2, 3], secondStarts: [1, 2] },
+  );
+});
+
+test("D-RG10-02: counts the plugin hook drops of one load from 0, apart from another load", () => {
+  // arrange
+  const firstRuntime = createHooksRuntime();
+  const secondRuntime = createHooksRuntime();
+
+  // act
+  firstRuntime.countPluginHookDrop();
+  firstRuntime.countPluginHookDrop();
+
+  // assert
+  assert.deepStrictEqual([firstRuntime.pluginHookDrops(), secondRuntime.pluginHookDrops()], [2, 0]);
+});
+
+test("D-RG10-01: keeps the skill hook shares of one runtime out of another", () => {
+  // arrange
+  const firstRuntime = createHooksRuntime();
+  const secondRuntime = createHooksRuntime();
+  const share = {
+    ...cacheEntry("skill-plugin"),
+    counts: { hooks: 1, matcherCharacters: 0 },
+    skill: "review",
+    start: firstRuntime.nextSkillHookStart(),
+    spent: new Set<string>(),
+  } satisfies SkillHookShare;
+
+  // act
+  firstRuntime.skillHookShares.set("skill-key", share);
+
+  // assert
+  assert.deepStrictEqual(Array.from(firstRuntime.skillHookShares), [["skill-key", share]]);
+  assert.deepStrictEqual(Array.from(secondRuntime.skillHookShares), []);
+});
+
 test("preserves replacement order and returns collection snapshots", () => {
   // arrange
   const runtime = createHooksRuntime();
@@ -240,6 +336,96 @@ test("preserves replacement order and returns collection snapshots", () => {
   assert.deepStrictEqual(Array.from(tableSnapshot), [["PreToolUse", [firstRoute, secondRoute]]]);
   assert.deepStrictEqual(runtime.getRoutingBucket("PreToolUse"), [secondRoute]);
   assert.deepStrictEqual(runtime.getRoutingBucket("SessionEnd"), []);
+});
+
+test("D-RG14-05: only a real turn enables HTTP and MCP tool SessionEnd hooks in its runtime", () => {
+  // arrange
+  const runtime = createHooksRuntime();
+  const other = createHooksRuntime();
+  const first: RoutingEntry = { ...routingEntry("first", 0), claudeEvent: "SessionEnd" };
+  const remote: RoutingEntry = {
+    ...routingEntry("remote", 1),
+    claudeEvent: "SessionEnd",
+    handlerDecl: { type: "http", url: "http://127.0.0.1:1/end" },
+  };
+  const tool: RoutingEntry = {
+    ...routingEntry("tool", 2),
+    claudeEvent: "SessionEnd",
+    handlerDecl: { type: "mcp_tool", server: "guard", tool: "end" },
+  };
+  const last: RoutingEntry = { ...routingEntry("last", 3), claudeEvent: "SessionEnd" };
+  const entries = [first, remote, tool, last];
+  runtime.setRoutingBucket("SessionEnd", entries);
+  other.setRoutingBucket("SessionEnd", entries);
+  const stops: RoutingEntry[] = [
+    { ...remote, claudeEvent: "Stop" },
+    { ...tool, claudeEvent: "Stop" },
+  ];
+  runtime.setRoutingBucket("Stop", stops);
+
+  // act
+  runtime.recordUserInput();
+  runtime.recordRunStart(true);
+  const afterRewake = runtime.getRoutingBucket("SessionEnd");
+  const otherEvent = runtime.getRoutingBucket("Stop");
+  runtime.recordRunStart(false);
+  runtime.recordRunStart(true);
+  const afterTurn = runtime.getRoutingBucket("SessionEnd");
+  const otherSession = other.getRoutingBucket("SessionEnd");
+  runtime.startSession({ getSessionId: () => "next" }, "new");
+
+  // assert
+  assert.deepStrictEqual(afterRewake, [first, last]);
+  assert.deepStrictEqual(otherEvent, stops);
+  assert.deepStrictEqual(afterTurn, entries);
+  assert.deepStrictEqual(runtime.getRoutingBucket("SessionEnd"), [first, last]);
+  assert.deepStrictEqual(otherSession, [first, last]);
+  assert.deepStrictEqual(other.routingTableEntries().get("SessionEnd"), entries);
+});
+
+test("only the same live session can claim a turn once after reload", () => {
+  // arrange
+  const first = createHooksRuntime();
+  const next = createHooksRuntime();
+  let id = "saved";
+  const manager = { getSessionId: () => id };
+  const remote: RoutingEntry = {
+    ...routingEntry("remote", 1),
+    claudeEvent: "SessionEnd",
+    handlerDecl: { type: "http", url: "http://127.0.0.1:1/end" },
+  };
+  const tool: RoutingEntry = {
+    ...routingEntry("tool", 2),
+    claudeEvent: "SessionEnd",
+    handlerDecl: { type: "mcp_tool", server: "guard", tool: "end" },
+  };
+  next.setRoutingBucket("SessionEnd", [remote, tool]);
+  first.recordRunStart(false);
+  first.saveTurnForReload(manager);
+
+  // act
+  next.startSession({ ...manager }, "reload");
+  const other = next.getRoutingBucket("SessionEnd");
+  next.startSession(manager, "reload");
+  const same = next.getRoutingBucket("SessionEnd");
+  next.startSession(manager, "reload");
+  const repeated = next.getRoutingBucket("SessionEnd");
+  first.saveTurnForReload(manager);
+  next.startSession(manager, "resume");
+  const resumed = next.getRoutingBucket("SessionEnd");
+  next.startSession(manager, "reload");
+  const afterResume = next.getRoutingBucket("SessionEnd");
+  first.saveTurnForReload(manager);
+  id = "different";
+  next.startSession(manager, "reload");
+
+  // assert
+  assert.deepStrictEqual(other, []);
+  assert.deepStrictEqual(same, [remote, tool]);
+  assert.deepStrictEqual(repeated, []);
+  assert.deepStrictEqual(resumed, []);
+  assert.deepStrictEqual(afterResume, []);
+  assert.deepStrictEqual(next.getRoutingBucket("SessionEnd"), []);
 });
 
 test("appends and drains pending prompt context once in arrival order (D-CF5-13)", () => {
@@ -294,6 +480,112 @@ test("empties every pending context buffer at registration (D-CF5-13)", () => {
   assert.deepStrictEqual(runtime.pendingPromptContextEntries(), []);
   assert.deepStrictEqual(runtime.drainPendingPromptContext(), []);
   assert.deepStrictEqual(runtime.drainFollowUpContext(), []);
+});
+
+test("hands the model-switch slot out once, and only while it holds the same run (D-RG3-05)", () => {
+  // arrange
+  const runtime = createHooksRuntime();
+  runtime.beginModelSwitch(Promise.resolve(["earlier"]));
+  const earlier = runtime.peekModelSwitchSlot();
+  runtime.beginModelSwitch(Promise.resolve(["later"]));
+  const later = runtime.peekModelSwitchSlot();
+
+  // act
+  const tookEarlier = earlier !== undefined && runtime.takeModelSwitchSlot(earlier);
+  const tookLater = later !== undefined && runtime.takeModelSwitchSlot(later);
+  const tookAgain = later !== undefined && runtime.takeModelSwitchSlot(later);
+
+  // assert
+  assert.deepStrictEqual(
+    { tookEarlier, tookLater, tookAgain, left: runtime.peekModelSwitchSlot() },
+    { tookEarlier: false, tookLater: true, tookAgain: false, left: undefined },
+  );
+});
+
+test("reports a model-switch run settled only once it has settled (D-RG3-05)", async () => {
+  // arrange
+  const runtime = createHooksRuntime();
+  let finish: (values: readonly string[]) => void = () => undefined;
+  runtime.beginModelSwitch(
+    new Promise((resolve) => {
+      finish = resolve;
+    }),
+  );
+  const slot = runtime.peekModelSwitchSlot();
+  const settledBefore = slot?.settled();
+
+  // act
+  finish(["switch"]);
+  const values = await slot?.run;
+
+  // assert
+  assert.deepStrictEqual(
+    { settledBefore, values, settledAfter: slot?.settled() },
+    { settledBefore: false, values: ["switch"], settledAfter: true },
+  );
+});
+
+test("grants the wait for a model-switch run to one run start (D-RG3-05)", () => {
+  // arrange
+  const runtime = createHooksRuntime();
+  runtime.beginModelSwitch(Promise.resolve(["switch"]));
+  const slot = runtime.peekModelSwitchSlot();
+
+  // act
+  const grants = [slot?.claimWait(), slot?.claimWait()];
+
+  // assert
+  assert.deepStrictEqual(grants, [true, false]);
+});
+
+test("gives a rejected model-switch run no context values and leaves no rejection unhandled (NFR-2)", async (t) => {
+  // arrange
+  const runtime = createHooksRuntime();
+  const unhandled: unknown[] = [];
+  const onUnhandled = (reason: unknown): void => {
+    unhandled.push(reason);
+  };
+
+  process.on("unhandledRejection", onUnhandled);
+  t.after(() => {
+    process.off("unhandledRejection", onUnhandled);
+  });
+
+  // act
+  runtime.beginModelSwitch(Promise.reject(new Error("hook run failed")));
+  const slot = runtime.peekModelSwitchSlot();
+  const values = await slot?.run;
+  await new Promise((resolve) => setImmediate(resolve));
+
+  // assert
+  assert.deepStrictEqual(
+    { values, settled: slot?.settled(), unhandled },
+    { values: [], settled: true, unhandled: [] },
+  );
+});
+
+test("empties the model-switch slot on request (D-RG3-05)", () => {
+  // arrange
+  const runtime = createHooksRuntime();
+  runtime.beginModelSwitch(Promise.resolve(["earlier"]));
+
+  // act
+  runtime.clearModelSwitch();
+
+  // assert
+  assert.strictEqual(runtime.peekModelSwitchSlot(), undefined);
+});
+
+test("empties the model-switch slot at registration (D-RG3-05)", () => {
+  // arrange
+  const runtime = createHooksRuntime();
+  runtime.beginModelSwitch(Promise.resolve(["stale"]));
+
+  // act
+  runtime.preparePendingContextForRegistration();
+
+  // assert
+  assert.strictEqual(runtime.peekModelSwitchSlot(), undefined);
 });
 
 test("hands out the context of the follow-up Pi reads and drops the ones queued before it (D-CF5-13)", () => {
@@ -793,6 +1085,32 @@ test("knows no server in a new runtime (D-PG6-07)", () => {
   assert.strictEqual(server, undefined);
 });
 
+test("D-RG14-05: gives the adapter's key of a declared server in either scope", () => {
+  // arrange
+  const runtime = createHooksRuntime();
+  runtime.setMcpServers("user", [mcpServerEntry("alpha")]);
+  runtime.setMcpServers("project", [mcpServerEntry("beta")]);
+
+  // act
+  const keys = ["plugin:alpha:stub", "plugin:beta:stub", "plugin_beta_stub_"].map((server) =>
+    runtime.mcpServerKeyFor(server),
+  );
+
+  // assert
+  assert.deepStrictEqual(keys, ["plugin_alpha_stub_", "plugin_beta_stub_", undefined]);
+});
+
+test("D-RG14-05: a runtime with no servers refuses a plugin's name and keeps a user's", () => {
+  // arrange
+  const runtime = createHooksRuntime();
+
+  // act
+  const keys = ["plugin:alpha:stub", "guard"].map((server) => runtime.mcpServerKeyFor(server));
+
+  // assert
+  assert.deepStrictEqual(keys, [undefined, "guard"]);
+});
+
 test("owns child removal, PID snapshots, and shutdown per runtime", () => {
   // arrange
   const firstRuntime = createHooksRuntime();
@@ -998,91 +1316,82 @@ function identityEvent(customPrompt?: string, appendSystemPrompt?: string): Befo
   } as BeforeAgentStartEvent;
 }
 
-for (const { title, custom, appended, name } of [
-  {
-    title: "custom prompt",
-    custom: '<active_agent name="demo:runner"/>\n\n',
-    appended: undefined,
-    name: "demo:runner",
-  },
-  {
-    title: "appended prompt",
-    custom: undefined,
-    appended: '<active_agent name="demo:runner"/>\n\n',
-    name: "demo:runner",
-  },
-  {
-    title: "matching prompt sections",
-    custom: '<active_agent name="demo:runner"/>\n\n',
-    appended: '<active_agent name="demo:runner"/>\n\n',
-    name: "demo:runner",
-  },
-  {
-    title: "escaped producer name",
-    custom: '<active_agent name="a&amp;b&quot;c&lt;d&gt;e"/>\n\n',
-    appended: undefined,
-    name: 'a&b"c<d>e',
-  },
-  {
-    title: "one-pass entity decode",
-    custom: '<active_agent name="a&amp;quot;b"/>\n\n',
-    appended: undefined,
-    name: "a&quot;b",
-  },
-  {
-    title: "spoof tag in body",
-    custom: '<active_agent name="demo:runner"/>\n\n<active_agent name="spoof"/>',
-    appended: undefined,
-    name: "demo:runner",
-  },
-] as const) {
-  test(`child identity accepts ${title}`, { concurrency: false }, (t) => {
+test(
+  "child identity takes the agent name that the prompt's tag names",
+  { concurrency: false },
+  (t) => {
+    // arrange
     setChildMarker(t, "1");
     const runtime = createHooksRuntime();
 
-    runtime.captureChildIdentity(identityEvent(custom, appended), "child-session");
+    // act
+    runtime.captureChildIdentity(
+      identityEvent(undefined, '<active_agent name="demo:runner"/>\n\n'),
+      "child-session",
+    );
 
+    // assert
     assert.deepStrictEqual(runtime.childIdentityFor("child-session"), {
       kind: "known",
-      agentType: name,
+      agentType: "demo:runner",
       childId: "child-session",
     });
-  });
-}
+  },
+);
 
-for (const { title, custom, appended } of [
-  { title: "missing sections", custom: undefined, appended: undefined },
-  { title: "unrelated prompt text", custom: "ordinary prompt", appended: undefined },
-  { title: "empty name", custom: '<active_agent name=""/>\n\n', appended: undefined },
-  {
-    title: "unsupported entity",
-    custom: '<active_agent name="a&apos;b"/>\n\n',
-    appended: undefined,
+test(
+  "D-RG6-03: a fork's child identity takes its Claude agent name in place of the tag's name",
+  { concurrency: false },
+  (t) => {
+    // arrange
+    setChildMarker(t, "1");
+    const runtime = createHooksRuntime({ claudeAgent: "Explore" });
+
+    // act
+    runtime.captureChildIdentity(
+      identityEvent(undefined, '<active_agent name="Explore-fork-1a2b3c4d"/>\n\n'),
+      "child-session",
+    );
+
+    // assert
+    assert.deepStrictEqual(runtime.childIdentityFor("child-session"), {
+      kind: "known",
+      agentType: "Explore",
+      childId: "child-session",
+    });
   },
-  {
-    title: "missing delimiter",
-    custom: '<active_agent name="demo:runner"/>\nbody',
-    appended: undefined,
+);
+
+test(
+  "D-RG6-03: a fork's child whose prompt has no agent tag has no identity",
+  { concurrency: false },
+  (t) => {
+    // arrange
+    setChildMarker(t, "1");
+    const runtime = createHooksRuntime({ claudeAgent: "Explore" });
+
+    // act
+    runtime.captureChildIdentity(identityEvent("ordinary prompt"), "child-session");
+
+    // assert
+    assert.deepStrictEqual(runtime.childIdentityFor("child-session"), { kind: "unavailable" });
   },
-  {
-    title: "single quote attribute",
-    custom: "<active_agent name='demo:runner'/>\n\n",
-    appended: undefined,
-  },
-  { title: "malformed appended tag", custom: undefined, appended: '<active_agent name="demo"/>\n' },
-  {
-    title: "conflicting prompt sections",
-    custom: '<active_agent name="first"/>\n\n',
-    appended: '<active_agent name="second"/>\n\n',
-  },
+);
+
+for (const { title, custom } of [
+  { title: "a prompt with no agent tag", custom: "ordinary prompt" },
+  { title: "a malformed agent tag", custom: '<active_agent name="demo:runner"/>\nbody' },
 ] as const) {
   test(`child identity clears on ${title}`, { concurrency: false }, (t) => {
+    // arrange
     setChildMarker(t, "1");
     const runtime = createHooksRuntime();
     runtime.captureChildIdentity(identityEvent('<active_agent name="old"/>\n\n'), "child-session");
 
-    runtime.captureChildIdentity(identityEvent(custom, appended), "child-session");
+    // act
+    runtime.captureChildIdentity(identityEvent(custom), "child-session");
 
+    // assert
     assert.deepStrictEqual(runtime.childIdentityFor("child-session"), { kind: "unavailable" });
   });
 }
@@ -1268,6 +1577,34 @@ test("D-PG6-02: a reset drops the root", { concurrency: false }, (t) => {
   assert.strictEqual(runtime.childRootResolved("child-session"), false);
 });
 
+test("HEVT-05: claims the SubagentStart run once for each session", () => {
+  // arrange
+  const runtime = createHooksRuntime();
+
+  // act
+  const claims = [
+    runtime.markSubagentStarted("child-one"),
+    runtime.markSubagentStarted("child-one"),
+    runtime.markSubagentStarted("child-two"),
+    runtime.markSubagentStarted("child-two"),
+  ];
+
+  // assert
+  assert.deepStrictEqual(claims, [true, false, true, false]);
+});
+
+test("HEVT-05: a new bridge load starts with no SubagentStart claim", () => {
+  // arrange
+  const runtime = createHooksRuntime();
+  runtime.markSubagentStarted("child-session");
+
+  // act
+  runtime.resetChildIdentity();
+
+  // assert
+  assert.strictEqual(runtime.markSubagentStarted("child-session"), true);
+});
+
 test("main session ignores structured active agent tags", { concurrency: false }, (t) => {
   setChildMarker(t, "0");
   const runtime = createHooksRuntime();
@@ -1275,4 +1612,350 @@ test("main session ignores structured active agent tags", { concurrency: false }
   runtime.captureChildIdentity(identityEvent('<active_agent name="spoof"/>\n\n'), "main-session");
 
   assert.deepStrictEqual(runtime.childIdentityFor("main-session"), { kind: "main" });
+});
+
+test("only the latest listener receives skill hook changes", () => {
+  // arrange
+  const { skillHookChanges } = createHooksRuntime();
+  const changes: SkillHookChange[] = [];
+  const removal = {
+    kind: "removed",
+    scope: "user",
+    marketplace: "catalog",
+    plugin: "demo",
+  } as const;
+  skillHookChanges.emit(removal);
+  skillHookChanges.listen(() => changes.push({ ...removal, plugin: "earlier" }));
+  skillHookChanges.listen((change) => changes.push(change));
+
+  // act
+  skillHookChanges.emit(removal);
+
+  // assert
+  assert.deepStrictEqual(changes, [removal]);
+});
+
+test("a listener failure does not interrupt skill hook removal", () => {
+  // arrange
+  const { skillHookChanges } = createHooksRuntime();
+  skillHookChanges.listen(() => {
+    throw new Error("session entry failed");
+  });
+
+  // act & assert
+  assert.doesNotThrow(() => {
+    skillHookChanges.emit({
+      kind: "removed",
+      scope: "user",
+      marketplace: "catalog",
+      plugin: "demo",
+    });
+  });
+});
+
+const MAIN_ROOT = { sessionId: "main-session", transcriptPath: "/sessions/main.jsonl" };
+
+// What a foreground child takes from the main session `main-session` at `/main`.
+function foregroundChild(overrides: Partial<ForegroundChild> = {}): ForegroundChild {
+  return {
+    root: MAIN_ROOT,
+    projectFolder: "/main",
+    claudeAgent: () => undefined,
+    host: () => undefined,
+    isOpen: () => true,
+    marks: { started: false, ended: false },
+    ended: new AbortController().signal,
+    ...overrides,
+  };
+}
+
+function sessionOf(name: string): HooksHost {
+  return {
+    pi: { name } as unknown as HooksHost["pi"],
+    ctx: { name } as unknown as HooksHost["ctx"],
+  };
+}
+
+for (const { title, claudeAgent, prompt, agentType } of [
+  {
+    title: "the agent name of the companion's tag",
+    claudeAgent: undefined,
+    prompt: RUNNER_TAG,
+    agentType: "demo:runner",
+  },
+  {
+    title: "Claude Code's name of a fork's agent",
+    claudeAgent: "Explore",
+    prompt: '<active_agent name="Explore-fork-1a2b3c4d"/>\n\n',
+    agentType: "Explore",
+  },
+  {
+    title: "Claude Code's name of a fork's agent without a tag",
+    claudeAgent: "Explore",
+    prompt: undefined,
+    agentType: "Explore",
+  },
+]) {
+  test(
+    `D-FCH-02: without a child marker, a foreground child's identity has ${title} and names the main session`,
+    { concurrency: false },
+    (t) => {
+      // arrange
+      setChildMarker(t, "0");
+      const runtime = createHooksRuntime({
+        foreground: foregroundChild({ claudeAgent: () => claudeAgent }),
+      });
+
+      // act
+      runtime.captureChildIdentity(identityEvent(prompt), "child-session");
+
+      // assert
+      assert.deepStrictEqual(runtime.childIdentityFor("child-session"), {
+        kind: "known",
+        agentType,
+        childId: "child-session",
+        root: MAIN_ROOT,
+      });
+    },
+  );
+}
+
+test(
+  "D-FCH-02: a foreground child whose agent has no name has no identity",
+  { concurrency: false },
+  (t) => {
+    // arrange
+    setChildMarker(t, "0");
+    const runtime = createHooksRuntime({ foreground: foregroundChild() });
+
+    // act
+    runtime.captureChildIdentity(identityEvent(), "child-session");
+
+    // assert
+    assert.deepStrictEqual(runtime.childIdentityFor("child-session"), { kind: "unavailable" });
+  },
+);
+
+test("D-FCH-02: a foreground child's root is resolved from the start and no other root replaces it", () => {
+  // arrange
+  const runtime = createHooksRuntime({ foreground: foregroundChild() });
+  runtime.captureChildIdentity(identityEvent(RUNNER_TAG), "child-session");
+  const resolvedAtStart = runtime.childRootResolved("child-session");
+
+  // act
+  runtime.recordChildRoot("child-session", { sessionId: "launcher", transcriptPath: "" });
+
+  // assert
+  assert.strictEqual(resolvedAtStart, true);
+  assert.deepStrictEqual(runtime.childIdentityFor("child-session"), {
+    kind: "known",
+    agentType: "demo:runner",
+    childId: "child-session",
+    root: MAIN_ROOT,
+  });
+});
+
+for (const { title, marker, options, kinds } of [
+  {
+    title: "a main session is no child",
+    marker: "0",
+    options: {},
+    kinds: { childSession: false, foregroundChild: false, backgroundChild: false },
+  },
+  {
+    title: "a session with the companion's marker is a child",
+    marker: "1",
+    options: {},
+    kinds: { childSession: true, foregroundChild: false, backgroundChild: false },
+  },
+  {
+    title: "a background child needs no marker",
+    marker: "0",
+    options: { backgroundChild: true },
+    kinds: { childSession: true, foregroundChild: false, backgroundChild: true },
+  },
+  {
+    title: "a foreground child needs no marker",
+    marker: "0",
+    options: { foreground: foregroundChild() },
+    kinds: { childSession: true, foregroundChild: true, backgroundChild: false },
+  },
+]) {
+  test(`D-FCH-02: ${title}`, { concurrency: false }, (t) => {
+    // arrange
+    setChildMarker(t, marker);
+
+    // act
+    const runtime = createHooksRuntime(options);
+
+    // assert
+    assert.deepStrictEqual(
+      {
+        childSession: runtime.childSession(),
+        foregroundChild: runtime.foregroundChild,
+        backgroundChild: runtime.backgroundChild,
+      },
+      kinds,
+    );
+  });
+}
+
+test("D-FCH-02: a foreground child uses the main session's project, with its trust, wherever it works", () => {
+  // arrange
+  const runtime = createHooksRuntime({ foreground: foregroundChild() });
+
+  // act
+  runtime.recordProjectTrust("/main", true);
+
+  // assert
+  assert.strictEqual(runtime.projectFolder("/elsewhere"), "/main");
+  assert.strictEqual(runtime.isProjectTrusted("/elsewhere"), true);
+});
+
+test("D-FCH-02: the trust of a foreground child's own folder says nothing about the main session's project", () => {
+  // arrange
+  const runtime = createHooksRuntime({ foreground: foregroundChild() });
+
+  // act
+  runtime.recordProjectTrust("/elsewhere", true);
+
+  // assert
+  assert.strictEqual(runtime.isProjectTrusted("/elsewhere"), false);
+});
+
+test("D-FCH-02: a foreground child's host is the main session, and the child itself once that closed", () => {
+  // arrange
+  const main = sessionOf("main");
+  const child = sessionOf("child");
+  let open: HooksHost | undefined = main;
+  const runtime = createHooksRuntime({ foreground: foregroundChild({ host: () => open }) });
+  const whileOpen = runtime.host(child);
+
+  // act
+  open = undefined;
+
+  // assert
+  assert.strictEqual(whileOpen, main);
+  assert.strictEqual(runtime.host(child), child);
+});
+
+test("D-FCH-02: a foreground child is open only while its port says so", () => {
+  // arrange
+  let open = false;
+  const runtime = createHooksRuntime({ foreground: foregroundChild({ isOpen: () => open }) });
+  const closed = runtime.isOpen();
+
+  // act
+  open = true;
+
+  // assert
+  assert.deepStrictEqual({ closed, opened: runtime.isOpen() }, { closed: false, opened: true });
+});
+
+test("D-FCH-02: any other session is open, is its own host, and uses its own folder", () => {
+  // arrange
+  const own = sessionOf("own");
+
+  // act
+  const runtime = createHooksRuntime();
+
+  // assert
+  assert.strictEqual(runtime.isOpen(), true);
+  assert.strictEqual(runtime.host(own), own);
+  assert.strictEqual(runtime.projectFolder("/work"), "/work");
+});
+
+test("D-FCH-04: a foreground child's first start and its end set its marks", () => {
+  // arrange
+  const { marks } = foregroundChild();
+  const runtime = createHooksRuntime({ foreground: foregroundChild({ marks }) });
+
+  // act
+  runtime.markSubagentStarted("child-session");
+  const afterStart = { ...marks };
+  runtime.recordSubagentEnd(true);
+  const afterEnd = { ...marks };
+  runtime.recordSubagentEnd(false);
+
+  // assert
+  assert.deepStrictEqual(
+    { afterStart, afterEnd, afterTurn: marks },
+    {
+      afterStart: { started: true, ended: false },
+      afterEnd: { started: true, ended: true },
+      afterTurn: { started: true, ended: false },
+    },
+  );
+});
+
+test("D-FCH-04: a session with no marks records no end", () => {
+  // arrange
+  const runtime = createHooksRuntime();
+
+  // act & assert
+  assert.doesNotThrow(() => {
+    runtime.recordSubagentEnd(true);
+  });
+});
+
+test("D-FCH-04: a runtime hands out the child reports it was given", () => {
+  // arrange
+  const childReports: ChildReports = { expected: () => false, of: () => undefined };
+
+  // act
+  const runtime = createHooksRuntime({ childReports });
+
+  // assert
+  assert.strictEqual(runtime.childReports, childReports);
+  assert.strictEqual(createHooksRuntime().childReports, undefined);
+});
+
+test("D-FCH-02: only a foreground child has a signal that ends its start hooks with its session", () => {
+  // arrange
+  const { signal } = new AbortController();
+
+  // act
+  const signals = [
+    createHooksRuntime({ foreground: foregroundChild({ ended: signal }) }),
+    createHooksRuntime(),
+    createHooksRuntime({ backgroundChild: true }),
+  ].map(({ startSignal }) => startSignal);
+
+  // assert
+  assert.deepStrictEqual(
+    signals.map((given) => given === signal),
+    [true, false, false],
+  );
+  assert.deepStrictEqual(signals.slice(1), [undefined, undefined]);
+});
+
+test("D-FCH-04: hooks are removed only when a state that was read does not list them", () => {
+  // arrange
+  const runtime = createHooksRuntime();
+  const key = (scope: "user" | "project", plugin: string): string =>
+    `${scope}\0fixtures\0${plugin}`;
+  const keys = [
+    key("user", "guard"),
+    key("user", "notes"),
+    key("project", "guard"),
+    key("project", "notes"),
+  ];
+
+  // act
+  const unread = keys.map((candidate) => runtime.hooksRemoved(candidate));
+  runtime.setListedHooks("user", [key("user", "guard")]);
+  runtime.setListedHooks("project", []);
+  const read = keys.map((candidate) => runtime.hooksRemoved(candidate));
+  runtime.setListedHooks("project", undefined);
+  const unreadAgain = keys.map((candidate) => runtime.hooksRemoved(candidate));
+
+  // assert
+  assert.deepStrictEqual(
+    { unread, read, unreadAgain },
+    {
+      unread: [false, false, false, false],
+      read: [false, true, true, true],
+      unreadAgain: [false, true, false, false],
+    },
+  );
 });

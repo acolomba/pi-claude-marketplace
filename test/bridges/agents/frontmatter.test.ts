@@ -73,6 +73,11 @@ describe("readAgentFrontmatter", () => {
       },
     },
     {
+      description: "D-RG15-01: a memory list of one scope as that scope",
+      agentFile: "---\nmemory: [project]\n---\nBody.\n",
+      expectedAgentFile: { raw: { memory: "project" }, body: "Body." },
+    },
+    {
       description: "D-PG7-05: booleans and numbers as their text, and yes as a string",
       agentFile:
         "---\nbackground: true\nasync: True\nname: 123\neffort: 32000\nmemory: yes\n---\nBody.\n",
@@ -128,6 +133,14 @@ describe("readAgentFrontmatter", () => {
       agentFile: "---\ntools: *\nname: @reviewer\ndescription: `review` the change\n---\nBody.\n",
       expectedAgentFile: {
         raw: { tools: "*", name: "@reviewer", description: "`review` the change" },
+        body: "Body.",
+      },
+    },
+    {
+      description: "D-RG17-09: a tool list beside a hint whose brackets YAML refuses",
+      agentFile: "---\nargument-hint: [a] [b]\ntools: [Read, Grep]\n---\nBody.\n",
+      expectedAgentFile: {
+        raw: { "argument-hint": "[a] [b]", tools: "Read,Grep" },
         body: "Body.",
       },
     },
@@ -232,12 +245,13 @@ describe("readAgentFrontmatter", () => {
 
   test("D-PG7-04: reports the defect the repair left when the repaired block fails too", () => {
     // arrange
-    const sourceAgentFile = "---\ndescription: Reviews: code\ntools: [Read\n---\nBody after.\n";
+    const sourceAgentFile =
+      "---\ndescription: Reviews: code\ntools: 'Read' Grep\n---\nBody after.\n";
     const expectedParsedAgentFile = {
       raw: {},
       body: "Body after.",
       parseError:
-        "Flow sequence in block collection must be sufficiently indented and end with a ] at line 2, column 13:\n\ntools: [Read\n            ^\n",
+        "Unexpected scalar at node end at line 2, column 15:\n\ntools: 'Read' Grep\n              ^^^^\n",
     };
 
     // act
@@ -1173,6 +1187,61 @@ Body.
 
       // assert
       assert.strictEqual(agentFile, expectedAgentFile);
+    });
+  }
+
+  for (const scope of ["project", "user"] as const) {
+    test(`D-RG15-01: writes the memory field of the scope ${scope} right after the async line`, () => {
+      // arrange
+      const memory = { scope, path: "acme-bot" };
+      const expectedAgentFile = `---
+name: acme:bot
+description: d
+systemPromptMode: replace
+inheritProjectContext: true
+inheritSkills: false
+advertise: true
+async: true
+memory:
+  scope: ${scope}
+  path: acme-bot
+provenance:
+  generatedBy: pi-claude-marketplace
+  sourcePlugin: acme
+  sourceAgent: bot
+  sourcePath: agents/bot.md
+  droppedFields: []
+  droppedTools: []
+  warnings: []
+---
+
+Body.
+`;
+
+      // act
+      const agentFile = emitGeneratedAgentFile({
+        frontmatter: {
+          name: "acme:bot",
+          description: "d",
+          skills: [],
+          inheritSkills: false,
+          async: true,
+          memory,
+        },
+        provenance: {
+          pluginName: "acme",
+          sourceName: "bot",
+          sourcePath: "agents/bot.md",
+          droppedFields: [],
+          droppedTools: [],
+          warnings: [],
+        },
+        body: "Body.",
+      });
+
+      // assert
+      assert.strictEqual(agentFile, expectedAgentFile);
+      assert.deepStrictEqual(parseFrontmatter(agentFile).frontmatter.memory, memory);
     });
   }
 });

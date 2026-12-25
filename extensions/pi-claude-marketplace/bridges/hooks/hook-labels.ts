@@ -26,9 +26,12 @@
 // carrier can share one wording.
 
 import { mapPiToClaudeToolName } from "../../domain/components/hook-tool-names.ts";
+import { redactShownText } from "../../shared/redact-absolute-paths.ts";
+import { safeUrlForm } from "../../shared/redact-credentials.ts";
 
+import type { HookHandlerEntry } from "../../domain/components/hooks.ts";
 import type { Scope } from "../../shared/types.ts";
-import type { HookFailure } from "./exec-result.ts";
+import type { AgentFailureCause, HookFailure, PromptFailureCause } from "./exec-result.ts";
 
 // Claude Code's reason for a block that names none: an exit 2 with no stderr,
 // and a block or deny decision with no reason.
@@ -52,6 +55,50 @@ const PROMPT_STOPPED = "Operation stopped by hook";
 // stays escaped because the fix-unicode-dashes hook rewrites a literal one.
 const MISSING_SCRIPT_DASH = "\u2014";
 
+const REDACTED_URL = "[redacted URL]";
+
+/** Redacts the declared URL and other credentials before a notice cuts the line. */
+export function redactHttpHookText(text: string, url: unknown): string {
+  if (typeof url !== "string" || url === "") {
+    return redactShownText(text);
+  }
+
+  // The shared redactor matches scheme:// spellings on one line at a time.
+  if (!/^https?:\/\//i.test(url) || /[\r\n]/.test(url)) {
+    return redactShownText(text.replaceAll(url, REDACTED_URL));
+  }
+
+  // Node accepts extra slashes before credentials that the spelling check misses.
+  const safe = safeUrlForm(url);
+  return redactShownText(
+    text.replaceAll(url, () => safe),
+    [url],
+  );
+}
+
+/** Names a hook without revealing the child prompt or URL credentials. */
+export function hookDisplayName(decl: HookHandlerEntry): string {
+  if (decl.type === "agent") {
+    return "agent hook";
+  }
+
+  if (decl.type === "prompt") {
+    return typeof decl.prompt === "string" ? decl.prompt : "";
+  }
+
+  // D-RG14-03: a valid hooks file declares both names as strings.
+  if (decl.type === "mcp_tool") {
+    return redactShownText(`${decl.server}/${decl.tool}`);
+  }
+
+  if (decl.type !== "http") {
+    return decl.command ?? "";
+  }
+
+  const url = decl.url;
+  return typeof url === "string" && url !== "" ? redactHttpHookText(url, url) : REDACTED_URL;
+}
+
 /**
  * D-CF5-11: the label Claude Code gives a hook outcome: `<Event>`, or
  * `<Event>:<Claude tool name>` for a tool event, `piToolName` being the Pi
@@ -74,9 +121,17 @@ export function hookMatchLabel(claudeEvent: string, matchValue: string): string 
   return `${claudeEvent}:${matchValue}`;
 }
 
-// The message of a block: an exit-2 stderr reason follows the bracketed
-// command; any other reason, an onFailure block's included, stands alone.
-function blockMessage(reason: string | undefined, command: string, fromStderr: boolean): string {
+/**
+ * The message of a block: an exit-2 stderr reason follows the bracketed
+ * command; any other reason, an onFailure block's included, stands alone. A
+ * block with no reason reads `Blocked by hook`, and an exit 2 with no stderr
+ * `No stderr output`.
+ */
+export function blockMessage(
+  reason: string | undefined,
+  command: string,
+  fromStderr: boolean,
+): string {
   if (fromStderr) {
     return `[${command}]: ${reason ?? NO_STDERR_REASON}`;
   }
@@ -182,9 +237,39 @@ function failureLine(text: string): string {
   return line.length > FAILURE_LINE_LIMIT ? `${line.slice(0, FAILURE_LINE_LIMIT)}…` : line;
 }
 
+const PROMPT_FAILURES: Record<PromptFailureCause, string> = {
+  "unavailable-model": "No model is available",
+  "provider-error": "The model request failed",
+  aborted: "The model request was canceled",
+  timeout: "The model request timed out",
+  capacity: "Previous model requests are still running",
+  "missing-text": "The model returned no text",
+  "incomplete-text": "The model returned an incomplete answer",
+  "invalid-json": "The answer was not valid JSON",
+  "invalid-fields": "The answer had invalid fields",
+  "unavailable-input": "The hook input was unavailable",
+};
+
+const AGENT_FAILURES: Record<AgentFailureCause, string> = {
+  "unavailable-input": "The hook input was unavailable",
+  "unavailable-model": "No model is available",
+  registration: "The agent could not be registered",
+  guard: "The agent could not confirm its permissions",
+  delegate: "The agent request failed",
+  timeout: "The agent check timed out",
+  capacity: "Previous checks are still running",
+  "tool-budget": "The agent reached its tool limit",
+  "missing-usage": "The agent did not report valid usage",
+  "invalid-fields": "The answer had invalid fields",
+  "missing-result": "The agent returned no result",
+};
+
 // D-PG5-11: the whole failure text before the cut, as Claude Code
 // builds it for each kind of failure that is cut.
-function failureMessage(failure: Exclude<HookFailure, { kind: "missing-script" }>): string {
+function failureMessage(
+  failure: Exclude<HookFailure, { kind: "missing-script" }>,
+  hook: FailedHook,
+): string {
   switch (failure.kind) {
     case "exit": {
       const stderr = failure.stderr.trim();
@@ -195,12 +280,26 @@ function failureMessage(failure: Exclude<HookFailure, { kind: "missing-script" }
       return `${NON_BLOCKING_PREFIX}Error occurred while executing hook command: ${failure.error}`;
     case "run":
       return `Failed to run: ${failure.error}`;
+    case "http":
+      return redactHttpHookText(failure.error, hook.url);
+    case "mcp":
+      return redactShownText(failure.error);
+    case "prompt":
+    case "agent": {
+      // Leave room for the cause even when the plugin name is long.
+      const plugin = redactShownText(`${hook.plugin}@${hook.marketplace}`);
+      const cause =
+        failure.kind === "agent" ? AGENT_FAILURES[failure.cause] : PROMPT_FAILURES[failure.cause];
+      const message = ` ${failure.kind} hook: ${cause}. The hook did not check this action.`;
+      return plugin.slice(0, FAILURE_LINE_LIMIT - message.length) + message;
+    }
   }
 }
 
 /** The hook a failure notice names: its declared command and its plugin. */
 export interface FailedHook {
   readonly command: string;
+  readonly url?: unknown;
   readonly plugin: string;
   readonly marketplace: string;
   readonly scope: Scope;
@@ -208,12 +307,15 @@ export interface FailedHook {
 
 // D-PG5-08 / D-PG5-11: Claude Code's text for the exit 2 of a missing
 // script, with this extension's reinstall command for the hook's own plugin
-// and scope in place of upstream's `/plugin` sentence.
+// and scope in place of upstream's `/plugin` sentence. An enable keeps the
+// recorded commit (GIT-01), so it cannot bring back a script that only a newer
+// commit holds. A reinstall can, and `--keep-data` keeps the plugin's data
+// (D-RG17-17).
 function missingScriptMessage(stderr: string, hook: FailedHook): string {
   return (
     `Hook script appears to be missing ${MISSING_SCRIPT_DASH} "${hook.command}" exited 2 with: ` +
     `${stderr.trim()}. Treating as non-blocking. Run /claude:plugin reinstall ` +
-    `${hook.plugin}@${hook.marketplace} --scope ${hook.scope} to reinstall it.`
+    `${hook.plugin}@${hook.marketplace} --scope ${hook.scope} --keep-data to reinstall it.`
   );
 }
 
@@ -232,7 +334,7 @@ export function hookFailureText(label: string, failure: HookFailure, hook: Faile
     return `${label} hook error: ${missingScriptMessage(failure.stderr, hook)}`;
   }
 
-  return `${label} hook error: ${failureLine(failureMessage(failure))}`;
+  return `${label} hook error: ${failureLine(failureMessage(failure, hook))}`;
 }
 
 /**

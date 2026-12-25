@@ -71,11 +71,19 @@ function asyncLine(launchAsync: true | undefined): string {
   return launchAsync === undefined ? "" : "async: true\n";
 }
 
+function memoryLines(
+  memory: { readonly scope: string; readonly path: string } | undefined,
+): string {
+  return memory === undefined ? "" : `memory:\n  scope: ${memory.scope}\n  path: ${memory.path}\n`;
+}
+
 /** The generated file, with each provenance list item given as the file writes it. */
 function expectedMcpAgentFile(expected: {
   readonly toolsField: string;
   readonly inheritSkills: boolean;
   readonly async?: true | undefined;
+  readonly memory?: { readonly scope: string; readonly path: string };
+  readonly droppedFields?: readonly string[];
   readonly droppedTools: readonly string[];
   readonly warnings: readonly string[];
 }): string {
@@ -88,12 +96,12 @@ systemPromptMode: replace
 inheritProjectContext: true
 inheritSkills: ${expected.inheritSkills}
 advertise: true
-${asyncLine(expected.async)}provenance:
+${asyncLine(expected.async)}${memoryLines(expected.memory)}provenance:
   generatedBy: pi-claude-marketplace
   sourcePlugin: acme
   sourceAgent: bot
   sourcePath: /abs/path/source.md
-  droppedFields: []
+  droppedFields:${yamlList(expected.droppedFields ?? [])}
   droppedTools:${yamlList(expected.droppedTools)}
   warnings:${yamlList(expected.warnings)}
 ---
@@ -3066,15 +3074,223 @@ describe("D-PG7-13 disallowedTools without a tools list", () => {
   test("D-PG7-14: denies with no exact Pi name keep the cannot-narrow warning", () => {
     // act
     const agent = convertMcpAgent(
-      { description: "d", disallowedTools: "WebFetch, mcp__*, mcp__plugin_acme_db" },
+      { description: "d", disallowedTools: "WebFetch, mcp__plugin_acme_db" },
       ["db"],
     );
 
     // assert
     assert.deepStrictEqual(agent.warnings, [
-      "disallowedTools entries with no Pi tool mapping (WebFetch, mcp__*, mcp__plugin_acme_db) cannot narrow the default tool set -- ignored",
+      "disallowedTools entries with no Pi tool mapping (WebFetch, mcp__plugin_acme_db) cannot narrow the default tool set -- ignored",
       MCP_ASYNC_WARNING,
     ]);
+  });
+});
+
+describe("D-RG17-08 a deny list that holds *", () => {
+  const cancelledWarning =
+    "disallowedTools lists *, so the whole list is ignored, as in Claude Code -- no tool is removed";
+
+  for (const { toolsField, inheritSkills, ...raw } of [
+    {
+      tools: "Grep, Read",
+      disallowedTools: "*",
+      toolsField: "tools: grep,read",
+      inheritSkills: false,
+    },
+    {
+      tools: "Grep, Read",
+      disallowedTools: "*, Read",
+      toolsField: "tools: grep,read",
+      inheritSkills: false,
+    },
+    {
+      tools: "Read, Skill",
+      disallowedTools: "*, Skill",
+      toolsField: "tools: read",
+      inheritSkills: true,
+    },
+    {
+      disallowedTools: "*",
+      toolsField: "allowNestedSubagents: true",
+      inheritSkills: true,
+    },
+    {
+      disallowedTools: "*, Read",
+      toolsField: "allowNestedSubagents: true",
+      inheritSkills: true,
+    },
+    {
+      disallowedTools: "*, Skill",
+      toolsField: "allowNestedSubagents: true",
+      inheritSkills: true,
+    },
+  ]) {
+    test(`${JSON.stringify(raw)} removes nothing and warns`, () => {
+      // arrange
+      const expectedFileContent = expectedMcpAgentFile({
+        toolsField,
+        inheritSkills,
+        droppedTools: [],
+        warnings: [cancelledWarning],
+      });
+
+      // act
+      const agent = convertMcpAgent({ description: "d", ...raw }, undefined);
+
+      // assert
+      assert.strictEqual(agent.fileContent, expectedFileContent);
+      assert.deepStrictEqual(agent.warnings, [cancelledWarning]);
+    });
+  }
+
+  for (const name of ["*(*)", "G*"]) {
+    test(`${name} is another name, so the names beside it stay denied`, () => {
+      // arrange
+      const expectedFileContent = expectedMcpAgentFile({
+        toolsField: "excludeTools: read\nallowNestedSubagents: true",
+        inheritSkills: true,
+        droppedTools: [],
+        warnings: [
+          `disallowedTools entries with no Pi tool mapping (${name}) cannot narrow the default tool set -- ignored`,
+        ],
+      });
+
+      // act
+      const agent = convertMcpAgent(
+        { description: "d", disallowedTools: `${name}, Read` },
+        undefined,
+      );
+
+      // assert
+      assert.strictEqual(agent.fileContent, expectedFileContent);
+    });
+  }
+});
+
+describe("D-RG17-08 a deny list that holds mcp__*", () => {
+  for (const mcpImplementation of ["adapter", "builtin"] as const) {
+    for (const { grant, disallowedTools } of [
+      { grant: "mcp__plugin_acme_db__query", disallowedTools: "mcp__*" },
+      { grant: "mcp__plugin_acme_db", disallowedTools: "mcp__plugin_acme_db__query, mcp__*" },
+    ]) {
+      test(`${disallowedTools} takes the ${mcpImplementation} grant ${grant} from a tools list`, () => {
+        // arrange
+        const expectedFileContent = expectedMcpAgentFile({
+          toolsField: "tools: read",
+          inheritSkills: false,
+          droppedTools: [],
+          warnings: [],
+        });
+
+        // act
+        const agent = convertMcpAgent(
+          { description: "d", tools: `Read, ${grant}`, disallowedTools },
+          ["db"],
+          mcpImplementation,
+        );
+
+        // assert
+        assert.strictEqual(agent.fileContent, expectedFileContent);
+      });
+    }
+
+    test(`with no tools list it excludes the gateway and every mcp__ tool under ${mcpImplementation}, with no forced background`, () => {
+      // arrange
+      const expectedFileContent = expectedMcpAgentFile({
+        toolsField: "excludeTools: mcp,mcp__*\nallowNestedSubagents: true",
+        inheritSkills: true,
+        droppedTools: [],
+        warnings: [],
+      });
+
+      // act
+      const agent = convertMcpAgent(
+        { description: "d", disallowedTools: "mcp__*" },
+        ["db"],
+        mcpImplementation,
+      );
+
+      // assert
+      assert.strictEqual(agent.fileContent, expectedFileContent);
+    });
+  }
+
+  test("the names beside it that Pi cannot exclude still warn", () => {
+    // arrange
+    const unmappedWarning =
+      "disallowedTools entries with no Pi tool mapping (WebFetch, mcp__plugin_acme_db) cannot narrow the default tool set -- ignored";
+    const expectedFileContent = expectedMcpAgentFile({
+      toolsField: "excludeTools: mcp,mcp__*\nallowNestedSubagents: true",
+      inheritSkills: true,
+      droppedTools: [],
+      warnings: [unmappedWarning],
+    });
+
+    // act
+    const agent = convertMcpAgent(
+      { description: "d", disallowedTools: "WebFetch, mcp__*, mcp__plugin_acme_db" },
+      ["db"],
+    );
+
+    // assert
+    assert.strictEqual(agent.fileContent, expectedFileContent);
+  });
+
+  test("another pattern over MCP names excludes nothing and warns", () => {
+    // arrange
+    const expectedFileContent = expectedMcpAgentFile({
+      toolsField: "allowNestedSubagents: true",
+      inheritSkills: true,
+      async: true,
+      droppedTools: [],
+      warnings: [
+        "disallowedTools entries with no Pi tool mapping (mcp__*__query) cannot narrow the default tool set -- ignored",
+        MCP_ASYNC_WARNING_ITEM,
+      ],
+    });
+
+    // act
+    const agent = convertMcpAgent({ description: "d", disallowedTools: "mcp__*__query" }, ["db"]);
+
+    // assert
+    assert.strictEqual(agent.fileContent, expectedFileContent);
+  });
+
+  test("a * beside it cancels it", () => {
+    // arrange
+    const expectedFileContent = expectedMcpAgentFile({
+      toolsField: "allowNestedSubagents: true",
+      inheritSkills: true,
+      async: true,
+      droppedTools: [],
+      warnings: [
+        "disallowedTools lists *, so the whole list is ignored, as in Claude Code -- no tool is removed",
+        MCP_ASYNC_WARNING_ITEM,
+      ],
+    });
+
+    // act
+    const agent = convertMcpAgent({ description: "d", disallowedTools: "mcp__*, *" }, ["db"]);
+
+    // assert
+    assert.strictEqual(agent.fileContent, expectedFileContent);
+  });
+
+  test("a tools list that it leaves empty refuses the conversion", () => {
+    // act
+    const convert = (): ConvertedAgent =>
+      convertMcpAgent(
+        { description: "d", tools: "mcp__plugin_acme_db", disallowedTools: "mcp__*" },
+        ["db"],
+      );
+
+    // assert
+    assert.throws(convert, {
+      message:
+        'Cannot convert agent "bot" in plugin "acme": the mapped tool list is empty ' +
+        '(pi-subagents has no safe representation of "no tools"). ' +
+        "Source tools: mcp__plugin_acme_db; disallowedTools: mcp__*.",
+    });
   });
 });
 
@@ -3343,6 +3559,201 @@ describe("D-CF4-05 plugin-ignored fields", () => {
       assert.deepStrictEqual(agent.warnings, [
         `agent-level \`${field}\` is not converted -- dropped (Claude Code ignores it for plugin agents too).`,
       ]);
+    });
+  }
+});
+
+describe("D-RG15-01 agent memory", () => {
+  for (const scope of ["project", "user"]) {
+    test(`memory: ${scope} writes the memory field and drops nothing`, () => {
+      // arrange
+      const expectedFile = expectedMcpAgentFile({
+        toolsField: "allowNestedSubagents: true",
+        inheritSkills: true,
+        memory: { scope, path: "acme-bot" },
+        droppedTools: [],
+        warnings: [],
+      });
+
+      // act
+      const agent = convertMcpAgent({ description: "d", memory: scope }, undefined);
+
+      // assert
+      assert.strictEqual(agent.fileContent, expectedFile);
+      assert.deepStrictEqual(agent.droppedFields, []);
+      assert.deepStrictEqual(agent.warnings, []);
+    });
+  }
+
+  test("the memory folder of a nested agent holds its folder names", () => {
+    // arrange
+    const input = mcpAgentInput({ description: "d", memory: "project" }, undefined);
+
+    // act
+    const agent = convertAgent({
+      ...input,
+      discovered: { ...input.discovered, sourceName: "security", namespace: ["review"] },
+    });
+
+    // assert
+    assert.deepStrictEqual(parseFrontmatter(agent.fileContent).frontmatter.memory, {
+      scope: "project",
+      path: "acme-review-security",
+    });
+  });
+
+  for (const { label, sourceFields, toolsField, inheritSkills, droppedTools } of [
+    {
+      label: "no tools list",
+      sourceFields: {},
+      toolsField: "allowNestedSubagents: true",
+      inheritSkills: true,
+      droppedTools: [],
+    },
+    {
+      label: "tools *",
+      sourceFields: { tools: "*" },
+      toolsField: "allowNestedSubagents: true",
+      inheritSkills: true,
+      droppedTools: [],
+    },
+    {
+      label: "no tools list and disallowedTools Write",
+      sourceFields: { disallowedTools: "Write" },
+      toolsField: "excludeTools: write\nallowNestedSubagents: true",
+      inheritSkills: true,
+      droppedTools: [],
+    },
+    {
+      label: "a blank tools list",
+      sourceFields: { tools: "" },
+      toolsField: "tools: write,edit,read",
+      inheritSkills: false,
+      droppedTools: [],
+    },
+    {
+      label: "tools WebFetch",
+      sourceFields: { tools: "WebFetch" },
+      toolsField: "tools: write,edit,read",
+      inheritSkills: false,
+      droppedTools: ["WebFetch"],
+    },
+    {
+      label: "tools Bash",
+      sourceFields: { tools: "Bash" },
+      toolsField: "tools: bash,write,edit,read",
+      inheritSkills: false,
+      droppedTools: [],
+    },
+    {
+      label: "tools that hold the three already",
+      sourceFields: { tools: "Edit, Read, Bash, Write" },
+      toolsField: "tools: edit,read,bash,write",
+      inheritSkills: false,
+      droppedTools: [],
+    },
+    {
+      label: "tools Skill",
+      sourceFields: { tools: "Skill" },
+      toolsField: "tools: write,edit,read",
+      inheritSkills: true,
+      droppedTools: [],
+    },
+    {
+      label: "tools Bash and disallowedTools Write",
+      sourceFields: { tools: "Bash", disallowedTools: "Write" },
+      toolsField: "tools: bash,edit,read",
+      inheritSkills: false,
+      droppedTools: [],
+    },
+    {
+      label: "tools Bash and disallowedTools Write(/x/**)",
+      sourceFields: { tools: "Bash", disallowedTools: "Write(/x/**)" },
+      toolsField: "tools: bash,edit,read",
+      inheritSkills: false,
+      droppedTools: [],
+    },
+    {
+      label: "tools Bash and disallowedTools Bash",
+      sourceFields: { tools: "Bash", disallowedTools: "Bash" },
+      toolsField: "tools: write,edit,read",
+      inheritSkills: false,
+      droppedTools: [],
+    },
+    {
+      label: "tools Bash and disallowedTools Write, Edit, Read",
+      sourceFields: { tools: "Bash", disallowedTools: "Write, Edit, Read" },
+      toolsField: "tools: bash",
+      inheritSkills: false,
+      droppedTools: [],
+    },
+  ]) {
+    test(`an agent with memory and ${label} writes ${JSON.stringify(toolsField)}`, () => {
+      // arrange
+      const expectedFile = expectedMcpAgentFile({
+        toolsField,
+        inheritSkills,
+        memory: { scope: "project", path: "acme-bot" },
+        droppedTools,
+        warnings: [],
+      });
+
+      // act
+      const agent = convertMcpAgent(
+        { description: "d", ...sourceFields, memory: "project" },
+        undefined,
+      );
+
+      // assert
+      assert.strictEqual(agent.fileContent, expectedFile);
+    });
+  }
+
+  test("AG-11: refuses an agent with memory whose disallowedTools leave it no tool", () => {
+    // arrange
+    const raw = {
+      description: "d",
+      tools: "WebFetch",
+      disallowedTools: "Write, Edit, Read",
+      memory: "project",
+    };
+
+    // act & assert
+    assert.throws(
+      () => convertMcpAgent(raw, undefined),
+      new Error(
+        'Cannot convert agent "bot" in plugin "acme": the mapped tool list is empty (pi-subagents has no safe representation of "no tools"). Source tools: WebFetch; disallowedTools: Write, Edit, Read.',
+      ),
+    );
+  });
+
+  for (const memory of [
+    "local",
+    "true",
+    "Project",
+    "USER",
+    "",
+    "user,project",
+    "team",
+    " project ",
+    "1",
+  ]) {
+    test(`D-RG15-02: memory: ${JSON.stringify(memory)} stays a dropped field and adds no tool`, () => {
+      // arrange
+      const expectedFile = expectedMcpAgentFile({
+        toolsField: "tools: grep",
+        inheritSkills: false,
+        droppedFields: ["memory"],
+        droppedTools: [],
+        warnings: [],
+      });
+
+      // act
+      const agent = convertMcpAgent({ description: "d", tools: "Grep", memory }, undefined);
+
+      // assert
+      assert.strictEqual(agent.fileContent, expectedFile);
+      assert.deepStrictEqual(agent.droppedFields, ["memory"]);
     });
   }
 });

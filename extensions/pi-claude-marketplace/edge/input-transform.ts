@@ -11,7 +11,10 @@ const NO_EXPANSION_PREFIX = "\u200B";
  * slash line literal, as Claude Code sends a command body that starts with
  * `/` (D-CF2-10 item 6).
  */
-export function finishedTransform(text: string, event: InputEvent): InputEventResult {
+export function finishedTransform(
+  text: string,
+  event: InputEvent,
+): Extract<InputEventResult, { action: "transform" }> {
   const literal = text.startsWith("/") ? `${NO_EXPANSION_PREFIX}${text}` : text;
   return event.images === undefined
     ? { action: "transform", text: literal }

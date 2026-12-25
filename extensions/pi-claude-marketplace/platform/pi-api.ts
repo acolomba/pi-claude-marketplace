@@ -65,6 +65,8 @@ export type {
   InputEvent,
   InputEventResult,
   McpServerConfig,
+  MessageStartEvent,
+  ModelSelectEvent,
   RegisteredMcpServer,
   SessionBeforeCompactEvent,
   SessionCompactEvent,
@@ -73,12 +75,14 @@ export type {
   Theme,
   ToolCallEvent,
   ToolCallEventResult,
+  ToolExecutionUpdateEvent,
   ToolResultEvent,
 } from "@earendil-works/pi-coding-agent";
 export type { AutocompleteProvider } from "@earendil-works/pi-tui";
 
 import type {
   AgentEndEvent,
+  ExtensionAPI,
   ExtensionContext,
   McpServerConfig,
   RegisteredMcpServer,
@@ -87,6 +91,79 @@ import type {
 
 /** Pi's mode union, derived from its context because the root omits the alias. */
 export type ExtensionMode = ExtensionContext["mode"];
+
+/** Pi's thinking level union, derived from its API because the root omits the alias. */
+export type ThinkingLevel = ReturnType<ExtensionAPI["getThinkingLevel"]>;
+
+/** Pi's model, derived from its context because the root omits the alias. */
+export type PiModel = NonNullable<ExtensionContext["model"]>;
+
+/** The registry's model, context and options for one tool-free prompt. */
+export type PiSimpleRequest = Parameters<ExtensionContext["modelRegistry"]["streamSimple"]>;
+
+/** The final provider response, including any usage Pi reports on failure. */
+export type PiSimpleResult = Awaited<
+  ReturnType<ReturnType<ExtensionContext["modelRegistry"]["streamSimple"]>["result"]>
+>;
+
+/** Pi's thinking levels, lowest first, as pi-ai orders them. */
+const THINKING_LEVELS: readonly ThinkingLevel[] = [
+  "off",
+  "minimal",
+  "low",
+  "medium",
+  "high",
+  "xhigh",
+  "max",
+];
+
+/**
+ * D-RG5-02: the thinking levels `model` supports, a copy of pi-ai's
+ * `getSupportedThinkingLevels`, which the extension does not import. A model
+ * that does not reason supports `off` only, a `null` map entry drops its
+ * level, and `xhigh` and `max` need a map entry.
+ */
+export function supportedThinkingLevels(
+  model: Pick<PiModel, "reasoning" | "thinkingLevelMap">,
+): readonly ThinkingLevel[] {
+  if (!model.reasoning) {
+    return ["off"];
+  }
+
+  return THINKING_LEVELS.filter((level) => {
+    const mapped = model.thinkingLevelMap?.[level];
+    if (mapped === null) {
+      return false;
+    }
+
+    if (level === "xhigh" || level === "max") {
+      return mapped !== undefined;
+    }
+
+    return true;
+  });
+}
+
+/**
+ * D-RG5-02: the highest level above `off` that `model` supports at or below
+ * `level`, or `undefined` with no model or when no such level is left. It
+ * never answers `off`: a skill that asks for effort does not turn thinking
+ * off. Pi's own clamp goes up first, so a caller with no answer leaves the
+ * choice to Pi.
+ */
+export function thinkingLevelAtOrBelow(
+  model: PiModel | undefined,
+  level: ThinkingLevel,
+): ThinkingLevel | undefined {
+  if (model === undefined) {
+    return undefined;
+  }
+
+  const supported = supportedThinkingLevels(model);
+  return THINKING_LEVELS.slice(1, THINKING_LEVELS.indexOf(level) + 1)
+    .reverse()
+    .find((candidate) => supported.includes(candidate));
+}
 
 /**
  * MSEL-01: the MCP implementations a plugin's MCP servers can run under:
@@ -229,6 +306,14 @@ export interface PiInventory {
  */
 export interface PiEventSource {
   on(channel: string, handler: (data: unknown) => void): () => void;
+}
+
+/**
+ * FMRUN-04: the same bus as a channel this extension also emits on, to ask
+ * another extension for a service and read its answer.
+ */
+export interface PiEventBus extends PiEventSource {
+  emit(channel: string, data: unknown): void;
 }
 
 /**

@@ -65,6 +65,11 @@ export interface ReinstallReinstalledOutcome extends ReinstallOutcomeBase {
    */
   readonly staleWorkflowCommand?: boolean;
   /**
+   * D-RG17-17: the user passed `--keep-data`, so the row says `data kept`.
+   * Omitted under the deletion default (NREG-01).
+   */
+  readonly dataKept?: true;
+  /**
    * D-18-06 / D-18-08: the component kinds the reinstall left out because its
    * source now resolves partially-available, carried from the shared runner's
    * `updated` outcome. `newlyDegraded` is true when the record left nothing
@@ -389,11 +394,11 @@ export type UpdateDependencyRow =
  * clean update's outcome shape is unchanged (NREG-01).
  *
  * WR-01: inheriting a signal is only half the claim -- the verb has to POPULATE
- * and RENDER it, or the shape promises a reach the rows do not have. Two of the
- * five are live here (`degradedKinds`, `orphanRewake`); the other three are
- * pinned `never` below because this outcome already spells the same three facts
- * in its own REQUIRED fields, and two spellings of one fact on one type is what
- * D-99-02c's rename set out to remove.
+ * and RENDER it, or the shape promises a reach the rows do not have. Four of
+ * the eight are live here (`degradedKinds`, `orphanRewake`, `hookTypeMismatch`,
+ * `hookMatcherMismatch`); the other four are pinned `never` below because this outcome already spells
+ * the same facts in its own fields, and two spellings of one fact on one type
+ * is what D-99-02c's rename set out to remove.
  */
 export interface PluginUpdateUpdatedOutcome extends PluginUpdateBase, LedgerDegradationSignals {
   readonly partition: "updated";
@@ -441,7 +446,7 @@ export interface PluginUpdateUpdatedOutcome extends PluginUpdateBase, LedgerDegr
    */
   readonly staleWorkflowCommand?: boolean;
   /**
-   * WR-01: the three inherited signals this verb spells elsewhere, pinned to
+   * WR-01: the four inherited signals this verb spells elsewhere, pinned to
    * `never` so a producer cannot populate a second spelling of a fact the
    * outcome already carries. `never` still satisfies the inherited optional
    * `boolean` / `McpDependency` / `string[]`, so the inheritance itself is

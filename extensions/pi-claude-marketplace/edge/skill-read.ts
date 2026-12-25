@@ -1,29 +1,58 @@
 import { homedir } from "node:os";
-import path from "node:path";
 
+import { FORK_INTERRUPTED, forkToolText } from "../domain/fork-plan.ts";
 import { projectScopeLoads } from "../orchestrators/scope-roots.ts";
-import { fillSkillRead } from "../orchestrators/skill-invocation.ts";
+import { NO_SKILL_HOOK_STARTER } from "../orchestrators/skill-hooks.ts";
+import {
+  fillSkillRead,
+  skillReadPath,
+  stagedSkillFork,
+  stagedSkillStart,
+} from "../orchestrators/skill-invocation.ts";
 import { hookDebugLog } from "../shared/debug-log.ts";
 import { errorMessage } from "../shared/errors.ts";
 
-import type { SkillReadRequest } from "../orchestrators/skill-invocation.ts";
+import { notifyForkInline } from "./fork-output.ts";
+import { resolveRunModel } from "./run-model.ts";
+
+import type { ForkRunner } from "../orchestrators/fork/run-fork.ts";
+import type { RunRecord } from "../orchestrators/run-settings/run-record.ts";
+import type { PluginNamesCache } from "../orchestrators/skill-alias-state.ts";
+import type { SkillHookStarter } from "../orchestrators/skill-hooks.ts";
+import type {
+  SkillReadFork,
+  SkillReadRequest,
+  SkillReadStart,
+} from "../orchestrators/skill-invocation.ts";
 import type {
   ExtensionAPI,
   ExtensionContext,
   ToolResultEvent,
   ToolResultEventResult,
 } from "../platform/pi-api.ts";
+import type { ForkSubject } from "./fork-output.ts";
 
 /**
- * The file a read tool call names, resolved as Pi's read tool resolves it: a
- * leading `@` dropped, a leading `~` read as the home directory, and a
- * relative path read against the session's directory.
+ * The reads of a staged skill that the handler makes, the home directory a
+ * `~` path names, and the starter of a skill's hooks.
  */
-function readPath(requested: string, cwd: string, home: string): string {
-  const stripped = requested.startsWith("@") ? requested.slice(1) : requested;
-  const expanded =
-    stripped === "~" || stripped.startsWith("~/") ? home + stripped.slice(1) : stripped;
-  return path.resolve(cwd, expanded);
+export interface SkillReadPorts {
+  readonly fill: (request: SkillReadRequest) => Promise<string | undefined>;
+  readonly home: () => string;
+  readonly startOf: (request: SkillReadRequest) => Promise<SkillReadStart | undefined>;
+  readonly forkOf: (request: SkillReadRequest) => Promise<SkillReadFork | undefined>;
+  readonly startHooks: SkillHookStarter;
+}
+
+/** The production reads of a staged skill, with `startHooks` as the starter of its hooks. */
+export function defaultSkillReadPorts(startHooks: SkillHookStarter): SkillReadPorts {
+  return {
+    fill: fillSkillRead,
+    home: homedir,
+    startOf: stagedSkillStart,
+    forkOf: stagedSkillFork,
+    startHooks,
+  };
 }
 
 /** A read tool call's `offset` or `limit`, when it is a number. */
@@ -47,40 +76,172 @@ function readText(event: ToolResultEvent): string | undefined {
  * failed fill keeps it too. So does a read whose text a PostToolUse hook
  * replaced: the fill runs only on the text Pi's read tool returns for the
  * staged file (D-CF1-03).
+ *
+ * D-RG5-05: the same read starts the skill's run settings in `record`, apart
+ * from the fill and whether or not the fill changed the text. D-RG10-01: it
+ * then starts the skill's frontmatter hooks through `startHooks`, after the
+ * settings, so they apply from the model's next message; a call in the same
+ * message as the read is not covered, because Pi gives an extension no event
+ * between the calls of one message. A start that fails leaves one debug line
+ * and the read's result as it was (NFR-2).
+ *
+ * D-RG6-01: a whole read of a skill that forks runs the fork through `forks`
+ * and waits for it; the stop of the model's run (`ctx.signal`) stops the wait
+ * (T-06-21). The model gets Claude Code's forked-execution text in place of the
+ * file, and the main session starts none of the skill's settings (D-RG6-04).
+ * A fork that runs in the session instead gets the fill and the start, with
+ * the notice of D-RG6-05 or D-RG6-06. D-RG7-06: the fork's child runs on the
+ * skill's model, resolved once, and a value that cannot run warns once
+ * (D-RG7-03); the session's model never changes for a read, so a fork that
+ * runs in the session runs on the session's model. A check of whether the
+ * read forks that throws leaves one debug line, and the read gets the fill
+ * and the start. A fork that throws once it is known gives the model the
+ * error as a failed result, with no skill body and one debug line, so the
+ * body never reaches the model without its `disallowed-tools` (NFR-2,
+ * D-RG6-04).
  */
 export function registerSkillReadFill(
   pi: ExtensionAPI,
-  fill: (request: SkillReadRequest) => Promise<string | undefined> = fillSkillRead,
-  home: () => string = homedir,
+  record: Pick<RunRecord, "start">,
+  forks: ForkRunner,
+  names: PluginNamesCache,
+  { fill, home, startOf, forkOf, startHooks }: SkillReadPorts = defaultSkillReadPorts(
+    NO_SKILL_HOOK_STARTER,
+  ),
 ): void {
-  const filled = async (
+  const started = async (request: SkillReadRequest, ctx: ExtensionContext): Promise<void> => {
+    try {
+      const start = await startOf(request);
+      if (start?.settings !== undefined) {
+        record.start(start.settings, ctx.model);
+      }
+
+      await startHooks.start(start?.hooks, ctx);
+    } catch (err) {
+      const kind = err instanceof Error ? err.name : typeof err;
+      hookDebugLog(`a skill read start failed: ${kind}`, "run-settings");
+    }
+  };
+
+  // The read fill and the start of the skill's settings and hooks.
+  const inlineRead = async (
+    request: SkillReadRequest,
+    ctx: ExtensionContext,
+  ): Promise<ToolResultEventResult | undefined> => {
+    let result: ToolResultEventResult | undefined;
+    try {
+      const replaced = await fill(request);
+      result =
+        replaced === undefined || replaced === request.text
+          ? undefined
+          : { content: [{ type: "text", text: replaced }] };
+    } catch (err) {
+      hookDebugLog(`a skill read fill failed: ${errorMessage(err)}`, "skills");
+    }
+
+    await started(request, ctx);
+    return result;
+  };
+
+  // The name the fork's texts show. A failed read of the name table shows
+  // the generated name with one debug line, so it never fails the fork (NFR-2).
+  const claudeNameOf = async (request: SkillReadRequest, name: string): Promise<string> => {
+    try {
+      const table = await names.get(request.cwd, request.projectTrusted);
+      return table.skills.get(name) ?? name;
+    } catch (err) {
+      hookDebugLog(`a skill read name lookup failed: ${errorMessage(err)}`, "fork");
+      return name;
+    }
+  };
+
+  const forkedRead = async (
+    request: SkillReadRequest,
+    read: SkillReadFork,
+    ctx: ExtensionContext,
+  ): Promise<ToolResultEventResult | undefined> => {
+    const claudeName = await claudeNameOf(request, read.name);
+    const subject: ForkSubject = { kind: "skill", shown: claudeName, commandId: "skill" };
+    const model = resolveRunModel(pi, ctx, read.settings?.model, subject);
+    const end = await forks.run(
+      {
+        name: read.name,
+        task: read.fork.task,
+        fork: read.fork.frontmatter,
+        settings: read.settings,
+        sessionId: request.sessionId,
+        cwd: request.cwd,
+        projectTrusted: request.projectTrusted,
+        mode: ctx.mode,
+        stop: ctx.signal,
+        model,
+      },
+      ctx,
+    );
+    if (end.kind === "inline") {
+      const result = await inlineRead(request, ctx);
+      notifyForkInline(pi, ctx, subject, end.reason);
+
+      return result;
+    }
+
+    const shown =
+      end.kind === "shutdown"
+        ? { text: FORK_INTERRUPTED, isError: true }
+        : forkToolText(claudeName, end);
+    return { content: [{ type: "text", text: shown.text }], isError: shown.isError };
+  };
+
+  const handled = async (
     event: ToolResultEvent,
     ctx: ExtensionContext,
     text: string,
     requested: string,
   ): Promise<ToolResultEventResult | undefined> => {
+    let request: SkillReadRequest;
     try {
+      const commands = pi.getCommands();
+      const { cwd } = ctx;
       const piTrusts = ctx.isProjectTrusted();
-      const request: Omit<SkillReadRequest, "projectTrusted"> = {
-        commands: pi.getCommands(),
-        file: readPath(requested, ctx.cwd, home()),
+      request = {
+        commands,
+        file: skillReadPath({ commands, requested, cwd, home: home() }),
         text,
         offset: numberInput(event.input.offset),
         limit: numberInput(event.input.limit),
-        cwd: ctx.cwd,
+        cwd,
         sessionId: ctx.sessionManager.getSessionId(),
         thinkingLevel: pi.getThinkingLevel(),
+        // ISO-04: a project of a shared store is not loaded, so its skills
+        // read as the user scope's.
+        projectTrusted: await projectScopeLoads(cwd, piTrusts),
       };
-      // ISO-04: a project of a shared store is not loaded, so its skills
-      // read as the user scope's.
-      const projectTrusted = await projectScopeLoads(request.cwd, piTrusts);
-      const replaced = await fill({ ...request, projectTrusted });
-      return replaced === undefined || replaced === text
-        ? undefined
-        : { content: [{ type: "text", text: replaced }] };
     } catch (err) {
       hookDebugLog(`a skill read fill failed: ${errorMessage(err)}`, "skills");
       return undefined;
+    }
+
+    let read: SkillReadFork | undefined;
+    try {
+      read = await forkOf(request);
+    } catch (err) {
+      hookDebugLog(`a skill read fork check failed: ${errorMessage(err)}`, "fork");
+    }
+
+    if (read === undefined) {
+      return inlineRead(request, ctx);
+    }
+
+    try {
+      return await forkedRead(request, read, ctx);
+    } catch (err) {
+      hookDebugLog(`a skill read fork failed: ${errorMessage(err)}`, "fork");
+      const shown = forkToolText(read.name, {
+        kind: "result",
+        status: "failed",
+        text: errorMessage(err),
+      });
+      return { content: [{ type: "text", text: shown.text }], isError: shown.isError };
     }
   };
 
@@ -89,6 +250,6 @@ export function registerSkillReadFill(
     const requested = event.input.path;
     return text === undefined || typeof requested !== "string"
       ? undefined
-      : filled(event, ctx, text, requested);
+      : handled(event, ctx, text, requested);
   });
 }

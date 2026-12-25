@@ -25,6 +25,9 @@
 // read after its `!` commands ran, so a refused invocation reads none. The
 // mentions come from the body with its variables filled and no argument
 // substituted (D-PG11-02). The `run_plugin_command` result attaches nothing.
+//
+// FMRUN-04 / D-RG6-01: a command whose frontmatter forks carries its fork,
+// whose task is the filled text itself: a command has no base-directory line.
 
 import { readFile } from "node:fs/promises";
 import path from "node:path";
@@ -39,6 +42,8 @@ import {
 } from "../domain/argument-substitution.ts";
 import { ContextInjectionError, expandContextInjections } from "../domain/context-injection.ts";
 import { descriptionFallback } from "../domain/description-fallback.ts";
+import { forkFrontmatterOf } from "../domain/fork-plan.ts";
+import { parseSkillEffort, runSettingsOf } from "../domain/run-settings.ts";
 import { getAgentDir, parseFrontmatter } from "../platform/pi-api.ts";
 import {
   bashMissingMessage,
@@ -53,10 +58,18 @@ import { errorMessage } from "../shared/errors.ts";
 import { appendMentionedFiles, NODE_MENTION_FILE_READER } from "./mention-attachments.ts";
 
 import type { ShellRun } from "../domain/context-injection.ts";
+import type { ForkInvocation } from "../domain/fork-plan.ts";
+import type { RunSettings } from "../domain/run-settings.ts";
 import type { ExtensionAPI } from "../platform/pi-api.ts";
 import type { PromptShellHost, PromptShellRunner } from "../platform/prompt-shell.ts";
 import type { ReloadCommand } from "../shared/session-host.ts";
 import type { MentionFileReader } from "./mention-attachments.ts";
+
+/**
+ * D-CF3-01: the name of the tool the model runs a plugin command with, close
+ * to Claude Code's Skill tool for commands.
+ */
+export const RUN_PLUGIN_COMMAND_TOOL = "run_plugin_command";
 
 /** One typed invocation of a slash command, such as `/demo:greet Ada`. */
 export interface CommandInvocationRequest {
@@ -84,7 +97,14 @@ export interface CommandInvocationRequest {
 /** What to do with the typed text. */
 export type CommandInvocationOutcome =
   | { readonly kind: "not-staged" }
-  | { readonly kind: "send"; readonly text: string }
+  | {
+      readonly kind: "send";
+      readonly text: string;
+      /** FMRUN-01: the settings of the run the text starts, from the command's frontmatter. */
+      readonly settings: RunSettings | undefined;
+      /** FMRUN-04: the fork the command's frontmatter asks for, whose task is `text`. */
+      readonly fork: ForkInvocation | undefined;
+    }
   | { readonly kind: "refuse"; readonly message: string };
 
 /** The side effects of an invocation. */
@@ -178,7 +198,7 @@ function commandVariables(
 ): Readonly<Record<string, string>> {
   const variables: Record<string, string> = {
     CLAUDE_SESSION_ID: request.sessionId,
-    CLAUDE_EFFORT: claudeEffort(request.thinkingLevel),
+    CLAUDE_EFFORT: parseSkillEffort(frontmatter.effort) ?? claudeEffort(request.thinkingLevel),
     // D-PG10-16: a user command's staged body keeps the literal, so this step fills it.
     CLAUDE_PROJECT_DIR: request.cwd,
   };
@@ -245,12 +265,23 @@ async function renderCommand(
   }
 
   const rendered = await expandContextInjections(filled, run);
+  return sendOutcome(
+    file.frontmatter,
+    await appendMentionedFiles({ authored, rendered, cwd: request.cwd }, dependencies.mentions),
+  );
+}
+
+/** The outcome that sends `text`, with the settings and the fork of the command's frontmatter. */
+function sendOutcome(
+  frontmatter: Readonly<Record<string, unknown>>,
+  text: string,
+): CommandInvocationOutcome {
+  const fork = forkFrontmatterOf(frontmatter);
   return {
     kind: "send",
-    text: await appendMentionedFiles(
-      { authored, rendered, cwd: request.cwd },
-      dependencies.mentions,
-    ),
+    text,
+    settings: runSettingsOf(frontmatter),
+    fork: fork === undefined ? undefined : { frontmatter: fork, task: text },
   };
 }
 
@@ -356,15 +387,15 @@ export async function expandStagedCommand(
   }
 
   try {
-    return {
-      kind: "send",
-      text: substituteArguments({
+    return sendOutcome(
+      file.frontmatter,
+      substituteArguments({
         body: file.body,
         args: request.args,
         argumentNames: parseArgumentNames(file.frontmatter.arguments),
         variables: commandVariables(request, file.frontmatter),
       }),
-    };
+    );
   } catch (error) {
     return refusalFor(error);
   }

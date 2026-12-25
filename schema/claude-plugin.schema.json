@@ -185,6 +185,8 @@
                           "requires builtin mcp",
                           "options not set",
                           "git missing",
+                          "hook type mismatch",
+                          "hook matcher mismatch",
                           "workflow folder shared",
                           "workflow name taken",
                           "workflow kept"
@@ -363,6 +365,8 @@
                     "requires builtin mcp",
                     "options not set",
                     "git missing",
+                    "hook type mismatch",
+                    "hook matcher mismatch",
                     "workflow folder shared",
                     "workflow name taken",
                     "workflow kept"
@@ -580,6 +584,8 @@
                           "requires builtin mcp",
                           "options not set",
                           "git missing",
+                          "hook type mismatch",
+                          "hook matcher mismatch",
                           "workflow folder shared",
                           "workflow name taken",
                           "workflow kept"
@@ -758,6 +764,8 @@
                     "requires builtin mcp",
                     "options not set",
                     "git missing",
+                    "hook type mismatch",
+                    "hook matcher mismatch",
                     "workflow folder shared",
                     "workflow name taken",
                     "workflow kept"
@@ -1039,6 +1047,8 @@
                       "requires builtin mcp",
                       "options not set",
                       "git missing",
+                      "hook type mismatch",
+                      "hook matcher mismatch",
                       "workflow folder shared",
                       "workflow name taken",
                       "workflow kept"
@@ -1257,6 +1267,8 @@
                       "requires builtin mcp",
                       "options not set",
                       "git missing",
+                      "hook type mismatch",
+                      "hook matcher mismatch",
                       "workflow folder shared",
                       "workflow name taken",
                       "workflow kept"
@@ -1549,6 +1561,8 @@
                             "requires builtin mcp",
                             "options not set",
                             "git missing",
+                            "hook type mismatch",
+                            "hook matcher mismatch",
                             "workflow folder shared",
                             "workflow name taken",
                             "workflow kept"
@@ -1775,6 +1789,8 @@
                             "requires builtin mcp",
                             "options not set",
                             "git missing",
+                            "hook type mismatch",
+                            "hook matcher mismatch",
                             "workflow folder shared",
                             "workflow name taken",
                             "workflow kept"
@@ -1936,6 +1952,8 @@
               "requires builtin mcp",
               "options not set",
               "git missing",
+              "hook type mismatch",
+              "hook matcher mismatch",
               "workflow folder shared",
               "workflow name taken",
               "workflow kept"
@@ -2264,6 +2282,8 @@
                     "requires builtin mcp",
                     "options not set",
                     "git missing",
+                    "hook type mismatch",
+                    "hook matcher mismatch",
                     "workflow folder shared",
                     "workflow name taken",
                     "workflow kept"
@@ -2459,6 +2479,8 @@
                           "requires builtin mcp",
                           "options not set",
                           "git missing",
+                          "hook type mismatch",
+                          "hook matcher mismatch",
                           "workflow folder shared",
                           "workflow name taken",
                           "workflow kept"
@@ -2637,6 +2659,8 @@
                     "requires builtin mcp",
                     "options not set",
                     "git missing",
+                    "hook type mismatch",
+                    "hook matcher mismatch",
                     "workflow folder shared",
                     "workflow name taken",
                     "workflow kept"
@@ -3381,6 +3405,45 @@
         "kind": { "type": "string", "const": "state-generation-refused" },
         "scope": { "enum": ["user", "project"] },
         "found": { "type": "string", "minLength": 1 }
+      },
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "required": ["schemaVersion", "origin", "severity", "needsReload", "kind", "name", "text"],
+      "properties": {
+        "schemaVersion": { "type": "number", "const": 1 },
+        "origin": {
+          "anyOf": [
+            {
+              "type": "object",
+              "required": ["kind", "commandId", "invocationId"],
+              "properties": {
+                "kind": { "type": "string", "const": "command" },
+                "commandId": { "type": "string", "minLength": 1 },
+                "invocationId": { "type": "string", "minLength": 1 }
+              },
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "required": ["kind"],
+              "properties": { "kind": { "type": "string", "const": "load" } },
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "required": ["kind"],
+              "properties": { "kind": { "type": "string", "const": "hook" } },
+              "additionalProperties": false
+            }
+          ]
+        },
+        "severity": { "enum": ["info", "warning", "error"] },
+        "needsReload": { "type": "boolean" },
+        "kind": { "type": "string", "const": "fork-result" },
+        "name": { "type": "string" },
+        "text": { "type": "string" }
       },
       "additionalProperties": false
     },

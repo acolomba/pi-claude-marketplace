@@ -1,7 +1,7 @@
 /**
- * @fileoverview Steps about running a bridged agent: the part of the child's
- * system prompt that the agent file supplies, and the tools that pi-subagents
- * offers the child the run starts (AGT-02).
+ * @fileoverview Steps about running a bridged agent: the parts of the child's
+ * system prompt that the agent file and the agent's memory file supply, and
+ * the tools that pi-subagents offers the child the run starts (AGT-02).
  *
  * pi-subagents words the rest of a child's system prompt and adds tools of
  * its own, and a release may change either, so these steps state only what
@@ -9,11 +9,12 @@
  */
 
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 
 import { type DataTable, Then } from "@cucumber/cucumber";
 
 import { readStagedAgentFile } from "../../lib/agent-files.ts";
-import { projectTokens } from "../../lib/run-tokens.ts";
+import { expandTokens, projectTokens } from "../../lib/run-tokens.ts";
 import { modelCallsOf, numberedModelCall } from "../../lib/scripted-model/script.ts";
 
 import type { ScenarioWorld } from "../../support/world.ts";
@@ -51,6 +52,17 @@ function occurrences(text: string, part: string): number {
   return text.split(part).length - 1;
 }
 
+// Requires the system prompt of model call `number` of the last turn, numbered
+// from 1, to hold `part` exactly once.
+function assertPromptHoldsOnce(world: ScenarioWorld, number: number, part: string): void {
+  const { systemPrompt } = numberedModelCall(world.requireTurn().logs, number);
+  assert.strictEqual(
+    occurrences(systemPrompt, part),
+    1,
+    `the system prompt of model call ${number} does not hold ${JSON.stringify(part)} once:\n${systemPrompt}`,
+  );
+}
+
 // D-CF4-04: the agents bridge writes the agent body, and after it each
 // preloaded skill, into the staged agent file. The step compares that body
 // whole, then requires the child's system prompt to hold it exactly once.
@@ -67,13 +79,28 @@ Then(
     const text = await readStagedAgentFile(this.tokens, scope, fileName);
     const body = text.replace(FRONTMATTER_PATTERN, "").trim();
     assert.strictEqual(projectTokens("text", body, this.tokens), expected);
+    assertPromptHoldsOnce(this, number, body);
+  },
+);
 
-    const { systemPrompt } = numberedModelCall(this.requireTurn().logs, number);
-    assert.strictEqual(
-      occurrences(systemPrompt, body),
-      1,
-      `the system prompt of model call ${number} does not hold the agent body once:\n${systemPrompt}`,
-    );
+// D-RG15-01: the agents bridge decides the folder of an agent's memory, so the
+// step compares only the file's path. pi-subagents words the text around it.
+Then(
+  "the agent's model call {int} names the agent memory file {string}",
+  function (this: ScenarioWorld, number: number, file: string) {
+    assertPromptHoldsOnce(this, number, expandTokens(file, this.tokens));
+  },
+);
+
+// D-RG15-01: as in the step above, and the child also starts with the notes of
+// the file. pi-subagents words the rest of the text about the memory.
+Then(
+  "the agent's model call {int} holds the agent memory file {string}, which reads {string}",
+  async function (this: ScenarioWorld, number: number, file: string, notes: string) {
+    const memoryFile = expandTokens(file, this.tokens);
+    assert.strictEqual(await readFile(memoryFile, "utf8"), notes);
+    assertPromptHoldsOnce(this, number, memoryFile);
+    assertPromptHoldsOnce(this, number, notes);
   },
 );
 

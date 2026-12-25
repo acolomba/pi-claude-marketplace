@@ -24,10 +24,10 @@
 // `agents` / `workflows` / `mcpServers`. The supported component result is a
 // closed set; the path-validation loop iterates a PRIVATE subset
 // (`COMPONENT_PATH_KINDS`) because `hooks` carries no per-entry
-// component-path semantics -- the
-// discovery path is the convention file `<pluginRoot>/hooks/hooks.json`,
-// parsed through `parseHooksConfig` (D-57-04: a parse failure is structural
-// and resolves `unavailable`).
+// component-path semantics. The resolver composes the hooks of every source
+// (`hooks/hooks.json`, the `plugin.json` field, and the marketplace entry)
+// through `domain/hooks-composition.ts`; a refused source resolves
+// `unavailable` (D-57-04, HSRC-02).
 //
 // MKT-02 / D-PL5-32: a hosted marketplace is one downloaded catalog file with
 // no plugin directory, so every path entry it lists resolves `unavailable`
@@ -42,6 +42,7 @@ import {
   MANIFEST_ESCAPE_NOTE,
   narrowUnsupportedKinds,
   SOURCE_DIR_MISSING_NOTE,
+  STRICT_CONFLICT_NOTE_TAIL,
   USER_CONFIG_MALFORMED_NOTE,
   USER_CONFIG_UNSET_NOTE,
 } from "../shared/probe-classifiers.ts";
@@ -60,6 +61,7 @@ import { MANIFEST_CANDIDATES } from "./manifest-path.ts";
 import { effectiveMcpCompatibility, type ActiveMcpImplementation } from "./mcp-implementation.ts";
 import { resolveStrictMcp, type McpResolution } from "./mcp-resolution.ts";
 import { assertSafeName, isReservedRecordKey } from "./name.ts";
+import { resolveSkillHooks } from "./skill-hooks-resolution.ts";
 import {
   parsePluginSource,
   type GitHubSource,
@@ -122,9 +124,9 @@ interface PartialResolution extends ComponentPathResolution, McpResolution, Hook
 }
 
 function emptyResolution(): PartialResolution {
-  // hooksConfigPath is left absent (not `undefined`) to satisfy
+  // hooksValue is left absent (not `undefined`) to satisfy
   // exactOptionalPropertyTypes; consumers narrow on
-  // `partial.hooksConfigPath !== undefined`.
+  // `partial.hooksValue !== undefined`.
   return {
     supported: [],
     unsupported: [],
@@ -136,15 +138,33 @@ function emptyResolution(): PartialResolution {
 }
 
 // D-64-05: the minimal unavailable arm, for a structural defect or for a
-// plugin with nothing to install. Takes only the notes; never spreads
-// `pluginRoot` / component lists / `componentPaths` / `mcpServers` so NFR-7
-// holds by construction.
-function unavailable(name: string, notes: string[]): ResolvedPluginUnavailable {
+// plugin with nothing to install. Takes the notes and, for a plugin with
+// nothing to install, its declared hook events (HSRC-05) and whether its
+// entry's hooks form is refused (D-CF5-20), or the reason for a refused
+// hooks source (HSRC-02) or Claude Code's reason for conflicting manifests
+// (D-RG2-03). It never spreads `pluginRoot` / component lists /
+// `componentPaths` / `mcpServers`, so NFR-7 holds by construction.
+function unavailable(
+  name: string,
+  notes: string[],
+  extras?: {
+    readonly hooksDeclaredEvents?: string[];
+    readonly hooksEntryFormRefused?: true;
+    readonly refusal?: string;
+  },
+): ResolvedPluginUnavailable {
   return {
     state: "unavailable",
     installable: false,
     name,
     notes,
+    ...(extras?.hooksDeclaredEvents !== undefined && {
+      hooksDeclaredEvents: extras.hooksDeclaredEvents,
+    }),
+    ...(extras?.hooksEntryFormRefused !== undefined && {
+      hooksEntryFormRefused: extras.hooksEntryFormRefused,
+    }),
+    ...(extras?.refusal !== undefined && { refusal: extras.refusal }),
   };
 }
 
@@ -168,6 +188,7 @@ function materializableFields(
   partial: PartialResolution,
   metadata: PluginMetadata,
 ): Omit<ResolvedPluginInstallable, "state"> {
+  const { agentHookFlags = {}, mcpToolHookFlags = {} } = partial;
   return {
     installable: true,
     name,
@@ -185,11 +206,29 @@ function materializableFields(
     // MREC-01: every non-malformed declared server, for the install record.
     declaredMcpServers: partial.declaredMcpServers,
     ...(partial.mcpBundle !== undefined && { mcpBundle: partial.mcpBundle }),
-    ...(partial.hooksConfigPath !== undefined && { hooksConfigPath: partial.hooksConfigPath }),
+    ...(partial.hooksValue !== undefined && { hooksValue: partial.hooksValue }),
+    ...agentHookFlags,
+    ...mcpToolHookFlags,
+    ...(partial.skillHttpHookHosts !== undefined && {
+      skillHttpHookHosts: partial.skillHttpHookHosts,
+    }),
+    ...(partial.hooksDeclaredEvents !== undefined && {
+      hooksDeclaredEvents: partial.hooksDeclaredEvents,
+    }),
+    ...(partial.hooksNamedFiles !== undefined && { hooksNamedFiles: partial.hooksNamedFiles }),
+    ...(partial.hooksEntryFormRefused !== undefined && {
+      hooksEntryFormRefused: partial.hooksEntryFormRefused,
+    }),
     ...(partial.declaredUserConfig !== undefined && {
       declaredUserConfig: partial.declaredUserConfig,
     }),
     ...(partial.orphanRewake !== undefined && { orphanRewake: partial.orphanRewake }),
+    ...(partial.hookTypeMismatches !== undefined && {
+      hookTypeMismatches: partial.hookTypeMismatches,
+    }),
+    ...(partial.hookMatcherMismatches !== undefined && {
+      hookMatcherMismatches: partial.hookMatcherMismatches,
+    }),
     ...(partial.droppedHooks !== undefined && { droppedHooks: partial.droppedHooks }),
     ...(partial.droppedMcpServers !== undefined && {
       droppedMcpServers: partial.droppedMcpServers,
@@ -692,6 +731,14 @@ async function preflightStages(
     };
   }
 
+  const conflictNote = strictConflictNote(entry, manifestResult.manifest);
+  if (conflictNote !== undefined) {
+    return {
+      kind: "unavailable",
+      result: unavailable(entry.name, [...partial.notes, conflictNote], { refusal: conflictNote }),
+    };
+  }
+
   return {
     kind: "ok",
     pluginRoot,
@@ -702,6 +749,33 @@ async function preflightStages(
       description: resolveDescription(entry, manifestResult.manifest),
     },
   };
+}
+
+/**
+ * D-RG2-03: the entry keys that conflict with a `plugin.json` when the entry
+ * sets `strict: false`. The key counts whatever its value, an empty `{}` or
+ * `[]` included.
+ */
+const STRICT_CONFLICT_KEYS = ["hooks", "commands", "agents", "skills", "outputStyles", "themes"];
+
+/**
+ * HSRC-04 / D-RG2-03: Claude Code's note for an entry with its own
+ * `strict: false` that holds a `STRICT_CONFLICT_KEYS` key beside a
+ * `plugin.json`, or `undefined`. Only the boolean `false` counts: the entry
+ * schema leaves `strict` out, so a value of another type stays ignored and
+ * cannot make the whole `marketplace.json` invalid.
+ */
+function strictConflictNote(
+  entry: PluginEntry,
+  manifest: Record<string, unknown> | null,
+): string | undefined {
+  const fields: Readonly<Record<string, unknown>> = entry;
+  const conflicts =
+    manifest !== null &&
+    Object.hasOwn(fields, "strict") &&
+    fields.strict === false &&
+    STRICT_CONFLICT_KEYS.some((key) => Object.hasOwn(fields, key));
+  return conflicts ? `Plugin ${entry.name}${STRICT_CONFLICT_NOTE_TAIL}` : undefined;
 }
 
 async function addUnsupportedKindNotes(
@@ -766,7 +840,8 @@ function resolveUserConfig(
 
 /**
  * MM-5 strict: union of entry + manifest + implicit-by-convention + standalone-file
- * declarations.
+ * declarations, unless the entry sets `strict: false` beside a `plugin.json`
+ * and declares a component key, which makes the plugin unavailable (D-RG2-03).
  */
 export async function resolveStrict(
   entry: PluginEntry,
@@ -796,9 +871,9 @@ export async function resolveStrict(
 
 /**
  * D-P3-03: one MCP implementation's view of a materializable resolution. The
- * effective read recomputes the MCP part from the declared servers,
- * as `list` does for a stored neutral record, so a fresh resolution and a
- * record read agree on every kind and on its order.
+ * effective read recomputes the parts of the declared servers and of the MCP
+ * tool hooks, as `list` does for a stored neutral record, so a fresh resolution
+ * and a record read agree on every kind and on its order.
  */
 function materializableViewFor(
   resolved: MaterializablePlugin,
@@ -811,6 +886,8 @@ function materializableViewFor(
         notes: resolved.notes,
         unsupported: resolved.unsupported,
       },
+      ...(resolved.mcpToolHook === true && { mcpToolHook: true }),
+      ...(resolved.skillMcpToolHook === true && { skillMcpToolHook: true }),
     },
     {
       kind: "recorded",
@@ -888,14 +965,19 @@ async function runStructuralStages(args: {
       { entry, manifest, pluginRoot, resolution: partial },
       { statKind: statKindOf(ctx), readFileText: readFileTextOf(ctx) },
     ),
-    // Step 8b (HOOK-01 / D-57-04): probe `<pluginRoot>/hooks/hooks.json` and
-    // either add `hooks` to supported (parse OK) or flip installable=false with
-    // the parse-failure detail. The convention file is the only source of
-    // command hooks. Hooks files that the entry or manifest `hooks`
-    // field names are read only for a hooks module.
+    // Step 8b (HOOK-01 / D-57-04, HSRC-01 to HSRC-04): compose
+    // `<pluginRoot>/hooks/hooks.json`, each element of the manifest `hooks`
+    // field (an inline object or the file a path names), and the entry's
+    // inline `hooks`, and either add `hooks` to supported (parse OK) or flip
+    // installable=false with the parse-failure detail. No file that the entry
+    // names is read (D-CF5-20).
     await resolveHooks(
       { pluginRoot, entry, manifest, resolution: partial },
       { statKind: statKindOf(ctx), readFileText: readFileTextOf(ctx) },
+    ),
+    await resolveSkillHooks(
+      { entry, pluginRoot, resolution: partial },
+      { readFileText: readFileTextOf(ctx) },
     ),
   );
 
@@ -958,7 +1040,12 @@ function decideResolution(
   metadata: PluginMetadata,
 ): ResolvedPlugin {
   if (structuralDirty) {
-    return unavailable(name, partial.notes);
+    const { hooksRefusal } = partial;
+    return unavailable(
+      name,
+      partial.notes,
+      hooksRefusal === undefined ? {} : { refusal: hooksRefusal },
+    );
   }
 
   if (partial.unsupported.length === 0) {
@@ -966,7 +1053,14 @@ function decideResolution(
   }
 
   if (!hasSupportedComponent(partial)) {
-    return unavailable(name, unsupportedKindNotes(partial));
+    return unavailable(name, unsupportedKindNotes(partial), {
+      ...(partial.hooksDeclaredEvents !== undefined && {
+        hooksDeclaredEvents: partial.hooksDeclaredEvents,
+      }),
+      ...(partial.hooksEntryFormRefused !== undefined && {
+        hooksEntryFormRefused: partial.hooksEntryFormRefused,
+      }),
+    });
   }
 
   return partiallyAvailable(name, pluginRoot, partial, metadata);

@@ -68,8 +68,13 @@ import { listedCommands } from "../lib/pi-rpc.ts";
 import { PiTuiSession } from "../lib/pi-tui.ts";
 import { rowArrays } from "../lib/result-rows.ts";
 import { latestSessionFile, sessionsFolder } from "../lib/saved-sessions.ts";
-import { reasoningModelPath } from "../lib/scripted-model/extension.ts";
+import {
+  extraModelsPath,
+  keylessProviderPath,
+  reasoningModelPath,
+} from "../lib/scripted-model/extension.ts";
 import { readModelCalls, readModelScript } from "../lib/scripted-model/script.ts";
+import { SILENT_MCP_ADAPTER_EXTENSION } from "../lib/silent-mcp-adapter.ts";
 import { assertStandInsStopped, harnessDirectory } from "../lib/turn-records.ts";
 
 import { currentRun } from "./pi-process.ts";
@@ -77,6 +82,7 @@ import { currentRun } from "./pi-process.ts";
 import type { CompanionName } from "../lib/companions.ts";
 import type { GitPluginRepository } from "../lib/git-plugin.ts";
 import type { HookGate } from "../lib/hook-files.ts";
+import type { HttpHookServer } from "../lib/http-hook-server.ts";
 import type {
   GitHostRequestHeaders,
   GitHostTraffic,
@@ -94,6 +100,7 @@ import type { PiTuiOptions } from "../lib/pi-tui.ts";
 import type { PluginCompletion } from "../lib/plugin-completions.ts";
 import type { PublicationSites, PublishedMarketplace } from "../lib/published-marketplace.ts";
 import type { RunTokens } from "../lib/run-tokens.ts";
+import type { KeylessProvider, ScriptedExtraModel } from "../lib/scripted-model/extension.ts";
 import type { ScriptStep } from "../lib/scripted-model/script.ts";
 import type { SshGitHost } from "../lib/ssh-git-host/host.ts";
 import type { SshLaunchRecord } from "../lib/ssh-git-host/launch.ts";
@@ -121,6 +128,14 @@ const ADAPTER_ONBOARDING_TIMEOUT_MS = 10_000;
 // The scripted model, which every profile Pi loads right after the real extension.
 const SCRIPTED_MODEL_EXTENSION = fileURLToPath(
   new URL("../lib/scripted-model/extension.ts", import.meta.url),
+);
+
+// The child entry of this extension, which only a fork's child loads (D-RG6-04).
+const FORK_CHILD_ENTRY = path.join(
+  fileURLToPath(new URL("../..", import.meta.url)),
+  "extensions",
+  "pi-claude-marketplace",
+  "fork-child.ts",
 );
 
 // The profile Pi selects the scripted model over RPC; a terminal Pi selects it
@@ -205,6 +220,24 @@ export interface PiProfile {
    */
   readonly subagentChild?: true;
   /**
+   * The raw value of `PI_CLAUDE_MARKETPLACE_RUN_SETTINGS` in the profile Pi's
+   * spawn environment: the tool limits a background child inherits from the
+   * run that started it, or a value it cannot read (D-RG5-07).
+   */
+  readonly runSettingsVariable?: string;
+  /**
+   * The raw value of `PI_SUBAGENT_EXTENSION_BINDINGS` in the profile Pi's
+   * spawn environment: the extension bindings that pi-subagents writes into
+   * a child of a launch that carries them (D-RG6-04).
+   */
+  readonly extensionBindings?: string;
+  /**
+   * The profile Pi loads this extension's child entry, `fork-child.ts`, in
+   * place of the real extension, as a background fork's child does when the
+   * user loads the extension only with Pi's `--extension` flag (D-RG6-04).
+   */
+  readonly forkChildEntryOnly?: true;
+  /**
    * The profile Pi starts with the run's git environment minus
    * `PI_CLAUDE_MARKETPLACE_GITHUB_BASE_URL`, and a terminal session the
    * scenario starts afterwards gets the same environment and loads the same
@@ -247,6 +280,24 @@ export interface PiProfile {
    */
   readonly reasoningModel?: true;
   /**
+   * The models the scripted model registers after `faux-1`, so a scenario can
+   * switch the model to one of them (HEVT-01). A model is an id, an id with a
+   * prompt cache and prices (D-RG3-03), or an id with a thinking level map
+   * (D-RG5-02). The profile writes the scripted
+   * model's file into the harness directory before Pi starts, and the
+   * scenario's release removes it.
+   */
+  readonly models?: readonly ScriptedExtraModel[];
+  /**
+   * A provider that the scripted model registers beside `faux` with a key
+   * that names a variable the sandbox never sets, and the one model it
+   * offers, so Pi lists that model and counts its provider as one without a
+   * key (D-RG7-03). The profile writes the scripted model's file into the
+   * harness directory before Pi starts, and the scenario's release removes
+   * it.
+   */
+  readonly keylessProvider?: KeylessProvider;
+  /**
    * A directory under the sandbox project that the profile Pi runs in, so its
    * working directory has a name the scenario chooses. It is one path
    * segment, which keeps it inside the sandbox; `usePiWithProfile()` creates
@@ -255,6 +306,12 @@ export interface PiProfile {
    * stay those of the sandbox project.
    */
   readonly workingSubdirectory?: string;
+  /**
+   * The tool names the profile Pi starts with as its tool allowlist, which it
+   * passes as `--tools` joined by commas. Pi then lists only those tools
+   * (D-RG4-01).
+   */
+  readonly toolAllowlist?: readonly string[];
   /**
    * The profile Pi's agent folder is this project's `.pi` folder, made when it
    * is missing, so both scope roots are one folder (D-SI-01). The trust
@@ -275,10 +332,15 @@ export interface PiProfile {
  * `with-adapter` adds it; `builtin-on` removes `-builtin:mcp` from the user's
  * Pi settings and keeps the companions; `no-mcp` removes pi-mcp-adapter and
  * starts Pi with `--no-mcp`; `after-crash` starts the same launch again after
- * `crashPi()` killed the profile Pi (ASYNC-04); `new-session` starts it again
+ * `crashPi()` killed the profile Pi (ASYNC-04), and `continue-after-crash`
+ * starts it with `--continue` after that kill (FMRUN-03); `new-session` starts it again
  * in a new saved session, `continue-session` with `--continue`, and
  * `open-session` and `fork-session` with `--session` and `--fork` on the
- * newest session file of the sandbox's sessions folder (D-PG6-16).
+ * newest session file of the sandbox's sessions folder (D-PG6-16);
+ * `continue-session-keeping-model` continues as `continue-session` does and
+ * keeps the model Pi restored for the session, where every other start
+ * selects `faux-1` (D-RG3-04); `continue-after-crash-keeping-model` continues
+ * as `continue-after-crash` does and keeps that model too (D-RG7-04).
  */
 export type PiRestart =
   | "without-adapter"
@@ -286,8 +348,11 @@ export type PiRestart =
   | "builtin-on"
   | "no-mcp"
   | "after-crash"
+  | "continue-after-crash"
+  | "continue-after-crash-keeping-model"
   | "new-session"
   | "continue-session"
+  | "continue-session-keeping-model"
   | "open-session"
   | "fork-session";
 
@@ -302,11 +367,21 @@ export interface OneShotPiLaunch {
    * machine too (D-BG-01); otherwise none.
    */
   readonly extensions: readonly string[];
+  /** Remembers the one-shot Pi's process id as one this scenario started. */
+  readonly onPiStarted: (pid: number | undefined) => void;
 }
+
+// The restarts that follow `crashPi()`.
+const CRASH_RESTARTS: ReadonlySet<PiRestart> = new Set([
+  "after-crash",
+  "continue-after-crash",
+  "continue-after-crash-keeping-model",
+]);
 
 // The restarts whose new session holds the entries of the stopped Pi's session.
 const SESSION_KEEPING_RESTARTS: ReadonlySet<PiRestart> = new Set([
   "continue-session",
+  "continue-session-keeping-model",
   "open-session",
   "fork-session",
 ]);
@@ -405,10 +480,12 @@ const AGENT_FOLDERS: Readonly<
 };
 
 // What a profile Pi starts with: its profile, whether it starts with
-// `--no-mcp`, and its session flags.
+// `--no-mcp`, its session flags, and whether it keeps the model Pi starts on
+// instead of selecting `faux-1`.
 interface ProfileLaunch extends Omit<PiProfile, "session"> {
   readonly noMcp?: true;
   readonly session?: PiSessionLaunch;
+  readonly keepSessionModel?: true;
 }
 
 /**
@@ -443,6 +520,9 @@ export class ScenarioWorld extends World {
   // unseen. The steps that state the fields of every result call
   // `markResultsCompared()`.
   uncomparedSessionResults: readonly string[] = [];
+  // The faults that a turn which runs a tool must hold, one record for each.
+  // The `Given` that adds the source of a fault states them.
+  expectedTurnFaults: readonly string[] = [];
   // A TUI message may produce background notices; its assertion compares the complete set.
   uncomparedTuiNotices = false;
   // Where the TUI output stood when the scenario sent its message, so a notice
@@ -450,6 +530,8 @@ export class ScenarioWorld extends World {
   tuiMessageMark: number | undefined = undefined;
   backgroundForegroundWaitMs: number | undefined = undefined;
   backgroundRequestWindow: RequestWindow | undefined = undefined;
+  // The hooks table, header first, that a run of real pi-subagents children adds to its plugin's own.
+  realChildExtraHooks: readonly (readonly string[])[] = [];
   // The scope bytes the config steps remembered, by scope.
   readonly rememberedScopeBytes = new Map<string, ScopeBytes>();
   // The installation record bytes the config steps remembered, by scope.
@@ -475,6 +557,7 @@ export class ScenarioWorld extends World {
   requestWindow: RequestWindow | undefined = undefined;
   // What the last one-shot Pi in print mode left, which a print-mode `Then` reads.
   printModeRun: OneShotOutput | undefined = undefined;
+  httpHookServer: HttpHookServer | undefined = undefined;
   // The npm registry this scenario started, which only a scenario that ships plugin packages needs.
   npmRegistry: NpmRegistry | undefined = undefined;
   // The npm registry's log length when the last `When` step started; `support/npm-registry.ts` sets it.
@@ -522,8 +605,12 @@ export class ScenarioWorld extends World {
   // `extraExtensions` of a profile Pi that runs without the GitHub base
   // override, so the terminal session keeps its requests local too (D-BG-01).
   private tuiExtensions: readonly string[] = [];
+  // The harness extensions that a step added to the TUI session, which it
+  // loads after `tuiExtensions` and before the scripted model's.
+  private readonly addedTuiExtensions: string[] = [];
   // Whether `crashPi()` killed the profile Pi and no restart has replaced it.
   private profilePiCrashed = false;
+  private readonly startedPiPids = new Set<number>();
   // The agent folder of the scenario's Pi when `usePiWithAgentDirectory()`,
   // `usePiAtHome()`, `usePiWithAgentDirVariableUnset()`, or a profile's
   // `agentFolder` gave it one other than the run's; while set, it is the user
@@ -544,6 +631,22 @@ export class ScenarioWorld extends World {
    */
   get pi(): PiProcess {
     return this.scenarioPi ?? currentRun().pi;
+  }
+
+  /** Remembers the process id of a Pi that this scenario started. */
+  rememberStartedPi(pid: number | undefined): void {
+    if (pid !== undefined) {
+      this.startedPiPids.add(pid);
+    }
+  }
+
+  /**
+   * The process ids of the Pis this scenario started and of the run's Pi: the
+   * values a hook run's `CLAUDE_PID` may hold (HVAR-01).
+   */
+  startedPis(): ReadonlySet<number> {
+    const runPid = currentRun().pi.pid;
+    return runPid === undefined ? this.startedPiPids : new Set([...this.startedPiPids, runPid]);
   }
 
   /**
@@ -959,6 +1062,7 @@ export class ScenarioWorld extends World {
     this.onRelease(() => rm(cwd, { recursive: true, force: true }));
     const { home, agentDir } = run.sandbox;
     const pi = await PiProcess.start({ home, agentDir, cwd }, run.piEnvironment);
+    this.rememberStartedPi(pi.pid);
     // Stopping a stopped Pi does nothing, so this only matters when reading
     // the session fails.
     this.onRelease(() => pi.stop());
@@ -1225,6 +1329,18 @@ export class ScenarioWorld extends World {
       this.onRelease(() => rm(marker, { force: true }));
     }
 
+    if (profile.models !== undefined) {
+      const file = extraModelsPath(harness);
+      await writeFile(file, JSON.stringify(profile.models));
+      this.onRelease(() => rm(file, { force: true }));
+    }
+
+    if (profile.keylessProvider !== undefined) {
+      const file = keylessProviderPath(harness);
+      await writeFile(file, JSON.stringify(profile.keylessProvider));
+      this.onRelease(() => rm(file, { force: true }));
+    }
+
     if (profile.workingSubdirectory !== undefined) {
       await this.createWorkingSubdirectory(profile.workingSubdirectory);
     }
@@ -1259,6 +1375,9 @@ export class ScenarioWorld extends World {
       git: this.tuiEnvironment ?? piEnvironment,
       environment: { TMPDIR: temporary },
       extensions: this.tuiExtensions,
+      onPiStarted: (pid) => {
+        this.rememberStartedPi(pid);
+      },
     };
   }
 
@@ -1295,6 +1414,51 @@ export class ScenarioWorld extends World {
   }
 
   /**
+   * Names the scripted model's `modelId` as the default model in the sandbox
+   * user's Pi settings, beside any other setting there, before any profile Pi
+   * starts, since Pi reads its settings when it starts (D-RG3-04). The
+   * release removes the two settings it wrote, and the file when nothing else
+   * is left. Fails once a profile Pi has started.
+   */
+  async nameDefaultModelBeforeStart(modelId: string): Promise<void> {
+    await this.writeSettingsBeforeStart({ defaultProvider: "faux", defaultModel: modelId });
+  }
+
+  /**
+   * Gives the scripted model's `modelId` the thinking level `level` in the
+   * sandbox user's Pi settings, before any profile Pi starts, so Pi sets that
+   * level when the session switches to the model (D-RG5-02). The release
+   * removes the setting, and the file when nothing else is left. Fails once a
+   * profile Pi has started.
+   */
+  async setModelThinkingLevelBeforeStart(modelId: string, level: string): Promise<void> {
+    await this.writeSettingsBeforeStart({ modelThinkingLevels: { [`faux/${modelId}`]: level } });
+  }
+
+  // Writes `fields` into the sandbox user's Pi settings beside any other
+  // setting there, and registers a release that removes them again.
+  private async writeSettingsBeforeStart(fields: Readonly<Record<string, unknown>>): Promise<void> {
+    if (this.profileHarnessDirectory !== undefined) {
+      throw new Error("a profile Pi already started in this scenario");
+    }
+
+    const file = path.join(currentRun().sandbox.agentDir, "settings.json");
+    const settings = await readSettingsObject(file);
+    await mkdir(path.dirname(file), { recursive: true });
+    await writeFile(file, `${JSON.stringify({ ...settings, ...fields }, null, 2)}\n`);
+    this.onRelease(async () => {
+      const rest = Object.fromEntries(
+        Object.entries(await readSettingsObject(file)).filter(
+          ([key]) => !Object.hasOwn(fields, key),
+        ),
+      );
+      await (Object.keys(rest).length === 0
+        ? rm(file, { force: true })
+        : writeFile(file, `${JSON.stringify(rest, null, 2)}\n`));
+    });
+  }
+
+  /**
    * Stops this scenario's profile Pi, asserts that its stand-ins stopped, and
    * starts another with the launch that `restart` changes, in the same
    * sandbox, so the trust entry, the script, and the installed plugins stay.
@@ -1305,13 +1469,15 @@ export class ScenarioWorld extends World {
    * between the two Pis, as a user does (P1-DC-08). Returns what the new Pi's
    * first session offers and reports. Fails when no profile Pi started, or
    * when the new Pi does not run the MCP implementation its launch implies
-   * (DUAL-02). An `after-crash` restart fails unless `crashPi()` ran, and it
-   * skips the onboarding wait and the stand-in check: the dead Pi's hook
-   * processes may outlive it until the new Pi's load stops them, and the
-   * first profile Pi's release still checks its stand-ins when the scenario
-   * ends (ASYNC-04). A session that a restart continues, opens, or forks
-   * still holds the payloads of the stopped Pi's session, so the report
-   * keeps only the payloads that follow them (D-PG6-16).
+   * (DUAL-02). A restart of `CRASH_RESTARTS` fails unless `crashPi()`
+   * ran, and it skips the onboarding wait and the stand-in
+   * check: the dead Pi's hook processes may outlive it until the new Pi's
+   * load stops them, and the first profile Pi's release still checks its
+   * stand-ins when the scenario ends (ASYNC-04). A session that a restart
+   * continues, opens, or forks still holds the payloads of the stopped Pi's
+   * session, so the report keeps only the payloads that follow them
+   * (D-PG6-16). The dead Pi of a crash restart that continues the session
+   * cannot name its payloads, so that report keeps them all.
    */
   async restartPi(restart: PiRestart): Promise<SessionReport> {
     const launch = this.profileLaunch;
@@ -1322,7 +1488,7 @@ export class ScenarioWorld extends World {
     // The session file is read before the stop, while it is the newest.
     const restarted = await restartedLaunch(launch, restart, sessionsFolder(this.tokens));
     const earlier = SESSION_KEEPING_RESTARTS.has(restart) ? await savedPayloads(this.pi) : [];
-    if (restart === "after-crash") {
+    if (CRASH_RESTARTS.has(restart)) {
       assert.strictEqual(this.profilePiCrashed, true, "no step crashed the profile Pi");
       this.profilePiCrashed = false;
     } else {
@@ -1351,6 +1517,16 @@ export class ScenarioWorld extends World {
     }
 
     return this.profileHarnessDirectory;
+  }
+
+  /** Switches the profile Pi to the scripted model's model `modelId` over RPC. */
+  async switchModel(modelId: string): Promise<void> {
+    await this.expectSuccess({ type: "set_model", provider: "faux", modelId });
+  }
+
+  /** Switches the profile Pi to its next model over RPC. */
+  async cycleModel(): Promise<void> {
+    await this.expectSuccess({ type: "cycle_model" });
   }
 
   /**
@@ -1422,6 +1598,19 @@ export class ScenarioWorld extends World {
   }
 
   /**
+   * Adds a harness Pi extension that the TUI session this scenario starts
+   * loads after the real extension, so its handlers run after the real
+   * extension's.
+   */
+  addTuiExtension(file: string): void {
+    if (this.tuiSession !== undefined) {
+      throw new Error("the TUI session already started in this scenario");
+    }
+
+    this.addedTuiExtensions.push(file);
+  }
+
+  /**
    * Starts one contained production TUI and registers its release before
    * waiting for readiness. With `model` set to `scripted`, the TUI also loads
    * and selects the scripted model beside this scenario's profile Pi: it plays
@@ -1450,12 +1639,17 @@ export class ScenarioWorld extends World {
         ...(scripted.variables ?? this.tuiVariables),
         ...this.profileHookGate?.environment,
       },
-      extensions: [...this.tuiExtensions, ...(scripted.extensions ?? [])],
+      extensions: [
+        ...this.tuiExtensions,
+        ...this.addedTuiExtensions,
+        ...(scripted.extensions ?? []),
+      ],
       ...(columns === undefined ? {} : { columns }),
     });
     this.onRelease(() => tui.stop());
     this.tuiSession = tui;
     await tui.waitUntilReady(model === "scripted" ? SCRIPTED_TUI_READY_MS : undefined);
+    this.rememberStartedPi(tui.piPid);
     return tui;
   }
 
@@ -1701,6 +1895,7 @@ export class ScenarioWorld extends World {
   ): Promise<void> {
     const pi = await PiProcess.start(sandbox, environment);
     this.onRelease(() => pi.stop());
+    this.rememberStartedPi(pi.pid);
     this.scenarioPi = pi;
   }
 
@@ -1748,7 +1943,7 @@ export class ScenarioWorld extends World {
     }
 
     const expected = expectedMcpImplementation({
-      adapterLoaded,
+      adapterLoaded: showsAdapter(launch),
       noMcp: launch.noMcp === true,
       builtinTurnedOff: await readBuiltinTurnedOff(sandbox.agentDir, sandbox.cwd),
     });
@@ -1775,14 +1970,22 @@ export class ScenarioWorld extends World {
       ...(launch.leadingExtensions === undefined
         ? {}
         : { leadingExtensions: launch.leadingExtensions }),
+      ...(launch.forkChildEntryOnly === true ? { realExtension: FORK_CHILD_ENTRY } : {}),
       environment: {
         TMPDIR: path.join(sandbox.home, "tmp"),
         ...(launch.subagentChild === true ? { PI_SUBAGENT_CHILD: "1" } : {}),
+        ...(launch.runSettingsVariable === undefined
+          ? {}
+          : { PI_CLAUDE_MARKETPLACE_RUN_SETTINGS: launch.runSettingsVariable }),
+        ...(launch.extensionBindings === undefined
+          ? {}
+          : { PI_SUBAGENT_EXTENSION_BINDINGS: launch.extensionBindings }),
         ...hookGate.environment,
         ...(adapterLoaded ? adapterCredentialStoreEnvironment() : {}),
       },
       ...(launch.noMcp === true ? { noMcp: true } : {}),
       ...(launch.session === undefined ? {} : { session: launch.session }),
+      ...(launch.toolAllowlist === undefined ? {} : { tools: launch.toolAllowlist }),
     });
     // HAR-05: the profile Pi stops first, so a stand-in that exits when its
     // stdin closes has exited before its pid file is checked. Pi starts each
@@ -1795,10 +1998,14 @@ export class ScenarioWorld extends World {
       await stopHookScripts(harness, hookGate, [this.scopeRoot("user"), this.scopeRoot("project")]);
       await assertStandInsStopped(harness);
     });
+    this.rememberStartedPi(pi.pid);
     this.scenarioPi = pi;
     this.profileLaunch = launch;
     this.profileHookGate = hookGate;
-    await this.expectSuccess({ type: "set_model", provider: "faux", modelId: "faux-1" });
+    if (launch.keepSessionModel !== true) {
+      await this.expectSuccess({ type: "set_model", provider: "faux", modelId: "faux-1" });
+    }
+
     await this.expectSuccess({ type: "set_auto_retry", enabled: false });
     // Pi answers a request only after its startup, so the listing holds a
     // command that an extension registers late in startup.
@@ -1809,6 +2016,35 @@ export class ScenarioWorld extends World {
       `the profile Pi runs the MCP implementation ${actual}, but its launch implies ${expected}`,
     );
   }
+}
+
+// Whether `launch` loads pi-mcp-adapter or its stand-in that answers no hook.
+function showsAdapter({ companions, extraExtensions = [] }: ProfileLaunch): boolean {
+  return (
+    companions.includes("pi-mcp-adapter") || extraExtensions.includes(SILENT_MCP_ADAPTER_EXTENSION)
+  );
+}
+
+// The settings object of the Pi settings file `file`, or none when the file
+// does not exist.
+async function readSettingsObject(file: string): Promise<Readonly<Record<string, unknown>>> {
+  let text: string;
+  try {
+    text = await readFile(file, "utf8");
+  } catch (error: unknown) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") {
+      return {};
+    }
+
+    throw error;
+  }
+
+  const settings: unknown = JSON.parse(text);
+  assert.ok(
+    typeof settings === "object" && settings !== null && !Array.isArray(settings),
+    `${file} holds no settings object`,
+  );
+  return settings as Readonly<Record<string, unknown>>;
 }
 
 // The payloads of the session `pi` is in, when Pi saved its file. Pi writes a
@@ -1866,7 +2102,11 @@ async function restartedLaunch(
     case "new-session":
       return { ...launch, session: { kind: "saved" } };
     case "continue-session":
+    case "continue-after-crash":
       return { ...launch, session: { kind: "continue" } };
+    case "continue-session-keeping-model":
+    case "continue-after-crash-keeping-model":
+      return { ...launch, session: { kind: "continue" }, keepSessionModel: true };
     case "open-session":
       return { ...launch, session: { kind: "open", file: await latestSessionFile(sessions) } };
     case "fork-session":

@@ -25,6 +25,7 @@ import type { Readable, Writable } from "node:stream";
 
 const PTY_BRIDGE = fileURLToPath(new URL("./pi-tui-pty.py", import.meta.url));
 const READY_PREFIX = "PI_TUI_PTY_READY";
+const READY_CHILD = new RegExp(`${READY_PREFIX} child=(\\d+) `, "u");
 const READY_TEXT = "Warning: No models available.";
 const DEFAULT_READY_MS = 15_000;
 const DEFAULT_STOP_MS = 5_000;
@@ -269,6 +270,15 @@ export class PiTuiSession {
   async waitUntilReady(readyMs = DEFAULT_READY_MS): Promise<PiTuiReadiness> {
     await this.waitFor(() => this.bridgeReady && this.tuiRendered(), readyMs, "Pi TUI readiness");
     return this.readiness;
+  }
+
+  /**
+   * Pi's process id from the bridge's ready line, or nothing before that line.
+   * The bridge forks and execs Pi, so its child is Pi itself (HVAR-01).
+   */
+  get piPid(): number | undefined {
+    const child = READY_CHILD.exec(this.bridgeOutput)?.[1];
+    return child === undefined ? undefined : Number(child);
   }
 
   /** The child-terminal and rendered-screen readiness observed so far. */

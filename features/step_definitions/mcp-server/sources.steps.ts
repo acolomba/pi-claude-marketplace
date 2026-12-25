@@ -1,19 +1,15 @@
 /**
  * @fileoverview Steps about where a plugin declares its MCP servers: its
- * marketplace entry, and a plugin without its own plugin.json, whose entry
- * Claude Code then reads as the manifest (D-CF6-01).
+ * marketplace entry, which Claude Code reads as the manifest of a plugin
+ * without its own plugin.json (D-CF6-01).
  */
 
 import assert from "node:assert/strict";
-import { readFile, stat } from "node:fs/promises";
+import { readFile } from "node:fs/promises";
 
 import { Given } from "@cucumber/cucumber";
 
-import {
-  removePublishedPluginManifest,
-  setPublishedEntryMcpServers,
-  withStubServers,
-} from "../../lib/mcp-server-files.ts";
+import { setPublishedEntryMcpServers, withStubServers } from "../../lib/mcp-server-files.ts";
 
 import type { ScenarioWorld } from "../../support/world.ts";
 
@@ -43,13 +39,5 @@ Given(
       entryMcpServers(await readFile(published.manifestPath, "utf8"), plugin),
       mcpServers,
     );
-  },
-);
-
-Given(
-  "the published plugin {string} of the marketplace {string} has no plugin.json, so its marketplace entry declares its mcp servers",
-  async function (this: ScenarioWorld, plugin: string, name: string) {
-    const file = await removePublishedPluginManifest(this.requirePublished(name), plugin);
-    await assert.rejects(stat(file), { code: "ENOENT" });
   },
 );

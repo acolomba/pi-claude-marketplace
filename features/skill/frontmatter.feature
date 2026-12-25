@@ -15,7 +15,7 @@ Feature: Skill frontmatter
       ---
       name: review
       description: Reviews a change.
-      model: opus
+      paths: src/**
       effort: high
       ---
 
@@ -24,9 +24,51 @@ Feature: Skill frontmatter
     Given the marketplace "fixtures" is added to the project scope
     When the user runs "/claude:plugin install demo@fixtures --scope project"
     Then the command reports these results:
-      | kind       | severity | needs reload | header                                                              | lines                                  |
-      | cascade    | info     | true         |                                                                     |                                        |
-      | diagnostic | warning  | false        | Plugin "demo" [project] installed; 1 declared component has a note. | [review] dropped fields: model, effort |
+      | kind       | severity | needs reload | header                                                              | lines                          |
+      | cascade    | info     | true         |                                                                     |                                |
+      | diagnostic | warning  | false        | Plugin "demo" [project] installed; 1 declared component has a note. | [review] dropped fields: paths |
+    Then the results list these marketplaces and plugins:
+      | marketplace name | marketplace scope | id            | name | status    | reasons | scope   | version |
+      | fixtures         | project           | demo@fixtures | demo | installed |         | project | 1.0.0   |
+
+  Scenario: Installing a skill whose effort pi does not know reports the value
+    Given the published plugin "demo" of the marketplace "fixtures" has the skill "review" with this skill file:
+      """
+      ---
+      name: review
+      description: Reviews a change.
+      effort: turbo
+      ---
+
+      Review the change.
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    When the user runs "/claude:plugin install demo@fixtures --scope project"
+    Then the command reports these results:
+      | kind       | severity | needs reload | header                                                              | lines                                                                         |
+      | cascade    | info     | true         |                                                                     |                                                                               |
+      | diagnostic | warning  | false        | Plugin "demo" [project] installed; 1 declared component has a note. | [review] unknown effort value "turbo" -- the session's thinking level applies |
+    Then the results list these marketplaces and plugins:
+      | marketplace name | marketplace scope | id            | name | status    | reasons | scope   | version |
+      | fixtures         | project           | demo@fixtures | demo | installed |         | project | 1.0.0   |
+
+  Scenario: Installing a skill whose effort holds a control or bidi character shows each one by its code point
+    Given the published plugin "demo" of the marketplace "fixtures" has the skill "review" with this skill file:
+      """
+      ---
+      name: review
+      description: Reviews a change.
+      effort: "turbo\x9b2J\u202eobrut"
+      ---
+
+      Review the change.
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    When the user runs "/claude:plugin install demo@fixtures --scope project"
+    Then the command reports these results:
+      | kind       | severity | needs reload | header                                                              | lines                                                                                                 |
+      | cascade    | info     | true         |                                                                     |                                                                                                       |
+      | diagnostic | warning  | false        | Plugin "demo" [project] installed; 1 declared component has a note. | [review] unknown effort value "turbo\\u{9B}2J\\u{202E}obrut" -- the session's thinking level applies |
     Then the results list these marketplaces and plugins:
       | marketplace name | marketplace scope | id            | name | status    | reasons | scope   | version |
       | fixtures         | project           | demo@fixtures | demo | installed |         | project | 1.0.0   |
@@ -52,12 +94,12 @@ Feature: Skill frontmatter
     Given the marketplace "fixtures" is added to the project scope
     When the user runs "/claude:plugin install demo@fixtures --scope project"
     Then the command reports these results:
-      | kind       | severity | needs reload | header                                                              | lines                                                                                             |
-      | cascade    | info     | true         |                                                                     |                                                                                                   |
-      | diagnostic | warning  | false        | Plugin "demo" [project] installed; 1 declared component has a note. | [audit] dropped fields: paths, hooks, background, context, agent, effort, model, disallowed-tools |
+      | kind       | severity | needs reload | summary                             | header                                                              | lines                         |
+      | cascade    | warning  | true         | A plugin operation needs attention. |                                                                     |                               |
+      | diagnostic | warning  | false        |                                     | Plugin "demo" [project] installed; 1 declared component has a note. | [audit] dropped fields: paths |
     Then the results list these marketplaces and plugins:
-      | marketplace name | marketplace scope | id            | name | status    | reasons | scope   | version |
-      | fixtures         | project           | demo@fixtures | demo | installed |         | project | 1.0.0   |
+      | marketplace name | marketplace scope | id            | name | status    | reasons               | scope   | version |
+      | fixtures         | project           | demo@fixtures | demo | installed | requires pi-subagents | project | 1.0.0   |
 
   Scenario: A skill that sets only fields pi honors or that have their own decision reports no dropped field
     Given the published plugin "demo" of the marketplace "fixtures" has the skill "tidy" with this skill file:
@@ -66,6 +108,8 @@ Feature: Skill frontmatter
       name: tidy
       description: Tidies a change.
       allowed-tools: Read
+      effort: high
+      disallowed-tools: Bash
       arguments: target
       shell: bash
       user-invocable: false
@@ -262,7 +306,7 @@ Feature: Skill frontmatter
       | demo-greet | Greets a person by name. | {project dir}/.pi/pi-claude-marketplace/resources/skills/demo-greet/SKILL.md |
       | demo-skill | A skill of demo 1.0.0.   | {project dir}/.pi/pi-claude-marketplace/resources/skills/demo-skill/SKILL.md |
 
-  Scenario: A skill that is not user-invocable stays listed, because pi cannot hide a skill's slash command
+  Scenario: A skill that is not user-invocable stays in pi's own list of skills, because pi cannot hide a skill's slash command
     Given the published plugin "demo" of the marketplace "fixtures" has the skill "quiet" with this skill file:
       """
       ---
@@ -281,7 +325,7 @@ Feature: Skill frontmatter
       | /skill:demo-quiet | Works in the background. |
       | /skill:demo-skill | A skill of demo 1.0.0.   |
 
-  Scenario: A skill that is not user-invocable runs on its slash command, because pi cannot hide a skill's slash command
+  Scenario: A skill that is not user-invocable is refused when the user types it, and the next model call holds the refusal
     Given pi runs with the scripted model
     Given the published plugin "demo" of the marketplace "fixtures" has the skill "quiet" with this skill file:
       """
@@ -300,9 +344,17 @@ Feature: Skill frontmatter
       | reply             |
       | The work is done. |
     When the user prompts "/skill:demo-quiet"
+    Then the turn calls no model and posts one refusal message with this content:
+      """
+      /skill:demo-quiet
+
+      This skill can only be invoked by Claude, not directly by users. Ask Claude to use the "skill:demo-quiet" skill for you.
+      """
+    When the user prompts "And then?"
     Then the model receives these calls:
-      | call | role | text                                                                                                                                                                                                                                               |
-      | 1    | user | <skill name="demo-quiet" location="{project dir}/.pi/pi-claude-marketplace/resources/skills/demo-quiet/SKILL.md">\nReferences are relative to {project dir}/.pi/pi-claude-marketplace/resources/skills/demo-quiet.\n\nDo the quiet work.\n</skill> |
+      | call | role | text                                                                                                                                          |
+      | 1    | user | /skill:demo-quiet\n\nThis skill can only be invoked by Claude, not directly by users. Ask Claude to use the "skill:demo-quiet" skill for you. |
+      | 1    | user | And then?                                                                                                                                     |
 
   Scenario: A skill is listed under the name of its frontmatter, not under the name of its folder
     Given the published plugin "demo" of the marketplace "fixtures" has the skill "review" with this skill file:
@@ -398,3 +450,63 @@ Feature: Skill frontmatter
     Then the model receives these calls:
       | call | role | text                                                                                                                                                                                                                                                                      |
       | 1    | user | <skill name="demo-ship" location="{project dir}/.pi/pi-claude-marketplace/resources/skills/demo-ship/SKILL.md">\nReferences are relative to {project dir}/.pi/pi-claude-marketplace/resources/skills/demo-ship.\n\nRun /skill:demo-fancy, then ship the change.\n</skill> |
+
+  Scenario: A skill whose hooks name events that do not run from a skill installs with a note naming them
+    Given the published plugin "demo" of the marketplace "fixtures" has the skill "watch" with these hooks, each recording its runs:
+      | name    | event        | matcher |
+      | before  | PreToolUse   | Bash    |
+      | notice  | Notification |         |
+      | unknown | FooEvent     |         |
+    Given the marketplace "fixtures" is added to the project scope
+    When the user runs "/claude:plugin install demo@fixtures --scope project"
+    Then the command reports these results:
+      | kind       | severity | needs reload | header                                                              | lines                                                                 |
+      | cascade    | info     | true         |                                                                     |                                                                       |
+      | diagnostic | warning  | false        | Plugin "demo" [project] installed; 1 declared component has a note. | [watch] hooks: Notification, "FooEvent" hooks do not run from a skill |
+    Then the results list these marketplaces and plugins:
+      | marketplace name | marketplace scope | id            | name | status    | reasons | scope   | version |
+      | fixtures         | project           | demo@fixtures | demo | installed |         | project | 1.0.0   |
+
+  Scenario: A skill whose hooks value is not a mapping installs with a note giving the reason
+    Given the published plugin "demo" of the marketplace "fixtures" has the skill "watch" with this skill file:
+      """
+      ---
+      name: watch
+      description: Watches the change.
+      hooks: run-checks.sh
+      ---
+
+      Watch the change.
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    When the user runs "/claude:plugin install demo@fixtures --scope project"
+    Then the command reports these results:
+      | kind       | severity | needs reload | header                                                              | lines                         |
+      | cascade    | info     | true         |                                                                     |                               |
+      | diagnostic | warning  | false        | Plugin "demo" [project] installed; 1 declared component has a note. | [watch] hooks: must be object |
+    Then the results list these marketplaces and plugins:
+      | marketplace name | marketplace scope | id            | name | status    | reasons | scope   | version |
+      | fixtures         | project           | demo@fixtures | demo | installed |         | project | 1.0.0   |
+
+  Scenario: Installing a skill whose disallowed-tools holds an entry that is not text reports that it limits nothing (D-RG5-04)
+    Given the published plugin "demo" of the marketplace "fixtures" has the skill "review" with this skill file:
+      """
+      ---
+      name: review
+      description: Reviews a change.
+      disallowed-tools:
+        - Bash(rm -rf: x)
+        - Write
+      ---
+
+      Review the change.
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    When the user runs "/claude:plugin install demo@fixtures --scope project"
+    Then the command reports these results:
+      | kind       | severity | needs reload | header                                                              | lines                                                                  |
+      | cascade    | info     | true         |                                                                     |                                                                        |
+      | diagnostic | warning  | false        | Plugin "demo" [project] installed; 1 declared component has a note. | [review] unknown disallowed-tools value a mapping -- it limits no tool |
+    Then the results list these marketplaces and plugins:
+      | marketplace name | marketplace scope | id            | name | status    | reasons | scope   | version |
+      | fixtures         | project           | demo@fixtures | demo | installed |         | project | 1.0.0   |

@@ -1,8 +1,9 @@
 // shared/frontmatter-repair.ts
 //
-// D-PG7-03: the line-based frontmatter helpers that the skills bridge and the
-// agents bridge both need. They live here because fallow's zone boundaries
-// forbid one bridge from importing another. The module imports nothing.
+// D-PG7-03: the line-based frontmatter helpers that more than one bridge
+// needs. They live here because fallow's zone boundaries forbid one bridge
+// from importing another. The module imports nothing: `repairFrontmatter`
+// gets Pi's YAML reader from its caller.
 
 /**
  * Index of the closing fence as Pi's `parseFrontmatter` finds it
@@ -79,15 +80,27 @@ export function keyValueEnd(lines: readonly string[], keyIndex: number, blockEnd
 
 /**
  * Emit `value` as a safe double-quoted single-line YAML scalar. Embedded
- * newlines collapse to spaces, then `\` and `"` are escaped, so the emitted
- * scalar cannot re-form a new YAML key on a following line (the AG-8
- * provenance-injection class). Backslashes are escaped BEFORE quotes so an
- * author `"` is not double-processed.
+ * line breaks, a lone CR included because Pi reads it as one, collapse to
+ * spaces, then `\` and `"` are escaped, so the emitted scalar cannot re-form a
+ * new YAML key on a following line (the AG-8 provenance-injection class).
+ * Backslashes are escaped BEFORE quotes so an author `"` is not
+ * double-processed.
  */
 export function emitSafeDoubleQuotedScalar(value: string): string {
-  const oneLine = value.replaceAll(/\r?\n/g, " ");
+  const oneLine = value.replaceAll(/\r\n?|\n/g, " ");
   const escaped = oneLine.replaceAll("\\", String.raw`\\`).replaceAll('"', String.raw`\"`);
   return `"${escaped}"`;
+}
+
+/**
+ * The line `<key>: "<value>"` that `emitSafeDoubleQuotedScalar` wrote, with
+ * `fill` applied to the value itself. The filled value is quoted again, so a
+ * backslash, a quote mark, or a line break of a filled-in value is escaped.
+ */
+export function fillQuotedLine(line: string, fill: (text: string) => string): string {
+  const quoteStart = line.indexOf(":") + 2;
+  const value = line.slice(quoteStart + 1, -1).replaceAll(/\\(["\\])/g, "$1");
+  return `${line.slice(0, quoteStart)}${emitSafeDoubleQuotedScalar(fill(value))}`;
 }
 
 /** An opening `---` fence anchored at the very start of the document. */
@@ -96,32 +109,77 @@ const OPENING_FENCE = /^---[ \t]*\r?\n/;
 /** A column-0 key -- no whitespace, colon or `#` -- followed by a colon and a space or tab. */
 const TOP_LEVEL_KEY = /^[^\s:#]+:[ \t]/;
 
-/** Value openers a colon repair leaves alone: already quoted, flow collection, block scalar. */
-const UNREPAIRABLE_VALUE = /^["'[{|>]/;
+/** The start of a block scalar header, whose value is on the lines after it. */
+const BLOCK_SCALAR_OPENER = /^[|>]/;
+
+/** The starts, besides a list or a mapping, that make YAML refuse a plain value. */
+const REFUSED_OPENER = /^[*&!%@`]/;
+
+/** The start of a value that YAML reads as a list or a mapping on one line. */
+const FLOW_OPENER = /^[[{]/;
+
+/** The start of a value that opens with a quote mark. */
+const QUOTE_OPENER = /^["']/;
+
+/** The characters for which Claude Code quotes a value that YAML refuses. */
+const CLAUDE_QUOTED_CHARACTER = /[{}[\]*&#!|>%@`]|:\s/;
+
+/** A line that YAML reads as nothing: blank, or only an indented comment. */
+const EMPTY_LINE = /^\s*(?:#|$)/;
+
+/** Whether `parse` refuses a block that holds only `node`, a key with its value. */
+function refusedAlone(node: string, parse: (content: string) => unknown): boolean {
+  try {
+    parse(`---\n${node}\n---\n`);
+    return false;
+  } catch {
+    return true;
+  }
+}
 
 /**
- * Read a frontmatter line as a single-line plain scalar that `trigger` accepts,
- * returning its key and its whitespace-trimmed value. Returns `undefined` for
- * every other line shape, so the caller copies that line byte-identically. The
- * empty-value and opener tests run before the trigger, so no trigger reaches a
- * quoted value, a flow collection, or a block scalar. The key pattern admits no
+ * D-PG7-02 / D-RG17-09: whether the repair quotes `value`, the one-line value
+ * of `node`. A plain value is quoted for its colon or its start. A value that
+ * opens a list or a mapping is quoted only when YAML refuses its node alone,
+ * as `[file] [note]`, so a valid `[Read, Bash]` beside it stays a list. So is
+ * a value that opens with a quote mark, as `"file" [note]`, when it also holds
+ * a character for which Claude Code quotes a value. Without one, as in
+ * `'one' two`, Claude Code leaves the block unreadable too.
+ */
+function needsQuotes(value: string, node: string, parse: (content: string) => unknown): boolean {
+  if (value === "" || BLOCK_SCALAR_OPENER.test(value)) {
+    return false;
+  }
+
+  if (FLOW_OPENER.test(value)) {
+    return refusedAlone(node, parse);
+  }
+
+  return QUOTE_OPENER.test(value)
+    ? CLAUDE_QUOTED_CHARACTER.test(value) && refusedAlone(node, parse)
+    : value.includes(":") || REFUSED_OPENER.test(value);
+}
+
+/**
+ * The first line of `nodeLines` with its value quoted, or `undefined` for a
+ * node the repair leaves alone. Only blank and comment lines may follow the
+ * first, because any other line belongs to the value. The key pattern admits no
  * colon, so the first `:` in an accepted line is always the key separator.
  */
-function repairableScalar(
+function quotedLine(
   line: string,
-  trigger: (value: string) => boolean,
-): { key: string; value: string } | undefined {
-  if (!TOP_LEVEL_KEY.test(line)) {
+  nodeLines: readonly string[],
+  parse: (content: string) => unknown,
+): string | undefined {
+  if (!TOP_LEVEL_KEY.test(line) || !nodeLines.slice(1).every((next) => EMPTY_LINE.test(next))) {
     return undefined;
   }
 
   const separator = line.indexOf(":");
   const value = line.slice(separator + 1).trim();
-  if (value === "" || UNREPAIRABLE_VALUE.test(value) || !trigger(value)) {
-    return undefined;
-  }
-
-  return { key: line.slice(0, separator), value };
+  return needsQuotes(value, nodeLines.join("\n"), parse)
+    ? `${line.slice(0, separator)}: ${emitSafeDoubleQuotedScalar(value)}`
+    : undefined;
 }
 
 /**
@@ -141,49 +199,23 @@ function fencedBlock(
 }
 
 /**
- * SKFM-01: the skills trigger of `repairSingleLineScalars`. It accepts a value
- * that holds a colon, the defect that makes YAML refuse a plain scalar.
- */
-export function colonRepairTrigger(value: string): boolean {
-  return value.includes(":");
-}
-
-/**
- * SKFM-01 / D-PG7-02: repair the one frontmatter defect class that is safe to
- * rewrite -- a single-line plain scalar that YAML refuses -- and let the
- * caller's `trigger` say which values of that class to quote. The skills bridge
- * passes `colonRepairTrigger`: a single-line plain scalar carrying an unquoted
- * colon, such as `description: Use this: when reviewing`. YAML forbids `: `
- * inside a plain scalar, so Pi's strict parser rejects the whole block and the
- * author loses every key in it to the SKILL-01 / D-86-02 placeholder.
- * Re-emitting just that line through the safe double-quoted scalar emitter
- * recovers the author's real text and leaves every sibling byte untouched.
+ * SKFM-01 / D-PG7-02: quote each one-line plain value that YAML refuses, such
+ * as `description: Use this: when reviewing` or `tools: *`. Pi's YAML reader
+ * refuses the whole block for one such value, and the author loses every key
+ * in it.
  *
  * A line is repaired only when it sits inside the frontmatter block, starts at
  * column 0 with a whitespace-, colon- and `#`-free key followed by a colon and a
- * space or tab, spans exactly one line (`keyValueEnd`), and carries a non-empty
- * value that `trigger` accepts. Every other form is copied byte-identically, because
- * quoting it would change what the document MEANS rather than what it parses as:
- * an already-quoted value needs no repair, `[` and `{` open a flow collection
- * whose members would collapse into one string, `|` and `>` open a block scalar
- * whose continuation lines would be orphaned, and a multi-line plain scalar
- * likewise spans lines a single-line re-emit cannot see. Eligibility is decided
- * per line, so an excluded sibling never vetoes a repairable one. Content
- * without an opening fence, without a closing fence, or with no eligible line at
- * all is returned unchanged, and the caller degrades as before.
- *
- * The repair is SILENT by design: no warning, no notification, no result field.
- * It restores what the author wrote, so there is nothing for the user to act on,
- * and the notification layer renders state that commands decide rather than
- * probing for it. Claude Code's retry quotes a wider set of values; the trigger
- * decides which of them this repair quotes (D-PG7-02). PARSE-01 still decides
- * the degrade from the SOURCE parse, and PARSE-02 still re-parses whatever bytes
- * the repair produces.
+ * space or tab, has only blank and comment lines in the rest of its node
+ * (`keyValueEnd`), and carries a value that `needsQuotes` accepts. Every other
+ * form is copied byte-identically, because quoting it would change what the
+ * document MEANS rather than what it parses as: a value in one pair of quote
+ * marks needs no repair, `|` and `>` open a block scalar whose continuation
+ * lines would be orphaned, and a multi-line plain scalar likewise spans lines a
+ * single-line re-emit cannot see. Eligibility is decided per line, so an
+ * excluded sibling never vetoes a repairable one.
  */
-export function repairSingleLineScalars(
-  content: string,
-  trigger: (value: string) => boolean,
-): string {
+function quoteRefusedValues(content: string, parse: (content: string) => unknown): string {
   const block = fencedBlock(content);
   if (block === undefined) {
     return content;
@@ -195,13 +227,12 @@ export function repairSingleLineScalars(
   let changed = false;
   for (const [offset, line] of lines.slice(1, blockEnd).entries()) {
     const index = offset + 1;
-    const scalar = repairableScalar(line, trigger);
-    if (scalar === undefined || keyValueEnd(lines, index, blockEnd) !== index) {
-      continue;
+    const nodeLines = lines.slice(index, keyValueEnd(lines, index, blockEnd) + 1);
+    const quoted = quotedLine(line, nodeLines, parse);
+    if (quoted !== undefined) {
+      repaired[index] = quoted;
+      changed = true;
     }
-
-    repaired[index] = `${scalar.key}: ${emitSafeDoubleQuotedScalar(scalar.value)}`;
-    changed = true;
   }
 
   return changed ? repaired.join("\n") : content;
@@ -215,8 +246,11 @@ export function repairSingleLineScalars(
  */
 const TOP_LEVEL_KEY_NAME = /^("[^"\\]*"|'[^']*'|[^\s:#"'][^\s:#]*)[ \t]*:(?=\s|$)/;
 
-/** A line that continues an empty-valued key: indented, or a column-0 `- ` item of a compact list. */
-const OPEN_VALUE_LINE = /^(?:\s|-(?:\s|$))/;
+/**
+ * A line that continues a value: empty, indented, a column-0 `- ` item of a
+ * compact list, or the column-0 bracket that closes a list or a mapping.
+ */
+const OPEN_VALUE_LINE = /^(?:\s|$|[\]}]|-(?:\s|$))/;
 
 /**
  * The key a top-level line writes, without its quote marks, and whether its
@@ -274,6 +308,62 @@ function duplicateKeySpanEnd(
 }
 
 /**
+ * D-RG5-04 / D-RG17-09: the first and last line of the first top-level node of
+ * `key` in the frontmatter block of `lines`, or `undefined` when no line of a
+ * closed block writes the key as `topLevelKey` reads it. In a block that YAML
+ * accepts, every indented line, `- ` item, and closing bracket after a key
+ * belongs to its value, whatever blank or comment line stands between.
+ */
+export function topLevelNodeSpan(
+  lines: readonly string[],
+  key: string,
+): { readonly start: number; readonly end: number } | undefined {
+  const blockEnd = frontmatterBlockEnd(lines);
+  if (lines[0]?.startsWith("---") !== true || blockEnd === lines.length) {
+    return undefined;
+  }
+
+  const start = lines.findIndex(
+    (line, index) => index > 0 && index < blockEnd && topLevelKey(line)?.key === key,
+  );
+  return start === -1
+    ? undefined
+    : { start, end: duplicateKeySpanEnd(lines, start, blockEnd, true) };
+}
+
+/**
+ * D-RG6-03: `content` with `change` applied to each line of its body and of the
+ * top-level nodes of `keys` in its frontmatter block. Every other line of the
+ * block stays as it is, so a key in a form that `topLevelKey` does not read
+ * keeps its value. An alias can make the value of such a node the value of
+ * another key too, which the caller must check.
+ */
+export function mapBodyAndNodes(
+  content: string,
+  keys: ReadonlySet<string>,
+  change: (line: string) => string,
+): string {
+  const lines = content.split("\n");
+  const closing = content.startsWith("---") ? frontmatterBlockEnd(lines) : lines.length;
+  const bodyStart = closing === lines.length ? 0 : closing;
+  let inNode = false;
+  return lines
+    .map((line, index) => {
+      if (index >= bodyStart) {
+        return change(line);
+      }
+
+      if (!OPEN_VALUE_LINE.test(line) && !line.startsWith("#")) {
+        const key = topLevelKey(line)?.key;
+        inNode = key !== undefined && keys.has(key);
+      }
+
+      return inNode ? change(line) : line;
+    })
+    .join("\n");
+}
+
+/**
  * D-PG7-19: keep only the last copy of a top-level key that a frontmatter
  * block writes more than once, as `Bun.YAML.parse` keeps the last value where
  * Pi's YAML reader refuses the whole block. `tools`, `"tools"`, `'tools'`,
@@ -285,7 +375,7 @@ function duplicateKeySpanEnd(
  * without an opening and a closing fence, or with no repeated key, is
  * returned unchanged.
  */
-export function blankEarlierDuplicateKeys(content: string): string {
+function blankEarlierDuplicateKeys(content: string): string {
   const block = fencedBlock(content);
   if (block === undefined) {
     return content;
@@ -318,6 +408,22 @@ export function blankEarlierDuplicateKeys(content: string): string {
   }
 
   return blanked.join("\n");
+}
+
+/**
+ * D-RG17-09: the text of the second reading that a source frontmatter gets
+ * when `parse`, a reader that throws for a block YAML refuses, refuses it. A
+ * skill, a command, and an agent are repaired alike. The last copy of a
+ * repeated key stays, then each one-line value YAML refuses is quoted, as
+ * Claude Code reads such a block again. Both change lines in place, so the
+ * text keeps the source's line count. Content with nothing to repair is
+ * returned unchanged.
+ *
+ * The repair is SILENT by design: it restores what the author wrote, so there
+ * is nothing for the user to act on.
+ */
+export function repairFrontmatter(content: string, parse: (content: string) => unknown): string {
+  return quoteRefusedValues(blankEarlierDuplicateKeys(content), parse);
 }
 
 /**

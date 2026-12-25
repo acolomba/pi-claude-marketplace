@@ -93,6 +93,24 @@ function pluginEntry(over: LooseEntry = {}): PluginEntry {
   return { name: "p1", source: "./local", ...over };
 }
 
+const STRICT_CONFLICT_NOTE =
+  "Plugin p1 has conflicting manifests: both plugin.json and marketplace entry specify " +
+  "components. Set strict: true in marketplace entry or remove component specs from one location.";
+
+/** A plugin `./local` with a skills directory, and a plugin.json when asked. */
+function strictConflictContext(hasManifest: boolean): ResolveContext {
+  const localRoot = pathUnderMarketplace("./local");
+  return resolveContext(marketplaceRoot, {
+    [localRoot]: "dir",
+    [path.join(localRoot, "skills")]: "dir",
+    ...(hasManifest && {
+      [path.join(localRoot, ".claude-plugin", "plugin.json")]: {
+        contents: JSON.stringify({ name: "p1" }),
+      },
+    }),
+  });
+}
+
 const unsupportedConventionScenarios = [
   { kind: "lspServers", relativePath: ".lsp.json", stat: { contents: "{}" } },
   {
@@ -229,6 +247,129 @@ function defaultEnabledOf(resolved: ResolvedPlugin): boolean | ResolvedPlugin {
 }
 
 describe("resolveStrict", () => {
+  test("records both agent origins without requiring partial installation", async (t) => {
+    // arrange
+    const root = await mkdtemp(path.join(os.tmpdir(), "agent-hook-marketplace-"));
+    t.after(() => rm(root, { recursive: true, force: true }));
+    const local = path.join(root, "local");
+    const guard = path.join(local, "skills", "guard");
+    const hooks = {
+      PreToolUse: [{ matcher: "Bash", hooks: [{ type: "agent", prompt: "Check the call." }] }],
+    };
+    await mkdir(guard, { recursive: true });
+    await writeFile(path.join(guard, "SKILL.md"), `---\n${JSON.stringify({ hooks })}\n---\n`);
+    await mkdir(path.join(local, "hooks"));
+    await writeFile(path.join(local, "hooks", "hooks.json"), JSON.stringify({ hooks }));
+
+    // act
+    const plugin = await resolveStrict(pluginEntry(), {
+      marketplaceRoot: root,
+      marketplaceName: "third-party",
+      marketplaceSource: undefined,
+    });
+
+    // assert
+    assert.strictEqual(plugin.state, "installable");
+    assert.deepStrictEqual(plugin.supported, ["skills", "hooks"]);
+    assert.deepStrictEqual(plugin.unsupported, []);
+    assert.deepStrictEqual(plugin.hooksValue, hooks);
+    assert.strictEqual(plugin.agentHook, true);
+    assert.strictEqual(plugin.skillAgentHook, true);
+    assert.strictEqual(Object.hasOwn(plugin, "agentHookFlags"), false);
+  });
+
+  const mcpToolHooks = JSON.stringify({
+    hooks: {
+      PreToolUse: [
+        { matcher: "Bash", hooks: [{ type: "mcp_tool", server: "guard", tool: "echo" }] },
+      ],
+    },
+  });
+  for (const { owner, file, text, supported, fact, otherFact } of [
+    {
+      owner: "the plugin",
+      file: "hooks/hooks.json",
+      text: mcpToolHooks,
+      supported: ["hooks"],
+      fact: "mcpToolHook",
+      otherFact: "skillMcpToolHook",
+    },
+    {
+      owner: "a skill",
+      file: "skills/guard/SKILL.md",
+      text: `---\n${mcpToolHooks}\n---\n`,
+      supported: ["skills"],
+      fact: "skillMcpToolHook",
+      otherFact: "mcpToolHook",
+    },
+  ] as const) {
+    test(`D-RG14-04: an MCP tool hook of ${owner} alone makes the plugin partial only under the built-in MCP`, async (t) => {
+      // arrange
+      const root = await mkdtemp(path.join(os.tmpdir(), "mcp-tool-hook-marketplace-"));
+      t.after(() => rm(root, { recursive: true, force: true }));
+      const hookFile = path.join(root, "local", file);
+      await mkdir(path.dirname(hookFile), { recursive: true });
+      await writeFile(hookFile, text);
+
+      // act
+      const plugin = await resolveStrict(pluginEntry(), {
+        marketplaceRoot: root,
+        marketplaceName: "third-party",
+        marketplaceSource: undefined,
+      });
+      const views = (["adapter", "builtin", "none"] as const).map((active) =>
+        resolutionFor(plugin, active),
+      );
+
+      // assert
+      assert.strictEqual(plugin.state, "installable");
+      assert.deepStrictEqual(plugin.supported, supported);
+      assert.strictEqual(plugin[fact], true);
+      assert.strictEqual(Object.hasOwn(plugin, otherFact), false);
+      assert.strictEqual(Object.hasOwn(plugin, "mcpToolHookFlags"), false);
+      assert.deepStrictEqual(views, [
+        plugin,
+        { ...plugin, state: "partially-available", unsupported: ["hooks"] },
+        plugin,
+      ]);
+    });
+  }
+
+  test("requires partial installation for a skill hook pi cannot run", async (t) => {
+    // arrange
+    const root = await mkdtemp(path.join(os.tmpdir(), "skill-hook-marketplace-"));
+    t.after(() => rm(root, { recursive: true, force: true }));
+    const guard = path.join(root, "local", "skills", "guard");
+    await mkdir(guard, { recursive: true });
+    await writeFile(
+      path.join(guard, "SKILL.md"),
+      [
+        "---",
+        "hooks:",
+        "  PreSkillShellCommand:",
+        "    - hooks: [{type: command, command: check}]",
+        "  PreToolUse:",
+        "    - hooks: [{type: http, url: 'http://LOCALHOST:8080/check'}]",
+        "---",
+      ].join("\n"),
+    );
+
+    // act
+    const plugin = await resolveStrict(pluginEntry(), {
+      marketplaceRoot: root,
+      marketplaceName: "third-party",
+      marketplaceSource: undefined,
+    });
+
+    // assert
+    assert.strictEqual(plugin.state, "partially-available");
+    assert.deepStrictEqual(plugin.supported, ["skills"]);
+    assert.deepStrictEqual(plugin.unsupported, ["hooks"]);
+    assert.deepStrictEqual(plugin.droppedHooks, [{ kind: "event", event: "PreSkillShellCommand" }]);
+    assert.deepStrictEqual(plugin.skillHttpHookHosts, ["localhost:8080"]);
+    assert.strictEqual(plugin.hooksValue, undefined);
+  });
+
   test("strict resolution rejects invalid dependencies in the selected manifest", async (t) => {
     // arrange
     const temporaryMarketplace = await mkdtemp(path.join(os.tmpdir(), "invalid-dependencies-"));
@@ -413,26 +554,33 @@ describe("resolveStrict", () => {
     );
   });
 
-  // HOOK-01 / D-CF5-20: the convention file is the only source of command
-  // hooks. Hooks that the entry declares are not loaded, so a plugin whose only
-  // component is an entry `hooks` field has nothing to install.
-  test("D-CF5-20 / D-NSC-01: entry declares hooks field but no hooks/hooks.json on disk -> unavailable with contains hooks", async () => {
+  // HSRC-04 / D-RG2-01: with no plugin.json, the entry is the manifest, so its
+  // inline hooks are the plugin's hooks even with no hooks/hooks.json.
+  test("D-RG2-01: an inline entry hooks object with no plugin.json and no hooks/hooks.json resolves installable with its hooks", async () => {
     // arrange
     const localRoot = pathUnderMarketplace("./local");
     const context = resolveContext(marketplaceRoot, { [localRoot]: "dir" });
+    const hooks = {
+      PreToolUse: [{ matcher: "Bash", hooks: [{ type: "command", command: "echo hi" }] }],
+    };
 
     // act
-    const resolvedPlugin = await resolveStrict(
-      pluginEntry({ source: "./local", hooks: { onLoad: "x" } }),
-      context,
-    );
+    const resolvedPlugin = await resolveStrict(pluginEntry({ source: "./local", hooks }), context);
 
     // assert
     assert.deepStrictEqual(resolvedPlugin, {
-      state: "unavailable",
-      installable: false,
+      state: "installable",
+      installable: true,
       name: "p1",
-      notes: ["contains hooks"],
+      pluginRoot: localRoot,
+      supported: ["hooks"],
+      unsupported: [],
+      notes: [],
+      componentPaths: { skills: [], commands: [], agents: [], workflows: [] },
+      mcpServers: {},
+      declaredMcpServers: {},
+      hooksValue: hooks,
+      defaultEnabled: true,
     });
   });
 
@@ -519,12 +667,162 @@ describe("resolveStrict", () => {
       componentPaths: { skills: [], commands: [], agents: [], workflows: [] },
       mcpServers: {},
       declaredMcpServers: {},
-      hooksConfigPath: path.join("hooks", "hooks.json"),
+      hooksValue: {
+        PreToolUse: [{ matcher: "Bash", hooks: [{ type: "command", command: "echo hi" }] }],
+      },
       defaultEnabled: true,
     });
   });
 
-  test("D-NSC-01: a hooks module in a hooks file plugin.json names resolves unavailable with contains hooks and contains mod", async () => {
+  test("HSRC-01: a plugin.json that declares hooks inline resolves installable with the composed hooks value", async () => {
+    // arrange
+    const localRoot = pathUnderMarketplace("./local");
+    const inlineGroup = { hooks: [{ type: "command", command: "echo inline" }] };
+    const context = resolveContext(marketplaceRoot, {
+      [localRoot]: "dir",
+      [path.join(localRoot, ".claude-plugin", "plugin.json")]: {
+        contents: JSON.stringify({ name: "p1", hooks: { UserPromptSubmit: [inlineGroup] } }),
+      },
+    });
+
+    // act
+    const resolvedPlugin = await resolveStrict(pluginEntry({ source: "./local" }), context);
+
+    // assert
+    assert.deepStrictEqual(resolvedPlugin, {
+      state: "installable",
+      installable: true,
+      name: "p1",
+      pluginRoot: localRoot,
+      supported: ["hooks"],
+      unsupported: [],
+      notes: [],
+      componentPaths: { skills: [], commands: [], agents: [], workflows: [] },
+      mcpServers: {},
+      declaredMcpServers: {},
+      hooksValue: { UserPromptSubmit: [inlineGroup] },
+      defaultEnabled: true,
+    });
+  });
+
+  test("HSRC-02: a plugin.json that names a hooks file resolves installable with its hooks and the file it named", async () => {
+    // arrange
+    const localRoot = pathUnderMarketplace("./local");
+    const fileGroup = { hooks: [{ type: "command", command: "echo file" }] };
+    const context = resolveContext(marketplaceRoot, {
+      [localRoot]: "dir",
+      [path.join(localRoot, ".claude-plugin", "plugin.json")]: {
+        contents: JSON.stringify({ name: "p1", hooks: "./extra/hooks.json" }),
+      },
+      [path.join(localRoot, "extra", "hooks.json")]: {
+        contents: JSON.stringify({ hooks: { UserPromptSubmit: [fileGroup] } }),
+      },
+    });
+
+    // act
+    const resolvedPlugin = await resolveStrict(pluginEntry({ source: "./local" }), context);
+
+    // assert
+    assert.deepStrictEqual(resolvedPlugin, {
+      state: "installable",
+      installable: true,
+      name: "p1",
+      pluginRoot: localRoot,
+      supported: ["hooks"],
+      unsupported: [],
+      notes: [],
+      componentPaths: { skills: [], commands: [], agents: [], workflows: [] },
+      mcpServers: {},
+      declaredMcpServers: {},
+      hooksValue: { UserPromptSubmit: [fileGroup] },
+      hooksNamedFiles: [path.join("extra", "hooks.json")],
+      defaultEnabled: true,
+    });
+  });
+
+  test("HSRC-02 / D-RG2-02: a plugin.json that names a missing hooks file resolves unavailable with the path note and Claude Code's reason", async () => {
+    // arrange
+    const localRoot = pathUnderMarketplace("./local");
+    const context = resolveContext(marketplaceRoot, {
+      [localRoot]: "dir",
+      [path.join(localRoot, ".claude-plugin", "plugin.json")]: {
+        contents: JSON.stringify({ name: "p1", hooks: "./extra/hooks.json" }),
+      },
+    });
+
+    // act
+    const resolvedPlugin = await resolveStrict(pluginEntry({ source: "./local" }), context);
+
+    // assert
+    assert.deepStrictEqual(resolvedPlugin, {
+      state: "unavailable",
+      installable: false,
+      name: "p1",
+      notes: ["malformed hooks.json: Path not found: ./extra/hooks.json (hooks)"],
+      refusal: "Path not found: ./extra/hooks.json (hooks)",
+    });
+  });
+
+  test("HSRC-05 / D-NSC-01: a plugin whose only hooks all drop resolves unavailable with its declared events", async () => {
+    // arrange
+    const localRoot = pathUnderMarketplace("./local");
+    const context = resolveContext(marketplaceRoot, {
+      [localRoot]: "dir",
+      [path.join(localRoot, "hooks", "hooks.json")]: {
+        contents: JSON.stringify({
+          PermissionRequest: [{ hooks: [{ type: "command", command: "echo n" }] }],
+        }),
+      },
+    });
+
+    // act
+    const resolvedPlugin = await resolveStrict(pluginEntry({ source: "./local" }), context);
+
+    // assert
+    assert.deepStrictEqual(resolvedPlugin, {
+      state: "unavailable",
+      installable: false,
+      name: "p1",
+      notes: ["contains hooks"],
+      hooksDeclaredEvents: ["PermissionRequest"],
+    });
+  });
+
+  test("HSRC-05: a plugin.json whose only hook is a prompt hook on SessionStart resolves installable with its declared events", async () => {
+    // arrange
+    const localRoot = pathUnderMarketplace("./local");
+    const context = resolveContext(marketplaceRoot, {
+      [localRoot]: "dir",
+      [path.join(localRoot, ".claude-plugin", "plugin.json")]: {
+        contents: JSON.stringify({
+          name: "p1",
+          hooks: { SessionStart: [{ hooks: [{ type: "prompt", prompt: "Check." }] }] },
+        }),
+      },
+    });
+
+    // act
+    const resolvedPlugin = await resolveStrict(pluginEntry({ source: "./local" }), context);
+
+    // assert
+    assert.deepStrictEqual(resolvedPlugin, {
+      state: "installable",
+      installable: true,
+      name: "p1",
+      pluginRoot: localRoot,
+      supported: [],
+      unsupported: [],
+      notes: [],
+      componentPaths: { skills: [], commands: [], agents: [], workflows: [] },
+      mcpServers: {},
+      declaredMcpServers: {},
+      hooksDeclaredEvents: ["SessionStart"],
+      hookTypeMismatches: [{ event: "SessionStart", matcher: "", handlerType: "prompt" }],
+      defaultEnabled: true,
+    });
+  });
+
+  test("D-NSC-01: a hooks module in a hooks file plugin.json names resolves unavailable with contains mod", async () => {
     // arrange
     const localRoot = pathUnderMarketplace("./local");
     const context = resolveContext(marketplaceRoot, {
@@ -545,11 +843,47 @@ describe("resolveStrict", () => {
       state: "unavailable",
       installable: false,
       name: "p1",
-      notes: ["contains hooks", "contains mod"],
+      notes: ["contains mod"],
     });
   });
 
-  test("D-NSC-01: a hooks module in a hooks file the entry names resolves unavailable with contains hooks and contains mod", async () => {
+  test("D-CF5-20: an entry hooks path beside a skill resolves partially available and marks the refused entry form", async () => {
+    // arrange
+    const localRoot = pathUnderMarketplace("./local");
+    const context = resolveContext(marketplaceRoot, {
+      [localRoot]: "dir",
+      [path.join(localRoot, "skills")]: "dir",
+    });
+
+    // act
+    const resolvedPlugin = await resolveStrict(
+      pluginEntry({ source: "./local", hooks: "./hooks/extra.json" }),
+      context,
+    );
+
+    // assert
+    assert.deepStrictEqual(resolvedPlugin, {
+      state: "partially-available",
+      installable: true,
+      name: "p1",
+      pluginRoot: localRoot,
+      supported: ["skills"],
+      unsupported: ["hooks"],
+      notes: [],
+      componentPaths: {
+        skills: ["skills"],
+        commands: [],
+        agents: [],
+        workflows: [],
+      },
+      mcpServers: {},
+      declaredMcpServers: {},
+      hooksEntryFormRefused: true,
+      defaultEnabled: true,
+    });
+  });
+
+  test("D-NSC-01 / D-CF5-20: an entry hooks path is never read, so a plugin with no other component resolves unavailable with contains hooks and the refused entry form", async () => {
     // arrange
     const localRoot = pathUnderMarketplace("./local");
     const context = resolveContext(marketplaceRoot, {
@@ -573,9 +907,98 @@ describe("resolveStrict", () => {
       state: "unavailable",
       installable: false,
       name: "p1",
-      notes: ["contains hooks", "contains mod"],
+      notes: ["contains hooks"],
+      hooksEntryFormRefused: true,
     });
   });
+
+  test("HSRC-04 / D-RG2-03: an entry with strict false that declares hooks beside a plugin.json resolves unavailable with Claude Code's conflict sentence", async () => {
+    // arrange
+    const context = strictConflictContext(true);
+
+    // act
+    const resolvedPlugin = await resolveStrict(
+      pluginEntry({ source: "./local", strict: false, hooks: {} }),
+      context,
+    );
+
+    // assert
+    assert.deepStrictEqual(resolvedPlugin, {
+      state: "unavailable",
+      installable: false,
+      name: "p1",
+      notes: [STRICT_CONFLICT_NOTE],
+      refusal: STRICT_CONFLICT_NOTE,
+    });
+  });
+
+  for (const key of ["commands", "agents", "skills", "outputStyles", "themes"]) {
+    test(`D-RG2-03: an entry with strict false that holds ${key} as null beside a plugin.json resolves unavailable with the conflict sentence`, async () => {
+      // arrange
+      const context = strictConflictContext(true);
+
+      // act
+      const resolvedPlugin = await resolveStrict(
+        pluginEntry({ source: "./local", strict: false, [key]: null }),
+        context,
+      );
+
+      // assert
+      assert.deepStrictEqual(resolvedPlugin, {
+        state: "unavailable",
+        installable: false,
+        name: "p1",
+        notes: [STRICT_CONFLICT_NOTE],
+        refusal: STRICT_CONFLICT_NOTE,
+      });
+    });
+  }
+
+  for (const [key, value, state, notes] of [
+    ["mcpServers", {}, "installable", []],
+    ["lspServers", {}, "partially-available", ["contains lspServers"]],
+    ["userConfig", {}, "installable", []],
+    ["workflows", [], "installable", []],
+    ["syntaxHighlighting", "./syn", "partially-available", ["contains syntaxHighlighting"]],
+  ] as const) {
+    test(`D-RG2-03: an entry with strict false that declares ${key} beside a plugin.json starts no conflict`, async () => {
+      // arrange
+      const context = strictConflictContext(true);
+
+      // act
+      const resolvedPlugin = await resolveStrict(
+        pluginEntry({ source: "./local", strict: false, [key]: value }),
+        context,
+      );
+
+      // assert
+      assert.strictEqual(resolvedPlugin.state, state);
+      assert.deepStrictEqual(resolvedPlugin.notes, notes);
+    });
+  }
+
+  for (const { label, strict, hasManifest } of [
+    { label: "with no plugin.json", strict: false, hasManifest: false },
+    { label: "with strict absent", strict: undefined, hasManifest: true },
+    { label: "with strict true", strict: true, hasManifest: true },
+    { label: 'with strict the string "false"', strict: "false", hasManifest: true },
+  ]) {
+    test(`D-RG2-03: an entry that declares hooks ${label} resolves installable`, async () => {
+      // arrange
+      const context = strictConflictContext(hasManifest);
+      const strictField = strict === undefined ? {} : { strict };
+
+      // act
+      const resolvedPlugin = await resolveStrict(
+        pluginEntry({ source: "./local", ...strictField, hooks: {} }),
+        context,
+      );
+
+      // assert
+      assert.strictEqual(resolvedPlugin.state, "installable");
+      assert.deepStrictEqual(resolvedPlugin.notes, []);
+    });
+  }
 
   test("D-NSC-01: a binaries map in an official marketplace resolves unavailable with contains binaries", async () => {
     // arrange
@@ -748,7 +1171,12 @@ describe("resolveStrict", () => {
         resolvedPlugin.supported.includes("hooks"),
         `supported: ${resolvedPlugin.supported.join(" / ")}`,
       );
-      assert.strictEqual(resolvedPlugin.hooksConfigPath, path.join("hooks", "hooks.json"));
+      assert.deepStrictEqual(Object.keys(resolvedPlugin.hooksValue ?? {}), [
+        "PreToolUse",
+        "PostToolUse",
+        "Stop",
+        "UserPromptSubmit",
+      ]);
       // No partition drop for Stop (or any arm): the supported subset retained
       // everything, so the installable variant carries no droppedHooks.
       assert.strictEqual(resolvedPlugin.droppedHooks, undefined);
@@ -758,9 +1186,9 @@ describe("resolveStrict", () => {
 
   // ADMIT-02 (edge: empty): a Stop-only plugin (ralph-wiggum fixture, no other
   // bucket-A event) resolves fully `installable` with a NON-empty supported
-  // subset -- `hooks` in supported, hooksConfigPath recorded. This is the
-  // counterpoint to the Notification-only empty-subset case below (which drops to
-  // `partially-available` with no hooksConfigPath): a Stop-only config is admitted
+  // subset -- `hooks` in supported, hooksValue recorded. This is the
+  // counterpoint to the PermissionRequest-only empty-subset case below (which drops to
+  // `partially-available` with no hooksValue): a Stop-only config is admitted
   // because Stop IS bucket-A, so its subset is non-empty.
   test("ADMIT-02: ralph-wiggum fixture (Stop-only) -> installable with a non-empty supported subset", async () => {
     // arrange
@@ -787,7 +1215,7 @@ describe("resolveStrict", () => {
         resolvedPlugin.supported.includes("hooks"),
         `supported: ${resolvedPlugin.supported.join(" / ")}`,
       );
-      assert.strictEqual(resolvedPlugin.hooksConfigPath, path.join("hooks", "hooks.json"));
+      assert.deepStrictEqual(Object.keys(resolvedPlugin.hooksValue ?? {}), ["Stop"]);
       assert.strictEqual(resolvedPlugin.droppedHooks, undefined);
       assert.deepStrictEqual(resolvedPlugin.notes, []);
     }
@@ -817,7 +1245,7 @@ describe("resolveStrict", () => {
 
   // D-57-04 parse-fail second arm: structurally-malformed JSON (valid syntax,
   // wrong shape per HOOKS_VALIDATOR) also flips installable: false.
-  test("D-57-04: hooks/hooks.json with structural-shape mismatch -> notInstallable", async () => {
+  test("D-57-04 / D-RG2-02: hooks/hooks.json with structural-shape mismatch -> notInstallable with its refusal", async () => {
     // arrange
     const localRoot = pathUnderMarketplace("./local");
     const context = resolveContext(marketplaceRoot, {
@@ -832,25 +1260,30 @@ describe("resolveStrict", () => {
     const resolvedPlugin = await resolveStrict(pluginEntry({ source: "./local" }), context);
 
     // assert
-    assert.strictEqual(resolvedPlugin.state, "unavailable");
-    assert.deepStrictEqual(resolvedPlugin.notes, [
-      "malformed hooks.json: hooks.json failed schema validation: /PreToolUse: must be array",
-    ]);
+    assert.deepStrictEqual(resolvedPlugin, {
+      state: "unavailable",
+      installable: false,
+      name: "p1",
+      notes: [
+        "malformed hooks.json: hooks.json failed schema validation: PreToolUse: must be array",
+      ],
+      refusal: "hooks.json failed schema validation: PreToolUse: must be array",
+    });
   });
 
   // PHOOK-02 / D-71-03: a hooks.json that PARSES but drops a non-bucket-A
-  // event (here `Notification`) while keeping a supported group resolves the
+  // event (here `PermissionRequest`) while keeping a supported group resolves the
   // `partially-available` arm, NOT `unavailable`. The kept group still
-  // materializes (hooksConfigPath recorded, `"hooks"` in supported) and the
-  // dropped `Notification` is enumerated in droppedHooks. `"hooks"` is
+  // materializes (hooksValue recorded, `"hooks"` in supported) and the
+  // dropped `PermissionRequest` is enumerated in droppedHooks. `"hooks"` is
   // intentionally a member of BOTH supported and unsupported (dual membership).
-  test("PHOOK-02 / D-71-03: hooks.json with a kept group + dropped Notification event -> unsupported", async () => {
+  test("PHOOK-02 / D-71-03: hooks.json with a kept group + dropped PermissionRequest event -> unsupported", async () => {
     // arrange
     const localRoot = pathUnderMarketplace("./local");
     const context = resolveContext(marketplaceRoot, {
       [localRoot]: "dir",
       [path.join(localRoot, "hooks", "hooks.json")]: {
-        contents: await fixture("hooks-posttooluse-and-notification"),
+        contents: await fixture("hooks-posttooluse-and-permission-request"),
       },
     });
 
@@ -873,16 +1306,16 @@ describe("resolveStrict", () => {
         resolvedPlugin.supported.includes("hooks"),
         `supported: ${resolvedPlugin.supported.join(" / ")}`,
       );
-      assert.strictEqual(resolvedPlugin.hooksConfigPath, path.join("hooks", "hooks.json"));
+      assert.deepStrictEqual(Object.keys(resolvedPlugin.hooksValue ?? {}), ["PostToolUse"]);
       assert.deepStrictEqual(resolvedPlugin.droppedHooks, [
-        { kind: "event", event: "Notification" },
+        { kind: "event", event: "PermissionRequest" },
       ]);
     }
   });
 
   // D-71-02 / PHOOK-02: an intra-event matcher mix keeps the clean group and
   // drops only the unsupportable (invalid regex) group. The event survives partially:
-  // `partially-available` with hooksConfigPath recorded and the invalid group
+  // `partially-available` with hooksValue recorded and the invalid group
   // enumerated.
   test("D-71-02: intra-event matcher mix keeps the clean group, drops the invalid group -> unsupported", async () => {
     // arrange
@@ -913,25 +1346,28 @@ describe("resolveStrict", () => {
         resolvedPlugin.supported.includes("hooks"),
         `supported: ${resolvedPlugin.supported.join(" / ")}`,
       );
-      assert.strictEqual(resolvedPlugin.hooksConfigPath, path.join("hooks", "hooks.json"));
+      assert.deepStrictEqual(
+        resolvedPlugin.hooksValue?.PreToolUse?.map((group) => group.matcher),
+        ["Edit"],
+      );
       assert.deepStrictEqual(resolvedPlugin.droppedHooks, [
         { kind: "group", event: "PreToolUse", matcher: "[", cond: "regex" },
       ]);
     }
   });
 
-  // D-71-03: a Notification-only config filters to the EMPTY subset. It
+  // D-71-03: a PermissionRequest-only config filters to the EMPTY subset. It
   // still resolves `partially-available` (droppedHooks recorded) but stages
-  // nothing: no hooksConfigPath and `"hooks"` is absent from supported (mirrors
+  // nothing: no hooksValue and `"hooks"` is absent from supported (mirrors
   // the LSP-only precedent where a partial install stages nothing).
-  test("D-71-03: Notification-only config (empty subset) -> unsupported, no hooksConfigPath, hooks absent from supported", async () => {
+  test("D-71-03: PermissionRequest-only config (empty subset) -> unsupported, no hooksValue, hooks absent from supported", async () => {
     // arrange
     const localRoot = pathUnderMarketplace("./local");
     const context = resolveContext(marketplaceRoot, {
       [localRoot]: "dir",
       [path.join(localRoot, "skills")]: "dir",
       [path.join(localRoot, "hooks", "hooks.json")]: {
-        contents: await fixture("hooks-notification-only"),
+        contents: await fixture("hooks-permission-request-only"),
       },
     });
 
@@ -954,9 +1390,9 @@ describe("resolveStrict", () => {
         !resolvedPlugin.supported.includes("hooks"),
         `supported must omit hooks: ${resolvedPlugin.supported.join(" / ")}`,
       );
-      assert.strictEqual(resolvedPlugin.hooksConfigPath, undefined);
+      assert.strictEqual(resolvedPlugin.hooksValue, undefined);
       assert.deepStrictEqual(resolvedPlugin.droppedHooks, [
-        { kind: "event", event: "Notification" },
+        { kind: "event", event: "PermissionRequest" },
       ]);
     }
   });
@@ -1203,6 +1639,156 @@ describe("resolveStrict", () => {
     if (resolvedPlugin.state === "installable") {
       assert.strictEqual(resolvedPlugin.orphanRewake, undefined);
     }
+  });
+
+  test("HTYP-01 / D-RG1-02: a plugin whose only hook is a type mismatch resolves installable with its mismatches", async () => {
+    // arrange
+    const localRoot = pathUnderMarketplace("./local");
+    const context = resolveContext(marketplaceRoot, {
+      [localRoot]: "dir",
+      [path.join(localRoot, "hooks", "hooks.json")]: {
+        contents: JSON.stringify({
+          SessionStart: [
+            { matcher: "startup", hooks: [{ type: "prompt", prompt: "Check the session." }] },
+            { hooks: [{ type: "http", url: "http://127.0.0.1:9/hook" }] },
+          ],
+        }),
+      },
+    });
+
+    // act
+    const resolvedPlugin = await resolveStrict(pluginEntry({ source: "./local" }), context);
+
+    // assert
+    assert.strictEqual(resolvedPlugin.state, "installable");
+    if (resolvedPlugin.state === "installable") {
+      assert.deepStrictEqual(resolvedPlugin.unsupported, []);
+      assert.deepStrictEqual(resolvedPlugin.hookTypeMismatches, [
+        { event: "SessionStart", matcher: "startup", handlerType: "prompt" },
+        { event: "SessionStart", matcher: "", handlerType: "http" },
+      ]);
+    }
+  });
+
+  test("a partially available plugin reports an agent mismatch without a companion flag", async () => {
+    // arrange
+    const localRoot = pathUnderMarketplace("./local");
+    const context = resolveContext(marketplaceRoot, {
+      [localRoot]: "dir",
+      [path.join(localRoot, "hooks", "hooks.json")]: {
+        contents: JSON.stringify({
+          SessionStart: [{ hooks: [{ type: "agent", prompt: "Check the session." }] }],
+          PreToolUse: [
+            { matcher: "Bash", hooks: [{ type: "command", command: "echo kept" }] },
+            { matcher: "[", hooks: [{ type: "command", command: "echo drop" }] },
+          ],
+        }),
+      },
+    });
+
+    // act
+    const resolvedPlugin = await resolveStrict(pluginEntry({ source: "./local" }), context);
+
+    // assert
+    assert.strictEqual(resolvedPlugin.state, "partially-available");
+    assert.deepStrictEqual(resolvedPlugin.hookTypeMismatches, [
+      { event: "SessionStart", matcher: "", handlerType: "agent" },
+    ]);
+    assert.strictEqual(Object.hasOwn(resolvedPlugin, "agentHook"), false);
+    assert.strictEqual(Object.hasOwn(resolvedPlugin, "skillAgentHook"), false);
+    assert.strictEqual(Object.hasOwn(resolvedPlugin, "agentHookFlags"), false);
+  });
+
+  test("HEVT-02 / D-RG3-02: a plugin whose PostModelSwitch matcher names no model resolves installable with its matcher mismatches", async () => {
+    // arrange
+    const localRoot = pathUnderMarketplace("./local");
+    const context = resolveContext(marketplaceRoot, {
+      [localRoot]: "dir",
+      [path.join(localRoot, "hooks", "hooks.json")]: {
+        contents: JSON.stringify({
+          PostModelSwitch: [
+            { matcher: "claude-(opus", hooks: [{ type: "command", command: "echo switch" }] },
+          ],
+        }),
+      },
+    });
+
+    // act
+    const resolvedPlugin = await resolveStrict(pluginEntry({ source: "./local" }), context);
+
+    // assert
+    assert.strictEqual(resolvedPlugin.state, "installable");
+    if (resolvedPlugin.state === "installable") {
+      assert.deepStrictEqual(resolvedPlugin.unsupported, []);
+      assert.deepStrictEqual(resolvedPlugin.hookMatcherMismatches, [
+        { event: "PostModelSwitch", matcher: "claude-(opus" },
+      ]);
+    }
+  });
+
+  test("HEVT-02: a partially-available plugin carries its matcher mismatches", async () => {
+    // arrange
+    const localRoot = pathUnderMarketplace("./local");
+    const context = resolveContext(marketplaceRoot, {
+      [localRoot]: "dir",
+      [path.join(localRoot, "hooks", "hooks.json")]: {
+        contents: JSON.stringify({
+          PostModelSwitch: [{ matcher: "opus", hooks: [{ type: "command", command: "echo m" }] }],
+          PreToolUse: [{ matcher: "[", hooks: [{ type: "command", command: "echo drop" }] }],
+        }),
+      },
+    });
+
+    // act
+    const resolvedPlugin = await resolveStrict(pluginEntry({ source: "./local" }), context);
+
+    // assert
+    assert.strictEqual(resolvedPlugin.state, "partially-available");
+    if (resolvedPlugin.state === "partially-available") {
+      assert.deepStrictEqual(resolvedPlugin.hookMatcherMismatches, [
+        { event: "PostModelSwitch", matcher: "opus" },
+      ]);
+    }
+  });
+
+  test("HEVT-02: a plugin with no matcher mismatch resolves without the matcher mismatch key", async () => {
+    // arrange
+    const localRoot = pathUnderMarketplace("./local");
+    const context = resolveContext(marketplaceRoot, {
+      [localRoot]: "dir",
+      [path.join(localRoot, "hooks", "hooks.json")]: {
+        contents: JSON.stringify({
+          PostModelSwitch: [{ hooks: [{ type: "command", command: "echo all" }] }],
+        }),
+      },
+    });
+
+    // act
+    const resolvedPlugin = await resolveStrict(pluginEntry({ source: "./local" }), context);
+
+    // assert
+    assert.strictEqual(resolvedPlugin.state, "installable");
+    assert.strictEqual(Object.hasOwn(resolvedPlugin, "hookMatcherMismatches"), false);
+  });
+
+  test("HTYP-01: a plugin with no type mismatch resolves without the mismatch key", async () => {
+    // arrange
+    const localRoot = pathUnderMarketplace("./local");
+    const context = resolveContext(marketplaceRoot, {
+      [localRoot]: "dir",
+      [path.join(localRoot, "hooks", "hooks.json")]: {
+        contents: JSON.stringify({
+          SessionStart: [{ hooks: [{ type: "command", command: "echo ok" }] }],
+        }),
+      },
+    });
+
+    // act
+    const resolvedPlugin = await resolveStrict(pluginEntry({ source: "./local" }), context);
+
+    // assert
+    assert.strictEqual(resolvedPlugin.state, "installable");
+    assert.strictEqual(Object.hasOwn(resolvedPlugin, "hookTypeMismatches"), false);
   });
 
   // HOOK-01 regression guard: absent hooks/hooks.json + no entry/manifest
@@ -4934,13 +5520,11 @@ describe("requireInstallable", () => {
     );
   });
 
-  // NOTINSTALLMSG-01 / PR-6: the resolver writes no note for hooks that the
-  // entry declares besides the convention file (D-CF5-20), or for an sse
-  // server under Pi's built-in MCP (MREC-06). The refusal names the kind
-  // token, so its message does not end at the colon.
-  const entryHooks = {
-    PreToolUse: [{ matcher: "Bash", hooks: [{ type: "command", command: "echo hi" }] }],
-  };
+  // NOTINSTALLMSG-01 / PR-6: the resolver writes no note for an entry hooks
+  // field in the path or array form (D-CF5-20), or for an sse server under
+  // Pi's built-in MCP (MREC-06). The refusal names the kind token, so its
+  // message does not end at the colon.
+  const entryHooks = "./hooks/extra.json";
 
   for (const { op, kind, message } of [
     {
@@ -4954,7 +5538,7 @@ describe("requireInstallable", () => {
       message: 'Plugin "p1" is no longer installable: unsupported hooks',
     },
   ] as const) {
-    test(`NOTINSTALLMSG-01: requireInstallable names unsupported hooks for entry-declared hooks with no note (${op})`, async () => {
+    test(`NOTINSTALLMSG-01: requireInstallable names unsupported hooks for an entry hooks path with no note (${op})`, async () => {
       // arrange
       const resolvedPlugin = await resolveStrict(
         pluginEntry({ source: "./local", hooks: entryHooks }),
@@ -5376,6 +5960,30 @@ describe("resolutionFor", () => {
     // assert
     assert.strictEqual(view, unavailablePlugin);
   });
+
+  for (const { owner, flags } of [
+    { owner: "plugin", flags: { mcpToolHook: true } },
+    { owner: "skill", flags: { skillMcpToolHook: true } },
+  ] as const) {
+    test(`D-RG14-04: only the builtin view drops the MCP tool hook of a ${owner}`, () => {
+      // arrange
+      const neutral = neutralResolution(flags);
+
+      // act
+      const views = [
+        resolutionFor(neutral, "adapter"),
+        resolutionFor(neutral, "builtin"),
+        resolutionFor(neutral, "none"),
+      ];
+
+      // assert
+      assert.deepStrictEqual(views, [
+        neutral,
+        neutralResolution({ ...flags, state: "partially-available", unsupported: ["hooks"] }),
+        neutral,
+      ]);
+    });
+  }
 
   for (const active of ["adapter", "builtin", "none"] as const) {
     test(`D-P3-03: the ${active} view of a stdio plugin deep-equals the neutral resolution`, () => {

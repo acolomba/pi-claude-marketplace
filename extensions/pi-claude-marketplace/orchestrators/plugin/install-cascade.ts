@@ -89,6 +89,7 @@
 // the same site every member's ranges are folded before the intersection
 // (RESV-03).
 
+import { needsPiSubagents } from "../../domain/components/hooks/pi-subagents-need.ts";
 import { resolveDependencyClosure } from "../../domain/dependency-closure.ts";
 import {
   intersectDependencyRanges,
@@ -429,7 +430,7 @@ interface MemberConstraintOptions {
 /** One member the cascade itself materialized, in install order. */
 export interface CascadeMemberOutcome extends Pick<
   LedgerDegradationSignals,
-  "orphanRewake" | "degradedKinds"
+  "orphanRewake" | "hookTypeMismatch" | "hookMatcherMismatch" | "degradedKinds"
 > {
   readonly key: string;
   readonly name: string;
@@ -450,9 +451,9 @@ export interface CascadeMemberOutcome extends Pick<
   readonly declaresMcp: McpDependency | false;
   readonly declaresWorkflows: boolean;
   /**
-   * Where the member materialized, the hooks config it declared relative to
-   * that root -- `undefined` when it declared none -- and the options of its
-   * resolution (D-PG10-10).
+   * Where the member materialized, whether its hooks phase staged a copy of
+   * its composed hooks (HSRC-05), and the options of its resolution
+   * (D-PG10-10).
    *
    * Carried so the caller can hydrate a member's hooks into the routing table
    * the way it already hydrates the requesting plugin's: a dependency whose
@@ -464,7 +465,7 @@ export interface CascadeMemberOutcome extends Pick<
    * path or an option value.
    */
   readonly pluginRoot: string;
-  readonly hooksConfigPath: string | undefined;
+  readonly hasStagedHooks: boolean;
   readonly options: ResolvedOptions;
   /** D-PL10-16: the member's own discovery notes, omitted when it raised none. */
   readonly discoveryWarnings?: readonly DiscoveryWarning[];
@@ -1266,11 +1267,16 @@ function recordMaterializedMember(
       unsupported: [...summary.resolved.unsupported],
     }),
     ...ledgerDegradationSignals(summary),
-    declaresAgents: summary.stagedAgentNames.length > 0,
-    declaresMcp: mcpDependencyOf(Object.values(summary.resolved.declaredMcpServers)),
+    declaresAgents: needsPiSubagents(
+      summary.stagedAgentNames.length,
+      summary.hookEntries,
+      summary.forkCount,
+      summary,
+    ),
+    declaresMcp: mcpDependencyOf(Object.values(summary.resolved.declaredMcpServers), summary),
     declaresWorkflows: summary.stagedWorkflowNames.length > 0,
     pluginRoot: summary.resolved.pluginRoot,
-    hooksConfigPath: summary.resolved.hooksConfigPath,
+    hasStagedHooks: summary.resolved.hooksValue !== undefined,
     options: resolveOptions(summary.resolved.declaredUserConfig),
     ...(summary.discoveryWarnings.length > 0 && {
       discoveryWarnings: summary.discoveryWarnings,

@@ -23,6 +23,14 @@
         "patterns": ["extensions/pi-claude-marketplace/index.ts"]
       },
       {
+        "name": "fork-child",
+        "patterns": ["extensions/pi-claude-marketplace/fork-child.ts"]
+      },
+      {
+        "name": "child-hooks",
+        "patterns": ["extensions/pi-claude-marketplace/child-hooks.ts"]
+      },
+      {
         "name": "edge",
         "patterns": ["extensions/pi-claude-marketplace/edge/**"]
       },
@@ -78,7 +86,23 @@
     "rules": [
       {
         "from": "entry",
-        "allow": ["edge", "orchestrators", "bridges-hooks", "persistence", "platform", "shared"]
+        "allow": [
+          "child-hooks",
+          "edge",
+          "orchestrators",
+          "bridges-hooks",
+          "persistence",
+          "platform",
+          "shared"
+        ]
+      },
+      {
+        "from": "fork-child",
+        "allow": ["edge", "orchestrators", "platform", "shared"]
+      },
+      {
+        "from": "child-hooks",
+        "allow": ["platform", "shared"]
       },
       {
         "from": "edge",
@@ -87,6 +111,7 @@
       {
         "from": "orchestrators",
         "allow": [
+          "fork-child",
           "bridges-agents",
           "bridges-commands",
           "bridges-mcp",

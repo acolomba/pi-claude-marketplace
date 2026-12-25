@@ -664,6 +664,47 @@ for (const { name, extra, accepted } of [
     extra: { compatibilityBasis: "adapter" },
     accepted: false,
   },
+  { name: "GEN-01 a record written before the fork count", extra: {}, accepted: true },
+  { name: "D-RG6-07 a fork count of 1", extra: { forkCount: 1 }, accepted: true },
+  { name: "D-RG6-07 a fork count of 3", extra: { forkCount: 3 }, accepted: true },
+  { name: "D-RG6-07 a fork count of 0", extra: { forkCount: 0 }, accepted: false },
+  { name: "D-RG6-07 a negative fork count", extra: { forkCount: -1 }, accepted: false },
+  { name: "D-RG6-07 a fractional fork count", extra: { forkCount: 1.5 }, accepted: false },
+  { name: "D-RG6-07 a fork count stored as a string", extra: { forkCount: "1" }, accepted: false },
+  { name: "a false plugin agent hook flag", extra: { agentHook: false }, accepted: false },
+  { name: "a numeric plugin agent hook flag", extra: { agentHook: 1 }, accepted: false },
+  { name: "a false skill agent hook flag", extra: { skillAgentHook: false }, accepted: false },
+  { name: "a string skill agent hook flag", extra: { skillAgentHook: "true" }, accepted: false },
+  {
+    name: "D-RG14-04 a false plugin MCP tool hook flag",
+    extra: { mcpToolHook: false },
+    accepted: false,
+  },
+  {
+    name: "D-RG14-04 a numeric plugin MCP tool hook flag",
+    extra: { mcpToolHook: 1 },
+    accepted: false,
+  },
+  {
+    name: "D-RG14-04 a string plugin MCP tool hook flag",
+    extra: { mcpToolHook: "true" },
+    accepted: false,
+  },
+  {
+    name: "D-RG14-04 a false skill MCP tool hook flag",
+    extra: { skillMcpToolHook: false },
+    accepted: false,
+  },
+  {
+    name: "D-RG14-04 a numeric skill MCP tool hook flag",
+    extra: { skillMcpToolHook: 1 },
+    accepted: false,
+  },
+  {
+    name: "D-RG14-04 a string skill MCP tool hook flag",
+    extra: { skillMcpToolHook: "true" },
+    accepted: false,
+  },
 ]) {
   test(`validates ${name}`, async (t) => {
     // arrange
@@ -681,6 +722,43 @@ for (const { name, extra, accepted } of [
 
     // assert
     assert.strictEqual(loaded, accepted);
+  });
+}
+
+for (const { name, flags } of [
+  { name: "neither source", flags: {} },
+  { name: "only plugin hooks", flags: { agentHook: true } },
+  { name: "only skill hooks", flags: { skillAgentHook: true } },
+  { name: "both sources", flags: { agentHook: true, skillAgentHook: true } },
+  { name: "D-RG14-04 a plugin's MCP tool hook", flags: { mcpToolHook: true } },
+  { name: "D-RG14-04 a skill's MCP tool hook", flags: { skillMcpToolHook: true } },
+  {
+    name: "D-RG14-04 MCP tool hooks of both sources",
+    flags: { mcpToolHook: true, skillMcpToolHook: true },
+  },
+]) {
+  test(`round-trips hook requirements for ${name} without rewriting on read`, async (t) => {
+    // arrange
+    const extensionRoot = await createExtensionRoot(t, "state-io-agent-hooks-");
+    const statePath = path.join(extensionRoot, "state.json");
+    const storedState = storedStateWithPluginKeys({
+      hookEntries: [{ event: "PreToolUse", matcher: "Bash" }],
+      ...flags,
+    });
+    const storedBytes = JSON.stringify(storedState);
+    await writeFile(statePath, storedBytes);
+
+    // act
+    const loadedState = await loadState(extensionRoot);
+    const retainedBytes = await readFile(statePath, "utf8");
+    await saveState(extensionRoot, loadedState);
+    const savedState = await loadState(extensionRoot);
+
+    // assert
+    assert.strictEqual(STATE_SCHEMA_VERSION, 4);
+    assert.strictEqual(retainedBytes, storedBytes);
+    assert.deepStrictEqual(loadedState, storedState);
+    assert.deepStrictEqual(savedState, storedState);
   });
 }
 
@@ -702,6 +780,20 @@ test("MREC-01: loads recorded MCP servers, the bundle flag, and the basis unchan
   const loadedState = await loadState(extensionRoot);
 
   // assert
+  assert.deepStrictEqual(loadedState, storedState);
+});
+
+test("GEN-01 / D-RG6-07: loads a record's fork count unchanged at generation 4", async (t) => {
+  // arrange
+  const extensionRoot = await createExtensionRoot(t, "state-io-fork-count-");
+  const storedState = storedStateWithPluginKeys({ forkCount: 2 });
+  await writeFile(path.join(extensionRoot, "state.json"), JSON.stringify(storedState));
+
+  // act
+  const loadedState = await loadState(extensionRoot);
+
+  // assert
+  assert.strictEqual(STATE_SCHEMA_VERSION, 4);
   assert.deepStrictEqual(loadedState, storedState);
 });
 

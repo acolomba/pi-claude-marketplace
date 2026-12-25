@@ -22,11 +22,15 @@ import {
   shutdownInMemoryChildren,
   spawnAndRegister,
 } from "../../../../extensions/pi-claude-marketplace/bridges/hooks/async-rewake/registry.ts";
+import { buildPayload } from "../../../../extensions/pi-claude-marketplace/bridges/hooks/hook-payload.ts";
+import { PLUGIN_HOOK_ORIGIN } from "../../../../extensions/pi-claude-marketplace/bridges/hooks/routing-state.ts";
 import { createHooksRuntime } from "../../../../extensions/pi-claude-marketplace/bridges/hooks/runtime.ts";
+import { buildTranslationContext } from "../../../../extensions/pi-claude-marketplace/bridges/hooks/translation-context.ts";
 import { asAbsolutePluginRoot } from "../../../../extensions/pi-claude-marketplace/domain/plugin-root.ts";
 import { resolveOptions } from "../../../../extensions/pi-claude-marketplace/domain/user-config.ts";
 import { locationsFor } from "../../../../extensions/pi-claude-marketplace/persistence/locations.ts";
 import { createJsonCapture } from "../../../edge/json-capture.ts";
+import { captureDebugLog } from "../../../platform/debug-log-capture.ts";
 import { createHermeticEnvironment } from "../../../platform/hermetic-environment.ts";
 import { useAllowlistedProcessEnvironment } from "../../../platform/process-environment.ts";
 
@@ -36,7 +40,10 @@ import type {
 } from "../../../../extensions/pi-claude-marketplace/bridges/hooks/async-rewake/registry.ts";
 import type { UserPromptExpansionEvent } from "../../../../extensions/pi-claude-marketplace/bridges/hooks/payloads/user-prompt-expansion.ts";
 import type { RoutingEntry } from "../../../../extensions/pi-claude-marketplace/bridges/hooks/routing-state.ts";
-import type { HooksRuntime } from "../../../../extensions/pi-claude-marketplace/bridges/hooks/runtime.ts";
+import type {
+  HooksHost,
+  HooksRuntime,
+} from "../../../../extensions/pi-claude-marketplace/bridges/hooks/runtime.ts";
 import type {
   BucketAEvent,
   SessionStartSource,
@@ -168,6 +175,49 @@ test("D-PG6-19: serializes the UserPromptExpansion stdin for a background hook",
     command_source: "plugin",
     prompt: "/demo:deploy staging",
   });
+});
+
+test("HTYP-01: sends a background hook the stdin that buildPayload builds, with its WR-03 line", async (t) => {
+  // arrange
+  const logged = captureDebugLog(t);
+  const root = await mkdtemp(path.join(tmpdir(), "async-one-builder-"));
+  const runtime = createHooksRuntime();
+  const child = createChild(31_093);
+  const chunks: Buffer[] = [];
+  child.stdin?.on("data", (chunk: Buffer) => {
+    chunks.push(Buffer.from(chunk));
+  });
+  const stdinEnd = child.stdin === null ? Promise.resolve([]) : once(child.stdin, "end");
+  t.after(async () => {
+    shutdownInMemoryChildren(runtime);
+    destroyChild(child);
+    await rm(root, { recursive: true, force: true });
+  });
+  const context = createContext(root, "builder-session", true).context;
+  const event = { type: "tool_call", toolName: "bash", input: { command: "true" } };
+
+  // act
+  await spawnAndRegister(
+    runtime,
+    createEntry(root, { claudeEvent: "PreToolUse" }),
+    event,
+    context,
+    createPi().pi,
+    locationsFor("project", root),
+    { spawnImpl: createSpawn(child.child, []), dispatchId: () => "builder-dispatch" },
+  );
+  await stdinEnd;
+  const payloadLines = logged.filter((line) => line.includes("buildPayload"));
+  const stdin = Buffer.concat(chunks).toString("utf8");
+
+  // assert
+  assert.strictEqual(
+    stdin,
+    JSON.stringify(buildPayload("PreToolUse", event, buildTranslationContext(context))),
+  );
+  assert.deepStrictEqual(payloadLines, [
+    '[hooks] buildPayload: PreToolUse event missing required field "toolCallId"; partial envelope likely',
+  ]);
 });
 
 interface SpawnCall {
@@ -501,6 +551,119 @@ test("contains a send failure of a plain async hook's answer", async () => {
   }
 });
 
+const IDLE_NOTICE = {
+  message: "Claude is waiting for your input",
+  notification_type: "idle_prompt",
+};
+
+const NOTIFICATION_DROP_LINE =
+  "[hooks] async-hook: answer and wake of a background Notification hook dropped " +
+  "(plugin-lifecycle/Notification)";
+
+for (const ending of [
+  { name: "exit 0", code: 0 },
+  { name: "exit 2", code: 2 },
+] as const) {
+  test(`D-RG9-02: a plain async Notification hook's answer after ${ending.name} reaches no call`, async (t) => {
+    // arrange
+    const logged = captureDebugLog(t);
+    const runtime = createHooksRuntime();
+    const root = await mkdtemp(path.join(tmpdir(), "async-registry-notification-"));
+    const locations = locationsFor("project", root);
+    const context = createContext(root, "session-notification", true);
+    const pi = createPi();
+    const child = createChild(24_703);
+
+    try {
+      await spawnAndRegister(
+        runtime,
+        createEntry(root, {
+          claudeEvent: "Notification",
+          handlerDecl: { type: "command", command: "/opt/hooks/note", async: true },
+        }),
+        IDLE_NOTICE,
+        context.context,
+        pi.pi,
+        locations,
+        { spawnImpl: createSpawn(child.child, []), dispatchId: () => "dispatch-notification" },
+      );
+      child.stdout.end(PLAIN_ANSWER);
+      await once(child.stdout, "end");
+
+      // act
+      child.emitExit(ending.code);
+      child.emitClose(ending.code);
+      await waitForPidTable(locations, []);
+
+      // assert
+      assert.deepStrictEqual(pi.messages, []);
+      assert.deepStrictEqual(context.notifications, []);
+      assert.deepStrictEqual(
+        logged.filter((line) => line.includes("Notification hook")),
+        [NOTIFICATION_DROP_LINE],
+      );
+    } finally {
+      shutdownInMemoryChildren(runtime);
+      destroyChild(child);
+      await reapOrphans(runtime, locations, deadOrphanProbes());
+      await rm(root, { recursive: true, force: true, maxRetries: 3 });
+    }
+  });
+}
+
+test("D-RG9-02: an asyncRewake Notification hook that exits 2 shows nothing and wakes nothing", async (t) => {
+  // arrange
+  const logged = captureDebugLog(t);
+  const runtime = createHooksRuntime();
+  runtime.openStopBoundary();
+  const root = await mkdtemp(path.join(tmpdir(), "async-registry-notification-rewake-"));
+  const locations = locationsFor("project", root);
+  const context = createContext(root, "session-notification-rewake", true);
+  const pi = createPi();
+  const child = createChild(24_704);
+
+  try {
+    await spawnAndRegister(
+      runtime,
+      createEntry(root, {
+        claudeEvent: "Notification",
+        handlerDecl: {
+          type: "command",
+          command: "/opt/hooks/wake",
+          asyncRewake: true,
+          rewakeMessage: "Wake:",
+          rewakeSummary: "idle seen",
+        },
+      }),
+      IDLE_NOTICE,
+      context.context,
+      pi.pi,
+      locations,
+      { spawnImpl: createSpawn(child.child, []), dispatchId: () => "dispatch-notification-rewake" },
+    );
+    child.stderr.write("still idle");
+
+    // act
+    child.emitExit(2);
+    child.emitClose(2);
+    await waitForPidTable(locations, []);
+
+    // assert
+    assert.deepStrictEqual(pi.messages, []);
+    assert.deepStrictEqual(context.notifications, []);
+    assert.strictEqual(runtime.isStopHookActive(), false);
+    assert.deepStrictEqual(
+      logged.filter((line) => line.includes("Notification hook")),
+      [NOTIFICATION_DROP_LINE],
+    );
+  } finally {
+    shutdownInMemoryChildren(runtime);
+    destroyChild(child);
+    await reapOrphans(runtime, locations, deadOrphanProbes());
+    await rm(root, { recursive: true, force: true, maxRetries: 3 });
+  }
+});
+
 interface ChildHarness {
   readonly child: ChildProcess;
   readonly stdin: PassThrough | null;
@@ -731,6 +894,11 @@ interface EntryOverrides {
   readonly handlerDecl?: RoutingEntry["handlerDecl"];
 }
 
+/** A complete PreToolUse envelope, so the WR-03 probe of `buildPayload` stays silent. */
+function bashToolCall(): ToolCallEvent {
+  return { type: "tool_call", toolCallId: "call-registry", toolName: "bash", input: {} };
+}
+
 function createEntry(root: string, overrides: EntryOverrides = {}): RoutingEntry {
   return {
     scope: overrides.scope ?? "project",
@@ -752,6 +920,7 @@ function createEntry(root: string, overrides: EntryOverrides = {}): RoutingEntry
         rewakeSummary: "scan complete",
       } satisfies RoutingEntry["handlerDecl"]),
     declarationIndex: 3,
+    origin: PLUGIN_HOOK_ORIGIN,
     ifPredicate: { kind: "match-all" },
     options: resolveOptions(undefined),
   } satisfies RoutingEntry;
@@ -2094,7 +2263,7 @@ test("preserves a journal namespace that cannot be opened as a directory", async
 });
 
 test(
-  "kills an unrecorded child when its journal cannot persist",
+  "kills an unrecorded child when its journal cannot persist and reports no spawn (D-RG10-03)",
   { concurrency: false },
   async (t) => {
     // arrange
@@ -2117,7 +2286,7 @@ test(
     });
 
     // act
-    await spawnAndRegister(
+    const spawned = await spawnAndRegister(
       runtime,
       createEntry(root),
       {},
@@ -2131,6 +2300,7 @@ test(
     );
 
     // assert
+    assert.strictEqual(spawned, false);
     assert.deepStrictEqual(runtime.pidTableEntries(loc), []);
     assert.deepStrictEqual(child.signals, ["SIGKILL"]);
     assert.deepStrictEqual(await stat(pidTablePath(loc)).catch(filesystemErrorCode), "ENOENT");
@@ -2756,7 +2926,7 @@ test(
     const stdinEnd = child.stdin === null ? Promise.resolve([]) : once(child.stdin, "end");
     const stdoutEnd = once(child.stdout, "end");
     const stderrEnd = once(child.stderr, "end");
-    const processEnvironment = { ...process.env };
+    const { CLAUDE_EFFORT: _inheritedEffort, ...processEnvironment } = process.env;
     const expectedEnvironment = {
       ...processEnvironment,
       CLAUDE_PROJECT_DIR: root,
@@ -2773,6 +2943,8 @@ test(
       CLAUDECODE: "1",
       CLAUDE_CODE_SESSION_ID: "session-lifecycle",
       CLAUDE_SESSION_ID: "session-lifecycle",
+      CLAUDE_CODE_CHILD_SESSION: "1",
+      CLAUDE_PID: String(process.pid),
     } satisfies NodeJS.ProcessEnv;
     const expectedStdin = JSON.stringify({
       session_id: "session-lifecycle",
@@ -3013,8 +3185,107 @@ test("spawns an async-rewake hook with Claude's path variables filled in", async
   }
 });
 
+const SKILL_ORIGIN = {
+  kind: "skill",
+  skill: "demo-guard",
+  start: 1,
+  group: 0,
+  handler: 0,
+} as const;
+
+test("D-RG10-03: spawns a skill's async-rewake hook with the plugin root and the project directory and no inherited CLAUDE_PLUGIN_DATA", async (t) => {
+  // arrange
+  const previous = process.env.CLAUDE_PLUGIN_DATA;
+  t.after(() => {
+    if (previous === undefined) {
+      Reflect.deleteProperty(process.env, "CLAUDE_PLUGIN_DATA");
+    } else {
+      process.env.CLAUDE_PLUGIN_DATA = previous;
+    }
+  });
+  process.env.CLAUDE_PLUGIN_DATA = "/inherited/data";
+  const runtime = createHooksRuntime();
+  const root = await mkdtemp(path.join(tmpdir(), "async-registry-skill-env-"));
+  shutdownInMemoryChildren(runtime);
+  const locations = locationsFor("project", root);
+  const entry = { ...createEntry(root), origin: SKILL_ORIGIN };
+  const context = createContext(root, "session-skill-env", true);
+  const pi = createPi();
+  const environments: NodeJS.ProcessEnv[] = [];
+  const spawnImpl = ((
+    _command: string,
+    _args: readonly string[],
+    options: SpawnOptions,
+  ): ChildProcess => {
+    environments.push(options.env ?? {});
+    throw new Error("the case stops at the spawn boundary");
+  }) as NonNullable<SpawnDeps["spawnImpl"]>;
+
+  try {
+    // act
+    await spawnAndRegister(runtime, entry, {}, context.context, pi.pi, locations, {
+      spawnImpl,
+      dispatchId: () => "dispatch-skill-env",
+    });
+
+    // assert
+    assert.deepStrictEqual(
+      environments.map((environment) => ({
+        root: environment.CLAUDE_PLUGIN_ROOT,
+        projectDir: environment.CLAUDE_PROJECT_DIR,
+        data: Object.hasOwn(environment, "CLAUDE_PLUGIN_DATA"),
+      })),
+      [{ root: path.join(root, "plugin-source"), projectDir: root, data: false }],
+    );
+  } finally {
+    shutdownInMemoryChildren(runtime);
+    await rm(root, { recursive: true, force: true, maxRetries: 3 });
+  }
+});
+
+test("D-RG10-03: spawns no skill async-rewake hook that names the plugin data directory and reports no spawn", async () => {
+  // arrange
+  const runtime = createHooksRuntime();
+  const root = await mkdtemp(path.join(tmpdir(), "async-registry-skill-data-"));
+  shutdownInMemoryChildren(runtime);
+  const locations = locationsFor("project", root);
+  const entry = {
+    ...createEntry(root, {
+      handlerDecl: {
+        type: "command",
+        command: "${CLAUDE_PLUGIN_ROOT}/bin/scan",
+        args: ["--data=${CLAUDE_PLUGIN_DATA}"],
+        asyncRewake: true,
+      },
+    }),
+    origin: SKILL_ORIGIN,
+  };
+  const context = createContext(root, "session-skill-data", true);
+  const pi = createPi();
+  const spawnCalls: string[] = [];
+  const spawnImpl = ((command: string): ChildProcess => {
+    spawnCalls.push(command);
+    throw new Error("the case stops at the spawn boundary");
+  }) as NonNullable<SpawnDeps["spawnImpl"]>;
+
+  try {
+    // act
+    const spawned = await spawnAndRegister(runtime, entry, {}, context.context, pi.pi, locations, {
+      spawnImpl,
+      dispatchId: () => "dispatch-skill-data",
+    });
+
+    // assert
+    assert.strictEqual(spawned, false);
+    assert.deepStrictEqual(spawnCalls, []);
+  } finally {
+    shutdownInMemoryChildren(runtime);
+    await rm(root, { recursive: true, force: true, maxRetries: 3 });
+  }
+});
+
 test(
-  "keeps a main-session hook running when its PID table write fails",
+  "keeps a main-session hook running when its PID table write fails and reports its spawn (D-RG10-03)",
   { concurrency: false },
   async (t) => {
     // arrange
@@ -3049,10 +3320,10 @@ test(
     const locations = locationsFor("project", root);
 
     // act
-    await spawnAndRegister(
+    const spawned = await spawnAndRegister(
       runtime,
       createEntry(root),
-      {},
+      bashToolCall(),
       createContext(root, "table-failure-session", true).context,
       createPi().pi,
       locations,
@@ -3064,6 +3335,7 @@ test(
     );
 
     // assert
+    assert.strictEqual(spawned, true);
     assert.deepStrictEqual(child.signals, []);
     assert.deepStrictEqual(
       runtime.pidTableEntries(locations).map((row) => row.dispatchId),
@@ -3077,7 +3349,7 @@ test(
   },
 );
 
-test("contains a synchronous spawn failure with semantic diagnostics", async (t) => {
+test("contains a synchronous spawn failure with semantic diagnostics and reports no spawn (D-RG10-03)", async (t) => {
   // arrange
   const runtime = createHooksRuntime();
   const root = await mkdtemp(path.join(tmpdir(), "async-registry-spawn-throw-"));
@@ -3105,13 +3377,22 @@ test("contains a synchronous spawn failure with semantic diagnostics", async (t)
 
   try {
     // act
-    await spawnAndRegister(runtime, createEntry(root), {}, context.context, pi.pi, locations, {
-      spawnImpl,
-      dispatchId: () => "dispatch-spawn-throw",
-    });
+    const spawned = await spawnAndRegister(
+      runtime,
+      createEntry(root),
+      bashToolCall(),
+      context.context,
+      pi.pi,
+      locations,
+      {
+        spawnImpl,
+        dispatchId: () => "dispatch-spawn-throw",
+      },
+    );
     const tableState = await stat(pidTablePath(locations)).catch(filesystemErrorCode);
 
     // assert
+    assert.strictEqual(spawned, false);
     assert.strictEqual(tableState, "ENOENT");
     assert.deepStrictEqual(pi.messages, []);
     assert.deepStrictEqual(context.notifications, []);
@@ -3157,7 +3438,7 @@ test("D-PG10-10: spawns no shell-form async hook that names a plugin option and 
 
   try {
     // act
-    await spawnAndRegister(runtime, entry, {}, context.context, pi.pi, locations, {
+    await spawnAndRegister(runtime, entry, bashToolCall(), context.context, pi.pi, locations, {
       spawnImpl: createSpawn(createChild(4242).child, spawnCalls),
       dispatchId: () => "dispatch-shell-option",
     });
@@ -3182,7 +3463,7 @@ test("D-PG10-10: spawns no shell-form async hook that names a plugin option and 
   }
 });
 
-test("kills a spawned child that has no PID and leaves no registry state", async () => {
+test("kills a spawned child that has no PID, leaves no registry state, and reports no spawn (D-RG10-03)", async () => {
   // arrange
   const runtime = createHooksRuntime();
   const root = await mkdtemp(path.join(tmpdir(), "async-registry-no-pid-"));
@@ -3195,14 +3476,23 @@ test("kills a spawned child that has no PID and leaves no registry state", async
 
   try {
     // act
-    await spawnAndRegister(runtime, createEntry(root), {}, context.context, pi.pi, locations, {
-      spawnImpl: createSpawn(child.child, spawnCalls),
-      dispatchId: () => "dispatch-no-pid",
-    });
+    const spawned = await spawnAndRegister(
+      runtime,
+      createEntry(root),
+      {},
+      context.context,
+      pi.pi,
+      locations,
+      {
+        spawnImpl: createSpawn(child.child, spawnCalls),
+        dispatchId: () => "dispatch-no-pid",
+      },
+    );
     const tableState = await stat(pidTablePath(locations)).catch(filesystemErrorCode);
     shutdownInMemoryChildren(runtime);
 
     // assert
+    assert.strictEqual(spawned, false);
     assert.strictEqual(spawnCalls.length, 1);
     assert.deepStrictEqual(child.signals, ["SIGKILL"]);
     assert.strictEqual(tableState, "ENOENT");
@@ -3353,10 +3643,18 @@ test("logs a failed SIGKILL for a spawned child that has no PID", async (t) => {
 
   try {
     // act
-    await spawnAndRegister(runtime, createEntry(root), {}, context.context, pi.pi, locations, {
-      spawnImpl: createSpawn(child.child, []),
-      dispatchId: () => "dispatch-no-pid-kill-false",
-    });
+    await spawnAndRegister(
+      runtime,
+      createEntry(root),
+      bashToolCall(),
+      context.context,
+      pi.pi,
+      locations,
+      {
+        spawnImpl: createSpawn(child.child, []),
+        dispatchId: () => "dispatch-no-pid-kill-false",
+      },
+    );
 
     // assert
     assert.deepStrictEqual(child.signals, ["SIGKILL"]);
@@ -3448,10 +3746,18 @@ test("contains stdout errors after registering the listener before delivery", as
 
   try {
     // act
-    await spawnAndRegister(runtime, createEntry(root), {}, context.context, pi.pi, locations, {
-      spawnImpl: createSpawn(child.child, []),
-      dispatchId: () => "dispatch-stdout-error",
-    });
+    await spawnAndRegister(
+      runtime,
+      createEntry(root),
+      bashToolCall(),
+      context.context,
+      pi.pi,
+      locations,
+      {
+        spawnImpl: createSpawn(child.child, []),
+        dispatchId: () => "dispatch-stdout-error",
+      },
+    );
     child.stdout.emit("error", new Error("EPIPE from case child stdout"));
 
     // assert
@@ -3495,10 +3801,18 @@ test("contains stderr errors after registering the listener before delivery", as
 
   try {
     // act
-    await spawnAndRegister(runtime, createEntry(root), {}, context.context, pi.pi, locations, {
-      spawnImpl: createSpawn(child.child, []),
-      dispatchId: () => "dispatch-stderr-error",
-    });
+    await spawnAndRegister(
+      runtime,
+      createEntry(root),
+      bashToolCall(),
+      context.context,
+      pi.pi,
+      locations,
+      {
+        spawnImpl: createSpawn(child.child, []),
+        dispatchId: () => "dispatch-stderr-error",
+      },
+    );
     child.stderr.emit("error", new Error("EPIPE from case child stderr"));
 
     // assert
@@ -3517,7 +3831,7 @@ test("contains stderr errors after registering the listener before delivery", as
   }
 });
 
-test("contains a synchronous stdin end failure and cleans the registered child", async (t) => {
+test("contains a synchronous stdin end failure, cleans the registered child, and reports no spawn (D-RG10-03)", async (t) => {
   // arrange
   const runtime = createHooksRuntime();
   const root = await mkdtemp(path.join(tmpdir(), "async-registry-stdin-end-"));
@@ -3535,15 +3849,24 @@ test("contains a synchronous stdin end failure and cleans the registered child",
 
   try {
     // act
-    await spawnAndRegister(runtime, createEntry(root), {}, context.context, pi.pi, locations, {
-      spawnImpl: createSpawn(child.child, []),
-      dispatchId: () => "dispatch-stdin-end",
-    });
+    const spawned = await spawnAndRegister(
+      runtime,
+      createEntry(root),
+      {},
+      context.context,
+      pi.pi,
+      locations,
+      {
+        spawnImpl: createSpawn(child.child, []),
+        dispatchId: () => "dispatch-stdin-end",
+      },
+    );
     const tableState = await stat(pidTablePath(locations)).catch(filesystemErrorCode);
     shutdownInMemoryChildren(runtime);
     t.mock.timers.tick(605_000);
 
     // assert
+    assert.strictEqual(spawned, false);
     assert.strictEqual(tableState, "ENOENT");
     assert.deepStrictEqual(child.signals, ["SIGKILL"]);
     assert.deepStrictEqual(timers.clearHandles, timers.handles);
@@ -4659,8 +4982,8 @@ test(
     const firstChild = createChild(24_697);
     const secondChild = createChild(24_698);
     const persistence = createControlledPidTableWriter();
-    let firstSpawn: Promise<void> | undefined;
-    let secondSpawn: Promise<void> | undefined;
+    let firstSpawn: Promise<boolean> | undefined;
+    let secondSpawn: Promise<boolean> | undefined;
 
     try {
       firstSpawn = spawnAndRegister(
@@ -4772,7 +5095,7 @@ test(
     } finally {
       persistence.releaseAll();
       await Promise.allSettled(
-        [firstSpawn, secondSpawn].filter((value): value is Promise<void> => value !== undefined),
+        [firstSpawn, secondSpawn].filter((value): value is Promise<boolean> => value !== undefined),
       );
       shutdownInMemoryChildren(runtime);
       destroyChild(firstChild);
@@ -4804,8 +5127,8 @@ test(
     };
 
     process.on("unhandledRejection", onUnhandledRejection);
-    let firstSpawn: Promise<void> | undefined;
-    let secondSpawn: Promise<void> | undefined;
+    let firstSpawn: Promise<boolean> | undefined;
+    let secondSpawn: Promise<boolean> | undefined;
     let orphanCleanup: Promise<void> | undefined;
 
     try {
@@ -6332,3 +6655,221 @@ test("keeps every character of an async rewake hook's stderr past the plain lane
     await rm(root, { recursive: true, force: true, maxRetries: 3 });
   }
 });
+
+// D-FCH-02: the hooks runtime of a foreground child of a main session at
+// `projectFolder`. The child runs in Pi's own process, so no marker is set.
+// `main` is the main session while it is open.
+function foregroundRuntime(t: TestContext, projectFolder: string, main?: HooksHost): HooksRuntime {
+  const previousMarker = process.env.PI_SUBAGENT_CHILD;
+  delete process.env.PI_SUBAGENT_CHILD;
+  t.after(() => {
+    if (previousMarker !== undefined) {
+      process.env.PI_SUBAGENT_CHILD = previousMarker;
+    }
+  });
+  return createHooksRuntime({
+    foreground: {
+      root: { sessionId: "main-session", transcriptPath: "/sessions/main.jsonl" },
+      projectFolder,
+      claudeAgent: () => "Explore",
+      host: () => main,
+      isOpen: () => true,
+      marks: { started: false, ended: false },
+      ended: new AbortController().signal,
+    },
+  });
+}
+
+for (const { owner, ownerAlive, signals, rows } of [
+  {
+    owner: "while Pi's process lives, a load leaves the row and the process alone",
+    ownerAlive: true,
+    signals: [],
+    rows: ["child-dispatch"],
+  },
+  {
+    owner: "once Pi's process is gone, the next load stops the process and removes the row",
+    ownerAlive: false,
+    signals: ["SIGKILL"],
+    rows: [],
+  },
+]) {
+  test(
+    `D-FCH-02: a foreground child's background hook is in the child's own journal, and ${owner}`,
+    { concurrency: false },
+    async (t) => {
+      // arrange
+      // Only Linux names a process's marker, and the probes stand in for it.
+      setCasePlatform(t, "linux");
+      const root = await mkdtemp(path.join(tmpdir(), "async-foreground-journal-"));
+      const loc = locationsFor("project", root);
+      const journalDir = path.join(loc.dataRoot, "_shared", "async-rewake-children");
+      const runtime = foregroundRuntime(t, root);
+      const child = createChild(29_161);
+      t.after(async () => {
+        await shutdownInMemoryChildren(runtime);
+        destroyChild(child);
+        await rm(root, { recursive: true, force: true });
+      });
+      await spawnAndRegister(
+        runtime,
+        createEntry(root),
+        bashToolCall(),
+        createContext(root, "child-session", true).context,
+        createPi().pi,
+        loc,
+        { spawnImpl: createSpawn(child.child, []), dispatchId: () => "child-dispatch" },
+      );
+      const readJournals = async (): Promise<unknown[]> =>
+        Promise.all(
+          (await readdir(journalDir)).map(
+            async (name) =>
+              JSON.parse(await readFile(path.join(journalDir, name), "utf8")) as unknown,
+          ),
+        );
+      const journalsBeforeLoad = (await readJournals()) as Array<{
+        ownerPid: number;
+        sessionId: string;
+        entries: PidTableEntry[];
+      }>;
+      const mainTable = await readPidTable(loc);
+      const killed: Array<number | NodeJS.Signals> = [];
+
+      // act
+      await reapOrphans(createHooksRuntime(), loc, {
+        killProbe(pid, signal): void {
+          if (signal !== 0) {
+            killed.push(signal);
+          } else if (pid === process.pid && !ownerAlive) {
+            throw Object.assign(new Error("no such process"), { code: "ESRCH" });
+          }
+        },
+        environReader: () =>
+          Promise.resolve("PI_CLAUDE_MARKETPLACE_REWAKE_DISPATCH=child-dispatch\0"),
+      });
+
+      // assert
+      assert.deepStrictEqual(
+        journalsBeforeLoad.map(({ ownerPid, sessionId, entries }) => ({
+          ownerPid,
+          sessionId,
+          dispatchIds: entries.map(({ dispatchId }) => dispatchId),
+        })),
+        [{ ownerPid: process.pid, sessionId: "child-session", dispatchIds: ["child-dispatch"] }],
+      );
+      assert.deepStrictEqual(mainTable, []);
+      assert.deepStrictEqual(killed, signals);
+      assert.deepStrictEqual(
+        ((await readJournals()) as Array<{ entries: PidTableEntry[] }>).flatMap(({ entries }) =>
+          entries.map(({ dispatchId }) => dispatchId),
+        ),
+        rows,
+      );
+    },
+  );
+}
+
+test(
+  "D-FCH-02: a foreground child removes no process table and stops no process of the main session",
+  { concurrency: false },
+  async (t) => {
+    // arrange
+    const root = await mkdtemp(path.join(tmpdir(), "async-foreground-reap-"));
+    t.after(() => rm(root, { recursive: true, force: true }));
+    const loc = locationsFor("project", root);
+    const runtime = foregroundRuntime(t, root);
+    await writePidTable(loc, [foreignRow()]);
+    const journalPath = await foreignJournal(loc, [foreignRow()]);
+    const journal = await readFile(journalPath, "utf8");
+    const probed: number[] = [];
+
+    // act
+    await reapOrphans(runtime, loc, {
+      killProbe: (pid) => {
+        probed.push(pid);
+      },
+      environReader: () => Promise.resolve(""),
+    });
+
+    // assert
+    assert.deepStrictEqual(await readPidTable(loc), [foreignRow()]);
+    assert.strictEqual(await readFile(journalPath, "utf8"), journal);
+    assert.deepStrictEqual(probed, []);
+  },
+);
+
+for (const { title, notifyError, summaries, debug } of [
+  {
+    title: "shows its summary in the main session",
+    notifyError: undefined,
+    summaries: [{ text: "scan complete", severity: "info" }],
+    debug: [],
+  },
+  {
+    title: "loses its summary when the main session is stale",
+    notifyError: new Error("main session replaced"),
+    summaries: [],
+    debug: ["[hooks] async-rewake: notify failed (plugin-lifecycle): main session replaced"],
+  },
+]) {
+  test(
+    `D-FCH-02: an asyncRewake hook of a foreground child ${title}, and wakes the child`,
+    { concurrency: false },
+    async (t) => {
+      // arrange
+      const root = await mkdtemp(path.join(tmpdir(), "async-foreground-wake-"));
+      const mainPi = createPi();
+      const main = createContext(root, "main-session", true, notifyError);
+      const childPi = createPi();
+      const context = createContext(root, "child-session", true);
+      const runtime = foregroundRuntime(t, root, {
+        pi: { ...mainPi.pi, getCommands: () => [] },
+        ctx: main.context,
+      });
+      const child = createChild(29_162);
+      t.after(async () => {
+        await shutdownInMemoryChildren(runtime);
+        destroyChild(child);
+        await rm(root, { recursive: true, force: true });
+      });
+      await spawnAndRegister(
+        runtime,
+        createEntry(root),
+        bashToolCall(),
+        context.context,
+        childPi.pi,
+        locationsFor("project", root),
+        {
+          spawnImpl: createSpawn(child.child, []),
+          dispatchId: () => "wake-dispatch",
+          pidTableWriter: () => Promise.resolve(),
+        },
+      );
+      child.stderr.end("finding");
+      child.stdout.end();
+      await Promise.all([once(child.stderr, "end"), once(child.stdout, "end")]);
+      const diagnostics = captureDebugLog(t);
+
+      // act
+      child.emitExit(2);
+      child.emitClose(2);
+
+      // assert
+      assert.deepStrictEqual(main.notifications, summaries);
+      assert.deepStrictEqual(context.notifications, []);
+      assert.deepStrictEqual(diagnostics, debug);
+      assert.deepStrictEqual(mainPi.messages, []);
+      assert.deepStrictEqual(childPi.messages, [
+        {
+          message: {
+            customType: "claude-hook-rewake",
+            content: "Review finding: finding",
+            display: false,
+            details: { pluginId: "plugin-lifecycle", dispatchId: "wake-dispatch" },
+          },
+          options: { triggerTurn: true, deliverAs: "steer" },
+        },
+      ]);
+    },
+  );
+}

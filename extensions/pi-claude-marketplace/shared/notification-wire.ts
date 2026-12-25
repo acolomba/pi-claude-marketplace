@@ -162,6 +162,8 @@ const REASONS = {
   "requires builtin mcp": true,
   "options not set": true,
   "git missing": true,
+  "hook type mismatch": true,
+  "hook matcher mismatch": true,
   "workflow folder shared": true,
   "workflow name taken": true,
   "workflow kept": true,
@@ -944,6 +946,20 @@ const WORKFLOW_FOLDER_SHARED_PAYLOAD = Type.Object(
 );
 
 /**
+ * FMRUN-04 / D-RG6-02: a typed fork's result in print mode, where Pi shows no
+ * message. `name` is the typed token and `text` the terminal-safe result.
+ */
+const FORK_RESULT_PAYLOAD = Type.Object(
+  {
+    ...RAW_ENVELOPE_FIELDS,
+    kind: Type.Literal("fork-result"),
+    name: Type.String(),
+    text: Type.String(),
+  },
+  { additionalProperties: false },
+);
+
+/**
  * WIRE-01 / D-01..D-03: the one payload union, keyed by `kind`. Kinds appear
  * in their declared order. D-12: production reads only its static type.
  */
@@ -973,6 +989,7 @@ export const NOTIFICATION_PAYLOAD_SCHEMA = Type.Union([
   RELOAD_STARTED_PAYLOAD,
   STATE_GENERATION_SKIPPED_PAYLOAD,
   STATE_GENERATION_REFUSED_PAYLOAD,
+  FORK_RESULT_PAYLOAD,
   SCOPE_ROOTS_REFUSED_PAYLOAD,
   SCOPE_ROOTS_SHARED_PAYLOAD,
   WORKFLOW_FOLDER_SHARED_PAYLOAD,

@@ -8,10 +8,11 @@
  *
  * A background child runs a plugin's tool hooks and none of the main session's
  * lifecycle hooks (D-PG3-08). A foreground child runs inside the main Pi's
- * turn and runs no plugin hook. Pi runs a session's SessionStart hooks while
- * it starts, before any prompt, so the startup-session prompt keeps every
- * stand-in log line since the profile Pi started as the turn, and the runs
- * step states the startup run of a main session and its absence in a child.
+ * turn and runs the same tool hooks (D-FCH-02). Pi runs a session's
+ * SessionStart hooks while it starts, before any prompt, so the
+ * startup-session prompt keeps every stand-in log line since the profile Pi
+ * started as the turn, and the runs step states the startup run of a main
+ * session and its absence in a child.
  *
  * The sibling and the child are Pis of their own in the run's sandbox, with
  * the profile Pi's scripted model and MCP implementation and pi-subagents'
@@ -40,8 +41,8 @@
  * `transcript path`, and `CLAUDE_CODE_SESSION_ID`: an ordinal or `main` for
  * an id, `session file of <ordinal>` or `session file of main` for a session
  * file (D-PG6-01, D-PG6-24). The in-order runs step states every hook run of
- * the run, so it shows a hook that a foreground child's tool call runs in any
- * session.
+ * the run, so it shows the hooks of a foreground child's tool call between
+ * the start and the end of that child.
  */
 
 import assert from "node:assert/strict";
@@ -64,12 +65,14 @@ import { promptDisposition } from "../../lib/pi-rpc.ts";
 import {
   FIXTURE_TIMEOUT_MS,
   parseConcurrentLaunches,
+  parseExtraHooks,
   parseRealChildAgents,
   runConcurrentRealSubagentChildren,
   runRealSubagentChild,
+  runRealSubagentWorkflow,
 } from "../../lib/real-subagent-child.ts";
 import { expandTokens } from "../../lib/run-tokens.ts";
-import { modelCallsOf } from "../../lib/scripted-model/script.ts";
+import { callMessageRows, modelCallsOf } from "../../lib/scripted-model/script.ts";
 import {
   createSubagentHookSession,
   parseChildPromptMode,
@@ -84,7 +87,13 @@ import { PROFILE_PI_START_TIMEOUT_MS } from "../../support/world.ts";
 
 import type { HookRun } from "../../lib/hook-recorder.ts";
 import type { RpcRecord } from "../../lib/pi-process.ts";
-import type { RealChildFixtureOptions } from "../../lib/real-subagent-child.ts";
+import type {
+  MainObservation,
+  ProviderRequest,
+  RealChildFixtureOptions,
+  RealChildObservation,
+  RealWorkflowShape,
+} from "../../lib/real-subagent-child.ts";
 import type { SubagentHookSessionOptions } from "../../lib/subagent-hook-session.ts";
 import type { ScenarioWorld } from "../../support/world.ts";
 
@@ -118,6 +127,8 @@ const IDENTITY_DIAGNOSTIC = "Child hook identity unavailable";
 // in launch order, and the main session.
 const REAL_CHILDREN_LOG = "real-pi-subagents-children";
 const REAL_MAIN_LOG = "real-pi-subagents-main";
+const REAL_PROJECT_FILES_LOG = "real-pi-subagents-project-files";
+const REAL_REQUESTS_LOG = "real-pi-subagents-requests";
 
 // A child session as a run of real children records it in the turn.
 interface RealChildSession {
@@ -128,6 +139,14 @@ interface RealChildSession {
   readonly sessionId: string | undefined;
   readonly sessionFile: string | undefined;
   readonly pid: number | undefined;
+  // Every user text of the child's first request, when the run kept them.
+  readonly firstUserTexts?: readonly string[];
+  // Every user text of the child's last request, when the run kept them.
+  readonly lastUserTexts?: readonly string[];
+  // Every tool result text of the child's last request, when the run kept them.
+  readonly lastToolResults?: readonly string[];
+  // The tool names of the child's first request, when the run kept them.
+  readonly firstTools?: readonly string[];
 }
 
 // The main session as a run of real children records it in the turn, and
@@ -148,6 +167,14 @@ const REAL_CHILD_COLUMNS = [
   ["agent id", (run: HookRun) => run.stdin.agent_id],
   ["transcript path", (run: HookRun) => run.stdin.transcript_path],
   ["CLAUDE_CODE_SESSION_ID", (run: HookRun) => run.environment.CLAUDE_CODE_SESSION_ID],
+] as const satisfies readonly (readonly [string, (run: HookRun) => unknown])[];
+
+// The stdin members of a child's end that a table of the runs step may state
+// after `REAL_CHILD_COLUMNS`, any of them, in this order (HEVT-06).
+const REAL_CHILD_END_COLUMNS = [
+  ["last assistant message", (run: HookRun) => run.stdin.last_assistant_message],
+  ["stop hook active", (run: HookRun) => run.stdin.stop_hook_active],
+  ["agent transcript path", (run: HookRun) => run.stdin.agent_transcript_path],
 ] as const satisfies readonly (readonly [string, (run: HookRun) => unknown])[];
 
 const CHILD_ORDINALS: readonly string[] = ["first", "second", "third", "fourth"];
@@ -178,7 +205,7 @@ function isFault(record: RpcRecord): boolean {
 // records.
 async function sessionOptions(world: ScenarioWorld): Promise<SubagentHookSessionOptions> {
   world.profileHarness();
-  const { sandbox, git, environment } = await world.oneShotPiLaunch();
+  const { sandbox, git, environment, onPiStarted } = await world.oneShotPiLaunch();
   const launch = mcpImplementationLaunch(world.mcpProfile);
   const companions = await Promise.all(
     inLoadOrder(launch.companions).map((name) => resolveCompanion(name)),
@@ -193,6 +220,7 @@ async function sessionOptions(world: ScenarioWorld): Promise<SubagentHookSession
       ...launch.extraExtensions,
     ],
     dataRoot: path.join(world.scopeRoot("project"), "pi-claude-marketplace", "data"),
+    onPiStarted,
   };
 }
 
@@ -244,29 +272,73 @@ async function realChildFixture(world: ScenarioWorld): Promise<RealChildFixtureO
     mcpProfile: world.mcpProfile,
     piPath: git.PATH,
     compileCache: await realpath(path.join(environment.TMPDIR, "jiti")),
+    extraHooks: world.realChildExtraHooks,
     register: (release) => {
       world.onRelease(release);
     },
   };
 }
 
+// pi-subagents' asyncByDefault as a step names it; `unset` writes no
+// pi-subagents configuration, so pi-subagents' own default applies.
+function asyncByDefaultOption(word: string): { readonly asyncByDefault?: boolean } {
+  assert.ok(["true", "false", "unset"].includes(word), `asyncByDefault is ${word}`);
+  return word === "unset" ? {} : { asyncByDefault: word === "true" };
+}
+
+// The child sessions of a run of real children, in launch order.
+function childSessions(observed: RealChildObservation): RealChildSession[] {
+  return observed.children.map(
+    ({
+      agent,
+      mode,
+      state,
+      sessionId,
+      sessionFile,
+      pid,
+      firstUserTexts,
+      lastUserTexts,
+      lastToolResults,
+      firstTools,
+    }) => ({
+      generation: 1,
+      agent: agent ?? "",
+      mode,
+      state: state ?? "",
+      sessionId,
+      sessionFile,
+      pid,
+      ...(firstUserTexts === undefined ? {} : { firstUserTexts }),
+      ...(lastUserTexts === undefined ? {} : { lastUserTexts }),
+      ...(lastToolResults === undefined ? {} : { lastToolResults }),
+      ...(firstTools === undefined ? {} : { firstTools }),
+    }),
+  );
+}
+
 // Keeps a run of real children as the last turn: its hook runs, its child
-// sessions in launch order, and its main session.
+// sessions in launch order, its main session, and the files of its project.
 function recordRealChildren(
   world: ScenarioWorld,
   prompt: string,
-  hookRuns: readonly HookRun[],
+  observed: MainObservation,
   sessions: readonly RealChildSession[],
-  main: RealMainSession,
 ): void {
+  const main: RealMainSession = {
+    sessionId: observed.mainSessionId,
+    sessionFile: observed.mainSessionFile,
+    startupSessionId: observed.startupSessionId,
+  };
   world.recordTurn({
     prompt,
     disposition: "started",
     records: [],
     logs: new Map<string, readonly unknown[]>([
-      [HOOK_RUNS_LOG, hookRuns],
+      [HOOK_RUNS_LOG, observed.hookRuns],
       [REAL_CHILDREN_LOG, sessions],
       [REAL_MAIN_LOG, [main]],
+      [REAL_PROJECT_FILES_LOG, observed.projectFiles],
+      [REAL_REQUESTS_LOG, observed.requests],
     ]),
   });
 }
@@ -330,6 +402,19 @@ function stdinCell(value: unknown, ordinals: ReadonlyMap<string, string>): strin
   return ordinals.get(text) ?? text;
 }
 
+// The cells of one run of a real child's hooks: its session, event, tool
+// name, agent type, and agent id, with a session and an agent id read as
+// `names` names them.
+function realRunRow(run: HookRun, names: ReadonlyMap<string, string>): readonly string[] {
+  return [
+    stdinCell(run.stdin.session_id, names),
+    run.event,
+    stdinCell(run.stdin.tool_name, new Map()),
+    stdinCell(run.stdin.agent_type, new Map()),
+    stdinCell(run.stdin.agent_id, names),
+  ];
+}
+
 // D-BG-10: the marker is in the spawn environment, as pi-subagents' runner
 // sets it, and the child loads the profile's MCP implementation, as a child
 // loads the user's extensions.
@@ -374,6 +459,163 @@ Given(
       extraExtensions: [...launch.extraExtensions, PI_LAUNCH_ENVIRONMENT_EXTENSION],
       subagentChild: true,
     });
+  },
+);
+
+When(
+  "pi-subagents launches a real {word} child with these prompt hook replies:",
+  { timeout: FIXTURE_TIMEOUT_MS },
+  async function (this: ScenarioWorld, mode: string, table: DataTable) {
+    assert.ok(mode === "foreground" || mode === "background");
+    const [header, ...rows] = table.raw();
+    assert.deepStrictEqual(header, ["reply"]);
+    const observed = await runRealSubagentChild({
+      ...(await realChildFixture(this)),
+      agents: parseRealChildAgents([
+        ["name", "background", "tools", "body", "tool calls"],
+        ["runner", String(mode === "background"), "Bash", "Child system canary.", "bash"],
+      ]),
+      asyncByDefault: false,
+      hookReplies: rows.map(([reply]) => reply ?? ""),
+    });
+    recordRealChildren(this, "real children", observed, childSessions(observed));
+  },
+);
+
+const CHILD_TASK = "Task: [pg3-task-demo:runner]: run the tools.";
+
+// The provider numbers tool calls by request. The child and main session
+// can race, so derive the number from the first child request.
+function childEvidence(callNumber: number, feedback: string): string {
+  const call = {
+    id: `call_${callNumber}`,
+    name: "bash",
+    arguments: { command: "echo from-child" },
+    output: "from-child\n",
+    isError: false,
+  };
+  const done = { role: "assistant", content: ["Done."] };
+  const lines = [
+    { role: "user", content: CHILD_TASK },
+    { role: "assistant", content: [call] },
+    done,
+  ];
+  if (feedback) {
+    lines.push({ role: "user", content: feedback }, done);
+  }
+
+  return lines.map((line) => JSON.stringify(line)).join("\n");
+}
+
+Then(
+  "the child and its prompt hook make these calls:",
+  function (this: ScenarioWorld, table: DataTable) {
+    const { logs } = this.requireTurn();
+    const requests = logs.get(REAL_REQUESTS_LOG) as readonly ProviderRequest[];
+    const runs = logs.get(HOOK_RUNS_LOG) as readonly HookRun[];
+    const stops = runs.filter(({ event }) => event === "SubagentStop");
+    const [child] = realChildSessions(this);
+    assert.ok(child?.sessionId);
+    const background = child.mode === "background";
+    const main = realMainSession(this);
+    assert.deepStrictEqual(
+      stops.map(({ stdin }) => [
+        stdin.session_id,
+        stdin.agent_id,
+        stdin.agent_type,
+        stdin.stop_hook_active,
+        stdin.last_assistant_message,
+      ]),
+      [false, true].map((flag) => [main.sessionId, child.sessionId, "demo:runner", flag, "Done."]),
+    );
+
+    const parent = [];
+    const rows = [];
+    const first = requests.findIndex(({ marker }) => marker === "[pg3-task-demo:runner]");
+    let feedback = "";
+    let index = 0;
+    for (const request of requests) {
+      const { marker, model, userTexts, condition } = request;
+      if (condition !== undefined) {
+        const stop = stops[index++];
+        assert.ok(stop);
+        assert.strictEqual(request.hasChildSystemText, false);
+        assert.deepStrictEqual(request.tools, []);
+        assert.deepStrictEqual(userTexts, [
+          childEvidence(first + 1, feedback),
+          `Condition: [judge-child] ${JSON.stringify(stop.stdin)}`,
+        ]);
+        rows.push([model, "SubagentStop", String(stop.stdin.stop_hook_active), ""]);
+      } else if (marker === "[pg3-task-demo:runner]") {
+        const [task, ...extra] = userTexts;
+        assert.strictEqual(task, CHILD_TASK);
+        assert.ok(request.hasChildSystemText);
+        feedback = extra.join("\n");
+        rows.push([model, "child", "", feedback]);
+      } else {
+        assert.strictEqual(model, "scripted");
+        assert.ok(userTexts.every((text) => !text.includes("[judge-child]")));
+        parent.push(marker);
+      }
+    }
+
+    // A detached completion notice can wake the main Pi after it settles.
+    const notice = background && parent.length === 7;
+    assert.deepStrictEqual(parent, [
+      ...Array<string>(3).fill("[pg3-main-control]"),
+      ...Array<string>(notice ? 4 : 3).fill("[pg3-launch-demo:runner]"),
+    ]);
+    assert.deepStrictEqual(
+      [["model", "request", "stop hook active", "feedback"], ...rows],
+      table.raw(),
+    );
+    this.markTurnCompared();
+  },
+);
+
+Then(
+  "the child and its tool hook use only the child session model",
+  async function (this: ScenarioWorld) {
+    const { response } = await this.pi.request({ type: "get_state" });
+    const session = (response.data as { readonly sessionId?: unknown } | undefined)?.sessionId;
+    assert.ok(response.success && typeof session === "string" && session.length > 0);
+    const turn = this.requireTurn();
+    const calls = modelCallsOf(turn.logs);
+    assert.deepStrictEqual(
+      calls.map(({ model, overflow }) => [model, overflow]),
+      [
+        ["faux/faux-1", false],
+        ["faux/faux-1", false],
+      ],
+    );
+    assert.deepStrictEqual(calls[1]?.tools, []);
+    const result = turn.records.find(({ type }) => type === "tool_execution_end");
+    assert.ok(result?.toolCallId);
+    const event = {
+      session_id: session,
+      transcript_path: "",
+      cwd: this.tokens.projectDir,
+      hook_event_name: "PreToolUse",
+      tool_name: "Bash",
+      tool_input: { command: "touch blocked" },
+      tool_use_id: result.toolCallId,
+      agent_type: "demo:runner",
+      agent_id: session,
+    };
+    assert.deepStrictEqual(callMessageRows(calls), [
+      ["1", "user", turn.prompt],
+      ["2", "user", `Check ${JSON.stringify(event)}`],
+    ]);
+    this.markTurnCompared();
+  },
+);
+
+// The plugin of a run of real children holds these hooks after its own, which
+// record every event, so no other scenario's runs change.
+Given(
+  "the plugin of the real children also has these hooks, each recording its runs:",
+  function (this: ScenarioWorld, table: DataTable) {
+    this.realChildExtraHooks = parseExtraHooks(table.raw());
   },
 );
 
@@ -447,31 +689,86 @@ When(
   "pi-subagents, with its async-by-default setting {word}, launches from a main pi session a real child of each of these agents of a plugin with a stub mcp server, whose hooks record every event and whose stop hook would send a main session back:",
   { timeout: FIXTURE_TIMEOUT_MS },
   async function (this: ScenarioWorld, asyncByDefault: string, table: DataTable) {
-    assert.ok(
-      ["true", "false", "unset"].includes(asyncByDefault),
-      `asyncByDefault is ${asyncByDefault}`,
-    );
-    const observed = await runRealSubagentChild({
-      ...(await realChildFixture(this)),
+    await runRealChildren(this, asyncByDefault, table);
+  },
+);
+
+// D-RG17-08: the same run with an MCP server whose tools the model is offered
+// by name, beside the gateway tool of pi-mcp-adapter.
+When(
+  "pi-subagents, with its async-by-default setting {word}, launches from a main pi session a real child of each of these agents of a plugin with a stub mcp server whose tools always load, whose hooks record every event and whose stop hook would send a main session back:",
+  { timeout: FIXTURE_TIMEOUT_MS },
+  async function (this: ScenarioWorld, asyncByDefault: string, table: DataTable) {
+    await runRealChildren(this, asyncByDefault, table, { mcpAlwaysLoad: true });
+  },
+);
+
+// Launches a real child of each agent of `table` and keeps the run.
+async function runRealChildren(
+  world: ScenarioWorld,
+  asyncByDefault: string,
+  table: DataTable,
+  server: { readonly mcpAlwaysLoad?: true } = {},
+): Promise<void> {
+  const observed = await runRealSubagentChild({
+    ...(await realChildFixture(world)),
+    agents: parseRealChildAgents(table.raw()),
+    ...asyncByDefaultOption(asyncByDefault),
+    ...server,
+  });
+  recordRealChildren(world, "real children", observed, childSessions(observed));
+}
+
+// Runs one foreground workflow call of the shape `shape` over the agents of
+// `table` and keeps it as the last turn. A child session reads as its
+// agent's ordinal in the table.
+async function runRealWorkflow(
+  world: ScenarioWorld,
+  asyncByDefault: string,
+  table: DataTable,
+  shape: RealWorkflowShape,
+): Promise<void> {
+  const observed = await runRealSubagentWorkflow(
+    {
+      ...(await realChildFixture(world)),
       agents: parseRealChildAgents(table.raw()),
-      ...(asyncByDefault !== "unset" && { asyncByDefault: asyncByDefault === "true" }),
-    });
-    const sessions = observed.children.map(
-      ({ agent, mode, state, sessionId, sessionFile, pid }) => ({
-        generation: 1,
-        agent: agent ?? "",
-        mode,
-        state: state ?? "",
-        sessionId,
-        sessionFile,
-        pid,
-      }),
-    );
-    recordRealChildren(this, "real children", observed.hookRuns, sessions, {
-      sessionId: observed.mainSessionId,
-      sessionFile: observed.mainSessionFile,
-      startupSessionId: observed.startupSessionId,
-    });
+      ...asyncByDefaultOption(asyncByDefault),
+    },
+    shape,
+  );
+  recordRealChildren(world, "real workflow children", observed, childSessions(observed));
+}
+
+// HEVT-07: one `subagent` call with `tasks` and `async: false` holds a task
+// for each agent; pi-subagents'
+// asyncByDefault decides where each child runs.
+When(
+  "pi-subagents, with its async-by-default setting {word}, runs from a main pi session one foreground workflow with a real child of each of these agents of a plugin whose hooks record every event and whose stop hook would send a main session back:",
+  { timeout: FIXTURE_TIMEOUT_MS },
+  async function (this: ScenarioWorld, asyncByDefault: string, table: DataTable) {
+    await runRealWorkflow(this, asyncByDefault, table, "parallel");
+  },
+);
+
+// HEVT-07: one `subagent_workflow` call with `async: true` holds a script
+// that runs a task for each agent; the call ends at once, and
+// pi-subagents' asyncByDefault decides where each child runs.
+When(
+  "pi-subagents, with its async-by-default setting {word}, runs from a main pi session one background workflow with a real child of each of these agents of a plugin whose hooks record every event and whose stop hook would send a main session back:",
+  { timeout: FIXTURE_TIMEOUT_MS },
+  async function (this: ScenarioWorld, asyncByDefault: string, table: DataTable) {
+    await runRealWorkflow(this, asyncByDefault, table, "background");
+  },
+);
+
+// HEVT-07: one `subagent` call with an `options.chain` and `async: false` runs a step
+// for each agent, one after another, with pi-subagents' workflow scripts
+// turned off, as pi-subagents requires for a chain.
+When(
+  "pi-subagents, with its async-by-default setting {word}, runs from a main pi session one foreground chain with a real child of each of these agents in turn, of a plugin whose hooks record every event and whose stop hook would send a main session back:",
+  { timeout: FIXTURE_TIMEOUT_MS },
+  async function (this: ScenarioWorld, asyncByDefault: string, table: DataTable) {
+    await runRealWorkflow(this, asyncByDefault, table, "chain");
   },
 );
 
@@ -496,11 +793,7 @@ When(
         pid,
       })),
     );
-    recordRealChildren(this, "concurrent children", observed.hookRuns, sessions, {
-      sessionId: observed.mainSessionId,
-      sessionFile: observed.mainSessionFile,
-      startupSessionId: observed.startupSessionId,
-    });
+    recordRealChildren(this, "concurrent children", observed, sessions);
   },
 );
 
@@ -635,11 +928,15 @@ Then(
     const ordinals = childOrdinals(sessions);
     const names = realSessionNames(sessions, realMainSession(this));
     const isChild = (run: HookRun): boolean => ordinals.has(String(run.stdin.agent_id));
+    const [header = [], ...stated] = table.raw();
+    const columns = [
+      ...REAL_CHILD_COLUMNS,
+      ...REAL_CHILD_END_COLUMNS.filter(([column]) => header.includes(column)),
+    ];
     const rows = runs
       .filter(isChild)
-      .map((run) => REAL_CHILD_COLUMNS.map(([, read]) => stdinCell(read(run), names)))
+      .map((run) => columns.map(([, read]) => stdinCell(read(run), names)))
       .sort((left, right) => left.join("\0").localeCompare(right.join("\0")));
-    const [header = [], ...stated] = table.raw();
     assert.deepStrictEqual(
       [header, ...rows],
       [
@@ -649,7 +946,7 @@ Then(
     );
     assert.deepStrictEqual(
       header,
-      REAL_CHILD_COLUMNS.map(([column]) => column),
+      columns.map(([column]) => column),
     );
     const named = runs
       .filter((run) => !isChild(run))
@@ -674,6 +971,167 @@ Then(
       .slice(0, MAIN_CONTROL_RUNS)
       .map((run) => [run.event, stdinCell(run.stdin.tool_name, new Map()), childIdentityCell(run)]);
     assert.deepStrictEqual([["event", "tool name", "child identity"], ...rows], table.raw());
+  },
+);
+
+// The texts that `texts` picks of each child session's requests, by the
+// session's launch-order ordinal, in order, under the header `session` and
+// `column`.
+function requestTextRows(
+  world: ScenarioWorld,
+  texts: (session: RealChildSession) => readonly string[] | undefined,
+  column = "text",
+): string[][] {
+  const sessions = realChildSessions(world);
+  const ordinals = childOrdinals(sessions);
+  return [
+    ["session", column],
+    ...sessions.flatMap((session) =>
+      (texts(session) ?? []).map((text) => [ordinals.get(session.sessionId ?? "") ?? "", text]),
+    ),
+  ];
+}
+
+// Each child session's user texts of its first request to the provider
+// (HEVT-05).
+Then(
+  "each real child's first request holds these user texts:",
+  function (this: ScenarioWorld, table: DataTable) {
+    assert.deepStrictEqual(
+      requestTextRows(this, ({ firstUserTexts }) => firstUserTexts),
+      table.raw(),
+    );
+  },
+);
+
+// Each child session's user texts of its last request to the provider
+// (HEVT-06).
+Then(
+  "each real child's last request holds these user texts:",
+  function (this: ScenarioWorld, table: DataTable) {
+    assert.deepStrictEqual(
+      requestTextRows(this, ({ lastUserTexts }) => lastUserTexts),
+      table.raw(),
+    );
+  },
+);
+
+// D-RG5-07: each child session's tool results of its last request to the
+// provider, as its model got them.
+Then(
+  "each real child's last request holds these tool results:",
+  function (this: ScenarioWorld, table: DataTable) {
+    assert.deepStrictEqual(
+      requestTextRows(this, ({ lastToolResults }) => lastToolResults, "result"),
+      table.raw(),
+    );
+  },
+);
+
+// D-RG17-08: whether each child's first request to the provider offers an MCP
+// tool: pi-mcp-adapter's gateway `mcp`, or a tool named with the prefix `mcp__`.
+Then(
+  "each real child's first request offers mcp tools like this:",
+  function (this: ScenarioWorld, table: DataTable) {
+    assert.deepStrictEqual(
+      requestTextRows(
+        this,
+        ({ firstTools }) =>
+          firstTools && [
+            firstTools.some((name) => name === "mcp" || name.startsWith("mcp__"))
+              ? "offered"
+              : "none",
+          ],
+        "mcp tool",
+      ),
+      table.raw(),
+    );
+  },
+);
+
+// D-RG5-07: the regular files at the top of the real children's project,
+// once every child ended.
+Then(
+  "the project of the real children holds these files:",
+  function (this: ScenarioWorld, table: DataTable) {
+    const files = (this.requireTurn().logs.get(REAL_PROJECT_FILES_LOG) ?? []) as readonly string[];
+    assert.deepStrictEqual([["name"], ...files.map((file) => [file])], table.raw());
+  },
+);
+
+// HEVT-07: the runs of the events that launch, start, and end a child, in
+// the order the hooks appended them: PreToolUse for `Agent`, SubagentStart,
+// SubagentStop, and StopFailure. Other events of the turn can interleave with
+// them in any order, so the step compares these rows only and leaves the turn
+// to a step that compares every run.
+Then(
+  "the plugin's runs of the events that launch, start, and end a child come in this order:",
+  function (this: ScenarioWorld, table: DataTable) {
+    const runs = (this.requireTurn().logs.get(HOOK_RUNS_LOG) ?? []) as readonly HookRun[];
+    const main = realMainSession(this);
+    const names = realSessionNames(realChildSessions(this), main);
+    const rows = runs
+      .filter(
+        ({ event, stdin }) =>
+          ["SubagentStart", "SubagentStop", "StopFailure"].includes(event) ||
+          (event === "PreToolUse" && stdin.tool_name === "Agent"),
+      )
+      .map((run) => realRunRow(run, names));
+    assert.deepStrictEqual(
+      [["session", "event", "tool name", "agent type", "agent id"], ...rows],
+      table.raw(),
+    );
+  },
+);
+
+// HEVT-07: the runs of SubagentStart, SubagentStop, and StopFailure of each
+// child, in the order the hooks appended them, child after child in launch
+// order. The children of one workflow run at once, so the step states no
+// order between two children.
+Then(
+  "the plugin's runs of the events that start and end each child come in this order for that child:",
+  function (this: ScenarioWorld, table: DataTable) {
+    const runs = (this.requireTurn().logs.get(HOOK_RUNS_LOG) ?? []) as readonly HookRun[];
+    const sessions = realChildSessions(this);
+    const names = realSessionNames(sessions, realMainSession(this));
+    const rows = [...childOrdinals(sessions).keys()].flatMap((agentId) =>
+      runs
+        .filter(
+          ({ event, stdin }) =>
+            ["SubagentStart", "SubagentStop", "StopFailure"].includes(event) &&
+            stdin.agent_id === agentId,
+        )
+        .map((run) => [
+          stdinCell(run.stdin.session_id, names),
+          run.event,
+          stdinCell(run.stdin.agent_type, new Map()),
+          stdinCell(run.stdin.agent_id, names),
+        ]),
+    );
+    assert.deepStrictEqual([["session", "event", "agent type", "agent id"], ...rows], table.raw());
+  },
+);
+
+// Every hook run of a run of real children, in any order, since the children
+// of one workflow run at once. A session and an agent id read as
+// `realSessionNames` names them, with `startup` for the session Pi started
+// with.
+Then(
+  "the plugin's hooks record these runs in any order:",
+  function (this: ScenarioWorld, table: DataTable) {
+    const runs = (this.requireTurn().logs.get(HOOK_RUNS_LOG) ?? []) as readonly HookRun[];
+    const main = realMainSession(this);
+    const names = new Map([
+      ...realSessionNames(realChildSessions(this), main),
+      [main.startupSessionId, "startup"],
+    ]);
+    const sorted = (rows: readonly (readonly string[])[]): readonly (readonly string[])[] =>
+      [...rows].sort((left, right) => left.join("\0").localeCompare(right.join("\0")));
+    const [header = [], ...stated] = table.raw();
+    const rows = runs.map((run) => realRunRow(run, names));
+    assert.deepStrictEqual(header, ["session", "event", "tool name", "agent type", "agent id"]);
+    assert.deepStrictEqual(sorted(rows), sorted(stated));
+    this.markTurnCompared();
   },
 );
 

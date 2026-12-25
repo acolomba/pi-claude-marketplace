@@ -71,6 +71,10 @@ import { homedir } from "node:os";
 import { isDeepStrictEqual } from "node:util";
 
 import { mapPiToClaudeToolName } from "../../domain/components/hook-tool-names.ts";
+import {
+  isAgentSubagentCall,
+  SUBAGENT_TOOL_NAME,
+} from "../../domain/components/hooks/agent-call.ts";
 import { hookDebugLog } from "../../shared/debug-log.ts";
 import { errorMessage } from "../../shared/errors.ts";
 import { notifyHookNotice } from "../../shared/notification-dispatch.ts";
@@ -78,6 +82,7 @@ import { openNotificationRun } from "../../shared/notification-run.ts";
 
 import {
   hookBlockingErrorText,
+  hookDisplayName,
   hookErrorText,
   hookEventLabel,
   hookStoppedText,
@@ -88,6 +93,7 @@ import {
   sessionStartValues,
   type SessionStartContextDetails,
 } from "./session-start-context.ts";
+import { decodeAgentToolInput } from "./tool-input-agent.ts";
 import { decodeHookToolInput } from "./tool-input.ts";
 import { renderFileToolOutput } from "./tool-output-files.ts";
 import { renderSearchShellToolOutput } from "./tool-output-search-shell.ts";
@@ -106,21 +112,25 @@ import type {
 } from "../../platform/pi-api.ts";
 import type { Scope } from "../../shared/types.ts";
 import type { HookExecResult } from "./exec-result.ts";
+import type { HookToolView } from "./mcp-tool-view.ts";
 import type { ClaudeSessionStartEvent } from "./payloads/session-start.ts";
+import type { HookToolFacts } from "./payloads/tool-event-facts.ts";
 import type { PendingPromptContext, PromptContextEvent, RoutingEntry } from "./routing-state.ts";
 import type { HooksRuntime } from "./runtime.ts";
 
 /**
  * What an adapter knows besides the folded result: the hooks runtime, the
- * Pi context and API of the event, and the routing entry the folded result
- * is attributed to (`undefined` for a fold of noops). The block texts name
- * the attributed entry's command (D-CF5-11).
+ * Pi context and API of the event, the routing entry the folded result is
+ * attributed to (`undefined` for a fold of noops), and the source proof of
+ * pi-subagents' tool (D-RG4-01). The block texts name the attributed entry as
+ * `hookDisplayName` shows it (D-CF5-11).
  */
 export interface HookAdapterContext {
   readonly runtime: HooksRuntime;
   readonly ctx: ExtensionContext;
   readonly pi: ExtensionAPI | undefined;
   readonly attributedTo: RoutingEntry | undefined;
+  readonly tools: Pick<HookToolView, "agentTool">;
 }
 
 // The provenance a buffered context carries when the fold attributes it to
@@ -149,9 +159,11 @@ function bufferedPromptContext(
   };
 }
 
-// The declared command of the entry a folded result is attributed to.
+// A fold without an attributed hook leaves the name empty.
 function attributedCommand(context: HookAdapterContext): string {
-  return context.attributedTo?.handlerDecl.command ?? "";
+  return context.attributedTo === undefined
+    ? ""
+    : hookDisplayName(context.attributedTo.handlerDecl);
 }
 
 // ──────────────────────────────────────────────────────────────────────────
@@ -328,10 +340,11 @@ async function userAllows(
 
 // D-CF5-11: an allowed mutation rewrites the input; an `ask` the user does
 // not allow blocks with the hook's reason, as Claude Code's print mode shows
-// it to the model.
+// it to the model. An Agent call's rewrite is in Claude Code's form
+// (D-RG4-03).
 async function adaptToolCallMutation(
   result: MutateResult,
-  event: ToolCallEvent,
+  event: ToolCallEvent & HookToolFacts,
   context: HookAdapterContext,
 ): Promise<ToolCallEventResult | undefined> {
   if (result.permissionDecision === "ask" && !(await userAllows(result, event, context))) {
@@ -340,36 +353,61 @@ async function adaptToolCallMutation(
   }
 
   if (result.updatedInput !== undefined) {
-    const decoded = decodeHookToolInput(
-      event.toolName,
-      event.input,
-      result.updatedInput,
-      context.ctx.cwd,
-      homedir(),
-    );
-    if (decoded.kind === "accepted") {
-      if (decoded.input !== event.input) {
-        replaceToolCallInput(event, decoded.input);
-      }
-    } else {
+    const decoded =
+      event.hookAgentCall === undefined
+        ? decodeHookToolInput(
+            event.toolName,
+            event.input,
+            result.updatedInput,
+            context.ctx.cwd,
+            homedir(),
+          )
+        : decodeAgentToolInput(event.input, result.updatedInput, event.hookAgentCall);
+    if (decoded.kind !== "accepted") {
       notifyIgnoredToolInputRewrite(event, context, decoded.category);
+    } else if (await startsUnseenAgentCall(event, decoded.input, context)) {
+      notifyIgnoredToolInputRewrite(event, context, "value");
+    } else if (decoded.input !== event.input) {
+      replaceToolCallInput(event, decoded.input);
     }
   }
 
   return undefined;
 }
 
-// Shows one hook notice from an adapter. With no Pi API there is no run to
-// open, so it shows nothing; a notice that fails to show is debug-logged
-// after `failed` and never fails the event.
+// D-RG4-02: the hooks saw a call of pi-subagents' own `subagent` tool that
+// starts no single child, so no `Agent` hook ran on it. A rewrite that makes
+// it start one child would start a child that no `Agent` guard saw, which
+// Claude Code never allows: there a rewrite cannot change the tool that runs.
+// A foreign tool named `subagent` is not pi-subagents', so its rewrite stays
+// as given (D-RG4-01).
+async function startsUnseenAgentCall(
+  event: ToolCallEvent & HookToolFacts,
+  rewritten: Record<string, unknown>,
+  context: HookAdapterContext,
+): Promise<boolean> {
+  return (
+    event.hookAgentCall === undefined &&
+    event.toolName === SUBAGENT_TOOL_NAME &&
+    rewritten !== event.input &&
+    isAgentSubagentCall(rewritten) &&
+    (await context.tools.agentTool(event.toolName))
+  );
+}
+
+// Shows one hook notice from an adapter, a foreground child's in the main
+// session (D-FCH-02). With no Pi API there is no run to open, so it shows
+// nothing; a notice that fails to show is debug-logged after `failed` and
+// never fails the event.
 function showAdapterNotice(context: HookAdapterContext, notice: string, failed: string): void {
   if (context.pi === undefined) {
     return;
   }
 
   try {
-    const run = openNotificationRun(context.pi, { kind: "hook" });
-    notifyHookNotice(context.ctx, run, notice);
+    const host = context.runtime.host({ pi: context.pi, ctx: context.ctx });
+    const run = openNotificationRun(host.pi, { kind: "hook" });
+    notifyHookNotice(host.ctx, run, notice);
   } catch (error: unknown) {
     hookDebugLog(`${failed}: ${errorMessage(error)}`);
   }
@@ -408,6 +446,7 @@ export async function adaptToolCallResult(
     case "block":
       return {
         block: true,
+        ...(result.endsTurn === true ? { terminate: true } : {}),
         reason: hookErrorText(
           hookEventLabel("PreToolUse", event.toolName),
           result.reason,
@@ -565,7 +604,7 @@ export function adaptPreCompactResult(
  * gives no part.
  */
 export function hookContextPart(
-  claudeEvent: "SessionStart" | PromptContextEvent,
+  claudeEvent: "SessionStart" | "SubagentStart" | "PostModelSwitch" | PromptContextEvent,
   values: readonly string[],
 ): { readonly type: "text"; readonly text: string } | undefined {
   const texts = values.filter((text) => text.trim().length > 0);

@@ -182,6 +182,57 @@ export const PLUGIN_INSTALL_FIXTURES: FixtureMap = {
       },
     },
 
+    // D-RG1-02: a hook names a handler type that Claude Code does not run on
+    // its event. One reason per plugin, and the row stays severity info.
+    "success-with-hook-type-mismatch": {
+      pi: piWithBothLoaded(),
+      message: {
+        marketplaces: [
+          {
+            name: "official",
+            scope: "user",
+            plugins: [
+              {
+                status: "installed",
+                severity: "info",
+                needsReload: true,
+                name: "helper",
+                version: "1.0.0",
+                dependencies: [],
+                reasons: ["hook type mismatch"],
+              },
+            ],
+          },
+        ],
+      },
+    },
+
+    // D-RG3-02: a PostModelSwitch matcher matches no Claude Code model name.
+    // The hook still runs; one reason per plugin, and the row stays severity
+    // info.
+    "success-with-hook-matcher-mismatch": {
+      pi: piWithBothLoaded(),
+      message: {
+        marketplaces: [
+          {
+            name: "official",
+            scope: "user",
+            plugins: [
+              {
+                status: "installed",
+                severity: "info",
+                needsReload: true,
+                name: "helper",
+                version: "1.0.0",
+                dependencies: [],
+                reasons: ["hook matcher mismatch"],
+              },
+            ],
+          },
+        ],
+      },
+    },
+
     // WR-03: a `--partial` install succeeds with one or more components dropped
     // (the resolver's `partially-available` arm) -- the success row is
     // `(partially-installed)`. The partially-available arm still stages the SUPPORTED

@@ -23,8 +23,8 @@ Feature: Hook compaction
       | Summary A. |                |
     When the user prompts "hello"
     Then the hooks record these runs:
-      | event       | session | trigger | compact summary                                                          | cwd           | transcript path | arguments | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                        | CLAUDE_PLUGIN_DATA                                         | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE |
-      | PostCompact | first   | auto    | No prior history.\n\n---\n\n**Turn Context (split turn):**\n\nSummary A. | {project dir} |                 | post      | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          |
+      | event       | session | trigger | compact summary                                                          | cwd           | transcript path | arguments | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                        | CLAUDE_PLUGIN_DATA                                         | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE | CLAUDE_CODE_CHILD_SESSION | CLAUDE_PID |
+      | PostCompact | first   | auto    | No prior history.\n\n---\n\n**Turn Context (split turn):**\n\nSummary A. | {project dir} |                 | post      | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
 
   Scenario: After a manual compaction one notice lists how each PostCompact hook ended
     Given pi keeps only one recent token when the hooks session compacts
@@ -56,6 +56,39 @@ Feature: Hook compaction
       | severity | text |
       | info     | PostCompact [${CLAUDE_PLUGIN_ROOT}/hooks/slow.sh] failed: Hook cancelled\nPostCompact [${CLAUDE_PLUGIN_ROOT}/hooks/saved.sh] completed successfully: notes saved\nPostCompact [${CLAUDE_PLUGIN_ROOT}/hooks/quiet.sh] completed successfully\nPostCompact [${CLAUDE_PLUGIN_ROOT}/hooks/json.sh] completed successfully: {"systemMessage":"compacted","continue":false}\nPostCompact [${CLAUDE_PLUGIN_ROOT}/hooks/broken.sh] failed: disk full\nPostCompact [${CLAUDE_PLUGIN_ROOT}/hooks/refused.sh] failed: not now\nPostCompact [${CLAUDE_PLUGIN_ROOT}/hooks/strict.sh] failed: failed; blocking because onFailure is "block"\nboom\nPostCompact [${CLAUDE_PLUGIN_ROOT}/hooks/tagged.sh note] completed successfully |
 
+  Scenario: After a manual compaction the notice lists each PostCompact HTTP hook
+    Given pi keeps only one recent token when the hooks session compacts
+    Given pi runs with the scripted model
+    Given the http hook server listens for requests
+    Given the http hook server answers at "/message" with status 200 and "application/json" containing '{"systemMessage":"compacted"}'
+    Given the http hook server answers at "/quiet" with status 200 and "application/json" containing ""
+    Given the http hook server answers at "/blocked" with status 200 and "application/json" containing '{"decision":"block","reason":"not now"}'
+    Given the http hook server answers at "/down" with status 500 and "text/plain" containing "disk full"
+    Given the http hook server answers at "/strict" with status 500 and "text/plain" containing "disk full"
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has these http hooks:
+      | name    | event       | matcher | type | url                        | on failure |
+      | message | PostCompact | *       | http | {http hook server}/message |            |
+      | quiet   | PostCompact | *       | http | {http hook server}/quiet   |            |
+      | blocked | PostCompact | *       | http | {http hook server}/blocked |            |
+      | down    | PostCompact | *       | http | {http hook server}/down    |            |
+      | strict  | PostCompact | *       | http | {http hook server}/strict  | block      |
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply      |
+      | Hello.     |
+      | Summary A. |
+    Given the user has prompted "hello" with the hooks recording
+    When the user compacts the session with the hooks recording
+    Then the hooks show the user these messages:
+      | severity | text |
+      | info     | PostCompact [http://{http hook host}/message] completed successfully: {"systemMessage":"compacted"}\nPostCompact [http://{http hook host}/quiet] completed successfully\nPostCompact [http://{http hook host}/blocked] completed successfully: not now\nPostCompact [http://{http hook host}/down] failed: HTTP 500 from http://{http hook host}/down\nPostCompact [http://{http hook host}/strict] failed: failed; blocking because onFailure is "block"\nHTTP 500 from http://{http hook host}/strict |
+
   Scenario: An automatic compaction shows nothing for a PostCompact hook that exits 2
     Given pi keeps only one recent token when the hooks session compacts
     Given pi runs with the scripted model
@@ -75,8 +108,8 @@ Feature: Hook compaction
       | Summary A. |                |
     When the user prompts "hello"
     Then the hooks record these runs:
-      | event       | session | trigger | compact summary                                                          | cwd           | transcript path | arguments | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                        | CLAUDE_PLUGIN_DATA                                         | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE |
-      | PostCompact | first   | auto    | No prior history.\n\n---\n\n**Turn Context (split turn):**\n\nSummary A. | {project dir} |                 | refused   | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          |
+      | event       | session | trigger | compact summary                                                          | cwd           | transcript path | arguments | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                        | CLAUDE_PLUGIN_DATA                                         | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE | CLAUDE_CODE_CHILD_SESSION | CLAUDE_PID |
+      | PostCompact | first   | auto    | No prior history.\n\n---\n\n**Turn Context (split turn):**\n\nSummary A. | {project dir} |                 | refused   | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
     Then the hooks show the user no messages
 
   Scenario: A compaction after a context overflow runs PostCompact with trigger auto
@@ -102,8 +135,8 @@ Feature: Hook compaction
     Given the user has prompted "hello" with the hooks recording
     When the user prompts "again"
     Then the hooks record these runs:
-      | event       | session | trigger | compact summary                                                   | cwd           | transcript path | arguments | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                        | CLAUDE_PLUGIN_DATA                                         | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE |
-      | PostCompact | first   | auto    | Summary A.\n\n---\n\n**Turn Context (split turn):**\n\nSummary B. | {project dir} |                 | post      | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          |
+      | event       | session | trigger | compact summary                                                   | cwd           | transcript path | arguments | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                        | CLAUDE_PLUGIN_DATA                                         | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE | CLAUDE_CODE_CHILD_SESSION | CLAUDE_PID |
+      | PostCompact | first   | auto    | Summary A.\n\n---\n\n**Turn Context (split turn):**\n\nSummary B. | {project dir} |                 | post      | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
 
   Scenario: A trigger matcher auto selects the PostCompact run of an automatic compaction
     Given pi keeps only one recent token when the hooks session compacts
@@ -125,8 +158,8 @@ Feature: Hook compaction
       | Summary A. |                |
     When the user prompts "hello"
     Then the hooks record these runs:
-      | event       | session | trigger | compact summary                                                          | cwd           | transcript path | arguments | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                        | CLAUDE_PLUGIN_DATA                                         | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE |
-      | PostCompact | first   | auto    | No prior history.\n\n---\n\n**Turn Context (split turn):**\n\nSummary A. | {project dir} |                 | post-auto | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          |
+      | event       | session | trigger | compact summary                                                          | cwd           | transcript path | arguments | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                        | CLAUDE_PLUGIN_DATA                                         | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE | CLAUDE_CODE_CHILD_SESSION | CLAUDE_PID |
+      | PostCompact | first   | auto    | No prior history.\n\n---\n\n**Turn Context (split turn):**\n\nSummary A. | {project dir} |                 | post-auto | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
 
   Scenario: The prompt after a compaction whose PostCompact hooks fail reaches the model without their output
     Given pi keeps only one recent token when the hooks session compacts

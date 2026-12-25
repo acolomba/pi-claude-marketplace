@@ -22,7 +22,10 @@ import {
   removeHookConfig,
 } from "../../../extensions/pi-claude-marketplace/bridges/hooks/stage.ts";
 import { locationsFor } from "../../../extensions/pi-claude-marketplace/persistence/locations.ts";
-import { SymlinkRefusedError } from "../../../extensions/pi-claude-marketplace/shared/path-safety.ts";
+import {
+  PathContainmentError,
+  SymlinkRefusedError,
+} from "../../../extensions/pi-claude-marketplace/shared/path-safety.ts";
 
 import type { HooksTreeInspector } from "../../../extensions/pi-claude-marketplace/bridges/hooks/stage.ts";
 import type { Dirent, Stats } from "node:fs";
@@ -110,6 +113,7 @@ test("writes when the plugin hooks subtree is absent", async () => {
       pluginName: PLUGIN,
       pluginRoot: normalizedPluginRoot,
       hooksValue: {},
+      namedFiles: [],
     });
     const storedBytes = await readFile(expectedPath, "utf8");
     const sourceHooksState = await stat(path.join(normalizedPluginRoot, "hooks")).then(
@@ -142,6 +146,7 @@ test("writes when the plugin hooks path is not a directory", async () => {
       pluginName: PLUGIN,
       pluginRoot: normalizedPluginRoot,
       hooksValue: {},
+      namedFiles: [],
     });
     const sourceBytes = await readFile(hooksPath, "utf8");
     const storedBytes = await readFile(expectedPath, "utf8");
@@ -174,6 +179,7 @@ test("walks ordinary nested hook directories without changing their files", asyn
       pluginName: PLUGIN,
       pluginRoot: normalizedPluginRoot,
       hooksValue: {},
+      namedFiles: [],
     });
     const sourceConfigBytes = await readFile(hookConfigPath, "utf8");
     const sourceScriptBytes = await readFile(nestedScriptPath, "utf8");
@@ -219,6 +225,7 @@ test("treats an in-tree directory link as a safe traversal boundary", async () =
       pluginName: PLUGIN,
       pluginRoot: normalizedPluginRoot,
       hooksValue: {},
+      namedFiles: [],
     });
     const storedBytes = await readFile(expectedPath, "utf8");
 
@@ -253,6 +260,7 @@ test("rejects a direct directory link that escapes the plugin root", async () =>
         pluginName: PLUGIN,
         pluginRoot: normalizedPluginRoot,
         hooksValue: {},
+        namedFiles: [],
       });
     } catch (error) {
       rejection = error;
@@ -315,6 +323,7 @@ test("rejects a buried directory link that escapes the plugin root", async () =>
         pluginName: PLUGIN,
         pluginRoot: normalizedPluginRoot,
         hooksValue: {},
+        namedFiles: [],
       });
     } catch (error) {
       rejection = error;
@@ -407,6 +416,7 @@ test("uses the unreadable target marker when the required inspector cannot read 
         pluginName: PLUGIN,
         pluginRoot: normalizedPluginRoot,
         hooksValue: HOOKS_VALUE,
+        namedFiles: [],
       });
     } catch (error) {
       rejection = error;
@@ -491,6 +501,7 @@ test("preserves an in-tree symlink refusal when a resolved target becomes a link
         pluginName: PLUGIN,
         pluginRoot: normalizedPluginRoot,
         hooksValue: HOOKS_VALUE,
+        namedFiles: [],
       });
     } catch (error) {
       rejection = error;
@@ -579,6 +590,7 @@ test("propagates a path walk failure caused by a resolved target replacement", a
         pluginName: PLUGIN,
         pluginRoot: normalizedPluginRoot,
         hooksValue: HOOKS_VALUE,
+        namedFiles: [],
       });
     } catch (error) {
       rejection = error;
@@ -629,6 +641,7 @@ test("propagates an unexpected hook directory read failure unchanged", async () 
         pluginName: PLUGIN,
         pluginRoot: normalizedPluginRoot,
         hooksValue: HOOKS_VALUE,
+        namedFiles: [],
       });
     } catch (error) {
       rejection = error;
@@ -684,6 +697,7 @@ test("propagates an unexpected hook entry inspection failure unchanged", async (
         pluginName: PLUGIN,
         pluginRoot: normalizedPluginRoot,
         hooksValue: HOOKS_VALUE,
+        namedFiles: [],
       });
     } catch (error) {
       rejection = error;
@@ -715,6 +729,7 @@ test("writes hooks.json and returns its absolute path", async () => {
       pluginName: PLUGIN,
       pluginRoot: normalizedPluginRoot,
       hooksValue: HOOKS_VALUE,
+      namedFiles: [],
     });
     const storedBytes = await readFile(expectedPath, "utf8");
     const stagedEntries = await readdir(path.dirname(expectedPath));
@@ -725,6 +740,111 @@ test("writes hooks.json and returns its absolute path", async () => {
     assert.strictEqual(storedBytes, EXPECTED_HOOKS_BYTES);
     assert.deepStrictEqual(stagedEntries, ["hooks.json"]);
     assert.strictEqual(relativeStagePath, path.join("acme", "hooks.json"));
+  } finally {
+    await rm(scopeRoot, { recursive: true, force: true, maxRetries: 3 });
+  }
+});
+
+test("HSRC-02: writes when each named hooks file is a regular file inside the plugin root", async () => {
+  const { locations, pluginRoot, scopeRoot } = await allocateCasePaths("hooks-stage-named-");
+  try {
+    // arrange
+    await mkdir(path.join(pluginRoot, "extra"), { recursive: true });
+    await writeFile(path.join(pluginRoot, "extra", "hooks.json"), "{}\n");
+    const normalizedPluginRoot = await realpath(pluginRoot);
+    const expectedPath = path.join(locations.hooksDir, PLUGIN, "hooks.json");
+
+    // act
+    const write = await writeHookConfig({
+      locations,
+      pluginName: PLUGIN,
+      pluginRoot: normalizedPluginRoot,
+      hooksValue: HOOKS_VALUE,
+      namedFiles: ["extra/hooks.json"],
+    });
+    const storedBytes = await readFile(expectedPath, "utf8");
+
+    // assert
+    assert.deepStrictEqual(write, { written: true, path: expectedPath });
+    assert.strictEqual(storedBytes, EXPECTED_HOOKS_BYTES);
+  } finally {
+    await rm(scopeRoot, { recursive: true, force: true, maxRetries: 3 });
+  }
+});
+
+test("HSRC-02 / NFR-10: refuses a named hooks file that is a symbolic link and writes nothing", async () => {
+  const { externalRoot, locations, pluginRoot, scopeRoot } =
+    await allocateCasePaths("hooks-stage-named-link-");
+  try {
+    // arrange
+    await mkdir(pluginRoot, { recursive: true });
+    await mkdir(externalRoot, { recursive: true });
+    const normalizedPluginRoot = await realpath(pluginRoot);
+    const externalFile = path.join(await realpath(externalRoot), "hooks.json");
+    await writeFile(externalFile, "{}\n");
+    const linkPath = path.join(normalizedPluginRoot, "extra.json");
+    await symlink(externalFile, linkPath);
+    const expectedStagePath = path.join(locations.hooksDir, PLUGIN, "hooks.json");
+    let rejection: unknown;
+
+    // act
+    try {
+      await writeHookConfig({
+        locations,
+        pluginName: PLUGIN,
+        pluginRoot: normalizedPluginRoot,
+        hooksValue: HOOKS_VALUE,
+        namedFiles: ["extra.json"],
+      });
+    } catch (error) {
+      rejection = error;
+    }
+
+    const stagedState = await stat(expectedStagePath).then(() => "present", filesystemErrorCode);
+
+    // assert
+    assert.ok(rejection instanceof SymlinkRefusedError);
+    assert.strictEqual(rejection.linkPath, linkPath);
+    assert.strictEqual(stagedState, "ENOENT");
+  } finally {
+    await rm(scopeRoot, { recursive: true, force: true, maxRetries: 3 });
+  }
+});
+
+test("HSRC-02 / NFR-10: refuses a named hooks file outside the plugin root and writes nothing", async () => {
+  const { locations, pluginRoot, scopeRoot } = await allocateCasePaths("hooks-stage-named-out-");
+  try {
+    // arrange
+    await mkdir(pluginRoot, { recursive: true });
+    const normalizedPluginRoot = await realpath(pluginRoot);
+    const expectedStagePath = path.join(locations.hooksDir, PLUGIN, "hooks.json");
+    let rejection: unknown;
+
+    // act
+    try {
+      await writeHookConfig({
+        locations,
+        pluginName: PLUGIN,
+        pluginRoot: normalizedPluginRoot,
+        hooksValue: HOOKS_VALUE,
+        namedFiles: ["../outside.json"],
+      });
+    } catch (error) {
+      rejection = error;
+    }
+
+    const stagedState = await stat(expectedStagePath).then(() => "present", filesystemErrorCode);
+
+    // assert
+    assert.ok(rejection instanceof PathContainmentError);
+    assert.deepStrictEqual(
+      { parent: rejection.parent, child: rejection.child },
+      {
+        parent: normalizedPluginRoot,
+        child: path.resolve(normalizedPluginRoot, "../outside.json"),
+      },
+    );
+    assert.strictEqual(stagedState, "ENOENT");
   } finally {
     await rm(scopeRoot, { recursive: true, force: true, maxRetries: 3 });
   }
@@ -744,6 +864,7 @@ test("writes the same bytes when the hook config is staged twice", async () => {
       pluginName: PLUGIN,
       pluginRoot: normalizedPluginRoot,
       hooksValue: HOOKS_VALUE,
+      namedFiles: [],
     });
     const firstBytes = await readFile(expectedPath, "utf8");
     const secondWrite = await writeHookConfig({
@@ -751,6 +872,7 @@ test("writes the same bytes when the hook config is staged twice", async () => {
       pluginName: PLUGIN,
       pluginRoot: normalizedPluginRoot,
       hooksValue: HOOKS_VALUE,
+      namedFiles: [],
     });
     const secondBytes = await readFile(expectedPath, "utf8");
 
@@ -775,6 +897,7 @@ test("removes an existing staged plugin directory", async () => {
       pluginName: PLUGIN,
       pluginRoot: normalizedPluginRoot,
       hooksValue: HOOKS_VALUE,
+      namedFiles: [],
     });
     const expectedDirectory = path.join(locations.hooksDir, PLUGIN);
 
@@ -822,6 +945,7 @@ test("rejects an unsafe plugin name before writing", async () => {
         pluginName: "../escape",
         pluginRoot: normalizedPluginRoot,
         hooksValue: HOOKS_VALUE,
+        namedFiles: [],
       }),
       (error: unknown) => {
         assert.ok(error instanceof Error);

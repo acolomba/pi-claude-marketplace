@@ -12,8 +12,8 @@
 // `installable: false` (e.g. unsupported hooks, persistence-vs-disk
 // disagreement) still enumerates components from disk via
 // `composeResolvedComponents` on the not-installable variant -- both
-// variants carry symmetric `componentPaths` / `mcpServers` /
-// `hooksConfigPath`.
+// variants carry symmetric `componentPaths` / `mcpServers`, and the hooks
+// line comes from the composed `hooksValue` of every hook source (HSRC-05).
 //
 // RSTA-01 / RSTA-04 / RSTA-05 / RSTA-06 / D-80-04: a git source (url /
 // git-subdir / github) is classified from its fs-only clone/mirror
@@ -25,7 +25,6 @@
 // that warm `pluginRoot`. Reading the warm clone is fs-only -- never a
 // fetch -- so NFR-5 holds.
 
-import { homedir } from "node:os";
 import path from "node:path";
 
 import { discoverPluginAgents } from "../../bridges/agents/index.ts";
@@ -41,18 +40,22 @@ import {
   resolveContainedComponentPath,
 } from "../../domain/component-paths.ts";
 import { BUCKET_A_EVENTS } from "../../domain/components/hook-events.ts";
+import { isClaudeHookEvent } from "../../domain/components/hooks/claude-hook-events.ts";
+import {
+  type AgentHookFlags,
+  needsPiSubagents,
+} from "../../domain/components/hooks/pi-subagents-need.ts";
 import {
   hookSummaryEntriesFromPersisted,
-  parseHooksConfig,
   projectHookSummaryEntries,
-  type DroppedHook,
-  type HookConfigParseResult,
 } from "../../domain/components/hooks.ts";
 import {
   isRenderableDependencyToken,
   parseDeclaredDependencies,
   type DeclaredDependency,
 } from "../../domain/dependencies.ts";
+import { forkFrontmatterOf } from "../../domain/fork-plan.ts";
+import { httpHookHosts } from "../../domain/hooks-resolution.ts";
 import {
   copyManifestBoundary,
   inPlaceManifestBoundary,
@@ -60,10 +63,11 @@ import {
 import { lookupDeclaredPlugin } from "../../domain/manifest-lookup.ts";
 import { MANIFEST_CANDIDATES } from "../../domain/manifest-path.ts";
 import { loadMarketplaceManifest, type MarketplaceManifest } from "../../domain/manifest.ts";
-import { profileFor } from "../../domain/mcp-implementation.ts";
+import { hasMcpToolHook, profileFor } from "../../domain/mcp-implementation.ts";
 import { type DroppedMcpServer } from "../../domain/mcp-server-features.ts";
 import { assertRecordedMarketplaceName, mcpServerDisplayName } from "../../domain/name.ts";
 import { resolutionFor, resolveStrict } from "../../domain/plugin-resolver.ts";
+import { parseSkillSourceFrontmatter } from "../../domain/skill-source-frontmatter.ts";
 import {
   parsePluginSource,
   type GitBackedSource,
@@ -73,6 +77,7 @@ import {
 import { rowClaimsInstallDisabled } from "../../domain/unsupported-components.ts";
 import { resolveOptions, type UserConfigSchema } from "../../domain/user-config.ts";
 import { declaredVersionWithPin, shaVersion } from "../../domain/version.ts";
+import { forMessage } from "../../domain/workflow-script.ts";
 import { locationsFor, type ScopedLocations } from "../../persistence/locations.ts";
 import {
   isRecordedButDisabled,
@@ -84,6 +89,7 @@ import {
 } from "../../persistence/state-io.ts";
 import { workflowDirsRelation } from "../../persistence/workflow-dirs.ts";
 import { mcpStatusLookup } from "../../platform/mcp-status.ts";
+import { stripBom } from "../../shared/bom.ts";
 import { companionRequirements, type McpDependency } from "../../shared/concerns/soft-dep.ts";
 import { hookDebugLog } from "../../shared/debug-log.ts";
 import {
@@ -146,11 +152,16 @@ import {
 } from "./info.messaging.ts";
 import { readRecordMcpVerdict } from "./mcp-verdict-read.ts";
 import { mcpDependencyOf, recordMcpDependency } from "./mcp-verdict.ts";
-import { resolveDeclaredPluginVersion } from "./shared.ts";
+import {
+  hookMatcherMismatchText,
+  hookTypeMismatchText,
+  resolveDeclaredPluginVersion,
+} from "./shared.ts";
 
-import type { ActiveMcpImplementation } from "../../domain/mcp-implementation.ts";
+import type { ActiveMcpImplementation, McpToolHookFlags } from "../../domain/mcp-implementation.ts";
 import type {
   GitPluginRootResult,
+  MaterializablePlugin,
   RefusedListedSkillPath,
   ResolveContext,
   ResolvedPluginInstallable,
@@ -237,6 +248,8 @@ export interface GetPluginInfoOptions {
  * directory entries so file-kind classification remains in this module.
  */
 export interface PluginInfoReader {
+  /** Resolves a local tree using the same path and cached Git context as the strict resolver. */
+  readonly resolvePlugin?: typeof resolveStrict;
   readonly readTextFile: (filePath: string) => Promise<string>;
   readonly listDirectory: (directoryPath: string) => Promise<readonly Dirent[]>;
   /** Follows symlinks; true only for a regular file. */
@@ -371,22 +384,34 @@ function nameFromEntry(
   return entry.isFile() && entry.name.endsWith(".md") ? entry.name.slice(0, -3) : undefined;
 }
 
+/** A listed component's name and the file its frontmatter is read from. */
+type ComponentFile = readonly [name: string, file: string];
+
+/** D-RG6-07: the file that holds a listed component's frontmatter. */
+function componentFile(abs: string, name: string, kind: NamedComponentKind): string {
+  return kind === "skills" ? path.join(abs, name, "SKILL.md") : path.join(abs, `${name}.md`);
+}
+
 /**
- * D-PG4-01: the names one declared directory contributes. A skills directory
+ * D-PG4-01: the names one declared directory contributes, each with the file
+ * that holds its frontmatter (D-RG6-07). A skills directory
  * whose entries hold a regular file `SKILL.md` is itself one skill, named by
  * its folder, as the skills bridge's `isSelfSkillDir` reads it; a `SKILL.md`
  * directory or link does not count.
  */
-function componentNamesFromEntries(
+function componentFilesFromEntries(
   abs: string,
   entries: readonly { name: string; isDirectory(): boolean; isFile(): boolean }[],
   kind: NamedComponentKind,
-): readonly string[] {
+): readonly ComponentFile[] {
   if (kind === "skills" && entries.some((entry) => entry.name === "SKILL.md" && entry.isFile())) {
-    return [path.basename(abs)];
+    return [[path.basename(abs), path.join(abs, "SKILL.md")]];
   }
 
-  return entries.flatMap((entry) => nameFromEntry(entry, kind) ?? []);
+  return entries.flatMap((entry) => {
+    const name = nameFromEntry(entry, kind);
+    return name === undefined ? [] : [[name, componentFile(abs, name, kind)] as const];
+  });
 }
 
 /**
@@ -426,7 +451,8 @@ async function readEntriesOrMissing(
 
 /**
  * Walk one or more component-kind DIRECTORIES (relative to the plugin
- * root) and accumulate the per-kind component NAMES.
+ * root) and accumulate the per-kind component NAMES, each with the file that
+ * holds its frontmatter (D-RG6-07).
  *
  * For each declared directory:
  *   - skills:   a directory that holds a regular `SKILL.md` is one skill
@@ -442,26 +468,56 @@ async function readEntriesOrMissing(
  * failure propagates so the row builder can classify via
  * `narrowProbeError` and surface a `{permission denied}` / `{unreadable}`
  * reason rather than silently rendering as "no components". The
- * renderer requires PRE-SORTED arrays; this helper sorts before
- * returning.
+ * renderer requires PRE-SORTED arrays; `componentNames` sorts them.
  */
-async function discoverComponentNames(
+async function discoverComponentFiles(
   reader: PluginInfoReader,
   pluginRoot: string,
   componentDirs: readonly string[],
   kind: NamedComponentKind,
-): Promise<readonly string[]> {
-  const names = new Set<string>();
+): Promise<ReadonlyMap<string, string>> {
+  const found: ComponentFile[] = [];
   for (const rel of componentDirs) {
     const abs = path.isAbsolute(rel) ? rel : path.join(pluginRoot, rel);
     // eslint-disable-next-line no-await-in-loop -- bounded by the declared component dirs, one readdir each
     const entries = await readEntriesOrEmpty(reader, abs);
-    for (const name of componentNamesFromEntries(abs, entries, kind)) {
-      names.add(name);
-    }
+    found.push(...componentFilesFromEntries(abs, entries, kind));
   }
 
-  return [...names].sort((a, b) => a.localeCompare(b, undefined, { sensitivity: "base" }));
+  // The first directory that lists a name keeps it: the map is built in
+  // reverse, so an earlier entry overwrites a later one.
+  found.reverse();
+  return new Map(found);
+}
+
+/** The sorted names of `files`, as `discoverComponentFiles` found them. */
+function componentNames(files: ReadonlyMap<string, string>): readonly string[] {
+  return sortComponentNames([...files.keys()]);
+}
+
+/**
+ * D-RG6-07: whether a listed skill or command file's frontmatter forks. A
+ * file that does not read or does not parse forks nothing, as the bridges
+ * stage such a file with no fork.
+ */
+async function fileForks(reader: PluginInfoReader, file: string): Promise<boolean> {
+  try {
+    const { frontmatter } = parseSkillSourceFrontmatter(
+      stripBom(await reader.readTextFile(file)),
+    ).parsed;
+    return forkFrontmatterOf(frontmatter) !== undefined;
+  } catch {
+    return false;
+  }
+}
+
+/** D-RG6-07: how many of the listed skill and command files fork. */
+async function forkingFileCount(
+  reader: PluginInfoReader,
+  files: readonly string[],
+): Promise<number> {
+  const forks = await Promise.all(files.map((file) => fileForks(reader, file)));
+  return forks.filter(Boolean).length;
 }
 
 /** D-01-30: a resolved sha renders short-formed to its first seven characters. */
@@ -746,7 +802,9 @@ async function readOwnManifestDependencies(
  * (matcher-group granularity), so the dropped block mirrors the supported
  * block's one-line-per-group convention (FSTAT-07 dropped-component detail).
  */
-function projectDroppedHookEntries(dropped: readonly DroppedHook[]): readonly HookSummaryEntry[] {
+function projectDroppedHookEntries(
+  dropped: NonNullable<MaterializablePlugin["droppedHooks"]>,
+): readonly HookSummaryEntry[] {
   const entries: HookSummaryEntry[] = [];
   const seen = new Set<string>();
   for (const drop of dropped) {
@@ -774,89 +832,13 @@ function projectDroppedHookEntries(dropped: readonly DroppedHook[]): readonly Ho
 }
 
 /**
- * MATCH-03 projectRoot fallback: the info surface's one `parseHooksConfig`
- * invocation, mirroring the resolver's `readStandaloneHooks` call site.
- *
- * `skipIfMap: true` short-circuits the `if`-predicate side-Map, so `compileIf`
- * is never invoked and `ifCtx` is never read -- the info surface consumes only
- * the parsed value. The context is nonetheless built from a REAL `cwd` supplied
- * by the caller rather than fabricated here, so the day `skipIfMap` is dropped
- * there is ONE place that decides which project root predicates compile
- * against.
- */
-function parseHooksForInfo(raw: string, cwd: string): HookConfigParseResult<null> {
-  const ifCtx = { homedir: homedir(), cwd, projectRoot: cwd };
-  // `skipIfMap: true` means the compiler is never invoked, so a bound builtin
-  // stands in for it: an arrow literal here would be a function no test can
-  // reach, and direct coverage counts functions.
-  const noopCompileIf = JSON.parse.bind(JSON, "null") as () => null;
-  return parseHooksConfig(raw, ifCtx, noopCompileIf, { skipIfMap: true });
-}
-
-/**
- * Read & re-parse `<pluginRoot>/<resolved.hooksConfigPath>` from disk
- * and project to `HookSummaryEntry[]`. The resolver discards the parsed
- * value (it only records `hooksConfigPath`), so the info renderer must
- * re-open the file at info-render time. Returns `undefined` when the
- * file has no `hooksConfigPath` (the plugin declares no hooks). A defensive
- * re-parse failure projects through empty defaults, so the renderer omits the
- * hooks block.
- *
- * PHOOK-05 / D-71-05: `parseHooksConfig` returns the FILTERED supported
- * subset as `value` plus the `dropped` enumeration. For a partially-available
- * plugin the row records `hooksConfigPath`, so info routes HERE (the strict
- * reader) rather than the lenient bail reader -- the dropped enumeration
- * must therefore render on THIS path or it vanishes. The supported entries
- * render plain (declaration order); the dropped entries render
- * `(unsupported)`-suffixed afterwards, re-derived from the SAME pure parse
- * (no separate threading -- the partition is deterministic).
- *
- * I/O failures (EACCES / ENOENT after resolve) PROPAGATE so the row
- * builder's outer catch can classify via the existing `narrowProbeError`
- * ladder unchanged. The error never reaches the user as a hooks-specific
- * REASON -- it surfaces as the same `{permission denied}` / `{unreadable}`
- * the other component-kind probes emit.
- */
-async function readHookSummaryEntries(
-  reader: PluginInfoReader,
-  pluginRoot: string,
-  hooksConfigPath: string,
-): Promise<readonly HookSummaryEntry[] | undefined> {
-  const raw = await reader.readTextFile(path.join(pluginRoot, hooksConfigPath));
-  // The manifest-backed call chain that reaches this reader does not thread the
-  // command's `cwd` (only `ScopedLocations`, which does not carry one), so the
-  // process cwd stands in. Inert today -- `parseHooksForInfo` never reads the
-  // context -- but it is the one site that would need the real cwd if
-  // `skipIfMap` were ever dropped.
-  const result = parseHooksForInfo(raw, process.cwd());
-  if (!result.ok) {
-    // The re-parse failure itself is already logged inside `parseHooksConfig`;
-    // this call-site log adds the plugin path context that generic message
-    // lacks.
-    hookDebugLog(
-      `info: hooks re-parse failed for ${path.join(pluginRoot, hooksConfigPath)}: ${result.reason}`,
-    );
-  }
-
-  const parsed = { value: {}, dropped: [], ...result };
-  const supported = projectHookSummaryEntries(parsed.value);
-  const dropped = projectDroppedHookEntries(parsed.dropped);
-  return [...supported, ...dropped];
-}
-
-/**
  * INFO-05 / HOOK-01: best-effort hooks reader for the info surface ONLY.
- * Runs whenever `resolved.hooksConfigPath === undefined`, which covers
- * two distinct cases: (a) the resolver bailed on supportability (the
- * strict parser flipped `installable: false` because declared events
- * fall outside bucket A, the matcher-supportability gate refused, etc.)
- * and (b) the plugin declares no hooks file at all -- `hooks/hooks.json`
- * does not exist on disk. Case (b) is handled harmlessly by the ENOENT
- * branch below, which returns `undefined` and the row simply omits the
- * `hooks:` block. The strict resolver-side parser
- * (`domain/components/hooks.ts::parseHooksConfig`, HOOK-01) is unchanged
- * -- install correctness is non-negotiable; this helper is a READ-ONLY
- * info-surface augmentation that never feeds the install path.
+ * Runs only for the stand-in of an unavailable plugin that carries no
+ * declared hook events (`lenientHooksFile`), such as a plugin that a
+ * malformed source refused. Every other arm takes its hooks line from the
+ * resolver (HSRC-05). When `hooks/hooks.json` does not exist, it returns
+ * `undefined` and the row omits the `hooks:` block. It never feeds the
+ * install path.
  *
  * Returns one lenient entry per declared event whose `groups` array is
  * non-empty (entries with an empty / whitespace-only event key are
@@ -864,8 +846,7 @@ async function readHookSummaryEntries(
  * as a blank row), with `supported` set to the bucket-A membership of
  * the event key.
  *
- * Error contract -- parity with `readEntriesOrEmpty` and with the
- * strict sibling `readHookSummaryEntries`: ENOENT / ENOTDIR / SyntaxError
+ * Error contract, as `readEntriesOrEmpty`: ENOENT / ENOTDIR / SyntaxError
  * / wrong-shape collapse to `undefined`; EACCES / EPERM / EIO and every
  * other programmer-bug throw PROPAGATE to the row builder's outer catch
  * for classification via `narrowProbeError`. NFR-5: reads
@@ -895,25 +876,22 @@ async function readLenientHookSummary(
     return undefined;
   }
 
-  const entries: HookSummaryEntry[] = [];
-  for (const [eventName, groups] of Object.entries(hooks)) {
-    if (eventName.trim().length === 0) {
-      continue;
-    }
+  const events = Object.entries(hooks)
+    .filter(
+      ([event, groups]: [string, unknown]) =>
+        event.trim().length > 0 && Array.isArray(groups) && groups.length > 0,
+    )
+    .map(([event]) => event);
+  return events.length === 0 ? undefined : lenientHookEntries(events);
+}
 
-    const groupCount = Array.isArray(groups) ? groups.length : 0;
-    if (groupCount === 0) {
-      continue;
-    }
-
-    entries.push({
-      kind: "lenient",
-      event: eventName,
-      supported: BUCKET_A_EVENTS_SET.has(eventName),
-    });
-  }
-
-  return entries.length === 0 ? undefined : entries;
+/** INFO-05: one lenient line per event, flagged by its bucket-A membership. */
+function lenientHookEntries(events: readonly string[]): readonly HookSummaryEntry[] {
+  return events.map((event) => ({
+    kind: "lenient",
+    event,
+    supported: BUCKET_A_EVENTS_SET.has(event),
+  }));
 }
 
 /**
@@ -950,6 +928,78 @@ function parseLenientHooksJson(raw: string): unknown {
   }
 }
 
+/** The hook fields of a resolved plugin, or of an info stand-in for one. */
+interface ResolvedHookFields extends AgentHookFlags, McpToolHookFlags {
+  /** HSRC-05: carried by the materializable arms only. */
+  readonly hooksValue?: MaterializablePlugin["hooksValue"];
+  readonly skillHttpHookHosts?: readonly string[];
+  readonly droppedHooks?: MaterializablePlugin["droppedHooks"];
+  /** HSRC-05: carried by every arm whose composed hooks stage nothing. */
+  readonly hooksDeclaredEvents?: readonly string[];
+  /**
+   * INFO-05: set on the stand-in of an unavailable plugin that carries no
+   * declared events, such as one a malformed source refused.
+   */
+  readonly lenientHooksFile?: true;
+  /** HSRC-02 / D-RG2-02: carried by the stand-in of an unavailable plugin only. */
+  readonly refusal?: string;
+  /** D-CF5-20: the marketplace entry's `hooks` is a path or an array. */
+  readonly hooksEntryFormRefused?: true;
+}
+
+/**
+ * D-RG2-02: the hooks line as info shows it. The plugin writes each event name
+ * and matcher, so every control and format character in them is escaped, as
+ * in a refusal note, and a line break cannot start a line of its own.
+ */
+function shownHookEntries(entries: readonly HookSummaryEntry[]): readonly HookSummaryEntry[] {
+  return entries.map((entry) => {
+    if ("kind" in entry) {
+      return {
+        ...entry,
+        event: forMessage(entry.event),
+        ...(entry.matcher !== undefined && { matcher: forMessage(entry.matcher) }),
+      };
+    }
+
+    return "matcher" in entry ? { ...entry, matcher: forMessage(entry.matcher) } : entry;
+  });
+}
+
+/**
+ * HSRC-05: the hooks line of a resolved plugin, with no file read when the
+ * resolver composed its hooks. `hooksValue` gives the supported groups in
+ * staged order, then the dropped hooks. `hooksDeclaredEvents` gives one
+ * lenient line per event. Only a stand-in with `lenientHooksFile` reads
+ * `hooks/hooks.json`, through the INFO-05 lenient reader.
+ */
+async function hookSummaryEntriesOf(
+  reader: PluginInfoReader,
+  pluginRoot: string,
+  resolved: ResolvedHookFields,
+): Promise<readonly HookSummaryEntry[] | undefined> {
+  if (resolved.hooksValue !== undefined) {
+    return [
+      ...projectHookSummaryEntries(resolved.hooksValue),
+      ...projectDroppedHookEntries(resolved.droppedHooks ?? []),
+    ];
+  }
+
+  // D-RG10-05: a skill can drop hooks even when the plugin stages none.
+  if (resolved.hooksDeclaredEvents !== undefined || resolved.droppedHooks !== undefined) {
+    const events = resolved.hooksDeclaredEvents ?? [];
+    const dropped = projectDroppedHookEntries(resolved.droppedHooks ?? []);
+    return [
+      ...lenientHookEntries(events),
+      ...dropped.filter((hook) => isClaudeHookEvent(hook.event) && !events.includes(hook.event)),
+    ];
+  }
+
+  return resolved.lenientHooksFile === true
+    ? readLenientHookSummary(reader, pluginRoot)
+    : undefined;
+}
+
 /**
  * Compose the resolved-components field of a `PluginInfoRow`. Walks
  * `resolved.componentPaths` to discover per-kind component names on
@@ -957,9 +1007,8 @@ function parseLenientHooksJson(raw: string): unknown {
  * view: every declared server it does not leave out is written, in declared
  * order, and each one it leaves out rides beside them with the feature that
  * blocks it under that implementation.
- * For hooks, re-parses `<pluginRoot>/<resolved.hooksConfigPath>` and
- * projects the result to `HookSummaryEntry[]` (the resolver discards
- * the parsed value -- info.ts must re-open the file). Empty per-kind
+ * For hooks, the resolver's composed value of every source gives the entries
+ * (HSRC-05, `hookSummaryEntriesOf`). Empty per-kind
  * arrays return `undefined` so the renderer omits the line (the
  * renderer assumes pre-sorted input and does not sort defensively).
  *
@@ -981,7 +1030,7 @@ async function composeResolvedComponents(
   reader: PluginInfoReader,
   env: ClaudeEnv,
   pluginRoot: string,
-  resolved: {
+  resolved: ResolvedHookFields & {
     readonly componentPaths: {
       readonly skills: readonly string[];
       readonly commands: readonly string[];
@@ -995,9 +1044,12 @@ async function composeResolvedComponents(
     };
     readonly declaredMcpServers: Record<string, unknown>;
     readonly droppedMcpServers?: readonly DroppedMcpServer[];
-    readonly hooksConfigPath?: string;
     /** D-PG4-01: carried by the materializable arms only. */
     readonly refusedListedSkillPaths?: readonly RefusedListedSkillPath[];
+    /** HTYP-01: carried by the materializable arms only. */
+    readonly hookTypeMismatches?: MaterializablePlugin["hookTypeMismatches"];
+    /** HEVT-02: carried by the materializable arms only. */
+    readonly hookMatcherMismatches?: MaterializablePlugin["hookMatcherMismatches"];
     /** D-PG10-06: carried by the materializable arms only. */
     readonly declaredUserConfig?: UserConfigSchema;
   },
@@ -1015,25 +1067,27 @@ async function composeResolvedComponents(
   readonly notes: readonly string[];
   /** D-P3-08: the MCP dependency of the declared servers, for the `requires:` line. */
   readonly mcpDependency: McpDependency | false;
+  /** D-RG6-07: how many listed skills and commands fork, for the `requires:` line. */
+  readonly forkCount: number;
+  readonly agentHookFlags: AgentHookFlags;
 }> {
-  const agents = await discoverComponentNames(
-    reader,
-    pluginRoot,
-    resolved.componentPaths.agents,
-    "agents",
+  const agents = componentNames(
+    await discoverComponentFiles(reader, pluginRoot, resolved.componentPaths.agents, "agents"),
   );
-  const commands = await discoverComponentNames(
+  const commandFiles = await discoverComponentFiles(
     reader,
     pluginRoot,
     resolved.componentPaths.commands,
     "commands",
   );
-  const skills = await discoverComponentNames(
+  const skillFiles = await discoverComponentFiles(
     reader,
     pluginRoot,
     resolved.componentPaths.skills,
     "skills",
   );
+  const commands = componentNames(commandFiles);
+  const skills = componentNames(skillFiles);
   const written = writtenMcpServers(resolved.declaredMcpServers, resolved.droppedMcpServers);
   const scans = new Map(
     written.map(([server, config]) => [server, scanClaudeServerVariables(config, env)]),
@@ -1046,22 +1100,10 @@ async function composeResolvedComponents(
     scans,
   );
 
-  // SURF-01 / D-63-07: hooks branch. Read-and-project happens ONCE at
-  // message-construction time (no string re-derivation at render time).
-  // I/O failures propagate to the row-builder catch where
-  // `narrowProbeError` classifies via the existing ladder (no new REASON,
-  // no new code path).
-  //
-  // INFO-05: when the resolver did NOT record `hooksConfigPath` (the
-  // strict parser bailed; row is a path-resolvable
-  // `(unavailable) {unsupported hooks}` carrier), fall back to the
-  // best-effort `readLenientHookSummary` so the info surface still lists
-  // every top-level event the plugin declared, tagging non-bucket-A
-  // events as `(unsupported)`.
-  const hooks =
-    resolved.hooksConfigPath === undefined
-      ? await readLenientHookSummary(reader, pluginRoot)
-      : await readHookSummaryEntries(reader, pluginRoot, resolved.hooksConfigPath);
+  // SURF-01 / D-63-07: the hooks line is projected once, at message build
+  // time. A lenient read failure propagates to the row builder's catch, where
+  // `narrowProbeError` classifies it.
+  const hooks = await hookSummaryEntriesOf(reader, pluginRoot, resolved);
 
   const { workflows, notes } = await previewFileAdvisories(pluginName, pluginRoot, resolved);
 
@@ -1069,18 +1111,26 @@ async function composeResolvedComponents(
     components: {
       ...(agents.length > 0 && { agents }),
       ...(commands.length > 0 && { commands }),
-      ...(hooks !== undefined && hooks.length > 0 && { hooks }),
+      ...(hooks !== undefined && hooks.length > 0 && { hooks: shownHookEntries(hooks) }),
       ...(mcp.length > 0 && { mcp }),
       ...(skills.length > 0 && { skills }),
       ...(workflows.length > 0 && { workflows }),
     },
     notes: [
       ...notes,
+      ...mcpToolHookNotes(resolved, mcpImplementation),
       ...unsetOptionNotes(resolveOptions(resolved.declaredUserConfig).unsetRequired),
     ],
-    mcpDependency: mcpDependencyOf(Object.values(resolved.declaredMcpServers)),
+    mcpDependency: mcpDependencyOf(Object.values(resolved.declaredMcpServers), resolved),
+    forkCount: await forkingFileCount(reader, [...skillFiles.values(), ...commandFiles.values()]),
+    agentHookFlags: agentHookFlagsOf(resolved),
   };
 }
+
+// HSRC-04 / D-CF5-20: Claude Code's sentence for an entry `hooks` in the
+// path or array form.
+const ENTRY_HOOKS_FORM_NOTE =
+  "hooks: the file-path and array forms are not yet supported in a marketplace entry. Define hooks in the plugin's own hooks/hooks.json (or its plugin.json), or inline them here as an object mapping hook event names to matcher arrays.";
 
 /**
  * WR-09: the advisories of a plugin's current files, beside the names of its
@@ -1101,18 +1151,33 @@ async function composeResolvedComponents(
  * notes follow the workflow advisories. They are recomputed at every run and
  * never stored.
  *
+ * HTYP-01 / D-RG1-02: one note per hook whose type Claude Code does not run on
+ * its event comes after them, in declaration order. Only the materializable
+ * arms carry the list, so an unavailable plugin gets no such note. The HEVT-02
+ * matcher notes and the HTTP hook hosts follow.
+ *
+ * HSRC-02 / D-RG2-02: the reason that a hooks source is refused comes first.
+ * It holds a path as the manifest writes it, and an absolute path is reduced,
+ * so no path of the machine is shown (T-02-13).
+ *
+ * HSRC-04 / D-CF5-20: when the marketplace entry's `hooks` is a path or an
+ * array, which this extension does not read, a note that names the forms an
+ * entry accepts comes before the hook type notes.
+ *
  * RMV-04: an installed row takes only `notes` from here, because its workflow
  * names come from its record.
  */
 async function previewFileAdvisories(
   pluginName: string,
   pluginRoot: string,
-  resolved: {
+  resolved: ResolvedHookFields & {
     readonly componentPaths: {
       readonly agents: readonly string[];
       readonly workflows: readonly string[];
     };
     readonly refusedListedSkillPaths?: readonly RefusedListedSkillPath[];
+    readonly hookTypeMismatches?: MaterializablePlugin["hookTypeMismatches"];
+    readonly hookMatcherMismatches?: MaterializablePlugin["hookMatcherMismatches"];
   },
 ): Promise<{ readonly workflows: readonly string[]; readonly notes: readonly string[] }> {
   const workflows = await previewWorkflows(pluginRoot, resolved.componentPaths.workflows, {
@@ -1127,13 +1192,58 @@ async function previewFileAdvisories(
   return {
     workflows: workflows.names,
     notes: [
+      ...(resolved.refusal === undefined ? [] : [redactAbsolutePaths(resolved.refusal)]),
       ...refusedListedSkillPathMessages(resolved.refusedListedSkillPaths).map((message) =>
         redactAbsolutePaths(message),
       ),
       ...workflows.warnings,
       ...workflowNotes,
+      ...(resolved.hooksEntryFormRefused === true ? [ENTRY_HOOKS_FORM_NOTE] : []),
+      ...(resolved.hookTypeMismatches ?? []).map((hook) => hookTypeMismatchText(hook)),
+      ...distinctMatchers(resolved.hookMatcherMismatches).map((hook) =>
+        hookMatcherMismatchText(hook),
+      ),
+      ...httpHookHostNotes(resolved),
     ],
   };
+}
+
+function httpHookHostNotes(resolved: ResolvedHookFields): string[] {
+  const hosts = new Set([
+    ...httpHookHosts(resolved.hooksValue ?? {}),
+    ...(resolved.skillHttpHookHosts ?? []),
+  ]);
+  const names = [...hosts].sort(compareComponentNames);
+  return names.length === 0 ? [] : [`HTTP hook hosts: ${names.map(forMessage).join(", ")}`];
+}
+
+/**
+ * HEVT-02 / D-RG3-02 / D-RG9-03: the first hook of each distinct event and
+ * matcher, in the order of the mismatches, so a matcher gets one note per event
+ * however many hooks it holds. The key is a JSON pair, so no matcher text can
+ * collide with another pair.
+ */
+function distinctMatchers(
+  hooks: MaterializablePlugin["hookMatcherMismatches"],
+): NonNullable<MaterializablePlugin["hookMatcherMismatches"]> {
+  const seen = new Set<string>();
+  return (hooks ?? []).filter((hook) => {
+    const key = JSON.stringify([hook.event, hook.matcher]);
+    const first = !seen.has(key);
+    seen.add(key);
+    return first;
+  });
+}
+
+const MCP_TOOL_HOOK_NOTE =
+  "mcp_tool hooks do not run: Pi's built-in MCP has no call for an extension";
+
+/** D-RG14-04: the line that says why a plugin's MCP tool hooks do not run. */
+function mcpToolHookNotes(
+  flags: McpToolHookFlags,
+  mcpImplementation: ActiveMcpImplementation,
+): readonly string[] {
+  return mcpImplementation === "builtin" && hasMcpToolHook(flags) ? [MCP_TOOL_HOOK_NOTE] : [];
 }
 
 /**
@@ -1298,13 +1408,8 @@ async function previewWorkflowAgentNotes(
  * was otherwise fetchable), whereas the inventory row answers what constrains
  * the user next and keeps `not in manifest` per `D-100-07`.
  */
-interface InfoBlock {
+interface InfoBlock extends CompanionNeeds {
   readonly block: PluginInfoMessage;
-  /**
-   * D-P3-08: the MCP dependency of the servers the row's builder composed,
-   * which the `requires:` line names; `false` for an arm that composed none.
-   */
-  readonly mcpDependency: McpDependency | false;
   /**
    * Why a `--fetch` fetched nothing for this block. ABSENT means the block is
    * fetchable and the flag was honored.
@@ -1318,14 +1423,44 @@ interface InfoBlock {
  * the same servers the row lists; an arm that composes no MCP component
  * carries `false`.
  */
-interface ComposedRow {
+interface ComposedRow extends CompanionNeeds {
   readonly row: PluginInfoRow;
-  readonly mcpDependency: McpDependency | false;
 }
+
+/**
+ * What a row's components need beside its own lines, which the `requires:`
+ * line names. It rides beside the row and never in its `components`, so the
+ * wire row keeps its shape.
+ */
+interface CompanionNeeds {
+  /**
+   * D-P3-08: the MCP dependency of the servers the row's builder composed;
+   * `false` for an arm that composed none.
+   */
+  readonly mcpDependency: McpDependency | false;
+  /** D-RG6-07: how many of the row's skills and commands fork. */
+  readonly forkCount: number;
+  readonly agentHookFlags: AgentHookFlags;
+}
+
+/** Keep the private requirements separate from the public event and matcher list. */
+function agentHookFlagsOf({ agentHook, skillAgentHook }: AgentHookFlags): AgentHookFlags {
+  return {
+    ...(agentHook === true && { agentHook }),
+    ...(skillAgentHook === true && { skillAgentHook }),
+  };
+}
+
+/** A row that composed no component: it needs no companion. */
+const NO_COMPANION_NEEDS: CompanionNeeds = {
+  mcpDependency: false,
+  forkCount: 0,
+  agentHookFlags: {},
+};
 
 /** D-P3-08: a row whose builder composed no MCP component. */
 function withoutMcpDependency(row: PluginInfoRow): ComposedRow {
-  return { row, mcpDependency: false };
+  return { row, ...NO_COMPANION_NEEDS };
 }
 
 /** An `(unavailable)` row whose reason `narrowProbeError` classifies from a probe throw. */
@@ -1431,7 +1566,7 @@ async function buildBlock(args: {
         componentsResolved: true,
         components: {},
       },
-      false,
+      NO_COMPANION_NEEDS,
     );
   }
 
@@ -1466,7 +1601,7 @@ async function buildBlock(args: {
         scope,
         marketplaceDetails,
         applyRecordRowShape(stateOnly.row, installed.record),
-        stateOnly.mcpDependency,
+        stateOnly,
         skipReasonFor(installed.record, true),
       );
     }
@@ -1482,7 +1617,7 @@ async function buildBlock(args: {
         componentsResolved: true,
         components: {},
       },
-      false,
+      NO_COMPANION_NEEDS,
     );
   }
 
@@ -1569,7 +1704,7 @@ async function buildBlock(args: {
       scope,
       marketplaceDetails,
       applyRecordRowShape(composed.row, installed.record),
-      composed.mcpDependency,
+      composed,
       skipReasonFor(installed.record, false),
     );
   }
@@ -1595,7 +1730,7 @@ async function buildBlock(args: {
     scope,
     marketplaceDetails,
     applyInstallDisabledRowShape(composed.row, entry, declaredEnabled),
-    composed.mcpDependency,
+    composed,
   );
 }
 
@@ -1714,7 +1849,7 @@ function invalidManifestBlock(args: {
         reasons: [args.reason],
         componentsResolved: false,
       },
-      false,
+      NO_COMPANION_NEEDS,
     );
   }
 
@@ -1733,7 +1868,7 @@ function invalidManifestBlock(args: {
     scope,
     marketplaceDetails,
     applyRecordRowShape(composed.row, installed.record),
-    composed.mcpDependency,
+    composed,
     skipReasonFor(installed.record, false),
   );
 }
@@ -1741,15 +1876,15 @@ function invalidManifestBlock(args: {
 /**
  * D-96-04: the single `InfoBlock` constructor. `skipReason` defaults to absent
  * so only the arms that CANNOT fetch have to say so, and a new arm cannot
- * acquire a skip note by accident. D-P3-08: `mcpDependency` is required, so
- * every arm answers for the MCP entry of its `requires:` line.
+ * acquire a skip note by accident. D-P3-08 / D-RG6-07: `needs` is required, so
+ * every arm answers for the MCP and fork entries of its `requires:` line.
  */
 function wrapBlock(
   marketplace: string,
   scope: Scope,
   marketplaceDetails: { readonly autoupdate: boolean },
   plugin: PluginInfoRow,
-  mcpDependency: McpDependency | false,
+  needs: CompanionNeeds,
   skipReason?: ContentReason,
 ): InfoBlock {
   return {
@@ -1760,7 +1895,9 @@ function wrapBlock(
       marketplaceDetails,
       plugin,
     },
-    mcpDependency,
+    mcpDependency: needs.mcpDependency,
+    forkCount: needs.forkCount,
+    agentHookFlags: needs.agentHookFlags,
     ...(skipReason !== undefined && { skipReason }),
   };
 }
@@ -2053,6 +2190,8 @@ function recordInstalledRow(
       ...(facts.dependencies !== undefined && { dependencies: facts.dependencies }),
     },
     mcpDependency: inventory.mcpDependency,
+    forkCount: inventory.forkCount,
+    agentHookFlags: inventory.agentHookFlags,
   };
 }
 
@@ -2078,8 +2217,15 @@ interface RecordInventory {
    */
   readonly mcpDependency: McpDependency | false;
   /**
-   * D-PG10-06: the line that names the record's unset required options, then
-   * the WISO-05 line about a shared workflow folder.
+   * D-RG6-07: the record's fork count; a record written before it has none
+   * (GEN-01).
+   */
+  readonly forkCount: number;
+  readonly agentHookFlags: AgentHookFlags;
+  /**
+   * The D-RG14-04 line about MCP tool hooks that do not run, the D-PG10-06 line
+   * that names the record's unset required options, then the WISO-05 line about
+   * a shared workflow folder.
    */
   readonly notes: readonly string[];
 }
@@ -2102,13 +2248,14 @@ interface RecordInventory {
  * would attribute foreign names to this plugin. No discovery runs here: it
  * reads no plugin source and opens no script.
  *
- * Sorting reuses `discoverComponentNames`' comparator so the two surfaces
+ * Sorting reuses `componentNames`' comparator so the two surfaces
  * order identically. Entries are copied, never de-duplicated: `resources.*` is
  * the record of what was materialized, and hiding a duplicate would hide a
  * real state defect.
  *
  * D-PG10-06: the option note names the required options the record declares
- * with no default, from the record's stored `userConfig`.
+ * with no default, from the record's stored `userConfig`. D-RG14-04: a disabled
+ * record gets no note about its MCP tool hooks, because none of its hooks run.
  *
  * INFO-11 / RMV-04: hook entries come from `hookEntries` alone, in the order
  * the record holds them, and no hooks file is opened.
@@ -2130,13 +2277,20 @@ function composeRecordComponents(
     components: {
       ...(agents.length > 0 && { agents }),
       ...(commands.length > 0 && { commands }),
-      ...(hooks.length > 0 && { hooks }),
+      ...(hooks.length > 0 && { hooks: shownHookEntries(hooks) }),
       ...(mcp.length > 0 && { mcp }),
       ...(skills.length > 0 && { skills }),
       ...(workflows.length > 0 && { workflows }),
     },
     mcpDependency: recordMcpDependency(installed.verdict.recorded, record),
-    notes: unsetOptionNotes(recordedOptionsOf(record).unsetRequired),
+    forkCount: record.forkCount ?? 0,
+    agentHookFlags: agentHookFlagsOf(record),
+    notes: [
+      ...(isRecordedButDisabled(record)
+        ? []
+        : mcpToolHookNotes(record, installed.mcpImplementation)),
+      ...unsetOptionNotes(recordedOptionsOf(record).unsetRequired),
+    ],
   };
 }
 
@@ -2177,7 +2331,7 @@ function recordMcpEntries(
   );
 }
 
-/** The `discoverComponentNames` ordering, applied to a persisted name list. */
+/** The `componentNames` ordering, applied to a persisted name list. */
 function sortComponentNames(names: readonly string[]): readonly string[] {
   return [...names].sort(compareComponentNames);
 }
@@ -2273,7 +2427,7 @@ type NotInstallableRowFields =
  * resolver returned the not-installable variant. NFR-7 keeps
  * `pluginRoot` off that variant, so it is re-derived locally; the
  * not-installable variant carries the same `componentPaths` /
- * `mcpServers` / `hooksConfigPath` shape `composeResolvedComponents`
+ * `mcpServers` / `hooksValue` shape `composeResolvedComponents`
  * consumes. A discovery throw (EACCES on a component dir, etc.) falls
  * back to `componentsResolved: false` with `narrowProbeError(err)`
  * appended to the resolver reasons.
@@ -2292,10 +2446,7 @@ async function buildNotInstallablePathRowFields(
   resolverReasons: readonly ContentReason[],
   source: PathSourceInMarketplace,
   mcpImplementation: ActiveMcpImplementation,
-): Promise<{
-  readonly fields: NotInstallableRowFields;
-  readonly mcpDependency: McpDependency | false;
-}> {
+): Promise<CompanionNeeds & { readonly fields: NotInstallableRowFields }> {
   const pluginRoot = await derivePluginRootForInfo(source.marketplaceRoot, source.parsedSource);
   // NFR-7 / INFO-05: only `resolveComponents` and `composeResolvedComponents`
   // failures (component-dir EACCES, hooks-file EACCES/EIO, malformed JSON the
@@ -2321,11 +2472,13 @@ async function buildNotInstallablePathRowFields(
         components: resolvedComponents.components,
       },
       mcpDependency: resolvedComponents.mcpDependency,
+      forkCount: resolvedComponents.forkCount,
+      agentHookFlags: resolvedComponents.agentHookFlags,
     };
   } catch (err) {
     return {
       fields: { reasons: [...resolverReasons, narrowProbeError(err)], componentsResolved: false },
-      mcpDependency: false,
+      ...NO_COMPANION_NEEDS,
     };
   }
 }
@@ -2462,6 +2615,25 @@ function asDeclaredList(raw: unknown): readonly unknown[] {
 }
 
 /**
+ * HSRC-05 / INFO-05: the hook fields of an unavailable plugin's stand-in. The
+ * declared events of a plugin with nothing to install (D-NSC-01) give its
+ * hooks line; any other unavailable plugin keeps the lenient file read. The
+ * reason for a refused hooks source (HSRC-02) and a refused entry
+ * hooks form (D-CF5-20) ride along.
+ */
+function unavailableHookFields(resolved: ResolvedPluginUnavailable): ResolvedHookFields {
+  return {
+    ...(resolved.hooksDeclaredEvents === undefined
+      ? { lenientHooksFile: true }
+      : { hooksDeclaredEvents: resolved.hooksDeclaredEvents }),
+    ...(resolved.refusal !== undefined && { refusal: resolved.refusal }),
+    ...(resolved.hooksEntryFormRefused !== undefined && {
+      hooksEntryFormRefused: resolved.hooksEntryFormRefused,
+    }),
+  };
+}
+
+/**
  * Build the not-installable row fields for either non-installable arm.
  * `partially-available` carries the full component payload (read directly);
  * `unavailable` is minimal, so its component paths are re-derived
@@ -2506,6 +2678,7 @@ function buildNonInstallableRowFields(
             await rootSourceLenientSkillPaths(reader, pluginRoot, entry),
           ),
           declaredMcpServers: {},
+          ...unavailableHookFields(resolved),
         }),
         narrowResolverNotes(resolved.notes),
         source,
@@ -2743,8 +2916,8 @@ async function buildInstalledGitRow(opts: {
 /**
  * RSTA-04 / D-78-04: the facts of an installed git source. A warm clone that
  * resolves installable adds its file advisories and dependencies to the
- * record's facts; a cold clone, or a warm tree that no longer resolves
- * installable, keeps the record's facts.
+ * record's facts. A partially available tree adds only the HTTP hosts.
+ * An unavailable or cold tree keeps the record's facts.
  */
 async function installedGitFacts(
   opts: {
@@ -2765,7 +2938,7 @@ async function installedGitFacts(
   const { reader, mpRecord } = opts;
   // MREC-04: the active implementation's view of the warm tree.
   const resolved = resolutionFor(
-    await resolveStrict(opts.entry, {
+    await (reader.resolvePlugin ?? resolveStrict)(opts.entry, {
       marketplaceRoot: mpRecord.marketplaceRoot,
       marketplaceName: mpRecord.name,
       marketplaceSource: mpRecord.source,
@@ -2775,6 +2948,10 @@ async function installedGitFacts(
     }),
     opts.mcpImplementation,
   );
+  if (resolved.state === "partially-available") {
+    return { ...recorded, notes: httpHookHostNotes(resolved) };
+  }
+
   return resolved.state === "installable"
     ? installableFacts(opts.pluginName, presence.pluginRoot, resolved, {
         recorded,
@@ -2905,7 +3082,7 @@ async function installedPathFacts(opts: {
   try {
     // MREC-04 / D-P3-05: the active implementation's view decides the row.
     const resolved = resolutionFor(
-      await resolveStrict(entry, {
+      await (reader.resolvePlugin ?? resolveStrict)(entry, {
         marketplaceRoot: mpRecord.marketplaceRoot,
         marketplaceName: mpRecord.name,
         marketplaceSource: mpRecord.source,
@@ -2944,7 +3121,8 @@ function withProbeFailure(recorded: InstalledCatalogFacts, err: unknown): Instal
  * concept.
  *
  * The `unavailable` arm carries no component paths (NFR-7), so its advisories
- * read the entry's declared agents and workflows paths (D-64-05). An advisory
+ * read the entry's declared agents and workflows paths (D-64-05). Its reason
+ * for a refused hooks source comes first (HSRC-02). An advisory
  * read failure appends its reason and keeps the row. NFR-10: an escaping
  * plugin root throws to the caller.
  */
@@ -2959,7 +3137,13 @@ async function nonInstallablePathFacts(
   const paths =
     resolved.state === "partially-available"
       ? resolved
-      : { componentPaths: deriveLenientComponentPaths(entry, undefined) };
+      : {
+          componentPaths: deriveLenientComponentPaths(entry, undefined),
+          ...(resolved.refusal !== undefined && { refusal: resolved.refusal }),
+          ...(resolved.hooksEntryFormRefused !== undefined && {
+            hooksEntryFormRefused: resolved.hooksEntryFormRefused,
+          }),
+        };
   try {
     const { notes } = await previewFileAdvisories(pluginName, pluginRoot, paths);
     return { ...recorded, notes };
@@ -3003,7 +3187,7 @@ async function buildNotInstalledPathRow(
   const { env, pluginName, version, description, entry, mpRecord, parsedSource } = opts;
   const { mcpImplementation } = opts;
   try {
-    const { fields, mcpDependency } = await buildNonInstallableRowFields(
+    const { fields, mcpDependency, forkCount, agentHookFlags } = await buildNonInstallableRowFields(
       reader,
       env,
       pluginName,
@@ -3021,6 +3205,8 @@ async function buildNotInstalledPathRow(
         ...fields,
       },
       mcpDependency,
+      forkCount,
+      agentHookFlags,
     };
   } catch (err) {
     // The probe-error catch arm stays `unavailable` (structural).
@@ -3128,7 +3314,10 @@ async function buildGitNotInstalledRow(opts: {
       };
       try {
         // MREC-04: the active implementation's view of the warm tree.
-        const resolved = resolutionFor(await resolveStrict(entry, ctx), mcpImplementation);
+        const resolved = resolutionFor(
+          await (reader.resolvePlugin ?? resolveStrict)(entry, ctx),
+          mcpImplementation,
+        );
         if (resolved.state !== "installable") {
           // `return await` so a `composeResolvedComponents` throw inside the helper
           // is caught by THIS try/catch and folds to the unreadable arm below.
@@ -3230,6 +3419,7 @@ async function buildWarmGitNonInstallableRow(
             workflows: ["workflows"],
           },
           declaredMcpServers: {},
+          ...unavailableHookFields(resolved),
         };
   try {
     const composed = await composeResolvedComponents(
@@ -3252,6 +3442,8 @@ async function buildWarmGitNonInstallableRow(
         components: composed.components,
       },
       mcpDependency: composed.mcpDependency,
+      forkCount: composed.forkCount,
+      agentHookFlags: composed.agentHookFlags,
     };
   } catch (err) {
     return withoutMcpDependency({
@@ -3330,7 +3522,7 @@ async function buildNotInstalledRow(opts: {
   try {
     // MREC-04: the active implementation's view decides the row.
     resolved = resolutionFor(
-      await resolveStrict(entry, {
+      await (reader.resolvePlugin ?? resolveStrict)(entry, {
         marketplaceRoot: mpRecord.marketplaceRoot,
         marketplaceName: mpRecord.name,
         marketplaceSource: mpRecord.source,
@@ -3485,6 +3677,8 @@ async function buildAvailableRow(opts: {
         ...(dependencies !== undefined && { dependencies }),
       },
       mcpDependency: composed.mcpDependency,
+      forkCount: composed.forkCount,
+      agentHookFlags: composed.agentHookFlags,
     };
   } catch (err) {
     const reasons: readonly ContentReason[] = [narrowProbeError(err)];
@@ -3636,7 +3830,8 @@ function emitFetchSkip(
 /**
  * ADET-01: stamps the companions that the plugin's components need onto the
  * block's plugin row, each tagged missing per the command run's one
- * soft-dependency snapshot (D-05). D-P3-08: the MCP entry comes from the
+ * soft-dependency snapshot (D-05). D-RG6-07: the pi-subagents entry also
+ * counts the block's `forkCount`, which rides beside the row. D-P3-08: the MCP entry comes from the
  * block's `mcpDependency`, the servers its row builder composed, and names
  * the implementation that runs every server, tagged missing exactly when the
  * row's D-MB-07 marker would show; a plugin whose every server both
@@ -3652,7 +3847,12 @@ function withCompanionRequirements(built: InfoBlock, softDeps: SoftDepStatus): I
   }
 
   const requires = companionRequirements(
-    (plugin.components.agents?.length ?? 0) > 0,
+    needsPiSubagents(
+      plugin.components.agents?.length ?? 0,
+      plugin.components.hooks ?? [],
+      built.forkCount,
+      built.agentHookFlags,
+    ),
     built.mcpDependency,
     (plugin.components.workflows?.length ?? 0) > 0,
     softDeps,

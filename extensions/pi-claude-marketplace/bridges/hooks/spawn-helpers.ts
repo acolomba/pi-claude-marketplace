@@ -17,6 +17,7 @@
 import { replaceUserConfigReferences } from "../../domain/user-config.ts";
 import {
   ShellFormOptionReferenceError,
+  SkillHookDataReferenceError,
   UnreadablePluginOptionsError,
   UnsetPluginOptionError,
 } from "../../shared/errors-bridges.ts";
@@ -66,10 +67,17 @@ export interface SpawnPlan {
  * that names any `${user_config.KEY}`, set or not, throws
  * `ShellFormOptionReferenceError` instead, as Claude Code refuses it
  * (D-PG10-10).
+ *
+ * D-RG10-03: a skill hook gets no `CLAUDE_PLUGIN_DATA`, so one whose command
+ * or a string argument names `${CLAUDE_PLUGIN_DATA}` throws
+ * `SkillHookDataReferenceError` before any fill, in either form, as Claude
+ * Code refuses it.
  */
 export function planSpawn(entry: RoutingEntry, vars: ClaudePluginVars): SpawnPlan {
   const command = entry.handlerDecl.command ?? "";
   const argsField = entry.handlerDecl.args;
+  const argsList: readonly unknown[] = Array.isArray(argsField) ? argsField : [];
+  refuseSkillDataReference(entry, [command, ...argsList]);
 
   if (Array.isArray(argsField)) {
     const fill = (text: string): string =>
@@ -87,6 +95,15 @@ export function planSpawn(entry: RoutingEntry, vars: ClaudePluginVars): SpawnPla
   const shellField = entry.handlerDecl.shell;
   const shell: boolean | string = typeof shellField === "string" ? shellField : true;
   return { command, args: [], shell };
+}
+
+function refuseSkillDataReference(entry: RoutingEntry, fields: readonly unknown[]): void {
+  if (
+    entry.origin.kind === "skill" &&
+    fields.some((field) => typeof field === "string" && field.includes("${CLAUDE_PLUGIN_DATA}"))
+  ) {
+    throw new SkillHookDataReferenceError(`${entry.pluginId}@${entry.marketplace}`);
+  }
 }
 
 function namesPluginOption(text: string): boolean {

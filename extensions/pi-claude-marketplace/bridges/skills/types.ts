@@ -16,20 +16,7 @@ import type { ScopedLocations } from "../../persistence/locations.ts";
 import type { StagingWarning } from "../../shared/staging-warnings.ts";
 import type { ClaudeContentOptions } from "../../shared/vars.ts";
 
-/** A skill enumerated by `discoverPluginSkills` (one entry per source skill dir). */
-export interface DiscoveredSkill {
-  /** Directory name in the source plugin (e.g. `acme-knowledge`, `helper`). */
-  readonly sourceName: string;
-  /**
-   * D-SKN-01: the name of the skill in Pi, with SK-2 elision applied. It is
-   * `<plugin>-<name>` from the frontmatter `name` when that name is usable
-   * and no other skill of the plugin has it, and `<plugin>-<folder>`
-   * otherwise (e.g. `acme-knowledge`, `acme-helper`).
-   */
-  readonly generatedName: string;
-  /** Absolute path to the source skill directory. */
-  readonly skillDir: string;
-}
+export type { DiscoveredSkill } from "../../domain/skill-discovery.ts";
 
 /** Input bundle for `prepareStageSkills`. */
 export interface StageSkillsInput {
@@ -104,6 +91,11 @@ export interface StageSkillsCommitResult {
    * per-component parse-error detail line. Empty on the all-valid path (NREG-01).
    */
   readonly degraded: readonly SkillDegradeRecord[];
+  /**
+   * D-RG6-07: how many staged skills fork, read from their staged frontmatter;
+   * absent when none does, so a result with no fork keeps its shape.
+   */
+  readonly forkCount?: number;
 }
 
 /** `prepareStageSkills` returns a discriminated union; orchestrators MUST narrow on `kind`. */

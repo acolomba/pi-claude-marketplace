@@ -17,12 +17,13 @@
 // `duration_ms` is the time the failed tool ran, which the dispatcher
 // measured, and is left out when it has none (D-PG6-04, D-PG6-06).
 // `mcp_server` names the plugin MCP server of the tool, and is left out for
-// any other tool (D-PG6-07).
+// any other tool (D-PG6-07). A call of pi-subagents that the dispatcher sees
+// as `Agent` gets Claude Code's `Agent` input (D-RG4-03).
 
 import { homedir } from "node:os";
 
 import { mapPiToClaudeToolName } from "../../../domain/components/hook-tool-names.ts";
-import { toHookToolInput } from "../tool-input.ts";
+import { hookToolInputOf } from "../tool-input-agent.ts";
 
 import { toolFactFields } from "./tool-event-facts.ts";
 
@@ -70,7 +71,7 @@ export function translatePostToolUseFailure(
     cwd: ctx.cwd,
     hook_event_name: "PostToolUseFailure",
     tool_name: mapPiToClaudeToolName(event.toolName),
-    tool_input: toHookToolInput(event.toolName, event.input, ctx.cwd, homedir()),
+    tool_input: hookToolInputOf(event, ctx.cwd, homedir()),
     tool_use_id: event.toolCallId,
     error: errorText(event.content),
     is_interrupt: false,

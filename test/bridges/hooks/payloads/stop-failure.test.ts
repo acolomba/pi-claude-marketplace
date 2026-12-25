@@ -122,6 +122,96 @@ test("omits error_details and last_assistant_message from the complete envelope 
   assert.strictEqual(Object.hasOwn(stopFailurePayload, "last_assistant_message"), false);
 });
 
+test("HEVT-07: the envelope of a child names its agent type and id before the effort", () => {
+  // arrange
+  const event = {
+    error: "invalid_request",
+    last_assistant_message: "Request failed",
+  } satisfies StopFailureEvent;
+  const context = {
+    sessionId: "main-session",
+    transcriptPath: "/sessions/main.jsonl",
+    cwd: "/project-child",
+    effort: { level: "high" },
+    childIdentity: { agentType: "demo:failer", sessionId: "child-session" },
+  } satisfies TranslationContext;
+
+  // act
+  const stopFailurePayload = translateStopFailure(event, context);
+
+  // assert
+  assert.deepStrictEqual(Object.entries(stopFailurePayload), [
+    ["session_id", "main-session"],
+    ["transcript_path", "/sessions/main.jsonl"],
+    ["cwd", "/project-child"],
+    ["hook_event_name", "StopFailure"],
+    ["error", "invalid_request"],
+    ["last_assistant_message", "Request failed"],
+    ["agent_type", "demo:failer"],
+    ["agent_id", "child-session"],
+    ["effort", { level: "high" }],
+  ]);
+});
+
+for (const { label, childIdentity } of [
+  {
+    label: "the context's child identity",
+    childIdentity: { agentType: "demo:runner", sessionId: "runner-session" },
+  },
+  { label: "no child identity in the context", childIdentity: undefined },
+]) {
+  test(`HEVT-07: the identity of an observed foreground child takes the place of ${label}`, () => {
+    // arrange
+    const event = {
+      error: "invalid_request",
+      agent_id: "child-session",
+      agent_type: "demo:failer",
+    } satisfies StopFailureEvent;
+    const context = {
+      sessionId: "main-session",
+      transcriptPath: "/sessions/main.jsonl",
+      cwd: "/project-child",
+      ...(childIdentity === undefined ? {} : { childIdentity }),
+    } satisfies TranslationContext;
+
+    // act
+    const stopFailurePayload = translateStopFailure(event, context);
+
+    // assert
+    assert.deepStrictEqual(Object.entries(stopFailurePayload), [
+      ["session_id", "main-session"],
+      ["transcript_path", "/sessions/main.jsonl"],
+      ["cwd", "/project-child"],
+      ["hook_event_name", "StopFailure"],
+      ["error", "invalid_request"],
+      ["agent_type", "demo:failer"],
+      ["agent_id", "child-session"],
+    ]);
+  });
+}
+
+test("HEVT-07: an event that names only a child id keeps the context's child identity", () => {
+  // arrange
+  const context = {
+    sessionId: "main-session",
+    transcriptPath: "/sessions/main.jsonl",
+    cwd: "/project-child",
+    childIdentity: { agentType: "demo:runner", sessionId: "runner-session" },
+  } satisfies TranslationContext;
+
+  // act
+  const stopFailurePayload = translateStopFailure(
+    { error: "unknown", agent_id: "child-session" },
+    context,
+  );
+
+  // assert
+  assert.deepStrictEqual(
+    { agent_type: stopFailurePayload.agent_type, agent_id: stopFailurePayload.agent_id },
+    { agent_type: "demo:runner", agent_id: "runner-session" },
+  );
+});
+
 test("preserves an empty transcript path in the complete envelope", () => {
   // arrange
   const event = {
@@ -243,19 +333,40 @@ test("classifies a missing model before an invalid request indicator", () => {
   assert.strictEqual(CLOSED_VOCAB.has(stopFailureError), true);
 });
 
-test("classifies an invalid request indicator", () => {
-  // arrange
-  const errorMessage = "INVALID REQUEST: BAD PARAMETERS";
-  const stopReason = "error";
-  const expectedError = "invalid_request";
+for (const errorMessage of [
+  "400 prompt is too long: 250000 tokens > 200000 maximum",
+  "400 A maximum of 100 PDF pages may be provided.",
+  "400 The PDF specified is password protected.",
+  "400 The PDF specified was not valid.",
+  "400 image dimensions exceed max allowed size for many-image requests: 2000 pixels",
+  "400 `tool_use` ids were found without `tool_result` blocks immediately after: toolu_1",
+  "400 messages.1: `tool_use` ids must be unique",
+  "413 Request exceeds the maximum size",
+]) {
+  test(`D-RG17-14: classifies "${errorMessage}" as an invalid request`, () => {
+    // act
+    const stopFailureError = classifyStopFailure(errorMessage, "error");
 
-  // act
-  const stopFailureError = classifyStopFailure(errorMessage, stopReason);
+    // assert
+    assert.strictEqual(stopFailureError, "invalid_request");
+  });
+}
 
-  // assert
-  assert.strictEqual(stopFailureError, expectedError);
-  assert.strictEqual(CLOSED_VOCAB.has(stopFailureError), true);
-});
+for (const errorMessage of [
+  "Provider returned HTTP 400.",
+  "INVALID REQUEST: BAD PARAMETERS",
+  '400 {"type":"error","error":{"type":"invalid_request_error","message":"probe stub error"}}',
+  "400 image exceeds 5 MB maximum",
+  "400 image dimensions exceed 8000 pixels",
+]) {
+  test(`D-RG17-14: classifies "${errorMessage}" as unknown, as Claude Code does`, () => {
+    // act
+    const stopFailureError = classifyStopFailure(errorMessage, "error");
+
+    // assert
+    assert.strictEqual(stopFailureError, "unknown");
+  });
+}
 
 test("maps a length ending before inspecting error indicators", () => {
   // arrange
@@ -292,20 +403,6 @@ test("falls back to unknown for an organization policy failure", () => {
   const errorMessage = "Organization is not allowed to use this model by policy";
   const stopReason = "error";
   const expectedError = "unknown";
-
-  // act
-  const stopFailureError = classifyStopFailure(errorMessage, stopReason);
-
-  // assert
-  assert.strictEqual(stopFailureError, expectedError);
-  assert.strictEqual(CLOSED_VOCAB.has(stopFailureError), true);
-});
-
-test("classifies the lowest recognized status code as an invalid request", () => {
-  // arrange
-  const errorMessage = "Provider returned HTTP 400.";
-  const stopReason = "error";
-  const expectedError = "invalid_request";
 
   // act
   const stopFailureError = classifyStopFailure(errorMessage, stopReason);

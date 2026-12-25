@@ -384,8 +384,8 @@ test("same-runtime reload makes every retained registration inert before argumen
   const projectRoot = path.join(root, "project");
   await hydration.registerHooksBridge(pi, { cwd: factoryRoot });
   await hydration.registerHooksBridge(pi, { cwd: factoryRoot });
-  const staleRegistrations = registrations.slice(0, 15);
-  const liveRegistrations = registrations.slice(15);
+  const staleRegistrations = registrations.slice(0, 17);
+  const liveRegistrations = registrations.slice(17);
   const registrationOrder = [
     "session_start",
     "session_shutdown",
@@ -394,6 +394,7 @@ test("same-runtime reload makes every retained registration inert before argumen
     "input",
     "input",
     "tool_call",
+    "tool_execution_update",
     "tool_result",
     "before_agent_start",
     "turn_start",
@@ -401,6 +402,7 @@ test("same-runtime reload makes every retained registration inert before argumen
     "agent_end",
     "agent_before_settle",
     "agent_settled",
+    "model_select",
     "input",
   ];
   const runtimeBefore = JSON.stringify({
@@ -463,3 +465,62 @@ test("same-runtime reload makes every retained registration inert before argumen
   assert.strictEqual(liveResult, undefined);
   assert.deepStrictEqual(messages, []);
 });
+
+test("D-RG9-01: same-runtime reload makes every retained idle clock site inert before argument access", async (t) => {
+  // arrange
+  const { root } = await createHermeticEnvironment(t, "hooks-lifecycle-idle-generation-");
+  const events: string[] = [];
+  const handlers: unknown[] = [];
+  const pi = {
+    on(event: string, handler: unknown): void {
+      events.push(event);
+      handlers.push(handler);
+    },
+  } as ExtensionAPI;
+  const timerDelays: number[] = [];
+  const idleNotification = {
+    delayMs: 60_000,
+    timer: (_fire: () => void, delayMs: number) => {
+      timerDelays.push(delayMs);
+      return () => undefined;
+    },
+    backgroundRuns: { backgroundRunning: () => false, onBackgroundIdle: () => () => undefined },
+  };
+  const hydration = createHooksHydration(createHooksRuntime(), {
+    loadState: () => Promise.resolve({ schemaVersion: STATE_SCHEMA_VERSION, marketplaces: {} }),
+    readHooksJson,
+    readMcpServerNames: () => Promise.resolve([]),
+  });
+  await hydration.registerHooksBridge(pi, { cwd: root, idleNotification });
+  await hydration.registerHooksBridge(pi, { cwd: root, idleNotification });
+  const refusesEveryRead = new Proxy({}, { get: (_target, key) => fail(key) });
+
+  // act
+  const staleReturns = await Promise.all(
+    handlers
+      .slice(0, 21)
+      .map((handler) =>
+        Promise.resolve(
+          (handler as (...args: unknown[]) => unknown)(refusesEveryRead, refusesEveryRead),
+        ),
+      ),
+  );
+
+  // assert
+  assert.deepStrictEqual(
+    staleReturns,
+    Array.from({ length: 21 }, () => undefined),
+  );
+  assert.deepStrictEqual(events.slice(0, 21), events.slice(21));
+  assert.deepStrictEqual(events.slice(1, 5), [
+    "agent_settled",
+    "agent_start",
+    "input",
+    "session_shutdown",
+  ]);
+  assert.deepStrictEqual(timerDelays, []);
+});
+
+function fail(key: string | symbol): never {
+  throw new Error(`stale callback read argument property ${String(key)}`);
+}

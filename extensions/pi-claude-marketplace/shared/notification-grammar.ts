@@ -1567,14 +1567,22 @@ function scopeRootsSurfaceText(
   }
 }
 
+/** The text as given, or nothing when it is empty. */
+function nonEmptyNotice(
+  text: string,
+  kind: ResolvedRawSurface["kind"],
+): NotifyArguments | undefined {
+  return text.length === 0 ? undefined : [text, RAW_SURFACE_SEVERITY[kind]];
+}
+
 /**
  * D-15: formats one resolved raw surface as its notify arguments. Every raw kind
  * passes its severity explicitly, read from `RAW_SURFACE_SEVERITY` (PMOD-01),
  * so each emitting arm yields two arguments.
  * `undefined` means nothing is emitted. The diagnostic arm reads the line count
  * and the async-rewake arm reads the summary length, so only a zero-length line
- * list or summary is a no-op (D-05, D-08); the hook-notice arm reads its text
- * length the same way (D-CF5-14). `reload-started` emits nothing too
+ * list or summary is a no-op (D-05, D-08); the hook-notice and fork-result arm
+ * reads its text length the same way (D-CF5-14). `reload-started` emits nothing too
  * (RELOADCMD-D1). Producer strings pass through verbatim. `reload` is the
  * host's reload command, which the background update names, and which a
  * one-shot run lacks (RELOADCMD-D1).
@@ -1605,9 +1613,7 @@ export function formatRawSurface(
         ? undefined
         : [`${surface.header}\n\n${surface.lines.join("\n")}`, RAW_SURFACE_SEVERITY[surface.kind]];
     case "async-rewake-summary":
-      return surface.summary.length === 0
-        ? undefined
-        : [surface.summary, RAW_SURFACE_SEVERITY[surface.kind]];
+      return nonEmptyNotice(surface.summary, surface.kind);
     case "stop-override-cap":
       // D-07: the cap arrives as data from the settle bridge.
       return [
@@ -1640,11 +1646,10 @@ export function formatRawSurface(
         RAW_SURFACE_SEVERITY[surface.kind],
       ];
     case "hook-notice":
-      // D-CF5-14: the hooks bridge composed the notice and the seam made it
-      // terminal-safe; it passes through as given.
-      return surface.text.length === 0
-        ? undefined
-        : [surface.text, RAW_SURFACE_SEVERITY[surface.kind]];
+    case "fork-result":
+      // D-CF5-14 / FMRUN-04: the producer composed the text and the seam made
+      // it terminal-safe; it passes through as given.
+      return nonEmptyNotice(surface.text, surface.kind);
     case "reload-started":
       // RELOADCMD-D1: Pi's terminal shows its own reload, and it rebuilds the chat
       // during the reload, so the text strategy adds nothing.

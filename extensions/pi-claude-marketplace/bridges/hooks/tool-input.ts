@@ -11,40 +11,107 @@ export type DecodedToolInput =
   | { readonly kind: "accepted"; readonly input: Record<string, unknown> }
   | { readonly kind: "ignored"; readonly category: "shape" | "field" | "value" };
 
-const UNSAFE_KEYS = new Set(["__proto__", "constructor", "prototype"]);
+/** The keys a hook rewrite may never hold. */
+export const UNSAFE_KEYS: ReadonlySet<string> = new Set(["__proto__", "constructor", "prototype"]);
 const MAX_TIMEOUT_SECONDS = 2_147_483.647;
 
 function record(input: unknown): input is Input {
   return input !== null && typeof input === "object" && !Array.isArray(input);
 }
 
-function expandedPath(input: string, home: string): string {
-  if (input === "~") {
+const WINDOWS_SHELL_DRIVE = /^\/(?:mnt\/|cygdrive\/)?([a-z])(?:\/(.*))?$/i;
+
+// On Windows, Pi's tools open a Git Bash, MSYS, Cygwin, or WSL drive path,
+// such as `/c/a` or `/mnt/c/a`, as `C:\a`.
+function windowsShellPath(input: string): string {
+  const match =
+    input.startsWith("//") || input.includes("\\") ? null : WINDOWS_SHELL_DRIVE.exec(input);
+  if (match === null) {
+    return input;
+  }
+
+  const [, drive = "", suffix = ""] = match;
+  return `${drive.toUpperCase()}:\\${suffix.replaceAll("/", "\\")}`;
+}
+
+function expandedPath(input: string, home: string, pathApi: typeof path): string {
+  const windows = pathApi.sep === "\\";
+  const native = windows ? windowsShellPath(input) : input;
+  if (native === "~") {
     return home;
   }
 
-  if (input.startsWith("~/")) {
-    return path.join(home, input.slice(2));
+  if (native.startsWith("~/") || (windows && native.startsWith("~\\"))) {
+    return pathApi.join(home, native.slice(2));
   }
 
-  if (input.startsWith("file://")) {
-    return fileURLToPath(input);
-  }
-
-  return input;
+  return native.startsWith("file://") ? fileURLToPath(native, { windows }) : native;
 }
 
 /**
  * The absolute path a Pi file tool uses for `input`, as Pi's `resolvePath`
- * computes it: `~` and a `~/` prefix expand to `home`, a `file://` URL is
- * decoded, and a relative path is placed in `cwd`. A leading `@` and Unicode
- * spaces stay as written (D-PFL-02). That is the path `write` opens and the
- * one the other file tools try first. When Pi finds an existing file only by
- * a variant spelling, the hook still names the spelling the model wrote, as
- * Claude Code passes the tool input as written.
+ * computes it on the platform of `pathApi`: `~` and a `~/` prefix expand to
+ * `home`, a `file://` URL is decoded, and a relative path is placed in `cwd`.
+ * A leading `@` and Unicode spaces stay as written (D-PFL-02). That is the
+ * path `write` opens and the one the other file tools try first. When Pi
+ * finds an existing file only by a variant spelling, the hook still names the
+ * spelling the model wrote, as Claude Code passes the tool input as written.
  */
-export function requestedPath(input: string, cwd: string, home: string): string {
-  return path.resolve(cwd, expandedPath(input, home));
+export function requestedPath(
+  input: string,
+  cwd: string,
+  home: string,
+  pathApi: typeof path = path,
+): string {
+  return pathApi.resolve(cwd, expandedPath(input, home, pathApi));
+}
+
+const UNICODE_SPACES = /[\u00a0\u2000-\u200a\u202f\u205f\u3000]/g;
+
+// The spellings that Pi's file tools try for one text, in Pi's order: as
+// written, then the forms that macOS gives a name a model types otherwise.
+function macSpellings(text: string): readonly string[] {
+  const decomposed = text.normalize("NFD");
+  return [
+    text,
+    text.replace(/ (AM|PM)\./gi, "\u202f$1."),
+    decomposed,
+    text.replaceAll("'", "\u2019"),
+    decomposed.replaceAll("'", "\u2019"),
+  ];
+}
+
+function spellings(text: string): readonly string[] {
+  return [...macSpellings(text), ...macSpellings(text.replace(UNICODE_SPACES, " "))];
+}
+
+/**
+ * Every file that one of Pi's tools may open for `input`, each once. The
+ * first is the path as written, read as `requestedPath` reads it. A read, an
+ * edit, and a search that find no such file try the other spellings in turn
+ * (Pi's `readCandidates`), so a tool limit, an `if` path rule, and the start
+ * of a skill that the model reads judge all of them (D-RG5-05, D-PFL-02). A
+ * file URL that does not convert gives its text read against `cwd`: Pi's
+ * tools refuse that URL, so it opens no file.
+ */
+export function toolPaths(
+  input: string,
+  cwd: string,
+  home: string,
+  pathApi: typeof path = path,
+): readonly [string, ...string[]] {
+  let written: string;
+  try {
+    written = requestedPath(input, cwd, home, pathApi);
+  } catch (_error: unknown) {
+    return [pathApi.resolve(cwd, input)];
+  }
+
+  // A URL's decoded path is varied. Only the given text is varied otherwise,
+  // never the folder it is placed in.
+  const text = input.startsWith("file://") ? written : input;
+  const files = spellings(text).map((spelling) => requestedPath(spelling, cwd, home, pathApi));
+  return [written, ...new Set(files.filter((file) => file !== written))];
 }
 
 function toHookFileInput(tool: "read" | "write", input: Input, cwd: string, home: string): Input {
@@ -103,7 +170,8 @@ export function toHookToolInput(
   return input;
 }
 
-function accepted(input: Input): DecodedToolInput {
+/** The decoded form of a rewrite that applies, with the tool's own input. */
+export function accepted(input: Record<string, unknown>): DecodedToolInput {
   return { kind: "accepted", input };
 }
 

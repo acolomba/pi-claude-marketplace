@@ -43,6 +43,7 @@ import {
   pluginCloneKey,
   pluginMirrorKey,
 } from "../../../extensions/pi-claude-marketplace/domain/clone-key.ts";
+import { resolveStrict } from "../../../extensions/pi-claude-marketplace/domain/plugin-resolver.ts";
 import {
   githubSource,
   pathSource,
@@ -65,6 +66,7 @@ import {
   type ScopedLocations,
 } from "../../../extensions/pi-claude-marketplace/persistence/locations.ts";
 import {
+  loadState,
   saveState,
   STATE_SCHEMA_VERSION,
 } from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
@@ -93,6 +95,8 @@ import { setGitHubBaseUrl } from "../../shared/github-base-url-environment.ts";
 import { runWithNothingLoaded, runWithSoftDeps } from "../../shared/notification-run-seeds.ts";
 import { whileStateLockHeld } from "../state-lock.ts";
 
+import type { AgentHookFlags } from "../../../extensions/pi-claude-marketplace/domain/components/hooks/pi-subagents-need.ts";
+import type { McpToolHookFlags } from "../../../extensions/pi-claude-marketplace/domain/mcp-implementation.ts";
 import type { ParsedSource } from "../../../extensions/pi-claude-marketplace/domain/source.ts";
 import type {
   CloneTransport,
@@ -374,6 +378,21 @@ function makeCtx(
   return { ctx, run: runWithSoftDeps(snapshot), notifications };
 }
 
+/**
+ * HSRC-02: the note line info shows for a `hooks/hooks.json` that holds
+ * `text`, which is not valid JSON. Node's JSON parser words the message, and
+ * the words differ between Node majors.
+ */
+function invalidHooksJsonNote(text = "{ not valid json"): string {
+  try {
+    JSON.parse(text);
+  } catch (err: unknown) {
+    return `    note: hooks.json is not valid JSON: ${err instanceof Error ? err.message : String(err)}`;
+  }
+
+  throw new Error(`${text} parses as JSON`);
+}
+
 async function withHermeticHome<T>(
   fn: (env: { home: string; cwd: string }) => Promise<T>,
 ): Promise<T> {
@@ -432,6 +451,8 @@ interface SeedPathMarketplaceOpts {
       mcpServerConfigs?: NonNullable<SeededRecordInput["mcpServerConfigs"]>;
       /** D-PG10-25: the stored `userConfig`, as a hand edit may leave it. */
       userConfig?: unknown;
+      /** D-RG6-07: the stored fork count; defaults to none, as an old record has. */
+      forkCount?: number;
     }
   >;
   readonly autoupdate?: boolean;
@@ -476,6 +497,7 @@ async function seedPathMarketplace(opts: SeedPathMarketplaceOpts): Promise<strin
         workflows: [...(override?.workflows ?? [])],
       }),
       ...(info.userConfig !== undefined && { userConfig: info.userConfig }),
+      ...(info.forkCount !== undefined && { forkCount: info.forkCount }),
     };
   }
 
@@ -950,6 +972,7 @@ test("INFO-02: single-scope unavailable (malformed hooks/hooks.json) renders `�
         "● mp [user] <no autoupdate>",
         "  ⊘ legacy v0.1.0 (unavailable) {unsupported hooks}",
         "    Old plugin with a malformed hooks/hooks.json.",
+        invalidHooksJsonNote(),
       ].join("\n"),
     );
   });
@@ -1441,8 +1464,51 @@ test("RMV-04: an installed plugin whose hooks file is now malformed keeps its re
     // `components: not resolved` marker is emitted.
     assert.equal(
       notifications[0]!.message,
-      ["● mp [user] <no autoupdate>", "  ● legacy v0.1.0 (installed)"].join("\n"),
+      ["● mp [user] <no autoupdate>", "  ● legacy v0.1.0 (installed)", invalidHooksJsonNote()].join(
+        "\n",
+      ),
     );
+  });
+});
+
+test("HSRC-02 / D-RG2-02: an installed plugin whose plugin.json now names a refused hooks source shows Claude Code's reason first, redacted", async () => {
+  await withHermeticHome(async ({ home, cwd }) => {
+    // arrange
+    const userRoot = path.join(home, ".pi", "agent");
+    const mpRoot = await seedPathMarketplace({
+      scope: "user",
+      scopeRoot: userRoot,
+      cwd,
+      mpName: "mp",
+      manifest: {
+        name: "mp",
+        plugins: [{ name: "legacy", source: "./legacy", version: "0.1.0" }],
+      },
+      installed: { legacy: { version: "0.1.0", resources: { skills: [] } } },
+      installablePluginDirs: ["legacy"],
+    });
+    const pluginDir = path.join(mpRoot, "legacy");
+    await mkdir(path.join(pluginDir, ".claude-plugin"), { recursive: true });
+    await writeFile(
+      path.join(pluginDir, ".claude-plugin", "plugin.json"),
+      JSON.stringify({ name: "legacy", hooks: path.join(home, "secret", "hooks.json") }),
+      "utf8",
+    );
+    const { ctx, run, notifications } = makeCtx();
+
+    // act
+    await getPluginInfo({ ctx, run, marketplace: "mp", plugin: "legacy", scope: "user", cwd });
+
+    // assert
+    assert.deepStrictEqual(notifications, [
+      {
+        message: [
+          "● mp [user] <no autoupdate>",
+          "  ● legacy v0.1.0 (installed)",
+          "    note: Path escapes plugin directory: hooks.json (hooks)",
+        ].join("\n"),
+      },
+    ]);
   });
 });
 
@@ -2460,6 +2526,11 @@ function unavailableRootInfo(reason: string, skillsLine: readonly string[]): rea
   ];
 }
 
+/** The message of a `root` row that a malformed `hooks/hooks.json` makes unavailable. */
+function brokenHooksRootInfo(skillsLine: readonly string[]): readonly string[] {
+  return unavailableRootInfo("unsupported hooks", [...skillsLine, invalidHooksJsonNote()]);
+}
+
 const ROOT_SKILL_FILES = ["skills/a/SKILL.md", "skills/b/SKILL.md", "skills/c/SKILL.md"];
 
 /**
@@ -2496,10 +2567,7 @@ test("D-PG4-01: the lenient listing of a root-source entry reads the listed path
       "skills/c",
       "skills/a",
     ]);
-    assert.deepStrictEqual(
-      messages,
-      unavailableRootInfo("unsupported hooks", ["    skills: a, c"]),
-    );
+    assert.deepStrictEqual(messages, brokenHooksRootInfo(["    skills: a, c"]));
   });
 });
 
@@ -2529,9 +2597,7 @@ test("D-PG4-01: the lenient listing of a root-source entry adds the skills folde
     ]);
     assert.deepStrictEqual(
       messages,
-      unavailableRootInfo("unsupported hooks", [
-        "    skills: .claude-plugin, a, b, c, hooks, skills",
-      ]),
+      brokenHooksRootInfo(["    skills: .claude-plugin, a, b, c, hooks, skills"]),
     );
   });
 });
@@ -2554,9 +2620,7 @@ test("D-PG4-01: the lenient listing of a root-source entry reads a listed skills
     assert.deepStrictEqual(calls, ["skills", ".", "agents", "commands", "skills", "."]);
     assert.deepStrictEqual(
       messages,
-      unavailableRootInfo("unsupported hooks", [
-        "    skills: .claude-plugin, a, b, c, hooks, skills",
-      ]),
+      brokenHooksRootInfo(["    skills: .claude-plugin, a, b, c, hooks, skills"]),
     );
   });
 });
@@ -2577,7 +2641,7 @@ test("D-PG4-01: the lenient listing of a root-source entry lists no skill when e
 
     // assert
     assert.deepStrictEqual(calls, ["agents", "commands"]);
-    assert.deepStrictEqual(messages, unavailableRootInfo("unsupported hooks", []));
+    assert.deepStrictEqual(messages, brokenHooksRootInfo([]));
   });
 });
 
@@ -2597,7 +2661,7 @@ test("D-PG4-01: the lenient listing refuses a listed path that climbs back throu
 
     // assert
     assert.deepStrictEqual(calls, ["skills/a", "agents", "commands", "skills/a"]);
-    assert.deepStrictEqual(messages, unavailableRootInfo("unsupported hooks", ["    skills: a"]));
+    assert.deepStrictEqual(messages, brokenHooksRootInfo(["    skills: a"]));
   });
 });
 
@@ -2624,10 +2688,7 @@ test("D-PG4-01: the lenient listing refuses an escaping listed path when the wor
 
     // assert
     assert.deepStrictEqual(listing.calls, ["skills/a", "agents", "commands", "skills/a"]);
-    assert.deepStrictEqual(
-      listing.messages,
-      unavailableRootInfo("unsupported hooks", ["    skills: a"]),
-    );
+    assert.deepStrictEqual(listing.messages, brokenHooksRootInfo(["    skills: a"]));
   });
 });
 
@@ -2655,10 +2716,7 @@ test("D-PG4-01: the lenient listing of a root-source entry whose listed folders 
       "skills/missing",
       "skills/file.md",
     ]);
-    assert.deepStrictEqual(
-      messages,
-      unavailableRootInfo("unsupported hooks", ["    skills: a, b, c"]),
-    );
+    assert.deepStrictEqual(messages, brokenHooksRootInfo(["    skills: a, b, c"]));
   });
 });
 
@@ -2678,7 +2736,7 @@ test("D-PG4-01: the lenient listing of a root-source entry lists no skill when n
 
     // assert
     assert.deepStrictEqual(calls, ["skills/missing", "agents", "commands"]);
-    assert.deepStrictEqual(messages, unavailableRootInfo("unsupported hooks", []));
+    assert.deepStrictEqual(messages, brokenHooksRootInfo([]));
   });
 });
 
@@ -2713,10 +2771,7 @@ test("D-PG4-01: the lenient listing of a root-source entry that lists no skills 
 
     // assert
     assert.deepStrictEqual(calls, ["agents", "commands", "skills"]);
-    assert.deepStrictEqual(
-      messages,
-      unavailableRootInfo("unsupported hooks", ["    skills: a, b, c"]),
-    );
+    assert.deepStrictEqual(messages, brokenHooksRootInfo(["    skills: a, b, c"]));
   });
 });
 
@@ -4578,8 +4633,8 @@ test("D-100-08 / ENBL-17: bare info (no --scope) with a disabled record in one s
 //
 // The byte-form of the `hooks:` block itself is locked end-to-end in
 // `test/shared/notification-dispatch.test.ts` (the SURF-02 / D-63-04 renderer unit case). These
-// orchestrator-level fixtures verify the integration: the info.ts
-// re-parse from disk produces the `HookSummaryEntry[]` that flows into
+// orchestrator-level fixtures verify the integration: the resolver's
+// composed hooks value produces the `HookSummaryEntry[]` that flows into
 // the renderer at the correct alphabetical slot.
 // ---------------------------------------------------------------------------
 
@@ -4695,7 +4750,7 @@ test("SURF-01 / D-63-04: unavailable plugin (malformed hooks/hooks.json) suppres
     });
 
     // Malformed hooks.json: resolver flips installable: false. The
-    // resolver does NOT record `hooksConfigPath` when the parse fails,
+    // resolver records no `hooksValue` when the parse fails,
     // so the not-installable variant carries no hooks bucket -- the
     // row renders without a `hooks:` block. With no other components on
     // disk the components map is empty, so the path-source INFO-05
@@ -4809,6 +4864,621 @@ test("SURF-01 / D-63-04: available plugin (not-installed) with hooks/hooks.json 
     ]);
   });
 });
+
+for (const { label, hooks, lines } of [
+  {
+    label: "mismatched agent hook on SessionStart names no",
+    hooks: {
+      SessionStart: [{ hooks: [{ type: "agent", prompt: "Check the session." }] }],
+    },
+    lines: [
+      "    hooks:",
+      "      SessionStart",
+      '    note: hook on SessionStart of type "agent" will not run: ' +
+        "Claude Code does not run agent hooks on SessionStart",
+    ],
+  },
+  {
+    label: "a SubagentStop hook names",
+    hooks: { SubagentStop: [{ hooks: [{ type: "command", command: "echo x" }] }] },
+    lines: ["    hooks:", "      SubagentStop", "    requires: pi-subagents (missing)"],
+  },
+  {
+    label: "a tool hook on Agent|Bash names no",
+    hooks: {
+      PreToolUse: [{ matcher: "Agent|Bash", hooks: [{ type: "command", command: "echo x" }] }],
+    },
+    lines: ["    hooks:", "      PreToolUse(Agent|Bash)"],
+  },
+]) {
+  test(`HMAT-01 / HMAT-02: info on a plugin with no agent whose ${label} companion`, async () => {
+    await withHermeticHome(async ({ home, cwd }) => {
+      // arrange
+      const mpRoot = await seedPathMarketplace({
+        scope: "user",
+        scopeRoot: path.join(home, ".pi", "agent"),
+        cwd,
+        mpName: "mp",
+        manifest: { name: "mp", plugins: [{ name: "watch", source: "./watch", version: "1.0.0" }] },
+        installablePluginDirs: ["watch"],
+      });
+      await mkdir(path.join(mpRoot, "watch", "hooks"), { recursive: true });
+      await writeFile(
+        path.join(mpRoot, "watch", "hooks", "hooks.json"),
+        JSON.stringify({ hooks }),
+        "utf8",
+      );
+      const { ctx, run, notifications } = makeCtx();
+
+      // act
+      await getPluginInfo({ ctx, run, marketplace: "mp", plugin: "watch", scope: "user", cwd });
+
+      // assert
+      assert.deepStrictEqual(notifications, [
+        {
+          message: ["● mp [user] <no autoupdate>", "  ○ watch v1.0.0 (available)", ...lines].join(
+            "\n",
+          ),
+        },
+      ]);
+    });
+  });
+}
+
+for (const { label, files, lines } of [
+  {
+    label: "skill with a skipped SessionStart agent hook names no",
+    files: {
+      "skills/scan/SKILL.md":
+        "---\nname: scan\nhooks:\n  SessionStart:\n    - hooks:\n        - type: agent\n          prompt: Check.\n---\nScan.\n",
+    },
+    lines: ["    skills: scan"],
+  },
+  {
+    label: "a skill that forks names",
+    files: { "skills/scan/SKILL.md": "---\nname: scan\ncontext: fork\n---\nScan.\n" },
+    lines: ["    skills: scan", "    requires: pi-subagents (missing)"],
+  },
+  {
+    label: "a command that forks names",
+    files: { "commands/plan.md": "---\ndescription: Plans.\ncontext: fork\n---\nPlan.\n" },
+    lines: ["    commands: plan", "    requires: pi-subagents (missing)"],
+  },
+  {
+    label: "a skill that forks beside a bare * names",
+    files: {
+      "skills/scan/SKILL.md": "---\nname: scan\ncontext: fork\ndisallowed-tools: *\n---\nScan.\n",
+    },
+    lines: ["    skills: scan", "    requires: pi-subagents (missing)"],
+  },
+  {
+    label:
+      "a skill with another context, a skill that does not parse, and one with no file name no",
+    files: {
+      "skills/tidy/SKILL.md": "---\nname: tidy\ncontext: inline\n---\nTidy.\n",
+      "skills/odd/SKILL.md": "---\ncontext: fork\nkey: 'one' two\n---\nOdd.\n",
+      "skills/empty/notes.md": "Notes.\n",
+    },
+    lines: ["    skills: empty, odd, tidy"],
+  },
+]) {
+  test(`D-RG6-07: info on a plugin with no agent and no hook whose ${label} companion`, async () => {
+    await withHermeticHome(async ({ home, cwd }) => {
+      // arrange
+      const mpRoot = await seedPathMarketplace({
+        scope: "user",
+        scopeRoot: path.join(home, ".pi", "agent"),
+        cwd,
+        mpName: "mp",
+        manifest: { name: "mp", plugins: [{ name: "watch", source: "./watch", version: "1.0.0" }] },
+        installablePluginDirs: ["watch"],
+      });
+      for (const [file, text] of Object.entries(files)) {
+        await mkdir(path.dirname(path.join(mpRoot, "watch", file)), { recursive: true });
+        await writeFile(path.join(mpRoot, "watch", file), text, "utf8");
+      }
+
+      const { ctx, run, notifications } = makeCtx();
+
+      // act
+      await getPluginInfo({ ctx, run, marketplace: "mp", plugin: "watch", scope: "user", cwd });
+
+      // assert
+      assert.deepStrictEqual(notifications, [
+        {
+          message: ["● mp [user] <no autoupdate>", "  ○ watch v1.0.0 (available)", ...lines].join(
+            "\n",
+          ),
+        },
+      ]);
+    });
+  });
+}
+
+const MCP_TOOL_HOOK_FILES = {
+  "skills/scan/SKILL.md": "---\nname: scan\n---\nScan.\n",
+  "hooks/hooks.json": JSON.stringify({
+    hooks: {
+      PreToolUse: [
+        { matcher: "Bash", hooks: [{ type: "mcp_tool", server: "guard", tool: "check" }] },
+      ],
+    },
+  }),
+};
+const SKILL_MCP_TOOL_HOOK_FILES = {
+  "skills/scan/SKILL.md":
+    "---\nname: scan\nhooks:\n  PreToolUse:\n    - matcher: Bash\n      hooks:\n        - type: mcp_tool\n          server: guard\n          tool: check\n---\nScan.\n",
+};
+const COMMAND_HOOK_FILES = {
+  "skills/scan/SKILL.md": "---\nname: scan\n---\nScan.\n",
+  "hooks/hooks.json": JSON.stringify({
+    hooks: { PreToolUse: [{ matcher: "Bash", hooks: [{ type: "command", command: "true" }] }] },
+  }),
+};
+const MCP_TOOL_HOOK_NOTE =
+  "    note: mcp_tool hooks do not run: Pi's built-in MCP has no call for an extension";
+
+for (const { label, files, mcpImplementation, lines } of [
+  {
+    label: "names the cause for its MCP tool hook under Pi's built-in MCP",
+    files: MCP_TOOL_HOOK_FILES,
+    mcpImplementation: "builtin",
+    lines: [
+      "  ⊖ watch v1.0.0 (partially-available) {unsupported hooks}",
+      "    hooks:",
+      "      PreToolUse(Bash)",
+      "    skills: scan",
+      "    requires: pi-mcp-adapter (missing)",
+      MCP_TOOL_HOOK_NOTE,
+    ],
+  },
+  {
+    label: "names the cause for a skill's MCP tool hook under Pi's built-in MCP",
+    files: SKILL_MCP_TOOL_HOOK_FILES,
+    mcpImplementation: "builtin",
+    lines: [
+      "  ⊖ watch v1.0.0 (partially-available) {unsupported hooks}",
+      "    skills: scan",
+      "    requires: pi-mcp-adapter (missing)",
+      MCP_TOOL_HOOK_NOTE,
+    ],
+  },
+  {
+    label: "names the cause once for MCP tool hooks of the plugin and of a skill",
+    files: { ...MCP_TOOL_HOOK_FILES, ...SKILL_MCP_TOOL_HOOK_FILES },
+    mcpImplementation: "builtin",
+    lines: [
+      "  ⊖ watch v1.0.0 (partially-available) {unsupported hooks}",
+      "    hooks:",
+      "      PreToolUse(Bash)",
+      "    skills: scan",
+      "    requires: pi-mcp-adapter (missing)",
+      MCP_TOOL_HOOK_NOTE,
+    ],
+  },
+  {
+    label: "has no note for its MCP tool hook under pi-mcp-adapter",
+    files: MCP_TOOL_HOOK_FILES,
+    mcpImplementation: "adapter",
+    lines: [
+      "  ○ watch v1.0.0 (available)",
+      "    hooks:",
+      "      PreToolUse(Bash)",
+      "    skills: scan",
+      "    requires: pi-mcp-adapter",
+    ],
+  },
+  {
+    label:
+      "requires pi-mcp-adapter for its MCP tool hook, its only MCP part, with no implementation",
+    files: MCP_TOOL_HOOK_FILES,
+    mcpImplementation: "none",
+    lines: [
+      "  ○ watch v1.0.0 (available)",
+      "    hooks:",
+      "      PreToolUse(Bash)",
+      "    skills: scan",
+      "    requires: pi-mcp-adapter (missing)",
+    ],
+  },
+  {
+    label: "has no note for a command hook under Pi's built-in MCP",
+    files: COMMAND_HOOK_FILES,
+    mcpImplementation: "builtin",
+    lines: [
+      "  ○ watch v1.0.0 (available)",
+      "    hooks:",
+      "      PreToolUse(Bash)",
+      "    skills: scan",
+    ],
+  },
+] as const) {
+  test(`D-RG14-04: info on a plugin that is not installed ${label}`, async () => {
+    await withHermeticHome(async ({ home, cwd }) => {
+      // arrange
+      const mpRoot = await seedPathMarketplace({
+        scope: "user",
+        scopeRoot: path.join(home, ".pi", "agent"),
+        cwd,
+        mpName: "mp",
+        manifest: { name: "mp", plugins: [{ name: "watch", source: "./watch", version: "1.0.0" }] },
+        installablePluginDirs: ["watch"],
+      });
+      for (const [file, text] of Object.entries(files)) {
+        await mkdir(path.dirname(path.join(mpRoot, "watch", file)), { recursive: true });
+        await writeFile(path.join(mpRoot, "watch", file), text, "utf8");
+      }
+
+      const { ctx, notifications } = makeCtx();
+      const run = runWithSoftDeps({
+        piSubagentsLoaded: false,
+        mcpImplementation,
+        workflowEngineLoaded: false,
+      });
+
+      // act
+      await getPluginInfo({ ctx, run, marketplace: "mp", plugin: "watch", scope: "user", cwd });
+
+      // assert
+      assert.deepStrictEqual(notifications, [
+        { message: ["● mp [user] <no autoupdate>", ...lines].join("\n") },
+      ]);
+    });
+  });
+}
+
+function infoWithResolvedChecks(flags: AgentHookFlags & McpToolHookFlags) {
+  const reader: PluginInfoReader = {
+    ...NODE_READER,
+    async resolvePlugin(entry, context) {
+      const resolved = await resolveStrict(entry, context);
+      if (!resolved.installable) {
+        return resolved;
+      }
+
+      const hooksValue = {
+        PreToolUse: [{ matcher: "Bash", hooks: [{ type: "agent", prompt: "Private check." }] }],
+      };
+      return { ...resolved, ...flags, ...(flags.agentHook === true && { hooksValue }) };
+    },
+  };
+  return withDefaultMcpStatus(
+    createGetPluginInfo(reader, {}, () => assert.fail("bare info opened a transport")),
+  );
+}
+
+for (const { label, cached, partial, flags, lines } of [
+  {
+    label: "an eligible skill without plugin hooks",
+    cached: false,
+    partial: false,
+    flags: { skillAgentHook: true },
+    lines: ["    skills: scan", "    requires: pi-subagents (missing)"],
+  },
+  {
+    label: "a plugin check in a partially available directory",
+    cached: false,
+    partial: true,
+    flags: { agentHook: true },
+    lines: [
+      "    hooks:",
+      "      PreToolUse(Bash)",
+      "    skills: scan",
+      "    requires: pi-subagents (missing)",
+    ],
+  },
+  {
+    label: "both sources in a cached plugin",
+    cached: true,
+    partial: false,
+    flags: { agentHook: true, skillAgentHook: true },
+    lines: [
+      "    hooks:",
+      "      PreToolUse(Bash)",
+      "    skills: scan",
+      "    requires: pi-subagents (missing)",
+    ],
+  },
+  {
+    label: "a skill in a partially available cached plugin",
+    cached: true,
+    partial: true,
+    flags: { skillAgentHook: true },
+    lines: ["    skills: scan", "    requires: pi-subagents (missing)"],
+  },
+  {
+    label: "a skill with an MCP tool hook and no server",
+    cached: false,
+    partial: false,
+    flags: { skillMcpToolHook: true },
+    lines: ["    skills: scan", "    requires: pi-mcp-adapter (missing)"],
+  },
+] as const) {
+  test(`info lists one companion for ${label}`, async () => {
+    await withHermeticHome(async ({ home, cwd }) => {
+      // arrange
+      const cloneUrl = "https://example.com/watch";
+      const source = cached ? cloneUrl : "./watch";
+      const extra = partial ? { lspServers: { foo: {} } } : {};
+      const files = ["skills/scan/SKILL.md"];
+      await seedPathMarketplace({
+        scope: "user",
+        scopeRoot: path.join(home, ".pi", "agent"),
+        cwd,
+        mpName: "mp",
+        manifest: { name: "mp", plugins: [{ name: "watch", source, version: "1.0.0", ...extra }] },
+        installablePluginDirs: ["watch"],
+        componentFiles: { watch: files },
+      });
+      if (cached) {
+        await seedWarmMirror({
+          scope: "user",
+          cwd,
+          cloneUrl,
+          pluginJson: { name: "watch", ...extra },
+          componentFiles: files,
+        });
+      }
+
+      const info = infoWithResolvedChecks(flags);
+      const { ctx, run, notifications } = makeCtx();
+      const statePath = locationsFor("user", cwd).stateJsonPath;
+      const before = await readFile(statePath, "utf8");
+
+      // act
+      await info({ ctx, run, marketplace: "mp", plugin: "watch", scope: "user", cwd });
+
+      // assert
+      assert.strictEqual(await readFile(statePath, "utf8"), before);
+      assert.deepStrictEqual(notifications, [
+        {
+          message: [
+            "● mp [user] <no autoupdate>",
+            partial
+              ? "  ⊖ watch v1.0.0 (partially-available) {lsp}"
+              : "  ○ watch v1.0.0 (available)",
+            ...lines,
+          ].join("\n"),
+        },
+      ]);
+    });
+  });
+}
+
+for (const { label, source, flags, loaded, lines } of [
+  {
+    label: "a stored plugin check",
+    source: "./watch",
+    flags: { agentHook: true },
+    loaded: false,
+    lines: ["    requires: pi-subagents (missing)"],
+  },
+  {
+    label: "a stored skill check with no cached copy",
+    source: "https://example.com/watch",
+    flags: { skillAgentHook: true },
+    loaded: false,
+    lines: ["    requires: pi-subagents (missing)"],
+  },
+  {
+    label: "both checks with the companion loaded",
+    source: "./watch",
+    flags: { agentHook: true, skillAgentHook: true },
+    loaded: true,
+    lines: ["    requires: pi-subagents"],
+  },
+  {
+    label: "an earlier record before restaging",
+    source: "./watch",
+    flags: {},
+    loaded: false,
+    lines: [],
+  },
+] as const) {
+  test(`info uses the recorded requirements for ${label}`, async () => {
+    await withHermeticHome(async ({ home, cwd }) => {
+      // arrange
+      await seedPathMarketplace({
+        scope: "user",
+        scopeRoot: path.join(home, ".pi", "agent"),
+        cwd,
+        mpName: "mp",
+        manifest: { name: "mp", plugins: [{ name: "watch", source, version: "1.0.0" }] },
+        installed: {
+          watch: {
+            version: "1.0.0",
+            resources: { skills: ["watch-scan"], hooks: ["watch"] },
+            hookEntries: [{ event: "PreToolUse", matcher: "Bash" }],
+          },
+        },
+        installablePluginDirs: ["watch"],
+        componentFiles: { watch: ["skills/scan/SKILL.md"] },
+      });
+      const locations = locationsFor("user", cwd);
+      const state = await loadState(locations.extensionRoot);
+      const record = state.marketplaces.mp?.plugins.watch;
+      assert.ok(record);
+      Object.assign(record, flags);
+      await saveState(locations.extensionRoot, state);
+      const info = infoWithResolvedChecks("agentHook" in flags ? {} : { agentHook: true });
+      const { ctx, notifications } = makeCtx();
+      const run = runWithSoftDeps({
+        piSubagentsLoaded: loaded,
+        mcpImplementation: "none",
+        workflowEngineLoaded: false,
+      });
+      const before = await readFile(locations.stateJsonPath, "utf8");
+
+      // act
+      await info({ ctx, run, marketplace: "mp", plugin: "watch", scope: "user", cwd });
+
+      // assert
+      assert.strictEqual(await readFile(locations.stateJsonPath, "utf8"), before);
+      assert.deepStrictEqual(notifications, [
+        {
+          message: [
+            "● mp [user] <no autoupdate>",
+            "  ● watch v1.0.0 (installed)",
+            "    hooks:",
+            "      PreToolUse(Bash)",
+            "    skills: watch-scan",
+            ...lines,
+          ].join("\n"),
+        },
+      ]);
+    });
+  });
+}
+
+for (const { label, facts, disabled, mcpImplementation, row, lines } of [
+  {
+    label: "of a plugin's MCP tool hook names the cause under Pi's built-in MCP",
+    facts: { mcpToolHook: true },
+    disabled: false,
+    mcpImplementation: "builtin",
+    row: "  ◉ watch v1.0.0 (partially-installed) {unsupported hooks}",
+    lines: ["    requires: pi-mcp-adapter (missing)", MCP_TOOL_HOOK_NOTE],
+  },
+  {
+    label: "of a skill's MCP tool hook, its only MCP part, names the cause under Pi's built-in MCP",
+    facts: { skillMcpToolHook: true },
+    disabled: false,
+    mcpImplementation: "builtin",
+    row: "  ◉ watch v1.0.0 (partially-installed) {unsupported hooks}",
+    lines: ["    requires: pi-mcp-adapter (missing)", MCP_TOOL_HOOK_NOTE],
+  },
+  {
+    label:
+      "of a skill's MCP tool hook, its only MCP part, names the adapter with no implementation",
+    facts: { skillMcpToolHook: true },
+    disabled: false,
+    mcpImplementation: "none",
+    row: "  ● watch v1.0.0 (installed)",
+    lines: ["    requires: pi-mcp-adapter (missing)"],
+  },
+  {
+    label: "of a plugin's MCP tool hook has no note under pi-mcp-adapter",
+    facts: { mcpToolHook: true },
+    disabled: false,
+    mcpImplementation: "adapter",
+    row: "  ● watch v1.0.0 (installed)",
+    lines: ["    requires: pi-mcp-adapter"],
+  },
+  {
+    label: "of a disabled plugin's MCP tool hook has no note under Pi's built-in MCP",
+    facts: { mcpToolHook: true },
+    disabled: true,
+    mcpImplementation: "builtin",
+    row: "  ◍ watch v1.0.0 (disabled)",
+    lines: ["    requires: pi-mcp-adapter (missing)"],
+  },
+  {
+    label: "of another hook has no note under Pi's built-in MCP",
+    facts: {},
+    disabled: false,
+    mcpImplementation: "builtin",
+    row: "  ● watch v1.0.0 (installed)",
+    lines: [],
+  },
+] as const) {
+  test(`D-RG14-04: info on a record ${label}`, async () => {
+    await withHermeticHome(async ({ home, cwd }) => {
+      // arrange
+      await seedPathMarketplace({
+        scope: "user",
+        scopeRoot: path.join(home, ".pi", "agent"),
+        cwd,
+        mpName: "mp",
+        manifest: { name: "mp", plugins: [{ name: "watch", source: "./watch", version: "1.0.0" }] },
+        installed: {
+          watch: {
+            version: "1.0.0",
+            resources: { skills: ["watch-scan"], hooks: ["watch"] },
+            hookEntries: [{ event: "PreToolUse", matcher: "Bash" }],
+            ...(disabled && { disabled }),
+          },
+        },
+        installablePluginDirs: ["watch"],
+      });
+      const { extensionRoot } = locationsFor("user", cwd);
+      const state = await loadState(extensionRoot);
+      const record = state.marketplaces.mp?.plugins.watch;
+      assert.ok(record);
+      Object.assign(record, facts);
+      await saveState(extensionRoot, state);
+      const { ctx, notifications } = makeCtx();
+      const run = runWithSoftDeps({
+        piSubagentsLoaded: false,
+        mcpImplementation,
+        workflowEngineLoaded: false,
+      });
+
+      // act
+      await getPluginInfo({ ctx, run, marketplace: "mp", plugin: "watch", scope: "user", cwd });
+
+      // assert
+      assert.deepStrictEqual(notifications, [
+        {
+          message: [
+            "● mp [user] <no autoupdate>",
+            row,
+            "    hooks:",
+            "      PreToolUse(Bash)",
+            "    skills: watch-scan",
+            ...lines,
+          ].join("\n"),
+        },
+      ]);
+    });
+  });
+}
+
+for (const { label, forkCount, lines } of [
+  {
+    label: "a fork count names",
+    forkCount: 1,
+    lines: ["    skills: watch-scan", "    requires: pi-subagents (missing)"],
+  },
+  {
+    label: "no fork count, as an old record has, names no",
+    forkCount: undefined,
+    lines: ["    skills: watch-scan"],
+  },
+]) {
+  test(`D-RG6-07: info on an installed record with no agent and no hook whose ${label} companion`, async () => {
+    await withHermeticHome(async ({ home, cwd }) => {
+      // arrange
+      await seedPathMarketplace({
+        scope: "user",
+        scopeRoot: path.join(home, ".pi", "agent"),
+        cwd,
+        mpName: "mp",
+        manifest: { name: "mp", plugins: [{ name: "watch", source: "./watch", version: "1.0.0" }] },
+        installed: {
+          watch: {
+            version: "1.0.0",
+            resources: { skills: ["watch-scan"] },
+            ...(forkCount !== undefined && { forkCount }),
+          },
+        },
+        installablePluginDirs: ["watch"],
+      });
+      const { ctx, run, notifications } = makeCtx();
+
+      // act
+      await getPluginInfo({ ctx, run, marketplace: "mp", plugin: "watch", scope: "user", cwd });
+
+      // assert
+      assert.deepStrictEqual(notifications, [
+        {
+          message: ["● mp [user] <no autoupdate>", "  ● watch v1.0.0 (installed)", ...lines].join(
+            "\n",
+          ),
+        },
+      ]);
+    });
+  });
+}
 
 // ---------------------------------------------------------------------------
 // ADMIT-02: `plugin info` lists Stop / StopFailure as SUPPORTED (bare
@@ -5002,7 +5672,7 @@ test("INFO-05: (unavailable) {unsupported hooks} path-source plugin enumerates o
     assert.equal(notifications[0]!.severity, undefined);
     // Per-kind component lines appear even though the resolver returned
     // not-installable; no `hooks:` line because the resolver bailed
-    // before recording `hooksConfigPath`; no `components: not resolved`
+    // before recording `hooksValue`; no `components: not resolved`
     // marker (reserved for non-path sources).
     assert.equal(
       notifications[0]!.message,
@@ -5012,6 +5682,7 @@ test("INFO-05: (unavailable) {unsupported hooks} path-source plugin enumerates o
         "    Plugin with unsupported hooks and on-disk components.",
         "    commands: c1",
         "    skills: s1",
+        invalidHooksJsonNote(),
       ].join("\n"),
     );
   });
@@ -5059,6 +5730,7 @@ test("INFO-05 / RMV-04: an installed path-source plugin with a now-malformed hoo
           "  ● legacy v0.1.0 (installed)",
           "    commands: c1",
           "    skills: s1",
+          invalidHooksJsonNote(),
         ].join("\n"),
       },
     ]);
@@ -5214,7 +5886,7 @@ test("RMV-04: a file advisory read that throws on an installed unavailable row m
 // token).
 // ---------------------------------------------------------------------------
 
-test("INFO-05: lenient reader lists `Notification (unsupported)` on a path-resolvable `(partially-available) {unsupported hooks}` row", async () => {
+test("INFO-05: lenient reader lists `PermissionRequest (unsupported)` on a path-resolvable `(partially-available) {unsupported hooks}` row", async () => {
   await withHermeticHome(async ({ home, cwd }) => {
     // arrange
     const userRoot = path.join(home, ".pi", "agent");
@@ -5231,17 +5903,19 @@ test("INFO-05: lenient reader lists `Notification (unsupported)` on a path-resol
       componentDirs: { ralph: ["skills"] },
     });
 
-    // A single top-level `Notification` event, which is not in
+    // A single top-level `PermissionRequest` event, which is not in
     // BUCKET_A_EVENTS. The partition filters it to the EMPTY subset,
     // so the plugin resolves `partially-available` WITHOUT recording
-    // `hooksConfigPath` -- info therefore routes to the lenient reader, which
-    // still enumerates `Notification (unsupported)` from the source file.
+    // `hooksValue` -- info therefore routes to the lenient reader, which
+    // still enumerates `PermissionRequest (unsupported)` from the source file.
     const pluginDir = path.join(mpRoot, "ralph");
     await mkdir(path.join(pluginDir, "hooks"), { recursive: true });
     await writeFile(
       path.join(pluginDir, "hooks", "hooks.json"),
       JSON.stringify({
-        hooks: { Notification: [{ hooks: [{ type: "command", command: "echo notification" }] }] },
+        hooks: {
+          PermissionRequest: [{ hooks: [{ type: "command", command: "echo notification" }] }],
+        },
       }),
       "utf8",
     );
@@ -5253,12 +5927,12 @@ test("INFO-05: lenient reader lists `Notification (unsupported)` on a path-resol
     assert.equal(notifications.length, 1);
     const msg = notifications[0]!.message;
     assert.match(msg, /\(partially-available\) \{unsupported hooks\}/);
-    // The hooks: block lists Notification with the (unsupported) suffix.
-    assert.match(msg, /\n {4}hooks:\n {6}Notification \(unsupported\)/);
+    // The hooks: block lists PermissionRequest with the (unsupported) suffix.
+    assert.match(msg, /\n {4}hooks:\n {6}PermissionRequest \(unsupported\)/);
   });
 });
 
-test("PHOOK-05 / D-71-05: strict reader lists the kept `PostToolUse(Bash)` group plus the dropped `Notification (unsupported)` on a mixed partially-available row", async () => {
+test("PHOOK-05 / D-71-05: info lists the kept `PostToolUse(Bash)` group plus the dropped `PermissionRequest (unsupported)` on a mixed partially-available row", async () => {
   await withHermeticHome(async ({ home, cwd }) => {
     // arrange
     const userRoot = path.join(home, ".pi", "agent");
@@ -5274,13 +5948,12 @@ test("PHOOK-05 / D-71-05: strict reader lists the kept `PostToolUse(Bash)` group
       installablePluginDirs: ["mixed"],
     });
 
-    // Mixed shape: PostToolUse (bucket-A, with a matcher) + Notification
+    // Mixed shape: PostToolUse (bucket-A, with a matcher) + PermissionRequest
     // (non-bucket-A). The partition keeps the supportable PostToolUse(Bash)
-    // group and drops the Notification event, so the plugin resolves
-    // `partially-available` and records `hooksConfigPath`. Info therefore routes to
-    // the STRICT reader, which extracts the matcher (`PostToolUse(Bash)`) and
-    // now also enumerates the dropped Notification event (FSTAT-07
-    // dropped-component detail).
+    // group and drops the PermissionRequest event, so the plugin resolves
+    // `partially-available` and records `hooksValue`. Info therefore projects
+    // the composed value, with the matcher (`PostToolUse(Bash)`), and then
+    // the dropped PermissionRequest event (FSTAT-07 dropped-component detail).
     const pluginDir = path.join(mpRoot, "mixed");
     await mkdir(path.join(pluginDir, "hooks"), { recursive: true });
     await writeFile(
@@ -5288,7 +5961,7 @@ test("PHOOK-05 / D-71-05: strict reader lists the kept `PostToolUse(Bash)` group
       JSON.stringify({
         hooks: {
           PostToolUse: [{ matcher: "Bash", hooks: [{ type: "command", command: "echo p" }] }],
-          Notification: [{ hooks: [{ type: "command", command: "echo s" }] }],
+          PermissionRequest: [{ hooks: [{ type: "command", command: "echo s" }] }],
         },
       }),
       "utf8",
@@ -5301,13 +5974,55 @@ test("PHOOK-05 / D-71-05: strict reader lists the kept `PostToolUse(Bash)` group
     assert.equal(notifications.length, 1);
     const msg = notifications[0]!.message;
     assert.match(msg, /\(partially-available\) \{unsupported hooks\}/);
-    // Kept group first (with its matcher, via the strict reader), then the
-    // dropped Notification event carrying the (unsupported) suffix.
-    assert.match(msg, /\n {4}hooks:\n {6}PostToolUse\(Bash\)\n {6}Notification \(unsupported\)/);
+    // Kept group first (with its matcher, from the composed value), then the
+    // dropped PermissionRequest event carrying the (unsupported) suffix.
+    assert.match(
+      msg,
+      /\n {4}hooks:\n {6}PostToolUse\(Bash\)\n {6}PermissionRequest \(unsupported\)/,
+    );
   });
 });
 
-test("strict reader enumerates a dropped invalid matcher group as unsupported", async () => {
+test("info lists the skill host and keeps only dropped skill hooks in the breakdown", async () => {
+  await withHermeticHome(async ({ home, cwd }) => {
+    // arrange
+    const file = "skills/guard/SKILL.md";
+    const root = await seedRootSourceEntry(home, cwd, ["./skills/guard"], [file]);
+    await writeFile(
+      path.join(root, file),
+      [
+        "---",
+        "hooks:",
+        "  PreSkillShellCommand:",
+        "    - hooks: [{type: command, command: echo}]",
+        "  Stop:",
+        "    - hooks: [{type: http, url: 'https://localhost:8081/secret'}]",
+        "---",
+        "Guard",
+      ].join("\n"),
+    );
+    const { ctx, run, notifications } = makeCtx();
+
+    // act
+    await getPluginInfo({ ctx, run, marketplace: "mp", plugin: "root", scope: "user", cwd });
+
+    // assert
+    assert.deepStrictEqual(notifications, [
+      {
+        message: [
+          "● mp [user] <no autoupdate>",
+          "  ⊖ root v1.0.0 (partially-available) {unsupported hooks}",
+          "    hooks:",
+          "      PreSkillShellCommand (unsupported)",
+          "    skills: guard",
+          "    note: HTTP hook hosts: localhost:8081",
+        ].join("\n"),
+      },
+    ]);
+  });
+});
+
+test("info enumerates a dropped invalid matcher group as unsupported", async () => {
   await withHermeticHome(async ({ home, cwd }) => {
     // arrange
     const userRoot = path.join(home, ".pi", "agent");
@@ -5326,9 +6041,9 @@ test("strict reader enumerates a dropped invalid matcher group as unsupported", 
     // Intra-event matcher-group partition (D-71-02): PreToolUse declares a
     // supportable `Edit` group and an invalid regex `[` group. The
     // partition keeps the Edit group and drops the invalid group, so the plugin
-    // resolves `partially-available` with `hooksConfigPath` recorded. The strict
-    // reader renders the kept group plain and the dropped group at
-    // matcher-group granularity with the (unsupported) suffix.
+    // resolves `partially-available` with `hooksValue` recorded. Info renders
+    // the kept group plain and the dropped group at matcher-group granularity
+    // with the (unsupported) suffix.
     const pluginDir = path.join(mpRoot, "grouped");
     await mkdir(path.join(pluginDir, "hooks"), { recursive: true });
     await writeFile(
@@ -5389,7 +6104,7 @@ test("INFO-05: invalid-JSON `hooks/hooks.json` suppresses the `hooks:` block on 
   });
 });
 
-test("PHOOK-05: an available plugin whose hooks.json mutates between resolve and the strict re-read renders `(available)` with no `hooks:` block", async () => {
+test("HSRC-05: info takes the hooks line from the resolution and reads the hooks file once", async () => {
   await withHermeticHome(async ({ home, cwd }) => {
     // arrange
     const userRoot = path.join(home, ".pi", "agent");
@@ -5405,13 +6120,8 @@ test("PHOOK-05: an available plugin whose hooks.json mutates between resolve and
       installablePluginDirs: ["raced"],
     });
 
-    // The resolver reads through the same injected reader as the SEPARATE
-    // strict re-read (`readHookSummaryEntries`), so the reader answers the
-    // FIRST read of this path -- the resolver's -- with the valid bytes on
-    // disk, recording `hooksConfigPath`, and every later read with malformed
-    // JSON. The only way the bytes seen by resolve and by the re-read can
-    // differ is a mutation in between (a TOCTOU race); this reader simulates
-    // that.
+    // Every read after the resolver's first one answers malformed JSON, so a
+    // second read would drop the hooks line.
     const pluginDir = path.join(mpRoot, "raced");
     const hooksConfigFile = path.join(pluginDir, "hooks", "hooks.json");
     await mkdir(path.join(pluginDir, "hooks"), { recursive: true });
@@ -5449,15 +6159,583 @@ test("PHOOK-05: an available plugin whose hooks.json mutates between resolve and
       cwd,
     });
     // assert
-    assert.equal(notifications.length, 1);
-    const msg = notifications[0]!.message;
-    // The resolver already recorded the plugin as fully supported from its
-    // own (valid) read, so the row stays a plain `(available)` -- the
-    // re-parse failure is a display-only defensive fallback, not a
-    // resolution failure. An installed row reads its record (RMV-04), so
-    // only a plugin that is not installed reaches the re-read.
-    assert.match(msg, /○ raced v1\.0\.0 \(available\)$/m);
-    assert.doesNotMatch(msg, /hooks:/);
+    assert.deepStrictEqual(notifications, [
+      {
+        message: [
+          "● mp [user] <no autoupdate>",
+          "  ○ raced v1.0.0 (available)",
+          "    hooks:",
+          "      PreToolUse(Bash)",
+        ].join("\n"),
+      },
+    ]);
+    assert.equal(hooksConfigReads, 1);
+  });
+});
+
+test("HSRC-05: info lists the inline plugin.json hooks of a plugin with no hooks file in declared order", async () => {
+  await withHermeticHome(async ({ home, cwd }) => {
+    // arrange
+    const userRoot = path.join(home, ".pi", "agent");
+    const mpRoot = await seedPathMarketplace({
+      scope: "user",
+      scopeRoot: userRoot,
+      cwd,
+      mpName: "mp",
+      manifest: {
+        name: "mp",
+        plugins: [{ name: "inline", source: "./inline", version: "1.0.0" }],
+      },
+      installablePluginDirs: ["inline"],
+    });
+    const pluginDir = path.join(mpRoot, "inline");
+    await mkdir(path.join(pluginDir, ".claude-plugin"), { recursive: true });
+    await writeFile(
+      path.join(pluginDir, ".claude-plugin", "plugin.json"),
+      JSON.stringify({
+        name: "inline",
+        version: "1.0.0",
+        hooks: {
+          PreToolUse: [
+            { matcher: "Bash", hooks: [{ type: "command", command: "echo bash" }] },
+            { matcher: "Edit", hooks: [{ type: "command", command: "echo edit" }] },
+          ],
+        },
+      }),
+      "utf8",
+    );
+
+    const { ctx, run, notifications } = makeCtx();
+    // act
+    await getPluginInfo({ ctx, run, marketplace: "mp", plugin: "inline", scope: "user", cwd });
+    // assert
+    assert.deepStrictEqual(notifications, [
+      {
+        message: [
+          "● mp [user] <no autoupdate>",
+          "  ○ inline v1.0.0 (available)",
+          "    hooks:",
+          "      PreToolUse(Bash)",
+          "      PreToolUse(Edit)",
+        ].join("\n"),
+      },
+    ]);
+  });
+});
+
+test("HSRC-05: info lists the groups of hooks/hooks.json before the inline groups of plugin.json", async () => {
+  await withHermeticHome(async ({ home, cwd }) => {
+    // arrange
+    const userRoot = path.join(home, ".pi", "agent");
+    const mpRoot = await seedPathMarketplace({
+      scope: "user",
+      scopeRoot: userRoot,
+      cwd,
+      mpName: "mp",
+      manifest: {
+        name: "mp",
+        plugins: [{ name: "both", source: "./both", version: "1.0.0" }],
+      },
+      installablePluginDirs: ["both"],
+    });
+    const pluginDir = path.join(mpRoot, "both");
+    await mkdir(path.join(pluginDir, "hooks"), { recursive: true });
+    await mkdir(path.join(pluginDir, ".claude-plugin"), { recursive: true });
+    await writeFile(
+      path.join(pluginDir, "hooks", "hooks.json"),
+      JSON.stringify({
+        hooks: {
+          PreToolUse: [{ matcher: "Bash", hooks: [{ type: "command", command: "echo bash" }] }],
+        },
+      }),
+      "utf8",
+    );
+    await writeFile(
+      path.join(pluginDir, ".claude-plugin", "plugin.json"),
+      JSON.stringify({
+        name: "both",
+        version: "1.0.0",
+        hooks: {
+          PreToolUse: [{ matcher: "Edit", hooks: [{ type: "command", command: "echo edit" }] }],
+        },
+      }),
+      "utf8",
+    );
+
+    const { ctx, run, notifications } = makeCtx();
+    // act
+    await getPluginInfo({ ctx, run, marketplace: "mp", plugin: "both", scope: "user", cwd });
+    // assert
+    assert.deepStrictEqual(notifications, [
+      {
+        message: [
+          "● mp [user] <no autoupdate>",
+          "  ○ both v1.0.0 (available)",
+          "    hooks:",
+          "      PreToolUse(Bash)",
+          "      PreToolUse(Edit)",
+        ].join("\n"),
+      },
+    ]);
+  });
+});
+
+test("HSRC-05: info lists the supported inline hooks of a partially-available plugin, then the dropped ones", async () => {
+  await withHermeticHome(async ({ home, cwd }) => {
+    // arrange
+    const userRoot = path.join(home, ".pi", "agent");
+    const mpRoot = await seedPathMarketplace({
+      scope: "user",
+      scopeRoot: userRoot,
+      cwd,
+      mpName: "mp",
+      manifest: {
+        name: "mp",
+        plugins: [{ name: "mixed", source: "./mixed", version: "1.0.0" }],
+      },
+      installablePluginDirs: ["mixed"],
+    });
+    const pluginDir = path.join(mpRoot, "mixed");
+    await mkdir(path.join(pluginDir, ".claude-plugin"), { recursive: true });
+    await writeFile(
+      path.join(pluginDir, ".claude-plugin", "plugin.json"),
+      JSON.stringify({
+        name: "mixed",
+        version: "1.0.0",
+        hooks: {
+          PermissionRequest: [{ hooks: [{ type: "command", command: "echo notify" }] }],
+          PostToolUse: [{ matcher: "Bash", hooks: [{ type: "command", command: "echo post" }] }],
+        },
+      }),
+      "utf8",
+    );
+
+    const { ctx, run, notifications } = makeCtx();
+    // act
+    await getPluginInfo({ ctx, run, marketplace: "mp", plugin: "mixed", scope: "user", cwd });
+    // assert
+    assert.deepStrictEqual(notifications, [
+      {
+        message: [
+          "● mp [user] <no autoupdate>",
+          "  ⊖ mixed v1.0.0 (partially-available) {unsupported hooks}",
+          "    hooks:",
+          "      PostToolUse(Bash)",
+          "      PermissionRequest (unsupported)",
+        ].join("\n"),
+      },
+    ]);
+  });
+});
+
+/** A reader that counts the reads of one file and serves every read from disk. */
+function countingReader(countedFile: string): { reader: PluginInfoReader; reads: () => number } {
+  let reads = 0;
+  return {
+    reader: {
+      isRegularFile: (filePath) => NODE_READER.isRegularFile(filePath),
+      readTextFile: (filePath) => {
+        if (filePath === countedFile) {
+          reads += 1;
+        }
+
+        return NODE_READER.readTextFile(filePath);
+      },
+      listDirectory: (directoryPath) => NODE_READER.listDirectory(directoryPath),
+    },
+    reads: () => reads,
+  };
+}
+
+test("HSRC-05: info lists the declared events of a plugin whose inline hooks stage nothing, with no hooks file read", async () => {
+  await withHermeticHome(async ({ home, cwd }) => {
+    // arrange
+    const userRoot = path.join(home, ".pi", "agent");
+    const mpRoot = await seedPathMarketplace({
+      scope: "user",
+      scopeRoot: userRoot,
+      cwd,
+      mpName: "mp",
+      manifest: {
+        name: "mp",
+        plugins: [{ name: "events", source: "./events", version: "1.0.0" }],
+      },
+      installablePluginDirs: ["events"],
+      componentDirs: { events: ["skills"] },
+    });
+    const pluginDir = path.join(mpRoot, "events");
+    await mkdir(path.join(pluginDir, ".claude-plugin"), { recursive: true });
+    await writeFile(
+      path.join(pluginDir, ".claude-plugin", "plugin.json"),
+      JSON.stringify({
+        name: "events",
+        version: "1.0.0",
+        hooks: {
+          SessionStart: [{ hooks: [{ type: "prompt", prompt: "Check." }] }],
+          PermissionRequest: [{ hooks: [{ type: "command", command: "echo n" }] }],
+        },
+      }),
+      "utf8",
+    );
+    const hooksFile = countingReader(path.join(pluginDir, "hooks", "hooks.json"));
+
+    const { ctx, run, notifications } = makeCtx();
+    // act
+    await withDefaultMcpStatus(createGetPluginInfo(hooksFile.reader))({
+      ctx,
+      run,
+      marketplace: "mp",
+      plugin: "events",
+      scope: "user",
+      cwd,
+    });
+    // assert
+    assert.deepStrictEqual(notifications, [
+      {
+        message: [
+          "● mp [user] <no autoupdate>",
+          "  ⊖ events v1.0.0 (partially-available) {unsupported hooks}",
+          "    hooks:",
+          "      SessionStart",
+          "      PermissionRequest (unsupported)",
+          '    note: hook on SessionStart of type "prompt" will not run: Claude Code does not run prompt hooks on SessionStart',
+        ].join("\n"),
+      },
+    ]);
+    assert.equal(hooksFile.reads(), 0);
+  });
+});
+
+test("HSRC-05 / D-NSC-01: info lists the declared events of a plugin that is unavailable because its only hooks drop", async () => {
+  await withHermeticHome(async ({ home, cwd }) => {
+    // arrange
+    const userRoot = path.join(home, ".pi", "agent");
+    const mpRoot = await seedPathMarketplace({
+      scope: "user",
+      scopeRoot: userRoot,
+      cwd,
+      mpName: "mp",
+      manifest: {
+        name: "mp",
+        plugins: [{ name: "dropped", source: "./dropped", version: "1.0.0" }],
+      },
+      installablePluginDirs: ["dropped"],
+    });
+    const pluginDir = path.join(mpRoot, "dropped");
+    await mkdir(path.join(pluginDir, ".claude-plugin"), { recursive: true });
+    await writeFile(
+      path.join(pluginDir, ".claude-plugin", "plugin.json"),
+      JSON.stringify({
+        name: "dropped",
+        version: "1.0.0",
+        hooks: { PermissionRequest: [{ hooks: [{ type: "command", command: "echo n" }] }] },
+      }),
+      "utf8",
+    );
+    const hooksFile = countingReader(path.join(pluginDir, "hooks", "hooks.json"));
+
+    const { ctx, run, notifications } = makeCtx();
+    // act
+    await withDefaultMcpStatus(createGetPluginInfo(hooksFile.reader))({
+      ctx,
+      run,
+      marketplace: "mp",
+      plugin: "dropped",
+      scope: "user",
+      cwd,
+    });
+    // assert
+    assert.deepStrictEqual(notifications, [
+      {
+        message: [
+          "● mp [user] <no autoupdate>",
+          "  ⊘ dropped v1.0.0 (unavailable) {unsupported hooks}",
+          "    hooks:",
+          "      PermissionRequest (unsupported)",
+        ].join("\n"),
+      },
+    ]);
+    assert.equal(hooksFile.reads(), 0);
+  });
+});
+
+test("INFO-05: info reads hooks/hooks.json leniently for a plugin that a malformed plugin.json makes unavailable", async () => {
+  await withHermeticHome(async ({ home, cwd }) => {
+    // arrange
+    const userRoot = path.join(home, ".pi", "agent");
+    const mpRoot = await seedPathMarketplace({
+      scope: "user",
+      scopeRoot: userRoot,
+      cwd,
+      mpName: "mp",
+      manifest: {
+        name: "mp",
+        plugins: [{ name: "broken", source: "./broken", version: "1.0.0" }],
+      },
+      installablePluginDirs: ["broken"],
+    });
+    const pluginDir = path.join(mpRoot, "broken");
+    await mkdir(path.join(pluginDir, ".claude-plugin"), { recursive: true });
+    await mkdir(path.join(pluginDir, "hooks"), { recursive: true });
+    await writeFile(path.join(pluginDir, ".claude-plugin", "plugin.json"), "{ not json", "utf8");
+    await writeFile(
+      path.join(pluginDir, "hooks", "hooks.json"),
+      JSON.stringify({
+        hooks: {
+          PreToolUse: [{ matcher: "Bash", hooks: [{ type: "command", command: "echo b" }] }],
+          PermissionRequest: [{ hooks: [{ type: "command", command: "echo n" }] }],
+        },
+      }),
+      "utf8",
+    );
+
+    const { ctx, run, notifications } = makeCtx();
+    // act
+    await getPluginInfo({ ctx, run, marketplace: "mp", plugin: "broken", scope: "user", cwd });
+    // assert
+    assert.deepStrictEqual(notifications, [
+      {
+        message: [
+          "● mp [user] <no autoupdate>",
+          "  ⊘ broken v1.0.0 (unavailable) {unsupported source}",
+          "    hooks:",
+          "      PreToolUse",
+          "      PermissionRequest (unsupported)",
+        ].join("\n"),
+      },
+    ]);
+  });
+});
+
+// HSRC-02 / D-RG2-02: a manifest hooks source that Claude Code refuses makes
+// the plugin unavailable, and info shows Claude Code's reason as the first
+// note, before the advisories of the plugin's files.
+async function seedRefusedHooksSource(
+  home: string,
+  cwd: string,
+  hooks: unknown,
+): Promise<{ readonly mpRoot: string; readonly pluginDir: string }> {
+  const mpRoot = await seedPathMarketplace({
+    scope: "user",
+    scopeRoot: path.join(home, ".pi", "agent"),
+    cwd,
+    mpName: "mp",
+    manifest: {
+      name: "mp",
+      plugins: [{ name: "hook-kit", source: "./hook-kit", version: "1.0.0" }],
+    },
+    installablePluginDirs: ["hook-kit"],
+  });
+  const pluginDir = path.join(mpRoot, "hook-kit");
+  await mkdir(path.join(pluginDir, ".claude-plugin"), { recursive: true });
+  await writeFile(
+    path.join(pluginDir, ".claude-plugin", "plugin.json"),
+    JSON.stringify({ name: "hook-kit", version: "1.0.0", hooks }),
+    "utf8",
+  );
+  return { mpRoot, pluginDir };
+}
+
+test("HSRC-02 / D-RG2-02: info shows Claude Code's reason for a refused hooks source as the first note", async () => {
+  await withHermeticHome(async ({ home, cwd }) => {
+    // arrange
+    const { mpRoot } = await seedRefusedHooksSource(home, cwd, "./extra/hooks.json");
+    await seedWorkflowScripts(mpRoot, "hook-kit", {
+      "roll.js":
+        'export const meta = { name: "roll", description: "rolls" };\n' +
+        "export function run() {\n  return Math.random();\n}\n",
+    });
+    const { ctx, run, notifications } = makeCtx();
+
+    // act
+    await getPluginInfo({ ctx, run, marketplace: "mp", plugin: "hook-kit", scope: "user", cwd });
+
+    // assert
+    assert.deepStrictEqual(notifications, [
+      {
+        message: [
+          "● mp [user] <no autoupdate>",
+          "  ⊘ hook-kit v1.0.0 (unavailable) {unsupported hooks}",
+          "    note: Path not found: ./extra/hooks.json (hooks)",
+          '    note: workflow script "roll.js" in "workflows" will be refused: roll.js calls ' +
+            "`Math.random`, which the workflow engine refuses as nondeterministic",
+        ].join("\n"),
+      },
+    ]);
+  });
+});
+
+test("HSRC-02: info names the refused inline element of the manifest hooks array by its index", async () => {
+  await withHermeticHome(async ({ home, cwd }) => {
+    // arrange
+    await seedRefusedHooksSource(home, cwd, [
+      { Stop: [{ hooks: [{ type: "command", command: "true" }] }] },
+      { SessionStart: "not-an-array" },
+    ]);
+    const { ctx, run, notifications } = makeCtx();
+
+    // act
+    await getPluginInfo({ ctx, run, marketplace: "mp", plugin: "hook-kit", scope: "user", cwd });
+
+    // assert
+    assert.deepStrictEqual(notifications, [
+      {
+        message: [
+          "● mp [user] <no autoupdate>",
+          "  ⊘ hook-kit v1.0.0 (unavailable) {unsupported hooks}",
+          "    note: hooks.1.SessionStart: must be array",
+        ].join("\n"),
+      },
+    ]);
+  });
+});
+
+test("HSRC-02: info names a refused named hooks file by the path its manifest writes", async () => {
+  await withHermeticHome(async ({ home, cwd }) => {
+    // arrange
+    const { pluginDir } = await seedRefusedHooksSource(home, cwd, "./extra/lib.json");
+    await mkdir(path.join(pluginDir, "extra"), { recursive: true });
+    await writeFile(
+      path.join(pluginDir, "extra", "lib.json"),
+      JSON.stringify({ hooks: { Stop: "not-an-array" } }),
+      "utf8",
+    );
+    const { ctx, run, notifications } = makeCtx();
+
+    // act
+    await getPluginInfo({ ctx, run, marketplace: "mp", plugin: "hook-kit", scope: "user", cwd });
+
+    // assert
+    assert.deepStrictEqual(notifications, [
+      {
+        message: [
+          "● mp [user] <no autoupdate>",
+          "  ⊘ hook-kit v1.0.0 (unavailable) {unsupported hooks}",
+          "    note: ./extra/lib.json: Stop: must be array",
+        ].join("\n"),
+      },
+    ]);
+  });
+});
+
+test("D-RG2-02: info escapes the control characters of a refused hooks source's reason", async () => {
+  await withHermeticHome(async ({ home, cwd }) => {
+    // arrange
+    const { pluginDir } = await seedRefusedHooksSource(home, cwd, undefined);
+    await mkdir(path.join(pluginDir, "hooks"), { recursive: true });
+    await writeFile(
+      path.join(pluginDir, "hooks", "hooks.json"),
+      JSON.stringify({ hooks: { "\u001b[2J\u001b[31mX": 5 } }),
+      "utf8",
+    );
+    const { ctx, run, notifications } = makeCtx();
+
+    // act
+    await getPluginInfo({ ctx, run, marketplace: "mp", plugin: "hook-kit", scope: "user", cwd });
+
+    // assert
+    assert.deepStrictEqual(notifications, [
+      {
+        message: [
+          "● mp [user] <no autoupdate>",
+          "  ⊘ hook-kit v1.0.0 (unavailable) {unsupported hooks}",
+          String.raw`    note: hooks.json failed schema validation: \u{1b}[2J\u{1b}[31mX: must be array`,
+        ].join("\n"),
+      },
+    ]);
+  });
+});
+
+test("D-RG2-02: info shows a manifest hooks path that holds a line break on one note line", async () => {
+  await withHermeticHome(async ({ home, cwd }) => {
+    // arrange
+    await seedRefusedHooksSource(home, cwd, "./a\n    note: fake.json");
+    const { ctx, run, notifications } = makeCtx();
+
+    // act
+    await getPluginInfo({ ctx, run, marketplace: "mp", plugin: "hook-kit", scope: "user", cwd });
+
+    // assert
+    assert.deepStrictEqual(notifications, [
+      {
+        message: [
+          "● mp [user] <no autoupdate>",
+          "  ⊘ hook-kit v1.0.0 (unavailable) {unsupported hooks}",
+          String.raw`    note: Path not found: ./a\u{a}    note: fake.json (hooks)`,
+        ].join("\n"),
+      },
+    ]);
+  });
+});
+
+test("D-RG2-02: info lists a hook event name and a matcher that hold a line break on one line each", async () => {
+  await withHermeticHome(async ({ home, cwd }) => {
+    // arrange
+    await seedRefusedHooksSource(home, cwd, {
+      "Foo\nBar": [{ hooks: [{ type: "command", command: "echo x" }] }],
+      PreToolUse: [{ matcher: "Bash\nEdit", hooks: [{ type: "command", command: "echo y" }] }],
+    });
+    const { ctx, run, notifications } = makeCtx();
+
+    // act
+    await getPluginInfo({ ctx, run, marketplace: "mp", plugin: "hook-kit", scope: "user", cwd });
+
+    // assert
+    assert.deepStrictEqual(notifications, [
+      {
+        message: [
+          "● mp [user] <no autoupdate>",
+          "  ⊖ hook-kit v1.0.0 (partially-available) {unsupported hooks}",
+          "    hooks:",
+          String.raw`      PreToolUse(Bash\u{a}Edit)`,
+          String.raw`      Foo\u{a}Bar (unsupported)`,
+        ].join("\n"),
+      },
+    ]);
+  });
+});
+
+test("HSRC-02: info names the refused inline hooks object of the marketplace entry", async () => {
+  await withHermeticHome(async ({ home, cwd }) => {
+    // arrange
+    await seedEntryHooksPlugin(home, cwd, { SessionStart: [{ hooks: "not-an-array" }] });
+    const { ctx, run, notifications } = makeCtx();
+
+    // act
+    await getPluginInfo({ ctx, run, marketplace: "mp", plugin: "p", scope: "user", cwd });
+
+    // assert
+    assert.deepStrictEqual(notifications, [
+      {
+        message: [
+          "● mp [user] <no autoupdate>",
+          "  ⊘ p v1.0.0 (unavailable) {unsupported hooks}",
+          "    note: marketplace entry hooks.SessionStart.0.hooks: must be array",
+        ].join("\n"),
+      },
+    ]);
+  });
+});
+
+test("HSRC-02 / T-02-13: info shows an absolute path of a refused hooks source redacted", async () => {
+  await withHermeticHome(async ({ home, cwd }) => {
+    // arrange
+    await seedRefusedHooksSource(home, cwd, path.join(home, "secret", "hooks.json"));
+    const { ctx, run, notifications } = makeCtx();
+
+    // act
+    await getPluginInfo({ ctx, run, marketplace: "mp", plugin: "hook-kit", scope: "user", cwd });
+
+    // assert
+    assert.deepStrictEqual(notifications, [
+      {
+        message: [
+          "● mp [user] <no autoupdate>",
+          "  ⊘ hook-kit v1.0.0 (unavailable) {unsupported hooks}",
+          "    note: Path escapes plugin directory: hooks.json (hooks)",
+        ].join("\n"),
+      },
+    ]);
   });
 });
 
@@ -7437,6 +8715,7 @@ test("lenient hook inventory ignores a nonobject root exactly", async () => {
         message: [
           "● mp [user] <no autoupdate>",
           "  ⊘ alpha v1.0.0 (unavailable) {unsupported hooks}",
+          "    note: hooks.json failed schema validation: <root>: must be object",
         ].join("\n"),
       },
     ]);
@@ -7540,7 +8819,7 @@ test("lenient hook inventory ignores empty event groups exactly", async () => {
       JSON.stringify({
         hooks: {
           Stop: [],
-          Notification: [{ hooks: [{ type: "command", command: "echo notification" }] }],
+          PermissionRequest: [{ hooks: [{ type: "command", command: "echo notification" }] }],
         },
       }),
       "utf8",
@@ -7557,7 +8836,7 @@ test("lenient hook inventory ignores empty event groups exactly", async () => {
           "● mp [user] <no autoupdate>",
           "  ⊖ alpha v1.0.0 (partially-available) {unsupported hooks}",
           "    hooks:",
-          "      Notification (unsupported)",
+          "      PermissionRequest (unsupported)",
         ].join("\n"),
       },
     ]);
@@ -9221,7 +10500,7 @@ test("a nonarray lenient event group is ignored beside an unsupported event", as
       JSON.stringify({
         hooks: {
           Stop: {},
-          Notification: [{ hooks: [{ type: "command", command: "echo notification" }] }],
+          PermissionRequest: [{ hooks: [{ type: "command", command: "echo notification" }] }],
         },
       }),
       "utf8",
@@ -9238,7 +10517,8 @@ test("a nonarray lenient event group is ignored beside an unsupported event", as
           "● mp [user] <no autoupdate>",
           "  ⊘ alpha v1.0.0 (unavailable) {unsupported hooks}",
           "    hooks:",
-          "      Notification (unsupported)",
+          "      PermissionRequest (unsupported)",
+          "    note: hooks.json failed schema validation: Stop: must be array",
         ].join("\n"),
       },
     ]);
@@ -9377,6 +10657,47 @@ test("a warm unavailable git plugin lists conventional component directories exa
           "  ⊘ alpha v1.0.0 (unavailable) {unsupported hooks}",
           "    Unavailable warm plugin.",
           "    skills: bravo",
+          invalidHooksJsonNote("{"),
+        ].join("\n"),
+      },
+    ]);
+  });
+});
+
+test("HSRC-02 / D-RG2-02: a warm unavailable git plugin shows Claude Code's reason for a refused hooks source", async () => {
+  await withHermeticHome(async ({ home, cwd }) => {
+    // arrange
+    const cloneUrl = "https://example.com/refused-hooks";
+    await seedPathMarketplace({
+      scope: "user",
+      scopeRoot: path.join(home, ".pi", "agent"),
+      cwd,
+      mpName: "mp",
+      manifest: {
+        name: "mp",
+        plugins: [{ name: "alpha", source: cloneUrl, version: "1.0.0" }],
+      },
+    });
+    await seedWarmMirror({
+      scope: "user",
+      cwd,
+      cloneUrl,
+      pluginJson: { name: "alpha", hooks: "./../x.json" },
+      componentDirs: ["skills/bravo"],
+    });
+    const { ctx, run, notifications } = makeCtx();
+
+    // act
+    await getPluginInfo({ ctx, run, marketplace: "mp", plugin: "alpha", scope: "user", cwd });
+
+    // assert
+    assert.deepStrictEqual(notifications, [
+      {
+        message: [
+          "● mp [user] <no autoupdate>",
+          "  ⊘ alpha v1.0.0 (unavailable) {unsupported hooks}",
+          "    skills: bravo",
+          "    note: Path escapes plugin directory: ./../x.json (hooks)",
         ].join("\n"),
       },
     ]);
@@ -9598,7 +10919,53 @@ test("a path source containing a NUL byte folds the resolver failure exactly", a
   });
 });
 
-test("a lenient hooks path targeting a directory folds the read failure exactly", async () => {
+for (const { shape, hooksFile } of [
+  { shape: "a hooks value that is not an object", hooksFile: { hooks: [] } },
+  {
+    shape: "only a blank event and an empty group list",
+    hooksFile: { hooks: { " ": [{ hooks: [{ type: "command", command: "echo b" }] }], Stop: [] } },
+  },
+]) {
+  test(`INFO-05: a lenient hooks read of ${shape} shows no hooks line`, async () => {
+    await withHermeticHome(async ({ home, cwd }) => {
+      // arrange
+      const mpRoot = await seedPathMarketplace({
+        scope: "user",
+        scopeRoot: path.join(home, ".pi", "agent"),
+        cwd,
+        mpName: "mp",
+        manifest: {
+          name: "mp",
+          plugins: [{ name: "alpha", source: "./alpha", version: "1.0.0" }],
+        },
+        installablePluginDirs: ["alpha"],
+      });
+      const pluginDir = path.join(mpRoot, "alpha");
+      await mkdir(path.join(pluginDir, "hooks"), { recursive: true });
+      await mkdir(path.join(pluginDir, ".claude-plugin"), { recursive: true });
+      await writeFile(path.join(pluginDir, ".claude-plugin", "plugin.json"), "{ not json", "utf8");
+      await writeFile(
+        path.join(pluginDir, "hooks", "hooks.json"),
+        JSON.stringify(hooksFile),
+        "utf8",
+      );
+      const { ctx, run, notifications } = makeCtx();
+
+      // act
+      await getPluginInfo({ ctx, run, marketplace: "mp", plugin: "alpha", scope: "user", cwd });
+
+      // assert
+      assert.deepStrictEqual(notifications, [
+        {
+          message:
+            "● mp [user] <no autoupdate>\n  ⊘ alpha v1.0.0 (unavailable) {unsupported source}",
+        },
+      ]);
+    });
+  });
+}
+
+test("HSRC-05: info reads no hooks file for an available plugin whose hooks/hooks.json is a directory", async () => {
   await withHermeticHome(async ({ home, cwd }) => {
     // arrange
     const mpRoot = await seedPathMarketplace({
@@ -9624,10 +10991,43 @@ test("a lenient hooks path targeting a directory folds the read failure exactly"
 
     // assert
     assert.deepStrictEqual(notifications, [
+      { message: "● mp [user] <no autoupdate>\n  ○ alpha v1.0.0 (available)" },
+    ]);
+  });
+});
+
+test("INFO-05: a lenient hooks read of a directory folds the read failure exactly", async () => {
+  await withHermeticHome(async ({ home, cwd }) => {
+    // arrange
+    const mpRoot = await seedPathMarketplace({
+      scope: "user",
+      scopeRoot: path.join(home, ".pi", "agent"),
+      cwd,
+      mpName: "mp",
+      manifest: {
+        name: "mp",
+        plugins: [{ name: "alpha", source: "./alpha", version: "1.0.0" }],
+      },
+      installablePluginDirs: ["alpha"],
+    });
+    const pluginDir = path.join(mpRoot, "alpha");
+    const directoryTarget = path.join(pluginDir, "hooks-target");
+    await mkdir(path.join(pluginDir, "hooks"), { recursive: true });
+    await mkdir(path.join(pluginDir, ".claude-plugin"), { recursive: true });
+    await mkdir(directoryTarget, { recursive: true });
+    await writeFile(path.join(pluginDir, ".claude-plugin", "plugin.json"), "{ not json", "utf8");
+    await symlink(directoryTarget, path.join(pluginDir, "hooks", "hooks.json"));
+    const { ctx, run, notifications } = makeCtx();
+
+    // act
+    await getPluginInfo({ ctx, run, marketplace: "mp", plugin: "alpha", scope: "user", cwd });
+
+    // assert
+    assert.deepStrictEqual(notifications, [
       {
         message:
           "● mp [user] <no autoupdate>\n" +
-          "  ○ alpha v1.0.0 (available) {unreadable}\n" +
+          "  ⊘ alpha v1.0.0 (unavailable) {unsupported source, unreadable}\n" +
           "    components: not resolved",
       },
     ]);
@@ -10743,6 +12143,7 @@ test("WFLW-04 / D-CF1-06: the lenient component map lists only a declared workfl
           "  ⊘ alpha v1.0.0 (unavailable) {unsupported hooks}",
           "    workflows: alpha:extra",
           "    requires: pi-dynamic-workflows (missing)",
+          invalidHooksJsonNote(),
         ].join("\n"),
       },
     ]);
@@ -10802,6 +12203,7 @@ test("D-CF3-04: the lenient component map lists the commands folder beside an en
           "    agents: new",
           "    commands: a, b",
           "    requires: pi-subagents (missing)",
+          invalidHooksJsonNote(),
         ].join("\n"),
       },
     ]);
@@ -11258,6 +12660,844 @@ test("WFLW-04: the state-only arm carries no advisory line, because it runs no d
           "    skills: alpha-skill",
           "    workflows: alpha:greet",
           "    requires: pi-dynamic-workflows (missing)",
+        ].join("\n"),
+      },
+    ]);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// HTYP-01 / D-RG1-02: the note for a hook whose type Claude Code does not run
+// on its event. Info reads it from the plugin's current hooks file, the file
+// the row already reads, so the note uses no network and no record field.
+// ---------------------------------------------------------------------------
+
+const PROMPT_HANDLER = { type: "prompt", prompt: "Check the session." };
+const SESSION_START_PROMPT_NOTE =
+  '    note: hook on SessionStart of type "prompt" will not run: ' +
+  "Claude Code does not run prompt hooks on SessionStart";
+const SESSION_START_STARTUP_PROMPT_NOTE =
+  '    note: hook on SessionStart (matcher "startup") of type "prompt" will not run: ' +
+  "Claude Code does not run prompt hooks on SessionStart";
+
+/**
+ * Seeds the not-installed path plugin `p` of the marketplace `mp` with `hooks`
+ * and returns the marketplace root.
+ */
+async function seedAvailableHooksPlugin(
+  home: string,
+  cwd: string,
+  hooks: Record<string, unknown>,
+): Promise<string> {
+  const mpRoot = await seedPathMarketplace({
+    scope: "user",
+    scopeRoot: path.join(home, ".pi", "agent"),
+    cwd,
+    mpName: "mp",
+    manifest: { name: "mp", plugins: [{ name: "p", source: "./p", version: "1.0.0" }] },
+    installablePluginDirs: ["p"],
+  });
+  await seedPluginFile(mpRoot, "p", "hooks/hooks.json", JSON.stringify({ hooks }));
+  return mpRoot;
+}
+
+test("HTYP-01: info on an available plugin notes its prompt hook on SessionStart", async () => {
+  await withHermeticHome(async ({ home, cwd }) => {
+    // arrange
+    await seedAvailableHooksPlugin(home, cwd, { SessionStart: [{ hooks: [PROMPT_HANDLER] }] });
+    const { ctx, run, notifications } = makeCtx();
+
+    // act
+    await getPluginInfo({ ctx, run, marketplace: "mp", plugin: "p", scope: "user", cwd });
+
+    // assert
+    assert.deepStrictEqual(notifications, [
+      {
+        message: [
+          "● mp [user] <no autoupdate>",
+          "  ○ p v1.0.0 (available)",
+          "    hooks:",
+          "      SessionStart",
+          SESSION_START_PROMPT_NOTE,
+        ].join("\n"),
+      },
+    ]);
+  });
+});
+
+test("HTYP-01: info names the matcher of a mismatched hook that has one", async () => {
+  await withHermeticHome(async ({ home, cwd }) => {
+    // arrange
+    await seedAvailableHooksPlugin(home, cwd, {
+      SessionStart: [{ matcher: "startup", hooks: [PROMPT_HANDLER] }],
+    });
+    const { ctx, run, notifications } = makeCtx();
+
+    // act
+    await getPluginInfo({ ctx, run, marketplace: "mp", plugin: "p", scope: "user", cwd });
+
+    // assert
+    assert.deepStrictEqual(notifications, [
+      {
+        message: [
+          "● mp [user] <no autoupdate>",
+          "  ○ p v1.0.0 (available)",
+          "    hooks:",
+          "      SessionStart",
+          SESSION_START_STARTUP_PROMPT_NOTE,
+        ].join("\n"),
+      },
+    ]);
+  });
+});
+
+const SWITCH_HANDLER = { type: "command", command: "echo switch" };
+
+function matcherMismatchNote(matcher: string): string {
+  return (
+    `    note: hook on PostModelSwitch (matcher "${matcher}") matches no Claude Code model ` +
+    "name: it runs only for a model that Claude Code has no name for"
+  );
+}
+
+for (const { title, hooks, hooksLines, notes } of [
+  {
+    title: "shows one note for a matcher whose group holds two hooks",
+    hooks: {
+      PostModelSwitch: [{ matcher: "opus", hooks: [SWITCH_HANDLER, SWITCH_HANDLER] }],
+    },
+    hooksLines: ["      PostModelSwitch"],
+    notes: [matcherMismatchNote("opus")],
+  },
+  {
+    title: "shows one note for two groups under the same matcher",
+    hooks: {
+      PostModelSwitch: [
+        { matcher: "opus", hooks: [SWITCH_HANDLER] },
+        { matcher: "claude-opus-4-6", hooks: [SWITCH_HANDLER] },
+        { matcher: "opus", hooks: [SWITCH_HANDLER] },
+      ],
+    },
+    hooksLines: ["      PostModelSwitch", "      PostModelSwitch", "      PostModelSwitch"],
+    notes: [matcherMismatchNote("opus")],
+  },
+  {
+    title: "shows one note for each of two matchers in declaration order",
+    hooks: {
+      PostModelSwitch: [
+        { matcher: "sonnet", hooks: [SWITCH_HANDLER] },
+        { matcher: "opus", hooks: [SWITCH_HANDLER] },
+      ],
+    },
+    hooksLines: ["      PostModelSwitch", "      PostModelSwitch"],
+    notes: [matcherMismatchNote("sonnet"), matcherMismatchNote("opus")],
+  },
+  {
+    title: "puts the matcher note after the hook type mismatch note",
+    hooks: {
+      PostModelSwitch: [{ matcher: "opus", hooks: [SWITCH_HANDLER] }],
+      SessionStart: [{ hooks: [PROMPT_HANDLER] }],
+    },
+    hooksLines: ["      PostModelSwitch"],
+    notes: [SESSION_START_PROMPT_NOTE, matcherMismatchNote("opus")],
+  },
+  {
+    title: "names a matcher that is not a valid regular expression as such",
+    hooks: { PostModelSwitch: [{ matcher: "claude-(opus", hooks: [SWITCH_HANDLER] }] },
+    hooksLines: ["      PostModelSwitch"],
+    notes: [
+      '    note: hook on PostModelSwitch (matcher "claude-(opus") is not a valid regular ' +
+        "expression and matches no Claude Code model name: it runs only for a model that " +
+        "Claude Code has no name for",
+    ],
+  },
+  {
+    title: "escapes a line break and an escape character in the matcher",
+    hooks: { PostModelSwitch: [{ matcher: "op\nus\u001b", hooks: [SWITCH_HANDLER] }] },
+    hooksLines: ["      PostModelSwitch"],
+    notes: [matcherMismatchNote(String.raw`op\u{a}us\u{1b}`)],
+  },
+]) {
+  test(`HEVT-02 / D-RG3-02: info ${title}`, async () => {
+    await withHermeticHome(async ({ home, cwd }) => {
+      // arrange
+      await seedAvailableHooksPlugin(home, cwd, hooks);
+      const { ctx, run, notifications } = makeCtx();
+
+      // act
+      await getPluginInfo({ ctx, run, marketplace: "mp", plugin: "p", scope: "user", cwd });
+
+      // assert
+      assert.deepStrictEqual(notifications, [
+        {
+          message: [
+            "● mp [user] <no autoupdate>",
+            "  ○ p v1.0.0 (available)",
+            "    hooks:",
+            ...hooksLines,
+            ...notes,
+          ].join("\n"),
+        },
+      ]);
+    });
+  });
+}
+
+test("HEVT-02 / D-RG3-02: info shows one note for a matcher that two hooks sources share", async () => {
+  await withHermeticHome(async ({ home, cwd }) => {
+    // arrange
+    const group = { matcher: "opus", hooks: [SWITCH_HANDLER] };
+    const mpRoot = await seedAvailableHooksPlugin(home, cwd, { PostModelSwitch: [group] });
+    await seedPluginFile(
+      mpRoot,
+      "p",
+      ".claude-plugin/plugin.json",
+      JSON.stringify({ name: "p", hooks: { PostModelSwitch: [group] } }),
+    );
+    const { ctx, run, notifications } = makeCtx();
+
+    // act
+    await getPluginInfo({ ctx, run, marketplace: "mp", plugin: "p", scope: "user", cwd });
+
+    // assert
+    assert.deepStrictEqual(notifications, [
+      {
+        message: [
+          "● mp [user] <no autoupdate>",
+          "  ○ p v1.0.0 (available)",
+          "    hooks:",
+          "      PostModelSwitch",
+          "      PostModelSwitch",
+          matcherMismatchNote("opus"),
+        ].join("\n"),
+      },
+    ]);
+  });
+});
+
+function idleMismatchNote(matcher: string): string {
+  return (
+    `    note: hook on Notification (matcher "${matcher}") does not match idle_prompt, ` +
+    "the one notification type that Pi raises: it never runs"
+  );
+}
+
+test("D-RG9-03: info shows one note for a Notification matcher whose group holds two hooks", async () => {
+  await withHermeticHome(async ({ home, cwd }) => {
+    // arrange
+    await seedAvailableHooksPlugin(home, cwd, {
+      Notification: [{ matcher: "permission_prompt", hooks: [SWITCH_HANDLER, SWITCH_HANDLER] }],
+    });
+    const { ctx, run, notifications } = makeCtx();
+
+    // act
+    await getPluginInfo({ ctx, run, marketplace: "mp", plugin: "p", scope: "user", cwd });
+
+    // assert
+    assert.deepStrictEqual(notifications, [
+      {
+        message: [
+          "● mp [user] <no autoupdate>",
+          "  ○ p v1.0.0 (available)",
+          "    hooks:",
+          "      Notification",
+          idleMismatchNote("permission_prompt"),
+        ].join("\n"),
+      },
+    ]);
+  });
+});
+
+test("D-RG9-03: info shows one note for each event that holds the same matcher, PostModelSwitch first", async () => {
+  await withHermeticHome(async ({ home, cwd }) => {
+    // arrange
+    await seedAvailableHooksPlugin(home, cwd, {
+      Notification: [{ matcher: "x", hooks: [SWITCH_HANDLER] }],
+      PostModelSwitch: [{ matcher: "x", hooks: [SWITCH_HANDLER] }],
+    });
+    const { ctx, run, notifications } = makeCtx();
+
+    // act
+    await getPluginInfo({ ctx, run, marketplace: "mp", plugin: "p", scope: "user", cwd });
+
+    // assert
+    assert.deepStrictEqual(notifications, [
+      {
+        message: [
+          "● mp [user] <no autoupdate>",
+          "  ○ p v1.0.0 (available)",
+          "    hooks:",
+          "      Notification",
+          "      PostModelSwitch",
+          matcherMismatchNote("x"),
+          idleMismatchNote("x"),
+        ].join("\n"),
+      },
+    ]);
+  });
+});
+
+test("HTYP-01: hook notes follow the skills path and workflow notes, in declaration order", async () => {
+  await withHermeticHome(async ({ home, cwd }) => {
+    // arrange
+    const mpRoot = await seedRootSourceEntry(
+      home,
+      cwd,
+      ["./skills/a", "./skills/missing"],
+      ["skills/a/SKILL.md"],
+    );
+    await seedWorkflowScripts(mpRoot, ".", { "helper.js": WORKFLOW_NO_META });
+    await seedPluginFile(
+      mpRoot,
+      ".",
+      "hooks/hooks.json",
+      JSON.stringify({
+        hooks: {
+          SessionStart: [
+            { hooks: [PROMPT_HANDLER] },
+            { matcher: "startup", hooks: [PROMPT_HANDLER] },
+          ],
+        },
+      }),
+    );
+    const { ctx, run, notifications } = makeCtx();
+
+    // act
+    await getPluginInfo({ ctx, run, marketplace: "mp", plugin: "root", scope: "user", cwd });
+
+    // assert
+    assert.deepStrictEqual(notifications, [
+      {
+        message: [
+          "● mp [user] <no autoupdate>",
+          "  ○ root v1.0.0 (available)",
+          "    hooks:",
+          "      SessionStart",
+          "    skills: a",
+          "    note: skills path not found: skills/missing",
+          '    note: workflow script "helper.js" in "workflows" will not be installed: ' +
+            "helper.js declares no `meta`, so there is nothing to install",
+          SESSION_START_PROMPT_NOTE,
+          SESSION_START_STARTUP_PROMPT_NOTE,
+        ].join("\n"),
+      },
+    ]);
+  });
+});
+
+const ENTRY_HOOKS_FORM_NOTE =
+  "    note: hooks: the file-path and array forms are not yet supported in a marketplace entry. " +
+  "Define hooks in the plugin's own hooks/hooks.json (or its plugin.json), " +
+  "or inline them here as an object mapping hook event names to matcher arrays.";
+
+/** Seeds the not-installed path plugin `p` whose marketplace entry declares `entryHooks`. */
+async function seedEntryHooksPlugin(
+  home: string,
+  cwd: string,
+  entryHooks: unknown,
+): Promise<string> {
+  return seedPathMarketplace({
+    scope: "user",
+    scopeRoot: path.join(home, ".pi", "agent"),
+    cwd,
+    mpName: "mp",
+    manifest: {
+      name: "mp",
+      plugins: [{ name: "p", source: "./p", version: "1.0.0", hooks: entryHooks }],
+    },
+    installablePluginDirs: ["p"],
+  });
+}
+
+test("HSRC-04 / D-CF5-20: info notes an entry hooks path after the workflow notes and before the hook type notes", async () => {
+  await withHermeticHome(async ({ home, cwd }) => {
+    // arrange
+    const mpRoot = await seedEntryHooksPlugin(home, cwd, "./extra/hooks.json");
+    await seedWorkflowScripts(mpRoot, "p", { "helper.js": WORKFLOW_NO_META });
+    await seedPluginFile(
+      mpRoot,
+      "p",
+      "hooks/hooks.json",
+      JSON.stringify({ hooks: { SessionStart: [{ hooks: [PROMPT_HANDLER] }] } }),
+    );
+    const { ctx, run, notifications } = makeCtx();
+
+    // act
+    await getPluginInfo({ ctx, run, marketplace: "mp", plugin: "p", scope: "user", cwd });
+
+    // assert
+    assert.deepStrictEqual(notifications, [
+      {
+        message: [
+          "● mp [user] <no autoupdate>",
+          "  ⊖ p v1.0.0 (partially-available) {unsupported hooks}",
+          "    hooks:",
+          "      SessionStart",
+          '    note: workflow script "helper.js" in "workflows" will not be installed: ' +
+            "helper.js declares no `meta`, so there is nothing to install",
+          ENTRY_HOOKS_FORM_NOTE,
+          SESSION_START_PROMPT_NOTE,
+        ].join("\n"),
+      },
+    ]);
+  });
+});
+
+test("D-NSC-01 / D-CF5-20: info notes an entry hooks path of a plugin with nothing else to install", async () => {
+  await withHermeticHome(async ({ home, cwd }) => {
+    // arrange
+    await seedEntryHooksPlugin(home, cwd, "./extra/hooks.json");
+    const { ctx, run, notifications } = makeCtx();
+
+    // act
+    await getPluginInfo({ ctx, run, marketplace: "mp", plugin: "p", scope: "user", cwd });
+
+    // assert
+    assert.deepStrictEqual(notifications, [
+      {
+        message: [
+          "● mp [user] <no autoupdate>",
+          "  ⊘ p v1.0.0 (unavailable) {unsupported hooks}",
+          ENTRY_HOOKS_FORM_NOTE,
+        ].join("\n"),
+      },
+    ]);
+  });
+});
+
+test("RMV-04 / D-CF5-20: info notes an entry hooks path of an installed plugin that now has nothing else to install", async () => {
+  await withHermeticHome(async ({ home, cwd }) => {
+    // arrange
+    await seedPathMarketplace({
+      scope: "user",
+      scopeRoot: path.join(home, ".pi", "agent"),
+      cwd,
+      mpName: "mp",
+      manifest: {
+        name: "mp",
+        plugins: [{ name: "p", source: "./p", version: "1.0.0", hooks: ["./extra/hooks.json"] }],
+      },
+      installed: { p: { version: "1.0.0", resources: { skills: [] } } },
+      installablePluginDirs: ["p"],
+    });
+    const { ctx, run, notifications } = makeCtx();
+
+    // act
+    await getPluginInfo({ ctx, run, marketplace: "mp", plugin: "p", scope: "user", cwd });
+
+    // assert
+    assert.deepStrictEqual(notifications, [
+      {
+        message: [
+          "● mp [user] <no autoupdate>",
+          "  ● p v1.0.0 (installed)",
+          ENTRY_HOOKS_FORM_NOTE,
+        ].join("\n"),
+      },
+    ]);
+  });
+});
+
+test("D-NSC-01 / D-CF5-20: info notes an entry hooks path of a warm git plugin with nothing else to install", async () => {
+  await withHermeticHome(async ({ home, cwd }) => {
+    // arrange
+    const cloneUrl = "https://example.com/entry-hooks";
+    await seedPathMarketplace({
+      scope: "user",
+      scopeRoot: path.join(home, ".pi", "agent"),
+      cwd,
+      mpName: "mp",
+      manifest: {
+        name: "mp",
+        plugins: [
+          { name: "alpha", source: cloneUrl, version: "1.0.0", hooks: "./extra/hooks.json" },
+        ],
+      },
+    });
+    await seedWarmMirror({ scope: "user", cwd, cloneUrl, pluginJson: { name: "alpha" } });
+    const { ctx, run, notifications } = makeCtx();
+
+    // act
+    await getPluginInfo({ ctx, run, marketplace: "mp", plugin: "alpha", scope: "user", cwd });
+
+    // assert
+    assert.deepStrictEqual(notifications, [
+      {
+        message: [
+          "● mp [user] <no autoupdate>",
+          "  ⊘ alpha v1.0.0 (unavailable) {unsupported hooks}",
+          ENTRY_HOOKS_FORM_NOTE,
+        ].join("\n"),
+      },
+    ]);
+  });
+});
+
+test("D-CF5-20: info shows no entry-form note for an inline entry hooks object", async () => {
+  await withHermeticHome(async ({ home, cwd }) => {
+    // arrange
+    await seedEntryHooksPlugin(home, cwd, {
+      SessionStart: [{ hooks: [{ type: "command", command: "true" }] }],
+    });
+    const { ctx, run, notifications } = makeCtx();
+
+    // act
+    await getPluginInfo({ ctx, run, marketplace: "mp", plugin: "p", scope: "user", cwd });
+
+    // assert
+    assert.deepStrictEqual(notifications, [
+      {
+        message: [
+          "● mp [user] <no autoupdate>",
+          "  ○ p v1.0.0 (available)",
+          "    hooks:",
+          "      SessionStart",
+        ].join("\n"),
+      },
+    ]);
+  });
+});
+
+test("WR-09 / HTYP-01: a plugin whose hooks all run gets no hook note and no notes line", async () => {
+  await withHermeticHome(async ({ home, cwd }) => {
+    // arrange
+    await seedAvailableHooksPlugin(home, cwd, {
+      SessionStart: [{ hooks: [{ type: "command", command: "true" }] }],
+    });
+    const { ctx, run, notifications } = makeCtx();
+
+    // act
+    await getPluginInfo({ ctx, run, marketplace: "mp", plugin: "p", scope: "user", cwd });
+
+    // assert
+    assert.deepStrictEqual(notifications, [
+      {
+        message: [
+          "● mp [user] <no autoupdate>",
+          "  ○ p v1.0.0 (available)",
+          "    hooks:",
+          "      SessionStart",
+        ].join("\n"),
+      },
+    ]);
+  });
+});
+
+test("HTYP-01 / HSRC-02: an unavailable plugin gets no hook type note, only the reason its hooks file is refused", async () => {
+  await withHermeticHome(async ({ home, cwd }) => {
+    // arrange -- the prompt hook on UserPromptSubmit has no prompt, so the
+    // hooks file does not parse and the plugin resolves unavailable.
+    await seedAvailableHooksPlugin(home, cwd, {
+      SessionStart: [{ hooks: [PROMPT_HANDLER] }],
+      UserPromptSubmit: [{ hooks: [{ type: "prompt" }] }],
+    });
+    const { ctx, run, notifications } = makeCtx();
+
+    // act
+    await getPluginInfo({ ctx, run, marketplace: "mp", plugin: "p", scope: "user", cwd });
+
+    // assert
+    assert.deepStrictEqual(notifications, [
+      {
+        message: [
+          "● mp [user] <no autoupdate>",
+          "  ⊘ p v1.0.0 (unavailable) {unsupported hooks}",
+          "    hooks:",
+          "      SessionStart",
+          "      UserPromptSubmit",
+          '    note: hooks.json failed schema validation: UserPromptSubmit.0.hooks.0: must match "then" schema',
+        ].join("\n"),
+      },
+    ]);
+  });
+});
+
+const UNKNOWN_TYPE_PRE_TOOL_USE_GROUP = {
+  matcher: "Bash",
+  hooks: [{ type: "future_type" }],
+};
+const HOOKS_GIT_URL = "https://example.com/hooks-plugin";
+
+/**
+ * Seeds the installed path plugin `p` of the marketplace `mp`, whose record
+ * holds the given unsupported kinds, with one skill and `hooks` as its current
+ * files.
+ */
+async function seedInstalledHooksPlugin(
+  home: string,
+  cwd: string,
+  hooks: Record<string, unknown>,
+  unsupported: readonly string[] = [],
+): Promise<void> {
+  const mpRoot = await seedPathMarketplace({
+    scope: "user",
+    scopeRoot: path.join(home, ".pi", "agent"),
+    cwd,
+    mpName: "mp",
+    manifest: { name: "mp", plugins: [{ name: "p", source: "./p", version: "1.0.0" }] },
+    installed: { p: { version: "1.0.0", unsupported } },
+    installablePluginDirs: ["p"],
+    componentFiles: { p: ["skills/s1/SKILL.md"] },
+  });
+  await seedPluginFile(mpRoot, "p", "hooks/hooks.json", JSON.stringify({ hooks }));
+}
+
+/**
+ * Seeds the installed git plugin `gplug` of the marketplace `mp`, whose record
+ * holds the given unsupported kinds. With `hooks`, its mirror is warm and holds
+ * one skill and them as its hooks file; without, no clone is on disk.
+ */
+async function seedInstalledGitHooksPlugin(
+  home: string,
+  cwd: string,
+  hooks: Record<string, unknown> | undefined,
+  unsupported: readonly string[] = [],
+): Promise<void> {
+  await seedPathMarketplace({
+    scope: "user",
+    scopeRoot: path.join(home, ".pi", "agent"),
+    cwd,
+    mpName: "mp",
+    manifest: {
+      name: "mp",
+      plugins: [{ name: "gplug", source: HOOKS_GIT_URL, version: "1.0.0" }],
+    },
+    installed: { gplug: { version: "1.0.0", unsupported } },
+  });
+  if (hooks === undefined) {
+    return;
+  }
+
+  await seedWarmMirror({
+    scope: "user",
+    cwd,
+    cloneUrl: HOOKS_GIT_URL,
+    pluginJson: { name: "gplug" },
+    componentFiles: ["skills/s1/SKILL.md"],
+  });
+  const mirrorDir = await locationsFor("user", cwd).pluginCloneDir(pluginMirrorKey(HOOKS_GIT_URL));
+  await seedPluginFile(mirrorDir, ".", "hooks/hooks.json", JSON.stringify({ hooks }));
+}
+
+test("HTYP-01: info on an installed plugin notes its mismatched hook from the current hooks file", async () => {
+  await withHermeticHome(async ({ home, cwd }) => {
+    // arrange
+    await seedInstalledHooksPlugin(home, cwd, {
+      SessionStart: [{ matcher: "startup", hooks: [PROMPT_HANDLER] }],
+      UserPromptSubmit: [{ hooks: [{ type: "command", command: "true" }] }],
+    });
+    const { ctx, run, notifications } = makeCtx();
+
+    // act
+    await getPluginInfo({ ctx, run, marketplace: "mp", plugin: "p", scope: "user", cwd });
+
+    // assert
+    assert.deepStrictEqual(notifications, [
+      {
+        message: [
+          "● mp [user] <no autoupdate>",
+          "  ● p v1.0.0 (installed)",
+          "    skills: p-skill",
+          SESSION_START_STARTUP_PROMPT_NOTE,
+        ].join("\n"),
+      },
+    ]);
+  });
+});
+
+test("HTYP-01: info on a partially installed plugin notes only its mismatched hook and keeps unsupported hooks in its reasons", async () => {
+  await withHermeticHome(async ({ home, cwd }) => {
+    // arrange
+    await seedInstalledHooksPlugin(
+      home,
+      cwd,
+      {
+        PreToolUse: [UNKNOWN_TYPE_PRE_TOOL_USE_GROUP],
+        SessionStart: [{ hooks: [PROMPT_HANDLER] }],
+      },
+      ["hooks"],
+    );
+    const { ctx, run, notifications } = makeCtx();
+
+    // act
+    await getPluginInfo({ ctx, run, marketplace: "mp", plugin: "p", scope: "user", cwd });
+
+    // assert
+    assert.deepStrictEqual(notifications, [
+      {
+        message: [
+          "● mp [user] <no autoupdate>",
+          "  ◉ p v1.0.0 (partially-installed) {unsupported hooks}",
+          "    skills: p-skill",
+          SESSION_START_PROMPT_NOTE,
+        ].join("\n"),
+      },
+    ]);
+  });
+});
+
+for (const handler of [{ type: "command", command: "true" }, PROMPT_HANDLER]) {
+  test(`info keeps an earlier partial installation when the current ${handler.type} hook is supported`, async () => {
+    await withHermeticHome(async ({ home, cwd }) => {
+      // arrange
+      await seedInstalledHooksPlugin(
+        home,
+        cwd,
+        { PreToolUse: [{ matcher: "Bash", hooks: [handler] }] },
+        ["hooks"],
+      );
+      const statePath = path.join(locationsFor("user", cwd).extensionRoot, "state.json");
+      const before = await readFile(statePath);
+      const { ctx, run, notifications } = makeCtx();
+
+      // act
+      await getPluginInfo({ ctx, run, marketplace: "mp", plugin: "p", scope: "user", cwd });
+
+      // assert
+      assert.deepStrictEqual(notifications, [
+        {
+          message: [
+            "● mp [user] <no autoupdate>",
+            "  ◉ p v1.0.0 (partially-installed) {unsupported hooks}",
+            "    skills: p-skill",
+          ].join("\n"),
+        },
+      ]);
+      assert.deepStrictEqual(await readFile(statePath), before);
+    });
+  });
+}
+
+for (const { plugin, seed, extra, state } of [
+  { plugin: "p", seed: seedInstalledHooksPlugin, extra: [], state: "installable" },
+  { plugin: "gplug", seed: seedInstalledGitHooksPlugin, extra: [], state: "installable" },
+  {
+    plugin: "gplug",
+    seed: seedInstalledGitHooksPlugin,
+    extra: [UNKNOWN_TYPE_PRE_TOOL_USE_GROUP],
+    state: "partially available",
+  },
+]) {
+  test(`info keeps the partial installation of ${plugin} and shows its HTTP host when the source is ${state}`, async () => {
+    await withHermeticHome(async ({ home, cwd }) => {
+      // arrange
+      await seed(
+        home,
+        cwd,
+        {
+          PreToolUse: [
+            ...extra,
+            { hooks: [{ type: "http", url: "https://LOCALHOST:8443/private" }] },
+          ],
+        },
+        ["hooks"],
+      );
+      const statePath = path.join(locationsFor("user", cwd).extensionRoot, "state.json");
+      const before = await readFile(statePath, "utf8");
+      const { ctx, run, notifications } = makeCtx();
+
+      // act
+      await getPluginInfo({ ctx, run, marketplace: "mp", plugin, scope: "user", cwd });
+
+      // assert
+      assert.deepStrictEqual(notifications, [
+        {
+          message: [
+            "● mp [user] <no autoupdate>",
+            `  ◉ ${plugin} v1.0.0 (partially-installed) {unsupported hooks}`,
+            `    skills: ${plugin}-skill`,
+            "    note: HTTP hook hosts: localhost:8443",
+          ].join("\n"),
+        },
+      ]);
+      assert.strictEqual(await readFile(statePath, "utf8"), before);
+    });
+  });
+}
+
+for (const { unsupported, row } of [
+  { unsupported: [], row: "  ● gplug v1.0.0 (installed)" },
+  { unsupported: ["hooks"], row: "  ◉ gplug v1.0.0 (partially-installed) {unsupported hooks}" },
+]) {
+  test(`INFO-05 / NFR-5: info preserves an uncached git installation ${unsupported.length === 0 ? "without" : "with"} omitted hooks and clones nothing`, async () => {
+    await withHermeticHome(async ({ home, cwd }) => {
+      // arrange
+      await seedInstalledGitHooksPlugin(home, cwd, undefined, unsupported);
+      const statePath = path.join(locationsFor("user", cwd).extensionRoot, "state.json");
+      const before = await readFile(statePath);
+      const cloneCache = mock<InfoCloneCacheSeam>({ name: "clone cache" });
+      const { ctx, run, notifications } = makeCtx();
+
+      // act
+      await getPluginInfo({
+        ctx,
+        run,
+        marketplace: "mp",
+        plugin: "gplug",
+        scope: "user",
+        cwd,
+        cloneCacheSeam: cloneCache,
+      });
+
+      // assert
+      assert.deepStrictEqual(notifications, [
+        {
+          message: ["● mp [user] <no autoupdate>", row, "    skills: gplug-skill"].join("\n"),
+        },
+      ]);
+      assert.deepStrictEqual(await readFile(statePath), before);
+      verify(cloneCache);
+    });
+  });
+}
+
+test("RSTA-04 / HTYP-01: a warm installed git plugin that resolves installable notes its hook type mismatch", async () => {
+  await withHermeticHome(async ({ home, cwd }) => {
+    // arrange
+    await seedInstalledGitHooksPlugin(home, cwd, { SessionStart: [{ hooks: [PROMPT_HANDLER] }] });
+    const { ctx, run, notifications } = makeCtx();
+
+    // act
+    await getPluginInfo({ ctx, run, marketplace: "mp", plugin: "gplug", scope: "user", cwd });
+
+    // assert
+    assert.deepStrictEqual(notifications, [
+      {
+        message: [
+          "● mp [user] <no autoupdate>",
+          "  ● gplug v1.0.0 (installed)",
+          "    skills: gplug-skill",
+          SESSION_START_PROMPT_NOTE,
+        ].join("\n"),
+      },
+    ]);
+  });
+});
+
+test("RSTA-04 / D-78-04: a warm installed git plugin that resolves partially-available keeps its record's facts and notes no hook type mismatch", async () => {
+  await withHermeticHome(async ({ home, cwd }) => {
+    // arrange
+    await seedInstalledGitHooksPlugin(
+      home,
+      cwd,
+      {
+        PreToolUse: [UNKNOWN_TYPE_PRE_TOOL_USE_GROUP],
+        SessionStart: [{ hooks: [PROMPT_HANDLER] }],
+      },
+      ["hooks"],
+    );
+    const { ctx, run, notifications } = makeCtx();
+
+    // act
+    await getPluginInfo({ ctx, run, marketplace: "mp", plugin: "gplug", scope: "user", cwd });
+
+    // assert
+    assert.deepStrictEqual(notifications, [
+      {
+        message: [
+          "● mp [user] <no autoupdate>",
+          "  ◉ gplug v1.0.0 (partially-installed) {unsupported hooks}",
+          "    skills: gplug-skill",
         ].join("\n"),
       },
     ]);

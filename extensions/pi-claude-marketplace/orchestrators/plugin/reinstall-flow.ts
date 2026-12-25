@@ -94,7 +94,11 @@ import type { McpConfigNotice } from "../../shared/notification-types.ts";
 import type { DiscoveryWarning } from "../../shared/staging-warnings.ts";
 import type { Scope } from "../../shared/types.ts";
 import type { GitHubCloneNotes, PluginTransportContext } from "../github-transport.ts";
-import type { ReinstallFailedOutcome, ReinstallPluginOutcome } from "../types.ts";
+import type {
+  ReinstallFailedOutcome,
+  ReinstallPluginOutcome,
+  ReinstallReinstalledOutcome,
+} from "../types.ts";
 import type { CandidateReport } from "./materialize-latest.ts";
 import type { ReinstallPhaseFailure } from "./reinstall-record.ts";
 import type { ReinstallPluginsTarget, ReinstallTargetSelection } from "./reinstall-targets.ts";
@@ -137,6 +141,8 @@ export interface ReinstallPluginOptions {
    * other caller that omits it, is never refused.
    */
   readonly named?: boolean;
+  /** D-RG17-17: keep the plugin's data directory. Omission is the deletion default. */
+  readonly keepData?: boolean;
   /**
    * D-SG-19: the command's GitHub transport context, which the shared runner
    * gives every clone of this reinstall. The bulk reinstall makes one for the
@@ -172,6 +178,8 @@ export interface ReinstallPluginsOptions {
   readonly cwd: string;
   readonly target: ReinstallPluginsTarget;
   readonly local?: boolean;
+  /** D-RG17-17: `--keep-data`, forwarded to every per-plugin reinstall. */
+  readonly keepData?: boolean;
   /**
    * D-SG-19: the command's GitHub transport context, forwarded to every
    * per-plugin reinstall; the bulk reinstall makes one when it is absent.
@@ -308,8 +316,8 @@ async function reinstallPluginWith(
     return failReinstall(owners, opts, err, render, candidate);
   }
 
-  const { outcome } = reached;
-  if (outcome.partition !== "reinstalled") {
+  if (reached.outcome.partition !== "reinstalled") {
+    const { outcome } = reached;
     // CR-02 / D-01: the standalone single-plugin path must emit the row, not
     // return silently. The bulk mapper composes it, so the two agree.
     if (render !== "none") {
@@ -321,7 +329,12 @@ async function reinstallPluginWith(
     return outcome;
   }
 
-  const maintenanceWarnings = await runPostSuccessMaintenance(opts, locations);
+  const outcome: ReinstallReinstalledOutcome = {
+    ...reached.outcome,
+    ...(opts.keepData === true && { dataKept: true }),
+  };
+  const maintenanceWarnings =
+    opts.keepData === true ? [] : await runPostSuccessMaintenance(opts, locations);
   if (render === "none") {
     // D-PL1-11: `notes` keeps its orchestrated string fold of the discovery
     // messages and the maintenance warnings.
@@ -583,6 +596,7 @@ async function reinstallPluginsWith(
       render: "none",
       ...(opts.local === true && { local: true }),
       ...(opts.target.kind === "plugin" && { named: true }),
+      ...(opts.keepData === true && { keepData: true }),
       transportContext: targetContext,
       ...(opts.stateTransaction !== undefined && { stateTransaction: opts.stateTransaction }),
       ...(opts.removeDataDir !== undefined && { removeDataDir: opts.removeDataDir }),

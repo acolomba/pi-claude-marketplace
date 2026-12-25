@@ -12,9 +12,17 @@
 // Model, tool, and thinking mappings are user contracts; owner tests assert
 // their exact converted output.
 
+import { aliasModel, fullModelId } from "../../domain/claude-model.ts";
 import { profileFor } from "../../domain/mcp-implementation.ts";
-import { declaredAgentName, generatedMcpServerKey } from "../../domain/name.ts";
+import { agentMemoryPath, declaredAgentName, generatedMcpServerKey } from "../../domain/name.ts";
+import { effortWord } from "../../domain/run-settings.ts";
 import { resolveSkillReference, rewriteMarkdownReferences } from "../../domain/skill-tokens.ts";
+import {
+  disallowedToolTokens,
+  memoryTools,
+  splitToolList,
+  toolNameOf,
+} from "../../domain/tool-list.ts";
 import { hookDebugLog } from "../../shared/debug-log.ts";
 import { substituteClaudeContent } from "../../shared/vars.ts";
 
@@ -27,7 +35,7 @@ import type {
   SkillReferenceResolution,
 } from "../../domain/skill-tokens.ts";
 import type { ClaudeContentOptions } from "../../shared/vars.ts";
-import type { GeneratedToolsFields } from "./frontmatter.ts";
+import type { GeneratedMemoryField, GeneratedToolsFields } from "./frontmatter.ts";
 import type {
   ConvertedAgent,
   DiscoveredAgent,
@@ -52,29 +60,6 @@ const SUPPORTED_SOURCE_FIELDS = new Set([
   "skills",
   "background",
 ]);
-
-/**
- * AG-7 / D-CF4-07 as amended by D-PG1-15: Claude Code's model aliases,
- * keyed lower-case, mapped to the first-party models they select. `best`
- * selects opus, as upstream's `best:"opus"` does. `claude-fable-5-2` needs
- * Pi 1.5.1 or later, which the peer floor guarantees. `opusplan` runs a
- * subagent on sonnet, because its plan-mode upgrade to opus applies only to
- * a session that inherits it.
- * D-PG1-04: pi-subagents 0.87.0+ keeps a provider-qualified ID on that
- * provider, while a bare ID resolves in the session registry with its provider
- * preferred.
- */
-const MODEL_MAP: ReadonlyMap<string, string> = new Map([
-  ["sonnet", "claude-sonnet-5-5"],
-  ["opusplan", "claude-sonnet-5-5"],
-  ["opus", "claude-opus-5-5"],
-  ["haiku", "claude-haiku-5-5"],
-  ["fable", "claude-fable-5-2"],
-  ["best", "claude-opus-5-5"],
-]);
-
-/** The suffix of Claude Code's one-million-token context aliases. */
-const LONG_CONTEXT_SUFFIX = "[1m]";
 
 /**
  * D-PG7-17: the `model:` value written for a source `inherit`, an empty quoted
@@ -105,6 +90,17 @@ const TOOL_MAP: ReadonlyMap<string, string> = new Map([
   ["Agent", "subagent"],
   ["Task", "subagent"],
 ]);
+
+/** D-RG17-08: the `disallowedTools` entry that takes every MCP tool away. */
+const EVERY_MCP_TOOL = "mcp__*";
+
+/**
+ * D-RG17-08: the `excludeTools` names that take every MCP tool from an agent
+ * with no `tools` list. Pi reads `*` in an exclude list as any characters, so
+ * `mcp__*` covers each tool that an implementation names after its server.
+ * pi-mcp-adapter also registers the gateway `mcp`, which reaches every server.
+ */
+const EVERY_MCP_TOOL_EXCLUDES: readonly string[] = ["mcp", EVERY_MCP_TOOL];
 
 /**
  * ANAME-02 / MGRT-01: one MCP server the rendered form maps. `selector` is the
@@ -202,7 +198,8 @@ interface OmittedToolMapping extends ToolMappingBase {
    * Names for `excludeTools:`: source disallowedTools via TOOL_MAP, plus each
    * per-tool MCP name of a written server as the form's implementation names
    * the registered tool (MGRT-01, D-PG1-10). pi-mcp-adapter replaces
-   * each `.` with `_` and cuts a name over 64 characters.
+   * each `.` with `_` and cuts a name over 64 characters. A denied `mcp__*`
+   * gives `EVERY_MCP_TOOL_EXCLUDES` (D-RG17-08).
    */
   readonly excludeTools: string[];
   /**
@@ -225,65 +222,6 @@ type ValidatedToolMapping =
   (ExplicitToolMapping & { readonly mapped: [string, ...string[]] }) | OmittedToolMapping;
 
 /**
- * D-CF4-08 as amended: splits a `tools`, `disallowedTools`, or `skills` value
- * as Claude Code does, on commas and on whitespace outside parentheses, so
- * `Read Grep` is two entries and `Bash(git log *)` stays one. Empty parts
- * are dropped.
- */
-function splitToolList(value: string | undefined): string[] {
-  if (value === undefined) {
-    return [];
-  }
-
-  // The YAML reader hands a flow or block sequence over already joined with
-  // commas and unquoted (D-PG7-05). The bracket form can still arrive inside
-  // a quoted string (`tools: "[Read, 'Bash']"`), so it is unwrapped here with
-  // the quotes of its items. A quote mark left in any other value is part of
-  // the name, as Claude Code reads it.
-  const trimmed = value.trim();
-  const bracketed = trimmed.startsWith("[") && trimmed.endsWith("]");
-  const parts = topLevelParts(bracketed ? trimmed.slice(1, -1) : trimmed).map((part) =>
-    part.trim(),
-  );
-  return (bracketed ? parts.map(withoutMatchingQuotes) : parts).filter((part) => part !== "");
-}
-
-/** The parts of `raw` between commas and whitespace outside parentheses. */
-function topLevelParts(raw: string): string[] {
-  const parts: string[] = [];
-  let current = "";
-  let depth = 0;
-  for (const char of raw) {
-    if (depth === 0 && (char === "," || /\s/.test(char))) {
-      parts.push(current);
-      current = "";
-      continue;
-    }
-
-    if (char === "(") {
-      depth += 1;
-    } else if (char === ")" && depth > 0) {
-      depth -= 1;
-    }
-
-    current += char;
-  }
-
-  parts.push(current);
-  return parts;
-}
-
-/**
- * D-CF4-08 as amended: Claude Code resolves a `Tool(spec)` entry to its
- * tool, so the bridge maps it by the tool name and drops the spec. A grant
- * becomes the whole tool and a disallow removes the whole tool.
- */
-function toolNameOf(token: string): string {
-  const open = token.indexOf("(");
-  return open > 0 && token.endsWith(")") ? token.slice(0, open) : token;
-}
-
-/**
  * D-CF4-08 as amended: the tool names a `tools` or `disallowedTools` value
  * lists, split as Claude Code splits it, with a `Tool(spec)` entry read as
  * its tool. An absent or blank value lists none.
@@ -298,18 +236,6 @@ export function listedToolNames(value: string | undefined): readonly string[] {
  */
 function isSkillToken(token: string): boolean {
   return toolNameOf(token) === "Skill";
-}
-
-/** The value with one pair of matching surrounding quotes removed. */
-function withoutMatchingQuotes(value: string): string {
-  if (
-    (value.startsWith('"') && value.endsWith('"')) ||
-    (value.startsWith("'") && value.endsWith("'"))
-  ) {
-    return value.slice(1, -1);
-  }
-
-  return value;
 }
 
 function dedupePreservingOrder(values: readonly string[]): string[] {
@@ -364,29 +290,6 @@ function mapModel(raw: string | undefined, mapModelFlag: boolean): ModelMapping 
         ? `unknown model "${raw}" -- omitted from generated frontmatter`
         : undefined,
   };
-}
-
-/**
- * D-CF4-07 as amended: Claude Code matches its aliases case-insensitively,
- * and one trailing `[1m]` selects the same model with a longer context.
- */
-function aliasModel(value: string): string | undefined {
-  const lower = value.toLowerCase();
-  const alias = lower.endsWith(LONG_CONTEXT_SUFFIX)
-    ? lower.slice(0, -LONG_CONTEXT_SUFFIX.length)
-    : lower;
-  return MODEL_MAP.get(alias);
-}
-
-/**
- * D-CF4-07 as amended: Claude Code sends any other value as a model ID. Only
- * a `claude-` ID with no whitespace and no `:` passes through, because
- * pi-subagents reads a `:` suffix as a thinking level (T-04-06). D-PG1-04:
- * pi-subagents 0.87.0+ resolves bare IDs in the session's model registry,
- * preferring the session's provider.
- */
-function fullModelId(value: string): string | undefined {
-  return value.startsWith("claude-") && !/[\s:]/.test(value) ? value : undefined;
 }
 
 /**
@@ -497,8 +400,9 @@ function mapTools(
   rawTools: string | undefined,
   rawDisallowed: string | undefined,
   grants: readonly McpGrant[],
+  addedTools: readonly string[],
 ): ToolMappingResult {
-  const disallowedTokens = splitToolList(rawDisallowed);
+  const disallowedTokens = disallowedToolTokens(rawDisallowed);
   const tokens = splitToolList(rawTools);
   // D-CF4-08 as amended: Claude Code reads a `*` entry as every tool, which
   // is what an omitted list grants.
@@ -517,7 +421,7 @@ function mapTools(
   // D-PG7-12: the deny applies first, as in Claude Code. Exact names leave
   // the allowlist; a per-tool deny under a kept whole-server grant is
   // written to excludeTools.
-  const { mapped, dropped } = mapToolTokens(tokens, grants);
+  const { mapped, dropped } = mapToolTokens([...tokens, ...addedTools], grants);
   const disallow = explicitDisallow(disallowedTokens, grants);
   const kept = dedupePreservingOrder(mapped.filter((name) => !isDisallowed(name, disallow)));
 
@@ -532,16 +436,31 @@ function mapTools(
 }
 
 /**
+ * D-RG17-08: the warning of a deny list that `*` cancels, so the tools that
+ * the author named in it do not come back without a trace (D-PG7-14).
+ */
+function cancelledDenyWarnings(rawDisallowed: string | undefined): readonly string[] {
+  return splitToolList(rawDisallowed).includes("*")
+    ? [
+        "disallowedTools lists *, so the whole list is ignored, as in Claude Code -- no tool is removed",
+      ]
+    : [];
+}
+
+/**
  * Disallowed values are Claude-side names. A TOOL_MAP name and a written
  * server's MCP name have a pi-subagents spelling to filter by; any other
  * name has nothing to filter from an explicit allowlist (ANAME-02).
+ * D-RG17-08: `mcp__*` disallows every written server.
  */
 function explicitDisallow(
   disallowedTokens: readonly string[],
   grants: readonly McpGrant[],
 ): ExplicitDisallow {
-  const exact = new Set<string>();
-  const servers = new Set<string>();
+  const servers = new Set(
+    disallowedTokens.includes(EVERY_MCP_TOOL) ? grants.map(({ selector }) => selector) : [],
+  );
+  const exact = new Set(servers);
   const perTool: { server: string; excludeName: string }[] = [];
   for (const token of disallowedTokens) {
     const name = mapToolName(token, grants);
@@ -589,7 +508,7 @@ function explicitExcludeTools(kept: readonly string[], disallow: ExplicitDisallo
  * ANAME-02 / MGRT-01 / D-PG1-10: the `excludeTools` name of a per-tool MCP
  * disallow is the name its form's MCP implementation registers. pi-mcp-adapter
  * replaces each `.` with `_` and cuts names over 64 characters. A
- * whole-server name has no `excludeTools` form.
+ * whole-server name gets no `excludeTools` name, so its deny only warns.
  */
 function perToolMcpName(token: string, grants: readonly McpGrant[]): string | undefined {
   const match = matchMcpGrant(token, grants);
@@ -605,10 +524,10 @@ function perToolMcpName(token: string, grants: readonly McpGrant[]): string | un
  * excludeTools, which every pi-subagents version at the declared floor
  * applies, so an emitted excludeTools warns of nothing (D-PG7-13). A per-tool
  * MCP name of a written server joins excludeTools in the form's spelling
- * (ANAME-02, MGRT-01). excludeTools takes exact names, so a disallow token
- * with no such mapping, such as a pattern or a whole server, cannot narrow
- * anything and warns: an author-written restriction must not weaken without
- * a trace (D-PG7-14).
+ * (ANAME-02, MGRT-01), and `mcp__*` joins it as the names that cover every
+ * MCP tool (D-RG17-08). A disallow token with no such mapping, such as another
+ * pattern or a whole server, narrows nothing and warns: an author-written
+ * restriction must not weaken without a trace (D-PG7-14).
  *
  * D-PG7-09 / PG-AGENT-03: every tool in Claude Code includes `Agent`, so the
  * mapping grants nested delegation, which the emitter writes as
@@ -624,6 +543,11 @@ function omittedToolMapping(
   for (const token of disallowedTokens) {
     // Skill is excluded: it maps to inheritSkills below, not to a Pi tool.
     if (isSkillToken(token)) {
+      continue;
+    }
+
+    if (token === EVERY_MCP_TOOL) {
+      excluded.push(...EVERY_MCP_TOOL_EXCLUDES);
       continue;
     }
 
@@ -708,8 +632,7 @@ function mapEffort(rawEffort: string | undefined): {
     return { emit: undefined, warning: undefined };
   }
 
-  const lower = rawEffort.trim().toLowerCase();
-  const level = lower === "med" ? "medium" : lower;
+  const level = effortWord(rawEffort);
   if (THINKING_VALUES.has(level)) {
     return { emit: level, warning: undefined };
   }
@@ -1012,16 +935,18 @@ function convertAgentOrEmpty(input: ConvertAgentInput): AgentConversion {
   }
 
   // 3. Tools mapping
+  const memory = agentMemory(pluginName, discovered);
   const toolsResult = mapTools(
     raw.tools,
     raw.disallowedTools,
     buildMcpGrants(pluginName, mcpServerNames, mcpImplementation),
+    memoryTools(raw.memory),
   );
   if (!hasMappedTools(toolsResult)) {
     return { kind: "empty-tools" };
   }
 
-  warnings.push(...toolsResult.warnings);
+  warnings.push(...cancelledDenyWarnings(raw.disallowedTools), ...toolsResult.warnings);
   const backgroundForMcp = runsMcpTools(toolsResult, mcpServerNames);
   if (backgroundForMcp) {
     warnings.push(mcpAsyncWarning(mcpImplementation));
@@ -1052,13 +977,7 @@ function convertAgentOrEmpty(input: ConvertAgentInput): AgentConversion {
   warnings.push(...skillsResult.warnings);
 
   // 6. Dropped fields (anything in source frontmatter that isn't supported).
-  const droppedFields: string[] = [];
-  for (const key of Object.keys(raw)) {
-    if (!SUPPORTED_SOURCE_FIELDS.has(key)) {
-      droppedFields.push(key);
-    }
-  }
-
+  const droppedFields = droppedSourceFields(raw, memory);
   warnings.push(...droppedFieldWarnings(droppedFields, declaredName));
 
   // 7. Substitute plugin variables in the body (PI-10).
@@ -1097,6 +1016,7 @@ function convertAgentOrEmpty(input: ConvertAgentInput): AgentConversion {
       skills: skillsResult.emit,
       inheritSkills: toolsResult.inheritSkills,
       ...((backgroundForMcp || isTrueBackground(raw.background)) && { async: true }),
+      ...(memory !== undefined && { memory }),
     },
     provenance: {
       pluginName,
@@ -1130,6 +1050,37 @@ function convertAgentOrEmpty(input: ConvertAgentInput): AgentConversion {
 }
 
 /**
+ * D-RG15-01 / D-RG15-02: the memory field of an agent whose `memory` is
+ * exactly `project` or `user`. pi-subagents has no `local` scope, and a value
+ * that is not one of the two, in its letter case and spaces too, gives no
+ * field and stays a dropped field.
+ */
+function agentMemory(
+  pluginName: string,
+  discovered: DiscoveredAgent,
+): GeneratedMemoryField | undefined {
+  const scope = discovered.raw.memory;
+  if (scope !== "project" && scope !== "user") {
+    return undefined;
+  }
+
+  return {
+    scope,
+    path: agentMemoryPath(pluginName, discovered.sourceName, discovered.namespace),
+  };
+}
+
+/** The source fields that nothing converts, `memory` only when it gives no field. */
+function droppedSourceFields(
+  raw: RawAgentFrontmatter,
+  memory: GeneratedMemoryField | undefined,
+): string[] {
+  return Object.keys(raw).filter(
+    (key) => !SUPPORTED_SOURCE_FIELDS.has(key) && (key !== "memory" || memory === undefined),
+  );
+}
+
+/**
  * D-CF4-05: whether the source asks for a background launch, through
  * `background` set to `true` or `"true"`, which the YAML reader both hands
  * over as the text `true` (D-PG7-05). Such an agent gets `async: true`.
@@ -1149,14 +1100,15 @@ function isTrueBackground(rawBackground: unknown): boolean {
 
 /**
  * An explicit list that maps an `mcp:` entry, or an omitted list, which
- * grants the ambient tools, in a plugin that writes MCP servers.
+ * grants the ambient tools, in a plugin that writes MCP servers, unless the
+ * agent denies every MCP tool (D-RG17-08).
  */
 function runsMcpTools(
   toolsResult: ToolMappingResult,
   mcpServerNames: readonly string[] | undefined,
 ): boolean {
   if (toolsResult.omitted) {
-    return (mcpServerNames ?? []).length > 0;
+    return (mcpServerNames ?? []).length > 0 && !toolsResult.excludeTools.includes(EVERY_MCP_TOOL);
   }
 
   return toolsResult.mapped.some((name) => name.startsWith("mcp:"));
@@ -1244,9 +1196,10 @@ function excludeToolsField(names: readonly string[]): {
  *
  * D-CF4-05: Claude Code also ignores `initialPrompt`, `observer`,
  * `observerMessage`, and `observeSubagents` for plugin agents, with a
- * warning of its own, so each gets the same guided warning. `memory`,
- * `maxTurns`, `isolation`, `color`, `omitClaudeMd`, `autoCompactWindow`, and
- * `experimental`, which Claude Code applies, stay in the generic line.
+ * warning of its own, so each gets the same guided warning. `maxTurns`,
+ * `isolation`, `color`, `omitClaudeMd`, `autoCompactWindow`, and
+ * `experimental`, which Claude Code applies, stay in the generic line, and so
+ * does a `memory` value that gives no memory field (D-RG15-01, D-RG15-02).
  */
 function pluginIgnoredFieldWarning(field: string): string {
   return `agent-level \`${field}\` is not converted -- dropped (Claude Code ignores it for plugin agents too).`;

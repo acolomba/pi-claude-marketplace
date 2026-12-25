@@ -1,40 +1,15 @@
 import assert from "node:assert/strict";
-import { chmod, mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import path from "node:path";
-import { describe, test, type TestContext } from "node:test";
+import { describe, test } from "node:test";
 
 import {
-  commandUpstreamNames,
   createSkillNameClaims,
   declaresFrontmatterName,
   frontmatterNameAliases,
-  skillIdentityName,
+  readSkillRecord,
+  withoutSkillRecord,
   writeSkillRecord,
 } from "../../../extensions/pi-claude-marketplace/bridges/skills/skill-names.ts";
-
-async function allocateRoot(t: TestContext): Promise<string> {
-  const root = await mkdtemp(path.join(tmpdir(), "skill-names-"));
-  t.after(() => rm(root, { recursive: true, force: true, maxRetries: 3 }));
-  return root;
-}
-
-describe("skillIdentityName", () => {
-  for (const { directory, expectedName } of [
-    { directory: "foo.bar", expectedName: "demo:foo-bar" },
-    { directory: "Mixed", expectedName: "demo:Mixed" },
-    { directory: "demo-pre", expectedName: "demo:demo-pre" },
-    { directory: "a b+c_d", expectedName: "demo:a-b-c_d" },
-  ]) {
-    test(`names the directory ${directory} as ${expectedName}`, () => {
-      // act
-      const name = skillIdentityName("demo", directory);
-
-      // assert
-      assert.strictEqual(name, expectedName);
-    });
-  }
-});
+import { parseFrontmatter } from "../../../extensions/pi-claude-marketplace/platform/pi-api.ts";
 
 describe("frontmatterNameAliases", () => {
   for (const { label, frontmatterName, expectedAliases } of [
@@ -144,103 +119,6 @@ describe("createSkillNameClaims", () => {
   });
 });
 
-describe("commandUpstreamNames", () => {
-  test("names each top-level plain Markdown file of each existing directory", async (t) => {
-    // arrange
-    const root = await allocateRoot(t);
-    const pluginRoot = path.join(root, "plugin");
-    const extra = path.join(root, "extra");
-    await mkdir(path.join(pluginRoot, "commands", "nested"), { recursive: true });
-    await mkdir(extra, { recursive: true });
-    await writeFile(path.join(pluginRoot, "commands", "deploy.md"), "Deploy.\n");
-    await writeFile(path.join(pluginRoot, "commands", ".hidden.md"), "Hidden.\n");
-    await writeFile(path.join(pluginRoot, "commands", "notes.txt"), "Notes.\n");
-    await writeFile(path.join(pluginRoot, "commands", "nested", "inner.md"), "Inner.\n");
-    await symlink(
-      path.join(pluginRoot, "commands", "deploy.md"),
-      path.join(pluginRoot, "commands", "linked.md"),
-    );
-    await writeFile(path.join(extra, "review.md"), "Review.\n");
-
-    // act
-    const names = await commandUpstreamNames("demo", pluginRoot, ["commands", extra, "missing"]);
-
-    // assert
-    assert.deepStrictEqual(names, new Set(["demo:deploy", "demo:review"]));
-  });
-
-  test("D-CF3-05: names a declared single Markdown file, and no other declared file", async (t) => {
-    // arrange
-    const root = await allocateRoot(t);
-    await mkdir(path.join(root, "cmds"), { recursive: true });
-    await writeFile(path.join(root, "cmds", "solo.md"), "Solo.\n");
-    await writeFile(path.join(root, "cmds", ".hidden.md"), "Hidden.\n");
-    await writeFile(path.join(root, "cmds", "notes.txt"), "Notes.\n");
-    await symlink(path.join(root, "cmds", "solo.md"), path.join(root, "cmds", "linked.md"));
-
-    // act
-    const names = await commandUpstreamNames("demo", root, [
-      path.join("cmds", "solo.md"),
-      path.join("cmds", ".hidden.md"),
-      path.join("cmds", "notes.txt"),
-      path.join("cmds", "linked.md"),
-    ]);
-
-    // assert
-    assert.deepStrictEqual(names, new Set(["demo:solo"]));
-  });
-
-  test("D-CF3-03: names each valid command map key, whatever its source", async (t) => {
-    // arrange
-    const root = await allocateRoot(t);
-    await mkdir(path.join(root, "dir"), { recursive: true });
-    await writeFile(path.join(root, "dir", "walked.md"), "Walked.\n");
-    await writeFile(path.join(root, "file.md"), "File.\n");
-    await writeFile(path.join(root, "plain.txt"), "Plain.\n");
-
-    // act
-    const names = await commandUpstreamNames(
-      "demo",
-      root,
-      [],
-      [
-        { key: "inline", content: "Inline.", origin: "manifest" },
-        { key: "dropped", content: "Dropped.", origin: "entry" },
-        { key: "bad key", content: "Bad.", origin: "manifest" },
-        { key: "ends:", content: "Bad.", origin: "manifest" },
-        { key: "..", content: "Bad.", origin: "manifest" },
-        { key: "..", source: "file.md", origin: "manifest" },
-        { key: "mapped", source: "file.md", origin: "manifest" },
-        { key: "ignored", source: "dir", origin: "manifest" },
-        { key: "text", source: "plain.txt", origin: "manifest" },
-        { key: "absent", source: "absent.md", origin: "manifest" },
-      ],
-    );
-
-    // assert
-    assert.deepStrictEqual(names, new Set(["demo:inline", "demo:mapped", "demo:walked"]));
-  });
-
-  test("names no file it cannot inspect", async (t) => {
-    // arrange
-    const root = await mkdtemp(path.join(tmpdir(), "skill-names-"));
-    const commands = path.join(root, "commands");
-    t.after(async () => {
-      await chmod(commands, 0o755);
-      await rm(root, { recursive: true, force: true, maxRetries: 3 });
-    });
-    await mkdir(commands, { recursive: true });
-    await writeFile(path.join(commands, "deploy.md"), "Deploy.\n");
-    await chmod(commands, 0o444);
-
-    // act
-    const names = await commandUpstreamNames("demo", root, ["commands"]);
-
-    // assert
-    assert.deepStrictEqual(names, new Set());
-  });
-});
-
 const record = {
   names: ["demo:review", "demo:fancy", "fancy"],
   pluginRoot: "/plugins/demo",
@@ -249,6 +127,30 @@ const record = {
 const recordText =
   'pi-claude-marketplace: {"names":["demo:review","demo:fancy","fancy"],' +
   '"pluginRoot":"/plugins/demo","pluginData":"/data/demo"}';
+
+describe("withoutSkillRecord", () => {
+  for (const { label, content, expectedContent } of [
+    {
+      label: "removes the node of the record key and keeps the body",
+      content:
+        "---\nname: demo-review\npi-claude-marketplace:\n  names: [x]\nlicense: MIT\n---\npi-claude-marketplace: body\n",
+      expectedContent: "---\nname: demo-review\nlicense: MIT\n---\npi-claude-marketplace: body\n",
+    },
+    {
+      label: "keeps a frontmatter that has no record",
+      content: "---\nname: demo-review\n---\nBody.\n",
+      expectedContent: "---\nname: demo-review\n---\nBody.\n",
+    },
+  ]) {
+    test(label, () => {
+      // act
+      const remaining = withoutSkillRecord(content);
+
+      // assert
+      assert.strictEqual(remaining, expectedContent);
+    });
+  }
+});
 
 describe("writeSkillRecord", () => {
   for (const { label, content, expectedContent } of [
@@ -334,4 +236,96 @@ describe("writeSkillRecord", () => {
       },
     );
   });
+});
+
+/** The record that `writeSkillRecord` writes into a bare frontmatter, read back by Pi's parser. */
+function writtenRecord(stored: Parameters<typeof writeSkillRecord>[1]): {
+  readonly line: string | undefined;
+  readonly readBack: ReturnType<typeof readSkillRecord>;
+} {
+  const written = writeSkillRecord("---\nname: x\n---\n", stored);
+  return {
+    line: written.split("\n").find((line) => line.startsWith("pi-claude-marketplace: ")),
+    readBack: readSkillRecord(parseFrontmatter(written).frontmatter),
+  };
+}
+
+describe("the hooks member of the skill record (D-RG10-02)", () => {
+  for (const { label, hooks } of [
+    {
+      label: "a mapping with nested arrays",
+      hooks: {
+        PreToolUse: [
+          { matcher: "Bash", hooks: [{ type: "command", command: "check", timeout: 5 }] },
+        ],
+        Stop: [{ hooks: [[["deep"]], []] }],
+      },
+    },
+    { label: "a command with single and double quotes", hooks: { Stop: [`echo 'a' "b" \\"c\\"`] } },
+    { label: "non-ASCII text", hooks: { Stop: ["échec - 失敗 😀"] } },
+    { label: "unexpanded plugin data text", hooks: { Stop: ["${CLAUDE_PLUGIN_DATA}/log"] } },
+    { label: "an empty mapping", hooks: {} },
+    { label: "null", hooks: null },
+    { label: "a string", hooks: "not a mapping" },
+    {
+      label: "line breaks and separators inside a string",
+      hooks: { Stop: ["a\nb\r\nc d\u0085e\u007ff"] },
+    },
+  ]) {
+    test(`D-RG10-02: reads back ${label} as written`, () => {
+      // act
+      const { line, readBack } = writtenRecord({ ...record, hooks });
+
+      // assert
+      assert.strictEqual(line, `pi-claude-marketplace: ${JSON.stringify({ ...record, hooks })}`);
+      assert.deepStrictEqual(readBack, { ...record, hooks });
+    });
+  }
+
+  test("D-RG10-02: reads back a __proto__ key the way the first parse read it", () => {
+    // arrange
+    const { hooks } = parseFrontmatter(
+      '---\nhooks: {"__proto__": {"Stop": [1]}}\n---\n',
+    ).frontmatter;
+
+    // act
+    const { line, readBack } = writtenRecord({ ...record, hooks });
+
+    // assert
+    assert.strictEqual(line, `${recordText.slice(0, -1)},"hooks":{"__proto__":{"Stop":[1]}}}`);
+    assert.deepStrictEqual(readBack, { ...record, hooks });
+    assert.ok(readBack?.hooks !== null && typeof readBack?.hooks === "object");
+    assert.strictEqual(Object.getPrototypeOf(readBack.hooks), Object.prototype);
+    assert.deepStrictEqual(Object.getOwnPropertyDescriptor(readBack.hooks, "__proto__")?.value, {
+      Stop: [1],
+    });
+  });
+
+  test("D-RG10-02: keeps the record line of a record without hooks, and reads it back without the member", () => {
+    // act
+    const { line, readBack } = writtenRecord(record);
+
+    // assert
+    assert.strictEqual(line, recordText);
+    assert.ok(readBack !== undefined);
+    assert.strictEqual(Object.hasOwn(readBack, "hooks"), false);
+  });
+
+  for (const { label, hooks } of [
+    {
+      label: "refers to itself",
+      hooks: parseFrontmatter("---\nhooks: &loop {Stop: *loop}\n---\n").frontmatter.hooks,
+    },
+    { label: "holds a BigInt", hooks: { Stop: [1n] } },
+  ]) {
+    test(`D-RG10-02: writes the record without hooks when the hooks value ${label}`, () => {
+      // act
+      const { line, readBack } = writtenRecord({ ...record, hooks });
+
+      // assert
+      assert.strictEqual(line, recordText);
+      assert.ok(readBack !== undefined);
+      assert.strictEqual(Object.hasOwn(readBack, "hooks"), false);
+    });
+  }
 });

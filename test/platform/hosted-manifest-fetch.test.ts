@@ -162,6 +162,7 @@ for (const target of [
   "https://[::ffff:a9fe:a9fe]/latest",
   "https://[::a9fe:a9fe]/latest",
   "https://[::ffff:0:7f00:1]/tools.json",
+  "https://[::ffff:0:c0a8:101]/tools.json",
   "https://[64:ff9b::a9fe:a9fe]/latest",
   "https://[fe80:1:2:3:4:5:6:7]/tools.json",
 ]) {

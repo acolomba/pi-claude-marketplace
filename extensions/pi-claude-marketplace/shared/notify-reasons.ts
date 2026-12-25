@@ -405,6 +405,11 @@ type CommandPrivateReason =
   | "marketplace not added to user scope"
   | "marketplace not added to project scope"
   | "orphan rewake"
+  // D-RG1-02: install's marker for a hook its event does not run in Claude Code.
+  | "hook type mismatch"
+  // D-RG3-02: install's marker for a PostModelSwitch matcher that matches no
+  // Claude Code model name.
+  | "hook matcher mismatch"
   // Other plugins still need the target, so the command changed nothing; the
   // plugins that need it ride the cause line. Three owners stamp it:
   // - EDEP-02: `orchestrators/plugin/enable-disable.ts` refuses a disable

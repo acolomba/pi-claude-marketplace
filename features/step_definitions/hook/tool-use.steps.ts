@@ -27,6 +27,7 @@ import path from "node:path";
 
 import { type DataTable, Given, Then } from "@cucumber/cucumber";
 
+import { FOREIGN_SUBAGENT_TOOL_EXTENSION } from "../../lib/foreign-subagent-tool.ts";
 import { HOOK_CASE_TOOLS_EXTENSION } from "../../lib/hook-case-tools.ts";
 import { hookMcpCallScript } from "../../lib/hook-mcp-calls.ts";
 import { HOOK_MCP_TOOL_SERVER } from "../../lib/hook-mcp-tool-server.ts";
@@ -35,7 +36,7 @@ import {
   HOOK_RESULT_OBSERVER_EXTENSION,
   HOOK_RESULT_OBSERVER_LOG,
 } from "../../lib/hook-result-observer.ts";
-import { hookRunTokens } from "../../lib/hook-run-tokens.ts";
+import { hookRunTokens, projectPiPid } from "../../lib/hook-run-tokens.ts";
 import { mcpImplementationLaunch, waitForStubListing } from "../../lib/mcp-implementation.ts";
 import { MCP_STUB_SERVER } from "../../lib/mcp-stub-server.ts";
 import { writePublishedPluginFiles } from "../../lib/published-marketplace.ts";
@@ -103,6 +104,19 @@ Given(
   },
 );
 
+// D-RG4-01: a tool of another extension that borrows the name `subagent`,
+// with pi-subagents absent.
+Given(
+  "pi runs with the scripted model and a foreign subagent tool",
+  { timeout: PROFILE_PI_START_TIMEOUT_MS },
+  async function (this: ScenarioWorld) {
+    await this.usePiWithProfile({
+      companions: [],
+      extraExtensions: [FOREIGN_SUBAGENT_TOOL_EXTENSION],
+    });
+  },
+);
+
 Given(
   "pi runs with the scripted model, the mcp implementation and a downstream result observer",
   { timeout: PROFILE_PI_START_TIMEOUT_MS },
@@ -143,6 +157,7 @@ Then(
   function (this: ScenarioWorld, table: DataTable) {
     const runs = (this.requireTurn().logs.get(HOOK_RUNS_LOG) ?? []) as readonly HookRun[];
     const tokenOf = hookRunTokens(runs);
+    const piPids = this.startedPis();
     const actual = runs.map((run) => {
       const session = run.stdin.session_id;
       if (typeof session !== "string") {
@@ -152,10 +167,16 @@ Then(
       const stdin = Object.fromEntries(
         Object.entries(run.stdin).map(([key, value]) => [key, tokenOf(key, value) ?? value]),
       );
-      return projectTokens("text", JSON.stringify({ ...run, stdin }), this.tokens).replaceAll(
-        session,
-        "first",
-      );
+      const pid = run.environment.CLAUDE_PID;
+      const environment =
+        pid === undefined
+          ? run.environment
+          : { ...run.environment, CLAUDE_PID: projectPiPid(pid, piPids) };
+      return projectTokens(
+        "text",
+        JSON.stringify({ ...run, stdin, environment }),
+        this.tokens,
+      ).replaceAll(session, "first");
     });
     const expected = profileRecords(table, this.mcpProfile);
     assert.deepStrictEqual(actual, expected);
@@ -249,13 +270,6 @@ Given(
     const file = path.join(this.tokens.projectDir, name);
     await mkdir(path.dirname(file), { recursive: true });
     await writeScenarioFile(this, file, text.replaceAll("\\n", "\n"));
-  },
-);
-
-Then(
-  "the project has no file {string} after a tool hook",
-  async function (this: ScenarioWorld, name: string) {
-    await assert.rejects(readFile(path.join(this.tokens.projectDir, name)), { code: "ENOENT" });
   },
 );
 

@@ -10,6 +10,8 @@
 // the helper's passthrough fallback unchanged. The Pi tool argument
 // payload `event.input` is translated into Claude's `tool_input` field;
 // a malformed runtime input passes through for required-field diagnostics.
+// A call of pi-subagents that the dispatcher sees as `Agent` gets Claude
+// Code's `Agent` input (D-RG4-03).
 // `tool_use_id` is Pi's `toolCallId` as Pi gives it, the same id the
 // result hook of the call reads (D-PG6-04, D-PG6-05). `mcp_server` names the
 // plugin MCP server of the tool, and is left out for any other tool (D-PG6-07).
@@ -17,7 +19,7 @@
 import { homedir } from "node:os";
 
 import { mapPiToClaudeToolName } from "../../../domain/components/hook-tool-names.ts";
-import { toHookToolInput } from "../tool-input.ts";
+import { hookToolInputOf } from "../tool-input-agent.ts";
 
 import { toolFactFields } from "./tool-event-facts.ts";
 
@@ -50,7 +52,7 @@ export function translatePreToolUse(
     cwd: ctx.cwd,
     hook_event_name: "PreToolUse",
     tool_name: mapPiToClaudeToolName(event.toolName),
-    tool_input: toHookToolInput(event.toolName, event.input, ctx.cwd, homedir()),
+    tool_input: hookToolInputOf(event, ctx.cwd, homedir()),
     tool_use_id: event.toolCallId,
     ...toolFactFields(event),
     ...(ctx.childIdentity === undefined

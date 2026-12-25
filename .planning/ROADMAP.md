@@ -4,6 +4,8 @@
 
 ### Completed milestones
 
+- ✅ **foreground-child-hooks** Foreground Child Hooks — completed 2026-12-25 on branch `features/runtime-gaps` (PR [#391](https://github.com/acolomba/pi-claude-marketplace/pull/391)); 1 phase, 9 plans, 10/10 requirements. [Archive](milestones/foreground-child-hooks-ROADMAP.md), [requirements](milestones/foreground-child-hooks-REQUIREMENTS.md), [audit](milestones/foreground-child-hooks-MILESTONE-AUDIT.md).
+- ✅ **runtime-gaps** Claude Code Run-time Parity Gaps — completed 2026-12-24 on branch `features/runtime-gaps` (PR [#391](https://github.com/acolomba/pi-claude-marketplace/pull/391)); 17 phases, 166 plans, 45/45 requirements closed (25 in full, 15 with a named limit, 5 not shipped). [Archive](milestones/runtime-gaps-ROADMAP.md), [requirements](milestones/runtime-gaps-REQUIREMENTS.md), [audit](milestones/runtime-gaps-MILESTONE-AUDIT.md).
 - ✅ **scope-isolation** Scope Isolation — completed 2026-12-19 on branch `features/scope-isolation` (PR [#380](https://github.com/acolomba/pi-claude-marketplace/pull/380)); 2 phases, 24 plans, 12/12 requirements. [Archive](milestones/scope-isolation-ROADMAP.md), [requirements](milestones/scope-isolation-REQUIREMENTS.md), [audit](milestones/scope-isolation-MILESTONE-AUDIT.md).
 - ✅ **plugin-search** Plugin Search — completed 2026-12-16 on branch `features/plugin-search` (first closed 2026-12-15, reopened for the maintainer's decisions; PR [#374](https://github.com/acolomba/pi-claude-marketplace/pull/374), merged to main 2026-12-16 as squash `7d82fec3`); 6 phases, 35 plans, 42/42 active requirements (5 retired). [Archive](milestones/plugin-search-ROADMAP.md), [requirements](milestones/plugin-search-REQUIREMENTS.md), [audit](milestones/plugin-search-MILESTONE-AUDIT.md).
 - ✅ **new-backwards-compatibility** New Backwards Compatibility — completed 2026-12-07 on branch `features/new-backwards-compatibility` (PR [#353](https://github.com/acolomba/pi-claude-marketplace/pull/353), merged to main 2026-12-08 as squash `5b2a3900`; released in npm 0.24.0); 7 phases, 74 plans, 24/24 requirements. [Archive](milestones/new-backwards-compatibility-ROADMAP.md), [requirements](milestones/new-backwards-compatibility-REQUIREMENTS.md), [audit](milestones/new-backwards-compatibility-MILESTONE-AUDIT.md).
@@ -28,6 +30,22 @@
 Earlier milestones remain in [MILESTONES.md](MILESTONES.md).
 
 ## Phases
+
+<details>
+<summary>✅ foreground-child-hooks — Foreground Child Hooks — COMPLETED 2026-12-25</summary>
+
+- [x] Phase 1: Hooks in Foreground Children (9/9 plans) — completed 2026-12-24
+
+**Outcome:** 10/10 requirements, 1/1 phase, 5/5 integration seams, and 5/5 flows. The audit reads `tech_debt` with no blockers.
+
+</details>
+
+<details>
+<summary>✅ runtime-gaps — Claude Code Run-time Parity Gaps — COMPLETED 2026-12-24</summary>
+
+17 phases, 166 plans. The phase list is in the [archive](milestones/runtime-gaps-ROADMAP.md).
+
+</details>
 
 <details>
 <summary>✅ scope-isolation — Scope Isolation — SHIPPED 2026-12-19</summary>
@@ -162,6 +180,8 @@ Earlier milestones remain in [MILESTONES.md](MILESTONES.md).
 
 ## Carried Forward
 
+- foreground-child-hooks: BACKLOG FGCHILDHOOK-01 (narrowed to plugin MCP tools), FGCHILDLIMIT-01, FGCHILDCOPY-01, FGCHILDRETRY-01, and FGCHILDCOST-01 in [BACKLOG.md](BACKLOG.md); threat T-01-06 and the other tech-debt items in [the archived audit](milestones/foreground-child-hooks-MILESTONE-AUDIT.md); the maintainer's review of D-FCH-01 to D-FCH-05 and of the agent change at a workflow launch (D-RG4-02)
+- runtime-gaps: BACKLOG SAGAP-01 to SAGAP-07, SKEFFCHILD-01, OWNSERVERLIMIT-01, RUNFIELDALIAS-01, and IMPORTHOOKREASON-01 in [BACKLOG.md](BACKLOG.md); the open `[runtime-gaps]` window in [WINDOWS.md](WINDOWS.md); the tech-debt items in [the archived audit](milestones/runtime-gaps-MILESTONE-AUDIT.md); the maintainer's review of D-RG1-01 to D-RG17-12 and of the accepted risks; the drafted companion requests in `.planning/upstream/`
 - scope-isolation: BACKLOG NESTEDROOT-01 in [BACKLOG.md](BACKLOG.md); the tech-debt items in [the archived audit](milestones/scope-isolation-MILESTONE-AUDIT.md), among them a relative agent folder that starts with `..`, a project plugin that stays declared after a reset at home drops it, and three missing tests; the checks on macOS, Windows, Android, and AFS
 - plugin-search: BACKLOG ARGQUOTE-01, ATOMICTMP-01, CATALOGCTRL-01, DISPLAYNAME-01, and ENTRYSTUB-01 in [BACKLOG.md](BACKLOG.md)
 - new-backwards-compatibility: the audit's tech-debt items in [the archived audit](milestones/new-backwards-compatibility-MILESTONE-AUDIT.md): the `frontmatter.feature` scenarios that GEN-03 may make unreachable, the `lastReconciledExtensionVersion` field that `loadState` still threads, and the older PRD drift (ST-2/ST-3 field lists, NFR-11 peer range, section 12 test list, NFR-10 write roots). A bare `reset` (D-NBC-11), the output catalog entries, the PRD TC-9 row, and the superseded decision rows were closed after the archive. Still open: the CHANGELOG entry has no PR number, and the version bump, offered before merge.

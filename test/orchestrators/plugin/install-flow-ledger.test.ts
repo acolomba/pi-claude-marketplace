@@ -7,6 +7,7 @@ import {
   mkdtemp,
   readdir,
   readFile,
+  realpath,
   rm,
   stat,
   symlink,
@@ -34,6 +35,7 @@ import { pathSource } from "../../../extensions/pi-claude-marketplace/domain/sou
 import { resolveOptions } from "../../../extensions/pi-claude-marketplace/domain/user-config.ts";
 import { WORKFLOW_SCRIPT_MAX_BYTES } from "../../../extensions/pi-claude-marketplace/domain/workflow-script.ts";
 import { defaultPluginTransportContext } from "../../../extensions/pi-claude-marketplace/orchestrators/marketplace/shared.ts";
+import { hydrateInstalledHooks } from "../../../extensions/pi-claude-marketplace/orchestrators/plugin/install-flow-ledger.ts";
 import { runInstallLedger } from "../../../extensions/pi-claude-marketplace/orchestrators/plugin/install-outcome.ts";
 import { createInstallOperation } from "../../../extensions/pi-claude-marketplace/orchestrators/plugin/operations.ts";
 import { locationsFor } from "../../../extensions/pi-claude-marketplace/persistence/locations.ts";
@@ -328,9 +330,9 @@ function assertRetryFailure(
 }
 
 /**
- * Variant for the two failure messages this suite cannot author end to end:
- * the staging root UUID a bridge generates per call, and V8's JSON position
- * text. `expectedPrefix` is a case-authored literal covering every byte the
+ * Variant for a failure message this suite cannot author end to end: one
+ * that holds the staging root UUID a bridge generates per call.
+ * `expectedPrefix` is a case-authored literal covering every byte the
  * module under test is responsible for, and `expectedTail` pins the shape of
  * the remainder. Returns the raw halves rejoined so a caller can inspect the
  * typed cause or redact it before comparing a notification.
@@ -445,7 +447,7 @@ async function writeAgentComponent(pluginRoot: string, agent: SeededAgentSource)
  * `.mcp.json` at the plugin root.
  *
  * WR-03: the hooks fixture seeds `<pluginRoot>/hooks/hooks.json` so the
- * resolver populates `installable.hooksConfigPath` and the install ledger's
+ * resolver populates `installable.hooksValue` and the install ledger's
  * cache-plus-rebuild path actually executes.
  */
 async function writePluginComponents(
@@ -773,7 +775,7 @@ async function seedPathMarketplaceWithPlugin(opts: {
   rawSourceOverride?: unknown;
   /**
    * WR-03: seed a `<pluginRoot>/hooks/hooks.json` payload so the resolver
-   * advertises `hooksConfigPath` and the install/reinstall/update
+   * advertises `hooksValue` and the install/reinstall/update
    * orchestrators run their parsed-config-cache mutation path.
    */
   hooksJson?: object;
@@ -2171,7 +2173,7 @@ test("OUT-04 / WARN-01 / FSTAT-07: the install-disabled row names the degradatio
         // facts are durable and both constrain what the advertised `enable`
         // will produce -- unlike the soft-dep markers, whose runtime concern is
         // suspended while the plugin is disabled.
-        skills: [{ sourceName: "bad", frontmatterName: "[unterminated", body: "# Bad\n" }],
+        skills: [{ sourceName: "bad", frontmatterName: "'one' two", body: "# Bad\n" }],
         experimental: { themes: "./themes", monitors: "./monitors.json" },
       });
 
@@ -5320,6 +5322,210 @@ test("PI-11 / RH-3: staged agents + a run reporting pi-subagents unloaded -> the
   });
 });
 
+for (const { label, matcher, notification } of [
+  {
+    label: "only the Agent tool carries",
+    matcher: "Agent",
+    notification: {
+      message:
+        "A plugin operation needs attention.\n\n" +
+        "● mp [project]\n" +
+        "  ● hello v0.0.1 (installed) {requires pi-subagents}\n\n" +
+        "/reload to pick up changes",
+      severity: "warning",
+    },
+  },
+  {
+    label: "the Agent tool and another tool carry no",
+    matcher: "Agent|Bash",
+    notification: {
+      message: "● mp [project]\n  ● hello v0.0.1 (installed)\n\n/reload to pick up changes",
+    },
+  },
+]) {
+  test(`HMAT-01 / HMAT-02: a staged hook whose matcher names ${label} {requires pi-subagents} marker`, async () => {
+    await withHermeticHome(async ({ installPlugin }) => {
+      const cwd = await mkdtemp(path.join(tmpdir(), "install-hook-need-"));
+      try {
+        // arrange
+        await seedPathMarketplaceWithPlugin({
+          cwd,
+          marketplaceRoot: path.join(cwd, "mp-src"),
+          marketplaceName: "mp",
+          pluginName: "hello",
+          hooksJson: {
+            hooks: {
+              PreToolUse: [{ matcher, hooks: [{ type: "command", command: "echo x" }] }],
+            },
+          },
+        });
+        const { ctx, run, notifications } = makeCtx();
+
+        // act
+        await installPlugin({
+          ctx,
+          run,
+          scope: "project",
+          cwd,
+          marketplace: "mp",
+          plugin: "hello",
+        });
+
+        // assert
+        assert.deepStrictEqual(notifications, [notification]);
+      } finally {
+        await rm(cwd, { recursive: true, force: true });
+      }
+    });
+  });
+}
+
+const AGENT_HOOKS = {
+  PreToolUse: [{ matcher: "Bash", hooks: [{ type: "agent", prompt: "Check" }] }],
+};
+const MCP_TOOL_HOOKS = {
+  PreToolUse: [{ matcher: "Bash", hooks: [{ type: "mcp_tool", server: "guard", tool: "check" }] }],
+};
+const NEEDS_AGENTS = { declaresAgents: true, declaresMcp: false } as const;
+const NEEDS_ADAPTER = {
+  declaresAgents: false,
+  declaresMcp: { kind: "mcp", runEvery: "adapter" },
+} as const;
+
+for (const { title, resolved, loaded, needs, marker } of [
+  {
+    title: "a plugin's agent hook with pi-subagents unloaded",
+    resolved: { agentHook: true, hooksValue: AGENT_HOOKS },
+    loaded: {},
+    needs: NEEDS_AGENTS,
+    marker: "requires pi-subagents",
+  },
+  {
+    title: "a skill's agent hook with pi-subagents unloaded",
+    resolved: { skillAgentHook: true },
+    loaded: {},
+    needs: NEEDS_AGENTS,
+    marker: "requires pi-subagents",
+  },
+  {
+    title: "both agent hook sources with pi-subagents unloaded",
+    resolved: { agentHook: true, skillAgentHook: true, hooksValue: AGENT_HOOKS },
+    loaded: {},
+    needs: NEEDS_AGENTS,
+    marker: "requires pi-subagents",
+  },
+  {
+    title: "a plugin's agent hook with pi-subagents loaded",
+    resolved: { agentHook: true, hooksValue: AGENT_HOOKS },
+    loaded: { piSubagentsLoaded: true },
+    needs: NEEDS_AGENTS,
+    marker: undefined,
+  },
+  {
+    title: "a plugin's MCP tool hook with no MCP implementation",
+    resolved: { mcpToolHook: true, hooksValue: MCP_TOOL_HOOKS },
+    loaded: {},
+    needs: NEEDS_ADAPTER,
+    marker: "requires pi-mcp-adapter",
+  },
+  {
+    title: "a plugin's MCP tool hook with pi-mcp-adapter loaded",
+    resolved: { mcpToolHook: true, hooksValue: MCP_TOOL_HOOKS },
+    loaded: { mcpImplementation: "adapter" },
+    needs: NEEDS_ADAPTER,
+    marker: undefined,
+  },
+] as const) {
+  test(`reports the install of ${title}`, async () => {
+    await withHermeticHome(async ({ installPlugin, transactionControl, root }) => {
+      // arrange
+      const cwd = await mkdtemp(path.join(root, "install-agent-hooks-"));
+      await seedPathMarketplaceWithPlugin({
+        cwd,
+        marketplaceRoot: path.join(cwd, "mp-src"),
+        marketplaceName: "mp",
+        pluginName: "hello",
+        skills: [{ sourceName: "tool" }],
+      });
+      transactionControl.runPhases = <C>(phases: readonly Phase<C>[], context: C) => {
+        if (typeof context === "object" && context !== null && "resolved" in context) {
+          assert.ok(typeof context.resolved === "object" && context.resolved !== null);
+          Object.assign(context.resolved, resolved);
+        }
+
+        return runPhases(phases, context);
+      };
+
+      const { ctx, run, notifications } = makeCtx(loaded);
+
+      // act
+      const outcome = await installPlugin({
+        ctx,
+        run,
+        scope: "project",
+        cwd,
+        marketplace: "mp",
+        plugin: "hello",
+      });
+
+      // assert
+      assert.deepStrictEqual(outcome, {
+        status: "installed",
+        version: "0.0.1",
+        resourcesChanged: true,
+        ...needs,
+        declaresWorkflows: false,
+      });
+      assert.deepStrictEqual(notifications, [
+        marker === undefined
+          ? {
+              message: "● mp [project]\n  ● hello v0.0.1 (installed)\n\n/reload to pick up changes",
+            }
+          : {
+              message: `A plugin operation needs attention.\n\n● mp [project]\n  ● hello v0.0.1 (installed) {${marker}}\n\n/reload to pick up changes`,
+              severity: "warning",
+            },
+      ]);
+    });
+  });
+}
+
+test("D-RG6-07: an install whose command forks carries the {requires pi-subagents} marker", async () => {
+  await withHermeticHome(async ({ installPlugin }) => {
+    const cwd = await mkdtemp(path.join(tmpdir(), "install-fork-need-"));
+    try {
+      // arrange
+      await seedPathMarketplaceWithPlugin({
+        cwd,
+        marketplaceRoot: path.join(cwd, "mp-src"),
+        marketplaceName: "mp",
+        pluginName: "hello",
+        commands: [
+          { sourceName: "plan", body: "---\ndescription: Plans.\ncontext: fork\n---\nPlan.\n" },
+        ],
+      });
+      const { ctx, run, notifications } = makeCtx();
+
+      // act
+      await installPlugin({ ctx, run, scope: "project", cwd, marketplace: "mp", plugin: "hello" });
+
+      // assert
+      assert.deepStrictEqual(notifications, [
+        {
+          message:
+            "A plugin operation needs attention.\n\n" +
+            "● mp [project]\n" +
+            "  ● hello v0.0.1 (installed) {requires pi-subagents}\n\n" +
+            "/reload to pick up changes",
+          severity: "warning",
+        },
+      ]);
+    } finally {
+      await rm(cwd, { recursive: true, force: true });
+    }
+  });
+});
+
 // ───────────────────────────────────────────────────────────────────────────
 // PI-12 / ADET-02 -- mcp-adapter not loaded warning
 // ───────────────────────────────────────────────────────────────────────────
@@ -5379,7 +5585,7 @@ test("SKILL-01 / WARN-01: standalone install of a plugin with one unparseable sk
     const cwd = await mkdtemp(path.join(tmpdir(), "install-malformed-skill-"));
     try {
       // arrange
-      // `name: [unterminated` is a closed `---` block whose inner YAML is
+      // `name: 'one' two` is a closed `---` block whose inner YAML is
       // malformed -> parseFrontmatter throws at gate 1 -> the skill is
       // synthesized into a disable-model-invocation block and still installs.
       await seedPathMarketplaceWithPlugin({
@@ -5388,7 +5594,7 @@ test("SKILL-01 / WARN-01: standalone install of a plugin with one unparseable sk
         marketplaceName: "mp",
         pluginName: "hello",
         pluginVersion: "1.0.0",
-        skills: [{ sourceName: "bad", frontmatterName: "[unterminated", body: "# Bad\nBody.\n" }],
+        skills: [{ sourceName: "bad", frontmatterName: "'one' two", body: "# Bad\nBody.\n" }],
       });
 
       const { ctx, run, notifications } = makeCtx();
@@ -5434,8 +5640,8 @@ test("CMD-01 / WARN-01: standalone install of a plugin with one unparseable comm
     const cwd = await mkdtemp(path.join(tmpdir(), "install-malformed-command-"));
     try {
       // arrange
-      // A closed `---` block whose inner YAML is malformed (`title: A: B` -> a
-      // mapping value where none is allowed) -> parseFrontmatter throws at gate 1
+      // A closed `---` block whose inner YAML is malformed (`title: 'A' B` -> text
+      // after a closed quote mark) -> parseFrontmatter throws at gate 1
       // -> the command frontmatter is neutralized (stripped) and it still installs.
       await seedPathMarketplaceWithPlugin({
         cwd,
@@ -5443,7 +5649,7 @@ test("CMD-01 / WARN-01: standalone install of a plugin with one unparseable comm
         marketplaceName: "mp",
         pluginName: "hello",
         pluginVersion: "1.0.0",
-        commands: [{ sourceName: "bad", body: "---\ntitle: A: B: C\n---\nRun it.\n" }],
+        commands: [{ sourceName: "bad", body: "---\ntitle: 'A' B C\n---\nRun it.\n" }],
       });
 
       const { ctx, run, notifications } = makeCtx();
@@ -8759,7 +8965,7 @@ test("D-03-INV :: install invalidates plugin cache for the target marketplace", 
 // change to install-outcome.ts / stage.ts -- the subset is inherited from the partition.
 // ───────────────────────────────────────────────────────────────────────────
 
-test("PHOOK-04: install --partial stages a strict-subset hooks.json -- dropped Notification event absent, supported PostToolUse group present", async () => {
+test("PHOOK-04: install --partial stages a strict-subset hooks.json -- dropped PermissionRequest event absent, supported PostToolUse group present", async () => {
   await withHermeticHome(async ({ installPlugin }) => {
     const cwd = await mkdtemp(path.join(tmpdir(), "install-phook04-event-"));
     try {
@@ -8771,15 +8977,15 @@ test("PHOOK-04: install --partial stages a strict-subset hooks.json -- dropped N
         marketplaceName: "mp",
         pluginName: "hook-plugin",
         skills: [{ sourceName: "helper-skill" }],
-        // A supported PostToolUse(Edit) group plus a non-bucket-A `Notification`
+        // A supported PostToolUse(Edit) group plus a non-bucket-A `PermissionRequest`
         // event. The partition keeps the PostToolUse group and drops the whole
-        // Notification event (event-level drop, D-71-01).
+        // PermissionRequest event (event-level drop, D-71-01).
         hooksJson: {
           hooks: {
             PostToolUse: [
               { matcher: "Edit", hooks: [{ type: "command", command: "echo posttooluse" }] },
             ],
-            Notification: [{ hooks: [{ type: "command", command: "echo notification" }] }],
+            PermissionRequest: [{ hooks: [{ type: "command", command: "echo notification" }] }],
           },
         },
       });
@@ -8799,7 +9005,7 @@ test("PHOOK-04: install --partial stages a strict-subset hooks.json -- dropped N
 
       // assert
       // Read the staged file the bridge wrote and assert the strict-subset
-      // property: the dropped `Notification` event is ABSENT, the supported
+      // property: the dropped `PermissionRequest` event is ABSENT, the supported
       // `PostToolUse` group is PRESENT (PHOOK-04 / V5 output containment).
       // The bridge stages the bare events map (`parseHooksConfig` unwraps the
       // `{hooks:{...}}` wrapper and returns the filtered subset).
@@ -8807,9 +9013,9 @@ test("PHOOK-04: install --partial stages a strict-subset hooks.json -- dropped N
       const staged = JSON.parse(await readFile(stagedPath, "utf8")) as Record<string, unknown>;
       assert.ok("PostToolUse" in staged, "supported PostToolUse group must be staged");
       assert.equal(
-        "Notification" in staged,
+        "PermissionRequest" in staged,
         false,
-        "dropped Notification event must NOT be staged",
+        "dropped PermissionRequest event must NOT be staged",
       );
     } finally {
       await rm(cwd, { recursive: true, force: true });
@@ -8895,7 +9101,7 @@ test("SEV-01 / SEV-02 / FSTAT-07 / D-71-06: partial-hook install blocks without 
             PostToolUse: [
               { matcher: "Edit", hooks: [{ type: "command", command: "echo posttooluse" }] },
             ],
-            Notification: [{ hooks: [{ type: "command", command: "echo notification" }] }],
+            PermissionRequest: [{ hooks: [{ type: "command", command: "echo notification" }] }],
           },
         },
       });
@@ -8946,7 +9152,7 @@ test("SEV-01 / SEV-02 / FSTAT-07 / D-71-06: partial-hook install blocks without 
 
       // act
       // SEV-01 / D-71-06: with `--partial` the supported components install, the
-      // Notification event degrades, and the success row reads `(partially-installed)
+      // PermissionRequest event degrades, and the success row reads `(partially-installed)
       // {unsupported hooks}` at info severity with NO summary line (the body
       // begins at the marketplace header, not a `... failed.` / `... attention.`
       // summary). FSTAT-07: the row reads `partially-installed`.
@@ -11709,6 +11915,129 @@ test("SURF-05: installPlugin of a hooks-declaring plugin with rewakeMessage AND 
     }
   });
 });
+
+for (const { ids, title, hooksJson, partial, row } of [
+  {
+    ids: "HTYP-01 / D-RG1-02",
+    title: "names one hook type mismatch on the installed row of a plugin with two",
+    hooksJson: {
+      SessionStart: [
+        { hooks: [{ type: "prompt", prompt: "Check the session." }] },
+        { matcher: "startup", hooks: [{ type: "agent", prompt: "Check again." }] },
+      ],
+    },
+    partial: false,
+    row: "  ● helper v0.0.1 (installed) {hook type mismatch}",
+  },
+  {
+    ids: "HTYP-01 / D-RG1-02",
+    title: "names the hook type mismatch after the orphan rewake",
+    hooksJson: {
+      SessionStart: [{ hooks: [{ type: "prompt", prompt: "Check the session." }] }],
+      PreToolUse: [
+        {
+          matcher: "",
+          hooks: [{ type: "command", command: "echo orphan", rewakeMessage: "wake me" }],
+        },
+      ],
+    },
+    partial: false,
+    row: "  ● helper v0.0.1 (installed) {orphan rewake, hook type mismatch}",
+  },
+  {
+    ids: "HTYP-01 / D-RG1-02",
+    title: "names the hook type mismatch before the dropped kind on the partially-installed row",
+    hooksJson: {
+      SessionStart: [{ hooks: [{ type: "prompt", prompt: "Check the session." }] }],
+      PreToolUse: [
+        { matcher: "Bash", hooks: [{ type: "command", command: "echo kept" }] },
+        { matcher: "[", hooks: [{ type: "command", command: "echo drop" }] },
+      ],
+    },
+    partial: true,
+    row: "  ◉ helper v0.0.1 (partially-installed) {hook type mismatch, unsupported hooks}",
+  },
+  {
+    ids: "HEVT-02 / D-RG3-02",
+    title: "names one hook matcher mismatch on the installed row of a plugin with two",
+    hooksJson: {
+      PostModelSwitch: [
+        {
+          matcher: "opus",
+          hooks: [
+            { type: "command", command: "echo first" },
+            { type: "command", command: "echo second" },
+          ],
+        },
+      ],
+    },
+    partial: false,
+    row: "  ● helper v0.0.1 (installed) {hook matcher mismatch}",
+  },
+  {
+    ids: "HEVT-02 / D-RG3-02",
+    title: "names the hook matcher mismatch after the hook type mismatch",
+    hooksJson: {
+      SessionStart: [{ hooks: [{ type: "prompt", prompt: "Check the session." }] }],
+      PostModelSwitch: [{ matcher: "gpt-5.*", hooks: [{ type: "command", command: "echo m" }] }],
+    },
+    partial: false,
+    row: "  ● helper v0.0.1 (installed) {hook type mismatch, hook matcher mismatch}",
+  },
+  {
+    ids: "HEVT-02 / D-RG3-02",
+    title: "names only the hook type mismatch of a prompt hook under a never-matching matcher",
+    hooksJson: {
+      PostModelSwitch: [
+        { matcher: "opus", hooks: [{ type: "prompt", prompt: "Check the model." }] },
+      ],
+    },
+    partial: false,
+    row: "  ● helper v0.0.1 (installed) {hook type mismatch}",
+  },
+]) {
+  test(`${ids}: installPlugin ${title}`, async () => {
+    await withHermeticHome(async ({ installPlugin }) => {
+      const cwd = await mkdtemp(path.join(tmpdir(), "install-htyp01-"));
+      try {
+        // arrange
+        await mkdir(locationsFor("project", cwd).extensionRoot, { recursive: true });
+        await seedPathMarketplaceWithPlugin({
+          cwd,
+          marketplaceRoot: path.join(cwd, "mp-src"),
+          marketplaceName: "mp",
+          pluginName: "helper",
+          hooksJson,
+        });
+        const { ctx, run, notifications } = makeCtx();
+
+        // act
+        await installPlugin({
+          ctx,
+          run,
+          scope: "project",
+          cwd,
+          marketplace: "mp",
+          plugin: "helper",
+          partial,
+        });
+
+        // assert
+        assert.deepStrictEqual(
+          notifications.map(({ message, severity }) => ({ message, severity })),
+          [
+            {
+              severity: undefined,
+              message: `● mp [project]\n${row}\n\n/reload to pick up changes`,
+            },
+          ],
+        );
+      } finally {
+        await rm(cwd, { recursive: true, force: true });
+      }
+    });
+  });
+}
 
 // ───────────────────────────────────────────────────────────────────────────
 // FORCE-01/03/04/05 -- `--partial` degrade gate selection
@@ -14489,9 +14818,9 @@ test("install cleans up each bridge staging root inside its own phase and a repe
   });
 });
 
-test("install rejects a hooks file that changes after resolver validation", async () => {
+test("HSRC-05: install stages the resolved hooks when the hooks file changes after resolution", async () => {
   await withHermeticHome(async ({ installPlugin, transactionControl }) => {
-    const cwd = await mkdtemp(path.join(tmpdir(), "install-hooks-reparse-race-"));
+    const cwd = await mkdtemp(path.join(tmpdir(), "install-hooks-resolved-race-"));
     try {
       // arrange
       const { pluginRoot } = await seedPathMarketplaceWithPlugin({
@@ -14535,15 +14864,24 @@ test("install rejects a hooks file that changes after resolver validation", asyn
 
       // assert
       assert.deepStrictEqual(outcome, {
-        cause:
-          "hooks.json re-parse failed: hooks.json is not valid JSON: Expected property name or '}' in JSON at position 1 (line 1 column 2)\n\ncause: hooks.json re-parse failed: hooks.json is not valid JSON: Expected property name or '}' in JSON at position 1 (line 1 column 2)",
-        error: new Error(
-          "hooks.json re-parse failed: hooks.json is not valid JSON: Expected property name or '}' in JSON at position 1 (line 1 column 2)",
-        ),
-        status: "failed",
+        declaresAgents: false,
+        declaresMcp: false,
+        declaresWorkflows: false,
+        resourcesChanged: false,
+        status: "installed",
+        version: "0.0.1",
       });
       assert.strictEqual(hooksPhaseCalls, 1);
       assert.deepStrictEqual(notifications, []);
+      assert.deepStrictEqual(
+        JSON.parse(
+          await readFile(
+            path.join(locationsFor("project", cwd).hooksDir, "hooky", "hooks.json"),
+            "utf8",
+          ),
+        ),
+        { PreToolUse: [{ hooks: [{ command: "echo valid", type: "command" }], matcher: "" }] },
+      );
     } finally {
       await rm(cwd, { force: true, recursive: true });
     }
@@ -15535,7 +15873,7 @@ test("retry proof: install: agents prepare failure after committed commands unwi
   });
 });
 
-test("retry proof: install: hooks reparse failure after three bridges retries without reseeding", async () => {
+test("retry proof: install: hooks staging refusal after three bridges retries without reseeding", async () => {
   await withHermeticHome(async ({ installPlugin, transactionControl }) => {
     const cwd = await mkdtemp(path.join(tmpdir(), "install-retry-hooks-"));
     let restoreSchedule: (() => void) | undefined;
@@ -15560,8 +15898,12 @@ test("retry proof: install: hooks reparse failure after three bridges retries wi
       );
       const stateBytes = await readFile(locations.stateJsonPath, "utf8");
       const manifestBytes = await readFile(manifestPath, "utf8");
-      const hooksPath = path.join(pluginRoot, "hooks", "hooks.json");
-      const hooksBytes = await readFile(hooksPath, "utf8");
+      const outsideDir = path.join(cwd, "outside");
+      await mkdir(outsideDir);
+      const escapeLink = path.join(pluginRoot, "hooks", "escape");
+      const expectedRefusal =
+        `hooks subtree symlink ${escapeLink} contains symlink ${escapeLink} -> ${outsideDir} ` +
+        `(parent: ${pluginRoot}, target: ${await realpath(outsideDir)}).`;
       const firstSchedule: string[] = [];
       const secondSchedule: string[] = [];
       const activeSchedule = { current: firstSchedule };
@@ -15582,7 +15924,7 @@ test("retry proof: install: hooks reparse failure after three bridges retries wi
             if (phase === "hooks") {
               activeSchedule.current.push("prepare:hooks");
               if (hooksFault) {
-                await writeFile(hooksPath, "{");
+                await symlink(outsideDir, escapeLink);
               }
             }
           },
@@ -15607,7 +15949,7 @@ test("retry proof: install: hooks reparse failure after three bridges retries wi
       const firstTree = await retryTree(locations.scopeRoot);
       const firstStateBytes = await readFile(locations.stateJsonPath, "utf8");
       hooksFault = false;
-      await writeFile(hooksPath, hooksBytes);
+      await unlink(escapeLink);
       activeSchedule.current = secondSchedule;
       const second = await installPlugin({
         ctx,
@@ -15620,11 +15962,7 @@ test("retry proof: install: hooks reparse failure after three bridges retries wi
       });
 
       // assert
-      assertRetryPartialFailure(
-        first,
-        "hooks.json re-parse failed: hooks.json is not valid JSON: ",
-        /^Expected property name or '\}' in JSON at position \d+/,
-      );
+      assertRetryFailure(first, expectedRefusal);
       assert.deepStrictEqual(second, {
         declaresAgents: true,
         declaresMcp: false,
@@ -16313,7 +16651,7 @@ for (const { title, file, partial, manifest, memberRow } of [
         const pluginRoot = path.join(marketplaceRoot, "plugins", "lib");
         const target = path.join(pluginRoot, file);
         await mkdir(path.dirname(target), { recursive: true });
-        await writeFile(target, "---\nname: [unterminated\n---\nBody.\n");
+        await writeFile(target, "---\nname: 'one' two\n---\nBody.\n");
         await writeFile(
           path.join(pluginRoot, ".claude-plugin", "plugin.json"),
           JSON.stringify({ name: "lib", version: "1.0.0", ...manifest }),
@@ -17586,7 +17924,7 @@ test("D-09-05: a malformed skill degrades the missing dependency and surfaces a 
         marketplaceRoot: path.join(cwd, "mp-src"),
         marketplaceName: "mp",
         pluginName: "secrets-vault",
-        skills: [{ sourceName: "bad", frontmatterName: "[unterminated", body: "# Bad\nBody.\n" }],
+        skills: [{ sourceName: "bad", frontmatterName: "'one' two", body: "# Bad\nBody.\n" }],
       });
       const { ctx, run } = makeCtx();
 
@@ -17666,7 +18004,7 @@ test("D-PL10-19: a missing dependency keeps bridge hygiene warnings tagged", asy
   });
 });
 
-test("SURF-05: an orphan-rewake hook on the missing dependency carries orphanRewake on the outcome", async () => {
+test("SURF-05: an orphan-rewake hook on the missing dependency carries orphanRewake on its member", async () => {
   await withHermeticHome(async ({ installMissingDependency }) => {
     const cwd = await mkdtemp(path.join(tmpdir(), "install-missing-dep-orphan-rewake-"));
     try {
@@ -17705,7 +18043,10 @@ test("SURF-05: an orphan-rewake hook on the missing dependency carries orphanRew
       // assert
       assert.equal(outcome.status, "installed");
       assert.ok(outcome.status === "installed");
-      assert.equal(outcome.orphanRewake, true);
+      assert.deepStrictEqual(
+        outcome.members.map((member) => [member.key, member.orphanRewake]),
+        [["secrets-vault@mp", true]],
+      );
       const after = await loadState(locations.extensionRoot);
       assert.equal(after.marketplaces["mp"]?.plugins["secrets-vault"]?.enabled, true);
     } finally {
@@ -19575,3 +19916,154 @@ for (const rootFails of [false, true]) {
     });
   });
 }
+
+interface RecordingHooksRouting {
+  readonly routing: InstallHooksRouting;
+  readonly reads: Parameters<InstallHooksRouting["readAndCachePluginHooks"]>[0][];
+  readonly rebuilds: { count: number };
+}
+
+function recordingHooksRouting(): RecordingHooksRouting {
+  const reads: Parameters<InstallHooksRouting["readAndCachePluginHooks"]>[0][] = [];
+  const rebuilds = { count: 0 };
+  return {
+    reads,
+    rebuilds,
+    routing: {
+      readAndCachePluginHooks: (opts) => {
+        reads.push(opts);
+        return Promise.resolve();
+      },
+      rebuildRoutingTables: () => {
+        rebuilds.count += 1;
+      },
+      removePluginConfigFromCache: () => {
+        throw new Error("a router fill removes no cached config");
+      },
+    },
+  };
+}
+
+test("HSRC-05: an install fills the router from the staged copy of each member that staged hooks", async (t) => {
+  // arrange
+  const cwd = await mkdtemp(path.join(tmpdir(), "install-hydrate-staged-"));
+  t.after(() => rm(cwd, { recursive: true, force: true }));
+  const { routing, reads, rebuilds } = recordingHooksRouting();
+  const options = resolveOptions(undefined);
+
+  // act
+  await hydrateInstalledHooks({
+    hooksRouting: routing,
+    scope: "project",
+    cwd,
+    members: [
+      {
+        key: "app@mp",
+        name: "app",
+        marketplace: "mp",
+        pluginRoot: "/market/plugins/app",
+        hasStagedHooks: true,
+        options,
+      },
+      {
+        key: "dep@mp",
+        name: "dep",
+        marketplace: "mp",
+        pluginRoot: "/market/plugins/dep",
+        hasStagedHooks: false,
+        options,
+      },
+    ],
+  });
+
+  // assert
+  assert.deepStrictEqual(reads, [
+    {
+      scope: "project",
+      marketplace: "mp",
+      plugin: "app",
+      resolvedSource: "/market/plugins/app",
+      hooksJsonPath: path.join(locationsFor("project", cwd).hooksDir, "app", "hooks.json"),
+      cwd,
+      logPrefix: "install",
+      options,
+    },
+  ]);
+  assert.strictEqual(rebuilds.count, 1);
+});
+
+test("HSRC-05: an install whose members staged no hooks leaves the router alone", async (t) => {
+  // arrange
+  const cwd = await mkdtemp(path.join(tmpdir(), "install-hydrate-none-"));
+  t.after(() => rm(cwd, { recursive: true, force: true }));
+  const { routing, reads, rebuilds } = recordingHooksRouting();
+
+  // act
+  await hydrateInstalledHooks({
+    hooksRouting: routing,
+    scope: "project",
+    cwd,
+    members: [
+      {
+        key: "dep@mp",
+        name: "dep",
+        marketplace: "mp",
+        pluginRoot: "/market/plugins/dep",
+        hasStagedHooks: false,
+        options: resolveOptions(undefined),
+      },
+    ],
+  });
+
+  // assert
+  assert.deepStrictEqual({ reads, rebuilds: rebuilds.count }, { reads: [], rebuilds: 0 });
+});
+
+test("NFR-10: a staged copy that a symlink leads out of the hooks directory is a debug line, and the other members still fill", async (t) => {
+  // arrange
+  const cwd = await mkdtemp(path.join(tmpdir(), "install-hydrate-escape-"));
+  t.after(() => rm(cwd, { recursive: true, force: true }));
+  const hooksDir = locationsFor("project", cwd).hooksDir;
+  await mkdir(hooksDir, { recursive: true });
+  await mkdir(path.join(cwd, "outside"));
+  await symlink(path.join(cwd, "outside"), path.join(hooksDir, "evil"));
+  const { routing, reads, rebuilds } = recordingHooksRouting();
+  const logged = captureDebugLog(t);
+  const options = resolveOptions(undefined);
+
+  // act
+  await hydrateInstalledHooks({
+    hooksRouting: routing,
+    scope: "project",
+    cwd,
+    members: [
+      {
+        key: "evil@mp",
+        name: "evil",
+        marketplace: "mp",
+        pluginRoot: "/market/plugins/evil",
+        hasStagedHooks: true,
+        options,
+      },
+      {
+        key: "app@mp",
+        name: "app",
+        marketplace: "mp",
+        pluginRoot: "/market/plugins/app",
+        hasStagedHooks: true,
+        options,
+      },
+    ],
+  });
+
+  // assert
+  assert.deepStrictEqual(
+    reads.map(({ plugin, hooksJsonPath }) => ({ plugin, hooksJsonPath })),
+    [{ plugin: "app", hooksJsonPath: path.join(hooksDir, "app", "hooks.json") }],
+  );
+  assert.strictEqual(rebuilds.count, 1);
+  assert.deepStrictEqual(logged, [
+    "[hooks] install: post-save cache/routing mutation failed for evil@mp: " +
+      "hooks staged copy contains symlink evil -> outside (parent: hooks, target: hooks.json).",
+  ]);
+});

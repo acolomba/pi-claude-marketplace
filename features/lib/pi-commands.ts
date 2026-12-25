@@ -70,7 +70,7 @@ const SESSION_ENTRY = Type.Object({
   data: Type.Optional(Type.Unknown()),
 });
 
-type SessionEntry = Type.Static<typeof SESSION_ENTRY>;
+export type SessionEntry = Type.Static<typeof SESSION_ENTRY>;
 
 // The part of Pi's `get_entries` response that the session payloads come from.
 const ENTRIES_VALIDATOR = Compile(
@@ -121,9 +121,11 @@ export function claudePluginPayloads(
     });
 }
 
-// The custom entries of the current session of `pi`, in session order: the
-// entries the extension appends its payloads as.
-async function readCustomEntries(pi: PiProcess): Promise<readonly SessionEntry[]> {
+/**
+ * The custom entries of the current session of `pi`, in session order: the
+ * entries the extension appends its payloads and run settings as.
+ */
+export async function readCustomEntries(pi: PiProcess): Promise<readonly SessionEntry[]> {
   const read = await pi.request({ type: "get_entries" });
   assertQuiet(read);
   const entries = read.response;

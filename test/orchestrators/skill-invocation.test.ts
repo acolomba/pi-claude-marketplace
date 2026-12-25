@@ -6,6 +6,10 @@ import { describe, test } from "node:test";
 import {
   fillSkillRead,
   invokeBridgedSkill,
+  skillReadPath,
+  stagedSkillFork,
+  stagedSkillName,
+  stagedSkillStart,
 } from "../../extensions/pi-claude-marketplace/orchestrators/skill-invocation.ts";
 import { parseFrontmatter } from "../../extensions/pi-claude-marketplace/platform/pi-api.ts";
 import { captureDebugLog } from "../platform/debug-log-capture.ts";
@@ -157,11 +161,160 @@ describe("invokeBridgedSkill", () => {
     // assert
     assert.deepStrictEqual(outcome, {
       kind: "ok",
+      hooks: undefined,
+      fork: undefined,
+      settings: undefined,
       text: block(
         PROJECT_SKILL,
         PROJECT_SKILL_DIR,
         "Greet the person named in the arguments.\n\nARGUMENTS: Ada",
       ),
+    });
+  });
+
+  for (const { effort, settings, filled } of [
+    { effort: "High", settings: { effort: "high", limits: [] }, filled: "high" },
+    { effort: "banana", settings: undefined, filled: "medium" },
+  ] as const) {
+    test(`FMRUN-01: a skill whose frontmatter effort is ${effort} runs with settings ${JSON.stringify(settings)} and fills the effort ${filled}`, async () => {
+      // arrange
+      const files = {
+        [PROJECT_SKILL]: skillFile("Effort ${CLAUDE_EFFORT}.", [`effort: ${effort}`]),
+      };
+
+      // act
+      const outcome = await invokeBridgedSkill(request({ args: "" }), dependencies(files));
+
+      // assert
+      assert.deepStrictEqual(outcome, {
+        kind: "ok",
+        hooks: undefined,
+        fork: undefined,
+        settings,
+        text: block(PROJECT_SKILL, PROJECT_SKILL_DIR, `Effort ${filled}.`),
+      });
+    });
+  }
+
+  test("D-RG8-06: a typed skill with disable-model-invocation: true still runs with its settings and its fork", async () => {
+    // arrange
+    const files = {
+      [PROJECT_SKILL]: skillFile("Greet $ARGUMENTS.", [
+        "disable-model-invocation: true",
+        "effort: high",
+        "context: fork",
+        "background: false",
+      ]),
+    };
+
+    // act
+    const outcome = await invokeBridgedSkill(request(), dependencies(files));
+
+    // assert
+    assert.deepStrictEqual(outcome, {
+      kind: "ok",
+      hooks: undefined,
+      fork: {
+        frontmatter: { agent: undefined, waits: true },
+        task: `Base directory for this skill: ${PROJECT_SKILL_DIR}\n\nGreet Ada.`,
+      },
+      settings: { effort: "high", limits: [] },
+      text: block(PROJECT_SKILL, PROJECT_SKILL_DIR, "Greet Ada."),
+    });
+  });
+
+  test("FMRUN-04: a skill that forks carries its fork, whose task is the same filled body", async () => {
+    // arrange
+    const files = {
+      [PROJECT_SKILL]: skillFile("Greet $ARGUMENTS.", ["context: fork", "background: false"]),
+    };
+
+    // act
+    const outcome = await invokeBridgedSkill(request(), dependencies(files));
+
+    // assert
+    assert.deepStrictEqual(outcome, {
+      kind: "ok",
+      hooks: undefined,
+      settings: undefined,
+      fork: {
+        frontmatter: { agent: undefined, waits: true },
+        task: `Base directory for this skill: ${PROJECT_SKILL_DIR}\n\nGreet Ada.`,
+      },
+      text: block(PROJECT_SKILL, PROJECT_SKILL_DIR, "Greet Ada."),
+    });
+  });
+
+  test("D-RG10-01: a typed skill whose record holds hooks carries their start with its staged file", async () => {
+    // arrange
+    const files = {
+      [PROJECT_SKILL]: skillFile("Greet $ARGUMENTS.", [
+        'hooks: {"PreToolUse": [{"hooks": [{"type": "command", "command": "/plugins/demo/pre"}]}]}',
+        'pi-claude-marketplace: {"names":["demo:greet"],"pluginRoot":"/plugins/demo","pluginData":"/data/demo","hooks":{"PreToolUse":[{"hooks":[{"type":"command","command":"${CLAUDE_PLUGIN_ROOT}/pre"}]}]}}',
+      ]),
+    };
+
+    // act
+    const outcome = await invokeBridgedSkill(request(), dependencies(files));
+
+    // assert
+    assert.deepStrictEqual(outcome, {
+      kind: "ok",
+      hooks: {
+        skill: "demo-greet",
+        file: PROJECT_SKILL,
+        hooks: {
+          PreToolUse: [{ hooks: [{ type: "command", command: "${CLAUDE_PLUGIN_ROOT}/pre" }] }],
+        },
+        declared: true,
+      },
+      fork: undefined,
+      settings: undefined,
+      text: block(PROJECT_SKILL, PROJECT_SKILL_DIR, "Greet Ada."),
+    });
+  });
+
+  test("D-RG10-01: a typed skill whose frontmatter forks carries no hooks start, whatever hooks it holds", async () => {
+    // arrange
+    const files = {
+      [PROJECT_SKILL]: skillFile("Greet $ARGUMENTS.", [
+        "context: fork",
+        "background: false",
+        'hooks: {"PreToolUse": [{"hooks": [{"type": "command", "command": "/plugins/demo/pre"}]}]}',
+        'pi-claude-marketplace: {"names":["demo:greet"],"pluginRoot":"/plugins/demo","pluginData":"/data/demo","hooks":{"PreToolUse":[{"hooks":[{"type":"command","command":"${CLAUDE_PLUGIN_ROOT}/pre"}]}]}}',
+      ]),
+    };
+
+    // act
+    const outcome = await invokeBridgedSkill(request(), dependencies(files));
+
+    // assert
+    assert.deepStrictEqual(outcome, {
+      kind: "ok",
+      hooks: undefined,
+      settings: undefined,
+      fork: {
+        frontmatter: { agent: undefined, waits: true },
+        task: `Base directory for this skill: ${PROJECT_SKILL_DIR}\n\nGreet Ada.`,
+      },
+      text: block(PROJECT_SKILL, PROJECT_SKILL_DIR, "Greet Ada."),
+    });
+  });
+
+  test("D-RG10-01: a typed skill with no hooks key and no record member carries no hooks start", async () => {
+    // arrange
+    const files = { [PROJECT_SKILL]: skillFile("Greet $ARGUMENTS.", [RECORD]) };
+
+    // act
+    const outcome = await invokeBridgedSkill(request(), dependencies(files));
+
+    // assert
+    assert.deepStrictEqual(outcome, {
+      kind: "ok",
+      hooks: undefined,
+      fork: undefined,
+      settings: undefined,
+      text: block(PROJECT_SKILL, PROJECT_SKILL_DIR, "Greet Ada."),
     });
   });
 
@@ -176,6 +329,9 @@ describe("invokeBridgedSkill", () => {
     // assert
     assert.deepStrictEqual(outcome, {
       kind: "ok",
+      hooks: undefined,
+      fork: undefined,
+      settings: undefined,
       text: block(USER_SKILL, USER_SKILL_DIR, "Greet Ada."),
     });
   });
@@ -213,6 +369,9 @@ describe("invokeBridgedSkill", () => {
     // assert
     assert.deepStrictEqual(outcome, {
       kind: "ok",
+      hooks: undefined,
+      fork: undefined,
+      settings: undefined,
       text: block(USER_SKILL, USER_SKILL_DIR, "Greet Ada."),
     });
   });
@@ -228,7 +387,10 @@ describe("invokeBridgedSkill", () => {
     // assert
     assert.deepStrictEqual(outcome, {
       kind: "ok",
+      hooks: undefined,
       text: block(PROJECT_SKILL, PROJECT_SKILL_DIR, "Greet Ada."),
+      settings: undefined,
+      fork: undefined,
     });
   });
 
@@ -243,6 +405,9 @@ describe("invokeBridgedSkill", () => {
     // assert
     assert.deepStrictEqual(outcome, {
       kind: "ok",
+      hooks: undefined,
+      fork: undefined,
+      settings: undefined,
       text: block(PROJECT_SKILL, PROJECT_SKILL_DIR, "Greet Ada."),
     });
   });
@@ -257,6 +422,9 @@ describe("invokeBridgedSkill", () => {
     // assert
     assert.deepStrictEqual(outcome, {
       kind: "ok",
+      hooks: undefined,
+      fork: undefined,
+      settings: undefined,
       text: block(PROJECT_SKILL, PROJECT_SKILL_DIR, "Greet everyone."),
     });
   });
@@ -271,6 +439,9 @@ describe("invokeBridgedSkill", () => {
     // assert
     assert.deepStrictEqual(outcome, {
       kind: "ok",
+      hooks: undefined,
+      fork: undefined,
+      settings: undefined,
       text: block(PROJECT_SKILL, PROJECT_SKILL_DIR, ""),
     });
   });
@@ -290,6 +461,9 @@ describe("invokeBridgedSkill", () => {
     // assert
     assert.deepStrictEqual(outcome, {
       kind: "ok",
+      hooks: undefined,
+      fork: undefined,
+      settings: undefined,
       text: block(PROJECT_SKILL, PROJECT_SKILL_DIR, "Hello Ada from New York."),
     });
   });
@@ -312,6 +486,9 @@ describe("invokeBridgedSkill", () => {
     // assert
     assert.deepStrictEqual(outcome, {
       kind: "ok",
+      hooks: undefined,
+      fork: undefined,
+      settings: undefined,
       text: block(
         PROJECT_SKILL,
         PROJECT_SKILL_DIR,
@@ -342,6 +519,9 @@ describe("invokeBridgedSkill", () => {
     // assert
     assert.deepStrictEqual(outcome, {
       kind: "ok",
+      hooks: undefined,
+      fork: undefined,
+      settings: undefined,
       text: block(
         USER_SKILL,
         USER_SKILL_DIR,
@@ -363,6 +543,9 @@ describe("invokeBridgedSkill", () => {
     // assert
     assert.deepStrictEqual(outcome, {
       kind: "ok",
+      hooks: undefined,
+      fork: undefined,
+      settings: undefined,
       text: block(PROJECT_SKILL, PROJECT_SKILL_DIR, "Echo: session-1 low"),
     });
   });
@@ -495,7 +678,13 @@ describe("invokeBridgedSkill", () => {
     );
 
     // assert
-    assert.deepStrictEqual(outcome, { kind: "ok", text: block(file, skillDir, "Greet Ada.") });
+    assert.deepStrictEqual(outcome, {
+      kind: "ok",
+      hooks: undefined,
+      fork: undefined,
+      settings: undefined,
+      text: block(file, skillDir, "Greet Ada."),
+    });
   });
 
   /** A shell that records each request and answers with `result`. */
@@ -533,6 +722,9 @@ describe("invokeBridgedSkill", () => {
     // assert
     assert.deepStrictEqual(outcome, {
       kind: "ok",
+      hooks: undefined,
+      fork: undefined,
+      settings: undefined,
       text: block(PROJECT_SKILL, PROJECT_SKILL_DIR, "Status: ok"),
     });
     assert.deepStrictEqual(shell.requests, [
@@ -553,6 +745,9 @@ describe("invokeBridgedSkill", () => {
     // assert
     assert.deepStrictEqual(outcome, {
       kind: "ok",
+      hooks: undefined,
+      fork: undefined,
+      settings: undefined,
       text: block(PROJECT_SKILL, PROJECT_SKILL_DIR, "Echo: \\! `printf pwned`"),
     });
   });
@@ -660,6 +855,9 @@ describe("invokeBridgedSkill", () => {
     // assert
     assert.deepStrictEqual(outcome, {
       kind: "ok",
+      hooks: undefined,
+      fork: undefined,
+      settings: undefined,
       text: block(PROJECT_SKILL, PROJECT_SKILL_DIR, "Status: ran"),
     });
   });
@@ -675,6 +873,9 @@ describe("invokeBridgedSkill", () => {
     // assert
     assert.deepStrictEqual(outcome, {
       kind: "ok",
+      hooks: undefined,
+      fork: undefined,
+      settings: undefined,
       text:
         `<skill name="demo-greet" location="${PROJECT_SKILL}">\n` +
         `References are relative to ${PROJECT_SKILL_DIR}.\n\n` +
@@ -697,6 +898,9 @@ describe("invokeBridgedSkill", () => {
     // assert
     assert.deepStrictEqual(outcome, {
       kind: "ok",
+      hooks: undefined,
+      fork: undefined,
+      settings: undefined,
       text: block(PROJECT_SKILL, PROJECT_SKILL_DIR, "@/work/secret.md"),
     });
     assert.deepStrictEqual(mentions.asked, ["stat /work/$ARGUMENTS"]);
@@ -717,6 +921,9 @@ describe("invokeBridgedSkill", () => {
     // assert
     assert.deepStrictEqual(outcome, {
       kind: "ok",
+      hooks: undefined,
+      fork: undefined,
+      settings: undefined,
       text: block(
         PROJECT_SKILL,
         PROJECT_SKILL_DIR,
@@ -749,6 +956,9 @@ describe("invokeBridgedSkill", () => {
     // assert
     assert.deepStrictEqual(outcome, {
       kind: "ok",
+      hooks: undefined,
+      fork: undefined,
+      settings: undefined,
       text: block(
         PROJECT_SKILL,
         PROJECT_SKILL_DIR,
@@ -887,6 +1097,40 @@ describe("fillSkillRead", () => {
         "Status: !`printf ran`",
       ].join("\n"),
     );
+  });
+
+  for (const { value, filled } of [
+    { value: "true", filled: false },
+    { value: '"true"', filled: true },
+  ]) {
+    test(`D-RG8-06: a read of a skill whose disable-model-invocation is ${value} is ${filled ? "filled" : "kept as the plain file"}`, async () => {
+      // arrange
+      const content = skillFile("Session ${CLAUDE_SESSION_ID}.", [
+        `disable-model-invocation: ${value}`,
+      ]);
+      const files = { [PROJECT_SKILL]: content };
+
+      // act
+      const text = await fillSkillRead(readRequest({ text: content }), dependencies(files));
+
+      // assert
+      assert.strictEqual(
+        text,
+        filled ? content.replace("${CLAUDE_SESSION_ID}", "session-1") : undefined,
+      );
+    });
+  }
+
+  test("FMRUN-01: fills the effort of the skill's own frontmatter in a read", async () => {
+    // arrange
+    const content = skillFile("Effort ${CLAUDE_EFFORT}.", ["effort: low"]);
+    const files = { [PROJECT_SKILL]: content };
+
+    // act
+    const text = await fillSkillRead(readRequest({ text: content }), dependencies(files));
+
+    // assert
+    assert.strictEqual(text, content.replace("${CLAUDE_EFFORT}", "low"));
   });
 
   test("D-PG10-16: fills the project directory of a user skill the model reads in a project pi does not trust", async () => {
@@ -1168,6 +1412,470 @@ describe("fillSkillRead", () => {
       // assert
       assert.strictEqual(diagnostics.length, 1);
       assert.match(diagnostics[0] ?? "", expectedLog);
+    });
+  }
+});
+
+/** A staged skill that forks and waits, whose body names variables, arguments, and a command. */
+const FORK_SKILL = skillFile(
+  [
+    "Session ${CLAUDE_SESSION_ID} in ${CLAUDE_SKILL_DIR}.",
+    "Args [$ARGUMENTS].",
+    "Status: !`printf ran`",
+  ].join("\n"),
+  ["context: fork", "background: false", "disallowed-tools: Write"],
+);
+
+const FORK_BODY = [
+  `Session session-1 in ${PROJECT_SKILL_DIR}.`,
+  "Args [].",
+  "Status: !`printf ran`",
+].join("\n");
+
+describe("stagedSkillFork", () => {
+  for (const offset of [undefined, 1]) {
+    test(`D-RG6-01: a whole read at offset ${String(offset)} of a skill that forks starts its fork with the skill's settings`, async () => {
+      // arrange
+      const files = { [PROJECT_SKILL]: FORK_SKILL };
+
+      // act
+      const read = await stagedSkillFork(
+        readRequest({ text: FORK_SKILL, offset }),
+        dependencies(files),
+      );
+
+      // assert
+      assert.deepStrictEqual(read, {
+        name: "demo-greet",
+        fork: {
+          frontmatter: { agent: undefined, waits: true },
+          task: `Base directory for this skill: ${PROJECT_SKILL_DIR}\n\n${FORK_BODY}`,
+        },
+        settings: { effort: undefined, limits: ["Write"] },
+      });
+    });
+  }
+
+  test("D-RG8-06: a whole read of a skill that forks with disable-model-invocation: true starts no fork", async () => {
+    // arrange
+    const content = FORK_SKILL.replace(
+      "context: fork",
+      "context: fork\ndisable-model-invocation: true",
+    );
+    const files = { [PROJECT_SKILL]: content };
+
+    // act
+    const read = await stagedSkillFork(readRequest({ text: content }), dependencies(files));
+
+    // assert
+    assert.equal(read, undefined);
+  });
+
+  test("D-CF1-03: the fork's task holds the body that the read fill gives, with no command run", async () => {
+    // arrange
+    const files = { [PROJECT_SKILL]: FORK_SKILL };
+
+    // act
+    const read = await stagedSkillFork(readRequest({ text: FORK_SKILL }), dependencies(files));
+    const filled = await fillSkillRead(readRequest({ text: FORK_SKILL }), dependencies(files));
+
+    // assert
+    assert.deepStrictEqual(
+      [read?.fork.task, filled],
+      [
+        `Base directory for this skill: ${PROJECT_SKILL_DIR}\n\n${FORK_BODY}`,
+        [
+          "---",
+          "name: demo-greet",
+          "description: Greets.",
+          "context: fork",
+          "background: false",
+          "disallowed-tools: Write",
+          "---",
+          "",
+          FORK_BODY,
+        ].join("\n"),
+      ],
+    );
+  });
+
+  test("D-RG6-01: a whole read that Pi's read tool cut leaves one debug line for a skill that forks", async (t) => {
+    // arrange
+    const lines = captureDebugLog(t);
+    const content = [...FORK_SKILL.split("\n"), ...Array.from({ length: 2000 }, () => "line")];
+    const text = [
+      ...content.slice(0, 2000),
+      "",
+      `[Showing lines 1-2000 of ${content.length}. Use offset=2001 to continue.]`,
+    ].join("\n");
+
+    // act
+    const read = await stagedSkillFork(
+      readRequest({ text }),
+      dependencies({ [PROJECT_SKILL]: content.join("\n") }),
+    );
+
+    // assert
+    assert.strictEqual(read, undefined);
+    assert.deepStrictEqual(lines, [
+      "[fork] skill demo-greet forks, but the read did not return its whole file, so it runs in the session",
+    ]);
+  });
+
+  for (const { title, overrides, files } of [
+    {
+      title: "a read that starts at line 2",
+      overrides: {
+        text: "name: demo-greet\ndescription: Greets.\ncontext: fork\nbackground: false\ndisallowed-tools: Write\n---\n\nSession ${CLAUDE_SESSION_ID} in ${CLAUDE_SKILL_DIR}.\nArgs [$ARGUMENTS].\nStatus: !`printf ran`",
+        offset: 2,
+      },
+      files: { [PROJECT_SKILL]: FORK_SKILL },
+    },
+    {
+      title: "a read with a limit that covers the whole file",
+      overrides: { text: FORK_SKILL, limit: 50 },
+      files: { [PROJECT_SKILL]: FORK_SKILL },
+    },
+    {
+      title: "a read whose text a hook replaced",
+      overrides: { text: "Hook: [$ARGUMENTS]" },
+      files: { [PROJECT_SKILL]: FORK_SKILL },
+    },
+    {
+      title: "a whole read that Pi's read tool cut at 2000 lines",
+      overrides: {
+        text: [
+          ...FORK_SKILL.split("\n"),
+          ...Array.from({ length: 2000 - FORK_SKILL.split("\n").length }, () => "line"),
+          "",
+          "[Showing lines 1-2000 of 2001. Use offset=2001 to continue.]",
+        ].join("\n"),
+      },
+      files: {
+        [PROJECT_SKILL]: [
+          ...FORK_SKILL.split("\n"),
+          ...Array.from({ length: 2001 - FORK_SKILL.split("\n").length }, () => "line"),
+        ].join("\n"),
+      },
+    },
+    {
+      title: "a skill that does not fork",
+      overrides: { text: VARIABLES_SKILL },
+      files: { [PROJECT_SKILL]: VARIABLES_SKILL },
+    },
+    {
+      title: "a file that is not a SKILL.md",
+      overrides: { file: `${PROJECT_SKILL_DIR}/notes.md`, text: FORK_SKILL },
+      files: {
+        [PROJECT_SKILL]: FORK_SKILL,
+        [`${PROJECT_SKILL_DIR}/notes.md`]: FORK_SKILL,
+      },
+    },
+    {
+      title: "a project skill in a project Pi does not trust",
+      overrides: { projectTrusted: false, text: FORK_SKILL },
+      files: { [PROJECT_SKILL]: FORK_SKILL },
+    },
+  ]) {
+    test(`D-RG6-01: ${title} starts no fork`, async () => {
+      // act
+      const read = await stagedSkillFork(readRequest(overrides), dependencies(files));
+
+      // assert
+      assert.strictEqual(read, undefined);
+    });
+  }
+});
+
+/** A staged skill whose frontmatter sets an effort and a tool limit. */
+const LIMITED_SKILL = skillFile("Guard.", ["effort: High", "disallowed-tools: Write, Bash"]);
+
+/** The frontmatter lines of a skill that declares a hook its staged record holds. */
+const HOOKED_LINES = [
+  'hooks: {"PreToolUse": [{"hooks": [{"type": "command", "command": "/plugins/demo/pre"}]}]}',
+  'pi-claude-marketplace: {"names":["demo:greet"],"pluginRoot":"/plugins/demo","pluginData":"/data/demo","hooks":{"PreToolUse":[{"hooks":[{"type":"command","command":"${CLAUDE_PLUGIN_ROOT}/pre"}]}]}}',
+];
+
+describe("stagedSkillStart", () => {
+  test("D-RG5-05: gives the settings of a project skill the model reads, with no hooks start", async () => {
+    // arrange
+    const files = { [PROJECT_SKILL]: LIMITED_SKILL };
+
+    // act
+    const start = await stagedSkillStart(readRequest(), dependencies(files));
+
+    // assert
+    assert.deepStrictEqual(start, {
+      settings: { effort: "high", limits: ["Write", "Bash"] },
+      hooks: undefined,
+    });
+  });
+
+  test("D-RG10-01: gives the settings and the hooks start of a skill whose record holds hooks, from its staged file", async () => {
+    // arrange
+    const files = {
+      [PROJECT_SKILL]: skillFile("Guard.", ["effort: High", ...HOOKED_LINES]),
+    };
+
+    // act
+    const start = await stagedSkillStart(readRequest(), dependencies(files));
+
+    // assert
+    assert.deepStrictEqual(start, {
+      settings: { effort: "high", limits: [] },
+      hooks: {
+        skill: "demo-greet",
+        file: PROJECT_SKILL,
+        hooks: {
+          PreToolUse: [{ hooks: [{ type: "command", command: "${CLAUDE_PLUGIN_ROOT}/pre" }] }],
+        },
+        declared: true,
+      },
+    });
+  });
+
+  test("D-RG5-05 / D-RG10-01: gives neither settings nor a hooks start for a skill whose frontmatter sets neither", async () => {
+    // arrange
+    const files = { [PROJECT_SKILL]: skillFile("Greet.") };
+
+    // act
+    const start = await stagedSkillStart(readRequest(), dependencies(files));
+
+    // assert
+    assert.deepStrictEqual(start, { settings: undefined, hooks: undefined });
+  });
+
+  test("D-RG10-01: neither a read nor a typed start of a skill whose frontmatter forks gives a hooks start, whatever hooks it holds", async () => {
+    // arrange
+    const files = {
+      [PROJECT_SKILL]: skillFile("Greet $ARGUMENTS.", [
+        "context: fork",
+        "background: false",
+        ...HOOKED_LINES,
+      ]),
+    };
+
+    // act
+    const start = await stagedSkillStart(readRequest(), dependencies(files));
+    const outcome = await invokeBridgedSkill(request(), dependencies(files));
+
+    // assert
+    assert.deepStrictEqual(start, { settings: undefined, hooks: undefined });
+    assert.deepStrictEqual(outcome, {
+      kind: "ok",
+      hooks: undefined,
+      settings: undefined,
+      fork: {
+        frontmatter: { agent: undefined, waits: true },
+        task: `Base directory for this skill: ${PROJECT_SKILL_DIR}\n\nGreet Ada.`,
+      },
+      text: block(PROJECT_SKILL, PROJECT_SKILL_DIR, "Greet Ada."),
+    });
+  });
+
+  test("D-RG8-06: gives no start for a skill with disable-model-invocation: true, whatever settings and hooks it holds", async () => {
+    // arrange
+    const files = {
+      [PROJECT_SKILL]: skillFile("Guard.", [
+        "effort: High",
+        "disallowed-tools: Write, Bash",
+        "disable-model-invocation: true",
+        ...HOOKED_LINES,
+      ]),
+    };
+
+    // act
+    const start = await stagedSkillStart(readRequest(), dependencies(files));
+
+    // assert
+    assert.equal(start, undefined);
+  });
+
+  test("D-RG5-05: gives the settings of a user skill in a project Pi does not trust", async () => {
+    // arrange
+    const files = { [USER_SKILL]: LIMITED_SKILL };
+
+    // act
+    const start = await stagedSkillStart(
+      readRequest({
+        commands: [skillCommand("skill:demo-greet", USER_SKILL)],
+        file: USER_SKILL,
+        projectTrusted: false,
+      }),
+      dependencies(files),
+    );
+
+    // assert
+    assert.deepStrictEqual(start, {
+      settings: { effort: "high", limits: ["Write", "Bash"] },
+      hooks: undefined,
+    });
+  });
+
+  for (const { title, overrides, files } of [
+    {
+      title: "a SKILL.md outside the staged directories with the skill's name",
+      overrides: { file: "/work/skills/demo-greet/SKILL.md" },
+      files: { "/work/skills/demo-greet/SKILL.md": LIMITED_SKILL, [PROJECT_SKILL]: LIMITED_SKILL },
+    },
+    {
+      title: "a file of the staged skill that is not its SKILL.md",
+      overrides: { file: `${PROJECT_SKILL_DIR}/notes.md` },
+      files: { [`${PROJECT_SKILL_DIR}/notes.md`]: LIMITED_SKILL },
+    },
+    {
+      title: "a staged SKILL.md that Pi did not load as a skill",
+      overrides: { commands: [] },
+      files: { [PROJECT_SKILL]: LIMITED_SKILL },
+    },
+    {
+      title: "a project skill in a project Pi does not trust",
+      overrides: { projectTrusted: false },
+      files: { [PROJECT_SKILL]: skillFile("Guard.", ["effort: High", ...HOOKED_LINES]) },
+    },
+    {
+      title: "a staged file whose frontmatter does not parse",
+      overrides: {},
+      files: { [PROJECT_SKILL]: "---\nname: [unclosed\n---\n\nGreet." },
+    },
+  ]) {
+    test(`D-RG5-05 / D-RG10-01: gives no start for ${title}`, async () => {
+      // arrange
+      const resolved = dependencies(files);
+
+      // act
+      const start = await stagedSkillStart(readRequest(overrides), resolved);
+
+      // assert
+      assert.strictEqual(start, undefined);
+    });
+  }
+
+  for (const { title, failure, expectedLog } of [
+    {
+      title: "an error",
+      failure: new Error("EACCES"),
+      expectedLog: "[run-settings] a skill read start could not read the skill: Error",
+    },
+    {
+      title: "a value that is no error",
+      failure: "EACCES",
+      expectedLog: "[run-settings] a skill read start could not read the skill: string",
+    },
+  ]) {
+    test(`NFR-2: gives no start with one debug line when the read rejects with ${title}`, async (t) => {
+      // arrange
+      const diagnostics = captureDebugLog(t);
+      const resolved: SkillInvocationDependencies = {
+        ...dependencies({}),
+        // eslint-disable-next-line @typescript-eslint/prefer-promise-reject-errors -- NFR-2: a rejection that is no Error
+        readFile: () => Promise.reject(failure),
+      };
+
+      // act
+      const start = await stagedSkillStart(readRequest(), resolved);
+
+      // assert
+      assert.strictEqual(start, undefined);
+      assert.deepStrictEqual(diagnostics, [expectedLog]);
+    });
+  }
+});
+
+describe("skillReadPath", () => {
+  for (const { requested, file } of [
+    { requested: PROJECT_SKILL, file: PROJECT_SKILL },
+    { requested: `@${PROJECT_SKILL}`, file: `/work/@${PROJECT_SKILL}` },
+    {
+      requested: ".pi/pi-claude-marketplace/resources/skills/demo-greet/SKILL.md",
+      file: PROJECT_SKILL,
+    },
+    {
+      requested: "/work/sub/../.pi/pi-claude-marketplace/resources/skills/demo-greet/SKILL.md",
+      file: PROJECT_SKILL,
+    },
+    { requested: "~/skills/SKILL.md", file: "/home/ada/skills/SKILL.md" },
+    { requested: "@~/skills/SKILL.md", file: "/work/@~/skills/SKILL.md" },
+    { requested: "~", file: "/home/ada" },
+    { requested: "~ada/SKILL.md", file: "/work/~ada/SKILL.md" },
+  ]) {
+    test(`D-RG5-05: resolves the read path ${requested} as Pi's read tool does`, () => {
+      // act
+      const resolved = skillReadPath(
+        { commands: readRequest().commands, requested, cwd: CWD, home: "/home/ada" },
+        dependencies({}),
+      );
+
+      // assert
+      assert.strictEqual(resolved, file);
+    });
+  }
+});
+
+test("D-RG5-05: finds the staged skill under another spelling that Pi's read tool tries", () => {
+  // arrange
+  const cwd = "/my work";
+  const file = `${cwd}/.pi/pi-claude-marketplace/resources/skills/demo-greet/SKILL.md`;
+
+  // act
+  const resolved = skillReadPath(
+    {
+      commands: [skillCommand("skill:demo-greet", file)],
+      requested: file.replace(" ", "\u00a0"),
+      cwd,
+      home: "/home/ada",
+    },
+    dependencies({}),
+  );
+
+  // assert
+  assert.strictEqual(resolved, file);
+});
+
+describe("stagedSkillName", () => {
+  test("D-RG5-05: names the staged skill whose loaded SKILL.md the file is", () => {
+    // act
+    const name = stagedSkillName(readRequest(), dependencies({}));
+
+    // assert
+    assert.strictEqual(name, "demo-greet");
+  });
+
+  test("D-RG5-05: names a user skill under the agent directory", () => {
+    // act
+    const name = stagedSkillName(
+      readRequest({ commands: [skillCommand("skill:demo-greet", USER_SKILL)], file: USER_SKILL }),
+      dependencies({}),
+    );
+
+    // assert
+    assert.strictEqual(name, "demo-greet");
+  });
+
+  for (const { title, overrides } of [
+    {
+      title: "a SKILL.md outside the staged directories with the skill's name",
+      overrides: { file: "/work/skills/demo-greet/SKILL.md" },
+    },
+    {
+      title: "a file of the staged skill that is not its SKILL.md",
+      overrides: { file: `${PROJECT_SKILL_DIR}/notes.md` },
+    },
+    { title: "a staged SKILL.md that Pi did not load as a skill", overrides: { commands: [] } },
+    {
+      title: "one of Pi's own skills",
+      overrides: {
+        commands: [skillCommand("skill:review", "/work/.pi/skills/review/SKILL.md")],
+        file: "/work/.pi/skills/review/SKILL.md",
+      },
+    },
+  ]) {
+    test(`D-RG5-05: names no skill for ${title}`, () => {
+      // act
+      const name = stagedSkillName(readRequest(overrides), dependencies({}));
+
+      // assert
+      assert.strictEqual(name, undefined);
     });
   }
 });

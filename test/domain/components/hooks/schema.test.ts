@@ -36,6 +36,36 @@ void ({ PreToolUse: [{ matcher: "Edit" }] } satisfies HooksConfig);
 void ({ PreToolUse: [{ matcher: 1, hooks: [] }] } satisfies HooksConfig);
 
 describe("HOOKS_VALIDATOR", () => {
+  test("reports the HTTP handler location without exposing the invalid URL", () => {
+    // arrange
+    const handler = { type: "http", url: "https://user:secret@[::broken]/?key=canary" };
+    const config = { Stop: [{ hooks: [handler] }] };
+
+    // act
+    const errors = HOOKS_VALIDATOR.Errors(config);
+
+    // assert
+    assert.deepStrictEqual(
+      errors.map(({ instancePath, message }) => ({ instancePath, message })),
+      [{ instancePath: "/Stop/0/hooks/0", message: "url must be a valid URL" }],
+    );
+  });
+
+  test("D-RG14-05: reports the location of an MCP tool handler whose input is not an object", () => {
+    // arrange
+    const handler = { type: "mcp_tool", server: "s", tool: "t", input: "text" };
+    const config = { Stop: [{ hooks: [handler] }] };
+
+    // act
+    const errors = HOOKS_VALIDATOR.Errors(config);
+
+    // assert
+    assert.deepStrictEqual(
+      errors.map(({ instancePath, message }) => ({ instancePath, message })),
+      [{ instancePath: "/Stop/0/hooks/0", message: "input must be an object" }],
+    );
+  });
+
   for (const { role, config } of [
     { role: "an empty configuration", config: {} },
     { role: "an empty event", config: { SessionStart: [] } },
@@ -66,6 +96,59 @@ describe("HOOKS_VALIDATOR", () => {
       config: {
         PreToolUse: [{ hooks: [{ type: "future-handler" }] }],
       },
+    },
+    {
+      role: "a future_type handler with no other field (HTYP-01)",
+      config: { PreToolUse: [{ hooks: [{ type: "future_type" }] }] },
+    },
+    {
+      role: "an http handler with a url (HTYP-01)",
+      config: { PreToolUse: [{ hooks: [{ type: "http", url: "https://hooks.invalid/" }] }] },
+    },
+    {
+      role: "a parseable HTTP hook URL with a protocol checked at dispatch",
+      config: {
+        Stop: [
+          {
+            hooks: [
+              {
+                type: "http",
+                url: "ftp://hooks.invalid/",
+                headers: { "X-Token": "$TOKEN" },
+                allowedEnvVars: ["TOKEN"],
+              },
+            ],
+          },
+        ],
+      },
+    },
+    {
+      role: "a non-HTTP handler with an unrelated url field",
+      config: { Stop: [{ hooks: [{ type: "future", url: 1 }] }] },
+    },
+    {
+      role: "a prompt handler with a prompt (HTYP-01)",
+      config: { Stop: [{ hooks: [{ type: "prompt", prompt: "Check the turn." }] }] },
+    },
+    {
+      role: "an agent handler with a prompt (HTYP-01)",
+      config: { Stop: [{ hooks: [{ type: "agent", prompt: "Verify the turn." }] }] },
+    },
+    {
+      role: "an mcp_tool handler with a server and a tool (HTYP-01)",
+      config: { PreToolUse: [{ hooks: [{ type: "mcp_tool", server: "s", tool: "t" }] }] },
+    },
+    {
+      role: "an mcp_tool handler with an object as its input (D-RG14-05)",
+      config: {
+        PreToolUse: [
+          { hooks: [{ type: "mcp_tool", server: "s", tool: "t", input: { paths: ["a"] } }] },
+        ],
+      },
+    },
+    {
+      role: "a handler of another type with a list as its input (D-RG14-05)",
+      config: { PreToolUse: [{ hooks: [{ type: "command", command: "true", input: ["a"] }] }] },
     },
     {
       role: "a command handler with extra properties",
@@ -136,6 +219,68 @@ describe("HOOKS_VALIDATOR", () => {
     {
       role: "a command handler with a non-string command",
       config: { PreToolUse: [{ hooks: [{ type: "command", command: 1 }] }] },
+    },
+    {
+      role: "an HTTP handler with a relative URL",
+      config: { Stop: [{ hooks: [{ type: "http", url: "/relative" }] }] },
+    },
+    {
+      role: "an HTTP handler with a malformed IPv6 address",
+      config: { Stop: [{ hooks: [{ type: "http", url: "https://[::broken]/" }] }] },
+    },
+    {
+      role: "an http handler without a url (HTYP-01)",
+      config: { PreToolUse: [{ hooks: [{ type: "http" }] }] },
+    },
+    {
+      role: "an http handler with a non-string url (HTYP-01)",
+      config: { PreToolUse: [{ hooks: [{ type: "http", url: 1 }] }] },
+    },
+    {
+      role: "a prompt handler without a prompt (HTYP-01)",
+      config: { Stop: [{ hooks: [{ type: "prompt" }] }] },
+    },
+    {
+      role: "an agent handler without a prompt (HTYP-01)",
+      config: { Stop: [{ hooks: [{ type: "agent" }] }] },
+    },
+    {
+      role: "an mcp_tool handler without a tool (HTYP-01)",
+      config: { PreToolUse: [{ hooks: [{ type: "mcp_tool", server: "s" }] }] },
+    },
+    {
+      role: "an mcp_tool handler without a server (HTYP-01)",
+      config: { PreToolUse: [{ hooks: [{ type: "mcp_tool", tool: "t" }] }] },
+    },
+    {
+      role: "an mcp_tool handler with a string as its input (D-RG14-05)",
+      config: {
+        PreToolUse: [{ hooks: [{ type: "mcp_tool", server: "s", tool: "t", input: "text" }] }],
+      },
+    },
+    {
+      role: "an mcp_tool handler with a number as its input (D-RG14-05)",
+      config: {
+        PreToolUse: [{ hooks: [{ type: "mcp_tool", server: "s", tool: "t", input: 1 }] }],
+      },
+    },
+    {
+      role: "an mcp_tool handler with a boolean as its input (D-RG14-05)",
+      config: {
+        PreToolUse: [{ hooks: [{ type: "mcp_tool", server: "s", tool: "t", input: true }] }],
+      },
+    },
+    {
+      role: "an mcp_tool handler with null as its input (D-RG14-05)",
+      config: {
+        PreToolUse: [{ hooks: [{ type: "mcp_tool", server: "s", tool: "t", input: null }] }],
+      },
+    },
+    {
+      role: "an mcp_tool handler with a list as its input (D-RG14-05)",
+      config: {
+        PreToolUse: [{ hooks: [{ type: "mcp_tool", server: "s", tool: "t", input: ["a"] }] }],
+      },
     },
     {
       role: "a handler with a non-string if condition",

@@ -218,18 +218,7 @@ function wireRawSurface(
       return {
         ...envelope,
         kind: surface.kind,
-        enabled: surface.enabled,
-        ...(surface.source !== undefined && {
-          source: { scope: surface.source.scope, file: surface.source.file },
-        }),
-        files: surface.files.map((file) => ({
-          scope: file.scope,
-          file: file.file,
-          ...(file.value !== undefined && { value: file.value }),
-        })),
-        ...(surface.set !== undefined && {
-          set: { scope: surface.set.scope, file: surface.set.file, value: surface.set.value },
-        }),
+        ...wireAutoapplyStatus(surface),
       };
     case "diagnostic":
       return { ...envelope, kind: surface.kind, header: surface.header, lines: [...surface.lines] };
@@ -269,9 +258,29 @@ function wireRawSurface(
       };
     case "hook-notice":
       return { ...envelope, kind: surface.kind, text: surface.text };
+    case "fork-result":
+      return { ...envelope, kind: surface.kind, name: surface.name, text: surface.text };
     case "reload-started":
       return { ...envelope, kind: surface.kind };
   }
+}
+
+/** AAP-04: the effective value, each file's value, and the change, field by field (WIRE-04). */
+function wireAutoapplyStatus(surface: Extract<ResolvedRawSurface, { kind: "autoapply-status" }>) {
+  return {
+    enabled: surface.enabled,
+    ...(surface.source !== undefined && {
+      source: { scope: surface.source.scope, file: surface.source.file },
+    }),
+    files: surface.files.map((file) => ({
+      scope: file.scope,
+      file: file.file,
+      ...(file.value !== undefined && { value: file.value }),
+    })),
+    ...(surface.set !== undefined && {
+      set: { scope: surface.set.scope, file: surface.set.file, value: surface.set.value },
+    }),
+  };
 }
 
 /** D-PL8-10 / D-03: one updated install, field by field (WIRE-04). */

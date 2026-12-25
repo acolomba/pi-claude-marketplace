@@ -40,6 +40,16 @@
 // Claude-form name of each loaded bridged skill and the bridged commands Pi
 // loaded. One cache (`createPluginNamesCache`) holds the table of a directory
 // and trust state for a session, and the alias handler and the resolver share it.
+//
+// D-RG8-04: the same read pass gives the items that the user may not type
+// (D-RG8-03), and the alias menu leaves them out. Their aliases stay in the
+// table, so a typed refusal finds the item of an alias; the refusal reads the
+// item's staged file itself when the line is typed (D-RG8-02).
+//
+// D-RG5-04: a scope whose state cannot be read is left out, and a loaded staged
+// file that no longer reads or parses gives no name. The table says that it is
+// incomplete, because a `Skill(<name>)` limit cannot tell the names of such
+// items. Such a table is not cached.
 
 import { readFile } from "node:fs/promises";
 import path from "node:path";
@@ -50,6 +60,7 @@ import {
   frontmatterNameAliases,
   readSkillRecord,
 } from "../bridges/skills/skill-names.ts";
+import { isUserInvocable } from "../domain/user-invocable.ts";
 import { loadState } from "../persistence/state-io.ts";
 import { getAgentDir, parseFrontmatter } from "../platform/pi-api.ts";
 import { hookDebugLog } from "../shared/debug-log.ts";
@@ -136,11 +147,23 @@ function installedForms(pluginName: string, names: readonly string[]): readonly 
   return names.filter((name) => name.startsWith(prefix) || name === bare);
 }
 
+/**
+ * The directory under the scope root `root` where install stages the
+ * resources that Pi loads from `source`: the skills or the prompt templates.
+ */
+export function stagedResourcesDir(root: string, source: "skill" | "prompt"): string {
+  return path.join(
+    root,
+    "pi-claude-marketplace",
+    "resources",
+    source === "skill" ? "skills" : "prompts",
+  );
+}
+
 const SKILL_KIND: AliasKind = {
   source: "skill",
   resources: (record) => record.skills,
-  stagedFile: (root, name) =>
-    path.join(root, "pi-claude-marketplace", "resources", "skills", name, "SKILL.md"),
+  stagedFile: (root, name) => path.join(stagedResourcesDir(root, "skill"), name, "SKILL.md"),
   // RMV-04 / D-CF2-02: a staged file with no stored names claims no name.
   names: (entry, frontmatter) => {
     const record = readSkillRecord(frontmatter);
@@ -170,8 +193,7 @@ function storedClaudeName(
 const COMMAND_KIND: AliasKind = {
   source: "prompt",
   resources: (record) => record.prompts ?? [],
-  stagedFile: (root, name) =>
-    path.join(root, "pi-claude-marketplace", "resources", "prompts", `${name}.md`),
+  stagedFile: (root, name) => path.join(stagedResourcesDir(root, "prompt"), `${name}.md`),
   names: (entry, frontmatter) => [
     ...storedClaudeName(entry.pluginName, frontmatter),
     ...frontmatterNameAliases(entry.pluginName, frontmatter.name),
@@ -183,6 +205,10 @@ interface EntryClaim {
   readonly entry: LoadedEntry;
   readonly names: readonly string[];
   readonly menu: AliasMenuText;
+  /** D-RG8-03: whether the user may type the entry; a file that cannot be read stays invocable. */
+  readonly userInvocable: boolean;
+  /** D-RG5-04: whether the staged file did not read or parse, so it gave no name. */
+  readonly unread: boolean;
 }
 
 /** A frontmatter value as menu text: a string with text, as pi-tui shows one. */
@@ -229,10 +255,22 @@ async function entryClaim(
     frontmatter = parseFrontmatter(await dependencies.readFile(entry.file)).frontmatter;
   } catch (err) {
     hookDebugLog(`skill aliases skip ${entry.file}: ${errorMessage(err)}`, "skills");
-    return { entry, names: [], menu: { description: undefined, argumentHint: undefined } };
+    return {
+      entry,
+      names: [],
+      menu: { description: undefined, argumentHint: undefined },
+      userInvocable: true,
+      unread: true,
+    };
   }
 
-  return { entry, names: kind.names(entry, frontmatter), menu: menuText(frontmatter) };
+  return {
+    entry,
+    names: kind.names(entry, frontmatter),
+    menu: menuText(frontmatter),
+    userInvocable: isUserInvocable(frontmatter),
+    unread: false,
+  };
 }
 
 /** The entries of the state under `root` whose staged file Pi has loaded, in state order. */
@@ -261,15 +299,16 @@ interface ReadScope {
 }
 
 /**
- * The scope roots whose state can be read, user first. T-02-17: the project
- * root is read only when Pi trusts the project (`projectTrusted`), as Claude
- * Code loads no project-scope plugin before the workspace is trusted.
+ * The scope roots whose state can be read, user first, and whether a state
+ * could not be read. T-02-17: the project root is read only when Pi trusts the
+ * project (`projectTrusted`), as Claude Code loads no project-scope plugin
+ * before the workspace is trusted.
  */
 async function readScopes(
   cwd: string,
   projectTrusted: boolean,
   resolved: SkillAliasDependencies,
-): Promise<readonly ReadScope[]> {
+): Promise<{ readonly scopes: readonly ReadScope[]; readonly unreadScope: boolean }> {
   const roots = [resolved.getAgentDir(), ...(projectTrusted ? [path.join(cwd, ".pi")] : [])];
   const scopes: ReadScope[] = [];
   for (const root of roots) {
@@ -285,7 +324,7 @@ async function readScopes(
     scopes.push({ root, state });
   }
 
-  return scopes;
+  return { scopes, unreadScope: scopes.length < roots.length };
 }
 
 /** The claims of the loaded entries of `kind`, user root first, state order within a root. */
@@ -328,21 +367,29 @@ function claimedAliases(
 }
 
 /**
- * D-PG6-19: the Claude-form name of each loaded bridged skill, by its generated
- * name: the first name it claims under its plugin's prefix, which is the stored
- * identity `<plugin>:<directory>`. A skill staged with no record has none. It
- * is the skill's own name even when another claimant took it as an alias.
+ * D-PG6-19: the Claude-form name of each loaded bridged skill or command, by
+ * its generated or Pi name: the first name it claims under its plugin's
+ * prefix. For a skill it is the stored identity `<plugin>:<directory>`, and
+ * for a command the stored Claude Code name, or `<plugin>:<name>` when its
+ * frontmatter sets a `name` (D-PG11-01). An entry staged with no record has
+ * none. It is the entry's own name even when another claimant took it as an
+ * alias.
  */
-function skillClaudeNames(claims: readonly EntryClaim[]): ReadonlyMap<string, string> {
-  const skills = new Map<string, string>();
-  for (const { entry, names } of claims) {
-    const own = names.find((name) => name.startsWith(`${entry.pluginName}:`));
+function claudeNames(claims: readonly EntryClaim[]): ReadonlyMap<string, string> {
+  const names = new Map<string, string>();
+  for (const { entry, names: claimed } of claims) {
+    const own = claimed.find((name) => name.startsWith(`${entry.pluginName}:`));
     if (own !== undefined) {
-      skills.set(entry.name, own);
+      names.set(entry.name, own);
     }
   }
 
-  return skills;
+  return names;
+}
+
+/** D-RG8-03: a claim whose staged frontmatter the user may not type. */
+function refused(claim: EntryClaim): boolean {
+  return !claim.userInvocable;
 }
 
 /** The names a user can type for the bridged skills and commands Pi has loaded. */
@@ -360,6 +407,29 @@ export interface PluginNames {
   readonly skills: ReadonlyMap<string, string>;
   /** D-PG6-19: the Pi names of the loaded bridged commands. */
   readonly commands: ReadonlySet<string>;
+  /**
+   * D-RG5-04: the Claude-form name of each loaded bridged command, by its Pi
+   * name, which can differ by the D-141-01 elision, by the Windows separator,
+   * and by a frontmatter `name`.
+   */
+  readonly commandClaudeNames: ReadonlyMap<string, string>;
+  /**
+   * D-RG8-03 / D-RG8-04: the Pi names of the loaded bridged skills
+   * (`skill:<generated name>`) and commands (the template name) whose staged
+   * frontmatter is not user-invocable. A staged file that cannot be read is
+   * not listed.
+   */
+  readonly notUserInvocable: ReadonlySet<string>;
+  /**
+   * D-RG5-04: whether the state of a scope root or a loaded staged file could
+   * not be read, so the table may lack the names of loaded skills and commands.
+   */
+  readonly incomplete: boolean;
+}
+
+/** D-RG8-04: the Pi name of the item that an alias names. */
+export function aliasPiName(target: PluginAliasTarget): string {
+  return target.kind === "skill" ? `skill:${target.generatedName}` : target.name;
 }
 
 /** D-CF2-02 / D-PG6-18: the plugin name table of a directory and trust state, in one read pass. */
@@ -374,7 +444,7 @@ export async function loadPluginNames(
   const reserved = new Set(
     commands.filter((command) => command.source !== "skill").map((command) => command.name),
   );
-  const scopes = await readScopes(cwd, projectTrusted, resolved);
+  const { scopes, unreadScope } = await readScopes(cwd, projectTrusted, resolved);
   const [skillClaims, commandClaims] = await Promise.all([
     kindClaims(SKILL_KIND, commands, scopes, resolved),
     kindClaims(COMMAND_KIND, commands, scopes, resolved),
@@ -392,8 +462,14 @@ export async function loadPluginNames(
 
   return {
     aliases,
-    skills: skillClaudeNames(skillClaims),
+    skills: claudeNames(skillClaims),
     commands: new Set(commandClaims.map(({ entry }) => entry.name)),
+    commandClaudeNames: claudeNames(commandClaims),
+    notUserInvocable: new Set([
+      ...skillClaims.filter(refused).map(({ entry }) => `skill:${entry.name}`),
+      ...commandClaims.filter(refused).map(({ entry }) => entry.name),
+    ]),
+    incomplete: unreadScope || [...skillClaims, ...commandClaims].some(({ unread }) => unread),
   };
 }
 
@@ -424,12 +500,19 @@ export function createPluginNamesCache(
         const loading = load(pi, cwd, projectTrusted);
         names = loading;
         cache.set(key, loading);
-        // A rejected load is not kept: the next lookup loads the table again.
-        loading.catch(() => {
+        // A rejected load, or an incomplete table, is not kept: the next
+        // lookup loads the table again.
+        function drop(): void {
           if (cache.get(key) === loading) {
             cache.delete(key);
           }
-        });
+        }
+
+        void loading.then((table) => {
+          if (table.incomplete) {
+            drop();
+          }
+        }, drop);
       }
 
       return names;

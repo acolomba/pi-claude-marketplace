@@ -20,9 +20,15 @@
 // `{ kind: "tool-less-event" }`, which never fires, so the hook never runs,
 // as in Claude Code. A blank `if` still compiles to `MATCH_ALL_IF`.
 //
-// NFR-7: the `IfPredicate` union has seven arms; the dispatch switch over
-// `predicate.kind` lists every arm and carries no default. Adding an eighth
-// arm without updating the switch red-fails `npm run typecheck` and
+// D-RG4-01: on a tool event, a bare `Agent` or `Task` and `Agent(*)` or
+// `Task(*)` compile to `{ kind: "agent-call" }`, which fires only for a call
+// the source proof made an Agent call. `Agent(<x>)` or `Task(<x>)` with any
+// other argument compiles to `{ kind: "no-call" }`, which never fires, as in
+// Claude Code.
+//
+// NFR-7: the dispatch switch over `predicate.kind` lists every arm of the
+// `IfPredicate` union and carries no default. Adding an arm without
+// updating the switch red-fails `npm run typecheck` and
 // `npm run lint`.
 //
 // Fail-open contract recap (D-61-02):
@@ -30,7 +36,8 @@
 //   - Malformed permission-rule syntax (`Bash(`)            -> MATCH_ALL_IF
 //   - Runtime shell command unparseable                     -> dispatch fires
 //   - Missing path target on optional-path Pi tools         -> substitute cwd
-// An `if` on a tool-less event does not fall open (D-CF5-23).
+// An `if` on a tool-less event does not fall open (D-CF5-23), and neither
+// does an `if` that names `Agent` or `Task` (D-RG4-01).
 //
 // Plugins that work in upstream Claude Code install in Pi-Claude
 // unchanged; the `if` field is documented as best-effort and never
@@ -50,18 +57,18 @@
 // so this fallback preserves byte-for-byte upstream truth-table
 // fidelity until a richer Pi context surfaces.
 
-import path from "node:path";
-
 import { TOOL_EVENTS, type BucketAEvent } from "../../../domain/components/hook-events.ts";
 import { IF_PREFIX_TARGETS } from "../../../domain/components/hook-if-targets.ts";
 import {
   serverPrefixNames,
   toolLiteralNames,
 } from "../../../domain/components/hooks/builtin-mcp-tool-names.ts";
+import { AGENT_MATCHER_NAMES } from "../../../domain/components/hooks/matcher.ts";
 import { hookDebugLog } from "../../../shared/debug-log.ts";
 import { errorMessage } from "../../../shared/errors.ts";
+import { toolPaths } from "../tool-input.ts";
 
-import { bashSubcommandFires, parseBashSubcommands } from "./bash.ts";
+import { bashSubcommandFires, parseBashSubcommands, parseShellScripts } from "./bash.ts";
 import { compileBashGlob, compilePathGlob } from "./glob.ts";
 import {
   compilePowerShellRule,
@@ -81,7 +88,7 @@ import type { CompiledBashGlob, CompiledPathGlob, CompiledPowerShellGlob } from 
 // ──────────────────────────────────────────────────────────────────────────
 
 /**
- * Seven-arm discriminated union representing a parsed `if` field. Stored
+ * Discriminated union representing a parsed `if` field. Stored
  * on the `RoutingEntry` (always present after compile; fall-open sentinel
  * for absent or malformed `if` strings). The dispatch consult switches
  * on `predicate.kind`:
@@ -89,6 +96,10 @@ import type { CompiledBashGlob, CompiledPathGlob, CompiledPowerShellGlob } from 
  *   - `match-all`         -- fire unconditionally.
  *   - `tool-less-event`   -- never fire: the `if` is set on an event that
  *                            has no tool (D-CF5-23).
+ *   - `agent-call`        -- fire only when `tool` is an Agent call
+ *                            (D-RG4-01).
+ *   - `no-call`           -- never fire: an `Agent` or `Task` rule with an
+ *                            argument other than `*` (D-RG4-01).
  *   - `bash`              -- check whether `event.toolName` is in the
  *                            `piEvents` set, then consult
  *                            `bashGlob.test(subcmd)` against every parsed
@@ -120,6 +131,8 @@ import type { CompiledBashGlob, CompiledPathGlob, CompiledPowerShellGlob } from 
 export type IfPredicate =
   | { readonly kind: "match-all" }
   | { readonly kind: "tool-less-event" }
+  | { readonly kind: "agent-call" }
+  | { readonly kind: "no-call" }
   | {
       readonly kind: "bash";
       readonly piEvents: ReadonlySet<PiToolName>;
@@ -134,6 +147,7 @@ export type IfPredicate =
       readonly kind: "path-tool";
       readonly piEvents: ReadonlySet<PiToolName>;
       readonly pathGlob: CompiledPathGlob;
+      readonly homedir: string;
     }
   | { readonly kind: "mcp-literal"; readonly toolName: string }
   | { readonly kind: "mcp-server-prefix"; readonly serverPrefix: string };
@@ -153,6 +167,10 @@ export const MATCH_ALL_IF: IfPredicate = { kind: "match-all" };
 
 // D-CF5-23: the predicate of an `if` set on an event that has no tool.
 const TOOL_LESS_EVENT_IF: IfPredicate = { kind: "tool-less-event" };
+
+// D-RG4-01: the predicates of an `if` that names `Agent` or `Task`.
+const AGENT_CALL_IF: IfPredicate = { kind: "agent-call" };
+const NO_CALL_IF: IfPredicate = { kind: "no-call" };
 
 // ──────────────────────────────────────────────────────────────────────────
 // CompileIfPredicateContext (parse-time anchor triple)
@@ -249,24 +267,27 @@ const TOOL_EVENT_MEMBERS_FOR_IF = new Set<string>(TOOL_EVENTS);
 
 /**
  * MATCH-03 parse-time entry. Pure and total: every failure path
- * collapses to MATCH_ALL_IF and emits a `hookDebugLog` warning. The
- * function NEVER throws past its return type.
+ * collapses to MATCH_ALL_IF and writes a warning to `log`, the debug log
+ * unless the caller passes its own. The function NEVER throws past its
+ * return type.
  *
- * Six compile paths, each guarded so a downstream compile throw
- * (broken glob, malformed command syntax) still falls open:
+ * Each compile path is guarded so a downstream compile throw (broken
+ * glob, malformed command syntax) still falls open:
  *
  *   - empty after trim                       -> MATCH_ALL_IF
  *   - non-tool event (D-CF5-23)              -> tool-less-event predicate
+ *   - bare `Agent` or `Task` (D-RG4-01)      -> agent-call predicate
  *   - `mcp__<server>__<tool>` literal         -> mcp-literal predicate
  *   - `mcp__<server>` or `mcp__<server>__*`   -> mcp-server-prefix
  *   - `<Prefix>(<inner>)` with known Prefix  -> bash / powershell /
- *                                               path-tool
+ *                                               path-tool / agent-call /
+ *                                               no-call
  *   - any miss (unknown prefix, malformed)   -> MATCH_ALL_IF
  *
  * The closed prefix set is exactly `Bash` / `PowerShell` / `Read` /
- * `Edit` / `Write` (D-61-03, HKPS-01); `Grep` / `Glob` / `LS` /
- * `MultiEdit` / `NotebookEdit` / `WebFetch` / `Agent` / `Cd` / typos all
- * fall open per D-61-02. Upstream's cross-tool semantic ("Read covers all
+ * `Edit` / `Write` (D-61-03, HKPS-01), and `Agent` / `Task` (D-RG4-01);
+ * `Grep` / `Glob` / `LS` / `MultiEdit` / `NotebookEdit` / `WebFetch` /
+ * `Cd` / typos all fall open per D-61-02. Upstream's cross-tool semantic ("Read covers all
  * built-in readers; Edit covers all built-in editors") is encoded in
  * `IF_PREFIX_TARGETS`, so a `Read(src/**)` rule fires on Pi `read`,
  * `grep`, `find`, `ls` at dispatch time.
@@ -275,25 +296,36 @@ export function compileIfPredicate(
   rawIf: string,
   claudeEvent: BucketAEvent,
   ctx: CompileIfPredicateContext,
+  log: (line: string) => void = hookDebugLog,
 ): IfPredicate {
   const trimmed = rawIf.trim();
   if (trimmed.length === 0) {
-    hookDebugLog(`compileIfPredicate: empty if value on ${claudeEvent}; falling open`);
+    log(`compileIfPredicate: empty if value on ${claudeEvent}; falling open`);
     return MATCH_ALL_IF;
   }
 
   if (!TOOL_EVENT_MEMBERS_FOR_IF.has(claudeEvent)) {
-    hookDebugLog(
+    log(
       `compileIfPredicate: if value "${trimmed}" on non-tool event ${claudeEvent}; the hook never runs`,
     );
     return TOOL_LESS_EVENT_IF;
+  }
+
+  if (AGENT_MATCHER_NAMES.includes(trimmed)) {
+    return AGENT_CALL_IF;
   }
 
   if (IF_PREFIX_REGEX.test(trimmed)) {
     // The regex's prefix class holds no `(` and its form ends in `)`, so the
     // first `(` opens the inner pattern and the last character closes it.
     const open = trimmed.indexOf("(");
-    return compileIfPrefixForm(trimmed, trimmed.slice(0, open), trimmed.slice(open + 1, -1), ctx);
+    return compileIfPrefixForm(
+      trimmed,
+      trimmed.slice(0, open),
+      trimmed.slice(open + 1, -1),
+      ctx,
+      log,
+    );
   }
 
   if (matchMcpLiteral(trimmed)) {
@@ -305,7 +337,7 @@ export function compileIfPredicate(
     return { kind: "mcp-server-prefix", serverPrefix: `mcp__${mcpServer}__` };
   }
 
-  hookDebugLog(`compileIfPredicate: unrecognized if shape "${trimmed}"; falling open`);
+  log(`compileIfPredicate: unrecognized if shape "${trimmed}"; falling open`);
   return MATCH_ALL_IF;
 }
 
@@ -320,6 +352,7 @@ function compileIfPrefixForm(
   prefix: string,
   inner: string,
   ctx: CompileIfPredicateContext,
+  log: (line: string) => void,
 ): IfPredicate {
   if (prefix === "Bash") {
     return {
@@ -337,20 +370,24 @@ function compileIfPrefixForm(
     };
   }
 
+  if (AGENT_MATCHER_NAMES.includes(prefix)) {
+    return inner === "*" ? AGENT_CALL_IF : NO_CALL_IF;
+  }
+
   if (prefix === "Read" || prefix === "Edit" || prefix === "Write") {
     const target = IF_PREFIX_TARGETS[prefix];
     try {
       const pathGlob = compilePathGlob(inner, ctx);
-      return { kind: "path-tool", piEvents: target.piEvents, pathGlob };
+      return { kind: "path-tool", piEvents: target.piEvents, pathGlob, homedir: ctx.homedir };
     } catch (err) {
-      hookDebugLog(
+      log(
         `compileIfPredicate: ${prefix} path glob compile failed for "${raw}": ${errorMessage(err)}; falling open`,
       );
       return MATCH_ALL_IF;
     }
   }
 
-  hookDebugLog(`compileIfPredicate: unsupported prefix "${prefix}" in "${raw}"; falling open`);
+  log(`compileIfPredicate: unsupported prefix "${prefix}" in "${raw}"; falling open`);
   return MATCH_ALL_IF;
 }
 
@@ -442,18 +479,72 @@ function commandArmFires(arm: CommandArm, event: unknown): boolean {
 }
 
 /**
- * D-61-03 substitute-cwd helper: if the runtime path is relative, resolve
- * it against `ctx.cwd`. Absolute paths are normalized in place. No
- * `fs.realpath` -- pure string comparison only (T-61-05:
+ * D-61-03 substitute-cwd helper: whether a path rule matches a file that
+ * Pi's tool may open for the runtime path (`toolPaths`), with a relative path
+ * read against `ctx.cwd` and `~` read as the home folder that the rule was
+ * compiled with. No `fs.realpath` -- pure string comparison only (T-61-05:
  * symlink resolution at dispatch time would add I/O cost and surface
  * race conditions).
  */
-function resolveTarget(p: string, ctx: ExtensionContext): string {
-  if (path.isAbsolute(p)) {
-    return path.normalize(p);
-  }
+function pathFires(
+  predicate: Extract<IfPredicate, { readonly kind: "path-tool" }>,
+  p: string,
+  ctx: ExtensionContext,
+): boolean {
+  return toolPaths(p, ctx.cwd, predicate.homedir).some((file) =>
+    predicate.pathGlob.testAbsolute(file),
+  );
+}
 
-  return path.resolve(ctx.cwd, p);
+/**
+ * The Bash command arm of `predicate`. With `limit`, the command is read as
+ * a tool limit reads it (`parseBashSubcommands`), and a form fires only when
+ * the rule matches it: an expansion that makes a hook run does not make a
+ * limit refuse (D-RG5-04).
+ */
+function bashArm(
+  predicate: Extract<IfPredicate, { readonly kind: "bash" }>,
+  limit: boolean,
+): CommandArm {
+  const glob = predicate.bashGlob;
+  return {
+    piEvents: predicate.piEvents,
+    shell: "Bash",
+    parse: (command) => parseBashSubcommands(command, limit),
+    fires: (subcommand, hasInterpolation) =>
+      limit ? glob.test(subcommand) : bashSubcommandFires(glob, subcommand, hasInterpolation),
+  };
+}
+
+/**
+ * D-RG5-04: whether a command limit refuses the call. It tests a `Bash`
+ * rule on each form of each command, also by the command's name without
+ * its path, because Claude Code refuses `/bin/rm a` under `Bash(rm *)` and
+ * runs a hook whose `if` is `Bash(rm *)` for no such call. A command whose
+ * name cannot be read is judged as written, and text that cannot be read
+ * refuses the call.
+ */
+export function commandLimitFires(
+  predicate: IfPredicate,
+  event: unknown,
+  ctx: ExtensionContext,
+): boolean {
+  return predicate.kind === "bash"
+    ? commandArmFires(bashArm(predicate, true), event)
+    : ifFires(predicate, event, ctx, "PreToolUse");
+}
+
+/**
+ * D-RG5-04: whether a `Bash` command limit refuses the call for a command
+ * inside the script of a shell `-c` call that removes a file
+ * (`parseShellScripts`). Claude Code refuses such a call with a text of its
+ * own; a hook's `if` does not read the script.
+ */
+export function scriptLimitFires(predicate: IfPredicate, event: unknown): boolean {
+  return (
+    predicate.kind === "bash" &&
+    commandArmFires({ ...bashArm(predicate, true), parse: parseShellScripts }, event)
+  );
 }
 
 /**
@@ -516,19 +607,14 @@ export function ifFires(
       return true;
 
     case "tool-less-event":
+    case "no-call":
       return false;
 
+    case "agent-call":
+      return tool?.agentCall === true;
+
     case "bash":
-      return commandArmFires(
-        {
-          piEvents: predicate.piEvents,
-          shell: "Bash",
-          parse: parseBashSubcommands,
-          fires: (subcommand, hasInterpolation) =>
-            bashSubcommandFires(predicate.bashGlob, subcommand, hasInterpolation),
-        },
-        event,
-      );
+      return commandArmFires(bashArm(predicate, false), event);
 
     case "powershell":
       return commandArmFires(
@@ -549,7 +635,7 @@ export function ifFires(
       }
 
       const rawPath = extractPath(event) ?? ctx.cwd;
-      return predicate.pathGlob.testAbsolute(resolveTarget(rawPath, ctx));
+      return pathFires(predicate, rawPath, ctx);
     }
 
     case "mcp-literal":

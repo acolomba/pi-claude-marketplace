@@ -4,6 +4,7 @@ import { describe, test } from "node:test";
 import {
   resolveSkillReference,
   rewriteMarkdownReferences,
+  rewriteSourceReferences,
 } from "../../extensions/pi-claude-marketplace/domain/skill-tokens.ts";
 import { setCasePlatform } from "../platform/case-platform.ts";
 
@@ -454,6 +455,126 @@ describe("rewriteMarkdownReferences", () => {
     assert.strictEqual(rewritten, content);
   });
 
+  test("D-RG5-04: keeps the Claude Code names of a frontmatter disallowed-tools value and rewrites the rest", () => {
+    // arrange
+    const content = [
+      "---",
+      "description: Runs before acme:acme-lint.",
+      "disallowed-tools: Skill(acme:acme-lint), Skill(acme:acme-foo)",
+      "---",
+      "",
+      "disallowed-tools: acme:acme-lint",
+      "",
+    ].join("\n");
+
+    // act
+    const rewritten = rewriteMarkdownReferences(content, "acme", {
+      skills: ["acme-foo"],
+      skillsByFolderName: new Map(),
+      commands: ["acme:lint"],
+      workflows: [],
+    });
+
+    // assert
+    assert.strictEqual(
+      rewritten,
+      [
+        "---",
+        "description: Runs before /acme:lint.",
+        "disallowed-tools: Skill(acme:acme-lint), Skill(acme:acme-foo)",
+        "---",
+        "",
+        "disallowed-tools: /acme:lint",
+        "",
+      ].join("\n"),
+    );
+  });
+
+  test("D-RG5-04: keeps each item of a frontmatter disallowed-tools list, up to the next key", () => {
+    // arrange
+    const content = [
+      "---",
+      "disallowed-tools:",
+      "  - Skill(acme:acme-lint)",
+      "- Skill(acme:acme-foo)",
+      "description: Runs before acme:acme-lint.",
+      "---",
+      "",
+    ].join("\r\n");
+
+    // act
+    const rewritten = rewriteMarkdownReferences(content, "acme", {
+      skills: ["acme-foo"],
+      skillsByFolderName: new Map(),
+      commands: ["acme:lint"],
+      workflows: [],
+    });
+
+    // assert
+    assert.strictEqual(
+      rewritten,
+      [
+        "---",
+        "disallowed-tools:",
+        "  - Skill(acme:acme-lint)",
+        "- Skill(acme:acme-foo)",
+        "description: Runs before /acme:lint.",
+        "---",
+        "",
+      ].join("\r\n"),
+    );
+  });
+
+  for (const { form, limitLines } of [
+    { form: "a quoted key", limitLines: '"disallowed-tools": Skill(acme:acme-foo)' },
+    { form: "a blank before its colon", limitLines: "disallowed-tools : Skill(acme:acme-foo)" },
+    {
+      form: "a blank line in its list",
+      limitLines: "disallowed-tools:\n  - Read\n\n  - Skill(acme:acme-foo)",
+    },
+    {
+      form: "a comment at the start of a line in its list",
+      limitLines: "disallowed-tools:\n  - Read\n# note\n  - Agent(acme:acme-foo)",
+    },
+    {
+      form: "a bracketed list over several lines",
+      limitLines: "disallowed-tools: [\n  Read,\n# note\n  Skill(acme:acme-lint)\n]",
+    },
+  ]) {
+    test(`D-RG5-04: keeps the names of a disallowed-tools value with ${form}`, () => {
+      // act
+      const rewritten = rewriteMarkdownReferences(
+        `---\n${limitLines}\nargument-hint: acme:acme-lint\n---\n`,
+        "acme",
+        {
+          skills: ["acme-foo"],
+          skillsByFolderName: new Map(),
+          commands: ["acme:lint"],
+          workflows: [],
+        },
+      );
+
+      // assert
+      assert.strictEqual(rewritten, `---\n${limitLines}\nargument-hint: /acme:lint\n---\n`);
+    });
+  }
+
+  test("D-RG5-04: rewrites a disallowed-tools line outside a leading frontmatter", () => {
+    // arrange
+    const content = "Intro.\n---\ndisallowed-tools: acme:acme-lint\n---\n";
+
+    // act
+    const rewritten = rewriteMarkdownReferences(content, "acme", {
+      skills: [],
+      skillsByFolderName: new Map(),
+      commands: ["acme:lint"],
+      workflows: [],
+    });
+
+    // assert
+    assert.strictEqual(rewritten, "Intro.\n---\ndisallowed-tools: /acme:lint\n---\n");
+  });
+
   test("returns empty content unchanged", () => {
     // arrange
     const content = "";
@@ -502,6 +623,129 @@ describe("rewriteMarkdownReferences", () => {
 
       // assert
       assert.strictEqual(rewritten, "Use /skill:acme-baz when linting.\n");
+    });
+  }
+});
+
+describe("rewriteSourceReferences", () => {
+  const names = {
+    skills: ["acme-foo"],
+    skillsByFolderName: new Map(),
+    commands: ["acme:lint"],
+    workflows: [],
+  };
+
+  test("SKTK-01: rewrites the body and the fields that a model or a user reads as text", () => {
+    // arrange
+    const content = [
+      "---",
+      "description: |",
+      "  Runs before acme:lint.",
+      "",
+      "  Then acme:foo.",
+      'when_to_use: "Before acme:lint"',
+      "argument-hint: acme:foo",
+      "---",
+      "agent: acme:lint",
+      "",
+    ].join("\n");
+
+    // act
+    const rewritten = rewriteSourceReferences(content, "acme", names);
+
+    // assert
+    assert.strictEqual(
+      rewritten,
+      [
+        "---",
+        "description: |",
+        "  Runs before /acme:lint.",
+        "",
+        "  Then /skill:acme-foo.",
+        'when_to_use: "Before /acme:lint"',
+        "argument-hint: /skill:acme-foo",
+        "---",
+        "agent: /acme:lint",
+        "",
+      ].join("\n"),
+    );
+  });
+
+  for (const line of [
+    "agent: acme:lint",
+    "agent: acme:foo",
+    "allowed-tools: Skill(acme:lint)",
+    "arguments: [acme:lint]",
+    "disallowed-tools: Skill(acme:foo)",
+    "hooks: { PreToolUse: [{ matcher: Skill, hooks: [{ if: Skill(acme:foo) }] }] }",
+    "metadata: acme:lint",
+    "model: acme:lint",
+    "name: acme:foo",
+    "paths: acme:lint",
+  ]) {
+    test(`D-RG6-03: keeps the field ${JSON.stringify(line)} after a rewritten description`, () => {
+      // act
+      const rewritten = rewriteSourceReferences(
+        `---\ndescription: Runs acme:lint.\n${line}\n---\n`,
+        "acme",
+        names,
+      );
+
+      // assert
+      assert.strictEqual(rewritten, `---\ndescription: Runs /acme:lint.\n${line}\n---\n`);
+    });
+  }
+});
+
+describe("rewriteSourceReferences with an alias", () => {
+  for (const { title, fields, rewritten } of [
+    {
+      title: "keeps a text whose anchor another field uses, and rewrites the text beside it",
+      fields: "description: Runs acme:lint.\nargument-hint: &x acme:lint\nagent: *x\n",
+      rewritten: "description: Runs /acme:lint.\nargument-hint: &x acme:lint\nagent: *x\n",
+    },
+    {
+      title: "keeps a text whose tagged anchor a tool limit uses",
+      fields: "argument-hint: !!str &x Skill(acme:lint)\ndisallowed-tools: *x\n",
+      rewritten: "argument-hint: !!str &x Skill(acme:lint)\ndisallowed-tools: *x\n",
+    },
+    {
+      title: "keeps a text whose anchor on a later line another field uses",
+      fields: "description:\n  &x acme:lint\nmodel: *x\n",
+      rewritten: "description:\n  &x acme:lint\nmodel: *x\n",
+    },
+    {
+      title: "keeps an anchor that a reference names",
+      fields: "description: &acme:lint x\nlicense: *acme:lint\n",
+      rewritten: "description: &acme:lint x\nlicense: *acme:lint\n",
+    },
+    {
+      title: "keeps an anchor that a reference names when a list uses it",
+      fields: "description: &acme:lint x\nlicense:\n  - *acme:lint\n",
+      rewritten: "description: &acme:lint x\nlicense:\n  - *acme:lint\n",
+    },
+    {
+      title: "rewrites a text whose anchor only another text uses",
+      fields: "description: &x Runs acme:lint.\nwhen_to_use: *x\n",
+      rewritten: "description: &x Runs /acme:lint.\nwhen_to_use: *x\n",
+    },
+    {
+      title: "rewrites a text beside hooks that hold themselves",
+      fields: "description: Runs acme:lint.\nhooks: &h\n  self: *h\n",
+      rewritten: "description: Runs /acme:lint.\nhooks: &h\n  self: *h\n",
+    },
+  ]) {
+    test(`D-RG6-03 ${title}`, () => {
+      // act
+      const result = rewriteSourceReferences(`---\n${fields}---\nRun acme:lint.\n`, "acme", {
+        skills: [],
+        skillsByFolderName: new Map(),
+        commands: ["acme:lint"],
+        workflows: [],
+      });
+
+      // assert
+      assert.strictEqual(result, `---\n${rewritten}---\nRun /acme:lint.\n`);
     });
   }
 });

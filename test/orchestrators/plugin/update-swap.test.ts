@@ -16,6 +16,7 @@ import {
   createHooksRuntime,
   readHooksJson,
 } from "../../../extensions/pi-claude-marketplace/bridges/hooks/index.ts";
+import { asAbsolutePluginRoot } from "../../../extensions/pi-claude-marketplace/domain/plugin-root.ts";
 import { resolveOptions } from "../../../extensions/pi-claude-marketplace/domain/user-config.ts";
 import { preparePluginUpdate } from "../../../extensions/pi-claude-marketplace/orchestrators/plugin/update-preflight.ts";
 import {
@@ -45,6 +46,7 @@ import {
   pathExists,
 } from "../../../extensions/pi-claude-marketplace/shared/fs-utils.ts";
 import { PLAIN_BLOCK, sameGrantForms } from "../../bridges/agents/agent-grant-seeds.ts";
+import { captureDebugLog } from "../../platform/debug-log-capture.ts";
 import { createHermeticEnvironment } from "../../platform/hermetic-environment.ts";
 import { runWithNothingLoaded, runWithSoftDeps } from "../../shared/notification-run-seeds.ts";
 
@@ -53,6 +55,8 @@ import { runWithNothingLoaded, runWithSoftDeps } from "../../shared/notification
 // through the extracted swap module.
 import { seedCollidingSkills, seedPathMarketplace, withHermeticHome } from "./update-flow.test.ts";
 
+import type { AgentHookFlags } from "../../../extensions/pi-claude-marketplace/domain/components/hooks/pi-subagents-need.ts";
+import type { McpToolHookFlags } from "../../../extensions/pi-claude-marketplace/domain/mcp-implementation.ts";
 import type { MaterializationPolicy } from "../../../extensions/pi-claude-marketplace/orchestrators/plugin/update-preflight.ts";
 import type {
   DirectThreePhaseArgs,
@@ -618,6 +622,42 @@ test("D-P3-12: a --partial update of a record that already drops its sse server 
   );
 });
 
+test("D-RG14-04: a --partial update that keeps the MCP tool hook of the record under Pi's built-in MCP reports the degrade as not new", async (t) => {
+  // arrange
+  const { cwd } = await createHermeticEnvironment(t, "update-swap-view-mcp-tool-hook-");
+  const args = {
+    ...(await seedMcpRecordUpdate(cwd, {}, { mcpJson: {} })),
+    mcpImplementation: "builtin" as const,
+  };
+  const hooksDir = path.join(cwd, "mp-src", "plugins", "hello", "hooks");
+  await mkdir(hooksDir, { recursive: true });
+  await writeFile(
+    path.join(hooksDir, "hooks.json"),
+    JSON.stringify({
+      hooks: { Stop: [{ hooks: [{ type: "mcp_tool", server: "guard", tool: "check" }] }] },
+    }),
+  );
+  const state = await loadState(args.locations.extensionRoot);
+  const installed = state.marketplaces.mp?.plugins.hello;
+  assert.ok(installed !== undefined);
+  installed.mcpToolHook = true;
+  await saveState(args.locations.extensionRoot, state);
+  const preflight = await preparePluginUpdate({ policy: UPDATE_POLICY, ...args, partial: true });
+  assert.ok(!("partition" in preflight));
+
+  // act
+  const outcome = await swapPluginUpdate(args, preflight, UPDATE_POLICY);
+
+  // assert
+  assert.deepStrictEqual(
+    {
+      partition: outcome.partition,
+      partialDegrade: "partialDegrade" in outcome ? outcome.partialDegrade : undefined,
+    },
+    { partition: "updated", partialDegrade: { kinds: ["hooks"], newlyDegraded: false } },
+  );
+});
+
 test("D-P3-12: a degrading swap whose prepared state no longer records the marketplace fails as removed and writes nothing", async (t) => {
   // arrange
   const { cwd } = await createHermeticEnvironment(t, "update-swap-view-marketplace-gone-");
@@ -796,6 +836,281 @@ test("D-PG10-15: a swap to a version that declares no options records null optio
   );
 });
 
+/** Whether `file` is a regular file. A missing path or a parent that is a file reads as false. */
+async function isRegularFile(file: string): Promise<boolean> {
+  try {
+    return (await stat(file)).isFile();
+  } catch (error) {
+    if (["ENOENT", "ENOTDIR"].includes((error as NodeJS.ErrnoException).code ?? "")) {
+      return false;
+    }
+
+    throw error;
+  }
+}
+
+/**
+ * D-RG6-07: swaps `hello` to 2.0.0, whose skill `tool` and command `scan` hold
+ * the given texts, over a 1.0.0 record that holds the `previous` fields, and
+ * returns the fork count it records, the outcome's agents dependency and
+ * failed phases, and whether the new skill and command files are in place.
+ * Each bridge named in `blocked` finds its commit target taken, so its commit
+ * fails.
+ */
+async function swapForkUpdate(
+  cwd: string,
+  previous: Partial<PluginInstallRecord>,
+  sources: { readonly skill: string; readonly command: string },
+  blocked: readonly ("skills" | "commands")[] = [],
+): Promise<{
+  readonly hasForkCount: boolean;
+  readonly forkCount: number | undefined;
+  readonly declaresAgents: boolean | undefined;
+  readonly failedPhases: readonly string[];
+  readonly live: { readonly skill: boolean; readonly command: boolean };
+}> {
+  const args = await seedOptionsUpdate(cwd, {}, undefined);
+  const state = await loadState(args.locations.extensionRoot);
+  const stored = state.marketplaces.mp?.plugins.hello;
+  assert.ok(stored !== undefined);
+  Object.assign(stored, previous);
+  await saveState(args.locations.extensionRoot, state);
+  const pluginRoot = path.join(cwd, "mp-src", "plugins", "hello");
+  await writeFile(path.join(pluginRoot, "skills", "tool", "SKILL.md"), sources.skill);
+  await mkdir(path.join(pluginRoot, "commands"), { recursive: true });
+  await writeFile(path.join(pluginRoot, "commands", "scan.md"), sources.command);
+  if (blocked.includes("skills")) {
+    await mkdir(args.locations.skillsTargetDir, { recursive: true });
+    await writeFile(path.join(args.locations.skillsTargetDir, "hello-tool"), "old-resource-tree");
+  }
+
+  if (blocked.includes("commands")) {
+    await mkdir(path.join(args.locations.promptsTargetDir, "hello:scan.md", "old"), {
+      recursive: true,
+    });
+  }
+
+  const preflight = await preparePluginUpdate({ policy: UPDATE_POLICY, ...args });
+  assert.ok(!("partition" in preflight));
+  const outcome = await swapPluginUpdate(args, preflight, UPDATE_POLICY);
+  const record = (await loadState(args.locations.extensionRoot)).marketplaces.mp?.plugins.hello;
+  assert.ok(record !== undefined);
+  return {
+    hasForkCount: Object.hasOwn(record, "forkCount"),
+    forkCount: record.forkCount,
+    declaresAgents: "declaresAgents" in outcome ? outcome.declaresAgents : undefined,
+    failedPhases:
+      "phaseFailures" in outcome ? outcome.phaseFailures.map((failure) => failure.phase) : [],
+    live: {
+      skill: await isRegularFile(
+        path.join(args.locations.skillsTargetDir, "hello-tool", "SKILL.md"),
+      ),
+      command: await isRegularFile(path.join(args.locations.promptsTargetDir, "hello:scan.md")),
+    },
+  };
+}
+
+test("D-RG6-07: a swap records the fork count of the new skills and commands and declares agents", async (t) => {
+  // arrange
+  const { cwd } = await createHermeticEnvironment(t, "update-swap-fork-count-");
+
+  // act
+  const swapped = await swapForkUpdate(
+    cwd,
+    {},
+    {
+      skill: "---\nname: tool\ncontext: fork\n---\nScan.\n",
+      command: "---\ndescription: Scans.\ncontext: fork\n---\nScan.\n",
+    },
+  );
+
+  // assert
+  assert.deepStrictEqual(swapped, {
+    hasForkCount: true,
+    forkCount: 2,
+    declaresAgents: true,
+    failedPhases: [],
+    live: { skill: true, command: true },
+  });
+});
+
+test("D-RG6-07 / GEN-01: a swap whose new staging forks nothing removes the record's fork count", async (t) => {
+  // arrange
+  const { cwd } = await createHermeticEnvironment(t, "update-swap-fork-count-drop-");
+
+  // act
+  const swapped = await swapForkUpdate(
+    cwd,
+    { forkCount: 1 },
+    {
+      skill: "---\nname: tool\ncontext: inline\n---\nScan.\n",
+      command: "---\ndescription: Scans.\n---\nScan.\n",
+    },
+  );
+
+  // assert
+  assert.deepStrictEqual(swapped, {
+    hasForkCount: false,
+    forkCount: undefined,
+    declaresAgents: false,
+    failedPhases: [],
+    live: { skill: true, command: true },
+  });
+});
+
+const INLINE_SKILL = "---\nname: tool\n---\nScan.\n";
+const FORKED_SKILL = "---\nname: tool\ncontext: fork\n---\nScan.\n";
+const INLINE_COMMAND = "---\ndescription: Scans.\n---\nScan.\n";
+const FORKED_COMMAND = "---\ndescription: Scans.\ncontext: fork\n---\nScan.\n";
+
+test("D-RG6-07: a swap whose skills commit fails counts the new forking command on a record with no count", async (t) => {
+  // arrange
+  const { cwd } = await createHermeticEnvironment(t, "update-swap-fork-skills-failed-");
+
+  // act
+  const swapped = await swapForkUpdate(cwd, {}, { skill: INLINE_SKILL, command: FORKED_COMMAND }, [
+    "skills",
+  ]);
+
+  // assert
+  assert.deepStrictEqual(
+    {
+      hasForkCount: swapped.hasForkCount,
+      forkCount: swapped.forkCount,
+      failedPhases: swapped.failedPhases,
+      live: swapped.live,
+    },
+    {
+      hasForkCount: true,
+      forkCount: 1,
+      failedPhases: ["skills"],
+      live: { skill: false, command: true },
+    },
+  );
+});
+
+test("D-RG6-07: a swap whose commands commit fails counts the new forking skill on a record with no count", async (t) => {
+  // arrange
+  const { cwd } = await createHermeticEnvironment(t, "update-swap-fork-commands-failed-");
+
+  // act
+  const swapped = await swapForkUpdate(cwd, {}, { skill: FORKED_SKILL, command: INLINE_COMMAND }, [
+    "commands",
+  ]);
+
+  // assert
+  assert.deepStrictEqual(
+    {
+      hasForkCount: swapped.hasForkCount,
+      forkCount: swapped.forkCount,
+      failedPhases: swapped.failedPhases,
+      live: swapped.live,
+    },
+    {
+      hasForkCount: true,
+      forkCount: 1,
+      failedPhases: ["commands"],
+      live: { skill: true, command: false },
+    },
+  );
+});
+
+test("D-RG6-07: a swap whose skills commit alone fails keeps the old count when the new staging forks nothing", async (t) => {
+  // arrange
+  const { cwd } = await createHermeticEnvironment(t, "update-swap-fork-skills-failed-old-");
+
+  // act
+  const swapped = await swapForkUpdate(
+    cwd,
+    { forkCount: 1 },
+    { skill: INLINE_SKILL, command: INLINE_COMMAND },
+    ["skills"],
+  );
+
+  // assert
+  assert.deepStrictEqual(
+    {
+      hasForkCount: swapped.hasForkCount,
+      forkCount: swapped.forkCount,
+      failedPhases: swapped.failedPhases,
+      live: swapped.live,
+    },
+    {
+      hasForkCount: true,
+      forkCount: 1,
+      failedPhases: ["skills"],
+      live: { skill: false, command: true },
+    },
+  );
+});
+
+test("D-RG6-07: a swap whose commands commit alone fails keeps the old count when the new staging forks nothing", async (t) => {
+  // arrange
+  const { cwd } = await createHermeticEnvironment(t, "update-swap-fork-commands-failed-old-");
+
+  // act
+  const swapped = await swapForkUpdate(
+    cwd,
+    { forkCount: 1 },
+    { skill: INLINE_SKILL, command: INLINE_COMMAND },
+    ["commands"],
+  );
+
+  // assert
+  assert.deepStrictEqual(
+    {
+      hasForkCount: swapped.hasForkCount,
+      forkCount: swapped.forkCount,
+      failedPhases: swapped.failedPhases,
+      live: swapped.live,
+    },
+    {
+      hasForkCount: true,
+      forkCount: 1,
+      failedPhases: ["commands"],
+      live: { skill: true, command: false },
+    },
+  );
+});
+
+test("D-RG6-07: a swap whose skills and commands commits both fail keeps the old count when the new staging forks nothing", async (t) => {
+  // arrange
+  const { cwd } = await createHermeticEnvironment(t, "update-swap-fork-both-failed-");
+
+  // act
+  const swapped = await swapForkUpdate(
+    cwd,
+    { forkCount: 2 },
+    { skill: INLINE_SKILL, command: INLINE_COMMAND },
+    ["skills", "commands"],
+  );
+
+  // assert
+  assert.deepStrictEqual(
+    { hasForkCount: swapped.hasForkCount, forkCount: swapped.forkCount },
+    { hasForkCount: true, forkCount: 2 },
+  );
+});
+
+test("D-RG6-07: a swap whose skills and commands commits both fail adds the new forks to the old count", async (t) => {
+  // arrange
+  const { cwd } = await createHermeticEnvironment(t, "update-swap-fork-both-failed-new-");
+
+  // act
+  const swapped = await swapForkUpdate(
+    cwd,
+    { forkCount: 1 },
+    { skill: FORKED_SKILL, command: FORKED_COMMAND },
+    ["skills", "commands"],
+  );
+
+  // assert
+  assert.deepStrictEqual(
+    { hasForkCount: swapped.hasForkCount, forkCount: swapped.forkCount },
+    { hasForkCount: true, forkCount: 3 },
+  );
+});
+
 test("GEN-05: an all-success swap to a version that declares nothing saves a record that loads back complete", async (t) => {
   // arrange
   t.mock.timers.enable({ apis: ["Date"], now: new Date("2026-01-02T00:00:00.000Z") });
@@ -814,6 +1129,10 @@ test("GEN-05: an all-success swap to a version that declares nothing saves a rec
   assert.ok(seeded !== undefined);
   Object.assign(seeded, {
     hookEntries: [{ event: "Stop" }],
+    agentHook: true,
+    skillAgentHook: true,
+    mcpToolHook: true,
+    skillMcpToolHook: true,
     mcpServerConfigs: PREVIOUS_MCP_SERVER_CONFIGS,
     mcpBundle: true,
     userConfig: { mode: MODE_OPTION },
@@ -829,6 +1148,7 @@ test("GEN-05: an all-success swap to a version that declares nothing saves a rec
   // assert
   const record = (await loadState(args.locations.extensionRoot)).marketplaces.mp?.plugins.hello;
   assert.strictEqual(outcome.partition, "updated");
+  assert.strictEqual(outcome.declaresAgents, false);
   assert.deepStrictEqual(record, {
     version: "2.0.0",
     resolvedSource: path.join(marketplaceRoot, "plugins", "hello"),
@@ -1657,13 +1977,13 @@ test("D-PL1-14: a phase-3 failure puts every handle's warnings on its failed out
     fromVersion: "1.0.0",
     toVersion: "2.0.0",
     notes: [
-      'Plugin "hello" failed during physical replace. Run /claude:plugin reinstall hello@mp to repair it.',
+      'Plugin "hello" failed during physical replace. Run /claude:plugin reinstall hello@mp --keep-data to repair it.',
       `workflows: ${refusal}`,
     ],
     reasons: ["workflow name taken"],
     cause: takenWorkflowAggregate("hello:greet", "unknown"),
     phaseFailures: [{ phase: "workflows", msg: refusal }],
-    declaresAgents: false,
+    declaresAgents: true,
     declaresMcp: false,
     declaresWorkflows: false,
     stagingWarnings: bothHalvesWarnings(skillsDir),
@@ -1944,6 +2264,104 @@ test("NREG-01: a clean swap's updated outcome has neither stagingWarnings nor no
   assert.deepStrictEqual(
     { stagingWarnings: "stagingWarnings" in outcome, notes: "notes" in outcome },
     { stagingWarnings: false, notes: false },
+  );
+});
+
+const PROMPT_HOOK_LINE =
+  '[hooks] hello: hook on SessionStart of type "prompt" will not run: ' +
+  "Claude Code does not run prompt hooks on SessionStart";
+
+for (const { label, hooks, hookTypeMismatch, hookMatcherMismatch, lines } of [
+  {
+    label: "a prompt hook on SessionStart beside a command hook",
+    hooks: {
+      SessionStart: [
+        {
+          hooks: [
+            { type: "command", command: "echo start" },
+            { type: "prompt", prompt: "Check the session." },
+          ],
+        },
+      ],
+    },
+    hookTypeMismatch: true,
+    hookMatcherMismatch: undefined,
+    lines: [PROMPT_HOOK_LINE],
+  },
+  {
+    label: "a prompt hook on SessionStart as its only hook, so the version stages no hooks file",
+    hooks: { SessionStart: [{ hooks: [{ type: "prompt", prompt: "Check the session." }] }] },
+    hookTypeMismatch: true,
+    hookMatcherMismatch: undefined,
+    lines: [PROMPT_HOOK_LINE],
+  },
+  {
+    label: "a PostModelSwitch matcher that matches no Claude Code model name",
+    hooks: {
+      PostModelSwitch: [{ matcher: "opus", hooks: [{ type: "command", command: "echo switch" }] }],
+    },
+    hookTypeMismatch: undefined,
+    hookMatcherMismatch: true,
+    lines: [
+      '[hooks] hello: hook on PostModelSwitch (matcher "opus") matches no Claude Code model ' +
+        "name: it runs only for a model that Claude Code has no name for",
+    ],
+  },
+]) {
+  test(`HTYP-01 / HEVT-02: a swap to a version with ${label} carries the signal and logs each hook once`, async (t) => {
+    // arrange
+    const { cwd } = await createHermeticEnvironment(t, "update-swap-hook-type-");
+    await seedPathMarketplace({
+      cwd,
+      marketplaceRoot: path.join(cwd, "mp-src"),
+      marketplaceName: "mp",
+      manifestPlugins: { hello: { version: "2.0.0", hasSkill: true } },
+      installedVersions: { hello: "1.0.0" },
+    });
+    const hooksDir = path.join(cwd, "mp-src", "plugins", "hello", "hooks");
+    await mkdir(hooksDir, { recursive: true });
+    await writeFile(path.join(hooksDir, "hooks.json"), JSON.stringify({ hooks }));
+    const args = cascadeSwapArgs(cwd);
+    const preflight = await preflightOf(args);
+    const logged = captureDebugLog(t);
+
+    // act
+    const outcome = await swapPluginUpdate(args, preflight, UPDATE_POLICY);
+
+    // assert
+    assert.deepStrictEqual(
+      {
+        partition: outcome.partition,
+        hookTypeMismatch: outcome.partition === "updated" ? outcome.hookTypeMismatch : false,
+        hookMatcherMismatch: outcome.partition === "updated" ? outcome.hookMatcherMismatch : false,
+        lines: logged.filter((line) => line.startsWith("[hooks] hello: hook on")),
+      },
+      { partition: "updated", hookTypeMismatch, hookMatcherMismatch, lines },
+    );
+  });
+}
+
+test("HTYP-01 / HEVT-02: a swap to a version with no mismatched hook leaves both signals out", async (t) => {
+  // arrange
+  const { cwd } = await createHermeticEnvironment(t, "update-swap-hook-type-clean-");
+  await seedPathMarketplace({
+    cwd,
+    marketplaceRoot: path.join(cwd, "mp-src"),
+    marketplaceName: "mp",
+    manifestPlugins: { hello: { version: "2.0.0", hasSkill: true } },
+    installedVersions: { hello: "1.0.0" },
+  });
+  const args = cascadeSwapArgs(cwd);
+  const preflight = await preflightOf(args);
+
+  // act
+  const outcome = await swapPluginUpdate(args, preflight, UPDATE_POLICY);
+
+  // assert
+  assert.equal(outcome.partition, "updated");
+  assert.deepStrictEqual(
+    [Object.hasOwn(outcome, "hookTypeMismatch"), Object.hasOwn(outcome, "hookMatcherMismatch")],
+    [false, false],
   );
 });
 
@@ -2295,6 +2713,7 @@ test("UPR-02: the updated outcome stamps the record's and the candidate's commit
 test("finalizes the update ledger even when the post-finalize hooks-cache refresh fails", async (t) => {
   await withHermeticHome(async () => {
     // arrange
+    const lines = captureDebugLog(t);
     const cwd = await mkdtemp(path.join(tmpdir(), "update-swap-hooks-cache-fault-"));
     try {
       await seedPathMarketplace({
@@ -2346,6 +2765,12 @@ test("finalizes the update ledger even when the post-finalize hooks-cache refres
       const state = await loadState(locations.extensionRoot);
       const record = state.marketplaces.mp?.plugins.hello;
       assert.strictEqual(record?.version, "2.0.0");
+      assert.deepStrictEqual(
+        lines.filter((line) => line.includes("post-finalize")),
+        [
+          "[hooks] update: post-finalize cache/routing mutation failed for hello@mp: routing rebuild denied -- hooks for this plugin may not run until /reload rebuilds routing from state.json",
+        ],
+      );
     } finally {
       await rm(cwd, { recursive: true, force: true });
     }
@@ -2549,7 +2974,7 @@ function takenWorkflowAggregate(
   const refusal = new WorkflowTargetOccupiedError(workflow, holder);
   const failure = { phase: "workflows", msg: refusal.message, cause: refusal } as const;
   return new PluginUpdatePhase3Error(
-    'Plugin "hello" failed during physical replace. Run /claude:plugin reinstall hello@mp to repair it.',
+    'Plugin "hello" failed during physical replace. Run /claude:plugin reinstall hello@mp --keep-data to repair it.',
     [failure],
     { cause: refusal },
   );
@@ -2666,7 +3091,7 @@ test("AFILE-04: a swap whose workflows commit fails after the MCP commit carries
         fromVersion: "1.0.0",
         toVersion: "2.0.0",
         notes: [
-          'Plugin "hello" failed during physical replace. Run /claude:plugin reinstall hello@mp to repair it.',
+          'Plugin "hello" failed during physical replace. Run /claude:plugin reinstall hello@mp --keep-data to repair it.',
           `workflows: ${refusal}`,
         ],
         reasons: ["workflow name taken"],
@@ -2930,6 +3355,475 @@ for (const { situation, resources, spec, expectedOutcome } of [
     assert.deepStrictEqual(outcome, expectedOutcome);
   });
 }
+
+const HOOK_FACTS = ["agentHook", "skillAgentHook", "mcpToolHook", "skillMcpToolHook"] as const;
+const ADAPTER_DEPENDENCY = { kind: "mcp", runEvery: "adapter" } as const;
+
+function pluginHandlerFor(facts: AgentHookFlags & McpToolHookFlags) {
+  if (facts.agentHook === true) {
+    return { type: "agent", prompt: "Check the call." };
+  }
+
+  return facts.mcpToolHook === true
+    ? { type: "mcp_tool", server: "guard", tool: "check" }
+    : { type: "command", command: "echo guard" };
+}
+
+for (const { name, previous, candidate, blocked, expected, declaresMcp } of [
+  {
+    name: "adds a plugin check without changing the event or matcher",
+    previous: {},
+    candidate: { agentHook: true },
+    blocked: undefined,
+    expected: ["agentHook"],
+    declaresMcp: false,
+  },
+  {
+    name: "moves the check from the plugin to a skill",
+    previous: { agentHook: true },
+    candidate: { skillAgentHook: true },
+    blocked: undefined,
+    expected: ["skillAgentHook"],
+    declaresMcp: false,
+  },
+  {
+    name: "removes the final skill check",
+    previous: { skillAgentHook: true },
+    candidate: {},
+    blocked: undefined,
+    expected: [],
+    declaresMcp: false,
+  },
+  {
+    name: "keeps the previous skill check when only the hooks commit succeeds",
+    previous: { skillAgentHook: true },
+    candidate: { agentHook: true },
+    blocked: "skills",
+    expected: ["agentHook", "skillAgentHook"],
+    declaresMcp: false,
+  },
+  {
+    name: "keeps the previous plugin check when only the skills commit succeeds",
+    previous: { agentHook: true },
+    candidate: { skillAgentHook: true },
+    blocked: "hooks",
+    expected: ["agentHook", "skillAgentHook"],
+    declaresMcp: false,
+  },
+  {
+    name: "clears the old plugin check and counts the new skill check when the skills commit fails",
+    previous: { agentHook: true },
+    candidate: { skillAgentHook: true },
+    blocked: "skills",
+    expected: ["skillAgentHook"],
+    declaresMcp: false,
+  },
+  {
+    name: "clears the old skill check without claiming the failed hooks",
+    previous: { skillAgentHook: true },
+    candidate: { agentHook: true },
+    blocked: "hooks",
+    expected: [],
+    declaresMcp: false,
+  },
+  {
+    name: "reports the preflight check when the final save fails",
+    previous: { agentHook: true },
+    candidate: {},
+    blocked: "state",
+    expected: ["agentHook"],
+    declaresMcp: false,
+  },
+  {
+    name: "D-RG14-04: adds an MCP tool hook of the plugin",
+    previous: {},
+    candidate: { mcpToolHook: true },
+    blocked: undefined,
+    expected: ["mcpToolHook"],
+    declaresMcp: ADAPTER_DEPENDENCY,
+  },
+  {
+    name: "D-RG14-04: removes the MCP tool hook of the plugin and keeps its agent hook",
+    previous: { agentHook: true, mcpToolHook: true },
+    candidate: { agentHook: true },
+    blocked: undefined,
+    expected: ["agentHook"],
+    declaresMcp: false,
+  },
+  {
+    name: "D-RG14-04: removes the MCP tool hook of a skill",
+    previous: { skillMcpToolHook: true },
+    candidate: {},
+    blocked: undefined,
+    expected: [],
+    declaresMcp: false,
+  },
+  {
+    name: "D-RG14-04: moves the MCP tool hook from the plugin to a skill",
+    previous: { mcpToolHook: true },
+    candidate: { skillMcpToolHook: true },
+    blocked: undefined,
+    expected: ["skillMcpToolHook"],
+    declaresMcp: ADAPTER_DEPENDENCY,
+  },
+  {
+    name: "D-RG14-04: keeps the MCP tool hook of the plugin when only the skills commit succeeds",
+    previous: { mcpToolHook: true },
+    candidate: { skillMcpToolHook: true },
+    blocked: "hooks",
+    expected: ["mcpToolHook", "skillMcpToolHook"],
+    declaresMcp: false,
+  },
+  {
+    name: "D-RG14-04: clears the MCP tool hook of a skill without claiming the failed hooks",
+    previous: { skillMcpToolHook: true },
+    candidate: { mcpToolHook: true },
+    blocked: "hooks",
+    expected: [],
+    declaresMcp: false,
+  },
+  {
+    name: "D-RG14-04: keeps the MCP tool hook of a skill when only the hooks commit succeeds",
+    previous: { skillMcpToolHook: true },
+    candidate: { mcpToolHook: true },
+    blocked: "skills",
+    expected: ["mcpToolHook", "skillMcpToolHook"],
+    declaresMcp: false,
+  },
+  {
+    name: "D-RG14-04: counts the new MCP tool hook of a skill when the skills commit fails",
+    previous: { mcpToolHook: true },
+    candidate: { skillMcpToolHook: true },
+    blocked: "skills",
+    expected: ["skillMcpToolHook"],
+    declaresMcp: false,
+  },
+] as const) {
+  test(`a swap ${name}`, async (t) => {
+    // arrange
+    const cwd = await seedResourcesUpdate(
+      t,
+      { ...NO_RESOURCES, hooks: ["hello"] },
+      { version: "2.0.0", hasSkill: true },
+    );
+    const args = cascadeSwapArgs(cwd);
+    const { locations } = args;
+    const state = await loadState(locations.extensionRoot);
+    const record = state.marketplaces.mp?.plugins.hello;
+    assert.ok(record);
+    const hookEntries = [{ event: "PreToolUse", matcher: "Bash" }];
+    Object.assign(record, previous, { hookEntries });
+    await saveState(locations.extensionRoot, state);
+    const preflight = await preflightOf(args);
+    const installable = {
+      ...preflight.installable,
+      ...candidate,
+      hooksValue: { PreToolUse: [{ matcher: "Bash", hooks: [pluginHandlerFor(candidate)] }] },
+    };
+    if (blocked === "skills") {
+      await mkdir(locations.skillsTargetDir, { recursive: true });
+      await writeFile(path.join(locations.skillsTargetDir, "hello-tool"), "occupied");
+    } else if (blocked === "hooks") {
+      await mkdir(locations.hooksDir, { recursive: true });
+      await writeFile(path.join(locations.hooksDir, "hello"), "occupied");
+    }
+
+    const transaction =
+      blocked === "state" ? { stateTransaction: { saveState: refuseFinalizeSave() } } : {};
+
+    // act
+    const outcome = await swapPluginUpdate(
+      { ...args, ...transaction },
+      { ...preflight, installable },
+      UPDATE_POLICY,
+    );
+
+    // assert
+    assert.strictEqual(outcome.partition, blocked === undefined ? "updated" : "failed");
+    if (blocked === "hooks" || blocked === "skills") {
+      assert.ok("phaseFailures" in outcome);
+      assert.deepStrictEqual(
+        outcome.phaseFailures.map((failure) => failure.phase),
+        [blocked],
+      );
+    }
+
+    const saved = (await loadState(locations.extensionRoot)).marketplaces.mp?.plugins.hello;
+    assert.ok(saved);
+    assert.deepStrictEqual(saved.hookEntries, hookEntries);
+    assert.strictEqual(Object.hasOwn(saved, "forkCount"), false);
+    assert.deepStrictEqual(
+      HOOK_FACTS.filter((key) => Object.hasOwn(saved, key)),
+      expected,
+    );
+    assert.strictEqual(
+      outcome.declaresAgents,
+      expected.some((fact) => fact === "agentHook" || fact === "skillAgentHook"),
+    );
+    assert.deepStrictEqual(outcome.declaresMcp, declaresMcp);
+  });
+}
+
+test("D-RG14-04: a swap to a version that keeps its MCP tool hook needs the adapter", async (t) => {
+  // arrange
+  const cwd = await seedResourcesUpdate(
+    t,
+    { ...NO_RESOURCES, hooks: ["hello"] },
+    { version: "2.0.0", hasSkill: false },
+  );
+  const args = cascadeSwapArgs(cwd);
+  const state = await loadState(args.locations.extensionRoot);
+  const record = state.marketplaces.mp?.plugins.hello;
+  assert.ok(record);
+  record.mcpToolHook = true;
+  await saveState(args.locations.extensionRoot, state);
+  const preflight = await preflightOf(args);
+  const installable: typeof preflight.installable = {
+    ...preflight.installable,
+    mcpToolHook: true,
+    hooksValue: {
+      PreToolUse: [
+        { matcher: "Bash", hooks: [{ type: "mcp_tool", server: "guard", tool: "check" }] },
+      ],
+    },
+  };
+
+  // act
+  const outcome = await swapPluginUpdate(args, { ...preflight, installable }, UPDATE_POLICY);
+
+  // assert
+  assert.strictEqual(outcome.partition, "updated");
+  assert.deepStrictEqual(outcome.declaresMcp, { kind: "mcp", runEvery: "adapter" });
+});
+
+for (const { label, previousEntries, hooks, declaresAgents } of [
+  {
+    label:
+      "from a version without hooks to one whose only hook listens to SubagentStart declares agents",
+    previousEntries: [],
+    hooks: { SubagentStart: [{ hooks: [{ type: "command", command: "echo start" }] }] },
+    declaresAgents: true,
+  },
+  {
+    label:
+      "from a version whose only hook listens to SubagentStart to one whose tool hook also names Bash declares no agents",
+    previousEntries: [{ event: "SubagentStart" }],
+    hooks: {
+      PreToolUse: [{ matcher: "Agent|Bash", hooks: [{ type: "command", command: "echo guard" }] }],
+    },
+    declaresAgents: false,
+  },
+  {
+    label:
+      "from a version whose only hook listens to SubagentStop to one without hooks declares no agents",
+    previousEntries: [{ event: "SubagentStop" }],
+    hooks: undefined,
+    declaresAgents: false,
+  },
+]) {
+  test(`HMAT-01 / HMAT-02: a swap ${label}`, async (t) => {
+    // arrange
+    const cwd = await seedResourcesUpdate(
+      t,
+      { ...NO_RESOURCES, hooks: previousEntries.length > 0 ? ["hello"] : [] },
+      { version: "2.0.0", hasSkill: true },
+    );
+    const locations = locationsFor("project", cwd);
+    const state = await loadState(locations.extensionRoot);
+    const record = state.marketplaces.mp?.plugins.hello;
+    assert.ok(record);
+    record.hookEntries = previousEntries;
+    await saveState(locations.extensionRoot, state);
+    if (hooks !== undefined) {
+      const hooksDir = path.join(cwd, "mp-src", "plugins", "hello", "hooks");
+      await mkdir(hooksDir, { recursive: true });
+      await writeFile(path.join(hooksDir, "hooks.json"), JSON.stringify({ hooks }));
+    }
+
+    const args = cascadeSwapArgs(cwd);
+    const preflight = await preflightOf(args);
+
+    // act
+    const outcome = await swapPluginUpdate(args, preflight, UPDATE_POLICY);
+
+    // assert
+    assert.deepStrictEqual(
+      {
+        partition: outcome.partition,
+        declaresAgents: outcome.partition === "updated" ? outcome.declaresAgents : undefined,
+      },
+      { partition: "updated", declaresAgents },
+    );
+  });
+}
+
+const INLINE_PRE_TOOL_USE = {
+  PreToolUse: [{ matcher: "", hooks: [{ type: "command", command: "echo inline" }] }],
+};
+
+test("HSRC-05: a swap stages the hooks the new plugin.json declares inline", async (t) => {
+  // arrange
+  const cwd = await seedResourcesUpdate(t, NO_RESOURCES, { version: "2.0.0", hasSkill: false });
+  const pluginRoot = path.join(cwd, "mp-src", "plugins", "hello");
+  await writeFile(
+    path.join(pluginRoot, ".claude-plugin", "plugin.json"),
+    JSON.stringify({ name: "hello", version: "2.0.0", hooks: INLINE_PRE_TOOL_USE }),
+  );
+  const args = cascadeSwapArgs(cwd);
+  const preflight = await preflightOf(args);
+
+  // act
+  const outcome = await swapPluginUpdate(args, preflight, UPDATE_POLICY);
+
+  // assert
+  assert.strictEqual(outcome.partition, "updated");
+  await assert.rejects(stat(path.join(pluginRoot, "hooks")), { code: "ENOENT" });
+  const staged: unknown = JSON.parse(
+    await readFile(path.join(args.locations.hooksDir, "hello", "hooks.json"), "utf8"),
+  );
+  assert.deepStrictEqual(staged, INLINE_PRE_TOOL_USE);
+  const record = (await loadState(args.locations.extensionRoot)).marketplaces.mp?.plugins.hello;
+  assert.deepStrictEqual(record?.resources.hooks, ["hello"]);
+  assert.deepStrictEqual(record?.hookEntries, [{ event: "PreToolUse", matcher: "" }]);
+});
+
+test("HSRC-02: a swap stages the hooks of a file that the new plugin.json names", async (t) => {
+  // arrange
+  const cwd = await seedResourcesUpdate(t, NO_RESOURCES, { version: "2.0.0", hasSkill: false });
+  const pluginRoot = path.join(cwd, "mp-src", "plugins", "hello");
+  await writeFile(
+    path.join(pluginRoot, ".claude-plugin", "plugin.json"),
+    JSON.stringify({ name: "hello", version: "2.0.0", hooks: "./extra.json" }),
+  );
+  await writeFile(
+    path.join(pluginRoot, "extra.json"),
+    JSON.stringify({ hooks: INLINE_PRE_TOOL_USE }),
+  );
+  const args = cascadeSwapArgs(cwd);
+  const preflight = await preflightOf(args);
+
+  // act
+  const outcome = await swapPluginUpdate(args, preflight, UPDATE_POLICY);
+
+  // assert
+  assert.strictEqual(outcome.partition, "updated");
+  const staged: unknown = JSON.parse(
+    await readFile(path.join(args.locations.hooksDir, "hello", "hooks.json"), "utf8"),
+  );
+  assert.deepStrictEqual(staged, INLINE_PRE_TOOL_USE);
+});
+
+test("HSRC-05: a swap to a version that declares no hooks removes the staged copy", async (t) => {
+  // arrange
+  const cwd = await seedResourcesUpdate(
+    t,
+    { ...NO_RESOURCES, hooks: ["hello"] },
+    { version: "2.0.0", hasSkill: false },
+  );
+  const args = cascadeSwapArgs(cwd);
+  const stagedPath = path.join(args.locations.hooksDir, "hello", "hooks.json");
+  await mkdir(path.dirname(stagedPath), { recursive: true });
+  await writeFile(stagedPath, JSON.stringify(INLINE_PRE_TOOL_USE));
+  const preflight = await preflightOf(args);
+
+  // act
+  const outcome = await swapPluginUpdate(args, preflight, UPDATE_POLICY);
+
+  // assert
+  assert.strictEqual(outcome.partition, "updated");
+  await assert.rejects(stat(stagedPath), { code: "ENOENT" });
+  const record = (await loadState(args.locations.extensionRoot)).marketplaces.mp?.plugins.hello;
+  assert.deepStrictEqual(record?.resources.hooks, []);
+  assert.deepStrictEqual(record?.hookEntries, []);
+});
+
+test("HSRC-05: a swap fills the routing cache from the staged copy of the hooks the new plugin.json declares inline", async (t) => {
+  // arrange
+  const cwd = await seedResourcesUpdate(t, NO_RESOURCES, { version: "2.0.0", hasSkill: false });
+  await writeFile(
+    path.join(cwd, "mp-src", "plugins", "hello", ".claude-plugin", "plugin.json"),
+    JSON.stringify({ name: "hello", version: "2.0.0", hooks: INLINE_PRE_TOOL_USE }),
+  );
+  const runtime = createHooksRuntime();
+  runtime.recordProjectTrust(cwd, true);
+  const duringRead: string[][] = [];
+  const hooksRouting = createHooksRouting(runtime, {
+    readHooksJson: (file) => {
+      if (file === "old") {
+        return Promise.resolve(
+          JSON.stringify({
+            hooks: { PreToolUse: [{ hooks: [{ type: "prompt", prompt: "old" }] }] },
+          }),
+        );
+      }
+
+      duringRead.push(runtime.getRoutingBucket("PreToolUse").map((entry) => entry.pluginId));
+      return readHooksJson(file);
+    },
+  });
+  await hooksRouting.readAndCachePluginHooks({
+    scope: "project",
+    marketplace: "mp",
+    plugin: "hello",
+    resolvedSource: asAbsolutePluginRoot(path.join(cwd, "mp-src", "plugins", "hello")),
+    hooksJsonPath: "old",
+    cwd,
+    logPrefix: "seed",
+    options: resolveOptions(undefined),
+  });
+  hooksRouting.rebuildRoutingTables();
+  const before = runtime.getRoutingBucket("PreToolUse").map((entry) => entry.pluginId);
+  const args = {
+    ...cascadeSwapArgs(cwd),
+    hooksRouting,
+  };
+  const preflight = await preflightOf(args);
+
+  // act
+  await swapPluginUpdate(args, preflight, UPDATE_POLICY);
+
+  // assert
+  assert.deepStrictEqual(before, ["hello"]);
+  assert.deepStrictEqual(duringRead, [[]]);
+  assert.deepStrictEqual(
+    runtime.getRoutingBucket("PreToolUse").map((entry) => entry.handlerDecl.command),
+    ["echo inline"],
+  );
+});
+
+test("HSRC-05: a swap to a version that declares no hooks drops the plugin's routing entries", async (t) => {
+  // arrange
+  const cwd = await seedResourcesUpdate(
+    t,
+    { ...NO_RESOURCES, hooks: ["hello"] },
+    { version: "2.0.0", hasSkill: false },
+  );
+  const runtime = createHooksRuntime();
+  runtime.recordProjectTrust(cwd, true);
+  const hooksRouting = createHooksRouting(runtime, { readHooksJson });
+  const args = { ...cascadeSwapArgs(cwd), hooksRouting };
+  const stagedPath = path.join(args.locations.hooksDir, "hello", "hooks.json");
+  await mkdir(path.dirname(stagedPath), { recursive: true });
+  await writeFile(stagedPath, JSON.stringify(INLINE_PRE_TOOL_USE));
+  await hooksRouting.readAndCachePluginHooks({
+    scope: "project",
+    marketplace: "mp",
+    plugin: "hello",
+    resolvedSource: asAbsolutePluginRoot(path.join(cwd, "mp-src", "plugins", "hello")),
+    hooksJsonPath: stagedPath,
+    cwd,
+    logPrefix: "seed",
+    options: resolveOptions(undefined),
+  });
+  hooksRouting.rebuildRoutingTables();
+  const preflight = await preflightOf(args);
+
+  // act
+  await swapPluginUpdate(args, preflight, UPDATE_POLICY);
+
+  // assert
+  assert.deepStrictEqual(runtime.getRoutingBucket("PreToolUse"), []);
+});
 
 // MGRT-01: a run snapshot whose active MCP implementation is Pi's built-in MCP.
 function builtinRun(): NotificationRun {
@@ -3215,13 +4109,13 @@ test("D-PG3-03 / NFR-3: an update whose workflows commit fails keeps its intent 
     fromVersion: "1.0.0",
     toVersion: "2.0.0",
     notes: [
-      'Plugin "hello" failed during physical replace. Run /claude:plugin reinstall hello@mp to repair it.',
+      'Plugin "hello" failed during physical replace. Run /claude:plugin reinstall hello@mp --keep-data to repair it.',
       `workflows: ${refusal}`,
     ],
     reasons: ["workflow name taken"],
     cause: takenWorkflowAggregate("hello:greet", "unknown"),
     phaseFailures: [{ phase: "workflows", msg: refusal }],
-    declaresAgents: false,
+    declaresAgents: true,
     declaresMcp: false,
     declaresWorkflows: false,
   });

@@ -12,9 +12,18 @@
  * process records as the plugin stub, each request record naming its tool,
  * so listing waits and cleanup remain deterministic. A direct Pi server needs
  * neither record. The server exits when Pi closes its stdin.
+ *
+ * A server started for a plugin can also give scripted answers. A scenario
+ * writes them with `writeStubAnswers` to `<harness dir>/mcp-stub-answers.json`,
+ * which holds one list for each `<plugin>/<server>`. The nth `tools/call` of
+ * the server gets the nth answer of its list, and the last answer repeats. The
+ * server counts the calls in the request records, so a restarted server goes
+ * on where the last one stopped. A server of the user takes part when its
+ * launch names `user` as the plugin.
  */
 
-import { appendFileSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -27,6 +36,32 @@ export const HOOK_MCP_TOOL_SERVER = fileURLToPath(import.meta.url);
 const DEFAULT_PROTOCOL = "2025-06-18";
 const TINY_PNG =
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQI12P4z8DwHwAFAAH/cpxSZwAAAABJRU5ErkJggg==";
+
+const REQUESTS_FILE = "mcp-stub-requests.jsonl";
+const ANSWERS_FILE = "mcp-stub-answers.json";
+
+/** One scripted answer of the hooks' stub MCP server to a `tools/call`. */
+export interface StubAnswer {
+  /** The whole text of the answer. */
+  readonly text?: string;
+  /** The length of a text of `x` characters that stands in for `text`. */
+  readonly characters?: number;
+  /** The whole result of the tool call, in place of one text part. */
+  readonly result?: Readonly<Record<string, unknown>>;
+  /** Whether the answer is an error result. */
+  readonly error?: boolean;
+  /** How long the server waits before it sends this answer. */
+  readonly delaySeconds?: number;
+}
+
+type StubAnswers = Readonly<Record<string, readonly StubAnswer[]>>;
+
+// The server's plugin and name, and the harness directory of its records.
+interface Recording {
+  readonly harness: string;
+  readonly plugin: string;
+  readonly server: string;
+}
 
 type Fields = Readonly<Record<string, unknown>>;
 
@@ -100,28 +135,112 @@ const HANDLERS = new Map<string, Handler>([
   ],
 ]);
 
-// The reply line to one message, or undefined for a notification, which has
-// no id.
-function replyTo(tool: string, line: string): string | undefined {
-  const message = fieldsOf(JSON.parse(line));
-  if (!Object.hasOwn(message, "id")) {
+// The answers of `<harness>/mcp-stub-answers.json`, which only
+// `writeStubAnswers` writes, or none when no scenario scripted one.
+function readStubAnswers(harness: string): StubAnswers {
+  const file = path.join(harness, ANSWERS_FILE);
+  return existsSync(file) ? (JSON.parse(readFileSync(file, "utf8")) as StubAnswers) : {};
+}
+
+/**
+ * Scripts the answers of the server `server` of the plugin `plugin` in the
+ * harness directory `harness`: the nth `tools/call` that the server receives
+ * gets the nth of `answers`, and the last one repeats. The answers of every
+ * other server stay as they were.
+ */
+export async function writeStubAnswers(
+  harness: string,
+  plugin: string,
+  server: string,
+  answers: readonly StubAnswer[],
+): Promise<void> {
+  const scripted = { ...readStubAnswers(harness), [`${plugin}/${server}`]: answers };
+  await writeFile(path.join(harness, ANSWERS_FILE), `${JSON.stringify(scripted)}\n`);
+}
+
+// Appends the request record of `message`, which the tool `tool` received.
+function recordRequest(
+  { harness, plugin, server }: Recording,
+  tool: string,
+  message: Fields,
+): void {
+  const record = {
+    plugin,
+    server,
+    tool,
+    notification: !Object.hasOwn(message, "id"),
+    method: message.method,
+    params: message.params,
+  };
+  appendFileSync(path.join(harness, REQUESTS_FILE), `${JSON.stringify(record)}\n`);
+}
+
+// The scripted answer to the latest recorded `tools/call` of the server, or
+// undefined when no scenario scripted its answers.
+function scriptedAnswer({ harness, plugin, server }: Recording): StubAnswer | undefined {
+  const answers = readStubAnswers(harness)[`${plugin}/${server}`];
+  if (answers === undefined) {
     return undefined;
   }
 
+  const calls = readFileSync(path.join(harness, REQUESTS_FILE), "utf8")
+    .split("\n")
+    .filter((line) => line !== "")
+    .map((line) => fieldsOf(JSON.parse(line)))
+    .filter(
+      (request) =>
+        request.plugin === plugin && request.server === server && request.method === "tools/call",
+    ).length;
+  return answers[calls - 1] ?? answers.at(-1);
+}
+
+function answerResult(answer: StubAnswer): Fields {
+  if (answer.result !== undefined) {
+    return answer.result;
+  }
+
+  const text = answer.text ?? "x".repeat(answer.characters ?? 0);
+  return {
+    content: [{ type: "text", text }],
+    ...(answer.error === true ? { isError: true } : {}),
+  };
+}
+
+// Sends the reply to one message, after the delay of its scripted answer. A
+// notification, which has no id, gets no reply.
+function answerMessage(tool: string, message: Fields, recording?: Recording): void {
+  if (!Object.hasOwn(message, "id")) {
+    return;
+  }
+
+  const answer =
+    recording !== undefined && message.method === "tools/call"
+      ? scriptedAnswer(recording)
+      : undefined;
   const handler = typeof message.method === "string" ? HANDLERS.get(message.method) : undefined;
-  const result = handler === undefined ? {} : handler(tool, fieldsOf(message.params));
-  return JSON.stringify({ jsonrpc: "2.0", id: message.id, result });
+  const result =
+    answer === undefined ? (handler?.(tool, fieldsOf(message.params)) ?? {}) : answerResult(answer);
+  const reply = `${JSON.stringify({ jsonrpc: "2.0", id: message.id, result })}\n`;
+  if (answer?.delaySeconds === undefined) {
+    process.stdout.write(reply);
+    return;
+  }
+
+  setTimeout(() => process.stdout.write(reply), answer.delaySeconds * 1000);
 }
 
 // Splits stdin into lines across chunk borders, answers each message that
 // has an id, and exits when stdin ends.
 function serve(tool: string, plugin?: string, server?: string): void {
   const home = process.env.HOME;
-  const harness = home === undefined ? undefined : harnessDirectory(home);
-  const pidFile =
-    harness === undefined || plugin === undefined || server === undefined
+  const recording =
+    home === undefined || plugin === undefined || server === undefined
       ? undefined
-      : path.join(harness, `mcp-stub-${process.pid}.pid`);
+      : { harness: harnessDirectory(home), plugin, server };
+  const pidFile =
+    recording === undefined
+      ? undefined
+      : path.join(recording.harness, `mcp-stub-${process.pid}.pid`);
   if (pidFile !== undefined) {
     writeFileSync(pidFile, `${process.pid}\n`, { flag: "wx" });
   }
@@ -131,22 +250,13 @@ function serve(tool: string, plugin?: string, server?: string): void {
   process.stdin.on("data", (chunk: string) => {
     const lines = `${partial}${chunk}`.split("\n");
     partial = lines.pop() ?? "";
-    if (harness !== undefined && plugin !== undefined && server !== undefined) {
-      for (const line of lines.filter((item) => item.trim() !== "")) {
-        const message = fieldsOf(JSON.parse(line));
-        appendFileSync(
-          path.join(harness, "mcp-stub-requests.jsonl"),
-          `${JSON.stringify({ plugin, server, tool, notification: !Object.hasOwn(message, "id"), method: message.method, params: message.params })}\n`,
-        );
+    for (const line of lines.filter((item) => item.trim() !== "")) {
+      const message = fieldsOf(JSON.parse(line));
+      if (recording !== undefined) {
+        recordRequest(recording, tool, message);
       }
-    }
 
-    const replies = lines
-      .filter((line) => line.trim() !== "")
-      .map((line) => replyTo(tool, line))
-      .filter((reply) => reply !== undefined);
-    for (const reply of replies) {
-      process.stdout.write(`${reply}\n`);
+      answerMessage(tool, message, recording);
     }
   });
   process.stdin.on("end", () => {

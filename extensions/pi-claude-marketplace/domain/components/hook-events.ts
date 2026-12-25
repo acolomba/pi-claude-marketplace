@@ -19,19 +19,18 @@
 // modes -- strict trip is the load-bearing design choice.
 //
 // Two-tier shape: the `BUCKET_A_EVENTS` / `TOOL_EVENTS` tuples lock the
-// event closed set + tool-event subset; the parallel
-// `NON_TOOL_EVENT_FIELDS` / `NON_TOOL_EVENT_CLOSED_SETS` Records map each
-// non-tool bucket-A event to (a) the Claude-side matcher target field
-// name (`source` / `reason` / `trigger`) or a `null` sentinel for events
-// with no upstream matcher support, and (b) the closed set of Claude-side
-// matcher values that have a Pi peer-dep analog.
+// event closed set + tool-event subset; the parallel `MATCHER_RULES` /
+// `NON_TOOL_EVENT_CLOSED_SETS` Records map each bucket-A event to (a) the
+// rule its matcher is read by, with the Claude-side field each rule compares,
+// and (b) the closed set of Claude-side matcher values that have a Pi
+// peer-dep analog.
 
 import type { ClaudeHookEvent } from "../../shared/concerns/hooks.ts";
 
 /**
  * The supported Claude hook events (bucket A). A plugin declaring hooks
- * under any other event key (an inapplicable event, `PreModelSwitch` or
- * `PostModelSwitch`, or `DirectoryAdded`, which Pi has no event for) trips
+ * under any other event key (an inapplicable event, `PreModelSwitch`, or
+ * `DirectoryAdded`, which Pi has no event for) trips
  * TOOL-02(c): the hooks of that event drop, the plugin reads
  * `(partially-available) {unsupported hooks}`, and info lists the event as
  * `<event> (unsupported)`, never silently (D-CF5-19).
@@ -41,12 +40,16 @@ import type { ClaudeHookEvent } from "../../shared/concerns/hooks.ts";
  * turn-boundary lifecycle tail (ADMIT-01) -- they close a turn where the
  * other events open/advance one. Both are admitted at the resolver layer
  * here; their matcher dispositions live in the tables below (`Stop`: the
- * `null` no-matcher sentinel like `UserPromptSubmit`; `StopFailure`: the
- * closed error-type set like `SessionStart`). `UserPromptExpansion` is
- * appended last (D-PG6-21): its matcher selects on `command_name` by the rules
- * of a tool matcher, with no tool name map (D-PG6-19). Every admitted event
- * currently has a dispatch translator; each dispatch owner pins that invariant
- * with an exhaustive record keyed by `DispatchableEvent`.
+ * `none` rule like `UserPromptSubmit`; `StopFailure`: the closed error-type
+ * set like `SessionStart`). `UserPromptExpansion` comes
+ * next (D-PG6-21): its matcher selects on `command_name` by the rules
+ * of a tool matcher, with no tool name map (D-PG6-19). The matcher of
+ * `PostModelSwitch` selects on the canonical model name (D-RG3-01).
+ * `SubagentStart` and `SubagentStop` match the child's agent type (D-RG4-04).
+ * `Notification` is last, and its matcher selects on `notification_type`, the
+ * one type `idle_prompt` that the idle clock raises (D-RG9-03). Every admitted
+ * event currently has a dispatch translator; each dispatch owner pins that
+ * invariant with an exhaustive record keyed by `DispatchableEvent`.
  */
 const ADMITTED_EVENT_NAMES = [
   "SessionStart",
@@ -60,6 +63,10 @@ const ADMITTED_EVENT_NAMES = [
   "Stop",
   "StopFailure",
   "UserPromptExpansion",
+  "PostModelSwitch",
+  "SubagentStart",
+  "SubagentStop",
+  "Notification",
 ] as const satisfies readonly ClaudeHookEvent[];
 
 /**
@@ -123,6 +130,94 @@ export const TOOL_EVENTS = [
 export type ToolEvent = (typeof TOOL_EVENTS)[number];
 
 /**
+ * How a matcher of an event is read: as a tool name (`tool`), as a value of a
+ * closed set (`closed-set`), as an open name (`name`), as a model name
+ * (`model-name`), as a notification type (`notification-type`), or not at all
+ * (`none`).
+ */
+type MatcherRule = "tool" | "closed-set" | "name" | "model-name" | "notification-type" | "none";
+
+/**
+ * The matcher rule of each admitted event. Every reader of a matcher switches
+ * on this table, with no `default` arm: a new event fails to compile here
+ * until it has a rule, and a new rule fails to compile in every switch until
+ * the switch handles it.
+ *
+ * A `tool` matcher compares a tool name, which the TOOL-01 reverse map in
+ * `hook-tool-names.ts` translates. Every other matcher compares one field of
+ * Claude Code's payload, or none:
+ *
+ * | Claude event     | Claude field   | Pi peer-dep field, mapped to the Claude values               |
+ * | ---------------- | -------------- | ------------------------------------------------------------ |
+ * | SessionStart     | `source`       | `SessionStartEvent.reason`: `startup` -> `startup`,          |
+ * |                  |                | `new` -> `clear`, `resume` -> `resume`, `fork` -> `fork`,    |
+ * |                  |                | `reload` -> no run; `compact` from `session_compact`         |
+ * | SessionEnd       | `reason`       | `SessionShutdownEvent.reason`: `new` -> `clear`,             |
+ * |                  |                | `resume` / `fork` -> `resume`, `quit` -> `prompt_input_exit` |
+ * |                  |                | in the terminal, `other` elsewhere, `reload` -> no run       |
+ * | PreCompact       | `trigger`      | `SessionBeforeCompactEvent.reason`: `manual` -> `manual`,    |
+ * |                  |                | `threshold` / `overflow` -> `auto`                           |
+ * | PostCompact      | `trigger`      | `SessionCompactEvent.reason`: `manual` -> `manual`,          |
+ * |                  |                | `threshold` / `overflow` -> `auto`                           |
+ * | UserPromptSubmit | (none)         | (none -- no upstream matcher support)                        |
+ * | Stop             | (none)         | (none -- no upstream matcher support)                        |
+ * | StopFailure      | `error`        | `stopReason` error-type classification                       |
+ * | UserPromptExpansion | `command_name` | the Claude-form name of the typed command (D-PG6-19)      |
+ * | PostModelSwitch  | `to_model`     | the canonical Claude Code name of the target model (D-RG3-01) |
+ * | SubagentStart    | `agent_type`   | the child's agent name (D-RG4-04)                            |
+ * | SubagentStop     | `agent_type`   | the child's agent name (D-RG4-04)                            |
+ * | Notification     | `notification_type` | the fixed idle_prompt of the idle clock (D-RG9-03) |
+ *
+ * D-CF5-01, D-CF5-02, D-CF5-03, D-CF5-04, D-CF5-21: dispatch compares a
+ * matcher with the mapped value, never with Pi's own value.
+ *
+ * A `closed-set` matcher lists values of the event's set in
+ * `NON_TOOL_EVENT_CLOSED_SETS`; a matcher that lists none trips TOOL-02
+ * (D-58-06). `StopFailure` (ADMIT-01, SFAIL-03) reads its list as
+ * `closedSetMatcherValues` does (D-BG-302, CLOSEDLIST-01).
+ *
+ * A `none` event (`UserPromptSubmit`, and `Stop`, ADMIT-01) has no upstream
+ * matcher support: its hooks run whatever their matcher says.
+ *
+ * A `name` matcher (`UserPromptExpansion`, D-PG6-19, D-PG6-21;
+ * `SubagentStart` and `SubagentStop`, D-RG4-04) is an exact list of names or a
+ * regular expression, which `parseNameMatcher` reads. Only an expression that
+ * does not compile drops its group.
+ *
+ * A `model-name` matcher (`PostModelSwitch`) is read as a `name` matcher and
+ * tested against the canonical name of the target model (D-RG3-01). No group
+ * drops for its matcher, an invalid pattern included: Claude Code stages such
+ * a hook and runs it only for a model it has no name for (D-RG3-02).
+ *
+ * A `notification-type` matcher (`Notification`) is read as a `name` matcher
+ * and tested against `notification_type`. No group drops for its matcher, an
+ * invalid pattern included, because Claude Code stages such a hook (D-RG9-03).
+ */
+export const MATCHER_RULES = {
+  SessionStart: "closed-set",
+  UserPromptSubmit: "none",
+  PreToolUse: "tool",
+  PostToolUse: "tool",
+  PostToolUseFailure: "tool",
+  PreCompact: "closed-set",
+  PostCompact: "closed-set",
+  SessionEnd: "closed-set",
+  Stop: "none",
+  StopFailure: "closed-set",
+  UserPromptExpansion: "name",
+  PostModelSwitch: "model-name",
+  SubagentStart: "name",
+  SubagentStop: "name",
+  Notification: "notification-type",
+} as const satisfies Readonly<Record<BucketAEvent, MatcherRule>>;
+
+/**
+ * The one notification type that Pi raises, the idle clock's, which a
+ * Notification matcher is tested against (D-RG9-01, D-RG9-03).
+ */
+export const IDLE_NOTIFICATION_TYPE = "idle_prompt";
+
+/**
  * Compatibility name for the exact admitted event union and the key domain
  * for the dispatch/rewake/translator tables (D-87-04). Both dispatch owners
  * accept the admitted union directly and index exhaustive records without a
@@ -139,72 +234,15 @@ export type ToolEvent = (typeof TOOL_EVENTS)[number];
 export type DispatchableEvent = BucketAEvent;
 
 /**
- * Literal union of non-tool bucket-A event names. The complement of
- * `ToolEvent` within `BucketAEvent`. Keying the matcher-disposition tables on
- * this (rather than `Partial<Record<BucketAEvent, ...>>`) makes them TOTAL: a
- * non-tool event added to `BUCKET_A_EVENTS` without a matcher disposition is a
- * compile error at the table literal.
+ * The bucket-A events whose matcher rule is `closed-set`. Keying
+ * `NON_TOOL_EVENT_CLOSED_SETS` on this makes the table total over exactly
+ * those events: an event whose rule is `closed-set` is a compile error at the
+ * table literal until it has a closed set, and an event with another rule
+ * cannot have one.
  */
-type NonToolEvent = Exclude<BucketAEvent, ToolEvent>;
-
-/**
- * Claude-side matcher target field per non-tool bucket-A event. The value
- * is the Claude `hooks.json` field name a matcher value compares against
- * (e.g. SessionStart matchers compare to the Claude-side `source` field).
- * A `null` sentinel marks events where Claude has no upstream matcher
- * support; per D-58-06 strict-supportability stance, any non-empty
- * matcher on such an event trips TOOL-02.
- *
- * | Claude event     | Claude field   | Pi peer-dep field, mapped to the Claude values               |
- * | ---------------- | -------------- | ------------------------------------------------------------ |
- * | SessionStart     | `source`       | `SessionStartEvent.reason`: `startup` -> `startup`,          |
- * |                  |                | `new` -> `clear`, `resume` -> `resume`, `fork` -> `fork`,    |
- * |                  |                | `reload` -> no run; `compact` from `session_compact`         |
- * | SessionEnd       | `reason`       | `SessionShutdownEvent.reason`: `new` -> `clear`,             |
- * |                  |                | `resume` / `fork` -> `resume`, `quit` -> `prompt_input_exit` |
- * |                  |                | in the terminal, `other` elsewhere, `reload` -> no run       |
- * | PreCompact       | `trigger`      | `SessionBeforeCompactEvent.reason`: `manual` -> `manual`,    |
- * |                  |                | `threshold` / `overflow` -> `auto`                           |
- * | PostCompact      | `trigger`      | `SessionCompactEvent.reason`: `manual` -> `manual`,          |
- * |                  |                | `threshold` / `overflow` -> `auto`                           |
- * | UserPromptSubmit | (none -- null) | (none -- no upstream matcher support)                        |
- * | Stop             | (none -- null) | (none -- no upstream matcher support)                        |
- * | StopFailure      | `error`        | `stopReason` error-type classification                       |
- * | UserPromptExpansion | `command_name` | the Claude-form name of the typed command (D-PG6-19)      |
- *
- * D-CF5-01, D-CF5-02, D-CF5-03, D-CF5-04, D-CF5-21: dispatch compares a
- * matcher with the mapped value, never with Pi's own value.
- *
- * Tool events (`PreToolUse` / `PostToolUse` / `PostToolUseFailure`) are
- * intentionally absent from this map -- their matcher targets a tool name
- * and is handled by the TOOL-01 reverse map in `hook-tool-names.ts`.
- *
- * `Stop` (ADMIT-01) has no upstream matcher support -- it carries the `null`
- * sentinel exactly like `UserPromptSubmit`; any non-empty matcher trips
- * TOOL-02 as a `no-matcher-support` drop.
- *
- * `StopFailure` (ADMIT-01 / SFAIL-03) matches the `error` field of Claude
- * Code's payload against a closed error-type vocabulary. Like the other
- * events with a field, its matcher may be a list, which
- * `closedSetMatcherValues` reads (D-BG-302, CLOSEDLIST-01). What is
- * load-bearing is the closed set in `NON_TOOL_EVENT_CLOSED_SETS.StopFailure`
- * below.
- *
- * `UserPromptExpansion` (D-PG6-19, D-PG6-21) matches `command_name` with no
- * closed set: an exact list of names or a regular expression, which
- * `parseNameMatcher` reads. Only an expression that does not compile drops its
- * group.
- */
-export const NON_TOOL_EVENT_FIELDS = {
-  SessionStart: "source",
-  SessionEnd: "reason",
-  PreCompact: "trigger",
-  PostCompact: "trigger",
-  UserPromptSubmit: null,
-  Stop: null,
-  StopFailure: "error",
-  UserPromptExpansion: "command_name",
-} as const satisfies Readonly<Record<NonToolEvent, string | null>>;
+export type ClosedSetEvent = {
+  [E in BucketAEvent]: (typeof MATCHER_RULES)[E] extends "closed-set" ? E : never;
+}[BucketAEvent];
 
 /**
  * The closed StopFailure error-type vocabulary (SFAIL-03, D-88-02). Single
@@ -326,17 +364,24 @@ export type SessionEndReason = (typeof SESSION_END_REASONS)[number];
  *
  *   - **UserPromptSubmit**: omitted entirely. Claude has no upstream
  *     matcher support for this event (a plugin author may write a matcher
- *     thinking it filters prompts); the `null` sentinel in
- *     `NON_TOOL_EVENT_FIELDS` marks the no-matcher-support disposition,
- *     and the absence here confirms it.
+ *     thinking it filters prompts); its `none` rule in `MATCHER_RULES`
+ *     marks the no-matcher-support disposition, and the absence here
+ *     confirms it.
  *
  *   - **Stop**: omitted entirely, same disposition as UserPromptSubmit.
- *     Claude's `Stop` event has no upstream matcher support; the `null`
- *     sentinel in `NON_TOOL_EVENT_FIELDS` is the sole handler and the
- *     absence here confirms it (ADMIT-01).
+ *     Claude's `Stop` event has no upstream matcher support; its `none`
+ *     rule in `MATCHER_RULES` is the sole handler and the absence here
+ *     confirms it (ADMIT-01).
  *
  *   - **UserPromptExpansion**: omitted entirely. Its matcher selects on an
  *     open command name (D-PG6-19), so no value set bounds it.
+ *
+ *   - **SubagentStart** and **SubagentStop**: omitted entirely. An agent type
+ *     is an open name.
+ *
+ *   - **PostModelSwitch**: omitted entirely. Its matcher selects on a model
+ *     name (D-RG3-01), and a closed set would drop a matcher that names no
+ *     model in it, which Claude Code keeps (D-RG3-02).
  *
  *   - **StopFailure** (ADMIT-01 / SFAIL-03): the upstream error-type
  *     vocabulary is a closed set. Membership is exact and case-sensitive.
@@ -356,17 +401,15 @@ export const NON_TOOL_EVENT_CLOSED_SETS = {
   // `overflow` both project to `auto`.
   PreCompact: new Set(["manual", "auto"]),
   PostCompact: new Set(["manual", "auto"]),
-  // UserPromptSubmit and Stop intentionally omitted -- the null sentinel in
-  // NON_TOOL_EVENT_FIELDS is their no-matcher-support disposition.
+  // UserPromptSubmit and Stop intentionally omitted -- their `none` rule in
+  // MATCHER_RULES is their no-matcher-support disposition.
   // UserPromptExpansion is omitted too: its command name has no closed set.
+  // SubagentStart and SubagentStop are omitted too: an agent type is open.
+  // PostModelSwitch is omitted too: its model name has no closed set.
+  // Notification is omitted too: no group drops for its matcher (D-RG9-03).
   // SFAIL-03: the closed error-type vocabulary for StopFailure, built from
   // the `STOP_FAILURE_ERROR_TYPES` single source of truth above. Membership
   // is exact; a `|` list is admitted when one listed type is a member
   // (D-BG-302).
   StopFailure: new Set<string>(STOP_FAILURE_ERROR_TYPES),
-} satisfies Readonly<
-  Record<
-    Exclude<NonToolEvent, "UserPromptSubmit" | "Stop" | "UserPromptExpansion">,
-    ReadonlySet<string>
-  >
->;
+} satisfies Readonly<Record<ClosedSetEvent, ReadonlySet<string>>>;

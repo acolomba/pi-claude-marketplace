@@ -449,6 +449,52 @@ export async function rewritePublishedManifest(
   await changePublication(published, () => writeManifestText(published.manifestPath, text));
 }
 
+function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+// The published manifest and its `plugins` array. Fails when the manifest
+// has no such array.
+async function readPublishedEntries(
+  published: PublishedMarketplace,
+): Promise<{ readonly manifest: object; readonly entries: readonly unknown[] }> {
+  const manifest: unknown = JSON.parse(await readFile(published.manifestPath, "utf8"));
+  const entries: unknown = isRecord(manifest) ? manifest.plugins : undefined;
+  if (!isRecord(manifest) || !Array.isArray(entries)) {
+    throw new Error(`the manifest ${published.manifestPath} has no plugins array`);
+  }
+
+  return { manifest, entries };
+}
+
+/**
+ * Sets the field `key` of the marketplace entry of `plugin` to `value`, as
+ * written, rewrites the published manifest, and reads the field back. Every
+ * other field of the entry stays. Fails when the manifest offers no plugin of
+ * that name.
+ */
+export async function setPublishedEntryField(
+  published: PublishedMarketplace,
+  plugin: string,
+  key: string,
+  value: unknown,
+): Promise<void> {
+  const isPlugin = (entry: unknown): entry is Readonly<Record<string, unknown>> =>
+    isRecord(entry) && entry.name === plugin;
+  const { manifest, entries } = await readPublishedEntries(published);
+  if (!entries.some(isPlugin)) {
+    throw new Error(`the manifest ${published.manifestPath} offers no plugin "${plugin}"`);
+  }
+
+  const plugins = entries.map((entry) => (isPlugin(entry) ? { ...entry, [key]: value } : entry));
+  await rewritePublishedManifest(
+    published,
+    `${JSON.stringify({ ...manifest, plugins }, null, 2)}\n`,
+  );
+  const written = (await readPublishedEntries(published)).entries.find(isPlugin);
+  assert.deepStrictEqual(written?.[key], value);
+}
+
 function ownedTarget(published: PublishedMarketplace, target: string): string {
   const root = path.resolve(published.root);
   const resolved = path.resolve(target);
@@ -747,6 +793,31 @@ export async function removePublishedPlugin(
 }
 
 /**
+ * Deletes the `.claude-plugin/plugin.json` of the published plugin `plugin`,
+ * which must exist, and returns its path (D-CF6-01). The marketplace entry
+ * then acts as the plugin's manifest. Only a `dir` or `file` publication can
+ * lose the file, because a git or hosted one would need a new revision.
+ */
+export async function removePublishedPluginManifest(
+  published: PublishedMarketplace,
+  plugin: string,
+): Promise<string> {
+  if (published.kind !== "dir" && published.kind !== "file") {
+    throw new Error(`a ${published.kind} publication cannot lose a plugin manifest`);
+  }
+
+  const root = path.resolve(published.root);
+  const file = path.resolve(root, "plugins", plugin, ".claude-plugin", "plugin.json");
+  const relative = path.relative(root, file);
+  if (relative === ".." || relative.startsWith(`..${path.sep}`) || path.isAbsolute(relative)) {
+    throw new Error(`refusing to remove ${file} outside the published root ${root}`);
+  }
+
+  await rm(file);
+  return file;
+}
+
+/**
  * Writes `text` to `file` inside the published plugin `plugin`, which must
  * not hold that file yet, and creates the directories above it. It refuses a
  * path outside the publication, and a git publication commits and pushes the
@@ -764,6 +835,35 @@ export async function writePublishedPluginFile(
     await writeFile(target, text, { flag: "wx" });
   });
   return target;
+}
+
+/**
+ * Makes `file` inside the published plugin `plugin` a symbolic link whose
+ * text is `target`, and returns the path of the link. Only a `dir`
+ * publication takes it, so the plugin is read in place with the link as
+ * written. It refuses a link path outside the plugin; the target may point
+ * anywhere.
+ */
+export async function linkPublishedPluginFile(
+  published: PublishedMarketplace,
+  plugin: string,
+  file: string,
+  target: string,
+): Promise<string> {
+  if (published.kind !== "dir") {
+    throw new Error(`a ${published.kind} publication cannot hold a plugin file link`);
+  }
+
+  const pluginRoot = path.resolve(published.root, "plugins", plugin);
+  const link = path.resolve(pluginRoot, file);
+  const relative = path.relative(pluginRoot, link);
+  if (relative === "" || relative.startsWith("..") || path.isAbsolute(relative)) {
+    throw new Error(`refusing to link ${link} outside the plugin ${pluginRoot}`);
+  }
+
+  await mkdir(path.dirname(link), { recursive: true });
+  await symlink(target, link);
+  return link;
 }
 
 /**

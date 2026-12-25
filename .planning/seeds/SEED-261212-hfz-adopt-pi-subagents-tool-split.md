@@ -1,6 +1,8 @@
 ---
 id: SEED-261212-hfz
-status: dormant
+status: closed
+outcome_kind: implemented
+outcome: "implemented: PR 390 raised the floor to 0.91.0 and ported the scenarios (D-CPR-03), and PR 391 moved the Agent limits, hooks and usage to the split tools"
 planted: 2026-12-12
 planted_during: between milestones (after new-backwards-compatibility)
 trigger_when: a pi-subagents release after 0.90.0 whose changelog contains the tool split (subagent with action refused, subagent_agents, advertise field removed)

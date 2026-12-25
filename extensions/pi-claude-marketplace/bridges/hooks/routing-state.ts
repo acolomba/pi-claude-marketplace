@@ -87,7 +87,32 @@ export interface RoutingEntry {
    * `prepareHookEnv` exports as `CLAUDE_PLUGIN_OPTION_<KEY>`.
    */
   readonly options: ResolvedOptions;
+  /**
+   * D-RG10-03: where the hook was declared. A field of the entry, not a map
+   * beside it, because `dedupeHooks` builds new entries and its spread must
+   * carry the origin.
+   */
+  readonly origin: HookOrigin;
 }
+
+/**
+ * D-RG10-03: where a routed hook was declared, a plugin's hooks files or a
+ * skill's frontmatter. A skill hook names the start that made its share, its
+ * `group` and its `handler` in the share's config, so a `once` spend reaches
+ * only the hook of the start that ran.
+ */
+export type HookOrigin =
+  | { readonly kind: "plugin" }
+  | {
+      readonly kind: "skill";
+      readonly skill: string;
+      readonly start: number;
+      readonly group: number;
+      readonly handler: number;
+    };
+
+/** D-RG10-03: the origin of a hook that a plugin's hooks files declare. */
+export const PLUGIN_HOOK_ORIGIN = Object.freeze({ kind: "plugin" as const }) satisfies HookOrigin;
 
 /**
  * One plugin's parsed hooks config as held in `parsedConfigCache`. Exported
@@ -118,6 +143,19 @@ export interface CacheEntry {
    * so dispatch reads no manifest and no state.json on an event.
    */
   readonly options: ResolvedOptions;
+}
+
+/**
+ * D-RG10-03: one start's parsed hooks of a plugin skill. `start` is the
+ * number that the runtime gave the start. `spent` holds the slots
+ * (`<event>|<group>|<handler>`, the keys of `ifPredicates`) of the handlers
+ * that `once` used up, which the rebuild does not route.
+ */
+export interface SkillHookShare extends CacheEntry {
+  readonly counts: { readonly hooks: number; readonly matcherCharacters: number };
+  readonly skill: string;
+  readonly start: number;
+  readonly spent: ReadonlySet<string>;
 }
 
 /**
@@ -175,7 +213,13 @@ export interface RoutingStateOperations extends Pick<
   | "routingTableEntries"
   | "recordProjectTrust"
   | "isProjectTrusted"
+  | "setListedHooks"
   | "setMcpServers"
+  | "skillHookChanges"
+  | "skillHookShares"
+  | "nextSkillHookStart"
+  | "pluginHookDrops"
+  | "countPluginHookDrop"
 > {
   readonly currentEpoch: HooksRuntime["currentGeneration"];
   readonly bumpEpoch: HooksRuntime["advanceGeneration"];
@@ -194,6 +238,12 @@ export function createRoutingStateOperations(runtime: HooksRuntime): RoutingStat
     routingTableEntries: runtime.routingTableEntries,
     recordProjectTrust: runtime.recordProjectTrust,
     isProjectTrusted: runtime.isProjectTrusted,
+    setListedHooks: runtime.setListedHooks,
     setMcpServers: runtime.setMcpServers,
+    skillHookChanges: runtime.skillHookChanges,
+    skillHookShares: runtime.skillHookShares,
+    nextSkillHookStart: runtime.nextSkillHookStart,
+    pluginHookDrops: runtime.pluginHookDrops,
+    countPluginHookDrop: runtime.countPluginHookDrop,
   };
 }

@@ -2,7 +2,53 @@ import assert from "node:assert/strict";
 import path from "node:path";
 import test from "node:test";
 
-import { resolveHooks } from "../../extensions/pi-claude-marketplace/domain/hooks-resolution.ts";
+import {
+  httpHookHosts,
+  resolveHooks,
+} from "../../extensions/pi-claude-marketplace/domain/hooks-resolution.ts";
+
+test("HTTP hook hosts omit credentials, paths and default ports across events", () => {
+  // arrange
+  const hooks = {
+    Stop: [
+      {
+        hooks: [
+          { type: "http", url: "https://usr:pass@LOCALHOST:443/private?token=x#secret" },
+          { type: "command", command: "true", url: "http://localhost:1234/" },
+        ],
+      },
+      { hooks: [{ type: "http", url: "http://localhost:80/" }] },
+    ],
+    PreToolUse: [{ hooks: [{ type: "http", url: "http://[::1]:8443/check" }] }],
+  };
+
+  // act
+  const hosts = httpHookHosts(hooks);
+
+  // assert
+  assert.deepStrictEqual(hosts, ["localhost", "[::1]:8443"]);
+});
+
+test("HTTP hook hosts redact malformed legacy URLs and omit other protocols", () => {
+  // arrange
+  const hooks = {
+    Stop: [
+      {
+        hooks: [
+          { type: "http", url: "ftp://localhost:2121/private" },
+          { type: "http", url: "http://[broken/private" },
+          { type: "http", url: 42 },
+        ],
+      },
+    ],
+  };
+
+  // act
+  const hosts = httpHookHosts(hooks);
+
+  // assert
+  assert.deepStrictEqual(hosts, ["[redacted URL]"]);
+});
 
 function emptyResolution() {
   return {
@@ -50,6 +96,7 @@ function fileTree(nodes: Record<string, string | Error>): {
   };
 }
 
+const ALPHA = { name: "alpha" };
 const MODULE_HOOKS = JSON.stringify({ modules: ["./register.ts"] });
 const DEFAULT_HOOKS_PATH = path.join("/plugins/alpha", "hooks", "hooks.json");
 
@@ -74,7 +121,7 @@ test("resolves no hooks when the convention file is absent", async () => {
 
   // act
   const dirty = await resolveHooks(
-    { pluginRoot: "/plugins/alpha", entry: {}, manifest: null, resolution },
+    { pluginRoot: "/plugins/alpha", entry: ALPHA, manifest: null, resolution },
     dependencies(undefined),
   );
 
@@ -92,7 +139,7 @@ test("records a supported hooks configuration and its relative path", async () =
 
   // act
   const dirty = await resolveHooks(
-    { pluginRoot: "/plugins/alpha", entry: {}, manifest: null, resolution },
+    { pluginRoot: "/plugins/alpha", entry: ALPHA, manifest: null, resolution },
     dependencies(contents),
   );
 
@@ -102,7 +149,197 @@ test("records a supported hooks configuration and its relative path", async () =
     supported: ["hooks"],
     unsupported: [],
     notes: [],
-    hooksConfigPath: path.join("hooks", "hooks.json"),
+    hooksValue: {
+      PreToolUse: [{ matcher: "Bash", hooks: [{ type: "command", command: "echo ready" }] }],
+    },
+  });
+});
+
+test("preserves the rules and model of a prompt-only plugin beside a mismatch", async () => {
+  // arrange
+  const resolution = emptyResolution();
+  const first = {
+    type: "prompt",
+    prompt: "Check $ARGUMENTS",
+    model: "faux/guard",
+    if: "Bash(ls)",
+    timeout: 3,
+    continueOnBlock: true,
+  };
+  const second = { type: "prompt", prompt: "Check again" };
+  const hooks = {
+    PreToolUse: [{ matcher: "Bash", hooks: [first, second] }],
+    PreCompact: [{ hooks: [second] }],
+  };
+
+  // act
+  const dirty = await resolveHooks(
+    { pluginRoot: "/plugins/alpha", entry: ALPHA, manifest: null, resolution },
+    dependencies(JSON.stringify({ hooks })),
+  );
+
+  // assert
+  assert.strictEqual(dirty, false);
+  assert.deepStrictEqual(resolution, {
+    supported: ["hooks"],
+    unsupported: [],
+    notes: [],
+    hooksValue: { PreToolUse: [{ matcher: "Bash", hooks: [first, second] }] },
+    hookTypeMismatches: [{ event: "PreCompact", matcher: "", handlerType: "prompt" }],
+  });
+});
+
+test("records an agent-only plugin requirement beside a mismatch", async () => {
+  // arrange
+  const resolution = emptyResolution();
+  const checks = [
+    {
+      matcher: "Bash",
+      hooks: [
+        {
+          type: "agent",
+          prompt: "Check $ARGUMENTS",
+          model: "faux/guard",
+          if: "Bash(ls)",
+          timeout: 3,
+          continueOnBlock: true,
+        },
+      ],
+    },
+  ];
+  const hooks = {
+    PreToolUse: checks,
+    SessionEnd: [{ hooks: [{ type: "agent", prompt: "Check the exit." }] }],
+  };
+
+  // act
+  const dirty = await resolveHooks(
+    { pluginRoot: "/plugins/alpha", entry: ALPHA, manifest: null, resolution },
+    dependencies(JSON.stringify({ hooks })),
+  );
+
+  // assert
+  assert.strictEqual(dirty, false);
+  assert.deepStrictEqual(resolution, {
+    supported: ["hooks"],
+    unsupported: [],
+    notes: [],
+    hooksValue: { PreToolUse: checks },
+    agentHookFlags: { agentHook: true },
+    hookTypeMismatches: [{ event: "SessionEnd", matcher: "", handlerType: "agent" }],
+  });
+});
+
+test("a mismatched agent beside a supported command adds no companion requirement", async () => {
+  // arrange
+  const resolution = emptyResolution();
+  const supported = { Stop: [{ hooks: [{ type: "command", command: "true" }] }] };
+  const hooks = {
+    ...supported,
+    SessionStart: [{ hooks: [{ type: "agent", prompt: "Check the session." }] }],
+  };
+
+  // act
+  const dirty = await resolveHooks(
+    { pluginRoot: "/plugins/alpha", entry: ALPHA, manifest: null, resolution },
+    dependencies(JSON.stringify({ hooks })),
+  );
+
+  // assert
+  assert.strictEqual(dirty, false);
+  assert.deepStrictEqual(resolution, {
+    supported: ["hooks"],
+    unsupported: [],
+    notes: [],
+    hooksValue: supported,
+    hookTypeMismatches: [{ event: "SessionStart", matcher: "", handlerType: "agent" }],
+  });
+});
+
+test("D-RG14-04: records an MCP tool hook of the plugin and keeps the plugin whole", async () => {
+  // arrange
+  const resolution = emptyResolution();
+  const hooks = {
+    PreToolUse: [
+      {
+        matcher: "Bash",
+        hooks: [{ type: "mcp_tool", server: "plugin:alpha:guard", tool: "echo" }],
+      },
+    ],
+  };
+
+  // act
+  const dirty = await resolveHooks(
+    { pluginRoot: "/plugins/alpha", entry: ALPHA, manifest: null, resolution },
+    dependencies(JSON.stringify({ hooks })),
+  );
+
+  // assert
+  assert.strictEqual(dirty, false);
+  assert.deepStrictEqual(resolution, {
+    supported: ["hooks"],
+    unsupported: [],
+    notes: [],
+    hooksValue: hooks,
+    mcpToolHookFlags: { mcpToolHook: true },
+  });
+});
+
+test("D-RG14-04: an MCP tool hook on an event that does not run here records no fact", async () => {
+  // arrange
+  const resolution = emptyResolution();
+  const supported = { Stop: [{ hooks: [{ type: "command", command: "true" }] }] };
+  const hooks = {
+    ...supported,
+    PreSkillShellCommand: [{ hooks: [{ type: "mcp_tool", server: "guard", tool: "echo" }] }],
+  };
+
+  // act
+  const dirty = await resolveHooks(
+    { pluginRoot: "/plugins/alpha", entry: ALPHA, manifest: null, resolution },
+    dependencies(JSON.stringify({ hooks })),
+  );
+
+  // assert
+  assert.strictEqual(dirty, false);
+  assert.deepStrictEqual(resolution, {
+    supported: ["hooks"],
+    unsupported: ["hooks"],
+    notes: [],
+    hooksValue: supported,
+    droppedHooks: [{ kind: "event", event: "PreSkillShellCommand" }],
+  });
+});
+
+test("resolves an HTTP-only plugin with every handler field intact", async () => {
+  // arrange
+  const resolution = emptyResolution();
+  const handler = {
+    type: "http",
+    url: "http://127.0.0.1/check?mode=full",
+    headers: { "X-Trace": "$TRACE" },
+    allowedEnvVars: ["TRACE"],
+    if: "Bash(ls)",
+    timeout: 9,
+    onFailure: "block",
+    async: true,
+    once: true,
+  };
+  const hooks = { PreToolUse: [{ matcher: "Bash", hooks: [handler] }] };
+
+  // act
+  const dirty = await resolveHooks(
+    { pluginRoot: "/plugins/alpha", entry: ALPHA, manifest: null, resolution },
+    dependencies(JSON.stringify({ hooks })),
+  );
+
+  // assert
+  assert.strictEqual(dirty, false);
+  assert.deepStrictEqual(resolution, {
+    supported: ["hooks"],
+    unsupported: [],
+    notes: [],
+    hooksValue: hooks,
   });
 });
 
@@ -113,7 +350,7 @@ test("records a module declared by a modules-only convention file", async () => 
 
   // act
   const dirty = await resolveHooks(
-    { pluginRoot: "/plugins/alpha", entry: {}, manifest: null, resolution },
+    { pluginRoot: "/plugins/alpha", entry: ALPHA, manifest: null, resolution },
     dependencies(contents),
   );
 
@@ -139,7 +376,7 @@ test("keeps command hooks supported beside a declared module", async () => {
 
   // act
   const dirty = await resolveHooks(
-    { pluginRoot: "/plugins/alpha", entry: {}, manifest: null, resolution },
+    { pluginRoot: "/plugins/alpha", entry: ALPHA, manifest: null, resolution },
     dependencies(contents),
   );
 
@@ -149,7 +386,7 @@ test("keeps command hooks supported beside a declared module", async () => {
     supported: ["hooks"],
     unsupported: [],
     notes: [],
-    hooksConfigPath: path.join("hooks", "hooks.json"),
+    hooksValue: { SessionStart: [{ hooks: [{ type: "command", command: "echo start" }] }] },
     declaresHookModule: true,
   });
 });
@@ -160,7 +397,7 @@ test("classifies malformed hooks as a structural failure", async () => {
 
   // act
   const dirty = await resolveHooks(
-    { pluginRoot: "/plugins/alpha", entry: {}, manifest: null, resolution },
+    { pluginRoot: "/plugins/alpha", entry: ALPHA, manifest: null, resolution },
     dependencies("not-json"),
   );
 
@@ -172,6 +409,8 @@ test("classifies malformed hooks as a structural failure", async () => {
     notes: [
       "malformed hooks.json: hooks.json is not valid JSON: Unexpected token 'o', \"not-json\" is not valid JSON",
     ],
+    hooksRefusal:
+      "hooks.json is not valid JSON: Unexpected token 'o', \"not-json\" is not valid JSON",
   });
 });
 
@@ -183,7 +422,7 @@ test("propagates convention-file read failures unchanged", async () => {
   // act & assert
   await assert.rejects(
     resolveHooks(
-      { pluginRoot: "/plugins/alpha", entry: {}, manifest: null, resolution },
+      { pluginRoot: "/plugins/alpha", entry: ALPHA, manifest: null, resolution },
       dependencies(undefined, readError),
     ),
     (error: unknown) => error === readError,
@@ -204,7 +443,7 @@ test("keeps supported handlers and reports dropped groups in source order", asyn
 
   // act
   const dirty = await resolveHooks(
-    { pluginRoot: "/plugins/alpha", entry: {}, manifest: null, resolution },
+    { pluginRoot: "/plugins/alpha", entry: ALPHA, manifest: null, resolution },
     dependencies(contents),
   );
 
@@ -218,7 +457,9 @@ test("keeps supported handlers and reports dropped groups in source order", asyn
       { kind: "group", event: "PreToolUse", matcher: "[", cond: "regex" },
       { kind: "group", event: "PreToolUse", matcher: "(", cond: "regex" },
     ],
-    hooksConfigPath: path.join("hooks", "hooks.json"),
+    hooksValue: {
+      PreToolUse: [{ matcher: "Bash", hooks: [{ type: "command", command: "echo kept" }] }],
+    },
   });
 });
 
@@ -226,12 +467,12 @@ test("omits materialization when every hook is dropped", async () => {
   // arrange
   const resolution = emptyResolution();
   const contents = JSON.stringify({
-    Notification: [{ hooks: [{ type: "command", command: "echo ignored" }] }],
+    PermissionRequest: [{ hooks: [{ type: "command", command: "echo ignored" }] }],
   });
 
   // act
   const dirty = await resolveHooks(
-    { pluginRoot: "/plugins/alpha", entry: {}, manifest: null, resolution },
+    { pluginRoot: "/plugins/alpha", entry: ALPHA, manifest: null, resolution },
     dependencies(contents),
   );
 
@@ -241,7 +482,8 @@ test("omits materialization when every hook is dropped", async () => {
     supported: [],
     unsupported: ["hooks"],
     notes: [],
-    droppedHooks: [{ kind: "event", event: "Notification" }],
+    droppedHooks: [{ kind: "event", event: "PermissionRequest" }],
+    hooksDeclaredEvents: ["PermissionRequest"],
   });
 });
 
@@ -266,7 +508,7 @@ test("flags orphan rewake fields only in the retained hook subset", async () => 
 
   // act
   const dirty = await resolveHooks(
-    { pluginRoot: "/plugins/alpha", entry: {}, manifest: null, resolution },
+    { pluginRoot: "/plugins/alpha", entry: ALPHA, manifest: null, resolution },
     dependencies(contents),
   );
 
@@ -277,9 +519,166 @@ test("flags orphan rewake fields only in the retained hook subset", async () => 
     unsupported: ["hooks"],
     notes: [],
     droppedHooks: [{ kind: "group", event: "PreToolUse", matcher: "[", cond: "regex" }],
-    hooksConfigPath: path.join("hooks", "hooks.json"),
+    hooksValue: {
+      PreToolUse: [
+        {
+          matcher: "Bash",
+          hooks: [
+            { type: "command", command: "echo paired", asyncRewake: true, rewakeMessage: "ok" },
+            { type: "command", command: "echo orphan", rewakeSummary: "later" },
+          ],
+        },
+      ],
+    },
     orphanRewake: true,
   });
+});
+
+test("HTYP-01: records a type mismatch without marking hooks unsupported or materializable", async () => {
+  // arrange
+  const resolution = emptyResolution();
+  const contents = JSON.stringify({
+    SessionStart: [{ hooks: [{ type: "prompt", prompt: "Check the session." }] }],
+  });
+
+  // act
+  const dirty = await resolveHooks(
+    { pluginRoot: "/plugins/alpha", entry: ALPHA, manifest: null, resolution },
+    dependencies(contents),
+  );
+
+  // assert
+  assert.strictEqual(dirty, false);
+  assert.deepStrictEqual(resolution, {
+    supported: [],
+    unsupported: [],
+    notes: [],
+    hookTypeMismatches: [{ event: "SessionStart", matcher: "", handlerType: "prompt" }],
+    hooksDeclaredEvents: ["SessionStart"],
+  });
+});
+
+test("D-RG9-02: a prompt hook on Notification records a type mismatch and stays supported", async () => {
+  // arrange
+  const resolution = emptyResolution();
+  const contents = JSON.stringify({
+    Notification: [
+      { matcher: "idle_prompt", hooks: [{ type: "prompt", prompt: "Check the idle session." }] },
+    ],
+  });
+
+  // act
+  const dirty = await resolveHooks(
+    { pluginRoot: "/plugins/alpha", entry: ALPHA, manifest: null, resolution },
+    dependencies(contents),
+  );
+
+  // assert
+  assert.strictEqual(dirty, false);
+  assert.deepStrictEqual(resolution, {
+    supported: [],
+    unsupported: [],
+    notes: [],
+    hookTypeMismatches: [{ event: "Notification", matcher: "idle_prompt", handlerType: "prompt" }],
+    hooksDeclaredEvents: ["Notification"],
+  });
+});
+
+test("HTYP-01: keeps a command hook supported beside a type mismatch", async () => {
+  // arrange
+  const resolution = emptyResolution();
+  const contents = JSON.stringify({
+    SessionStart: [
+      { matcher: "startup", hooks: [{ type: "prompt", prompt: "Check the session." }] },
+    ],
+    UserPromptSubmit: [{ hooks: [{ type: "command", command: "echo guard" }] }],
+  });
+
+  // act
+  const dirty = await resolveHooks(
+    { pluginRoot: "/plugins/alpha", entry: ALPHA, manifest: null, resolution },
+    dependencies(contents),
+  );
+
+  // assert
+  assert.strictEqual(dirty, false);
+  assert.deepStrictEqual(resolution, {
+    supported: ["hooks"],
+    unsupported: [],
+    notes: [],
+    hookTypeMismatches: [{ event: "SessionStart", matcher: "startup", handlerType: "prompt" }],
+    hooksValue: { UserPromptSubmit: [{ hooks: [{ type: "command", command: "echo guard" }] }] },
+  });
+});
+
+test("reports a dropped hook of an unknown type as unsupported and still records the type mismatch", async () => {
+  // arrange
+  const resolution = emptyResolution();
+  const contents = JSON.stringify({
+    SessionStart: [{ hooks: [{ type: "agent", prompt: "Check the session." }] }],
+    PreToolUse: [{ matcher: "Bash", hooks: [{ type: "future_type" }] }],
+  });
+
+  // act
+  const dirty = await resolveHooks(
+    { pluginRoot: "/plugins/alpha", entry: ALPHA, manifest: null, resolution },
+    dependencies(contents),
+  );
+
+  // assert
+  assert.strictEqual(dirty, false);
+  assert.deepStrictEqual(resolution, {
+    supported: [],
+    unsupported: ["hooks"],
+    notes: [],
+    droppedHooks: [
+      { kind: "handler", event: "PreToolUse", matcher: "Bash", handlerType: "future_type" },
+    ],
+    hookTypeMismatches: [{ event: "SessionStart", matcher: "", handlerType: "agent" }],
+    hooksDeclaredEvents: ["SessionStart", "PreToolUse"],
+  });
+});
+
+test("HEVT-02: records a matcher mismatch and keeps its hook supported", async () => {
+  // arrange
+  const resolution = emptyResolution();
+  const groups = [
+    { matcher: "opus", hooks: [{ type: "command", command: "echo family" }] },
+    { matcher: "claude-opus-4-6", hooks: [{ type: "command", command: "echo named" }] },
+  ];
+  const contents = JSON.stringify({ PostModelSwitch: groups });
+
+  // act
+  const dirty = await resolveHooks(
+    { pluginRoot: "/plugins/alpha", entry: ALPHA, manifest: null, resolution },
+    dependencies(contents),
+  );
+
+  // assert
+  assert.strictEqual(dirty, false);
+  assert.deepStrictEqual(resolution, {
+    supported: ["hooks"],
+    unsupported: [],
+    notes: [],
+    hookMatcherMismatches: [{ event: "PostModelSwitch", matcher: "opus" }],
+    hooksValue: { PostModelSwitch: groups },
+  });
+});
+
+test("HEVT-02: leaves out the matcher mismatches when every PostModelSwitch matcher names a model", async () => {
+  // arrange
+  const resolution = emptyResolution();
+  const groups = [{ matcher: "claude-opus-4-6", hooks: [{ type: "command", command: "echo" }] }];
+  const contents = JSON.stringify({ PostModelSwitch: groups });
+
+  // act
+  await resolveHooks(
+    { pluginRoot: "/plugins/alpha", entry: ALPHA, manifest: null, resolution },
+    dependencies(contents),
+  );
+
+  // assert
+  assert.strictEqual(Object.hasOwn(resolution, "hookMatcherMismatches"), false);
 });
 
 test("repeated resolutions are observationally identical", async () => {
@@ -295,11 +694,11 @@ test("repeated resolutions are observationally identical", async () => {
 
   // act
   const firstDirty = await resolveHooks(
-    { pluginRoot: "/plugins/alpha", entry: {}, manifest: null, resolution: firstResolution },
+    { pluginRoot: "/plugins/alpha", entry: ALPHA, manifest: null, resolution: firstResolution },
     dependencies(contents),
   );
   const secondDirty = await resolveHooks(
-    { pluginRoot: "/plugins/alpha", entry: {}, manifest: null, resolution: secondResolution },
+    { pluginRoot: "/plugins/alpha", entry: ALPHA, manifest: null, resolution: secondResolution },
     dependencies(contents),
   );
 
@@ -317,7 +716,7 @@ test("parallel resolutions keep independent deterministic state", async () => {
     SessionStart: [{ hooks: [{ type: "command", command: "echo start" }] }],
   });
   const droppedContents = JSON.stringify({
-    Notification: [{ hooks: [{ type: "command", command: "echo ignored" }] }],
+    PermissionRequest: [{ hooks: [{ type: "command", command: "echo ignored" }] }],
   });
 
   // act
@@ -325,14 +724,19 @@ test("parallel resolutions keep independent deterministic state", async () => {
     resolveHooks(
       {
         pluginRoot: "/plugins/supported",
-        entry: {},
+        entry: ALPHA,
         manifest: null,
         resolution: supportedResolution,
       },
       dependencies(supportedContents),
     ),
     resolveHooks(
-      { pluginRoot: "/plugins/dropped", entry: {}, manifest: null, resolution: droppedResolution },
+      {
+        pluginRoot: "/plugins/dropped",
+        entry: ALPHA,
+        manifest: null,
+        resolution: droppedResolution,
+      },
       dependencies(droppedContents),
     ),
   ]);
@@ -343,17 +747,18 @@ test("parallel resolutions keep independent deterministic state", async () => {
     supported: ["hooks"],
     unsupported: [],
     notes: [],
-    hooksConfigPath: path.join("hooks", "hooks.json"),
+    hooksValue: { SessionStart: [{ hooks: [{ type: "command", command: "echo start" }] }] },
   });
   assert.deepStrictEqual(droppedResolution, {
     supported: [],
     unsupported: ["hooks"],
     notes: [],
-    droppedHooks: [{ kind: "event", event: "Notification" }],
+    droppedHooks: [{ kind: "event", event: "PermissionRequest" }],
+    hooksDeclaredEvents: ["PermissionRequest"],
   });
 });
 
-test("records a module declared by a hooks file the manifest names", async () => {
+test("HSRC-02: records the module that a hooks file the manifest names declares", async () => {
   // arrange
   const resolution = emptyResolution();
   const extraPath = path.join("/plugins/alpha", "hooks", "extra.json");
@@ -363,7 +768,7 @@ test("records a module declared by a hooks file the manifest names", async () =>
   const dirty = await resolveHooks(
     {
       pluginRoot: "/plugins/alpha",
-      entry: {},
+      entry: ALPHA,
       manifest: { hooks: "./hooks/extra.json" },
       resolution,
     },
@@ -374,63 +779,53 @@ test("records a module declared by a hooks file the manifest names", async () =>
   assert.strictEqual(dirty, false);
   assert.deepStrictEqual(resolution, {
     supported: [],
-    unsupported: ["hooks"],
+    unsupported: [],
     notes: [],
     declaresHookModule: true,
+    hooksNamedFiles: [path.join("hooks", "extra.json")],
   });
   assert.deepStrictEqual(files.reads, [extraPath]);
 });
 
-test("adopts no command hooks from a hooks file the entry names", async () => {
-  // arrange
-  const resolution = emptyResolution();
-  const extraPath = path.join("/plugins/alpha", "extra.json");
-  const files = fileTree({
-    [extraPath]: JSON.stringify({
-      hooks: { SessionStart: [{ hooks: [{ type: "command", command: "echo start" }] }] },
-    }),
-  });
+const ENTRY_FORM_REFUSED = {
+  supported: [],
+  unsupported: ["hooks"],
+  notes: [],
+  hooksEntryFormRefused: true,
+};
 
-  // act
-  const dirty = await resolveHooks(
-    {
-      pluginRoot: "/plugins/alpha",
-      entry: { hooks: [{ SessionStart: [] }, "./extra.json"] },
-      manifest: null,
-      resolution,
-    },
-    files,
-  );
-
-  // assert
-  assert.strictEqual(dirty, false);
-  assert.deepStrictEqual(resolution, { supported: [], unsupported: ["hooks"], notes: [] });
-  assert.deepStrictEqual(files.reads, [extraPath]);
-});
-
-for (const { description, reference } of [
-  { description: "an escaping", reference: "../outside.json" },
-  { description: "an absolute", reference: "/plugins/outside.json" },
+for (const { description, hooks } of [
+  { description: "a path", hooks: "./hooks/extra.json" },
+  { description: "an escaping path", hooks: "../outside.json" },
+  { description: "an absolute path", hooks: "/plugins/outside.json" },
+  {
+    description: "an array of an inline object and a path",
+    hooks: [{ SessionStart: [] }, "./hooks/extra.json"],
+  },
+  { description: "an empty array", hooks: [] },
 ]) {
-  test(`never reads ${description} hooks reference`, async () => {
+  test(`D-CF5-20 / T-02-17: marks hooks unsupported for an entry hooks field of ${description} and reads no file it names`, async () => {
     // arrange
     const resolution = emptyResolution();
-    const files = fileTree({ "/plugins/outside.json": MODULE_HOOKS });
+    const files = fileTree({
+      [path.join("/plugins/alpha", "hooks", "extra.json")]: MODULE_HOOKS,
+      "/plugins/outside.json": MODULE_HOOKS,
+    });
 
     // act
     const dirty = await resolveHooks(
-      { pluginRoot: "/plugins/alpha", entry: { hooks: reference }, manifest: null, resolution },
+      { pluginRoot: "/plugins/alpha", entry: { name: "alpha", hooks }, manifest: null, resolution },
       files,
     );
 
     // assert
     assert.strictEqual(dirty, false);
-    assert.deepStrictEqual(resolution, { supported: [], unsupported: ["hooks"], notes: [] });
+    assert.deepStrictEqual(resolution, ENTRY_FORM_REFUSED);
     assert.deepStrictEqual(files.reads, []);
   });
 }
 
-test("reads every file of a manifest hooks array until one declares a module", async () => {
+test("HSRC-02: loads every file of a manifest hooks array and records the module one declares", async () => {
   // arrange
   const resolution = emptyResolution();
   const firstPath = path.join("/plugins/alpha", "hooks", "first.json");
@@ -446,7 +841,7 @@ test("reads every file of a manifest hooks array until one declares a module", a
   const dirty = await resolveHooks(
     {
       pluginRoot: "/plugins/alpha",
-      entry: {},
+      entry: ALPHA,
       manifest: { hooks: ["./hooks/first.json", "./hooks/second.json", "./hooks/third.json"] },
       resolution,
     },
@@ -457,15 +852,33 @@ test("reads every file of a manifest hooks array until one declares a module", a
   assert.strictEqual(dirty, false);
   assert.deepStrictEqual(resolution, {
     supported: [],
-    unsupported: ["hooks"],
+    unsupported: [],
     notes: [],
     declaresHookModule: true,
+    hooksNamedFiles: [
+      path.join("hooks", "first.json"),
+      path.join("hooks", "second.json"),
+      path.join("hooks", "third.json"),
+    ],
   });
   assert.deepStrictEqual(files.reads, [firstPath, secondPath, thirdPath]);
 });
 
-test("reads the convention file once when the manifest names it", async () => {
+test("D-CF5-27: reads the standard file once when the manifest names it, and writes a debug line", async (t) => {
   // arrange
+  const previousDebug = process.env.PI_CLAUDE_MARKETPLACE_DEBUG;
+  t.after(() => {
+    if (previousDebug === undefined) {
+      delete process.env.PI_CLAUDE_MARKETPLACE_DEBUG;
+    } else {
+      process.env.PI_CLAUDE_MARKETPLACE_DEBUG = previousDebug;
+    }
+  });
+  process.env.PI_CLAUDE_MARKETPLACE_DEBUG = "1";
+  const debugLines: string[] = [];
+  t.mock.method(console, "error", (line: unknown) => {
+    debugLines.push(String(line));
+  });
   const resolution = emptyResolution();
   const files = fileTree({
     [DEFAULT_HOOKS_PATH]: JSON.stringify({
@@ -477,7 +890,7 @@ test("reads the convention file once when the manifest names it", async () => {
   const dirty = await resolveHooks(
     {
       pluginRoot: "/plugins/alpha",
-      entry: {},
+      entry: ALPHA,
       manifest: { hooks: "./hooks/hooks.json" },
       resolution,
     },
@@ -490,12 +903,15 @@ test("reads the convention file once when the manifest names it", async () => {
     supported: ["hooks"],
     unsupported: [],
     notes: [],
-    hooksConfigPath: path.join("hooks", "hooks.json"),
+    hooksValue: { SessionStart: [{ hooks: [{ type: "command", command: "echo start" }] }] },
   });
   assert.deepStrictEqual(files.reads, [DEFAULT_HOOKS_PATH]);
+  assert.deepStrictEqual(debugLines, [
+    "[hooks] Hooks file ./hooks/hooks.json in the manifest of plugin alpha names the standard hooks/hooks.json, which loads on its own; loaded once",
+  ]);
 });
 
-test("reads a hooks file once when the entry and the manifest both name it", async () => {
+test("D-CF5-20: reads the file the manifest names once and never the one the entry names", async () => {
   // arrange
   const resolution = emptyResolution();
   const extraPath = path.join("/plugins/alpha", "extra.json");
@@ -505,7 +921,7 @@ test("reads a hooks file once when the entry and the manifest both name it", asy
   const dirty = await resolveHooks(
     {
       pluginRoot: "/plugins/alpha",
-      entry: { hooks: "./extra.json" },
+      entry: { name: "alpha", hooks: "./extra.json" },
       manifest: { hooks: ["extra.json"] },
       resolution,
     },
@@ -514,22 +930,24 @@ test("reads a hooks file once when the entry and the manifest both name it", asy
 
   // assert
   assert.strictEqual(dirty, false);
-  assert.deepStrictEqual(resolution, { supported: [], unsupported: ["hooks"], notes: [] });
+  assert.deepStrictEqual(resolution, {
+    supported: [],
+    unsupported: ["hooks"],
+    notes: [],
+    hooksNamedFiles: ["extra.json"],
+    hooksEntryFormRefused: true,
+  });
   assert.deepStrictEqual(files.reads, [extraPath]);
 });
 
 const EXTRA_HOOKS_PATH = path.join("/plugins/alpha", "extra.json");
 
-for (const { description, nodes, expectedReads } of [
-  { description: "a missing", nodes: {}, expectedReads: [] },
-  { description: "a directory", nodes: { [EXTRA_HOOKS_PATH]: "dir" }, expectedReads: [] },
-  {
-    description: "an invalid JSON",
-    nodes: { [EXTRA_HOOKS_PATH]: "not-json" },
-    expectedReads: [EXTRA_HOOKS_PATH],
-  },
+for (const { description, nodes } of [
+  { description: "a missing file", nodes: {} },
+  { description: "a directory", nodes: { [EXTRA_HOOKS_PATH]: "dir" } },
+  { description: "a file that is not JSON", nodes: { [EXTRA_HOOKS_PATH]: "not-json" } },
 ]) {
-  test(`ignores ${description} hooks reference`, async () => {
+  test(`D-CF5-20 / T-02-17: reads nothing of an entry hooks path that names ${description}`, async () => {
     // arrange
     const resolution = emptyResolution();
     const files = fileTree(nodes);
@@ -538,7 +956,7 @@ for (const { description, nodes, expectedReads } of [
     const dirty = await resolveHooks(
       {
         pluginRoot: "/plugins/alpha",
-        entry: { hooks: "./extra.json" },
+        entry: { name: "alpha", hooks: "./extra.json" },
         manifest: null,
         resolution,
       },
@@ -547,12 +965,12 @@ for (const { description, nodes, expectedReads } of [
 
     // assert
     assert.strictEqual(dirty, false);
-    assert.deepStrictEqual(resolution, { supported: [], unsupported: ["hooks"], notes: [] });
-    assert.deepStrictEqual(files.reads, expectedReads);
+    assert.deepStrictEqual(resolution, ENTRY_FORM_REFUSED);
+    assert.deepStrictEqual(files.reads, []);
   });
 }
 
-test("reads no referenced hooks file when the convention file declares a module", async () => {
+test("records the module of hooks/hooks.json and reads no hooks file the entry names", async () => {
   // arrange
   const resolution = emptyResolution();
   const files = fileTree({
@@ -562,7 +980,12 @@ test("reads no referenced hooks file when the convention file declares a module"
 
   // act
   const dirty = await resolveHooks(
-    { pluginRoot: "/plugins/alpha", entry: { hooks: "./extra.json" }, manifest: null, resolution },
+    {
+      pluginRoot: "/plugins/alpha",
+      entry: { name: "alpha", hooks: "./extra.json" },
+      manifest: null,
+      resolution,
+    },
     files,
   );
 
@@ -573,8 +996,38 @@ test("reads no referenced hooks file when the convention file declares a module"
     unsupported: ["hooks"],
     notes: [],
     declaresHookModule: true,
+    hooksEntryFormRefused: true,
   });
   assert.deepStrictEqual(files.reads, [DEFAULT_HOOKS_PATH]);
+});
+
+test("HSRC-02: loads a hooks file the manifest names even when the standard file declares a module", async () => {
+  // arrange
+  const resolution = emptyResolution();
+  const extraPath = path.join("/plugins/alpha", "extra.json");
+  const group = { hooks: [{ type: "command", command: "echo extra" }] };
+  const files = fileTree({
+    [DEFAULT_HOOKS_PATH]: MODULE_HOOKS,
+    [extraPath]: JSON.stringify({ hooks: { UserPromptSubmit: [group] } }),
+  });
+
+  // act
+  const dirty = await resolveHooks(
+    { pluginRoot: "/plugins/alpha", entry: ALPHA, manifest: { hooks: "./extra.json" }, resolution },
+    files,
+  );
+
+  // assert
+  assert.strictEqual(dirty, false);
+  assert.deepStrictEqual(resolution, {
+    supported: ["hooks"],
+    unsupported: [],
+    notes: [],
+    declaresHookModule: true,
+    hooksValue: { UserPromptSubmit: [group] },
+    hooksNamedFiles: ["extra.json"],
+  });
+  assert.deepStrictEqual(files.reads, [DEFAULT_HOOKS_PATH, extraPath]);
 });
 
 test("propagates a referenced hooks file read failure unchanged", async () => {
@@ -586,7 +1039,12 @@ test("propagates a referenced hooks file read failure unchanged", async () => {
   // act & assert
   await assert.rejects(
     resolveHooks(
-      { pluginRoot: "/plugins/alpha", entry: {}, manifest: { hooks: "./extra.json" }, resolution },
+      {
+        pluginRoot: "/plugins/alpha",
+        entry: ALPHA,
+        manifest: { hooks: "./extra.json" },
+        resolution,
+      },
       files,
     ),
     (error: unknown) => error === readError,
@@ -594,56 +1052,36 @@ test("propagates a referenced hooks file read failure unchanged", async () => {
   assert.deepStrictEqual(resolution, { supported: [], unsupported: [], notes: [] });
 });
 
-const CONVENTION_PRE_TOOL_USE = JSON.stringify({
-  PreToolUse: [{ matcher: "Bash", hooks: [{ type: "command", command: "echo kept" }] }],
-});
+const CONVENTION_GROUP = { matcher: "Bash", hooks: [{ type: "command", command: "echo kept" }] };
+const CONVENTION_PRE_TOOL_USE = JSON.stringify({ PreToolUse: [CONVENTION_GROUP] });
 
-const INLINE_HOOKS = {
-  PreToolUse: [{ matcher: "Bash", hooks: [{ type: "command", command: "echo x" }] }],
-};
+const INLINE_GROUP = { matcher: "Bash", hooks: [{ type: "command", command: "echo x" }] };
+const INLINE_HOOKS = { PreToolUse: [INLINE_GROUP] };
+
+const NAMED_GROUP = { matcher: "Read", hooks: [{ type: "command", command: "echo named" }] };
+const NAMED_HOOKS_PATH = path.join("/plugins/alpha", "extra", "hooks.json");
+const NAMED_HOOKS = JSON.stringify({ hooks: { PreToolUse: [NAMED_GROUP] } });
 
 for (const { form, hooks } of [
   { form: "a path to another file", hooks: "./extra/hooks.json" },
+  { form: "a path with no ./ prefix", hooks: "extra/hooks.json" },
   { form: "an array naming another file", hooks: ["./extra/hooks.json"] },
   {
-    form: "an array naming the convention file and another file",
+    form: "an array naming the standard file and another file",
     hooks: ["./hooks/hooks.json", "./extra/hooks.json"],
   },
-  { form: "an inline hooks object", hooks: INLINE_HOOKS },
-  { form: "an escaping path", hooks: "../outside.json" },
-  { form: "an absolute path", hooks: "/plugins/outside.json" },
 ]) {
-  test(`reports unsupported hooks beside the convention hooks for a manifest hooks field of ${form}`, async () => {
+  test(`HSRC-02: composes the named file after the standard hooks for a manifest hooks field of ${form}`, async () => {
     // arrange
     const resolution = emptyResolution();
-    const files = fileTree({ [DEFAULT_HOOKS_PATH]: CONVENTION_PRE_TOOL_USE });
-
-    // act
-    const dirty = await resolveHooks(
-      { pluginRoot: "/plugins/alpha", entry: {}, manifest: { hooks }, resolution },
-      files,
-    );
-
-    // assert
-    assert.strictEqual(dirty, false);
-    assert.deepStrictEqual(resolution, {
-      supported: ["hooks"],
-      unsupported: ["hooks"],
-      notes: [],
-      hooksConfigPath: path.join("hooks", "hooks.json"),
+    const files = fileTree({
+      [DEFAULT_HOOKS_PATH]: CONVENTION_PRE_TOOL_USE,
+      [NAMED_HOOKS_PATH]: NAMED_HOOKS,
     });
-  });
-}
-
-for (const hooks of ["./hooks/hooks.json", "hooks/hooks.json", ["./hooks/hooks.json"]]) {
-  test(`keeps the plugin fully supported for a manifest hooks field of ${JSON.stringify(hooks)}`, async () => {
-    // arrange
-    const resolution = emptyResolution();
-    const files = fileTree({ [DEFAULT_HOOKS_PATH]: CONVENTION_PRE_TOOL_USE });
 
     // act
     const dirty = await resolveHooks(
-      { pluginRoot: "/plugins/alpha", entry: {}, manifest: { hooks }, resolution },
+      { pluginRoot: "/plugins/alpha", entry: ALPHA, manifest: { hooks }, resolution },
       files,
     );
 
@@ -653,7 +1091,189 @@ for (const hooks of ["./hooks/hooks.json", "hooks/hooks.json", ["./hooks/hooks.j
       supported: ["hooks"],
       unsupported: [],
       notes: [],
-      hooksConfigPath: path.join("hooks", "hooks.json"),
+      hooksValue: { PreToolUse: [CONVENTION_GROUP, NAMED_GROUP] },
+      hooksNamedFiles: [path.join("extra", "hooks.json")],
+    });
+    assert.deepStrictEqual(files.reads, [DEFAULT_HOOKS_PATH, NAMED_HOOKS_PATH]);
+  });
+}
+
+for (const hooks of ["../outside.json", "/plugins/outside.json"]) {
+  test(`HSRC-02 / D-RG2-02: refuses the plugin for the manifest hooks path ${hooks} and reads no file of it`, async () => {
+    // arrange
+    const resolution = emptyResolution();
+    const files = fileTree({
+      [DEFAULT_HOOKS_PATH]: CONVENTION_PRE_TOOL_USE,
+      "/plugins/outside.json": NAMED_HOOKS,
+    });
+
+    // act
+    const dirty = await resolveHooks(
+      { pluginRoot: "/plugins/alpha", entry: ALPHA, manifest: { hooks }, resolution },
+      files,
+    );
+
+    // assert
+    assert.strictEqual(dirty, true);
+    assert.deepStrictEqual(resolution, {
+      supported: [],
+      unsupported: [],
+      notes: [`malformed hooks.json: Path escapes plugin directory: ${hooks} (hooks)`],
+      hooksRefusal: `Path escapes plugin directory: ${hooks} (hooks)`,
+    });
+    assert.deepStrictEqual(files.reads, [DEFAULT_HOOKS_PATH]);
+  });
+}
+
+test("appends HTTP to the file's commands and separates drops from session start mismatches", async () => {
+  // arrange
+  const resolution = emptyResolution();
+  const handler = { type: "http", url: "http://127.0.0.1/check" };
+  const hooks = {
+    SessionStart: [{ hooks: [handler] }],
+    PreToolUse: [{ matcher: "Bash", hooks: [handler, { type: "future_type" }] }],
+  };
+  const files = fileTree({ [DEFAULT_HOOKS_PATH]: CONVENTION_PRE_TOOL_USE });
+
+  // act
+  const dirty = await resolveHooks(
+    { pluginRoot: "/plugins/alpha", entry: ALPHA, manifest: { hooks }, resolution },
+    files,
+  );
+
+  // assert
+  assert.strictEqual(dirty, false);
+  assert.deepStrictEqual(resolution, {
+    supported: ["hooks"],
+    unsupported: ["hooks"],
+    notes: [],
+    hooksValue: { PreToolUse: [CONVENTION_GROUP, { matcher: "Bash", hooks: [handler] }] },
+    droppedHooks: [
+      { kind: "handler", event: "PreToolUse", matcher: "Bash", handlerType: "future_type" },
+    ],
+    hookTypeMismatches: [{ event: "SessionStart", matcher: "", handlerType: "http" }],
+  });
+});
+
+test("HSRC-01: composes an inline manifest hooks object after the convention hooks and keeps the plugin fully supported", async () => {
+  // arrange
+  const resolution = emptyResolution();
+  const files = fileTree({ [DEFAULT_HOOKS_PATH]: CONVENTION_PRE_TOOL_USE });
+
+  // act
+  const dirty = await resolveHooks(
+    { pluginRoot: "/plugins/alpha", entry: ALPHA, manifest: { hooks: INLINE_HOOKS }, resolution },
+    files,
+  );
+
+  // assert
+  assert.strictEqual(dirty, false);
+  assert.deepStrictEqual(resolution, {
+    supported: ["hooks"],
+    unsupported: [],
+    notes: [],
+    hooksValue: { PreToolUse: [CONVENTION_GROUP, INLINE_GROUP] },
+  });
+  assert.deepStrictEqual(files.reads, [DEFAULT_HOOKS_PATH]);
+});
+
+test("HSRC-01: records the hooks of an inline manifest object with no convention file and no convention path", async () => {
+  // arrange
+  const resolution = emptyResolution();
+
+  // act
+  const dirty = await resolveHooks(
+    { pluginRoot: "/plugins/alpha", entry: ALPHA, manifest: { hooks: INLINE_HOOKS }, resolution },
+    fileTree({}),
+  );
+
+  // assert
+  assert.strictEqual(dirty, false);
+  assert.deepStrictEqual(resolution, {
+    supported: ["hooks"],
+    unsupported: [],
+    notes: [],
+    hooksValue: { PreToolUse: [INLINE_GROUP] },
+  });
+});
+
+test("HSRC-01: composes a named file and an inline object in manifest order", async () => {
+  // arrange
+  const resolution = emptyResolution();
+  const files = fileTree({ [NAMED_HOOKS_PATH]: NAMED_HOOKS });
+
+  // act
+  const dirty = await resolveHooks(
+    {
+      pluginRoot: "/plugins/alpha",
+      entry: ALPHA,
+      manifest: { hooks: [INLINE_HOOKS, "./extra/hooks.json"] },
+      resolution,
+    },
+    files,
+  );
+
+  // assert
+  assert.strictEqual(dirty, false);
+  assert.deepStrictEqual(resolution, {
+    supported: ["hooks"],
+    unsupported: [],
+    notes: [],
+    hooksValue: { PreToolUse: [INLINE_GROUP, NAMED_GROUP] },
+    hooksNamedFiles: [path.join("extra", "hooks.json")],
+  });
+});
+
+test("D-RG2-02: an inline manifest element that fails the hook schema refuses the plugin", async () => {
+  // arrange
+  const resolution = emptyResolution();
+  const files = fileTree({ [DEFAULT_HOOKS_PATH]: CONVENTION_PRE_TOOL_USE });
+
+  // act
+  const dirty = await resolveHooks(
+    {
+      pluginRoot: "/plugins/alpha",
+      entry: ALPHA,
+      manifest: { hooks: [INLINE_HOOKS, { hooks: INLINE_HOOKS }] },
+      resolution,
+    },
+    files,
+  );
+
+  // assert
+  assert.strictEqual(dirty, true);
+  assert.deepStrictEqual(resolution, {
+    supported: [],
+    unsupported: [],
+    notes: ["malformed hooks.json: hooks.1.hooks: must be array"],
+    hooksRefusal: "hooks.1.hooks: must be array",
+  });
+});
+
+for (const hooks of [
+  "./hooks/hooks.json",
+  "hooks/hooks.json",
+  "./hooks/../hooks/hooks.json",
+  ["./hooks/hooks.json"],
+]) {
+  test(`keeps the plugin fully supported for a manifest hooks field of ${JSON.stringify(hooks)}`, async () => {
+    // arrange
+    const resolution = emptyResolution();
+    const files = fileTree({ [DEFAULT_HOOKS_PATH]: CONVENTION_PRE_TOOL_USE });
+
+    // act
+    const dirty = await resolveHooks(
+      { pluginRoot: "/plugins/alpha", entry: ALPHA, manifest: { hooks }, resolution },
+      files,
+    );
+
+    // assert
+    assert.strictEqual(dirty, false);
+    assert.deepStrictEqual(resolution, {
+      supported: ["hooks"],
+      unsupported: [],
+      notes: [],
+      hooksValue: { PreToolUse: [CONVENTION_GROUP] },
     });
   });
 }
@@ -665,7 +1285,7 @@ for (const hooks of ["", null, [], [""]]) {
 
     // act
     const dirty = await resolveHooks(
-      { pluginRoot: "/plugins/alpha", entry: {}, manifest: { hooks }, resolution },
+      { pluginRoot: "/plugins/alpha", entry: ALPHA, manifest: { hooks }, resolution },
       fileTree({}),
     );
 
@@ -676,17 +1296,17 @@ for (const hooks of ["", null, [], [""]]) {
 }
 
 for (const { form, hooks } of [
-  { form: "an inline hooks object", hooks: INLINE_HOOKS },
   { form: "the convention path", hooks: "./hooks/hooks.json" },
+  { form: "an array of an inline object", hooks: [INLINE_HOOKS] },
 ]) {
-  test(`reports unsupported hooks for a marketplace entry hooks field of ${form}`, async () => {
+  test(`D-CF5-20: reports unsupported hooks and keeps hooks/hooks.json for a marketplace entry hooks field of ${form}`, async () => {
     // arrange
     const resolution = emptyResolution();
     const files = fileTree({ [DEFAULT_HOOKS_PATH]: CONVENTION_PRE_TOOL_USE });
 
     // act
     const dirty = await resolveHooks(
-      { pluginRoot: "/plugins/alpha", entry: { hooks }, manifest: null, resolution },
+      { pluginRoot: "/plugins/alpha", entry: { name: "alpha", hooks }, manifest: null, resolution },
       files,
     );
 
@@ -696,17 +1316,48 @@ for (const { form, hooks } of [
       supported: ["hooks"],
       unsupported: ["hooks"],
       notes: [],
-      hooksConfigPath: path.join("hooks", "hooks.json"),
+      hooksValue: { PreToolUse: [CONVENTION_GROUP] },
+      hooksEntryFormRefused: true,
     });
   });
 }
 
-test("reports unsupported hooks once when the convention file drops an event and the manifest declares hooks", async () => {
+const ENTRY_GROUP = { matcher: "Edit", hooks: [{ type: "command", command: "echo entry" }] };
+
+for (const manifest of [null, {}]) {
+  test(`HSRC-03 / HSRC-04: records the entry's inline event in place of hooks/hooks.json ${manifest === null ? "with no" : "beside a"} plugin.json`, async () => {
+    // arrange
+    const resolution = emptyResolution();
+    const files = fileTree({ [DEFAULT_HOOKS_PATH]: CONVENTION_PRE_TOOL_USE });
+
+    // act
+    const dirty = await resolveHooks(
+      {
+        pluginRoot: "/plugins/alpha",
+        entry: { name: "alpha", hooks: { PreToolUse: [ENTRY_GROUP] } },
+        manifest,
+        resolution,
+      },
+      files,
+    );
+
+    // assert
+    assert.strictEqual(dirty, false);
+    assert.deepStrictEqual(resolution, {
+      supported: ["hooks"],
+      unsupported: [],
+      notes: [],
+      hooksValue: { PreToolUse: [ENTRY_GROUP] },
+    });
+  });
+}
+
+test("D-CF5-20: reports unsupported hooks once for a refused entry form beside a dropped hook", async () => {
   // arrange
   const resolution = emptyResolution();
   const files = fileTree({
     [DEFAULT_HOOKS_PATH]: JSON.stringify({
-      Notification: [{ hooks: [{ type: "command", command: "echo ignored" }] }],
+      PermissionRequest: [{ hooks: [{ type: "command", command: "echo ignored" }] }],
     }),
   });
 
@@ -714,8 +1365,8 @@ test("reports unsupported hooks once when the convention file drops an event and
   const dirty = await resolveHooks(
     {
       pluginRoot: "/plugins/alpha",
-      entry: {},
-      manifest: { hooks: "./extra/hooks.json" },
+      entry: { name: "alpha", hooks: "./extra.json" },
+      manifest: null,
       resolution,
     },
     files,
@@ -727,6 +1378,41 @@ test("reports unsupported hooks once when the convention file drops an event and
     supported: [],
     unsupported: ["hooks"],
     notes: [],
-    droppedHooks: [{ kind: "event", event: "Notification" }],
+    droppedHooks: [{ kind: "event", event: "PermissionRequest" }],
+    hooksDeclaredEvents: ["PermissionRequest"],
+    hooksEntryFormRefused: true,
+  });
+});
+
+test("reports unsupported hooks once, for the event the standard file drops, beside a named file", async () => {
+  // arrange
+  const resolution = emptyResolution();
+  const files = fileTree({
+    [DEFAULT_HOOKS_PATH]: JSON.stringify({
+      PermissionRequest: [{ hooks: [{ type: "command", command: "echo ignored" }] }],
+    }),
+    [NAMED_HOOKS_PATH]: NAMED_HOOKS,
+  });
+
+  // act
+  const dirty = await resolveHooks(
+    {
+      pluginRoot: "/plugins/alpha",
+      entry: ALPHA,
+      manifest: { hooks: "./extra/hooks.json" },
+      resolution,
+    },
+    files,
+  );
+
+  // assert
+  assert.strictEqual(dirty, false);
+  assert.deepStrictEqual(resolution, {
+    supported: ["hooks"],
+    unsupported: ["hooks"],
+    notes: [],
+    droppedHooks: [{ kind: "event", event: "PermissionRequest" }],
+    hooksValue: { PreToolUse: [NAMED_GROUP] },
+    hooksNamedFiles: [path.join("extra", "hooks.json")],
   });
 });

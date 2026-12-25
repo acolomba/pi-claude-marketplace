@@ -667,3 +667,92 @@ test("leaves out effort for a context with none (D-PG6-10)", () => {
   // assert
   assert.strictEqual(Object.hasOwn(payload, "effort"), false);
 });
+
+test("gives an Agent call Claude Code's Agent input and response (D-RG4-03)", () => {
+  // arrange
+  const event = {
+    type: "tool_result",
+    toolCallId: "tool-call-agent",
+    toolName: "Agent",
+    input: { agent: "demo:reviewer", task: "Review the README.", async: false },
+    content: [{ type: "text", text: "The README has no problems." }],
+    isError: false,
+    details: {
+      mode: "single",
+      results: [
+        {
+          agent: "demo:reviewer",
+          task: "[prompt redacted]",
+          finalOutput: "The README has no problems.",
+          model: "faux/scripted",
+        },
+      ],
+    },
+    hookAgentCall: "single",
+  } satisfies ToolResultEvent & HookToolFacts;
+  const context = {
+    sessionId: "session-agent",
+    transcriptPath: "/sessions/session-agent.jsonl",
+    cwd: "/workspace/agent",
+  } satisfies TranslationContext;
+
+  // act
+  const payload = translatePostToolUse(event, context);
+
+  // assert
+  assert.deepStrictEqual(payload, {
+    session_id: "session-agent",
+    transcript_path: "/sessions/session-agent.jsonl",
+    cwd: "/workspace/agent",
+    hook_event_name: "PostToolUse",
+    tool_name: "Agent",
+    tool_input: {
+      prompt: "Review the README.",
+      subagent_type: "demo:reviewer",
+      run_in_background: false,
+    },
+    tool_use_id: "tool-call-agent",
+    tool_response: {
+      status: "completed",
+      prompt: "Review the README.",
+      agentType: "demo:reviewer",
+      content: [{ type: "text", text: "The README has no problems." }],
+      resolvedModel: "faux/scripted",
+    },
+  });
+});
+
+for (const toolName of ["subagent", "Agent"]) {
+  test(`keeps the raw input and content of a ${toolName} tool without the Agent call fact (D-RG4-01)`, () => {
+    // arrange
+    const input = { agent: "demo:reviewer", task: "Review the README." };
+    const content = [{ type: "text", text: "done" }] satisfies ToolResultEvent["content"];
+    const event = {
+      type: "tool_result",
+      toolCallId: "tool-call-foreign",
+      toolName,
+      input,
+      content,
+      isError: false,
+      details: { results: [{ agent: "demo:reviewer" }] },
+    } satisfies ToolResultEvent;
+    const context = {
+      sessionId: "session-foreign",
+      transcriptPath: "/sessions/session-foreign.jsonl",
+      cwd: "/workspace/foreign",
+    } satisfies TranslationContext;
+
+    // act
+    const payload = translatePostToolUse(event, context);
+
+    // assert
+    assert.deepStrictEqual(
+      {
+        tool_name: payload.tool_name,
+        tool_input: payload.tool_input,
+        tool_response: payload.tool_response,
+      },
+      { tool_name: toolName, tool_input: input, tool_response: content },
+    );
+  });
+}

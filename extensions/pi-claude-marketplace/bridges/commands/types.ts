@@ -26,8 +26,7 @@ import type { ClaudeContentOptions } from "../../shared/vars.ts";
 
 /**
  * D-CF3-03: the fields a command map entry writes over its command's own
- * frontmatter. `model` is not written; it only counts for the D-CF3-09
- * dropped-fields line.
+ * frontmatter. A typed start runs on the written `model` (D-RG7-07).
  */
 export interface CommandOverrides {
   readonly description?: string;
@@ -132,6 +131,12 @@ export interface StageCommandsCommitResult {
    * the per-component detail line. Empty on the all-valid path (NREG-01).
    */
   readonly degraded: readonly CommandDegradeRecord[];
+  /**
+   * D-RG6-07: how many staged commands fork, read from their staged
+   * frontmatter; absent when none does, so a result with no fork keeps its
+   * shape.
+   */
+  readonly forkCount?: number;
 }
 
 /** Discriminated union -- `kind: "noop" | "staged"`. */

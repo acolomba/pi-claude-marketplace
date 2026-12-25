@@ -1,4 +1,8 @@
 import assert from "node:assert/strict";
+import { once } from "node:events";
+import { mkdir, writeFile } from "node:fs/promises";
+import { createServer } from "node:http";
+import { join } from "node:path";
 import { describe, test, type TestContext } from "node:test";
 
 import { SessionManager } from "@earendil-works/pi-coding-agent";
@@ -8,13 +12,16 @@ import {
   compositeHandlerFor,
   failureNotices,
   matcherFiresOnClosedSetValue,
+  showOutcomeNotices,
   toolResultCompositeHandler,
 } from "../../../extensions/pi-claude-marketplace/bridges/hooks/dispatch.ts";
+import { createHooksRouting } from "../../../extensions/pi-claude-marketplace/bridges/hooks/event-router.ts";
 import {
   compileIfPredicate,
   MATCH_ALL_IF,
 } from "../../../extensions/pi-claude-marketplace/bridges/hooks/if-field/index.ts";
 import { createHookToolView } from "../../../extensions/pi-claude-marketplace/bridges/hooks/mcp-tool-view.ts";
+import { PLUGIN_HOOK_ORIGIN } from "../../../extensions/pi-claude-marketplace/bridges/hooks/routing-state.ts";
 import { createHooksRuntime } from "../../../extensions/pi-claude-marketplace/bridges/hooks/runtime.ts";
 import {
   parseMatcher,
@@ -23,25 +30,39 @@ import {
 import { asAbsolutePluginRoot } from "../../../extensions/pi-claude-marketplace/domain/plugin-root.ts";
 import { resolveOptions } from "../../../extensions/pi-claude-marketplace/domain/user-config.ts";
 import { createJsonCapture } from "../../edge/json-capture.ts";
+import { captureDebugLog } from "../../platform/debug-log-capture.ts";
+import { createHermeticEnvironment } from "../../platform/hermetic-environment.ts";
+import { piModel } from "../../platform/pi-model-seed.ts";
+
+import { createPromptRegistry } from "./prompt-registry.ts";
 
 import type {
   CompositeDispatchEvent,
   CompositeReturnFor,
   HookExecutor,
 } from "../../../extensions/pi-claude-marketplace/bridges/hooks/dispatch.ts";
-import type { HookExecResult } from "../../../extensions/pi-claude-marketplace/bridges/hooks/exec-result.ts";
+import type { HooksRouting } from "../../../extensions/pi-claude-marketplace/bridges/hooks/event-router.ts";
+import type {
+  HookExecResult,
+  HookFailure,
+} from "../../../extensions/pi-claude-marketplace/bridges/hooks/exec-result.ts";
 import type { HookToolView } from "../../../extensions/pi-claude-marketplace/bridges/hooks/mcp-tool-view.ts";
 import type { ClaudeSessionEndEvent } from "../../../extensions/pi-claude-marketplace/bridges/hooks/payloads/session-end.ts";
 import type { ClaudeSessionStartEvent } from "../../../extensions/pi-claude-marketplace/bridges/hooks/payloads/session-start.ts";
 import type { UserPromptExpansionEvent } from "../../../extensions/pi-claude-marketplace/bridges/hooks/payloads/user-prompt-expansion.ts";
 import type { RoutingEntry } from "../../../extensions/pi-claude-marketplace/bridges/hooks/routing-state.ts";
-import type { HooksRuntime } from "../../../extensions/pi-claude-marketplace/bridges/hooks/runtime.ts";
+import type {
+  HooksHost,
+  HooksRuntime,
+} from "../../../extensions/pi-claude-marketplace/bridges/hooks/runtime.ts";
+import type { SkillHooksInput } from "../../../extensions/pi-claude-marketplace/bridges/hooks/skill-hook-overlay.ts";
 import type {
   BucketAEvent,
   SessionStartSource,
 } from "../../../extensions/pi-claude-marketplace/domain/components/hook-events.ts";
 import type { McpToolIdentity } from "../../../extensions/pi-claude-marketplace/domain/components/hooks/builtin-mcp-tool-names.ts";
 import type {
+  AssistantMessage,
   ExtensionAPI,
   ExtensionContext,
   InputEvent,
@@ -68,6 +89,8 @@ void ("PostToolUseFailure" satisfies CompositeDispatchEvent);
 void ("Stop" satisfies CompositeDispatchEvent);
 // @ts-expect-error StopFailure belongs to settle dispatch
 void ("StopFailure" satisfies CompositeDispatchEvent);
+// @ts-expect-error PostModelSwitch belongs to its own model_select handler
+void ("PostModelSwitch" satisfies CompositeDispatchEvent);
 
 interface ExecutorCall {
   readonly entry: {
@@ -191,6 +214,7 @@ function createRoutingEntry(input: {
       asyncRewake: input.asyncRewake ?? false,
     },
     declarationIndex: input.declarationIndex,
+    origin: PLUGIN_HOOK_ORIGIN,
     ifPredicate: input.ifPredicate ?? MATCH_ALL_IF,
     options: resolveOptions(undefined),
   };
@@ -321,6 +345,7 @@ describe("compositeHandlerFor", () => {
         if: "Bash(git status)",
       },
       declarationIndex: 0,
+      origin: PLUGIN_HOOK_ORIGIN,
       ifPredicate: compileIfPredicate("Bash(git status)", "PreToolUse", compileContext),
       options: resolveOptions(undefined),
     } satisfies RoutingEntry;
@@ -340,6 +365,7 @@ describe("compositeHandlerFor", () => {
         if: "Bash(npm test)",
       },
       declarationIndex: 1,
+      origin: PLUGIN_HOOK_ORIGIN,
       ifPredicate: compileIfPredicate("Bash(npm test)", "PreToolUse", compileContext),
       options: resolveOptions(undefined),
     } satisfies RoutingEntry;
@@ -359,6 +385,7 @@ describe("compositeHandlerFor", () => {
         if: "Bash(git status)",
       },
       declarationIndex: 2,
+      origin: PLUGIN_HOOK_ORIGIN,
       ifPredicate: compileIfPredicate("Bash(git status)", "PreToolUse", compileContext),
       options: resolveOptions(undefined),
     } satisfies RoutingEntry;
@@ -378,6 +405,7 @@ describe("compositeHandlerFor", () => {
         if: "Bash(git status)",
       },
       declarationIndex: 3,
+      origin: PLUGIN_HOOK_ORIGIN,
       ifPredicate: compileIfPredicate("Bash(git status)", "PreToolUse", compileContext),
       options: resolveOptions(undefined),
     } satisfies RoutingEntry;
@@ -557,7 +585,113 @@ describe("matcherFiresOnClosedSetValue", () => {
   }
 });
 
+function httpEntries(claudeEvent: BucketAEvent, rawMatcher: string): RoutingEntry[] {
+  return ["one", "two"].map((pluginId, declarationIndex) => ({
+    ...createRoutingEntry({ pluginId, claudeEvent, rawMatcher, declarationIndex }),
+    handlerDecl: { type: "http", url: `http://local.test/${pluginId}` },
+  }));
+}
+
+function collectPolicyReads(reads: Promise<unknown>[]): HookExecutor {
+  return async (entry) => {
+    assert.ok(entry.readHttpLists);
+    const pending = entry.readHttpLists();
+    reads.push(pending);
+    await pending;
+    return { kind: "noop" };
+  };
+}
+
 describe("collectBucketOutcomes", () => {
+  test("shares one trusted read per event and preserves the routing entries", async (t) => {
+    // arrange
+    const { agentDir, cwd } = await createHermeticEnvironment(t, "dispatch-http-");
+    await mkdir(join(cwd, ".pi"));
+    await writeFile(
+      join(cwd, ".pi", "claude-plugins.json"),
+      '{"httpHookAllowedEnvVars":["TOKEN"]}',
+    );
+    const runtime = createHooksRuntime();
+    runtime.recordProjectTrust(cwd, true);
+    const entries = httpEntries("PreToolUse", "Bash");
+    const event = createToolCallEvent();
+    const context = createExtensionContext(cwd);
+    const reads: Promise<unknown>[] = [];
+    const execute = collectPolicyReads(reads);
+    function collect() {
+      return collectBucketOutcomes(
+        runtime,
+        entries,
+        event,
+        context,
+        undefined,
+        () => true,
+        execute,
+      );
+    }
+
+    // act
+    const outcomes = await collect();
+    await writeFile(join(agentDir, "claude-plugins.json"), '{"allowedHttpHookUrls":[]}');
+    await collect();
+
+    // assert
+    assert.strictEqual(outcomes[0]?.entry, entries[0]);
+    assert.deepStrictEqual(entries, httpEntries("PreToolUse", "Bash"));
+    assert.strictEqual(reads[0], reads[1]);
+    assert.strictEqual(reads[2], reads[3]);
+    assert.deepStrictEqual(await Promise.all(reads), [
+      { status: "read", envVars: ["TOKEN"] },
+      { status: "read", envVars: ["TOKEN"] },
+      { status: "read", envVars: ["TOKEN"], urls: [] },
+      { status: "read", envVars: ["TOKEN"], urls: [] },
+    ]);
+  });
+
+  test("skips HTTP settings for empty, command and unmatched buckets", async () => {
+    // arrange
+    const runtime = {
+      ...createHooksRuntime(),
+      isProjectTrusted: () => assert.fail("unexpected policy read"),
+    };
+    const context = createExtensionContext("/workspace/no-http");
+    const command = createRoutingEntry({
+      pluginId: "cmd",
+      claudeEvent: "PreToolUse",
+      rawMatcher: "Bash",
+      declarationIndex: 0,
+    });
+    const event = createToolCallEvent();
+    const execute: HookExecutor = (entry) => {
+      assert.strictEqual(entry, command);
+      return Promise.resolve({ kind: "noop" });
+    };
+
+    // act
+    const empty = await collectBucketOutcomes(
+      runtime,
+      [],
+      event,
+      context,
+      undefined,
+      () => true,
+      execute,
+    );
+    const matched = await collectBucketOutcomes(
+      runtime,
+      [command, ...httpEntries("PreToolUse", "Edit")],
+      event,
+      context,
+      undefined,
+      (entry) => entry.rawMatcher === "Bash",
+      execute,
+    );
+
+    // assert
+    assert.deepStrictEqual(empty, []);
+    assert.deepStrictEqual(matched, [{ entry: command, result: { kind: "noop" } }]);
+  });
+
   test("preserves matching observation order and runs an async rewake entry through the executor", async () => {
     // arrange
     const runtime = createHooksRuntime();
@@ -3588,7 +3722,104 @@ function preToolUseEntries(pluginIds: readonly string[]): RoutingEntry[] {
   );
 }
 
+function setModelBucket(runtime: HooksRuntime, event: BucketAEvent, entries: RoutingEntry[]): void {
+  for (const entry of entries) {
+    if (entry.handlerDecl.type === "prompt" || entry.handlerDecl.type === "agent") {
+      runtime.setParsedConfig(entry.pluginId, {
+        ...entry,
+        config: { [event]: [{ hooks: [entry.handlerDecl] }] },
+        ifPredicates: new Map(),
+      });
+    }
+  }
+
+  runtime.setRoutingBucket(event, entries);
+}
+
 describe("parallel run and routing-order fold", () => {
+  for (const { handlerDecl, name } of [
+    { handlerDecl: { type: "command", command: "guard.sh" }, name: "guard.sh" },
+    {
+      handlerDecl: { type: "http", url: "https://hooks.example/guard?trace=private" },
+      name: "https://hooks.example/guard",
+    },
+  ]) {
+    test(`keeps the first ${handlerDecl.type} denial when a later prompt hook ends the turn`, async () => {
+      // arrange
+      const runtime = createHooksRuntime();
+      const generation = runtime.advanceGeneration();
+      const [first, second] = preToolUseEntries(["first", "second"]);
+      assert.ok(first && second);
+      setModelBucket(runtime, "PreToolUse", [
+        { ...first, handlerDecl },
+        { ...second, handlerDecl: { type: "prompt", prompt: "Check $ARGUMENTS" } },
+      ]);
+      const held = createHeldExecutor([]);
+      const handler = compositeHandlerFor(
+        runtime,
+        "PreToolUse",
+        generation,
+        undefined,
+        held.executor,
+      );
+      const context = createExtensionContext("/workspace/mixed");
+      const denial = {
+        kind: "block",
+        reason: "first reason",
+        fromStderr: true,
+      } satisfies HookExecResult;
+
+      // act
+      const pending = handler(createToolCallEvent(), context);
+      await settleStartedHooks();
+      held.finish("second", { kind: "block", reason: "later reason", endsTurn: true });
+      held.finish("first", denial);
+      const decision = await pending;
+      const next = handler({ ...createToolCallEvent(), toolCallId: "independent" }, context);
+      await settleStartedHooks();
+      held.finish("first", denial);
+      held.finish("second", { kind: "noop" });
+      const independent = await next;
+
+      // assert
+      const reason = `PreToolUse:Bash hook error: [${name}]: first reason`;
+      assert.deepStrictEqual(decision, { block: true, reason, terminate: true });
+      assert.deepStrictEqual(independent, { block: true, reason });
+      assert.deepStrictEqual(denial, { kind: "block", reason: "first reason", fromStderr: true });
+    });
+  }
+
+  test("an explicit stop wins over a prompt denial that ends the turn", async () => {
+    // arrange
+    const runtime = createHooksRuntime();
+    const generation = runtime.advanceGeneration();
+    const [judge, stop] = preToolUseEntries(["judge", "stop"]);
+    assert.ok(judge && stop);
+    setModelBucket(runtime, "PreToolUse", [
+      { ...judge, handlerDecl: { type: "prompt", prompt: "Check $ARGUMENTS" } },
+      stop,
+    ]);
+    const host = createNoticeHost("/workspace/prompt-stop");
+    const execute = createRecordingExecutor(
+      {
+        judge: { kind: "block", reason: "denied", endsTurn: true },
+        stop: { kind: "stop", stopReason: "halt" },
+      },
+      [],
+    );
+    const handler = compositeHandlerFor(runtime, "PreToolUse", generation, host.pi, execute);
+
+    // act
+    const decision = await handler(createToolCallEvent(), host.context);
+
+    // assert
+    assert.deepStrictEqual(decision, { block: true, reason: "halt", terminate: true });
+    assert.deepStrictEqual(host.capture.entries, [
+      hookNoticeEntry("PreToolUse:Bash hook stopped continuation: halt"),
+    ]);
+    host.capture.assertValid();
+  });
+
   test(
     "starts every matching hook before any finishes (D-CF5-09)",
     { timeout: 5_000 },
@@ -3796,6 +4027,178 @@ describe("parallel run and routing-order fold", () => {
 });
 
 describe("hook dedupe (D-CF5-10)", () => {
+  async function sharedPrompt() {
+    const runtime = createHooksRuntime();
+    const ctx = createExtensionContext("/workspace/shared");
+    runtime.recordProjectTrust(ctx.cwd, true);
+    Object.assign(ctx, { isProjectTrusted: () => true });
+    const routing = createHooksRouting(runtime, {
+      readHooksJson: () =>
+        Promise.resolve(
+          JSON.stringify({
+            hooks: { PreToolUse: [{ hooks: [{ type: "prompt", prompt: "Check" }] }] },
+          }),
+        ),
+    });
+    async function register(scope: RoutingEntry["scope"]) {
+      await routing.readAndCachePluginHooks({
+        scope,
+        marketplace: "catalog",
+        plugin: "target",
+        resolvedSource: asAbsolutePluginRoot("/plugins/target"),
+        hooksJsonPath: scope,
+        cwd: ctx.cwd,
+        logPrefix: "install",
+        options: resolveOptions(undefined),
+      });
+      routing.rebuildRoutingTables();
+    }
+
+    await register("project");
+    await register("user");
+    const [project, user] = runtime.getRoutingBucket("PreToolUse");
+    assert.ok(project?.scope === "project" && user?.scope === "user");
+    assert.notStrictEqual(project.handlerDecl, user.handlerDecl);
+    return { runtime, ctx, routing, register, project, user };
+  }
+
+  test("runs the last prompt owner once at the first position and checks its trust", async () => {
+    // arrange
+    const { runtime, ctx, project, user } = await sharedPrompt();
+    const [between] = preToolUseEntries(["between"]);
+    assert.ok(between);
+    const started: string[] = [];
+    const block = { kind: "block", reason: "checked" } as const;
+    function collect(bucket: RoutingEntry[]) {
+      return collectBucketOutcomes(
+        runtime,
+        bucket,
+        createToolCallEvent(),
+        ctx,
+        undefined,
+        () => true,
+        (entry) => {
+          started.push(`${entry.scope}/${entry.pluginId}`);
+          return Promise.resolve(block);
+        },
+      );
+    }
+
+    // act
+    const projectOnly = await collect([project]);
+    const userOnly = await collect([user]);
+    const both = await collect([project, between, user]);
+    Object.assign(ctx, { isProjectTrusted: () => false });
+    const trusted = await collect([project, user]);
+    const refused = await collect([user, project]);
+
+    // assert
+    assert.deepStrictEqual(projectOnly, [{ entry: project, result: block }]);
+    assert.deepStrictEqual(userOnly, [{ entry: user, result: block }]);
+    assert.deepStrictEqual(both, [
+      { entry: user, result: block },
+      { entry: between, result: block },
+    ]);
+    assert.deepStrictEqual(trusted, userOnly);
+    assert.deepStrictEqual(refused, [{ entry: project, result: { kind: "noop" } }]);
+    assert.deepStrictEqual(started, [
+      "project/target",
+      "user/target",
+      "user/target",
+      "user/between",
+      "user/target",
+    ]);
+  });
+
+  for (const replaced of ["project", "user"] as const) {
+    test(`checks the queued prompt's winning owner after replacement in the ${replaced} scope`, async () => {
+      // arrange
+      const { runtime, ctx, routing, register, user } = await sharedPrompt();
+      const busy = promptChecks("PreToolUse", 12);
+      setModelBucket(runtime, "PreToolUse", busy);
+      routing.rebuildRoutingTables();
+      const gate = deferred<HookExecResult>();
+      const started: string[] = [];
+      const block = { kind: "block", reason: "checked" } as const;
+
+      // act
+      const pending = collectBucketOutcomes(
+        runtime,
+        runtime.getRoutingBucket("PreToolUse"),
+        createToolCallEvent(),
+        ctx,
+        undefined,
+        () => true,
+        (entry) => {
+          started.push(`${entry.scope}/${entry.pluginId}`);
+          return gate.promise;
+        },
+      );
+      const initial = [...started];
+      routing.removePluginConfigFromCache(replaced, "catalog", "target");
+      await register(replaced);
+      gate.resolve(block);
+      const outcomes = await pending;
+
+      // assert
+      const first = busy.map((entry) => `user/${entry.pluginId}`).sort();
+      assert.deepStrictEqual(initial, first);
+      assert.deepStrictEqual(started, replaced === "user" ? first : [...first, "user/target"]);
+      assert.deepStrictEqual(outcomes.slice(12), [
+        { entry: user, result: replaced === "user" ? { kind: "noop" } : block },
+      ]);
+    });
+  }
+
+  test("keeps the first HTTP position with the last skill fields and a separate plugin root", async () => {
+    // arrange
+    const runtime = createHooksRuntime();
+    const handlerDecl = { type: "http", url: "http://127.0.0.1/check", timeout: 5 };
+    const plugin = {
+      ...createRoutingEntry({
+        pluginId: "demo",
+        claudeEvent: "PreToolUse",
+        rawMatcher: "Bash",
+        declarationIndex: 0,
+      }),
+      handlerDecl,
+    };
+    const other = { ...plugin, resolvedSource: asAbsolutePluginRoot("/plugins/other") };
+    const command = createRoutingEntry({
+      pluginId: "demo",
+      claudeEvent: "PreToolUse",
+      rawMatcher: "Bash",
+      declarationIndex: 1,
+    });
+    const skill = {
+      ...plugin,
+      declarationIndex: 2,
+      handlerDecl: { ...handlerDecl, headers: { "X-Copy": "last" }, timeout: 9 },
+      origin: { kind: "skill", skill: "review", start: 1, group: 0, handler: 0 } as const,
+    };
+
+    // act
+    const outcomes = await collectBucketOutcomes(
+      runtime,
+      [plugin, command, other, skill],
+      createToolCallEvent(),
+      createExtensionContext("/workspace/dedupe"),
+      undefined,
+      () => true,
+      () => Promise.resolve({ kind: "noop" }),
+    );
+
+    // assert
+    assert.deepStrictEqual(outcomes, [
+      {
+        entry: { ...plugin, handlerDecl: skill.handlerDecl, origin: skill.origin },
+        result: { kind: "noop" },
+      },
+      { entry: command, result: { kind: "noop" } },
+      { entry: other, result: { kind: "noop" } },
+    ]);
+  });
+
   function hookEntry(input: {
     readonly pluginId: string;
     readonly rawMatcher: string;
@@ -3884,6 +4287,647 @@ describe("hook dedupe (D-CF5-10)", () => {
       bucket.map((entry) => entry.handlerDecl),
     );
   });
+
+  test("D-RG10-03: runs a command that the plugin and its skill both declare once, with the skill copy's origin and fields", async () => {
+    // arrange
+    const runtime = createHooksRuntime();
+    const pluginCopy: RoutingEntry = {
+      ...hookEntry({ pluginId: "demo", rawMatcher: "Bash", declarationIndex: 0, timeout: 5 }),
+      handlerDecl: { type: "command", command: "guard ${CLAUDE_PLUGIN_DATA}", timeout: 5 },
+    };
+    const skillOrigin = { kind: "skill", skill: "guard", start: 1, group: 0, handler: 0 } as const;
+    const skillCopy: RoutingEntry = {
+      ...pluginCopy,
+      rawMatcher: "*",
+      matcher: parseMatcher("*"),
+      handlerDecl: { ...pluginCopy.handlerDecl, timeout: 9 },
+      origin: skillOrigin,
+    };
+    const other = hookEntry({
+      pluginId: "other",
+      rawMatcher: "Bash",
+      declarationIndex: 0,
+      timeout: 6,
+    });
+    const ran: Array<{ pluginId: string; rawMatcher: string; timeout: unknown; origin: unknown }> =
+      [];
+    const executor: HookExecutor = (entry) => {
+      ran.push({
+        pluginId: entry.pluginId,
+        rawMatcher: entry.rawMatcher,
+        timeout: entry.handlerDecl.timeout,
+        origin: entry.origin,
+      });
+      return Promise.resolve({ kind: "noop" });
+    };
+
+    const runBucket = (bucket: RoutingEntry[]): Promise<readonly unknown[]> =>
+      collectBucketOutcomes(
+        runtime,
+        bucket,
+        createToolCallEvent(),
+        createExtensionContext("/workspace/shared"),
+        undefined,
+        () => true,
+        executor,
+      );
+
+    // act
+    await runBucket([pluginCopy, other]);
+    await runBucket([pluginCopy, other, skillCopy]);
+
+    // assert
+    assert.deepStrictEqual(ran, [
+      { pluginId: "demo", rawMatcher: "Bash", timeout: 5, origin: PLUGIN_HOOK_ORIGIN },
+      { pluginId: "other", rawMatcher: "Bash", timeout: 6, origin: PLUGIN_HOOK_ORIGIN },
+      { pluginId: "demo", rawMatcher: "Bash", timeout: 9, origin: skillOrigin },
+      { pluginId: "other", rawMatcher: "Bash", timeout: 6, origin: PLUGIN_HOOK_ORIGIN },
+    ]);
+  });
+});
+
+describe("once hooks of a skill (D-RG10-03)", () => {
+  const onceHooks = {
+    PreToolUse: [
+      {
+        matcher: "Bash",
+        hooks: [
+          { type: "command", command: "setup", once: true },
+          { type: "command", command: "guard" },
+        ],
+      },
+    ],
+  };
+
+  function skillStart(runtime: HooksRuntime): SkillHooksInput {
+    return {
+      scope: "user",
+      marketplace: "dispatch-catalog",
+      pluginId: "demo",
+      skill: "review",
+      resolvedSource: asAbsolutePluginRoot("/plugins/demo"),
+      options: resolveOptions(undefined),
+      hooks: onceHooks,
+      cwd: "/workspace/once",
+      drops: runtime.pluginHookDrops(),
+    };
+  }
+
+  test("removes a skill's once HTTP hook after a successful reply", async (t) => {
+    // arrange
+    const { cwd } = await createHermeticEnvironment(t, "dispatch-http-skill-");
+    const requests: Array<string | undefined> = [];
+    const server = createServer((request, response) => {
+      requests.push(request.url);
+      request.resume();
+      response.end("{}");
+    });
+    server.listen(0, "127.0.0.1");
+    await once(server, "listening");
+    t.after(() => server[Symbol.asyncDispose]());
+    const address = server.address();
+    assert.ok(address && typeof address !== "string");
+    const url = `http://127.0.0.1:${address.port}/skill`;
+    const runtime = createHooksRuntime();
+    const routing = createHooksRouting(runtime, {
+      readHooksJson: () => Promise.reject(new Error("unexpected read")),
+    });
+    const hooks = { PreToolUse: [{ matcher: "Bash", hooks: [{ type: "http", url, once: true }] }] };
+    routing.startSkillHooks({ ...skillStart(runtime), cwd, hooks });
+    const context = createExtensionContext(cwd);
+    function collect() {
+      return collectBucketOutcomes(
+        runtime,
+        runtime.getRoutingBucket("PreToolUse"),
+        createToolCallEvent(),
+        context,
+        undefined,
+        () => true,
+      );
+    }
+
+    // act
+    const first = await collect();
+    const second = await collect();
+
+    // assert
+    assert.deepStrictEqual(
+      first.map(({ result }) => result),
+      [{ kind: "noop", succeeded: true }],
+    );
+    assert.deepStrictEqual(second, []);
+    assert.deepStrictEqual(requests, ["/skill"]);
+  });
+
+  function startedRouting(): { readonly runtime: HooksRuntime; readonly routing: HooksRouting } {
+    const runtime = createHooksRuntime();
+    runtime.advanceGeneration();
+    const routing = createHooksRouting(runtime, {
+      readHooksJson: () => Promise.reject(new Error("no hooks file is read")),
+    });
+    routing.startSkillHooks(skillStart(runtime));
+    return { runtime, routing };
+  }
+
+  function preToolUseHandler(
+    runtime: HooksRuntime,
+    executor: HookExecutor,
+  ): (event: ToolCallEvent) => Promise<unknown> {
+    const handler = compositeHandlerFor(
+      runtime,
+      "PreToolUse",
+      runtime.currentGeneration(),
+      undefined,
+      executor,
+    );
+    return (event) => handler(event, createExtensionContext("/workspace/once"));
+  }
+
+  /** An executor that holds each hook's run until the case finishes it by its command. */
+  function createCommandHeldExecutor(started: string[]): {
+    readonly executor: HookExecutor;
+    readonly finish: (command: string, result: HookExecResult) => void;
+  } {
+    const pending = new Map<string, (result: HookExecResult) => void>();
+    return {
+      executor: (entry) => {
+        const command = String(entry.handlerDecl.command);
+        started.push(command);
+        return new Promise((resolve) => {
+          pending.set(command, resolve);
+        });
+      },
+      finish: (command, result) => {
+        finishDeferredExecution(pending.get(command), result);
+      },
+    };
+  }
+
+  function routedSkillHooks(runtime: HooksRuntime): unknown[] {
+    return runtime
+      .getRoutingBucket("PreToolUse")
+      .map((entry) => [
+        entry.handlerDecl.command,
+        entry.origin.kind === "skill" && entry.origin.start,
+      ]);
+  }
+
+  function spentSlots(runtime: HooksRuntime): unknown[] {
+    return Array.from(runtime.skillHookShares.values(), (share) => [
+      share.start,
+      Array.from(share.spent),
+    ]);
+  }
+
+  test("D-RG10-03: runs a skill's once hook for the first event only, after its run succeeded", async () => {
+    // arrange
+    const { runtime } = startedRouting();
+    const ran: string[] = [];
+    const runEvent = preToolUseHandler(runtime, (entry) => {
+      ran.push(String(entry.handlerDecl.command));
+      return Promise.resolve({ kind: "noop", succeeded: true });
+    });
+
+    // act
+    await runEvent(createToolCallEvent());
+    await runEvent(createToolCallEvent());
+
+    // assert
+    assert.deepStrictEqual(ran, ["setup", "guard", "guard"]);
+    assert.deepStrictEqual(spentSlots(runtime), [[1, ["PreToolUse|0|0"]]]);
+    assert.deepStrictEqual(routedSkillHooks(runtime), [["guard", 1]]);
+  });
+
+  test("D-RG10-03: keeps a skill's once hook whose run is not marked as a success", async () => {
+    // arrange
+    const { runtime } = startedRouting();
+    const ran: string[] = [];
+    const runEvent = preToolUseHandler(runtime, (entry) => {
+      ran.push(String(entry.handlerDecl.command));
+      return Promise.resolve({ kind: "noop" });
+    });
+
+    // act
+    await runEvent(createToolCallEvent());
+    await runEvent(createToolCallEvent());
+
+    // assert
+    assert.deepStrictEqual(ran, ["setup", "guard", "setup", "guard"]);
+    assert.deepStrictEqual(spentSlots(runtime), [[1, []]]);
+  });
+
+  test("D-RG10-03: a spend during an event leaves the event's other hooks running and folded", async () => {
+    // arrange
+    const { runtime } = startedRouting();
+    const started: string[] = [];
+    const held = createCommandHeldExecutor(started);
+    const runEvent = preToolUseHandler(runtime, held.executor);
+
+    // act
+    const pending = runEvent(createToolCallEvent());
+    await settleStartedHooks();
+    held.finish("setup", { kind: "noop", succeeded: true });
+    await settleStartedHooks();
+    const bucketAfterSpend = routedSkillHooks(runtime);
+    held.finish("guard", { kind: "block", reason: "not now" });
+    const output = await pending;
+
+    // assert
+    assert.deepStrictEqual(started, ["setup", "guard"]);
+    assert.deepStrictEqual(bucketAfterSpend, [["guard", 1]]);
+    assert.deepStrictEqual(output, {
+      block: true,
+      reason: "PreToolUse:Bash hook error: not now",
+    });
+  });
+
+  test("D-RG10-03: a run that ends after a rebuild that kept the share, with the generation advanced, spends its slot", async () => {
+    // arrange
+    const { runtime, routing } = startedRouting();
+    const held = createCommandHeldExecutor([]);
+    const runEvent = preToolUseHandler(runtime, held.executor);
+
+    // act
+    const pending = runEvent(createToolCallEvent());
+    await settleStartedHooks();
+    runtime.advanceGeneration();
+    routing.rebuildRoutingTables();
+    held.finish("setup", { kind: "noop", succeeded: true });
+    held.finish("guard", { kind: "noop", succeeded: true });
+    await pending;
+
+    // assert
+    assert.deepStrictEqual(spentSlots(runtime), [[1, ["PreToolUse|0|0"]]]);
+    assert.deepStrictEqual(routedSkillHooks(runtime), [["guard", 1]]);
+  });
+
+  test("D-RG10-03: a run that ends after a second start of the skill leaves the new start armed", async () => {
+    // arrange
+    const { runtime, routing } = startedRouting();
+    const started: string[] = [];
+    const held = createCommandHeldExecutor(started);
+    const runEvent = preToolUseHandler(runtime, held.executor);
+
+    // act
+    const pending = runEvent(createToolCallEvent());
+    await settleStartedHooks();
+    routing.startSkillHooks(skillStart(runtime));
+    held.finish("setup", { kind: "noop", succeeded: true });
+    held.finish("guard", { kind: "noop", succeeded: true });
+    await pending;
+
+    // assert
+    assert.deepStrictEqual(spentSlots(runtime), [[2, []]]);
+    assert.deepStrictEqual(routedSkillHooks(runtime), [
+      ["setup", 2],
+      ["guard", 2],
+    ]);
+  });
+
+  function sharedCommandHooks(once: boolean): unknown {
+    return {
+      PreToolUse: [
+        {
+          matcher: "Bash",
+          hooks: [{ type: "command", command: "shared", ...(once ? { once: true } : {}) }],
+        },
+      ],
+    };
+  }
+
+  /** Starts the skills `first` and `second` of one plugin, each declaring the command `shared`. */
+  function startedSharedCommand(firstOnce: boolean, secondOnce: boolean): HooksRuntime {
+    const { runtime, routing } = startedRouting();
+    routing.endSkillHooks("user", "review");
+    routing.startSkillHooks({
+      ...skillStart(runtime),
+      skill: "first",
+      hooks: sharedCommandHooks(firstOnce),
+    });
+    routing.startSkillHooks({
+      ...skillStart(runtime),
+      skill: "second",
+      hooks: sharedCommandHooks(secondOnce),
+    });
+    return runtime;
+  }
+
+  /** Runs `events` tool calls, each skill run a success, and gives each run's command and owner. */
+  async function runSharedEvents(runtime: HooksRuntime, events: number): Promise<string[][]> {
+    const ran: string[][] = [];
+    const runEvent = preToolUseHandler(runtime, (entry) => {
+      const owner = entry.origin.kind === "skill" ? entry.origin.skill : "plugin";
+      ran.push([String(entry.handlerDecl.command), owner]);
+      return Promise.resolve(
+        entry.origin.kind === "skill" ? { kind: "noop", succeeded: true } : { kind: "noop" },
+      );
+    });
+    for (let event = 0; event < events; event += 1) {
+      await runEvent(createToolCallEvent());
+    }
+
+    return ran;
+  }
+
+  test("D-CF5-10: a merge spends only the later skill's once copy and runs the earlier copy once per event", async () => {
+    // arrange
+    const runtime = startedSharedCommand(false, true);
+
+    // act
+    const ran = await runSharedEvents(runtime, 3);
+
+    // assert
+    assert.deepStrictEqual(ran, [
+      ["shared", "second"],
+      ["shared", "first"],
+      ["shared", "first"],
+    ]);
+    assert.deepStrictEqual(spentSlots(runtime), [
+      [2, []],
+      [3, ["PreToolUse|0|0"]],
+    ]);
+  });
+
+  test("D-CF5-10: a merge spends only the earlier skill's once copy and runs the later copy once per event", async () => {
+    // arrange
+    const runtime = startedSharedCommand(true, false);
+
+    // act
+    const ran = await runSharedEvents(runtime, 3);
+
+    // assert
+    assert.deepStrictEqual(ran, [
+      ["shared", "second"],
+      ["shared", "second"],
+      ["shared", "second"],
+    ]);
+    assert.deepStrictEqual(spentSlots(runtime), [
+      [2, ["PreToolUse|0|0"]],
+      [3, []],
+    ]);
+  });
+
+  test("D-CF5-10: a merge of two skills' once copies spends both at its first success", async () => {
+    // arrange
+    const runtime = startedSharedCommand(true, true);
+
+    // act
+    const ran = await runSharedEvents(runtime, 2);
+
+    // assert
+    assert.deepStrictEqual(ran, [["shared", "second"]]);
+    assert.deepStrictEqual(spentSlots(runtime), [
+      [2, ["PreToolUse|0|0"]],
+      [3, ["PreToolUse|0|0"]],
+    ]);
+    assert.deepStrictEqual(routedSkillHooks(runtime), []);
+  });
+
+  test("D-CF5-17: a plugin copy merged with a skill's once copy stays and runs once per event", async () => {
+    // arrange
+    const runtime = startedSharedCommand(false, true);
+    const [, secondCopy] = runtime.getRoutingBucket("PreToolUse");
+    assert.ok(secondCopy !== undefined);
+    const pluginCopy: RoutingEntry = { ...secondCopy, origin: PLUGIN_HOOK_ORIGIN };
+    runtime.setRoutingBucket("PreToolUse", [pluginCopy, secondCopy]);
+
+    // act
+    const ran = await runSharedEvents(runtime, 3);
+
+    // assert
+    assert.deepStrictEqual(ran, [
+      ["shared", "second"],
+      ["shared", "plugin"],
+      ["shared", "plugin"],
+    ]);
+    assert.deepStrictEqual(runtime.getRoutingBucket("PreToolUse"), [pluginCopy]);
+  });
+
+  test("spends both skill copies only after the winning agent succeeds", async () => {
+    // arrange
+    const runtime = startedSharedCommand(true, true);
+    const agents = runtime.getRoutingBucket("PreToolUse").map((entry) => ({
+      ...entry,
+      handlerDecl: { type: "agent", prompt: "Check once", once: true },
+    }));
+    runtime.setRoutingBucket("PreToolUse", agents);
+    const owners: string[] = [];
+    let decision: HookExecResult = { kind: "block", reason: "denied" };
+    const run = preToolUseHandler(runtime, (entry) => {
+      assert.strictEqual(entry.origin.kind, "skill");
+      owners.push(entry.origin.skill);
+      return Promise.resolve(decision);
+    });
+
+    // act
+    await run(createToolCallEvent());
+    decision = { kind: "noop", failure: { kind: "agent", cause: "timeout" } };
+    await run(createToolCallEvent());
+    const beforeSuccess = spentSlots(runtime);
+    decision = { kind: "noop", succeeded: true };
+    await run(createToolCallEvent());
+    await run(createToolCallEvent());
+
+    // assert
+    assert.deepStrictEqual(owners, ["second", "second", "second"]);
+    assert.deepStrictEqual(beforeSuccess, [
+      [2, []],
+      [3, []],
+    ]);
+    assert.deepStrictEqual(spentSlots(runtime), [
+      [2, ["PreToolUse|0|0"]],
+      [3, ["PreToolUse|0|0"]],
+    ]);
+    assert.deepStrictEqual(runtime.getRoutingBucket("PreToolUse"), []);
+  });
+
+  test("D-RG10-03: a once agent hook that one check spends keeps the refusal of a check still running", async () => {
+    // arrange
+    const { runtime } = startedRouting();
+    const agents = runtime.getRoutingBucket("PreToolUse").map((entry) => ({
+      ...entry,
+      rawMatcher: "Edit",
+      matcher: { kind: "match-all" as const },
+      handlerDecl: { type: "agent", prompt: "Check once", once: true },
+    }));
+    runtime.setRoutingBucket("PreToolUse", agents.slice(0, 1));
+    const refusal = deferred<HookExecResult>();
+    const authority: unknown[] = [];
+    let checks = 0;
+    const run = preToolUseHandler(runtime, async (entry) => {
+      checks += 1;
+      if (checks === 1) {
+        return { kind: "noop", succeeded: true };
+      }
+
+      const result = await refusal.promise;
+      authority.push(entry.isCurrentRegistration?.());
+      return result;
+    });
+
+    // act
+    const pending = run({
+      type: "tool_call",
+      toolCallId: "edit-1",
+      toolName: "edit",
+      input: {
+        path: "notes.txt",
+        edits: [
+          { oldText: "first", newText: "one" },
+          { oldText: "second", newText: "two" },
+        ],
+      },
+    });
+    await new Promise((resolve) => setImmediate(resolve));
+    const spent = spentSlots(runtime);
+    refusal.resolve({ kind: "block", reason: "denied" });
+    const decision = await pending;
+
+    // assert
+    assert.strictEqual(checks, 2);
+    assert.deepStrictEqual(spent, [[1, ["PreToolUse|0|0"]]]);
+    assert.deepStrictEqual(authority, [true]);
+    assert.deepStrictEqual(decision, {
+      block: true,
+      reason: "PreToolUse:Edit hook error: denied",
+    });
+  });
+
+  test("D-RG10-03: a dropped skill ends its agent check that is still running", async () => {
+    // arrange
+    const { runtime } = startedRouting();
+    runtime.setRoutingBucket(
+      "PreToolUse",
+      runtime.getRoutingBucket("PreToolUse").map((entry) => ({
+        ...entry,
+        handlerDecl: { type: "agent", prompt: "Check once", once: true },
+      })),
+    );
+    const refusal = deferred<HookExecResult>();
+    const run = preToolUseHandler(runtime, () => refusal.promise);
+
+    // act
+    const pending = run(createToolCallEvent());
+    runtime.skillHookShares.clear();
+    refusal.resolve({ kind: "block", reason: "denied" });
+    const decision = await pending;
+
+    // assert
+    assert.strictEqual(decision, undefined);
+  });
+
+  test("D-CF5-10: dedupe records each skill copy with once on the merged entry, the first copy included", async () => {
+    // arrange
+    const runtime = createHooksRuntime();
+    runtime.advanceGeneration();
+    const base = createRoutingEntry({
+      pluginId: "demo",
+      claudeEvent: "PreToolUse",
+      rawMatcher: "Bash",
+      declarationIndex: 0,
+    });
+    const onceDecl = { type: "command", command: "shared", once: true };
+    const plainDecl = { type: "command", command: "shared" };
+    const firstOrigin = { kind: "skill", skill: "first", start: 1, group: 0, handler: 0 } as const;
+    const secondOrigin = {
+      kind: "skill",
+      skill: "second",
+      start: 2,
+      group: 0,
+      handler: 0,
+    } as const;
+    const thirdOrigin = { kind: "skill", skill: "third", start: 3, group: 1, handler: 2 } as const;
+    const merges: unknown[] = [];
+
+    // act
+    await collectBucketOutcomes(
+      runtime,
+      [
+        { ...base, handlerDecl: onceDecl, origin: firstOrigin },
+        { ...base, handlerDecl: plainDecl, origin: secondOrigin },
+        { ...base, handlerDecl: onceDecl, origin: thirdOrigin },
+      ],
+      createToolCallEvent(),
+      createExtensionContext("/workspace/once"),
+      undefined,
+      () => true,
+      (entry) => {
+        merges.push({
+          origin: entry.origin,
+          onceCopies: "onceCopies" in entry ? entry.onceCopies : "none",
+        });
+        return Promise.resolve({ kind: "noop" });
+      },
+    );
+
+    // assert
+    assert.deepStrictEqual(merges, [
+      { origin: thirdOrigin, onceCopies: [firstOrigin, thirdOrigin] },
+    ]);
+  });
+
+  test("D-CF5-17: dedupe records no once copies on a merge of plugin copies", async () => {
+    // arrange
+    const runtime = createHooksRuntime();
+    runtime.advanceGeneration();
+    const base = createRoutingEntry({
+      pluginId: "demo",
+      claudeEvent: "PreToolUse",
+      rawMatcher: "Bash",
+      declarationIndex: 0,
+    });
+    const onceDecl = { type: "command", command: "shared", once: true };
+    const merges: unknown[] = [];
+
+    // act
+    await collectBucketOutcomes(
+      runtime,
+      [
+        { ...base, handlerDecl: onceDecl },
+        { ...base, handlerDecl: onceDecl },
+      ],
+      createToolCallEvent(),
+      createExtensionContext("/workspace/once"),
+      undefined,
+      () => true,
+      (entry) => {
+        merges.push("onceCopies" in entry);
+        return Promise.resolve({ kind: "noop" });
+      },
+    );
+
+    // assert
+    assert.deepStrictEqual(merges, [false]);
+  });
+
+  test("D-RG10-03: two overlapping successful runs of a once hook spend its slot once", async () => {
+    // arrange
+    const { runtime } = startedRouting();
+    const finishes: Array<(result: HookExecResult) => void> = [];
+    const runEvent = preToolUseHandler(runtime, (entry) =>
+      entry.handlerDecl.command === "setup"
+        ? new Promise((resolve) => {
+            finishes.push(resolve);
+          })
+        : Promise.resolve({ kind: "noop" }),
+    );
+
+    // act
+    const firstEvent = runEvent(createToolCallEvent());
+    const secondEvent = runEvent(createToolCallEvent());
+    await settleStartedHooks();
+    const overlappingRuns = finishes.length;
+    for (const finish of finishes) {
+      finish({ kind: "noop", succeeded: true });
+    }
+
+    await Promise.all([firstEvent, secondEvent]);
+
+    // assert
+    assert.strictEqual(overlappingRuns, 2);
+    assert.deepStrictEqual(spentSlots(runtime), [[1, ["PreToolUse|0|0"]]]);
+    assert.deepStrictEqual(routedSkillHooks(runtime), [["guard", 1]]);
+  });
 });
 
 /**
@@ -3899,6 +4943,18 @@ function createProxyRuleView(applies: boolean, log: string[]): HookToolView {
     proxyRuleApplies: () => {
       log.push("proxyRuleApplies");
       return applies;
+    },
+    agentTool: (piName) => {
+      log.push(`agentTool ${piName}`);
+      return Promise.resolve(false);
+    },
+    agentToolProof: (piName) => {
+      log.push(`agentToolProof ${piName}`);
+      return Promise.resolve("foreign");
+    },
+    workflowToolProof: (piName) => {
+      log.push(`workflowToolProof ${piName}`);
+      return Promise.resolve("foreign");
     },
   };
 }
@@ -4896,6 +5952,81 @@ describe("hook notices (HOOK-05 / D-CF5-14)", () => {
 
 const EXIT_FAILURE = { kind: "noop", failure: { kind: "exit", stderr: "boom\n" } } as const;
 
+describe("showOutcomeNotices (HEVT-03 / D-RG3-05)", () => {
+  const LABEL = "PostModelSwitch:claude-opus-4-6";
+
+  for (const { name, results, notices, debug } of [
+    {
+      name: "a system message after the label",
+      results: { speaker: { kind: "noop", systemMessage: "switched" } },
+      notices: ["PostModelSwitch:claude-opus-4-6 says: switched"],
+      debug: [],
+    },
+    {
+      name: "the stderr of an exit 2 as the hook error",
+      results: { guard: { kind: "block", reason: "nope", fromStderr: true } },
+      notices: ["PostModelSwitch:claude-opus-4-6 hook error: [printf guard]: nope"],
+      debug: [],
+    },
+    {
+      name: "no notice and one debug line for a JSON block decision",
+      results: { guard: { kind: "block", reason: "no" } },
+      notices: [],
+      debug: ["[hooks] dispatch: 1 PostModelSwitch block decision(s) ignored"],
+    },
+    {
+      name: "no notice for a hook that stops",
+      results: { stopper: { kind: "stop", stopReason: "halt" } },
+      notices: [],
+      debug: [],
+    },
+    {
+      name: "the failure notice of a hook that exited with an error",
+      results: { failer: EXIT_FAILURE },
+      notices: [
+        "PostModelSwitch:claude-opus-4-6 hook error: Failed with non-blocking status code: boom",
+      ],
+      debug: [],
+    },
+  ] satisfies ReadonlyArray<{
+    readonly name: string;
+    readonly results: Readonly<Record<string, HookExecResult>>;
+    readonly notices: readonly string[];
+    readonly debug: readonly string[];
+  }>) {
+    test(`shows ${name}`, (t) => {
+      // arrange
+      const debugLines = observeHookDebug(t);
+      const runtime = createHooksRuntime();
+      const host = createNoticeHost("/workspace/model-switch-notices");
+      const outcomes = Object.entries<HookExecResult>(results).map(
+        ([pluginId, result], declarationIndex) => ({
+          entry: createRoutingEntry({
+            pluginId,
+            claudeEvent: "PostModelSwitch",
+            rawMatcher: "",
+            declarationIndex,
+          }),
+          result,
+        }),
+      );
+
+      // act
+      showOutcomeNotices(runtime, host.context, host.pi, "PostModelSwitch", LABEL, outcomes);
+
+      // assert
+      assert.deepStrictEqual(
+        {
+          entries: host.capture.entries,
+          debug: debugLines().filter((line) => line.startsWith("[hooks]")),
+        },
+        { entries: notices.map((text) => hookNoticeEntry(text)), debug },
+      );
+      host.capture.assertValid();
+    });
+  }
+});
+
 describe("failure notices (D-PG5-10 / D-PG5-12)", () => {
   const SESSION_START = { source: "startup" } satisfies ClaudeSessionStartEvent;
   const SESSION_END = { reason: "clear" } satisfies ClaudeSessionEndEvent;
@@ -5067,7 +6198,129 @@ const MISSING_SCRIPT_STDERR =
   "python3: can't open file '/x/gone.py': [Errno 2] No such file or directory\n";
 // The em dash (U+2014) of the missing-script notice, escaped because the
 // fix-unicode-dashes hook rewrites a literal one.
-const MISSING_SCRIPT_NOTICE = `UserPromptSubmit hook error: Hook script appears to be missing \u2014 "printf gone" exited 2 with: ${MISSING_SCRIPT_STDERR.trim()}. Treating as non-blocking. Run /claude:plugin reinstall gone@dispatch-catalog --scope user to reinstall it.`;
+const MISSING_SCRIPT_NOTICE = `UserPromptSubmit hook error: Hook script appears to be missing \u2014 "printf gone" exited 2 with: ${MISSING_SCRIPT_STDERR.trim()}. Treating as non-blocking. Run /claude:plugin reinstall gone@dispatch-catalog --scope user --keep-data to reinstall it.`;
+
+// The runtime of a foreground child whose main session is `main` (D-FCH-02).
+function foregroundRuntime(main?: HooksHost): HooksRuntime {
+  const runtime = createHooksRuntime({
+    foreground: {
+      root: { sessionId: "main-session", transcriptPath: "/sessions/main.jsonl" },
+      projectFolder: "/workspace/main",
+      claudeAgent: () => "Explore",
+      host: () => main,
+      isOpen: () => true,
+      marks: { started: false, ended: false },
+      ended: new AbortController().signal,
+    },
+  });
+  runtime.advanceGeneration();
+  return runtime;
+}
+
+describe("notices of a foreground child (D-FCH-02)", () => {
+  const SPOKEN = "PreToolUse:Bash says: checked";
+  const FAILED = "PreToolUse:Bash hook error: Failed with non-blocking status code: boom";
+
+  // Runs a hook that speaks and a hook that fails before a call of the child.
+  function callWithNotices(
+    runtime: HooksRuntime,
+    child: Pick<HooksHost, "pi"> & { readonly context: ExtensionContext },
+  ): Promise<CompositeReturnFor<"PreToolUse">> {
+    runtime.setRoutingBucket(
+      "PreToolUse",
+      ["speaker", "failer"].map((pluginId, declarationIndex) =>
+        createRoutingEntry({
+          pluginId,
+          claudeEvent: "PreToolUse",
+          rawMatcher: "Bash",
+          declarationIndex,
+        }),
+      ),
+    );
+    return compositeHandlerFor(
+      runtime,
+      "PreToolUse",
+      runtime.currentGeneration(),
+      child.pi,
+      createRecordingExecutor(
+        { speaker: { kind: "noop", systemMessage: "checked" }, failer: EXIT_FAILURE },
+        [],
+      ),
+    )(createToolCallEvent(), child.context);
+  }
+
+  const notified = [SPOKEN, FAILED].map((text) => ({ text, severity: "info" }));
+  const entries = [SPOKEN, FAILED].map((text) => hookNoticeEntry(text));
+  for (const { mode, shown } of [
+    { mode: "tui", shown: { notified, entries: [] } },
+    { mode: "print", shown: { notified, entries: [] } },
+    { mode: "json", shown: { notified: [], entries } },
+    { mode: "rpc", shown: { notified: [], entries } },
+  ]) {
+    test(`D-FCH-02: a child's tool hooks show each notice once in a main session in ${mode} mode`, async () => {
+      // arrange
+      const mainNotified: unknown[] = [];
+      const main = createNoticeHost("/workspace/main");
+      const child = createNoticeHost("/workspace/child");
+      const mainContext = {
+        mode,
+        ui: {
+          notify(text: string, severity?: string): void {
+            mainNotified.push({ text, severity });
+          },
+        },
+      } as unknown as ExtensionContext;
+      const runtime = foregroundRuntime({ pi: main.pi, ctx: mainContext });
+
+      // act
+      const output = await callWithNotices(runtime, child);
+
+      // assert
+      assert.strictEqual(output, undefined);
+      assert.deepStrictEqual({ notified: mainNotified, entries: main.capture.entries }, shown);
+      assert.deepStrictEqual(child.capture.entries, []);
+      child.capture.assertValid();
+    });
+  }
+
+  for (const { title, lost, main } of [
+    {
+      title: "the main session's context is stale",
+      lost: "main session replaced",
+      main: {
+        pi: { getAllTools: () => [], getCommands: () => [] },
+        ctx: {
+          get mode(): never {
+            throw new Error("main session replaced");
+          },
+        },
+      } as unknown as HooksHost,
+    },
+    { title: "the main session closed", lost: "no ui in the child", main: undefined },
+  ]) {
+    test(`D-FCH-02: a child's call goes on and loses its notices with one debug line when ${title}`, async (t) => {
+      // arrange
+      const diagnostics = captureDebugLog(t);
+      const child = {
+        pi: { getAllTools: () => [], getCommands: () => [] } as unknown as ExtensionAPI,
+        context: Object.defineProperties(createExtensionContext("/workspace/child"), {
+          ui: {
+            get: (): never => {
+              throw new Error("no ui in the child");
+            },
+          },
+        }),
+      };
+
+      // act
+      const output = await callWithNotices(foregroundRuntime(main), child);
+
+      // assert
+      assert.strictEqual(output, undefined);
+      assert.deepStrictEqual(diagnostics, [`[hooks] dispatch: hook notice failed: ${lost}`]);
+    });
+  }
+});
 
 describe("missing-script notices (D-PG5-08 / D-PG5-11)", () => {
   const missing = {
@@ -5160,6 +6413,25 @@ describe("failureNotices for the Stop event (D-PG5-10)", () => {
   });
 });
 
+describe("failureNotices for the subagent events (HEVT-05, HEVT-06)", () => {
+  for (const event of ["SubagentStart", "SubagentStop"] as const) {
+    test(`builds a ${event} hook's failure notice with its label`, () => {
+      // arrange
+      const [entry] = routedEntries(event, ["failer"]);
+      assert.ok(entry !== undefined);
+      const label = `${event}:demo:reviewer`;
+
+      // act
+      const notices = failureNotices(event, label, [{ entry, result: EXIT_FAILURE }]);
+
+      // assert
+      assert.deepStrictEqual(notices, [
+        { text: `${label} hook error: Failed with non-blocking status code: boom` },
+      ]);
+    });
+  }
+});
+
 const SPAWN_FAILURE = {
   kind: "noop",
   failure: { kind: "spawn", error: "spawn guard.sh ENOENT" },
@@ -5197,6 +6469,318 @@ async function promptNotices(
   host.capture.assertValid();
   return host.capture.entries;
 }
+
+describe("HTTP failure notices", () => {
+  const url = "https://user:pass@hooks.example/guard?trace=hidden#private";
+  const text = "UserPromptSubmit hook error: HTTP 500 from https://hooks.example/guard";
+
+  test("shows the HTTP failure on each prompt", async () => {
+    // arrange
+    const runtime = createHooksRuntime();
+    runtime.advanceGeneration();
+    const entries = promptEntries(["guard"]).map((entry) => ({
+      ...entry,
+      handlerDecl: { type: "http", url },
+    }));
+    runtime.setRoutingBucket("UserPromptSubmit", entries);
+    const guard = {
+      kind: "noop",
+      failure: { kind: "http", error: `HTTP 500 from ${url}` },
+    } satisfies HookExecResult;
+
+    // act
+    const notices = await promptNotices(runtime, { guard }, 2);
+
+    // assert
+    assert.deepStrictEqual(notices, [hookNoticeEntry(text), hookNoticeEntry(text)]);
+  });
+
+  test("shows duplicate HTTP outcomes once per hook on the same event", () => {
+    // arrange
+    const entry = createRoutingEntry({
+      pluginId: "guard",
+      claudeEvent: "UserPromptSubmit",
+      rawMatcher: "",
+      declarationIndex: 0,
+    });
+    const outcome = {
+      entry: { ...entry, handlerDecl: { type: "http", url } },
+      result: {
+        kind: "noop",
+        failure: { kind: "http", error: `HTTP 500 from ${url}` },
+      } satisfies HookExecResult,
+    };
+
+    // act
+    const notices = failureNotices("UserPromptSubmit", "UserPromptSubmit", [outcome, outcome]);
+
+    // assert
+    assert.deepStrictEqual(notices, [{ text }]);
+  });
+});
+
+const MCP_FAILURE = {
+  kind: "noop",
+  failure: { kind: "mcp", error: "MCP server 'ghost' not connected" },
+} as const;
+
+function mcpToolEntry(
+  claudeEvent: BucketAEvent,
+  hook: { readonly pluginId: string; readonly server: string; readonly tool: string },
+): RoutingEntry {
+  const { pluginId, server, tool } = hook;
+  return {
+    ...createRoutingEntry({ pluginId, claudeEvent, rawMatcher: "Bash", declarationIndex: 0 }),
+    handlerDecl: { type: "mcp_tool", server, tool },
+  };
+}
+
+const GUARD_FAILURE = "PreToolUse:Bash hook error: MCP server 'ghost' not connected";
+const DEMO_UNCHECKED = `A hook of the "demo" plugin gave no usable answer, so it didn't check this action.`;
+
+function guardRuntime(entries: RoutingEntry[]): HooksRuntime {
+  const runtime = createHooksRuntime();
+  runtime.advanceGeneration();
+  runtime.setRoutingBucket("PreToolUse", entries);
+  return runtime;
+}
+
+// Runs the PreToolUse handler of `runtime` for `calls` tool calls and returns
+// the entries of every notice the runs show.
+async function guardNotices(
+  runtime: HooksRuntime,
+  results: Readonly<Record<string, HookExecResult>>,
+  calls: number,
+): Promise<readonly unknown[]> {
+  const host = createNoticeHost("/workspace/unchecked-actions");
+  const handler = compositeHandlerFor(
+    runtime,
+    "PreToolUse",
+    runtime.currentGeneration(),
+    host.pi,
+    createRecordingExecutor(results, []),
+  );
+  for (let call = 0; call < calls; call += 1) {
+    await handler(createToolCallEvent(), host.context);
+  }
+
+  host.capture.assertValid();
+  return host.capture.entries;
+}
+
+describe("MCP tool failure notices (D-RG14-05)", () => {
+  test("shows the cause of a failed PostToolUse hook on each call", async () => {
+    // arrange
+    const runtime = createHooksRuntime();
+    runtime.advanceGeneration();
+    runtime.setRoutingBucket("PostToolUse", [
+      mcpToolEntry("PostToolUse", { pluginId: "demo", server: "ghost", tool: "echo" }),
+    ]);
+    const host = createNoticeHost("/workspace/mcp-failures");
+    const handler = toolResultCompositeHandler(
+      runtime,
+      runtime.currentGeneration(),
+      host.pi,
+      createRecordingExecutor({ demo: MCP_FAILURE }, []),
+    );
+
+    // act
+    await handler(createToolResultEvent(false), host.context);
+    await handler(createToolResultEvent(false), host.context);
+
+    // assert
+    const notice = hookNoticeEntry("PostToolUse:Bash hook error: MCP server 'ghost' not connected");
+    assert.deepStrictEqual(host.capture.entries, [notice, notice]);
+    host.capture.assertValid();
+  });
+
+  test("adds the line about the unchecked action to a plugin guard's first failure only", async () => {
+    // arrange
+    const runtime = guardRuntime([
+      mcpToolEntry("PreToolUse", { pluginId: "demo", server: "ghost", tool: "echo" }),
+    ]);
+
+    // act
+    const notices = await guardNotices(runtime, { demo: MCP_FAILURE }, 2);
+
+    // assert
+    assert.deepStrictEqual(notices, [
+      hookNoticeEntry(`${GUARD_FAILURE}\n${DEMO_UNCHECKED}`),
+      hookNoticeEntry(GUARD_FAILURE),
+    ]);
+  });
+
+  test("names no plugin in the line about a skill guard's unchecked action", async () => {
+    // arrange
+    const runtime = guardRuntime([
+      {
+        ...mcpToolEntry("PreToolUse", { pluginId: "demo", server: "ghost", tool: "echo" }),
+        origin: { kind: "skill", skill: "review", start: 1, group: 0, handler: 0 },
+      },
+    ]);
+
+    // act
+    const notices = await guardNotices(runtime, { demo: MCP_FAILURE }, 2);
+
+    // assert
+    assert.deepStrictEqual(notices, [
+      hookNoticeEntry(
+        `${GUARD_FAILURE}\nA hook gave no usable answer, so it didn't check this action.`,
+      ),
+      hookNoticeEntry(GUARD_FAILURE),
+    ]);
+  });
+
+  test("adds the line once for each owner, server and tool", async () => {
+    // arrange
+    const guard = mcpToolEntry("PreToolUse", { pluginId: "demo", server: "ghost", tool: "echo" });
+    const guards = [
+      guard,
+      { ...guard, handlerDecl: { ...guard.handlerDecl, input: { strict: true } } },
+      mcpToolEntry("PreToolUse", { pluginId: "demo", server: "ghost", tool: "scan" }),
+      mcpToolEntry("PreToolUse", { pluginId: "demo", server: "other", tool: "echo" }),
+      mcpToolEntry("PreToolUse", { pluginId: "extra", server: "ghost", tool: "echo" }),
+    ];
+    const runtime = guardRuntime([]);
+
+    // act
+    const notices: unknown[] = [];
+    for (const entry of guards) {
+      runtime.setRoutingBucket("PreToolUse", [entry]);
+      notices.push(...(await guardNotices(runtime, { demo: MCP_FAILURE, extra: MCP_FAILURE }, 1)));
+    }
+
+    // assert
+    assert.deepStrictEqual(notices, [
+      hookNoticeEntry(`${GUARD_FAILURE}\n${DEMO_UNCHECKED}`),
+      hookNoticeEntry(GUARD_FAILURE),
+      hookNoticeEntry(`${GUARD_FAILURE}\n${DEMO_UNCHECKED}`),
+      hookNoticeEntry(`${GUARD_FAILURE}\n${DEMO_UNCHECKED}`),
+      hookNoticeEntry(
+        `${GUARD_FAILURE}\nA hook of the "extra" plugin gave no usable answer, so it didn't check this action.`,
+      ),
+    ]);
+  });
+
+  test("adds the line again in a new bridge load", async () => {
+    // arrange
+    const runtime = guardRuntime([
+      mcpToolEntry("PreToolUse", { pluginId: "demo", server: "ghost", tool: "echo" }),
+    ]);
+
+    // act
+    const firstNotices = await guardNotices(runtime, { demo: MCP_FAILURE }, 1);
+    runtime.prepareSettleForRegistration();
+    const secondNotices = await guardNotices(runtime, { demo: MCP_FAILURE }, 1);
+
+    // assert
+    const notice = hookNoticeEntry(`${GUARD_FAILURE}\n${DEMO_UNCHECKED}`);
+    assert.deepStrictEqual([firstNotices, secondNotices], [[notice], [notice]]);
+  });
+
+  test("keeps the line whole after a failure text that is cut", async () => {
+    // arrange
+    const runtime = guardRuntime([
+      mcpToolEntry("PreToolUse", { pluginId: "demo", server: "ghost", tool: "echo" }),
+    ]);
+    const demo = {
+      kind: "noop",
+      failure: { kind: "mcp", error: "x".repeat(250) },
+    } satisfies HookExecResult;
+
+    // act
+    const notices = await guardNotices(runtime, { demo }, 1);
+
+    // assert
+    assert.deepStrictEqual(notices, [
+      hookNoticeEntry(`PreToolUse:Bash hook error: ${"x".repeat(200)}…\n${DEMO_UNCHECKED}`),
+    ]);
+  });
+
+  test("redacts credentials in the plugin name of the line", async () => {
+    // arrange
+    const pluginId = `ghp_${"x".repeat(30)}`;
+    const runtime = guardRuntime([
+      mcpToolEntry("PreToolUse", { pluginId, server: "ghost", tool: "echo" }),
+    ]);
+
+    // act
+    const notices = await guardNotices(runtime, { [pluginId]: MCP_FAILURE }, 1);
+
+    // assert
+    assert.deepStrictEqual(notices, [
+      hookNoticeEntry(
+        `${GUARD_FAILURE}\nA hook of the "***" plugin gave no usable answer, so it didn't check this action.`,
+      ),
+    ]);
+  });
+
+  test("adds the line to the next failure when a notice failed to show", async (t) => {
+    // arrange
+    const runtime = guardRuntime([
+      mcpToolEntry("PreToolUse", { pluginId: "demo", server: "ghost", tool: "echo" }),
+    ]);
+    const host = createNoticeHost("/workspace/unchecked-actions");
+    const appendEntry = t.mock.fn((...entry: Parameters<ExtensionAPI["appendEntry"]>): void => {
+      host.pi.appendEntry(...entry);
+    });
+    appendEntry.mock.mockImplementationOnce(() => {
+      throw new Error("append failed");
+    });
+    const handler = compositeHandlerFor(
+      runtime,
+      "PreToolUse",
+      runtime.currentGeneration(),
+      { ...host.pi, appendEntry },
+      createRecordingExecutor({ demo: MCP_FAILURE }, []),
+    );
+
+    // act
+    await handler(createToolCallEvent(), host.context);
+    await handler(createToolCallEvent(), host.context);
+    await handler(createToolCallEvent(), host.context);
+
+    // assert
+    assert.deepStrictEqual(host.capture.entries, [
+      hookNoticeEntry(`${GUARD_FAILURE}\n${DEMO_UNCHECKED}`),
+      hookNoticeEntry(GUARD_FAILURE),
+    ]);
+    host.capture.assertValid();
+  });
+
+  for (const { name, handlerDecl, failure, text } of [
+    {
+      name: "a command",
+      handlerDecl: { type: "command", command: "guard.sh" },
+      failure: { kind: "exit", stderr: "boom" },
+      text: "Failed with non-blocking status code: boom",
+    },
+    {
+      name: "an HTTP",
+      handlerDecl: { type: "http", url: "https://hooks.example/guard" },
+      failure: { kind: "http", error: "HTTP 500" },
+      text: "HTTP 500",
+    },
+  ] satisfies ReadonlyArray<{
+    readonly name: string;
+    readonly handlerDecl: RoutingEntry["handlerDecl"];
+    readonly failure: HookFailure;
+    readonly text: string;
+  }>) {
+    test(`adds no line to the failure of ${name} guard`, async () => {
+      // arrange
+      const [entry] = preToolUseEntries(["demo"]);
+      assert.ok(entry !== undefined);
+      const runtime = guardRuntime([{ ...entry, handlerDecl }]);
+
+      // act
+      const notices = await guardNotices(runtime, { demo: { kind: "noop", failure } }, 1);
+
+      // assert
+      assert.deepStrictEqual(notices, [hookNoticeEntry(`PreToolUse:Bash hook error: ${text}`)]);
+    });
+  }
+});
 
 describe("start failure notices (D-PG5-12)", () => {
   test("shows a hook that cannot start on the first event and not on the second", async () => {
@@ -5415,6 +6999,1100 @@ const EDIT_INPUT = {
   ],
 };
 
+function promptChecks(event: BucketAEvent, count: number): RoutingEntry[] {
+  const names = Array.from({ length: count }, (_, i) => `check-${i}`);
+  return routedEntries(event, names).map((entry) => ({
+    ...entry,
+    handlerDecl: { type: "prompt", prompt: entry.pluginId },
+  }));
+}
+
+function agentCheck(pluginId: string, scope: RoutingEntry["scope"] = "user"): RoutingEntry {
+  return {
+    ...createRoutingEntry({
+      pluginId,
+      scope,
+      claudeEvent: "PreToolUse",
+      rawMatcher: "",
+      declarationIndex: 0,
+    }),
+    handlerDecl: { type: "agent", prompt: "private rule" },
+  };
+}
+
+describe("agent registration during dispatch", () => {
+  test("keeps the last agent owner and its trust when declarations overlap", async () => {
+    // arrange
+    const runtime = createHooksRuntime();
+    const ctx = createExtensionContext("/workspace/owners");
+    runtime.recordProjectTrust(ctx.cwd, true);
+    Object.assign(ctx, { isProjectTrusted: () => false });
+    const user = agentCheck("user");
+    const project = { ...agentCheck("project", "project"), resolvedSource: user.resolvedSource };
+    const between = agentCheck("between");
+    const entries = [project, between, user];
+    setModelBucket(runtime, "PreToolUse", entries);
+    const started: string[] = [];
+    const execute: HookExecutor = (entry) => {
+      started.push(entry.pluginId);
+      return Promise.resolve({ kind: "block", reason: "denied" });
+    };
+
+    function collect(bucket: RoutingEntry[]) {
+      return collectBucketOutcomes(
+        runtime,
+        bucket,
+        createToolCallEvent(),
+        ctx,
+        undefined,
+        () => true,
+        execute,
+      );
+    }
+
+    // act
+    const accepted = await collect(entries);
+    const refused = await collect([user, project]);
+
+    // assert
+    assert.deepStrictEqual(started, ["user", "between"]);
+    assert.deepStrictEqual(
+      accepted.map(({ entry }) => entry),
+      [user, between],
+    );
+    assert.deepStrictEqual(refused, [{ entry: project, result: { kind: "noop" } }]);
+  });
+
+  for (const change of [
+    "uninstall",
+    "replace",
+    "disable",
+    "abort",
+    "shutdown",
+    "reload",
+    "session",
+    "trust loss",
+    "Pi refusal",
+    "expired context",
+  ]) {
+    test(`rejects the pending verdict and skips the queued agent after ${change}`, async (t) => {
+      // arrange
+      const diagnostics = captureDebugLog(t);
+      const runtime = createHooksRuntime();
+      const ctx = createExtensionContext("/workspace/agent");
+      const controller = new AbortController();
+      runtime.recordProjectTrust(ctx.cwd, true);
+      Object.assign(ctx, { signal: controller.signal, isProjectTrusted: () => true });
+      const active = agentCheck("active", "project");
+      const queued = agentCheck("queued", "project");
+      const busy = promptChecks("PreToolUse", 11);
+      const bucket = [active, ...busy, queued];
+      setModelBucket(runtime, "PreToolUse", bucket);
+      const gate = deferred<HookExecResult>();
+      const authority: boolean[] = [];
+      const agents: string[] = [];
+      const execute: HookExecutor = async (entry) => {
+        if (entry.handlerDecl.type === "prompt") {
+          return gate.promise;
+        }
+
+        agents.push(entry.pluginId);
+        assert.ok(entry.isCurrentRegistration);
+        authority.push(entry.isCurrentRegistration());
+        const decision = await gate.promise;
+        authority.push(entry.isCurrentRegistration());
+        return decision;
+      };
+
+      // act
+      const pending = collectBucketOutcomes(
+        runtime,
+        bucket,
+        createToolCallEvent(),
+        ctx,
+        undefined,
+        () => true,
+        execute,
+      );
+      if (change === "uninstall") {
+        runtime.deleteParsedConfig("active");
+        runtime.deleteParsedConfig("queued");
+      } else if (change === "replace") {
+        setModelBucket(runtime, "PreToolUse", [
+          agentCheck("active", "project"),
+          ...busy,
+          agentCheck("queued", "project"),
+        ]);
+      } else if (change === "disable") {
+        runtime.setRoutingBucket("PreToolUse", busy);
+      } else if (change === "abort") {
+        controller.abort();
+        Object.assign(ctx, { signal: undefined });
+      } else if (change === "shutdown") {
+        runtime.cancelAgentChecks();
+      } else if (change === "reload") {
+        runtime.advanceGeneration();
+      } else if (change === "session") {
+        Object.assign(ctx, {
+          sessionManager: SessionManager.inMemory(ctx.cwd, { id: "replacement" }),
+        });
+      } else if (change === "trust loss") {
+        runtime.recordProjectTrust(ctx.cwd, false);
+      } else if (change === "Pi refusal") {
+        Object.assign(ctx, { isProjectTrusted: () => false });
+      } else {
+        Object.defineProperty(ctx, "signal", {
+          get: () => {
+            throw new Error("expired");
+          },
+        });
+      }
+
+      gate.resolve({ kind: "noop", succeeded: true });
+      const outcomes = await pending;
+
+      // assert
+      assert.deepStrictEqual(agents, ["active"]);
+      assert.deepStrictEqual(authority, [true, false]);
+      assert.deepStrictEqual(
+        diagnostics.filter((line) => line.includes("ended registration")),
+        [
+          "[hooks] agent: dropped the answer of a check of an ended registration",
+          "[hooks] agent: dropped a queued check of an ended registration",
+        ],
+      );
+      assert.deepStrictEqual(
+        outcomes.filter(({ entry }) => entry.handlerDecl.type === "agent"),
+        change === "reload"
+          ? []
+          : [active, queued].map((entry) => ({ entry, result: { kind: "noop" } })),
+      );
+    });
+  }
+
+  test("skips all background agents with one safe debug line per event", async (t) => {
+    // arrange
+    const runtime = createHooksRuntime({ backgroundChild: true });
+    const entries = [agentCheck("first"), agentCheck("second")];
+    setModelBucket(runtime, "PreToolUse", entries);
+    const diagnostics = captureDebugLog(t);
+
+    // act
+    const outcomes = await collectBucketOutcomes(
+      runtime,
+      entries,
+      createToolCallEvent(),
+      createExtensionContext("/workspace/background"),
+      undefined,
+      () => true,
+      () => assert.fail("unexpected delegate"),
+    );
+
+    // assert
+    assert.deepStrictEqual(
+      outcomes,
+      entries.map((entry) => ({ entry, result: { kind: "noop" } })),
+    );
+    assert.deepStrictEqual(diagnostics, ["[hooks] agent: skipped check in a background child"]);
+  });
+
+  test("D-FCH-05: a foreground child skips agent hooks with one debug line per event and runs the others", async (t) => {
+    // arrange
+    const runtime = foregroundRuntime();
+    const command = createRoutingEntry({
+      pluginId: "command",
+      claudeEvent: "PreToolUse",
+      rawMatcher: "",
+      declarationIndex: 0,
+    });
+    setModelBucket(runtime, "PreToolUse", [agentCheck("first"), agentCheck("second"), command]);
+    const calls: RecordedCall[] = [];
+    const diagnostics = captureDebugLog(t);
+    const handler = compositeHandlerFor(
+      runtime,
+      "PreToolUse",
+      runtime.currentGeneration(),
+      createPiInventory(),
+      createRecordingExecutor({ command: { kind: "noop" } }, calls),
+    );
+
+    // act
+    const outputs = [
+      await handler(createToolCallEvent(), createExtensionContext("/workspace/child")),
+      await handler(createToolCallEvent(), createExtensionContext("/workspace/child")),
+    ];
+
+    // assert
+    assert.deepStrictEqual(outputs, [undefined, undefined]);
+    assert.deepStrictEqual(
+      calls.map(({ pluginId }) => pluginId),
+      ["command", "command"],
+    );
+    assert.deepStrictEqual(diagnostics, [
+      "[hooks] agent: skipped check in a foreground child",
+      "[hooks] agent: skipped check in a foreground child",
+    ]);
+  });
+
+  test("skips an expired skill start and a previously aborted caller before launch", async () => {
+    // arrange
+    const runtime = createHooksRuntime();
+    const expired = {
+      ...agentCheck("expired"),
+      origin: { kind: "skill", start: 1, skill: "review", group: 0, handler: 0 } as const,
+    };
+    const active = agentCheck("active");
+    const ctx = createExtensionContext("/workspace/expired");
+    setModelBucket(runtime, "PreToolUse", [expired, active]);
+    const execute: HookExecutor = () => assert.fail("unexpected agent");
+
+    // act
+    const stale = await collectBucketOutcomes(
+      runtime,
+      [expired],
+      createToolCallEvent(),
+      ctx,
+      undefined,
+      () => true,
+      execute,
+    );
+    Object.assign(ctx, { signal: AbortSignal.abort() });
+    const cancelled = await collectBucketOutcomes(
+      runtime,
+      [active],
+      createToolCallEvent(),
+      ctx,
+      undefined,
+      () => true,
+      execute,
+    );
+
+    // assert
+    assert.deepStrictEqual(stale, [{ entry: expired, result: { kind: "noop" } }]);
+    assert.deepStrictEqual(cancelled, [{ entry: active, result: { kind: "noop" } }]);
+  });
+});
+
+function mixedChecks(event: BucketAEvent, count: number): RoutingEntry[] {
+  return promptChecks(event, count).map((entry, index) =>
+    index % 2 === 0 ? { ...entry, handlerDecl: { ...entry.handlerDecl, type: "agent" } } : entry,
+  );
+}
+
+function mcpToolEntries(event: BucketAEvent, tools: readonly string[]): RoutingEntry[] {
+  return routedEntries(event, tools).map((entry) => ({
+    ...entry,
+    handlerDecl: { type: "mcp_tool", server: "plugin:policy:guard", tool: entry.pluginId },
+  }));
+}
+
+describe("MCP tool hooks in a group (D-RG14-05)", () => {
+  test("starts thirteen MCP tool hooks at once while a prompt hook waits for a slot of its own queue", async () => {
+    // arrange
+    const runtime = createHooksRuntime();
+    runtime.advanceGeneration();
+    const prompts = promptChecks("PreToolUse", 13);
+    const tools = Array.from({ length: 13 }, (_, index) => `tool-${index}`);
+    const entries = [
+      ...prompts.slice(0, 12),
+      ...mcpToolEntries("PreToolUse", tools),
+      ...prompts.slice(12),
+    ];
+    setModelBucket(runtime, "PreToolUse", entries);
+    const started: string[] = [];
+    const held = createHeldExecutor(started);
+    const handler = compositeHandlerFor(
+      runtime,
+      "PreToolUse",
+      runtime.currentGeneration(),
+      undefined,
+      held.executor,
+    );
+
+    // act
+    const pending = handler(createToolCallEvent(), createExtensionContext("/workspace/guards"));
+    await settleStartedHooks();
+    const initialTools = started.filter((name) => name.startsWith("tool-"));
+    const initialChecks = started.filter((name) => name.startsWith("check-"));
+    const count = started.length;
+    held.finish("check-0", { kind: "noop" });
+    await settleStartedHooks();
+    const afterSlot = started.slice(count);
+    for (const { pluginId } of entries) {
+      held.finish(pluginId, { kind: "noop" });
+    }
+
+    await pending;
+
+    // assert
+    assert.deepStrictEqual(initialTools, tools);
+    assert.deepStrictEqual(
+      initialChecks,
+      prompts.slice(0, 12).map(({ pluginId }) => pluginId),
+    );
+    assert.deepStrictEqual(afterSlot, ["check-12"]);
+  });
+
+  test("joins the contexts of two MCP tool hooks in declaration order when the first answers last", async () => {
+    // arrange
+    const runtime = createHooksRuntime();
+    const generation = runtime.advanceGeneration();
+    runtime.setRoutingBucket("SessionStart", mcpToolEntries("SessionStart", ["first", "second"]));
+    const started: string[] = [];
+    const held = createHeldExecutor(started);
+    const sent: SentMessage[] = [];
+    const handler = compositeHandlerFor(
+      runtime,
+      "SessionStart",
+      generation,
+      createMessagePi(sent),
+      held.executor,
+    );
+
+    // act
+    const pending = handler({ source: "clear" }, createExtensionContext("/workspace/contexts"));
+    await settleStartedHooks();
+    held.finish("second", { kind: "mutate", additionalContext: "b" });
+    await settleStartedHooks();
+    held.finish("first", { kind: "mutate", additionalContext: "a" });
+    await pending;
+
+    // assert
+    assert.deepStrictEqual(started, ["first", "second"]);
+    assert.deepStrictEqual(sent, [sessionStartContextMessage(["a", "b"])]);
+  });
+});
+
+describe("shared agent and prompt slots", () => {
+  test("holds twelve per event, starts siblings immediately and keeps the earlier denial", async () => {
+    // arrange
+    const runtime = createHooksRuntime();
+    const entries = mixedChecks("PreToolUse", 16);
+    const names = entries.map(({ pluginId }) => pluginId);
+    const siblings = [...preToolUseEntries(["command"]), ...httpEntries("PreToolUse", "Bash")];
+    setModelBucket(runtime, "PreToolUse", [
+      ...siblings.slice(0, 1),
+      ...entries,
+      ...siblings.slice(1),
+    ]);
+    const ctx = createExtensionContext("/workspace/overlap");
+    function start(toolCallId: string) {
+      const started: string[] = [];
+      const finished: string[] = [];
+      const held = createHeldExecutor(started);
+      const execute: HookExecutor = (entry, ...args) => {
+        if (entry.handlerDecl.type === "command" || entry.handlerDecl.type === "http") {
+          finished.push(entry.pluginId);
+          return Promise.resolve({ kind: "block", reason: entry.pluginId });
+        }
+
+        return held.executor(entry, ...args);
+      };
+
+      const handler = compositeHandlerFor(
+        runtime,
+        "PreToolUse",
+        runtime.currentGeneration(),
+        undefined,
+        execute,
+      );
+      const pending = handler({ ...createToolCallEvent(), toolCallId }, ctx);
+      return { started, finished, pending, finish: held.finish };
+    }
+
+    // act
+    const first = start("first");
+    const second = start("second");
+    await settleStartedHooks();
+    const initial = [...first.started];
+    const immediate = [...first.finished];
+    first.finish("check-0", { kind: "noop" });
+    await settleStartedHooks();
+    const replacement = [...first.started];
+    const independent = [...second.started];
+    for (const name of names.slice(1, 4)) {
+      first.finish(name, { kind: "noop" });
+    }
+
+    for (const name of names.slice(0, 4)) {
+      second.finish(name, { kind: "noop" });
+    }
+
+    await settleStartedHooks();
+    for (const name of names.slice(4).reverse()) {
+      second.finish(name, { kind: "block", reason: name });
+      first.finish(name, { kind: "block", reason: name });
+    }
+
+    const decisions = await Promise.all([first.pending, second.pending]);
+
+    // assert
+    assert.deepStrictEqual(initial, names.slice(0, 12));
+    assert.deepStrictEqual(immediate, ["command", "one", "two"]);
+    assert.deepStrictEqual(replacement, names.slice(0, 13));
+    assert.deepStrictEqual(independent, names.slice(0, 12));
+    assert.deepStrictEqual(first.started, names);
+    assert.deepStrictEqual(second.started, names);
+    assert.deepStrictEqual(decisions, [
+      { block: true, reason: "PreToolUse:Bash hook error: command" },
+      { block: true, reason: "PreToolUse:Bash hook error: command" },
+    ]);
+  });
+
+  test("drains mixed waiters with their own capacity failures while twelve calls remain pending", async () => {
+    // arrange
+    const runtime = createHooksRuntime();
+    const entries = mixedChecks("PreToolUse", 16);
+    setModelBucket(runtime, "PreToolUse", entries);
+    const terminal = deferred<undefined>();
+    const started: string[] = [];
+    const execute: HookExecutor = (entry) => {
+      started.push(entry.pluginId);
+      assert.ok(entry.trackPrompt);
+      entry.trackPrompt(terminal.promise);
+      const failure =
+        entry.handlerDecl.type === "agent"
+          ? ({ kind: "agent", cause: "tool-budget" } as const)
+          : ({ kind: "prompt", cause: "timeout" } as const);
+
+      return Promise.resolve({ kind: "noop", failure });
+    };
+
+    // act
+    const pending = collectBucketOutcomes(
+      runtime,
+      entries,
+      createToolCallEvent(),
+      createExtensionContext("/workspace/mixed"),
+      undefined,
+      () => true,
+      execute,
+    );
+    await settleStartedHooks();
+    const outcomes = await Promise.race([pending, Promise.resolve(undefined)]);
+    terminal.resolve(undefined);
+    await pending;
+
+    // assert
+    assert.deepStrictEqual(
+      started,
+      entries.slice(0, 12).map((entry) => entry.pluginId),
+    );
+    assert.deepStrictEqual(
+      outcomes?.map((outcome) => outcome.result),
+      entries.map(({ handlerDecl }, index) => {
+        const overrun = handlerDecl.type === "agent" ? "tool-budget" : "timeout";
+        return {
+          kind: "noop",
+          failure: { kind: handlerDecl.type, cause: index >= 12 ? "capacity" : overrun },
+        };
+      }),
+    );
+  });
+
+  test("releases an overdue agent slot on peer rejection while prompts are running", async () => {
+    // arrange
+    const runtime = createHooksRuntime();
+    const entries = mixedChecks("PreToolUse", 14);
+    setModelBucket(runtime, "PreToolUse", entries);
+    const peer = deferred<undefined>();
+    const response = peer.promise.then(() => {
+      throw new Error("late child failure");
+    });
+    const gate = deferred<HookExecResult>();
+    const started: string[] = [];
+    const execute: HookExecutor = (entry) => {
+      started.push(entry.pluginId);
+      if (entry.pluginId === "check-0") {
+        entry.trackPrompt?.(response);
+        return Promise.resolve({ kind: "noop", failure: { kind: "agent", cause: "timeout" } });
+      }
+
+      return gate.promise;
+    };
+
+    // act
+    const pending = collectBucketOutcomes(
+      runtime,
+      entries,
+      createToolCallEvent(),
+      createExtensionContext("/workspace/late"),
+      undefined,
+      () => true,
+      execute,
+    );
+    await settleStartedHooks();
+    const afterTimeout = started.length;
+    peer.resolve(undefined);
+    await settleStartedHooks();
+    const afterRejection = started.length;
+    gate.resolve({ kind: "noop" });
+    await pending;
+
+    // assert
+    assert.strictEqual(afterTimeout, 12);
+    assert.strictEqual(afterRejection, 13);
+    assert.deepStrictEqual(
+      started,
+      entries.map(({ pluginId }) => pluginId),
+    );
+  });
+});
+
+describe("prompt concurrency per event", () => {
+  test("finishes at the deadline with twelve providers still running and records late charges", async (t) => {
+    // arrange
+    t.mock.timers.enable({ apis: ["setTimeout"] });
+    const runtime = createHooksRuntime();
+    const prompts = promptChecks("PreToolUse", 16);
+    setModelBucket(runtime, "PreToolUse", prompts);
+    const { ctx, pi, reports } = createPromptRegistry(piModel(true));
+    const requests: ReturnType<typeof deferred<AssistantMessage>>[] = [];
+    Object.assign(ctx.modelRegistry, {
+      streamSimple() {
+        const request = deferred<AssistantMessage>();
+        requests.push(request);
+        return { result: () => request.promise };
+      },
+    });
+
+    // act
+    const pending = collectBucketOutcomes(
+      runtime,
+      prompts,
+      createToolCallEvent(),
+      ctx,
+      pi,
+      () => true,
+    );
+    const initial = requests.length;
+    t.mock.timers.tick(30_000);
+    await settleStartedHooks();
+    const outstanding = requests.length;
+    const beforeReplies = await Promise.race([pending, Promise.resolve(undefined)]);
+    const earlyCharges = [...reports];
+    const usage = {
+      input: 1,
+      output: 2,
+      cacheRead: 3,
+      cacheWrite: 4,
+      totalTokens: 10,
+      cost: { input: 1, output: 2, cacheRead: 3, cacheWrite: 4, total: 10 },
+    };
+    for (const request of requests) {
+      request.resolve({
+        role: "assistant",
+        content: [{ type: "text", text: '{"ok":false}' }],
+        stopReason: "stop",
+        model: "faux-1",
+        api: "faux",
+        provider: "faux",
+        timestamp: 1,
+        usage,
+      });
+    }
+
+    await settleStartedHooks();
+
+    // assert
+    assert.deepStrictEqual(
+      { initial, outstanding, final: requests.length },
+      { initial: 12, outstanding: 12, final: 12 },
+    );
+    assert.deepStrictEqual(
+      beforeReplies?.map(({ result }) => result),
+      prompts.map((_, index) => ({
+        kind: "noop",
+        failure: { kind: "prompt", cause: index < 12 ? "timeout" : "capacity" },
+      })),
+    );
+    assert.deepStrictEqual(earlyCharges, []);
+    assert.deepStrictEqual(
+      reports,
+      prompts.slice(0, 12).map(({ pluginId }) => ({
+        kind: "claude_hook",
+        provider: "faux",
+        model: "faux-1",
+        usage,
+        note: `prompt hook ${pluginId}/PreToolUse`,
+      })),
+    );
+  });
+
+  test("admits a waiter when an overdue provider settles before the other checks finish", async () => {
+    // arrange
+    const runtime = createHooksRuntime();
+    const prompts = promptChecks("PreToolUse", 13);
+    setModelBucket(runtime, "PreToolUse", prompts);
+    const provider = deferred<undefined>();
+    const gate = deferred<HookExecResult>();
+    const started: string[] = [];
+    const execute: HookExecutor = (entry) => {
+      started.push(entry.pluginId);
+      if (entry.pluginId === "check-0") {
+        entry.trackPrompt?.(provider.promise);
+        return Promise.resolve({ kind: "noop", failure: { kind: "prompt", cause: "timeout" } });
+      }
+
+      entry.trackPrompt?.(Promise.resolve());
+      return gate.promise;
+    };
+
+    // act
+    const pending = collectBucketOutcomes(
+      runtime,
+      prompts,
+      createToolCallEvent(),
+      createExtensionContext("/workspace/bucket"),
+      undefined,
+      () => true,
+      execute,
+    );
+    await settleStartedHooks();
+    const timedOut = [...started];
+    provider.resolve(undefined);
+    await settleStartedHooks();
+    const settled = [...started];
+    gate.resolve({ kind: "noop" });
+    await pending;
+
+    // assert
+    const names = prompts.map(({ pluginId }) => pluginId);
+    assert.deepStrictEqual(timedOut, names.slice(0, 12));
+    assert.deepStrictEqual(settled, names);
+    assert.deepStrictEqual(started, names);
+  });
+
+  test("skips an old bucket's thirteen checks when dispatch starts after eviction", async () => {
+    // arrange
+    const runtime = createHooksRuntime();
+    const ctx = createExtensionContext("/workspace/update");
+    const routing = createHooksRouting(runtime, {
+      readHooksJson: (name) => {
+        const hooks = Array.from({ length: name === "old" ? 13 : 1 }, (_, index) => ({
+          type: "prompt",
+          prompt: `${name}-${index}`,
+        }));
+        return Promise.resolve(JSON.stringify({ hooks: { PreToolUse: [{ hooks }] } }));
+      },
+    });
+    for (const plugin of ["old", "unrelated"]) {
+      await routing.readAndCachePluginHooks({
+        scope: "user",
+        marketplace: "catalog",
+        plugin,
+        resolvedSource: asAbsolutePluginRoot(`/plugins/${plugin}`),
+        hooksJsonPath: plugin,
+        cwd: ctx.cwd,
+        logPrefix: "install",
+        options: resolveOptions(undefined),
+      });
+    }
+
+    routing.rebuildRoutingTables();
+    const snapshot = runtime.getRoutingBucket("PreToolUse");
+    const started: string[] = [];
+
+    // act
+    routing.removePluginConfigFromCache("user", "catalog", "old");
+    const outcomes = await collectBucketOutcomes(
+      runtime,
+      snapshot,
+      createToolCallEvent(),
+      ctx,
+      undefined,
+      () => true,
+      (entry) => {
+        started.push(entry.pluginId);
+        return Promise.resolve({ kind: "block", reason: "checked" });
+      },
+    );
+
+    // assert
+    assert.strictEqual(snapshot.length, 14);
+    assert.deepStrictEqual(started, ["unrelated"]);
+    assert.deepStrictEqual(
+      outcomes.map(({ result }) => result),
+      [
+        ...Array.from({ length: 13 }, () => ({ kind: "noop" })),
+        { kind: "block", reason: "checked" },
+      ],
+    );
+  });
+
+  for (const change of ["remove", "replace", "update in progress"]) {
+    test(`keeps only unrelated waiters on plugin and skill ${change}`, async () => {
+      // arrange
+      const runtime = createHooksRuntime();
+      const ctx = createExtensionContext("/workspace/registration");
+      const routing = createHooksRouting(runtime, {
+        readHooksJson: (name) => {
+          const hooks = Array.from({ length: name === "busy" ? 12 : 1 }, (_, index) => ({
+            type: "prompt",
+            prompt: `${name}-${index}`,
+          }));
+          return Promise.resolve(JSON.stringify({ hooks: { PreToolUse: [{ hooks }] } }));
+        },
+      });
+      function register(plugin: string) {
+        return routing.readAndCachePluginHooks({
+          scope: "user",
+          marketplace: "catalog",
+          plugin,
+          resolvedSource: asAbsolutePluginRoot(`/plugins/${plugin}`),
+          hooksJsonPath: plugin,
+          cwd: ctx.cwd,
+          logPrefix: "install",
+          options: resolveOptions(undefined),
+        });
+      }
+
+      const skill: SkillHooksInput = {
+        scope: "user",
+        marketplace: "catalog",
+        pluginId: "target",
+        resolvedSource: asAbsolutePluginRoot("/plugins/target"),
+        skill: "review",
+        cwd: ctx.cwd,
+        hooks: { PreToolUse: [{ hooks: [{ type: "prompt", prompt: "skill" }] }] },
+        options: resolveOptions(undefined),
+        drops: routing.pluginHookDrops(),
+      };
+      await register("busy");
+      await register("target");
+      await register("unrelated");
+      routing.startSkillHooks(skill);
+      routing.startSkillHooks({
+        ...skill,
+        pluginId: "unrelated",
+        skill: "other",
+        resolvedSource: asAbsolutePluginRoot("/plugins/unrelated"),
+        hooks: { PreToolUse: [{ hooks: [{ type: "prompt", prompt: "other skill" }] }] },
+      });
+      const gate = deferred<HookExecResult>();
+      const started: unknown[] = [];
+
+      // act
+      const pending = collectBucketOutcomes(
+        runtime,
+        runtime.getRoutingBucket("PreToolUse"),
+        createToolCallEvent(),
+        ctx,
+        undefined,
+        () => true,
+        (entry) => {
+          started.push(entry.handlerDecl.prompt);
+          return gate.promise;
+        },
+      );
+      const initial = [...started];
+      routing.removePluginConfigFromCache("user", "catalog", "target");
+      if (change === "replace") {
+        await register("target");
+        routing.startSkillHooks({ ...skill, drops: routing.pluginHookDrops() });
+      } else if (change === "remove") {
+        routing.rebuildRoutingTables();
+      }
+
+      gate.resolve({ kind: "block", reason: "checked" });
+      const outcomes = await pending;
+
+      // assert
+      const busy = Array.from({ length: 12 }, (_, index) => `busy-${index}`);
+      assert.deepStrictEqual(initial, busy);
+      assert.deepStrictEqual(started, [...busy, "unrelated-0", "other skill"]);
+      assert.deepStrictEqual(
+        outcomes.slice(12).map(({ result }) => result),
+        [
+          { kind: "noop" },
+          { kind: "block", reason: "checked" },
+          { kind: "noop" },
+          { kind: "block", reason: "checked" },
+        ],
+      );
+    });
+  }
+
+  test("starts twelve prompts and admits one waiter for each completion", async () => {
+    // arrange
+    const prompts = promptChecks("PreToolUse", 16);
+    const runtime = createHooksRuntime();
+    setModelBucket(runtime, "PreToolUse", prompts);
+    const names = prompts.map(({ pluginId }) => pluginId);
+    const started: string[] = [];
+    const held = createHeldExecutor(started);
+    const siblings = [...preToolUseEntries(["command"]), ...httpEntries("PreToolUse", "Bash")];
+    const finished: string[] = [];
+    const execute: HookExecutor = async (entry, ...args) => {
+      if (entry.handlerDecl.type === "prompt") {
+        return held.executor(entry, ...args);
+      }
+
+      finished.push(entry.pluginId);
+      return { kind: "noop" };
+    };
+
+    // act
+    const pending = collectBucketOutcomes(
+      runtime,
+      [...prompts, ...siblings],
+      createToolCallEvent(),
+      createExtensionContext("/workspace/bucket"),
+      undefined,
+      () => true,
+      execute,
+    );
+    const first = [...started];
+    const immediate = [...finished];
+    held.finish("check-0", { kind: "noop" });
+    await settleStartedHooks();
+    const next = [...started];
+    for (const name of names.slice(1, 4)) {
+      held.finish(name, { kind: "noop" });
+    }
+
+    await settleStartedHooks();
+    for (const name of names.slice(4).reverse()) {
+      held.finish(name, { kind: "block", reason: name });
+    }
+
+    const outcomes = await pending;
+
+    // assert
+    assert.deepStrictEqual(first, names.slice(0, 12));
+    assert.deepStrictEqual(immediate, ["command", "one", "two"]);
+    assert.deepStrictEqual(next, names.slice(0, 13));
+    assert.deepStrictEqual(started, names);
+    assert.deepStrictEqual(
+      outcomes.slice(4, 16).map((outcome) => outcome.result),
+      names.slice(4).map((reason) => ({ kind: "block", reason })),
+    );
+  });
+
+  test("overlapping calls have independent limits and keep the first denial", async () => {
+    // arrange
+    const runtime = createHooksRuntime();
+    setModelBucket(runtime, "PreToolUse", promptChecks("PreToolUse", 14));
+    const gate = deferred<undefined>();
+    let started = 0;
+    const execute: HookExecutor = async (entry) => {
+      started++;
+      await gate.promise;
+      return { kind: "block", reason: entry.pluginId };
+    };
+
+    const handler = compositeHandlerFor(
+      runtime,
+      "PreToolUse",
+      runtime.currentGeneration(),
+      undefined,
+      execute,
+    );
+    const ctx = createExtensionContext("/workspace/overlap");
+
+    // act
+    const first = handler(createToolCallEvent(), ctx);
+    const second = handler({ ...createToolCallEvent(), toolCallId: "another" }, ctx);
+    await settleStartedHooks();
+    const held = started;
+    gate.resolve(undefined);
+    const decisions = await Promise.all([first, second]);
+
+    // assert
+    assert.strictEqual(held, 24);
+    assert.strictEqual(started, 28);
+    assert.deepStrictEqual(decisions, [
+      { block: true, reason: "PreToolUse:Bash hook error: check-0" },
+      { block: true, reason: "PreToolUse:Bash hook error: check-0" },
+    ]);
+  });
+
+  for (const [event, checks, label] of [
+    ["PreToolUse", promptChecks, "prompt"],
+    ["PostToolUse", promptChecks, "prompt"],
+    ["PreToolUse", mixedChecks, "mixed"],
+    ["PostToolUse", mixedChecks, "mixed"],
+  ] as const) {
+    test(`shares twelve ${label} slots across ${event} edit pairs`, async () => {
+      // arrange
+      const runtime = createHooksRuntime();
+      setModelBucket(runtime, event, checks(event, 8));
+      const ctx = createExtensionContext("/workspace/edit");
+      const gate = deferred<undefined>();
+      const started: string[] = [];
+      const execute: HookExecutor = async (entry) => {
+        started.push(entry.pluginId);
+        await gate.promise;
+        return { kind: "noop" };
+      };
+
+      const generation = runtime.currentGeneration();
+      const preflight = compositeHandlerFor(runtime, "PreToolUse", generation, undefined, execute);
+      const post = toolResultCompositeHandler(runtime, generation, undefined, execute);
+
+      // act
+      const pending =
+        event === "PreToolUse"
+          ? preflight(createToolCallEvent("edit", EDIT_INPUT), ctx)
+          : post({ ...createToolResultEvent(false, "edit"), input: EDIT_INPUT }, ctx);
+      await settleStartedHooks();
+      const held = started.length;
+      gate.resolve(undefined);
+      await pending;
+
+      // assert
+      assert.strictEqual(held, 12);
+      assert.strictEqual(started.length, 16);
+    });
+  }
+
+  test("a refused project cannot send its prompt alongside a user hook", async () => {
+    // arrange
+    const runtime = createHooksRuntime();
+    const ctx = createExtensionContext("/workspace/refused");
+    runtime.recordProjectTrust(ctx.cwd, true);
+    Object.assign(ctx, { isProjectTrusted: () => false });
+    const entries = promptChecks("PreToolUse", 2).map((entry, index): RoutingEntry => ({
+      ...entry,
+      scope: index === 0 ? "user" : "project",
+    }));
+    setModelBucket(runtime, "PreToolUse", entries);
+    const started: string[] = [];
+
+    // act
+    const results = await collectBucketOutcomes(
+      runtime,
+      entries,
+      createToolCallEvent(),
+      ctx,
+      undefined,
+      () => true,
+      (entry) => {
+        started.push(entry.pluginId);
+        return Promise.resolve({ kind: "block", reason: "checked" });
+      },
+    );
+
+    // assert
+    assert.deepStrictEqual(
+      results.map(({ result }) => result),
+      [{ kind: "block", reason: "checked" }, { kind: "noop" }],
+    );
+    assert.deepStrictEqual(started, ["check-0"]);
+  });
+
+  for (const change of ["abort", "reload", "trust loss", "Pi refusal", "invalid context"]) {
+    test(`skips queued prompts after ${change}`, async (t) => {
+      // arrange
+      const diagnostics = captureDebugLog(t);
+      const runtime = createHooksRuntime();
+      const controller = new AbortController();
+      const ctx = createExtensionContext("/workspace/stale");
+      let signal = controller.signal;
+      let trusted = true;
+      let invalid = false;
+      Object.defineProperty(ctx, "signal", {
+        get() {
+          if (invalid) {
+            throw new Error("Pi invalidated this context");
+          }
+
+          return signal;
+        },
+      });
+      Object.assign(ctx, { isProjectTrusted: () => trusted });
+      runtime.recordProjectTrust(ctx.cwd, true);
+      const entries = promptChecks("PreToolUse", 14).map((entry) => ({
+        ...entry,
+        scope: "project" as const,
+      }));
+      setModelBucket(runtime, "PreToolUse", entries);
+      const gate = deferred<HookExecResult>();
+      let started = 0;
+      const execute: HookExecutor = () => {
+        started++;
+        return gate.promise;
+      };
+
+      // act
+      const pending = collectBucketOutcomes(
+        runtime,
+        entries,
+        createToolCallEvent(),
+        ctx,
+        undefined,
+        () => true,
+        execute,
+      );
+      if (change === "abort") {
+        controller.abort();
+        signal = new AbortController().signal;
+      } else if (change === "reload") {
+        runtime.advanceGeneration();
+      } else if (change === "Pi refusal") {
+        trusted = false;
+      } else if (change === "invalid context") {
+        invalid = true;
+      } else {
+        runtime.recordProjectTrust(ctx.cwd, false);
+      }
+
+      gate.resolve({ kind: "noop", succeeded: true });
+      const outcomes = await pending;
+
+      // assert
+      assert.strictEqual(started, 12);
+      assert.deepStrictEqual(
+        outcomes.slice(12).map((outcome) => outcome.result),
+        change === "reload" ? [] : [{ kind: "noop" }, { kind: "noop" }],
+      );
+      assert.deepStrictEqual(
+        diagnostics.filter((line) => line.includes("ended registration")),
+        Array.from(
+          { length: 2 },
+          () => "[hooks] prompt: dropped a queued check of an ended registration",
+        ),
+      );
+    });
+  }
+
+  test("hands a rejected prompt's slot to a waiter", async () => {
+    // arrange
+    const runtime = createHooksRuntime();
+    const entries = promptChecks("PreToolUse", 14);
+    setModelBucket(runtime, "PreToolUse", entries);
+    const gate = deferred<HookExecResult>();
+    let started = 0;
+    const execute: HookExecutor = async (entry) => {
+      started++;
+      if (entry.pluginId === "check-0") {
+        throw new Error("rejected prompt");
+      }
+
+      return gate.promise;
+    };
+
+    // act
+    const pending = collectBucketOutcomes(
+      runtime,
+      entries,
+      createToolCallEvent(),
+      createExtensionContext("/workspace/reject"),
+      undefined,
+      () => true,
+      execute,
+    );
+    await assert.rejects(pending, { message: "rejected prompt" });
+    const afterRejection = started;
+    gate.resolve({ kind: "noop" });
+    await settleStartedHooks();
+
+    // assert
+    assert.strictEqual(afterRejection, 13);
+    assert.strictEqual(started, 14);
+  });
+});
+
 // An executor whose result for a pair is the one `resultFor` gives the pair's
 // old string.
 function pairExecutor(resultFor: (oldString: unknown) => HookExecResult): HookExecutor {
@@ -5425,6 +8103,45 @@ function pairExecutor(resultFor: (oldString: unknown) => HookExecResult): HookEx
 }
 
 describe("failure notices of a multi-pair edit (D-PG5-12)", () => {
+  test("shows each failed check once per edit and keeps the denial", async () => {
+    // arrange
+    const runtime = createHooksRuntime();
+    const generation = runtime.advanceGeneration();
+    const [judge, failed, guard] = routedEntries("PreToolUse", ["judge", "failed", "guard"]);
+    assert.ok(judge && failed && guard);
+    setModelBucket(runtime, "PreToolUse", [
+      { ...judge, handlerDecl: { type: "prompt", prompt: "private-prompt $ARGUMENTS" } },
+      failed,
+      guard,
+    ]);
+    const host = createNoticeHost("/workspace/edit-prompt");
+    const execute = createRecordingExecutor(
+      {
+        judge: { kind: "noop", failure: { kind: "prompt", cause: "timeout" } },
+        failed: EXIT_FAILURE,
+        guard: { kind: "block", reason: "deny edit" },
+      },
+      [],
+    );
+    const handler = compositeHandlerFor(runtime, "PreToolUse", generation, host.pi, execute);
+
+    // act
+    const first = await handler(createToolCallEvent("edit", EDIT_INPUT), host.context);
+    const second = await handler(createToolCallEvent("edit", EDIT_INPUT), host.context);
+
+    // assert
+    const denial = { block: true, reason: "PreToolUse:Edit hook error: deny edit" };
+    const timeout = hookNoticeEntry(
+      "PreToolUse:Edit hook error: judge@dispatch-catalog prompt hook: The model request timed out. The hook did not check this action.",
+    );
+    const exit = hookNoticeEntry(
+      "PreToolUse:Edit hook error: Failed with non-blocking status code: boom",
+    );
+    assert.deepStrictEqual([first, second], [denial, denial]);
+    assert.deepStrictEqual(host.capture.entries, [timeout, exit, timeout, exit]);
+    host.capture.assertValid();
+  });
+
   for (const { name, resultFor, notices } of [
     {
       name: "one notice for a hook that exits with the same error for both pairs",
@@ -5634,6 +8351,37 @@ describe("PostCompact notices (D-BG-501 / D-BG-502 / D-BG-504)", () => {
     // assert
     assert.deepStrictEqual(host.capture.entries, []);
     assert.deepStrictEqual(debugLines(), []);
+  });
+
+  test("names a PostCompact HTTP hook by its safe URL alone", async () => {
+    // arrange
+    const host = createNoticeHost("/workspace/post-compact-http");
+    const entries = routedEntries("PostCompact", ["guard"]).map((entry) => ({
+      ...entry,
+      handlerDecl: {
+        type: "http",
+        url: "https://hooks.example/guard?trace=secret",
+        args: ["private"],
+      },
+    }));
+    const handler = postCompactHandler(
+      entries,
+      host.pi,
+      createRecordingExecutor(
+        {
+          guard: { kind: "noop", postCompactRun: { succeeded: false, output: "timeout" } },
+        },
+        [],
+      ),
+    );
+
+    // act
+    await handler(MANUAL, host.context);
+
+    // assert
+    assert.deepStrictEqual(host.capture.entries, [
+      hookNoticeEntry("PostCompact [https://hooks.example/guard] failed: timeout"),
+    ]);
   });
 
   test("names each hook by its command and exec-form arguments", async () => {
@@ -5949,6 +8697,9 @@ function createBuiltinToolView(identified: string[]): HookToolView {
       return BUILTIN_TOOLS[piName] ?? { piName, builtinServer: undefined };
     },
     proxyRuleApplies: () => false,
+    agentTool: () => Promise.resolve(false),
+    agentToolProof: () => Promise.resolve("foreign"),
+    workflowToolProof: () => Promise.resolve("foreign"),
   };
 }
 
@@ -6086,6 +8837,30 @@ test("native edit runs a hook for each pair before replacing one batch", async (
       { oldText: "second", newText: "two" },
     ],
   });
+});
+
+test("shares settings across edit pairs and reads again for the result", async (t) => {
+  // arrange
+  const { cwd } = await createHermeticEnvironment(t, "dispatch-http-edit-");
+  const runtime = createHooksRuntime();
+  runtime.setRoutingBucket("PreToolUse", httpEntries("PreToolUse", "Edit"));
+  runtime.setRoutingBucket("PostToolUse", httpEntries("PostToolUse", "Edit"));
+  const reads: Promise<unknown>[] = [];
+  const execute = collectPolicyReads(reads);
+  const generation = runtime.currentGeneration();
+  const preflight = compositeHandlerFor(runtime, "PreToolUse", generation, undefined, execute);
+  const post = toolResultCompositeHandler(runtime, generation, undefined, execute);
+  const context = createExtensionContext(cwd);
+
+  // act
+  await preflight(createToolCallEvent("edit", EDIT_INPUT), context);
+  await post({ ...createToolResultEvent(false, "edit"), input: EDIT_INPUT }, context);
+
+  // assert
+  assert.strictEqual(reads.length, 8);
+  assert.strictEqual(new Set(reads.slice(0, 4)).size, 1);
+  assert.strictEqual(new Set(reads.slice(4)).size, 1);
+  assert.notStrictEqual(reads[0], reads[4]);
 });
 
 test("a native edit with one pair keeps the call's tool use id before and after the call", async () => {
@@ -6311,6 +9086,32 @@ test("reversed hook completion still commits pair rewrites in native order", asy
     { oldText: "first", newText: "ONE" },
     { oldText: "second", newText: "TWO" },
   ]);
+});
+
+test("a later edit pair can end the turn while the first pair supplies the reason", async () => {
+  // arrange
+  const first = deferred<HookExecResult>();
+  const second = deferred<HookExecResult>();
+  const run = editPreflight((input) =>
+    input.old_string === "first" ? first.promise : second.promise,
+  );
+  const denial = { kind: "block", reason: "first pair", fromStderr: true } satisfies HookExecResult;
+
+  // act
+  const pending = run.handler(run.event, run.ctx);
+  second.resolve({ kind: "block", reason: "second pair", endsTurn: true });
+  await Promise.resolve();
+  first.resolve(denial);
+  const decision = await pending;
+
+  // assert
+  assert.deepStrictEqual(decision, {
+    block: true,
+    reason: "PreToolUse:Edit hook error: [printf guard]: first pair",
+    terminate: true,
+  });
+  assert.deepStrictEqual(denial, { kind: "block", reason: "first pair", fromStderr: true });
+  assert.deepStrictEqual(editInput(run.event), EDIT_INPUT);
 });
 
 test("a later edit stop dominates a prior rewrite without changing the native input", async () => {
@@ -8166,4 +10967,547 @@ describe("UserPromptExpansion dispatch (D-PG6-19 / D-PG6-20)", () => {
       ]);
     });
   }
+});
+
+/**
+ * A view that names every tool by Pi's name and answers `own` for the source
+ * of a tool named `subagent` or `subagent_launch`, recording each name
+ * `agentTool` is asked about.
+ */
+function createAgentToolView(own: boolean, asked: string[]): HookToolView {
+  return {
+    identify: (piName) => ({ piName, builtinServer: undefined }),
+    proxyRuleApplies: () => false,
+    agentTool: (piName) => {
+      asked.push(piName);
+      return Promise.resolve(own && (piName === "subagent" || piName === "subagent_launch"));
+    },
+    agentToolProof: (piName) => {
+      asked.push(piName);
+      return Promise.resolve(
+        own && (piName === "subagent" || piName === "subagent_launch") ? "own" : "foreign",
+      );
+    },
+    workflowToolProof: (piName) => {
+      asked.push(piName);
+      return Promise.resolve("foreign");
+    },
+  };
+}
+
+const AGENT_INPUT = { agent: "demo:reviewer", task: "Review the README.", async: false };
+
+const LAUNCH_INPUT = {
+  workflowRunId: "call-1",
+  key: "task-1",
+  agent: "demo:reviewer",
+  task: "Review the README.",
+  cwd: "/workspace/agent",
+};
+
+const WORKFLOW_INPUT = {
+  tasks: [{ agent: "demo:reviewer", task: "Review the README." }],
+  async: false,
+};
+
+describe("Agent calls (HMAT-01, D-RG4-01, D-RG4-02)", () => {
+  test("gives a PreToolUse hook a call of pi-subagents' own tool that starts one child as Agent, sharing Pi's input", async () => {
+    // arrange
+    const runtime = createHooksRuntime();
+    runtime.advanceGeneration();
+    runtime.setRoutingBucket(
+      "PreToolUse",
+      builtinToolEntries("PreToolUse", [{ pluginId: "any", rawMatcher: "*" }]),
+    );
+    const received: ReceivedEvent[] = [];
+    const asked: string[] = [];
+    const handler = compositeHandlerFor(
+      runtime,
+      "PreToolUse",
+      runtime.currentGeneration(),
+      undefined,
+      createEventKeepingExecutor({}, received),
+      createAgentToolView(true, asked),
+    );
+    const event = createToolCallEvent("subagent", { ...AGENT_INPUT });
+
+    // act
+    const output = await handler(event, createExtensionContext("/workspace/agent"));
+
+    // assert
+    assert.strictEqual(output, undefined);
+    assert.deepStrictEqual(received, [
+      {
+        pluginId: "any",
+        event: {
+          ...createToolCallEvent("Agent", AGENT_INPUT),
+          hookAgentCall: "single",
+        },
+      },
+    ]);
+    assert.strictEqual((received[0]?.event as ToolCallEvent | undefined)?.input, event.input);
+    assert.deepStrictEqual(event, createToolCallEvent("subagent", AGENT_INPUT));
+    assert.deepStrictEqual(asked, ["subagent"]);
+  });
+
+  test("keeps the name subagent for a call whose tool fails the source proof (D-RG4-01)", async () => {
+    // arrange
+    const runtime = createHooksRuntime();
+    runtime.advanceGeneration();
+    runtime.setRoutingBucket(
+      "PreToolUse",
+      builtinToolEntries("PreToolUse", [{ pluginId: "any", rawMatcher: "*" }]),
+    );
+    const received: ReceivedEvent[] = [];
+    const asked: string[] = [];
+    const handler = compositeHandlerFor(
+      runtime,
+      "PreToolUse",
+      runtime.currentGeneration(),
+      undefined,
+      createEventKeepingExecutor({}, received),
+      createAgentToolView(false, asked),
+    );
+    const event = createToolCallEvent("subagent", { ...AGENT_INPUT });
+
+    // act
+    await handler(event, createExtensionContext("/workspace/agent"));
+
+    // assert
+    assert.deepStrictEqual(received, [{ pluginId: "any", event }]);
+    assert.strictEqual(received[0]?.event, event);
+    assert.deepStrictEqual(asked, ["subagent"]);
+  });
+
+  test("keeps the name subagent for a chain call and asks nothing about the tool's source (D-RG4-02)", async () => {
+    // arrange
+    const runtime = createHooksRuntime();
+    runtime.advanceGeneration();
+    runtime.setRoutingBucket(
+      "PreToolUse",
+      builtinToolEntries("PreToolUse", [{ pluginId: "any", rawMatcher: "*" }]),
+    );
+    const received: ReceivedEvent[] = [];
+    const asked: string[] = [];
+    const handler = compositeHandlerFor(
+      runtime,
+      "PreToolUse",
+      runtime.currentGeneration(),
+      undefined,
+      createEventKeepingExecutor({}, received),
+      createAgentToolView(true, asked),
+    );
+    const event = createToolCallEvent("subagent", {
+      options: { chain: [{ agent: "demo:reviewer", task: "Review the README." }] },
+    });
+
+    // act
+    await handler(event, createExtensionContext("/workspace/agent"));
+
+    // assert
+    assert.deepStrictEqual(received, [{ pluginId: "any", event }]);
+    assert.deepStrictEqual(asked, []);
+  });
+
+  test("names the hook notice of an Agent call Agent", async () => {
+    // arrange
+    const runtime = createHooksRuntime();
+    runtime.advanceGeneration();
+    runtime.setRoutingBucket(
+      "PreToolUse",
+      builtinToolEntries("PreToolUse", [{ pluginId: "guard", rawMatcher: "*" }]),
+    );
+    const host = createNoticeHost("/workspace/agent");
+    const handler = compositeHandlerFor(
+      runtime,
+      "PreToolUse",
+      runtime.currentGeneration(),
+      host.pi,
+      createRecordingExecutor({ guard: EXIT_FAILURE }, []),
+      createAgentToolView(true, []),
+    );
+
+    // act
+    await handler(createToolCallEvent("subagent", { ...AGENT_INPUT }), host.context);
+
+    // assert
+    assert.deepStrictEqual(host.capture.entries, [
+      hookNoticeEntry("PreToolUse:Agent hook error: Failed with non-blocking status code: boom"),
+    ]);
+    host.capture.assertValid();
+  });
+
+  test("gives a PostToolUse hook the result of an Agent call as Agent", async () => {
+    // arrange
+    const runtime = createHooksRuntime();
+    runtime.advanceGeneration();
+    runtime.setRoutingBucket(
+      "PostToolUse",
+      builtinToolEntries("PostToolUse", [{ pluginId: "after", rawMatcher: "*" }]),
+    );
+    const received: ReceivedEvent[] = [];
+    const handler = toolResultCompositeHandler(
+      runtime,
+      runtime.currentGeneration(),
+      undefined,
+      createEventKeepingExecutor({}, received),
+      createAgentToolView(true, []),
+    );
+    const event: ToolResultEvent = {
+      ...createToolResultEvent(false, "subagent"),
+      input: { ...AGENT_INPUT },
+    };
+
+    // act
+    await handler(event, createExtensionContext("/workspace/agent"));
+
+    // assert
+    assert.deepStrictEqual(received, [
+      {
+        pluginId: "after",
+        event: { ...event, toolName: "Agent", hookAgentCall: "single" },
+      },
+    ]);
+    assert.strictEqual(event.toolName, "subagent");
+  });
+
+  test("gives a PreToolUse hook pi-subagents' own subagent_launch call as an Agent launch, sharing Pi's input (HMAT-03)", async () => {
+    // arrange
+    const runtime = createHooksRuntime();
+    runtime.advanceGeneration();
+    runtime.setRoutingBucket(
+      "PreToolUse",
+      builtinToolEntries("PreToolUse", [{ pluginId: "guard", rawMatcher: "Agent" }]),
+    );
+    const received: ReceivedEvent[] = [];
+    const asked: string[] = [];
+    const handler = compositeHandlerFor(
+      runtime,
+      "PreToolUse",
+      runtime.currentGeneration(),
+      undefined,
+      createEventKeepingExecutor({}, received),
+      createAgentToolView(true, asked),
+    );
+    const event = createToolCallEvent("subagent_launch", { ...LAUNCH_INPUT });
+
+    // act
+    const output = await handler(event, createExtensionContext("/workspace/agent"));
+
+    // assert
+    assert.strictEqual(output, undefined);
+    assert.deepStrictEqual(received, [
+      {
+        pluginId: "guard",
+        event: { ...createToolCallEvent("Agent", LAUNCH_INPUT), hookAgentCall: "launch" },
+      },
+    ]);
+    assert.strictEqual((received[0]?.event as ToolCallEvent | undefined)?.input, event.input);
+    assert.deepStrictEqual(event, createToolCallEvent("subagent_launch", LAUNCH_INPUT));
+    assert.deepStrictEqual(asked, ["subagent_launch"]);
+  });
+
+  test("keeps the name subagent_launch for a launch call whose tool fails the source proof (D-RG4-01)", async () => {
+    // arrange
+    const runtime = createHooksRuntime();
+    runtime.advanceGeneration();
+    runtime.setRoutingBucket(
+      "PreToolUse",
+      builtinToolEntries("PreToolUse", [{ pluginId: "any", rawMatcher: "*" }]),
+    );
+    const received: ReceivedEvent[] = [];
+    const asked: string[] = [];
+    const handler = compositeHandlerFor(
+      runtime,
+      "PreToolUse",
+      runtime.currentGeneration(),
+      undefined,
+      createEventKeepingExecutor({}, received),
+      createAgentToolView(false, asked),
+    );
+    const event = createToolCallEvent("subagent_launch", { ...LAUNCH_INPUT });
+
+    // act
+    await handler(event, createExtensionContext("/workspace/agent"));
+
+    // assert
+    assert.deepStrictEqual(received, [{ pluginId: "any", event }]);
+    assert.strictEqual(received[0]?.event, event);
+    assert.deepStrictEqual(asked, ["subagent_launch"]);
+  });
+
+  test("keeps the name subagent and the input of a workflow call and asks nothing about the tool's source (D-RG4-02)", async () => {
+    // arrange
+    const runtime = createHooksRuntime();
+    runtime.advanceGeneration();
+    runtime.setRoutingBucket(
+      "PreToolUse",
+      builtinToolEntries("PreToolUse", [{ pluginId: "any", rawMatcher: "*" }]),
+    );
+    const received: ReceivedEvent[] = [];
+    const asked: string[] = [];
+    const handler = compositeHandlerFor(
+      runtime,
+      "PreToolUse",
+      runtime.currentGeneration(),
+      undefined,
+      createEventKeepingExecutor({}, received),
+      createAgentToolView(true, asked),
+    );
+    const event = createToolCallEvent("subagent", { ...WORKFLOW_INPUT });
+
+    // act
+    await handler(event, createExtensionContext("/workspace/agent"));
+
+    // assert
+    assert.deepStrictEqual(received, [{ pluginId: "any", event }]);
+    assert.strictEqual(received[0]?.event, event);
+    assert.deepStrictEqual(asked, []);
+  });
+
+  test("gives two launch calls of one workflow two PreToolUse Agent runs in the order Pi delivers them (HMAT-03)", async () => {
+    // arrange
+    const runtime = createHooksRuntime();
+    runtime.advanceGeneration();
+    runtime.setRoutingBucket(
+      "PreToolUse",
+      builtinToolEntries("PreToolUse", [{ pluginId: "guard", rawMatcher: "Agent" }]),
+    );
+    const received: ReceivedEvent[] = [];
+    const handler = compositeHandlerFor(
+      runtime,
+      "PreToolUse",
+      runtime.currentGeneration(),
+      undefined,
+      createEventKeepingExecutor({}, received),
+      createAgentToolView(true, []),
+    );
+    const first = createToolCallEvent("subagent_launch", { ...LAUNCH_INPUT });
+    const second = createToolCallEvent("subagent_launch", {
+      ...LAUNCH_INPUT,
+      key: "task-2",
+      task: "Review the LICENSE.",
+    });
+
+    // act
+    await Promise.all([
+      handler(first, createExtensionContext("/workspace/agent")),
+      handler(second, createExtensionContext("/workspace/agent")),
+    ]);
+
+    // assert
+    assert.deepStrictEqual(
+      received.map(({ event }) => (event as ToolCallEvent).input),
+      [first.input, second.input],
+    );
+    assert.deepStrictEqual(
+      received.map(({ event }) => (event as ToolCallEvent).toolName),
+      ["Agent", "Agent"],
+    );
+  });
+
+  for (const isError of [false, true]) {
+    test(`runs no ${isError ? "PostToolUseFailure" : "PostToolUse"} hook for the result of pi-subagents' own subagent_launch call (D-RG4-02)`, async () => {
+      // arrange
+      const runtime = createHooksRuntime();
+      runtime.advanceGeneration();
+      const claudeEvent = isError ? "PostToolUseFailure" : "PostToolUse";
+      runtime.setRoutingBucket(
+        claudeEvent,
+        builtinToolEntries(claudeEvent, [{ pluginId: "after", rawMatcher: "*" }]),
+      );
+      const received: ReceivedEvent[] = [];
+      const asked: string[] = [];
+      const handler = toolResultCompositeHandler(
+        runtime,
+        runtime.currentGeneration(),
+        undefined,
+        createEventKeepingExecutor({}, received),
+        createAgentToolView(true, asked),
+      );
+      const event: ToolResultEvent = {
+        ...createToolResultEvent(isError, "subagent_launch"),
+        input: { ...LAUNCH_INPUT },
+      };
+
+      // act
+      const output = await handler(event, createExtensionContext("/workspace/agent"));
+
+      // assert
+      assert.strictEqual(output, undefined);
+      assert.deepStrictEqual(received, []);
+      assert.deepStrictEqual(asked, ["subagent_launch"]);
+    });
+  }
+
+  test("gives a PostToolUse hook the result of a foreign subagent_launch tool under its own name (D-RG4-01)", async () => {
+    // arrange
+    const runtime = createHooksRuntime();
+    runtime.advanceGeneration();
+    runtime.setRoutingBucket(
+      "PostToolUse",
+      builtinToolEntries("PostToolUse", [{ pluginId: "after", rawMatcher: "*" }]),
+    );
+    const received: ReceivedEvent[] = [];
+    const handler = toolResultCompositeHandler(
+      runtime,
+      runtime.currentGeneration(),
+      undefined,
+      createEventKeepingExecutor({}, received),
+      createAgentToolView(false, []),
+    );
+    const event: ToolResultEvent = {
+      ...createToolResultEvent(false, "subagent_launch"),
+      input: { ...LAUNCH_INPUT },
+    };
+
+    // act
+    await handler(event, createExtensionContext("/workspace/agent"));
+
+    // assert
+    assert.deepStrictEqual(received, [{ pluginId: "after", event }]);
+  });
+});
+
+/**
+ * The plugins whose PreToolUse hook with `rawMatcher` runs for `event`, under
+ * a view that answers `own` for the source of a tool named `subagent`.
+ */
+async function preToolUseRuns(
+  rawMatcher: string,
+  own: boolean,
+  event: ToolCallEvent,
+): Promise<string[]> {
+  const runtime = createHooksRuntime();
+  runtime.advanceGeneration();
+  runtime.setRoutingBucket(
+    "PreToolUse",
+    builtinToolEntries("PreToolUse", [{ pluginId: "guard", rawMatcher }]),
+  );
+  const received: ReceivedEvent[] = [];
+  const handler = compositeHandlerFor(
+    runtime,
+    "PreToolUse",
+    runtime.currentGeneration(),
+    undefined,
+    createEventKeepingExecutor({}, received),
+    createAgentToolView(own, []),
+  );
+  await handler(event, createExtensionContext("/workspace/agent"));
+  return received.map(({ pluginId }) => pluginId);
+}
+
+describe("tool matchers on Agent calls (HMAT-02, D-RG4-01)", () => {
+  for (const rawMatcher of [
+    "Agent",
+    "Agent|Task",
+    "*",
+    "",
+    "Task",
+    "Task|Edit",
+    "^Task$",
+    "^T",
+    ".*ask$",
+  ]) {
+    test(`a matcher of ${JSON.stringify(rawMatcher)} runs its hook on an Agent call`, async () => {
+      // arrange
+      const event = createToolCallEvent("subagent", { ...AGENT_INPUT });
+
+      // act
+      const runs = await preToolUseRuns(rawMatcher, true, event);
+
+      // assert
+      assert.deepStrictEqual(runs, ["guard"]);
+    });
+  }
+
+  for (const rawMatcher of ["Tas", "Task(reviewer)"]) {
+    test(`a matcher of ${JSON.stringify(rawMatcher)} runs no hook on an Agent call`, async () => {
+      // arrange
+      const event = createToolCallEvent("subagent", { ...AGENT_INPUT });
+
+      // act
+      const runs = await preToolUseRuns(rawMatcher, true, event);
+
+      // assert
+      assert.deepStrictEqual(runs, []);
+    });
+  }
+
+  for (const rawMatcher of ["Agent", "Task", "^T"]) {
+    test(`a matcher of ${JSON.stringify(rawMatcher)} runs no hook on a foreign subagent tool`, async () => {
+      // arrange
+      const event = createToolCallEvent("subagent", { ...AGENT_INPUT });
+
+      // act
+      const runs = await preToolUseRuns(rawMatcher, false, event);
+
+      // assert
+      assert.deepStrictEqual(runs, []);
+    });
+  }
+
+  test("a matcher of Agent runs no hook on a foreign tool named Agent", async () => {
+    // arrange
+    const event = createToolCallEvent("Agent", { ...AGENT_INPUT });
+
+    // act
+    const runs = await preToolUseRuns("Agent", true, event);
+
+    // assert
+    assert.deepStrictEqual(runs, []);
+  });
+
+  test("a matcher of Agent runs no hook on a Bash call", async () => {
+    // arrange
+    const event = createToolCallEvent("bash", { command: "git status" });
+
+    // act
+    const runs = await preToolUseRuns("Agent", true, event);
+
+    // assert
+    assert.deepStrictEqual(runs, []);
+  });
+
+  test("a matcher of Task|Bash runs its hook on a Bash call", async () => {
+    // arrange
+    const event = createToolCallEvent("bash", { command: "git status" });
+
+    // act
+    const runs = await preToolUseRuns("Task|Bash", true, event);
+
+    // assert
+    assert.deepStrictEqual(runs, ["guard"]);
+  });
+
+  test("a PostToolUse matcher of Task runs its hook on the result of an Agent call", async () => {
+    // arrange
+    const runtime = createHooksRuntime();
+    runtime.advanceGeneration();
+    runtime.setRoutingBucket(
+      "PostToolUse",
+      builtinToolEntries("PostToolUse", [{ pluginId: "after", rawMatcher: "Task" }]),
+    );
+    const received: ReceivedEvent[] = [];
+    const handler = toolResultCompositeHandler(
+      runtime,
+      runtime.currentGeneration(),
+      undefined,
+      createEventKeepingExecutor({}, received),
+      createAgentToolView(true, []),
+    );
+    const event: ToolResultEvent = {
+      ...createToolResultEvent(false, "subagent"),
+      input: { ...AGENT_INPUT },
+    };
+
+    // act
+    await handler(event, createExtensionContext("/workspace/agent"));
+
+    // assert
+    assert.deepStrictEqual(
+      received.map(({ pluginId }) => pluginId),
+      ["after"],
+    );
+  });
 });

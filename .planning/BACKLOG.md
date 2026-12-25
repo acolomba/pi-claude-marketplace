@@ -2353,7 +2353,9 @@ The re-grade moves the IN-SCOPE case too, which is why it needed a decision
 rather than a drive-by: the `enable-not-installed` catalog state was re-graded
 with it, not worked around.
 
-## HKMS-01: the two new model-switch hook events (`PreModelSwitch`, `PostModelSwitch`)
+## ~~HKMS-01: the two new model-switch hook events (`PreModelSwitch`, `PostModelSwitch`)~~ -- CLOSED
+
+Closed 2026-12-15 by runtime-gaps Phase 3 (D-RG3-01 to D-RG3-05, HEVT-01 to HEVT-04). `PostModelSwitch` runs on Pi's `model_select` event and after the `SessionStart` hooks of a resumed session. Its matcher reads Claude Code 2.1.346's name of the new model, so the matcher question below is settled for parity (D-RG3-01), and a matcher that matches no name is reported at install (D-RG3-02). Its output reaches the next request, which corrects the claim below that the output is ignored: that was true of 2.1.251 only. `PreModelSwitch` stays a named Pi gap: Pi has no event before a model change that a handler can cancel. Under D-RG-02 the project drafts no request to Pi, so the paragraph below about an upstream request is out of date. The sources that Pi never reports (`picker` for the model selector, and `auto`) are Pi gaps too. The evidence is `docs/research/claude-model-switch-hooks.md`, and the table refresh is HKMS-02. The original note follows.
 
 **Reviewed 2026-12-13** (backlog review). Partly covered. The docs half is done: `docs/hooks-compatibility.md` has a row for both events ("not bridged yet (HKMS-01)"). Open: the `PostModelSwitch` admission. `docs/research/claude-hooks-vs-pi-events.md` still says that `model_select` has no analog, while `pi-code` and `@anthara/pi-claude` both run `PostModelSwitch` on Pi's `model_select` event (their READMEs, 2026-12-13).
 
@@ -2659,7 +2661,9 @@ Two corrections:
 Code seams: the two doc lines above. No source change -- the code is correct,
 only its description is wrong.
 
-## SAEVT-01: "pi-subagents already publishes the events the bridge needs" is async-only -- IMPORTANT
+## ~~SAEVT-01: "pi-subagents already publishes the events the bridge needs" is async-only -- IMPORTANT~~ -- CLOSED
+
+Closed 2026-12-16 by runtime-gaps Phase 4 (D-RG4-01 to D-RG4-05, HEVT-05 to HEVT-08). `SubagentStart` and `SubagentStop` run in both lanes of pi-subagents 0.89.2. A background child runs both itself, with full effect. The main session observes a foreground child through `tool_call`, `tool_execution_update`, and `tool_result`, as the bucket-B plan below proposed, and an in-process workflow child ends at the live update that shows its end. The qualifier that this entry asked for is in `docs/research/claude-hooks-vs-pi-events.md`: the soft-dep claim near line 9 and the 2026-12-16 amendment. pi-subagents 0.90.0's `task:subagent:lifecycle` is not used, because the floor stays 0.89.2 (D-CPR-01). The gaps that remain are drafted as SAGAP-01 to SAGAP-07, and `docs/hooks-compatibility.md` names them in its section "Subagent hooks".
 
 **Reviewed 2026-12-13** (backlog review). Partly covered. `docs/hooks-compatibility.md` no longer says "blocked on pi-subagents wiring". The unqualified sentence is still in `docs/research/claude-hooks-vs-pi-events.md`, now near line 9. The admission itself is open.
 
@@ -4637,6 +4641,10 @@ Deferred by component-features Phase 2 (D-CF2-02, DC-25). Upstream's order for a
 
 Deferred by component-features Phase 1 and Phase 2 (D-CF1-03). When the model loads a skill on its own, Pi gives it the raw file, so arguments, `${CLAUDE_*}` variables, and `!` commands stay literal. Trigger: Pi adds an extension hook on the model's skill path (the D-CF2-10 report asks for one).
 
+**Note 2026-12-19** (runtime-gaps, D-RG7-01). Claude Code keeps the session's model when the model starts a skill with its `Skill` tool and ignores the skill's `model` (`docs/research/claude-skill-model.md`, section 1). So a skill tool on the model's path, such as the one this item may add, must not switch the model. Only a typed start switches it (D-RG7-01 to D-RG7-04).
+
+**Final note 2026-12-23** (runtime-gaps, D-RG17-02). When the model reads a skill file itself, the `${CLAUDE_*}` variables, `effort`, `disallowed-tools`, `hooks` and `context: fork` apply. Arguments and `!` commands do not. Pi has no event for a skill that starts this way, so these two are a Pi gap, and this entry keeps them. `model` is no gap, because Claude Code keeps the session's model too (D-RG7-01).
+
 ## WFLNOTE-01: the workflow install note says the engine will refuse to load the script
 
 Reported by component-features Phase 7 (07-02, P7-DC-10). The workflow install note `workflow script "<file>" in "workflows" was installed but the engine will refuse to load it: ...` is inaccurate: the engine registers (loads) the command and refuses the script only when it runs. The text lives in `extensions/pi-claude-marketplace/bridges/workflows/discover.ts`; rewording it also touches `test/orchestrators/plugin/{install-flow-ledger,reinstall-flow,info}.test.ts`, `docs/output-catalog.md` (and its closed-set counters), and `features/workflow/refusals.feature` (the scenario "Installing a plugin installs a script the engine will refuse with a note, where Claude Code skips it at load").
@@ -4724,6 +4732,18 @@ Deferred by component-features Phase 4 (D-CF4-08). pi-subagents 0.62 and later a
 ## AGTMEM-01: an agent's `memory` field
 
 Deferred by component-features Phase 4 (D-CF4-05). Map an agent's `memory` onto pi-subagents' `memory`. It needs a per-agent path and a `local` scope that pi-subagents lacks.
+
+Narrowed 2026-12-23 (runtime-gaps, Phase 15, D-RG15-01, D-RG15-02) to `memory: local`. An agent with `memory: user` or `memory: project` now keeps its notes in Pi's folders, one folder for each agent. `features/agent/invocation.feature` runs such an agent in pi-subagents, and `features/agent/frontmatter.feature` states the generated file and the dropped field of a `local` agent. The path for each agent existed since pi-subagents 0.33.0. The `local` scope is still missing in 0.89.2, so `memory: local` stays a dropped field.
+
+Drafted request to pi-subagents ([draft](upstream/pi-subagents-local-agent-memory.md)):
+
+> Add `scope: local` to an agent's `memory`, at `<project>/.pi/agent-memory-local/<path>`, with the checks of the other scopes and the main checkout for a linked worktree. An ignore file inside the folder keeps the notes out of version control. Give a message for a scope that pi-subagents does not know.
+
+It would unblock `memory: local`.
+
+Drafted only; nothing sent (D-RG-02).
+
+**Final note 2026-12-23** (runtime-gaps, D-RG15-02). Only `memory: local` is open. It waits for the scope that the draft above asks of pi-subagents.
 
 ## AGTSKILL-01: the cross-plugin skill preload fallback
 
@@ -4859,13 +4879,21 @@ Update 2026-11-15 (parity-gaps, Phase 6, D-PG6-21): an installed plugin whose `U
 
 Deferred by component-features Phase 5 (D-CF5-08). An install made before the session matcher change dropped these groups, and only `/claude:plugin reinstall` restores them. Add a growth move to `pending` and `apply` (the BFILL-01 planner) so reconcile heals such a plugin.
 
+**Note 2026-12-23** (runtime-gaps, D-RG17-01). One command now repairs an earlier installation: `/claude:plugin reinstall` with no name, then `/reload`. It stages the hooks of every enabled plugin again, in both scopes, so it restores such groups too. It also deletes each plugin's data folder, and `disable`, then `enable`, repairs one plugin and keeps the folder. The scenario in `features/plugin/reinstall-earlier-installation.feature` shows it for two plugins that lack hooks, one in each scope, and a second scenario shows the way that keeps the data. The idea of this entry, a repair through `pending` and `apply`, stays open.
+
 ## HOOKENV-01: the remaining Claude Code hook variables
+
+**Final note 2026-12-23** (runtime-gaps, D-RG1-03). Hook commands get `CLAUDE_CODE_CHILD_SESSION`, `CLAUDE_PID` and `CLAUDE_EFFORT`. What is missing is the same three variables for a Bash tool command. Pi gives an extension no way to set a variable for one call of its bash tool, so this is a Pi gap. This project has nothing left to do here until a Pi release adds such a way.
 
 Update 2026-11-15 (parity-gaps, Phase 6, D-PG6-10): the stdin field `effort` is sent; the `CLAUDE_EFFORT` variable stays deferred.
 
+Update 2026-12-14 (runtime-gaps, Phase 1, D-RG1-01, D-RG1-03): hook commands now get `CLAUDE_CODE_CHILD_SESSION`, `CLAUDE_PID`, and `CLAUDE_EFFORT` on both lanes. `CLAUDE_CODE_SESSION_ATTENDED` stays unset by D-RG1-01, and an inherited value passes through. Still open: Bash tool commands get none of the three variables. This is a named Pi gap (D-RG1-03), so the entry stays open.
+
 Deferred by component-features Phase 5 (D-CF5-16). Set `CLAUDE_CODE_CHILD_SESSION`, `CLAUDE_CODE_SESSION_ATTENDED`, `CLAUDE_PID`, and `CLAUDE_EFFORT` in the hook env as Claude Code does. `docs/env-vars.md` "Not delivered" lists two of them today.
 
-## HOOKMERGE-01: merge declared `hooks` fields as Claude Code does
+## ~~HOOKMERGE-01: merge declared `hooks` fields as Claude Code does~~ -- CLOSED
+
+**CLOSED 2026-12-14** by runtime-gaps Phase 2 (D-RG2-01 to D-RG2-03). A plugin's hooks are now one composed value: the groups of `hooks/hooks.json`, then each element of the `plugin.json` `hooks` field in manifest order (a path loads its file, an inline object adds its groups), and then the marketplace entry's inline object, which replaces each event it names. With no `plugin.json`, an entry that names an event gives the hooks alone. Install, update, reinstall, enable, and `info` read the same value, and `plugin info` names no source, as `claude plugin details` names none. A `strict: false` entry that declares components beside a `plugin.json` makes the plugin unavailable (D-RG2-03). Still open: the entry's path and array forms are not read and keep `{unsupported hooks}` (D-CF5-20, as D-RG2-01 narrows it), and the divergences that HOOKSRCLENIENT-01, HOOKBAREFILE-01, HOOKSRCSYMLINK-01, and ENTRYSTRICTTYPE-01 record. Original report follows.
 
 Deferred by component-features Phase 5 (D-CF5-20). Merge a `plugin.json` `hooks` field (path, array, or inline object) with `hooks/hooks.json` per event, and apply a marketplace entry's inline `hooks` as upstream: an entry event replaces that event, and without `plugin.json` the entry replaces the whole config. Then drop the `{unsupported hooks}` report for these fields. Also decide whether `plugin info` names the declared field.
 
@@ -4921,7 +4949,9 @@ Noted by component-features Phase 5. Decide whether a blocking Stop hook also sh
 
 Noted by component-features Phase 5 (D-CF5-24, P5-DC-22 item 4). The `hook-notice` kind has one severity, `info`. Claude Code draws the blocked prompt and the PreCompact block as warnings and the hook error in the error color. Decide whether the kind gets a severity per notice. That extends the closed notification vocabulary.
 
-## HOOKSTOPREASON-01: a Stop block with no `reason`
+## ~~HOOKSTOPREASON-01: a Stop block with no `reason`~~ -- CLOSED
+
+**CLOSED 2026-12-16** by commit 97824c9f. The runtime-gaps subagent-hooks probe (p11, p12 in `04-UPSTREAM-PROBE.md`) showed that Claude Code 2.1.347 sends `Stop hook feedback:\nBlocked by hook` for a `Stop` or `SubagentStop` block with no `reason`. The stop path now writes that text through `blockMessage`, and the scenario "A stop hook that blocks with no reason sends the default reason as stop hook feedback" in `features/hook/prompt-and-stop.feature` pins it. Original report follows.
 
 Noted by component-features Phase 5 (D-CF5-25). A Stop `decision: "block"` with no `reason` re-enters with an empty `Stop hook feedback:\n` part. Claude Code calls `reason` required. Probe and align.
 
@@ -4940,6 +4970,8 @@ Noted by component-features Phase 5. Claude Code resets its 8-block Stop re-entr
 Noted by component-features Phase 5 (D-CF5-18, low impact). JSON that parses but fails the event's output schema counts as success under `onFailure: "block"`. Claude Code counts it as a failure.
 
 Updated 2026-11-02 (`209a4ba`): the user decided to match Claude Code 2.1.316's hook output handling fully. That change narrowed broken JSON to upstream's rule and kept a failed hook's JSON deny, but left this case open. The bridge has no output schema to check against: `bridges/hooks/wire-protocol.ts` reads the fields it knows and ignores the rest. Closing this item needs a per-event schema of upstream's hook output (top-level fields, each event's `hookSpecificOutput`, and what upstream rejects), a validator, and an `onFailure` check that runs it. That is larger than the output change, so it stays here.
+
+Updated 2026-12-23 (runtime-gaps, Phase 14, D-RG14-03): an `mcp_tool` hook with `onFailure: "block"` checks the fields of its output (`hookOutputForm` in `domain/components/hooks/mcp-tool-answer.ts`), and this item stays open for command and HTTP hooks.
 
 ## HOOKIFBLANK-01: a whitespace-only `if` on a tool-less event
 
@@ -4963,7 +4995,7 @@ Deferred by component-features Phase 5 (DUBIOUS-CHOICES P5-DC-24). The 12 info f
 
 ## PIEXPAND-01: drop the zero-width-space prefix once Pi can skip a transform's expansion
 
-Added 2026-11-02 (component-features, user decision A.1 item 6). When the extension finishes a typed command or skill whose text starts with `/`, `edge/input-transform.ts` (`finishedTransform`) prefixes one U+200B so Pi does not expand the text a second time; the model receives that invisible character. The proper fix is upstream: an `expandPromptTemplates: false` member on the `input` event's `transform` result, drafted on the user's fork `acolomba/pi`, branch `fix/input-transform-expand-opt-out` (patch and notes in `.planning/upstream/pi-input-transform-expand.*`). Trigger: a Pi release that ships the option. Then raise the `@earendil-works/pi-coding-agent` peer floor to it, return `expandPromptTemplates: false` from `finishedTransform` instead of the prefix, drop the `{zero width space}` run token where it is no longer needed, and update the scenarios that pin the prefix (`features/slash-command/invocation.feature`, `features/skill/invocation.feature`).
+Added 2026-11-02 (component-features, user decision A.1 item 6). When the extension finishes a typed command or skill whose text starts with `/`, `edge/input-transform.ts` (`finishedTransform`) prefixes one U+200B so Pi does not expand the text a second time; the model receives that invisible character. The proper fix is in Pi: an `expandPromptTemplates: false` member on the `input` event's `transform` result. The project proposes no change to Pi (D-RG-02), so the drafted request is withdrawn. Its patch and notes stay as a record in `.planning/milestones/withdrawn-pi-requests/pi-input-transform-expand.*`. Trigger: a Pi release that ships the option by itself. Then raise the `@earendil-works/pi-coding-agent` peer floor to it, return `expandPromptTemplates: false` from `finishedTransform` instead of the prefix, drop the `{zero width space}` run token where it is no longer needed, and update the scenarios that pin the prefix (`features/slash-command/invocation.feature`, `features/skill/invocation.feature`).
 
 ## WFLOCAL-01: the workflow engine may stop reading a project's `.pi/workflows/saved/`
 
@@ -5598,9 +5630,24 @@ Noted 2026-11-15 (parity-gaps, Phase 6 re-review IN2-01). `mcpServerEntries` (`b
 
 Noted 2026-11-15 (parity-gaps, Phase 6 review IN-02). `orchestrators/typed-expansion.ts` copies the token pattern and the order in which `edge/skill-aliases.ts` and `edge/command-invocation.ts` take a line. Nothing ties the copies together, so a change to one handler can leave `UserPromptExpansion` hooks told a different command than the line expands to (T-06-27).
 
-## AGTREPAIRSET-01: widen the agents frontmatter repair to Claude Code's full retry set
+## AGTREPAIRSET-01: widen the frontmatter repair to Claude Code's full retry set
 
-Noted 2026-11-14 (parity-gaps, Phase 7, D-PG7-02 residual). The agents repair quotes a single-line plain value with an unquoted `: `, or one that starts with `*`, `&`, `!`, `%`, `@`, or a backtick. Claude Code 2.1.323's retry also quotes a value that holds any of ``{}[]*&#!|>%@` `` anywhere and turns leading tabs into spaces. Widening it needs a split trigger in `shared/frontmatter-repair.ts`, so the skills bridge keeps its colon rule.
+Noted 2026-11-14 (parity-gaps, Phase 7, D-PG7-02 residual). Amended 2026-12-23 (runtime-gaps, Phase 17, D-RG17-09): agents, skills, and commands now share one repair, `repairFrontmatter` in `shared/frontmatter-repair.ts`. It keeps the last copy of a repeated key. It quotes a one-line plain value that holds a colon, or that starts with `*`, `&`, `!`, `%`, `@`, or a backtick, and a value that starts with `[` or `{` when YAML refuses that value alone. It also quotes a value that starts with a quote mark and goes on after the closing one, such as `"file" [options]`, when YAML refuses it alone and it holds one of Claude Code's characters or a colon before a space. Blank lines and indented comment lines under a one-line value do not stop the repair.
+
+What remains of Claude Code's retry, for all three kinds:
+
+- It quotes a plain value that holds any of ``{}[]*&#!|>%@` `` anywhere. So a value that starts with `]`, `}`, `|`, or `>` and that YAML refuses is read there, and the block stays unreadable here. A `#` comment beside a refused value becomes text there, so `disallowed-tools: Read # Write` also limits `Write`. Here it stays a comment, unless the line holds a colon or starts with a refused character.
+- It turns leading tabs into spaces, by the strings of the 2.1.323 binary. A run of 2.1.357 with a line indented by a tab applied no limit, so measure this before building it.
+- Its YAML reader keeps the last copy of a repeated key in forms that the repair does not find: an explicit key (`? tools`), a key repeated inside a nested mapping, and a quoted key with an escape.
+
+`"a" b`, a quoted word with plain text after it, stays unreadable in both programs, so it is not part of this item.
+
+Two results of the text form of a list differ:
+
+- A list in quote marks, such as `disallowed-tools: "[Read, Write, Bash]"`, limits every named tool here and only `Write` in Claude Code, because the first and last names keep a bracket there. The stricter reading stays, because a limit must not fail open (D-RG5-04).
+- An agent's `tools: [*]` without quote marks, and `"[*]"`, grant every tool here. Claude Code 2.1.357 refuses to launch that agent, because the list names no tool.
+
+An agent's `tools: [Read`, with no closing bracket, is text too, and it names no tool. So the install of its plugin is refused, as for each agent whose list maps to no tool (AG-11). Before D-RG17-09 the agent loaded with every tool.
 
 ## AGTWORKFLOWAMBIENT-01: a no-tools agent's child is offered the engine's workflow tools
 
@@ -5629,7 +5676,7 @@ Confirmed by the maintainer review 2026-11-16: D-PG9-07 is locked, and the defau
 
 ## PITRUSTPATHS-01: gate project plugins on a trust-requiring path once Pi lets an extension register one
 
-Noted 2026-11-15 (parity-gaps, Phase 10, D-PG10-01). Trigger: a Pi release that lets an extension register a trust-requiring path, or that emits `project_trust` for every project. The request is drafted in `.planning/upstream/pi-extension-trust-paths.md`, and the maintainer has not filed it yet. Under Pi 1.5.0 and 1.5.2, a project that holds only this extension's files is trusted without a prompt unless the user saved "Do not trust". The work it unlocks: register `.pi/claude-plugins.json`, `.pi/pi-claude-marketplace/`, and `.pi/mcp-adapter.json`, so that Pi asks before a project-scope plugin is used. That closes the gap D-PG10-01 accepts.
+Noted 2026-11-15 (parity-gaps, Phase 10, D-PG10-01). Trigger: a Pi release that by itself lets an extension register a trust-requiring path, or that emits `project_trust` for every project. The project proposes no change to Pi (D-RG-02), so the drafted request is withdrawn. It stays as a record in `.planning/milestones/withdrawn-pi-requests/pi-extension-trust-paths.md`. Under Pi 1.5.0 and 1.5.2, a project that holds only this extension's files is trusted without a prompt unless the user saved "Do not trust". The work it unlocks: register `.pi/claude-plugins.json`, `.pi/pi-claude-marketplace/`, and `.pi/mcp-adapter.json`, so that Pi asks before a project-scope plugin is used. That closes the gap D-PG10-01 accepts.
 
 ## HOOKOPTFAIL-01: an option failure before a hook starts shows `Failed to run:`
 
@@ -5682,6 +5729,340 @@ Noted 2026-11-23 (integration-rescope, Phase 6.1, HKRL-01 research). A parity qu
 Closed 2026-11-23 by quick task 261123-gti (`c099652`, `146a28b`): an async SessionStart answer that the conversation already holds is not added again, as in Claude Code 2.1.295 (raw uncapped texts, nearest SessionStart context, same hook or a synchronous one). The three known gaps are in `docs/hooks-compatibility.md`. The original note follows.
 
 Noted 2026-11-23 (integration-rescope, Phase 6.1, HKRL-02). An `async` SessionStart hook's answer (`claude-hook-async-response`, sent with `deliverAs: "nextTurn"` and no label, `extensions/pi-claude-marketplace/bridges/hooks/async-rewake/registry.ts`) carries no `details` and no SessionStart label, so HKRL-02's duplicate removal does not see it, and it may repeat on every resume. Claude Code 2.1.295 fixed the same repeat upstream ("Fixed an async SessionStart hook's unchanged context being added to the conversation again on every resume"). The work: give the async answer the same `details` shape and apply the resume/fork duplicate removal to it, with a scenario that fails without the change.
+
+## OUTSTYLE-01: plugin output styles
+
+Noted 2026-12-14 (pi-code comparison, candidate PC-19; left out of the runtime-gaps milestone by the maintainer). `outputStyles` is a Claude Code component kind: Markdown files in a plugin's `output-styles/` folder, or the paths the manifest field names, each of which changes the system prompt. This extension counts the kind as unsupported (`domain/unsupported-components.ts`), so a plugin that ships one is `partially-available`. `docs/prd/parity-gaps-prd.md` put the kind out of scope before any research, and nobody has read the upstream contract for it or checked Pi for a seam.
+
+What is known, read in source and not run:
+
+- Pi's `before_agent_start` event carries the current system prompt, and a handler can return a changed one (`dist/core/extensions/types.d.ts` of Pi 1.9.1).
+- `pi-code` runs output styles from that event. To replace Pi's coding instructions it searches the prompt for one fixed sentence of Pi's own text, so a Pi release that rewords the sentence turns a replace into an append with no error (`docs/competitive-analysis/pi-code-areas.md`, area 12). Read that as a caution.
+- `@anthara/pi-claude` lists output styles in its README. Its source is not public.
+- In the 150 plugins of one Claude Code cache (2026-12-14), one plugin ships an output style.
+
+Decisions to settle first:
+
+- Which Pi seam changes the system prompt, and what "replace" means on Pi (`keep-coding-instructions`).
+- Where the active style is stored for each scope, and which command chooses it. Claude Code has `/output-style` and the `outputStyle` setting.
+- `force-for-plugin`: an install would change the session's prompt with no further act by the user, so the install report must say so.
+
+Scope when picked up: research the upstream contract with `.agents/skills/claude-code-compat-research`, then install the styles as a component kind with the stage, commit, and unstage steps of the other kinds, and add a cucumber scenario for each rule.
+
+## CCTOOLS-01: Pi tools for the Claude Code tools that Pi lacks
+
+Noted 2026-12-14 (pi-code comparison; left out of the runtime-gaps milestone by the maintainer, who may take it up later). Claude Code plugins name tools that Pi does not have. Today each such name is dropped or never matches. This item is the work to register tools of our own and to use them for the coverage they unlock. The parity rule is parity with what Claude Code can do, not only with what the official plugins use.
+
+What a missing tool costs today:
+
+- **Agent grants:** `WebFetch`, `WebSearch`, `TodoWrite`, `NotebookEdit`, and `AskUserQuestion` in an agent's `tools` are dropped, because Pi has no built-in tool for them (`docs/prd/parity-gaps-prd.md`, section 8.3).
+- **Hook matchers:** the hook table maps eight built-in tools (`domain/components/hook-tool-names.ts`). A hook whose matcher names `WebFetch`, `WebSearch`, `TodoWrite`, `NotebookEdit`, `AskUserQuestion`, `Skill`, or `ToolSearch` installs and never runs.
+- **Skills on the model's path:** Claude Code's `Skill` tool expands a skill's arguments and context commands when the model starts it. Pi's skill path gives the model the raw file (SKILLMODEL-01). `pi-code` closes this with a `plugin_skill` tool (candidate PC-23).
+- **`allowed-tools`, `disallowed-tools`, and skill or command bodies** that name one of these tools refer to nothing.
+
+Candidate tools, each with its own decision:
+
+- A skill tool that expands a plugin skill as the typed path does. It closes SKILLMODEL-01, and it changes how the model finds plugin skills, so weigh it against Pi's own skill listing.
+- `TodoWrite`, and the task tools if the upstream contract ties them together. The parity-gaps PRD put the task tools out of scope as a rebuild of a subsystem.
+- `WebFetch` and `WebSearch`. Each needs an NFR-5 decision row and a network caller that the rule pack admits.
+- `AskUserQuestion`, on Pi's UI primitives, with a rule for a run that cannot ask.
+- `NotebookEdit`.
+
+Questions to settle first:
+
+- Whether this extension registers the tools, or a companion extension does, as pi-subagents does for agents. A tool that every session sees changes sessions that use no plugin.
+- Whether a tool is active always, or only while an installed plugin names it.
+- The Claude Code name against Pi's naming: the tool's own name, and the name that hooks and grants see.
+
+For each tool that lands: map it in both tool-name tables (the hook table and `TOOL_MAP` in `bridges/agents/convert.ts`), send the Claude-shaped `tool_input`, and add a scenario that fails without it. `pi-code` registers its own versions of these tools, and its `docs/` folder lists how each differs from Claude Code (`docs/competitive-analysis/pi-code.md`).
+
+## HOOKSRCLENIENT-01: keep a plugin usable when one hook source is malformed
+
+Noted 2026-12-14 (runtime-gaps, Phase 2, D-RG2-02). Claude Code 2.1.346 keeps a plugin `partly loaded` when one hook source is malformed: a named file that is missing, is not JSON, or lacks the `hooks` wrapper, or a path that leaves the plugin directory. It runs the hooks of the other sources. In an inline object, it ignores only the bad entry (a bad event value, an unknown event, an unknown hook type, or a matcher that is not a string) with a warning, and the plugin stays `enabled` (`docs/research/claude-hook-sources.md`, section 7). This extension makes such a plugin `unavailable {unsupported hooks}`, because corrupt data refuses the command, and an unknown inline event makes the plugin `partially-available`. A change would revisit D-RG2-02: it needs a way to report a partly loaded plugin that is still installable, which `info` does not show today.
+
+**Measured 2026-12-23** (runtime-gaps, Claude Code 2.1.357). What one wrong hook entry does depends on its event ([the runs](../docs/research/claude-mcp-tool-hooks.md#a-wrong-entry-by-event)):
+
+- On `PreToolUse`, `PermissionRequest` and `PreSkillShellCommand`, Claude Code does not load the plugin at all. None of its hooks runs, and its skills are gone.
+- On every other event, Claude Code ignores that entry alone. The other hooks and the skills work. Here an entry that fails the hook schema, such as a `command` hook with no `command`, makes the whole plugin unavailable on every event. So this extension is stricter there.
+
+Two of these wrong entries pass the hook schema here. One has a `timeout` that is not a number. The other is a `command` or `http` hook whose `onFailure` is an unknown word: Claude Code takes only `"continue"` and `"block"` there. This extension runs that second hook, and a failure of it blocks (D-RG17-13). On an `mcp_tool` hook, both programs read any other word as `"block"`.
+
+## HOOKBAREFILE-01: refuse a `hooks/hooks.json` that is a bare event map
+
+Noted 2026-12-14 (runtime-gaps, Phase 2, D-RG2-02). Claude Code 2.1.346 refuses a hooks file without the `hooks` wrapper, with ``Hook load failed: hooks.json must have `hooks` (the hook matchers) or `modules` (hooks modules), or both``, and the plugin is `partly loaded` (`docs/research/claude-hook-sources.md`, section 7). This extension still accepts a bare event map in `hooks/hooks.json` (`hooksCandidate` in `domain/components/hooks.ts`), and refuses it only in a file that a `plugin.json` path names. A change would revisit D-RG2-02. It can make an installed plugin unavailable, so it needs a migration note and a scenario.
+
+## HOOKSRCSYMLINK-01: follow a symbolic link in a hooks path as Claude Code does
+
+Noted 2026-12-14 (runtime-gaps, Phase 2, D-RG2-02). Claude Code 2.1.346 follows a symbolic link in a `plugin.json` hooks path. For a directory marketplace, its boundary is the marketplace directory, not the plugin root. For a git source, it keeps a link inside the plugin in its cache copy and leaves out a link that leaves the plugin (`docs/research/claude-hook-sources.md`, section 11). This extension refuses a hooks path with a link in any segment, also when the link points inside the plugin root, and the plugin is `unavailable` with `Path escapes plugin directory`. It needs the maintainer: following a link would relax D-14 (and the NFR-10 check of `assertPathInside`) for one component kind.
+
+## HOOKSRCCASE-01: tell two spellings of one hooks file apart by file identity, not by path text
+
+Noted 2026-12-15 (runtime-gaps, Phase 2, D-RG2-01, D-CF5-27). The hooks composer in `domain/hooks-composition.ts` decides that two `plugin.json` hooks paths name one file when their `path.resolve` strings are equal byte for byte, and it takes the D-CF5-27 skip of `hooks/hooks.json` by comparing the path as written. On a case-insensitive filesystem (the default on macOS and Windows), `./Extra.json` and `./extra.json` load one file twice, and `./Hooks/hooks.json` loads the standard file a second time. Its groups are then composed twice and listed twice on the `info` hooks line. The run-time dedupe (D-CF5-10) hides the doubled command handlers only. Claude Code decides "the same file" after it resolves the path (`.planning/milestones/runtime-gaps-phases/02-hook-sources/02-UPSTREAM-PROBE.md`, section 2). The fix compares a file identity, the `(dev, ino)` pair of `stat`, once containment has passed, for the loaded files and for the standard file; the lexical D-CF5-27 skip stays before containment, so a linked `hooks/hooks.json` keeps loading.
+
+## ENTRYSTRICTTYPE-01: refuse a marketplace entry whose `strict` is not a boolean
+
+Noted 2026-12-14 (runtime-gaps, Phase 2, D-RG2-03). Claude Code 2.1.346 adds the marketplace and sets aside an entry whose `strict` is not a boolean, such as `"false"` or `0`. Its install fails with `This plugin's marketplace entry is invalid: strict: Invalid input: expected boolean, received string`, and `claude plugin validate` fails (`docs/research/claude-hook-sources.md`, section 11). This extension ignores such a value: `PLUGIN_ENTRY_SCHEMA` leaves `strict` out, so a bad value cannot make the whole `marketplace.json` invalid, and the resolver reads only the boolean `false`. A change would revisit D-RG2-03 and MM-2: it needs a per-entry refusal that leaves the other entries of the marketplace usable.
+
+## HOOKSKIPIFMAP-01: the `skipIfMap` option of `parseHooksConfig` has no production caller
+
+Noted 2026-12-15 (runtime-gaps, Phase 2, D-RG2-01). The `skipIfMap` option of `parseHooksConfig` in `domain/components/hooks.ts` skips the `if` predicate walk. Its only production caller was the entry-file module check in `domain/hooks-resolution.ts`, which the composed hooks removed, because no file that the entry names is read now. Tests in `test/domain/components/hooks.test.ts` still cover it, and fallow does not report an unused option. Remove the option and its test cases, or give it a caller.
+
+## HOOKSTDLINKNOTE-01: `info` can quote the first characters of a file that `hooks/hooks.json` links to
+
+Noted 2026-12-15 (runtime-gaps, Phase 2 security audit, D-RG2-01). The hooks composer in `domain/hooks-composition.ts` reads `hooks/hooks.json` through a symbolic link: its stat and read follow links, and only a `plugin.json` hooks path gets the `assertPathInside` walk at resolve time. The subtree walk that refuses a linked hooks file runs at stage time, which an unavailable plugin never reaches. Since the review fix that gives a malformed `hooks/hooks.json` a `note:` line on `info`, a plugin whose `hooks/hooks.json` links to a file that is not JSON makes `info` show the first characters of that file inside the JSON parser's message (`hooks.json is not valid JSON: Unexpected token 'S', "SECRETVALU"... is not valid JSON`). The install failure cause carried the same text before. Decide whether the resolver refuses a linked standard file before it reads it (Claude Code follows the link, `HOOKSRCSYMLINK-01`), or whether the note leaves out the parser's quote of the file text.
+
+## DISABLECAUSEPATH-01: redact absolute paths in the failed `disable` row and the transaction-failure rows
+
+Noted 2026-12-15 (runtime-gaps, Phase 2 security audit). The failed `enable` row takes its cause through `installDisplayCause`, which runs `redactCauseChain`. The failed `disable` row and its typed result, and the transaction-failure row of both verbs in `orchestrators/plugin/enable-disable.ts`, still set `cause` with no path redaction. No path that a plugin author wrote reaches them, because the disable branch reads no hooks field and unstages by recorded names. A Node file system error (`EACCES: permission denied, unlink '<absolute path>'`), a `PathContainmentError`, a `SymlinkRefusedError`, or a workflow unstage reason can put an absolute path of the user's machine there. Route these rows through the same function, with a scenario. When that lands, give the function a name that does not say `install`.
+
+## FORMESSAGESEP-01: `forMessage` does not escape the line and paragraph separators
+
+Noted 2026-12-15 (runtime-gaps, Phase 2 security audit). `forMessage` in `domain/workflow-script.ts` escapes the Unicode categories Cc and Cf. U+2028 and U+2029 are in Zl and Zp, so a hook event name, a matcher, a hooks path, a skill path, or a workflow file name that holds one reaches a note unescaped. Whether that breaks a line depends on the terminal and on the reader of the JSON result. Add `\p{Zl}\p{Zp}` to the pattern and cover it in the function's own test. The function has callers in the workflow, skill, and hook code, so check each pinned text.
+
+## HKMS-02: refresh the table of Claude Code model names when Claude Code adds a model
+
+Noted 2026-12-15 (runtime-gaps, Phase 3, D-RG3-01). The `PostModelSwitch` matcher reads Claude Code's name of the new model from a closed table of 28 names, pinned to Claude Code 2.1.346 (`CLAUDE_MODEL_NAMES` in `domain/components/hooks/claude-model-names.ts`). A Claude model that a later Claude Code adds has no name here, so a switch to it runs every `PostModelSwitch` hook, where Claude Code runs only the hooks whose matcher selects its name. The fold that derives a name from a Pi id comes from 289 probed ids, because the binary does not show the algorithm. When Claude Code adds a model name, probe the new ids as `docs/research/claude-model-switch-hooks.md` describes, add the names in their family order, and add each probed id to the appendix of that file and to the unit cases in `test/domain/components/hooks/claude-model-names.test.ts`.
+
+## IMPORTHOOKREASON-01: import's install row carries no hook type or matcher mismatch
+
+Noted 2026-12-15 (runtime-gaps, Phase 3, D-RG1-02, D-RG3-02). When `/claude:plugin import` installs a plugin that it did not have, its row (`installedRow` in `orchestrators/import/execute.ts`, through the `case "installed"` push of the install outcome) carries no `{hook type mismatch}` and no `{hook matcher mismatch}`. Import's enable row carries both, through `enableDegradation`, and so does the row of a standalone install. The install outcome that import receives does not pass the two signals on, and the row also carries no `{orphan rewake}`. `docs/hooks-compatibility.md` and D-RG1-02 name this as a known limit. The fix passes the install outcome's hook signals into the plugin row of import, as the enable row does, with a scenario that imports a plugin with a `prompt` hook on `SessionStart` and one with a `PostModelSwitch` matcher `opus`.
+
+## HOOKMATCHRUN-01: hook matchers run with no time limit, and a matcher that throws fails the whole event
+
+Noted 2026-12-15 (runtime-gaps, Phase 3, security audit T-03-27, D-RG3-01). At dispatch, the bridge tests each hook's regular-expression matcher on Pi's main thread with no time limit (`matcherFiresOnToolEvent` and `matcherFiresOnCommandName`, through `matchingHooks` in `bridges/hooks/dispatch.ts`). This covers the matchers of every event. A pattern that backtracks without end holds Pi there: the security audit measured 39 seconds for `(.*.*)*X` against `claude-sonnet-4`. A pattern that compiles but throws when it is first tested, such as a literal of about 50,000 characters ("Regular expression too large") or 30,000 back-references, makes the `matchingHooks` filter throw. What happens next depends on the event:
+
+- A model switch to a named model: the run rejects. The `.catch` in `startSwitchRun` (`bridges/hooks/model-switch.ts`) writes one debug line, and no `PostModelSwitch` hook of that switch runs, from any plugin. A switch to a model with no name tests no matcher.
+- `PreToolUse`: the `tool_call` handler rejects. Pi's `emitToolCall` does not catch it, so the agent loop turns it into an error result, and every tool call fails with the regular-expression error while the matcher is routed.
+- `PostToolUse` and `PostToolUseFailure`: Pi's `emitToolResult` catches the rejection and reports an extension error. The result stays as it was, and no hook of that event runs for the call.
+
+Install no longer fails on such a pattern (T-03-27), so a plugin can bring one in. The fix gives the shared match one bounded path that never throws: for example, the per-plugin `node:vm` run of `matchersMatchingNoModelName`, with a time limit and a catch for each pattern. A matcher whose test passes the limit or throws then counts as not matching, and the other hooks of the event still run. Add unit cases for each event kind with a pattern that never ends and one that throws, and a scenario in which a plugin with such a `PreToolUse` matcher leaves the tool calls of the session working.
+
+Noted again 2026-12-16 (runtime-gaps, Phase 4, D-RG4-01, D-RG4-05). An `Agent` call now tests each regular-expression tool matcher against two names, `Agent` and `Task`, and the two subagent events test theirs against the agent name. So the unbounded test also runs at each subagent start and stop, and the fix covers those paths too.
+
+## SAGAP-01: a capability ceiling keeps the hooks out of a foreground child, and the registry key is undocumented
+
+Noted 2026-12-16 (runtime-gaps, Phase 4, D-RG4-02, D-RG4-04). A foreground child runs in the parent Pi process and loads no ambient extension, this one included. Until 2026-12-24, no plugin hook ran in it, and the main session only observed its `SubagentStart` and `SubagentStop`.
+
+Built 2026-12-24 (D-FCH-01 to D-FCH-04): this extension puts its file `child-hooks.ts` into pi-subagents' registry of required child extensions, so the hooks run in the child itself, with start context, a `SubagentStop` block and the tool hooks. The earlier request for a child marker is not needed any more. Two things stay open:
+
+- A child under a capability ceiling with `denyExtensions` cannot load the file, and pi-subagents refuses the launch while the file is registered. So this extension takes the file out, and the child runs no tool hook. The main session observes its start and its end. Only a program that embeds Pi, or another extension, can set such a ceiling.
+- The registry is under the key `Symbol.for("pi-subagents.required-child-extensions.v1")` of `globalThis`. pi-subagents documents only its function, which this project cannot import, and that function takes one registration for each session. If a later release moves the registry, the hooks no longer run in these children, and the main session observes them. `test/integration/required-child-extension-conformance.test.ts` checks the shape, also in the weekly canary run.
+
+Drafted request to pi-subagents ([draft](upstream/pi-subagents-hook-lifecycle.md)):
+
+> Could the registry of required child extensions get a documented and stable entry point that an extension can use without an import, and that takes the entries of more than one host for a session? And under a capability ceiling that denies extensions, could a host's required entry stay, or could the launch go on and report that the entry did not load?
+
+It would make the way into these children safe against a change in pi-subagents, and it would let a guard run in a child under a ceiling.
+
+Drafted only; nothing sent (D-RG-02).
+
+The part of this entry about a skill's `disallowed-tools` moved to FGCHILDLIMIT-01.
+
+## SAGAP-02: a workflow child's end carries no text or error, and not every end is reported
+
+Noted 2026-12-16 (runtime-gaps, Phase 4, D-RG4-02, D-RG4-04). pi-subagents gives the parent no start or end event for each child of a workflow. The bridge starts an in-process child at the first live update that shows it running. A child that ends before any update shows it running starts at the first update that shows its end, just before its end event, when its `subagent_launch` call passed; under a tool allowlist without `subagent_launch` it runs neither event (SAGAP-07). The bridge ends an in-process child at the first live update of the workflow call that shows its end state. That update holds neither the child's final text nor its error, so the bridge reads both from the end of the child's session file, and a last line over 1 MiB gives no text. A started child whose end no update reports, and that has no matching entry in the workflow's result, gets neither `SubagentStop` nor `StopFailure`. A failed workflow's result lists no child.
+
+Updated 2026-12-24 (D-FCH-04): a workflow child in Pi's own process now runs its own start and end, with its own text or error. So this request only serves a child that the main session still observes, such as one under a ceiling that denies extensions or one whose hooks could not start.
+
+Drafted request to pi-subagents ([draft](upstream/pi-subagents-child-lifecycle-events.md)):
+
+> Workflow children pass `subagent_launch` before they start, and a live update of the workflow call shows when an in-process child ends. But that update holds neither the child's final output nor its error, and a child whose end no update shows has no end signal at all. Could pi-subagents emit one end event per workflow child with its session file, final output, and error?
+
+It would unblock an end event for every observed workflow child, with `last_assistant_message` and the error, with no read of the child's session file.
+
+Drafted only; nothing sent (D-RG-02).
+
+## SAGAP-03: a workflow that a background child starts asks for no approval of its children
+
+Noted 2026-12-16 (runtime-gaps, Phase 4, D-RG4-02, D-RG4-04). pi-subagents' runners do not register `subagent_launch`, so a workflow that a background child starts runs its children with no approval call. No `Agent` guard sees those children or can stop them.
+
+Drafted request to pi-subagents ([draft](upstream/pi-subagents-launch-approval.md)):
+
+> Workflow children started by a background child skip the `subagent_launch` approval because runners do not register it. Could runners make the same approval call, so permission extensions see every child?
+
+It would unblock an `Agent` guard for every workflow child, also in a runner.
+
+Drafted only; nothing sent (D-RG-02).
+
+## SAGAP-04: a delegation names no child session
+
+Noted 2026-12-16 (runtime-gaps, Phase 4, D-RG4-02, D-RG4-04). A delegation through `prompt-template:subagent:request` makes no tool call. Its start event and its updates name no child session, so the main session runs neither subagent event for a foreground delegation child. Its background children run their own.
+
+Updated 2026-12-24 (D-FCH-01, D-FCH-04): the child of a foreground delegation loads the hooks of the main session and runs its own two events, as long as an earlier `subagent` call, a fork, an agent check or the load offered them. This was read in the code and not run for another extension's delegation. So the request only serves a delegation child that does not run its own hooks.
+
+Drafted request to pi-subagents ([draft](upstream/pi-subagents-child-lifecycle-events.md)):
+
+> `prompt-template:subagent:started` and its updates name no child session. Could they carry the agent name and the child's session file?
+
+It would unblock `SubagentStart` and `SubagentStop` for a foreground delegation child whose own hooks do not run.
+
+Drafted only; nothing sent (D-RG-02).
+
+## SAGAP-05: a background launch names no child id
+
+Noted 2026-12-16 (runtime-gaps, Phase 4, D-RG4-02, D-RG4-04). The launch result and `subagent:async-started` carry the run id but not the child's session id, so the `tool_response` of a background `Agent` launch has no `agentId`, where Claude Code sends the id that its `SubagentStart` and `SubagentStop` also carry.
+
+Drafted request to pi-subagents ([draft](upstream/pi-subagents-child-lifecycle-events.md)):
+
+> `subagent:async-started` and the launch result carry the run id but not the child's session id. Could they carry it, so a launch result can name the child?
+
+It would unblock `agentId` in the response of a background launch.
+
+Drafted only; nothing sent (D-RG-02).
+
+## SAGAP-06: a foreground child moved to the background ends with no signal
+
+Noted 2026-12-16 (runtime-gaps, Phase 4, D-RG4-02, D-RG4-04). When pi-subagents detaches a foreground child, the parent gets no end of it, so the child runs no `SubagentStop` and no `StopFailure`.
+
+Corrected 2026-12-23 (runtime-gaps, Phase 17). pi-subagents 0.89.2 does have a signal for this end. When a detached single child ends, its code emits `subagent:foreground-complete` on `pi.events` with the run id, the agent, the end state, the session file and a summary text (`src/runs/foreground/subagent-executor.js`). The closed entry SAEVT-01 names the same event. The documents of pi-subagents do not, and this extension does not listen to it, so the child still runs no end event here. This was read in the code and not run. The first step is work of this project: listen to that event and run the child's end hooks. The request asks pi-subagents to document the event.
+
+Updated 2026-12-24 (D-FCH-04): a child that runs its own hooks keeps them when it moves to the background, and it runs its own end there. The scenario "A waiting fork that the user detaches goes on under its limits and runs its own end hooks" in `features/skill/fork.feature` shows it for a fork. For another child it was read in the code and not run. So the event only matters for a child that the main session observes, and the first step above has little value now.
+
+Updated 2026-12-25 (D-CPR-03): the documents of pi-subagents 0.91.0 name the event (`docs/observability.md`), so the first half of the request below is met.
+
+Drafted request to pi-subagents ([draft](upstream/pi-subagents-child-lifecycle-events.md)):
+
+> When a foreground child that moved to the background ends, `subagent:foreground-complete` tells the parent, but no document names this event. Could it become part of the documented events, with the final text and the error in separate fields and the id of the tool call that started the child?
+
+It would give the end event of an observed child that moves to the background a documented source.
+
+Drafted only; nothing sent (D-RG-02).
+
+## SAGAP-07: workflow children start with no approval call under a tool allowlist without `subagent_launch`
+
+Noted 2026-12-16 (runtime-gaps, Phase 4, D-RG4-02, D-RG4-04). `approveWorkflowChildLaunch` (pi-subagents 0.89.2 `src/extension/subagent-launch-tool.js`) returns at once, with no tool call, when the session's tools do not hold `subagent_launch` or when a start has no tool call behind it. A tool allowlist that leaves `subagent_launch` out unregisters it, so no `Agent` guard sees a workflow, `tasks`, or `chain` child. The user's remedy is to list `subagent_launch` next to `subagent`. The same holds for a start from a schedule tick, an automatic resume, or RPC, which the allowlist remedy does not reach. A single child that RPC `spawn`, `/run`, `/prompt-workflow`, or a `prompt-template:subagent:request` delegation starts has no tool call either, so no `Agent` guard sees it. A single `subagent` call keeps its guard either way.
+
+Updated 2026-12-24 (D-FCH-01): the guard on the start is still missing. But the child's own tool calls now run the plugin's hooks, in Pi's own process as in a runner, so a guard on `Bash` or `Write` sees them. The only children that escape it are those that run no hooks of their own.
+
+Drafted request to pi-subagents ([draft](upstream/pi-subagents-launch-approval.md)):
+
+> When `subagent_launch` is not among the session's tools, or a start has no tool call behind it (a schedule tick, an automatic resume, or RPC), `approveWorkflowChildLaunch` approves every workflow child with no tool call, so no extension can see or refuse it. Could pi-subagents offer each such start to extensions in another way, for example as an approval event on `pi.events` that a handler can refuse or rewrite, as a `subagent_launch` handler can?
+
+It would unblock an `Agent` guard for every workflow child, whatever the allowlist and whatever starts it.
+
+Drafted only; nothing sent (D-RG-02).
+
+## TUIQUIET-01: the background update scenario reads the git requests before the second one arrives
+
+Noted 2026-12-16. Not from this milestone. The cucumber step "the tui session reports no notice" (`features/step_definitions/marketplace/background-update.steps.ts`) takes 2 seconds with no terminal output as the end of the background update. The next step, "the git host receives these requests:", reads the request list at once. On a busy machine, the second `ls-remote` request of the pass can come later. So "The background update of a private GitHub marketplace with no stored credential shows no notice and asks for nothing" failed once on 2026-12-16 with one request of two. It passed three times alone. The fix waits for the expected number of requests, or for the git host to settle, before it compares.
+
+## ~~STOPFAILTYPE-01: an HTTP 400 gives `StopFailure` the type `invalid_request` where Claude Code gives `unknown`~~ -- CLOSED
+
+Closed 2026-12-24 by D-RG17-14.
+
+Noted 2026-12-16 (runtime-gaps, Phase 4, probes p14 to p17 in `04-UPSTREAM-PROBE.md`). Claude Code 2.1.347 gave `error: "unknown"` for an HTTP 400 with the body form of the Anthropic API and the message `probe stub error`, in a main session and in a subagent. `classifyStopFailure` (`bridges/hooks/payloads/stop-failure.ts`) gives `invalid_request` for every message that holds `400`, so a hook with the matcher `invalid_request` runs here and not there, and a hook with the matcher `unknown` the other way round. The difference is older than this milestone: D-88-02 set the table, and D-BG-304 pinned `Invalid request (400)`. The probe covers one message. Before a change, find in the Claude Code binary which 400 responses get `invalid_request`, then amend D-88-02 and D-BG-304.
+
+## ~~WFBGCHILD-01: an in-process child of a background workflow runs no subagent event~~ -- CLOSED
+
+**CLOSED 2026-12-16** by commit e704d23e (HEVT-07, D-RG4-04). The main session follows a background workflow call of pi-subagents' own tool through the run's `status.json`, read every half second by `bridges/hooks/workflow-status.ts`, and runs `SubagentStart` and `SubagentStop` or `StopFailure` once for each child that runs in pi's own process, as an observer. The hooks can run up to half a second after the child's start or end, and their outputs do not reach the child (SAGAP-01). The scenario "Each in-process child of a background workflow runs SubagentStart and then SubagentStop once" in `features/plugin/subagent-child.feature` pins the two events. Since 2026-12-24 such a child runs them itself, and the main session runs them only for a child without a mark (D-FCH-04). Original report follows.
+
+Noted 2026-12-16 (runtime-gaps, Phase 4, D-RG4-04). A background workflow whose children run in pi's own process (`asyncByDefault` set to `false`, and a workflow call with `async: true`) runs neither `SubagentStart` nor `SubagentStop` for them. The bridge follows the live updates of the workflow call, and those stop at the call's result. This is our gap and not one of pi-subagents: 0.89.2 emits `subagent:child-status` with the child's key, agent, and run id when the child starts (`docs/observability.md`, `src/runs/foreground/subagent-executor.js`), and it keeps the end in the status file of the workflow run. The event is a hint that can repeat, and it reports no normal end, so the bridge would have to read the status file. The default setup is not affected: there the children run in runners and run their own events. The `Agent` guard sees these children.
+
+## SKEFFCHILD-01: a child started during a skill's run does not get the skill's effort
+
+Noted 2026-12-17 (runtime-gaps, Phase 5, ruling R11, D-RG5-07). This is our own open item, not a request to pi-subagents. In Claude Code 2.1.347, an `Agent` child that a skill starts runs at the skill's effort when the agent sets no effort of its own (probe run c7 in `docs/research/claude-skill-run-settings.md`). In Pi, no child gets the skill's effort: a background child, a foreground child, and a workflow child all run at their own level. The reason (R11): a child must take the skill's effort only when its agent sets none, and a child session does not show whether its thinking level came from its agent or from a default. So the extension cannot tell when to apply the skill's effort. The limits of `disallowed-tools` do reach a background child (D-RG5-07). Candidate direction: pass the run's effort beside the limits, and let the child apply it only when pi-subagents shows that the agent sets no thinking level.
+
+## FGCHILDHOOK-01: a child in Pi's own process has no plugin MCP tool
+
+Noted 2026-12-17 (runtime-gaps, Phase 6, D-RG6-03, D-RG6-04). This is our own open item, not a request to pi-subagents.
+
+The hooks part is built (2026-12-24, D-RG17-16, D-FCH-01 to D-FCH-05). A child that pi-subagents runs in Pi's own process, a waiting fork included, runs the plugin's tool hooks with its own identity, gets the context of `SubagentStart`, and goes on after a `SubagentStop` block.
+
+What stays open is the plugin's MCP tools. Claude Code offers them in a forked skill. Here pi-mcp-adapter loads in no foreground child. Candidate direction for Pi's built-in MCP: `docs/agents.md` of pi-subagents 0.89.2 says that a foreground child gets the MCP servers that its required child extensions register. So `child-hooks.ts` could register the plugin's servers in the child. Nobody has tried it. It needs an answer to three questions: which servers the child's agent asked for, whether a second connection for each child is acceptable, and how the tool limits of a fork see these tools.
+
+## FGCHILDLIMIT-01: a skill's `disallowed-tools` do not reach a subagent in Pi's own process that is no fork
+
+Noted 2026-12-17 (runtime-gaps, Phase 5, D-RG5-07), an entry of its own since 2026-12-24. This is our own open item, not a request to pi-subagents. While a skill or command with `disallowed-tools` runs, the model can start a subagent. When that child runs in Pi's own process, as a foreground child or as an in-process child of a workflow, nothing judges its tool calls against the limits. The maintainer confirmed this state on 2026-12-24. An `Agent` or `Task` limit still refuses the call that starts the child. A background child gets the limits through `PI_CLAUDE_MARKETPLACE_RUN_SETTINGS`, and a waiting fork's child judges them itself.
+
+The entry that was proposed for this exists now: `child-hooks.ts` loads in each such child (D-FCH-01). It checks no limit. Candidate direction: the main session's offer also holds the limits of the open run, and the entry checks each call before the hooks and once more after them, as `fork-child.ts` does (D-FCH-03). A check that cannot read the limits must refuse the call (T-06-12), and the entry must still never end a launch.
+
+## FGCHILDCOPY-01: a child whose agent lists this extension loads a second copy of all of it in Pi's own process
+
+Noted 2026-12-24 (D-FCH-02). An agent file can name this package under `extensions`. A foreground child of that agent then loads a second copy of the whole extension in Pi's own process, where pi-subagents sets no child marker. So the copy takes itself for a main session. The following was read in the code and is older than the hooks of these children:
+
+- It sets the session variables of Pi's process, such as `CLAUDE_SESSION_ID`, to the id of the child.
+- It removes `PI_CLAUDE_MARKETPLACE_RUN_SETTINGS`, the tool limits of the main session's open run, from the environment. A background child that starts later gets no limits.
+- It takes the running async hooks of the main session for orphans of an earlier load and stops them. It can do this on Linux only.
+- It can rewrite the MCP grants in the files of installed agents.
+
+D-FCH-02 only keeps the copy away from the hooks of other children, and the scenario "A subagent whose agent lists this extension leaves the hooks of the next subagent alone" in `features/hook/foreground-children.feature` proves it. The user's remedy is to take this extension out of the agent file, because the hooks run without it.
+
+Candidate direction: when another load of this extension has an open session in the same process, a new load leaves the environment, the process tables and the agent files alone. The slot of the offer already shows such a session.
+
+## FGCHILDRETRY-01: a retry of pi-subagents runs `SubagentStart` twice for one call
+
+Noted 2026-12-24 (D-FCH-04, finding IN-01 of the code review). When the provider ends a foreground child's run after a compaction, pi-subagents 0.89.2 can start the child again on the same session file within one `subagent` call (`runSync` in `src/runs/foreground/execution.js`). The entry then loads again, and `forgetFormerLoad` in `bridges/hooks/child-lane.ts` drops the report of the first attempt. So the child runs `SubagentStart` a second time with the same `agent_id`. If the first attempt ended with an error, its `StopFailure` ran too. This was read in the code and not run. `docs/hooks-compatibility.md` names it.
+
+The child cannot tell such a retry from a resume of the same session, where a second start is right. A fix needs a sign of the running tool call, for example from the main session, which knows the call.
+
+**When to pick up:** when a user reports a hook that ran twice, or with the next change to the reports of the children.
+
+## FGCHILDCOST-01: the cost of a foreground child's prompt hooks shows in no total that the user sees
+
+Noted 2026-12-24 (D-FCH-02, D-RG12-03, finding IN-02 of the code review). A prompt hook records its usage in the session where it runs. In a foreground child that is the child's own session. pi-subagents adds up only the usage of the child's assistant messages. So neither the footer of the main session nor the result of the subagent holds this cost. This was read in the code and not run. `docs/hooks-compatibility.md` names it.
+
+Candidate direction: record the usage in the main session, which already shows the notices of the child (`runtime.host` in `bridges/hooks/runtime.ts`). That changes D-RG12-03 and needs a decision, because the usage of a background child also stays in its own session.
+
+## AGTWORKTREE-01: `isolation: worktree` of a plugin agent has no effect
+
+Noted 2026-12-24 (runtime-gaps review, D-RG15-04). The maintainer keeps the field ignored for now and wants this examined later. Claude Code runs such an agent in a git worktree of its own, also when the project has uncommitted changes. pi-subagents ignores the field in an agent file, and a call with `worktree: true` is refused while the project has uncommitted changes.
+
+What was found, in pi-subagents 0.89.2 and in the source of 0.91.0:
+
+- The refusal is one `git status` check in `probeWorktreeSource` (`src/runs/shared/worktree.ts`). With the check off in a scratch copy of 0.89.2, `createWorktrees` started from the commit with untracked, modified and staged files. The child's patch held only the child's work and applied to the project, and the project's own changes stayed. This called the worktree functions directly. No real child ran.
+- The check also refuses a call that names its own `baseRef`. It does prevent one surprise: a child that does not see the uncommitted changes and does not say so.
+- `VISION.md` of pi-subagents refuses a second path to an outcome that one ordinary action already gives, and the refusal names that action: commit or stash. The best argument against it is that one memory note of an agent blocks that agent's next run. A search on 2026-12-24 found no issue that asks to relax the check. Their #3277 improved the message and kept the refusal.
+
+Candidate directions:
+
+1. Two separate changes to pi-subagents: first an option that starts with uncommitted changes and says so in the result, then a field in the agent file that also covers the children of a workflow. The [draft](upstream/pi-subagents-agent-worktree-default.md) asks for both. This extension can pass `baseRef` for Claude Code's base, the default branch of `origin`. One difference stays: pi-subagents returns a patch, and keeps the branch only when the child commits.
+2. This extension makes the worktree and sets the child's `cwd` to it. That could match the branch and the base with no change to pi-subagents. It needs a decision about NFR-10, because it writes outside the allowed roots, and it needs its own cleanup. It misses the children of a workflow. Not probed.
+
+Recommended on 2026-12-24: direction 1, with the field ignored until both changes ship. Nothing was sent (D-RG-02).
+
+## SAGAP-08: an RPC spawn always wakes the model at its end
+
+Noted 2026-12-17 (runtime-gaps, Phase 6, D-RG6-02). A background child that RPC `spawn` starts loads the whole extension, so its plugin hooks and plugin MCP tools work. But its end always sends pi-subagents' completion notice, which starts a model turn. No `spawn` option turns that off (research run full, pi-subagents 0.89.2 `src/runs/background/notify.js:792`). So a waiting fork cannot run in such a child, and it runs in a delegation child instead, which loads only the child entry (FGCHILDHOOK-01).
+
+Updated 2026-12-24 (D-FCH-03): the plugin hooks now run in a delegation child too. What a runner child would add for a waiting fork is the plugin's MCP tools.
+
+Drafted request to pi-subagents ([draft](upstream/pi-subagents-background-wake.md)):
+
+> An RPC `spawn` always ends with a completion notice that starts a turn of the parent's model. Could `spawn` take an option that delivers no notice, so that the caller waits for `subagent:async-complete` itself? An extension could then wait for a child that loads the ambient extensions.
+
+It would unblock a waiting fork in a runner child, with the plugin's MCP tools, as Claude Code runs it.
+
+Drafted only; nothing sent (D-RG-02).
+
+## SAGAP-09: one runtime agent whose name collides with an agent file stops every launch
+
+Noted 2026-12-17 (runtime-gaps, Phase 6, D-RG6-03). A runtime agent named like one of the user's agent files, such as `Explore`, made every later launch fail, a launch of `delegate` too: `Runtime agent 'Explore' collides with configured agent 'Explore' on name or alias 'Explore'.` The registration still answered `ok: true` (research run collide, answer R-Q6). So this extension gives each fork's agent a name of its own, Claude Code's name followed by `-fork-<id>` (the T-06-09 mitigation), and a user's override of the original agent does not apply to a fork.
+
+Drafted request to pi-subagents ([draft](upstream/pi-subagents-runtime-agent-collision.md)):
+
+> When a runtime agent's name or alias collides with a configured agent, every later launch fails, also a launch of another agent. Could a collision fail only the launches of that name, or could the registration refuse the agent with a reason?
+
+It would unblock the registration of `Explore` and `Plan` under their own names, so a child's prompt shows Claude Code's agent name.
+
+Drafted only; nothing sent (D-RG-02).
+
+## SAGAP-10: a `SubagentStop` hook that takes longer than one second loses its block
+
+Noted 2026-12-24 (D-FCH-04). pi-subagents ends a child that does not settle within one second after its last answer (`FINAL_STOP_GRACE_MS` in 0.89.2, `src/runs/foreground/execution.js` and `src/runs/background/run-child-session.js`). Pi runs the `SubagentStop` hooks in this time. In a run of 2026-12-24, a hook that waited two seconds and then blocked lost its block, in a foreground child and in a background child. The child took no second turn, and pi-subagents reported a success. With a wait of a tenth of a second, the foreground child got the feedback and answered again ([evidence](../docs/research/claude-subagent-hooks.md#extensions-and-the-end-of-a-child)). In Claude Code the hook has its full timeout.
+
+Drafted request to pi-subagents ([draft](upstream/pi-subagents-hook-lifecycle.md)):
+
+> pi-subagents aborts a child one second after its last answer, while a handler of `agent_before_settle` can still run and ask for another turn. Could the final step wait for the handlers of `agent_before_settle` before the one second starts?
+
+It would unblock a `SubagentStop` hook of any length in both kinds of child, for example one that runs a test suite.
+
+This project could also make a fix alone: run the `SubagentStop` hooks when the child's last message ends, before pi-subagents starts to count, and hand their answer to Pi at the settle. Nobody has tried it. It must not run the hooks for a message that is not the last one.
+
+Drafted only; nothing sent (D-RG-02).
+
+## FORKPLACEHOLDER-01: a background fork could send a placeholder task that only this extension fills in
+
+Noted 2026-12-17 (runtime-gaps, Phase 6, D-RG6-04). This is our own open item, not a request to pi-subagents. Today a background fork sends the skill's body as the child's task. When the whole extension does not load in the child, the child entry `fork-child.ts` refuses every tool call of a limited fork until the extension marks that it judges the child. Two cases still let a limited fork run with no limits: a capability ceiling of pi-subagents with `denyExtensions: true`, which removes every extension from the child, the entry included (T-06-42), and an entry file that fails to load, which pi-subagents skips with no error. Candidate direction: the fork sends a placeholder task, and only this extension in the child swaps in the skill's body. A child without the extension then never gets the body, so both cases close by construction. It was not built in this phase, and no lane for the swap was probed.
 
 ## ARGQUOTE-01: an unclosed quote on a command line is not reported
 
@@ -5746,3 +6127,110 @@ Noted 2026-12-22, when the parity-gaps records moved to `STATE-ARCHIVE.md`, whic
 - `09/`: UF-09-01 (the scan for `CLAUDE_` variables takes quadratic time; low).
 - `10/`: D-PG10-04 "Open /plugin manage" (IN-04), AR-10-01 and AR-10-02, the WR-01 residual, the fixture edit in `features/lib/mcp-configuration.ts`, and IN-01 to IN-08.
 - `11/`: the CommonMark verification override and the 14 judgment-tier prohibitions, the WR-01 rule for a frontmatter `name` that is blank, a list, or a mapping, and IN-01 to IN-05, IN-08, IN-09, and IN-11.
+
+## MCPTOOLHOOK-01: an MCP tool hook that times out does not stop the server's call
+
+Noted 2026-12-23 (runtime-gaps, Phase 14, D-RG14-02). pi-mcp-adapter's event `pi-mcp-adapter:runtime-tool-call:v1` takes no cancel signal, and its handler passes `undefined` where `executeCall` takes one (7.0.1 `index.ts:1339`). So when a hook's `timeout` ends or the user stops the action, the extension stops waiting and the server goes on. Claude Code 2.1.348 sent the server `notifications/cancelled`.
+
+Drafted request to pi-mcp-adapter (`.planning/upstream/pi-mcp-adapter-call-cancel.md`):
+
+> A caller of `pi-mcp-adapter:runtime-tool-call:v1` cannot cancel its call. Could the request take an optional `signal` that the handler passes to `executeCall`?
+
+It would unblock a cancelled server call at the timeout and when the user stops the action, as in Claude Code.
+
+Drafted only; nothing sent (D-RG-02).
+
+## MCPTOOLHOOK-02: a failed MCP tool hook cannot show the server's error text
+
+Noted 2026-12-23 (runtime-gaps, Phase 14, D-RG14-03). When a tool answers with `isError`, pi-mcp-adapter gives the caller only `MCP tool call failed: tool_error` and drops the tool's content (7.0.1 `index.ts:1342-1343`). So the extension shows a fixed sentence where Claude Code 2.1.357 shows the server's text, as in `PostCompact [srv/act] failed: ERR`.
+
+Drafted request to pi-mcp-adapter (`.planning/upstream/pi-mcp-adapter-tool-error-text.md`):
+
+> A failed answer of `pi-mcp-adapter:runtime-tool-call:v1` holds a code and no content. Could it carry the tool result that `executeCall` returned, in an optional `result` field?
+
+It would unblock the server's own text in the failure notice, in the lines after `/compact` and in the debug log.
+
+Drafted only; nothing sent (D-RG-02).
+
+## MCPTOOLHOOK-03: an MCP tool hook waits for every other server at the adapter's first start
+
+Noted 2026-12-23 (runtime-gaps, Phase 14, D-RG14-05). At its first start with no saved tool lists, pi-mcp-adapter connects every server before it serves a call (7.0.1 `init.ts:396-409`). With one hanging server, two calls to a healthy server failed after 30 seconds each, and the third worked (runs `ours-first` and `adapter-first` of `docs/research/claude-mcp-tool-hooks.md`). After `/new`, with saved tool lists, the call took 169 ms.
+
+Drafted request to pi-mcp-adapter (`.planning/upstream/pi-mcp-adapter-calls-during-startup.md`):
+
+> A call through `pi-mcp-adapter:runtime-tool-call:v1` waits until every startup server is done. Could a call that names its `server` wait for that server only?
+
+It would unblock a hook on a healthy server while another server hangs, instead of a wait of up to 30 seconds for each call.
+
+Drafted only; nothing sent (D-RG-02).
+
+## MCPTOOLHOOK-04: MCP tool hooks do not run under Pi's built-in MCP
+
+Noted 2026-12-23 (runtime-gaps, Phase 14, D-RG14-01). This is an open item of our own, and it has no request, because the project proposes no change to Pi (D-RG-02). Pi 1.9.1 gives an event handler no call that reaches an MCP tool. `executeTool` exists only in the context of a tool's own `execute`, `pi.getAllTools()` gives no function, and the built-in MCP has no event for a call (`docs/research/claude-mcp-tool-hooks.md`). So under the built-in MCP the extension reports an `mcp_tool` hook as unsupported, and a fresh install needs `--partial`. Under pi-mcp-adapter the same plugin supports the hook.
+
+**When to pick up:** when a Pi release gives an event handler a tool call with a result.
+
+## MCPTOOLHOOK-05: the adapter key of a plugin server that cannot be read reaches the server
+
+Noted 2026-12-23 (runtime-gaps, Phase 14, D-RG14-05). An MCP tool hook that names a plugin's server by pi-mcp-adapter's own key, such as `plugin_demo_guard_`, reads as not connected. That rule covers the keys in the table of enabled records (`hookMcpServerKey` in `bridges/hooks/mcp-server-table.ts`). An enabled plugin whose stored servers cannot be read has no entry there. If its server is still in `mcp-adapter.json`, the key passes as the name of a user's server, and the call reaches the server. Claude Code finds no server under such a name. Found by reading the code, with no test or scenario.
+
+A pattern on `plugin_..._` closes the gap, but it can also refuse a server that the user named that way. A closer way is to read the entries that carry this extension's marker in `mcp-adapter.json`.
+
+**When to pick up:** with the next change to the server table.
+
+## AGTWARN-01: a direct install prints no dropped agent field
+
+Noted 2026-12-23 (runtime-gaps, Phase 15, D-RG15-02 to D-RG15-04). A direct `install`, `update` or `reinstall` prints no `[<agent>] dropped fields: <names>` line, by D-PL1-02 and D-PL1-25: a note about an agent's conversion counts as hygiene there. `apply`, `reset`, `import` and a `marketplace update` with autoupdate on print it. The generated agent file always lists the names under `droppedFields:`. For a skill or command, the direct commands do print the dropped fields. So a user who installs an agent with `memory: local`, `maxTurns` or `isolation: worktree` by hand is not told that the field does nothing.
+
+To print the line there would also print it for harmless fields such as `color`, which many agents set. So this needs a decision. One way is to print it only for the fields that change what an agent does.
+
+**When to pick up:** with the next change to what an install prints, or when a user reports it.
+
+## INTERRUPTHOOK-01: the `Interrupt` hook event does not run
+
+Noted 2026-12-23 (runtime-gaps, Phase 17). Claude Code runs `Interrupt` hooks since 2.1.335, when an interrupt ends the turn of the main conversation. The hook only observes, and its output changes nothing. The [measured contract](../docs/research/claude-hooks-vs-pi-events.md#interrupt) names the input, the matcher and the handler types. This extension reports the event as unsupported.
+
+Pi has no event of this name. When the user stops a run, its last assistant message ends as aborted, and that message could stand for the source `user`. No signal was found for the sources `session` and `system`. So a first version could run the hooks for `user` only and say so on the page for users.
+
+**When to pick up:** when a plugin that people install uses the event, or with the next work on the end of a run.
+
+## SKILLSHELLHOOK-01: the `PreSkillShellCommand` hook event does not run
+
+Noted 2026-12-23 (runtime-gaps, Phase 17). Claude Code runs `PreSkillShellCommand` hooks since 2.1.332, once for each `!` command in a skill or command, before any of them runs. Such a hook can stop the command. It cannot change it. The [measured contract](../docs/research/claude-hooks-vs-pi-events.md#preskillshellcommand) has the input and what each answer does.
+
+This extension runs these `!` commands itself, so Pi lacks nothing for this event. Today it reports the event as unsupported. A plugin that uses such a hook as a guard gets no guard here, and its `PreToolUse` hooks do not see these commands either, as in Claude Code.
+
+**When to pick up:** with the next work on hook events, before `Interrupt`, because this event can stop a command.
+
+## AGTSERVERDENY-01: an agent without a `tools` list keeps an MCP server that it denies
+
+Noted 2026-12-23 (runtime-gaps, Phase 17, D-RG17-08). An agent can deny one whole server with `disallowedTools: mcp__<server>`. When the agent has no `tools` list, it keeps that server here, and the conversion prints the warning `disallowedTools entries with no Pi tool mapping (mcp__<server>) cannot narrow the default tool set -- ignored`. A deny of one tool of a plugin's server works, and so does the deny of every server with `mcp__*` (D-RG17-08).
+
+The same agent also keeps a single tool that it denies, such as `mcp__srv__echo`, when `srv` is the user's own server and not one of the plugin's. The generated file then holds the same warning. This was read in `omittedToolMapping` of `bridges/agents/convert.ts`, and no scenario runs it.
+
+Under Pi's built-in MCP, a pattern in the generated `excludeTools` list could take the server's tools away, as D-RG17-08 does for every server. Under pi-mcp-adapter, the agent could still reach the server through the shared gateway tool `mcp`, so a pattern is not enough there.
+
+**When to pick up:** with the next change to how an agent's tool lists are converted.
+
+## OWNSERVERLIMIT-01: a tool limit on one of the user's own MCP servers misses some calls
+
+Noted 2026-12-23 (runtime-gaps, Phase 17, D-RG17-06). A skill or command can limit one MCP server with `disallowed-tools: mcp__srv`, or one tool of it with `mcp__srv__echo`. For a server that the user configured under pi-mcp-adapter, such a rule refuses a call of `mcp__srv__echo` and a proxy call that names no server. It misses these calls:
+
+- The direct tool `srv_echo`, and `mcp__srv_echo` for a server with `"toolPrefix": "mcp"`.
+- A call of the proxy tool `mcp` with `"server": "srv"`.
+- A call of the namespace proxy `mcp__srv`.
+
+The rule `mcp__*` refuses all of them (D-RG17-06), and a plugin's own servers are not affected. The [evidence page](../docs/research/claude-skill-run-settings.md#where-this-extension-departs) lists the difference.
+
+There are two causes. `proxyPassesLimit` in `orchestrators/run-settings/mcp-limits.ts` compares the server of a proxy call with the key of a plugin's server, and that key ends in `_`. For a direct tool, Pi's tool list names the extension that registered it and not its server.
+
+**When to pick up:** with the next change to the tool limits, or when a user reports a call that a limit missed.
+
+## RUNFIELDALIAS-01: a YAML alias can change a skill's other run fields, and an agent file with lone carriage returns is not repaired
+
+Noted 2026-12-24 (runtime-gaps, Phase 6 staging review, second pass, WR-01 and IN-03). Install compares the `disallowed-tools` and the `agent` of a staged skill with the author's (D-RG17-09). It does not compare the other fields that decide how a skill runs.
+
+- Skills only: install writes the `name` line again. When that line holds a YAML anchor that another field uses, the other field gets another value. With `a: &x none`, `name: &x fork` and `context: *x`, the staged skill has `context: none`, so its body runs in the session and not in a fork, and install reports nothing. The same form can change `model` and `effort`, and turn `disable-model-invocation` or `user-invocable` around. The skill's own tool limits hold. A fix compares these fields as `assertLimitsAndAgent` does, and refuses the install when they differ.
+- Agents: `repairFrontmatter` does not split a line at a lone carriage return. So an agent file with only such line ends and a value that YAML refuses loads with no `tools` and no `disallowedTools`, and install shows a note. A fix passes `withoutLoneCr(stripBom(text))` to the repair in `bridges/agents/frontmatter.ts`.
+
+Both need a file that nobody writes by hand, and both are older than the milestone's last fixes. No published plugin with such a file is known.

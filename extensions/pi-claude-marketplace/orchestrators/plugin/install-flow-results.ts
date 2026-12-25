@@ -1,6 +1,7 @@
 // orchestrators/plugin/install-flow-results.ts
 //
 // Typed install outcome, promotion, declaration, and warning projection.
+import { needsPiSubagents } from "../../domain/components/hooks/pi-subagents-need.ts";
 import { resolveOptions } from "../../domain/user-config.ts";
 import { writePluginConfigEntry } from "../../persistence/config-write-back.ts";
 import { isRecordedButDisabled } from "../../persistence/state-io.ts";
@@ -88,7 +89,7 @@ export interface ResultInstallOptions extends CascadeInstallOptions {
 
 export type HydratableMember = Pick<
   CascadeMemberOutcome,
-  "key" | "name" | "marketplace" | "pluginRoot" | "hooksConfigPath" | "options"
+  "key" | "name" | "marketplace" | "pluginRoot" | "hasStagedHooks" | "options"
 >;
 
 /**
@@ -378,7 +379,12 @@ export async function promoteDependencyRecord(
     await declarePromotedPlugin(args, {});
     return {
       version: record.version,
-      declaresAgents: record.resources.agents.length > 0,
+      declaresAgents: needsPiSubagents(
+        record.resources.agents.length,
+        record.hookEntries,
+        record.forkCount ?? 0,
+        record,
+      ),
       declaresMcp: await readRecordMcpDependency(
         recordedServersSourceFor(args.locations, marketplaceRecord, plugin),
       ),
@@ -393,8 +399,13 @@ export async function promoteDependencyRecord(
   await declarePromotedPlugin(args, { enabled: true });
   return {
     version: summary.version,
-    declaresAgents: summary.stagedAgentNames.length > 0,
-    declaresMcp: mcpDependencyOf(Object.values(summary.resolved.declaredMcpServers)),
+    declaresAgents: needsPiSubagents(
+      summary.stagedAgentNames.length,
+      summary.hookEntries,
+      summary.forkCount,
+      summary,
+    ),
+    declaresMcp: mcpDependencyOf(Object.values(summary.resolved.declaredMcpServers), summary),
     declaresWorkflows: summary.stagedWorkflowNames.length > 0,
     materialized: [
       {
@@ -402,7 +413,7 @@ export async function promoteDependencyRecord(
         name: plugin,
         marketplace,
         pluginRoot: summary.resolved.pluginRoot,
-        hooksConfigPath: summary.resolved.hooksConfigPath,
+        hasStagedHooks: summary.resolved.hooksValue !== undefined,
         options: resolveOptions(summary.resolved.declaredUserConfig),
       },
     ],
@@ -1076,7 +1087,12 @@ export function declaredRowOutcome(args: {
     status: "installed",
     version: record.version,
     resourcesChanged: false,
-    declaresAgents: record.resources.agents.length > 0,
+    declaresAgents: needsPiSubagents(
+      record.resources.agents.length,
+      record.hookEntries,
+      record.forkCount ?? 0,
+      record,
+    ),
     declaresMcp: args.mcpDependency,
     declaresWorkflows: record.resources.workflows.length > 0,
   };

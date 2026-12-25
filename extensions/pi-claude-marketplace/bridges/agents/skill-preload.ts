@@ -20,8 +20,9 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 
+import { parseSkillSourceFrontmatter } from "../../domain/skill-source-frontmatter.ts";
 import { rewriteMarkdownReferences } from "../../domain/skill-tokens.ts";
-import { parseFrontmatter } from "../../platform/pi-api.ts";
+import { stripBom } from "../../shared/bom.ts";
 import { substituteClaudeContent } from "../../shared/vars.ts";
 
 import { preloadedSkillNames } from "./convert.ts";
@@ -80,7 +81,7 @@ function skillPreload(
 ): SkillPreload {
   let parsed: { frontmatter: Record<string, unknown>; body: string };
   try {
-    parsed = parseFrontmatter(text);
+    ({ parsed } = parseSkillSourceFrontmatter(stripBom(text)));
   } catch {
     return { kind: "skip", reason: "unparseable" };
   }

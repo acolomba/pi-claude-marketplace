@@ -224,7 +224,7 @@ export function registerClaudePluginCommand(
     disable,
     import: makeImportHandler(deps, hooksRouting),
     marketplaceAdd: makeAddHandler(deps),
-    marketplaceRemove: makeRemoveHandler(deps),
+    marketplaceRemove: makeRemoveHandler(deps, hooksRouting),
     marketplaceList: makeMarketplaceListHandler(),
     marketplaceInfo: makeMarketplaceInfoHandler(),
     marketplaceUpdate: makeMarketplaceUpdateHandler({

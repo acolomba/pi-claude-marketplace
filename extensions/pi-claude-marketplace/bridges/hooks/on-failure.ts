@@ -1,6 +1,7 @@
 // bridges/hooks/on-failure.ts
 //
-// D-CF5-18 (FG-22): the `onFailure` field of a command hook. Claude Code treats
+// D-CF5-18 (FG-22): the `onFailure` field of a hook. HTTP and MCP tool hooks use
+// the field too, with failures of their own. Claude Code treats
 // five outcomes of a command hook as a failure: it cannot start, it exits with
 // a code other than 0 and 2, its timeout kills it, it prints broken JSON, or it
 // exits 2 because its script is missing (D-PG5-09). The wire protocol decides
@@ -11,10 +12,11 @@
 // is a success. With `onFailure: "block"` a failure does what exit code 2 does
 // on the event, and the reason is
 //
-//   [<command>]: failed; blocking because onFailure is "block"
+//   [<name>]: failed; blocking because onFailure is "block"
 //   <stderr>
 //
-// with `timed out` in place of `failed` after a timeout. Upstream leaves the
+// with `timed out` in place of `failed` after a timeout. `hookDisplayName`
+// gives the name, which is the command of a command hook. Upstream leaves the
 // original prompt out of such a block's notice (D-PG6-20). The default,
 // `"continue"`, lets the failure pass, which the wire protocol already does.
 // Upstream ignores the field on Stop hooks, because a Stop block sends the
@@ -27,6 +29,9 @@
 
 import { hookDebugLog } from "../../shared/debug-log.ts";
 
+import { hookDisplayName, redactHttpHookText } from "./hook-labels.ts";
+
+import type { HookHandlerEntry } from "../../domain/components/hooks.ts";
 import type { HookExecResult } from "./exec-result.ts";
 import type { RoutingEntry } from "./routing-state.ts";
 
@@ -40,6 +45,11 @@ export interface HookExitFacts {
   readonly exitCode: number | null;
   readonly stdout: string;
   readonly stderr: string;
+  /**
+   * D-RG14-05: the text of the block of a hook that is no process. `tail` ends
+   * its first line, and `detail` stands for the hook's output.
+   */
+  readonly strict?: { readonly tail: string; readonly detail: string };
 }
 
 function parses(text: string): boolean {
@@ -61,10 +71,12 @@ function isJsonLines(trimmed: string): boolean {
   return lines.length > 1 && lines.every(parses);
 }
 
-// Stdout that Claude Code reads as a JSON object and that does not parse. Only
-// trimmed text that starts with `{` and ends with `}` is read as JSON. Any
-// other text is plain text, which is not a failure.
-function isBrokenJson(stdout: string): boolean {
+/**
+ * Whether Claude Code reads `stdout` as a JSON object and it does not parse.
+ * Only trimmed text that starts with `{` and ends with `}` is read as JSON. Any
+ * other text is plain text, which is not a failure.
+ */
+export function isBrokenJson(stdout: string): boolean {
   const trimmed = stdout.trim();
   if (!trimmed.startsWith("{") || !trimmed.endsWith("}")) {
     return false;
@@ -90,9 +102,14 @@ function isFailure(facts: HookExitFacts, answer: HookExecResult): boolean {
 }
 
 // Why upstream ignores `onFailure` on this entry, or `undefined` when it applies.
+// SubagentStop shares Stop's rule (HEVT-06).
 function ignoredLane(entry: RoutingEntry): string | undefined {
-  if (entry.claudeEvent === "Stop") {
-    return "Stop";
+  if (entry.claudeEvent === "Stop" || entry.claudeEvent === "SubagentStop") {
+    return entry.claudeEvent;
+  }
+
+  if (entry.handlerDecl.type !== "command") {
+    return undefined;
   }
 
   const { async: background, asyncRewake } = entry.handlerDecl;
@@ -100,20 +117,31 @@ function ignoredLane(entry: RoutingEntry): string | undefined {
 }
 
 /**
+ * Whether `onFailure` asks for a block: each value but `"continue"` does, so a
+ * misspelled guard still guards. Claude Code reads an MCP tool hook the same
+ * way (D-RG14-05) and refuses a command or HTTP hook with such a value
+ * (D-RG17-13).
+ */
+export function blocksOnFailure({ onFailure }: HookHandlerEntry): boolean {
+  return onFailure !== undefined && onFailure !== "continue";
+}
+
+/**
  * The block a failed hook with `onFailure: "block"` turns into (D-CF5-18), or
  * `undefined` when the hook did not fail, sets no such `onFailure`, runs where
  * upstream ignores the field, or printed a JSON block or deny. `answer` is
  * what the wire protocol read from the hook's output; when it is a block, the
- * caller applies it with its own reason. The command in the reason is the
- * declared `command` text, placeholders included, and the reason ends with the
- * trimmed stderr when the hook printed any.
+ * caller applies it with its own reason. The reason names the hook by
+ * `hookDisplayName`, which for a command hook is the declared `command` text,
+ * placeholders included. It ends with the trimmed stderr when the hook printed
+ * any, or with the text of `facts.strict`.
  */
 export function onFailureBlock(
   entry: RoutingEntry,
   facts: HookExitFacts,
   answer: HookExecResult,
 ): HookExecResult | undefined {
-  if (entry.handlerDecl.onFailure !== "block") {
+  if (!blocksOnFailure(entry.handlerDecl)) {
     return undefined;
   }
 
@@ -137,11 +165,18 @@ export function onFailureBlock(
   }
 
   const outcome = facts.timedOut ? "timed out" : "failed";
-  const head = `[${entry.handlerDecl.command ?? ""}]: ${outcome}; blocking because onFailure is "block"`;
-  const stderr = facts.stderr.trim();
+  const decl = entry.handlerDecl;
+  const { tail, detail } = facts.strict ?? {
+    tail: "",
+    detail: (decl.type === "http"
+      ? redactHttpHookText(facts.stderr, decl.url)
+      : facts.stderr
+    ).trim(),
+  };
+  const head = `[${hookDisplayName(decl)}]: ${outcome}; blocking because onFailure is "block"${tail}`;
   return {
     kind: "block",
-    reason: stderr === "" ? head : `${head}\n${stderr}`,
+    reason: detail === "" ? head : `${head}\n${detail}`,
     suppressOriginalPrompt: true,
   };
 }

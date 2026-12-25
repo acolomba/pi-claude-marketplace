@@ -17,7 +17,9 @@
 // replaced `description` can never sit beside a second one (Pi's YAML parser
 // refuses a duplicate key). The text after the source's closing fence is kept
 // byte for byte. CM-3 substitution, with the plugin options (D-PG10-13), and the
-// reference rewrite run on the source text before the rebuild.
+// reference rewrite run on the source text before the rebuild. The source, or
+// its repair, decides the keys of the frontmatter, and a filled value that
+// would change them refuses the install (D-RG17-09).
 //
 // The rebuilt frontmatter ends with the install-time record (D-CF3-06,
 // `command-record.ts`). It is added after the substitution and the reference
@@ -29,17 +31,26 @@
 // result is not the frontmatter it meant or the body Pi read from the source,
 // so a staged file Pi would read differently never reaches the target dir.
 //
-// Beside the text, the writer returns the one D-CF3-09 line that names the
-// source frontmatter fields Pi cannot honor (D-CF1-05). A command whose
-// frontmatter does not parse gets none: its CMD-01 warning already names the
-// parse failure, and the neutralized source has no frontmatter left to read.
+// Beside the text, the writer returns the install lines of the source
+// frontmatter: the D-CF3-09 line that names the fields Pi cannot honor
+// (D-CF1-05), then the line for an effort value that does not apply
+// (D-RG5-06). A command whose frontmatter does not parse gets none: its CMD-01
+// warning already names the parse failure, and the neutralized source has no
+// frontmatter left to read. It also says whether the staged frontmatter forks
+// (D-RG6-07), so the install counts what a start reads.
 
 import { readFile } from "node:fs/promises";
 
 import { descriptionFallback } from "../../domain/description-fallback.ts";
-import { droppedInvocationFieldsWarning } from "../../domain/invocation-frontmatter.ts";
+import { forkFrontmatterOf } from "../../domain/fork-plan.ts";
+import { invocationFieldWarnings } from "../../domain/invocation-frontmatter.ts";
 import { claudeCommandName } from "../../domain/name.ts";
-import { rewriteMarkdownReferences } from "../../domain/skill-tokens.ts";
+import {
+  assertLimitsAndAgent,
+  fillSkillSource,
+  parseSkillSourceFrontmatter,
+} from "../../domain/skill-source-frontmatter.ts";
+import { rewriteSourceReferences } from "../../domain/skill-tokens.ts";
 import { parseFrontmatter } from "../../platform/pi-api.ts";
 import { stripBom } from "../../shared/bom.ts";
 import { BridgeStagingError } from "../../shared/errors-bridges.ts";
@@ -48,6 +59,7 @@ import { substituteClaudeContent } from "../../shared/vars.ts";
 
 import { withCommandRecord } from "./command-record.ts";
 
+import type { ReadableSkillSource } from "../../domain/skill-source-frontmatter.ts";
 import type { InstalledReferenceNames } from "../../domain/skill-tokens.ts";
 import type { ClaudeContentOptions } from "../../shared/vars.ts";
 import type { CommandOverrides, DiscoveredCommand } from "./types.ts";
@@ -57,7 +69,10 @@ export interface StagedCommandContext {
   readonly pluginName: string;
   readonly pluginRoot: string;
   readonly pluginDataDir: string;
-  /** The install cwd at project scope; `undefined` keeps `${CLAUDE_PROJECT_DIR}` literal (SUB-02). */
+  /**
+   * The install cwd at project scope; `undefined` keeps `${CLAUDE_PROJECT_DIR}`
+   * literal (SUB-02).
+   */
   readonly projectDir: string | undefined;
   readonly referenceNames: InstalledReferenceNames;
   /** The plugin's options; `undefined` for a plugin that declares no `userConfig` (D-PG10-21). */
@@ -70,21 +85,32 @@ export interface StagedCommandText {
   /** The parse error when the source frontmatter did not parse and was neutralized (CMD-01). */
   readonly parseError?: string;
   /**
-   * D-CF3-09: `[<source name>] dropped fields: <fields>`, naming in frontmatter
-   * order each field Pi cannot honor; absent when there is none or when the
-   * source frontmatter did not parse.
+   * D-CF3-09 / D-RG5-06: the install lines of the source's frontmatter fields,
+   * in order; empty when there is none or when the source frontmatter did not
+   * parse.
    */
-  readonly droppedFields?: string;
+  readonly fieldWarnings: readonly string[];
+  /**
+   * D-RG6-07: present when the staged frontmatter forks; absent otherwise,
+   * which a neutralized source always is.
+   */
+  readonly forks?: true;
 }
 
 type Frontmatter = Readonly<Record<string, unknown>>;
 
 /** A source of one command after the PARSE-01 gate. */
-type CommandSource =
-  | { readonly content: string; readonly frontmatter: Frontmatter }
-  | { readonly content: string; readonly parseError: string };
+interface CommandSource extends Pick<ReadableSkillSource, "content" | "quotedLines"> {
+  /** What Pi reads in the frontmatter of `content`. */
+  readonly frontmatter: Frontmatter;
+  /** Present when `content` is neutralized: the parse error of the source itself. */
+  readonly parseError?: string;
+}
 
-/** A parsed frontmatter as keys; a list or a scalar holds no keys Pi reads, so it counts as empty. */
+/**
+ * A parsed frontmatter as keys; a list or a scalar holds no keys Pi reads, so
+ * it counts as empty.
+ */
 function frontmatterKeys(parsed: unknown): Frontmatter {
   return typeof parsed === "object" && parsed !== null && !Array.isArray(parsed)
     ? (parsed as Frontmatter)
@@ -149,9 +175,10 @@ function neutralizeCommandFrontmatter(content: string): string {
 
 /**
  * PARSE-01: reads the source, drops one leading byte-order mark (FMBOM-01),
- * and parses its frontmatter before any substitution. A throw is an author
- * defect: the malformed block is neutralized and its message returned, so the
- * install reports `{malformed command}`. A parse that returns keeps the source
+ * and parses its frontmatter before any substitution, repaired when only the
+ * repair parses (D-RG17-09). A throw is an author defect: the malformed block
+ * is neutralized and its message returned, so the install reports
+ * `{malformed command}`. A parse that returns keeps the readable text and its
  * frontmatter, which D-CF3-09 reads. The parse only validates; nothing in the
  * source is evaluated (T-03-17).
  *
@@ -163,9 +190,16 @@ async function readCommandSource(command: DiscoveredCommand): Promise<CommandSou
     command.kind === "file" ? await readFile(command.commandFile, "utf8") : command.content;
   const content = stripBom(text);
   try {
-    return { content, frontmatter: frontmatterKeys(parseFrontmatter(content).frontmatter) };
+    const { parsed, ...source } = parseSkillSourceFrontmatter(content);
+    return { ...source, frontmatter: frontmatterKeys(parsed.frontmatter) };
   } catch (parseErr) {
-    return { content: neutralizeCommandFrontmatter(content), parseError: errorMessage(parseErr) };
+    const neutralized = neutralizeCommandFrontmatter(content);
+    return {
+      content: neutralized,
+      quotedLines: [],
+      frontmatter: frontmatterKeys(parseFrontmatter(neutralized).frontmatter),
+      parseError: errorMessage(parseErr),
+    };
   }
 }
 
@@ -176,9 +210,10 @@ async function readCommandSource(command: DiscoveredCommand): Promise<CommandSou
  * for the body Pi loads; a present key keeps its place, an absent one goes
  * last.
  *
- * D-CF3-03 and D-CF3-10: a map entry's `description` and `argumentHint` are
- * written over the frontmatter's `description` and `argument-hint`, in the
- * same places, as Claude Code merges them.
+ * D-CF3-03 and D-CF3-10: a map entry's `description`, `argumentHint`, and
+ * `model` are written over the frontmatter's `description`, `argument-hint`,
+ * and `model`, in the same places, as Claude Code merges them. A typed start
+ * reads the staged `model` as its run's model (D-RG7-07).
  */
 function stagedFrontmatter(
   parsed: unknown,
@@ -192,24 +227,13 @@ function stagedFrontmatter(
       ? declared
       : descriptionFallback(body, "Plugin command");
   const argumentHint = overrides?.argumentHint;
+  const model = overrides?.model;
   return {
     ...source,
     description,
     ...(argumentHint !== undefined && { "argument-hint": argumentHint }),
+    ...(model !== undefined && { model }),
   };
-}
-
-/**
- * D-CF3-09: the frontmatter the dropped-fields line reads. A map entry's
- * `model` counts as a set `model` field, as Claude Code merges it
- * into the command's frontmatter.
- */
-function frontmatterWithManifestModel(
-  frontmatter: Frontmatter,
-  overrides: CommandOverrides | undefined,
-): Frontmatter {
-  const model = overrides?.model;
-  return model === undefined ? frontmatter : { ...frontmatter, model };
 }
 
 /**
@@ -263,9 +287,9 @@ function assertReadsBack(
  * Builds the staged text of `command`: the PARSE-01 gate, CM-3 substitution,
  * the reference rewrite, then the rebuilt frontmatter with the D-CF3-08
  * description and the D-CF3-06 record, checked by a read-back, plus the
- * D-CF3-09 dropped-fields line of the source frontmatter. A parse failure of
- * the substituted text propagates: substitution produced bytes Pi rejects, the
- * writer's own defect.
+ * install lines of the source frontmatter (D-CF3-09, D-RG5-06). A failure
+ * after the substitution propagates and refuses the install: a filled value
+ * gave text that Pi rejects or that has another structure (D-RG17-09).
  */
 export async function buildStagedCommand(
   command: DiscoveredCommand,
@@ -274,19 +298,15 @@ export async function buildStagedCommand(
   const source = await readCommandSource(command);
   // D-PG10-13: Claude Code's commands are skills, so command content gets each
   // `${user_config.KEY}` by the skills rule, in the same pass as the path variables.
-  const substituted = rewriteMarkdownReferences(
-    substituteClaudeContent(
-      source.content,
-      {
-        pluginRoot: context.pluginRoot,
-        pluginData: context.pluginDataDir,
-        projectDir: context.projectDir,
-      },
-      context.options,
-    ),
-    context.pluginName,
-    context.referenceNames,
-  );
+  const vars = {
+    pluginRoot: context.pluginRoot,
+    pluginData: context.pluginDataDir,
+    projectDir: context.projectDir,
+  };
+  const fill = (text: string): string => substituteClaudeContent(text, vars, context.options);
+  const label = `command "${command.generatedName}"`;
+  const filled = fillSkillSource(label, source, source.frontmatter, fill);
+  const substituted = rewriteSourceReferences(filled, context.pluginName, context.referenceNames);
   const parsed = parseFrontmatter(substituted);
   const body = parsed.body.trim();
   const frontmatter = withCommandRecord(
@@ -299,13 +319,14 @@ export async function buildStagedCommand(
   );
   const text = rebuildCommandText(substituted, frontmatter);
   assertReadsBack(command.generatedName, text, frontmatter, body);
-  if ("parseError" in source) {
-    return { text, parseError: source.parseError };
+  assertLimitsAndAgent(label, frontmatter, source.frontmatter, fill);
+  if (source.parseError !== undefined) {
+    return { text, parseError: source.parseError, fieldWarnings: [] };
   }
 
-  const droppedFields = droppedInvocationFieldsWarning(
-    command.sourceName,
-    frontmatterWithManifestModel(source.frontmatter, command.overrides),
-  );
-  return droppedFields === undefined ? { text } : { text, droppedFields };
+  return {
+    text,
+    fieldWarnings: invocationFieldWarnings(command.sourceName, source.frontmatter, "command"),
+    ...(forkFrontmatterOf(frontmatter) !== undefined && { forks: true }),
+  };
 }

@@ -2,6 +2,29 @@
 
 ## [Unreleased]
 
+- Plugins now run more of their Claude Code hooks, skill settings, and command settings in Pi. After you upgrade, run `/claude:plugin reinstall --keep-data` once, then `/reload`.
+
+  - `reinstall` now takes `--keep-data`, which keeps the data directory of each plugin. Without it, a reinstall still deletes that data.
+  - Hooks in `plugin.json` and in a marketplace entry now run, together with those in `hooks/hooks.json`.
+  - `http` hooks now send the event to their URL and act on the answer. Two settings limit the URLs and the header variables.
+  - `prompt` hooks now ask a model and act on its answer. Each check costs a model call on your account.
+  - `agent` hooks now run through pi-subagents and install without `--partial`. Each check can make several model calls on your account and read files outside the project.
+  - `mcp_tool` hooks now call a tool of an MCP server through pi-mcp-adapter. Under Pi's built-in MCP the hook does not run, and its plugin needs `--partial`.
+  - `PostModelSwitch`, `SubagentStart`, `SubagentStop`, and the `idle_prompt` `Notification` hooks now run.
+  - Tool hooks for `Agent` or `Task` now run when pi-subagents starts a subagent.
+  - Tool hooks, `SubagentStart` context, and `SubagentStop` blocks now also work in a subagent that Pi waits for, a skill or command that forks included.
+  - A skill's own `hooks` now run after the skill starts.
+  - `effort` and `disallowed-tools` now apply while a skill or command runs. `model` applies when you type it.
+  - A plugin does not install when one of its option values would change the fields or the tool limits of a skill or command.
+  - A skill or command with `context: fork` now runs in a pi-subagents child.
+  - An agent with `memory: user` or `memory: project` now keeps its notes from run to run.
+  - In an agent's `disallowedTools`, `mcp__*` now removes every tool whose name starts with `mcp__`, and `*` cancels the list, as in Claude Code.
+  - Typing a skill or command with `user-invocable: false` now shows Claude Code's refusal.
+  - The warning about unreadable plugin options now names `disable` and `enable`, which keep the plugin's data.
+  - A `command` or `http` hook with an unknown `onFailure` word now blocks when it fails, as with `"block"`.
+  - `StopFailure` hooks now get `unknown` for most HTTP 400 errors, as in Claude Code.
+  - The repair hint of a half-failed update and the missing-script notice of a hook now name `reinstall --keep-data`.
+
 - This extension now needs Pi 1.11.0 or newer, and pi-subagents 0.91.0 or newer if you use it. Update them first if yours are older. (#390)
 
   - Hooks now get a file path that starts with `@` or holds a Unicode space exactly as Pi uses it.
@@ -43,7 +66,7 @@
 
   - Under Pi's built-in MCP, a plugin tool with a parameter name that model providers reject no longer makes every request fail.
   - Under Pi's built-in MCP, `/reload` and exit no longer hang on a plugin stdio server whose launcher exited but left a process running.
-  - Under pi-mcp-adapter, a plugin MCP server's tools no longer open an MCP App UI, and they return their results in the chat. Run `/claude:plugin reinstall` once to apply this to an installed plugin.
+  - Under pi-mcp-adapter, a plugin MCP server's tools no longer open an MCP App UI, and they return their results in the chat. The reinstall that the first entry names applies this to installed plugins.
   - pi-mcp-adapter then asks for project server approval again after the reinstall.
 
 - Internal: a SessionEnd hook test no longer starts an extra session first. (#360)

@@ -4,8 +4,8 @@ import { describe, test } from "node:test";
 import {
   BUCKET_A_EVENTS,
   closedSetMatcherValues,
+  MATCHER_RULES,
   NON_TOOL_EVENT_CLOSED_SETS,
-  NON_TOOL_EVENT_FIELDS,
   TOOL_EVENTS,
   type BucketAEvent,
   type DispatchableEvent,
@@ -16,14 +16,16 @@ import {
 import type { ClaudeHookEvent } from "../../../extensions/pi-claude-marketplace/shared/concerns/hooks.ts";
 
 void ("SessionStart" satisfies BucketAEvent);
-// @ts-expect-error Events outside bucket A are not admitted.
 void ("Notification" satisfies BucketAEvent);
+// @ts-expect-error Events outside bucket A are not admitted.
+void ("PermissionRequest" satisfies BucketAEvent);
 void ("PreToolUse" satisfies ToolEvent);
 // @ts-expect-error A non-tool event is not a ToolEvent.
 void ("SessionStart" satisfies ToolEvent);
 void ("StopFailure" satisfies DispatchableEvent);
-// @ts-expect-error Events outside bucket A are not dispatchable.
 void ("Notification" satisfies DispatchableEvent);
+// @ts-expect-error Events outside bucket A are not dispatchable.
+void ("PermissionRequest" satisfies DispatchableEvent);
 void ("rate_limit" satisfies StopFailureErrorType);
 // @ts-expect-error Error types use the closed vocabulary.
 void ("timeout" satisfies StopFailureErrorType);
@@ -51,6 +53,10 @@ describe("BUCKET_A_EVENTS", () => {
       "Stop",
       "StopFailure",
       "UserPromptExpansion",
+      "PostModelSwitch",
+      "SubagentStart",
+      "SubagentStop",
+      "Notification",
     ] as const;
 
     // act
@@ -99,25 +105,32 @@ describe("DispatchableEvent", () => {
   });
 });
 
-describe("NON_TOOL_EVENT_FIELDS", () => {
-  test("publishes every non-tool matcher field", () => {
+describe("MATCHER_RULES", () => {
+  test("publishes the matcher rule of every admitted event", () => {
     // arrange
-    const expectedFields = {
-      SessionStart: "source",
-      SessionEnd: "reason",
-      PreCompact: "trigger",
-      PostCompact: "trigger",
-      UserPromptSubmit: null,
-      Stop: null,
-      StopFailure: "error",
-      UserPromptExpansion: "command_name",
+    const expectedRules = {
+      SessionStart: "closed-set",
+      UserPromptSubmit: "none",
+      PreToolUse: "tool",
+      PostToolUse: "tool",
+      PostToolUseFailure: "tool",
+      PreCompact: "closed-set",
+      PostCompact: "closed-set",
+      SessionEnd: "closed-set",
+      Stop: "none",
+      StopFailure: "closed-set",
+      UserPromptExpansion: "name",
+      PostModelSwitch: "model-name",
+      SubagentStart: "name",
+      SubagentStop: "name",
+      Notification: "notification-type",
     } as const;
 
     // act
-    const fields = NON_TOOL_EVENT_FIELDS;
+    const rules = MATCHER_RULES;
 
     // assert
-    assert.deepStrictEqual(fields, expectedFields);
+    assert.deepStrictEqual(rules, expectedRules);
   });
 });
 

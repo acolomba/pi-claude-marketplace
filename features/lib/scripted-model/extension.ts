@@ -6,12 +6,12 @@
  * A profile Pi loads this file with `--extension`. Each call reads the script
  * from the harness directory of `$HOME`, takes the step whose index is the
  * line count of the call log, and appends the call to the log whole: the
- * system prompt, the tools, and every message. The model keeps no count in
+ * system prompt, the tools, the thinking level, and every message. An armed
+ * hook model counts its own calls in a separate log. The model keeps no count in
  * memory, so a child agent's Pi, which shares the sandbox home, plays the
  * same script. A call past the end of the script is logged with
- * `overflow: true` and fails: there is no fallback reply. Two processes that
- * call at the same moment would read the same count and take the same step,
- * so a scenario must not make concurrent model calls.
+ * `overflow: true` and fails. Calls in one Pi reserve their steps synchronously.
+ * Different Pi processes must still take turns when sharing a script.
  *
  * An error step ends its call with stop reason `error` and the step's message,
  * which the faux core streams as an error event (D-BG-06). A profile Pi turns
@@ -39,11 +39,27 @@
  * When the harness directory holds the reasoning-model file at registration,
  * the provider registers each model as one that reasons, so a scenario can
  * set a thinking level (D-PG6-24).
+ *
+ * When the harness directory holds the extra-models file at registration, a
+ * JSON array of models, the provider registers `faux-1` first and then each
+ * listed model, so a scenario can switch the model to a named one (HEVT-01).
+ * A listed model is an id, which takes the fields of `faux-1`; an id with
+ * a prompt cache lifetime in seconds for each retention and its prices in US
+ * dollars per million tokens, so a scenario can show the cost fields of a
+ * switch (D-RG3-03); or an id with Pi's thinking level map, so a scenario can
+ * use a model that lacks a level (D-RG5-02). `faux-1` keeps no prompt cache
+ * and a zero cost.
+ *
+ * When the harness directory holds the keyless-provider file at registration,
+ * the extension also registers a provider of the named name that offers the
+ * one named model, with a key that names a variable the sandbox never sets,
+ * so Pi lists the model in its registry and counts its provider as one
+ * without a key (D-RG7-03). No request reaches that provider.
  */
 
-import { existsSync } from "node:fs";
-import { appendFile } from "node:fs/promises";
+import { appendFileSync, existsSync, readFileSync } from "node:fs";
 import path from "node:path";
+import { setImmediate, setTimeout as delay } from "node:timers/promises";
 
 import { createAssistantMessageEventStream } from "@earendil-works/pi-ai";
 import {
@@ -52,12 +68,20 @@ import {
   fauxText,
   fauxToolCall,
 } from "@earendil-works/pi-ai/providers/faux";
+import { Type } from "typebox";
+import { Compile } from "typebox/compile";
 
-import { harnessDirectory } from "../turn-records.ts";
+import { harnessDirectory, waitForLogLines } from "../turn-records.ts";
 
-import { modelCallsPath, readModelCalls, readModelScript } from "./script.ts";
+import {
+  HOOK_EVENTS,
+  HOOK_SIGNALS,
+  nextModelStep,
+  recordAgentEvent,
+  reserveChild,
+} from "./script.ts";
 
-import type { ModelCall } from "./script.ts";
+import type { ModelCall, ScriptStep } from "./script.ts";
 import type {
   AssistantMessage,
   AssistantMessageEvent,
@@ -66,7 +90,10 @@ import type {
   Tool,
   Usage,
 } from "@earendil-works/pi-ai";
-import type { FauxResponseFactory } from "@earendil-works/pi-ai/providers/faux";
+import type {
+  FauxModelDefinition,
+  FauxResponseFactory,
+} from "@earendil-works/pi-ai/providers/faux";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 
 // The text of a system message's content: a string, or text parts. Pi lays
@@ -243,23 +270,245 @@ export function reasoningModelPath(harness: string): string {
   return path.join(harness, "reasoning-model");
 }
 
-async function playNextStep(messages: readonly Message[]): Promise<AssistantMessage> {
-  const harness = harnessDirectory(process.env.HOME ?? "");
-  const [script, calls] = await Promise.all([readModelScript(harness), readModelCalls(harness)]);
-  const index = calls.length;
+/** The file that lists the ids of the models registered after `faux-1` (HEVT-01). */
+export function extraModelsPath(harness: string): string {
+  return path.join(harness, "extra-models.json");
+}
+
+const EXTRA_MODELS_SCHEMA = Type.Array(
+  Type.Union([
+    Type.String(),
+    Type.Object(
+      {
+        id: Type.String(),
+        promptCache: Type.Object(
+          { short: Type.Number(), long: Type.Number() },
+          { additionalProperties: false },
+        ),
+        cost: Type.Object(
+          {
+            input: Type.Number(),
+            output: Type.Number(),
+            cacheRead: Type.Number(),
+            cacheWrite: Type.Number(),
+          },
+          { additionalProperties: false },
+        ),
+      },
+      { additionalProperties: false },
+    ),
+    Type.Object(
+      {
+        id: Type.String(),
+        thinkingLevelMap: Type.Record(Type.String(), Type.Union([Type.String(), Type.Null()])),
+      },
+      { additionalProperties: false },
+    ),
+  ]),
+);
+
+const EXTRA_MODELS_VALIDATOR = Compile(EXTRA_MODELS_SCHEMA);
+
+/** The file that names a provider without a key and the one model it offers (D-RG7-03). */
+export function keylessProviderPath(harness: string): string {
+  return path.join(harness, "keyless-provider.json");
+}
+
+const KEYLESS_PROVIDER_SCHEMA = Type.Object(
+  { provider: Type.String(), model: Type.String() },
+  { additionalProperties: false },
+);
+
+const KEYLESS_PROVIDER_VALIDATOR = Compile(KEYLESS_PROVIDER_SCHEMA);
+
+/** A provider without a key and the id of the one model it offers. */
+export type KeylessProvider = Type.Static<typeof KEYLESS_PROVIDER_SCHEMA>;
+
+// Pi reads `${NAME}` in a provider's key as the variable NAME, and a variable
+// that is not set leaves the provider without a key. No scenario sets it.
+const UNSET_KEY_VARIABLE = "PI_CLAUDE_MARKETPLACE_SCENARIO_UNSET_KEY";
+
+// The provider without a key that the harness names, or none.
+function keylessProvider(harness: string): KeylessProvider | undefined {
+  const file = keylessProviderPath(harness);
+  if (!existsSync(file)) {
+    return undefined;
+  }
+
+  const keyless: unknown = JSON.parse(readFileSync(file, "utf8"));
+  if (!KEYLESS_PROVIDER_VALIDATOR.Check(keyless)) {
+    throw new TypeError(`scripted model: ${file} does not name a provider and a model`);
+  }
+
+  return keyless;
+}
+
+/**
+ * A model the scripted model registers after `faux-1`: its id, its id with
+ * its prompt cache lifetimes in seconds and its prices in US dollars per
+ * million tokens (HEVT-01, D-RG3-03), or its id with Pi's thinking level map,
+ * where `null` marks a level the model lacks (D-RG5-02).
+ */
+export type ScriptedExtraModel = Type.Static<typeof EXTRA_MODELS_SCHEMA>[number];
+
+type PricedModel = Extract<ScriptedExtraModel, { readonly promptCache: unknown }>;
+
+type PromptCache = PricedModel["promptCache"];
+
+type ThinkingLevelMap = Extract<
+  ScriptedExtraModel,
+  { readonly thinkingLevelMap: unknown }
+>["thinkingLevelMap"];
+
+const ZERO_COST = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
+
+function fauxModel(
+  id: string,
+  name: string,
+  cost: FauxModelDefinition["cost"] = ZERO_COST,
+): FauxModelDefinition {
+  return {
+    id,
+    name,
+    reasoning: false,
+    input: ["text", "image"],
+    cost,
+    contextWindow: 128000,
+    maxTokens: 16384,
+  };
+}
+
+function extraFauxModel(model: ScriptedExtraModel): FauxModelDefinition {
+  if (typeof model === "string") {
+    return fauxModel(model, model);
+  }
+
+  return "cost" in model
+    ? fauxModel(model.id, model.id, model.cost)
+    : fauxModel(model.id, model.id);
+}
+
+interface FauxModels {
+  readonly definitions: readonly FauxModelDefinition[];
+  readonly promptCaches: ReadonlyMap<string, PromptCache>;
+  readonly thinkingLevelMaps: ReadonlyMap<string, ThinkingLevelMap>;
+}
+
+// The faux models: `faux-1` alone, or `faux-1` and the listed models, with
+// the prompt cache of each listed model that declares one.
+function fauxModels(harness: string): FauxModels | undefined {
+  const file = extraModelsPath(harness);
+  if (!existsSync(file)) {
+    return undefined;
+  }
+
+  const models: unknown = JSON.parse(readFileSync(file, "utf8"));
+  if (!EXTRA_MODELS_VALIDATOR.Check(models)) {
+    throw new TypeError(`scripted model: ${file} is not a JSON array of extra models`);
+  }
+
+  return {
+    definitions: [fauxModel("faux-1", "Faux Model"), ...models.map(extraFauxModel)],
+    promptCaches: new Map(
+      models.flatMap((model) =>
+        typeof model !== "string" && "promptCache" in model
+          ? [[model.id, model.promptCache] as const]
+          : [],
+      ),
+    ),
+    thinkingLevelMaps: new Map(
+      models.flatMap((model) =>
+        typeof model !== "string" && "thinkingLevelMap" in model
+          ? [[model.id, model.thinkingLevelMap] as const]
+          : [],
+      ),
+    ),
+  };
+}
+
+function record(harness: string, model: string, event: string): void {
+  appendFileSync(path.join(harness, HOOK_EVENTS), `${JSON.stringify([event, model])}\n`);
+}
+
+// A checkpoint lets already admitted players enter before the scenario counts
+// them. A held provider ignores abort until its release or the cleanup signal.
+async function holdReply(harness: string, model: string): Promise<void> {
+  const probe = `check:${model}`;
+  async function instruction(allowCheck: boolean): Promise<boolean> {
+    const logs = await waitForLogLines(
+      harness,
+      new Map(),
+      (lines) => {
+        return (
+          lines
+            .get(HOOK_SIGNALS)
+            ?.some((key) => key === model || key === "*" || (allowCheck && key === probe)) ?? false
+        );
+      },
+      `no release for ${model}`,
+      15_000,
+    );
+    return logs.get(HOOK_SIGNALS)?.includes(probe) === true;
+  }
+
+  if (await instruction(true)) {
+    await setImmediate();
+    record(harness, model, "check");
+    await instruction(false);
+  }
+}
+
+function reserveModel(harness: string, call: Omit<ModelCall, "index" | "overflow">) {
+  const { file, script, index } = nextModelStep(harness, call.model, call.tools.length > 0);
   const step = script[index];
-  const call: ModelCall = {
-    index,
-    overflow: step === undefined,
+  appendFileSync(file, `${JSON.stringify({ ...call, index, overflow: step === undefined })}\n`);
+  return step;
+}
+
+async function playNextStep(
+  harness: string,
+  messages: readonly Message[],
+  thinkingLevel: string,
+  model: string,
+  signal?: AbortSignal,
+): Promise<AssistantMessage> {
+  const call = {
     systemPrompt: systemPromptOf(messages),
     tools: toolsOf(messages),
+    thinkingLevel,
+    model,
     messages: [...messages],
   };
-  await appendFile(modelCallsPath(harness), `${JSON.stringify(call)}\n`);
+  const child = reserveChild(harness, call);
+  const step = child === undefined ? reserveModel(harness, call) : child.step;
+  const held = step && "hold" in step && step.hold;
+  if (!held && !child) {
+    return answer(step, signal);
+  }
+
+  const key = child ? `agent:${child.tag}` : model;
+  record(harness, key, "start");
+  try {
+    if (held) {
+      await holdReply(harness, key);
+    }
+
+    return await answer(step, signal);
+  } finally {
+    record(harness, key, "return");
+  }
+}
+
+async function answer(
+  step: ScriptStep | undefined,
+  signal?: AbortSignal,
+): Promise<AssistantMessage> {
   if (step === undefined) {
-    throw new Error(
-      `scripted model: call ${index + 1} has no step; the script has ${script.length}`,
-    );
+    throw new Error("scripted model: call has no step");
+  }
+
+  if ("delayMs" in step) {
+    await delay(step.delayMs, undefined, { signal });
   }
 
   if ("error" in step) {
@@ -285,18 +534,42 @@ async function playNextStep(messages: readonly Message[]): Promise<AssistantMess
     : withContextTokens(toolMessage, step.contextTokens);
 }
 
-export default function scriptedModel(pi: ExtensionAPI): void {
-  const faux = createFauxCore({});
-  // The faux provider takes one queued response per call. The player queues
-  // itself again on every call, so the queue never runs dry and the script
-  // alone decides what the model answers.
-  const player: FauxResponseFactory = (context) => {
-    faux.appendResponses([player]);
-    return playNextStep(context.messages);
+export default function scriptedModel(pi: Pick<ExtensionAPI, "events" | "registerProvider">): void {
+  const harness = harnessDirectory(process.env.HOME ?? "");
+  pi.events.on("pi-subagents:runtime-agent-register:v1", (payload) => {
+    recordAgentEvent(harness, "register", payload);
+  });
+  for (const event of ["request", "started", "update", "response", "cancel"]) {
+    pi.events.on(`prompt-template:subagent:${event}`, (payload) => {
+      recordAgentEvent(harness, event, payload);
+    });
+  }
+
+  const models = fauxModels(harness);
+  const faux = createFauxCore(models === undefined ? {} : { models: [...models.definitions] });
+  // Pi passes no reasoning option for the thinking level `off`. The call log
+  // names the model that Pi called (FMRUN-05).
+  const player: FauxResponseFactory = (context, options, _state, model) => {
+    return playNextStep(
+      harness,
+      context.messages,
+      options?.reasoning ?? "off",
+      `${model.provider}/${model.id}`,
+      options?.signal,
+    );
   };
 
-  faux.setResponses([player]);
-  const reasoning = existsSync(reasoningModelPath(harnessDirectory(process.env.HOME ?? "")));
+  const reasoning = existsSync(reasoningModelPath(harness));
+  const streamSimple: Parameters<ExtensionAPI["registerProvider"]>[1]["streamSimple"] = (
+    model,
+    context,
+    options,
+  ) => {
+    // The faux core shifts the response now and invokes the player later.
+    faux.appendResponses([player]);
+    return withContextUsage(faux.streamSimple(model, context, options));
+  };
+
   // A new session keeps the selected model only when Pi already counts its
   // provider as configured. A provider registered with a literal key counts
   // at once; one whose key only resolves at request time counts only after an
@@ -306,16 +579,41 @@ export default function scriptedModel(pi: ExtensionAPI): void {
     baseUrl: "http://localhost:0",
     apiKey: "scripted-model",
     api: faux.api,
-    streamSimple: (model, context, options) =>
-      withContextUsage(faux.streamSimple(model, context, options)),
-    models: faux.models.map((model) => ({
-      id: model.id,
-      name: model.name,
-      input: model.input,
-      reasoning: reasoning || model.reasoning,
-      cost: model.cost,
-      contextWindow: model.contextWindow,
-      maxTokens: model.maxTokens,
-    })),
+    streamSimple,
+    models: faux.models.map((model) => {
+      const promptCache = models?.promptCaches.get(model.id);
+      const thinkingLevelMap = models?.thinkingLevelMaps.get(model.id);
+      return {
+        id: model.id,
+        name: model.name,
+        input: model.input,
+        reasoning: reasoning || model.reasoning,
+        cost: model.cost,
+        contextWindow: model.contextWindow,
+        maxTokens: model.maxTokens,
+        ...(promptCache === undefined ? {} : { promptCache }),
+        ...(thinkingLevelMap === undefined ? {} : { thinkingLevelMap }),
+      };
+    }),
   });
+  const keyless = keylessProvider(harness);
+  if (keyless !== undefined) {
+    pi.registerProvider(keyless.provider, {
+      baseUrl: "http://localhost:0",
+      apiKey: `\${${UNSET_KEY_VARIABLE}}`,
+      api: faux.api,
+      streamSimple,
+      models: [
+        {
+          id: keyless.model,
+          name: keyless.model,
+          input: ["text", "image"],
+          reasoning,
+          cost: ZERO_COST,
+          contextWindow: 128000,
+          maxTokens: 16384,
+        },
+      ],
+    });
+  }
 }

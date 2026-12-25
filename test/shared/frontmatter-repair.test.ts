@@ -1,14 +1,16 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
+import { parseFrontmatter } from "../../extensions/pi-claude-marketplace/platform/pi-api.ts";
 import {
-  blankEarlierDuplicateKeys,
-  colonRepairTrigger,
   emitSafeDoubleQuotedScalar,
   extractBodyAfterFrontmatter,
+  fillQuotedLine,
   frontmatterBlockEnd,
   keyValueEnd,
-  repairSingleLineScalars,
+  mapBodyAndNodes,
+  repairFrontmatter,
+  topLevelNodeSpan,
 } from "../../extensions/pi-claude-marketplace/shared/frontmatter-repair.ts";
 
 describe("frontmatterBlockEnd", () => {
@@ -191,7 +193,117 @@ describe("keyValueEnd", () => {
   }
 });
 
-describe("repairSingleLineScalars", () => {
+describe("topLevelNodeSpan", () => {
+  for (const { form, lines, span } of [
+    {
+      form: "a value on its line",
+      lines: ["a: b", "k: x # y", "z: 1"],
+      span: { start: 2, end: 2 },
+    },
+    { form: "a quoted key", lines: ['"k": x'], span: { start: 1, end: 1 } },
+    { form: "a blank before its colon", lines: ["k : x"], span: { start: 1, end: 1 } },
+    {
+      form: "a list with a blank line and a column-0 comment, up to the blank line after it",
+      lines: ["k:", "  - x", "", "# note", "- y", "", "z: 1"],
+      span: { start: 1, end: 5 },
+    },
+    {
+      form: "a bracketed list over several lines",
+      lines: ["k: [", "  x,", "# note", "  y", "]", "z: 1"],
+      span: { start: 1, end: 5 },
+    },
+    {
+      form: "a key that a block scalar holds too",
+      lines: ["a: |", "  k: x", "k: y"],
+      span: { start: 3, end: 3 },
+    },
+  ]) {
+    test(`finds the lines of ${form}`, () => {
+      // act
+      const nodeSpan = topLevelNodeSpan(["---", ...lines, "---", "k: body"], "k");
+
+      // assert
+      assert.deepStrictEqual(nodeSpan, span);
+    });
+  }
+
+  for (const { form, lines } of [
+    { form: "an empty text", lines: [""] },
+    { form: "a text with no lines", lines: [] },
+    { form: "a block that writes only other keys", lines: ["---", "a: b", "---", "k: x"] },
+    { form: "a block with no closing fence", lines: ["---", "k: x"] },
+    { form: "a text with no opening fence", lines: ["Intro.", "k: x", "---"] },
+  ]) {
+    test(`finds no lines in ${form}`, () => {
+      // act
+      const nodeSpan = topLevelNodeSpan(lines, "k");
+
+      // assert
+      assert.strictEqual(nodeSpan, undefined);
+    });
+  }
+});
+
+describe("mapBodyAndNodes", () => {
+  for (const { form, content, mapped } of [
+    {
+      form: "the named node and the body",
+      content: "---\nk: x\na: x\n---\nx\n",
+      mapped: "---\nk: X\na: x\n---\nX\n",
+    },
+    {
+      form: "each copy of a repeated key",
+      content: "---\nk: x\na: x\nk: x\n---\n",
+      mapped: "---\nk: X\na: x\nk: X\n---\n",
+    },
+    {
+      form: "every line of a block scalar",
+      content: "---\nk: |\n  x\n\n  x\na:\n  - x\n---\n",
+      mapped: "---\nk: |\n  X\n\n  X\na:\n  - x\n---\n",
+    },
+    {
+      form: "a list that goes on after a column-0 comment",
+      content: "---\nk:\n- x\n# note\n- x\n---\n",
+      mapped: "---\nk:\n- X\n# note\n- X\n---\n",
+    },
+    {
+      form: "no explicit key after the named node",
+      content: "---\nk: x\n? a\n: x\n---\n",
+      mapped: "---\nk: X\n? a\n: x\n---\n",
+    },
+    {
+      form: "no line of an indented block",
+      content: "---\n  k: x\n  a: x\n---\nx\n",
+      mapped: "---\n  k: x\n  a: x\n---\nX\n",
+    },
+    {
+      form: "the lines that a CRLF ends",
+      content: "---\r\nk: x\r\na: x\r\n---\r\nx\r\n",
+      mapped: "---\r\nk: X\r\na: x\r\n---\r\nX\r\n",
+    },
+    {
+      form: "a whole text with no closing fence",
+      content: "---\nk: x\na: x\n",
+      mapped: "---\nk: X\na: X\n",
+    },
+    {
+      form: "a whole text with no opening fence",
+      content: "x\n---\na: x\n---\n",
+      mapped: "X\n---\na: X\n---\n",
+    },
+    { form: "an empty text", content: "", mapped: "" },
+  ]) {
+    test(`changes ${form}`, () => {
+      // act
+      const text = mapBodyAndNodes(content, new Set(["k"]), (line) => line.replaceAll("x", "X"));
+
+      // assert
+      assert.strictEqual(text, mapped);
+    });
+  }
+});
+
+describe("repairFrontmatter", () => {
   for (const { description, sourceContent } of [
     {
       description: "a document with no opening fence",
@@ -234,6 +346,26 @@ describe("repairSingleLineScalars", () => {
       sourceContent: "---\ndescription: Use this: when reviewing\n  pull requests\n---\n",
     },
     {
+      description: "a multi-line plain scalar with a comment line inside",
+      sourceContent: "---\ndescription: Use this: now\n  # note\n  and later\n---\n",
+    },
+    {
+      description: "a multi-line double-quoted scalar whose next line looks like a comment",
+      sourceContent: '---\ndescription: "Use [this]\n  # now"\n---\n',
+    },
+    {
+      description: "a flow sequence with a comment line under it",
+      sourceContent: "---\ntags: [alpha, beta]\n  # both\n---\n",
+    },
+    {
+      description: "a folded block scalar that holds only a comment-like line",
+      sourceContent: "---\ndescription: >\n  # Use this: now\n---\n",
+    },
+    {
+      description: "a quoted value with more text and no character that Claude Code quotes for",
+      sourceContent: "---\nname: 'one' two\n---\n",
+    },
+    {
       description: "a colon-free single-line value",
       sourceContent: "---\nname: helper\ndescription: Reviews pull requests\n---\n",
     },
@@ -255,7 +387,7 @@ describe("repairSingleLineScalars", () => {
       const expectedContent = sourceContent;
 
       // act
-      const skillContent = repairSingleLineScalars(sourceContent, colonRepairTrigger);
+      const skillContent = repairFrontmatter(sourceContent, parseFrontmatter);
 
       // assert
       assert.strictEqual(skillContent, expectedContent);
@@ -299,95 +431,82 @@ describe("repairSingleLineScalars", () => {
       const expectedSkillContent = expectedContent;
 
       // act
-      const skillContent = repairSingleLineScalars(sourceContent, colonRepairTrigger);
+      const skillContent = repairFrontmatter(sourceContent, parseFrontmatter);
 
       // assert
       assert.strictEqual(skillContent, expectedSkillContent);
     });
   }
 
-  for (const { description, sourceContent } of [
-    {
-      description: "an empty value",
-      sourceContent: "---\ndescription: \n---\n",
-    },
-    {
-      description: "a double-quoted value",
-      sourceContent: '---\ndescription: "Reviews"\n---\n',
-    },
-    {
-      description: "a single-quoted value",
-      sourceContent: "---\ndescription: 'Reviews'\n---\n",
-    },
-    {
-      description: "a flow sequence",
-      sourceContent: "---\ntools: [Read, Grep]\n---\n",
-    },
-    {
-      description: "a flow mapping",
-      sourceContent: "---\nmeta: {alpha: 1}\n---\n",
-    },
-    {
-      description: "a literal block header",
-      sourceContent: "---\ndescription: |\n  Reviews\n---\n",
-    },
-    {
-      description: "a folded block header",
-      sourceContent: "---\ndescription: >\n  Reviews\n---\n",
-    },
-    {
-      description: "a scalar that continues on an indented line",
-      sourceContent: "---\ndescription: Reviews\n  pull requests\n---\n",
-    },
-    {
-      description: "a document with no opening fence",
-      sourceContent: "description: Reviews\n---\n",
-    },
-    {
-      description: "an opening fence with no closing fence",
-      sourceContent: "---\ndescription: Reviews\n",
-    },
+  for (const { value, quoted } of [
+    { value: "*", quoted: '"*"' },
+    { value: "*, Bash", quoted: '"*, Bash"' },
+    { value: "* # every tool", quoted: '"* # every tool"' },
+    { value: "&all", quoted: '"&all"' },
+    { value: "!all", quoted: '"!all"' },
+    { value: "%all", quoted: '"%all"' },
+    { value: "@all", quoted: '"@all"' },
+    { value: "`all`", quoted: '"`all`"' },
+    { value: "[*]", quoted: '"[*]"' },
+    { value: "[file] [note]", quoted: '"[file] [note]"' },
+    { value: "[Read, Bash", quoted: '"[Read, Bash"' },
+    { value: "{file} or all", quoted: '"{file} or all"' },
   ]) {
-    test(`D-PG7-02 an always-true trigger returns ${description} byte-for-byte`, () => {
+    test(`D-RG17-09 quotes the value ${value}`, () => {
       // arrange
-      const expectedContent = sourceContent;
+      const sourceContent = `---\nname: helper\nkey: ${value}\n---\n\nBody prose.\n`;
 
       // act
-      const repairedContent = repairSingleLineScalars(sourceContent, () => true);
+      const repairedContent = repairFrontmatter(sourceContent, parseFrontmatter);
 
       // assert
-      assert.strictEqual(repairedContent, expectedContent);
+      assert.strictEqual(
+        repairedContent,
+        `---\nname: helper\nkey: ${quoted}\n---\n\nBody prose.\n`,
+      );
     });
   }
 
-  test("D-PG7-02 quotes a value the trigger accepts", () => {
-    // arrange
-    const sourceContent = "---\nname: helper\ntools: *\n---\n";
+  for (const { description, siblings } of [
+    { description: "a list on one line", siblings: "disallowed-tools: [Read, Bash]" },
+    {
+      description: "a list on one line before a comment",
+      siblings: "disallowed-tools: [Read, Bash] # both",
+    },
+    {
+      description: "a mapping on one line",
+      siblings: 'hooks: {Stop: [{hooks: [{type: "command", command: "true"}]}]}',
+    },
+    {
+      description: "a nested block that holds refused values",
+      siblings: "hooks:\n  Stop:\n    - matcher: *\n      command: [a] [b]",
+    },
+    { description: "a list item that YAML refuses", siblings: "disallowed-tools:\n  - *" },
+    { description: "a quote mark that closes early", siblings: "name: 'one' two" },
+  ]) {
+    test(`D-RG17-09 leaves ${description} as it is beside a value it quotes`, () => {
+      // arrange
+      const sourceContent = `---\nargument-hint: [a] [b]\n${siblings}\n---\n`;
 
+      // act
+      const repairedContent = repairFrontmatter(sourceContent, parseFrontmatter);
+
+      // assert
+      assert.strictEqual(repairedContent, `---\nargument-hint: "[a] [b]"\n${siblings}\n---\n`);
+    });
+  }
+
+  test("D-RG17-09 keeps the last copy of a repeated key and quotes its value", () => {
     // act
-    const repairedContent = repairSingleLineScalars(sourceContent, (value) =>
-      value.startsWith("*"),
+    const repairedContent = repairFrontmatter(
+      "---\ndisallowed-tools: Bash\ndisallowed-tools: *\n---\n",
+      parseFrontmatter,
     );
 
     // assert
-    assert.strictEqual(repairedContent, '---\nname: helper\ntools: "*"\n---\n');
+    assert.strictEqual(repairedContent, '---\n\ndisallowed-tools: "*"\n---\n');
   });
 
-  test("D-PG7-02 leaves a line the trigger refuses byte-for-byte", () => {
-    // arrange
-    const sourceContent = "---\nname: helper\ndescription: Use this: when reviewing\n---\n";
-
-    // act
-    const repairedContent = repairSingleLineScalars(sourceContent, (value) =>
-      value.startsWith("*"),
-    );
-
-    // assert
-    assert.strictEqual(repairedContent, sourceContent);
-  });
-});
-
-describe("blankEarlierDuplicateKeys", () => {
   for (const { description, sourceContent, expectedContent } of [
     {
       description: "blanks the earlier copy of a repeated key",
@@ -487,34 +606,77 @@ describe("blankEarlierDuplicateKeys", () => {
   ]) {
     test(`D-PG7-19 ${description}`, () => {
       // act
-      const dedupedContent = blankEarlierDuplicateKeys(sourceContent);
+      const dedupedContent = repairFrontmatter(sourceContent, parseFrontmatter);
 
       // assert
       assert.strictEqual(dedupedContent, expectedContent);
     });
   }
-});
 
-describe("colonRepairTrigger", () => {
-  for (const { description, value, expected } of [
+  for (const { description, sourceLines, expectedLines } of [
     {
-      description: "accepts a value with a colon inside",
-      value: "Use this: carefully",
-      expected: true,
+      description: "a bare * with a comment line under it",
+      sourceLines: "disallowed-tools: *\n  # every tool",
+      expectedLines: 'disallowed-tools: "*"\n  # every tool',
     },
-    { description: "accepts a value that ends with a colon", value: "Note:", expected: true },
     {
-      description: "refuses a value with no colon",
-      value: "Reviews pull requests",
-      expected: false,
+      description: "two brackets with a comment line under them",
+      sourceLines: "argument-hint: [a] [b]\n  # a hint\ndisallowed-tools: Read",
+      expectedLines: 'argument-hint: "[a] [b]"\n  # a hint\ndisallowed-tools: Read',
+    },
+    {
+      description: "a colon with a blank line and two comment lines under it",
+      sourceLines: "argument-hint: Use this: x\n\n  # note\n\t# more\ndisallowed-tools: Read",
+      expectedLines: 'argument-hint: "Use this: x"\n\n  # note\n\t# more\ndisallowed-tools: Read',
+    },
+    {
+      description: "a double-quoted word before a bracket",
+      sourceLines: 'argument-hint: "file" [options]\ndisallowed-tools: Read',
+      expectedLines: 'argument-hint: "\\"file\\" [options]"\ndisallowed-tools: Read',
+    },
+    {
+      description: "a single-quoted word before a colon",
+      sourceLines: "argument-hint: 'name' <x>: y\ndisallowed-tools: Read",
+      expectedLines: "argument-hint: \"'name' <x>: y\"\ndisallowed-tools: Read",
+    },
+    {
+      description: "a double-quoted word before a colon, with a comment line under it",
+      sourceLines: 'argument-hint: "file": path\n  # a hint\ndisallowed-tools: Read',
+      expectedLines: 'argument-hint: "\\"file\\": path"\n  # a hint\ndisallowed-tools: Read',
     },
   ]) {
-    test(description, () => {
+    test(`D-RG17-09 quotes ${description}`, () => {
       // act
-      const triggered = colonRepairTrigger(value);
+      const repaired = repairFrontmatter(`---\n${sourceLines}\n---\nBody.\n`, parseFrontmatter);
 
       // assert
-      assert.strictEqual(triggered, expected);
+      assert.strictEqual(repaired, `---\n${expectedLines}\n---\nBody.\n`);
+    });
+  }
+});
+
+describe("fillQuotedLine", () => {
+  for (const { description, value, expected } of [
+    {
+      description: "escapes the backslashes and quote marks of a filled value",
+      value: 'C:\\new "one"',
+      expected: 'argument-hint: "a \\"b\\" c:\\\\d: C:\\\\new \\"one\\""',
+    },
+    {
+      description: "keeps a key that a filled value holds inside the quote marks",
+      value: "x\ndisallowed-tools: Foo\r---\r\nend",
+      expected: 'argument-hint: "a \\"b\\" c:\\\\d: x disallowed-tools: Foo --- end"',
+    },
+  ]) {
+    test(`D-RG17-09 ${description}`, () => {
+      // arrange
+      const line = `argument-hint: ${emitSafeDoubleQuotedScalar('a "b" c:\\d: <v>')}`;
+
+      // act
+      const filled = fillQuotedLine(line, (text) => text.replaceAll("<v>", () => value));
+
+      // assert
+      assert.strictEqual(filled, expected);
     });
   }
 });
@@ -527,6 +689,7 @@ describe("emitSafeDoubleQuotedScalar", () => {
       expected: String.raw`"a\\\"b"`,
     },
     { description: "turns a line feed into one space", value: "one\ntwo", expected: '"one two"' },
+    { description: "turns a lone CR into one space", value: "one\rtwo", expected: '"one two"' },
     { description: "turns a CRLF into one space", value: "one\r\ntwo", expected: '"one two"' },
   ]) {
     test(description, () => {

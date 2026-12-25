@@ -6,6 +6,7 @@ import { test } from "node:test";
 import { mock, verify, when } from "strong-mock";
 
 import {
+  aliasPiName,
   createPluginNamesCache,
   loadPluginNames,
 } from "../../extensions/pi-claude-marketplace/orchestrators/skill-alias-state.ts";
@@ -431,6 +432,25 @@ test("D-CF2-02: logs the scope root whose state cannot be read", async (t) => {
   verify(pi);
 });
 
+for (const { label, states, unread } of [
+  { label: "both scope states read", states: [AGENT_DIR, PROJECT_ROOT], unread: false },
+  { label: "the user scope state cannot be read", states: [PROJECT_ROOT], unread: true },
+  { label: "the project scope state cannot be read", states: [AGENT_DIR], unread: true },
+]) {
+  test(`D-RG5-04: the table says incomplete ${String(unread)} when ${label}`, async () => {
+    // arrange
+    const pi = piWith([]);
+    const readable = Object.fromEntries(states.map((root) => [root, stateWith({})]));
+
+    // act
+    const names = await loadPluginNames(pi, CWD, true, dependencies(readable, {}));
+
+    // assert
+    assert.strictEqual(names.incomplete, unread);
+    verify(pi);
+  });
+}
+
 test("D-CF2-02: logs the staged file that cannot be read", async (t) => {
   // arrange
   const diagnostics = captureDebugLog(t);
@@ -452,6 +472,33 @@ test("D-CF2-02: logs the staged file that cannot be read", async (t) => {
   ]);
   verify(pi);
 });
+
+for (const { label, files } of [
+  { label: "no longer reads", files: {} },
+  { label: "no longer parses", files: { "demo-broken": "---\nname: [\n---\n" } },
+]) {
+  test(`D-RG5-04: a table is incomplete when a loaded staged file ${label}`, async () => {
+    // arrange
+    const file = stagedPath(PROJECT_ROOT, "demo-broken");
+    const pi = piWith([skillCommand("demo-broken", file)]);
+    const contents = Object.fromEntries(Object.values(files).map((text) => [file, text] as const));
+
+    // act
+    const names = await loadPluginNames(
+      pi,
+      CWD,
+      true,
+      dependencies(
+        { [AGENT_DIR]: stateWith({}), [PROJECT_ROOT]: stateWith({ demo: ["demo-broken"] }) },
+        contents,
+      ),
+    );
+
+    // assert
+    assert.strictEqual(names.incomplete, true);
+    verify(pi);
+  });
+}
 
 // The invariant: every stored name of every loaded skill maps to that skill
 // unless a command of another source or an earlier claim holds it.
@@ -1014,12 +1061,160 @@ test("D-PG6-19: lists each loaded bridged command, with or without a frontmatter
   verify(pi);
 });
 
+test("D-RG5-04: gives each loaded command its Claude Code name: the stored name, the frontmatter name, or none", async () => {
+  // arrange
+  const lint = stagedCommandPath(AGENT_DIR, "demo:lint");
+  const ship = stagedCommandPath(AGENT_DIR, "demo:ship");
+  const old = stagedCommandPath(AGENT_DIR, "demo:old");
+  const pi = piWith([
+    stagedPromptCommand("demo:lint", lint),
+    stagedPromptCommand("demo:ship", ship),
+    stagedPromptCommand("demo:old", old),
+  ]);
+
+  // act
+  const names = await loadPluginNames(
+    pi,
+    CWD,
+    false,
+    dependencies(
+      {
+        [AGENT_DIR]: stateWithCommands({
+          demo: { prompts: ["demo:lint", "demo:ship", "demo:old"] },
+        }),
+      },
+      {
+        [lint]: recordedCommand("demo:demo-lint"),
+        [ship]: recordedCommand("demo:ship", "fancy"),
+        [old]: recordedCommand(undefined),
+      },
+    ),
+  );
+
+  // assert
+  assert.deepStrictEqual(
+    [...names.commandClaudeNames],
+    [
+      ["demo:lint", "demo:demo-lint"],
+      ["demo:ship", "demo:fancy"],
+    ],
+  );
+  verify(pi);
+});
+
+test("D-RG8-03 / D-RG8-04: lists the loaded skills and commands that are not user-invocable by their Pi names and keeps their aliases", async () => {
+  // arrange
+  const quiet = stagedPath(AGENT_DIR, "demo-quiet");
+  const review = stagedPath(AGENT_DIR, "demo-review");
+  const hidden = stagedCommandPath(AGENT_DIR, "demo:hidden");
+  const ship = stagedCommandPath(AGENT_DIR, "demo:ship");
+  const pi = piWith([
+    skillCommand("demo-quiet", quiet),
+    skillCommand("demo-review", review),
+    stagedPromptCommand("demo:hidden", hidden),
+    stagedPromptCommand("demo:ship", ship),
+  ]);
+
+  // act
+  const names = await loadPluginNames(
+    pi,
+    CWD,
+    false,
+    dependencies(
+      {
+        [AGENT_DIR]: stateWithCommands({
+          demo: { skills: ["demo-quiet", "demo-review"], prompts: ["demo:hidden", "demo:ship"] },
+        }),
+      },
+      {
+        [quiet]: recordedSkill(
+          "demo-quiet",
+          ["demo:quiet"],
+          ["description: A skill.", "user-invocable: false"],
+        ),
+        [review]: recordedSkill(
+          "demo-review",
+          ["demo:review"],
+          ["description: A skill.", "user-invocable: true"],
+        ),
+        [hidden]: "---\nname: hush\ndescription: A command.\nuser-invocable: no\n---\n\nBody.\n",
+        [ship]: namedCommand("fancy"),
+      },
+    ),
+  );
+
+  // assert
+  assert.deepStrictEqual(
+    { aliases: [...names.aliases], notUserInvocable: [...names.notUserInvocable] },
+    {
+      aliases: [
+        ["demo:quiet", skill("demo-quiet")],
+        ["demo:review", skill("demo-review")],
+        ["demo:hush", command("demo:hidden")],
+        ["hush", command("demo:hidden")],
+        ["demo:fancy", command("demo:ship")],
+        ["fancy", command("demo:ship")],
+      ],
+      notUserInvocable: ["skill:demo-quiet", "demo:hidden"],
+    },
+  );
+  verify(pi);
+});
+
+test("D-RG8-03: a staged skill or command that cannot be read is not listed as not user-invocable", async () => {
+  // arrange
+  const skillFile = stagedPath(AGENT_DIR, "demo-broken");
+  const commandFile = stagedCommandPath(AGENT_DIR, "demo:broken");
+  const pi = piWith([
+    skillCommand("demo-broken", skillFile),
+    stagedPromptCommand("demo:broken", commandFile),
+  ]);
+
+  // act
+  const names = await loadPluginNames(
+    pi,
+    CWD,
+    false,
+    dependencies(
+      {
+        [AGENT_DIR]: stateWithCommands({
+          demo: { skills: ["demo-broken"], prompts: ["demo:broken"] },
+        }),
+      },
+      {},
+    ),
+  );
+
+  // assert
+  assert.deepStrictEqual([...names.notUserInvocable], []);
+  verify(pi);
+});
+
+test("D-RG8-04: the Pi name of a skill alias target is its /skill: command", () => {
+  // act
+  const piName = aliasPiName(skill("demo-quiet"));
+
+  // assert
+  assert.strictEqual(piName, "skill:demo-quiet");
+});
+
+test("D-RG8-04: the Pi name of a command alias target is its template name", () => {
+  // act
+  const piName = aliasPiName(command("demo:hidden"));
+
+  // assert
+  assert.strictEqual(piName, "demo:hidden");
+});
+
 /** A plugin name table that holds the one alias `alias`. */
 function namesWith(alias: string): PluginNames {
   return {
     aliases: new Map([[alias, skill("demo-review")]]),
     skills: new Map(),
     commands: new Set(),
+    commandClaudeNames: new Map(),
+    notUserInvocable: new Set(),
+    incomplete: false,
   };
 }
 
@@ -1250,3 +1445,27 @@ for (const { written, argumentHint } of [
     verify(pi);
   });
 }
+
+test("D-RG5-04: the name cache does not keep an incomplete table", async () => {
+  // arrange
+  const pi = mock<ExtensionAPI>({ exactParams: true, name: "extension API" });
+  let loads = 0;
+  const cache = createPluginNamesCache(pi, () => {
+    loads += 1;
+    return Promise.resolve({ ...namesWith(`demo:${loads}`), incomplete: loads === 1 });
+  });
+
+  // act
+  const tables = [
+    await cache.get(CWD, true),
+    await cache.get(CWD, true),
+    await cache.get(CWD, true),
+  ];
+
+  // assert
+  assert.deepStrictEqual(
+    { loads, unread: tables.map((names) => names.incomplete) },
+    { loads: 2, unread: [true, false, false] },
+  );
+  verify(pi);
+});

@@ -142,6 +142,7 @@ function isRawOutcome(presentation: ResolvedRawSurface | CommandErrorPresentatio
     case "mcp-config-notices":
     case "background-update":
     case "hook-notice":
+    case "fork-result":
       return false;
   }
 }
@@ -554,6 +555,29 @@ export function notifyHookNotice(
   }
 
   emitHookSurface(ctx, run, { kind: "hook-notice", text: notice });
+}
+
+/**
+ * FMRUN-04 / D-RG6-02 / IL-2: shows a typed fork's result on the notify path,
+ * built as the `fork-result` raw kind. Print mode is its one caller: there Pi
+ * shows no message and gives an extension no way to print. The result is text
+ * a model wrote, so it passes through `terminalSafeHookNotice` first, and the
+ * text strategy renders it at `"info"` severity.
+ */
+export function notifyForkResult(
+  ctx: NotificationContext,
+  run: NotificationRun,
+  result: { readonly name: string; readonly text: string },
+): void {
+  emitPresentation(
+    ctx,
+    run,
+    resolveRawSurface({
+      kind: "fork-result",
+      name: result.name,
+      text: terminalSafeHookNotice(result.text),
+    }),
+  );
 }
 
 /**

@@ -24,7 +24,7 @@ Feature: Plugin usage errors
       | info ''         | Usage: /claude:plugin info <plugin>@<marketplace> [--fetch] [--scope user\|project]                                                 |
       | update ''       | Usage: /claude:plugin update [<plugin>@<marketplace> \| @<marketplace>] [--scope user\|project] [--map-model] [--partial] [--local] |
       | fetch ''        | Usage: /claude:plugin fetch [<plugin>@<marketplace> \| @<marketplace>] [--scope user\|project]                                      |
-      | reinstall ''    | Usage: /claude:plugin reinstall [<plugin>@<marketplace> \| @<marketplace>] [--scope user\|project] [--local]                        |
+      | reinstall ''    | Usage: /claude:plugin reinstall [<plugin>@<marketplace> \| @<marketplace>] [--scope user\|project] [--keep-data] [--local]                        |
 
   Scenario: Listing the plugins of an empty marketplace name is rejected
     When the user runs "/claude:plugin list ''"
@@ -48,8 +48,8 @@ Feature: Plugin usage errors
       | arguments        | usage                                                                                                                               |
       | update @         | Usage: /claude:plugin update [<plugin>@<marketplace> \| @<marketplace>] [--scope user\|project] [--map-model] [--partial] [--local] |
       | fetch @          | Usage: /claude:plugin fetch [<plugin>@<marketplace> \| @<marketplace>] [--scope user\|project]                                      |
-      | reinstall @      | Usage: /claude:plugin reinstall [<plugin>@<marketplace> \| @<marketplace>] [--scope user\|project] [--local]                        |
-      | reinstall '@   ' | Usage: /claude:plugin reinstall [<plugin>@<marketplace> \| @<marketplace>] [--scope user\|project] [--local]                        |
+      | reinstall @      | Usage: /claude:plugin reinstall [<plugin>@<marketplace> \| @<marketplace>] [--scope user\|project] [--keep-data] [--local]                        |
+      | reinstall '@   ' | Usage: /claude:plugin reinstall [<plugin>@<marketplace> \| @<marketplace>] [--scope user\|project] [--keep-data] [--local]                        |
 
   Scenario Outline: A partly malformed plugin reference keeps the invalid reference message
     When the user runs "/claude:plugin <arguments>"
@@ -68,7 +68,7 @@ Feature: Plugin usage errors
       | install ' @official' | Invalid <plugin>@<marketplace> ref: " @official". | Usage: /claude:plugin install <plugin>@<marketplace> [--scope user\|project] [--map-model] [--partial] [--local]                    |
       | update foo@          | Invalid <plugin>@<marketplace> ref: "foo@".       | Usage: /claude:plugin update [<plugin>@<marketplace> \| @<marketplace>] [--scope user\|project] [--map-model] [--partial] [--local] |
       | fetch foo@           | Invalid <plugin>@<marketplace> ref: "foo@".       | Usage: /claude:plugin fetch [<plugin>@<marketplace> \| @<marketplace>] [--scope user\|project]                                      |
-      | reinstall foo@       | Invalid <plugin>@<marketplace> ref: "foo@".       | Usage: /claude:plugin reinstall [<plugin>@<marketplace> \| @<marketplace>] [--scope user\|project] [--local]                        |
+      | reinstall foo@       | Invalid <plugin>@<marketplace> ref: "foo@".       | Usage: /claude:plugin reinstall [<plugin>@<marketplace> \| @<marketplace>] [--scope user\|project] [--keep-data] [--local]                        |
       | update 'foo@  '      | Invalid <plugin>@<marketplace> ref: "foo@  ".     | Usage: /claude:plugin update [<plugin>@<marketplace> \| @<marketplace>] [--scope user\|project] [--map-model] [--partial] [--local] |
 
   Scenario Outline: A plugin subcommand rejects a flag it does not accept
@@ -89,7 +89,7 @@ Feature: Plugin usage errors
       | reset --bogus                  | --bogus     | Usage: /claude:plugin reset [--scope user\|project] [--keep-data]                                                                     |
       | update notes@tools --bogus     | --bogus     | Usage: /claude:plugin update [<plugin>@<marketplace> \| @<marketplace>] [--scope user\|project] [--map-model] [--partial] [--local]   |
       | fetch notes@tools --bogus      | --bogus     | Usage: /claude:plugin fetch [<plugin>@<marketplace> \| @<marketplace>] [--scope user\|project]                                        |
-      | reinstall notes@tools --bogus  | --bogus     | Usage: /claude:plugin reinstall [<plugin>@<marketplace> \| @<marketplace>] [--scope user\|project] [--local]                          |
+      | reinstall notes@tools --bogus  | --bogus     | Usage: /claude:plugin reinstall [<plugin>@<marketplace> \| @<marketplace>] [--scope user\|project] [--keep-data] [--local]                          |
       | list tools --bogus             | --bogus     | Usage: /claude:plugin list [<marketplace>] [--installed] [--available] [--unavailable] [--partial] [--remote] [--scope user\|project] |
       | ls tools --bogus               | --bogus     | Usage: /claude:plugin list [<marketplace>] [--installed] [--available] [--unavailable] [--partial] [--remote] [--scope user\|project] |
       | info notes@tools --bogus       | --bogus     | Usage: /claude:plugin info <plugin>@<marketplace> [--fetch] [--scope user\|project]                                                   |
@@ -138,7 +138,7 @@ Feature: Plugin usage errors
       | reset extra                    | Too many arguments.                          | Usage: /claude:plugin reset [--scope user\|project] [--keep-data]                                                                     |
       | update notes@tools extra       | Too many arguments.                          | Usage: /claude:plugin update [<plugin>@<marketplace> \| @<marketplace>] [--scope user\|project] [--map-model] [--partial] [--local]   |
       | fetch notes@tools extra        | Too many arguments.                          | Usage: /claude:plugin fetch [<plugin>@<marketplace> \| @<marketplace>] [--scope user\|project]                                        |
-      | reinstall notes@tools extra    | Too many arguments.                          | Usage: /claude:plugin reinstall [<plugin>@<marketplace> \| @<marketplace>] [--scope user\|project] [--local]                          |
+      | reinstall notes@tools extra    | Too many arguments.                          | Usage: /claude:plugin reinstall [<plugin>@<marketplace> \| @<marketplace>] [--scope user\|project] [--keep-data] [--local]                          |
       | list tools extra               | Too many arguments.                          | Usage: /claude:plugin list [<marketplace>] [--installed] [--available] [--unavailable] [--partial] [--remote] [--scope user\|project] |
       | ls tools extra                 | Too many arguments.                          | Usage: /claude:plugin list [<marketplace>] [--installed] [--available] [--unavailable] [--partial] [--remote] [--scope user\|project] |
       | info notes@tools extra         | Too many arguments.                          | Usage: /claude:plugin info <plugin>@<marketplace> [--fetch] [--scope user\|project]                                                   |
@@ -173,8 +173,8 @@ Feature: Plugin usage errors
       | update notes@tools --scope bad     | bad     | Usage: /claude:plugin update [<plugin>@<marketplace> \| @<marketplace>] [--scope user\|project] [--map-model] [--partial] [--local]   |
       | fetch --scope bad notes@tools      | bad     | Usage: /claude:plugin fetch [<plugin>@<marketplace> \| @<marketplace>] [--scope user\|project]                                        |
       | fetch notes@tools --scope bad      | bad     | Usage: /claude:plugin fetch [<plugin>@<marketplace> \| @<marketplace>] [--scope user\|project]                                        |
-      | reinstall --scope bad notes@tools  | bad     | Usage: /claude:plugin reinstall [<plugin>@<marketplace> \| @<marketplace>] [--scope user\|project] [--local]                          |
-      | reinstall notes@tools --scope bad  | bad     | Usage: /claude:plugin reinstall [<plugin>@<marketplace> \| @<marketplace>] [--scope user\|project] [--local]                          |
+      | reinstall --scope bad notes@tools  | bad     | Usage: /claude:plugin reinstall [<plugin>@<marketplace> \| @<marketplace>] [--scope user\|project] [--keep-data] [--local]                          |
+      | reinstall notes@tools --scope bad  | bad     | Usage: /claude:plugin reinstall [<plugin>@<marketplace> \| @<marketplace>] [--scope user\|project] [--keep-data] [--local]                          |
       | list --scope bad tools             | bad     | Usage: /claude:plugin list [<marketplace>] [--installed] [--available] [--unavailable] [--partial] [--remote] [--scope user\|project] |
       | list tools --scope bad             | bad     | Usage: /claude:plugin list [<marketplace>] [--installed] [--available] [--unavailable] [--partial] [--remote] [--scope user\|project] |
       | ls --scope bad tools               | bad     | Usage: /claude:plugin list [<marketplace>] [--installed] [--available] [--unavailable] [--partial] [--remote] [--scope user\|project] |
@@ -208,7 +208,7 @@ Feature: Plugin usage errors
       | reset --scope                 | Usage: /claude:plugin reset [--scope user\|project] [--keep-data]                                                                     |
       | update notes@tools --scope    | Usage: /claude:plugin update [<plugin>@<marketplace> \| @<marketplace>] [--scope user\|project] [--map-model] [--partial] [--local]   |
       | fetch notes@tools --scope     | Usage: /claude:plugin fetch [<plugin>@<marketplace> \| @<marketplace>] [--scope user\|project]                                        |
-      | reinstall notes@tools --scope | Usage: /claude:plugin reinstall [<plugin>@<marketplace> \| @<marketplace>] [--scope user\|project] [--local]                          |
+      | reinstall notes@tools --scope | Usage: /claude:plugin reinstall [<plugin>@<marketplace> \| @<marketplace>] [--scope user\|project] [--keep-data] [--local]                          |
       | list tools --scope            | Usage: /claude:plugin list [<marketplace>] [--installed] [--available] [--unavailable] [--partial] [--remote] [--scope user\|project] |
       | ls tools --scope              | Usage: /claude:plugin list [<marketplace>] [--installed] [--available] [--unavailable] [--partial] [--remote] [--scope user\|project] |
       | info notes@tools --scope      | Usage: /claude:plugin info <plugin>@<marketplace> [--fetch] [--scope user\|project]                                                   |

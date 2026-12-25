@@ -181,12 +181,21 @@ export type RecordedMcpServers =
   | { readonly kind: "unreadable" };
 
 /**
+ * D-RG14-04: where a plugin has an MCP tool hook. The plugin's own hooks and
+ * the hooks of its skills commit apart, so each has its own fact.
+ */
+export interface McpToolHookFlags {
+  readonly mcpToolHook?: true;
+  readonly skillMcpToolHook?: true;
+}
+
+/**
  * The structural view of a plugin record that the effective read takes, so a
  * caller passes the record itself. The stored compatibility is the neutral
  * verdict: its `mcpServers` kind stands only for an implementation-independent
- * block.
+ * block, and it never holds `hooks` because of an implementation (D-RG14-04).
  */
-export interface StoredMcpCompatibility {
+export interface StoredMcpCompatibility extends McpToolHookFlags {
   readonly compatibility: {
     readonly installable: boolean;
     readonly notes: readonly string[];
@@ -209,6 +218,9 @@ export const UPDATE_IN_PROGRESS_NOTE = "update-in-progress";
 
 // The typed unsupported kind of a blocked MCP server or a bundle (ANAME-07).
 const MCP_SERVERS_KIND = "mcpServers";
+
+// The typed unsupported kind of a hook that cannot run.
+const HOOKS_KIND = "hooks";
 
 type ReadableMcpServers = Extract<RecordedMcpServers, { readonly servers: unknown }>;
 
@@ -287,13 +299,37 @@ function recomputedEffective(
   };
 }
 
+/** D-RG14-04: whether a plugin has an MCP tool hook, its own or one of a skill. */
+export function hasMcpToolHook(flags: McpToolHookFlags): boolean {
+  return flags.mcpToolHook === true || flags.skillMcpToolHook === true;
+}
+
+/** D-RG14-04: the verdict with the MCP tool hooks that Pi's built-in MCP cannot run. */
+function withMcpToolHooks(
+  effective: EffectiveMcpCompatibility,
+  stored: StoredMcpCompatibility,
+  active: ActiveMcpImplementation,
+): EffectiveMcpCompatibility {
+  if (active !== "builtin" || !hasMcpToolHook(stored)) {
+    return effective;
+  }
+
+  const { unsupported, blocked } = effective;
+  return {
+    installable: false,
+    unsupported: unsupported.includes(HOOKS_KIND) ? unsupported : [...unsupported, HOOKS_KIND],
+    blocked,
+  };
+}
+
 /**
  * MSEL-01 / MREC-01: a plugin record's compatibility for the active MCP
- * implementation. The rules apply in order:
+ * implementation. One of the first two rules gives the verdict of the servers,
+ * and the third applies to the result of both:
  *
  * 1. When the recorded servers cannot be read, or a recorded config fails the
- *    shared Claude-shape check, the stored verdict stands under every
- *    implementation and nothing is reported blocked.
+ *    shared Claude-shape check, the servers leave the stored verdict as it is
+ *    under every implementation, and nothing is reported blocked.
  * 2. Otherwise the MCP part is recomputed. `blocked` lists the recorded
  *    servers the active profile blocks (with no active implementation, the
  *    servers both profiles block, with the adapter's feature). A bundle, or a
@@ -302,18 +338,21 @@ function recomputedEffective(
  *    `mcpServers` appended when MCP blocks and the stored list lacks it.
  *    `installable` is false when MCP blocks; otherwise it is the stored
  *    value.
+ * 3. D-RG14-04: under the built-in MCP, an MCP tool hook makes `installable`
+ *    false and appends `hooks` when the list lacks it. An extension has no call
+ *    that reaches a tool of Pi's built-in MCP, and the servers of the record
+ *    say nothing about that. Under the adapter and with no active
+ *    implementation, the hook changes nothing.
  */
 export function effectiveMcpCompatibility(
   stored: StoredMcpCompatibility,
   recorded: RecordedMcpServers,
   active: ActiveMcpImplementation,
 ): EffectiveMcpCompatibility {
-  if (
+  const effective =
     recorded.kind === "unreadable" ||
     recorded.servers.some(({ config }) => checkClaudeShape(config).kind === "malformed")
-  ) {
-    return storedEffective(stored, []);
-  }
-
-  return recomputedEffective(stored, recorded, active);
+      ? storedEffective(stored, [])
+      : recomputedEffective(stored, recorded, active);
+  return withMcpToolHooks(effective, stored, active);
 }

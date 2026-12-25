@@ -4,11 +4,9 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, test } from "node:test";
 
-import { discoverPluginSkills as definingDiscoverPluginSkills } from "../../../extensions/pi-claude-marketplace/bridges/skills/discover.ts";
 import {
   abortPreparedSkills,
   commitPreparedSkills,
-  discoverPluginSkills,
   prepareStageSkills,
   unstagePluginSkills,
 } from "../../../extensions/pi-claude-marketplace/bridges/skills/index.ts";
@@ -34,11 +32,7 @@ void (true satisfies Same<PreparedSkillsNoop["kind"], "noop">);
 void (true satisfies Same<PreparedSkillsStaged["kind"], "staged">);
 void (true satisfies Same<
   SkillsRuntimeExport,
-  | "abortPreparedSkills"
-  | "commitPreparedSkills"
-  | "discoverPluginSkills"
-  | "prepareStageSkills"
-  | "unstagePluginSkills"
+  "abortPreparedSkills" | "commitPreparedSkills" | "prepareStageSkills" | "unstagePluginSkills"
 >);
 void ({
   kind: "noop",
@@ -77,19 +71,6 @@ describe("commitPreparedSkills", () => {
 
     // assert
     assert.strictEqual(skillsCommitPreparedSkills, expectedCommitPreparedSkills);
-  });
-});
-
-describe("discoverPluginSkills", () => {
-  test("re-exports the defining binding", () => {
-    // arrange
-    const expectedDiscoverPluginSkills = definingDiscoverPluginSkills;
-
-    // act
-    const skillsDiscoverPluginSkills = discoverPluginSkills;
-
-    // assert
-    assert.strictEqual(skillsDiscoverPluginSkills, expectedDiscoverPluginSkills);
   });
 });
 

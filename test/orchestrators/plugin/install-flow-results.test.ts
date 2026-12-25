@@ -35,7 +35,10 @@ import {
   MarketplaceSourceUndeclarableError,
   PluginShapeError,
 } from "../../../extensions/pi-claude-marketplace/shared/errors.ts";
-import { runPhases } from "../../../extensions/pi-claude-marketplace/transaction/phase-ledger.ts";
+import {
+  runPhases,
+  type Phase,
+} from "../../../extensions/pi-claude-marketplace/transaction/phase-ledger.ts";
 import { withLockedStateTransaction } from "../../../extensions/pi-claude-marketplace/transaction/with-state-guard.ts";
 import { captureDebugLog } from "../../platform/debug-log-capture.ts";
 import { createHermeticEnvironment } from "../../platform/hermetic-environment.ts";
@@ -118,7 +121,7 @@ function cascadeMember(overrides: Partial<CascadeMemberOutcome> = {}): CascadeMe
     declaresMcp: false,
     declaresWorkflows: false,
     pluginRoot: "/market/plugins/dep",
-    hooksConfigPath: undefined,
+    hasStagedHooks: false,
     options: resolveOptions(undefined),
     fellBackToCurrentCopy: false,
     reEnabledFromRecord: false,
@@ -181,6 +184,8 @@ function installSummary(args: {
   readonly bridgeWarnings?: InstallLedgerSummary["bridgeWarnings"];
   readonly frontmatterDegradations?: InstallLedgerSummary["frontmatterDegradations"];
   readonly agentForeignFailures?: InstallLedgerSummary["agentForeignFailures"];
+  readonly hookEntries?: InstallLedgerSummary["hookEntries"];
+  readonly forkCount?: number;
 }): InstallLedgerSummary {
   const pluginRoot = path.join(args.cwd, "market", "plugins", "app");
   return {
@@ -209,12 +214,26 @@ function installSummary(args: {
     stagedAgentNames: [],
     stagedMcpServerNames: [],
     stagedWorkflowNames: [],
+    hookEntries: args.hookEntries ?? [],
+    forkCount: args.forkCount ?? 0,
     bridgeWarnings: args.bridgeWarnings ?? [],
     discoveryWarnings: args.discoveryWarnings ?? [],
     agentForeignFailures: args.agentForeignFailures ?? [],
     mcpConfigNotices: [],
   };
 }
+
+const RECORDED_AGENT_NEEDS = [
+  { name: "a fork", facts: { forkCount: 1 }, declaresAgents: true },
+  { name: "a plugin agent hook", facts: { agentHook: true }, declaresAgents: true },
+  { name: "a skill agent hook", facts: { skillAgentHook: true }, declaresAgents: true },
+  {
+    name: "both agent hooks",
+    facts: { agentHook: true, skillAgentHook: true },
+    declaresAgents: true,
+  },
+  { name: "no child requirement", facts: {}, declaresAgents: false },
+] as const;
 
 describe("writeOrchestratedDeclarations", () => {
   test("writes only a landed disabled declaration", async (t) => {
@@ -369,7 +388,7 @@ describe("row outcomes", () => {
           name: "app",
           marketplace: "mp",
           pluginRoot: "/market/plugins/app",
-          hooksConfigPath: undefined,
+          hasStagedHooks: false,
           options: resolveOptions(undefined),
         },
       ],
@@ -442,6 +461,75 @@ describe("row outcomes", () => {
     });
     assert.match(notifications[0]?.message ?? "", /already installed in local layer/u);
   });
+
+  for (const { label, matcher, declaresAgents } of [
+    { label: "names only Agent needs pi-subagents", matcher: "Agent", declaresAgents: true },
+    {
+      label: "names Agent and Bash does not need pi-subagents",
+      matcher: "Agent|Bash",
+      declaresAgents: false,
+    },
+  ]) {
+    test(`HMAT-01 / HMAT-02: a declaration-only install whose stored tool hook matcher ${label}`, () => {
+      // arrange
+      const { ctx, run } = makeCtx();
+      const record = pluginRecord({
+        resources: { ...EMPTY_RESOURCES, hooks: ["app"] },
+        hookEntries: [{ event: "PreToolUse", matcher }],
+      });
+
+      // act
+      const outcome = declaredRowOutcome({
+        ctx,
+        run,
+        marketplace: "mp",
+        scope: "project",
+        plugin: "app",
+        record,
+        mcpDependency: false,
+        reason: "already installed in base layer",
+      });
+
+      // assert
+      assert.deepStrictEqual(
+        {
+          status: outcome.status,
+          declaresAgents: outcome.status === "installed" ? outcome.declaresAgents : undefined,
+        },
+        { status: "installed", declaresAgents },
+      );
+    });
+  }
+
+  for (const { name, facts, declaresAgents } of RECORDED_AGENT_NEEDS) {
+    test(`reports the declaration-only install requirement for ${name}`, () => {
+      // arrange
+      const { ctx, run } = makeCtx();
+      const record = pluginRecord(facts);
+
+      // act
+      const outcome = declaredRowOutcome({
+        ctx,
+        run,
+        marketplace: "mp",
+        scope: "project",
+        plugin: "app",
+        record,
+        mcpDependency: false,
+        reason: "already installed in base layer",
+      });
+
+      // assert
+      assert.deepStrictEqual(outcome, {
+        status: "installed",
+        version: "1.2.3",
+        resourcesChanged: false,
+        declaresAgents,
+        declaresMcp: false,
+        declaresWorkflows: false,
+      });
+    });
+  }
 });
 
 describe("promotion", () => {
@@ -540,6 +628,91 @@ describe("promotion", () => {
       mcpConfigNotices: [],
     });
   });
+
+  for (const { label, hookEntries, declaresAgents } of [
+    {
+      label: "whose only stored hook listens to SubagentStart needs pi-subagents",
+      hookEntries: [{ event: "SubagentStart" }],
+      declaresAgents: true,
+    },
+    {
+      label: "whose only stored tool hook also names Bash does not need pi-subagents",
+      hookEntries: [{ event: "PreToolUse", matcher: "Agent|Bash" }],
+      declaresAgents: false,
+    },
+  ]) {
+    test(`HMAT-01 / HMAT-02: an enabled dependency promoted without materializing ${label}`, async (t) => {
+      // arrange
+      const { cwd, locations } = await tempLocations(t, "install-results-promotion-hooks-");
+      const { ctx, run } = makeCtx();
+      const record = pluginRecord({
+        provenance: "dependency",
+        resources: { ...EMPTY_RESOURCES, hooks: ["app"] },
+        hookEntries,
+      });
+
+      // act
+      const promotion = await promoteDependencyRecord({
+        opts: { ctx, run, scope: "project", cwd, marketplace: "mp", plugin: "app" },
+        state: stateWith(record),
+        locations,
+        orchestrated: true,
+        config: {
+          current: { schemaVersion: 1 },
+          other: { schemaVersion: 1 },
+          targetIsLocal: false,
+        },
+        capture: { rollbackPartials: [], version: undefined },
+        transaction: { runPhases, withLockedStateTransaction },
+        sink: { mcpConfigNotices: [] },
+        env: {},
+        removalOps: REMOVAL_OPS,
+      });
+
+      // assert
+      assert.deepStrictEqual(
+        { declaresAgents: promotion?.declaresAgents, materialized: promotion?.materialized },
+        { declaresAgents, materialized: [] },
+      );
+    });
+  }
+
+  for (const { name, facts, declaresAgents } of RECORDED_AGENT_NEEDS) {
+    test(`promotes an enabled dependency with ${name} from the stored record`, async (t) => {
+      // arrange
+      const { cwd, locations } = await tempLocations(t, "install-results-promotion-forks-");
+      const { ctx, run } = makeCtx();
+      const record = pluginRecord({ provenance: "dependency", ...facts });
+
+      // act
+      const promotion = await promoteDependencyRecord({
+        opts: { ctx, run, scope: "project", cwd, marketplace: "mp", plugin: "app" },
+        state: stateWith(record),
+        locations,
+        orchestrated: true,
+        config: {
+          current: { schemaVersion: 1 },
+          other: { schemaVersion: 1 },
+          targetIsLocal: false,
+        },
+        capture: { rollbackPartials: [], version: undefined },
+        transaction: { runPhases, withLockedStateTransaction },
+        sink: { mcpConfigNotices: [] },
+        env: {},
+        removalOps: REMOVAL_OPS,
+      });
+
+      // assert
+      assert.deepStrictEqual(promotion, {
+        version: "1.2.3",
+        declaresAgents,
+        declaresMcp: false,
+        declaresWorkflows: false,
+        materialized: [],
+        mcpConfigNotices: [],
+      });
+    });
+  }
 
   test("D-P3-10 / D-MB-07: promotes a recorded stdio server as a dependency both implementations run", async (t) => {
     // arrange
@@ -664,12 +837,166 @@ describe("promotion", () => {
 
     // assert
     assert.deepStrictEqual(
-      promotion?.materialized.map(({ key, options }) => ({ key, options })),
-      [{ key: "app@mp", options: resolveOptions(userConfig) }],
+      promotion?.materialized.map(({ key, options, hasStagedHooks }) => ({
+        key,
+        options,
+        hasStagedHooks,
+      })),
+      [{ key: "app@mp", options: resolveOptions(userConfig), hasStagedHooks: false }],
     );
     assert.strictEqual(promotion?.version, "1.2.3");
     assert.deepStrictEqual(sink.mcpConfigNotices, []);
   });
+
+  test("HSRC-05: marks a re-materialized dependency whose plugin.json declares hooks inline as one that staged hooks", async (t) => {
+    // arrange
+    const { cwd, locations } = await tempLocations(t, "install-results-promotion-hooks-");
+    const { ctx, run } = makeCtx();
+    const record = pluginRecord({ provenance: "dependency", enabled: false });
+    record.resolvedSource = path.join(cwd, "market", "plugins", "app");
+    const marketplace = await seedMarketplaceRecord({
+      cwd,
+      marketplace: "market",
+      plugins: { app: record },
+      scope: "project",
+    });
+    await writeFile(
+      path.join(record.resolvedSource, ".claude-plugin", "plugin.json"),
+      JSON.stringify({
+        name: "app",
+        hooks: { UserPromptSubmit: [{ hooks: [{ type: "command", command: "echo x" }] }] },
+      }),
+    );
+    const state: ExtensionState = {
+      schemaVersion: STATE_SCHEMA_VERSION,
+      marketplaces: { mp: { ...marketplace, name: "mp" } },
+    };
+
+    // act
+    const promotion = await promoteDependencyRecord({
+      opts: { ctx, run, scope: "project", cwd, marketplace: "mp", plugin: "app" },
+      state,
+      locations,
+      orchestrated: true,
+      config: {
+        current: { schemaVersion: 1 },
+        other: { schemaVersion: 1 },
+        targetIsLocal: false,
+      },
+      capture: { rollbackPartials: [], version: undefined },
+      transaction: { runPhases, withLockedStateTransaction },
+      sink: { mcpConfigNotices: [] },
+      env: {},
+      removalOps: REMOVAL_OPS,
+    });
+
+    // assert
+    assert.deepStrictEqual(
+      promotion?.materialized.map(({ key, hasStagedHooks }) => ({ key, hasStagedHooks })),
+      [{ key: "app@mp", hasStagedHooks: true }],
+    );
+  });
+
+  for (const { name, resolved, declaresAgents, declaresMcp = false } of [
+    {
+      name: "a SubagentStop hook",
+      resolved: {
+        hooksValue: { SubagentStop: [{ hooks: [{ type: "command", command: "echo x" }] }] },
+      },
+      declaresAgents: true,
+    },
+    {
+      name: "a plugin agent hook",
+      resolved: {
+        agentHook: true,
+        hooksValue: {
+          PreToolUse: [{ matcher: "Bash", hooks: [{ type: "agent", prompt: "Check" }] }],
+        },
+      },
+      declaresAgents: true,
+    },
+    { name: "a removed agent hook", resolved: {}, declaresAgents: false },
+    {
+      name: "an MCP tool hook and no server",
+      resolved: {
+        mcpToolHook: true,
+        hooksValue: {
+          PreToolUse: [
+            { matcher: "Bash", hooks: [{ type: "mcp_tool", server: "guard", tool: "check" }] },
+          ],
+        },
+      },
+      declaresAgents: false,
+      declaresMcp: { kind: "mcp", runEvery: "adapter" },
+    },
+  ]) {
+    test(`uses the new summary when promoting a disabled dependency with ${name}`, async (t) => {
+      // arrange
+      const { cwd, locations } = await tempLocations(t, "install-results-promotion-subagent-");
+      const { ctx, run } = makeCtx();
+      const record = pluginRecord({
+        provenance: "dependency",
+        enabled: false,
+        ...(!declaresAgents && { agentHook: true }),
+      });
+      record.resolvedSource = path.join(cwd, "market", "plugins", "app");
+      const marketplace = await seedMarketplaceRecord({
+        cwd,
+        marketplace: "market",
+        plugins: { app: record },
+        scope: "project",
+      });
+      const state: ExtensionState = {
+        schemaVersion: STATE_SCHEMA_VERSION,
+        marketplaces: { mp: { ...marketplace, name: "mp" } },
+      };
+
+      // act
+      const promotion = await promoteDependencyRecord({
+        opts: { ctx, run, scope: "project", cwd, marketplace: "mp", plugin: "app" },
+        state,
+        locations,
+        orchestrated: true,
+        config: {
+          current: { schemaVersion: 1 },
+          other: { schemaVersion: 1 },
+          targetIsLocal: false,
+        },
+        capture: { rollbackPartials: [], version: undefined },
+        transaction: {
+          withLockedStateTransaction,
+          runPhases<C>(phases: readonly Phase<C>[], context: C) {
+            assert.ok(typeof context === "object" && context !== null && "resolved" in context);
+            assert.ok(typeof context.resolved === "object" && context.resolved !== null);
+            Object.assign(context.resolved, resolved);
+            return runPhases(phases, context);
+          },
+        },
+        sink: { mcpConfigNotices: [] },
+        env: {},
+        removalOps: REMOVAL_OPS,
+      });
+
+      // assert
+      assert.deepStrictEqual(promotion, {
+        version: "1.2.3",
+        declaresAgents,
+        declaresMcp,
+        declaresWorkflows: false,
+        materialized: [
+          {
+            key: "app@mp",
+            name: "app",
+            marketplace: "mp",
+            pluginRoot: record.resolvedSource,
+            hasStagedHooks: "hooksValue" in resolved,
+            options: resolveOptions(undefined),
+          },
+        ],
+        mcpConfigNotices: [],
+      });
+    });
+  }
 
   test("D-SI-02: re-materializes a disabled dependency with the caller's reader of the other claims, and keeps the workflow it finds claimed", async (t) => {
     // arrange: with the default agent folder at home, both scopes save here

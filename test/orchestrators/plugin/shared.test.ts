@@ -28,6 +28,11 @@ import {
   keepLocalLayerTargets,
   loadTargetLayers,
   localOnlyMarketplaceRefusal,
+  hookMatcherMismatchText,
+  hookTypeMismatchText,
+  ledgerHookReasons,
+  logHookMatcherMismatches,
+  logHookTypeMismatches,
   MarketplaceNotAddedSignal,
   missIsNotInstalled,
   namedPluginLayerRefusal,
@@ -42,6 +47,7 @@ import {
   resolvePluginVersion,
   resolveTagPinnedPluginVersion,
   retiresWorkflowCommand,
+  stagedHooksPath,
   sweepWorkflowsStaging,
   undeclarableMarketplaceRefusal,
   writeAdoptingConfigEntries,
@@ -63,6 +69,7 @@ import {
   PluginInBaseLayerOnlyError,
   PluginInLocalLayerOnlyError,
 } from "../../../extensions/pi-claude-marketplace/shared/errors.ts";
+import { SymlinkRefusedError } from "../../../extensions/pi-claude-marketplace/shared/path-safety.ts";
 import { captureDebugLog } from "../../platform/debug-log-capture.ts";
 import { withHermeticEnvironment } from "../../platform/hermetic-environment.ts";
 import { runWithNothingLoaded } from "../../shared/notification-run-seeds.ts";
@@ -3690,6 +3697,8 @@ describe("degradationFromEnable", () => {
     const signals = degradationFromEnable({
       unsupported: ["outputStyles"],
       orphanRewake: true,
+      hookTypeMismatch: true,
+      hookMatcherMismatch: true,
       degradedKinds: ["skill"],
       stagedAgents: true,
       stagedMcpServers: { kind: "mcp", runEvery: "adapter" },
@@ -3700,6 +3709,8 @@ describe("degradationFromEnable", () => {
     assert.deepStrictEqual(signals, {
       unsupported: ["outputStyles"],
       orphanRewake: true,
+      hookTypeMismatch: true,
+      hookMatcherMismatch: true,
       degradedKinds: ["skill"],
       stagedAgents: true,
       stagedMcpServers: { kind: "mcp", runEvery: "adapter" },
@@ -3713,5 +3724,367 @@ describe("degradationFromEnable", () => {
 
     // assert
     assert.deepStrictEqual(signals, {});
+  });
+
+  test("HTYP-01: lifts no hook type mismatch from a false signal", () => {
+    // act
+    const signals = degradationFromEnable({ hookTypeMismatch: false });
+
+    // assert
+    assert.deepStrictEqual(signals, {});
+  });
+  test("HEVT-02: lifts no hook matcher mismatch from a false signal", () => {
+    // act
+    const signals = degradationFromEnable({ hookMatcherMismatch: false });
+
+    // assert
+    assert.deepStrictEqual(signals, {});
+  });
+});
+
+describe("ledgerHookReasons", () => {
+  for (const { label, signals, expected } of [
+    { label: "no hook signal", signals: {}, expected: [] },
+    { label: "an orphan rewake", signals: { orphanRewake: true }, expected: ["orphan rewake"] },
+    {
+      label: "a hook type mismatch",
+      signals: { hookTypeMismatch: true },
+      expected: ["hook type mismatch"],
+    },
+    {
+      label: "both signals, orphan rewake first",
+      signals: { hookTypeMismatch: true, orphanRewake: true },
+      expected: ["orphan rewake", "hook type mismatch"],
+    },
+    {
+      label: "a hook matcher mismatch",
+      signals: { hookMatcherMismatch: true },
+      expected: ["hook matcher mismatch"],
+    },
+    {
+      label: "all three signals, hook matcher mismatch last",
+      signals: { hookMatcherMismatch: true, hookTypeMismatch: true, orphanRewake: true },
+      expected: ["orphan rewake", "hook type mismatch", "hook matcher mismatch"],
+    },
+    {
+      label: "false signals",
+      signals: { hookMatcherMismatch: false, hookTypeMismatch: false, orphanRewake: false },
+      expected: [],
+    },
+  ]) {
+    test(`SURF-05 / HTYP-01 / HEVT-02: names the reasons of ${label}`, () => {
+      // act
+      const reasons = ledgerHookReasons(signals);
+
+      // assert
+      assert.deepStrictEqual(reasons, expected);
+    });
+  }
+});
+
+function captureDebugLines(t: TestContext): string[] {
+  const previous = process.env.PI_CLAUDE_MARKETPLACE_DEBUG;
+  t.after(() => {
+    if (previous === undefined) {
+      delete process.env.PI_CLAUDE_MARKETPLACE_DEBUG;
+    } else {
+      process.env.PI_CLAUDE_MARKETPLACE_DEBUG = previous;
+    }
+  });
+  process.env.PI_CLAUDE_MARKETPLACE_DEBUG = "1";
+  const lines: string[] = [];
+  t.mock.method(console, "error", (line: unknown) => {
+    lines.push(String(line));
+  });
+  return lines;
+}
+
+describe("logHookTypeMismatches", () => {
+  test("HTYP-01: writes the fixed sentence with no matcher part for a hook without a matcher", (t) => {
+    // arrange
+    const lines = captureDebugLines(t);
+
+    // act
+    logHookTypeMismatches("demo", [{ event: "SessionStart", matcher: "", handlerType: "prompt" }]);
+
+    // assert
+    assert.deepStrictEqual(lines, [
+      '[hooks] demo: hook on SessionStart of type "prompt" will not run: ' +
+        "Claude Code does not run prompt hooks on SessionStart",
+    ]);
+  });
+
+  test("HTYP-01: names the matcher of a hook that has one", (t) => {
+    // arrange
+    const lines = captureDebugLines(t);
+
+    // act
+    logHookTypeMismatches("demo", [
+      { event: "SessionStart", matcher: "startup", handlerType: "agent" },
+    ]);
+
+    // assert
+    assert.deepStrictEqual(lines, [
+      '[hooks] demo: hook on SessionStart (matcher "startup") of type "agent" will not run: ' +
+        "Claude Code does not run agent hooks on SessionStart",
+    ]);
+  });
+
+  test("HTYP-01: writes one line per hook in declaration order", (t) => {
+    // arrange
+    const lines = captureDebugLines(t);
+
+    // act
+    logHookTypeMismatches("demo", [
+      { event: "SessionStart", matcher: "", handlerType: "http" },
+      { event: "Setup", matcher: "", handlerType: "mcp_tool" },
+    ]);
+
+    // assert
+    assert.deepStrictEqual(lines, [
+      '[hooks] demo: hook on SessionStart of type "http" will not run: ' +
+        "Claude Code does not run http hooks on SessionStart",
+      '[hooks] demo: hook on Setup of type "mcp_tool" will not run: ' +
+        "Claude Code does not run mcp_tool hooks on Setup",
+    ]);
+  });
+
+  for (const { label, hooks } of [
+    { label: "an empty list", hooks: [] },
+    { label: "no list", hooks: undefined },
+  ]) {
+    test(`HTYP-01: writes nothing for ${label}`, (t) => {
+      // arrange
+      const lines = captureDebugLines(t);
+
+      // act
+      logHookTypeMismatches("demo", hooks);
+
+      // assert
+      assert.deepStrictEqual(lines, []);
+    });
+  }
+});
+
+describe("logHookMatcherMismatches", () => {
+  test("HEVT-02: writes the sentence that names the matcher", (t) => {
+    // arrange
+    const lines = captureDebugLines(t);
+
+    // act
+    logHookMatcherMismatches("demo", [{ event: "PostModelSwitch", matcher: "opus" }]);
+
+    // assert
+    assert.deepStrictEqual(lines, [
+      '[hooks] demo: hook on PostModelSwitch (matcher "opus") matches no Claude Code model name: ' +
+        "it runs only for a model that Claude Code has no name for",
+    ]);
+  });
+
+  test("HEVT-02: writes one line per hook in declaration order", (t) => {
+    // arrange
+    const lines = captureDebugLines(t);
+
+    // act
+    logHookMatcherMismatches("demo", [
+      { event: "PostModelSwitch", matcher: "opus" },
+      { event: "PostModelSwitch", matcher: "gpt-5.*" },
+    ]);
+
+    // assert
+    assert.deepStrictEqual(lines, [
+      '[hooks] demo: hook on PostModelSwitch (matcher "opus") matches no Claude Code model name: ' +
+        "it runs only for a model that Claude Code has no name for",
+      '[hooks] demo: hook on PostModelSwitch (matcher "gpt-5.*") matches no Claude Code model ' +
+        "name: it runs only for a model that Claude Code has no name for",
+    ]);
+  });
+
+  for (const { label, hooks } of [
+    { label: "an empty list", hooks: [] },
+    { label: "no list", hooks: undefined },
+  ]) {
+    test(`HEVT-02: writes nothing for ${label}`, (t) => {
+      // arrange
+      const lines = captureDebugLines(t);
+
+      // act
+      logHookMatcherMismatches("demo", hooks);
+
+      // assert
+      assert.deepStrictEqual(lines, []);
+    });
+  }
+});
+
+describe("hookMatcherMismatchText", () => {
+  test("HEVT-02: names a matcher that is not a valid regular expression as such", () => {
+    // act
+    const text = hookMatcherMismatchText({ event: "PostModelSwitch", matcher: "claude-(opus" });
+
+    // assert
+    assert.strictEqual(
+      text,
+      'hook on PostModelSwitch (matcher "claude-(opus") is not a valid regular expression ' +
+        "and matches no Claude Code model name: it runs only for a model that Claude Code " +
+        "has no name for",
+    );
+  });
+
+  test("HEVT-02: escapes a line break and an escape character in the matcher", () => {
+    // act
+    const text = hookMatcherMismatchText({ event: "PostModelSwitch", matcher: "op\nus\u001b" });
+
+    // assert
+    assert.strictEqual(
+      text,
+      String.raw`hook on PostModelSwitch (matcher "op\u{a}us\u{1b}") matches no Claude Code ` +
+        "model name: it runs only for a model that Claude Code has no name for",
+    );
+  });
+
+  test("D-RG9-03: says a Notification matcher does not match idle_prompt and never runs", () => {
+    // act
+    const text = hookMatcherMismatchText({ event: "Notification", matcher: "permission_prompt" });
+
+    // assert
+    assert.strictEqual(
+      text,
+      'hook on Notification (matcher "permission_prompt") does not match idle_prompt, the one ' +
+        "notification type that Pi raises: it never runs",
+    );
+  });
+
+  test("D-RG9-03: names a Notification matcher that is not a valid regular expression as such", () => {
+    // act
+    const text = hookMatcherMismatchText({ event: "Notification", matcher: "idle_(" });
+
+    // assert
+    assert.strictEqual(
+      text,
+      'hook on Notification (matcher "idle_(") is not a valid regular expression and does not ' +
+        "match idle_prompt, the one notification type that Pi raises: it never runs",
+    );
+  });
+
+  test("D-RG3-02: words a PostModelSwitch matcher with the model-name text", () => {
+    // act
+    const text = hookMatcherMismatchText({ event: "PostModelSwitch", matcher: "opus" });
+
+    // assert
+    assert.strictEqual(
+      text,
+      'hook on PostModelSwitch (matcher "opus") matches no Claude Code model name: it runs ' +
+        "only for a model that Claude Code has no name for",
+    );
+  });
+});
+
+describe("hookTypeMismatchText", () => {
+  test("HTYP-01: words a hook without a matcher with no matcher part", () => {
+    // act
+    const text = hookTypeMismatchText({
+      event: "SessionStart",
+      matcher: "",
+      handlerType: "prompt",
+    });
+
+    // assert
+    assert.strictEqual(
+      text,
+      'hook on SessionStart of type "prompt" will not run: ' +
+        "Claude Code does not run prompt hooks on SessionStart",
+    );
+  });
+
+  test("HTYP-01: names the matcher after the event", () => {
+    // act
+    const text = hookTypeMismatchText({
+      event: "SessionStart",
+      matcher: "startup",
+      handlerType: "prompt",
+    });
+
+    // assert
+    assert.strictEqual(
+      text,
+      'hook on SessionStart (matcher "startup") of type "prompt" will not run: ' +
+        "Claude Code does not run prompt hooks on SessionStart",
+    );
+  });
+
+  test("D-RG2-02: escapes a line break in the matcher, so the note stays one line", () => {
+    // act
+    const text = hookTypeMismatchText({
+      event: "SessionStart",
+      matcher: "start\n    note: fake",
+      handlerType: "prompt",
+    });
+
+    // assert
+    assert.strictEqual(
+      text,
+      String.raw`hook on SessionStart (matcher "start\u{a}    note: fake") of type "prompt" will not run: ` +
+        "Claude Code does not run prompt hooks on SessionStart",
+    );
+  });
+});
+
+describe("stagedHooksPath", () => {
+  test("HSRC-05: names the plugin's staged hooks copy under the scope's hooks directory", async () => {
+    await withTempScopes(async ({ cwd }) => {
+      // arrange
+      const locations = locationsFor("project", cwd);
+
+      // act
+      const hooksJsonPath = await stagedHooksPath(locations, "demo");
+
+      // assert
+      assert.strictEqual(hooksJsonPath, path.join(locations.hooksDir, "demo", "hooks.json"));
+    });
+  });
+
+  test("NFR-10: refuses a plugin name that holds a path separator", async () => {
+    await withTempScopes(async ({ cwd }) => {
+      // arrange
+      const locations = locationsFor("project", cwd);
+
+      // act & assert
+      await assert.rejects(
+        () => stagedHooksPath(locations, "../demo"),
+        (error: unknown) => {
+          assert.ok(error instanceof Error);
+          assert.strictEqual(
+            error.message,
+            'plugin name "../demo" must not contain path separators.',
+          );
+          return true;
+        },
+      );
+    });
+  });
+
+  test("NFR-10: refuses a staged copy that a symlink leads out of the hooks directory", async () => {
+    await withTempScopes(async ({ cwd, root }) => {
+      // arrange
+      const locations = locationsFor("project", cwd);
+      const outside = path.join(root, "outside");
+      await mkdir(locations.hooksDir, { recursive: true });
+      await mkdir(outside);
+      await symlink(outside, path.join(locations.hooksDir, "demo"));
+
+      // act & assert
+      await assert.rejects(
+        () => stagedHooksPath(locations, "demo"),
+        (error: unknown) => {
+          assert.ok(error instanceof SymlinkRefusedError);
+          assert.strictEqual(error.linkPath, path.join(locations.hooksDir, "demo"));
+          assert.strictEqual(error.linkTarget, outside);
+          assert.strictEqual(error.parent, locations.hooksDir);
+          assert.strictEqual(error.child, path.join(locations.hooksDir, "demo", "hooks.json"));
+          return true;
+        },
+      );
+    });
   });
 });

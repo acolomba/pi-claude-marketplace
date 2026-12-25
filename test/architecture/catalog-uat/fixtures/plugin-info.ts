@@ -251,6 +251,169 @@ export const PLUGIN_INFO_FIXTURES: FixtureMap = {
       },
     },
 
+    // D-RG1-02: one note for each hook whose type Claude Code does not run on
+    // its event, in declaration order, with and without a matcher. Free text:
+    // an empty brace and `info` severity.
+    "available-with-hook-type-mismatch-note": {
+      pi: piWithBothLoaded(),
+      message: {
+        kind: "plugin-info",
+        marketplaceName: "community-mp",
+        marketplaceScope: "user",
+        marketplaceDetails: { autoupdate: false },
+        plugin: {
+          status: "available",
+          name: "session-helper",
+          version: "0.5.0",
+          description: "Greets each new session.",
+          notes: [
+            'hook on SessionStart of type "prompt" will not run: ' +
+              "Claude Code does not run prompt hooks on SessionStart",
+            'hook on SessionStart (matcher "startup") of type "prompt" will not run: ' +
+              "Claude Code does not run prompt hooks on SessionStart",
+          ],
+          componentsResolved: true,
+          components: {
+            hooks: [{ kind: "lenient", event: "SessionStart", supported: true }],
+            skills: ["greet"],
+          },
+        },
+      },
+    },
+
+    // D-RG3-02: one note for each distinct PostModelSwitch matcher that matches
+    // no Claude Code model name. The hook is staged, so the hooks line lists its
+    // event. Free text: an empty brace and `info` severity.
+    "available-with-hook-matcher-mismatch-note": {
+      pi: piWithBothLoaded(),
+      message: {
+        kind: "plugin-info",
+        marketplaceName: "community-mp",
+        marketplaceScope: "user",
+        marketplaceDetails: { autoupdate: false },
+        plugin: {
+          status: "available",
+          name: "model-watch",
+          version: "0.5.0",
+          description: "Logs each model switch.",
+          notes: [
+            'hook on PostModelSwitch (matcher "opus") matches no Claude Code model name: ' +
+              "it runs only for a model that Claude Code has no name for",
+          ],
+          componentsResolved: true,
+          components: {
+            hooks: [{ event: "PostModelSwitch" }],
+          },
+        },
+      },
+    },
+
+    // D-RG2-02: the reason for a refused hooks source is
+    // the first note. Free text: the reason stays `unsupported hooks`.
+    "unavailable-with-hooks-source-note": {
+      pi: piWithBothLoaded(),
+      message: {
+        kind: "plugin-info",
+        marketplaceName: "community-mp",
+        marketplaceScope: "user",
+        marketplaceDetails: { autoupdate: false },
+        plugin: {
+          status: "unavailable",
+          name: "hook-kit",
+          version: "1.0.0",
+          description: "Adds a guard to each prompt.",
+          reasons: ["unsupported hooks"],
+          notes: ["Path not found: ./extra/hooks.json (hooks)"],
+          componentsResolved: true,
+          components: {
+            skills: ["guard"],
+          },
+        },
+      },
+    },
+
+    // D-CF5-20: an entry `hooks` path is never read. Free text: the reason
+    // stays `unsupported hooks`.
+    "partially-available-with-entry-hooks-form-note": {
+      pi: piWithBothLoaded(),
+      message: {
+        kind: "plugin-info",
+        marketplaceName: "community-mp",
+        marketplaceScope: "user",
+        marketplaceDetails: { autoupdate: false },
+        plugin: {
+          status: "partially-available",
+          name: "hook-kit",
+          version: "1.0.0",
+          description: "Adds a guard to each prompt.",
+          reasons: ["unsupported hooks"],
+          notes: [
+            "hooks: the file-path and array forms are not yet supported in a marketplace entry. " +
+              "Define hooks in the plugin's own hooks/hooks.json (or its plugin.json), " +
+              "or inline them here as an object mapping hook event names to matcher arrays.",
+          ],
+          componentsResolved: true,
+          components: {
+            skills: ["guard"],
+          },
+        },
+      },
+    },
+
+    // D-CF5-20 / D-NSC-01: an entry `hooks` path on a plugin with nothing
+    // else to install. Free text: the reason stays `unsupported hooks`.
+    "unavailable-with-entry-hooks-form-note": {
+      pi: piWithBothLoaded(),
+      message: {
+        kind: "plugin-info",
+        marketplaceName: "community-mp",
+        marketplaceScope: "user",
+        marketplaceDetails: { autoupdate: false },
+        plugin: {
+          status: "unavailable",
+          name: "hook-kit",
+          version: "1.0.0",
+          description: "Adds a guard to each prompt.",
+          reasons: ["unsupported hooks"],
+          notes: [
+            "hooks: the file-path and array forms are not yet supported in a marketplace entry. " +
+              "Define hooks in the plugin's own hooks/hooks.json (or its plugin.json), " +
+              "or inline them here as an object mapping hook event names to matcher arrays.",
+          ],
+          componentsResolved: true,
+          components: {},
+        },
+      },
+    },
+
+    // D-RG2-03: an entry with `strict: false` that declares components beside
+    // a plugin.json. Free text: the reason stays `invalid manifest`.
+    "unavailable-with-conflicting-manifests-note": {
+      pi: piWithBothLoaded(),
+      message: {
+        kind: "plugin-info",
+        marketplaceName: "community-mp",
+        marketplaceScope: "user",
+        marketplaceDetails: { autoupdate: false },
+        plugin: {
+          status: "unavailable",
+          name: "hook-kit",
+          version: "1.0.0",
+          description: "Adds a guard to each prompt.",
+          reasons: ["invalid manifest"],
+          notes: [
+            "Plugin hook-kit has conflicting manifests: both plugin.json and marketplace entry " +
+              "specify components. Set strict: true in marketplace entry or remove component " +
+              "specs from one location.",
+          ],
+          componentsResolved: true,
+          components: {
+            skills: ["guard"],
+          },
+        },
+      },
+    },
+
     "state-only-installed-single-scope": {
       pi: piWithBothLoaded(),
       message: {

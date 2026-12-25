@@ -57,10 +57,12 @@
 
 import path from "node:path";
 
+import { needsPiSubagents } from "../../domain/components/hooks/pi-subagents-need.ts";
 import { resolveDependencyClosure } from "../../domain/dependency-closure.ts";
 import { findDependents } from "../../domain/dependency-orphans.ts";
 import { asAbsolutePluginRoot } from "../../domain/plugin-root.ts";
 import { resolveOptions } from "../../domain/user-config.ts";
+import { locationsFor } from "../../persistence/locations.ts";
 import { isRecordedButDisabled, toDisabledRecord } from "../../persistence/state-io.ts";
 import { hookDebugLog } from "../../shared/debug-log.ts";
 import {
@@ -104,7 +106,7 @@ import {
   type EnableCascadeMemberRow,
   type EnableMsg,
 } from "./enable-disable.messaging.ts";
-import { withCloneNote } from "./install.messaging.ts";
+import { installDisplayCause, withCloneNote } from "./install.messaging.ts";
 import { mcpDependencyOf } from "./mcp-verdict.ts";
 import {
   absentTargetReasons,
@@ -112,11 +114,13 @@ import {
   emitMarketplaceNotAdded,
   missIsNotInstalled,
   enableRowDependencies,
+  ledgerHookReasons,
   localOnlyMarketplaceRefusal,
   overwriteDisabledMemberEntries,
   pluginLayerVerdict,
   resolveCrossScopePluginTarget,
   retiresWorkflowCommand,
+  stagedHooksPath,
   undeclarableMarketplaceRefusal,
   type CrossScopePluginResolution,
   type LedgerDegradationSignals,
@@ -133,7 +137,6 @@ import type {
   ClosureMember,
   DependencyClosureResult,
 } from "../../domain/dependency-closure.ts";
-import type { MaterializablePlugin } from "../../domain/resolver-types.ts";
 import type { ResolvedOptions } from "../../domain/user-config.ts";
 import type { ScopedLocations } from "../../persistence/locations.ts";
 import type { DisabledPluginRecord, ExtensionState } from "../../persistence/state-io.ts";
@@ -152,6 +155,7 @@ import type { RecordDeclarations } from "./dependency-index.ts";
 import type {
   InstallFailureCapture,
   InstallLedgerResult,
+  InstallLedgerSummary,
   runInstallLedger,
 } from "./install-outcome.ts";
 
@@ -345,8 +349,12 @@ export type EnableDisableHooksRouting = Pick<
   "readAndCachePluginHooks" | "rebuildRoutingTables" | "removePluginConfigFromCache"
 >;
 
+/**
+ * HSRC-05: the hooks of a fresh enable that the router reads after the save,
+ * from the plugin's staged copy. Present exactly when the hooks phase staged
+ * one.
+ */
 interface EnableRouteEffect {
-  readonly hooksJsonPath: string;
   readonly resolvedSource: ReturnType<typeof asAbsolutePluginRoot>;
   /** D-PG10-10: the options of the resolution the enable materialized. */
   readonly options: ResolvedOptions;
@@ -525,9 +533,8 @@ async function materializeEnableRoot(
   const degradedKinds = Array.from(new Set(summary.frontmatterDegradations.map((d) => d.kind)));
   const outcome: MaterializedEnableRoot["outcome"] = {
     kind: "fresh",
-    ...(resolved.hooksConfigPath !== undefined && {
+    ...(resolved.hooksValue !== undefined && {
       addRoutesAfterSave: {
-        hooksJsonPath: path.join(resolved.pluginRoot, resolved.hooksConfigPath),
         resolvedSource: asAbsolutePluginRoot(resolved.pluginRoot),
         options: resolveOptions(resolved.declaredUserConfig),
       },
@@ -537,13 +544,26 @@ async function materializeEnableRoot(
       unsupported: [...resolved.unsupported],
     }),
     ...(resolved.orphanRewake === true && { orphanRewake: true }),
+    ...(resolved.hookTypeMismatches !== undefined &&
+      resolved.hookTypeMismatches.length > 0 && { hookTypeMismatch: true }),
+    ...(resolved.hookMatcherMismatches !== undefined &&
+      resolved.hookMatcherMismatches.length > 0 && { hookMatcherMismatch: true }),
     ...(degradedKinds.length > 0 && { degradedKinds }),
     // SEV-01 / D-98-02: the LENGTH of the staged-name arrays only. The names
     // themselves must never reach a rendered row -- the row needs the
-    // declaration verdict, nothing more. D-P3-10: the MCP signal is the
-    // dependency of the declared servers.
-    ...(summary.stagedAgentNames.length > 0 && { stagedAgents: true }),
-    ...stagedMcpSignal(resolved),
+    // declaration verdict, nothing more. HMAT-01: a staged hook that runs only
+    // with pi-subagents declares the agents dependency too. D-P3-10 /
+    // D-RG14-04: the MCP signal is the dependency of the declared servers and of
+    // the MCP tool hooks.
+    ...(needsPiSubagents(
+      summary.stagedAgentNames.length,
+      summary.hookEntries,
+      summary.forkCount,
+      summary,
+    ) && {
+      stagedAgents: true,
+    }),
+    ...stagedMcpSignal(summary),
     ...(summary.stagedWorkflowNames.length > 0 && { stagedWorkflows: true }),
     // WLIF-05 / WLIF-06: the retirement gate, computed here because this is
     // the only place both operands exist. `installed` is the PRE-enable record
@@ -968,7 +988,8 @@ interface EnableCascadeHydratableMember {
   readonly name: string;
   readonly marketplace: string;
   readonly pluginRoot: string;
-  readonly hooksConfigPath: string | undefined;
+  /** HSRC-05: whether the member's hooks phase staged a copy of its hooks. */
+  readonly hasStagedHooks: boolean;
   /** D-PG10-10: the options of the resolution the member re-enabled from. */
   readonly options: ResolvedOptions;
 }
@@ -1125,7 +1146,7 @@ function buildEnableCascadeMemberPhase(
         name: member.name,
         marketplace: member.marketplace,
         pluginRoot: summary.resolved.pluginRoot,
-        hooksConfigPath: summary.resolved.hooksConfigPath,
+        hasStagedHooks: summary.resolved.hooksValue !== undefined,
         options: resolveOptions(summary.resolved.declaredUserConfig),
       });
       run.rows.push({
@@ -1133,8 +1154,13 @@ function buildEnableCascadeMemberPhase(
         name: member.key,
         version: summary.version,
         dependencies: enableRowDependencies({
-          stagedAgents: summary.stagedAgentNames.length > 0,
-          ...stagedMcpSignal(summary.resolved),
+          stagedAgents: needsPiSubagents(
+            summary.stagedAgentNames.length,
+            summary.hookEntries,
+            summary.forkCount,
+            summary,
+          ),
+          ...stagedMcpSignal(summary),
         }),
         reasons: ["dependency enabled"],
         severity: "info",
@@ -2038,7 +2064,7 @@ async function addCachedHooks(
   try {
     await hooksRouting.readAndCachePluginHooks({
       cwd: opts.cwd,
-      hooksJsonPath: effect.hooksJsonPath,
+      hooksJsonPath: await stagedHooksPath(locationsFor(scope, opts.cwd), opts.plugin),
       logPrefix: "enable",
       marketplace: opts.marketplace,
       plugin: opts.plugin,
@@ -2068,8 +2094,8 @@ async function addCachedHooksAfterSave(
 }
 
 /**
- * WR-02: publish every re-enabled cascade member's hooks config into the
- * routing cache after state and config are durable, mirroring
+ * WR-02 / HSRC-05: publish every re-enabled cascade member's staged hooks
+ * copy into the routing cache after state and config are durable, mirroring
  * `install-flow.ts::hydrateInstalledHooks` for every install cascade member.
  * A member re-enabled through `buildEnableCascadeMemberPhase` has its
  * `hooks.json` on disk and no routing entry until the next `/reload`
@@ -2084,18 +2110,16 @@ async function hydrateReEnabledMemberHooks(
   scope: Scope,
   members: readonly EnableCascadeHydratableMember[],
 ): Promise<void> {
-  const withHooks = members.flatMap((member) =>
-    member.hooksConfigPath === undefined
-      ? []
-      : [{ member, hooksJsonPath: path.join(member.pluginRoot, member.hooksConfigPath) }],
-  );
+  const withHooks = members.filter((member) => member.hasStagedHooks);
   if (withHooks.length === 0) {
     return;
   }
 
-  // fallow-ignore-next-line code-duplication -- reviewed: enable hydrates hooks exactly as install-flow does, one member at a time through the same routing seam
-  for (const { member, hooksJsonPath } of withHooks) {
+  const locations = locationsFor(scope, opts.cwd);
+  for (const member of withHooks) {
     try {
+      // eslint-disable-next-line no-await-in-loop -- hydrates one member at a time, as /reload does
+      const hooksJsonPath = await stagedHooksPath(locations, member.name);
       // eslint-disable-next-line no-await-in-loop -- hydrates one member at a time, as /reload does
       await hooksRouting.readAndCachePluginHooks({
         cwd: opts.cwd,
@@ -3023,6 +3047,8 @@ function freshOutcomeToTypedResult(
     ...(outcome.unsupported !== undefined &&
       outcome.unsupported.length > 0 && { unsupported: outcome.unsupported }),
     ...(outcome.orphanRewake === true && { orphanRewake: true }),
+    ...(outcome.hookTypeMismatch === true && { hookTypeMismatch: true }),
+    ...(outcome.hookMatcherMismatch === true && { hookMatcherMismatch: true }),
     ...(outcome.degradedKinds !== undefined &&
       outcome.degradedKinds.length > 0 && { degradedKinds: outcome.degradedKinds }),
     ...(outcome.stagedAgents === true && { stagedAgents: true }),
@@ -3033,13 +3059,14 @@ function freshOutcomeToTypedResult(
 }
 
 /**
- * D-P3-10: the MCP dependency of a ledger's declared servers as the optional
- * degradation signal, omitted when no MCP implementation runs any of them.
+ * D-P3-10 / D-RG14-04: the MCP dependency of a ledger's declared servers and
+ * staged MCP tool hooks as the optional degradation signal, omitted when no MCP
+ * implementation runs any of them.
  */
 function stagedMcpSignal(
-  resolved: MaterializablePlugin,
+  summary: InstallLedgerSummary,
 ): Pick<LedgerDegradationSignals, "stagedMcpServers"> {
-  const dependency = mcpDependencyOf(Object.values(resolved.declaredMcpServers));
+  const dependency = mcpDependencyOf(Object.values(summary.resolved.declaredMcpServers), summary);
   return dependency === false ? {} : { stagedMcpServers: dependency };
 }
 
@@ -3144,7 +3171,7 @@ function outcomeToTypedResult(args: {
         status: "failed",
         reason,
         error: outcome.cause,
-        cause: errorMessage(outcome.cause),
+        cause: errorMessage(installDisplayCause(outcome.cause)),
         ...(partials.length > 0 ? { rollbackPartials: partials } : {}),
         ...notices,
       };
@@ -3285,10 +3312,11 @@ function dispatchOutcome(args: {
  * (NREG-01).
  *
  * SURF-05 / WARN-01: the row also carries the ledger's other two degradation
- * signals in `install-flow.ts`'s emit order -- `{orphan rewake}` first, then the
- * per-kind `{malformed skill}` / `{malformed command}` tokens, then the dropped
- * kinds -- so the brace stays byte-comparable across the two verbs that share
- * the ledger.
+ * signals in `install-flow.ts`'s emit order -- `{orphan rewake}` first, then
+ * `{hook type mismatch}` (HTYP-01), then `{hook matcher mismatch}` (HEVT-02), then
+ * the per-kind `{malformed skill}` / `{malformed command}` tokens, then the
+ * dropped kinds -- so the brace stays byte-comparable across the two verbs that
+ * share the ledger. Neither hook mismatch moves a severity (D-RG1-02).
  *
  * Severity: `info` for a dropped-kind-only re-enable per SEV-03 -- the partial
  * shortfall predates the enable (the record was already degraded when it was
@@ -3311,10 +3339,7 @@ function freshEnableRow(
 ): EnableMsg {
   const unsupported = outcome.unsupported ?? [];
   const malformed = malformedReasonsForKinds(outcome.degradedKinds);
-  const reasons: ContentReason[] = [
-    ...(outcome.orphanRewake === true ? (["orphan rewake"] as const) : []),
-    ...malformed,
-  ];
+  const reasons: ContentReason[] = [...ledgerHookReasons(outcome), ...malformed];
   // WLIF-06: the tail token, in the same position the update composer gives it,
   // so a reader scanning a column of rows meets it in the same place whichever
   // verb produced them. One token per plugin however many names were retired.
@@ -3378,6 +3403,10 @@ function freshEnableRow(
  * reason. The ledger got far enough to commit and unwind, which is a
  * different fact than the pre-ledger stale-gate rejection, so the stale-gate
  * narrowing is consulted only when no partial was captured.
+ *
+ * T-55-02-02: the cause shows as install shows it, with every absolute path
+ * cut to its last segment, such as an author's hooks path or the plugin root
+ * in a resolver note.
  */
 function enableFailedRow(
   plugin: string,
@@ -3400,7 +3429,7 @@ function enableFailedRow(
     reasons: staleGate ?? baseReasons,
     ...(outcome.recordedVersion !== undefined && { version: outcome.recordedVersion }),
     ...(staleGate !== undefined && { partialHint: true }),
-    cause: outcome.cause,
+    cause: installDisplayCause(outcome.cause),
     // D-03/D-06: a failed enable -> error, no reload.
     severity: "error",
     needsReload: false,

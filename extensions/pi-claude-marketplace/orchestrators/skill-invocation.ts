@@ -27,10 +27,25 @@
 // blocks go inside the skill block, before the closing line, because Pi shows text after that
 // line as the user's own message (D-PG11-05). The model's read of a staged `SKILL.md` attaches
 // nothing.
+//
+// D-RG5-05 / FMRUN-01 / FMRUN-02: Pi has no Skill tool, so the model starts a skill by reading its
+// staged `SKILL.md`. `stagedSkillStart` gives the run settings of that skill and, D-RG10-01, the
+// start of its frontmatter hooks for the read result, under the same file and trust rules as the
+// fill.
+//
+// D-RG6-01: a whole read of a skill whose frontmatter forks starts the fork (`stagedSkillFork`),
+// under the same file and trust rules.
+//
+// D-RG8-06: a skill whose staged frontmatter sets `disable-model-invocation: true` is not started
+// by the model's read, as Claude Code's model gets only the text of such a file through its Read
+// tool. The read keeps the plain file: no fill, no run settings, no hooks, and no fork. The test
+// reads the file, so the fill, the start, and the fork each apply it to the file they read
+// (`modelMayStart`); `stagedSkillName` tests only the path.
 
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 
+import { toolPaths } from "../bridges/hooks/tool-input.ts";
 import { readSkillRecord } from "../bridges/skills/skill-names.ts";
 import {
   claudeEffort,
@@ -39,6 +54,8 @@ import {
   substituteArguments,
 } from "../domain/argument-substitution.ts";
 import { ContextInjectionError, expandContextInjections } from "../domain/context-injection.ts";
+import { forkFrontmatterOf, skillForkTask } from "../domain/fork-plan.ts";
+import { parseSkillEffort, runSettingsOf } from "../domain/run-settings.ts";
 import { getAgentDir, parseFrontmatter, readToolReturns } from "../platform/pi-api.ts";
 import {
   bashMissingMessage,
@@ -51,11 +68,15 @@ import { hookDebugLog } from "../shared/debug-log.ts";
 import { errorMessage } from "../shared/errors.ts";
 
 import { appendMentionedFiles, NODE_MENTION_FILE_READER } from "./mention-attachments.ts";
+import { skillHooksStartOf } from "./skill-hooks.ts";
 
+import type { ForkInvocation } from "../domain/fork-plan.ts";
+import type { RunSettings } from "../domain/run-settings.ts";
 import type { ExtensionAPI } from "../platform/pi-api.ts";
 import type { PromptShellHost, PromptShellRunner } from "../platform/prompt-shell.ts";
 import type { ReloadCommand } from "../shared/session-host.ts";
 import type { MentionFileReader } from "./mention-attachments.ts";
+import type { SkillHooksStart } from "./skill-hooks.ts";
 
 /** One typed invocation of `/skill:<generatedName>` or of an alias of it. */
 export interface SkillInvocationRequest {
@@ -79,10 +100,21 @@ export interface SkillInvocationRequest {
   readonly reloadCommand: ReloadCommand | undefined;
 }
 
-/** What to do with the typed text. */
+/**
+ * What to do with the typed text. An `ok` outcome carries the settings that
+ * the skill's frontmatter gives its run (FMRUN-01), the fork it asks for,
+ * whose task comes from the same fill as the text (FMRUN-04), and the start
+ * of its frontmatter hooks (D-RG10-01).
+ */
 export type SkillInvocationOutcome =
   | { readonly kind: "not-bridged" }
-  | { readonly kind: "ok"; readonly text: string }
+  | {
+      readonly kind: "ok";
+      readonly hooks: SkillHooksStart | undefined;
+      readonly text: string;
+      readonly settings: RunSettings | undefined;
+      readonly fork: ForkInvocation | undefined;
+    }
   | { readonly kind: "abort"; readonly message: string };
 
 /** The side effects of an invocation. */
@@ -169,7 +201,7 @@ function invocationVariables(
   const record = readSkillRecord(frontmatter);
   return {
     CLAUDE_SESSION_ID: request.sessionId,
-    CLAUDE_EFFORT: claudeEffort(request.thinkingLevel),
+    CLAUDE_EFFORT: parseSkillEffort(frontmatter.effort) ?? claudeEffort(request.thinkingLevel),
     CLAUDE_SKILL_DIR: skill.baseDir,
     // D-PG10-16: a user skill's staged file keeps the literal, so this step fills it.
     CLAUDE_PROJECT_DIR: request.cwd,
@@ -235,7 +267,17 @@ async function fillSkill(
     { authored, rendered: expanded, cwd: request.cwd },
     dependencies.mentions,
   );
-  return { kind: "ok", text: skillBlock(skill, attached) };
+  const fork = forkFrontmatterOf(parsed.frontmatter);
+  return {
+    kind: "ok",
+    hooks: skillHooksStartOf(skill.name, skill.location, parsed.frontmatter),
+    text: skillBlock(skill, attached),
+    settings: runSettingsOf(parsed.frontmatter),
+    fork:
+      fork === undefined
+        ? undefined
+        : { frontmatter: fork, task: skillForkTask(skill.baseDir, attached) },
+  };
 }
 
 /**
@@ -344,7 +386,10 @@ function bodyStartLine(content: string): number {
  * The staged skill that `file` names, when Pi loaded it from one of this
  * extension's two staged skills directories.
  */
-function readSkill(request: SkillReadRequest, agentDir: string): BridgedSkill | undefined {
+function readSkill(
+  request: Pick<SkillReadRequest, "commands" | "file" | "cwd">,
+  agentDir: string,
+): BridgedSkill | undefined {
   if (path.basename(request.file) !== "SKILL.md") {
     return undefined;
   }
@@ -361,6 +406,67 @@ function readSkill(request: SkillReadRequest, agentDir: string): BridgedSkill | 
 }
 
 /**
+ * D-RG5-05: the generated name of the staged skill whose loaded `SKILL.md`
+ * `file` is, or `undefined` for any other file. This is the one path test of
+ * whether a read names a plugin skill. It reads no file, so a skill with
+ * `disable-model-invocation: true` passes it, and the fill, the settings, and
+ * the fork leave that skill out after they read its file (D-RG8-06).
+ */
+export function stagedSkillName(
+  request: Pick<SkillReadRequest, "commands" | "file" | "cwd">,
+  dependencies: Pick<SkillInvocationDependencies, "getAgentDir"> = DEFAULT_DEPENDENCIES,
+): string | undefined {
+  return readSkill(request, dependencies.getAgentDir())?.name;
+}
+
+/**
+ * The file a read tool call names: the staged skill that one of the spellings
+ * Pi's read tool tries names, or else the path as written (`toolPaths`). The
+ * read's fill, its start, and the `Skill` limit all resolve a read with it,
+ * and a path limit judges the same spellings, so they agree on the file
+ * (D-RG5-05).
+ */
+export function skillReadPath(
+  {
+    commands,
+    requested,
+    cwd,
+    home,
+  }: Pick<SkillReadRequest, "commands" | "cwd"> & {
+    readonly requested: string;
+    readonly home: string;
+  },
+  dependencies: Pick<SkillInvocationDependencies, "getAgentDir"> = DEFAULT_DEPENDENCIES,
+): string {
+  const files = toolPaths(requested, cwd, home);
+  const staged = files.find(
+    (file) => stagedSkillName({ commands, file, cwd }, dependencies) !== undefined,
+  );
+  return staged ?? files[0];
+}
+
+/**
+ * The staged skill that `file` names, unless it is a project skill in a
+ * project Pi does not trust (T-02-17).
+ */
+function trustedReadSkill(
+  request: Pick<SkillReadRequest, "commands" | "file" | "cwd" | "projectTrusted">,
+  agentDir: string,
+): BridgedSkill | undefined {
+  const skill = readSkill(request, agentDir);
+  return skill === undefined || (skill.projectScope && !request.projectTrusted) ? undefined : skill;
+}
+
+/**
+ * D-RG8-06: whether a model's read may start the skill of `frontmatter`. A
+ * skill with `disable-model-invocation: true` is not started by the model,
+ * with the strict test that Pi's own skill loader uses for the field.
+ */
+function modelMayStart(frontmatter: Readonly<Record<string, unknown>>): boolean {
+  return frontmatter["disable-model-invocation"] !== true;
+}
+
+/**
  * The 0-based index of the first file line a read returned. Pi's read tool
  * starts at line `offset`, counted from 1, and at the first line when the
  * offset is absent or not positive.
@@ -369,33 +475,29 @@ function readStartLine(offset: number | undefined): number {
   return offset !== undefined && offset > 0 ? offset - 1 : 0;
 }
 
+/** A read of a staged skill whose text is still the skill's own, with its body lines filled. */
+interface FilledRead {
+  readonly skill: BridgedSkill;
+  readonly frontmatter: Readonly<Record<string, unknown>>;
+  /** The file's text as the read tool read it. */
+  readonly content: string;
+  /** The returned lines before the body, which stay as they are. */
+  readonly head: readonly string[];
+  /** The returned body lines, filled. */
+  readonly body: string;
+}
+
 /**
- * Amends D-CF1-03: the text the model gets when its read tool returns a
- * staged `SKILL.md`. Each returned line of the skill's body is filled as a
- * typed invocation with no arguments fills it: the `${CLAUDE_*}` values, and
- * `$ARGUMENTS` and named arguments empty. No `!` command runs; its line stays
- * literal. Frontmatter lines stay as they are. Every fill is local to one
- * line and an empty argument appends nothing, so a read that starts at an
- * offset or stops at a limit gets exactly the lines a whole read would.
- *
- * D-CF1-03: the fill runs only while the text is still the skill's own. Pi's
- * read tool is run again on the staged file's current text with the call's
- * offset and limit, and the fill runs only when that returns exactly `text`,
- * continuation notice included. A text that a PostToolUse hook replaced
- * reaches the model as the hook wrote it, as Claude Code sends a
- * hook-replaced Read and never fills text a hook wrote.
- *
- * Returns `undefined`, and the model keeps the text it read, for any other
- * file, a project skill in a project Pi does not trust, a file that cannot be
- * read or parsed, a text that is not what Pi's read tool returns for the
- * file, and a fill past Claude Code's size limit.
+ * The read of `request` with its body lines filled, or `undefined` when the
+ * read fill keeps the text (see `fillSkillRead`). The read fill and a read
+ * that forks share it, so a fork's task holds the body the read fill gives.
  */
-export async function fillSkillRead(
+async function filledRead(
   request: SkillReadRequest,
-  dependencies: SkillInvocationDependencies = DEFAULT_DEPENDENCIES,
-): Promise<string | undefined> {
-  const skill = readSkill(request, dependencies.getAgentDir());
-  if (skill === undefined || (skill.projectScope && !request.projectTrusted)) {
+  dependencies: SkillInvocationDependencies,
+): Promise<FilledRead | undefined> {
+  const skill = trustedReadSkill(request, dependencies.getAgentDir());
+  if (skill === undefined) {
     return undefined;
   }
 
@@ -404,6 +506,10 @@ export async function fillSkillRead(
   try {
     content = await dependencies.readFile(skill.location);
     parsed = parseFrontmatter(content);
+    if (!modelMayStart(parsed.frontmatter)) {
+      return undefined;
+    }
+
     const call = { file: request.file, offset: request.offset, limit: request.limit };
     if (!(await readToolReturns(call, content, request.text))) {
       return undefined;
@@ -430,12 +536,137 @@ export async function fillSkillRead(
       argumentNames: parseArgumentNames(parsed.frontmatter.arguments),
       variables: invocationVariables(request, skill, parsed.frontmatter),
     });
-    return [...lines.slice(0, bodyFrom), body].join("\n");
+    return {
+      skill,
+      frontmatter: parsed.frontmatter,
+      content,
+      head: lines.slice(0, bodyFrom),
+      body,
+    };
   } catch (err) {
     hookDebugLog(
       `a skill read fill could not substitute ${skill.location}: ${errorMessage(err)}`,
       "skills",
     );
+    return undefined;
+  }
+}
+
+/**
+ * Amends D-CF1-03: the text the model gets when its read tool returns a
+ * staged `SKILL.md`. Each returned line of the skill's body is filled as a
+ * typed invocation with no arguments fills it: the `${CLAUDE_*}` values, and
+ * `$ARGUMENTS` and named arguments empty. No `!` command runs; its line stays
+ * literal. Frontmatter lines stay as they are. Every fill is local to one
+ * line and an empty argument appends nothing, so a read that starts at an
+ * offset or stops at a limit gets exactly the lines a whole read would.
+ *
+ * D-CF1-03: the fill runs only while the text is still the skill's own. Pi's
+ * read tool is run again on the staged file's current text with the call's
+ * offset and limit, and the fill runs only when that returns exactly `text`,
+ * continuation notice included. A text that a PostToolUse hook replaced
+ * reaches the model as the hook wrote it, as Claude Code sends a
+ * hook-replaced Read and never fills text a hook wrote.
+ *
+ * Returns `undefined`, and the model keeps the text it read, for any other
+ * file, a project skill in a project Pi does not trust, a skill with
+ * `disable-model-invocation: true` (D-RG8-06), a file that cannot be read or
+ * parsed, a text that is not what Pi's read tool returns for the file, and a
+ * fill past Claude Code's size limit.
+ */
+export async function fillSkillRead(
+  request: SkillReadRequest,
+  dependencies: SkillInvocationDependencies = DEFAULT_DEPENDENCIES,
+): Promise<string | undefined> {
+  const read = await filledRead(request, dependencies);
+  return read === undefined ? undefined : [...read.head, read.body].join("\n");
+}
+
+/** The fork that a read of a staged skill starts, with the skill's run settings for its child. */
+export interface SkillReadFork {
+  /** The generated name of the skill. */
+  readonly name: string;
+  readonly fork: ForkInvocation;
+  readonly settings: RunSettings | undefined;
+}
+
+/**
+ * D-RG6-01: the fork that the model's read of a staged `SKILL.md` starts,
+ * when the skill's frontmatter forks. Pi has no Skill tool, so a read of the
+ * whole file stands for Claude Code's Skill tool call. A read that starts
+ * past the first line or stops at a limit, or whose text is not the whole
+ * file as Pi's read tool returns it, starts no fork and keeps the read fill.
+ * The child's task is the directory line, a blank line, and the body as the
+ * read fill fills it: arguments empty and no `!` command run (D-CF1-03).
+ * `undefined` for every read that `fillSkillRead` keeps, too.
+ */
+export async function stagedSkillFork(
+  request: SkillReadRequest,
+  dependencies: SkillInvocationDependencies = DEFAULT_DEPENDENCIES,
+): Promise<SkillReadFork | undefined> {
+  if ((request.offset ?? 1) > 1 || request.limit !== undefined) {
+    return undefined;
+  }
+
+  const read = await filledRead(request, dependencies);
+  const fork = read === undefined ? undefined : forkFrontmatterOf(read.frontmatter);
+  if (read === undefined || fork === undefined) {
+    return undefined;
+  }
+
+  // Pi's read tool cuts a large file, and a cut text starts no fork.
+  if (read.content !== request.text) {
+    hookDebugLog(
+      `skill ${read.skill.name} forks, but the read did not return its whole file, so it runs in the session`,
+      "fork",
+    );
+    return undefined;
+  }
+
+  return {
+    name: read.skill.name,
+    fork: { frontmatter: fork, task: skillForkTask(read.skill.baseDir, read.body.trim()) },
+    settings: runSettingsOf(read.frontmatter),
+  };
+}
+
+/** What the model's read of a staged `SKILL.md` starts: the skill's run settings and its hooks. */
+export interface SkillReadStart {
+  readonly settings: RunSettings | undefined;
+  readonly hooks: SkillHooksStart | undefined;
+}
+
+/**
+ * The start that the model's read of a staged `SKILL.md` gives, from that
+ * file's frontmatter: the skill's run settings (D-RG5-05) and the start of
+ * its frontmatter hooks (D-RG10-01), which gives none for a skill that forks.
+ * `undefined` for any other file, a project skill in a project Pi does not
+ * trust, a skill with `disable-model-invocation: true` (D-RG8-06), and a file
+ * that cannot be read or parsed.
+ */
+export async function stagedSkillStart(
+  request: Pick<SkillReadRequest, "commands" | "file" | "cwd" | "projectTrusted">,
+  dependencies: Pick<
+    SkillInvocationDependencies,
+    "getAgentDir" | "readFile"
+  > = DEFAULT_DEPENDENCIES,
+): Promise<SkillReadStart | undefined> {
+  const skill = trustedReadSkill(request, dependencies.getAgentDir());
+  if (skill === undefined) {
+    return undefined;
+  }
+
+  try {
+    const { frontmatter } = parseFrontmatter(await dependencies.readFile(skill.location));
+    return modelMayStart(frontmatter)
+      ? {
+          settings: runSettingsOf(frontmatter),
+          hooks: skillHooksStartOf(skill.name, skill.location, frontmatter),
+        }
+      : undefined;
+  } catch (err) {
+    const kind = err instanceof Error ? err.name : typeof err;
+    hookDebugLog(`a skill read start could not read the skill: ${kind}`, "run-settings");
     return undefined;
   }
 }

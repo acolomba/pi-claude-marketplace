@@ -15,6 +15,7 @@ import { hookOptionVariableName } from "../../domain/user-config.ts";
 import { assertPathInside } from "../../shared/path-safety.ts";
 import { claudeSessionEnvFor } from "../../shared/session-env.ts";
 
+import type { ClaudeEffort } from "../../domain/argument-substitution.ts";
 import type { ScopedLocations } from "../../persistence/locations.ts";
 import type { ClaudePluginVars } from "../../shared/vars.ts";
 import type { RoutingEntry } from "./routing-state.ts";
@@ -26,6 +27,8 @@ export interface HookEnvContext {
   readonly sessionId: string;
   /** Pi's own session, which names the env file (D-60-06, D-PG6-03). */
   readonly ownSessionId: string;
+  /** The session's effort level, absent outside Claude's levels (D-PG6-10). */
+  readonly effort?: { readonly level: ClaudeEffort };
 }
 
 /**
@@ -36,7 +39,9 @@ export interface HookEnvContext {
  * It leaves `skillDir` unset, so `${CLAUDE_SKILL_DIR}` stays literal.
  * `CLAUDE_PLUGIN_DATA` is the plugin's one data folder,
  * `<dataRoot>/<marketplace>/<plugin>`, the folder its skills, commands,
- * agents and MCP servers get and uninstall removes (HOOKDATA-01).
+ * agents and MCP servers get and uninstall removes (HOOKDATA-01). A skill's
+ * hook gets no `CLAUDE_PLUGIN_DATA`, and `planSpawn` refuses one that names
+ * it, so its `pluginData` is never used (D-RG10-03).
  */
 export function hookPathVars(
   entry: RoutingEntry,
@@ -83,6 +88,21 @@ export function hookPathVars(
  * `extra` carries per-lane additions -- the async-rewake lane stamps its
  * dispatch marker through it. It is spread BEFORE the session env, so a lane
  * addition can never override a session var (D-91-02).
+ *
+ * HVAR-01, HVAR-02: every hook gets `CLAUDE_CODE_CHILD_SESSION=1`,
+ * `CLAUDE_PID` (the pid of the Pi process that runs it), and `CLAUDE_EFFORT`,
+ * as in Claude Code. They are set after the session env, so neither the live
+ * environment nor a lane addition overrides them. `CLAUDE_EFFORT` is the
+ * stdin `effort.level` with no mapping (D-PG6-10); only the content token maps
+ * `off` and `minimal` to `low` (D-CF1-01). With no level, an inherited value
+ * is removed. They live only in this object, never in `process.env`.
+ *
+ * D-RG1-01: `CLAUDE_CODE_SESSION_ATTENDED` is never set or removed here, so an
+ * inherited value reaches the hook unchanged.
+ *
+ * D-RG10-03: a skill's hook gets no `CLAUDE_PLUGIN_DATA`, as in Claude Code:
+ * an inherited or lane value is removed, and the data folder is not asked
+ * for.
  */
 export async function prepareHookEnv(
   entry: RoutingEntry,
@@ -91,15 +111,13 @@ export async function prepareHookEnv(
   extra?: NodeJS.ProcessEnv,
 ): Promise<NodeJS.ProcessEnv> {
   const vars = hookPathVars(entry, transCtx, loc);
-  // The shared builder's name checks and containment guard this path, so a
-  // hook can never name a folder outside the scope's data root.
-  await loc.pluginDataDir(entry.marketplace, entry.pluginId);
+  const pluginData = await pluginDataOf(entry, vars, loc);
 
   const env: NodeJS.ProcessEnv = {
     ...process.env,
     CLAUDE_PROJECT_DIR: vars.projectDir,
     CLAUDE_PLUGIN_ROOT: vars.pluginRoot,
-    CLAUDE_PLUGIN_DATA: vars.pluginData,
+    CLAUDE_PLUGIN_DATA: pluginData,
     ...Object.fromEntries(
       Array.from(entry.options.values, ([key, value]) => [hookOptionVariableName(key), value]),
     ),
@@ -107,7 +125,19 @@ export async function prepareHookEnv(
     // D-91-02: the session env spreads LAST so the authoritative per-dispatch
     // snapshot wins over both the live `process.env` and any per-lane `extra`.
     ...claudeSessionEnvFor(transCtx.sessionId),
+    CLAUDE_CODE_CHILD_SESSION: "1",
+    CLAUDE_PID: String(process.pid),
   };
+
+  if (pluginData === undefined) {
+    delete env.CLAUDE_PLUGIN_DATA;
+  }
+
+  if (transCtx.effort === undefined) {
+    delete env.CLAUDE_EFFORT;
+  } else {
+    env.CLAUDE_EFFORT = transCtx.effort.level;
+  }
 
   if (entry.claudeEvent === "SessionStart") {
     const envFile = path.join(loc.dataRoot, "_shared", `claude-env-${transCtx.ownSessionId}.env`);
@@ -116,4 +146,21 @@ export async function prepareHookEnv(
   }
 
   return env;
+}
+
+// The plugin data folder that a plugin's own hook gets; a skill's hook gets
+// none (D-RG10-03).
+async function pluginDataOf(
+  entry: RoutingEntry,
+  vars: ClaudePluginVars,
+  loc: ScopedLocations,
+): Promise<string | undefined> {
+  if (entry.origin.kind === "skill") {
+    return undefined;
+  }
+
+  // The shared builder's name checks and containment guard this path, so a
+  // hook can never name a folder outside the scope's data root.
+  await loc.pluginDataDir(entry.marketplace, entry.pluginId);
+  return vars.pluginData;
 }

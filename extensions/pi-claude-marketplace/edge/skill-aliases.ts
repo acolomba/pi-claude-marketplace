@@ -1,7 +1,12 @@
 import { randomUUID } from "node:crypto";
 
 import { projectScopeLoads } from "../orchestrators/scope-roots.ts";
-import { createPluginNamesCache, loadPluginNames } from "../orchestrators/skill-alias-state.ts";
+import {
+  aliasPiName,
+  createPluginNamesCache,
+  loadPluginNames,
+} from "../orchestrators/skill-alias-state.ts";
+import { NO_SKILL_HOOK_STARTER } from "../orchestrators/skill-hooks.ts";
 import { invokeBridgedSkill } from "../orchestrators/skill-invocation.ts";
 import { hookDebugLog } from "../shared/debug-log.ts";
 import { errorMessage } from "../shared/errors.ts";
@@ -9,13 +14,18 @@ import { notifyUsageError } from "../shared/notification-dispatch.ts";
 import { openNotificationRun } from "../shared/notification-run.ts";
 import { reloadCommandFor } from "../shared/session-host.ts";
 
+import { runTypedFork } from "./fork-output.ts";
 import { finishedTransform } from "./input-transform.ts";
+import { resolveRunModel } from "./run-model.ts";
 
+import type { ForkRunner } from "../orchestrators/fork/run-fork.ts";
+import type { RunRecord } from "../orchestrators/run-settings/run-record.ts";
 import type {
   AliasMenuText,
   PluginAliasTarget,
   PluginNamesCache,
 } from "../orchestrators/skill-alias-state.ts";
+import type { SkillHookStarter } from "../orchestrators/skill-hooks.ts";
 import type {
   SkillInvocationOutcome,
   SkillInvocationRequest,
@@ -26,7 +36,9 @@ import type {
   ExtensionContext,
   InputEvent,
   InputEventResult,
+  PiModel,
 } from "../platform/pi-api.ts";
+import type { ForkSubject } from "./fork-output.ts";
 
 type Suggestions = Awaited<ReturnType<AutocompleteProvider["getSuggestions"]>>;
 
@@ -101,14 +113,19 @@ function aliasProvider(
       }
 
       // A table that cannot be loaded adds no suggestion, so Pi's stay.
+      // D-RG8-04: the alias of an item that the user may not type is left
+      // out; Pi's own row of the item stays, because Pi cannot hide it.
       // ISO-04: a shared store's aliases are the user scope's.
       try {
         const cwd = ctx.cwd;
-        const { aliases } = await names.get(
+        const { aliases, notUserInvocable } = await names.get(
           cwd,
           await projectScopeLoads(cwd, ctx.isProjectTrusted()),
         );
-        return appendAliasSuggestions(typed, suggestions, aliases.entries());
+        const offered = [...aliases].filter(
+          ([, target]) => !notUserInvocable.has(aliasPiName(target)),
+        );
+        return appendAliasSuggestions(typed, suggestions, offered);
       } catch (err) {
         hookDebugLog(`alias completion skipped: ${errorMessage(err)}`, "skills");
         return suggestions;
@@ -124,16 +141,27 @@ function aliasProvider(
 /**
  * D-CF2-06: maps an invocation outcome onto Pi's input result. T-01-24: an
  * aborted invocation is reported to the user and handled, so nothing of it
- * reaches the model.
+ * reaches the model. FMRUN-01: a skill with run settings starts them at the
+ * user message that holds the returned text, on `target` when the typed skill
+ * names a model that can run (FMRUN-05).
  */
 function inputResult(
   outcome: SkillInvocationOutcome,
   event: InputEvent,
+  record: Pick<RunRecord, "expect">,
   reportAbort: (message: string) => void,
+  target?: PiModel,
 ): InputEventResult {
   switch (outcome.kind) {
-    case "ok":
-      return finishedTransform(outcome.text, event);
+    case "ok": {
+      const result = finishedTransform(outcome.text, event);
+      if (outcome.settings !== undefined) {
+        record.expect(result.text, outcome.settings, target);
+      }
+
+      return result;
+    }
+
     case "abort":
       reportAbort(outcome.message);
       return { action: "handled" };
@@ -159,14 +187,20 @@ function commandAliasResult(name: string, token: string, event: InputEvent): Inp
  * alias, from interactive or RPC input, and sends a bridged skill through the
  * invocation; `extension` input passes through unchanged. D-CF2-02: a command
  * alias becomes the command's own name, for the command invocation handler.
+ * FMRUN-04: a skill that forks runs through `forks`, with the inline run as
+ * its fallback. D-RG10-01: a skill that runs inline starts its frontmatter
+ * hooks through `startHooks`.
  */
 export function registerSkillAliases(
   pi: ExtensionAPI,
+  record: Pick<RunRecord, "expect">,
+  forks: ForkRunner,
   names: PluginNamesCache = createPluginNamesCache(pi, loadPluginNames),
   invokeSkill: (
     request: SkillInvocationRequest,
   ) => Promise<SkillInvocationOutcome> = invokeBridgedSkill,
   createInvocationId: () => string = randomUUID,
+  startHooks: SkillHookStarter = NO_SKILL_HOOK_STARTER,
 ): void {
   // A skill abort is a `usage-error` of the command `skill`, so RPC and JSON
   // clients receive it as a `claude-plugin` entry with that origin.
@@ -196,30 +230,83 @@ export function registerSkillAliases(
     event: InputEvent,
     ctx: ExtensionContext,
   ): Promise<InputEventResult> => {
+    const typed = `/${token}`;
+    const { cwd, mode } = ctx;
+    const piTrusts = ctx.isProjectTrusted();
+    const sessionId = ctx.sessionManager.getSessionId();
+    // ISO-04: a project of a shared store is not loaded, so its skills read as
+    // the user scope's.
+    const projectTrusted = await projectScopeLoads(cwd, piTrusts);
     let outcome: SkillInvocationOutcome;
     try {
-      // ISO-04: a project of a shared store is not loaded, so its skills
-      // read as the user scope's.
-      const cwd = ctx.cwd;
-      const projectTrusted = await projectScopeLoads(cwd, ctx.isProjectTrusted());
       outcome = await invokeSkill({
         commands,
         generatedName,
-        typed: `/${token}`,
+        typed,
         args: event.text.slice(token.length + 1).trim(),
         cwd,
         projectTrusted,
-        sessionId: ctx.sessionManager.getSessionId(),
+        sessionId,
         thinkingLevel: pi.getThinkingLevel(),
-        reloadCommand: reloadCommandFor(ctx.mode, ctx),
+        reloadCommand: reloadCommandFor(mode, ctx),
       });
     } catch (error) {
       outcome = { kind: "abort", message: errorMessage(error) };
     }
 
-    return inputResult(outcome, event, (message) => {
-      reportAbort(ctx, message);
-    });
+    const inline = (target?: PiModel): InputEventResult =>
+      inputResult(
+        outcome,
+        event,
+        record,
+        (message) => {
+          reportAbort(ctx, message);
+        },
+        target,
+      );
+    if (outcome.kind !== "ok") {
+      return inline();
+    }
+
+    // FMRUN-05 / D-RG7-01: a typed skill runs on its model, resolved once per
+    // start; D-RG7-03: one that cannot run warns once. D-RG7-06: a fork's
+    // child runs on it, and a fork that ends in the session runs there on it.
+    const subject: ForkSubject = { kind: "skill", shown: typed, commandId: "skill" };
+    const { fork, settings } = outcome;
+    const model = resolveRunModel(pi, ctx, settings?.model, subject, createInvocationId);
+    if (fork === undefined) {
+      // D-RG10-01: this `input` handler runs after the hooks bridge's, so the
+      // typed line's own UserPromptSubmit and UserPromptExpansion hooks do not
+      // see the skill's hooks. A fork, its inline fallback, and an abort start
+      // none.
+      await startHooks.start(outcome.hooks, ctx);
+      return inline(model);
+    }
+
+    try {
+      return await runTypedFork(
+        pi,
+        ctx,
+        forks,
+        {
+          name: generatedName,
+          task: fork.task,
+          fork: fork.frontmatter,
+          settings,
+          sessionId,
+          cwd,
+          projectTrusted,
+          mode,
+          model,
+        },
+        subject,
+        () => inline(model),
+        createInvocationId,
+      );
+    } catch (error) {
+      reportAbort(ctx, errorMessage(error));
+      return { action: "handled" };
+    }
   };
 
   pi.on("input", (event, ctx) => {

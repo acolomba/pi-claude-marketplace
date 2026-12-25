@@ -81,6 +81,25 @@ const stageCommandsCommitResult: StageCommandsCommitResult = {
 } satisfies StageCommandsCommitResult;
 void stageCommandsCommitResult;
 
+const forkingCommandsCommitResult: StageCommandsCommitResult = {
+  stagedNames: ["acme:build:deploy"],
+  recorded: [stagedCommandRecord],
+  warnings: [],
+  degraded: [],
+  forkCount: 1,
+} satisfies StageCommandsCommitResult;
+void forkingCommandsCommitResult;
+
+const stringForkCountCommandsCommitResult: StageCommandsCommitResult = {
+  stagedNames: [],
+  recorded: [],
+  warnings: [],
+  degraded: [],
+  // @ts-expect-error a fork count is a number
+  forkCount: "1",
+};
+void stringForkCountCommandsCommitResult;
+
 const preparedCommandsNoop: PreparedCommandsNoop = {
   kind: "noop",
   result: {

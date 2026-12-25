@@ -9,8 +9,10 @@ import test, { describe } from "node:test";
 import { SessionManager } from "@earendil-works/pi-coding-agent";
 import { mock, verify } from "strong-mock";
 
+import { shutdownInMemoryChildren } from "../../../extensions/pi-claude-marketplace/bridges/hooks/async-rewake/registry.ts";
 import { dispatchHookExec } from "../../../extensions/pi-claude-marketplace/bridges/hooks/dispatch-exec.ts";
 import { MATCH_ALL_IF } from "../../../extensions/pi-claude-marketplace/bridges/hooks/if-field/index.ts";
+import { PLUGIN_HOOK_ORIGIN } from "../../../extensions/pi-claude-marketplace/bridges/hooks/routing-state.ts";
 import { createHooksRuntime } from "../../../extensions/pi-claude-marketplace/bridges/hooks/runtime.ts";
 import { asAbsolutePluginRoot } from "../../../extensions/pi-claude-marketplace/domain/plugin-root.ts";
 import { resolveOptions } from "../../../extensions/pi-claude-marketplace/domain/user-config.ts";
@@ -18,10 +20,13 @@ import { createHermeticEnvironment } from "../../platform/hermetic-environment.t
 import { useAllowlistedProcessEnvironment } from "../../platform/process-environment.ts";
 
 import type { HookExecResult } from "../../../extensions/pi-claude-marketplace/bridges/hooks/exec-result.ts";
+import type { NotificationEvent } from "../../../extensions/pi-claude-marketplace/bridges/hooks/payloads/notification.ts";
+import type { PostModelSwitchEvent } from "../../../extensions/pi-claude-marketplace/bridges/hooks/payloads/post-model-switch.ts";
 import type { StopFailureEvent } from "../../../extensions/pi-claude-marketplace/bridges/hooks/payloads/stop-failure.ts";
 import type { StopEvent } from "../../../extensions/pi-claude-marketplace/bridges/hooks/payloads/stop.ts";
 import type { UserPromptExpansionEvent } from "../../../extensions/pi-claude-marketplace/bridges/hooks/payloads/user-prompt-expansion.ts";
 import type { RoutingEntry } from "../../../extensions/pi-claude-marketplace/bridges/hooks/routing-state.ts";
+import type { HooksRuntime } from "../../../extensions/pi-claude-marketplace/bridges/hooks/runtime.ts";
 import type { DispatchableEvent } from "../../../extensions/pi-claude-marketplace/domain/components/hook-events.ts";
 import type {
   ExtensionAPI,
@@ -169,6 +174,7 @@ test("executes a blocking hook through the portable process boundary", async (t)
       asyncRewake: false,
     },
     declarationIndex: 0,
+    origin: PLUGIN_HOOK_ORIGIN,
     ifPredicate: MATCH_ALL_IF,
     options: resolveOptions(undefined),
   } satisfies RoutingEntry;
@@ -231,7 +237,7 @@ test("executes a blocking hook through the portable process boundary", async (t)
   });
   const expectedEnvironment = Object.fromEntries(
     Object.entries(process.env).filter(
-      (entry): entry is [string, string] => entry[1] !== undefined,
+      (entry): entry is [string, string] => entry[0] !== "CLAUDE_EFFORT" && entry[1] !== undefined,
     ),
   );
   Object.assign(expectedEnvironment, {
@@ -247,6 +253,8 @@ test("executes a blocking hook through the portable process boundary", async (t)
     CLAUDECODE: "1",
     CLAUDE_CODE_SESSION_ID: "portable-session",
     CLAUDE_SESSION_ID: "portable-session",
+    CLAUDE_CODE_CHILD_SESSION: "1",
+    CLAUDE_PID: String(process.pid),
   });
   const expectedObservation = {
     argv: [literalArgument, stdoutCapturePath, stderrCapturePath, environmentCapturePath],
@@ -512,6 +520,7 @@ function makeEntry(
     readonly asyncRewake?: boolean;
     readonly async?: unknown;
     readonly onFailure?: string;
+    readonly origin?: RoutingEntry["origin"];
   } = {},
 ): RoutingEntry {
   const handlerDecl = {
@@ -535,6 +544,7 @@ function makeEntry(
     rawMatcher: "",
     handlerDecl,
     declarationIndex: 4,
+    origin: input.origin ?? PLUGIN_HOOK_ORIGIN,
     ifPredicate: MATCH_ALL_IF,
     options: resolveOptions(undefined),
   };
@@ -619,24 +629,11 @@ function debugLines(errorSpy: ReturnType<typeof observeDebug>): string[] {
 }
 
 /**
- * One dispatchable event's translator probe.
- *
- * `diagnosedOmissions` and `benignOmission` are drivers, not expectations:
- * each names a field the case deletes from an otherwise complete envelope so
- * that `buildPayload`'s own WR-03 debug output can say whether the module
- * treats that field as required. The expectation is the wording the module
- * emits, so an edit to its required-field table changes the observed lines and
- * fails the case, rather than agreeing with a second copy of the table.
- *
- * `benignOmission` is the control for the same probe: a field the envelope
- * carries that the module does not require. Its omission must stay silent,
- * which is also the whole contract for the six events whose required set is
- * empty -- an empty required set is a real state, not an untested one.
+ * One dispatchable event's complete envelope and the stdin fields its
+ * translator adds to the common envelope.
  */
 interface TranslatorCase {
   readonly claudeEvent: DispatchableEvent;
-  readonly diagnosedOmissions: readonly string[];
-  readonly benignOmission: string;
   readonly createEvent: () => unknown;
   readonly eventFields: Readonly<Record<string, unknown>>;
   /** What a quiet exit 0 settles with, when it is not a bare noop (D-BG-503). */
@@ -646,16 +643,12 @@ interface TranslatorCase {
 const TRANSLATOR_CASES: readonly TranslatorCase[] = [
   {
     claudeEvent: "SessionStart",
-    diagnosedOmissions: [],
-    benignOmission: "source",
     // The router dispatches the Claude-side SessionStart event (D-CF5-01).
     createEvent: () => ({ source: "startup" }),
     eventFields: { source: "startup" },
   },
   {
     claudeEvent: "UserPromptSubmit",
-    diagnosedOmissions: ["text"],
-    benignOmission: "source",
     createEvent: () =>
       ({
         type: "input",
@@ -666,8 +659,6 @@ const TRANSLATOR_CASES: readonly TranslatorCase[] = [
   },
   {
     claudeEvent: "PreToolUse",
-    diagnosedOmissions: ["toolName", "input", "toolCallId"],
-    benignOmission: "type",
     createEvent: () =>
       ({
         type: "tool_call",
@@ -683,8 +674,6 @@ const TRANSLATOR_CASES: readonly TranslatorCase[] = [
   },
   {
     claudeEvent: "PostToolUse",
-    diagnosedOmissions: ["toolName", "input", "toolCallId"],
-    benignOmission: "type",
     createEvent: () =>
       ({
         type: "tool_result",
@@ -704,8 +693,6 @@ const TRANSLATOR_CASES: readonly TranslatorCase[] = [
   },
   {
     claudeEvent: "PostToolUseFailure",
-    diagnosedOmissions: ["toolName", "input", "toolCallId"],
-    benignOmission: "type",
     createEvent: () =>
       ({
         type: "tool_result",
@@ -726,8 +713,6 @@ const TRANSLATOR_CASES: readonly TranslatorCase[] = [
   },
   {
     claudeEvent: "PreCompact",
-    diagnosedOmissions: [],
-    benignOmission: "customInstructions",
     createEvent: () =>
       ({
         type: "session_before_compact",
@@ -760,8 +745,6 @@ const TRANSLATOR_CASES: readonly TranslatorCase[] = [
   },
   {
     claudeEvent: "PostCompact",
-    diagnosedOmissions: [],
-    benignOmission: "fromExtension",
     createEvent: () =>
       ({
         type: "session_compact",
@@ -783,8 +766,6 @@ const TRANSLATOR_CASES: readonly TranslatorCase[] = [
   },
   {
     claudeEvent: "SessionEnd",
-    diagnosedOmissions: [],
-    benignOmission: "type",
     createEvent: () =>
       ({
         type: "session_shutdown",
@@ -794,8 +775,6 @@ const TRANSLATOR_CASES: readonly TranslatorCase[] = [
   },
   {
     claudeEvent: "Stop",
-    diagnosedOmissions: [],
-    benignOmission: "stop_hook_active",
     createEvent: () =>
       ({
         last_assistant_message: "completed response",
@@ -808,8 +787,6 @@ const TRANSLATOR_CASES: readonly TranslatorCase[] = [
   },
   {
     claudeEvent: "StopFailure",
-    diagnosedOmissions: [],
-    benignOmission: "error_details",
     createEvent: () =>
       ({
         error: "server_error",
@@ -824,8 +801,6 @@ const TRANSLATOR_CASES: readonly TranslatorCase[] = [
   },
   {
     claudeEvent: "UserPromptExpansion",
-    diagnosedOmissions: ["command_name", "command_args"],
-    benignOmission: "command_source",
     createEvent: () =>
       ({
         command_name: "demo:deploy",
@@ -840,6 +815,25 @@ const TRANSLATOR_CASES: readonly TranslatorCase[] = [
       command_source: "plugin",
       prompt: "/demo:deploy staging",
     },
+  },
+  {
+    claudeEvent: "PostModelSwitch",
+    createEvent: () =>
+      ({
+        to_model: "claude-opus-4-6",
+        requested_model: "claude-opus-4-6",
+        source: "sdk",
+      }) satisfies PostModelSwitchEvent,
+    eventFields: { to_model: "claude-opus-4-6", requested_model: "claude-opus-4-6", source: "sdk" },
+  },
+  {
+    claudeEvent: "Notification",
+    createEvent: () =>
+      ({
+        message: "Claude is waiting for your input",
+        notification_type: "idle_prompt",
+      }) satisfies NotificationEvent,
+    eventFields: { message: "Claude is waiting for your input", notification_type: "idle_prompt" },
   },
 ];
 
@@ -1221,107 +1215,6 @@ for (const translatorCase of TRANSLATOR_CASES.filter(({ claudeEvent }) =>
       },
     );
   }
-}
-
-/**
- * One dispatch of `translatorCase`'s envelope with `omittedField` deleted (or
- * of the complete envelope when `omittedField` is `undefined`), reported
- * through the module's own observable surface: the WR-03 required-field lines
- * it emitted, the arm it resolved to, and whether the translator still reached
- * the process boundary after the probe.
- */
-interface OmissionObservation {
-  readonly missingFieldLines: readonly string[];
-  readonly outcome: HookExecResult;
-  readonly spawnCount: number;
-}
-
-async function observeFieldOmission(
-  t: import("node:test").TestContext,
-  errorSpy: ReturnType<typeof observeDebug>,
-  caseRoot: string,
-  translatorCase: TranslatorCase,
-  omittedField: string | undefined,
-): Promise<OmissionObservation> {
-  const runtime = createHooksRuntime();
-  const processChild = makeInjectedChild(t);
-  const processBoundary = observeSpawn(t, processChild);
-  const entry = makeEntry(caseRoot, { claudeEvent: translatorCase.claudeEvent });
-  const event = translatorCase.createEvent() as Record<string, unknown>;
-  if (omittedField !== undefined) {
-    Reflect.deleteProperty(event, omittedField);
-  }
-
-  errorSpy.mock.resetCalls();
-  const pendingOutcome = dispatchHookExec(entry, event, makeContext(caseRoot), undefined, runtime, {
-    spawnImpl: processBoundary.spawnImpl,
-  });
-  await processBoundary.spawned;
-  await processChild.close(0);
-  const outcome = await pendingOutcome;
-
-  return {
-    missingFieldLines: debugLines(errorSpy).filter((line) =>
-      line.includes("missing required field"),
-    ),
-    outcome,
-    spawnCount: processBoundary.calls.length,
-  };
-}
-
-for (const translatorCase of TRANSLATOR_CASES) {
-  test(
-    "probes each " +
-      translatorCase.claudeEvent +
-      " envelope field against buildPayload's own required-field diagnostic",
-    async (t) => {
-      // arrange
-      const errorSpy = observeDebug(t);
-      const caseRoot = await makeCaseRoot(t, "dispatch-required-fields-");
-      const missingFieldLine = (omittedField: string): string =>
-        `[hooks] buildPayload: ${translatorCase.claudeEvent} event missing required field ` +
-        `"${omittedField}"; partial envelope likely`;
-      const expectedDiagnosed = translatorCase.diagnosedOmissions.map((omittedField) => [
-        missingFieldLine(omittedField),
-      ]);
-      // Every probe leaves the never-throws contract intact: the translator
-      // still runs after a miss and the child still receives an envelope.
-      const expectedSurvival = Array.from(
-        { length: translatorCase.diagnosedOmissions.length + 2 },
-        () => ({ outcome: translatorCase.expectedOutcome ?? { kind: "noop" }, spawnCount: 1 }),
-      );
-
-      // act
-      const complete = await observeFieldOmission(t, errorSpy, caseRoot, translatorCase, undefined);
-      const diagnosed: OmissionObservation[] = [];
-      for (const omittedField of translatorCase.diagnosedOmissions) {
-        diagnosed.push(
-          await observeFieldOmission(t, errorSpy, caseRoot, translatorCase, omittedField),
-        );
-      }
-
-      const benign = await observeFieldOmission(
-        t,
-        errorSpy,
-        caseRoot,
-        translatorCase,
-        translatorCase.benignOmission,
-      );
-      const survival = [complete, ...diagnosed, benign].map((observation) => ({
-        outcome: observation.outcome,
-        spawnCount: observation.spawnCount,
-      }));
-
-      // assert
-      assert.deepStrictEqual(complete.missingFieldLines, []);
-      assert.deepStrictEqual(
-        diagnosed.map((observation) => observation.missingFieldLines),
-        expectedDiagnosed,
-      );
-      assert.deepStrictEqual(benign.missingFieldLines, []);
-      assert.deepStrictEqual(survival, expectedSurvival);
-    },
-  );
 }
 
 test("contains a null unknown payload as a runner failure with diagnostics and no child", async (t) => {
@@ -2236,6 +2129,382 @@ for (const { onFailure, outcome } of [
     assert.deepStrictEqual(processBoundary.calls, []);
   });
 }
+
+const SKILL_ORIGIN = {
+  kind: "skill",
+  skill: "demo-guard",
+  start: 1,
+  group: 0,
+  handler: 0,
+} as const;
+
+test("D-RG10-03: spawns a skill hook with the plugin root and the project directory and no inherited CLAUDE_PLUGIN_DATA", async (t) => {
+  // arrange
+  const previous = process.env.CLAUDE_PLUGIN_DATA;
+  t.after(() => {
+    if (previous === undefined) {
+      Reflect.deleteProperty(process.env, "CLAUDE_PLUGIN_DATA");
+    } else {
+      process.env.CLAUDE_PLUGIN_DATA = previous;
+    }
+  });
+  process.env.CLAUDE_PLUGIN_DATA = "/inherited/data";
+  const caseRoot = await makeCaseRoot(t, "dispatch-exec-skill-env-");
+  const processChild = makeInjectedChild(t);
+  const processBoundary = observeSpawn(t, processChild);
+  const entry = { ...makeEntry(caseRoot, { command: "guard" }), origin: SKILL_ORIGIN };
+
+  // act
+  const pendingOutcome = dispatchHookExec(
+    entry,
+    { toolName: "bash", input: {} },
+    makeContext(caseRoot),
+    undefined,
+    createHooksRuntime(),
+    { spawnImpl: processBoundary.spawnImpl },
+  );
+  const call = await processBoundary.spawned;
+  await processChild.close(0);
+  const hookOutcome = await pendingOutcome;
+
+  // assert
+  const environment = call.options.env ?? {};
+  assert.deepStrictEqual(hookOutcome, { kind: "noop", succeeded: true });
+  assert.deepStrictEqual(
+    {
+      root: environment.CLAUDE_PLUGIN_ROOT,
+      projectDir: environment.CLAUDE_PROJECT_DIR,
+      data: Object.hasOwn(environment, "CLAUDE_PLUGIN_DATA"),
+    },
+    { root: path.join(caseRoot, "plugin"), projectDir: caseRoot, data: false },
+  );
+});
+
+const SKILL_DATA_REFUSAL_MESSAGE =
+  "Hook command references ${CLAUDE_PLUGIN_DATA} but only ${CLAUDE_PLUGIN_ROOT} is available " +
+  "for skill hooks (${CLAUDE_PLUGIN_DATA} is plugin-only).";
+
+test("D-RG10-03: fails a skill hook that names the plugin data directory as a run failure without spawning it", async (t) => {
+  // arrange
+  const caseRoot = await makeCaseRoot(t, "dispatch-exec-skill-data-");
+  const processChild = makeInjectedChild(t);
+  const processBoundary = observeSpawn(t, processChild);
+  const entry = {
+    ...makeEntry(caseRoot, { command: 'echo "${CLAUDE_PLUGIN_DATA}"' }),
+    origin: SKILL_ORIGIN,
+  };
+
+  // act
+  const pendingOutcome = dispatchHookExec(
+    entry,
+    { toolName: "bash", input: {} },
+    makeContext(caseRoot),
+    undefined,
+    createHooksRuntime(),
+    { spawnImpl: processBoundary.spawnImpl },
+  );
+  // A spawned child ends at once, so a wrong spawn fails the case and never hangs it.
+  const spawned = await Promise.race([
+    pendingOutcome.then(() => false),
+    processBoundary.spawned.then(() => true),
+  ]);
+  if (spawned) {
+    await processChild.close(0);
+  }
+
+  const hookOutcome = await pendingOutcome;
+
+  // assert
+  assert.deepStrictEqual(hookOutcome, {
+    kind: "noop",
+    failure: { kind: "run", error: SKILL_DATA_REFUSAL_MESSAGE },
+  });
+  assert.deepStrictEqual(processBoundary.calls, []);
+});
+
+describe("once success (D-RG10-03)", () => {
+  test("D-RG10-03: marks a skill hook's quiet exit 0 as a success", async (t) => {
+    // act
+    const hookOutcome = await dispatchDriven(
+      t,
+      { command: "setup", origin: SKILL_ORIGIN },
+      (child) => child.close(0),
+    );
+
+    // assert
+    assert.deepStrictEqual(hookOutcome, { kind: "noop", succeeded: true });
+  });
+
+  test("D-RG10-03: marks a skill hook's mutation with exit 0 as a success", async (t) => {
+    // act
+    const hookOutcome = await dispatchDriven(
+      t,
+      { command: "setup", origin: SKILL_ORIGIN },
+      async (child) => {
+        child.stdout?.write(
+          '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"allow"}}',
+        );
+        await child.close(0);
+      },
+    );
+
+    // assert
+    assert.deepStrictEqual(hookOutcome, {
+      kind: "mutate",
+      permissionDecision: "allow",
+      succeeded: true,
+    });
+  });
+
+  test("D-RG10-03: gives a skill hook that blocks through JSON with exit 0 no success mark", async (t) => {
+    // act
+    const hookOutcome = await dispatchDriven(
+      t,
+      { command: "setup", origin: SKILL_ORIGIN },
+      async (child) => {
+        child.stdout?.write('{"decision":"block","reason":"not yet"}');
+        await child.close(0);
+      },
+    );
+
+    // assert
+    assert.deepStrictEqual(hookOutcome, { kind: "block", reason: "not yet" });
+  });
+
+  test("D-CF5-17: gives a plugin hook's quiet exit 0 no success mark", async (t) => {
+    // act
+    const hookOutcome = await dispatchDriven(t, { command: "setup" }, (child) => child.close(0));
+
+    // assert
+    assert.deepStrictEqual(hookOutcome, { kind: "noop" });
+  });
+
+  test("D-CF5-17: gives a plugin hook's mutation with exit 0 no success mark", async (t) => {
+    // act
+    const hookOutcome = await dispatchDriven(t, { command: "setup" }, async (child) => {
+      child.stdout?.write(
+        '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"allow"}}',
+      );
+      await child.close(0);
+    });
+
+    // assert
+    assert.deepStrictEqual(hookOutcome, { kind: "mutate", permissionDecision: "allow" });
+  });
+
+  test("D-RG10-03: gives a skill hook that exits 1 no success mark", async (t) => {
+    // act
+    const hookOutcome = await dispatchDriven(
+      t,
+      { command: "setup", origin: SKILL_ORIGIN },
+      async (child) => {
+        child.stderr?.write("boom\n");
+        await child.close(1);
+      },
+    );
+
+    // assert
+    assert.deepStrictEqual(hookOutcome, {
+      kind: "noop",
+      failure: { kind: "exit", stderr: "boom\n" },
+    });
+  });
+
+  test("D-RG10-03: gives a skill hook that prints a JSON object and exits 1 no success mark", async (t) => {
+    // act
+    const hookOutcome = await dispatchDriven(
+      t,
+      { command: "setup", origin: SKILL_ORIGIN },
+      async (child) => {
+        child.stdout?.write('{"systemMessage":"hi"}');
+        await child.close(1);
+      },
+    );
+
+    // assert
+    assert.deepStrictEqual(hookOutcome, { kind: "noop", systemMessage: "hi" });
+  });
+
+  test("D-RG10-03: gives a skill hook that exits 2 no success mark", async (t) => {
+    // act
+    const hookOutcome = await dispatchDriven(
+      t,
+      { command: "setup", origin: SKILL_ORIGIN },
+      async (child) => {
+        child.stderr?.write("denied\n");
+        await child.close(2);
+      },
+    );
+
+    // assert
+    assert.deepStrictEqual(hookOutcome, { kind: "block", reason: "denied", fromStderr: true });
+  });
+
+  test("D-RG10-03: gives a skill hook that stops the run with exit 0 no success mark", async (t) => {
+    // act
+    const hookOutcome = await dispatchDriven(
+      t,
+      { command: "setup", origin: SKILL_ORIGIN },
+      async (child) => {
+        child.stdout?.write('{"continue":false,"stopReason":"halt"}');
+        await child.close(0);
+      },
+    );
+
+    // assert
+    assert.deepStrictEqual(hookOutcome, { kind: "stop", stopReason: "halt" });
+  });
+
+  test("D-RG10-03: gives a skill hook that its timeout ended and that exits 0 no success mark", async (t) => {
+    // arrange
+    t.mock.timers.enable({ apis: ["setTimeout"] });
+
+    // act
+    const hookOutcome = await dispatchDriven(
+      t,
+      { command: "setup", origin: SKILL_ORIGIN, timeout: 1 },
+      async (child) => {
+        t.mock.timers.tick(1_000);
+        await child.close(0);
+      },
+    );
+
+    // assert
+    assert.deepStrictEqual(hookOutcome, { kind: "noop" });
+  });
+
+  test("D-RG10-03: gives a skill hook whose child cannot be spawned no success mark", async (t) => {
+    // act
+    const hookOutcome = await dispatchDriven(
+      t,
+      { command: "setup", origin: SKILL_ORIGIN },
+      (child) => {
+        child.emitError(new Error("spawn setup ENOENT"));
+        return Promise.resolve();
+      },
+    );
+
+    // assert
+    assert.deepStrictEqual(hookOutcome, {
+      kind: "noop",
+      failure: { kind: "spawn", error: "spawn setup ENOENT" },
+    });
+  });
+
+  test("D-RG10-03: gives a skill hook whose spawn throws no success mark", async (t) => {
+    // arrange
+    const caseRoot = await makeCaseRoot(t, "dispatch-once-start-throw-");
+
+    // act
+    const hookOutcome = await dispatchHookExec(
+      makeEntry(caseRoot, { command: "setup", origin: SKILL_ORIGIN }),
+      { toolName: "bash", input: {} },
+      makeContext(caseRoot),
+      undefined,
+      createHooksRuntime(),
+      { spawnImpl: throwingSpawn(t, "refusing setup") },
+    );
+
+    // assert
+    assert.deepStrictEqual(hookOutcome, {
+      kind: "noop",
+      failure: { kind: "run", error: "refusing setup" },
+    });
+  });
+
+  for (const field of ["asyncRewake", "async"] as const) {
+    test(`D-RG10-03: marks a skill's ${field} hook as a success once its spawn started it`, async (t) => {
+      // arrange
+      const caseRoot = await makeCaseRoot(t, "dispatch-once-async-");
+      const processChild = makeInjectedChild(t, { pid: 52_111 });
+      const processBoundary = observeSpawn(t, processChild);
+      const pi = mock<ExtensionAPI>({ exactParams: true, name: "extension api" });
+      const entry = makeEntry(caseRoot, { command: "setup", origin: SKILL_ORIGIN, [field]: true });
+
+      // act
+      const hookOutcome = await dispatchHookExec(
+        entry,
+        { toolName: "bash", input: {} },
+        makeContext(caseRoot),
+        pi,
+        createHooksRuntime(),
+        { spawnImpl: processBoundary.spawnImpl, dispatchId: () => "dispatch-once-async" },
+      );
+      processChild.emitError(new Error("async child cleanup"));
+
+      // assert
+      assert.deepStrictEqual(hookOutcome, { kind: "noop", succeeded: true });
+      verify(pi);
+    });
+  }
+
+  test("D-RG10-03: gives a skill's background hook whose spawn throws no success mark", async (t) => {
+    // arrange
+    const caseRoot = await makeCaseRoot(t, "dispatch-once-async-throw-");
+    const pi = mock<ExtensionAPI>({ exactParams: true, name: "extension api" });
+    const entry = makeEntry(caseRoot, { command: "setup", origin: SKILL_ORIGIN, async: true });
+
+    // act
+    const hookOutcome = await dispatchHookExec(
+      entry,
+      { toolName: "bash", input: {} },
+      makeContext(caseRoot),
+      pi,
+      createHooksRuntime(),
+      { spawnImpl: throwingSpawn(t, "refusing setup"), dispatchId: () => "dispatch-once-throw" },
+    );
+
+    // assert
+    assert.deepStrictEqual(hookOutcome, { kind: "noop" });
+    verify(pi);
+  });
+
+  test("D-RG10-03: gives a skill's background hook without Pi no success mark", async (t) => {
+    // arrange
+    const caseRoot = await makeCaseRoot(t, "dispatch-once-async-no-pi-");
+    const processChild = makeInjectedChild(t);
+    const processBoundary = observeSpawn(t, processChild);
+    const entry = makeEntry(caseRoot, { command: "setup", origin: SKILL_ORIGIN, async: true });
+
+    // act
+    const hookOutcome = await dispatchHookExec(
+      entry,
+      { toolName: "bash", input: {} },
+      makeContext(caseRoot),
+      undefined,
+      createHooksRuntime(),
+      { spawnImpl: processBoundary.spawnImpl },
+    );
+
+    // assert
+    assert.deepStrictEqual(hookOutcome, { kind: "noop" });
+    assert.deepStrictEqual(processBoundary.calls, []);
+  });
+
+  test("D-CF5-17: gives a plugin's background hook that its spawn started no success mark", async (t) => {
+    // arrange
+    const caseRoot = await makeCaseRoot(t, "dispatch-once-async-plugin-");
+    const processChild = makeInjectedChild(t, { pid: 52_112 });
+    const processBoundary = observeSpawn(t, processChild);
+    const pi = mock<ExtensionAPI>({ exactParams: true, name: "extension api" });
+    const entry = makeEntry(caseRoot, { command: "setup", async: true });
+
+    // act
+    const hookOutcome = await dispatchHookExec(
+      entry,
+      { toolName: "bash", input: {} },
+      makeContext(caseRoot),
+      pi,
+      createHooksRuntime(),
+      { spawnImpl: processBoundary.spawnImpl, dispatchId: () => "dispatch-once-plugin" },
+    );
+    processChild.emitError(new Error("async child cleanup"));
+
+    // assert
+    assert.deepStrictEqual(hookOutcome, { kind: "noop" });
+    verify(pi);
+  });
+});
 
 test("blocks a hook that exits 1 when onFailure is block", async (t) => {
   // act
@@ -3408,4 +3677,235 @@ describe("the 10,000-character context cap (D-PG5-14, D-PG5-15)", () => {
       failure: { kind: "spawn", error: "spawn ENOENT" },
     });
   });
+});
+
+for (const lane of [
+  { title: "a synchronous hook", async: false },
+  { title: "a background hook", async: true },
+]) {
+  test(
+    `D-FCH-02: ${lane.title} of a foreground child keeps its files in the main session's project and runs in the child's folder`,
+    { concurrency: false },
+    async (t) => {
+      // arrange
+      const caseRoot = await makeCaseRoot(t, "dispatch-foreground-folder-");
+      const projectFolder = path.join(caseRoot, "main");
+      const childFolder = path.join(caseRoot, "elsewhere");
+      await Promise.all([mkdir(projectFolder), mkdir(childFolder)]);
+      const runtime = createHooksRuntime({
+        foreground: {
+          root: LAUNCHING_SESSION,
+          projectFolder,
+          claudeAgent: () => "Explore",
+          host: () => undefined,
+          isOpen: () => true,
+          marks: { started: false, ended: false },
+          ended: new AbortController().signal,
+        },
+      });
+      t.after(() => shutdownInMemoryChildren(runtime));
+      const processChild = makeInjectedChild(t);
+      const processBoundary = observeSpawn(t, processChild);
+      const savedBelow: string[] = [];
+      let announceSave: () => void = () => undefined;
+      const saving = new Promise<void>((resolve) => {
+        announceSave = resolve;
+      });
+      const longContext = JSON.stringify({
+        hookSpecificOutput: {
+          hookEventName: "PostToolUse",
+          additionalContext: "x".repeat(12_000),
+        },
+      });
+
+      // act
+      const pendingOutcome = dispatchHookExec(
+        makeEntry(childFolder, { claudeEvent: "PostToolUse", async: lane.async }),
+        {
+          type: "tool_result",
+          toolCallId: "child-call",
+          toolName: "bash",
+          input: { command: "ls" },
+          content: [],
+          details: undefined,
+          isError: false,
+        } satisfies ToolResultEvent,
+        makeContext(childFolder, "child-session"),
+        { sendMessage: () => undefined } as unknown as ExtensionAPI,
+        runtime,
+        {
+          spawnImpl: processBoundary.spawnImpl,
+          saveHookOutput: (loc) => {
+            savedBelow.push(loc.dataRoot);
+            announceSave();
+            return Promise.resolve("/saved/hook.txt");
+          },
+        },
+      );
+      const call = await processBoundary.spawned;
+      processChild.stdout?.write(longContext);
+      await processChild.close(0);
+      await Promise.all([pendingOutcome, saving]);
+      const input = JSON.parse(Buffer.concat(processChild.stdinChunks).toString("utf8")) as {
+        cwd: string;
+      };
+
+      // assert
+      const dataRoot = path.join(projectFolder, ".pi", "pi-claude-marketplace", "data");
+      assert.deepStrictEqual(
+        {
+          processFolder: call.options.cwd,
+          inputFolder: input.cwd,
+          projectVariable: call.options.env?.CLAUDE_PROJECT_DIR,
+          dataVariable: call.options.env?.CLAUDE_PLUGIN_DATA,
+          savedBelow,
+          childFiles: await readdir(childFolder),
+        },
+        {
+          processFolder: childFolder,
+          inputFolder: childFolder,
+          projectVariable: childFolder,
+          dataVariable: path.join(dataRoot, "dispatch-marketplace", "dispatch-plugin"),
+          savedBelow: [dataRoot],
+          childFiles: [],
+        },
+      );
+    },
+  );
+}
+
+// A runtime of a foreground child whose session ends when `session` aborts.
+function endingChildRuntime(cwd: string, session: AbortController): HooksRuntime {
+  return createHooksRuntime({
+    foreground: {
+      root: LAUNCHING_SESSION,
+      projectFolder: cwd,
+      claudeAgent: () => undefined,
+      host: () => undefined,
+      isOpen: () => true,
+      marks: { started: false, ended: false },
+      ended: session.signal,
+    },
+  });
+}
+
+const CHILD_START = { agent_id: "child-session", agent_type: "demo:runner" };
+
+test("D-FCH-02: the end of a foreground child's session ends its running start hook, with SIGKILL after the grace", async (t) => {
+  // arrange
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const caseRoot = await makeCaseRoot(t, "dispatch-start-ends-");
+  const processChild = makeInjectedChild(t, { pid: 52_105 });
+  const processBoundary = observeSpawn(t, processChild);
+  const signals: Array<readonly [number, NodeJS.Signals | 0 | undefined]> = [];
+  const session = new AbortController();
+  const pendingOutcome = dispatchHookExec(
+    makeEntry(caseRoot, { claudeEvent: "SubagentStart", timeout: 60 }),
+    CHILD_START,
+    makeContext(caseRoot, "child-session"),
+    undefined,
+    endingChildRuntime(caseRoot, session),
+    {
+      spawnImpl: processBoundary.spawnImpl,
+      signalGroup: (pid, signal) => {
+        signals.push([pid, signal]);
+      },
+    },
+  );
+  await processBoundary.spawned;
+
+  // act
+  session.abort();
+  const outcome = await pendingOutcome;
+  t.mock.timers.tick(1);
+  const atEnd = [...signals];
+  t.mock.timers.tick(5_000);
+
+  // assert
+  assert.deepStrictEqual(outcome, { kind: "noop" });
+  assert.deepStrictEqual(atEnd, [[52_105, "SIGTERM"]]);
+  assert.deepStrictEqual(signals, [
+    [52_105, "SIGTERM"],
+    [52_105, "SIGKILL"],
+  ]);
+});
+
+test("D-FCH-02: a start hook that ended gets no signal at the end of its child's session", async (t) => {
+  // arrange
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const caseRoot = await makeCaseRoot(t, "dispatch-start-ended-");
+  const processChild = makeInjectedChild(t);
+  const processBoundary = observeSpawn(t, processChild);
+  const session = new AbortController();
+  const pendingOutcome = dispatchHookExec(
+    makeEntry(caseRoot, { claudeEvent: "SubagentStart" }),
+    CHILD_START,
+    makeContext(caseRoot, "child-session"),
+    undefined,
+    endingChildRuntime(caseRoot, session),
+    { spawnImpl: processBoundary.spawnImpl },
+  );
+  await processBoundary.spawned;
+  processChild.stdout?.write("house style");
+  await processChild.close(0);
+  const outcome = await pendingOutcome;
+
+  // act
+  session.abort();
+  t.mock.timers.tick(5_000);
+
+  // assert
+  assert.deepStrictEqual(outcome, { kind: "noop" });
+  assert.deepStrictEqual(processChild.killSignals, []);
+});
+
+test("D-FCH-02: a foreground child whose session ended starts no start hook", async (t) => {
+  // arrange
+  const caseRoot = await makeCaseRoot(t, "dispatch-start-late-");
+  const spawnImpl = t.mock.fn();
+  const session = new AbortController();
+  session.abort();
+
+  // act
+  const outcome = await dispatchHookExec(
+    makeEntry(caseRoot, { claudeEvent: "SubagentStart" }),
+    CHILD_START,
+    makeContext(caseRoot, "child-session"),
+    undefined,
+    endingChildRuntime(caseRoot, session),
+    { spawnImpl: spawnImpl as unknown as typeof spawn },
+  );
+
+  // assert
+  assert.deepStrictEqual(outcome, { kind: "noop" });
+  assert.strictEqual(spawnImpl.mock.callCount(), 0);
+});
+
+test("D-FCH-02: the end of a foreground child's session leaves its running end hook alone", async (t) => {
+  // arrange
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const caseRoot = await makeCaseRoot(t, "dispatch-stop-runs-on-");
+  const processChild = makeInjectedChild(t);
+  const processBoundary = observeSpawn(t, processChild);
+  const session = new AbortController();
+  const pendingOutcome = dispatchHookExec(
+    makeEntry(caseRoot, { claudeEvent: "SubagentStop" }),
+    { ...CHILD_START, stop_hook_active: false },
+    makeContext(caseRoot, "child-session"),
+    undefined,
+    endingChildRuntime(caseRoot, session),
+    { spawnImpl: processBoundary.spawnImpl },
+  );
+  await processBoundary.spawned;
+
+  // act
+  session.abort();
+  t.mock.timers.tick(1);
+  processChild.stderr?.write("go on");
+  await processChild.close(2);
+  const outcome = await pendingOutcome;
+
+  // assert
+  assert.strictEqual(outcome.kind, "block");
+  assert.deepStrictEqual(processChild.killSignals, []);
 });

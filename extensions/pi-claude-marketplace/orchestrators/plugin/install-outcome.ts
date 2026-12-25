@@ -70,8 +70,6 @@
 // User-visible output flows through shared/notification-dispatch.ts; this file
 // holds no rendering imports.
 
-import { readFile } from "node:fs/promises";
-import { homedir } from "node:os";
 import path from "node:path";
 
 import {
@@ -85,7 +83,6 @@ import {
   prepareStageCommands,
   unstagePluginCommands,
 } from "../../bridges/commands/index.ts";
-import { compileIfPredicate } from "../../bridges/hooks/if-field/index.ts";
 import { removeHookConfig, writeHookConfig } from "../../bridges/hooks/index.ts";
 import {
   prepareStageMcpServers,
@@ -107,7 +104,11 @@ import {
   refusedListedSkillPathMessages,
   shadowedFolderDiscoveryWarnings,
 } from "../../domain/component-paths.ts";
-import { parseHooksConfig, projectHookSummaryEntries } from "../../domain/components/hooks.ts";
+import {
+  type AgentHookFlags,
+  needsPiSubagents,
+} from "../../domain/components/hooks/pi-subagents-need.ts";
+import { projectHookSummaryEntries } from "../../domain/components/hooks.ts";
 import {
   MAX_DIRECTORY_PIN_FIELD_CHARS,
   recordedVersionSatisfies,
@@ -177,6 +178,8 @@ import {
 } from "./package-install.ts";
 import {
   assertNoCrossPluginConflicts,
+  logHookMatcherMismatches,
+  logHookTypeMismatches,
   readDeclaredPluginVersion,
   removePluginRecord,
   resolveInstallMarketplaceSource,
@@ -194,7 +197,7 @@ import type { ClaudeEnv } from "../../domain/claude-mcp-variables.ts";
 import type { PluginEntry } from "../../domain/components/plugin.ts";
 import type { ManifestBoundary } from "../../domain/manifest-containment.ts";
 import type { MarketplaceManifest } from "../../domain/manifest.ts";
-import type { ActiveMcpImplementation } from "../../domain/mcp-implementation.ts";
+import type { ActiveMcpImplementation, McpToolHookFlags } from "../../domain/mcp-implementation.ts";
 import type { MaterializablePlugin, ResolveContext } from "../../domain/resolver-types.ts";
 import type { ScopedLocations } from "../../persistence/locations.ts";
 import type { ExtensionState, PluginInstallRecord } from "../../persistence/state-io.ts";
@@ -386,7 +389,7 @@ export interface AgentForeignFailureRow {
 }
 
 /** Readonly facts exposed after a completed ledger run. */
-export interface InstallLedgerSummary {
+export interface InstallLedgerSummary extends AgentHookFlags, McpToolHookFlags {
   readonly locations: ScopedLocations;
   readonly cwd: string;
   readonly marketplace: string;
@@ -424,6 +427,16 @@ export interface InstallLedgerSummary {
    * materialization as having placed nothing.
    */
   readonly stagedWorkflowNames: readonly string[];
+  /**
+   * HMAT-01: the hook entries the hooks phase staged, empty when the plugin
+   * stages no hooks, so a row can tell whether a hook needs pi-subagents.
+   */
+  readonly hookEntries: readonly HookSummaryEntry[];
+  /**
+   * D-RG6-07: how many staged skills and commands fork, so a row can tell
+   * that the plugin needs pi-subagents.
+   */
+  readonly forkCount: number;
   readonly bridgeWarnings: readonly HygieneWarning[];
   readonly discoveryWarnings: readonly DiscoveryWarning[];
   readonly agentForeignFailures: readonly AgentForeignFailureRow[];
@@ -488,6 +501,11 @@ interface InstallLedgerContext {
   // materialized, carried to the state phase for the record's `hookEntries`.
   // Stays empty when the resolver advertises no hooks config (GEN-05).
   hookEntries: readonly HookSummaryEntry[];
+  agentHookFlags: AgentHookFlags;
+  mcpToolHookFlags: McpToolHookFlags;
+  // D-RG6-07: the fork counts of the skills and commands phases, summed,
+  // carried to the state phase for the record's `forkCount`.
+  forkCount: number;
   // Names captured for PluginInstallRecord.resources and reload-hint composition.
   stagedSkillNames: readonly string[];
   // D-CF4-04: the skills phase's rows, which the agents phase reads preloads from.
@@ -1160,6 +1178,10 @@ function toInstallLedgerSummary(
     stagedAgentNames: context.stagedAgentNames,
     stagedMcpServerNames: context.stagedMcpServerNames,
     stagedWorkflowNames: context.stagedWorkflowNames,
+    hookEntries: context.hookEntries,
+    ...context.agentHookFlags,
+    ...context.mcpToolHookFlags,
+    forkCount: context.forkCount,
     bridgeWarnings: context.bridgeWarnings,
     discoveryWarnings: context.discoveryWarnings,
     agentForeignFailures: context.agentForeignFailures,
@@ -1366,6 +1388,9 @@ async function runInstallLedgerBody(
     pluginDataDir,
     hooksFileWritten: false,
     hookEntries: [],
+    agentHookFlags: {},
+    mcpToolHookFlags: {},
+    forkCount: 0,
     stagedSkillNames: [],
     stagedSkillRecords: [],
     stagedCommandNames: [],
@@ -1417,6 +1442,7 @@ async function runInstallLedgerBody(
       // commit fails mid-loop (partial rename success leaves K orphans).
       installCtx.stagedSkillNames = prep.result.recorded.map((r) => r.generatedName);
       installCtx.stagedSkillRecords = prep.result.recorded;
+      installCtx.forkCount += prep.result.forkCount ?? 0;
       // SKILL-01 / WARN-01: collect per-skill frontmatter degrade records.
       for (const d of prep.result.degraded) {
         installCtx.frontmatterDegradations.push({ kind: "skill", ...d });
@@ -1425,6 +1451,14 @@ async function runInstallLedgerBody(
       collectStagingWarnings(installCtx, prep.result.warnings);
 
       const leak = await commitPreparedSkills(opts.removalOps, prep);
+      if (installCtx.resolved.skillAgentHook === true && installCtx.stagedSkillNames.length > 0) {
+        installCtx.agentHookFlags = { ...installCtx.agentHookFlags, skillAgentHook: true };
+      }
+
+      if (installCtx.resolved.skillMcpToolHook === true && installCtx.stagedSkillNames.length > 0) {
+        installCtx.mcpToolHookFlags = { ...installCtx.mcpToolHookFlags, skillMcpToolHook: true };
+      }
+
       if (leak !== undefined) {
         installCtx.bridgeWarnings.push(hygieneWarning(leak));
       }
@@ -1467,6 +1501,7 @@ async function runInstallLedgerBody(
       installCtx.commandsPrep = prep;
       // Set before commit for the same reason as stagedSkillNames above.
       installCtx.stagedCommandNames = prep.result.recorded.map((r) => r.generatedName);
+      installCtx.forkCount += prep.result.forkCount ?? 0;
       // CMD-01 / WARN-01: collect per-command frontmatter degrade records.
       for (const d of prep.result.degraded) {
         installCtx.frontmatterDegradations.push({ kind: "command", ...d });
@@ -1559,44 +1594,41 @@ async function runInstallLedgerBody(
 
   // LIFE-01 / D-63-01: 5th cascade slot. The hooks bridge owns one file per
   // plugin (`<hooksDir>/<plugin>/hooks.json`) and has no staging dir per
-  // D-63-02 -- `writeHookConfig` is the atomic write. The phase body
-  // re-reads + re-parses the on-disk `hooks.json` because the resolver
-  // stores only `hooksConfigPath` (the relative path) on `installCtx.resolved` and
-  // discards the parsed value after its own `parseHooksConfig` call
-  // returns. The parse is unconditional (no executor judgement); a fresh
-  // parse failure here is a defensive guard (the resolver already validated
-  // the file at install-entry under D-57-04) and unwinds the ledger.
-  // Mirrors the post-state-commit `readAndCachePluginHooks` hydrate in
-  // `installPlugin`.
+  // D-63-02 -- `writeHookConfig` is the atomic write. HSRC-05: the resolver
+  // holds the composed, supported hooks of every source, so the phase stages
+  // that value and reads no hooks file.
   const hooksPhase: Phase<InstallLedgerContext> = {
     name: "hooks",
     do: async (installCtx) => {
-      if (installCtx.resolved.hooksConfigPath === undefined) {
+      // HTYP-01: a plugin whose only hooks are type mismatches stages no hooks
+      // file, so the line is written before the early return.
+      logHookTypeMismatches(installCtx.plugin, installCtx.resolved.hookTypeMismatches);
+      logHookMatcherMismatches(installCtx.plugin, installCtx.resolved.hookMatcherMismatches);
+      const { hooksValue } = installCtx.resolved;
+      if (hooksValue === undefined) {
         return;
-      }
-
-      const raw = await readFile(
-        path.join(installCtx.resolved.pluginRoot, installCtx.resolved.hooksConfigPath),
-        "utf8",
-      );
-      // MATCH-03 projectRoot fallback: cwd doubles as projectRoot.
-      const ifCtx = { homedir: homedir(), cwd: installCtx.cwd, projectRoot: installCtx.cwd };
-      const parsed = parseHooksConfig(raw, ifCtx, compileIfPredicate);
-      if (!parsed.ok) {
-        throw new Error(`hooks.json re-parse failed: ${parsed.reason}`);
       }
 
       await writeHookConfig({
         locations: installCtx.locations,
         pluginName: installCtx.plugin,
         pluginRoot: installCtx.resolved.pluginRoot,
-        hooksValue: parsed.value,
+        hooksValue,
+        namedFiles: installCtx.resolved.hooksNamedFiles ?? [],
       });
       installCtx.hooksFileWritten = true;
+      if (installCtx.resolved.agentHook === true) {
+        installCtx.agentHookFlags = { ...installCtx.agentHookFlags, agentHook: true };
+      }
+
+      if (installCtx.resolved.mcpToolHook === true) {
+        installCtx.mcpToolHookFlags = { ...installCtx.mcpToolHookFlags, mcpToolHook: true };
+      }
+
       // D-100-01 / D-100-02 / ENBL-11: describe the hooks this install
-      // materialized. `parsed.value` is already the supported subset, so the
+      // materialized. `hooksValue` is already the supported subset, so the
       // projection is byte-parity with the hooks line `info` renders.
-      installCtx.hookEntries = projectHookSummaryEntries(parsed.value);
+      installCtx.hookEntries = projectHookSummaryEntries(hooksValue);
     },
     undo: async (installCtx) => {
       if (!installCtx.hooksFileWritten) {
@@ -1790,6 +1822,10 @@ async function runInstallLedgerBody(
         // a later `info` need not read the config back off disk. Empty when
         // the plugin declares no hooks config (GEN-05).
         hookEntries: [...installCtx.hookEntries],
+        ...installCtx.agentHookFlags,
+        ...installCtx.mcpToolHookFlags,
+        // D-RG6-07: absent when no staged skill or command forks (GEN-01).
+        ...(installCtx.forkCount > 0 && { forkCount: installCtx.forkCount }),
         // MREC-01 / D-MB-04: every declared, non-malformed MCP server in its
         // Claude form, read from the resolver and never from the mcp phase's
         // substituted entries. Each config is a deep copy, so no later
@@ -1819,15 +1855,14 @@ async function runInstallLedgerBody(
           agents: [...installCtx.stagedAgentNames],
           mcpServers: [...installCtx.stagedMcpServerNames],
           // HOOK-02 / D-57-01: additive required field. When the resolver
-          // advertises a hooks config (i.e. `<pluginRoot>/hooks/hooks.json`
-          // exists and parses), record the plugin's id as the per-plugin
-          // hooks-container-dir slug. This is the inventory marker for
-          // `list` UI, the `uninstall` hooks-subtree cleanup gate, and the
-          // factory-time hydrate predicate that decides whether to re-read
-          // the on-disk config back into `parsedConfigCache` on `/reload`.
-          // When the resolver did not surface a hooks config, the
-          // inventory stays empty.
-          hooks: installCtx.resolved.hooksConfigPath === undefined ? [] : [installCtx.plugin],
+          // advertises a composed hooks value (HSRC-01), record the plugin's
+          // id as the per-plugin hooks-container-dir slug. This is the
+          // inventory marker for `list` UI, the `uninstall` hooks-subtree
+          // cleanup gate, and the factory-time hydrate predicate that decides
+          // whether to re-read the on-disk config back into
+          // `parsedConfigCache` on `/reload`. When the resolver did not
+          // surface a hooks value, the inventory stays empty.
+          hooks: installCtx.resolved.hooksValue === undefined ? [] : [installCtx.plugin],
           // WLIF-01: the envelope names the workflows phase's commit
           // reported. The record is the only inventory of them that survives
           // the process.
@@ -1939,8 +1974,13 @@ export function installedPluginOutcome(
     status: "installed",
     version: summary.version,
     resourcesChanged: !landedDisabled && stagedAny,
-    declaresAgents: summary.stagedAgentNames.length > 0,
-    declaresMcp: mcpDependencyOf(Object.values(summary.resolved.declaredMcpServers)),
+    declaresAgents: needsPiSubagents(
+      summary.stagedAgentNames.length,
+      summary.hookEntries,
+      summary.forkCount,
+      summary,
+    ),
+    declaresMcp: mcpDependencyOf(Object.values(summary.resolved.declaredMcpServers), summary),
     declaresWorkflows: summary.stagedWorkflowNames.length > 0,
     ...(landedDisabled && { landedDisabled: true as const }),
     ...(postCommitWarnings.length > 0 && { postCommitWarnings: [...postCommitWarnings] }),
@@ -1952,23 +1992,33 @@ export function installedPluginOutcome(
 }
 
 /**
- * SURF-05 / WARN-01: the degradation signals a completed ledger run leaves on
- * the root's own `(installed)` row -- `orphanRewake` from the resolver and one
- * `degradedKinds` entry per component kind whose frontmatter did not parse.
- * Every projection of a root summary spreads this one derivation
- * (`installedPluginOutcome` here, the reload dependency-install outcome in
- * `install-flow.ts`), so a signal added to it reaches each row without a
- * per-projection edit. Both members are omitted when the run raised neither
- * (NREG-01).
+ * SURF-05 / WARN-01 / HTYP-01 / HEVT-02: the degradation signals a completed
+ * ledger run leaves on the root's own `(installed)` row -- `orphanRewake` from
+ * the resolver, `hookTypeMismatch` when the resolver recorded at least one hook
+ * whose type Claude Code does not run on its event, `hookMatcherMismatch` when
+ * it recorded a PostModelSwitch matcher that matches no Claude Code model name,
+ * and one `degradedKinds` entry per component kind whose frontmatter did not
+ * parse.
+ * `installedPluginOutcome` here and each cascade member's record in
+ * `install-cascade.ts` spread this one derivation, so a signal added to it
+ * reaches both without a per-projection edit. Each member is omitted when the
+ * run did not raise it (NREG-01).
  */
 export function ledgerDegradationSignals(
   summary: InstallLedgerSummary,
-): Pick<LedgerDegradationSignals, "orphanRewake" | "degradedKinds"> {
+): Pick<
+  LedgerDegradationSignals,
+  "orphanRewake" | "hookTypeMismatch" | "hookMatcherMismatch" | "degradedKinds"
+> {
   const degradedKinds = Array.from(
     new Set(summary.frontmatterDegradations.map((degradation) => degradation.kind)),
   );
+  const hookTypeMismatches = summary.resolved.hookTypeMismatches ?? [];
+  const hookMatcherMismatches = summary.resolved.hookMatcherMismatches ?? [];
   return {
     ...(summary.resolved.orphanRewake === true && { orphanRewake: true }),
+    ...(hookTypeMismatches.length > 0 && { hookTypeMismatch: true }),
+    ...(hookMatcherMismatches.length > 0 && { hookMatcherMismatch: true }),
     ...(degradedKinds.length > 0 && { degradedKinds }),
   };
 }

@@ -18,6 +18,7 @@ import {
   spawnAndRegister,
 } from "../../extensions/pi-claude-marketplace/bridges/hooks/async-rewake/registry.ts";
 import { dispatchHookExec } from "../../extensions/pi-claude-marketplace/bridges/hooks/dispatch-exec.ts";
+import { PLUGIN_HOOK_ORIGIN } from "../../extensions/pi-claude-marketplace/bridges/hooks/routing-state.ts";
 import { createHooksRuntime } from "../../extensions/pi-claude-marketplace/bridges/hooks/runtime.ts";
 import { asAbsolutePluginRoot } from "../../extensions/pi-claude-marketplace/domain/plugin-root.ts";
 import { resolveOptions } from "../../extensions/pi-claude-marketplace/domain/user-config.ts";
@@ -231,6 +232,7 @@ function createEntry(
           timeout: 600,
         },
     declarationIndex: 0,
+    origin: PLUGIN_HOOK_ORIGIN,
     ifPredicate: { kind: "match-all" },
     options: resolveOptions(undefined),
   } satisfies RoutingEntry;
@@ -322,6 +324,13 @@ test("keeps PreToolUse hook environments equal across sync and async lanes excep
       "D-07-03: expected one sync and one async spawn; lane parity over an unspawned lane proves nothing",
     );
     assertLaneParity(syncEnvironment, asyncEnvironment);
+    assert.deepStrictEqual(
+      {
+        CLAUDE_CODE_CHILD_SESSION: syncEnvironment.CLAUDE_CODE_CHILD_SESSION,
+        CLAUDE_PID: syncEnvironment.CLAUDE_PID,
+      },
+      { CLAUDE_CODE_CHILD_SESSION: "1", CLAUDE_PID: String(process.pid) },
+    );
     assert.strictEqual(
       asyncEnvironment["PI_CLAUDE_MARKETPLACE_REWAKE_DISPATCH"],
       "dispatch-pretool-parity",

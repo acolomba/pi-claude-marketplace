@@ -12,14 +12,26 @@
  * <name>`. The reader anchors on the first quoted name of the first line and
  * on the word `started`, and throws on any other text, a failed call
  * included, so a real format break fails the scenario with the text in the
- * message.
+ * message. The failed results it keeps are this extension's own refusals of
+ * the call: under a `Workflow` tool limit of the session (D-RG5-04), and under
+ * a whole `Workflow` rule that a pi-subagents child inherits (D-RG5-07,
+ * D-RG6-04).
  */
 
 // The engine's first line names the started script's `meta.name` in quotes.
 const STARTED_PATTERN = /"([^"\n]+)"[^\n]*\bstarted\b/u;
 
+const LIMIT_REFUSALS: readonly string[] = [
+  "Permission to use Workflow has been denied.",
+  "Error: No such tool available: workflow. workflow is disabled for this session, in subagents as well as here.",
+];
+
 /** The text of one result of the workflow engine's `workflow` tool as a scenario states it. */
 export function projectWorkflowResult(text: string, failed: boolean): string {
+  if (failed && LIMIT_REFUSALS.includes(text)) {
+    return text;
+  }
+
   const name = failed ? undefined : STARTED_PATTERN.exec(text.split("\n")[0] ?? "")?.[1];
   if (name === undefined) {
     const kind = failed ? "failed workflow result" : "workflow result";

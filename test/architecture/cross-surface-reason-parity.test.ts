@@ -62,6 +62,14 @@ for (const { note, reason } of [
     note: "malformed hooks.json: hooks.json failed schema validation: /description: expected array",
     reason: "unsupported hooks",
   },
+  {
+    note: "malformed hooks.json: Path not found: ./lspServers/x.json (hooks)",
+    reason: "unsupported hooks",
+  },
+  {
+    note: "malformed hooks.json: Path escapes plugin directory: ./source/../../x.json (hooks)",
+    reason: "unsupported hooks",
+  },
   { note: "contains lspServers", reason: "lsp" },
   { note: "contains monitors", reason: "unsupported component" },
   { note: "contains mod", reason: "unsupported component" },
@@ -99,6 +107,18 @@ for (const { note, reason } of [
   {
     note: "required userConfig options have no default: lspServers, source",
     reason: "options not set",
+  },
+  {
+    note: "Plugin demo has conflicting manifests: both plugin.json and marketplace entry specify components. Set strict: true in marketplace entry or remove component specs from one location.",
+    reason: "invalid manifest",
+  },
+  {
+    note: "Plugin lspServers-kit has conflicting manifests: both plugin.json and marketplace entry specify components. Set strict: true in marketplace entry or remove component specs from one location.",
+    reason: "invalid manifest",
+  },
+  {
+    note: "Plugin source-kit has conflicting manifests: both plugin.json and marketplace entry specify components. Set strict: true in marketplace entry or remove component specs from one location.",
+    reason: "invalid manifest",
   },
   { note: "some other unsupported source detail", reason: "unsupported source" },
   {

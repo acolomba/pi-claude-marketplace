@@ -188,7 +188,7 @@ describe("missing dependency transaction", () => {
       const { cwd, marketplaceRoot } = await catalog(t, owner.root, { dep: { version: "1.0.0" } });
       await writeFile(
         path.join(marketplaceRoot, "plugins", "dep", "skills", "tool", "SKILL.md"),
-        "---\nname: [unterminated\n---\n",
+        "---\nname: 'one' two\n---\n",
       );
       const commands = path.join(marketplaceRoot, "plugins", "dep", "commands");
       await mkdir(path.join(commands, "dep-tools"), { recursive: true });
@@ -210,6 +210,47 @@ describe("missing dependency transaction", () => {
       assert.strictEqual(outcome.status, "installed");
       assert.ok(outcome.status === "installed" && outcome.postCommitWarnings !== undefined);
       assert.ok(outcome.status === "installed" && outcome.stagingWarnings !== undefined);
+    });
+  });
+
+  test("HTYP-01 / HEVT-02: carries the dependency's hook type and matcher mismatches on its member", async (t) => {
+    await withHermeticHome(async (owner) => {
+      // arrange
+      const { cwd, marketplaceRoot } = await catalog(t, owner.root, { dep: { version: "1.0.0" } });
+      const hooksDir = path.join(marketplaceRoot, "plugins", "dep", "hooks");
+      await mkdir(hooksDir, { recursive: true });
+      await writeFile(
+        path.join(hooksDir, "hooks.json"),
+        JSON.stringify({
+          hooks: {
+            SessionStart: [{ hooks: [{ type: "prompt", prompt: "Check the session." }] }],
+            PostModelSwitch: [{ matcher: "opus", hooks: [{ type: "command", command: "true" }] }],
+            UserPromptSubmit: [{ hooks: [{ type: "command", command: "true" }] }],
+          },
+        }),
+      );
+      const install = createInstallMissingDependencyLedger(
+        owner.transaction,
+        owner.hooksRouting,
+        owner.completionCache,
+        FILE_CAPABILITIES,
+        {},
+      );
+
+      // act
+      const outcome = await install(missingArgs(cwd));
+
+      // assert
+      assert.deepStrictEqual(
+        outcome.status === "installed" &&
+          outcome.members.map((member) => [
+            member.key,
+            member.hookTypeMismatch,
+            member.hookMatcherMismatch,
+            member.orphanRewake,
+          ]),
+        [["dep@mp", true, true, undefined]],
+      );
     });
   });
 

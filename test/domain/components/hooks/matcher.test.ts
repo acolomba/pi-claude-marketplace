@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
 import {
+  exactListMembers,
+  matcherFiresOnCommandName,
   parseMatcher,
   parseNameMatcher,
 } from "../../../../extensions/pi-claude-marketplace/domain/components/hooks/matcher.ts";
@@ -39,6 +41,23 @@ describe("parseMatcher", () => {
         kind: "tool-set",
         toolNames: new Set([piTool]),
       });
+    });
+  }
+
+  for (const [raw, toolNames] of [
+    ["Agent", ["Agent"]],
+    ["Task", ["Agent"]],
+    ["Agent|Task", ["Agent"]],
+    ["Task|Edit", ["Agent", "edit"]],
+  ] as const) {
+    test(`HMAT-02: maps ${raw} to the Agent literal`, () => {
+      // arrange
+
+      // act
+      const matcher = parseMatcher(raw);
+
+      // assert
+      assert.deepStrictEqual(matcher, { kind: "tool-set", toolNames: new Set(toolNames) });
     });
   }
 
@@ -212,7 +231,9 @@ describe("parseMatcher", () => {
     "edit",
     "MultiEdit",
     "WebFetch",
-    "Task",
+    "agent",
+    "task",
+    "Tas",
     "toString",
     "constructor",
     "__proto__",
@@ -296,6 +317,23 @@ describe("parseMatcher", () => {
   });
 });
 
+describe("exactListMembers", () => {
+  for (const { raw, members } of [
+    { raw: "Agent|Task", members: ["Agent", "Task"] },
+    { raw: " Agent , Task ", members: ["Agent", "Task"] },
+    { raw: "Agent||,Task|", members: ["Agent", "Task"] },
+    { raw: "", members: [] },
+  ]) {
+    test(`splits ${JSON.stringify(raw)} on bars and commas into trimmed, non-empty members`, () => {
+      // act
+      const split = exactListMembers(raw);
+
+      // assert
+      assert.deepStrictEqual(split, members);
+    });
+  }
+});
+
 describe("parseNameMatcher", () => {
   for (const sentinel of ["", "*"]) {
     test(`D-PG6-19: maps ${JSON.stringify(sentinel)} to match-all`, () => {
@@ -374,4 +412,94 @@ describe("parseNameMatcher", () => {
     // assert
     assert.deepStrictEqual(matcher, { kind: "invalid-pattern" });
   });
+});
+
+describe("matcherFiresOnCommandName", () => {
+  test("D-PG6-19: a match-all matcher fires on every name", () => {
+    // arrange
+    const matcher = parseNameMatcher("*");
+
+    // act
+    const fires = ["claude-opus-4-6", "demo:deploy"].map((name) =>
+      matcherFiresOnCommandName(matcher, name),
+    );
+
+    // assert
+    assert.deepStrictEqual(fires, [true, true]);
+  });
+
+  test("D-RG3-01: an exact list fires on a listed name and not on another", () => {
+    // arrange
+    const matcher = parseNameMatcher("claude-opus-4-6, claude-haiku-4-5");
+
+    // act
+    const fires = ["claude-haiku-4-5", "claude-opus-4", "Claude-Opus-4-6"].map((name) =>
+      matcherFiresOnCommandName(matcher, name),
+    );
+
+    // assert
+    assert.deepStrictEqual(fires, [true, false, false]);
+  });
+
+  test("HEVT-08: a plugin agent's name holds a colon, so its matcher is an unanchored expression", () => {
+    // arrange
+    const matchers = ["demo:reviewer", "reviewer", "^reviewer$"].map(parseNameMatcher);
+
+    // act
+    const fires = matchers.map((matcher) =>
+      ["demo:reviewer", "demo:reviewer-two", "Demo:Reviewer"].map((name) =>
+        matcherFiresOnCommandName(matcher, name),
+      ),
+    );
+
+    // assert
+    assert.deepStrictEqual(fires, [
+      [true, true, false],
+      [false, false, false],
+      [false, false, false],
+    ]);
+  });
+
+  test("HEVT-08: a named matcher does not fire on an empty agent type, and an empty or * one does", () => {
+    // arrange
+    const matchers = ["demo:reviewer", "reviewer", "", "*"].map(parseNameMatcher);
+
+    // act
+    const fires = matchers.map((matcher) => matcherFiresOnCommandName(matcher, ""));
+
+    // assert
+    assert.deepStrictEqual(fires, [false, false, true, true]);
+  });
+
+  test("D-RG3-01: a regular expression fires on a name it matches and not on another", () => {
+    // arrange
+    const matcher = parseNameMatcher("^claude-opus");
+
+    // act
+    const fires = ["claude-opus-4-6", "claude-3-opus"].map((name) =>
+      matcherFiresOnCommandName(matcher, name),
+    );
+
+    // assert
+    assert.deepStrictEqual(fires, [true, false]);
+  });
+
+  for (const [kind, matcher] of [
+    ["tool-set", parseMatcher("Bash")],
+    ["invalid-pattern", parseNameMatcher("claude-(opus")],
+    ["unmapped", parseMatcher("Deploy")],
+  ] as const) {
+    test(`D-RG3-01: a matcher of kind ${kind} fires on no name`, () => {
+      // arrange
+      assert.strictEqual(matcher.kind, kind);
+
+      // act
+      const fires = ["Bash", "bash", "claude-(opus", "Deploy"].map((name) =>
+        matcherFiresOnCommandName(matcher, name),
+      );
+
+      // assert
+      assert.deepStrictEqual(fires, [false, false, false, false]);
+    });
+  }
 });

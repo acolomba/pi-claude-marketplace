@@ -7,7 +7,11 @@ import {
   reinstallReasonsFromError,
 } from "../../../extensions/pi-claude-marketplace/orchestrators/plugin/reinstall-record.ts";
 import { STATE_SCHEMA_VERSION } from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
-import { WorkflowTargetOccupiedError } from "../../../extensions/pi-claude-marketplace/shared/errors-bridges.ts";
+import {
+  SkillFrontmatterNodeError,
+  StagedFrontmatterChangedError,
+  WorkflowTargetOccupiedError,
+} from "../../../extensions/pi-claude-marketplace/shared/errors-bridges.ts";
 import {
   CleanupContextError,
   DependencyDeclarationsUnreadableError,
@@ -381,6 +385,16 @@ for (const { title, error, reason } of [
   {
     title: "WISO-04: an unreadable project record",
     error: new WorkflowClaimsUnreadableError("project"),
+    reason: "unreadable",
+  },
+  {
+    title: "D-RG17-15: a skill whose filled frontmatter reads differently",
+    error: new StagedFrontmatterChangedError('skill "hello-greet"'),
+    reason: "unreadable",
+  },
+  {
+    title: "D-RG17-15: a skill with two keys in one frontmatter node",
+    error: new SkillFrontmatterNodeError("name", 2, ["name", "description"], "greet"),
     reason: "unreadable",
   },
 ] as const) {

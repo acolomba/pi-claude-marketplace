@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
+import { PLUGIN_HOOK_ORIGIN } from "../../../extensions/pi-claude-marketplace/bridges/hooks/routing-state.ts";
 import {
   planSpawn,
   serializeWithTruncation,
@@ -9,6 +10,7 @@ import { asAbsolutePluginRoot } from "../../../extensions/pi-claude-marketplace/
 import { resolveOptions } from "../../../extensions/pi-claude-marketplace/domain/user-config.ts";
 import {
   ShellFormOptionReferenceError,
+  SkillHookDataReferenceError,
   UnreadablePluginOptionsError,
   UnsetPluginOptionError,
 } from "../../../extensions/pi-claude-marketplace/shared/errors-bridges.ts";
@@ -23,6 +25,14 @@ const PATH_VARS = {
   projectDir: "/w",
 } satisfies ClaudePluginVars;
 
+const SKILL_ORIGIN = {
+  kind: "skill",
+  skill: "demo-guard",
+  start: 1,
+  group: 0,
+  handler: 0,
+} as const;
+
 function execEntry(command: string, args: readonly unknown[]): RoutingEntry {
   return {
     scope: "project",
@@ -34,6 +44,7 @@ function execEntry(command: string, args: readonly unknown[]): RoutingEntry {
     rawMatcher: "",
     handlerDecl: { type: "command", command, args: [...args] },
     declarationIndex: 0,
+    origin: PLUGIN_HOOK_ORIGIN,
     ifPredicate: { kind: "match-all" },
     options: resolveOptions(undefined),
   };
@@ -315,6 +326,7 @@ describe("planSpawn", () => {
         shell: "/bin/zsh",
       },
       declarationIndex: 4,
+      origin: PLUGIN_HOOK_ORIGIN,
       ifPredicate: { kind: "match-all" },
       options: resolveOptions(undefined),
     } satisfies RoutingEntry;
@@ -346,6 +358,7 @@ describe("planSpawn", () => {
         args: [],
       },
       declarationIndex: 0,
+      origin: PLUGIN_HOOK_ORIGIN,
       ifPredicate: { kind: "match-all" },
       options: resolveOptions(undefined),
     } satisfies RoutingEntry;
@@ -376,6 +389,7 @@ describe("planSpawn", () => {
         command: "printf '%s' \"$PROMPT\"",
       },
       declarationIndex: 2,
+      origin: PLUGIN_HOOK_ORIGIN,
       ifPredicate: { kind: "match-all" },
       options: resolveOptions(undefined),
     } satisfies RoutingEntry;
@@ -407,6 +421,7 @@ describe("planSpawn", () => {
         shell: "/bin/bash",
       },
       declarationIndex: 7,
+      origin: PLUGIN_HOOK_ORIGIN,
       ifPredicate: { kind: "match-all" },
       options: resolveOptions(undefined),
     } satisfies RoutingEntry;
@@ -436,6 +451,7 @@ describe("planSpawn", () => {
         type: "prompt",
       },
       declarationIndex: 1,
+      origin: PLUGIN_HOOK_ORIGIN,
       ifPredicate: { kind: "match-all" },
       options: resolveOptions(undefined),
     } satisfies RoutingEntry;
@@ -467,6 +483,7 @@ describe("planSpawn", () => {
         args: ["--probe"],
       },
       declarationIndex: 9,
+      origin: PLUGIN_HOOK_ORIGIN,
       ifPredicate: { kind: "match-all" },
       options: resolveOptions(undefined),
     } satisfies RoutingEntry;
@@ -480,6 +497,81 @@ describe("planSpawn", () => {
       args: ["--probe"],
       shell: false,
     });
+  });
+
+  for (const { name, handlerDecl } of [
+    {
+      name: "shell-form command",
+      handlerDecl: { type: "command", command: "echo '${CLAUDE_PLUGIN_DATA}'" },
+    },
+    {
+      name: "exec-form command",
+      handlerDecl: { type: "command", command: "${CLAUDE_PLUGIN_DATA}/bin/hook", args: [] },
+    },
+    {
+      name: "exec-form argument",
+      handlerDecl: {
+        type: "command",
+        command: "${CLAUDE_PLUGIN_ROOT}/bin/hook",
+        args: [3, "--data=${CLAUDE_PLUGIN_DATA}"],
+      },
+    },
+  ] satisfies readonly { name: string; handlerDecl: RoutingEntry["handlerDecl"] }[]) {
+    test(`D-RG10-03: refuses a skill hook whose ${name} names the plugin data directory`, () => {
+      // arrange
+      const entry = {
+        ...execEntry("", []),
+        handlerDecl,
+        origin: SKILL_ORIGIN,
+      } satisfies RoutingEntry;
+
+      // act & assert
+      assert.throws(
+        () => planSpawn(entry, PATH_VARS),
+        (error: unknown) => {
+          assert.ok(error instanceof SkillHookDataReferenceError);
+          assert.strictEqual(error.plugin, "exec-substitution@catalog");
+          return true;
+        },
+      );
+    });
+  }
+
+  test("D-RG10-03: fills the plugin root and the project directory into a skill hook's exec form", () => {
+    // arrange
+    const entry = {
+      ...execEntry("${CLAUDE_PLUGIN_ROOT}/bin/hook", [
+        "${CLAUDE_PROJECT_DIR}",
+        "$CLAUDE_PLUGIN_DATA",
+      ]),
+      origin: SKILL_ORIGIN,
+    } satisfies RoutingEntry;
+
+    // act
+    const spawnPlan = planSpawn(entry, PATH_VARS);
+
+    // assert
+    assert.deepStrictEqual(spawnPlan, {
+      command: "/p/bin/hook",
+      args: ["/w", "$CLAUDE_PLUGIN_DATA"],
+      shell: false,
+    });
+  });
+
+  test("D-RG10-03: runs a skill hook's shell-form command that names no plugin data directory as written", () => {
+    // arrange
+    const command = 'echo "${CLAUDE_PLUGIN_ROOT}" $CLAUDE_PROJECT_DIR';
+    const entry = {
+      ...execEntry(command, []),
+      handlerDecl: { type: "command", command },
+      origin: SKILL_ORIGIN,
+    } satisfies RoutingEntry;
+
+    // act
+    const spawnPlan = planSpawn(entry, PATH_VARS);
+
+    // assert
+    assert.deepStrictEqual(spawnPlan, { command, args: [], shell: true });
   });
 });
 

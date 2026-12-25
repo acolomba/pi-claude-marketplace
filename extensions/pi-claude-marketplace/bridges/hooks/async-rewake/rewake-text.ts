@@ -14,7 +14,8 @@ const DEFAULT_SUMMARY = "Stop hook feedback";
 
 // The stdin field each event's matcher selects on, as Claude Code names the
 // hook `<Event>:<value>` by it (D-CF5-14). An event with none is named alone,
-// as is UserPromptExpansion, whose runner passes no match query (Claude Code).
+// as is UserPromptExpansion, whose runner passes no match query (Claude Code),
+// and PostModelSwitch, whose payload holds no canonical model name.
 const MATCH_FIELDS: Record<DispatchableEvent, string | undefined> = {
   SessionStart: "source",
   UserPromptSubmit: undefined,
@@ -27,6 +28,10 @@ const MATCH_FIELDS: Record<DispatchableEvent, string | undefined> = {
   Stop: undefined,
   StopFailure: "error",
   UserPromptExpansion: undefined,
+  PostModelSwitch: undefined,
+  SubagentStart: "agent_type",
+  SubagentStop: "agent_type",
+  Notification: "notification_type",
 };
 
 /**

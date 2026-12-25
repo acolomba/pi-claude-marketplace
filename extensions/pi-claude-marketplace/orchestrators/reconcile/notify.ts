@@ -82,7 +82,7 @@ import { malformedReasonsForKinds } from "../../shared/notify-reasons.ts";
 import { narrowUnsupportedKinds } from "../../shared/probe-classifiers.ts";
 import { redactedGitFailure } from "../../shared/redact-absolute-paths.ts";
 import { carriedClone } from "../github-transport.ts";
-import { enableRowDependencies } from "../plugin/shared.ts";
+import { enableRowDependencies, ledgerHookReasons } from "../plugin/shared.ts";
 import {
   constraintCauseFor,
   revisionCommits,
@@ -974,11 +974,13 @@ export function planListNeedsApply(plans: readonly ReconcilePlan[]): boolean {
  * suppresses the /reload trailer at the kind level (RECON-04), so `needsReload`
  * never surfaces a hint.
  *
- * SURF-05 / D-63-08 / IN-07: the row also carries the ledger's orphan-rewake
- * signal, in the emit order `install-flow.ts` and the sibling enable projection both
- * use -- `{orphan rewake}` first, then the per-kind malformed tokens. The
- * orphan token moves no severity channel: the malformed rule alone decides
- * `warning` versus `info`.
+ * SURF-05 / D-63-08 / IN-07 / HTYP-01: the row also carries the ledger's
+ * orphan-rewake, hook-type-mismatch, and hook-matcher-mismatch signals, in
+ * the emit order `install-flow.ts` and the sibling enable projection both use
+ * -- `{orphan rewake}` first, then `{hook type mismatch}`, then
+ * `{hook matcher mismatch}` (HEVT-02), then the per-kind malformed tokens. None
+ * of the first three tokens moves a severity channel (D-RG1-02): the malformed
+ * rule alone decides `warning` versus `info`.
  *
  * MISS-01 / D-09-09: `dependencyInstalled` pushes `{dependency installed}`
  * FIRST, ahead of `orphan rewake`, on the `{dependency pruned, data kept}`
@@ -995,7 +997,7 @@ function installedRowFromOutcome(outcome: PluginInstalledOutcome): PluginInstall
   const reasons: ContentReason[] = [
     ...(outcome.dependencyInstalled === true ? (["dependency installed"] as const) : []),
     ...(outcome.dependencyCurrentCopy === true ? (["dependency current copy"] as const) : []),
-    ...(outcome.orphanRewake === true ? (["orphan rewake"] as const) : []),
+    ...ledgerHookReasons(outcome),
     ...degradedReasons,
   ];
   return {
@@ -1030,10 +1032,12 @@ function installedRowFromOutcome(outcome: PluginInstalledOutcome): PluginInstall
  * of the three composes an empty array, which elides the brace entirely
  * (NREG-01).
  *
- * SURF-05 / WARN-01: the row also carries the ledger's other two degradation
- * signals in `install-flow.ts`'s emit order -- `{orphan rewake}`, then the per-kind
- * `{malformed skill}` / `{malformed command}` tokens, then the dropped kinds --
- * so the standalone verb and this projection render one brace, not two.
+ * SURF-05 / WARN-01 / HTYP-01: the row also carries the ledger's other
+ * degradation signals in `install-flow.ts`'s emit order -- `{orphan rewake}`,
+ * then `{hook type mismatch}`, then `{hook matcher mismatch}` (HEVT-02), then
+ * the per-kind `{malformed skill}` /
+ * `{malformed command}` tokens, then the dropped kinds -- so the standalone
+ * verb and this projection render one brace, not two.
  *
  * Severity: `info` for a dropped-kind-only re-enable per SEV-03 (the partial
  * shortfall predates the enable, so the request was fully carried out -- the
@@ -1047,10 +1051,7 @@ export function enabledRowFromOutcome(
 ): PluginInstalledMessage | PluginPartiallyInstalledMessage {
   const unsupported = outcome.unsupported ?? [];
   const malformed = malformedReasonsForKinds(outcome.degradedKinds);
-  const reasons: ContentReason[] = [
-    ...(outcome.orphanRewake === true ? (["orphan rewake"] as const) : []),
-    ...malformed,
-  ];
+  const reasons: ContentReason[] = [...ledgerHookReasons(outcome), ...malformed];
   const severity = malformed.length > 0 ? "warning" : "info";
   const dependencies = enableRowDependencies(outcome);
   if (unsupported.length > 0) {
@@ -1089,9 +1090,10 @@ export function enabledRowFromOutcome(
  * byte-identically to a fresh install.
  *
  * WR-04: the growth move runs the same class of ledger as the install and enable
- * arms, so it names the same two degradation signals in `install-flow.ts`'s emit
- * order -- `{orphan rewake}`, then the per-kind `{malformed skill}` /
- * `{malformed command}` tokens, then (on the degraded arm) the dropped kinds.
+ * arms, so it names the same degradation signals in `install-flow.ts`'s emit
+ * order -- `{orphan rewake}`, then `{hook type mismatch}` (HTYP-01), then
+ * `{hook matcher mismatch}` (HEVT-02), then the per-kind `{malformed skill}` / `{malformed command}` tokens, then (on the
+ * degraded arm) the dropped kinds.
  *
  * Severity: a backfill is a benign promotion (re-materializing now-supported
  * components), NOT a new degradation, so a still-degraded arm stays `info` per
@@ -1119,10 +1121,11 @@ function backfilledRowFromOutcome(
   const reasons: ContentReason[] = [
     // WCONV-03: the convergence marker, first in the brace. Both returns read
     // this one array, so the emit order is fixed here once: this token, then
-    // orphan rewake, then the malformed tokens, then (degraded arm only) the
-    // dropped kinds, then the soft-dep markers `composeReasons` appends last.
+    // the hook reasons of `ledgerHookReasons`, then the malformed tokens, then
+    // (degraded arm only) the dropped kinds, then the soft-dep markers
+    // `composeReasons` appends last.
     "components now supported",
-    ...(outcome.orphanRewake === true ? (["orphan rewake"] as const) : []),
+    ...ledgerHookReasons(outcome),
     ...malformed,
   ];
   const severity = malformed.length > 0 ? "warning" : "info";
@@ -1505,11 +1508,7 @@ function pluginRowFromOutcome(outcome: PluginSubjectOutcome): ReconcileAppliedMs
       // Reuse existing transition tokens (no new closed-set literal). The
       // enable branch re-materializes via runInstallLedger so the realized
       // outcome IS an install -- `(installed)` is the truthful surface row.
-      // No dependencies plumbed from EnableDisablePluginOutcome (the orchestrator
-      // doesn't expose declaresAgents / the MCP dependency on the enabled arm);
-      // the empty dependencies array suppresses soft-dep markers, which is the
-      // safe default for a re-materialization that wouldn't change the
-      // companion-extension surface.
+      // `enabledRowFromOutcome` derives the dependencies with `enableRowDependencies`.
       //
       // ENBL-07 / FSTAT-07 / D-66-04: a re-enable that went through the partial
       // gate dropped component kinds, so it takes the `(partially-installed)`

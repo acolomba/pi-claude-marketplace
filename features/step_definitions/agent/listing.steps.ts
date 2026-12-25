@@ -138,6 +138,15 @@ Given(
   },
 );
 
+// D-RG6-03: the file of an installed agent after damage, with its index row
+// kept. The doc string holds the text without the line feed that ends the file.
+Given(
+  "the agents folder of the {word} scope holds the file {string} damaged, with this text:",
+  async function (this: ScenarioWorld, scope: string, fileName: string, text: string) {
+    await replaceStagedAgentFile(this.tokens, scope, fileName, `${text}\n`);
+  },
+);
+
 // The whole text of the agent file that the agents bridge staged for pi-subagents
 // in the agents folder of a scope, with the run tokens projected. The doc
 // string holds the text without the line feed that ends the file.

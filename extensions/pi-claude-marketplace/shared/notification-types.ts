@@ -309,6 +309,14 @@ export type Reason =
   // unreachable` is, because `requires git` would read as a soft-dependency
   // marker.
   | "git missing"
+  // D-RG1-02: a hook whose type its event does not take in Claude Code. One
+  // token per plugin at severity info, like `orphan rewake`: no severity
+  // channel moves, and `info` names each hook.
+  | "hook type mismatch"
+  // D-RG3-02: a PostModelSwitch matcher that matches no Claude Code model
+  // name. The hook still runs, for a model that Claude Code has no name for.
+  // One token per plugin at severity info, as `hook type mismatch` is.
+  | "hook matcher mismatch"
   // D-SI-02 / WISO-01: a placing command was refused because this project's
   // saved workflow folder is, or may be, the user's.
   | "workflow folder shared"
@@ -1746,6 +1754,18 @@ export interface StateGenerationRefusedSurface extends StateGenerationFinding {
 }
 
 /**
+ * FMRUN-04 / D-RG6-02: a typed fork's result in print mode, where Pi shows no
+ * message and gives an extension no way to print. `name` is the typed token,
+ * such as `/skill:demo-fork`, and `text` is the result as the terminal may
+ * show it.
+ */
+export interface ForkResultSurface {
+  readonly kind: "fork-result";
+  readonly name: string;
+  readonly text: string;
+}
+
+/**
  * ISO-01 / ISO-03 / D-SI-01: how this project's `.pi` folder relates to the Pi
  * agent folder when the two may be one store: `shared` when they are one
  * folder, `uncertain` when that could not be told. It is the only field of the
@@ -1798,6 +1818,7 @@ export type RawSurface =
   | AutoapplyStatusSurface
   | ReloadStartedSurface
   | StateGenerationRefusedSurface
+  | ForkResultSurface
   | ScopeRootsRefusedSurface
   | DiagnosticSurface
   | ScopeRootsSharedSurface

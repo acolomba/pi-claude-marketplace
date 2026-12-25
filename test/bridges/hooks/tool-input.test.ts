@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
+import path from "node:path";
 import { describe, test } from "node:test";
 
 import {
   decodeHookToolInput,
   toHookToolInput,
+  toolPaths,
 } from "../../../extensions/pi-claude-marketplace/bridges/hooks/tool-input.ts";
 
 const CWD = "/workspace/project";
@@ -173,6 +175,84 @@ describe("toHookToolInput", () => {
 
       // assert
       assert.strictEqual(hookInput, input);
+    });
+  }
+});
+
+describe("toolPaths", () => {
+  for (const { requested, file } of [
+    { requested: "~/notes.txt", file: `${HOME}/notes.txt` },
+    { requested: "@notes.txt", file: `${CWD}/@notes.txt` },
+    { requested: "@~/notes.txt", file: `${CWD}/@~/notes.txt` },
+    { requested: "file:///workspace/project/note%20one.txt", file: `${CWD}/note one.txt` },
+    { requested: "sub/../notes.txt", file: `${CWD}/notes.txt` },
+    { requested: "file://host/notes.txt", file: `${CWD}/file:/host/notes.txt` },
+  ]) {
+    test(`resolves ${requested} to the file Pi's tools open, or its text when they refuse it`, () => {
+      // act
+      const resolved = toolPaths(requested, CWD, HOME);
+
+      // assert
+      assert.deepStrictEqual(resolved, [file]);
+    });
+  }
+
+  for (const { requested, files } of [
+    {
+      requested: "~/wide\u00a0name.txt",
+      files: [`${HOME}/wide\u00a0name.txt`, `${HOME}/wide name.txt`],
+    },
+    {
+      requested: "file:///workspace/project/wide%C2%A0name.txt",
+      files: [`${CWD}/wide\u00a0name.txt`, `${CWD}/wide name.txt`],
+    },
+    {
+      requested: "Shot 9.41\u2009PM.png",
+      files: [
+        `${CWD}/Shot 9.41\u2009PM.png`,
+        `${CWD}/Shot 9.41 PM.png`,
+        `${CWD}/Shot 9.41\u202fPM.png`,
+      ],
+    },
+    {
+      requested: "l'\u00e9t\u00e9.txt",
+      files: [
+        `${CWD}/l'\u00e9t\u00e9.txt`,
+        `${CWD}/l'e\u0301te\u0301.txt`,
+        `${CWD}/l\u2019\u00e9t\u00e9.txt`,
+        `${CWD}/l\u2019e\u0301te\u0301.txt`,
+      ],
+    },
+  ]) {
+    test(`gives ${JSON.stringify(requested)} each spelling that Pi's read tool tries, as written first`, () => {
+      // act
+      const resolved = toolPaths(requested, CWD, HOME);
+
+      // assert
+      assert.deepStrictEqual(resolved, files);
+    });
+  }
+
+  for (const { requested, file } of [
+    { requested: "~\\secret\\a.txt", file: "C:\\Users\\me\\secret\\a.txt" },
+    { requested: "~/secret/a.txt", file: "C:\\Users\\me\\secret\\a.txt" },
+    { requested: "~", file: "C:\\Users\\me" },
+    { requested: "/c/Users/me/secret/a.txt", file: "C:\\Users\\me\\secret\\a.txt" },
+    { requested: "/mnt/c/Users/me/secret/a.txt", file: "C:\\Users\\me\\secret\\a.txt" },
+    { requested: "/cygdrive/d/a.txt", file: "D:\\a.txt" },
+    { requested: "/c", file: "C:\\" },
+    { requested: "//server/share/a.txt", file: "\\\\server\\share\\a.txt" },
+    { requested: "/c\\a.txt", file: "C:\\c\\a.txt" },
+    { requested: "/workspace/a.txt", file: "C:\\workspace\\a.txt" },
+    { requested: "file:///C:/Users/me/a%20b.txt", file: "C:\\Users\\me\\a b.txt" },
+    { requested: "src\\a.txt", file: "C:\\work\\src\\a.txt" },
+  ]) {
+    test(`resolves ${requested} on Windows to the file Pi's tools open`, () => {
+      // act
+      const resolved = toolPaths(requested, "C:\\work", "C:\\Users\\me", path.win32);
+
+      // assert
+      assert.deepStrictEqual(resolved, [file]);
     });
   }
 });

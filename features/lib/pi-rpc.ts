@@ -19,7 +19,11 @@
 // companions after the real extension, and gets a typed `TMPDIR` inside the
 // sandbox home, so the temporary files of Pi and its companions stay in the
 // sandbox (HAR-05), and pi-subagents' background-child marker
-// `PI_SUBAGENT_CHILD` when its profile sets it (D-BG-10). The shell's `TMPDIR` and marker are never inherited.
+// `PI_SUBAGENT_CHILD`, the tool limits a child inherits,
+// `PI_CLAUDE_MARKETPLACE_RUN_SETTINGS`, and the extension bindings of its
+// launch, `PI_SUBAGENT_EXTENSION_BINDINGS`, when its profile sets them
+// (D-BG-10, D-RG5-07, D-RG6-04). The shell's `TMPDIR`, marker, limits, and
+// bindings are never inherited.
 // `--no-extensions` is never passed, because it also removes `builtin:mcp`.
 import { spawn } from "node:child_process";
 import { lstat, realpath } from "node:fs/promises";
@@ -34,7 +38,14 @@ import type { ChildProcess, ChildProcessByStdio } from "node:child_process";
 import type { Readable, Writable } from "node:stream";
 
 const REPO_ROOT = fileURLToPath(new URL("../..", import.meta.url));
-const EXTENSION_ENTRY = path.join(REPO_ROOT, "extensions", "pi-claude-marketplace", "index.ts");
+
+/** The absolute path of the real extension's entry, which every Pi loads. */
+export const EXTENSION_ENTRY = path.join(
+  REPO_ROOT,
+  "extensions",
+  "pi-claude-marketplace",
+  "index.ts",
+);
 
 /** The disposable locations one Pi child runs in. */
 export interface RpcSandbox {
@@ -179,6 +190,16 @@ export interface RpcProfileEnvironment {
    */
   readonly PI_SUBAGENT_CHILD?: "1";
   /**
+   * The tool limits that a background child inherits from the run that
+   * started it, as the scenario states the raw value (D-RG5-07).
+   */
+  readonly PI_CLAUDE_MARKETPLACE_RUN_SETTINGS?: string;
+  /**
+   * The extension bindings that pi-subagents writes into each child it
+   * launches, as the scenario states the raw value (D-RG6-04).
+   */
+  readonly PI_SUBAGENT_EXTENSION_BINDINGS?: string;
+  /**
    * The id of the hook gate that lets the lifecycle hook scripts of the
    * cucumber harness run; every hook of the Pi inherits it (D-BG-12).
    */
@@ -194,6 +215,8 @@ export interface RpcProfileEnvironment {
 /** The members of `RpcProfileEnvironment` that a child gets only when they are set. */
 const OPTIONAL_PROFILE_VARIABLES = [
   "PI_SUBAGENT_CHILD",
+  "PI_CLAUDE_MARKETPLACE_RUN_SETTINGS",
+  "PI_SUBAGENT_EXTENSION_BINDINGS",
   "PI_CM_HOOK_GATE",
   "PI_MCP_ADAPTER_TEST_AUTH_STORE",
 ] as const satisfies ReadonlyArray<keyof RpcProfileEnvironment>;
@@ -211,11 +234,15 @@ export interface RpcProfile {
    * order, so Pi runs their handlers of an event first.
    */
   readonly leadingExtensions?: readonly string[];
+  /** The absolute path of an extension loaded in place of the real one. */
+  readonly realExtension?: string;
   readonly environment: RpcProfileEnvironment;
   /** Starts Pi with `--no-mcp`, which turns its built-in MCP off for this run. */
   readonly noMcp?: true;
   /** Starts Pi with a saved session instead of `--no-session` (D-PG6-16). */
   readonly session?: PiSessionLaunch;
+  /** Starts Pi with `--tools` and these names, its tool allowlist. */
+  readonly tools?: readonly string[];
 }
 
 /**
@@ -237,8 +264,12 @@ export interface PiArgumentOptions {
   readonly noMcp?: boolean;
   /** Extensions loaded before the real one, in this order. */
   readonly leadingExtensions?: readonly string[];
+  /** The absolute path of an extension loaded in place of the real one. */
+  readonly realExtension?: string;
   /** Replaces `--no-session` with the flags of a saved session (D-PG6-16). */
   readonly session?: PiSessionLaunch;
+  /** Adds `--tools` with these names joined by commas, Pi's tool allowlist. */
+  readonly tools?: readonly string[];
 }
 
 /** One parsed stdout record, read only through narrowing. */
@@ -433,8 +464,9 @@ export function launchedPiVersion(): string {
 
 /**
  * Returns the arguments that start the repository's Pi CLI in `mode` with
- * `options.leadingExtensions`, the real extension, and `extraExtensions`, in
- * that load order, and with `--no-mcp` when `options` asks for it. In `json`
+ * `options.leadingExtensions`, the real extension or `options.realExtension`
+ * in its place, and `extraExtensions`, in that load order, with `--no-mcp` when `options` asks for it, and with
+ * `--tools` when `options` names a tool allowlist. In `json`
  * mode Pi prints each session event as one JSON line on stdout (D-BG-09). It
  * never passes `--no-extensions`, which also removes `builtin:mcp`. Pi runs
  * with `--no-session` unless `options.session` names a saved session.
@@ -444,13 +476,18 @@ export function piArguments(
   extraExtensions: readonly string[] = [],
   options: PiArgumentOptions = {},
 ): string[] {
-  const extensions = [...(options.leadingExtensions ?? []), EXTENSION_ENTRY, ...extraExtensions];
+  const extensions = [
+    ...(options.leadingExtensions ?? []),
+    options.realExtension ?? EXTENSION_ENTRY,
+    ...extraExtensions,
+  ];
   return [
     resolvePiRuntime(REPO_ROOT).cliPath,
     ...(mode === "tui" ? [] : ["--mode", mode]),
     "--offline",
     ...sessionFlags(options.session),
     ...(options.noMcp === true ? ["--no-mcp"] : []),
+    ...(options.tools === undefined ? [] : ["--tools", options.tools.join(",")]),
     ...extensions.flatMap((extension) => ["--extension", extension]),
   ];
 }
@@ -513,7 +550,9 @@ export async function startRpcPi(
       ...(profile?.leadingExtensions === undefined
         ? {}
         : { leadingExtensions: profile.leadingExtensions }),
+      ...(profile?.realExtension === undefined ? {} : { realExtension: profile.realExtension }),
       ...(profile?.session === undefined ? {} : { session: profile.session }),
+      ...(profile?.tools === undefined ? {} : { tools: profile.tools }),
     },
   );
 }

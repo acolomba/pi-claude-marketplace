@@ -13,6 +13,7 @@ import {
   sendDueFollowUpContext,
 } from "../../../extensions/pi-claude-marketplace/bridges/hooks/event-adapters.ts";
 import { MATCH_ALL_IF } from "../../../extensions/pi-claude-marketplace/bridges/hooks/if-field/index.ts";
+import { PLUGIN_HOOK_ORIGIN } from "../../../extensions/pi-claude-marketplace/bridges/hooks/routing-state.ts";
 import { createHooksRuntime } from "../../../extensions/pi-claude-marketplace/bridges/hooks/runtime.ts";
 import { parseMatcher } from "../../../extensions/pi-claude-marketplace/domain/components/hooks.ts";
 import { asAbsolutePluginRoot } from "../../../extensions/pi-claude-marketplace/domain/plugin-root.ts";
@@ -26,6 +27,7 @@ import type {
 } from "../../../extensions/pi-claude-marketplace/bridges/hooks/event-adapters.ts";
 import type { HookExecResult } from "../../../extensions/pi-claude-marketplace/bridges/hooks/exec-result.ts";
 import type { ClaudeSessionStartEvent } from "../../../extensions/pi-claude-marketplace/bridges/hooks/payloads/session-start.ts";
+import type { HookToolFacts } from "../../../extensions/pi-claude-marketplace/bridges/hooks/payloads/tool-event-facts.ts";
 import type { RoutingEntry } from "../../../extensions/pi-claude-marketplace/bridges/hooks/routing-state.ts";
 import type { SessionStartSource } from "../../../extensions/pi-claude-marketplace/domain/components/hook-events.ts";
 import type {
@@ -37,7 +39,7 @@ import type {
   ToolResultEvent,
 } from "../../../extensions/pi-claude-marketplace/platform/pi-api.ts";
 
-// The declared command of the hook every block below is attributed to.
+// The command that the guard hook declares.
 const GUARD_COMMAND = "$" + "{CLAUDE_PLUGIN_ROOT}/hooks/guard.sh";
 
 function guardEntry(): RoutingEntry {
@@ -51,6 +53,7 @@ function guardEntry(): RoutingEntry {
     rawMatcher: "Bash",
     handlerDecl: { type: "command", command: GUARD_COMMAND },
     declarationIndex: 0,
+    origin: PLUGIN_HOOK_ORIGIN,
     ifPredicate: MATCH_ALL_IF,
     options: resolveOptions(undefined),
   };
@@ -74,12 +77,20 @@ function terminalContext(confirm: ExtensionContext["ui"]["confirm"]): ExtensionC
   return { mode: "tui", ui: { confirm } } as ExtensionContext;
 }
 
+// A tool view whose source proof fails the case when an adapter asks for it.
+const UNASKED_TOOLS: HookAdapterContext["tools"] = {
+  agentTool: () => {
+    throw new Error("no tool source is proved here");
+  },
+};
+
 function adapterContext(attributedTo: RoutingEntry | undefined): HookAdapterContext {
   return {
     runtime: createHooksRuntime(),
     ctx: headlessContext("print"),
     pi: undefined,
     attributedTo,
+    tools: UNASKED_TOOLS,
   };
 }
 
@@ -262,6 +273,37 @@ function sendOverHeldSession(append: SessionAppend, start: SessionStartDispatch)
 }
 
 describe("adaptToolCallResult", () => {
+  for (const { name, marker, expected } of [
+    { name: "ends the turn", marker: { endsTurn: true }, expected: { terminate: true } },
+    { name: "lets the turn continue", marker: {}, expected: {} },
+  ] as const) {
+    test(`denies the tool with the literal prompt and ${name}`, async () => {
+      // arrange
+      const entry = {
+        ...guardEntry(),
+        handlerDecl: { type: "prompt", prompt: "Check $ARGUMENTS" },
+      };
+      const event = bashCall({ command: "private-input" });
+      const block = {
+        kind: "block",
+        fromStderr: true,
+        reason: "denied",
+        ...marker,
+      } satisfies HookExecResult;
+
+      // act
+      const decision = await adaptToolCallResult(block, event, adapterContext(entry));
+
+      // assert
+      assert.deepStrictEqual(decision, {
+        block: true,
+        reason: "PreToolUse:Bash hook error: [Check $ARGUMENTS]: denied",
+        ...expected,
+      });
+      assert.deepStrictEqual(event, bashCall({ command: "private-input" }));
+    });
+  }
+
   for (const mode of ["tui", "print", "json", "rpc"] as const) {
     test(`sends one private ignored-rewrite notice through ${mode}`, async () => {
       // arrange
@@ -731,9 +773,373 @@ describe("adaptToolCallResult", () => {
       assert.deepStrictEqual(event, bashCall({ command: "echo from-model" }));
     });
   }
+
+  test("rewrites an Agent call's task in place of pi-subagents' own input (D-RG4-03)", async () => {
+    // arrange
+    const input: Record<string, unknown> = {
+      agent: "demo:reviewer",
+      task: "Review the README.",
+      async: false,
+      cwd: "/work",
+    };
+    const event = {
+      type: "tool_call",
+      toolCallId: "call-agent",
+      toolName: "Agent",
+      input,
+      hookAgentCall: "single",
+    } satisfies ToolCallEvent & HookToolFacts;
+
+    // act
+    const adaptation = await adaptToolCallResult(
+      {
+        kind: "mutate",
+        updatedInput: { prompt: "Review the LICENSE.", subagent_type: "demo:reviewer" },
+      },
+      event,
+      adapterContext(guardEntry()),
+    );
+
+    // assert
+    assert.strictEqual(adaptation, undefined);
+    assert.strictEqual(event.input, input);
+    assert.deepStrictEqual(input, {
+      agent: "demo:reviewer",
+      task: "Review the LICENSE.",
+      cwd: "/work",
+    });
+  });
+
+  test("rewrites the task of a workflow child's launch call in place of pi-subagents' own input (HMAT-03)", async () => {
+    // arrange
+    const input: Record<string, unknown> = {
+      workflowRunId: "call-0",
+      key: "task-1",
+      agent: "demo:reviewer",
+      task: "Review the README.",
+      cwd: "/work",
+    };
+    const event = {
+      type: "tool_call",
+      toolCallId: "call-launch",
+      toolName: "Agent",
+      input,
+      hookAgentCall: "launch",
+    } satisfies ToolCallEvent & HookToolFacts;
+
+    // act
+    const adaptation = await adaptToolCallResult(
+      {
+        kind: "mutate",
+        updatedInput: { prompt: "Review the LICENSE.", subagent_type: "demo:reviewer" },
+      },
+      event,
+      adapterContext(guardEntry()),
+    );
+
+    // assert
+    assert.strictEqual(adaptation, undefined);
+    assert.strictEqual(event.input, input);
+    assert.deepStrictEqual(input, {
+      workflowRunId: "call-0",
+      key: "task-1",
+      agent: "demo:reviewer",
+      task: "Review the LICENSE.",
+      cwd: "/work",
+    });
+  });
+
+  for (const { label, input, updatedInput } of [
+    {
+      label: "another agent for a workflow child",
+      input: { workflowRunId: "call-0", key: "task-1", agent: "demo:reviewer", task: "Review." },
+      updatedInput: { prompt: "Review.", subagent_type: "demo:linter" },
+    },
+    {
+      label: "a new task for a resumed workflow child",
+      input: { workflowRunId: "call-0", key: "task-1", resume: "child-1", task: "Go on." },
+      updatedInput: { prompt: "Stop here." },
+    },
+  ]) {
+    test(`ignores ${label} with the notice and keeps the input (HMAT-03)`, async () => {
+      // arrange
+      const capture = createJsonCapture();
+      const event = {
+        type: "tool_call",
+        toolCallId: "call-launch",
+        toolName: "Agent",
+        input: { ...input },
+        hookAgentCall: "launch",
+      } satisfies ToolCallEvent & HookToolFacts;
+      const context: HookAdapterContext = {
+        ...adapterContext(guardEntry()),
+        ctx: { mode: "json", cwd: "/workspace" } as ExtensionContext,
+        pi: { appendEntry: capture.entrySink.appendEntry } as ExtensionAPI,
+      };
+
+      // act
+      const adaptation = await adaptToolCallResult(
+        { kind: "mutate", updatedInput },
+        event,
+        context,
+      );
+
+      // assert
+      assert.strictEqual(adaptation, undefined);
+      assert.deepStrictEqual(event.input, input);
+      assert.deepStrictEqual(capture.entries, [
+        {
+          customType: "claude-plugin",
+          payload: {
+            schemaVersion: 1,
+            origin: { kind: "hook" },
+            kind: "hook-notice",
+            severity: "info",
+            needsReload: false,
+            text: "PreToolUse:Agent ignored input rewrite (field)",
+          },
+        },
+      ]);
+      capture.assertValid();
+    });
+  }
+
+  test("names an ignored Agent rewrite Agent in its notice (D-RG4-03)", async () => {
+    // arrange
+    const capture = createJsonCapture();
+    const input = { agent: "demo:reviewer", task: "Review the README." };
+    const event = {
+      type: "tool_call",
+      toolCallId: "call-agent",
+      toolName: "Agent",
+      input,
+      hookAgentCall: "single",
+    } satisfies ToolCallEvent & HookToolFacts;
+    const context: HookAdapterContext = {
+      ...adapterContext(guardEntry()),
+      ctx: { mode: "json", cwd: "/workspace" } as ExtensionContext,
+      pi: { appendEntry: capture.entrySink.appendEntry } as ExtensionAPI,
+    };
+
+    // act
+    const adaptation = await adaptToolCallResult(
+      { kind: "mutate", updatedInput: { task: "Review the LICENSE.", agent: "demo:reviewer" } },
+      event,
+      context,
+    );
+
+    // assert
+    assert.strictEqual(adaptation, undefined);
+    assert.deepStrictEqual(input, { agent: "demo:reviewer", task: "Review the README." });
+    assert.deepStrictEqual(capture.entries, [
+      {
+        customType: "claude-plugin",
+        payload: {
+          schemaVersion: 1,
+          origin: { kind: "hook" },
+          kind: "hook-notice",
+          severity: "info",
+          needsReload: false,
+          text: "PreToolUse:Agent ignored input rewrite (field)",
+        },
+      },
+    ]);
+    capture.assertValid();
+  });
+
+  test("ignores a rewrite that turns a call of pi-subagents' own subagent tool into one child start, with the notice (D-RG4-02)", async () => {
+    // arrange
+    const capture = createJsonCapture();
+    const asked: string[] = [];
+    const input = { tasks: [{ agent: "demo:plain", task: "Review the LICENSE." }] };
+    const event = {
+      type: "tool_call",
+      toolCallId: "call-tasks",
+      toolName: "subagent",
+      input,
+    } satisfies ToolCallEvent;
+    const context: HookAdapterContext = {
+      ...adapterContext(guardEntry()),
+      ctx: { mode: "json", cwd: "/workspace" } as ExtensionContext,
+      pi: { appendEntry: capture.entrySink.appendEntry } as ExtensionAPI,
+      tools: {
+        agentTool: (piName) => {
+          asked.push(piName);
+          return Promise.resolve(true);
+        },
+      },
+    };
+
+    // act
+    const adaptation = await adaptToolCallResult(
+      { kind: "mutate", updatedInput: { agent: "demo:reviewer", task: "Review the README." } },
+      event,
+      context,
+    );
+
+    // assert
+    assert.strictEqual(adaptation, undefined);
+    assert.deepStrictEqual(input, {
+      tasks: [{ agent: "demo:plain", task: "Review the LICENSE." }],
+    });
+    assert.deepStrictEqual(asked, ["subagent"]);
+    assert.deepStrictEqual(capture.entries, [
+      {
+        customType: "claude-plugin",
+        payload: {
+          schemaVersion: 1,
+          origin: { kind: "hook" },
+          kind: "hook-notice",
+          severity: "info",
+          needsReload: false,
+          text: "PreToolUse:subagent ignored input rewrite (value)",
+        },
+      },
+    ]);
+    capture.assertValid();
+  });
+
+  test("applies a rewrite into one child start to a foreign tool named subagent (D-RG4-01)", async () => {
+    // arrange
+    const input: Record<string, unknown> = {
+      tasks: [{ agent: "demo:plain", task: "Review the LICENSE." }],
+    };
+    const event = {
+      type: "tool_call",
+      toolCallId: "call-tasks",
+      toolName: "subagent",
+      input,
+    } satisfies ToolCallEvent;
+    const context: HookAdapterContext = {
+      ...adapterContext(guardEntry()),
+      tools: { agentTool: () => Promise.resolve(false) },
+    };
+
+    // act
+    const adaptation = await adaptToolCallResult(
+      { kind: "mutate", updatedInput: { agent: "demo:reviewer", task: "Review the README." } },
+      event,
+      context,
+    );
+
+    // assert
+    assert.strictEqual(adaptation, undefined);
+    assert.strictEqual(event.input, input);
+    assert.deepStrictEqual(input, { agent: "demo:reviewer", task: "Review the README." });
+  });
+
+  test("applies a rewrite of a subagent call that still starts no single child, with no source read (D-RG4-02)", async () => {
+    // arrange
+    const input: Record<string, unknown> = {
+      tasks: [{ agent: "demo:plain", task: "Review the LICENSE." }],
+    };
+    const event = {
+      type: "tool_call",
+      toolCallId: "call-tasks",
+      toolName: "subagent",
+      input,
+    } satisfies ToolCallEvent;
+    const updatedInput = {
+      tasks: [{ agent: "demo:reviewer", task: "Review the README." }],
+    };
+
+    // act
+    const adaptation = await adaptToolCallResult(
+      { kind: "mutate", updatedInput },
+      event,
+      adapterContext(guardEntry()),
+    );
+
+    // assert
+    assert.strictEqual(adaptation, undefined);
+    assert.deepStrictEqual(input, updatedInput);
+  });
 });
 
 describe("adaptToolResultResult", () => {
+  for (const { claudeEvent, isError } of [
+    { claudeEvent: "PostToolUse", isError: false },
+    { claudeEvent: "PostToolUseFailure", isError: true },
+  ] as const) {
+    test(`appends prompt feedback to ${claudeEvent} and keeps the original result`, () => {
+      // arrange
+      const entry = {
+        ...guardEntry(),
+        claudeEvent,
+        handlerDecl: { type: "prompt", prompt: "Check $ARGUMENTS" },
+      };
+      const event = {
+        type: "tool_result",
+        toolName: "bash",
+        toolCallId: "call-prompt",
+        input: { command: "inspect" },
+        content: [{ type: "text", text: "original" }],
+        structuredContent: { report: "unchanged" },
+        details: undefined,
+        isError,
+      } satisfies ToolResultEvent;
+      const original = structuredClone(event);
+      const block = { kind: "block", reason: "review", fromStderr: true } satisfies HookExecResult;
+
+      // act
+      const patch = adaptToolResultResult(block, event, adapterContext(entry));
+
+      // assert
+      assert.deepStrictEqual(patch, {
+        content: [
+          { type: "text", text: "original" },
+          {
+            type: "text",
+            text: `${claudeEvent}:Bash hook blocking error from command: "Check $ARGUMENTS": [Check $ARGUMENTS]: review`,
+          },
+        ],
+        structuredContent: { report: "unchanged" },
+        isError,
+      });
+      assert.deepStrictEqual(event, original);
+    });
+  }
+
+  test("names the blocking HTTP endpoint without exposing its credentials, query or fragment", () => {
+    // arrange
+    const context = adapterContext({
+      ...guardEntry(),
+      claudeEvent: "PostToolUse",
+      handlerDecl: {
+        type: "http",
+        url: "https://user:pass@hooks.example/api/check?key=hidden#private",
+      },
+    });
+    const event = {
+      type: "tool_result",
+      toolCallId: "result-http",
+      toolName: "bash",
+      input: { command: "list" },
+      content: [{ type: "text", text: "https://files.example/report?page=2#summary" }],
+      isError: false,
+      details: { exitCode: 0 },
+    } satisfies ToolResultEvent;
+
+    // act
+    const adaptation = adaptToolResultResult(
+      { kind: "block", reason: "post-block" },
+      event,
+      context,
+    );
+
+    // assert
+    assert.deepStrictEqual(adaptation, {
+      content: [
+        { type: "text", text: "https://files.example/report?page=2#summary" },
+        {
+          type: "text",
+          text: 'PostToolUse:Bash hook blocking error from command: "https://hooks.example/api/check": post-block',
+        },
+      ],
+      isError: false,
+    });
+  });
+
   for (const toolName of ["Bash", "Read"]) {
     test(`replaces a custom ${toolName} result through the generic schema`, () => {
       const event = {
@@ -1498,6 +1904,28 @@ describe("hookContextPart", () => {
       { type: "text", text: "SessionStart hook additional context: first\nsecond" },
       { type: "text", text: "UserPromptSubmit hook additional context: prompt context" },
     ]);
+  });
+
+  test("labels the values of the model-switch hooks with PostModelSwitch (D-RG3-05)", () => {
+    // act
+    const part = hookContextPart("PostModelSwitch", ["first", "second"]);
+
+    // assert
+    assert.deepStrictEqual(part, {
+      type: "text",
+      text: "PostModelSwitch hook additional context: first\nsecond",
+    });
+  });
+
+  test("labels the values of a child's start hooks with SubagentStart (HEVT-05)", () => {
+    // act
+    const part = hookContextPart("SubagentStart", ["first", "second"]);
+
+    // assert
+    assert.deepStrictEqual(part, {
+      type: "text",
+      text: "SubagentStart hook additional context: first\nsecond",
+    });
   });
 
   test("leaves out a value that is empty or only whitespace (HOOK-05)", () => {
@@ -2762,6 +3190,32 @@ describe("stop notices (D-PG5-13)", () => {
     };
   }
 
+  test("shows the prompt hook stop reason without displaying the submitted input", () => {
+    // arrange
+    const capture = createJsonCapture();
+    const context = {
+      ...noticeContext(capture),
+      attributedTo: {
+        ...guardEntry(),
+        claudeEvent: "UserPromptSubmit",
+        handlerDecl: { type: "prompt", prompt: "Check $ARGUMENTS" },
+      },
+    } satisfies HookAdapterContext;
+
+    // act
+    const decision = adaptInputResult(
+      { kind: "stop", stopReason: "denied" },
+      { ...PROMPT },
+      context,
+      "UserPromptSubmit",
+    );
+
+    // assert
+    assert.deepStrictEqual(decision, { action: "handled" });
+    assert.deepStrictEqual(capture.entries, [noticeEntry("Operation stopped by hook: denied")]);
+    capture.assertValid();
+  });
+
   for (const { name, stopReason, notice } of [
     { name: "its reason", stopReason: "not now", notice: "Operation stopped by hook: not now" },
     { name: "no reason", stopReason: undefined, notice: "Operation stopped by hook" },
@@ -2852,6 +3306,100 @@ describe("stop notices (D-PG5-13)", () => {
 
     // assert
     assert.deepStrictEqual(adaptation, { block: true, reason: "halt", terminate: true });
+    assert.deepStrictEqual(lines, [
+      "[hooks] adaptToolCall: stop notice failed: notice transport failed",
+    ]);
+  });
+
+  // The context `child` as that of a foreground child, whose main session has the
+  // second context's Pi API and context.
+  function childContext(
+    child: HookAdapterContext,
+    { pi, ctx }: HookAdapterContext,
+  ): HookAdapterContext {
+    return {
+      ...child,
+      runtime: createHooksRuntime({
+        foreground: {
+          root: { sessionId: "main-session", transcriptPath: "" },
+          projectFolder: "/workspace",
+          claudeAgent: () => undefined,
+          host: () => (pi === undefined ? undefined : { pi, ctx }),
+          isOpen: () => true,
+          marks: { started: false, ended: false },
+          ended: new AbortController().signal,
+        },
+      }),
+    };
+  }
+
+  for (const { name, outcome, decision, notice } of [
+    {
+      name: "a discarded input rewrite",
+      outcome: { kind: "mutate", updatedInput: { command: 5 } } as const,
+      decision: undefined,
+      notice: "PreToolUse:Bash ignored input rewrite (value)",
+    },
+    {
+      name: "a continue false",
+      outcome: { kind: "stop", stopReason: "halt" } as const,
+      decision: { block: true, reason: "halt", terminate: true },
+      notice: "PreToolUse:Bash hook stopped continuation: halt",
+    },
+  ]) {
+    test(`D-FCH-02: ${name} of a foreground child shows its notice in the main session`, async () => {
+      // arrange
+      const mainCapture = createJsonCapture();
+      const childCapture = createJsonCapture();
+      const context = childContext(noticeContext(childCapture), noticeContext(mainCapture));
+
+      // act
+      const adaptation = await adaptToolCallResult(outcome, structuredClone(BASH_CALL), context);
+
+      // assert
+      assert.deepStrictEqual(adaptation, decision);
+      assert.deepStrictEqual(mainCapture.entries, [noticeEntry(notice)]);
+      assert.deepStrictEqual(childCapture.entries, []);
+      mainCapture.assertValid();
+    });
+  }
+
+  test("D-FCH-02: a foreground child without a Pi API shows no notice in the main session", async () => {
+    // arrange
+    const mainCapture = createJsonCapture();
+    const context = childContext(
+      { ...noticeContext(createJsonCapture()), pi: undefined },
+      noticeContext(mainCapture),
+    );
+
+    // act
+    const adaptation = await adaptToolCallResult(
+      { kind: "stop", stopReason: "halt" },
+      structuredClone(BASH_CALL),
+      context,
+    );
+
+    // assert
+    assert.deepStrictEqual(adaptation, { block: true, reason: "halt", terminate: true });
+    assert.deepStrictEqual(mainCapture.entries, []);
+  });
+
+  test("D-FCH-02: a notice that fails in the main session is debug-logged and the child's turn still ends", async (t) => {
+    // arrange
+    const lines = captureDebugLog(t);
+    const childCapture = createJsonCapture();
+    const context = childContext(noticeContext(childCapture), failingNoticeContext());
+
+    // act
+    const adaptation = await adaptToolCallResult(
+      { kind: "stop", stopReason: "halt" },
+      structuredClone(BASH_CALL),
+      context,
+    );
+
+    // assert
+    assert.deepStrictEqual(adaptation, { block: true, reason: "halt", terminate: true });
+    assert.deepStrictEqual(childCapture.entries, []);
     assert.deepStrictEqual(lines, [
       "[hooks] adaptToolCall: stop notice failed: notice transport failed",
     ]);

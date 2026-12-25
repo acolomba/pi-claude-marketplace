@@ -49,6 +49,12 @@ void ("unsupported source" satisfies FailureReason);
 void ("options not set" satisfies FailureReason);
 // @ts-expect-error declared-state reasons are not failure reasons
 void ("installs disabled" satisfies FailureReason);
+void ("hook type mismatch" satisfies Reason);
+// @ts-expect-error D-RG1-02: a hook type mismatch is a command-private reason, not a failure
+void ("hook type mismatch" satisfies FailureReason);
+void ("hook matcher mismatch" satisfies Reason);
+// @ts-expect-error D-RG3-02: a hook matcher mismatch is a command-private reason, not a failure
+void ("hook matcher mismatch" satisfies FailureReason);
 // @ts-expect-error D-SI-02: the removal verbs own workflow kept on their own rows
 void ("workflow kept" satisfies FailureReason);
 
