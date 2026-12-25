@@ -383,7 +383,7 @@ No tool checks these sentences as a whole. Each row says where to look.
 | PBO-05. Retry must never remove a plugin without a new question | `startAgain` in `plugin-browser.ts` sends an uninstall to `askAgain`, which opens the question and starts nothing. Only the button `Uninstall` submits it, with the preview that the question shows. `Message.selection` has no place for a preview. Case Y4-remove. Unit in `browser/plugin-browser.test.ts`, under "Retry of a change" |
 | PBO-05. Retry must never act in another scope or configuration than the first attempt, and never run a command text | `startAgain` passes the stored `selection`. A fetch of many gets only fewer sources. No function takes `commands`. Case Y2-install. Unit in `browser/plugin-browser.test.ts` compares the arguments of both attempts for each operation, and in `handlers/plugin/browse.test.ts` the text that the handler gets |
 | PBO-06. No document may tell the user to start Pi again to recover from a failed reload | "plugin browse" in `README.md` and `README.es.md` names `/reload`. `docs/interactive-tui-harness.md`, `CHANGELOG.md` and the texts of `edge/browser/` name no restart |
-| PBO-04. The evidence must never hold a credential, a token or a real home folder | Every run has its own home folder. "Final evidence" gives the search of the reports. Case Y7-secret uses an invented user, password and token |
+| PBO-04. The evidence must never hold a credential, a token or a real home folder | **Open, for a person to judge.** The local reports hold paths of this checkout, which lies in the real home folder. See "Finding: paths of the checkout in the reports" under "Final evidence". Case Y7-secret uses an invented user, password and token |
 
 ## Flagged assumptions
 
@@ -635,3 +635,42 @@ All runs were on 2026-12-25 on Linux, on revision `3e562819`. The commits after 
 | Ledger | 229 rows. It is equal to the replay of the reports. Seven rows are new. X5-fail, X9-cancel, X10-again, X11-closed, X12-lock and W7-unread have a new digest, because their failures now point to Messages or offer Retry. X11-closed, W4-closed, G2-list, G7-many, G8-reopen, G10-clear, R13-overflow and R14-long have a new line number, because messages.steps.ts has one more step above theirs. No older row has another step, fault or assertion |
 
 The full matrix of every case (`--all`) was not run. The last plan of this phase runs it.
+
+## Final evidence
+
+All runs used revision `711c5b3c987fa14f3064ac14f3b730a579acaffa` with Node v26.15.1 on Linux, on 2026-12-25. No file of the repository changed between the first run and the last one. The commits after it change only planning files.
+
+| Check | Result |
+| --- | --- |
+| `tui-reference.mjs --probe` | 3 of 3, 31 seconds |
+| `tui-scenarios.mjs` | 173 of 173 shared scenarios on the pin, 5 seconds |
+| `tui-compare.mjs --self-test` | 44 of 44, 59 seconds |
+| `npm run test:tui` | 2 of 2, dark and light, 19 seconds |
+| `tui-compare.mjs`, every cell of `--all` in six parts | 3,402 of 3,402 cells, 39,483 of 39,483 steps, none missing, none twice, none failed. 1,473 seconds |
+| Cucumber with faults | adapter 224 of 224 and builtin 6 of 6 fail with an assertion at their named step |
+| Cucumber without faults | adapter 224 of 224 scenarios and 5,600 steps, builtin 6 of 6 and 119 steps. 917 seconds for all four streams |
+| `tui-browser-cases.mjs --test-audit` | 6 of 6 |
+| Ledger | 230 rows. The replay of the reports is equal to it, so no row changed |
+| `npm run test:modules` | Exit code 0 |
+
+Four Cucumber streams: `/var/tmp/pbt/browser-cases.pjCozz`
+
+Parts of the comparison: `/var/tmp/pbt/pi-tui-compare-oypesb`, `-TTjWI1`, `-e6Dlu2`, `-bTNbcq`, `-Irepsw` and `-EtK4mP`. The logs of the other checks are in `/var/tmp/pbt/final0308`.
+
+The comparison has 212 cases. 206 of them run in 16 cells: the default size, and 60 by 20, 61 by 21, 79 by 24, 80 by 24 and 100 by 32 in dark, light and monochrome. The five K4 cases and L6 lack the default cell, because they bring their own small terminal. K10-refuse adds a restored cell to each of its 16. A script built the list with the functions of `tui-compare.mjs` before the runs, and it was equal to the list of `--all`. After the runs I compared the six `matrix.json` files and each `run.json` with that list.
+
+### Finding: paths of the checkout in the reports
+
+**Open, for a person to judge.** The plan asked to stop at a finding, and the run stopped here. The orchestrator then had this record written with the finding open. The user has not judged it.
+
+- The four Cucumber streams, the six parts of the comparison and one log hold paths of this checkout. The checkout lies in the real home folder, so its name is in them. The startup warning of Pi names its documents in `node_modules`, and stack traces name step files.
+- No path of the home folder outside the checkout was found.
+- No real credential or token was found. `password` stands only in the texts of steps, and `token=` only with invented values of the fixtures or masked.
+- The reports are local and not committed. The ledger and the other files that this plan commits hold no path of the home folder.
+- Older report folders have the same paths, among them `browser-cases.aF515Z` and `browser-cases.dOVuze`, which "Evidence" names.
+
+| Option | Cost |
+| --- | --- |
+| Accept paths of the checkout in local reports | None now. It narrows the prohibition |
+| Repeat the runs from a checkout outside the home folder | About 45 minutes, and work outside this worktree |
+| Keep the counts and name no folder | The record loses the line with the Cucumber streams, and nobody can find the reports from it |
