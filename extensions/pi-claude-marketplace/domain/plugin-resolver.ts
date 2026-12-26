@@ -1020,11 +1020,11 @@ function unsupportedKindNotes(partial: PartialResolution): string[] {
  * `unavailable`. A supported component is a kind in `supported` (skills,
  * commands, agents, workflows, hooks) or a declared MCP server that at least
  * one MCP implementation runs (D-P3-01). The notes of this arm name each
- * unsupported kind, so a row can show the kind's own reason (D-90-05). This
- * is a Pi capability gap: Claude Code installs such a plugin because it hosts
- * LSP servers and hook modules, but Pi hosts none of the plugin's components,
- * so PR-3's partially-available arm would admit an install that writes
- * nothing. D-NSC-01 sets this rule and amends PR-3.
+ * unsupported kind, so a row can show the kind's own reason (D-90-05). Claude
+ * Code installs such a plugin because it hosts LSP servers and hook modules.
+ * This extension carries none of the plugin's components, so PR-3's
+ * partially-available arm would admit an install that writes nothing.
+ * D-NSC-01 sets this rule and amends PR-3.
  *
  * `resolutionFor` keeps its per-implementation view. A plugin whose servers
  * one implementation blocks still installs a neutral record that works when

@@ -66,9 +66,8 @@ const SESSION_END_BUDGET_SECONDS = 1.5;
  * ends the session early, so a hook that ignores SIGTERM still holds it for
  * the ladder's 5 s kill grace.
  *
- * Upstream additionally lowers `MessageDisplay` to 10 s; Pi exposes no
- * render-time hook on assistant messages, so that event is not bridged and has
- * no entry here.
+ * Upstream additionally lowers `MessageDisplay` to 10 s. The bridge does not
+ * route that event, so it has no entry here.
  */
 const BLOCKING_EVENT_DEFAULT_SECONDS: Record<BucketAEvent, number | undefined> = {
   SessionStart: undefined,

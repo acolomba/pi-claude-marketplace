@@ -1,5 +1,7 @@
 # Claude Code skill hooks -- evidence
 
+This report is from 2026-12-16, with an update of 2026-12-23. The parity ledger under `docs/parity/` holds the current state.
+
 Claude Code adds a plugin skill's `hooks` to the session when you type the skill or the model calls `Skill`. Pi 1.9.1 exposes the result of a file read, so the extension uses the model's read of the staged `SKILL.md` for the second case.
 
 Under `extensions/pi-claude-marketplace/`, `domain/skill-hooks.ts` reads the event map, `orchestrators/skill-hooks.ts` starts the hooks and `bridges/hooks/skill-hook-overlay.ts` keeps them alongside the plugin's own hooks. `orchestrators/skill-hooks-entry.ts` records changes for `edge/skill-hooks.ts` to replay on reload (FMRUN-06, D-RG10-01 to D-RG10-05). See [Skill hooks](../hooks-compatibility.md#skill-hooks).

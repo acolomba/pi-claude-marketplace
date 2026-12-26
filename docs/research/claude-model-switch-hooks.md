@@ -1,5 +1,7 @@
 # Claude Code model switch hooks -- evidence
 
+This report is from 2026-12-15. The parity ledger under `docs/parity/` holds the current state.
+
 This file records what Claude Code does when the session model changes: the input of the `PostModelSwitch` and `PreModelSwitch` hooks, the sources of a switch, the matcher, the output, and when the output reaches the model. It also records what Pi 1.9.1 gives an extension when the model changes. The bridge in `extensions/pi-claude-marketplace/bridges/hooks/model-switch.ts` and the table of model names in `extensions/pi-claude-marketplace/domain/components/hooks/claude-model-names.ts` follow it (HEVT-01 to HEVT-04, D-RG3-01 to D-RG3-05).
 
 ## Source

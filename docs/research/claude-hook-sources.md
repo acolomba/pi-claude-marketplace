@@ -1,5 +1,7 @@
 # Claude Code hook sources -- evidence
 
+This report is from 2026-12-14. The parity ledger under `docs/parity/` holds the current state.
+
 This file records where Claude Code reads the hooks of a plugin, in which order, and what it does when a source is wrong. The code in `extensions/pi-claude-marketplace/domain/hooks-composition.ts` and the `strict: false` check in `extensions/pi-claude-marketplace/domain/plugin-resolver.ts` follow it (HSRC-01 to HSRC-05, D-RG2-01 to D-RG2-03).
 
 ## Source

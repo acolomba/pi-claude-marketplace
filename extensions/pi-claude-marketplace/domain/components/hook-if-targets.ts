@@ -6,13 +6,15 @@
 // `"Read(src/**)"` into "fire on Pi events {read, grep, find, ls} when the
 // event's `input.path` matches the path glob `src/**`".
 //
-// D-61-03: the five-entry closed set (Bash | PowerShell | Read | Edit |
-// Write) is the upstream-faithful permission-rule prefix list. `Grep` /
-// `Glob` / `LS` / `MultiEdit` / `NotebookEdit` are NOT upstream prefixes --
-// they are covered by `Read` (readers) and `Edit` (editors) via upstream's
-// cross-tool semantic ("Read rules apply to all built-in tools that read
-// files like Grep and Glob" -- `code.claude.com/docs/en/permissions`). The
-// `mcp__` family (literal / server-prefix) is handled separately at the
+// D-61-03: the closed set has five entries (Bash | PowerShell | Read | Edit |
+// Write). `Read` also covers Pi's other readers, and `Edit` also covers
+// `write`, as Claude Code's permission rules do ("Read rules apply to all
+// built-in tools that read files like Grep and Glob" --
+// `code.claude.com/docs/en/permissions`). Claude Code's `if` field is
+// narrower: a rule there selects only calls of the tool that it names, and
+// `Grep` and `Glob` have rules of their own. A prefix outside the set does
+// not parse here, and the hook then runs on each call that its matcher
+// selects (D-61-02). The `mcp__` family (literal / server-prefix) is handled separately at the
 // `IfPredicate` discriminated-union layer because the matching semantic
 // (`event.toolName`-based) differs from the path-and-command shape covered
 // here.
@@ -61,12 +63,12 @@ interface IfPrefixTarget {
 // ──────────────────────────────────────────────────────────────────────────
 
 /**
- * D-61-03 upstream-faithful prefix -> Pi-event-set mapping. The five keys
- * are the exact upstream permission-rule prefix tokens documented at
- * `code.claude.com/docs/en/permissions` § "Bash" / § "PowerShell" /
- * § "Read and Edit". The key order is locked (matches the architecture-test
- * introspection); the `piEvents` sets capture upstream's cross-tool
- * semantic:
+ * D-61-03 prefix -> Pi-event-set mapping. The five keys are permission-rule
+ * prefix tokens documented at `code.claude.com/docs/en/permissions` § "Bash" /
+ * § "PowerShell" / § "Read and Edit". The key order is locked (matches the
+ * architecture-test introspection); the `piEvents` sets follow the cross-tool
+ * semantic of upstream's permission rules, which upstream's `if` field does
+ * not have:
  *
  *   - `Bash`       fires on Pi `bash`.
  *   - `PowerShell` fires on Pi `powershell` (HKPS-01; upstream documents

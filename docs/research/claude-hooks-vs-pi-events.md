@@ -1,5 +1,7 @@
 # Claude Code hooks vs Pi extension events
 
+This report is from 2026-06-12, with an update of 2026-12-24. The parity ledger under `docs/parity/` holds the current state.
+
 Status: research note, not a decision. Date: 2026-06-12; amended 2026-07-31 to reconcile the `Stop`/`StopFailure` mapping with shipped behavior (see [issue-103](issue-103-stop-stopfailure-promotion.md)); amended 2026-11-15 to correct the Pi event count and the first-party hook use (see the [2026-11-15 amendment](#amendment-2026-11-15)); amended 2026-12-16 for `SubagentStart` and `SubagentStop`, which run since runtime-gaps (see the [2026-12-16 amendment](#amendment-2026-12-16)); amended 2026-12-19 for `Notification`, which runs for `idle_prompt` since runtime-gaps (see the [2026-12-19 amendment](#amendment-2026-12-19)); amended 2026-12-23 to correct the count of hook events, the note on `user_bash` and the statements about `SessionStart`, `UserPromptExpansion` and `Stop` (see the [2026-12-23 amendment](#amendment-2026-12-23)); amended 2026-12-24 for the children that run in Pi's own process, which run their own hooks now (see the [2026-12-24 amendment](#amendment-2026-12-24)). Authors: research transcript.
 
 ## Executive summary

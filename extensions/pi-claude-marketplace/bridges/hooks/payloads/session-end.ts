@@ -11,9 +11,8 @@
 // terminal and `other` in print, json, and rpc mode. Pi `reload` runs no
 // SessionEnd (D-CF5-03), so it is not an input here.
 //
-// Pi gap: Pi's `quit` does not say whether a signal caused it, so a terminal
-// quit by signal also sends `prompt_input_exit`, where upstream sends
-// `other`.
+// Pi's `quit` does not say whether a signal caused it, so a terminal quit by
+// signal also sends `prompt_input_exit`, where upstream sends `other`.
 
 import type { SessionEndReason } from "../../../domain/components/hook-events.ts";
 import type { ExtensionMode, SessionShutdownEvent } from "../../../platform/pi-api.ts";

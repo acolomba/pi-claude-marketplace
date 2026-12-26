@@ -1,5 +1,7 @@
 # Core: plugin container and Pi extension API
 
+This report is from 2026-11-11. The parity ledger under `docs/parity/` holds the current state.
+
 Scope: the cross-cutting plugin surface that the six supported component kinds depend on (Part A), and a from-scratch inventory of the Pi 1.5.2 extension API (Part B). Gap IDs: `CORE-NN` for plugin-container gaps, `PI-NN` for unused Pi capabilities.
 
 Repo state read: `features/gaps` at `fed88184`, version 0.23.0. Paths that start with `X/` mean `extensions/pi-claude-marketplace/`.

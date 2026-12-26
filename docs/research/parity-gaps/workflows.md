@@ -1,5 +1,7 @@
 # Parity gap analysis: workflows
 
+This report is from 2026-11-11, with an update of 2026-11-16. The parity ledger under `docs/parity/` holds the current state.
+
 Scope: the `workflows` component kind of Claude Code plugins, and its translation by `pi-claude-marketplace` 0.23.0 into saved scripts for `@quintinshaw/pi-dynamic-workflows`.
 
 Evidence base, all read on 2026-11-11:

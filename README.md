@@ -636,7 +636,7 @@ Bootstrap is a one-step setup. It adds the official Anthropic marketplace, `clau
 
 ### Import
 
-The `import` command adds marketplaces and plugins already defined in Claude Code settings.
+The `import` command adds the marketplaces and enabled plugins from your Claude Code settings. It skips a marketplace whose source is a single catalog file (`file`) or a catalog written in the settings themselves (`settings`), along with the plugins of that marketplace.
 
 ```text
 /claude:plugin import

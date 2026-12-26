@@ -183,7 +183,7 @@ Feature: Hook MCP tool names
       | PostToolUseFailure | first   | mcp__plugin_hook-proxy-shaped-tool-names-of-a-long-plugin_stub-server__echo | {tool use 1} | {milliseconds} | {"name":"plugin:hook-proxy-shaped-tool-names-of-a-long-plugin:stub-server","source":"plugin"} | {"text":"ping"} | Error: echo:ping | false        | {project dir} |                 | prefixed  | {project dir}      | {home}/marketplaces/fixtures/plugins/hook-proxy-shaped-tool-names-of-a-long-plugin | {agent dir}/pi-claude-marketplace/data/fixtures/hook-proxy-shaped-tool-names-of-a-long-plugin | first                  | first             | 1          | 1                         | {pi pid}   |
 
   @adapter-only
-  Scenario: With no hook that names the tool, PreToolUse hooks see the name pi-mcp-adapter shortened and PostToolUse hooks its full Claude Code name, a pi-mcp-adapter capability gap (PG-MCP-02, D-PG1-08)
+  Scenario: With no hook that names the tool, PreToolUse hooks see the name that pi-mcp-adapter shortened and PostToolUse hooks the full name, which Claude Code gives to both (PG-MCP-02, D-PG1-08)
     Given the marketplace "fixtures" is published as a dir source
     Given the marketplace "fixtures" offers these plugins:
       | name                                          | version |
@@ -208,7 +208,7 @@ Feature: Hook MCP tool names
       | PostToolUse | first   | mcp__plugin_hook-proxy-shaped-tool-names-of-a-long-plugin_stub-server__echo | {tool use 1} | {milliseconds} | {"name":"plugin:hook-proxy-shaped-tool-names-of-a-long-plugin:stub-server","source":"plugin"} | {"text":"ping"} | {"content":[{"type":"text","text":"echo:ping"}],"structuredContent":{"content":[{"type":"text","text":"echo:ping"}]}} | {project dir} |                 | prefixed-after | {project dir}      | {home}/marketplaces/fixtures/plugins/hook-proxy-shaped-tool-names-of-a-long-plugin | {agent dir}/pi-claude-marketplace/data/fixtures/hook-proxy-shaped-tool-names-of-a-long-plugin | first                  | first             | 1          | 1                         | {pi pid}   |
 
   @adapter-only
-  Scenario: With no hook that names the tool, a PostToolUseFailure hook sees the name pi-mcp-adapter shortened, a pi-mcp-adapter capability gap (PG-MCP-02, D-PG1-08)
+  Scenario: With no hook that names the tool, a PostToolUseFailure hook sees the name that pi-mcp-adapter shortened, where Claude Code gives the full name (PG-MCP-02, D-PG1-08)
     Given the marketplace "fixtures" is published as a dir source
     Given the marketplace "fixtures" offers these plugins:
       | name                                          | version |

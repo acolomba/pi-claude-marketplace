@@ -1,5 +1,7 @@
 # Claude Code agent hooks and Pi foreground delegation
 
+This report is from 2026-12-16, with an update of 2026-12-22. The parity ledger under `docs/parity/` holds the current state.
+
 An agent hook asks a model to check a rule. It can inspect files and make several model requests before it returns a verdict. Read access can disclose files outside the project. A missing verdict leaves the action unchecked.
 
 This page separates the [December 16 probes](../../.planning/milestones/runtime-gaps-phases/13-agent-hooks/13-UPSTREAM-PROBE.md), the [December 22 supplement](../../.planning/milestones/runtime-gaps-phases/13-agent-hooks/13-RESEARCH.md), installed source and [project decisions](../../.planning/PROJECT.md). All dates are in 2026. The probes used local scripted responses in isolated environments. No model account received a request.

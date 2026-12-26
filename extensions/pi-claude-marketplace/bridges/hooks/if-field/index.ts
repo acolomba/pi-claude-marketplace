@@ -287,10 +287,11 @@ const TOOL_EVENT_MEMBERS_FOR_IF = new Set<string>(TOOL_EVENTS);
  * The closed prefix set is exactly `Bash` / `PowerShell` / `Read` /
  * `Edit` / `Write` (D-61-03, HKPS-01), and `Agent` / `Task` (D-RG4-01);
  * `Grep` / `Glob` / `LS` / `MultiEdit` / `NotebookEdit` / `WebFetch` /
- * `Cd` / typos all fall open per D-61-02. Upstream's cross-tool semantic ("Read covers all
- * built-in readers; Edit covers all built-in editors") is encoded in
- * `IF_PREFIX_TARGETS`, so a `Read(src/**)` rule fires on Pi `read`,
- * `grep`, `find`, `ls` at dispatch time.
+ * `Cd` / typos all fall open per D-61-02. The cross-tool semantic of upstream's
+ * permission rules (`Read` covers all built-in readers, `Edit` all built-in
+ * editors) is encoded in `IF_PREFIX_TARGETS`, so a `Read(src/**)` rule fires
+ * on Pi `read`, `grep`, `find`, `ls` at dispatch time. In upstream's `if`
+ * field, a rule selects only calls of the tool that it names.
  */
 export function compileIfPredicate(
   rawIf: string,

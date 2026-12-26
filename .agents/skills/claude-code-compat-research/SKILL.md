@@ -35,12 +35,13 @@ pi-claude-marketplace bridges six component kinds. Parity is the goal for each:
 
 The container and lifecycle surface around them:
 
-- [Plugins reference](https://code.claude.com/docs/en/plugins-reference) -- manifest schemas, CLI commands, component specs
+- [Plugin manifest reference](https://code.claude.com/docs/en/plugins/manifest-reference) -- the fields of `plugin.json`, the paths, and the variables. The old address `plugins-reference` answers with a redirect, which `curl -f` without `-L` takes for an empty success.
+- [Plugin components](https://code.claude.com/docs/en/plugins/components) and the [plugin CLI reference](https://code.claude.com/docs/en/plugins/cli-reference) -- what each kind does, and the `claude plugin` commands
 - [Plugin marketplaces](https://code.claude.com/docs/en/plugin-marketplaces) -- marketplace format, hosting, distribution
 - [Settings](https://code.claude.com/docs/en/settings) and [the .claude directory](https://code.claude.com/docs/en/claude-directory) -- where enablement and scope state live
 - [Environment variables](https://code.claude.com/docs/en/env-vars)
 
-Kinds this project deliberately does not bridge -- `lspServers`, `monitors`, `themes`, `outputStyles`, `channels`, `settings`, `syntaxHighlighting`, `mod` (a hooks module that a hooks file declares in `modules`), and `binaries` (counted only for Claude Code's official marketplaces) -- still need research when a phase proposes adopting one or when you need to confirm the classification still holds. `domain/unsupported-components.ts` keeps both sets closed, and a kind in neither set is silently ignored, so a new upstream component kind is a compatibility bug waiting to happen.
+Three kinds are in scope and not built yet: `outputStyles`, `monitors`, and `channels` (D-CPL-02). The maintainer declined `lspServers`, `themes`, and `mod` (a hooks module that a hooks file declares in `modules`) in the same decision. The rows of the [parity ledger](../../../docs/parity/README.md) say what holds for `settings`, `syntaxHighlighting`, and `binaries` (counted only for Claude Code's official marketplaces). Research a kind when a phase proposes adopting it or when you need to confirm the classification still holds. `domain/unsupported-components.ts` keeps both sets closed, and a kind in neither set is silently ignored, so a new upstream component kind is a compatibility bug waiting to happen.
 
 The [documentation index](https://code.claude.com/docs/llms.txt) routes anything not listed here. Read only the pages the phase needs.
 
@@ -49,8 +50,9 @@ The [documentation index](https://code.claude.com/docs/llms.txt) routes anything
 1. **The installed binary.** Documentation states the contract; the binary holds the exact tables, defaults, and closed sets. `grep -oa '<pattern>' ~/.local/share/claude/versions/<version>/claude` settles what the prose leaves open -- which variables are read, how a name is parsed, what a closed set contains. Record the version you grepped.
 2. **Official documentation**, discovered through the index rather than from a remembered URL.
 3. **The [CHANGELOG](https://github.com/anthropics/claude-code/blob/main/CHANGELOG.md)**, when the question is *when* a behavior changed or whether installed plugins predate it.
-4. **Upstream-produced artifacts** -- official marketplace examples, installed plugins, generated manifests. An artifact proves what that artifact does, not what Claude Code guarantees; keep the distinction in the record.
-5. **A sandboxed probe**, only once the four above leave the question open.
+4. **The types of the [Agent SDK](https://code.claude.com/docs/en/agent-sdk/typescript)** (`@anthropic-ai/claude-agent-sdk`), the best source for the input and output fields of hooks. They are generated with a release of Claude Code, so record the package version.
+5. **Upstream-produced artifacts** -- official marketplace examples, installed plugins, generated manifests. An artifact proves what that artifact does, not what Claude Code guarantees; keep the distinction in the record.
+6. **A sandboxed probe**, only once the five above leave the question open.
 
 `claude plugin validate <path>`, `claude plugin details <name>`, and `claude plugin eval` answer many questions outright and need no sandbox.
 

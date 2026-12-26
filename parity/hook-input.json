@@ -412,7 +412,7 @@
         "features/hook/tool-use.feature :: File result hooks receive the facts Pi supplies for Read",
         "features/hook/tool-use.feature :: File result hooks receive the facts Pi supplies for Write",
         "features/hook/tool-use.feature :: Search result hooks receive emitted facts and truncation for Grep",
-        "features/hook/tool-use.feature :: A Bash result hook receives combined output without invented streams for Bash",
+        "features/hook/tool-use.feature :: A Bash result hook receives the output of the command in structuredContent, where Claude Code gives it in stdout",
         "features/hook/tool-use.feature :: Every edit result hook receives the same actual batch result"
       ],
       "limits": [
@@ -458,7 +458,7 @@
         "features/hook/tool-use.feature :: File result hooks receive the facts Pi supplies for Read",
         "features/hook/tool-use.feature :: File result hooks receive the facts Pi supplies for Write",
         "features/hook/tool-use.feature :: Search result hooks receive emitted facts and truncation for Grep",
-        "features/hook/tool-use.feature :: A Bash result hook receives combined output without invented streams for Bash",
+        "features/hook/tool-use.feature :: A Bash result hook receives the output of the command in structuredContent, where Claude Code gives it in stdout",
         "features/hook/tool-use.feature :: An MCP redaction removes original structured data and details"
       ],
       "limits": [
@@ -618,7 +618,7 @@
       "state": "shipped-with-limit",
       "scenarios": [
         "features/hook/tool-failure.feature :: A failed MCP result ignores both replacement fields",
-        "features/hook/mcp-tool-names.feature :: With no hook that names the tool, a PostToolUseFailure hook sees the name pi-mcp-adapter shortened, a pi-mcp-adapter capability gap (PG-MCP-02, D-PG1-08)"
+        "features/hook/mcp-tool-names.feature :: With no hook that names the tool, a PostToolUseFailure hook sees the name that pi-mcp-adapter shortened, where Claude Code gives the full name (PG-MCP-02, D-PG1-08)"
       ],
       "limits": [
         {
@@ -659,7 +659,7 @@
       "scenarios": [
         "features/hook/tool-failure.feature :: A failed Read hook receives a Claude file input",
         "features/hook/tool-failure.feature :: A failed MCP result ignores both replacement fields",
-        "features/hook/mcp-tool-names.feature :: With no hook that names the tool, a PostToolUseFailure hook sees the name pi-mcp-adapter shortened, a pi-mcp-adapter capability gap (PG-MCP-02, D-PG1-08)"
+        "features/hook/mcp-tool-names.feature :: With no hook that names the tool, a PostToolUseFailure hook sees the name that pi-mcp-adapter shortened, where Claude Code gives the full name (PG-MCP-02, D-PG1-08)"
       ],
       "limits": [
         {
@@ -743,7 +743,7 @@
       "state": "shipped-with-limit",
       "scenarios": [
         "features/hook/mcp-tool-names.feature :: A hook of a plugin MCP tool receives the server's name and source",
-        "features/hook/mcp-tool-names.feature :: With no hook that names the tool, PreToolUse hooks see the name pi-mcp-adapter shortened and PostToolUse hooks its full Claude Code name, a pi-mcp-adapter capability gap (PG-MCP-02, D-PG1-08)"
+        "features/hook/mcp-tool-names.feature :: With no hook that names the tool, PreToolUse hooks see the name that pi-mcp-adapter shortened and PostToolUse hooks the full name, which Claude Code gives to both (PG-MCP-02, D-PG1-08)"
       ],
       "limits": [
         {
@@ -793,7 +793,7 @@
         "features/hook/tool-use.feature :: A PreToolUse hook runs once for a scripted bash call with Claude's tool name and input",
         "features/hook/tool-use.feature :: A Glob hook rewrites the search pattern",
         "features/hook/mcp-tool-names.feature :: A hook of a plugin MCP tool receives the server's name and source",
-        "features/hook/mcp-tool-names.feature :: With no hook that names the tool, PreToolUse hooks see the name pi-mcp-adapter shortened and PostToolUse hooks its full Claude Code name, a pi-mcp-adapter capability gap (PG-MCP-02, D-PG1-08)",
+        "features/hook/mcp-tool-names.feature :: With no hook that names the tool, PreToolUse hooks see the name that pi-mcp-adapter shortened and PostToolUse hooks the full name, which Claude Code gives to both (PG-MCP-02, D-PG1-08)",
         "features/hook/mcp-tool-names.feature :: A hook on a built-in tool matches the server as Pi registered it and sees the tool segment folded (MHK-01, D-MB-08)"
       ],
       "limits": [

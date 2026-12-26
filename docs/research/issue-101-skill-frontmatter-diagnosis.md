@@ -1,5 +1,7 @@
 # Issue #101 -- Pi-incompatible `SKILL.md` frontmatter: diagnosis and design
 
+This report is from 2026-07-24. The parity ledger under `docs/parity/` holds the current state.
+
 Status: diagnosis complete, not implemented. No code changed. Reported by: fank (Florian Kinder). Investigated 2026-07-24.
 
 ## Summary
