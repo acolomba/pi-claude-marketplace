@@ -195,7 +195,7 @@ Each of these decisions gives a reason that the second reading found wrong. `02-
 | D-PG10-19 | Our use of the defaults of `userConfig` is more than Claude Code does. | This holds for hooks only. |
 | D-PG4-11/12 | It quotes the old note about a restricted workflow agent. | The note has other words now (see "Texts that a user sees"). |
 
-The section about the milestone v1.13 of PROJECT.md has five more such lines, which have no ID: about `Notification` and the permission events, `Elicitation` and `ElicitationResult`, `WorktreeCreate` and `WorktreeRemove`, `TeammateIdle`, and `InstructionsLoaded`. Each one says that a package must change first. The second reading found a way without that. They stand in a closed milestone.
+The section about the milestone v1.13 of PROJECT.md has five more such lines, which have no ID: about `Notification` and the permission events, `Elicitation` and `ElicitationResult`, `WorktreeCreate` and `WorktreeRemove`, `TeammateIdle`, and `InstructionsLoaded`. Each one says that a package must change first. The second reading found a way without that. They stand in a closed milestone, and a line above them now says that they are out of date.
 
 ## Texts that a user sees
 
@@ -251,14 +251,14 @@ One text of the program is still wrong, and this phase did not change it. When a
 
 ## What waits
 
-**To do:** nothing. The closed form of the gate refuses 1009 rows and limits today. The milestone can close when it refuses none.
+**To do:** nothing. The closed form of the gate refuses 1011 rows and limits today. The milestone can close when it refuses none.
 
 | What they wait for | Rows | Limits | Together |
 | --- | ---: | ---: | ---: |
 | An answer of yours (PLDG-09) | 141 | 77 | 218 |
 | A requirement of an area, built in its phase | 521 | 104 | 625 |
-| A limit that nobody planned to close yet, for Phase 24 (PLDG-07) | 0 | 141 | 141 |
+| A limit that nobody planned to close yet, for Phase 24 (PLDG-07) | 0 | 143 | 143 |
 | A scenario, in Phase 24 (PLDG-10) | 25 | 0 | 25 |
-| **Together** | 687 | 322 | 1009 |
+| **Together** | 687 | 324 | 1011 |
 
 `waits` in `02-MAP.json` has the number for each requirement.

@@ -5048,7 +5048,7 @@
     },
     "hook.type.mcp_tool": {
       "seed": "shipped",
-      "now": "shipped-with-limit PLDG-09",
+      "now": "shipped-with-limit PLDG-07 PLDG-09",
       "reason": "Three differences that come from pi-mcp-adapter and from the load order. The decision behind them, D-RG14-05, waits for a review, so it cannot be the reason."
     },
     "hook.variable.CLAUDE_PROJECT_DIR": {
@@ -6383,7 +6383,7 @@
     },
     "PLDG-07": {
       "rows": 0,
-      "limits": 141
+      "limits": 143
     },
     "PLDG-09": {
       "rows": 141,

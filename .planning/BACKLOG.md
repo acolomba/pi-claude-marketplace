@@ -2358,7 +2358,7 @@ with it, not worked around.
 
 ## ~~HKMS-01: the two new model-switch hook events (`PreModelSwitch`, `PostModelSwitch`)~~ -- CLOSED
 
-Closed 2026-12-15 by runtime-gaps Phase 3 (D-RG3-01 to D-RG3-05, HEVT-01 to HEVT-04). `PostModelSwitch` runs on Pi's `model_select` event and after the `SessionStart` hooks of a resumed session. Its matcher reads Claude Code 2.1.346's name of the new model, so the matcher question below is settled for parity (D-RG3-01), and a matcher that matches no name is reported at install (D-RG3-02). Its output reaches the next request, which corrects the claim below that the output is ignored: that was true of 2.1.251 only. `PreModelSwitch` stays a named Pi gap: Pi has no event before a model change that a handler can cancel. Under D-RG-02 the project drafts no request to Pi, so the paragraph below about an upstream request is out of date. The sources that Pi never reports (`picker` for the model selector, and `auto`) are Pi gaps too. The evidence is `docs/research/claude-model-switch-hooks.md`, and the table refresh is HKMS-02. The original note follows.
+Closed 2026-12-15 by runtime-gaps Phase 3 (D-RG3-01 to D-RG3-05, HEVT-01 to HEVT-04). `PostModelSwitch` runs on Pi's `model_select` event and after the `SessionStart` hooks of a resumed session. Its matcher reads Claude Code 2.1.346's name of the new model, so the matcher question below is settled for parity (D-RG3-01), and a matcher that matches no name is reported at install (D-RG3-02). Its output reaches the next request, which corrects the claim below that the output is ignored: that was true of 2.1.251 only. `PreModelSwitch` does not run yet: Pi has no event before a model change that a handler can cancel, but the extension can put the model back after `model_select` (corrected 2026-12-26, PHEV-06, row `hook.event.PreModelSwitch`). Under D-RG-02 the project drafts no request to Pi, so the paragraph below about an upstream request is out of date. The sources that Pi never reports (`picker` for the model selector, and `auto`) are Pi gaps too. The evidence is `docs/research/claude-model-switch-hooks.md`, and the table refresh is HKMS-02. The original note follows.
 
 **Reviewed 2026-12-13** (backlog review). Partly covered. The docs half is done: `docs/hooks-compatibility.md` has a row for both events ("not bridged yet (HKMS-01)"). Open: the `PostModelSwitch` admission. `docs/research/claude-hooks-vs-pi-events.md` still says that `model_select` has no analog, while `pi-code` and `@anthara/pi-claude` both run `PostModelSwitch` on Pi's `model_select` event (their READMEs, 2026-12-13).
 
@@ -2398,7 +2398,7 @@ Two gaps to decide, neither blocking:
   `⚠`. The alternative -- pass the matcher through as a regex against
   `model.id` -- buys partial fidelity at the price of a silent never-fire.
 
-**`PreModelSwitch` is blocked on upstream Pi.** `model_select` fires after the
+**`PreModelSwitch` is blocked on upstream Pi.** (Corrected 2026-12-26: it is not blocked, see the ledger row `hook.event.PreModelSwitch` and PHEV-06.) `model_select` fires after the
 change and cannot cancel, and Pi has no before-model-switch event. The
 cancelable shape already exists next door (`session_before_switch`,
 `session_before_fork`, and `session_before_compact` all take
@@ -5364,7 +5364,7 @@ Noted 2026-11-08 (behavioral-gaps Phase 2). two live Pi processes in one scope s
 
 ## ASYNCMIDTURN-01: Claude Code may attach a finished plain async hook's answer at a tool boundary of a running turn
 
-Noted 2026-11-08 (behavioral-gaps Phase 2). Claude Code may attach a finished plain async hook's answer at a tool boundary of a running turn; the bridge waits for the next prompt (Pi has no lane that does not continue the turn).
+Noted 2026-11-08 (behavioral-gaps Phase 2). Claude Code may attach a finished plain async hook's answer at a tool boundary of a running turn; the bridge waits for the next prompt (Pi has no lane that does not continue the turn). Corrected 2026-12-26: Pi can add the answer to a running turn, and PHIO-11 plans it (row `hook.handler.command.async`).
 
 ## ASYNCSANITIZE-01: Claude Code collapses whitespace and caps the length of the summary, redacts some keys, and escapes a trailing `<` in the body
 

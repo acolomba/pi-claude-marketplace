@@ -1259,6 +1259,8 @@ meets the TypeScript unit testing guidelines.
 
 **Out of scope for v1.13:**
 
+*Corrected 2026-12-26: a second reading found a way without a change to Pi or a companion for the events below that this list calls blocked, and for `InstructionsLoaded`, `ConfigChange`, and `Setup`. `docs/parity/hook-events.md` holds their state.*
+
 Four distinct categories of unsupported Claude hook events. All cause plugin `(unavailable) {unsupported hooks}` when referenced by a plugin's `hooks.json`:
 
 - **Deferred to v1.14+ for engineering reasons (8 events):**
@@ -1674,7 +1676,8 @@ the 36 json-output requirements in
   pi-subagents runs, a workflow's child too; every output of the hook is
   ignored; a matcher that cannot match `idle_prompt` shows `{hook matcher
   mismatch}` and installs without `--partial`; one variable sets the delay;
-  and every other notification type stays a named Pi gap -- runtime-gaps
+  and no other notification type runs yet (corrected 2026-12-26: most can
+  run, see the ledger rows `hook.notification.*`) -- runtime-gaps
   Phase 9 (HEVT-09, settled autonomously, pending the maintainer's review)
 - ✓ Tool hooks that name `Agent` or `Task` run on a call of pi-subagents' own
   `subagent` tool with Claude Code's field names, and `SubagentStart` and
@@ -1689,7 +1692,8 @@ the 36 json-output requirements in
   Claude Code's model name; their text goes with the next request, the last
   switch wins, and a switch holds one prompt for at most 5 seconds; a matcher
   that matches no model name is reported as `{hook matcher mismatch}`; and
-  `PreModelSwitch` is a named Pi gap -- runtime-gaps Phase 3 (HEVT-01..04)
+  `PreModelSwitch` does not run yet (corrected 2026-12-26: it is no Pi gap,
+  PHEV-06 plans it) -- runtime-gaps Phase 3 (HEVT-01..04)
 - ✓ A plugin's hooks are one composed value of `hooks/hooks.json`, the `hooks`
   field of `plugin.json` (a path, an inline object, or an array of either),
   and the inline `hooks` of the marketplace entry, merged in Claude Code

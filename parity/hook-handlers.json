@@ -1085,6 +1085,14 @@
         {
           "text": "When the user sets `approveTools` for a server, pi-mcp-adapter also asks about the call of a hook. Claude Code skips such rules for a hook.",
           "requirement": "PLDG-09"
+        },
+        {
+          "text": "When pi-mcp-adapter starts with no saved list of tools, a call can fail after 30 seconds while another server hangs.",
+          "requirement": "PLDG-07"
+        },
+        {
+          "text": "After a failed connection, pi-mcp-adapter refuses each call to that server for 60 seconds.",
+          "requirement": "PLDG-07"
         }
       ],
       "note": "It needs pi-mcp-adapter. The scenarios run with pi-mcp-adapter only.",

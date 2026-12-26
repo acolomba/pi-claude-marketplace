@@ -604,7 +604,7 @@
     },
     {
       "id": "workflow.meta.whenToUse",
-      "capability": "Says for what tasks the workflow is right.",
+      "capability": "Says for what tasks the workflow is right, so that the model, which knows the installed workflows, can choose it.",
       "state": "open",
       "requirement": "PWFL-04",
       "note": "Today the workflow engine does not read the key, and the model does not learn which workflows are installed.",
