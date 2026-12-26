@@ -4,9 +4,84 @@
     "parity/settings-and-variables.json"
   ],
   "rows": {
+    "env.var.CLAUDE_ASYNC_AGENT_STALL_TIMEOUT_MS": {
+      "research": [
+        "N-34"
+      ]
+    },
+    "env.var.CLAUDE_CODE_DISABLE_BACKGROUND_TASKS": {
+      "research": [
+        "FK-05"
+      ]
+    },
+    "env.var.CLAUDE_CODE_DISABLE_BUNDLED_SKILLS": {
+      "research": [
+        "N-17"
+      ]
+    },
     "env.var.CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": {
       "research": [
         "N-12"
+      ]
+    },
+    "env.var.CLAUDE_CODE_DISABLE_OFFICIAL_MARKETPLACE_AUTOINSTALL": {
+      "research": [
+        "N-11"
+      ]
+    },
+    "env.var.CLAUDE_CODE_DISABLE_ULTRATHINK": {
+      "research": [
+        "BD-21"
+      ]
+    },
+    "env.var.CLAUDE_CODE_DISABLE_WORKFLOWS": {
+      "research": [
+        "N-31"
+      ]
+    },
+    "env.var.CLAUDE_CODE_ENABLE_BACKGROUND_PLUGIN_REFRESH": {
+      "research": [
+        "N-10"
+      ]
+    },
+    "env.var.CLAUDE_CODE_EXPERIMENTAL_MCP_EVENTS": {
+      "research": [
+        "N-29"
+      ]
+    },
+    "env.var.CLAUDE_CODE_MCP_ALLOWLIST_ENV": {
+      "research": [
+        "N-25"
+      ]
+    },
+    "env.var.CLAUDE_CODE_MCP_AUTO_BACKGROUND_MS": {
+      "research": [
+        "N-24"
+      ]
+    },
+    "env.var.CLAUDE_CODE_MCP_STARTUP_WAIT_MS": {
+      "research": [
+        "N-27"
+      ]
+    },
+    "env.var.CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT": {
+      "research": [
+        "N-20"
+      ]
+    },
+    "env.var.CLAUDE_CODE_PLUGIN_CACHE_DIR": {
+      "research": [
+        "N-04"
+      ]
+    },
+    "env.var.CLAUDE_CODE_PLUGIN_DIRS": {
+      "research": [
+        "N-05"
+      ]
+    },
+    "env.var.CLAUDE_CODE_PLUGIN_DIR_WATCH": {
+      "research": [
+        "N-06"
       ]
     },
     "env.var.CLAUDE_CODE_PLUGIN_GIT_TIMEOUT_MS": {
@@ -25,6 +100,16 @@
       ],
       "thin": "An update of an installed plugin with the variable set is in no scenario."
     },
+    "env.var.CLAUDE_CODE_PLUGIN_SEED_DIR": {
+      "research": [
+        "N-07"
+      ]
+    },
+    "env.var.CLAUDE_CODE_SUBAGENT_MODEL": {
+      "research": [
+        "AR-14"
+      ]
+    },
     "env.var.CLAUDE_CODE_SYNC_PLUGIN_INSTALL": {
       "research": [
         "N-08"
@@ -33,6 +118,21 @@
       "now": "open PLDG-09",
       "reason": "Nothing reads the variable, and the method keeps such a row out of the works states. PCMD-06 names only the variable that limits the wait.",
       "settled": "Read the entry of the variable in env-vars and searched the extension for its name: no reader. With autoapply on, the load installs before the first message (index.ts, resources_discover), whatever the variable says."
+    },
+    "env.var.CLAUDE_CODE_SYNC_PLUGIN_INSTALL_TIMEOUT_MS": {
+      "research": [
+        "N-09"
+      ]
+    },
+    "env.var.CLAUDE_CODE_WORKFLOW_MAX_CONCURRENT_AGENTS": {
+      "research": [
+        "N-32"
+      ]
+    },
+    "env.var.CLAUDE_CODE_WORKFLOW_PREFIX_STAGGER_MS": {
+      "research": [
+        "N-33"
+      ]
     },
     "env.var.CLAUDE_CONFIG_DIR": {
       "research": [
@@ -46,6 +146,19 @@
     "env.var.DISABLE_AUTOUPDATER": {
       "research": [
         "N-13"
+      ]
+    },
+    "env.var.DISABLE_UPDATES": {
+      "research": [
+        "N-15"
+      ],
+      "seed": "open PCMD-06",
+      "now": "shipped",
+      "reason": "The seed waits for PCMD-06, but passEnabled in orchestrators/marketplace/background-update.ts reads the variable. Its effect on plugins is the background update only (plugins/loading#when-auto-update-runs). The new outline proves it."
+    },
+    "env.var.ENABLE_CLAUDEAI_MCP_SERVERS": {
+      "research": [
+        "N-30"
       ]
     },
     "env.var.ENABLE_TOOL_SEARCH": {
@@ -69,6 +182,36 @@
       "now": "open PMCP-09",
       "reason": "A search of the extension and of the three installed companions for the variable found no reader. Another setting with a like effect does not make the variable work."
     },
+    "env.var.MAX_STRUCTURED_OUTPUT_RETRIES": {
+      "research": [
+        "N-35"
+      ]
+    },
+    "env.var.MCP_CLIENT_SECRET": {
+      "research": [
+        "N-26"
+      ]
+    },
+    "env.var.MCP_CONNECTION_NONBLOCKING": {
+      "research": [
+        "N-27"
+      ]
+    },
+    "env.var.MCP_CONNECT_TIMEOUT_MS": {
+      "research": [
+        "N-27"
+      ]
+    },
+    "env.var.MCP_DISCOVERY_CACHE": {
+      "research": [
+        "N-28"
+      ]
+    },
+    "env.var.MCP_OAUTH_CALLBACK_PORT": {
+      "research": [
+        "N-26"
+      ]
+    },
     "env.var.MCP_PROTOCOL_NEGOTIATION": {
       "research": [
         "N-23"
@@ -77,6 +220,11 @@
       "now": "open PLDG-09",
       "reason": "A search of the extension and of the three installed companions for the variable found no reader. Another setting with a like effect does not make the variable work."
     },
+    "env.var.MCP_REMOTE_SERVER_CONNECTION_BATCH_SIZE": {
+      "research": [
+        "N-27"
+      ]
+    },
     "env.var.MCP_SDK_GENERATION": {
       "research": [
         "N-23"
@@ -84,6 +232,57 @@
       "seed": "shipped-with-limit PLDG-09",
       "now": "open PLDG-09",
       "reason": "A search of the extension and of the three installed companions for the variable found no reader. Another setting with a like effect does not make the variable work."
+    },
+    "env.var.MCP_SERVER_CONNECTION_BATCH_SIZE": {
+      "research": [
+        "N-27"
+      ]
+    },
+    "env.var.MCP_TIMEOUT": {
+      "research": [
+        "N-18"
+      ]
+    },
+    "env.var.MCP_TOOL_TIMEOUT": {
+      "research": [
+        "N-19"
+      ]
+    },
+    "env.var.SLASH_COMMAND_TOOL_CHAR_BUDGET": {
+      "research": [
+        "DN-18"
+      ]
+    },
+    "setting.key.allowAllClaudeAiMcps": {
+      "research": [
+        "G-31"
+      ]
+    },
+    "setting.key.allowClaudeInChromeWithManagedMcp": {
+      "research": [
+        "G-31"
+      ]
+    },
+    "setting.key.allowManagedHooksOnly": {
+      "research": [
+        "SRC-18",
+        "G-20"
+      ]
+    },
+    "setting.key.allowManagedMcpServersOnly": {
+      "research": [
+        "G-18"
+      ]
+    },
+    "setting.key.allowManagedModsOnly": {
+      "research": [
+        "G-16"
+      ]
+    },
+    "setting.key.allowedChannelPlugins": {
+      "research": [
+        "G-12"
+      ]
     },
     "setting.key.allowedHttpHookUrls": {
       "research": [
@@ -94,6 +293,16 @@
       "reason": "The rules are the same, but only the config files of this extension count, and import does not copy the list. D-RG11-02 says so, and the maintainer confirmed it.",
       "thin": "That a list in the settings of Claude Code has no effect is read from the code and is in no scenario."
     },
+    "setting.key.allowedMcpServers": {
+      "research": [
+        "G-18"
+      ]
+    },
+    "setting.key.appendPlugins": {
+      "research": [
+        "G-15"
+      ]
+    },
     "setting.key.autoUpdate": {
       "research": [
         "G-03"
@@ -102,6 +311,63 @@
       "now": "shipped-with-limit PLDG-07 PLDG-09",
       "reason": "Import does not copy the value (orchestrators/import/marketplaces.ts). The update runs again after each reload (docs/env-vars.md). D-PL8-02 is about that, but the gate refuses it, because nobody confirmed it. So the limit names PLDG-09.",
       "thin": "The second update after a reload is read from the code and the page and is in no scenario."
+    },
+    "setting.key.blockedMarketplaces": {
+      "research": [
+        "G-06"
+      ]
+    },
+    "setting.key.channelsEnabled": {
+      "research": [
+        "G-13"
+      ]
+    },
+    "setting.key.deniedMcpServers": {
+      "research": [
+        "G-18"
+      ]
+    },
+    "setting.key.desktopMcpServersListScope": {
+      "research": [
+        "G-31"
+      ]
+    },
+    "setting.key.disableAllHooks": {
+      "research": [
+        "SRC-17",
+        "G-21"
+      ]
+    },
+    "setting.key.disableBundledSkills": {
+      "research": [
+        "G-28"
+      ]
+    },
+    "setting.key.disableClaudeAiConnectors": {
+      "research": [
+        "G-31"
+      ]
+    },
+    "setting.key.disableCommandPluginSources": {
+      "research": [
+        "G-07"
+      ]
+    },
+    "setting.key.disableDirectMcpSkills": {
+      "research": [
+        "G-19"
+      ]
+    },
+    "setting.key.disableSideloadFlags": {
+      "research": [
+        "G-11"
+      ]
+    },
+    "setting.key.disableSkillShellExecution": {
+      "research": [
+        "BD-22",
+        "G-22"
+      ]
     },
     "setting.key.disableWorkflows": {
       "research": [
@@ -121,6 +387,16 @@
       "reason": "Nothing reads the list. It is kept for each project, and the field of an entry in mcp-adapter.json is another place that counts for the scope of the plugin.",
       "settled": "Read mcp#disable-a-server-without-removing-it and docs/mcp-compatibility.md, sections about the user's own values of an entry and about Pi's /mcp manager."
     },
+    "setting.key.disabledMcpjsonServers": {
+      "research": [
+        "G-31"
+      ]
+    },
+    "setting.key.enableAllProjectMcpServers": {
+      "research": [
+        "G-31"
+      ]
+    },
     "setting.key.enableWorkflows": {
       "research": [
         "G-25"
@@ -129,6 +405,11 @@
       "now": "open PLDG-09",
       "reason": "Nothing reads the setting. PWFL-01 names only the variable CLAUDE_CODE_DISABLE_WORKFLOWS.",
       "settled": "Read settings-reference#enableworkflows and searched the extension for the name: no reader."
+    },
+    "setting.key.enabledMcpjsonServers": {
+      "research": [
+        "G-31"
+      ]
     },
     "setting.key.enabledPlugins": {
       "research": [
@@ -156,6 +437,93 @@
       "now": "shipped-with-limit D-RG11-02",
       "reason": "As allowedHttpHookUrls.",
       "thin": "That a list in the settings of Claude Code has no effect is read from the code and is in no scenario."
+    },
+    "setting.key.managedMcpServers": {
+      "research": [
+        "G-31"
+      ]
+    },
+    "setting.key.outputStyle": {
+      "research": [
+        "G-24"
+      ]
+    },
+    "setting.key.pluginConfigs": {
+      "research": [
+        "G-04"
+      ]
+    },
+    "setting.key.pluginRedirects": {
+      "research": [
+        "G-17"
+      ]
+    },
+    "setting.key.pluginSuggestionMarketplaces": {
+      "research": [
+        "G-08"
+      ]
+    },
+    "setting.key.pluginTrustMessage": {
+      "research": [
+        "G-09"
+      ]
+    },
+    "setting.key.prependPlugins": {
+      "research": [
+        "G-14"
+      ]
+    },
+    "setting.key.skillListingBudgetFraction": {
+      "research": [
+        "DN-18"
+      ]
+    },
+    "setting.key.skillListingMaxDescChars": {
+      "research": [
+        "DN-18"
+      ]
+    },
+    "setting.key.skillOverrides": {
+      "research": [
+        "G-23"
+      ]
+    },
+    "setting.key.statusLine": {
+      "research": [
+        "F-25"
+      ],
+      "settled": "Read the page statusline, which names no plugin, and docs/research/parity-gaps/core.md, U1.10: only agent and subagentStatusLine take effect in the settings of a plugin. The list of allowed keys was then read as text in a program file of Claude Code on this computer, version 2.1.141, without starting it: agent and subagentStatusLine. The changelog after that version names no new key."
+    },
+    "setting.key.strictKnownMarketplaces": {
+      "research": [
+        "G-05"
+      ]
+    },
+    "setting.key.strictPluginOnlyCustomization": {
+      "research": [
+        "DN-20",
+        "G-10"
+      ]
+    },
+    "setting.key.syncClaudeAiPlugins": {
+      "research": [
+        "G-29"
+      ]
+    },
+    "setting.key.syncClaudeAiSkills": {
+      "research": [
+        "G-29"
+      ]
+    },
+    "setting.key.workflowKeywordTriggerEnabled": {
+      "research": [
+        "G-26"
+      ]
+    },
+    "setting.key.workflowSizeGuideline": {
+      "research": [
+        "G-27"
+      ]
     }
   },
   "noRow": {}
