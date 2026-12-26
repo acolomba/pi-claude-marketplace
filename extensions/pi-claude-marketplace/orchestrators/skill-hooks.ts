@@ -19,7 +19,7 @@ import { readSkillRecord } from "../bridges/skills/skill-names.ts";
 import { forkFrontmatterOf } from "../domain/fork-plan.ts";
 import { assertSafeName } from "../domain/name.ts";
 import { asAbsolutePluginRoot } from "../domain/plugin-root.ts";
-import { isRecordedButDisabled, loadState, recordedOptionsOf } from "../persistence/state-io.ts";
+import { isRecordedButDisabled, loadState } from "../persistence/state-io.ts";
 import { getAgentDir, parseFrontmatter } from "../platform/pi-api.ts";
 import { hookDebugLog } from "../shared/debug-log.ts";
 import { assertPathInside } from "../shared/path-safety.ts";
@@ -264,7 +264,6 @@ async function startInScope(
     pluginId: owner.pluginId,
     skill: start.skill,
     resolvedSource: asAbsolutePluginRoot(owner.plugin.resolvedSource),
-    options: recordedOptionsOf(owner.plugin),
     hooks: start.hooks,
     cwd: ctx.cwd,
     drops,

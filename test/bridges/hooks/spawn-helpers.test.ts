@@ -464,6 +464,53 @@ describe("planSpawn", () => {
     });
   }
 
+  for (const { name, entry } of [
+    { name: "a plugin that declares no options", entry: execEntry("", []) },
+    { name: "a plugin with a refused option", entry: refusedExecEntry("", []) },
+    {
+      name: "a record whose options do not parse",
+      entry: {
+        ...execEntry("", []),
+        options: { ...resolveOptions({}), unreadable: true },
+      } satisfies RoutingEntry,
+    },
+  ]) {
+    test(`D-PO1-04: leaves option names as written in a skill's exec-form hook of ${name}`, () => {
+      // arrange
+      const skillEntry: RoutingEntry = {
+        ...entry,
+        origin: SKILL_ORIGIN,
+        handlerDecl: {
+          type: "command",
+          command: "${CLAUDE_PLUGIN_ROOT}/${user_config.count}",
+          args: ["${user_config.count}", "$CLAUDE_PLUGIN_OPTION_COUNT", 7],
+        },
+      };
+
+      // act
+      const spawnPlan = planSpawn(skillEntry, PATH_VARS);
+
+      // assert
+      assert.deepStrictEqual(spawnPlan, {
+        command: "/p/${user_config.count}",
+        args: ["${user_config.count}", "$CLAUDE_PLUGIN_OPTION_COUNT", "7"],
+        shell: false,
+      });
+    });
+
+    test(`D-PO1-04: leaves option names as written in a skill's shell-form hook of ${name}`, () => {
+      // arrange
+      const command = "run ${user_config.count} $CLAUDE_PLUGIN_OPTION_COUNT";
+      const skillEntry: RoutingEntry = { ...shellForm(entry, command), origin: SKILL_ORIGIN };
+
+      // act
+      const spawnPlan = planSpawn(skillEntry, PATH_VARS);
+
+      // assert
+      assert.deepStrictEqual(spawnPlan, { command, args: [], shell: true });
+    });
+  }
+
   test("fills the path variables into an exec-form command with no arguments", () => {
     // arrange
     const entry = execEntry("${CLAUDE_PLUGIN_ROOT}/hooks/a.sh", []);

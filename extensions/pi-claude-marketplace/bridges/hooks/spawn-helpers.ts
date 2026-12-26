@@ -61,13 +61,14 @@ export interface SpawnPlan {
  * value is never rescanned for path variables.
  *
  * D-PG10-10 / D-PG10-21: then each `${user_config.KEY}` of those same fields
- * gets the option's value from `entry.options`, as Claude Code does
- * for every plugin hook, also one whose plugin declares no `userConfig`. This
- * second pass reads the first pass's output, so an option reference that a
- * path value holds is filled too, as upstream runs its option pass after the
- * path variables; an option value is never rescanned. A key with no value
- * fails the run with `UnsetPluginOptionError` (D-PG10-08). Any other `${...}`
- * stays literal. A non-string element is passed as its JSON text.
+ * gets the option's value from `entry.options`, as Claude Code does for every
+ * hook that a plugin's hooks files declare, also one whose plugin declares no
+ * `userConfig`. This second pass reads the first pass's output, so an option
+ * reference that a path value holds is filled too, as upstream runs its option
+ * pass after the path variables; an option value is never rescanned. A key
+ * with no value fails the run with `UnsetPluginOptionError` (D-PG10-08). Any
+ * other `${...}` stays literal. A non-string element is passed as its JSON
+ * text.
  *
  * The shell-form command is never rewritten: the shell expands the variables
  * from the environment, and its quoting decides where. A shell-form command
@@ -85,6 +86,10 @@ export interface SpawnPlan {
  * `UnreadablePluginOptionsError` (D-PG10-25). The refusal of a shell-form
  * reference comes first, because that hook can never run.
  *
+ * D-PO1-04: a hook that a skill declares takes no plugin option, as in Claude
+ * Code. Its `${user_config.KEY}` stays as written in either form, so a shell
+ * judges the text of a shell-form command, and no option check applies to it.
+ *
  * D-RG10-03: a skill hook gets no `CLAUDE_PLUGIN_DATA`, so one whose command
  * or a string argument names `${CLAUDE_PLUGIN_DATA}` throws
  * `SkillHookDataReferenceError` before any fill, in either form, as Claude
@@ -95,25 +100,31 @@ export function planSpawn(entry: RoutingEntry, vars: ClaudePluginVars): SpawnPla
   const argsField = entry.handlerDecl.args;
   const argsList: readonly unknown[] = Array.isArray(argsField) ? argsField : [];
   refuseSkillDataReference(entry, [command, ...argsList]);
+  const takesOptions = entry.origin.kind !== "skill";
 
   if (Array.isArray(argsField)) {
-    refuseUnusableOptions(entry, [
-      command,
-      ...argsList.filter((argument) => typeof argument === "string"),
-    ]);
-    const fill = (text: string): string =>
-      fillPluginOptions(substituteClaudeVars(text, vars), entry);
+    if (takesOptions) {
+      refuseUnusableOptions(entry, [
+        command,
+        ...argsList.filter((argument) => typeof argument === "string"),
+      ]);
+    }
+
+    const fill = (text: string): string => {
+      const filled = substituteClaudeVars(text, vars);
+      return takesOptions ? fillPluginOptions(filled, entry) : filled;
+    };
+
     const args: string[] = (argsField as readonly unknown[]).map((a): string =>
       typeof a === "string" ? fill(a) : JSON.stringify(a),
     );
     return { command: fill(command), args, shell: false };
   }
 
-  if (hookOptionReferences(command).keys.length > 0) {
-    throw new ShellFormOptionReferenceError(`${entry.pluginId}@${entry.marketplace}`, command);
+  if (takesOptions) {
+    refuseShellFormReference(entry, command);
+    refuseUnusableOptions(entry, [command]);
   }
-
-  refuseUnusableOptions(entry, [command]);
 
   const shellField = entry.handlerDecl.shell;
   const shell: boolean | string = typeof shellField === "string" ? shellField : true;
@@ -140,6 +151,12 @@ function hookOptionReferences(text: string): {
     return matched;
   });
   return { keys, variables: Array.from(text.matchAll(OPTION_VARIABLE_NAME), ([name]) => name) };
+}
+
+function refuseShellFormReference(entry: RoutingEntry, command: string): void {
+  if (hookOptionReferences(command).keys.length > 0) {
+    throw new ShellFormOptionReferenceError(`${entry.pluginId}@${entry.marketplace}`, command);
+  }
 }
 
 function refuseUnusableOptions(entry: RoutingEntry, texts: readonly string[]): void {
