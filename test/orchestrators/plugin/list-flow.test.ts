@@ -68,6 +68,7 @@ import type {
   PluginListPayloadOptions,
 } from "../../../extensions/pi-claude-marketplace/orchestrators/plugin/list-flow.ts";
 import type { ScopedLocations } from "../../../extensions/pi-claude-marketplace/persistence/locations.ts";
+import type { SavedOptions } from "../../../extensions/pi-claude-marketplace/persistence/saved-options.ts";
 import type {
   ExtensionContext,
   SoftDepStatus,
@@ -5977,6 +5978,74 @@ test("MREC-03: listing twice leaves state.json byte-identical and repeats the ro
     // assert
     assert.deepStrictEqual(second, first);
     assert.deepStrictEqual(await readFile(stateJsonPath), stateBytes);
+    verify(ctx);
+  });
+});
+
+test("D-PO1-08: one list of both scopes reads the user's saved values once, for every installed row", async () => {
+  await withHermeticHome(async ({ home, cwd }) => {
+    // arrange
+    const seeds = [
+      { scope: "user", scopeRoot: path.join(home, ".pi", "agent"), mpName: "mp1" },
+      { scope: "project", scopeRoot: path.join(cwd, ".pi"), mpName: "mp2" },
+    ] as const;
+    const installed = {
+      alpha: { version: "1.0.0" },
+      beta: { version: "1.0.0", disabled: true },
+    };
+    for (const seed of seeds) {
+      await seedMarketplace({
+        ...seed,
+        cwd,
+        manifest: { name: seed.mpName, plugins: [] },
+        installed,
+      });
+      const { extensionRoot } = locationsFor(seed.scope, cwd);
+      const state = await loadState(extensionRoot);
+      for (const record of Object.values(state.marketplaces[seed.mpName]!.plugins)) {
+        record.userConfig = {
+          count: { type: "number", title: "Count", description: "The count.", default: 2 },
+        };
+      }
+
+      await saveState(extensionRoot, state);
+    }
+
+    const ctx = mock<ExtensionContext>({ exactParams: true, name: "extension context" });
+    const readRoots: string[] = [];
+    const askedIds: string[] = [];
+    const readSaved = (user: ScopedLocations): Promise<SavedOptions> => {
+      readRoots.push(user.scopeRoot);
+      return Promise.resolve({
+        of: (pluginId) => {
+          askedIds.push(pluginId);
+          return { kind: "values", values: new Map([["count", "abc"]]) };
+        },
+      });
+    };
+
+    // act
+    const marketplaces = await loadPluginListPayload(
+      { ctx, cwd, mcpImplementation: "adapter" },
+      readSaved,
+    );
+
+    // assert
+    assert.deepStrictEqual(
+      marketplaces.map(({ name, plugins }) => ({
+        name,
+        rows: plugins.map((row) => [row.name, row.status, "reasons" in row ? row.reasons : []]),
+      })),
+      ["mp1", "mp2"].map((name) => ({
+        name,
+        rows: [
+          ["alpha", "installed", ["not in manifest", "invalid options"]],
+          ["beta", "disabled", ["not in manifest", "invalid options"]],
+        ],
+      })),
+    );
+    assert.deepStrictEqual(readRoots, [locationsFor("user", cwd).scopeRoot]);
+    assert.deepStrictEqual(askedIds, ["alpha@mp2", "beta@mp2", "alpha@mp1", "beta@mp1"]);
     verify(ctx);
   });
 });

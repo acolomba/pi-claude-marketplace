@@ -288,10 +288,16 @@ Feature: Hook options
       """
     Given the marketplace "fixtures" is added to the user scope
     Given the user has run "/claude:plugin install demo@fixtures --scope user"
-    Given the user has reloaded pi
     Given the scripted model plays these steps:
       | reply |
       | Done. |
+    When the user reloads pi
+    Then the session reports these results:
+      | kind                      | severity | needs reload | summary                             | tally label | tally failures | tally warnings |
+      | reconcile-applied-cascade | warning  | false        | A plugin operation needs attention. | Reconcile   | 0              | 1              |
+    Then the results list these marketplaces and plugins:
+      | marketplace name | marketplace scope | id            | name | status | reasons         | scope | cause chain                                                                                                                                  | cause truncated | leaks | rollback partial |
+      | fixtures         | user              | demo@fixtures | demo | failed | invalid options | user  | count: It takes a number between 1 and 5., Run /claude:plugin configure demo@fixtures KEY=VALUE to save another value, and then run /reload. | false           |       |                  |
     When the user prompts "say done"
     Then the hooks record these runs:
       | event            | session | prompt   | cwd           | transcript path | arguments | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                        | CLAUDE_PLUGIN_DATA                                   | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE | CLAUDE_CODE_CHILD_SESSION | CLAUDE_PID |
@@ -331,10 +337,16 @@ Feature: Hook options
       """
     Given the marketplace "fixtures" is added to the user scope
     Given the user has run "/claude:plugin install demo@fixtures --scope user"
-    Given the user has reloaded pi
     Given the scripted model plays these steps:
       | reply |
       | Done. |
+    When the user reloads pi
+    Then the session reports these results:
+      | kind                      | severity | needs reload | summary                             | tally label | tally failures | tally warnings |
+      | reconcile-applied-cascade | warning  | false        | A plugin operation needs attention. | Reconcile   | 0              | 1              |
+    Then the results list these marketplaces and plugins:
+      | marketplace name | marketplace scope | id            | name | status | reasons         | scope | cause chain                                                                                                                                  | cause truncated | leaks | rollback partial |
+      | fixtures         | user              | demo@fixtures | demo | failed | invalid options | user  | count: It takes a number between 1 and 5., Run /claude:plugin configure demo@fixtures KEY=VALUE to save another value, and then run /reload. | false           |       |                  |
     When the user prompts "say done"
     Then the hooks record these runs:
       | event            | session | prompt   | cwd           | transcript path | arguments | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                        | CLAUDE_PLUGIN_DATA                                   | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE | CLAUDE_CODE_CHILD_SESSION | CLAUDE_PID |
@@ -373,10 +385,16 @@ Feature: Hook options
       """
     Given the marketplace "fixtures" is added to the user scope
     Given the user has run "/claude:plugin install demo@fixtures --scope user"
-    Given the user has reloaded pi
     Given the scripted model plays these steps:
       | reply |
       | Done. |
+    When the user reloads pi
+    Then the session reports these results:
+      | kind                      | severity | needs reload | summary                             | tally label | tally failures | tally warnings |
+      | reconcile-applied-cascade | warning  | false        | A plugin operation needs attention. | Reconcile   | 0              | 1              |
+    Then the results list these marketplaces and plugins:
+      | marketplace name | marketplace scope | id            | name | status | reasons         | scope | cause chain                                                                                                                        | cause truncated | leaks | rollback partial |
+      | fixtures         | user              | demo@fixtures | demo | failed | invalid options | user  | mode must be one of: fast, slow, Run /claude:plugin configure demo@fixtures KEY=VALUE to save another value, and then run /reload. | false           |       |                  |
     When the user prompts "say done"
     Then the hooks record these runs:
       | event            | session | prompt   | cwd           | transcript path | arguments | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                        | CLAUDE_PLUGIN_DATA                                   | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE | CLAUDE_CODE_CHILD_SESSION | CLAUDE_PID |
@@ -414,10 +432,16 @@ Feature: Hook options
     Given the config bytes of the user scope are remembered
     Given the marketplace "fixtures" is added to the project scope
     Given the user has run "/claude:plugin install demo@fixtures --scope project"
-    Given the user has reloaded pi
     Given the scripted model plays these steps:
       | reply |
       | Done. |
+    When the user reloads pi
+    Then the session reports these results:
+      | kind                      | severity | needs reload | summary                             | tally label | tally failures | tally warnings |
+      | reconcile-applied-cascade | warning  | false        | A plugin operation needs attention. | Reconcile   | 0              | 1              |
+    Then the results list these marketplaces and plugins:
+      | marketplace name | marketplace scope | id            | name | status | reasons    | scope   | cause chain                                                                                                                                                              | cause truncated | leaks | rollback partial |
+      | fixtures         | project           | demo@fixtures | demo | failed | unreadable | project | The saved values of mode cannot be read, because "pluginConfigs" in claude-plugins.json is not an object., Correct the user's claude-plugins.json, and then run /reload. | false           |       |                  |
     When the user prompts "say done"
     Then the hooks record these runs:
       | event            | session | prompt   | cwd           | transcript path | arguments | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                        | CLAUDE_PLUGIN_DATA                                         | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE | CLAUDE_CODE_CHILD_SESSION | CLAUDE_PID |

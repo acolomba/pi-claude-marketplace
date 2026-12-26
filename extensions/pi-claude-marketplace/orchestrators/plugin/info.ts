@@ -75,15 +75,19 @@ import {
   type PathSource,
 } from "../../domain/source.ts";
 import { rowClaimsInstallDisabled } from "../../domain/unsupported-components.ts";
-import { resolveOptions, type UserConfigSchema } from "../../domain/user-config.ts";
+import {
+  resolveOptions,
+  type ResolvedOptions,
+  type UserConfigSchema,
+} from "../../domain/user-config.ts";
 import { declaredVersionWithPin, shaVersion } from "../../domain/version.ts";
 import { forMessage } from "../../domain/workflow-script.ts";
 import { locationsFor, type ScopedLocations } from "../../persistence/locations.ts";
+import { readSavedOptions } from "../../persistence/saved-options.ts";
 import {
   isRecordedButDisabled,
   loadState,
   recordedOptionsOf,
-  unreadableUserConfigOf,
   type ExtensionState,
   type PluginInstallRecord,
 } from "../../persistence/state-io.ts";
@@ -131,6 +135,7 @@ import {
   marketplaceNotAddedMessage,
 } from "../marketplace/shared.ts";
 import { recordedServersSourceFor, recordedMcpServers } from "../mcp/recorded-servers.ts";
+import { optionFaultReasonOf, refusedOptionSentences } from "../reconcile/delisted-plugins.ts";
 import { collectMarketplaceRecordsByScope, type ScopedMarketplaceRecord } from "../scope-fanout.ts";
 
 import {
@@ -1266,6 +1271,20 @@ function unsetOptionNotes(unsetRequired: readonly string[]): readonly string[] {
 }
 
 /**
+ * D-PO1-08: one line about the refused options of a record, with a full
+ * sentence for each one. It never repeats a saved value (D-PO1-09).
+ */
+function refusedOptionNotes(
+  record: PluginInstallRecord,
+  options: ResolvedOptions,
+): readonly string[] {
+  const sentences = refusedOptionSentences(record, options).map((sentence) =>
+    sentence.endsWith(".") ? sentence : `${sentence}.`,
+  );
+  return sentences.length === 0 ? [] : [sentences.join(" ")];
+}
+
+/**
  * MREC-04: the declared servers a view does not leave out, with their declared
  * configs, in declared order.
  */
@@ -1600,7 +1619,7 @@ async function buildBlock(args: {
         marketplace,
         scope,
         marketplaceDetails,
-        applyRecordRowShape(stateOnly.row, installed.record),
+        applyRecordRowShape(stateOnly.row, installed),
         stateOnly,
         skipReasonFor(installed.record, true),
       );
@@ -1703,7 +1722,7 @@ async function buildBlock(args: {
       marketplace,
       scope,
       marketplaceDetails,
-      applyRecordRowShape(composed.row, installed.record),
+      applyRecordRowShape(composed.row, installed),
       composed,
       skipReasonFor(installed.record, false),
     );
@@ -1744,6 +1763,8 @@ interface InstalledRecordView {
   readonly verdict: Awaited<ReturnType<typeof readRecordMcpVerdict>>;
   /** The run's MCP implementation, whose view `verdict` is. */
   readonly mcpImplementation: ActiveMcpImplementation;
+  /** D-PO1-08: the record's options with the values that the user saved. */
+  readonly options: ResolvedOptions;
   /** RMV-04: the components the record holds, which every installed row lists. */
   readonly inventory: RecordInventory;
 }
@@ -1772,7 +1793,9 @@ async function readInstalledRecord(args: {
     recordedServersSourceFor(locations, mpRecord, pluginName),
     mcpImplementation,
   );
-  const view = { record, verdict, mcpImplementation };
+  const saved = await readSavedOptions(locationsFor("user", args.cwd));
+  const options = recordedOptionsOf(record, saved.of(`${pluginName}@${mpRecord.name}`));
+  const view = { record, verdict, mcpImplementation, options };
   const inventory = composeRecordComponents(args, view);
   const folderNotes = await workflowFolderNotes(args, record);
   return { ...view, inventory: { ...inventory, notes: [...inventory.notes, ...folderNotes] } };
@@ -1867,7 +1890,7 @@ function invalidManifestBlock(args: {
     marketplace,
     scope,
     marketplaceDetails,
-    applyRecordRowShape(composed.row, installed.record),
+    applyRecordRowShape(composed.row, installed),
     composed,
     skipReasonFor(installed.record, false),
   );
@@ -1912,7 +1935,8 @@ function wrapBlock(
  * that cannot be read has nothing to materialize. The unsupported-kind tokens
  * and the soft-dependency markers are excluded because they describe a runtime
  * the disable suspended, and they return on their own once the plugin is
- * enabled again.
+ * enabled again. `invalid options` stays, because a refused saved value is
+ * the user's to correct before the plugin is of use (D-PO1-08).
  *
  * `unparseable` and `invalid manifest` are deliberately absent: both name a
  * marketplace-manifest defect, and a block that could not read its manifest
@@ -1925,6 +1949,7 @@ const DISABLED_ROW_REASONS: ReadonlySet<ContentReason> = new Set<ContentReason>(
   "permission denied",
   "network unreachable",
   "authentication required",
+  "invalid options",
 ]);
 
 /**
@@ -1974,19 +1999,20 @@ function applyDisabledRowShape(
 }
 
 /**
- * D-PG10-25: the row of an installation record. `unreadable` goes last in its
- * reasons when the record's stored options do not parse, once, and the
- * disabled shape keeps it, so every arm that sees a record shows the fault.
+ * D-PG10-25 / D-PO1-08: the row of an installation record. The reason of its
+ * options goes last in its reasons, once, and the disabled shape keeps it, so
+ * every arm that sees a record shows the fault.
  */
 function applyRecordRowShape(
   row: PluginInfoRow,
-  record: MarketplaceRecord["plugins"][string],
+  { record, options }: Pick<InstalledRecordView, "record" | "options">,
 ): PluginInfoRow {
-  if (unreadableUserConfigOf(record) === undefined) {
+  const reason = optionFaultReasonOf(options);
+  if (reason === undefined) {
     return applyDisabledRowShape(row, record);
   }
 
-  const reasons = new Set<ContentReason>([...(row.reasons ?? []), "unreadable"]);
+  const reasons = new Set<ContentReason>([...(row.reasons ?? []), reason]);
   return applyDisabledRowShape({ ...row, reasons: [...reasons] }, record);
 }
 
@@ -2224,8 +2250,8 @@ interface RecordInventory {
   readonly agentHookFlags: AgentHookFlags;
   /**
    * The D-RG14-04 line about MCP tool hooks that do not run, the D-PG10-06 line
-   * that names the record's unset required options, then the WISO-05 line about
-   * a shared workflow folder.
+   * that names the record's unset required options, the D-PO1-08 line about its
+   * refused options, then the WISO-05 line about a shared workflow folder.
    */
   readonly notes: readonly string[];
 }
@@ -2254,7 +2280,8 @@ interface RecordInventory {
  * real state defect.
  *
  * D-PG10-06: the option note names the required options the record declares
- * with no default, from the record's stored `userConfig`. D-RG14-04: a disabled
+ * with no default and no saved value (D-PO1-03), from the record's stored
+ * `userConfig`. D-RG14-04: a disabled
  * record gets no note about its MCP tool hooks, because none of its hooks run.
  *
  * INFO-11 / RMV-04: hook entries come from `hookEntries` alone, in the order
@@ -2289,7 +2316,8 @@ function composeRecordComponents(
       ...(isRecordedButDisabled(record)
         ? []
         : mcpToolHookNotes(record, installed.mcpImplementation)),
-      ...unsetOptionNotes(recordedOptionsOf(record).unsetRequired),
+      ...unsetOptionNotes(installed.options.unsetRequired),
+      ...refusedOptionNotes(record, installed.options),
     ],
   };
 }

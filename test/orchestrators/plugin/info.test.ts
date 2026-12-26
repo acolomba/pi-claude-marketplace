@@ -2410,6 +2410,88 @@ for (const { title, userConfig } of [
   });
 }
 
+const REFUSABLE_OPTIONS = {
+  count: { type: "number", title: "Count", description: "The count.", min: 1, max: 5, default: 2 },
+  mode: stringOption("Mode", { options: ["fast", "slow"], default: "fast" }),
+  token: stringOption("Token", { required: true }),
+};
+
+for (const { title, pluginConfigs, disabled, lines } of [
+  {
+    title: "names each refused option in the order of the manifest, and never a value",
+    pluginConfigs: {
+      "p@mp": { options: { mode: "dummy-marked-mode", count: 987654, token: "dummy-token" } },
+    },
+    disabled: false,
+    lines: [
+      "  ● p v1.0.0 (installed) {not in manifest, invalid options}",
+      "    skills: a",
+      "    note: count: It takes a number between 1 and 5. mode must be one of: fast, slow.",
+    ],
+  },
+  {
+    title: "keeps the reason and the note of a disabled plugin",
+    pluginConfigs: { "p@mp": { options: { count: 987654, token: "dummy-token" } } },
+    disabled: true,
+    lines: [
+      "  ◍ p v1.0.0 (disabled) {not in manifest, invalid options}",
+      "    skills: a",
+      "    note: count: It takes a number between 1 and 5.",
+    ],
+  },
+  {
+    title: "gives one sentence with every option for saved values that cannot be read",
+    pluginConfigs: [],
+    disabled: false,
+    lines: [
+      "  ● p v1.0.0 (installed) {not in manifest, unreadable}",
+      "    skills: a",
+      '    note: The saved values of count, mode, token cannot be read, because "pluginConfigs" in claude-plugins.json is not an object.',
+    ],
+  },
+  {
+    title: "adds nothing for saved values that fit, a required option included",
+    pluginConfigs: { "p@mp": { options: { count: 3, token: "dummy-token" } } },
+    disabled: false,
+    lines: ["  ● p v1.0.0 (installed) {not in manifest}", "    skills: a"],
+  },
+]) {
+  test(`D-PO1-08 / D-PO1-09: info ${title}`, async () => {
+    await withHermeticHome(async ({ home, cwd }) => {
+      // arrange
+      await seedPathMarketplace({
+        scope: "user",
+        scopeRoot: path.join(home, ".pi", "agent"),
+        cwd,
+        mpName: "mp",
+        manifest: { name: "mp", plugins: [] },
+        installed: {
+          p: {
+            version: "1.0.0",
+            disabled,
+            resources: { skills: ["a"] },
+            userConfig: REFUSABLE_OPTIONS,
+          },
+        },
+      });
+      await writeFile(
+        locationsFor("user", cwd).baseConfigJsonPath,
+        JSON.stringify({ pluginConfigs }),
+        "utf8",
+      );
+      const { ctx, run, notifications } = makeCtx();
+
+      // act
+      await getPluginInfo({ ctx, run, marketplace: "mp", plugin: "p", scope: "user", cwd });
+
+      // assert
+      assert.deepStrictEqual(notifications, [
+        { message: ["● mp [user] <no autoupdate>", ...lines].join("\n") },
+      ]);
+    });
+  });
+}
+
 test("D-PG4-01: info lists a skill reached as a listed folder and through its parent once, sorted without case", async () => {
   await withHermeticHome(async ({ home, cwd }) => {
     // arrange
