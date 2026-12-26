@@ -15,7 +15,7 @@
         "AS-02"
       ],
       "settled": "Read D-62-05 in 02-MAINTAINER-LIST.md (PROJECT.md has no row for this ID), the text about `async` in docs/hooks-compatibility.md, and the reload scenarios of features/hook/async.feature. The stop is a choice of the project with no decision row, and no requirement names it, so PLDG-07 stays until the maintainer writes the row or removes the stop.",
-      "thin": "The scenarios of the stop run on Linux only. What a reload does on macOS and Windows was read in the document and not run."
+      "thin": "The scenarios of the stop run on Linux only. What a reload does on macOS and Windows was read in the document and not run. No scenario shows that the hook of a subagent ends with the subagent."
     },
     "hook.behavior.async-has-no-timeout": {
       "research": [
@@ -205,7 +205,8 @@
     "hook.behavior.sources-add-up": {
       "research": [
         "SRC-05"
-      ]
+      ],
+      "thin": "The order is shown only in the list of `info`. The scenario that runs the hooks compares them in any order."
     },
     "hook.behavior.stop-block-limit": {
       "research": [

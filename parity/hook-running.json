@@ -25,6 +25,10 @@
         {
           "text": "On Linux, a `/reload` or the next start of Pi stops a hook that still runs.",
           "requirement": "PLDG-07"
+        },
+        {
+          "text": "An `async` hook that a subagent started ends when the subagent ends.",
+          "requirement": "PLDG-07"
         }
       ],
       "note": "The scenario of the limit runs on Linux only. No scenario shows what a reload does on macOS or Windows.",
@@ -72,7 +76,7 @@
     },
     {
       "id": "hook.behavior.default-timeout",
-      "capability": "Stops a `command`, `http`, or `mcp_tool` hook after 600 seconds when the hook sets no `timeout`.",
+      "capability": "Stops a `command`, `http`, or `mcp_tool` hook after 600 seconds when the hook sets no `timeout` and its event has no time limit of its own.",
       "state": "open",
       "requirement": "PLDG-10",
       "note": "This works, and no scenario proves it: a hook of each of these types with no `timeout` that is stopped after 600 seconds and not before.",
@@ -191,7 +195,7 @@
       "capability": "Lists the hooks of the session, and where each one comes from, on the `/hooks` screen.",
       "state": "open",
       "requirement": "PLDG-09",
-      "note": "Proposed: not applicable. The screen only shows hooks, and `/claude:plugin info` lists the hooks of a plugin.",
+      "note": "Proposed: declined. `/claude:plugin info` lists the event and the matcher of each hook of one plugin. No view lists the hooks of all plugins, or what a hook runs.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#the-/hooks-menu"
     },
@@ -227,7 +231,7 @@
       "capability": "Discards the output and the exit code of a hook that its time limit stopped, so the rule about a missing script does not count for it.",
       "state": "open",
       "requirement": "PHRN-07",
-      "note": "The extension applies that rule to a stopped `Stop` or `UserPromptSubmit` hook too, so the hook ends as if it had succeeded.",
+      "note": "The extension applies that rule to a stopped `Stop`, `SubagentStop`, or `UserPromptSubmit` hook too, so the hook ends as if it had succeeded.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#timeouts"
     },
@@ -281,11 +285,12 @@
     },
     {
       "id": "hook.behavior.other-exit-code-shows-an-error",
-      "capability": "Shows the user an error, and lets the action go on, when a hook exits with a code other than 0 and 2.",
+      "capability": "Shows the user an error, and lets the action go on, when a hook of an event such as `PreToolUse` or `UserPromptSubmit` exits with a code other than 0 and 2.",
       "state": "shipped",
       "scenarios": [
         "features/hook/failures.feature :: A failing prompt hook without onFailure lets the prompt through and shows its error"
       ],
+      "note": "Claude Code words the notice `hook failed`, and the extension words it `hook error`.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#other-exit-codes"
     },
@@ -331,6 +336,7 @@
       "scenarios": [
         "features/hook/session-end.feature :: A SessionEnd hook that fails or outlasts its budget does not keep the next session from starting"
       ],
+      "note": "No scenario measures the 1.5 seconds.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#sessionend-input"
     },
@@ -602,6 +608,7 @@
       "scenarios": [
         "features/hook/session-end.feature :: A SessionEnd hook that exits 2 shows its error and does not keep the next session from starting"
       ],
+      "note": "The scenario starts a new session. No scenario shows the stderr when the user quits Pi, and the code of Pi says that its screen is already closed then.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#exit-code-2-behavior-per-event"
     },
@@ -664,6 +671,10 @@
       "limits": [
         {
           "text": "When another extension keeps all extensions out of a subagent in Pi's own process, the main session runs the hook after the subagent has ended, and exit code 2 does not keep it working.",
+          "requirement": "PLDG-09"
+        },
+        {
+          "text": "A hook that takes longer than one second does not keep the subagent working, because pi-subagents ends the subagent one second after its last answer.",
           "requirement": "PLDG-09"
         }
       ],

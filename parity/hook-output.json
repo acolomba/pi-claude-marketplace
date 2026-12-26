@@ -927,6 +927,10 @@
         {
           "text": "When another extension keeps all extensions out of a subagent in Pi's own process, the main session runs the hook for it, and the text reaches nobody.",
           "requirement": "PLDG-09"
+        },
+        {
+          "text": "A hook that takes longer than one second does not keep the subagent working, because pi-subagents ends the subagent one second after its last answer.",
+          "requirement": "PLDG-09"
         }
       ],
       "claudeCode": "2.1.358",
