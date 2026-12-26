@@ -1,9 +1,10 @@
 /**
  * @fileoverview Steps about the configuration a plugin gives its MCP servers
  * and what the servers receive: a loopback HTTP server with headers, a stub
- * server that echoes its environment, a Pi with built-in MCP started with a
- * variable the user set, and an install that warns of an unset variable
- * (MCP-03, D-CF6-06, BLT-02, IN-02).
+ * server that echoes its environment, the saved option values that reach a
+ * server, a Pi with built-in MCP started with a variable the user set, and an
+ * install that warns of an unset variable (MCP-03, D-CF6-06, BLT-02, IN-02,
+ * D-PO1-05).
  *
  * pi-mcp-adapter's MCP client, like Pi's built-in one, sends its JSON-RPC
  * requests over HTTP one after another, and opens its optional event stream
@@ -15,7 +16,8 @@
  */
 
 import assert from "node:assert/strict";
-import { readFile, rm } from "node:fs/promises";
+import { readFile, rm, writeFile } from "node:fs/promises";
+import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 
 import { type DataTable, Given, Then } from "@cucumber/cucumber";
@@ -24,7 +26,7 @@ import { profileFor } from "../../../extensions/pi-claude-marketplace/domain/mcp
 import { settledRegistry } from "../../lib/mcp-implementation.ts";
 import { MCP_SERVER_ENVIRONMENT_PRELOAD } from "../../lib/mcp-server-environment.ts";
 import { McpHttpServer, readMcpHttpRequests } from "../../lib/mcp-server-http.ts";
-import { MCP_STUB_SERVER } from "../../lib/mcp-stub-server.ts";
+import { MCP_STUB_SERVER, readStubRequests } from "../../lib/mcp-stub-server.ts";
 import { runCommandPayloads } from "../../lib/pi-commands.ts";
 import {
   PI_LAUNCH_ENVIRONMENT_EXTENSION,
@@ -32,7 +34,7 @@ import {
   writeLaunchEnvironment,
 } from "../../lib/pi-launch-environment.ts";
 import { writePublishedPluginFile } from "../../lib/published-marketplace.ts";
-import { expandTokens } from "../../lib/run-tokens.ts";
+import { expandTokens, projectTokens } from "../../lib/run-tokens.ts";
 import { PROFILE_PI_START_TIMEOUT_MS } from "../../support/world.ts";
 
 import type { McpHttpRequest } from "../../lib/mcp-server-http.ts";
@@ -132,6 +134,19 @@ function isBuiltinHttpTool(name: string, plugin: string, server: string): boolea
     : name.startsWith(prefix);
 }
 
+// Waits until Pi's built-in MCP listed the tools of the HTTP server `server`
+// of `plugin` and registered them with Pi.
+async function waitForBuiltinHttpListing(
+  world: ScenarioWorld,
+  server: string,
+  plugin: string,
+): Promise<void> {
+  await waitForHttpListing(world, server, "pi's built-in mcp", async () => {
+    const { allTools } = await settledRegistry(world.pi);
+    return allTools.some(({ name }) => isBuiltinHttpTool(name, plugin, server));
+  });
+}
+
 // The scope a setup command names with `--scope`, which the config notices
 // of its install name too.
 const SCOPE_FLAG_PATTERN = /--scope\s+(\S+)/u;
@@ -195,6 +210,42 @@ Given(
       env: { STUB_TAG_FROM: `${first},${second}` },
     };
     await publishMcpFile(this, plugin, name, { [server]: entry });
+  },
+);
+
+// D-PO1-05: the server starts here, because the user can save its address
+// only once it listens. Its release runs after the profile Pi stops.
+Given(
+  "the user has saved the address of the http mcp server {string} as the option {string} of the plugin {string}",
+  async function (this: ScenarioWorld, server: string, key: string, plugin: string) {
+    const http = await McpHttpServer.start(this.tokens.home, server);
+    this.onRelease(() => http.close());
+    const command = `/claude:plugin configure ${plugin} ${key}=${http.url}`;
+    const payloads = await runCommandPayloads(this.pi, command);
+    assert.deepStrictEqual(
+      payloads.map(({ kind, severity }) => ({ kind, severity })),
+      [{ kind: "cascade", severity: "info" }],
+    );
+  },
+);
+
+// D-PO1-06: an edit with no command, so nothing but the file tells Pi of the
+// new values. Every other member of the file stays as the commands wrote it.
+Given(
+  "the user has edited the {string} file of the {word} scope by hand to hold these saved options of the plugin {string}:",
+  async function (
+    this: ScenarioWorld,
+    fileName: string,
+    scope: string,
+    plugin: string,
+    text: string,
+  ) {
+    const file = path.join(this.scopeRoot(scope), fileName);
+    const config = JSON.parse(await readFile(file, "utf8")) as Readonly<Record<string, unknown>>;
+    const pluginConfigs = { [plugin]: { options: JSON.parse(text) as unknown } };
+    const edited = `${JSON.stringify({ ...config, pluginConfigs }, null, 2)}\n`;
+    await writeFile(file, edited);
+    assert.strictEqual(await readFile(file, "utf8"), edited);
   },
 );
 
@@ -279,10 +330,17 @@ Given(
 Given(
   "pi's built-in mcp has listed the tools of the http mcp server {string} of the plugin {string}",
   async function (this: ScenarioWorld, server: string, plugin: string) {
-    await waitForHttpListing(this, server, "pi's built-in mcp", async () => {
-      const { allTools } = await settledRegistry(this.pi);
-      return allTools.some(({ name }) => isBuiltinHttpTool(name, plugin, server));
-    });
+    await waitForBuiltinHttpListing(this, server, plugin);
+  },
+);
+
+// The wait of the implementation that the profile runs.
+Given(
+  "the mcp implementation has listed the tools of the http mcp server {string} of the plugin {string}",
+  async function (this: ScenarioWorld, server: string, plugin: string) {
+    await (this.mcpProfile === "adapter"
+      ? waitForHttpListing(this, server, "pi-mcp-adapter", () => Promise.resolve(true))
+      : waitForBuiltinHttpListing(this, server, plugin));
   },
 );
 
@@ -310,6 +368,66 @@ Then(
     assert.deepStrictEqual(
       [stated, ...requestRows(others, headers).sort(byRow)],
       [stated, ...[...expected].sort(byRow)],
+    );
+  },
+);
+
+// Every request the server received in the scenario, whichever client sent
+// it and however many it sent: each carries exactly the stated values.
+Then(
+  "every request that the http mcp server {string} receives has these headers:",
+  async function (this: ScenarioWorld, server: string, table: DataTable) {
+    const requests = await requestsOf(this, server);
+    const [headers = []] = table.raw();
+    const rows = requestRows(requests, headers).map(([, ...values]) => values.join("\n"));
+    assert.deepStrictEqual(
+      [headers, ...[...new Set(rows)].map((row) => row.split("\n"))],
+      table.raw(),
+    );
+  },
+);
+
+// D-PO1-05: the whole entry that the install wrote, so a saved value in any
+// field fails here. The Node executable and the stub's path, which only the
+// run knows, are checked and left out.
+Then(
+  "the mcp-adapter.json entry {string} of the {word} scope is this, apart from the stub's command and path:",
+  async function (this: ScenarioWorld, entryName: string, scope: string, text: string) {
+    const file = path.join(this.scopeRoot(scope), "mcp-adapter.json");
+    const document = JSON.parse(await readFile(file, "utf8")) as {
+      mcpServers: Record<string, { command: string; args: string[] }>;
+    };
+    const entry = document.mcpServers[entryName];
+    if (entry === undefined) {
+      assert.fail(`${file} holds no entry "${entryName}"`);
+    }
+
+    const {
+      command,
+      args: [stub, ...args],
+      ...fields
+    } = entry;
+    assert.deepStrictEqual([command, stub], [process.execPath, MCP_STUB_SERVER]);
+    assert.strictEqual(
+      projectTokens("text", JSON.stringify({ args, ...fields }, null, 2), this.tokens),
+      text,
+    );
+  },
+);
+
+// D-PO1-05: the plugin argument of each stub process that a client connected
+// to, in start order, with repeated starts of one value folded, because a
+// client may start a server more than once in a session.
+Then(
+  "the stub mcp server {string} starts with these plugin arguments, one after the other:",
+  async function (this: ScenarioWorld, server: string, table: DataTable) {
+    const started = (await readStubRequests(this.profileHarness()))
+      .filter((request) => request.server === server && request.method === "initialize")
+      .map(({ plugin }) => plugin);
+    const changes = started.filter((plugin, index) => plugin !== started[index - 1]);
+    assert.deepStrictEqual(
+      [["plugin argument"], ...changes.map((plugin) => [plugin])],
+      table.raw(),
     );
   },
 );

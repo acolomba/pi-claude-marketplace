@@ -5,6 +5,7 @@ import path from "node:path";
 import { test } from "node:test";
 
 import { createPluginOptionVariables } from "../../extensions/pi-claude-marketplace/orchestrators/plugin-options.ts";
+import { readSavedOptions } from "../../extensions/pi-claude-marketplace/persistence/saved-options.ts";
 import {
   loadState,
   STATE_SCHEMA_VERSION,
@@ -40,30 +41,56 @@ function optionsRecord(
 interface OptionScope {
   readonly env: NodeJS.ProcessEnv;
   readonly reads: string[];
+  /** The scope root of each read of the user's saved values. */
+  readonly savedReads: string[];
   readonly deps: PluginOptionDeps;
   readonly userRoot: string;
   readonly projectRoot: string;
   readonly cwd: string;
+  /** Pi's agent folder, which holds the user's config file. */
+  readonly agentDir: string;
 }
 
 async function createOptionScope(t: TestContext, label: string): Promise<OptionScope> {
   const { agentDir, cwd } = await createHermeticEnvironment(t, `plugin-options-${label}-`);
   const env: NodeJS.ProcessEnv = {};
   const reads: string[] = [];
+  const savedReads: string[] = [];
   return {
     env,
     reads,
+    savedReads,
     deps: {
       env,
       loadState: async (extensionRoot) => {
         reads.push(extensionRoot);
         return loadState(extensionRoot);
       },
+      readSavedOptions: async (user) => {
+        savedReads.push(user.scopeRoot);
+        return readSavedOptions(user);
+      },
     },
     userRoot: path.join(agentDir, "pi-claude-marketplace"),
     projectRoot: path.join(cwd, ".pi", "pi-claude-marketplace"),
     cwd,
+    agentDir,
   };
+}
+
+/** Writes the user's config file with the saved options of each named plugin. */
+async function seedSavedOptions(
+  scope: OptionScope,
+  plugins: Readonly<Record<string, Readonly<Record<string, unknown>>>>,
+): Promise<void> {
+  const pluginConfigs = Object.fromEntries(
+    Object.entries(plugins).map(([plugin, options]) => [plugin, { options }]),
+  );
+  await mkdir(scope.agentDir, { recursive: true });
+  await writeFile(
+    path.join(scope.agentDir, "claude-plugins.json"),
+    JSON.stringify({ pluginConfigs }),
+  );
 }
 
 const UNREADABLE_STATE = "{ not json";
@@ -357,4 +384,83 @@ test("D-PG10-11: the next apply removes the names of a plugin that is uninstalle
     [gammaMode]: "fast",
     PI_CLAUDE_MARKETPLACE_OPTIONS: `user:${gammaMode}`,
   });
+});
+
+test("D-PO1-05: the user-scope apply sets a variable to the saved value, and to the default of an option with no saved value", async (t) => {
+  // arrange
+  const scope = await createOptionScope(t, "saved-user");
+  await seedState(
+    scope.userRoot,
+    stateFor("user", "/marketplaces/catalog", {
+      alpha: optionsRecord("/plugins/alpha", true, {
+        mode: option({ default: "fast" }),
+        region: option({ default: "us" }),
+        team: option({ required: true }),
+      }),
+    }),
+  );
+  await seedSavedOptions(scope, { "alpha@catalog": { mode: "slow", team: "blue" } });
+  const mode = ownedName("user", "catalog", "alpha", "mode");
+  const region = ownedName("user", "catalog", "alpha", "region");
+  const team = ownedName("user", "catalog", "alpha", "team");
+  const optionVariables = createPluginOptionVariables(scope.deps);
+
+  // act
+  await optionVariables.applyUserScope();
+
+  // assert
+  const { PI_CLAUDE_MARKETPLACE_OPTIONS: ledger, ...variables } = scope.env;
+  assert.deepStrictEqual(variables, { [mode]: "slow", [region]: "us", [team]: "blue" });
+  assert.deepStrictEqual(
+    ledger?.split(",").sort(),
+    [`user:${mode}`, `user:${region}`, `user:${team}`].sort(),
+  );
+  assert.deepStrictEqual(scope.savedReads, [scope.agentDir]);
+});
+
+test("D-PO1-01: a load gives the variables of both scopes the values of the user's file, from one read", async (t) => {
+  // arrange
+  const scope = await createOptionScope(t, "saved-both");
+  await seedBothScopes(scope);
+  await seedSavedOptions(scope, { "alpha@catalog": { mode: "saved" } });
+  await mkdir(path.join(scope.cwd, ".pi"), { recursive: true });
+  await writeFile(
+    path.join(scope.cwd, ".pi", "claude-plugins.json"),
+    JSON.stringify({ pluginConfigs: { "alpha@catalog": { options: { mode: "of the project" } } } }),
+  );
+  const userAlpha = ownedName("user", "catalog", "alpha", "mode");
+  const projectAlpha = ownedName("project", "catalog", "alpha", "mode");
+  const optionVariables = createPluginOptionVariables(scope.deps);
+
+  // act
+  await optionVariables.applyForLoad(scope.cwd, true);
+
+  // assert
+  assert.deepStrictEqual(scope.env, {
+    [userAlpha]: "saved",
+    [projectAlpha]: "saved",
+    PI_CLAUDE_MARKETPLACE_OPTIONS: `user:${userAlpha},project:${projectAlpha}`,
+  });
+  assert.deepStrictEqual(scope.savedReads, [scope.agentDir]);
+});
+
+test("D-PO1-03: each apply reads the saved values again, so a changed value arrives at the next one", async (t) => {
+  // arrange
+  const scope = await createOptionScope(t, "saved-again");
+  await seedBothScopes(scope);
+  await seedSavedOptions(scope, { "alpha@catalog": { mode: "first" } });
+  const optionVariables = createPluginOptionVariables(scope.deps);
+  await optionVariables.applyUserScope();
+  await seedSavedOptions(scope, { "alpha@catalog": { mode: "second" } });
+  const userAlpha = ownedName("user", "catalog", "alpha", "mode");
+
+  // act
+  await optionVariables.applyAgain();
+
+  // assert
+  assert.deepStrictEqual(scope.env, {
+    [userAlpha]: "second",
+    PI_CLAUDE_MARKETPLACE_OPTIONS: `user:${userAlpha}`,
+  });
+  assert.deepStrictEqual(scope.savedReads, [scope.agentDir, scope.agentDir]);
 });

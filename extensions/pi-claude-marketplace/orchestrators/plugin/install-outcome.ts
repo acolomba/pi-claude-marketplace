@@ -125,6 +125,8 @@ import {
 } from "../../domain/plugin-resolver.ts";
 import { parsePluginSource, type ParsedSource, type PathSource } from "../../domain/source.ts";
 import { declaredOptions, resolveOptions } from "../../domain/user-config.ts";
+import { locationsFor } from "../../persistence/locations.ts";
+import { readSavedOptions } from "../../persistence/saved-options.ts";
 import { mcpServerConfigsOf, userConfigFieldsOf } from "../../persistence/state-io.ts";
 import {
   WorkflowsUnstageRefusedError,
@@ -1642,6 +1644,7 @@ async function runInstallLedgerBody(
   const mcpPhase: Phase<InstallLedgerContext> = {
     name: "mcp",
     do: async (installCtx) => {
+      const saved = await readSavedOptions(locationsFor("user", installCtx.cwd));
       const prep = await prepareStageMcpServers({
         locations: installCtx.locations,
         cwd: installCtx.cwd,
@@ -1654,7 +1657,13 @@ async function runInstallLedgerBody(
         description: installCtx.resolved.description,
         env: opts.env,
         // D-PG10-21: a server that names an option with no value is left out.
-        options: declaredOptions(resolveOptions(installCtx.resolved.declaredUserConfig)),
+        // D-PO1-05: the value that the user saved counts here.
+        options: declaredOptions(
+          resolveOptions(
+            installCtx.resolved.declaredUserConfig,
+            saved.of(`${installCtx.plugin}@${installCtx.marketplace}`),
+          ),
+        ),
       });
       installCtx.mcpReplacement = await replacePreparedMcp(prep);
       const result = prep.result;

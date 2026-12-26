@@ -3078,6 +3078,24 @@ test("D-PG10-23: the factory sets the user scope's option variables before it re
   verifyBoundary();
 });
 
+test("D-PO1-05: the factory sets a user-scope option variable to the value that the user saved", async (t) => {
+  // arrange
+  const scope = await createHermeticScope(t, "options-factory-saved");
+  await seedUserOptionPlugin(scope.agentDir);
+  await writeFile(
+    path.join(scope.agentDir, "claude-plugins.json"),
+    JSON.stringify({ pluginConfigs: { "plug@mp": { options: { mode: "slow" } } } }),
+  );
+  const name = ownedOptionName("user", "mp", "plug", "mode");
+
+  // act
+  const { verifyBoundary } = await loadExtension(0, 0);
+
+  // assert
+  assert.strictEqual(process.env[name], "slow");
+  verifyBoundary();
+});
+
 test("D-PG10-23: a load in a trusted project sets the project plugin's option variables", async (t) => {
   // arrange
   const scope = await createHermeticScope(t, "options-trusted");

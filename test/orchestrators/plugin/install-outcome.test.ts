@@ -3321,8 +3321,13 @@ test("D-PG10-21: the agents phase keeps the option references of a plugin with n
 async function stagedOptionServers(
   t: TestContext,
   pluginJson: Record<string, unknown>,
+  saved: Record<string, unknown> = {},
 ): Promise<{ readonly names: readonly string[]; readonly notices: readonly unknown[] }> {
   const environment = await createHermeticEnvironment(t, "install-outcome-mcp-options-");
+  await writeFile(
+    locationsFor("user", environment.cwd).baseConfigJsonPath,
+    JSON.stringify({ pluginConfigs: { "empty@marketplace": { options: saved } } }),
+  );
   const seeded = await seedPlugin(environment.cwd, {
     pluginJson,
     mcpServers: {
@@ -3376,6 +3381,22 @@ test("D-PG10-21: the mcp phase leaves out a server that names a required option 
       },
     ],
   });
+});
+
+test("D-PO1-05: the mcp phase stages a server whose required option has a saved value", async (t) => {
+  // act
+  const staged = await stagedOptionServers(
+    t,
+    {
+      userConfig: {
+        token: { type: "string", title: "Token", description: "The token.", required: true },
+      },
+    },
+    { token: "saved" },
+  );
+
+  // assert
+  assert.deepStrictEqual(staged, { names: ["keyed", "plain"], notices: [] });
 });
 
 test("D-PG10-21: the mcp phase stages every server of a plugin with no userConfig", async (t) => {
