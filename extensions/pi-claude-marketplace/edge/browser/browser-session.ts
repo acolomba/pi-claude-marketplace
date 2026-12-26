@@ -17,6 +17,11 @@ export interface ConfirmedOffer {
   /** The scope of the marketplace, and the key of its source. */
   readonly scope: Scope;
   readonly sourceKey: string;
+  /**
+   * Whether the user checked Partial. Only a command that makes a dependency explicit
+   * has this, because its own Partial follows the installed copy and is no consent.
+   */
+  readonly wantsPartial?: boolean;
 }
 
 /** The result of one operation. Its texts are safe to show. */

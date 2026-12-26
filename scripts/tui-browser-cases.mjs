@@ -1440,6 +1440,15 @@ cases.push(
     "Only Pi reads a plugin again for Retry. The comparison ends before it.",
   ),
   route(
+    "V18-newer",
+    catalog(
+      [tools(project)],
+      [{ ...app, dependencies: ["far", "lib"] }, remotely({ ...app, name: "far" }), kitInPart, lib],
+    ),
+    "X Space Down Down Space Down Space i Down Space End Back Exit",
+    "Only Pi can stop a batch. The comparison ends before it.",
+  ),
+  route(
     "V14-open",
     catalog(
       [tools(project)],
@@ -3367,6 +3376,11 @@ const branches = [
     "retry",
     "A new dependency of a plugin that needs Partial takes the consent from every plugin",
     [["V17-needs", [], 15, "false success"]],
+  ],
+  [
+    "retry",
+    "A new version of an enabled dependency takes the consent to Partial from the others",
+    [["V18-newer", [], 17, "lost names"]],
   ],
   [
     "retry",

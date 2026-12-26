@@ -17,6 +17,7 @@ import { isTypable } from "./shown-command.ts";
 import type { FetchedSource } from "../../orchestrators/plugin/fetch.ts";
 import type { PluginInfoRow } from "../../shared/notification-types.ts";
 import type { Scope } from "../../shared/types.ts";
+import type { ConfirmedOffer } from "./browser-session.ts";
 import type { FetchEnd, Progress } from "./operation.ts";
 import type {
   BrowserResult,
@@ -162,12 +163,13 @@ export function noteOffers(
 /**
  * What a new attempt runs for an enabled dependency of the target scope, or nothing for
  * any other plugin. Its install changes the record and the configuration and no file
- * (D-04-07). So its offer has no say, and Partial follows the installed copy. A later
- * attempt that would install files finds no offer that the user confirmed, and asks.
+ * (D-04-07). So its offer has no say for itself, and Partial follows the installed copy.
+ * What the user saw and chose stays, for the consent of the others and a later attempt.
  */
 export function promotionOf(
   markets: readonly MarketplaceEntry[],
-  { partial: _, ...command }: PluginChange,
+  { partial: wantsPartial = false, ...command }: PluginChange,
+  seen: ConfirmedOffer | undefined,
 ): BatchStep | undefined {
   const { plugin: name, marketplace, scope } = command;
   const promoted = entryIn(markets, { name, marketplace }, scope);
@@ -179,9 +181,24 @@ export function promotionOf(
   const partial = promoted.status === "partially-installed";
   return {
     command: { ...command, ...(partial && { partial }) },
-    seen: confirmedOffer(undefined, source),
+    seen: { wantsPartial, ...(seen ?? confirmedOffer(undefined, source)) },
     check: { target: scope, source, promoted },
     lacksPartial: false,
+  };
+}
+
+/**
+ * The install of a plugin that a new attempt cannot make explicit. If an earlier attempt
+ * was to do that, its Partial came from a copy that is gone. Then only the choice of the
+ * user counts, and no offer is confirmed, because this install copies files.
+ */
+export function ownInstall({
+  command: { partial, ...command },
+  seen: { wantsPartial, ...offer },
+}: MemberInstall): MemberInstall {
+  return {
+    command: { ...command, ...((wantsPartial ?? partial) && { partial: true }) },
+    seen: wantsPartial === undefined ? offer : { ...offer, info: undefined },
   };
 }
 
@@ -190,12 +207,13 @@ export function repeatBatch(
   markets: readonly MarketplaceEntry[],
   { installs }: BulkInstall,
 ): readonly BatchStep[] {
-  return installs.map((install) => {
+  return installs.map((kept) => {
+    const install = ownInstall(kept);
     const { marketplace, scope } = install.command;
     const source = sourceFor(markets, marketplace, scope);
     const isMoved = !hasSameSource(install.seen, source, scope);
     const step = { ...install, check: { target: scope, source }, lacksPartial: false, isMoved };
-    return promotionOf(markets, install.command) ?? step;
+    return promotionOf(markets, kept.command, kept.seen) ?? step;
   });
 }
 
@@ -212,9 +230,10 @@ function withoutPartial(
 /**
  * Takes Partial from every member of a new attempt, unless each one still has the offer
  * that the user agreed to (PBL-03). One box gave the consent for all of them, and
- * `--partial` covers the dependencies of a plugin too. So one member could bring in
- * another one that has no consent. `isBarred` says that a plugin of the first attempt
- * still waits for one. A member that only becomes explicit brings nothing in.
+ * `--partial` covers the dependencies of a plugin too. So one member could bring in or
+ * update another one that has no consent. `isBarred` says that a plugin of the first
+ * attempt still waits for one. A member that only becomes explicit keeps its own Partial,
+ * but its offer counts for the others.
  */
 export function checkConsent(
   steps: readonly BatchStep[],
@@ -223,9 +242,8 @@ export function checkConsent(
 ): readonly BatchStep[] {
   const isCovered =
     !isBarred &&
-    steps.every(
-      ({ seen, check: { source, target, promoted } }, index) =>
-        promoted !== undefined || isSameOffer(seen, confirmedOffer(offers[index], source), target),
+    steps.every(({ seen, check: { source, target } }, index) =>
+      isSameOffer(seen, confirmedOffer(offers[index], source), target),
     );
   return steps.map((step, index) =>
     step.check.promoted || (step.command.partial && isCovered)

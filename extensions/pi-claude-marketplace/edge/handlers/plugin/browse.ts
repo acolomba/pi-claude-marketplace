@@ -815,9 +815,9 @@ export function makeBrowseHandler(
     }
 
     /**
-     * An enabled dependency that becomes explicit keeps its files, so the result names the
-     * version when its source can have a newer one. A hash stands for a plugin without a
-     * version, and nobody read it.
+     * An enabled dependency that becomes explicit keeps its files, so the result says that
+     * a copy still lacks parts, and names the version when its source can have a newer one.
+     * A hash stands for a plugin without a version, and nobody read it.
      *
      * An install without Partial makes a dependency explicit, unless the dependency itself
      * lacks some parts. Its row says only that the plugin is installed. The row is the same
@@ -831,9 +831,12 @@ export function makeBrowseHandler(
       version: string,
     ): Promise<BrowserResult> {
       const { notes = [] } = result;
-      const mayDiffer = check.promoted && check.promoted.status !== "installed";
-      if (result.success && mayDiffer && !version.startsWith("hash-")) {
-        return { ...result, notes: [...notes, "It stays at version " + version + "."] };
+      const status = check.promoted?.status ?? "installed";
+      const inPart = status === "partially-installed" ? " partially installed" : "";
+      const at =
+        status === "installed" || version.startsWith("hash-") ? "" : " at version " + version;
+      if (result.success && (inPart || at)) {
+        return { ...result, notes: [...notes, "It stays" + inPart + at + "."] };
       }
 
       if (selection.partial || result.outcome?.kind !== "already installed") {

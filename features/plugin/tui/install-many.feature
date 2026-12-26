@@ -1145,7 +1145,7 @@ Feature: Plugin TUI install many
       Changes applied. Reload now ^R
       """
     When the user presses "Down Enter" in the plugin browser
-    Then the plugin browser waits until it says "✓ Installed fan. It stays at version 1.0.0."
+    Then the plugin browser waits until it says "✓ Installed fan. It stays partially installed at version 1.0.0."
     Then the installation record of the project scope gives "fan@tools" the provenance "explicit"
 
   Scenario: A plugin that turns out to need Partial is not brought in by the next one

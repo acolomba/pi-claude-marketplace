@@ -9251,20 +9251,21 @@ describe("Retry of a change", () => {
     });
   }
 
-  for (const { title, info, sourceKey } of [
+  for (const { title, info, sourceKey, isRead = true } of [
     { title: "version", info: offerOf({ version: "2" }) },
     {
       title: "component",
       info: offerOf({ components: { skills: ["format"], agents: ["helper"] } }),
     },
     { title: "marketplace source", info: offerOf(), sourceKey: "/other" },
+    { title: "attempt after one without an offer", info: offerOf(), isRead: false },
   ]) {
     test(
       "PBO-05: another " + title + " opens the form with the choices of the first attempt",
       async () => {
         // arrange
         const markets = [userMarket(sourceKey === undefined ? {} : { sourceKey })];
-        const message = failedTo(install, { confirmed });
+        const message = failedTo(install, { confirmed: isRead ? confirmed : undefined });
         const { view } = failedView(message, markets, () => Promise.resolve(outcome({ info })));
         await view.press(...toFirstMessage);
 
@@ -10123,6 +10124,108 @@ describe("Retry keeps to what the user agreed to", () => {
     };
   }
 
+  describe("Partial for a dependency and for the others", () => {
+    const inBothScopes = <const Row>(rows: readonly Row[]) =>
+      rows.flatMap((row) => places.map(({ scope }) => ({ ...row, scope })));
+    const installsBoth = /✓ Installed 2 plugins/u;
+    const asks = /✓ Installed lib[^\n]*\. Needs Partial: kit\./u;
+    for (const { title, first, now, status, ran, says, scope } of inBothScopes([
+      {
+        title: "offers the same keeps",
+        first: {},
+        now: {},
+        status: "installed",
+        ran: ["kit % in part", "lib %"],
+        says: installsBoth,
+      },
+      {
+        title: "offers the same in part keeps",
+        first: partly(),
+        now: partly(),
+        status: "partially-installed",
+        ran: ["kit % in part", "lib % in part"],
+        says: installsBoth,
+      },
+      {
+        title: "got a new version with omissions takes",
+        first: {},
+        now: partly({ version: "2.0.0" }),
+        status: "installed",
+        ran: ["lib %"],
+        says: asks,
+      },
+      {
+        title: "cannot be read takes",
+        first: {},
+        now: unread,
+        status: "installed",
+        ran: ["lib %"],
+        says: asks,
+      },
+      {
+        title: "was remote and omits parts takes",
+        first: { status: "remote", componentsResolved: false },
+        now: partly(),
+        status: "partially-installed",
+        ran: ["lib % in part"],
+        says: asks,
+      },
+    ])) {
+      test(`PBL-03: an enabled dependency that ${title} the consent of the others, ${scope}`, async () => {
+        // arrange
+        const { view, offers, later, next, openMessage } = await attempted({
+          offers: { app: {}, kit: partly(), lib: first },
+          brought: ["lib"],
+          copy: { status },
+          scope,
+          partial: true,
+        });
+        next(() => taken);
+        offers["lib"] = now;
+        await openMessage();
+
+        // act
+        const list = await view.press(enter);
+
+        // assert
+        const commands = ran.map((command) => command.replace("%", scope));
+        assert.deepStrictEqual(later(), commands);
+        assert.match(list, says);
+      });
+    }
+
+    for (const { partial, title, box, scope } of inBothScopes([
+      { partial: false, title: "without Partial", box: "\n[ ] Partial " },
+      { partial: true, title: "with the Partial that the user checked", box: "\n[x] Partial " },
+    ])) {
+      test(`PBL-03: a dependency in part that is gone opens its form ${title}, ${scope}`, async () => {
+        // arrange
+        const { view, held, later, next, openMessage } = await attempted({
+          offers: { app: {}, lib: partly() },
+          brought: ["lib"],
+          copy: { status: "partially-installed" },
+          scope,
+          partial,
+        });
+        next(() => failure);
+        await openMessage();
+        await view.press(enter);
+        const before = later();
+        held.delete("lib");
+        await openMessage();
+
+        // act
+        const form = await view.press(enter);
+
+        // assert
+        assert.deepStrictEqual(before, [`lib ${scope} in part`]);
+        assert.deepStrictEqual(later(), before);
+        assert.match(form, /‹ Install · lib\n[\s\S]*⊘ The offer changed\. Check it again\./u);
+        assert.ok(form.includes(box), form);
+      });
+    }
+  });
+
   for (const { scope, label } of places) {
     for (const [title, offer, isPartial] of [
       ["", {}, false],
@@ -10202,6 +10305,58 @@ describe("Retry keeps to what the user agreed to", () => {
         assert.match(list, /✓ Installed lib/u);
       });
     }
+
+    test(`PBL-03: the offer of an enabled dependency counts after another failure, ${scope}`, async () => {
+      // arrange
+      const { offers, later, next, openMessage, view } = await attempted({
+        offers: { app: {}, kit: partly(), lib: {} },
+        brought: ["lib"],
+        scope,
+        partial: true,
+      });
+      next(() => failure);
+      await openMessage();
+      await view.press(enter);
+      const before = later();
+      await openMessage();
+      await view.press(enter);
+      const again = later().slice(before.length);
+      offers["lib"] = more;
+      await openMessage();
+
+      // act
+      await view.press(enter);
+
+      // assert
+      const both = [`kit ${scope} in part`, "lib " + scope];
+      assert.deepStrictEqual([before, again], [both, both]);
+      assert.deepStrictEqual(later().slice(both.length * 2), ["lib " + scope]);
+    });
+
+    test(`PBL-03: none of several dependencies in part that are gone gets Partial, ${scope}`, async () => {
+      // arrange
+      const { view, held, later, next, openMessage } = await attempted({
+        offers: { app: {}, kit: partly(), lib: partly() },
+        brought: ["kit", "lib"],
+        copy: { status: "partially-installed" },
+        scope,
+      });
+      next(() => failure);
+      await openMessage();
+      await view.press(enter);
+      const before = later();
+      held.delete("kit");
+      held.delete("lib");
+      await openMessage();
+
+      // act
+      const list = await view.press(enter);
+
+      // assert
+      assert.deepStrictEqual(before, [`kit ${scope} in part`, `lib ${scope} in part`]);
+      assert.deepStrictEqual(later(), before);
+      assert.match(list, /⊘ Needs Partial: kit, lib\./u);
+    });
 
     test(`PBO-05: asks about a changed disabled dependency in the chosen scope alone, ${scope}`, async () => {
       // arrange

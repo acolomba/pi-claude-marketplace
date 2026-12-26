@@ -1682,6 +1682,7 @@ const onlyInPi = new Set([
   "A declared plugin that comes in as a dependency can still be made explicit",
   "A missing offer in an existing project marketplace prevents fallback",
   "A new dependency of a plugin that needs Partial takes the consent from every plugin",
+  "A new version of an enabled dependency takes the consent to Partial from the others",
   "A new version of one plugin takes the consent to Partial from the others",
   "A no-op never reports a new installation",
   "A plugin name cannot forge a row below a failed installation",

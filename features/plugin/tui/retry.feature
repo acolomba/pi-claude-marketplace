@@ -1230,6 +1230,52 @@ Feature: Plugin TUI retry
       """
     Then the project scope has no installed plugins
 
+  Scenario: A new version of an enabled dependency takes the consent to Partial from the others
+    Given the git repository "far" holds these plugins:
+      | name | version | path |
+      | far  | 1.0.0   |      |
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins with dependencies:
+      | name | version | dependencies |
+      | app  | 1.0.0   | far, lib     |
+      | kit  | 1.0.0   |              |
+      | lib  | 1.0.0   |              |
+    Given the published plugin "kit" of the marketplace "tools" has these hooks, each recording its runs:
+      | name   | event        | matcher |
+      | notice | ConfigChange |         |
+    Given the marketplace "tools" offers these plugins from git repositories:
+      | name | source kind | repository | pinned |
+      | far  | github      | far        | false  |
+    Given the marketplace "tools" is added to the project scope
+    Given the git host holds its answer for the plugin "far"
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Space Down Down Space Down Space i Down Space End" in the plugin browser
+    When the user presses "Enter" while the browser works and sees "Installing app@tools: 0 of 3 done   Cancel ^X"
+    Then the git host is holding a request for "far"
+    When the user presses "Ctrl+X" while the browser works and sees "Canceling…"
+    When the git host gives its answer for the plugin "far"
+    Then the plugin browser waits until it says "⊘ Installed app. Installed as a dependency: lib. Not started: kit. See Messages."
+    When the published plugin "lib" of the marketplace "tools" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      { "name": "lib", "version": "2.0.0", "outputStyles": "./styles" }
+      """
+    When the user presses "Left Left Enter Down Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ❯ ✓ Installed lib. Needs Partial: kit.  [project]
+      /claude:plugin install kit@tools --scope project  +1 more
+      ⊘ Installed app. Installed as a dependency: lib. Not started: kit.  [project]
+      /claude:plugin install app@tools --scope project --partial  +2 more
+      ✓ Installed lib. Needs Partial: kit.
+      1\u20132 of 2   Changes applied. Reload now ^R
+      """
+    Then the installation record of the project scope gives "lib@tools" the provenance "explicit"
+    Then the installation record of the project scope holds these plugins:
+      | id        | version | enabled |
+      | app@tools | 1.0.0   | true    |
+      | far@tools | 1.0.0   | true    |
+      | lib@tools | 1.0.0   | true    |
+
   Scenario: Retry asks again while another plugin of the attempt still needs Partial
     Given the git repository "zed" holds these plugins:
       | name | version | path |

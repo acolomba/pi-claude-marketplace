@@ -13,6 +13,7 @@ import {
   isLocalOnly,
   needingBy,
   noteOffers,
+  ownInstall,
   planBatch,
   promotionOf,
   repeatBatch,
@@ -427,18 +428,39 @@ describe("promotionOf", () => {
         const source = market("project", [promoted]);
 
         // act
-        const step = promotionOf([market("user", [app]), source], change("app", { partial }));
+        const step = promotionOf(
+          [market("user", [app]), source],
+          change("app", { partial }),
+          undefined,
+        );
 
         // assert
         assert.deepStrictEqual(step, {
           command: change("app", isInPart ? { partial: true } : {}),
-          seen: offer(),
+          seen: { ...offer(), wantsPartial: partial },
           check: { target: "project", source, promoted },
           lacksPartial: false,
         });
       });
     }
   }
+
+  test("PBL-03: keeps what the user saw and chose through several attempts", () => {
+    // arrange
+    const source = market("project", [
+      plugin("app", { ...dependency, status: "partially-installed" }),
+    ]);
+    const seen = offer(infoOf("app"), { scope: "user" });
+
+    // act
+    const first = promotionOf([source], change("app"), seen);
+    const second = first && promotionOf([source], first.command, first.seen);
+
+    // assert
+    assert.deepStrictEqual(second, first);
+    assert.deepStrictEqual(second?.command, change("app", { partial: true }));
+    assert.deepStrictEqual(second.seen, { ...seen, wantsPartial: false });
+  });
 
   for (const [title, scope, changes] of [
     ["is disabled", "project", { ...dependency, status: "disabled" }],
@@ -448,12 +470,43 @@ describe("promotionOf", () => {
   ] as const) {
     test("PBO-05: installs the offer of a plugin that " + title, () => {
       // act
-      const step = promotionOf([market(scope, [plugin("app", changes)])], change("app"));
+      const step = promotionOf([market(scope, [plugin("app", changes)])], change("app"), offer());
 
       // assert
       assert.equal(step, undefined);
     });
   }
+});
+
+describe("ownInstall", () => {
+  const seen = offer(infoOf("app"));
+  for (const wantsPartial of [false, true]) {
+    const chose = wantsPartial ? "gave" : "did not give";
+    test(`PBL-03: a dependency that is gone has the Partial that the user ${chose}, and no offer`, () => {
+      // arrange
+      const command = change("app", { partial: true, mapModel: true });
+
+      // act
+      const own = ownInstall({ command, seen: { ...seen, wantsPartial } });
+
+      // assert
+      assert.deepStrictEqual(own, {
+        command: change("app", { mapModel: true, ...(wantsPartial && { partial: true }) }),
+        seen: offer(),
+      });
+    });
+  }
+
+  test("PBL-03: a plugin that no attempt made explicit keeps its command and its offer", () => {
+    // arrange
+    const install = { command: change("app", { partial: true }), seen };
+
+    // act
+    const own = ownInstall(install);
+
+    // assert
+    assert.deepStrictEqual(own, install);
+  });
 });
 
 describe("checkConsent", () => {
@@ -546,21 +599,33 @@ describe("checkConsent", () => {
     assert.deepStrictEqual(summaryOf(checked), ["asks", "whole"]);
   });
 
-  for (const isBarred of [false, true]) {
-    const title = isBarred ? "without a consent" : "without an offer to compare";
-    test("PBO-05: an enabled dependency in part becomes explicit " + title, () => {
+  for (const [title, before, now, isBarred, expected] of [
+    ["with the same offer", kitInPart, kitInPart, false, "in part"],
+    ["while a plugin waits for a consent", kitInPart, kitInPart, true, "asks"],
+    ["with an offer that leaves out more", kitInPart, kitWithMore, false, "asks"],
+    ["with an offer that nobody can read", kitInPart, undefined, false, "asks"],
+    ["with an offer that nobody read before", undefined, kitInPart, false, "asks"],
+    [
+      "after a download that leaves something out",
+      { name: "kit", status: "remote", componentsResolved: false },
+      kitInPart,
+      false,
+      "asks",
+    ],
+  ] as const) {
+    test(`PBL-03: an enabled dependency keeps its own Partial ${title}, and another plugin ${expected}`, () => {
       // arrange
       const [first] = again(inPart);
       const command = change("kit", { partial: true, mapModel: true });
       const copy = plugin("kit", { ...held, isDependency: true, status: "partially-installed" });
-      const promotion = promotionOf([market("project", [copy])], command);
+      const promotion = promotionOf([market("project", [copy])], command, offer(before));
       assert.ok(first && promotion);
 
       // act
-      const checked = checkConsent([first, promotion], [inPart, undefined], isBarred);
+      const checked = checkConsent([first, promotion], [inPart, now], isBarred);
 
       // assert
-      assert.deepStrictEqual(summaryOf(checked), [isBarred ? "asks" : "in part", "in part"]);
+      assert.deepStrictEqual(summaryOf(checked), [expected, "in part"]);
     });
   }
 

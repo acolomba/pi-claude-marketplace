@@ -19,6 +19,7 @@ import {
   marketChangedText,
   needingBy,
   noteOffers,
+  ownInstall,
   planBatch,
   promotionOf,
   repeatBatch,
@@ -1639,17 +1640,10 @@ export class PluginBrowser {
       };
     });
   }
-  /**
-   * Reads what each plugin of a batch offers now. One that cannot be read gives nothing,
-   * and so does a dependency whose offer has no say.
-   */
+  /** Reads what each plugin of a batch offers now. One that cannot be read gives nothing. */
   private readOffers(steps: readonly BatchStep[]): Promise<readonly (PluginInfoRow | undefined)[]> {
     return Promise.all(
       steps.map(async ({ command: { plugin, marketplace }, check }) => {
-        if (check.promoted) {
-          return undefined;
-        }
-
         const { scope } = check.source;
         const read = await this.options
           .perform({ action: "info", plugin, marketplace, scope }, check)
@@ -1870,16 +1864,18 @@ export class PluginBrowser {
    * dependency becomes explicit, whatever its source offers now.
    */
   private installAgain(selection: PluginChange, seen: ConfirmedOffer | undefined): void {
-    const promotion = promotionOf(this.markets, selection);
+    const promotion = promotionOf(this.markets, selection, seen);
     if (promotion?.check.promoted) {
-      const { command, check } = promotion;
-      this.begin(command, this.subject(command, promotion.check.promoted), (work) =>
-        this.execute(command, work, check),
-      );
+      const { command, check, seen: confirmed } = promotion;
+      this.begin(command, this.subject(command, promotion.check.promoted), async (work) => ({
+        ...(await this.execute(command, work, check)),
+        confirmed,
+      }));
       return;
     }
 
-    const { partial = false, ...plain } = selection;
+    const own = seen && ownInstall({ command: selection, seen });
+    const { partial = false, ...plain } = own?.command ?? selection;
     const { plugin: name, marketplace, scope, local = false, mapModel = false } = plain;
     const key = { name, marketplace };
     this.push({ kind: "document", lines: [] });
@@ -1887,10 +1883,10 @@ export class PluginBrowser {
     void this.inspectOffer(scope, key, (detail) => {
       const { plugin, info } = detail;
       const { source } = this.offerCheck(plugin, scope);
-      const isSame = !!seen && isSameOffer(seen, confirmedOffer(info, source), scope);
+      const isSame = !!own && isSameOffer(own.seen, confirmedOffer(info, source), scope);
       if (isSame && (partial || !needsPartial(info.status))) {
         // A Partial from before a download covers nothing, as in the first attempt.
-        const isDownloaded = seen.info?.status !== info.status;
+        const isDownloaded = own.seen.info?.status !== info.status;
         this.back();
         this.start(isDownloaded ? plain : selection, detail, this.subject(selection, plugin));
         this.redraw();

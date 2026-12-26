@@ -1523,6 +1523,7 @@ const lengths = {
   "V15-others": 13,
   "V16-declared": 9,
   "V17-needs": 16,
+  "V18-newer": 13,
   "V5-journey": 13,
   "J1-remote": 9,
   "J2-omits": 16,

@@ -2962,12 +2962,14 @@ async function retryDependencies(
   t: TestContext,
   offered: string,
   settle: (name: string, plugins: MarketplaceRecord["plugins"]) => MarketplaceRecord["plugins"],
+  copy: Partial<MarketplaceRecord["plugins"][string]> = {},
 ) {
   const cwd = await seedOffer(t);
   await mkdir(path.join(cwd, "marketplaces", "official", "plugins", "beta"));
   await writeCatalog(cwd, twoEntryCatalog("official"));
-  const { alpha: held } = dependencyPlugin();
-  assert.ok(held);
+  const { alpha } = dependencyPlugin();
+  assert.ok(alpha);
+  const held = { ...alpha, ...copy };
   let plugins: MarketplaceRecord["plugins"] = { alpha: held, beta: held };
   const commands: string[] = [];
   const install: SubcommandHandler = async (args, ctx, run) => {
@@ -3031,7 +3033,31 @@ for (const [offered, lines] of [
 
     // assert
     const commands = ["alpha@official --scope project", "beta@official --scope project"];
-    assert.deepStrictEqual(shown, { lines, commands, reads: [] });
+    const reads = ["read alpha", "read beta"];
+    assert.deepStrictEqual(shown, { lines, commands, reads });
+  });
+}
+
+for (const [version, own] of [
+  ["1.0.0", "It stays partially installed at version 1.0.0."],
+  ["hash-0123456789ab", "It stays partially installed."],
+] as const) {
+  test(`PBO-05: Retry says that a dependency at ${version} still lacks parts`, async (t) => {
+    // arrange
+    const compatibility = { installable: false, notes: [], supported: [], unsupported: ["lsp"] };
+
+    // act
+    const shown = await retryDependencies(t, "2.0.0", (_name, plugins) => plugins, {
+      version,
+      compatibility,
+    });
+
+    // assert
+    assert.deepStrictEqual(shown, {
+      lines: ["Installed 2 plugins.", "alpha@official: " + own, "beta@official: " + own],
+      commands: ["alpha", "beta"].map((name) => name + "@official --scope project --partial"),
+      reads: ["read alpha", "read beta"],
+    });
   });
 }
 
@@ -3156,7 +3182,7 @@ for (const [title, beta, lines] of [
     assert.deepStrictEqual(shown, {
       lines,
       commands: ["alpha@official --scope project"],
-      reads: [],
+      reads: ["read alpha", "read beta"],
     });
   });
 }
