@@ -17,6 +17,8 @@ interface SerializeRow {
   readonly title: string;
   readonly segments: readonly Segment[];
   readonly secret: boolean;
+  /** The environment at the write, empty when absent. */
+  readonly env?: Readonly<Record<string, string>>;
   readonly written: string;
 }
 
@@ -39,6 +41,8 @@ function ownedName(joined: string): string {
   const hex = createHash("sha256").update(joined).digest("hex").slice(0, 16);
   return `PI_CLAUDE_MARKETPLACE_OPTION_${hex}`;
 }
+
+const OPTION = ownedName("user\0mp\0plug\0opt");
 
 const ROWS: readonly SerializeRow[] = [
   {
@@ -204,6 +208,54 @@ const ROWS: readonly SerializeRow[] = [
     written: `\${PI_CM_V:-p{en}${SPLIT}\${PI_CM_R}`,
   },
   {
+    title: "D-08-04: leaves a reference after an option unguarded",
+    segments: [ref(OPTION), ref("PI_CM_R")],
+    secret: true,
+    env: { [OPTION]: "acme" },
+    written: `\${${OPTION}}\${PI_CM_R}`,
+  },
+  {
+    title: "D-08-04: leaves a : between an option and a reference unguarded",
+    segments: [ref(OPTION), text(":"), ref("PI_CM_R")],
+    secret: true,
+    env: { [OPTION]: "acme" },
+    written: `\${${OPTION}}:\${PI_CM_R}`,
+  },
+  {
+    title: "D-PO1-05: leaves a reference after an option with no value unguarded",
+    segments: [ref(OPTION), ref("PI_CM_R")],
+    secret: true,
+    written: `\${${OPTION}}\${PI_CM_R}`,
+  },
+  {
+    title: "AVAR-05: guards an option after a reference",
+    segments: [ref("PI_CM_R"), ref(OPTION)],
+    secret: true,
+    env: { [OPTION]: "acme" },
+    written: `\${PI_CM_R}${SPLIT}\${${OPTION}}`,
+  },
+  {
+    title: "AVAR-05: guards a reference after an option whose value ends in a partial trigger",
+    segments: [ref(OPTION), ref("PI_CM_R")],
+    secret: true,
+    env: { [OPTION]: `x$env${SPLIT}` },
+    written: `\${${OPTION}}${SPLIT}\${PI_CM_R}`,
+  },
+  {
+    title: "AVAR-05: guards a : after an option whose value ends in a partial trigger",
+    segments: [ref(OPTION), text(":"), ref("PI_CM_R")],
+    secret: true,
+    env: { [OPTION]: `x$env${SPLIT}` },
+    written: `\${${OPTION}}${SPLIT}:\${PI_CM_R}`,
+  },
+  {
+    title: "AVAR-05: guards the start of a name after an option",
+    segments: [ref(OPTION), text("K")],
+    secret: true,
+    env: { [OPTION]: "acme" },
+    written: `\${${OPTION}}${SPLIT}K`,
+  },
+  {
     title: "AVAR-05: guards a reference after a reference with an empty text between them",
     segments: [ref("PI_CM_R"), text(""), ref("PI_CM_S")],
     secret: false,
@@ -254,13 +306,13 @@ const ROWS: readonly SerializeRow[] = [
 ];
 
 describe("serializeSegments", () => {
-  for (const { title, segments, secret, written } of ROWS) {
+  for (const { title, segments, secret, env = {}, written } of ROWS) {
     test(title, () => {
       // arrange
       const expectedWritten = written;
 
       // act
-      const writtenValue = serializeSegments(segments, secret);
+      const writtenValue = serializeSegments(segments, secret, env);
 
       // assert
       assert.strictEqual(writtenValue, expectedWritten);

@@ -59,6 +59,7 @@ import {
   readPiMcpAdapterDist,
 } from "./pi-mcp-adapter-peer.ts";
 
+import type { OwnedOptionVariable } from "../../extensions/pi-claude-marketplace/bridges/mcp/adapter-escape.ts";
 import type { McpSubstitutionContext } from "../../extensions/pi-claude-marketplace/bridges/mcp/substitute.ts";
 import type {
   ClaudeBuiltins,
@@ -347,7 +348,7 @@ function mismatchFor(
     PROPERTY_BUILTINS,
     undefined,
   );
-  const written = serializeSegments(segments, false);
+  const written = serializeSegments(segments, false, {});
   const runtime = runtimeFor(segments, variant);
   const want = rendered(segments, runtime);
   const got = utils.interpolateEnvVars(written, { [EMPTY_ENV_NAME]: "", ...runtime });
@@ -528,7 +529,7 @@ function defaultMismatchFor(
     PROPERTY_BUILTINS,
     undefined,
   );
-  const written = serializeSegments(segments, false);
+  const written = serializeSegments(segments, false, {});
   const runtime = { R: referenceValue, K: "S" };
   const want = rendered(segments, runtime);
   const got = utils.interpolateEnvVars(written, { [EMPTY_ENV_NAME]: "", ...runtime });
@@ -895,6 +896,7 @@ function optionRuns(utils: PiMcpAdapterUtils, owned: string): OptionRun[] {
           { kind: "text", text: after },
         ],
         false,
+        {},
       );
       const environment = {
         [owned]: serializeLiteral(value, false),
@@ -1123,6 +1125,11 @@ for (const row of SPLIT_MARKER_CASES) {
   });
 }
 
+/** The option variables as the extension sets them in Pi's process. */
+function exportedVariables(variables: ReadonlyMap<string, OwnedOptionVariable>): Environment {
+  return Object.fromEntries([...variables.values()].map(({ name, value }) => [name, value]));
+}
+
 /** What can hold one part of a marker beside another part. */
 type PartSource = "text" | "option" | "variable" | "default";
 
@@ -1286,7 +1293,11 @@ function markerSplits(name: string): MarkerPart[][] {
 // vanishing texts.
 const EXPECTED_VANISHING_ROWS = 96_640;
 
-/** What one split gives in each field, as pi-mcp-adapter sends it. */
+/**
+ * What one split gives in each field, as pi-mcp-adapter sends it: with the
+ * option variables that this code sets, and with those that an earlier version
+ * of it set, which end in no split token.
+ */
 function searchedOutputs(
   { utils }: Adapter,
   parts: readonly MarkerPart[],
@@ -1306,24 +1317,28 @@ function searchedOutputs(
     ),
   );
   const environment = { ...SEARCH_ENVIRONMENT, ...Object.fromEntries(texts("variable", "PART_")) };
-  const variables = ownedOptionVariables(
-    SEARCH_PLUGIN,
-    withAdapterOptionValues(options, environment).mcpValues,
-  );
+  const { mcpValues } = withAdapterOptionValues(options, environment);
+  const variables = ownedOptionVariables(SEARCH_PLUGIN, mcpValues);
   const raw = parts.map((part, index) => rawOfPart(part, index)).join(between);
-  const context = { ...SEARCH_BUILTINS, env: environment, options };
+  const context = {
+    ...SEARCH_BUILTINS,
+    env: { ...environment, ...exportedVariables(variables) },
+    options,
+  };
   const encoder = adapterFieldEncoder(
     new Map([...variables].map(([key, { name }]) => [key, name])),
   );
   const fields = OPTION_FIELDS.map((field) =>
     writtenOptionField(field, substituteAndInject(optionEntry(field, raw), context, encoder).entry),
   );
-  const runtime = {
-    ...environment,
-    [EMPTY_ENV_NAME]: "",
-    ...Object.fromEntries([...variables.values()].map(({ name, value }) => [name, value])),
-  };
-  return fields.map((written) => utils.interpolateEnvVars(written, runtime));
+  const earlier = [...variables].map(([key, { name }]): [string, string] => [
+    name,
+    serializeLiteral(mcpValues.get(key) ?? "", false),
+  ]);
+  return [exportedVariables(variables), Object.fromEntries(earlier)].flatMap((exported) => {
+    const runtime = { ...environment, [EMPTY_ENV_NAME]: "", ...exported };
+    return fields.map((written) => utils.interpolateEnvVars(written, runtime));
+  });
 }
 
 test("AVAR-05: a marker in three parts never expands in any field, whatever vanishes between the parts", async () => {
@@ -1346,8 +1361,8 @@ test("AVAR-05: a marker in three parts never expands in any field, whatever vani
   );
 });
 
-// An entry that an earlier release wrote holds no split token between two
-// options. The variables get their values at each start of Pi, so they carry it.
+// An entry holds no split token between two options (D-08-04), so the variable
+// of the first one carries it.
 test("AVAR-05: two options side by side in an entry without a split token never form a marker", async () => {
   // arrange
   const adapter = await loadAdapter();
