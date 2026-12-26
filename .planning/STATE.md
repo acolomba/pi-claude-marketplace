@@ -110,8 +110,6 @@ Earlier quick tasks are in [STATE-ARCHIVE.md](STATE-ARCHIVE.md).
   confirmed it". The merge of PR #391 did not change their status.
 - Check the published package at the next release (BACKLOG PKGWIN-01).
 - Review the roadmap of plugin-options, then run `/gsd-discuss-phase 1`.
-- Finish the early check of plugin-options that is still open: the spike of
-  `pi-mcp-adapter:runtime-register:v1` (Phase 5, D-PO-02).
 
 ## Performance Metrics
 
@@ -128,6 +126,9 @@ rows of plugin-options are in `.planning/PROJECT.md` under Key Decisions:
 - D-PO-01: option values live in the user scope only.
 - D-PO-02: under pi-mcp-adapter, a server that names a sensitive option is
   registered in memory. A spike must prove the event first.
+- D-PO-04: amends D-PO-02. A secret in `env` or `headers` goes through a
+  command in the entry, and only `args` and `url` need the registration in
+  memory.
 - D-PO-03: a plugin with an unset required option installs without
   `--partial`.
 
@@ -149,8 +150,8 @@ rows of plugin-options are in `.planning/PROJECT.md` under Key Decisions:
 - [plugin-options `04/`] Checked on 2026-12-26 (spike 029): Pi 1.11.0 writes no
   typed command line to disk in any mode, so OPTCMD-06 accepts typed secrets.
   No message of the extension may repeat a typed value.
-- [plugin-options `05/`] The phase waits for the spike. If it fails, D-PO-02
-  goes back to the maintainer.
+- [plugin-options `05/`] The spike of the adapter's event is done (spike 030).
+  The maintainer chose both routes on 2026-12-26 (D-PO-04).
 
 ## Session Continuity
 

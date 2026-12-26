@@ -57,7 +57,7 @@ same check against the plugin's schema.
 | 2 | decision: when a saved value is put into skills, commands, and agents | yes |
 | 3 | none; it builds D-PO-03 | no |
 | 4 | research: does Pi write a line that a user types to disk | yes |
-| 5 | research: the spike of in-memory registration with pi-mcp-adapter | yes |
+| 5 | done: spike 030 ran both routes, and the maintainer chose both (D-PO-04) | no |
 | 6 | evidence: when Claude Code opens its form, and what the form shows | no |
 
 **Early checks.** The spike of Phase 5 and the typed-line check of Phase 4 need
@@ -66,9 +66,9 @@ Each one can end in a question for the maintainer, and an early answer keeps
 the later phase from waiting. No other work of Phase 5 and no typed secret form
 starts before its check has a recorded result.
 
-**If the spike fails.** Only Phase 5 stops. D-PO-02 goes back to the maintainer
-with the two alternatives that its row names. Phases 1 to 4 and the form of
-Phase 6 do not depend on the result.
+**Results.** Both checks are done (spikes 029 and 030). Pi writes no typed line
+to disk. The adapter's event works, and so does a command in the entry. The
+maintainer chose both routes on 2026-12-26 (D-PO-04).
 
 #### Milestone rules
 
@@ -217,10 +217,10 @@ Plans:
   - Can the extension register early enough, when the adapter starts its servers at `session_start`?
   - Which server key does an `mcp_tool` hook, a hook matcher, an agent's tool grant, or a pi-subagents child see?
 
-**Decision first**: Only if the spike fails. D-PO-02 then goes back to the maintainer.
+**Decision first**: Made on 2026-12-26 (D-PO-04). A secret in `env` or `headers` goes through a `!<command>` in the server's entry of `mcp-adapter.json`. A server with a secret in `args` or `url` is registered in memory. Spike 030 answers the questions above, in `.planning/spikes/030-adapter-runtime-registration/README.md`, with the points that a design must handle for each route.
 **Notes**: The spike's result goes into `.planning/spikes/`. A test against the installed release then holds the event's shape, as for the other adapter events. Servers that name no sensitive option keep their entries in `mcp-adapter.json`. A server whose required secret is not set stays refused, as Phase 3 reports it.
 **Success Criteria** (what must be TRUE):
-  1. Under pi-mcp-adapter, a server that names a sensitive option connects with the saved secret, and the model calls its tool through the proxy tool (OPTSEC-01).
+  1. Under pi-mcp-adapter, a server that names a sensitive option connects with the saved secret. With the secret in `env` or `headers`, the model calls its tools as it calls the plugin's other tools. With the secret in `args` or `url`, it calls them through the proxy tool (OPTSEC-01, D-PO-04).
   2. Under Pi's built-in MCP, such a server connects with the saved secret, and the model calls its tool (OPTSEC-03).
   3. While the server runs, the bash tool, another plugin's hook, and another MCP server do not find the secret in their environment. Of the files that the extension writes, only the secrets file holds it (OPTSEC-02).
   4. `list`, `info`, `disable`, `enable`, `update`, and `uninstall` treat the server as they treat the plugin's other servers. An agent or a hook that names one of its tools either works or is reported (OPTSEC-04).

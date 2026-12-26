@@ -29,7 +29,7 @@ included. It closes BACKLOG USRCFG-01 and builds D-PO-01 to D-PO-03.
 
 ### Secrets in MCP servers
 
-- [ ] **OPTSEC-01**: Under pi-mcp-adapter, a server that names a sensitive option connects with the saved secret, and the model can call its tools through the proxy tool.
+- [ ] **OPTSEC-01**: Under pi-mcp-adapter, a server that names a sensitive option connects with the saved secret, and the model can call its tools: as it calls the plugin's other tools when the secret stands in `env` or `headers`, and through the proxy tool when it stands in `args` or `url` (D-PO-04).
 - [ ] **OPTSEC-02**: The secret of such a server is not in Pi's process environment, so the bash tool, another plugin's hook, and another MCP server cannot read it there.
 - [ ] **OPTSEC-03**: Under Pi's built-in MCP, a server that names a sensitive option connects with the saved secret.
 - [ ] **OPTSEC-04**: `list`, `info`, `disable`, `enable`, `update`, and `uninstall` treat a server registered in memory as they treat the plugin's other servers. An agent or a hook that names a tool of such a server either works or is reported.
