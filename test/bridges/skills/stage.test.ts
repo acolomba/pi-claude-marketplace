@@ -1378,7 +1378,7 @@ describe("prepareStageSkills", () => {
     await assert.rejects(stageSingleSkill(t, "helper", source), {
       name: "StagedFrontmatterChangedError",
       message:
-        'skill "acme-explore" cannot be staged, because writing plugin options, paths and names into its frontmatter would change its keys, its tool limits or its agent',
+        'skill "acme-explore" cannot be staged, because writing paths and names into its frontmatter would change its keys, its tool limits or its agent',
     });
   });
 

@@ -626,7 +626,7 @@ describe("StagedFrontmatterChangedError", () => {
       {
         name: "StagedFrontmatterChangedError",
         message:
-          'command "acme:deploy" cannot be staged, because writing plugin options, paths and names into its frontmatter would change its keys, its tool limits or its agent',
+          'command "acme:deploy" cannot be staged, because writing paths and names into its frontmatter would change its keys, its tool limits or its agent',
         cause,
       },
     );

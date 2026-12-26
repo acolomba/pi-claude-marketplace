@@ -251,3 +251,37 @@ Feature: Slash command run tool limits
       | user        | Leave the branch as it is.                                             |
       | assistant   | tool call run_plugin_command {"command":"demo:lint"}                   |
       | tool result | run_plugin_command failed: Skill execution blocked by permission rules |
+
+  Scenario: A command whose two limits name a project folder with a # refuses a write into it (D-RG17-09)
+    Given pi runs in the project subdirectory "docs #1" with the scripted model and these companions:
+      | companion    |
+      | pi-subagents |
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the slash command "guard" with this command file:
+      """
+      ---
+      description: Guards the project folder.
+      disallowed-tools: Edit(/${CLAUDE_PROJECT_DIR}/**), Write(/${CLAUDE_PROJECT_DIR}/**)
+      ---
+
+      Leave the folder as it is.
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project", which did not fail
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply | tool  | arguments                               |
+      |       | write | {"path":"a.txt","content":"new"}        |
+      |       | write | {"path":"../notes.txt","content":"new"} |
+      | Kept. |       |                                         |
+    When the user prompts "/demo:guard"
+    Then the model call 3 receives these messages:
+      | role        | text                                                                             |
+      | user        | Leave the folder as it is.                                                       |
+      | assistant   | tool call write {"path":"a.txt","content":"new"}                                 |
+      | tool result | write failed: File is in a directory that is denied by your permission settings. |
+      | assistant   | tool call write {"path":"../notes.txt","content":"new"}                          |
+      | tool result | write returned: Successfully wrote to ../notes.txt                               |
