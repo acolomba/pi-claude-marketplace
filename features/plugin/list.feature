@@ -440,3 +440,23 @@ Feature: Plugin list
     Then the result lists these plugins:
       | marketplace name | marketplace scope | id        | name | status               | reasons               | scope   | version |
       | tools            | project           | app@tools | app  | partially-upgradable | unsupported component | project | 1.0.0   |
+
+  Scenario: The ls alias lists an installed plugin
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name  | version |
+      | alpha | 1.0.0   |
+    Given the marketplace "tools" is added to the project scope
+    Given the user has run "/claude:plugin install alpha@tools --scope project"
+    When the user runs "/claude:plugin ls"
+    Then the result has these fields:
+      | kind                | cascade     |
+      | severity            | info        |
+      | needs reload        | false       |
+      | tally label         | Plugin list |
+      | tally failures      | 0           |
+      | tally warnings      | 0           |
+      | tally success count | 1           |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id          | name  | status    | reasons | scope   | version |
+      | tools            | project           | alpha@tools | alpha | installed |         | project | 1.0.0   |

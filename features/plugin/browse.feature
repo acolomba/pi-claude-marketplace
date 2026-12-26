@@ -286,3 +286,42 @@ Feature: Plugin browse
       | label            | description |
       | [installed] app  | 1.0.0       |
       | [available] lint | 2.0.0       |
+
+  Scenario: Choosing Disable in the terminal picker turns an installed plugin off, and choosing Enable turns it on again
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | app  | 1.0.0   |
+    Given the marketplace "tools" is added to the user scope
+    Given the user has run "/claude:plugin install app@tools --scope user"
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user chooses "tools [user]" in the plugin picker
+    When the user chooses "[installed] app" in the plugin picker
+    When the user chooses "Disable" in the plugin picker
+    Then the installation record of the user scope holds these plugins:
+      | id        | version | enabled |
+      | app@tools | 1.0.0   | false   |
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user chooses "tools [user]" in the plugin picker
+    When the user chooses "[disabled] app" in the plugin picker
+    When the user chooses "Enable" in the plugin picker
+    Then the installation record of the user scope holds these plugins:
+      | id        | version | enabled |
+      | app@tools | 1.0.0   | true    |
+
+  Scenario: Choosing Uninstall in the terminal picker uninstalls the plugin
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | app  | 1.0.0   |
+      | lint | 2.0.0   |
+    Given the marketplace "tools" is added to the user scope
+    Given the user has run "/claude:plugin install app@tools --scope user"
+    Given the user has run "/claude:plugin install lint@tools --scope user"
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user chooses "tools [user]" in the plugin picker
+    When the user chooses "[installed] app" in the plugin picker
+    When the user chooses "Uninstall" in the plugin picker
+    Then the installation record of the user scope holds these plugins:
+      | id         | version | enabled |
+      | lint@tools | 2.0.0   | true    |

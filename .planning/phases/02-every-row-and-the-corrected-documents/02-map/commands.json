@@ -1,0 +1,389 @@
+{
+  "area": "commands",
+  "files": [
+    "parity/commands.json"
+  ],
+  "rows": {
+    "cli.behavior.change-applies-with-no-reload": {
+      "research": [
+        "X-49"
+      ]
+    },
+    "cli.behavior.install-from-a-git-address": {
+      "research": [
+        "X-08"
+      ]
+    },
+    "cli.behavior.install-with-no-marketplace": {
+      "research": [
+        "X-02"
+      ]
+    },
+    "cli.behavior.local-scope": {
+      "research": [
+        "X-10"
+      ]
+    },
+    "cli.behavior.managed-scope": {
+      "research": [
+        "X-16"
+      ]
+    },
+    "cli.behavior.panel": {
+      "research": [
+        "X-41"
+      ],
+      "seed": "shipped-with-limit PLDG-07",
+      "now": "shipped-with-limit PCMD-03 PLDG-07 POPT-01",
+      "reason": "PCMD-03 names the Installed, Errors, and Stats views that the panel lacks, and POPT-01 names the dialog of the options, so each part has its own limit.",
+      "settled": "Read edge/browser/plugin-browser.ts and features/plugin/browse.feature. The panel has four screens: marketplaces, plugins, actions, and install scope. A bare /claude:plugin opens it, so the research is wrong where it says that it prints the usage. PCMD-03 names the missing views, and nothing names the rest."
+    },
+    "cli.behavior.reload-plugins": {
+      "research": [
+        "X-47"
+      ],
+      "seed": "shipped",
+      "now": "shipped-with-limit PLDG-09",
+      "reason": "The command refuses a one-shot run and a busy session, which Claude Code does not. The gate does not accept RELOADCMD-D1 as a decision of the maintainer."
+    },
+    "cli.behavior.reload-plugins-force": {
+      "research": [
+        "X-48"
+      ]
+    },
+    "cli.behavior.short-names": {
+      "research": [
+        "X-46"
+      ]
+    },
+    "cli.command.workflows": {
+      "research": [
+        "W-43"
+      ],
+      "seed": "shipped",
+      "now": "open PLDG-10",
+      "reason": "No scenario types the command, and the steps cannot compare the message that it posts, which holds a run id. The terminal session of the harness loads no workflow engine."
+    },
+    "cli.option.agent": {
+      "research": [
+        "AR-16"
+      ]
+    },
+    "cli.option.plugin-dir": {
+      "research": [
+        "X-50"
+      ]
+    },
+    "cli.option.plugin-url": {
+      "research": [
+        "X-51"
+      ]
+    },
+    "cli.plugin.configure": {
+      "research": [
+        "X-23"
+      ]
+    },
+    "cli.plugin.configure.json": {
+      "research": [
+        "X-24"
+      ]
+    },
+    "cli.plugin.configure.values-stdin": {
+      "research": [
+        "X-24"
+      ]
+    },
+    "cli.plugin.details": {
+      "research": [
+        "X-22"
+      ],
+      "settled": "Read orchestrators/plugin/info.ts, the type of its result, the scenarios of info, and the section of the documentation. No requirement names the token estimate, the permissions, or the bare name, and nothing advises against them, so PLDG-07 stays.",
+      "thin": "No scenario shows the parts of a plugin together with an MCP server; the MCP server has its own scenario with a plugin that is not installed."
+    },
+    "cli.plugin.disable": {
+      "research": [
+        "X-13"
+      ],
+      "seed": "shipped",
+      "now": "shipped-with-limit PLDG-07",
+      "reason": "The command refuses a plugin name without its marketplace, which Claude Code takes, and no requirement names that."
+    },
+    "cli.plugin.disable.all": {
+      "research": [
+        "X-14"
+      ]
+    },
+    "cli.plugin.disable.json": {
+      "research": [
+        "X-09"
+      ]
+    },
+    "cli.plugin.enable": {
+      "research": [
+        "X-12"
+      ],
+      "seed": "shipped",
+      "now": "shipped-with-limit PLDG-07",
+      "reason": "The command refuses a plugin name without its marketplace, which Claude Code takes, and no requirement names that."
+    },
+    "cli.plugin.enable.json": {
+      "research": [
+        "X-09"
+      ]
+    },
+    "cli.plugin.errors": {
+      "research": [
+        "X-43"
+      ]
+    },
+    "cli.plugin.eval": {
+      "research": [
+        "X-29"
+      ]
+    },
+    "cli.plugin.eval.init": {
+      "research": [
+        "X-30"
+      ]
+    },
+    "cli.plugin.help": {
+      "research": [
+        "X-42"
+      ]
+    },
+    "cli.plugin.init": {
+      "research": [
+        "X-28"
+      ]
+    },
+    "cli.plugin.install": {
+      "research": [
+        "X-01"
+      ]
+    },
+    "cli.plugin.install.accept-command": {
+      "research": [
+        "X-06"
+      ]
+    },
+    "cli.plugin.install.config": {
+      "research": [
+        "X-04"
+      ]
+    },
+    "cli.plugin.install.json": {
+      "research": [
+        "X-09"
+      ]
+    },
+    "cli.plugin.install.marketplace": {
+      "research": [
+        "X-07"
+      ]
+    },
+    "cli.plugin.install.scope": {
+      "research": [
+        "X-03"
+      ],
+      "thin": "The scenarios compare the records of the user scope and the row of the project scope."
+    },
+    "cli.plugin.install.yes": {
+      "research": [
+        "X-05"
+      ]
+    },
+    "cli.plugin.list": {
+      "research": [
+        "X-17"
+      ]
+    },
+    "cli.plugin.list.available": {
+      "research": [
+        "X-18"
+      ],
+      "seed": "shipped",
+      "now": "shipped-with-limit PLDG-07",
+      "reason": "The option hides the installed plugins and three kinds of plugins that are not installed, where Claude Code adds all plugins that are not installed."
+    },
+    "cli.plugin.list.data-size": {
+      "research": [
+        "X-21"
+      ]
+    },
+    "cli.plugin.list.disabled": {
+      "research": [
+        "X-19"
+      ]
+    },
+    "cli.plugin.list.enabled": {
+      "research": [
+        "X-19"
+      ]
+    },
+    "cli.plugin.list.json": {
+      "research": [
+        "X-20"
+      ]
+    },
+    "cli.plugin.manage": {
+      "research": [
+        "X-44"
+      ]
+    },
+    "cli.plugin.marketplace.add": {
+      "research": [
+        "X-35"
+      ],
+      "seed": "shipped",
+      "now": "shipped-with-limit PLDG-09",
+      "reason": "The code clones a web address that does not end in .json and refuses an http:// catalog. The decision that says so, D-PL5-04, names nobody.",
+      "thin": "The scenarios show a branch as the ref. Other scenarios of the same folder show tags and commit ids."
+    },
+    "cli.plugin.marketplace.add.json": {
+      "research": [
+        "X-37"
+      ]
+    },
+    "cli.plugin.marketplace.add.scope": {
+      "research": [
+        "X-36"
+      ]
+    },
+    "cli.plugin.marketplace.list": {
+      "research": [
+        "X-38"
+      ],
+      "seed": "shipped",
+      "now": "shipped-with-limit PLDG-07",
+      "reason": "The rows of the list hold no source, and the strict scenarios of the list show that."
+    },
+    "cli.plugin.marketplace.list.json": {
+      "research": [
+        "X-37"
+      ]
+    },
+    "cli.plugin.marketplace.remove": {
+      "research": [
+        "X-39"
+      ],
+      "seed": "shipped",
+      "now": "shipped-with-limit PLDG-09",
+      "reason": "The command changes one scope when no scope is given. The gate does not accept D-MF-05 as a decision of the maintainer."
+    },
+    "cli.plugin.marketplace.remove.json": {
+      "research": [
+        "X-37"
+      ]
+    },
+    "cli.plugin.marketplace.update": {
+      "research": [
+        "X-40"
+      ],
+      "thin": "The scenario of the named update uses a local and a hosted git marketplace. The versions that arrive are shown by the list after it."
+    },
+    "cli.plugin.marketplace.update.json": {
+      "research": [
+        "X-37"
+      ]
+    },
+    "cli.plugin.prune": {
+      "research": [
+        "X-26"
+      ],
+      "seed": "shipped",
+      "now": "shipped-with-limit PLDG-09",
+      "reason": "The command asks nothing before it removes plugins, where Claude Code asks. The decision that says so, D-12-01..03, names nobody."
+    },
+    "cli.plugin.prune.dry-run": {
+      "research": [
+        "X-26"
+      ]
+    },
+    "cli.plugin.prune.yes": {
+      "research": [
+        "X-27"
+      ]
+    },
+    "cli.plugin.restore-set-aside": {
+      "research": [
+        "X-25"
+      ]
+    },
+    "cli.plugin.stats": {
+      "research": [
+        "X-45"
+      ]
+    },
+    "cli.plugin.tag": {
+      "research": [
+        "X-31"
+      ]
+    },
+    "cli.plugin.test": {
+      "research": [
+        "X-32"
+      ]
+    },
+    "cli.plugin.uninstall": {
+      "research": [
+        "X-11"
+      ],
+      "seed": "shipped",
+      "now": "shipped-with-limit PLDG-07 PLDG-09",
+      "reason": "The command refuses a plugin name without its marketplace. Without a scope it takes the project's copy first, where Claude Code takes the user's copy."
+    },
+    "cli.plugin.uninstall.json": {
+      "research": [
+        "X-09"
+      ]
+    },
+    "cli.plugin.uninstall.keep-data": {
+      "research": [
+        "X-11"
+      ]
+    },
+    "cli.plugin.uninstall.prune": {
+      "research": [
+        "X-11"
+      ],
+      "seed": "shipped",
+      "now": "shipped-with-limit PLDG-09",
+      "reason": "The option asks nothing before it removes the dependencies, where Claude Code asks."
+    },
+    "cli.plugin.update": {
+      "research": [
+        "X-15"
+      ],
+      "seed": "shipped",
+      "now": "shipped-with-limit PLDG-07",
+      "reason": "The command refuses a plugin name without its marketplace, which Claude Code takes, and no requirement names that."
+    },
+    "cli.plugin.update.json": {
+      "research": [
+        "X-09"
+      ]
+    },
+    "cli.plugin.validate": {
+      "research": [
+        "X-33"
+      ]
+    },
+    "cli.plugin.validate.json": {
+      "research": [
+        "X-34"
+      ]
+    },
+    "cli.plugin.validate.profile": {
+      "research": [
+        "X-34"
+      ]
+    },
+    "cli.plugin.validate.strict": {
+      "research": [
+        "X-34"
+      ]
+    }
+  },
+  "noRow": {}
+}
