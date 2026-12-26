@@ -109,7 +109,7 @@
       ],
       "limits": [
         {
-          "text": "These short names are missing: `i` for `install`, `rm` and `remove` for `uninstall`, and `autoremove` for `prune`.",
+          "text": "These short names are missing: `i` for `install`, `rm` and `remove` for `uninstall`, `autoremove` for `prune`, and `/plugins` and `/marketplace` for `/plugin`.",
           "requirement": "PLDG-07"
         },
         {
@@ -200,7 +200,7 @@
           "requirement": "PLDG-07"
         }
       ],
-      "note": "The command here is `/claude:plugin info`. It also shows a plugin that is not installed.",
+      "note": "The command here is `/claude:plugin info`. It also shows a plugin that is not installed. The language servers of a plugin wait with `manifest.plugin.lspServers`.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/plugins/cli-reference#plugin-details"
     },
@@ -455,6 +455,7 @@
           "requirement": "PLDG-09"
         }
       ],
+      "note": "The option `--sparse` waits with the rows `marketplace.source.<kind>.sparsePaths`.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/plugins/cli-reference#plugin-marketplace-add"
     },
@@ -514,6 +515,10 @@
         {
           "text": "Without `--scope`, the command removes the marketplace from one scope, the project first. Claude Code removes it from every scope.",
           "decision": "D-MF-05"
+        },
+        {
+          "text": "A plugin that another installed plugin needs as a dependency stays installed, or the command refuses. Claude Code uninstalls every plugin of the marketplace.",
+          "requirement": "PLDG-09"
         }
       ],
       "claudeCode": "2.1.358",
@@ -632,6 +637,10 @@
         },
         {
           "text": "Without `--scope`, the command uninstalls the project's copy when there is one, and else the user's copy. Claude Code takes the user's copy.",
+          "requirement": "PLDG-09"
+        },
+        {
+          "text": "The command refuses to uninstall a plugin that was installed only as a dependency while an enabled plugin needs it. Claude Code uninstalls it and names the plugins that need it.",
           "requirement": "PLDG-09"
         }
       ],

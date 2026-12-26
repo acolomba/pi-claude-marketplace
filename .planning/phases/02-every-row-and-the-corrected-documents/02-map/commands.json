@@ -268,8 +268,8 @@
         "X-39"
       ],
       "seed": "shipped",
-      "now": "shipped-with-limit D-MF-05",
-      "reason": "The command changes one scope, and Claude Code changes every scope that holds the marketplace. The maintainer decided it (D-MF-05)."
+      "now": "shipped-with-limit D-MF-05 PLDG-09",
+      "reason": "The command changes one scope, and Claude Code changes every scope that holds the marketplace. The maintainer decided it (D-MF-05). No decision names the case of a plugin that another plugin needs."
     },
     "cli.plugin.marketplace.remove.json": {
       "research": [
@@ -331,7 +331,7 @@
       ],
       "seed": "shipped",
       "now": "shipped-with-limit PLDG-07 PLDG-09",
-      "reason": "The command refuses a plugin name without its marketplace. Without a scope it takes the project's copy first, where Claude Code takes the user's copy."
+      "reason": "The command refuses a plugin name without its marketplace. Without a scope it takes the project's copy first, where Claude Code takes the user's copy. D-MF-03 records that a dependency still needed is not uninstalled, and its row names nobody who confirmed it."
     },
     "cli.plugin.uninstall.json": {
       "research": [

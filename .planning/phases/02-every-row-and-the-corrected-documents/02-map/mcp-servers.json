@@ -38,7 +38,8 @@
     "mcp.behavior.credential-variables-for-remote-servers": {
       "research": [
         "P-26"
-      ]
+      ],
+      "thin": "Shown for `headers` and in the text of `mcp-adapter.json` only, and not for `url` or for Pi's built-in MCP."
     },
     "mcp.behavior.elicitation": {
       "research": [
@@ -105,7 +106,18 @@
       "research": [
         "P-34"
       ],
-      "thin": "Shown is a local server whose process is killed. The stand-in for a remote server cannot drop its connection during a session."
+      "seed": "shipped-with-limit PLDG-09",
+      "now": "open PLDG-10",
+      "reason": "The only scenario ends a local server. Nothing shows a remote server that drops."
+    },
+    "mcp.behavior.lost-connection-is-made-again.local-server": {
+      "research": [
+        "P-34"
+      ],
+      "seed": "no row",
+      "now": "shipped-with-limit D-PG9-16",
+      "reason": "Split from the row about remote servers, because the scenario shows a local server.",
+      "thin": "The start in the background was read in the source of the adapter and not measured (D-PG9-16)."
     },
     "mcp.behavior.missing-scope": {
       "research": [
@@ -126,7 +138,10 @@
     "mcp.behavior.project-server-starts-without-a-question": {
       "research": [
         "P-32"
-      ]
+      ],
+      "seed": "open PLDG-09",
+      "now": "shipped-with-limit PLDG-09",
+      "reason": "The seed speaks about pi-mcp-adapter only. Pi's built-in MCP starts the server of a trusted project with no question."
     },
     "mcp.behavior.prompts-as-commands": {
       "research": [
@@ -144,7 +159,8 @@
     "mcp.behavior.resources-as-tools": {
       "research": [
         "P-38"
-      ]
+      ],
+      "thin": "The model reads a resource in both scenarios, and it never calls the tool that lists them."
     },
     "mcp.behavior.roots": {
       "research": [

@@ -83,7 +83,8 @@
     "hook.env.CLAUDECODE": {
       "research": [
         "EN-09"
-      ]
+      ],
+      "thin": "Shown for a hook command only. The code sets it for the Bash tool too (shared/session-env.ts), and no scenario shows it."
     },
     "hook.env.CLAUDE_CODE_BRIDGE_SESSION_ID": {
       "research": [
@@ -201,7 +202,10 @@
     "hook.env.CLAUDE_PROJECT_DIR": {
       "research": [
         "EN-01"
-      ]
+      ],
+      "seed": "shipped",
+      "now": "shipped-with-limit PLDG-07",
+      "reason": "hook-env.ts takes the folder of the session that runs the hook, and a subagent has a session of its own. Read in the code, and not run."
     },
     "hook.group.hooks": {
       "research": [
@@ -221,7 +225,10 @@
     "hook.handler.agent.model": {
       "research": [
         "HF-53"
-      ]
+      ],
+      "seed": "shipped",
+      "now": "shipped-with-limit D-RG12-02",
+      "reason": "hook-model.ts takes the model of the session when the provider has no Haiku with a key. The maintainer confirmed it (D-RG12-02)."
     },
     "hook.handler.agent.once": {
       "research": [
@@ -280,7 +287,10 @@
     "hook.handler.command.onFailure": {
       "research": [
         "HF-17"
-      ]
+      ],
+      "seed": "shipped",
+      "now": "shipped-with-limit PHIO-07",
+      "reason": "HOOKSCHEMAFAIL-01: only an unreadable output counts as a failure. PHIO-07 names a schema failure."
     },
     "hook.handler.command.once": {
       "research": [
@@ -439,7 +449,10 @@
     "hook.handler.prompt.model": {
       "research": [
         "HF-51"
-      ]
+      ],
+      "seed": "shipped",
+      "now": "shipped-with-limit D-RG12-02",
+      "reason": "hook-model.ts takes the model of the session when the provider has no Haiku with a key. The maintainer confirmed it (D-RG12-02)."
     },
     "hook.handler.prompt.once": {
       "research": [
@@ -528,6 +541,9 @@
       "research": [
         "EN-24"
       ],
+      "seed": "shipped",
+      "now": "shipped-with-limit PLDG-07",
+      "reason": "hook-env.ts takes the folder of the session that runs the hook, and a subagent has a session of its own. Read in the code, and not run.",
       "thin": "Shown in `args`. `command` is shown for the folder of the plugin only."
     },
     "hook.variable.user_config": {

@@ -174,15 +174,24 @@
     },
     {
       "id": "mcp.behavior.lost-connection-is-made-again",
-      "capability": "Connects a remote server that drops during the session again by itself, in up to five tries, and in a run without a terminal starts a local server that ended again at the next call of its tool.",
+      "capability": "Connects a remote server that drops during the session again by itself, in up to five tries.",
+      "state": "open",
+      "requirement": "PLDG-10",
+      "note": "A remote server is connected again at the next call of one of its tools, and not in tries of its own before that. No scenario proves even this yet.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/mcp#automatic-reconnection"
+    },
+    {
+      "id": "mcp.behavior.lost-connection-is-made-again.local-server",
+      "capability": "Starts a local server that ended during the session again at the next call of one of its tools, in a run without a terminal.",
       "state": "shipped-with-limit",
       "scenarios": [
         "features/mcp-server/invocation.feature :: A stdio server that ended during the session is started again by the next call of its tool"
       ],
       "limits": [
         {
-          "text": "A remote server that drops is connected again at the next call of one of its tools, and not in tries of its own before that.",
-          "requirement": "PLDG-09"
+          "text": "With pi-mcp-adapter, the server also starts again by itself in the background, and in the terminal too. In the terminal, Claude Code marks it as failed until the user connects it again.",
+          "decision": "D-PG9-16"
         }
       ],
       "claudeCode": "2.1.358",
@@ -225,9 +234,17 @@
     {
       "id": "mcp.behavior.project-server-starts-without-a-question",
       "capability": "Starts the server of a plugin that a project enables without asking the user to approve the server.",
-      "state": "open",
-      "requirement": "PLDG-09",
-      "note": "Proposed: declined. pi-mcp-adapter asks the user before a project starts a server. The question protects the user, and the extension never answers in the user's place.",
+      "state": "shipped-with-limit",
+      "scenarios": [
+        "features/mcp-server/project-scope.feature :: A trusted project's plugin server answers a scripted call with no approval or allow setting (BLT-03, D-MB-09)"
+      ],
+      "limits": [
+        {
+          "text": "With pi-mcp-adapter, the user must approve the server first, or allow the servers of projects in the settings of the adapter.",
+          "requirement": "PLDG-09"
+        }
+      ],
+      "note": "The scenario runs with Pi's built-in MCP only. Proposed for the limit: declined. The question protects the user, and the extension never answers in the user's place.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/mcp#project-server-approvals-and-workspace-trust"
     },
@@ -401,7 +418,7 @@
     },
     {
       "id": "mcp.field.args",
-      "capability": "Gives the arguments that the program of a local server starts with, each as one argument with no shell between.",
+      "capability": "Gives the arguments that the program of a local server starts with.",
       "state": "shipped",
       "scenarios": [
         "features/mcp-server/configuration.feature :: The plugin root variable in args reaches the server as the plugin's directory",
