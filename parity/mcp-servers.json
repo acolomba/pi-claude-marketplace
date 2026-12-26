@@ -99,7 +99,7 @@
           "requirement": "PMCP-11"
         },
         {
-          "text": "With Pi's built-in MCP, the user reads that the server failed, and the model does not.",
+          "text": "With Pi's built-in MCP, the user is told that the server failed, and the model is not. Only a code mode script that calls one of its tools gets the reason.",
           "requirement": "PMCP-11"
         }
       ],
@@ -121,7 +121,7 @@
       "capability": "Leaves out a tool whose input schema breaks a rule of the API, keeps the other tools of the server, and tells Claude which tool is missing and why.",
       "state": "open",
       "requirement": "PMCP-08",
-      "note": "Today one such tool can make the API refuse every later request of the session. Pi's built-in MCP leaves out only a tool with a bad parameter name.",
+      "note": "With pi-mcp-adapter, one such tool can make the API refuse each request that holds it. Pi's built-in MCP withholds a tool with a bad parameter name and checks nothing else.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/mcp#tools-with-invalid-input-schemas"
     },
@@ -168,7 +168,7 @@
       "capability": "Sends a call once more over a new connection when the first one was lost and the tool is marked `idempotentHint` or `readOnlyHint`. This holds for HTTP servers.",
       "state": "open",
       "requirement": "PMCP-07",
-      "note": "Today the call fails.",
+      "note": "Today such a call fails. Only a call that the server refused before it ran is sent again.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/mcp#mark-tools-that-are-safe-to-call-twice"
     },
@@ -193,7 +193,7 @@
       "capability": "Says which permission is missing when a remote server refuses a call because the sign-in lacks a scope.",
       "state": "open",
       "requirement": "PMCP-11",
-      "note": "Today a new sign-in asks for the same scopes again, so the next call fails in the same way.",
+      "note": "Both MCP programs hold code that asks for the missing scope at a new sign-in, and it was read and not tried. Neither was found to name the scope to the user.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/mcp#add-a-scope-the-server-asks-for"
     },
@@ -292,7 +292,7 @@
       "capability": "Turns an input schema with `anyOf`, `oneOf`, or `allOf` at its top into one plain object, because the API takes no other form, and tells Claude which parameters belong together.",
       "state": "open",
       "requirement": "PMCP-08",
-      "note": "Today such a tool reaches an Anthropic model without its parameters, so Claude has to guess them.",
+      "note": "Today such a tool reaches an Anthropic model without the parameters that stand inside the choice, so Claude has to guess them.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/mcp#tool-input-schemas-with-a-root-level-combinator"
     },
