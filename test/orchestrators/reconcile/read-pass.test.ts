@@ -876,9 +876,7 @@ describe("openScopePass", () => {
         scope: "project",
         basename: "claude-plugins.json",
         reason: "invalid manifest",
-        cause: new Error(
-          "JSON parse failed: Expected property name or '}' in JSON at position 1 (line 1 column 2)",
-        ),
+        cause: new Error("JSON parse failed at line 1, column 2"),
       },
     ]);
     assert.deepStrictEqual(

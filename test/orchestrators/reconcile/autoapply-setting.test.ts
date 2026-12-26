@@ -421,7 +421,7 @@ test("AAP-04 / D-03: set into an absent base config beside an invalid local conf
         "Some operations have failed.\n\n" +
         "⊘ claude-plugins.local.json [project] (failed) {invalid manifest}\n" +
         "  ⊘ claude-plugins.local.json (failed) {invalid manifest}\n" +
-        "    cause: JSON parse failed: Expected property name or '}' in JSON at position 1 (line 1 column 2)\n\n" +
+        "    cause: JSON parse failed at line 1, column 2\n\n" +
         "Reconcile pending: 2 failures",
       severity: "error",
     },

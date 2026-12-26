@@ -1026,7 +1026,7 @@ describe("applyReconcile", () => {
           "\n" +
           "⊘ claude-plugins.json [project] (failed) {invalid manifest}\n" +
           "  ⊘ claude-plugins.json (failed) {invalid manifest}\n" +
-          "    cause: JSON parse failed: Expected property name or '}' in JSON at position 1 (line 1 column 2)\n" +
+          "    cause: JSON parse failed at line 1, column 2\n" +
           "\n" +
           "Reconcile: 2 failures",
         severity: "error",
@@ -9040,7 +9040,7 @@ describe("applyReconcile", () => {
           "\n" +
           "⊘ claude-plugins.json [project] (failed) {invalid manifest}\n" +
           "  ⊘ claude-plugins.json (failed) {invalid manifest}\n" +
-          "    cause: JSON parse failed: Expected property name or '}' in JSON at position 1 (line 1 column 2)\n" +
+          "    cause: JSON parse failed at line 1, column 2\n" +
           "\n" +
           "Reconcile: 2 failures",
         severity: "error",
@@ -11833,7 +11833,7 @@ describe("createScopeDependencyInstall", () => {
       severity: "error",
       needsReload: false,
     });
-    assert.match(cause?.message ?? "", /^JSON parse failed: /);
+    assert.equal(cause?.message, "JSON parse failed at line 1, column 2");
     assert.deepStrictEqual(scopeInstall.mcpConfigNotices, []);
   });
 

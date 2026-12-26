@@ -107,6 +107,23 @@ function firstConfigValidationErrorDetail(first: {
 }
 
 /**
+ * D-PO1-09: the text for a config file that is not JSON. The parser's message
+ * can quote the file, and the file can hold a saved option value. So only the
+ * position is taken from that message, and only from its end, where the parser
+ * writes it itself.
+ */
+function jsonParseFailure(parserMessage: string): string {
+  if (parserMessage === "Unexpected end of JSON input") {
+    return "JSON parse failed: the file ends too early";
+  }
+
+  const position = / \(line (\d+) column (\d+)\)$/.exec(parserMessage);
+  return position === null
+    ? "JSON parse failed"
+    : `JSON parse failed at line ${position[1]}, column ${position[2]}`;
+}
+
+/**
  * D-15 / CFG-03: discriminated trichotomy returned by `loadConfig`. The
  * reconcile planner narrows on `status` and aborts on `invalid` rather than
  * coercing it to empty desired state.
@@ -152,7 +169,7 @@ export async function loadConfig(filePath: string): Promise<ConfigLoadResult> {
     return {
       status: "invalid",
       filePath,
-      error: `JSON parse failed: ${errorMessage(err)}`,
+      error: jsonParseFailure(errorMessage(err)),
     };
   }
 
