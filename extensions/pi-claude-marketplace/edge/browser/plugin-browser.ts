@@ -730,8 +730,8 @@ export class PluginBrowser {
   }
   /**
    * PBC-05: reads the plugin of the open pages again after an operation. The user
-   * goes on meanwhile, and a failed read changes nothing. A form does not need it:
-   * only an install shows Info, which it reads as an offer of its own.
+   * goes on meanwhile, and a failed read changes nothing. A form reads its own
+   * offer, so this is for the page behind it.
    */
   private async inspectOpen(): Promise<void> {
     const { markets } = this;
@@ -1713,11 +1713,16 @@ export class PluginBrowser {
     work.isRunning = false;
     this.own = work;
     const form = isThere ? this.formToAskAgain(outcome) : undefined;
+    if (isThere && !form) {
+      await this.showResult(command, outcome, { isFresh: markets !== undefined, hasMoved });
+      return true;
+    }
+
     if (form) {
       await this.renewForm(form);
-    } else if (isThere) {
-      await this.showResult(command, outcome, { isFresh: markets !== undefined, hasMoved });
-    } else if (markets) {
+    }
+
+    if (markets) {
       void this.inspectOpen();
     }
 

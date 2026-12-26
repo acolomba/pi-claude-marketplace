@@ -8314,6 +8314,21 @@ describe("the installation of a remote plugin", () => {
     });
   }
 
+  test("PBC-05: the page behind the form shows what the download found", async () => {
+    // arrange
+    const { view, download, readOffer } = remoteBrowser(inPart("partially-available"));
+    await view.press(...toInstall);
+    await download();
+    await readOffer();
+
+    // act
+    const page = view.key(escape);
+
+    // assert
+    assert.match(page, /‹ fmt\n[\s\S]*Components: Skills · unsupported: MCP server: live\n/u);
+    assert.match(page, /❯ Install\nFetch\nInfo\n/u);
+  });
+
   test("PBL-03: a download that finds omissions keeps the scope", async () => {
     // arrange
     const inUser = market([{ ...remote, scope: "user" }], { scope: "user" });

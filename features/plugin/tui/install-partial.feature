@@ -417,7 +417,20 @@ Feature: Plugin TUI install partial
       """
     Then the "claude-plugins.json" file of the project scope declares no plugins
     Then the installation record of the project scope holds no plugins
-    When the user presses "Escape Escape Escape" in the plugin browser
+    When the user presses "Escape" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ app
+      Status:       ⊖ partially available
+      Marketplace:  gits
+      Version:      1.0.0
+      Install shows what Partial will omit.
+      Components: Skills · unsupported: MCP server: live
+      ❯ Install
+      Fetch
+      Info
+      """
+    When the user presses "Escape Escape" in the plugin browser
     Then the plugin picker is closed without a duplicate notice
 
   @mcp
