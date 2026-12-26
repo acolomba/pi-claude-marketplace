@@ -2,8 +2,8 @@
 phase: "1"
 slug: "saved-values-in-hooks-and-mcp-servers"
 # status lifecycle: draft (seeded by plan-phase) → validated (set by validate-phase §6)
-status: draft
-nyquist_compliant: false
+status: validated
+nyquist_compliant: true
 wave_0_complete: true
 created: "2026-12-26"
 ---
@@ -31,7 +31,7 @@ created: "2026-12-26"
 
 ## Per-Requirement Verification Map
 
-The task IDs follow from the plans. Each plan writes its scenario first and sees it fail.
+Each plan wrote its scenario first and saw it fail. Status of each row at `77b4119`: covered, green in the complete check.
 
 | Requirement | Behavior | Test Type | Automated Command |
 |-------------|----------|-----------|-------------------|
@@ -52,10 +52,18 @@ All phase behaviors have automated verification.
 
 ## Validation Sign-Off
 
-- [ ] All tasks have `<automated>` verify or Wave 0 dependencies
-- [ ] Sampling continuity: no 3 consecutive tasks without automated verify
-- [ ] No watch-mode flags
-- [ ] Feedback latency < 60s for focused runs
-- [ ] `nyquist_compliant: true` set in frontmatter
+- [x] All tasks have `<automated>` verify or Wave 0 dependencies
+- [x] Sampling continuity: no 3 consecutive tasks without automated verify
+- [x] No watch-mode flags
+- [x] Feedback latency < 60s for focused runs
+- [x] `nyquist_compliant: true` set in frontmatter
 
-**Approval:** pending
+**Approval:** validated 2026-12-26
+
+## Validation Audit 2026-12-26
+
+| Metric | Count |
+|---|---|
+| Gaps found | 0 |
+| Resolved | 0 |
+| Escalated | 0 |
