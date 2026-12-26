@@ -154,7 +154,7 @@ Plans:
   3. After a user changes a value with `configure`, or by hand in `claude-plugins.json`, and runs `/reload`, the plugin's hooks, MCP servers, skills, commands, and agents all use the new value. No reinstall and no restart of Pi is necessary (OPTUSE-05).
   4. Each of these behaviors has a cucumber scenario that fails without the change.
 
-**Plans**: 4/5 plans executed
+**Plans**: 5/5 plans executed
 
 Plans:
 **Wave 1**
@@ -168,7 +168,7 @@ Plans:
 - [x] 02-04-PLAN.md — Staged skills and commands keep their references, and one `/reload` updates all five kinds of component
 
 **Wave 4** *(blocked on Wave 3 completion)*
-- [ ] 02-05-PLAN.md — The documents, the decision rows, and the changelog say how a value reaches content
+- [x] 02-05-PLAN.md — The documents, the decision rows, and the changelog say how a value reaches content
 
 #### Phase 3: Install Values and Unset Options
 
@@ -398,7 +398,7 @@ Plans:
 | Phase | Plans Complete | Status | Completed |
 | --- | --- | --- | --- |
 | 1. Saved Values in Hooks and MCP Servers | 12/12 | Complete    | 2026-12-26 |
-| 2. Saved Values in Skills, Commands, and Agents | 4/5 | In Progress | - |
+| 2. Saved Values in Skills, Commands, and Agents | 5/5 | In Progress | - |
 | 3. Install Values and Unset Options | 0/TBD | Not started | - |
 | 4. Secrets File and Lifecycle | 0/TBD | Not started | - |
 | 5. Secrets in MCP Servers | 0/TBD | Not started | - |
