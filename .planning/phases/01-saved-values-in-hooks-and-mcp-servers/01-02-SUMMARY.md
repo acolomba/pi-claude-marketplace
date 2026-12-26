@@ -87,6 +87,8 @@ status: complete
 
 # Phase 1 Plan 02: Config parse errors without file text, and the words for option rows Summary
 
+> **Update:** Nothing of this plan is held any more. On 2026-12-26 the maintainer approved that the two IPv6 cases skip themselves on a machine without IPv6 (`65ca5d6`). After that, the three held changes are committed as `d338f7b`, each through the full commit hook. Where the text below says "held" or "not committed", it describes the state before that.
+
 **A broken `claude-plugins.json` is now reported with a line and a column and no text of the file, and the closed sets hold the status `configured` and the reason `invalid options`. One three-line sample change is not committed (see Open item).**
 
 ## Performance

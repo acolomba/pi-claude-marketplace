@@ -108,6 +108,8 @@ status: complete
 
 # Phase 1 Plan 04: The configure command Summary
 
+> **Update:** Nothing of this plan is held any more. On 2026-12-26 the maintainer approved that the two IPv6 cases skip themselves on a machine without IPv6 (`65ca5d6`). After that, task 3 is committed as `d338f7b` and `541bf27`, each through the full commit hook. Where the text below says "held" or "not committed", it describes the state before that.
+
 **`/claude:plugin configure <plugin>@<marketplace> KEY=VALUE ...` checks every pair against the options of the installed plugin and saves all of them, or none, in the user's `claude-plugins.json`.**
 
 ## Performance

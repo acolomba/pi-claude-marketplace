@@ -88,6 +88,8 @@ status: complete
 
 # Phase 1 Plan 7: Refused option values at each load, in list, and in info Summary
 
+> **Update:** Nothing of this plan is held any more. On 2026-12-26 the maintainer approved that the two IPv6 cases skip themselves on a machine without IPv6 (`65ca5d6`). After that, task 3 is committed as `e78dc27`, each through the full commit hook. Where the text below says "held" or "not committed", it describes the state before that.
+
 **A load, `list`, `search`, and `info` now name a saved option value that is refused, with its reason and the way out, and never the value.**
 
 ## Performance

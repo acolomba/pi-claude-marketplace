@@ -101,6 +101,8 @@ status: complete
 
 # Phase 1 Plan 06: Saved values in MCP servers Summary
 
+> **Update:** Nothing of this plan is held any more. On 2026-12-26 the maintainer approved that the two IPv6 cases skip themselves on a machine without IPv6 (`65ca5d6`). After that, task 2 is committed as `c85748f` and task 3 as `f5a01d5`, each through the full commit hook. Where the text below says "held" or "not committed", it describes the state before that.
+
 **A plugin's MCP server gets the saved value of each option it names after one `/reload`, under pi-mcp-adapter and under Pi's built-in MCP, with the variable names inside a value filled once and never with a withheld credential.**
 
 ## Performance
