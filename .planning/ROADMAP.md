@@ -230,8 +230,55 @@ Plans:
   1. Every row of the three FEATURES files and every verdict of STACK.md stands in the ledger with exactly one state, and a maintainer can find the ledger row of any research id (PLDG-03).
   2. Each row on which two research files disagree has the state that a fresh reading of the code gives, with that reading as its evidence (PLDG-03).
   3. Each row that is still open names a requirement of this milestone, and the maintainer has the list of the buildable rows that had none.
-  4. None of the claims that the research lists as wrong is left in the documents, and each Pi or companion gap that a document names is a gap row of the ledger (PLDG-06).
-**Plans**: TBD
+  4. None of the claims that the research lists as wrong is left in the documents, and a document names a Pi or companion gap only where a limit or a row of the ledger names the same gap (PLDG-06).
+**Plans**: 0/22 plans executed
+
+Plans:
+**Wave 1**
+- [ ] 02-01-PLAN.md — Give the ledger the rules that every later area needs, and prove them with one small area from the seed to the page. The area is `plugin-components`: the components of a plugin and the options that it asks the user for.
+
+**Wave 2** *(blocked on Wave 1 completion)*
+- [ ] 02-02-PLAN.md — Write the rows of the area `hook-input`: each field that a hook gets on stdin from an event that the extension runs.
+- [ ] 02-03-PLAN.md — Write the rows of the area `manifest`: each field that a plugin's `plugin.json` and `settings.json` can hold.
+- [ ] 02-04-PLAN.md — Write the rows of the area `skills`: how skills are found and named, how they start, what their text can hold, and how a fork runs.
+
+**Wave 3** *(blocked on Wave 2 completion)*
+- [ ] 02-05-PLAN.md — Write the rows of the area `hook-handlers`: the types of a hook, the fields of each type, and the variables that a hook gets.
+- [ ] 02-06-PLAN.md — Write the rows of the area `mcp-servers`: the fields of a server, the marks of a tool, and what happens when a server runs.
+- [ ] 02-07-PLAN.md — Write the rows of the area `commands`: the commands of Claude Code around plugins, their options, and the panel.
+
+**Wave 4** *(blocked on Wave 3 completion)*
+- [ ] 02-08-PLAN.md — Write the rows of the area `hook-output`: the fields that a hook can answer with, for each event.
+- [ ] 02-09-PLAN.md — Write the rows of the area `marketplaces`: the fields of a catalog, the fields of its entries, and the forms of a source.
+- [ ] 02-10-PLAN.md — Write the rows of the area `agents`: the frontmatter of a plugin's agent, the tools that it can have, and how it runs.
+
+**Wave 5** *(blocked on Wave 4 completion)*
+- [ ] 02-11-PLAN.md — Write the rows of the area `hook-running`: where hooks come from, how long they run, how they run beside each other, and what their exit codes do.
+- [ ] 02-12-PLAN.md — Write the rows of the area `workflows`: the script, its functions, the tool that starts it, and what its agents can do.
+- [ ] 02-13-PLAN.md — Write the rows of the area `skill-and-command-fields`: the frontmatter of a skill and of a command, the variables in their text, and the special cases of both.
+
+**Wave 6** *(blocked on Wave 5 completion)*
+- [ ] 02-14-PLAN.md — Write the rows of the area `hook-input-other-events`, and complete the area `hook-events`: six cases with a state of their own, and the map of all its rows.
+- [ ] 02-15-PLAN.md — Write the rows of the area `settings-and-variables`: the settings of Claude Code and the environment variables that change how plugins work.
+- [ ] 02-16-PLAN.md — Write the rows of two areas: `hook-matchers`, the rules that select a hook, and `hook-tool-names`, the names that a rule can hold.
+
+**Wave 7** *(blocked on Wave 6 completion)*
+- [ ] 02-17-PLAN.md — Correct `docs/hooks-compatibility.md`: 94 places, of which 66 repeat a wrong claim and 37 blame Pi or a companion for a gap. Nine places do both.
+- [ ] 02-18-PLAN.md — Correct everything about MCP servers that the research found wrong: 51 places in `docs/mcp-compatibility.md`, three comments in the code, six titles and descriptions of features, and the claim about an agent with `model: inherit`.
+- [ ] 02-19-PLAN.md — Correct what the project says about skills, commands, and agents: 27 places in `docs/skills-commands-compatibility.md`, 12 in `docs/agents-compatibility.md`, two in the requirements document, the comments and titles beside them, and one text that a user sees.
+
+**Wave 8** *(blocked on Wave 7 completion)*
+- [ ] 02-20-PLAN.md — Correct what the project says about workflows: two notes that a user sees at an install, 15 places in `docs/workflows-compatibility.md`, one entry of `docs/output-catalog.md`, and the comments and features beside them.
+- [ ] 02-21-PLAN.md — Correct the rest of the documents: 11 places in `docs/env-vars.md`, 17 comments of the hook code and its neighbors, four scenario titles, 26 places in the planning documents and one skill, and the top of 39 dated reports.
+
+**Wave 9** *(blocked on Wave 8 completion)*
+- [ ] 02-22-PLAN.md — Close the phase: join the maps of the 18 areas, give a requirement to each row that has none, complete the maintainer's list, let the gate hold the list of areas and the names of the code, and correct the texts that describe the ledger.
+
+**Cross-cutting constraints:** <!-- gsd:generated -->
+- Rows stand in id order by code unit, and every text is one line of plain ASCII (edge: ordering, edge: encoding).
+- Each shipped row cites a scenario that was read in full and that fails when the capability breaks (D-CPL2-19).
+- Each state sign in a table of the page is the one that stood there before (D-CPL2-10, edge: adjacency).
+- A difference that the page names and that no row of the ledger held is a limit of a row now, with one reason and no state gap (D-CPL2-04, D-CPL2-07).
 
 #### Phase 3: Release Check
 
@@ -539,7 +586,7 @@ Plans:
 **Requirements**: PWFL-01, PWFL-02, PWFL-03, PWFL-04, PWFL-05
 **Decision first**: PWFL-03, because today a script is installed byte for byte (WBRG-01), and a rename of `effort` changes the file. Ask too whether an approval dialog fits a Pi that has no permission system (W-44), and whether the extension may write the engine's own setting that loads us in a workflow's child (W-47, NFR-10).
 **Trial first**: No. The research did not try our extension inside a workflow's child (W-47, W-48), so the first plan does.
-**Notes**: The approval is a permission dialog, so the `PermissionRequest` and `Notification` hooks of Phase 9 apply to it. A workflow that the user starts by a typed command gets no dialog, and that is a Pi gap (W-45).
+**Notes**: The approval is a permission dialog, so the `PermissionRequest` and `Notification` hooks of Phase 9 apply to it. A workflow that the user starts by a typed command gets the dialog too, through our own command (W-45, `02-GAP-REVIEW.md`).
 **Success Criteria** (what must be TRUE):
   1. When the model starts a workflow of a plugin, the user is asked, and a refusal stops it. One variable turns workflows off (PWFL-01).
   2. A plugin's `PreToolUse` hook blocks a call of a workflow's agent, and that agent can use the plugin's skills (PWFL-02). The model names the installed workflows when the user asks (PWFL-04).
@@ -559,7 +606,7 @@ Plans:
   1. A plugin's monitor starts with the session, or at the first run of the skill that it names, and each line of its output reaches the model (PKND-03).
   2. When the session ends, or the plugin is disabled or uninstalled, no monitor process is left (PKND-03).
   3. A message on a channel that the user did not turn on starts no turn. After the user turned it on, the same message does (PKND-04).
-  4. Under Pi's built-in MCP the user reads that the channel does not work, and the ledger names the Pi gap (PKND-04).
+  4. The channel works under pi-mcp-adapter and under Pi's built-in MCP (PKND-04).
 **Plans**: TBD
 
 #### Phase 24: Close

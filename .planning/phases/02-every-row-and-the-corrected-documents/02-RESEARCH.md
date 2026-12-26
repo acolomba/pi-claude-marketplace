@@ -291,7 +291,9 @@ With an empty list, `names.every(...)` is true for each cited scenario, so the c
 | A3 | [ASSUMED] The 23 limits with no owner can be closed (PLDG-07) | Anti-patterns | The limit needs a decision instead |
 | A4 | [ASSUMED] The words in the 305 behavior ids are good names | Areas | An id never changes later, so check them before the first commit |
 
-## Open Questions
+## Open Questions (RESOLVED)
+
+D-CPL2-16 settles questions 1, 2, and 5, and D-CPL2-18 settles questions 3 and 4, each as recommended.
 
 1. **Do the nine PHEV-16 rows and the ten working rows keep the seed's state?** Recommended: yes. The page would otherwise say something false.
 2. **Do the names under `sdk.agent.*` get rows?** Recommended: no, not in this phase. They are options of the SDK and not fields of a plugin. Phase 3 leaves the family out of its comparison, with that reason.
