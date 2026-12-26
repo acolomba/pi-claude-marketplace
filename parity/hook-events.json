@@ -1,0 +1,341 @@
+{
+  "title": "Hook events",
+  "about": "Each row is one hook event of Claude Code. Its state says whether a plugin's hooks run on the event with the effect that the row describes. It does not cover every field of the event's input and output.",
+  "rows": [
+    {
+      "id": "hook.event.ConfigChange",
+      "capability": "Runs a hook when a settings file or a skill, command, or agent file changes during a session, and the hook can stop the reload that follows.",
+      "state": "open",
+      "requirement": "PHEV-05",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#configchange"
+    },
+    {
+      "id": "hook.event.CwdChanged",
+      "capability": "Runs a hook when a shell command of the main conversation changes the working folder, and the hook can set variables for later commands and name files to watch.",
+      "state": "open",
+      "requirement": "PHEV-16",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#cwdchanged"
+    },
+    {
+      "id": "hook.event.DirectoryAdded",
+      "capability": "Runs a hook in the background after a working folder is added during a session, with `/add-dir` or by an SDK client.",
+      "state": "open",
+      "requirement": "PHEV-16",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#directoryadded"
+    },
+    {
+      "id": "hook.event.Elicitation",
+      "capability": "Runs a hook when an MCP server asks the user for input, and the hook can answer, decline, or cancel, so that no dialog appears.",
+      "state": "open",
+      "requirement": "PHEV-14",
+      "note": "PHEV-14 covers the servers of a plugin. Claude Code also runs the hook for a server that the user configured, and no requirement covers that part.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#elicitation"
+    },
+    {
+      "id": "hook.event.ElicitationResult",
+      "capability": "Runs a hook after the user answers an MCP server and before the server gets the answer, and the hook can change or block the answer.",
+      "state": "open",
+      "requirement": "PHEV-14",
+      "note": "PHEV-14 covers the servers of a plugin. Claude Code also runs the hook for a server that the user configured, and no requirement covers that part.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#elicitationresult"
+    },
+    {
+      "id": "hook.event.FileChanged",
+      "capability": "Runs a hook when a watched file changes on disk, whatever program changed it, and the hook can change the list of watched files.",
+      "state": "open",
+      "requirement": "PHEV-04",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#filechanged"
+    },
+    {
+      "id": "hook.event.InstructionsLoaded",
+      "capability": "Runs a hook in the background when an instruction file, such as CLAUDE.md or a rule file, goes into the context, at the session start or later.",
+      "state": "open",
+      "requirement": "PHEV-03",
+      "note": "PHEV-03 covers the files that load at the session start and after a compaction. The load reasons `nested_traversal`, `path_glob_match`, and `include` wait for PHEV-16.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#instructionsloaded"
+    },
+    {
+      "id": "hook.event.Interrupt",
+      "capability": "Runs a hook when an interrupt, such as the Esc key, ends the turn of the main conversation.",
+      "state": "open",
+      "requirement": "PHEV-09",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#interrupt"
+    },
+    {
+      "id": "hook.event.MessageDisplay",
+      "capability": "Runs a hook on the text of a model message while it appears on the screen, and the hook can change what the user sees but not what the model reads.",
+      "state": "open",
+      "requirement": "PHEV-08",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#messagedisplay"
+    },
+    {
+      "id": "hook.event.Notification",
+      "capability": "Runs a hook when Claude Code sends a notification, and a matcher selects the hook by the type of the notification.",
+      "state": "shipped-with-limit",
+      "scenarios": [
+        "features/hook/idle-notification.feature :: A Notification hook for idle_prompt runs once after a run ends and the terminal stays idle",
+        "features/hook/idle-notification.feature :: A Notification hook for idle_prompt runs once after a run that ends in an error"
+      ],
+      "limits": [
+        {
+          "text": "Only `idle_prompt` runs a hook: the model has finished, and the user has typed nothing since. The other types run no hook.",
+          "requirement": "PHEV-12"
+        }
+      ],
+      "note": "The notification types about an elicitation wait for PHEV-14.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#notification"
+    },
+    {
+      "id": "hook.event.PermissionDenied",
+      "capability": "Runs a hook when auto mode denies a tool call, and the hook can tell the model that it may try the call again.",
+      "state": "open",
+      "requirement": "PHEV-15",
+      "note": "PHEV-15 covers the tool calls of a subagent. The main session waits for PHEV-16.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#permissiondenied"
+    },
+    {
+      "id": "hook.event.PermissionRequest",
+      "capability": "Runs a hook when Claude Code is about to ask the user for permission to use a tool, and the hook can allow or deny for the user.",
+      "state": "open",
+      "requirement": "PHEV-02",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#permissionrequest"
+    },
+    {
+      "id": "hook.event.PostCompact",
+      "capability": "Runs a hook after a manual or automatic compaction, and gives it the summary.",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/compaction.feature :: A turn that fills the context window runs PostCompact with trigger auto",
+        "features/hook/compaction.feature :: After a manual compaction one notice lists how each PostCompact hook ended"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#postcompact"
+    },
+    {
+      "id": "hook.event.PostModelSwitch",
+      "capability": "Runs a hook after the session's model changes, and adds the hook's output to the next request.",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/model-switch.feature :: A model switch runs the PostModelSwitch hook with the switch in its input",
+        "features/hook/model-switch.feature :: Switching the model in the terminal runs the PostModelSwitch hook with source command and cycling runs it with source picker"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#postmodelswitch"
+    },
+    {
+      "id": "hook.event.PostToolBatch",
+      "capability": "Runs a hook once after every tool call of a batch has ended and before the next model call, and the hook can add context or stop the run.",
+      "state": "open",
+      "requirement": "PHEV-01",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#posttoolbatch"
+    },
+    {
+      "id": "hook.event.PostToolUse",
+      "capability": "Runs a hook after a tool call succeeds, and the hook can add feedback or replace the output that the model reads.",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/tool-use.feature :: A PostToolUse block keeps the tool output and adds the hook's feedback",
+        "features/hook/tool-use.feature :: A PostToolUse hook's updated tool output replaces what the model reads"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#posttooluse"
+    },
+    {
+      "id": "hook.event.PostToolUseFailure",
+      "capability": "Runs a hook after a tool that started has failed, and the hook can add context next to the error.",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/tool-failure.feature :: A failed read runs the PostToolUseFailure hooks its matchers select and no PostToolUse hook",
+        "features/hook/tool-failure.feature :: A PostToolUseFailure hook's additional context reaches the model after the failed result"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#posttoolusefailure"
+    },
+    {
+      "id": "hook.event.PreCompact",
+      "capability": "Runs a hook before a manual or automatic compaction, and the hook can stop the compaction.",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/session.feature :: A compaction with instructions gives the PreCompact hook the instructions",
+        "features/hook/session.feature :: A PreCompact hook that exits 2 blocks the compaction"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#precompact"
+    },
+    {
+      "id": "hook.event.PreModelSwitch",
+      "capability": "Runs a hook before a model switch that the user or a client asked for, and the hook can refuse the switch or ask the user to confirm it.",
+      "state": "open",
+      "requirement": "PHEV-06",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#premodelswitch"
+    },
+    {
+      "id": "hook.event.PreSkillShellCommand",
+      "capability": "Runs a hook before a shell command that a skill or command runs while it loads, and the hook can block that command.",
+      "state": "open",
+      "requirement": "PHEV-07",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#preskillshellcommand"
+    },
+    {
+      "id": "hook.event.PreToolUse",
+      "capability": "Runs a hook after the model has chosen a tool's input and before the tool runs, and the hook can block the call or change the input.",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/tool-use.feature :: A PreToolUse hook that exits 2 blocks the tool call with its command and stderr",
+        "features/hook/tool-use.feature :: A PreToolUse hook runs once for a scripted bash call with Claude's tool name and input"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#pretooluse"
+    },
+    {
+      "id": "hook.event.SessionEnd",
+      "capability": "Runs a hook when a session ends, and tells it why the session ended.",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/session-end.feature :: Resuming a saved session runs SessionEnd with reason resume and SessionStart with source resume",
+        "features/hook/session-end.feature :: A SessionEnd matcher selects only the clear run of a new session"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#sessionend"
+    },
+    {
+      "id": "hook.event.SessionStart",
+      "capability": "Runs a hook when a session starts, resumes, is cleared, is compacted, or is forked, and adds the hook's output to the model's context.",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/session.feature :: A new session runs SessionEnd with reason clear and SessionStart with source clear",
+        "features/hook/session.feature :: Forking a session runs SessionEnd with reason resume and SessionStart with source fork"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#sessionstart"
+    },
+    {
+      "id": "hook.event.Setup",
+      "capability": "Runs a hook when Claude Code starts with `--init-only`, or with `--init` or `--maintenance` in print mode, for setup or cleanup work in CI and scripts.",
+      "state": "open",
+      "requirement": "PHEV-10",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#setup"
+    },
+    {
+      "id": "hook.event.Stop",
+      "capability": "Runs a hook when the model has finished its answer in the main conversation, and the hook can make it continue with a reason.",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/prompt-and-stop.feature :: Every blocking stop hook's reason reaches the model in one feedback message"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#stop"
+    },
+    {
+      "id": "hook.event.StopFailure",
+      "capability": "Runs a hook in place of `Stop` when an API error ends the turn.",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/stop-failure.feature :: A turn the model ends in an authentication error runs the StopFailure hook",
+        "features/hook/stop-failure.feature :: An error turn of type <error type> runs only the StopFailure hook whose matcher names it"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#stopfailure"
+    },
+    {
+      "id": "hook.event.SubagentStart",
+      "capability": "Runs a hook when a subagent starts, and adds the hook's context to the subagent.",
+      "state": "shipped",
+      "scenarios": [
+        "features/plugin/subagent-child.feature :: A real background child runs SubagentStart once, gets its context, and a SubagentStop block runs it once more",
+        "features/plugin/subagent-child.feature :: A real foreground child runs SubagentStart once, gets its context, and a SubagentStop block runs it once more"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#subagentstart"
+    },
+    {
+      "id": "hook.event.SubagentStop",
+      "capability": "Runs a hook when a subagent has finished its answer, and the hook can make it continue.",
+      "state": "shipped",
+      "scenarios": [
+        "features/plugin/subagent-child.feature :: A real background child runs SubagentStart once, gets its context, and a SubagentStop block runs it once more",
+        "features/plugin/subagent-child.feature :: A real foreground child runs SubagentStart once, gets its context, and a SubagentStop block runs it once more"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#subagentstop"
+    },
+    {
+      "id": "hook.event.TaskCompleted",
+      "capability": "Runs a hook when a task is marked as completed, and the hook can keep the task open.",
+      "state": "deferred",
+      "decision": "D-CPL-03",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#taskcompleted"
+    },
+    {
+      "id": "hook.event.TaskCreated",
+      "capability": "Runs a hook when the model creates a task with the TaskCreate tool, and the hook can refuse the task.",
+      "state": "deferred",
+      "decision": "D-CPL-03",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#taskcreated"
+    },
+    {
+      "id": "hook.event.TeammateIdle",
+      "capability": "Runs a hook when a teammate of an agent team is about to go idle, and the hook can send it back to work with feedback.",
+      "state": "open",
+      "requirement": "PHEV-16",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#teammateidle"
+    },
+    {
+      "id": "hook.event.UserPromptExpansion",
+      "capability": "Runs a hook when a command that the user typed expands into a prompt, and the hook can block the expansion or add context.",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/prompt-expansion.feature :: An expansion hook with the matcher demo:deploy blocks the typed command",
+        "features/hook/prompt-expansion.feature :: An expansion hook records the typed plugin <typed kind>, and the model gets the expanded text"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#userpromptexpansion"
+    },
+    {
+      "id": "hook.event.UserPromptSubmit",
+      "capability": "Runs a hook when a prompt is submitted and before the model reads it, and the hook can block the prompt or add context.",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/messages.feature :: A blocked prompt shows the user why and does not reach the model"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#userpromptsubmit"
+    },
+    {
+      "id": "hook.event.WorktreeCreate",
+      "capability": "Runs a hook in place of `git worktree` when Claude Code needs a separate working folder, and uses the folder that the hook returns.",
+      "state": "open",
+      "requirement": "PHEV-11",
+      "note": "PHEV-11 covers the worktree of a subagent call and of a workflow agent. Claude Code also runs the hook for a session in its own worktree. Pi has no such session, and `hook.event.WorktreeRemove` waits for the decision about it (PHEV-16).",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#worktreecreate"
+    },
+    {
+      "id": "hook.event.WorktreeRemove",
+      "capability": "Runs a hook when Claude Code removes a worktree that a `WorktreeCreate` hook made, and the hook deletes the folder.",
+      "state": "open",
+      "requirement": "PHEV-16",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#worktreeremove"
+    }
+  ]
+}
