@@ -1,0 +1,195 @@
+{
+  "area": "hook-handlers",
+  "files": [
+    "parity/hook-handlers.json"
+  ],
+  "rows": {
+    "hook.group.hooks": {
+      "research": [
+        "SRC-01"
+      ]
+    },
+    "hook.group.matcher": {
+      "research": [
+        "MA-01"
+      ]
+    },
+    "hook.handler.command.args": {
+      "research": [
+        "HF-11"
+      ]
+    },
+    "hook.handler.command.async": {
+      "research": [
+        "HF-18"
+      ]
+    },
+    "hook.handler.command.asyncRewake": {
+      "research": [
+        "HF-19"
+      ]
+    },
+    "hook.handler.command.command": {
+      "research": [
+        "HF-10"
+      ]
+    },
+    "hook.handler.command.if": {
+      "research": [
+        "HF-02"
+      ]
+    },
+    "hook.handler.command.onFailure": {
+      "research": [
+        "HF-17"
+      ]
+    },
+    "hook.handler.command.once": {
+      "research": [
+        "HF-05"
+      ],
+      "thin": "Shown for PreToolUse. That a new start of the skill arms the hook again stands in another scenario of the same file."
+    },
+    "hook.handler.command.rewakeMessage": {
+      "research": [
+        "HF-20"
+      ]
+    },
+    "hook.handler.command.rewakeSummary": {
+      "research": [
+        "HF-21"
+      ]
+    },
+    "hook.handler.command.shell": {
+      "research": [
+        "HF-12"
+      ],
+      "settled": "`planSpawn` in `bridges/hooks/spawn-helpers.ts` passes the word to `spawn` as its `shell`, so Node starts a program of that name. PHRN-08 speaks only about a hook with no `shell` on Windows, so PLDG-07 stands. The limit about Windows is read in the code of the extension and not run.",
+      "thin": "The scenario ran on Linux. Nothing shows Windows."
+    },
+    "hook.handler.command.shell.powershell": {
+      "research": [
+        "HF-13"
+      ],
+      "seed": "shipped-with-limit PLDG-07",
+      "now": "open PLDG-09",
+      "reason": "It does not start on macOS and Linux, and no scenario runs on Windows, so nothing shows that it works anywhere.",
+      "settled": "`planSpawn` starts a program named `powershell`. PHRN-08 speaks only about a hook with no `shell`, so no requirement covers the word. `platform/prompt-shell.ts` already finds the program for `!` commands, so it can be built."
+    },
+    "hook.handler.command.statusMessage": {
+      "research": [
+        "HF-04"
+      ]
+    },
+    "hook.handler.command.timeout": {
+      "research": [
+        "HF-03"
+      ]
+    },
+    "hook.handler.command.type": {
+      "research": [
+        "HF-01"
+      ]
+    },
+    "hook.handler.http.allowedEnvVars": {
+      "research": [
+        "HF-32"
+      ]
+    },
+    "hook.handler.http.headers": {
+      "research": [
+        "HF-31"
+      ]
+    },
+    "hook.handler.http.if": {
+      "research": [
+        "HF-02"
+      ]
+    },
+    "hook.handler.http.onFailure": {
+      "research": [
+        "HF-33"
+      ]
+    },
+    "hook.handler.http.once": {
+      "research": [
+        "HF-05"
+      ]
+    },
+    "hook.handler.http.statusMessage": {
+      "research": [
+        "HF-04"
+      ]
+    },
+    "hook.handler.http.timeout": {
+      "research": [
+        "HF-03"
+      ],
+      "thin": "The late reply itself is not shown, only that the request is closed and the tool runs."
+    },
+    "hook.handler.http.type": {
+      "research": [
+        "HF-01"
+      ]
+    },
+    "hook.handler.http.url": {
+      "research": [
+        "HF-30"
+      ]
+    },
+    "hook.type.agent": {
+      "research": [
+        "HT-06"
+      ],
+      "seed": "shipped",
+      "now": "shipped-with-limit PHRN-12",
+      "reason": "A pi-subagents child skips each agent hook, in the background and in Pi's own process (D-RG13-04, D-FCH-05), and PHRN-12 names the tool calls of a subagent.",
+      "thin": "The limit is shown for a background child by another scenario, `features/hook/agent-isolation.feature`: A background child skips an installed agent check."
+    },
+    "hook.type.agent.SubagentStop": {
+      "research": [
+        "HT-07"
+      ]
+    },
+    "hook.type.command": {
+      "research": [
+        "HT-01"
+      ]
+    },
+    "hook.type.http": {
+      "research": [
+        "HT-02"
+      ]
+    },
+    "hook.type.mcp_tool": {
+      "research": [
+        "HT-03"
+      ],
+      "seed": "shipped",
+      "now": "shipped-with-limit PLDG-09",
+      "reason": "Three differences that come from pi-mcp-adapter and from the load order. The decision behind them, D-RG14-05, waits for a review, so it cannot be the reason.",
+      "thin": "The three limits rest on the reading of `docs/hooks-compatibility.md` and `docs/research/claude-mcp-tool-hooks.md`. No cited scenario shows them."
+    },
+    "hook.type.mcp_tool.builtin-mcp": {
+      "research": [
+        "HT-04"
+      ]
+    },
+    "hook.type.prompt": {
+      "research": [
+        "HT-05"
+      ]
+    }
+  },
+  "noRow": {
+    "hook.handler.command.shell.path": {
+      "research": [
+        "HF-16"
+      ],
+      "standsIn": [
+        "hook.handler.command.shell"
+      ],
+      "reason": "Claude Code takes only the words `bash` and `powershell`, so a path is no capability of Claude Code. The note of `shell` says that a path works here, and the scenario of that row shows it."
+    }
+  }
+}

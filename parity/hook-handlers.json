@@ -1,0 +1,385 @@
+{
+  "title": "Hook handlers",
+  "about": "Each row is a type of hook, a field of one type, or a variable that a hook gets. How hooks are found and run stands in the area of how hooks run.",
+  "rows": [
+    {
+      "id": "hook.group.hooks",
+      "capability": "Lists the hooks of a matcher group, which all run when the event happens and the matcher selects it.",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/configuration.feature :: Every hook in the hooks list of a matcher group runs"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#configuration"
+    },
+    {
+      "id": "hook.group.matcher",
+      "capability": "Selects when the hooks of its group run, for example only on the calls of one tool.",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/matchers.feature :: A spaced comma or pipe matcher selects its exact tools",
+        "features/hook/matchers.feature :: A regex group matches an unanchored tool-name substring"
+      ],
+      "note": "The rows of the matchers say which forms work for each event.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#matcher-patterns"
+    },
+    {
+      "id": "hook.handler.command.args",
+      "capability": "Gives the program its arguments one by one and starts it with no shell, so spaces and quotes in a value need no care.",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/process.feature :: A command hook with args starts its program with no shell",
+        "features/hook/process.feature :: An exec-form hook receives its arguments with Claude's path variables filled in"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#command-hook-fields"
+    },
+    {
+      "id": "hook.handler.command.async",
+      "capability": "Runs the hook in the background, so it never holds up the session, and gives its answer to the model when it ends.",
+      "state": "shipped-with-limit",
+      "scenarios": [
+        "features/hook/async.feature :: A plain async hook goes on running after the prompt that started it",
+        "features/hook/async.feature :: A plain async hook's answer reaches the model's next call and never the user"
+      ],
+      "limits": [
+        {
+          "text": "The model gets the answer with the next prompt of the user. Claude Code can also give it while a turn is still running.",
+          "requirement": "PHIO-11"
+        }
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#command-hook-fields"
+    },
+    {
+      "id": "hook.handler.command.asyncRewake",
+      "capability": "Runs the hook in the background and wakes the model when the hook ends with exit code 2, so the model can act on a late failure.",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/async.feature :: An async rewake hook goes on running after the prompt that started it",
+        "features/hook/async.feature :: An async rewake hook that exits 2 wakes the model with its message and its stderr"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#command-hook-fields"
+    },
+    {
+      "id": "hook.handler.command.command",
+      "capability": "Gives the shell command that the hook runs, or the program to start when `args` is set.",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/failures.feature :: A failing prompt hook with a misspelled onFailure stops the prompt (D-RG17-13)",
+        "features/hook/process.feature :: An exec-form hook whose command names a script under the plugin root runs it"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#command-hook-fields"
+    },
+    {
+      "id": "hook.handler.command.if",
+      "capability": "Runs the hook only for the tool calls that fit a permission rule, such as `Bash(git *)`.",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/configuration.feature :: An if condition selects the tool calls a hook runs on"
+      ],
+      "note": "The rows of the matchers say which forms of a rule work.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#common-fields"
+    },
+    {
+      "id": "hook.handler.command.onFailure",
+      "capability": "Decides what a failed hook does: `block` stops the action as exit code 2 does, and `continue` lets it go on.",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/failures.feature :: A failing prompt hook with onFailure block stops the prompt",
+        "features/hook/failures.feature :: A failing prompt hook without onFailure lets the prompt through and shows its error",
+        "features/hook/tool-use.feature :: A PreToolUse hook that fails with onFailure block shows the model Claude Code's message"
+      ],
+      "note": "Output that breaks the schema of the event is not counted as a failure yet. That stands in a row of the hook output. A misspelled value acts as `block` here, and Claude Code refuses such a hook (D-RG17-13).",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#command-hook-fields"
+    },
+    {
+      "id": "hook.handler.command.once",
+      "capability": "Removes a hook of a skill after its first successful run, so that it runs again only when the skill starts again.",
+      "state": "shipped-with-limit",
+      "scenarios": [
+        "features/skill/hooks.feature :: A skill's once hook runs for the first tool call only",
+        "features/skill/hooks.feature :: A skill's once hook that fails stays for the next tool call"
+      ],
+      "limits": [
+        {
+          "text": "A success removes the hook whatever its matcher is. In runs of Claude Code 2.1.357, a success on `PreToolUse` or `PostToolUse` removed it only when the matcher was exactly the name of the tool.",
+          "requirement": "PLDG-07"
+        }
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#common-fields"
+    },
+    {
+      "id": "hook.handler.command.rewakeMessage",
+      "capability": "Sets the words that the model reads before the output of an `asyncRewake` hook that wakes it.",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/async.feature :: An async rewake hook that exits 2 wakes the model with its message and its stderr",
+        "features/hook/async.feature :: An async rewake hook with no message or summary wakes the model with the default texts"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "binary:rewakeMessage"
+    },
+    {
+      "id": "hook.handler.command.rewakeSummary",
+      "capability": "Sets the line that the user sees when an `asyncRewake` hook wakes the model.",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/async.feature :: An async rewake hook that exits 2 shows the user its summary",
+        "features/hook/async.feature :: An async rewake hook with no message or summary wakes the model with the default texts"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "binary:rewakeSummary"
+    },
+    {
+      "id": "hook.handler.command.shell",
+      "capability": "Chooses the shell that runs the command: `bash` means Git Bash on Windows and `sh` on macOS and Linux, and `powershell` means PowerShell.",
+      "state": "shipped-with-limit",
+      "scenarios": [
+        "features/hook/process.feature :: A command hook runs its command in the shell <shell> that its shell field names"
+      ],
+      "limits": [
+        {
+          "text": "On macOS and Linux, `bash` starts `bash` and not `sh`, so the hook fails on a computer with no `bash`.",
+          "requirement": "PLDG-07"
+        },
+        {
+          "text": "On Windows, `bash` starts the first `bash` on the `PATH`, which can be another one than Git Bash.",
+          "requirement": "PLDG-07"
+        }
+      ],
+      "note": "`powershell` has its own row. The path of a shell, such as `/bin/bash`, works here too. Claude Code takes only the two words.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#command-hook-fields"
+    },
+    {
+      "id": "hook.handler.command.shell.powershell",
+      "capability": "Runs the command of the hook in PowerShell, whatever the default shell of the computer is.",
+      "state": "open",
+      "requirement": "PLDG-09",
+      "note": "No requirement names this yet. The word itself is started as a program. On macOS and Linux PowerShell is named `pwsh`, so the hook does not start there. On Windows it can start, and no scenario shows it.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#command-hook-fields"
+    },
+    {
+      "id": "hook.handler.command.statusMessage",
+      "capability": "Shows a text of the plugin beside the spinner while the hook runs, so the user knows what the session waits for.",
+      "state": "open",
+      "requirement": "PHIO-03",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#common-fields"
+    },
+    {
+      "id": "hook.handler.command.timeout",
+      "capability": "Sets after how many seconds a running hook is stopped and its answer dropped.",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/failures.feature :: A failing prompt hook with onFailure block stops the prompt",
+        "features/hook/async.feature :: A background hook process that ignores SIGTERM stops at its timeout"
+      ],
+      "note": "An `async` hook has no time limit, as in Claude Code.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#common-fields"
+    },
+    {
+      "id": "hook.handler.command.type",
+      "capability": "Makes the hook a command hook, with the value `command`.",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/handler-types.feature :: A plugin's command hook runs while its prompt hook on SessionStart is left out"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#common-fields"
+    },
+    {
+      "id": "hook.handler.http.allowedEnvVars",
+      "capability": "Lists the environment variables that the headers may use. A header gets an empty text in place of any other variable.",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/http-settings.feature :: Only variables allowed by the hook and the config fill HTTP headers"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#http-hook-fields"
+    },
+    {
+      "id": "hook.handler.http.headers",
+      "capability": "Adds headers to the request, such as one that signs in to the server. A value can name environment variables.",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/http-settings.feature :: Only variables allowed by the hook and the config fill HTTP headers"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#http-hook-fields"
+    },
+    {
+      "id": "hook.handler.http.if",
+      "capability": "Sends the request only for the tool calls that fit a permission rule, such as `Bash(git *)`.",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/http.feature :: A nonmatching condition skips an HTTP hook",
+        "features/hook/http.feature :: A different query or matching condition keeps HTTP hooks separate"
+      ],
+      "note": "The rows of the matchers say which forms of a rule work.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#common-fields"
+    },
+    {
+      "id": "hook.handler.http.onFailure",
+      "capability": "Decides what a failed request does: `block` stops the action as exit code 2 does, and `continue` lets it go on.",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/http-answers.feature :: A failed HTTP guard blocks when requested",
+        "features/hook/http-answers.feature :: An HTTP error lets the tool run and reports the failure"
+      ],
+      "note": "A misspelled value acts as `block` here, and Claude Code refuses such a hook (D-RG17-13).",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#http-hook-fields"
+    },
+    {
+      "id": "hook.handler.http.once",
+      "capability": "Removes an HTTP hook of a skill after its first successful request, so that the next event sends none.",
+      "state": "shipped-with-limit",
+      "scenarios": [
+        "features/skill/hooks.feature :: A skill's once HTTP hook sends one request over two tool calls"
+      ],
+      "limits": [
+        {
+          "text": "A success removes the hook whatever its matcher is. In runs of Claude Code 2.1.357, a success on `PreToolUse` or `PostToolUse` removed it only when the matcher was exactly the name of the tool.",
+          "requirement": "PLDG-07"
+        }
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#common-fields"
+    },
+    {
+      "id": "hook.handler.http.statusMessage",
+      "capability": "Shows a text of the plugin beside the spinner while the hook runs, so the user knows what the session waits for.",
+      "state": "open",
+      "requirement": "PHIO-03",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#common-fields"
+    },
+    {
+      "id": "hook.handler.http.timeout",
+      "capability": "Sets after how many seconds the request is cancelled and a late reply dropped.",
+      "state": "shipped",
+      "scenarios": ["features/hook/http-answers.feature :: An unanswered HTTP hook times out"],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#common-fields"
+    },
+    {
+      "id": "hook.handler.http.type",
+      "capability": "Makes the hook an HTTP hook, with the value `http`.",
+      "state": "shipped",
+      "scenarios": ["features/hook/http.feature :: An installed HTTP hook denies a Bash call"],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#common-fields"
+    },
+    {
+      "id": "hook.handler.http.url",
+      "capability": "Names the web address that gets the event as a POST request.",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/http.feature :: An installed HTTP hook denies a Bash call",
+        "features/hook/http.feature :: A different query or matching condition keeps HTTP hooks separate"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#http-hook-fields"
+    },
+    {
+      "id": "hook.type.agent",
+      "capability": "Starts a subagent that can read files to check a rule or a condition of the plugin, and applies its answer.",
+      "state": "shipped-with-limit",
+      "scenarios": [
+        "features/hook/agent-hooks.feature :: An installed agent check blocks Bash and the next request gets its reason"
+      ],
+      "limits": [
+        {
+          "text": "The hook does not check the tool calls of a subagent.",
+          "requirement": "PHRN-12"
+        }
+      ],
+      "note": "It needs pi-subagents. Without it the hook is skipped, and the row of the plugin names the missing companion.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#hook-handler-fields"
+    },
+    {
+      "id": "hook.type.agent.SubagentStop",
+      "capability": "Lets an agent check the work of a subagent before the subagent ends, and sends the subagent back when the check fails.",
+      "state": "open",
+      "requirement": "PHRN-12",
+      "note": "A plugin with such a hook installs only with `--partial`, and the hook is left out.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#agent-based-hooks"
+    },
+    {
+      "id": "hook.type.command",
+      "capability": "Runs a shell command or a program, which gets the event as JSON on its standard input and answers with its exit code and its output.",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/process.feature :: An exec-form hook whose command names a script under the plugin root runs it",
+        "features/hook/failures.feature :: A failing prompt hook with a misspelled onFailure stops the prompt (D-RG17-13)"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#hook-handler-fields"
+    },
+    {
+      "id": "hook.type.http",
+      "capability": "Sends the event as JSON to a web address, and reads the decision from the reply.",
+      "state": "shipped",
+      "scenarios": ["features/hook/http.feature :: An installed HTTP hook denies a Bash call"],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#hook-handler-fields"
+    },
+    {
+      "id": "hook.type.mcp_tool",
+      "capability": "Calls a tool of an MCP server, and reads the text that the tool returns like the output of a command hook.",
+      "state": "shipped-with-limit",
+      "scenarios": [
+        "features/hook/mcp-tool-hooks.feature :: A plugin's MCP server denies a Bash call before it runs"
+      ],
+      "limits": [
+        {
+          "text": "An answer of more than 50 KB or 2,000 lines is not read. The hook then decides nothing, except that a call is refused on `PreToolUse`. Claude Code reads up to 16 MiB.",
+          "requirement": "PLDG-09"
+        },
+        {
+          "text": "On `SessionEnd`, the call works only when Pi loads pi-mcp-adapter after this extension.",
+          "requirement": "PLDG-09"
+        },
+        {
+          "text": "When the user sets `approveTools` for a server, pi-mcp-adapter also asks about the call of a hook. Claude Code skips such rules for a hook.",
+          "requirement": "PLDG-09"
+        }
+      ],
+      "note": "It needs pi-mcp-adapter. The scenarios run with pi-mcp-adapter only.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#hook-handler-fields"
+    },
+    {
+      "id": "hook.type.mcp_tool.builtin-mcp",
+      "capability": "Calls the tool of an MCP server for a hook also when no MCP companion is installed and Pi's own MCP serves the plugin.",
+      "state": "open",
+      "requirement": "PHEV-14",
+      "note": "Under Pi's built-in MCP the hook does not run. A plugin with such a hook then installs only with `--partial`, and `info` says that the hook does not run.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#mcp-tool-hook-fields"
+    },
+    {
+      "id": "hook.type.prompt",
+      "capability": "Asks a model in one call whether the action fits a rule or a condition of the plugin, and applies its answer.",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/prompt-hooks.feature :: A PreToolUse prompt hook denies Bash and ends the turn"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#hook-handler-fields"
+    }
+  ]
+}
