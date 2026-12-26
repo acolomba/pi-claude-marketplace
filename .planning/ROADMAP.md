@@ -43,7 +43,7 @@ batches, maintenance and recovery. Phase numbering starts again at 1.
 - [x] **Phase 1: Persistent Browser and First Install** - Open an empty or populated browser, install one plugin and see the result in place. (completed 2026-12-23)
 - [x] **Phase 2: Search and Navigation** - Search the complete catalog and keep your place across tabs, filters and terminal sizes. (completed 2026-12-24)
 - [x] **Phase 3: Fetch, Messages and Reload** - Follow slow operations, recover from failures and activate real changes. (completed 2026-12-25)
-- [ ] **Phase 4: Compatibility and Batch Installs** - Review the offered version and install selected plugins with explicit choices.
+- [x] **Phase 4: Compatibility and Batch Installs** - Review the offered version and install selected plugins with explicit choices. (completed 2026-12-26)
 - [ ] **Phase 5: Installed Plugin Management** - Change installed records and review the consequences of removing plugins or dependencies.
 - [ ] **Phase 6: Marketplace Management** - Add, inspect, refresh and remove marketplaces in the intended scopes.
 - [ ] **Phase 7: Pending and Autoapply** - Apply a complete scoped plan and control which settings Pi inherits.
@@ -272,7 +272,7 @@ Plans:
   4. The result accounts for every selection. Successful and unavailable items leave the selection. A retry includes eligible failures without reinstalling successes.
   5. The decisions deferred from Phase 2 are met: TUI-S87 has its scenario, and the comparison allowances for `Install` on a remote or partial plugin and for the companion rows are gone.
 
-**Plans**: 8/8 plans executed in 8 waves
+**Plans**: 8/8 plans complete in 8 waves
 **UI hint**: yes
 
 Plans:
@@ -367,7 +367,7 @@ the same Inherit choice as the prototype’s Autoapply matrix.
 | 1. Persistent Browser and First Install | 17/17 | Complete    | 2026-12-23 |
 | 2. Search and Navigation | 9/9 | Complete    | 2026-12-24 |
 | 3. Fetch, Messages and Reload | 8/8 | Complete    | 2026-12-25 |
-| 4. Compatibility and Batch Installs | 8/8 | In Progress | - |
+| 4. Compatibility and Batch Installs | 8/8 | Complete    | 2026-12-26 |
 | 5. Installed Plugin Management | 0/TBD | Not started | - |
 | 6. Marketplace Management | 0/TBD | Not started | - |
 | 7. Pending and Autoapply | 0/TBD | Not started | - |

@@ -108,11 +108,11 @@ The production extension must work independently of files in `.planning/`.
 
 ### Install and installed plugins (PBL)
 
-- [ ] **PBL-01**: Single installs, including one checked plugin, show the offered version and compatibility inline. Details scroll independently of the trust warning and controls. A blocked inspection immediately explains the failure.
+- [x] **PBL-01**: Single installs, including one checked plugin, show the offered version and compatibility inline. Details scroll independently of the trust warning and controls. A blocked inspection immediately explains the failure.
 - [x] **PBL-02**: Users can install in each permitted scope and layer, including a second scope. The resulting declarations, installation, companion artifacts and retained overrides match the typed command.
-- [ ] **PBL-03**: Partial requires explicit consent and identifies omissions. Map model applies the selected mapping. Unsupported components, structural failures and runtime requirements produce their distinct outcomes.
-- [ ] **PBL-04**: Browse selection survives filtering, paging and tab changes. The install shortcut includes eligible hidden selections and reports their count. Users can inspect a batch and return without losing options.
-- [ ] **PBL-05**: Batch installation accounts for every selected item. Installed or unavailable items leave the selection. Recoverable failures remain eligible without reinstalling successes.
+- [x] **PBL-03**: Partial requires explicit consent and identifies omissions. Map model applies the selected mapping. Unsupported components, structural failures and runtime requirements produce their distinct outcomes.
+- [x] **PBL-04**: Browse selection survives filtering, paging and tab changes. The install shortcut includes eligible hidden selections and reports their count. Users can inspect a batch and return without losing options.
+- [x] **PBL-05**: Batch installation accounts for every selected item. Installed or unavailable items leave the selection. Recoverable failures remain eligible without reinstalling successes.
 - [ ] **PBL-06**: Space and the detail action enable or disable the intended installed record. Users see the effective state, including any overriding layer and dependency consequences.
 - [ ] **PBL-07**: Update and Reinstall target one plugin, a marketplace or the selected scopes and configurations. Honor supported options, disabled records, partial upgrades, skipped work and version changes. Reinstall offers Keep data, as `reinstall --keep-data` does (D-RG17-17).
 - [ ] **PBL-08**: Uninstall previews the actual consequences, offers Keep data when relevant and starts with Prune checked. Cancel has focus. Confirming preserves records, data and dependencies that remain required.
@@ -197,11 +197,11 @@ The production extension must work independently of files in `.planning/`.
 | PBO-05 | Phase 3 | Complete |
 | PBO-06 | Phase 3 | Complete |
 | PBO-07 | Phase 1 | Complete |
-| PBL-01 | Phase 4 | Pending |
+| PBL-01 | Phase 4 | Complete |
 | PBL-02 | Phase 1 | Complete |
-| PBL-03 | Phase 4 | Pending |
-| PBL-04 | Phase 4 | Pending |
-| PBL-05 | Phase 4 | Pending |
+| PBL-03 | Phase 4 | Complete |
+| PBL-04 | Phase 4 | Complete |
+| PBL-05 | Phase 4 | Complete |
 | PBL-06 | Phase 5 | Pending |
 | PBL-07 | Phase 5 | Pending |
 | PBL-08 | Phase 5 | Pending |

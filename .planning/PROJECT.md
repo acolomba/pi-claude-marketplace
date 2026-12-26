@@ -51,8 +51,15 @@ marketplaces in one persistent terminal browser backed by real command results.
 - Messages keeps every result of the session, with Open plugin, Retry and
   Clear. Reload now activates changes without a restart of Pi.
 
+**Validated in [Phase 4](phases/04-compatibility-and-batch-installs/04-VERIFICATION.md) on 2026-12-26**
+
+- An install shows the offered version and what Partial leaves out before it
+  asks for consent. Map model works, and a remote plugin is downloaded first.
+- Users can check several plugins and install them in one go. The result names
+  or counts each plugin, and Retry covers only what is left.
+
 **Remaining features**
-- Complete bulk actions, plugin lifecycle and marketplace management.
+- Complete plugin lifecycle and marketplace management.
   Preview the offered version, compatibility and destructive consequences.
 - Keep Browse selections separate from Pending. Show Apply before a
   nonempty plan. Support Autoapply, Import and Reset.
@@ -3696,4 +3703,4 @@ _Last updated: 2026-12-24 after the hooks of foreground children were built, wit
 
 _Last updated: 2026-12-24 after D-PFL-02 raised the Pi floor to 1.11.0 and D-CPR-03 raised the pi-subagents floor to 0.91.0; they amend D-PFL-01 and D-CPR-01._
 
-_Last updated: 2026-12-25 after Phase 3 of plugin-browser-tui passed acceptance._
+_Last updated: 2026-12-26 after Phase 4 of plugin-browser-tui passed acceptance._
