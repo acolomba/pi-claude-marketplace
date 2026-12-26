@@ -6,7 +6,7 @@ status: planning
 last_updated: "2026-12-26T02:55:22.817Z"
 last_activity: 2026-12-26
 progress:
-  total_phases: 0
+  total_phases: 6
   completed_phases: 0
   total_plans: 0
   completed_plans: 0
@@ -17,7 +17,7 @@ progress:
 
 ## Project Reference
 
-See: `.planning/PROJECT.md` (updated 2026-12-26 with the decisions of PRs #392 to #394)
+See: `.planning/PROJECT.md` (updated 2026-12-26 at the start of milestone plugin-options)
 
 **Core value:** A Pi user can install a Claude plugin and load each supported
 component as a working Pi artifact.
@@ -26,10 +26,12 @@ component as a working Pi artifact.
 
 ## Current Position
 
-Phase: Not started (defining requirements)
-Plan: —
-Status: Defining requirements
-Last activity: 2026-12-26 — Milestone plugin-options started
+Phase: 1 of 6 (Saved Values in Hooks and MCP Servers)
+Plan: Not started
+Status: Ready to plan
+Last activity: 2026-12-26 — Roadmap of plugin-options written: 6 phases, 32 requirements
+
+Progress: [░░░░░░░░░░] 0%
 
 ## Known Snags for the Next Close
 
@@ -102,7 +104,10 @@ Earlier quick tasks are in [STATE-ARCHIVE.md](STATE-ARCHIVE.md).
   still say "pending the maintainer's review" or "the maintainer has not
   confirmed it". The merge of PR #391 did not change their status.
 - Check the published package at the next release (BACKLOG PKGWIN-01).
-- Start the next milestone with /new-gsd-milestone <name>
+- Review the roadmap of plugin-options, then run `/gsd-discuss-phase 1`.
+- Run the two early checks of plugin-options while Phase 1 is in work: the
+  spike of `pi-mcp-adapter:runtime-register:v1` (Phase 5, D-PO-02), and
+  whether Pi writes a typed line to disk (Phase 4, OPTCMD-06).
 
 ## Performance Metrics
 
@@ -113,13 +118,21 @@ Entries of closed milestones are in [STATE-ARCHIVE.md](STATE-ARCHIVE.md).
 
 ## Decisions
 
-Entries of closed milestones are in [STATE-ARCHIVE.md](STATE-ARCHIVE.md).
+Entries of closed milestones are in [STATE-ARCHIVE.md](STATE-ARCHIVE.md). The
+rows of plugin-options are in `.planning/PROJECT.md` under Key Decisions:
+
+- D-PO-01: option values live in the user scope only.
+- D-PO-02: under pi-mcp-adapter, a server that names a sensitive option is
+  registered in memory. A spike must prove the event first.
+- D-PO-03: a plugin with an unset required option installs without
+  `--partial`.
 
 ## Accumulated Context
 
 ### Roadmap Evolution
 
-None.
+- 2026-12-26: roadmap of plugin-options created, 6 phases from 32
+  requirements.
 
 ### Blockers/Concerns
 
@@ -129,9 +142,15 @@ None.
   open below the gate in `01-SECURITY.md`; the rows of D-RG1-01 to
   D-RG17-12 and D-FCH-01 to D-FCH-05 that PROJECT.md does not mark as
   confirmed wait for review.
+- [plugin-options `04/`] OPTCMD-06 accepts typed secrets unless Pi writes typed
+  lines to disk; a run must confirm that before the forms are built. In Pi 1.11.0 (source read, not run), the editor keeps
+  a typed command in an input history in memory. The session file does not get
+  it.
+- [plugin-options `05/`] The phase waits for the spike. If it fails, D-PO-02
+  goes back to the maintainer.
 
 ## Session Continuity
 
-Last session: 2026-12-26T02:23:19.000Z
-Stopped at: No active milestone; planning records are in line with main at 79954da0
+Last session: 2026-12-26T03:03:15.000Z
+Stopped at: Roadmap of plugin-options written; Phase 1 is ready for discussion
 Resume file: None

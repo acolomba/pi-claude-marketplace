@@ -2,6 +2,8 @@
 
 ## Milestones
 
+- 🚧 **plugin-options** Plugin Options *(in progress on branch `claude/zealous-carson-o7n21a`, started 2026-12-26; 6 phases, 32 requirements)*
+
 ### Completed milestones
 
 - ✅ **foreground-child-hooks** Foreground Child Hooks — completed 2026-12-25 on branch `features/runtime-gaps` (PR [#391](https://github.com/acolomba/pi-claude-marketplace/pull/391), merged to main 2026-12-25 as squash `4b35314e`); 1 phase, 9 plans, 10/10 requirements. [Archive](milestones/foreground-child-hooks-ROADMAP.md), [requirements](milestones/foreground-child-hooks-REQUIREMENTS.md), [audit](milestones/foreground-child-hooks-MILESTONE-AUDIT.md).
@@ -30,6 +32,180 @@
 Earlier milestones remain in [MILESTONES.md](MILESTONES.md).
 
 ## Phases
+
+### In progress milestone plugin-options -- Plugin Options
+
+**Milestone goal:** A user can set the options that a Claude plugin declares
+in `userConfig`, secrets included, and every component of the plugin uses the
+saved values. The milestone closes BACKLOG USRCFG-01.
+
+Inputs: `.planning/PROJECT.md` (Current Milestone and D-PO-01 to D-PO-03) and
+`.planning/REQUIREMENTS.md` (32 requirements: OPTST-01..05, OPTUSE-01..05,
+OPTSEC-01..04, OPTCMD-01..06, OPTREQ-01..03, OPTDLG-01..06, OPTLIFE-01..02,
+OPTDOC-01). No domain research ran for this milestone. The files under
+`.planning/research/` belong to an earlier one.
+
+#### Order and gates
+
+Phases run in numeric order. Values that are not secret come first, because
+the secrets, the install commands, and the form all use the same store and the
+same check against the plugin's schema.
+
+| Phase | First step | Research flag |
+| --- | --- | --- |
+| 1 | decision: where the values sit in `claude-plugins.json` | no |
+| 2 | decision: when a saved value is put into skills, commands, and agents | yes |
+| 3 | none; it builds D-PO-03 | no |
+| 4 | research: does Pi write a line that a user types to disk | yes |
+| 5 | research: the spike of in-memory registration with pi-mcp-adapter | yes |
+| 6 | evidence: when Claude Code opens its form, and what the form shows | no |
+
+**Early checks.** The spike of Phase 5 and the typed-line check of Phase 4 need
+no code from this milestone. Run both while Phase 1 is in work, or before it.
+Each one can end in a question for the maintainer, and an early answer keeps
+the later phase from waiting. No other work of Phase 5 and no typed secret form
+starts before its check has a recorded result.
+
+**If the spike fails.** Only Phase 5 stops. D-PO-02 goes back to the maintainer
+with the two alternatives that its row names. Phases 1 to 4 and the form of
+Phase 6 do not depend on the result.
+
+#### Milestone rules
+
+- **Green gate.** Every phase leaves `npm run check` green on the combined
+  tree.
+- **Behavioral tests.** Each change that a user can see ships in the same phase
+  with a cucumber scenario under `features/` that fails without the change
+  (AGENTS.md).
+- **Safe between phases.** `configure` and `--config` refuse a sensitive option
+  until Phase 4. A saved value reaches skills, commands, and agents only from
+  Phase 2 on, together with the guard of OPTUSE-03. A saved secret reaches an
+  MCP server only from Phase 5 on, and it never goes into one of the process
+  variables of D-PG10-11.
+- **Upstream evidence.** Claude Code's behavior is the default. Each phase
+  checks the points it relies on again, with
+  `.agents/skills/claude-code-compat-research`, before a scenario pins them.
+  The first reading was of Claude Code 2.1.358 on 2026-12-26.
+- **Documents.** Each phase updates the output catalog and the JSON output
+  document for the messages it adds or changes. Phase 6 checks the whole set.
+- **Release.** The version bump offer belongs to the pull request step, not to
+  a phase.
+
+- [ ] **Phase 1: Saved Values in Hooks and MCP Servers** - A user sets a non-secret option with `configure`, and the plugin's hooks and MCP servers use it
+- [ ] **Phase 2: Saved Values in Skills, Commands, and Agents** - The plugin's content shows a saved value as plain text, and every component follows a changed value after `/reload`
+- [ ] **Phase 3: Install Values and Unset Options** - `install --config` sets options, and a plugin with unset options installs and says what is missing
+- [ ] **Phase 4: Secrets File and Lifecycle** - Secrets sit in a file that only the user can read, and both stores last as long as the plugin
+- [ ] **Phase 5: Secrets in MCP Servers** - A server that needs a secret connects with it under both MCP implementations, and the secret stays out of Pi's environment
+- [ ] **Phase 6: Dialog and Documents** - A masked form sets the options in the terminal, and the documents describe the complete result
+
+#### Phase 1: Saved Values in Hooks and MCP Servers
+
+**Goal**: A user can set a non-secret option of an installed plugin with one command. After `/reload`, the plugin's hooks and MCP servers use the saved value instead of the declared default.
+**Depends on**: Nothing
+**Requirements**: OPTST-01, OPTST-03, OPTST-05, OPTUSE-01, OPTUSE-04, OPTCMD-03
+**Decision first**: Where the values sit in the user scope's `claude-plugins.json`. An entry under `plugins` declares an installation in that scope, so the values of a project plugin cannot live there. Claude Code uses the field `pluginConfigs`. The same decision settles whether `claude-plugins.local.json` can hold values, because D-PO-01 names only the base config.
+**Research first**: No. The phase pins in an evidence file how Claude Code checks a value against its declared type, how it takes several values for one key, and what an empty value means.
+**Notes**: One module resolves the value of an option, and every reader takes it from there. `configure` is a writing command, so it passes the scope-roots gate and the state-generation gate as the other writing commands do. For a plugin in project scope, it writes to the user scope's config under that scope's lock. Under pi-mcp-adapter, the values use the process variables of D-PG10-11. An unreadable store follows the rule of D-PG10-25. Skills, commands, and agents keep the declared defaults until Phase 2.
+**Success Criteria** (what must be TRUE):
+  1. A user runs `/claude:plugin configure <plugin>@<marketplace> KEY=VALUE`. The value is then in the user scope's `claude-plugins.json`, and it is still there after `/reload` and after a restart of Pi. Options that the user left out keep their values (OPTST-01, OPTCMD-03).
+  2. After `/reload`, a hook of the plugin reads the saved value in `CLAUDE_PLUGIN_OPTION_<KEY>` and in exec-form `${user_config.KEY}`, and an MCP server of the plugin gets it under pi-mcp-adapter and under Pi's built-in MCP. The saved value wins over the declared default (OPTUSE-01, OPTUSE-04).
+  3. A key that the plugin does not declare, or a value that its schema refuses, saves nothing, and the result gives the reason. A plugin in project scope uses the values of the user scope, and a value in the project's files changes nothing (OPTCMD-03, OPTST-03).
+  4. When the store cannot be read or holds a value that the schema refuses, each hook and MCP server that names the option is refused with a reason. The other parts of the plugin work, and the file stays as it was (OPTST-05).
+  5. Each of these behaviors has a cucumber scenario that fails without the change.
+
+**Plans**: TBD
+
+#### Phase 2: Saved Values in Skills, Commands, and Agents
+
+**Goal**: A plugin's skills, commands, and agents show a saved value as plain text, and every component follows a changed value after `/reload`.
+**Depends on**: Phase 1
+**Requirements**: OPTUSE-02, OPTUSE-03, OPTUSE-05
+**Decision first**: When a value is put into the content. Today that happens once, at install, so a later change does not arrive. A skill or a command can take the value when it starts. pi-subagents reads an agent file itself, so `configure` or the load must write that file again. A load changes no installation state (APL-D1), so a load that writes agent files needs a decision that amends APL-D1, as D-MB-03 did for MCP grants.
+**Research first**: Yes. List every step that still runs after a value is put into the text: arguments, variables, embedded shell commands, `@` file mentions, forks, `run_plugin_command`, a skill file that the model reads, and the skills that an agent preloads. OPTUSE-03 does not name `@` file mentions, so the research also settles those.
+**Notes**: The value must also stay plain text in frontmatter fields, where D-RG17-09 already refuses a value that changes the keys.
+**Success Criteria** (what must be TRUE):
+  1. A typed skill, a typed command, a skill that the model reads, and a plugin agent show the saved value where the author wrote `${user_config.KEY}`. For a sensitive option they show Claude Code's placeholder text (OPTUSE-02).
+  2. A saved value that holds `$ARGUMENTS`, `$1`, `${CLAUDE_PLUGIN_ROOT}`, or `` !`cmd` `` reaches the model letter for letter, and the shell command does not run. This holds on every way that starts a skill, a command, or an agent (OPTUSE-03).
+  3. After a user changes a value with `configure`, or by hand in `claude-plugins.json`, and runs `/reload`, the plugin's hooks, MCP servers, skills, commands, and agents all use the new value. No reinstall and no restart of Pi is necessary (OPTUSE-05).
+  4. Each of these behaviors has a cucumber scenario that fails without the change.
+
+**Plans**: TBD
+
+#### Phase 3: Install Values and Unset Options
+
+**Goal**: A user can set options while installing a plugin. A plugin with missing values installs, says what is missing, and refuses only the parts that need the value.
+**Depends on**: Phase 1, Phase 2
+**Requirements**: OPTCMD-01, OPTCMD-02, OPTCMD-04, OPTCMD-05, OPTREQ-01, OPTREQ-02, OPTREQ-03
+**Decision first**: No gate, because D-PO-03 decides the install rule. One point is open for the discussion: OPTREQ-03 names hooks and MCP servers, and D-PO-03 says "each part". Settle what a skill, a command, or an agent shows when it names an unset required option.
+**Research first**: No. The phase pins the text that Claude Code prints for unset options and for a `--config` value that it does not apply.
+**Notes**: D-PO-03 reverses D-PG10-06, so an unset required option no longer makes a plugin partially available. The scenarios, the output catalog entries, and the `--partial` path that rest on `{options not set}` change with it. The status cache keeps each plugin's state, so its format number rises (D-PS-13). The count of unset options comes from the module of Phase 1, so Phase 4 adds secrets to it without a second rule. Until Phase 6, `configure` with no value prints the list in the terminal too.
+**Success Criteria** (what must be TRUE):
+  1. A user installs a plugin with `--config KEY=VALUE`, once for each option, and the plugin has these values after `/reload`. An undeclared key or a refused value is not saved. The plugin still installs, and the result names each value that was not applied and the reason (OPTCMD-01, OPTCMD-02).
+  2. A plugin with a required option that has no value installs without `--partial`. The result says how many options are not set, how many of them are required, and which command sets them (OPTREQ-01, OPTREQ-02).
+  3. A hook or an MCP server that needs an unset required option is refused with a reason that names the option and `/claude:plugin configure`. The plugin's other parts work, and the refused part works after the user sets the option and runs `/reload` (OPTREQ-03).
+  4. Where no dialog can open, `configure` with no value lists each option as required or optional, sensitive or not, and set or not set. `info` shows which options are set. Tab completion offers `configure`, the installed plugins that declare options, and their option keys (OPTCMD-04, OPTCMD-05).
+  5. Each of these behaviors has a cucumber scenario that fails without the change.
+
+**Plans**: TBD
+
+#### Phase 4: Secrets File and Lifecycle
+
+**Goal**: A secret is saved in a file that only the user can read, reaches the plugin's hooks, and shows in no output. The values and the secrets of a plugin go away with its last installation and survive everything else.
+**Depends on**: Phase 1, Phase 3
+**Requirements**: OPTST-02, OPTST-04, OPTCMD-06, OPTLIFE-01, OPTLIFE-02
+**Research first**: Yes, before any plan for the typed forms. Check whether Pi writes a typed line to disk, in its session file or anywhere else. A first reading of Pi 1.11.0 (source only, not run) says: the command runs before the session file gets anything, and the editor keeps the line in an input history that lives in memory and that the Up key shows. Run it to confirm, in the terminal and in RPC mode.
+**Decision first**: The maintainer decided on 2026-12-26 that `--config` and `configure` take a secret as typed text, unless Pi writes typed lines to disk (OPTCMD-06). An input history in memory does not count. If the check finds a write to disk, the question goes back to the maintainer. If the answer is then no, the form of Phase 6 is the only way to set a secret. OPTCMD-06 then closes with that decision, and the part of OPTST-02 that writes the file moves to Phase 6. A separate decision settles the name and the place of the secrets file.
+**Notes**: The decision about the secrets file gets an ID and amends the Containment constraint (NFR-10) in `.planning/PROJECT.md` and in `AGENTS.md` in this phase. `reset` deletes the extension's folder, so the file must sit outside it, or `reset` must keep it. The rule of OPTST-05 also covers the secrets file. Uninstall of a project plugin can change the user scope's files, so it needs both scopes' locks and must not take one twice. An MCP server that names a sensitive option gets no saved secret yet; Phase 5 adds that.
+**Success Criteria** (what must be TRUE):
+  1. A saved secret is only in the secrets file, whose mode is 0600. A search for it in `claude-plugins.json`, `state.json`, `mcp-adapter.json`, and every staged file finds nothing. The plugin's hooks still read it in `CLAUDE_PLUGIN_OPTION_<KEY>` (OPTST-02).
+  2. No command output, notification, error, or debug line shows a secret, also when a command that carries one fails (OPTST-04).
+  3. `install --config` and `configure` handle a sensitive option as the maintainer decided, and the result of the typed-line check is on record (OPTCMD-06).
+  4. The uninstall of a plugin's last installation deletes its saved values and its secrets. They stay while the plugin is installed in the other scope or while an install record cannot be read. `update`, `reinstall`, `disable`, `enable`, `apply`, and `reset` keep them (OPTLIFE-01, OPTLIFE-02).
+  5. Each of these behaviors has a cucumber scenario that fails without the change. One scenario looks for the secret in Pi's environment and in every file that the extension writes.
+
+**Plans**: TBD
+
+#### Phase 5: Secrets in MCP Servers
+
+**Goal**: An MCP server that needs a secret connects with it under pi-mcp-adapter and under Pi's built-in MCP. No other process that Pi starts can read the secret from its environment.
+**Depends on**: Phase 1, Phase 4
+**Requirements**: OPTSEC-01, OPTSEC-02, OPTSEC-03, OPTSEC-04
+**Research first**: Yes. A spike proves the event `pi-mcp-adapter:runtime-register:v1` against the installed release before any other plan of this phase (D-PO-02). It answers these questions:
+  - Does a registered server connect, and can the model call its tool through the proxy tool?
+  - Does the adapter write the registration, or the secret in it, to any file, its cache of server metadata included?
+  - Does the adapter expand `${NAME}` or a leading `~` inside a registered config?
+  - How does a registration end or change at `/reload`, at a new session, at `disable`, and after a new value?
+  - Can the extension register early enough, when the adapter starts its servers at `session_start`?
+  - Which server key does an `mcp_tool` hook, a hook matcher, an agent's tool grant, or a pi-subagents child see?
+
+**Decision first**: Only if the spike fails. D-PO-02 then goes back to the maintainer.
+**Notes**: The spike's result goes into `.planning/spikes/`. A test against the installed release then holds the event's shape, as for the other adapter events. Servers that name no sensitive option keep their entries in `mcp-adapter.json`. A server whose required secret is not set stays refused, as Phase 3 reports it.
+**Success Criteria** (what must be TRUE):
+  1. Under pi-mcp-adapter, a server that names a sensitive option connects with the saved secret, and the model calls its tool through the proxy tool (OPTSEC-01).
+  2. Under Pi's built-in MCP, such a server connects with the saved secret, and the model calls its tool (OPTSEC-03).
+  3. While the server runs, the bash tool, another plugin's hook, and another MCP server do not find the secret in their environment. Of the files that the extension writes, only the secrets file holds it (OPTSEC-02).
+  4. `list`, `info`, `disable`, `enable`, `update`, and `uninstall` treat the server as they treat the plugin's other servers. An agent or a hook that names one of its tools either works or is reported (OPTSEC-04).
+  5. Each of these behaviors has a cucumber scenario that fails without the change.
+
+**Plans**: TBD
+
+#### Phase 6: Dialog and Documents
+
+**Goal**: In the terminal, a user sets a plugin's options in a form that hides secrets and opens when Claude Code opens it. The documents describe the complete result.
+**Depends on**: Phase 3, Phase 4, Phase 5
+**Requirements**: OPTDLG-01, OPTDLG-02, OPTDLG-03, OPTDLG-04, OPTDLG-05, OPTDLG-06, OPTDOC-01
+**Decision first**: No gate. A difference from Claude Code's form that the evidence shows goes to the maintainer.
+**Research first**: No. The phase pins in an evidence file when Claude Code opens its form and what each field shows. `.agents/skills/claude-tui-alignment` drives both programs for that.
+**Notes**: Pi's `ctx.ui.input` cannot mask its text, so the form is a component of this extension, as the plugin browser is. The form checks and saves values through the code of Phases 1 and 4. Only the document plans need Phase 5. A change of `README.md` goes into `README.es.md` in the same commit. OPTDOC-01 does not name `docs/agents-compatibility.md`, but agents get saved values too, so check it as well. The phase also closes BACKLOG USRCFG-01.
+**Success Criteria** (what must be TRUE):
+  1. In the terminal, `/claude:plugin configure <plugin>@<marketplace>` opens a form with the title, the description, and the current value of each option. The input of a sensitive option is masked, and a saved secret never shows (OPTDLG-01, OPTDLG-02).
+  2. The form refuses a value that breaks the declared type, limits, or fixed choices, and an empty value for a required option. A user can cancel the form. Cancel saves nothing, and the install or enable that opened the form stays done (OPTDLG-03, OPTDLG-05).
+  3. The form opens on install when a required option has no default and no value. It opens on enable from the plugin browser when any option is not set, and from the browser's Configure action for an installed plugin that declares options (OPTDLG-04, OPTDLG-06).
+  4. A user can read in the README, the environment variable, hooks, MCP, and skills documents, and the output catalog how to set options, where the values are stored, and each difference from Claude Code (OPTDOC-01).
+  5. Each behavior of the form has a cucumber scenario that fails without the change.
+
+**Plans**: TBD
+**UI hint**: yes
 
 <details>
 <summary>✅ foreground-child-hooks — Foreground Child Hooks — COMPLETED 2026-12-25</summary>
@@ -178,6 +354,17 @@ Earlier milestones remain in [MILESTONES.md](MILESTONES.md).
 
 </details>
 
+## Progress
+
+| Phase | Plans Complete | Status | Completed |
+| --- | --- | --- | --- |
+| 1. Saved Values in Hooks and MCP Servers | 0/TBD | Not started | - |
+| 2. Saved Values in Skills, Commands, and Agents | 0/TBD | Not started | - |
+| 3. Install Values and Unset Options | 0/TBD | Not started | - |
+| 4. Secrets File and Lifecycle | 0/TBD | Not started | - |
+| 5. Secrets in MCP Servers | 0/TBD | Not started | - |
+| 6. Dialog and Documents | 0/TBD | Not started | - |
+
 ## Carried Forward
 
 - foreground-child-hooks: BACKLOG FGCHILDHOOK-01 (narrowed to plugin MCP tools), FGCHILDLIMIT-01, FGCHILDCOPY-01, FGCHILDRETRY-01, and FGCHILDCOST-01 in [BACKLOG.md](BACKLOG.md); threat T-01-06 and the other tech-debt items in [the archived audit](milestones/foreground-child-hooks-MILESTONE-AUDIT.md); the maintainer's review of D-FCH-01 to D-FCH-05 and of the agent change at a workflow launch (D-RG4-02)
@@ -193,7 +380,7 @@ Earlier milestones remain in [MILESTONES.md](MILESTONES.md).
 - component-features: upstream fixes wait on the user's review on forks `acolomba/pi` (`fix/input-transform-expand-opt-out`) and `acolomba/pi-subagents` (`fix/mcp-direct-tools-adapter-7`); MCPBG-01, PIEXPAND-01, WFLOCAL-01 and MCPCANARY-01 stay in [BACKLOG.md](BACKLOG.md); D-CF7-05 awaits a live probe of Claude Code.
 - `DEPADV-01` and `WOUT-01` remain in [BACKLOG.md](BACKLOG.md): Pi's shrinkwrap pins a nested `brace-expansion@5.0.9`, and workflow output is unobserved.
 - Closed under D-BG-1001 (behavioral-gaps Phase 10, pending user review, P10-DC-01): the json-output `09/` D-03 choice. The LLM tools return `isError: true`, never throw; Pi 1.5.0 delivers a returned `isError` to the model as a failed tool result.
-- `DBLEMIT-01`, `PSRC-01`, `USRCFG-01`, `MIGR-01`, and `NAMEFOLD-01` stay in [BACKLOG.md](BACKLOG.md), out of this milestone's scope.
+- `DBLEMIT-01`, `PSRC-01`, `MIGR-01`, and `NAMEFOLD-01` stay in [BACKLOG.md](BACKLOG.md), out of this milestone's scope.
 - `HOSTED-DNS-01` remains accepted under D-PL5-31 until a hostname-resolution policy is designed and implemented.
 
 Earlier carried items remain in [the archived roadmap](milestones/v1.20-ROADMAP.md), and their current dispositions are tracked in [WINDOWS.md](WINDOWS.md).

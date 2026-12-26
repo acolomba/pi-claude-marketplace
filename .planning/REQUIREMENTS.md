@@ -41,7 +41,7 @@ included. It closes BACKLOG USRCFG-01 and builds D-PO-01 to D-PO-03.
 - [ ] **OPTCMD-03**: A user can set options of an installed plugin with `/claude:plugin configure <plugin>@<marketplace> KEY=VALUE`. A refused key or value saves nothing and reports the reason, and options left out keep their values.
 - [ ] **OPTCMD-04**: Where no dialog can open, `configure` with no value lists each option as required or optional, sensitive or not, and set or not set.
 - [ ] **OPTCMD-05**: `info` shows which options of a plugin are set, and tab completion offers `configure`, the installed plugins that declare options, and their option keys.
-- [ ] **OPTCMD-06**: `--config` and `configure` accept a sensitive option. Phase research first checks whether Pi writes a typed line to its session file or input history. If it does, the maintainer decides before this is built.
+- [ ] **OPTCMD-06**: `--config` and `configure` accept a sensitive option. Phase research first checks whether Pi writes a typed line to disk. If it does, the maintainer decides before this is built. A line that stays in memory only is accepted.
 
 ### Install without every value
 
@@ -93,8 +93,46 @@ gate passes on the final tree.
 
 ## Traceability
 
-| Requirement | Phase | Status |
-| ----------- | ----- | ------ |
+| Requirement | Phase   | Status  |
+| ----------- | ------- | ------- |
+| OPTST-01    | Phase 1 | Pending |
+| OPTST-02    | Phase 4 | Pending |
+| OPTST-03    | Phase 1 | Pending |
+| OPTST-04    | Phase 4 | Pending |
+| OPTST-05    | Phase 1 | Pending |
+| OPTUSE-01   | Phase 1 | Pending |
+| OPTUSE-02   | Phase 2 | Pending |
+| OPTUSE-03   | Phase 2 | Pending |
+| OPTUSE-04   | Phase 1 | Pending |
+| OPTUSE-05   | Phase 2 | Pending |
+| OPTSEC-01   | Phase 5 | Pending |
+| OPTSEC-02   | Phase 5 | Pending |
+| OPTSEC-03   | Phase 5 | Pending |
+| OPTSEC-04   | Phase 5 | Pending |
+| OPTCMD-01   | Phase 3 | Pending |
+| OPTCMD-02   | Phase 3 | Pending |
+| OPTCMD-03   | Phase 1 | Pending |
+| OPTCMD-04   | Phase 3 | Pending |
+| OPTCMD-05   | Phase 3 | Pending |
+| OPTCMD-06   | Phase 4 | Pending |
+| OPTREQ-01   | Phase 3 | Pending |
+| OPTREQ-02   | Phase 3 | Pending |
+| OPTREQ-03   | Phase 3 | Pending |
+| OPTDLG-01   | Phase 6 | Pending |
+| OPTDLG-02   | Phase 6 | Pending |
+| OPTDLG-03   | Phase 6 | Pending |
+| OPTDLG-04   | Phase 6 | Pending |
+| OPTDLG-05   | Phase 6 | Pending |
+| OPTDLG-06   | Phase 6 | Pending |
+| OPTLIFE-01  | Phase 4 | Pending |
+| OPTLIFE-02  | Phase 4 | Pending |
+| OPTDOC-01   | Phase 6 | Pending |
+
+**Coverage:**
+
+- Milestone requirements: 32 total
+- Mapped to phases: 32
+- Unmapped: 0
 
 ---
 
