@@ -53,6 +53,7 @@ const PLUGIN_STATUSES = {
   "partially-upgradable": true,
   "partially-available": true,
   remote: true,
+  configured: true,
 } as const satisfies Record<PluginStatus, true>;
 
 /** The statuses a plugin-info row can hold. */

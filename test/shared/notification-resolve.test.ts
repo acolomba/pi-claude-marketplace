@@ -877,6 +877,40 @@ describe("resolveRows", () => {
       },
     },
     {
+      title: "D-PO1-07: serializes the cause of a configured row and keeps its reasons",
+      row: {
+        status: "configured",
+        severity: "warning",
+        needsReload: true,
+        name: "alpha",
+        reasons: ["unreadable"],
+        cause: new Error("EACCES: permission denied"),
+      },
+      expectedRow: {
+        status: "configured",
+        severity: "warning",
+        needsReload: true,
+        name: "alpha",
+        reasons: ["unreadable"],
+        failure: {
+          cause: { causeChain: ["EACCES: permission denied"], truncated: false },
+          leaks: [],
+          rollbackPartial: [],
+        },
+      },
+    },
+    {
+      title: "gives a configured row without a cause no failure facts",
+      row: { status: "configured", severity: "info", needsReload: true, name: "alpha" },
+      expectedRow: {
+        status: "configured",
+        severity: "info",
+        needsReload: true,
+        name: "alpha",
+        reasons: [],
+      },
+    },
+    {
       title: "serializes the dependents cause of an uninstalled row",
       row: {
         status: "uninstalled",

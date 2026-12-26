@@ -94,7 +94,8 @@
                         "partially-installed",
                         "partially-upgradable",
                         "partially-available",
-                        "remote"
+                        "remote",
+                        "configured"
                       ]
                     },
                     "name": { "type": "string" },
@@ -493,7 +494,8 @@
                         "partially-installed",
                         "partially-upgradable",
                         "partially-available",
-                        "remote"
+                        "remote",
+                        "configured"
                       ]
                     },
                     "name": { "type": "string" },
@@ -2191,7 +2193,8 @@
                   "partially-installed",
                   "partially-upgradable",
                   "partially-available",
-                  "remote"
+                  "remote",
+                  "configured"
                 ]
               },
               "name": { "type": "string" },
@@ -2388,7 +2391,8 @@
                         "partially-installed",
                         "partially-upgradable",
                         "partially-available",
-                        "remote"
+                        "remote",
+                        "configured"
                       ]
                     },
                     "name": { "type": "string" },

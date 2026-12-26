@@ -646,6 +646,7 @@ const CATALOGUE_STATUS = {
   reinstalled: false,
   uninstalled: false,
   disabled: false,
+  configured: false,
   upgradable: false,
   "partially-installed": false,
   "partially-upgradable": false,
@@ -718,6 +719,7 @@ function settledWireVersion(
     case "installed":
     case "uninstalled":
     case "disabled":
+    case "configured":
     case "available":
     case "remote":
     case "unavailable":

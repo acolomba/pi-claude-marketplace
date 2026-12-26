@@ -363,6 +363,7 @@ const EXPECTED_STATUS_TOKENS = [
   "partially-upgradable",
   "partially-available",
   "remote",
+  "configured",
 ] as const;
 
 const EXPECTED_PLUGIN_STATUSES = [
@@ -386,6 +387,7 @@ const EXPECTED_PLUGIN_STATUSES = [
   "partially-upgradable",
   "partially-available",
   "remote",
+  "configured",
 ] as const;
 
 const EXPECTED_MARKETPLACE_STATUSES = [

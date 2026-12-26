@@ -1042,7 +1042,7 @@ All counts are nonnegative integers. The failure and warning counts are always p
 
 These are native wire values, including spaces and hyphens. They are not the labels produced by the text renderer. `Scope` is `user` or `project`.
 
-`PluginStatus`: `installed`, `updated`, `reinstalled`, `uninstalled`, `available`, `unavailable`, `upgradable`, `failed`, `skipped`, `manual recovery`, `will install`, `will uninstall`, `will enable`, `will disable`, `will update`, `disabled`, `partially-installed`, `partially-upgradable`, `partially-available`, `remote`.
+`PluginStatus`: `installed`, `updated`, `reinstalled`, `uninstalled`, `available`, `unavailable`, `upgradable`, `failed`, `skipped`, `manual recovery`, `will install`, `will uninstall`, `will enable`, `will disable`, `will update`, `disabled`, `partially-installed`, `partially-upgradable`, `partially-available`, `remote`, `configured`.
 
 `PluginInfoStatus`: `installed`, `available`, `remote`, `unavailable`, `partially-available`, `failed`, `partially-installed`, `disabled`.
 

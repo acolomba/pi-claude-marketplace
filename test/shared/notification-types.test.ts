@@ -20,6 +20,7 @@ import {
   type MarketplaceStatus,
   type NotificationMessage,
   type PluginAvailableMessage,
+  type PluginConfiguredMessage,
   type PluginDisabledMessage,
   type PluginFailedMessage,
   type PluginInfoRow,
@@ -223,6 +224,7 @@ const EXPECTED_STATUS_TOKENS = [
   "partially-upgradable",
   "partially-available",
   "remote",
+  "configured",
 ] as const;
 
 const EXPECTED_PLUGIN_STATUSES = [
@@ -246,6 +248,7 @@ const EXPECTED_PLUGIN_STATUSES = [
   "partially-upgradable",
   "partially-available",
   "remote",
+  "configured",
 ] as const;
 
 const EXPECTED_MARKETPLACE_STATUSES = [
@@ -358,6 +361,23 @@ void ({
 } satisfies PluginReinstalledMessage);
 // @ts-expect-error UPR-02: the commits travel together, so one side alone is no VersionCommits
 void ({ from: "a".repeat(40) } satisfies VersionCommits);
+// D-PO1-07: a configured row states its severity and its reload need, and may carry one cause.
+void ({
+  status: "configured",
+  name: "demo",
+  version: "1.0.0",
+  scope: "user",
+  reasons: ["unreadable"],
+  cause: new Error("mcp-adapter.json cannot be read"),
+  severity: "warning",
+  needsReload: true,
+} satisfies PluginConfiguredMessage);
+void ({
+  status: "configured",
+  name: "demo",
+  severity: "info",
+  // @ts-expect-error D-PO1-07: a configured row without its reload need is refused
+} satisfies PluginConfiguredMessage);
 // UPR-03: the three rows that can show a move carry `from` and `commits` beside `version`.
 void ({
   status: "reinstalled",
@@ -750,6 +770,17 @@ describe("isScopeBearingListRow", () => {
       expected: true,
     },
     {
+      name: "D-PO1-07: recognizes a configured row as not list-scope-bearing",
+      row: {
+        status: "configured",
+        name: "alpha",
+        scope: "project",
+        severity: "info",
+        needsReload: true,
+      } satisfies PluginNotificationMessage,
+      expected: false,
+    },
+    {
       name: "recognizes a will-update row as not list-scope-bearing",
       row: {
         status: "will update",
@@ -883,6 +914,17 @@ describe("pluginVersion", () => {
     {
       title: "returns the version field for a disabled row",
       row: { status: "disabled", name: "a", version: "1.0", severity: "info", needsReload: false },
+      expectedVersion: "1.0",
+    },
+    {
+      title: "returns the version field for a configured row",
+      row: {
+        status: "configured",
+        name: "a",
+        version: "1.0",
+        severity: "info",
+        needsReload: false,
+      },
       expectedVersion: "1.0",
     },
     {

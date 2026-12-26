@@ -366,7 +366,8 @@ export type StatusToken =
   | "partially-installed"
   | "partially-upgradable"
   | "partially-available"
-  | "remote";
+  | "remote"
+  | "configured";
 
 /**
  * Closed plugin status vocabulary in canonical render order.
@@ -392,7 +393,8 @@ export type PluginStatus =
   | "partially-installed"
   | "partially-upgradable"
   | "partially-available"
-  | "remote";
+  | "remote"
+  | "configured";
 
 /**
  * Closed marketplace status vocabulary in canonical render order.
@@ -608,6 +610,21 @@ export interface PluginDisabledMessage extends TransitionMessageBase {
    * legally interpolates one -- every frozen trailer constant interpolates
    * nothing by contract.
    */
+  readonly cause?: Error;
+}
+
+/**
+ * D-PO1-07: the row of a plugin whose option values `/claude:plugin configure`
+ * saved. The saved values stand once the row exists, so `cause` holds the one
+ * fault that can follow the write: an entry of `mcp-adapter.json` that could
+ * not be brought up to date.
+ */
+export interface PluginConfiguredMessage extends TransitionMessageBase {
+  readonly status: "configured";
+  readonly name: string;
+  readonly version?: string;
+  readonly scope?: Scope;
+  readonly reasons?: readonly ContentReason[];
   readonly cause?: Error;
 }
 
@@ -861,6 +878,7 @@ export type PluginNotificationMessage =
   | PluginWillDisableMessage
   | PluginWillUpdateMessage
   | PluginDisabledMessage
+  | PluginConfiguredMessage
   | PluginPartiallyInstalledMessage
   | PluginPartiallyUpgradableMessage;
 
@@ -878,6 +896,7 @@ const SCOPE_BEARING_LIST_STATUS: Record<PluginNotificationMessage["status"], boo
   remote: false,
   unavailable: false,
   "partially-available": false,
+  configured: false,
   updated: false,
   reinstalled: false,
   uninstalled: false,
@@ -920,7 +939,7 @@ export function pluginScopeOrFallback(
 
 /**
  * D-14: the pending-tense plugin statuses, as a TOTAL map over the status
- * union. A switch that names all twenty statuses exceeds the cyclomatic
+ * union. A switch that names every status exceeds the cyclomatic
  * ceiling, so the exhaustive switches over the union split at this partition:
  * a new status is a compile error here until it is placed, and then a compile
  * error in the half of each split switch it joins.
@@ -942,6 +961,7 @@ const PENDING_PLUGIN_STATUS = {
   skipped: false,
   "manual recovery": false,
   disabled: false,
+  configured: false,
   "partially-installed": false,
   "partially-upgradable": false,
   "partially-available": false,
@@ -1000,6 +1020,7 @@ function settledRowVersion(
     case "reinstalled":
     case "uninstalled":
     case "disabled":
+    case "configured":
     case "available":
     case "remote":
     case "unavailable":

@@ -459,6 +459,7 @@ const PLUGIN_ROW_LAYOUT = {
   "will disable": { icon: ICON_DISABLED, scope: true, version: "none" },
   "will update": { icon: ICON_INSTALLED, scope: true, version: "arrow" },
   disabled: { icon: ICON_DISABLED, scope: true, version: "single" },
+  configured: { icon: ICON_INSTALLED, scope: true, version: "single" },
 } as const satisfies Record<PluginNotificationMessage["status"], PluginRowLayout>;
 
 function formatPluginRow(row: ResolvedRow, mpScope: Scope): string {
@@ -1122,6 +1123,7 @@ const DESCRIPTION_BEARING_STATUS = {
   disabled: true,
   "partially-installed": true,
   "partially-upgradable": true,
+  configured: false,
   updated: false,
   reinstalled: false,
   uninstalled: false,

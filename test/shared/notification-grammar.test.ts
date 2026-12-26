@@ -348,6 +348,18 @@ const ROW_CASES = [
     },
     expected: "◍ alpha v1 (disabled)",
   },
+  {
+    plugin: {
+      status: "configured",
+      name: "alpha",
+      scope: "user",
+      version: "1",
+      reasons: [],
+      needsReload: false,
+      severity: "info",
+    },
+    expected: "● alpha v1 (configured)",
+  },
 ] as const satisfies readonly { plugin: ResolvedRow; expected: string }[];
 
 for (const { plugin, expected } of ROW_CASES) {

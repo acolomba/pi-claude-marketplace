@@ -158,6 +158,7 @@ const STATUS_TOKEN_ENROLLMENT: Record<StatusToken, true> = {
   "partially-upgradable": true,
   "partially-available": true,
   remote: true,
+  configured: true,
 };
 
 const PLUGIN_STATUS_ENROLLMENT: Record<PluginStatus, true> = {
@@ -181,6 +182,7 @@ const PLUGIN_STATUS_ENROLLMENT: Record<PluginStatus, true> = {
   "partially-upgradable": true,
   "partially-available": true,
   remote: true,
+  configured: true,
 };
 
 const MARKETPLACE_STATUS_ENROLLMENT: Record<MarketplaceStatus, true> = {
@@ -253,7 +255,7 @@ test("OUT-08: Reason is the closed 87-entry reason set", () => {
   assert.strictEqual(memberCount, 87);
 });
 
-test("SNM-02: StatusToken is the closed 27-entry token set", () => {
+test("SNM-02: StatusToken is the closed 28-entry token set", () => {
   // FSTAT-02 / FSTAT-04 / D-66-05: `partially-installed` and `partially-upgradable`
   // are derived realized tokens. `will partially install` is a render modifier on
   // `will install`, not a token.
@@ -261,14 +263,15 @@ test("SNM-02: StatusToken is the closed 27-entry token set", () => {
   // RSTA-01 / D-80-06: `remote` is the not-installed git-source token.
   // D-20: `will add` and `will remove` are the pending-tense marketplace tokens.
   // D-14: `will update` is the pending-tense catalog move.
+  // D-PO1-07: `configured` is the row of a plugin whose option values were saved.
   // act
   const memberCount = Object.keys(STATUS_TOKEN_ENROLLMENT).length;
 
   // assert
-  assert.strictEqual(memberCount, 27);
+  assert.strictEqual(memberCount, 28);
 });
 
-test("SNM-02: PluginStatus is the closed 20-entry plugin-status set", () => {
+test("SNM-02: PluginStatus is the closed 21-entry plugin-status set", () => {
   // FSTAT-02 / FSTAT-04 / D-66-05: `partially-installed` and `partially-upgradable`
   // belong to the set.
   // USTAT-02 / D-64-01: `partially-available` belongs to both token sets because
@@ -276,11 +279,12 @@ test("SNM-02: PluginStatus is the closed 20-entry plugin-status set", () => {
   // RSTA-01 / D-80-06: `remote` belongs to `PluginStatus` because the info surface
   // renders `(remote)` via `Extract<PluginStatus, "remote">`.
   // D-14: `will update` is the pending-tense catalog move.
+  // D-PO1-07: `configured` is the row of a plugin whose option values were saved.
   // act
   const memberCount = Object.keys(PLUGIN_STATUS_ENROLLMENT).length;
 
   // assert
-  assert.strictEqual(memberCount, 20);
+  assert.strictEqual(memberCount, 21);
 });
 
 test("SNM-02: MarketplaceStatus is the closed 9-entry marketplace-status set", () => {
