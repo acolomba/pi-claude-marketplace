@@ -22,8 +22,8 @@ The letters are H for the form of one plugin, J for remote plugins and the ends 
 | [install-partial.feature](../../../features/plugin/tui/install-partial.feature) | H1-partial, H1-refused, H3-model, H4-long, H8-options, J2-omits, J6-consent, J7-moved, J8-named |
 | [install-scope.feature](../../../features/plugin/tui/install-scope.feature) | H5-scope, H6-second, H7-offer |
 | [retry.feature](../../../features/plugin/tui/retry.feature) | J4-fail |
-| [selection.feature](../../../features/plugin/tui/selection.feature) | Q1-box, Q2-click, Q3-keep |
-| [install-many.feature](../../../features/plugin/tui/install-many.feature) | U1-two, U2-one |
+| [selection.feature](../../../features/plugin/tui/selection.feature) | Q1-box, Q2-click, Q3-keep, Q4-none, Q5-market, Q6-ends, Q7-removed, Q8-scope |
+| [install-many.feature](../../../features/plugin/tui/install-many.feature) | U1-two, U2-one, U3-scope, U5-list, U6-follow |
 
 Each plan adds its own rows.
 
@@ -33,7 +33,6 @@ Each plan adds its own rows.
 
 | Entry | What it hides | Ends with |
 | --- | --- | --- |
-| `selected plugins` | The row `Selected plugins (N)` of an install form, with any number | 04-05 |
 | `plugin updates` | `Update now`, `Reinstall`, `Update plugins`, `Reinstall plugins`, `Prune unused dependencies`, and the spare row that `Reinstall` takes from a page. `Actions ^A` on Installed where no plugin comes from git | Phase 5 |
 | `removal options` | `[ ] Keep data`, `[ ] Prune unused dependencies`, and the keys that clear Prune on the pin | Phase 5 |
 | `marketplace actions` | The rows and controls that change marketplaces, Bootstrap, and the guidance of an empty Browse | Phase 6 |
@@ -42,7 +41,7 @@ Each plan adds its own rows.
 | `import`, `reset` | Each row in Settings and its description | Phase 8 |
 | `help` | The row in Settings, its description, and `? help` in the footer | Phase 8 |
 
-A plan ships a control by deleting its entry and every rule that names it. The self-test "every control that Pi lacks has a rule, and every rule has its control" fails while one of the two is left. "each row of a control that Pi lacks goes with its entry, and stays without it" draws every row of the list. No plan adds an entry or widens a rule. `selected plugins` stands here before Pi has a form of several plugins, so that the plan of that form adds no allowance.
+A plan ships a control by deleting its entry and every rule that names it. The self-test "every control that Pi lacks has a rule, and every rule has its control" fails while one of the two is left. "each row of a control that Pi lacks goes with its entry, and stays without it" draws every row of the list. No plan adds an entry or widens a rule. The entry `selected plugins` ended with 04-05.
 
 These rules have no end, because each is a decided difference. They come from [03-CASES.md](../03-fetch-messages-and-reload/03-CASES.md):
 
@@ -114,7 +113,7 @@ The plugin `ghp@gits` comes from an unpinned git repository, and `gits` is in Pr
 
 A plugin that can be installed has a box before its mark: `available`, `partially-available` or `remote`, on Browse and in the catalog of a marketplace. Every other row has four blanks there. `selection.ts` holds the rules, and `footer-hints.ts` the row of keys.
 
-The key of a check is the name of the plugin with the name of its marketplace, so the rows of both scopes share it. The members, those that `i` installs, are computed from the lists each time. A check ends when an install put the plugin into a scope, and when a refresh leaves no row of it that can be installed. It stays while a catalog of its marketplace cannot be read, but then the plugin is no member.
+The key of a check is the name of the plugin with the name of its marketplace, so the rows of both scopes share it. The members, those that `i` installs, are computed from the lists each time. A check ends when the plugin came into a scope, by an install of this browser, as a dependency or by another Pi. It ends too when a fetch or an Info finds the plugin unavailable, and when a refresh leaves no row of it that can be installed. It stays while a catalog of its marketplace cannot be read, but then the plugin is no member.
 
 `currentPickerScreen` drops an unchecked box and four blanks before a mark, on both sides, so that the older scenarios keep their rows. A checked box stays. The step `the plugin browser shows these boxes:` shows every box, and the comparison sees every cell.
 
@@ -124,7 +123,11 @@ The key of a check is the name of the plugin with the name of its marketplace, s
 | Q2-click | One click on `[ ]` checks the row that the marker is not on. One click on a name moves the marker and changes no box. The second one opens the page | `wrong check` |
 | Q3-keep | `app` and `kit` are checked. With the search `kit` the hint is `i install 2 (1 hidden)`, and with a filter that shows no plugin `i install 2 (2 hidden)`. After another tab and `Disable plugin` of a third plugin both boxes are still checked | `lost hidden count` |
 
-Cases Q4 to Q8 come with 04-05.
+| Q4-none | With `app` checked, the search `zzz` matches nothing. While the field is open, `i` is text. After `Enter` the hint is `i install 1 (1 hidden) · type to search`, and `i` opens the form of `app`. With a filter that leaves no row the hint is `i install 1 (1 hidden) · Ctrl+F filters` | `lost hidden count` |
+| Q5-market | One plugin of each of two marketplaces is checked. On the page of `tools` the hint is `i install 1`, and the form has `app` alone. The one of `extras` stays checked | `wrong selection count` |
+| Q6-ends | `ghp` and `app` are checked. The fetch finds a server of `ghp` that no program can read. On Browse the hint is then `i install 1`, and with the unavailable plugins shown `ghp` has no box | `wrong selection count` |
+| Q7-removed | A typed command removes the marketplace `extras` under the open browser. After the next refresh the hint is `i install 1`. When `extras` is there again, its plugin is not checked | `wrong selection count` |
+| Q8-scope | Three plugins of User are checked. `app` goes to Project: `✓ Installed app in Project scope.` Its row in User stays available without a check, and the other two stay checked. Their batch into Project installs both | `wrong check` |
 
 ## The batch
 
@@ -137,7 +140,13 @@ A form for one checked plugin has the title and the last row of a batch, and the
 | U1-two | `app@tools` and `kit@extras` are in User. One form, one Enter: `✓ Installed 2 plugins.` Both are declared, recorded and staged in User, and Project has no file of declarations. Their rows are gone, no hint names `i install`, and the message lists both commands in the order of the list | `missing skill`, on disk |
 | U2-one | The form says `Install · 1 plugin` and has the offer of `app`. The user changes the scope to Project: `✓ Installed app in Project scope.` In the catalog of the User marketplace `app` is still available, and its box is not checked | `wrong selection count` |
 
-Cases U3 to U14 and U18 come with 04-05 and 04-06.
+| U3-scope | `app` is only in User and `kit` only in Project. The form of both has one scope, `Project (this repository)`, because Project may use a marketplace of User and not the other way round. The form of `app` alone has both scopes and starts in User | `wrong scope` |
+| U5-list | `Selected plugins` has a row for each of three plugins, with its marketplace, and a description of two lines at most. A row opens the page of the plugin, with the whole text in Info. On the way back the list marks the same plugin, and the form still has Partial on | `lost member` |
+| U6-follow | The user installs one plugin after the other from the list. The list and the title of the form then have two plugins and one. The form of the last one has its offer. After the last install Browse shows, and no page of a batch without plugins | `wrong selection count` |
+
+The first install into Project takes the marketplace of User along (D-MF-04). So the check before the next one accepts a marketplace that the same batch just added, when it has the source that the user saw. `batch.test.ts` and `browse.test.ts` have the three refusals: another source, a declaration in Local alone for a Base install, and a first install that failed.
+
+Cases U4, U7 to U14 and U18 come with 04-06 and 04-07.
 
 ## Progress, Cancel and Retry of a batch
 
@@ -174,16 +183,16 @@ The rows are those of [04-RESEARCH.md](04-RESEARCH.md), "Inventory of prototype 
 | C5 | `i` installs the selection, and starts a search without one | 04-04 | U1 and U2. `plugin-browser.test.ts` has the letter without a check, on other pages and in a field |
 | C6 | The footer shows the count, and `(H hidden)` | 04-04 | Q1 and Q3 |
 | C7 | A narrow footer drops the search hint, then the movement hint | 04-04 | `footer-hints.test.ts` for each width, and Q1 and Q3 at 60×20 |
-| C8 | A search or filter without rows still shows the key | 04-05 |  |
-| C9 | A marketplace's page installs only its own plugins | 04-04 | "the page of a marketplace installs only its own plugins" in `plugin-browser.test.ts` |
-| C10 | An unavailable plugin or a lost marketplace ends a check | 04-05 |  |
+| C8 | A search or filter without rows still shows the key | 04-05 | Q4. `footer-hints.test.ts` has each way back |
+| C9 | A marketplace's page installs only its own plugins | 04-04 | Q5, and "the page of a marketplace installs only its own plugins" in `plugin-browser.test.ts` |
+| C10 | An unavailable plugin or a lost marketplace ends a check | 04-05 | Q6, Q7 and Q8. `selection.test.ts` has the table of a refresh |
 | C11 | Two rows of one name share a check and count once | 04-04 | `selection.test.ts` |
 | B1 | A selection of one opens the form of one plugin | 04-04 | U2. `plugin-browser.test.ts` has the four ends of a remote one |
 | B2 | The rows and the header `Install · N plugins` | 04-04 | U1 and U2 |
-| B3 | The starting scope, and only scopes and configurations that all members permit | 04-04 | `batch.test.ts`, and U1 for the start in User |
-| B4 | `Selected plugins` lists members, and each opens its page | 04-05 |  |
-| B5 | Coming back keeps options and marker | 04-05 |  |
-| B6 | The form follows its members when the lists change | 04-05 |  |
+| B3 | The starting scope, and only scopes and configurations that all members permit | 04-04 | U3 and `batch.test.ts`, and U1 for the start in User |
+| B4 | `Selected plugins` lists members, and each opens its page | 04-05 | U5. `install-form.test.ts` has the rows, and `plugin-browser.test.ts` a description that looks like a row |
+| B5 | Coming back keeps options and marker | 04-05 | U5 |
+| B6 | The form follows its members when the lists change | 04-05 | U6. `plugin-browser.test.ts` has a browser above that changes the lists |
 | B7 | One typed install for each member, in the order of the list | 04-04 | U1. `batch.test.ts` has a run that waits for each install |
 | B8 | A failure does not stop the others | 04-04 | `batch.test.ts` and `plugin-browser.test.ts`. The cases with a mixed result come with 04-06 |
 | B9 | A member that came in as a dependency becomes explicit | 04-06 |  |
@@ -209,7 +218,7 @@ One is new, and it ends with Phase 5. On the page of an installed plugin the pin
 
 PBL-03, case J6. With Partial on, the pin installs what it just downloaded, whatever it leaves out. Pi stops, shows the omissions and asks for one more `Install`. A consent must name what it covers, and before the download nobody knew it. The user keeps the box on, so the second `Install` is one key.
 
-A form with checked plugins has the row `Selected plugins (N)` on the pin and not in Pi until 04-05. At 60×20 that row takes one line of the offer in a form for one plugin. So U2-one makes the terminal larger before the form, in every folder. 04-05 must take the event `Room for the form` out again.
+Q6 fetches a plugin with a pinned source. When a fetch of any other source finds the plugin unavailable, the marker stays on `Fetch` in Pi, and on the pin it goes to `Info`. Pi keeps the marker on the row that the user chose (PBC-03).
 
 The page of an installed plugin does not name a left-out hook, because the installation record holds none (INFO-11). It names a left-out server.
 
@@ -243,6 +252,7 @@ The edge probe could not classify these two.
 | J5-cancel | The pin has no download that runs |
 | J6-consent | A reviewed difference. The pin installs at once |
 | J7-moved, J8-named | The sources of the pin never move |
+| Q7-removed | No marketplace of the pin leaves the scope |
 
 ## Where the two sides are not compared
 
@@ -264,6 +274,7 @@ The edge probe could not classify these two.
 | J8-named | The form of the fetched plugin with Partial on, before the install |
 | Q1-box | Browse with every status. The page of a marketplace with a fetch and an installed plugin packs its rows on the pin until Phase 5, so the shared scenario alone shows its catalog. Q2 has the boxes of a catalog |
 | Q3-keep | The search, the filters and the other tab, before `Disable plugin`. The marker goes to the first row before the filter, because an empty list keeps the place of the marker in Pi (PBC-03) |
+| Q7-removed | The boxes on Browse and the page of the remote plugin, before its fetch |
 | D9-variables | Info. In the form the pin names the MCP implementation (PBC-04), so only the shared scenario compares its lines |
 
 ## Evidence
@@ -321,3 +332,17 @@ After the changes, all 256 cases pass under pi-mcp-adapter and 13 under the buil
 `node scripts/tui-scenarios.mjs` passes 187 of 187 on the pin. The self-test of the comparison passes 41 of 41. No rule changes a box, its columns or `Space select` any more.
 
 All 244 cases match at their first size and at 60x20: 488 cells, `pi-tui-compare-{3D8nKd,iRtm6I,vDGqZe,1coe9e}` under `/var/tmp/pbt`. After that run the route of G13-market got one more step, the catalog where the boxes begin. It matches at both sizes in `pi-tui-compare-8yIHEE`. The five new cases match in 16 folders each: 80 cells, `pi-tui-compare-{0VPIVE,CxvJK4,32hWZo,Z0vwbz}`.
+
+### The page of the selected plugins and the end of a check
+
+Before the change, U2, U3, U5, U6 and U1 failed in Pi, because no form had the row `Selected plugins`. The log is `/var/tmp/pbt/red-pi-0405-1.txt`. Of Q4 to Q8 only Q8 failed: the result said `Installed app.` without the scope, although the list that led to the form showed only User (`red-pi-0405-2.txt`). Q4 to Q7 already held through the rules of 04-04.
+
+So each of these cases also ran against changed code, and each failed. Q4 without the key in the hint of an empty list, Q5 when `i` takes every checked plugin, Q7 when a refresh keeps every check, Q8 when only the missing box ends a check, and again when its result does not name the scope. U3 fails when the form offers User, and U6 when the form keeps the plugins it opened with. Q6 is weaker than that. Three rules cover its result: the read that finds the plugin unavailable ends the check, the refresh ends it too, and an unavailable plugin is no member. Q6 fails only when all three are off. Without the first one three unit tests of TUI-S84 fail, and without the second one five.
+
+Q8 found a fault of the browser. A batch of two plugins of one User marketplace into Project installed the first and refused the second with `The marketplace changed.`, because the first install had taken the marketplace along.
+
+After the changes, all 264 cases pass under pi-mcp-adapter and 14 under the built-in MCP. With their faults, all of them fail at their named steps. The reports are in `/var/tmp/pbt/browser-cases.Z4Lo0P`. The ledger has 278 rows. Nine are new, and U1-two and U2-one have a new fingerprint, because their forms have one more row.
+
+`node scripts/tui-scenarios.mjs` passes 194 of 194 on the pin. The self-test of the comparison passes 41 of 41.
+
+All 252 cases match at their first size and at 60x20, in `pi-tui-compare-{AdQSj9,FQtpTQ,FYe62D,TRbCLe}` under `/var/tmp/pbt`: 504 cells, and the second run of K10-refuse at both sizes. Seven new cases and U2-one match in 16 folders each: 128 cells, `pi-tui-compare-{4oCtFd,8LnNpm,aABlt5,XWJNOG}`, and Q7-removed in 16: `pi-tui-compare-{fs5fmV,gjFkEA,nGNacL,xUetXc}`. U2-one shows its form at every size now.

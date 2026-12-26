@@ -82,8 +82,11 @@
   ["I9-project-local","adapter","e56eabdb289c88c94a49e217b3f2807049bb39291754cd8bc8c01eb5370ddfac",9,"the plugin browser shows these rows:","missing diagnostic","plugin/picker.steps.ts:352",16],
   ["R5-local","adapter","9a0a219422a32434f461698315c01ef4c630e8e33873626beb0774916f64d926",14,"only \"app@tools\" and its source are added as needed to \"claude-plugins.local.json\" with the installation unchanged","lost adopted marketplace","plugin/picker.steps.ts:831",16],
   ["R5-base","adapter","dc7255e0fa5d81c28b3bced6608a15192b87c4202f859f733061151b0f3da3bc",15,"only \"app@tools\" and its source are added as needed to \"claude-plugins.json\" with the installation unchanged","unexpected enabled field","plugin/picker.steps.ts:831",17],
-  ["U1-two","adapter","9c9ba10c34c5ebb384699bda2e37ea97f765aa61dbc571e99e02e37bfe8a7a3b",17,"the staged skills directory of the user scope holds these files:","missing skill","plugin/installation.steps.ts:644",22],
-  ["U2-one","adapter","e3b01e06034e646413d5573c11cc64cda47c800502ee6f640f7dac15a4333505",6,"the plugin browser shows these rows:","wrong selection count","plugin/picker.steps.ts:352",14],
+  ["U1-two","adapter","6eff2bde0941c7e202679a1fff098bfebe48e9d6561ea639ff1e63147224a497",17,"the staged skills directory of the user scope holds these files:","missing skill","plugin/installation.steps.ts:644",22],
+  ["U2-one","adapter","e84aac5e0cc2dbcd69e08d524be5803eae83aab1733203eab1957fa359b6c882",6,"the plugin browser shows these rows:","wrong selection count","plugin/picker.steps.ts:352",14],
+  ["U3-scope","adapter","3625e4b742b6121a1c9447f36c196acdeb1528c624d01fb60060b3e15d399a03",11,"the plugin browser shows these rows:","wrong scope","plugin/picker.steps.ts:352",13],
+  ["U5-list","adapter","7f21495b6eb2ebdf73785d928dad373d22bd43f37bdc9d6bffadde3cd15cc6be",6,"the plugin browser shows these rows:","lost member","plugin/picker.steps.ts:352",17],
+  ["U6-follow","adapter","e5f24f023d5a65f627431eacc76122f6414f12552e6c96a936dd4ab7305cadf5",11,"the plugin browser shows these rows:","wrong selection count","plugin/picker.steps.ts:352",22],
   ["H1-partial","adapter","0bb7550499e11dcb91975e33fb4176166522c3940c2f70668a04ac1fe829175c",17,"the plugin browser shows these rows:","lost omission","plugin/picker.steps.ts:352",25],
   ["H1-refused","adapter","b66b9de0034e14b166fab6d1a6e97a83739cd4176c3f38f5aa2bb1cb40ab58ac",14,"the plugin picker attempts to lock the project scope 0 times during confirmation","double lock","plugin/picker.steps.ts:338",14],
   ["H3-model","adapter","b613b71634fe2564fa6a21bd7ab8811439f9ff2fd60de33ce63a9faf95a2247a",14,"the agents folder of the project scope holds the file \"pi-claude-marketplace-app-helper.md\" with this text:","lost model","agent/listing.steps.ts:157",16],
@@ -220,6 +223,11 @@
   ["Q1-box","adapter","2e7ac1c20c5d4040b9711398ad33837fba325a56b0623d56bfa08ad900546df9",10,"the plugin browser shows these boxes:","wrong check","plugin/selection.steps.ts:12",23],
   ["Q2-click","adapter","a965f2ebc3a9e6621804f70788dba72dd5d3ff3379432d53767d92ef6e02d4d8",7,"the plugin browser shows these boxes:","wrong check","plugin/selection.steps.ts:12",13],
   ["Q3-keep","adapter","76def0ea66d0087464bfec6e0eaad6f3f839539308e6754190ef297b5e8c6a1b",10,"the plugin browser shows these hints:","lost hidden count","plugin/picker-input.steps.ts:196",18],
+  ["Q4-none","adapter","6e7d06f643b231e8a0210ba5d3fe5b0907b49f93e2a96434beea1889e72afb52",12,"the plugin browser shows these hints:","lost hidden count","plugin/picker-input.steps.ts:196",18],
+  ["Q5-market","adapter","a1a1ada61735ddad5c098609297260ca6601a627827a17fc38fd8ee5f965d452",12,"the plugin browser shows these hints:","wrong selection count","plugin/picker-input.steps.ts:196",16],
+  ["Q6-ends","adapter","382b46dd1687d120e16976b3e6e242d8ca769933b35c85e24c0346940d7838b6",15,"the plugin browser shows these hints:","wrong selection count","plugin/picker-input.steps.ts:196",19],
+  ["Q7-removed","adapter","a2467d9527dfe290b229db23cbcb4d9cfc58771511fb103fe5fcde057b620622",21,"the plugin browser shows these hints:","wrong selection count","plugin/picker-input.steps.ts:196",27],
+  ["Q8-scope","adapter","2cb90eb71ec54880b5c9a149452b1cd30ed9c3cd66e77b936e32d6ae1ec0618c",14,"the plugin browser shows these boxes:","wrong check","plugin/selection.steps.ts:12",23],
   ["E5","adapter","f3b215964c01324e135c0cce71252644a8727041861202af8cad486e8b229248",12,"the plugin picker terminal is 240 columns by 24 rows","wrong width","plugin/picker.steps.ts:346",15],
   ["K4-59x20","adapter","690ebf862a10eed6d5e7c07a8d32d9a802029ca2e4d3a28a36ff1972970acbd9",15,"the plugin browser shows these rows:","lost focus","plugin/picker.steps.ts:352",23],
   ["K4-60x19","adapter","c1da2550c79ab8785437a04ee4769fa38181d7b71429f4007055487d170c96fe",15,"the plugin browser shows these rows:","lost focus","plugin/picker.steps.ts:352",23],
@@ -267,5 +275,6 @@
   ["D6","builtin","701d6906951e533c288a1dd78d074fea865493bd22926cfeb2493947d53c3249",12,"the plugin browser shows these rows:","false support","plugin/picker.steps.ts:352",17],
   ["D9-variables","builtin","ea7dbea54366883c57bcedd12ff9465d09f31cc3adbb0c1a83147da013e4faa8",8,"the plugin browser shows these rows:","missing fact","plugin/picker.steps.ts:352",15],
   ["D9-state","builtin","645ca1a50b66d9947ac10ed6c10ec515dd2cfc66bc1b8cc21ec6419a8c90b212",9,"the plugin browser shows these rows:","missing fact","plugin/picker.steps.ts:352",14],
-  ["D9-disable","builtin","34588cf2d42c6ca68227415e68bd9849ad3d1e8842b95336fdd75d23ff0723b5",13,"the plugin browser shows these rows:","stale state","plugin/picker.steps.ts:352",18]
+  ["D9-disable","builtin","34588cf2d42c6ca68227415e68bd9849ad3d1e8842b95336fdd75d23ff0723b5",13,"the plugin browser shows these rows:","stale state","plugin/picker.steps.ts:352",18],
+  ["Q6-ends","builtin","382b46dd1687d120e16976b3e6e242d8ca769933b35c85e24c0346940d7838b6",15,"the plugin browser shows these hints:","wrong selection count","plugin/picker-input.steps.ts:196",19]
 ]

@@ -204,6 +204,11 @@ const rowFaults = {
       lines[row].replace(count, (n) => Number(n) + 1),
     );
   },
+  "lost member": (lines) => {
+    const row = lines.findLastIndex((line) => /^ {4}\u25cb \S+@\S+$/u.test(line.trimEnd()));
+    assert.ok(row >= 0, "the list has no other plugin");
+    return lines.toSpliced(row, 1);
+  },
   "lost hidden count": (lines) => {
     const count = / \(\d+ hidden\)/u;
     const row = lines.findIndex((line) => count.test(line));

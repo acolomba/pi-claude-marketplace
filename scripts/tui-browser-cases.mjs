@@ -372,6 +372,20 @@ const twoResults = catalog(
 );
 
 const lastLib = { ...fmt, name: "lib" };
+const kitOfExtras = { ...fmt, name: "kit" };
+/** The descriptions of the list `Selected plugins`: one short, one too long, and none. */
+const selectedOffers = [
+  { ...app, description: "Runs before lint." },
+  {
+    ...kit,
+    description:
+      "Checks each file of a repository against the rules of its team, names the first line " +
+      "that breaks a rule, and writes one report for the whole run. The report groups what it " +
+      "found by rule and by folder, and it keeps the reports of earlier runs, so that a team " +
+      "can see whether its code gets better.",
+  },
+  lintOffer,
+];
 const twoOfUser = catalog(
   [{ name: "extras", scope: user }],
   [fmt, lastLib],
@@ -1090,6 +1104,34 @@ cases.push(
     typed("kit"),
     "Enter Back Up Ctrl+F Down Space Back Ctrl+F Down Space Back Right Left Exit",
   ]),
+  route("Q4-none", catalog([tools(project)], [app, kit]), [
+    "X Space",
+    typed("zzz"),
+    "Enter i Back Back Ctrl+F Down Space Back Exit",
+  ]),
+  route(
+    "Q5-market",
+    catalog([tools(project), { name: "extras", scope: project }], [app, kitOfExtras]),
+    "X Space Down Space Right Right Down Enter Enter i Back Back Back Exit",
+  ),
+  // A pinned source has no new fetch, so both sides have only Info after this one.
+  route(
+    "Q6-ends",
+    catalog([gits(project), tools(project)], [{ ...ghpBroken, pinned: true }, app]),
+    "X Space Down Space Enter Down Enter Back Ctrl+F Down Down Space Back Exit",
+  ),
+  route(
+    "Q7-removed",
+    catalog([gits(project), { name: "extras", scope: project }], [inGits, fmt, remotely(ghp)]),
+    "X Space Down Space Down Enter Down Back Exit",
+    "No marketplace of the pin leaves the scope, so the comparison ends before the fetch.",
+  ),
+  route(
+    "Q8-scope",
+    catalog([tools(user), { name: "extras", scope: user, local: false }], [app, fmt, kitOfExtras]),
+    "X Space Down Space Down Space Right Right Down Enter Enter Enter Enter Home Left End Enter " +
+      "Back Back Back Left Left i Home Left End Enter Right Right Down Enter Enter Back Back Exit",
+  ),
   route(
     "U1-two",
     catalog(
@@ -1098,13 +1140,28 @@ cases.push(
     ),
     "X Space Down Space i Enter Left Left Enter Back Exit",
   ),
-  // On a small screen `Selected plugins (1)` takes a row of Info on the pin, so the form
-  // opens on a larger one until Pi has that row. U1 shows a form at each size.
-  route("U2-one", personal, [
-    "X Space",
-    { name: "Room for the form", columns: 90, rows: 28, everywhere: true },
-    "i Home Left End Enter Right Right Down Enter Enter Back Back Exit",
+  route(
+    "U2-one",
+    personal,
+    "X Space i Home Left End Enter Right Right Down Enter Enter Back Back Exit",
+  ),
+  route(
+    "U3-scope",
+    catalog([tools(user), { name: "extras", scope: project }], [app, kitOfExtras]),
+    "X Space Down Space i Back Space i Back Exit",
+  ),
+  route("U5-list", catalog([tools(user)], selectedOffers), [
+    "X Space Down Space Down Space i Home Down Down Space Down Down Enter",
+    { name: "Compact list", columns: 60, rows: 20 },
+    "Down Enter Down Enter Back Back Back Back Exit",
   ]),
+  route(
+    "U6-follow",
+    catalog([tools(user)], [app, kit, lintOffer]),
+    "X Space Down Space Down Space i Home Down Down Space Down Down Enter " +
+      "Enter Enter Enter Back Back Enter Enter Enter Enter Back Back " +
+      "Enter Enter Enter Enter Back Exit",
+  ),
   route(
     "Y1-fetch",
     {
@@ -1810,7 +1867,7 @@ export function* journeys(scenario, all) {
         ? scenario.events.map((event) =>
             event.restore === 2 ? { ...event, columns, rows } : event,
           )
-        : scenario.events.filter((event) => !event.columns || event.everywhere);
+        : scenario.events.filter((event) => !event.columns);
       if (columns === 60 && !shrinks(scenario)) {
         events.splice(
           1,
@@ -2779,6 +2836,31 @@ const branches = [
     [["Q3-keep", [], 10, "lost hidden count"]],
   ],
   [
+    "selection",
+    "A search without matches still offers the checked plugins",
+    [["Q4-none", [], 12, "lost hidden count"]],
+  ],
+  [
+    "selection",
+    "The page of a marketplace installs only its own plugins",
+    [["Q5-market", [], 12, "wrong selection count"]],
+  ],
+  [
+    "selection",
+    "A plugin that turns out unavailable is no longer checked",
+    [["Q6-ends", [], 15, "wrong selection count"]],
+  ],
+  [
+    "selection",
+    "Plugins of a removed marketplace are no longer checked",
+    [["Q7-removed", [], 21, "wrong selection count"]],
+  ],
+  [
+    "selection",
+    "A plugin installed into the other scope is no longer checked",
+    [["Q8-scope", [], 14, "wrong check"]],
+  ],
+  [
     "install-many",
     "Two checked plugins install one after the other",
     [["U1-two", [], 17, "missing skill"]],
@@ -2787,6 +2869,21 @@ const branches = [
     "install-many",
     "One checked plugin shows its offer and loses its check after the install",
     [["U2-one", [], 6, "wrong selection count"]],
+  ],
+  [
+    "install-many",
+    "The form of several plugins offers only a scope that fits all",
+    [["U3-scope", [], 11, "wrong scope"]],
+  ],
+  [
+    "install-many",
+    "Selected plugins lists the plugins and opens their pages",
+    [["U5-list", [], 6, "lost member"]],
+  ],
+  [
+    "install-many",
+    "The form follows what the user installs from its list",
+    [["U6-follow", [], 11, "wrong selection count"]],
   ],
   [
     "install-scope",
@@ -3075,6 +3172,7 @@ const builtinToo = new Set([
   "J7-moved",
   "J8-named",
   "J9-broken",
+  "Q6-ends",
 ]);
 
 function profilesOf(id) {
