@@ -147,7 +147,8 @@ function sourceFor(
 
 /**
  * Fixes what runs for each member. `--partial` goes only to a plugin whose
- * omissions the user could read. A remote one runs without it (PBL-03).
+ * omissions the user could read. A remote one runs without it, and so does one
+ * that its source does not show (PBL-03).
  */
 export function planBatch(
   markets: readonly MarketplaceEntry[],
@@ -158,7 +159,8 @@ export function planBatch(
   return members.map(({ name, marketplace }) => {
     const source = sourceFor(markets, marketplace, scope);
     const entry = source.plugins.find((p) => same(p, { name, marketplace }));
-    const options = chosenOptions({ partial: partial && entry?.status !== "remote", mapModel });
+    const isKnown = entry !== undefined && entry.status !== "remote";
+    const options = chosenOptions({ partial: partial && isKnown, mapModel });
     return {
       command: { action: "install", plugin: name, marketplace, scope, local: isLocal, ...options },
       seen: seenOffer(source, entry),

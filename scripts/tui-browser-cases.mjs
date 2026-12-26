@@ -1178,6 +1178,12 @@ cases.push(
     "The pin keeps one offer for both scopes, so here Project takes the one of User.",
   ),
   route(
+    "U24-nofit",
+    catalog([tools(user)], [app, kit]),
+    "X Space Down Space i Home Down Down Space Back Exit",
+    "The pin installs a batch as a whole. The comparison ends before the run.",
+  ),
+  route(
     "U6-follow",
     catalog([tools(user)], [app, kit, lintOffer]),
     "X Space Down Space Down Space i Home Down Down Space Down Down Enter " +
@@ -3066,6 +3072,11 @@ const branches = [
     "install-many",
     "Selected plugins shows what the scope of the form offers",
     [["U23-scoped", [], 10, "stale offer"]],
+  ],
+  [
+    "install-many",
+    "A plugin that the scope does not have is named and gets no Partial",
+    [["U24-nofit", [], 11, "forged action"]],
   ],
   [
     "install-many",

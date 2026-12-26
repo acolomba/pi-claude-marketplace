@@ -318,14 +318,18 @@ describe("planBatch", () => {
     );
   });
 
-  test("a plugin that its source lost still runs, and its command says so", () => {
-    // act
-    const [step] = planBatch([market("project", [])], [app], chosen);
+  for (const partial of [false, true]) {
+    const title = partial ? "without the Partial that the user chose" : "without Partial";
+    test("PBL-03: a plugin that its source does not show runs " + title, () => {
+      // act
+      const [step] = planBatch([market("project", [])], [app], { ...chosen, partial });
 
-    // assert
-    assert.equal(step?.lacksPartial, false);
-    assert.deepStrictEqual(step.seen, offer({ status: undefined, version: undefined }));
-  });
+      // assert
+      assert.deepStrictEqual(step?.command, change("app"));
+      assert.equal(step.lacksPartial, false);
+      assert.deepStrictEqual(step.seen, offer({ status: undefined, version: undefined }));
+    });
+  }
 });
 
 describe("isSameOffer", () => {

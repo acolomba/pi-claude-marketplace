@@ -197,6 +197,44 @@ Feature: Plugin TUI install many
       | app@tools | 1.0.0   | true    |
       | kit@tools | 1.0.0   | true    |
 
+  Scenario: A plugin that the scope does not have is named and gets no Partial
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | kit  | 1.0.0   |
+    Given the marketplace "tools" and a separate info source "project-tools" are added to the user and project scopes
+    Given the separate source "project-tools" offers app version "2.0.0" with a command
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Space Down Space i Home Down Down Space Home" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Install · 2 plugins
+      ⚠ Plugins can run code on your computer.
+      Install only plugins that you trust.
+      ❯ Scope: ( ) Project (this repository)  (x) User (all projects)
+      Configuration: (x) Base  ( ) Local
+      [x] Partial (omit unsupported components)
+      [ ] Map model (Claude to Pi)
+      Selected plugins (2)
+      Install 2 plugins
+      """
+    When the user presses "End Enter" in the plugin browser
+    Then the plugin browser waits until it says "⊘ Installed kit in User scope. Failed: app."
+    When the user presses "Right Right Right Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Message
+      Installed kit in User scope. Failed: app.
+      app@tools: not in manifest.
+      Plugin "app" not found in marketplace "tools".
+      Scope: [user]
+      /claude:plugin install app@tools --scope user
+      /claude:plugin install kit@tools --scope user --partial
+      ❯ Open plugin
+      Dismiss message
+      Changes applied. Reload now ^R
+      """
+
   Scenario: Quick keys install into the scope that they chose
     Given the marketplace "tools" is published as a dir source
     Given the marketplace "tools" offers these plugins:

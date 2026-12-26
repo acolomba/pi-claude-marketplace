@@ -1685,6 +1685,7 @@ const onlyInPi = new Set([
   "A refused reload keeps the notice and says what to do",
   "A pending declaration survives installation in another configuration",
   "A plugin that cannot be read keeps its row and its state",
+  "A plugin that the scope does not have is named and gets no Partial",
   "A plugin that is declared but not installed can be tried again",
   "A plugin that fails does not stop the others",
   "A result after closing waits for the next browser",

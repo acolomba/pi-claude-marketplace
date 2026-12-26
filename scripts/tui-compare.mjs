@@ -1501,6 +1501,7 @@ const lengths = {
   "U21-joined": 9,
   "U22-lacks": 8,
   "U23-scoped": 19,
+  "U24-nofit": 11,
   "V1-again": 21,
   "V2-rest": 15,
   "V3-other": 13,
