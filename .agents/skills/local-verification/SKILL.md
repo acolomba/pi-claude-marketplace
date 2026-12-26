@@ -15,6 +15,7 @@ Each check runs at the scope that its moment needs:
 - CI on `main` repeats those checks for changes to build inputs.
 - The marketplace canary (`canary-marketplace.yml`) runs the e2e tests each day against the newest `main` of the official Claude marketplace, to catch upstream drift.
 - The Pi canary (`canary-pi.yml`) runs the type check and the integration, behavioral, and pinned e2e tests each week against the newest Pi and the newest companion extensions. A red canary gates no pull request and no release.
+- The release canary (`canary-claude-code.yml`) runs `npm run check:claude-code-release` each week, which compares the parity ledger with the newest Claude Code release. A red run gates no pull request and no release. The skill `claude-code-compat-research` says what to do then.
 
 The `build_inputs` paths in `.github/workflows/ci.yml` define which files count as build inputs. The `push` and `pull_request` triggers share this list. Keep the `npm-check` hook's `files` pattern in `.pre-commit-config.yaml` in sync with it.
 
