@@ -1,44 +1,67 @@
 {
   "area": "hook-output",
-  "files": ["parity/hook-output.json"],
+  "files": [
+    "parity/hook-output.json"
+  ],
   "rows": {
     "hook.behavior.long-output-goes-to-a-file": {
-      "research": ["OU-17"],
+      "research": [
+        "OU-17"
+      ],
       "seed": "shipped",
       "now": "shipped-with-limit PLDG-07",
       "reason": "Claude Code 2.1.358 also saves a long systemMessage to a file, by its documentation and by a run without a network. The extension limits the context and the plain output only (withCappedContext in dispatch-exec.ts).",
       "thin": "The size of the preview is compared for a prompt hook only. A long plain output is not shown."
     },
     "hook.behavior.output-that-breaks-the-schema": {
-      "research": ["OU-15"]
+      "research": [
+        "OU-15"
+      ]
     },
     "hook.behavior.plain-stdout-is-context": {
-      "research": ["OU-18"]
+      "research": [
+        "OU-18"
+      ],
+      "seed": "shipped",
+      "now": "shipped-with-limit PLDG-07",
+      "reason": "It takes the same path as `additionalContext` of the prompt events."
     },
     "hook.behavior.pre-compact-stdout-is-an-instruction": {
-      "research": ["OH-49"]
+      "research": [
+        "OH-49"
+      ]
     },
     "hook.behavior.several-json-lines-are-text": {
-      "research": ["OU-16"],
+      "research": [
+        "OU-16"
+      ],
       "settled": "The research asked for a probe. Runs of Claude Code 2.1.358 without a network, with a UserPromptSubmit hook: two objects without a known field were taken as plain text, and two objects of which one held suppressOutput or systemMessage were reported as a failure."
     },
     "hook.behavior.top-level-additional-context-is-ignored": {
-      "research": ["OU-13"],
+      "research": [
+        "OU-13"
+      ],
       "thin": "Shown for PostModelSwitch only."
     },
     "hook.output.*.continue": {
-      "research": ["OU-01"],
+      "research": [
+        "OU-01"
+      ],
       "seed": "shipped",
-      "now": "shipped-with-limit PLDG-09",
-      "reason": "Two differences that the seed leaves out: on PreToolUse, Pi can end a turn only with a blocked call, and Pi ends the turn after several calls only when each of them asks for it. The decision behind the first, D-CF5-11, was made by an agent and nobody confirmed it, so the gate refuses it, and PLDG-09 stands there.",
-      "thin": "The case of several tools in one message is read in the code of Pi and in the documentation of this project. No scenario shows it."
+      "now": "shipped-with-limit PLDG-07 PLDG-09",
+      "reason": "Two differences that the seed leaves out: on PreToolUse, Pi can end a turn only with a blocked call, and Pi ends the turn after several calls only when each of them asks for it. The decision behind the first, D-CF5-11, was made by an agent and nobody confirmed it, so the gate refuses it, and PLDG-09 stands there. exitTwoResult in wire-protocol.ts does not look for a stop.",
+      "thin": "The case of several tools in one message is read in the code of Pi and in the documentation of this project. No scenario shows it. The scenario of `UserPromptSubmit` checks the notice, and no step says that the prompt reached the model in no call."
     },
     "hook.output.*.decision": {
-      "research": ["OU-06"],
+      "research": [
+        "OU-06"
+      ],
       "thin": "Shown for UserPromptSubmit, UserPromptExpansion, Stop, SubagentStop, PostToolUse, and PostToolUseFailure. A JSON block on PreCompact and on PreToolUse is not shown."
     },
     "hook.output.*.decision.approve": {
-      "research": ["OU-07"],
+      "research": [
+        "OU-07"
+      ],
       "thin": "The scenario proves that the call runs and that nobody reads the answer. Pi has no question of its own that the word could skip."
     },
     "hook.output.*.hookSpecificOutput": {
@@ -46,53 +69,80 @@
       "thin": "Shown for PreToolUse and PostToolUse. The rows of the other events show it for theirs."
     },
     "hook.output.*.hookSpecificOutput.hookEventName": {
-      "research": ["OU-14"]
+      "research": [
+        "OU-14"
+      ]
     },
     "hook.output.*.reason": {
-      "research": ["OU-08"],
+      "research": [
+        "OU-08"
+      ],
       "thin": "Shown for Stop, UserPromptSubmit, and PostToolUse."
     },
     "hook.output.*.stopReason": {
-      "research": ["OU-03"],
+      "research": [
+        "OU-03"
+      ],
       "seed": "shipped",
       "now": "shipped-with-limit PLDG-07",
       "reason": "Claude Code keeps the reason in the conversation. The extension shows it to the user only (STOPREASONCONV-01 of the backlog).",
       "thin": "Shown for PreToolUse, UserPromptSubmit, and Stop. UserPromptExpansion stands in the scenario of the row about continue."
     },
     "hook.output.*.suppressOutput": {
-      "research": ["OU-04"],
+      "research": [
+        "OU-04"
+      ],
       "thin": "Shown for UserPromptSubmit and PreToolUse."
     },
     "hook.output.*.systemMessage": {
-      "research": ["OU-05"],
+      "research": [
+        "OU-05"
+      ],
+      "seed": "shipped",
+      "now": "shipped-with-limit PLDG-07",
+      "reason": "HOOK_NOTICE_MAX_CHARS in shared/notification-resolve.ts is 2,000.",
       "thin": "Shown for UserPromptSubmit, PreToolUse, and SessionStart. What Claude Code does with the field on SubagentStart is not known, and the extension drops it there."
     },
     "hook.output.*.terminalSequence": {
-      "research": ["OU-09"]
+      "research": [
+        "OU-09"
+      ]
     },
     "hook.output.*.terminalSequence.notifications": {
-      "research": ["OU-10"]
+      "research": [
+        "OU-10"
+      ]
     },
     "hook.output.CwdChanged.hookEventName": {
       "research": []
     },
     "hook.output.CwdChanged.watchPaths": {
-      "research": ["OH-43"]
+      "research": [
+        "OH-43"
+      ]
     },
     "hook.output.Elicitation.action": {
-      "research": ["OH-47"]
+      "research": [
+        "OH-47"
+      ]
     },
     "hook.output.Elicitation.content": {
-      "research": ["OH-47"]
+      "research": [
+        "OH-47"
+      ]
     },
     "hook.output.Elicitation.hookEventName": {
       "research": []
     },
     "hook.output.ElicitationResult.action": {
-      "research": ["OH-48"]
+      "research": [
+        "OH-48"
+      ]
     },
     "hook.output.ElicitationResult.content": {
-      "research": ["OH-48"]
+      "research": [
+        "OH-48"
+      ]
     },
     "hook.output.ElicitationResult.hookEventName": {
       "research": []
@@ -101,16 +151,22 @@
       "research": []
     },
     "hook.output.FileChanged.watchPaths": {
-      "research": ["OH-44"]
+      "research": [
+        "OH-44"
+      ]
     },
     "hook.output.MessageDisplay.displayContent": {
-      "research": ["OH-46"]
+      "research": [
+        "OH-46"
+      ]
     },
     "hook.output.MessageDisplay.hookEventName": {
       "research": []
     },
     "hook.output.Notification.additionalContext": {
-      "research": ["OH-27"]
+      "research": [
+        "OH-27"
+      ]
     },
     "hook.output.Notification.hookEventName": {
       "research": [],
@@ -120,172 +176,278 @@
       "research": []
     },
     "hook.output.PermissionDenied.retry": {
-      "research": ["OH-42"]
+      "research": [
+        "OH-42"
+      ]
     },
     "hook.output.PermissionRequest.decision": {
-      "research": ["OH-37"]
+      "research": [
+        "OH-37"
+      ]
     },
     "hook.output.PermissionRequest.decision.behavior": {
-      "research": ["OH-37"]
+      "research": [
+        "OH-37"
+      ]
     },
     "hook.output.PermissionRequest.decision.interrupt": {
-      "research": ["OH-40"]
+      "research": [
+        "OH-40"
+      ]
     },
     "hook.output.PermissionRequest.decision.message": {
-      "research": ["OH-39"]
+      "research": [
+        "OH-39"
+      ]
     },
     "hook.output.PermissionRequest.decision.updatedInput": {
-      "research": ["OH-38"]
+      "research": [
+        "OH-38"
+      ]
     },
     "hook.output.PermissionRequest.decision.updatedPermissions": {
-      "research": ["OH-41"]
+      "research": [
+        "OH-41"
+      ]
     },
     "hook.output.PermissionRequest.hookEventName": {
       "research": []
     },
     "hook.output.PostModelSwitch.additionalContext": {
-      "research": ["OH-31"]
+      "research": [
+        "OH-31"
+      ]
     },
     "hook.output.PostModelSwitch.hookEventName": {
       "research": [],
+      "seed": "shipped",
+      "now": "shipped-with-limit PHIO-07",
+      "reason": "No scenario can fail when the name is ignored, and the name decides nothing here.",
       "thin": "A step compares the additionalContext beside the name. It would not see a wrong name, which is a row of its own."
     },
     "hook.output.PostToolBatch.additionalContext": {
-      "research": ["OH-26"]
+      "research": [
+        "OH-26"
+      ]
     },
     "hook.output.PostToolBatch.hookEventName": {
       "research": []
     },
     "hook.output.PostToolUse.additionalContext": {
-      "research": ["OH-21"]
+      "research": [
+        "OH-21"
+      ]
     },
     "hook.output.PostToolUse.classifierContext": {
-      "research": ["OH-24"]
+      "research": [
+        "OH-24"
+      ]
     },
     "hook.output.PostToolUse.continue": {
-      "research": ["OU-02"]
+      "research": [
+        "OU-02"
+      ]
     },
     "hook.output.PostToolUse.hookEventName": {
       "research": [],
+      "seed": "shipped",
+      "now": "shipped-with-limit PHIO-07",
+      "reason": "No scenario can fail when the name is ignored, and the name decides nothing here.",
       "thin": "A step compares the effect of the field beside the name. It would not see a wrong name, which is a row of its own."
     },
     "hook.output.PostToolUse.updatedMCPToolOutput": {
-      "research": ["OH-23"],
+      "research": [
+        "OH-23"
+      ],
       "thin": "The rule that the newer field wins is what the extension does. The program of Claude Code was not clear about it."
     },
     "hook.output.PostToolUse.updatedToolOutput": {
-      "research": ["OH-22"]
+      "research": [
+        "OH-22"
+      ],
+      "seed": "shipped",
+      "now": "shipped-with-limit PLDG-07",
+      "reason": "renderEdit and renderWrite in tool-output-files.ts refuse each field that they do not list, and Claude Code's own shape holds such fields."
     },
     "hook.output.PostToolUseFailure.additionalContext": {
-      "research": ["OH-25"]
+      "research": [
+        "OH-25"
+      ]
     },
     "hook.output.PostToolUseFailure.continue": {
-      "research": ["OU-02"]
+      "research": [
+        "OU-02"
+      ]
     },
     "hook.output.PostToolUseFailure.hookEventName": {
       "research": [],
+      "seed": "shipped",
+      "now": "shipped-with-limit PHIO-07",
+      "reason": "No scenario can fail when the name is ignored, and the name decides nothing here.",
       "thin": "A step compares the effect of the field beside the name. It would not see a wrong name, which is a row of its own."
     },
     "hook.output.PreModelSwitch.hookEventName": {
       "research": []
     },
     "hook.output.PreModelSwitch.permissionDecision": {
-      "research": ["OH-32"]
+      "research": [
+        "OH-32"
+      ]
     },
     "hook.output.PreModelSwitch.permissionDecisionReason": {
-      "research": ["OH-33"]
+      "research": [
+        "OH-33"
+      ]
     },
     "hook.output.PreSkillShellCommand.hookEventName": {
       "research": []
     },
     "hook.output.PreSkillShellCommand.permissionDecision": {
-      "research": ["OH-34"]
+      "research": [
+        "OH-34"
+      ]
     },
     "hook.output.PreSkillShellCommand.permissionDecisionReason": {
-      "research": ["OH-35"]
+      "research": [
+        "OH-35"
+      ]
     },
     "hook.output.PreSkillShellCommand.updatedInput": {
-      "research": ["OH-36"]
+      "research": [
+        "OH-36"
+      ]
     },
     "hook.output.PreToolUse.additionalContext": {
-      "research": ["OH-19"]
+      "research": [
+        "OH-19"
+      ]
     },
     "hook.output.PreToolUse.hookEventName": {
       "research": [],
+      "seed": "shipped",
+      "now": "shipped-with-limit PHIO-07",
+      "reason": "No scenario can fail when the name is ignored, and the name decides nothing here.",
       "thin": "A step compares the effect of the field beside the name. It would not see a wrong name, which is a row of its own."
     },
     "hook.output.PreToolUse.permissionDecision": {
-      "research": ["OH-12"],
+      "research": [
+        "OH-12"
+      ],
       "thin": "Shown together with updatedInput. Pi has no permission question that allow could skip."
     },
     "hook.output.PreToolUse.permissionDecision.allow-mcp-approval": {
-      "research": ["OH-13"]
+      "research": [
+        "OH-13"
+      ]
     },
     "hook.output.PreToolUse.permissionDecision.ask": {
-      "research": ["OH-15"]
+      "research": [
+        "OH-15"
+      ],
+      "seed": "shipped",
+      "now": "shipped-with-limit PLDG-09",
+      "reason": "userAllows asks in the terminal only, although Pi's RPC mode has a question. D-CF5-11 was settled by an agent.",
+      "thin": "No scenario shows a user who refuses."
     },
     "hook.output.PreToolUse.permissionDecision.defer": {
-      "research": ["OH-16"]
+      "research": [
+        "OH-16"
+      ]
     },
     "hook.output.PreToolUse.permissionDecision.deny": {
-      "research": ["OH-14"]
+      "research": [
+        "OH-14"
+      ]
     },
     "hook.output.PreToolUse.permissionDecisionReason": {
-      "research": ["OH-17"]
+      "research": [
+        "OH-17"
+      ]
     },
     "hook.output.PreToolUse.permissionDisplay": {
-      "research": ["OH-20"]
+      "research": [
+        "OH-20"
+      ]
     },
     "hook.output.PreToolUse.updatedInput": {
-      "research": ["OH-18"],
+      "research": [
+        "OH-18"
+      ],
       "seed": "shipped",
       "now": "shipped-with-limit PLDG-09",
       "reason": "A new input with an argument or a value that the tool of Pi does not take is not used at all: the original call runs. The scenario \"An unsupported rewrite runs the original whole call and shows a notice\" pins it."
     },
     "hook.output.SessionStart.additionalContext": {
-      "research": ["OH-01"]
+      "research": [
+        "OH-01"
+      ]
     },
     "hook.output.SessionStart.hookEventName": {
       "research": [],
+      "seed": "shipped",
+      "now": "shipped-with-limit PHIO-07",
+      "reason": "No scenario can fail when the name is ignored, and the name decides nothing here.",
       "thin": "A step compares the effect of the field beside the name. It would not see a wrong name, which is a row of its own."
     },
     "hook.output.SessionStart.initialUserMessage": {
-      "research": ["OH-02"]
+      "research": [
+        "OH-02"
+      ]
     },
     "hook.output.SessionStart.reloadSkills": {
-      "research": ["OH-05"]
+      "research": [
+        "OH-05"
+      ]
     },
     "hook.output.SessionStart.sessionTitle": {
-      "research": ["OH-03"]
+      "research": [
+        "OH-03"
+      ]
     },
     "hook.output.SessionStart.watchPaths": {
-      "research": ["OH-04"]
+      "research": [
+        "OH-04"
+      ]
     },
     "hook.output.Setup.additionalContext": {
-      "research": ["OH-06"]
+      "research": [
+        "OH-06"
+      ]
     },
     "hook.output.Setup.hookEventName": {
       "research": []
     },
     "hook.output.Stop.additionalContext": {
-      "research": ["OH-30"]
+      "research": [
+        "OH-30"
+      ]
     },
     "hook.output.Stop.hookEventName": {
       "research": [],
+      "seed": "shipped",
+      "now": "shipped-with-limit PHIO-07",
+      "reason": "No scenario can fail when the name is ignored, and the name decides nothing here.",
       "thin": "A step compares the effect of the field beside the name. It would not see a wrong name, which is a row of its own."
     },
     "hook.output.SubagentStart.additionalContext": {
-      "research": ["OH-28"],
+      "research": [
+        "OH-28"
+      ],
       "seed": "shipped",
       "now": "shipped-with-limit PLDG-09",
       "reason": "When a ceiling of another extension denies extensions to a child in the process of Pi, the main session runs the hook and its answer changes nothing (SAGAP-01 of the backlog, docs/hooks-compatibility.md)."
     },
     "hook.output.SubagentStart.hookEventName": {
       "research": [],
+      "seed": "shipped",
+      "now": "shipped-with-limit PHIO-07",
+      "reason": "No scenario can fail when the name is ignored, and the name decides nothing here.",
       "thin": "A step compares the effect of the field beside the name. It would not see a wrong name, which is a row of its own."
     },
     "hook.output.SubagentStop.additionalContext": {
-      "research": ["OH-29"],
+      "research": [
+        "OH-29"
+      ],
       "seed": "shipped",
       "now": "shipped-with-limit PLDG-09",
       "reason": "When a ceiling of another extension denies extensions to a child in the process of Pi, the main session runs the hook and its answer changes nothing (SAGAP-01 of the backlog, docs/hooks-compatibility.md).",
@@ -293,34 +455,56 @@
     },
     "hook.output.SubagentStop.hookEventName": {
       "research": [],
+      "seed": "shipped",
+      "now": "shipped-with-limit PHIO-07",
+      "reason": "No scenario can fail when the name is ignored, and the name decides nothing here.",
       "thin": "A step compares the effect of the field beside the name. It would not see a wrong name, which is a row of its own."
     },
     "hook.output.UserPromptExpansion.additionalContext": {
-      "research": ["OH-10"]
+      "research": [
+        "OH-10"
+      ],
+      "seed": "shipped",
+      "now": "shipped-with-limit PLDG-07",
+      "reason": "docs/hooks-compatibility.md says it, and queuePromptContext keeps the text under the typed line."
     },
     "hook.output.UserPromptExpansion.hookEventName": {
       "research": [],
+      "seed": "shipped",
+      "now": "shipped-with-limit PHIO-07",
+      "reason": "No scenario can fail when the name is ignored, and the name decides nothing here.",
       "thin": "Only suppressOriginalPrompt needs the right name. For the other fields, a wrong name is a row of its own."
     },
     "hook.output.UserPromptExpansion.suppressOriginalPrompt": {
-      "research": ["OH-11"],
+      "research": [
+        "OH-11"
+      ],
       "seed": "shipped",
       "now": "shipped-with-limit PLDG-07",
       "reason": "Claude Code 2.1.358 also reads the field when the hook exits with code 2, by its documentation and by a run without a network. The extension reads it only beside a JSON block (wire-protocol.ts)."
     },
     "hook.output.UserPromptSubmit.additionalContext": {
-      "research": ["OH-07"],
+      "research": [
+        "OH-07"
+      ],
       "settled": "Read HOOKFOLLOWUP-01 of the backlog. It names the four cases and a way to close them, and no requirement of the milestone covers them, so PLDG-07 stands. No scenario shows the four cases."
     },
     "hook.output.UserPromptSubmit.hookEventName": {
       "research": [],
+      "seed": "shipped",
+      "now": "shipped-with-limit PHIO-07",
+      "reason": "No scenario can fail when the name is ignored, and the name decides nothing here.",
       "thin": "A step compares the effect of the field beside the name. It would not see a wrong name, which is a row of its own."
     },
     "hook.output.UserPromptSubmit.sessionTitle": {
-      "research": ["OH-08"]
+      "research": [
+        "OH-08"
+      ]
     },
     "hook.output.UserPromptSubmit.suppressOriginalPrompt": {
-      "research": ["OH-09"],
+      "research": [
+        "OH-09"
+      ],
       "seed": "shipped",
       "now": "shipped-with-limit PLDG-07",
       "reason": "Claude Code 2.1.358 also reads the field when the hook exits with code 2, by its documentation and by a run without a network. The extension reads it only beside a JSON block (wire-protocol.ts)."
@@ -329,13 +513,19 @@
       "research": []
     },
     "hook.output.WorktreeCreate.worktreePath": {
-      "research": ["OH-45"]
+      "research": [
+        "OH-45"
+      ]
     },
     "hook.output.async.async": {
-      "research": ["OU-11"]
+      "research": [
+        "OU-11"
+      ]
     },
     "hook.output.async.asyncTimeout": {
-      "research": ["OU-12"]
+      "research": [
+        "OU-12"
+      ]
     }
   },
   "noRow": {}

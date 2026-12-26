@@ -12,7 +12,7 @@
       ],
       "limits": [
         {
-          "text": "A long `systemMessage` is shown to the user whole, and no file holds it.",
+          "text": "A `systemMessage` that the user reads is cut after 2,000 characters, and no file holds the rest.",
           "requirement": "PLDG-07"
         }
       ],
@@ -24,18 +24,24 @@
       "capability": "Counts an answer whose JSON has a field of the wrong type as a failure of the hook, so `onFailure` with `block` then blocks the action.",
       "state": "open",
       "requirement": "PHIO-07",
-      "note": "The extension checks the shape for `mcp_tool` hooks only. From another hook, it skips the wrong field and lets the action go on.",
+      "note": "The extension checks the shape only for an `mcp_tool` hook whose `onFailure` is `block`. From another hook, it skips the wrong field and lets the action go on.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#block-the-action-when-a-hook-fails"
     },
     {
       "id": "hook.behavior.plain-stdout-is-context",
       "capability": "Gives Claude what a hook prints as plain text, when the hook exits with 0 on `SessionStart`, `UserPromptSubmit`, `UserPromptExpansion`, or `PostModelSwitch`.",
-      "state": "shipped",
+      "state": "shipped-with-limit",
       "scenarios": [
         "features/hook/additional-context.feature :: Plain output of SessionStart and UserPromptExpansion hooks reaches the model as additional context",
         "features/hook/additional-context.feature :: A prompt hook's plain output reaches the model as additional context",
         "features/hook/model-switch.feature :: Plain output of a PostModelSwitch hook reaches the next request"
+      ],
+      "limits": [
+        {
+          "text": "The text is lost for a skill or command that the user queues for the end of a run.",
+          "requirement": "PLDG-07"
+        }
       ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#exit-code-0"
@@ -77,7 +83,8 @@
         "features/hook/messages.feature :: A prompt hook that stops the prompt shows its stop reason",
         "features/hook/prompt-expansion.feature :: An expansion hook that stops the command shows its stop reason",
         "features/hook/messages.feature :: A stop hook that stops shows its stop reason",
-        "features/plugin/subagent-child.feature :: A real background child gets no text from a SubagentStart exit 2 or plain output, a SubagentStop exit 2 or bare block runs it once more, and a continue false ends it despite a block"
+        "features/plugin/subagent-child.feature :: A real background child gets no text from a SubagentStart exit 2 or plain output, a SubagentStop exit 2 or bare block runs it once more, and a continue false ends it despite a block",
+        "features/hook/http-answers.feature :: A stop answer ends the turn before Bash runs because Pi can terminate only blocked calls"
       ],
       "limits": [
         {
@@ -87,9 +94,13 @@
         {
           "text": "When Claude asks for several tools in one message, the turn ends only when a hook stops each of them.",
           "requirement": "PLDG-09"
+        },
+        {
+          "text": "When a `Stop` or `SubagentStop` hook also exits with code 2, the exit code wins, and Claude goes on working. In Claude Code, `false` wins there.",
+          "requirement": "PLDG-07"
         }
       ],
-      "note": "The field has no effect after a tool yet. The rows for `PostToolUse` and `PostToolUseFailure` stand on their own.",
+      "note": "The field has no effect after a tool yet. The rows for `PostToolUse` and `PostToolUseFailure` stand on their own. When another extension keeps all extensions out of a subagent in Pi's own process, the answer of its `SubagentStop` hook has no effect.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#json-output"
     },
@@ -105,7 +116,7 @@
         "features/hook/tool-use.feature :: A PostToolUse block keeps the tool output and adds the hook's feedback",
         "features/hook/tool-failure.feature :: A PostToolUseFailure hook's block decision sends its reason to the model after the failed result"
       ],
-      "note": "The tool has already run when a `PostToolUse` or `PostToolUseFailure` hook answers, so a block there undoes nothing.",
+      "note": "The tool has already run when a `PostToolUse` or `PostToolUseFailure` hook answers, so a block there undoes nothing. When another extension keeps all extensions out of a subagent in Pi's own process, the answer of its `SubagentStop` hook has no effect.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#decision-control"
     },
@@ -116,7 +127,7 @@
       "scenarios": [
         "features/hook/additional-context.feature :: Prompt and tool hooks that print only <output> change nothing and add nothing for the model"
       ],
-      "note": "Pi asks no permission of its own, so there is no question to skip.",
+      "note": "Pi asks no permission of its own, so there is no question to skip. The approval of an MCP tool has a row of its own.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#pretooluse-decision-control"
     },
@@ -136,7 +147,7 @@
       "capability": "Must name the event for which the hook runs. With another name, the hook counts as failed, and Claude Code uses nothing of the answer but a top-level `decision` of `block`.",
       "state": "open",
       "requirement": "PHIO-07",
-      "note": "The extension does not compare the name: it reads the other fields of such an answer, and only `suppressOriginalPrompt` needs the right name.",
+      "note": "The extension compares the name in two places only: for `suppressOriginalPrompt`, and for an `mcp_tool` hook whose `onFailure` is `block`. Elsewhere it uses the answer whatever the name is.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#json-output"
     },
@@ -163,7 +174,7 @@
       ],
       "limits": [
         {
-          "text": "The reason does not stay in the conversation, so Claude does not see it when the conversation goes on.",
+          "text": "Except after `PreToolUse`, the reason does not stay in the conversation, so Claude does not see it when the conversation goes on.",
           "requirement": "PLDG-07"
         }
       ],
@@ -184,11 +195,17 @@
     {
       "id": "hook.output.*.systemMessage",
       "capability": "Shows a message of the hook to the user and does not give it to Claude.",
-      "state": "shipped",
+      "state": "shipped-with-limit",
       "scenarios": [
         "features/hook/messages.feature :: A prompt hook's system message is shown to the user and not sent to the model",
         "features/hook/messages.feature :: A tool hook's system message names the event and the tool",
         "features/hook/messages.feature :: A session start hook's system message is shown with the session's results"
+      ],
+      "limits": [
+        {
+          "text": "A message is cut after 2,000 characters. Claude Code cuts it after 10,000 characters and saves the whole message to a file.",
+          "requirement": "PLDG-07"
+        }
       ],
       "note": "The message of a hook that only observes, such as `SessionEnd` or `Notification`, is not shown, as in Claude Code.",
       "claudeCode": "2.1.358",
@@ -433,9 +450,15 @@
     {
       "id": "hook.output.PostModelSwitch.hookEventName",
       "capability": "Names `PostModelSwitch` as the event that the answer is for, beside its `additionalContext`.",
-      "state": "shipped",
+      "state": "shipped-with-limit",
       "scenarios": [
         "features/hook/model-switch.feature :: The PostModelSwitch hook context reaches the next request once"
+      ],
+      "limits": [
+        {
+          "text": "An answer with another name, or with none, is used too. In Claude Code the hook then counts as failed.",
+          "requirement": "PHIO-07"
+        }
       ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#postmodelswitch-decision-control"
@@ -489,33 +512,46 @@
     {
       "id": "hook.output.PostToolUse.hookEventName",
       "capability": "Names `PostToolUse` as the event that the answer is for, beside a field such as `updatedToolOutput`.",
-      "state": "shipped",
+      "state": "shipped-with-limit",
       "scenarios": [
         "features/hook/tool-use.feature :: A PostToolUse hook's updated tool output replaces what the model reads"
+      ],
+      "limits": [
+        {
+          "text": "An answer with another name, or with none, is used too. In Claude Code the hook then counts as failed.",
+          "requirement": "PHIO-07"
+        }
       ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#posttooluse-decision-control"
     },
     {
       "id": "hook.output.PostToolUse.updatedMCPToolOutput",
-      "capability": "Replaces the result of an MCP tool before Claude reads it. It is the older field, and `updatedToolOutput` wins when a hook gives both.",
+      "capability": "Replaces the result of an MCP tool before Claude reads it. It is the older field.",
       "state": "shipped",
       "scenarios": [
         "features/hook/tool-use.feature :: An MCP result alias replaces the result",
         "features/hook/tool-use.feature :: The modern MCP output wins when both fields are supplied",
         "features/hook/tool-use.feature :: A legacy MCP output field does not replace a built-in result"
       ],
+      "note": "When a hook gives both, the extension uses `updatedToolOutput`. The program of Claude Code was not clear about it.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#posttooluse-decision-control"
     },
     {
       "id": "hook.output.PostToolUse.updatedToolOutput",
       "capability": "Replaces the result of a tool before Claude reads it. The new value has the shape of the result of that tool.",
-      "state": "shipped",
+      "state": "shipped-with-limit",
       "scenarios": [
         "features/hook/tool-use.feature :: A PostToolUse hook's updated tool output replaces what the model reads",
         "features/hook/tool-use.feature :: A search result replacement changes what the model receives",
         "features/hook/tool-use.feature :: A file result replacement changes what the model reads"
+      ],
+      "limits": [
+        {
+          "text": "A new value with a field that the extension does not know, such as `originalFile` for `Edit` or `Write`, is not used, and Claude reads the original result.",
+          "requirement": "PLDG-07"
+        }
       ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#posttooluse-decision-control"
@@ -542,9 +578,15 @@
     {
       "id": "hook.output.PostToolUseFailure.hookEventName",
       "capability": "Names `PostToolUseFailure` as the event that the answer is for, beside its `additionalContext`.",
-      "state": "shipped",
+      "state": "shipped-with-limit",
       "scenarios": [
         "features/hook/tool-failure.feature :: A PostToolUseFailure hook's additional context reaches the model after the failed result"
+      ],
+      "limits": [
+        {
+          "text": "An answer with another name, or with none, is used too. In Claude Code the hook then counts as failed.",
+          "requirement": "PHIO-07"
+        }
       ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#posttoolusefailure-decision-control"
@@ -617,7 +659,8 @@
       "capability": "Gives Claude a text beside the result of the tool, also when the hook denies the call.",
       "state": "shipped",
       "scenarios": [
-        "features/hook/tool-use.feature :: A denied tool call's hook context still reaches the model"
+        "features/hook/tool-use.feature :: A denied tool call's hook context still reaches the model",
+        "features/hook/http-answers.feature :: An HTTP guard adds context with a 201 reply"
       ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#pretooluse-decision-control"
@@ -625,9 +668,15 @@
     {
       "id": "hook.output.PreToolUse.hookEventName",
       "capability": "Names `PreToolUse` as the event that the answer is for, beside a field such as `permissionDecision`.",
-      "state": "shipped",
+      "state": "shipped-with-limit",
       "scenarios": [
         "features/hook/tool-use.feature :: A PreToolUse hook's deny decision blocks the tool call even when the hook exits 1"
+      ],
+      "limits": [
+        {
+          "text": "An answer with another name, or with none, is used too. In Claude Code the hook then counts as failed.",
+          "requirement": "PHIO-07"
+        }
       ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#pretooluse-decision-control"
@@ -655,10 +704,16 @@
     {
       "id": "hook.output.PreToolUse.permissionDecision.ask",
       "capability": "Asks the user whether the tool call may run. Without a terminal nobody can answer, and the call does not run.",
-      "state": "shipped",
+      "state": "shipped-with-limit",
       "scenarios": [
         "features/hook/tool-use.feature :: A PreToolUse ask decision asks the user in the terminal, and the call runs once the user allows it",
         "features/hook/tool-use.feature :: A PreToolUse ask decision blocks the tool call when pi has no terminal"
+      ],
+      "limits": [
+        {
+          "text": "In Pi's RPC mode, the extension does not ask, and the call does not run.",
+          "requirement": "PLDG-09"
+        }
       ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#pretooluse-decision-control"
@@ -735,9 +790,15 @@
     {
       "id": "hook.output.SessionStart.hookEventName",
       "capability": "Names `SessionStart` as the event that the answer is for, beside its `additionalContext`.",
-      "state": "shipped",
+      "state": "shipped-with-limit",
       "scenarios": [
         "features/hook/additional-context.feature :: A session start hook's additional context reaches the model on the first turn"
+      ],
+      "limits": [
+        {
+          "text": "An answer with another name, or with none, is used too. In Claude Code the hook then counts as failed.",
+          "requirement": "PHIO-07"
+        }
       ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#sessionstart-decision-control"
@@ -809,9 +870,15 @@
     {
       "id": "hook.output.Stop.hookEventName",
       "capability": "Names `Stop` as the event that the answer is for, beside its `additionalContext`.",
-      "state": "shipped",
+      "state": "shipped-with-limit",
       "scenarios": [
         "features/hook/prompt-and-stop.feature :: A stop hook's additional context is sent back as stop hook feedback"
+      ],
+      "limits": [
+        {
+          "text": "An answer with another name, or with none, is used too. In Claude Code the hook then counts as failed.",
+          "requirement": "PHIO-07"
+        }
       ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#stop-decision-control"
@@ -836,9 +903,15 @@
     {
       "id": "hook.output.SubagentStart.hookEventName",
       "capability": "Names `SubagentStart` as the event that the answer is for, beside its `additionalContext`.",
-      "state": "shipped",
+      "state": "shipped-with-limit",
       "scenarios": [
         "features/plugin/subagent-child.feature :: A real background child runs SubagentStart once, gets its context, and a SubagentStop block runs it once more"
+      ],
+      "limits": [
+        {
+          "text": "An answer with another name, or with none, is used too. In Claude Code the hook then counts as failed.",
+          "requirement": "PHIO-07"
+        }
       ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#subagentstart-input"
@@ -862,9 +935,15 @@
     {
       "id": "hook.output.SubagentStop.hookEventName",
       "capability": "Names `SubagentStop` as the event that the answer is for, beside its `additionalContext`.",
-      "state": "shipped",
+      "state": "shipped-with-limit",
       "scenarios": [
         "features/plugin/subagent-child.feature :: A real background child whose SubagentStop hook adds additionalContext runs once more with that context"
+      ],
+      "limits": [
+        {
+          "text": "An answer with another name, or with none, is used too. In Claude Code the hook then counts as failed.",
+          "requirement": "PHIO-07"
+        }
       ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#subagentstop-input"
@@ -872,9 +951,15 @@
     {
       "id": "hook.output.UserPromptExpansion.additionalContext",
       "capability": "Gives Claude a text beside the prompt that a typed command became.",
-      "state": "shipped",
+      "state": "shipped-with-limit",
       "scenarios": [
         "features/hook/prompt-expansion.feature :: An expansion hook's context reaches the model after the expanded command"
+      ],
+      "limits": [
+        {
+          "text": "A skill or command that the user queues for the end of a run loses the text, because Pi expands it before it queues it.",
+          "requirement": "PLDG-07"
+        }
       ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#userpromptexpansion-decision-control"
@@ -882,10 +967,16 @@
     {
       "id": "hook.output.UserPromptExpansion.hookEventName",
       "capability": "Names `UserPromptExpansion` as the event that the answer is for, beside a field such as `suppressOriginalPrompt`.",
-      "state": "shipped",
+      "state": "shipped-with-limit",
       "scenarios": [
         "features/hook/prompt-expansion.feature :: An expansion hook's context reaches the model after the expanded command",
         "features/hook/prompt-expansion.feature :: An expansion hook that blocks with suppressOriginalPrompt leaves the typed command out of the notice"
+      ],
+      "limits": [
+        {
+          "text": "An answer with another name, or with none, is used too. In Claude Code the hook then counts as failed. Only `suppressOriginalPrompt` needs the right name.",
+          "requirement": "PHIO-07"
+        }
       ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#userpromptexpansion-decision-control"
@@ -917,7 +1008,11 @@
       ],
       "limits": [
         {
-          "text": "A prompt that the user queues for the end of a run loses the text in four rare cases: the hook still runs when the run ends, the prompt comes after the last turn has ended, a tool ends the run, or Pi's setting `followUpMode` is `all`.",
+          "text": "A prompt that the user queues for the end of a run loses the text in these cases: the hook still runs when the run ends, the prompt comes after the last turn has ended, a tool ends the run, or Pi's setting `followUpMode` is `all`.",
+          "requirement": "PLDG-07"
+        },
+        {
+          "text": "A skill or command that the user queues for the end of a run always loses the text.",
           "requirement": "PLDG-07"
         }
       ],
@@ -927,9 +1022,15 @@
     {
       "id": "hook.output.UserPromptSubmit.hookEventName",
       "capability": "Names `UserPromptSubmit` as the event that the answer is for, beside its `additionalContext`.",
-      "state": "shipped",
+      "state": "shipped-with-limit",
       "scenarios": [
         "features/hook/additional-context.feature :: A prompt hook's additional context reaches the model beside the prompt"
+      ],
+      "limits": [
+        {
+          "text": "An answer with another name, or with none, is used too. In Claude Code the hook then counts as failed. Only `suppressOriginalPrompt` needs the right name.",
+          "requirement": "PHIO-07"
+        }
       ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#userpromptsubmit-decision-control"
