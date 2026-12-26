@@ -10550,7 +10550,7 @@ describe("checked plugins", () => {
     });
   }
 
-  test("PBO-02: names the plugins of a running batch and refuses a second operation", async () => {
+  test("PBO-02: names the plugin that a batch installs and refuses a second operation", async () => {
     // arrange
     const go = delayedCommand();
     const view = installer([names("app", "kit", "lib")], [names("lib")], () => go.promise);
@@ -10565,8 +10565,11 @@ describe("checked plugins", () => {
     await setImmediate();
 
     // assert
-    assert.match(running, /‹ Install · 2 plugins\n[\s\S]*\nInstalling 2 plugins…\n/u);
-    assert.match(refused, /\nStill installing 2 plugins\. Wait for it to finish\.\n/u);
+    assert.match(
+      running,
+      /‹ Install · 2 plugins\n[\s\S]*\nInstalling app@tools: 0 of 2 done {3}Cancel \^X\n/u,
+    );
+    assert.match(refused, /\nStill installing\. Wait for it to finish\. {3}Cancel \^X\n/u);
     assert.doesNotMatch(form, /‹ Install/u);
     assert.deepStrictEqual(boxes(view), ["❯ [x] ○ lib (available)  @tools  [project]"]);
     assert.match(view.screen(), /✓ Installed 2 plugins\.\n/u);
@@ -10599,23 +10602,174 @@ describe("checked plugins", () => {
     assert.match(view.screen(), /⊘ Nothing installed\. Failed: app, kit\.\n/u);
   });
 
-  test("PBO-02: a batch goes on after its browser closed", async () => {
+  /** Installs of several plugins that each end when a test says so, with what each one got. */
+  function heldBatch(markets: MarketplaceEntry[], after?: MarketplaceEntry[]) {
+    const given: Parameters<PluginBrowserOptions["perform"]>[] = [];
+    let go = delayedCommand();
+    const view = installer(markets, after, (...args) => {
+      given.push(args);
+      go = delayedCommand();
+      return go.promise;
+    });
+    const finish = async (changes: Partial<BrowserResult> = {}) => {
+      go.resolve(outcome({ outcome: { kind: "installed" }, ...changes }));
+      await setImmediate();
+      await setImmediate();
+      return view.screen();
+    };
+
+    return { view, finish, given, ran: () => given.map(([{ plugin: name }]) => name) };
+  }
+
+  const cancelKey = "\x18";
+  const three = names("app", "kit", "lib");
+  const toThree = [" ", down, " ", down, " ", "i", enter];
+  const failed = { success: false, reload: false, outcome: { kind: "failed" } } as const;
+
+  test("PBL-05: a batch counts what is done and has a Cancel until its last plugin", async () => {
     // arrange
-    const go = delayedCommand();
-    const view = installer([names("app", "kit")], [names("lib")], () => go.promise);
+    const { view, finish, given, ran } = heldBatch([three], [names()]);
+    view.session.changed();
 
     // act
-    await view.press(" ", down, " ", "i", enter, closeInput);
-    go.resolve(outcome({ outcome: { kind: "installed" } }));
-    await setImmediate();
-    await setImmediate();
+    const first = await view.press(...toThree);
+    const refused = [await view.press(enter), await view.press(reloadKey)];
+    const second = await finish(failed);
+    const moved = await view.press(up);
+    const last = await finish();
+    const held = await view.press(cancelKey);
+    const still = [await view.press(down, enter), await view.press(reloadKey)];
+    const ended = await finish();
 
     // assert
+    assert.match(first, /\nInstalling app@tools: 0 of 3 done {3}Cancel \^X\n/u);
+    for (const screen of [...refused, second]) {
+      assert.match(screen, /\nStill installing\. Wait for it to finish\. {3}Cancel \^X\n/u);
+    }
+
+    assert.match(moved, /\nInstalling kit@tools: 1 of 3 done {3}Cancel \^X\n/u);
+    assert.match(last, /\nInstalling lib@tools: 2 of 3 done\n/u);
+    assert.equal(held, last);
+    for (const screen of still) {
+      assert.match(screen, /\nStill installing 3 plugins\. Wait for it to finish\.\n/u);
+    }
+
+    assert.doesNotMatch([last, ...still].join("\n"), /\^X/u);
+    assert.match(ended, /⊘ Installed 2 plugins\. Failed: app\./u);
+    assert.deepStrictEqual(ran(), ["app", "kit", "lib"]);
     assert.deepStrictEqual(
-      changes(view).map(({ plugin: name }) => name),
-      ["app", "kit"],
+      given.map(([, , control]) => control),
+      [undefined, undefined, undefined],
     );
-    assert.deepStrictEqual(linesOf(view), [["Installed 2 plugins."]]);
+  });
+
+  test("PBL-05: a plugin that needs Partial does not count as one that is left", async () => {
+    // arrange
+    const some = plugin({ name: "some", status: "partially-available" });
+    const { view, finish } = heldBatch([market([plugin({ name: "app" }), some])], [names("some")]);
+
+    // act
+    const running = await view.press(" ", down, " ", "i", end, enter);
+    const ended = await finish();
+
+    // assert
+    assert.match(running, /\nInstalling app@tools: 0 of 1 done\n/u);
+    assert.match(ended, /✓ Installed app\. Needs Partial: some\./u);
+  });
+
+  for (const { title, cancel } of [
+    { title: "Ctrl+X", cancel: (view: View) => view.press(cancelKey) },
+    {
+      title: "a click on Cancel",
+      cancel: (view: View) => Promise.resolve(click(view, "Cancel ^X")),
+    },
+  ]) {
+    test("PBL-05: " + title + " stops a batch before its next plugin", async () => {
+      // arrange
+      const { view, finish, ran } = heldBatch([three], [names("kit", "lib")]);
+      await view.press(...toThree);
+
+      // act
+      const canceling = await cancel(view);
+      const refused = await view.press(enter);
+      const ended = await finish();
+
+      // assert
+      for (const screen of [canceling, refused]) {
+        assert.match(screen, /\nCanceling…\n/u);
+        assert.doesNotMatch(screen, /\^X/u);
+      }
+
+      assert.deepStrictEqual(ran(), ["app"]);
+      assert.match(ended, /⊘ Installed app\. Not started: kit, lib\./u);
+      assert.match(hintOf(view), /i install 2 ·/u);
+      assert.deepStrictEqual(linesOf(view), [
+        [
+          "Installed app. Not started: kit, lib.",
+          "kit@tools: not started.",
+          "lib@tools: not started.",
+        ],
+      ]);
+    });
+  }
+
+  test("PBL-05: a stop after which nothing was installed keeps the form", async () => {
+    // arrange
+    const { view, finish, ran } = heldBatch([three], [three]);
+    await view.press(...toThree, cancelKey);
+
+    // act
+    const ended = await finish(failed);
+
+    // assert
+    assert.deepStrictEqual(ran(), ["app"]);
+    assert.match(ended, /‹ Install · 3 plugins\n[\s\S]*❯ Install 3 plugins\n/u);
+    assert.match(ended, /⊘ Canceled\. Failed: app\. Not started: kit, lib\./u);
+  });
+
+  test("PBL-05: closing the browser lets the running plugin end and starts no other", async () => {
+    // arrange
+    const { view, finish, ran } = heldBatch([three]);
+    await view.press(...toThree, closeInput);
+    const next = setup([three], { session: view.session, perform: answer });
+    const running = next.screen();
+
+    // act
+    await finish();
+
+    // assert
+    assert.match(running, /\nCanceling…\n/u);
+    assert.deepStrictEqual(ran(), ["app"]);
+    assert.match(next.screen(), /⊘ Installed app\. Not started: kit, lib\./u);
+    assert.deepStrictEqual(linesOf(view), [
+      [
+        "Installed app. Not started: kit, lib.",
+        "kit@tools: not started.",
+        "lib@tools: not started.",
+      ],
+    ]);
+  });
+
+  test("PBL-05: a batch goes on when a browser above it closes, whose Cancel stops it", async () => {
+    // arrange
+    const { view, finish, ran } = heldBatch([three], [names("lib")]);
+    await view.press(...toThree);
+    const open = () => setup([three], { session: view.session, perform: answer });
+
+    // act
+    await open().press(closeInput);
+    await finish();
+    const running = await open().press(down);
+    await open().press(cancelKey);
+    await finish();
+
+    // assert
+    assert.match(running, /\nInstalling kit@tools: 1 of 3 done {3}Cancel \^X\n/u);
+    assert.deepStrictEqual(ran(), ["app", "kit"]);
+    assert.deepStrictEqual(
+      linesOf(view).map(([line]) => line),
+      ["Installed 2 plugins. Not started: lib."],
+    );
   });
 
   for (const { title, isRead, leave } of [

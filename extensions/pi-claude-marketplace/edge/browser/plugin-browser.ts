@@ -756,8 +756,8 @@ export class PluginBrowser {
     this.endNotice();
     this.closed = true;
     this.epoch++;
-    // PBO-03: only the user of this browser asked for its fetch. That of a browser
-    // below it goes on.
+    // PBO-03: only the user of this browser asked for its operation. That of a
+    // browser below it goes on.
     if (session.work === this.own) {
       this.cancelWork();
     }
@@ -1522,8 +1522,19 @@ export class PluginBrowser {
     };
     const subject = { target: this.batchName(form), place, from: undefined };
     this.begin(command, subject, async (work) => {
+      const control = new AbortController();
       work.isRunning = true;
-      const ends = await runBatch(steps, this.options.perform);
+      const ends = await runBatch(steps, {
+        // The signal is for the run alone. A command with a control is a fetch.
+        perform: (change, check) => this.options.perform(change, check),
+        signal: control.signal,
+        onStart: (progress) => {
+          // While the last plugin installs, nothing is left to stop.
+          work.cancel = progress.done + 1 < progress.total ? control : undefined;
+          work.progress = progress;
+          this.renderOpen();
+        },
+      });
       const end = batchText(ends, scope, place);
       const reload = ends.some((member) => member.reload);
       const [unchecked, installed] = [uncheckedBy(ends), installedBy(ends)];
@@ -1976,7 +1987,7 @@ export class PluginBrowser {
       this.options.tui.requestRender();
     }
   }
-  /** Stops a running fetch. Returns whether there was one that nobody had stopped yet. */
+  /** Stops a running fetch or batch. Returns whether there was one that nobody had stopped yet. */
   private cancelWork(): boolean {
     const { work } = this;
     if (!work?.cancel) {

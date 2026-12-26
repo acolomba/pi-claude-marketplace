@@ -13,6 +13,8 @@ import {
   startScope,
   uncheckedBy,
   type BatchEnd,
+  type BatchRun,
+  type BatchStep,
 } from "../../../extensions/pi-claude-marketplace/edge/browser/batch.ts";
 
 import type {
@@ -293,6 +295,16 @@ function result(changes: Partial<BrowserResult> = {}): BrowserResult {
 
 const project = market("project", [app, kit, plugin("lib"), plugin("far")]);
 
+/** Runs a batch that nobody stops, unless `changes` say it. */
+function runAll(
+  steps: readonly BatchStep[],
+  perform: BatchRun["perform"],
+  changes: Partial<BatchRun> = {},
+): Promise<readonly BatchEnd[]> {
+  const { signal } = new AbortController();
+  return runBatch(steps, { perform, signal, onStart: () => undefined, ...changes });
+}
+
 describe("runBatch", () => {
   test("PBL-05: runs one install after the other, in the order of the members", async () => {
     // arrange
@@ -300,7 +312,7 @@ describe("runBatch", () => {
     const steps = planBatch([project], [app, kit], chosen);
 
     // act
-    await runBatch(steps, async (command, { target, source }) => {
+    await runAll(steps, async (command, { target, source }) => {
       events.push("start " + command.plugin);
       assert.deepStrictEqual([target, source], ["project", project]);
       await setImmediate();
@@ -333,7 +345,7 @@ describe("runBatch", () => {
       const seen: unknown[] = [];
 
       // act
-      await runBatch(steps, ({ plugin: name }, check) => {
+      await runAll(steps, ({ plugin: name }, check) => {
         seen.push([name, check.isAdded]);
         return Promise.resolve(name === "app" ? first : result());
       });
@@ -353,7 +365,7 @@ describe("runBatch", () => {
     const markets = [market("project", [plugin("app", { status: "partially-available" }), kit])];
 
     // act
-    const ends = await runBatch(planBatch(markets, [app, kit], chosen), (command) => {
+    const ends = await runAll(planBatch(markets, [app, kit], chosen), (command) => {
       calls.push(command.plugin);
       return Promise.resolve(result());
     });
@@ -484,7 +496,7 @@ describe("runBatch", () => {
         const steps = planBatch([project], [app, kit], chosen);
 
         // act
-        const ends = await runBatch(steps, ({ plugin: name }) =>
+        const ends = await runAll(steps, ({ plugin: name }) =>
           Promise.resolve(name === "app" ? first : result()),
         );
 
@@ -514,7 +526,7 @@ describe("runBatch", () => {
     const steps = planBatch([project], [app, kit], chosen);
 
     // act
-    const ends = await runBatch(steps, ({ plugin: name }) =>
+    const ends = await runAll(steps, ({ plugin: name }) =>
       name === "app" ? Promise.reject(new Error("private")) : Promise.resolve(result()),
     );
 
@@ -523,6 +535,112 @@ describe("runBatch", () => {
       ends.map(({ kind, lines }) => [kind, ...lines]),
       [["failed", "app@tools: Command failed unexpectedly."], ["installed"]],
     );
+  });
+
+  test("PBL-05: counts the members that are done, and leaves out one that needs Partial", async () => {
+    // arrange
+    const part = plugin("part", { status: "partially-available" });
+    const steps = planBatch(
+      [market("project", [app, part, kit]), extras("project")],
+      [app, part, kit, lint],
+      chosen,
+    );
+    const seen: unknown[] = [];
+    const perform = (...args: Parameters<BatchRun["perform"]>) => {
+      seen.push(args.length);
+      return Promise.resolve(
+        args[0].plugin === "kit"
+          ? result({ success: false, outcome: { kind: "failed" } })
+          : result(),
+      );
+    };
+
+    // act
+    await runAll(steps, perform, { onStart: (progress) => seen.push(progress) });
+
+    // assert
+    assert.deepStrictEqual(seen, [
+      { current: "app@tools", done: 0, total: 3 },
+      2,
+      { current: "kit@tools", done: 1, total: 3 },
+      2,
+      { current: "lint@extras", done: 2, total: 3 },
+      2,
+    ]);
+  });
+
+  for (const { title, stopAt, first, kinds } of [
+    {
+      title: "before the first member",
+      stopAt: undefined,
+      first: result(),
+      kinds: ["not-started", "needs-partial", "not-started"],
+    },
+    {
+      title: "during a member that installs",
+      stopAt: "app",
+      first: result(),
+      kinds: ["installed", "needs-partial", "not-started"],
+    },
+    {
+      title: "during a member that fails",
+      stopAt: "app",
+      first: result({ success: false, reload: false, outcome: { kind: "failed" } }),
+      kinds: ["failed", "needs-partial", "not-started"],
+    },
+    {
+      title: "during the last member",
+      stopAt: "kit",
+      first: result(),
+      kinds: ["installed", "needs-partial", "installed"],
+    },
+  ] as const) {
+    test("PBL-05: a stop " + title + " starts no other member", async () => {
+      // arrange
+      const part = plugin("part", { status: "partially-available" });
+      const steps = planBatch([market("project", [app, part, kit])], [app, part, kit], chosen);
+      const control = new AbortController();
+      if (!stopAt) {
+        control.abort();
+      }
+
+      // act
+      const ends = await runAll(
+        steps,
+        ({ plugin: name }) => {
+          if (name === stopAt) {
+            control.abort();
+          }
+
+          return Promise.resolve(name === "app" ? first : result());
+        },
+        { signal: control.signal },
+      );
+
+      // assert
+      assert.deepStrictEqual(
+        ends.map(({ kind }) => kind),
+        kinds,
+      );
+    });
+  }
+
+  test("PBL-05: a member that did not start says so in the message", async () => {
+    // act
+    const ends = await runAll(planBatch([project], [app], chosen), () => assert.fail(), {
+      signal: AbortSignal.abort(),
+    });
+
+    // assert
+    assert.deepStrictEqual(ends, [
+      {
+        plugin: { name: "app", marketplace: "tools" },
+        kind: "not-started",
+        reason: "",
+        lines: ["app@tools: not started."],
+        reload: false,
+      },
+    ]);
   });
 });
 
@@ -568,6 +686,12 @@ describe("the plugins of a batch that ended", () => {
       [...ended("unavailable", "app"), ...ended("needs-partial", "kit")],
       ["app"],
       [],
+    ],
+    [
+      "a plugin that did not start stays checked",
+      [...ended("installed", "app"), ...ended("not-started", "kit")],
+      ["app"],
+      ["app"],
     ],
   ] as const) {
     test("TUI-S45: " + title, () => {
@@ -681,6 +805,28 @@ describe("batchText", () => {
       [...ended("needs-partial", "a"), ...ended("unavailable", "c")],
       "",
       "Needs Partial: a. Unavailable: c.",
+      true,
+    ],
+    [
+      [...ended("installed", "app"), ...ended("not-started", "a", "b", "c", "d")],
+      " in Project scope",
+      "Installed app in Project scope. Not started: a, b, c and 1 more.",
+      true,
+    ],
+    [
+      [
+        ...ended("failed", "app"),
+        ...ended("needs-partial", "kit"),
+        ...ended("not-started", "lint"),
+      ],
+      "",
+      "Canceled. Failed: app. Needs Partial: kit. Not started: lint.",
+      true,
+    ],
+    [
+      [...ended("already installed", "app"), ...ended("not-started", "kit")],
+      "",
+      "Canceled. Already installed: app. Not started: kit.",
       true,
     ],
     [

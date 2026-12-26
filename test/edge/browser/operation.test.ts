@@ -182,6 +182,35 @@ test("PBO-02: a long name in the row of a fetch gives way to the count", () => {
   assert.ok(visibleWidth(row) <= 45);
 });
 
+for (const { width, current = "app@tools", cancel, row, still } of [
+  {
+    width: 57,
+    cancel: undefined,
+    row: "Installing app@tools: 2 of 3 done",
+    still: "Still installing 3 plugins. Wait for it to finish.",
+  },
+  {
+    width: 45,
+    current: longName + "@tools",
+    cancel: new AbortController(),
+    row: "Installing a-plugin-with-a-very…: 2 of 3 done",
+    still: "Still installing. Wait for it to finish.",
+  },
+]) {
+  test("PBL-05: a batch says " + row + " and " + still, () => {
+    // arrange
+    const progress = { current, done: 2, total: 3 };
+    const batch = fetchWork({ verb: "Installing", target: "3 plugins", cancel, progress });
+
+    // act
+    const rows = [workRow(batch, width), stillRow(batch, width)].map(stripVTControlCharacters);
+
+    // assert
+    assert.deepStrictEqual(rows, [row, still]);
+    assert.ok(rows.every((shown) => visibleWidth(shown) <= width));
+  });
+}
+
 test("PBO-03: a fetch that can stop asks to wait, and one that stops says only that", () => {
   // arrange
   const progress = { current: "one@gits", done: 0, total: 2 };

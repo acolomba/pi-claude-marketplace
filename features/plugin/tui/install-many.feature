@@ -790,3 +790,149 @@ Feature: Plugin TUI install many
     Then the installation record of the project scope holds these plugins:
       | id        | version | enabled |
       | lib@tools | 1.0.0   | true    |
+
+  Scenario: The row above the hints counts the plugins that are done
+    Given the git repository "one" holds these plugins:
+      | name  | version | path |
+      | one   | 1.0.0   |      |
+    Given the git repository "two" holds these plugins:
+      | name  | version | path |
+      | two   | 1.0.0   |      |
+    Given the git repository "three" holds these plugins:
+      | name  | version | path |
+      | three | 1.0.0   |      |
+    Given the marketplace "gits" is published as a dir source
+    Given the marketplace "gits" offers these plugins from git repositories:
+      | name  | source kind | repository | pinned |
+      | one   | github      | one        | false  |
+      | two   | github      | two        | false  |
+      | three | github      | three      | false  |
+    Given the marketplace "gits" is added to the project scope
+    Given the git host holds its answer for the plugin "three"
+    Given the git host holds its answer for the plugin "two"
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Space Down Space Down Space i" in the plugin browser
+    When the user presses "Enter" while the browser works and sees "Installing three@gits: 1 of 3 done   Cancel ^X"
+    Then the git host is holding a request for "three"
+    Then the browser says "Installing three@gits: 1 of 3 done   Cancel ^X" above its hints
+    When the user presses "Enter" while the browser works and sees "Still installing. Wait for it to finish.   Cancel ^X"
+    When the user presses "Up" while the browser works and sees "Installing three@gits: 1 of 3 done   Cancel ^X"
+    When the git host gives its answer for the plugin "three"
+    Then the plugin browser waits until it says "Installing two@gits: 2 of 3 done"
+    Then the git host is holding a request for "two"
+    When the user presses "Down" while the browser works and sees "Installing two@gits: 2 of 3 done"
+    When the user presses "Enter" while the browser works and sees "Still installing 3 plugins. Wait for it to finish."
+    When the user presses "Ctrl+X" while the browser works and sees "Installing two@gits: 2 of 3 done"
+    When the git host gives its answer for the plugin "two"
+    Then the plugin browser waits until it says "✓ Installed 3 plugins."
+    Then the plugin browser shows these rows:
+      """
+      No plugins to install. Ctrl+F shows installed and unavailable plugins.
+      ✓ Installed 3 plugins.
+      Changes applied. Reload now ^R
+      """
+    Then the installation record of the project scope holds these plugins:
+      | id         | version | enabled |
+      | one@gits   | 1.0.0   | true    |
+      | three@gits | 1.0.0   | true    |
+      | two@gits   | 1.0.0   | true    |
+
+  Scenario: Cancel stops a batch before the next plugin
+    Given the git repository "one" holds these plugins:
+      | name  | version | path |
+      | one   | 1.0.0   |      |
+    Given the git repository "two" holds these plugins:
+      | name  | version | path |
+      | two   | 1.0.0   |      |
+    Given the git repository "three" holds these plugins:
+      | name  | version | path |
+      | three | 1.0.0   |      |
+    Given the marketplace "gits" is published as a dir source
+    Given the marketplace "gits" offers these plugins from git repositories:
+      | name  | source kind | repository | pinned |
+      | one   | github      | one        | false  |
+      | two   | github      | two        | false  |
+      | three | github      | three      | false  |
+    Given the marketplace "gits" is added to the project scope
+    Given the git host holds its answer for the plugin "three"
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Space Down Space Down Space i" in the plugin browser
+    When the user presses "Enter" while the browser works and sees "Installing three@gits: 1 of 3 done   Cancel ^X"
+    Then the git host is holding a request for "three"
+    Then the git host receives these requests:
+      | method | path                                              | status  |
+      | GET    | /acme/one.git/info/refs?service=git-upload-pack   | 200     |
+      | POST   | /acme/one.git/git-upload-pack                     | 200     |
+      | POST   | /acme/one.git/git-upload-pack                     | 200     |
+      | GET    | /acme/three.git/info/refs?service=git-upload-pack | pending |
+    When the user presses "Ctrl+X" while the browser works and sees "Canceling…"
+    When the user presses "Enter" while the browser works and sees "Canceling…"
+    When the git host gives its answer for the plugin "three"
+    Then the plugin browser waits until it says "⊘ Installed 2 plugins. Not started: two."
+    Then the plugin browser shows these boxes:
+      """
+      ❯ [x] ◌ two (remote)  @gits  [project]
+      """
+    Then the plugin browser shows these hints:
+      """
+      ↑ ↓ navigate · Space deselect · i install 1 · Enter details · type to search
+      ← → tabs · Esc close
+      """
+    Then the installation record of the project scope holds these plugins:
+      | id         | version | enabled |
+      | one@gits   | 1.0.0   | true    |
+      | three@gits | 1.0.0   | true    |
+    Then the project scope stages these skills and prompts:
+      | kind  | name        |
+      | skill | one-skill   |
+      | skill | three-skill |
+
+  Scenario: Closing the browser lets the running plugin finish and starts no other
+    Given the git repository "one" holds these plugins:
+      | name  | version | path |
+      | one   | 1.0.0   |      |
+    Given the git repository "two" holds these plugins:
+      | name  | version | path |
+      | two   | 1.0.0   |      |
+    Given the git repository "three" holds these plugins:
+      | name  | version | path |
+      | three | 1.0.0   |      |
+    Given the marketplace "gits" is published as a dir source
+    Given the marketplace "gits" offers these plugins from git repositories:
+      | name  | source kind | repository | pinned |
+      | one   | github      | one        | false  |
+      | two   | github      | two        | false  |
+      | three | github      | three      | false  |
+    Given the marketplace "gits" is added to the project scope
+    Given the git host holds its answer for the plugin "three"
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Space Down Space Down Space i" in the plugin browser
+    When the user presses "Enter" while the browser works and sees "Installing three@gits: 1 of 3 done   Cancel ^X"
+    Then the git host is holding a request for "three"
+    When the user presses "Ctrl+C" in the plugin browser
+    Then the plugin picker is closed without a duplicate notice
+    When the git host gives its answer for the plugin "three"
+    When the user runs "/claude:plugin list --installed" in the same terminal after closing the plugin picker
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    Then the plugin browser shows these rows:
+      """
+      ❯ ◌ two (remote)  @gits  [project]
+      1\u20131 of 1   Changes applied. Reload now ^R
+      """
+    Then the installation record of the project scope holds these plugins:
+      | id         | version | enabled |
+      | one@gits   | 1.0.0   | true    |
+      | three@gits | 1.0.0   | true    |
+    When the user presses "Right Right Right Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Message
+      Installed 2 plugins. Not started: two.
+      two@gits: not started.
+      Scope: [project]
+      /claude:plugin install one@gits --scope project
+      /claude:plugin install three@gits --scope project
+      /claude:plugin install two@gits --scope project
+      ❯ Dismiss message
+      Changes applied. Reload now ^R
+      """

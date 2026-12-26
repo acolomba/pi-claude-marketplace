@@ -74,7 +74,8 @@ export type ArmedStatus = (typeof ARMED_STATUSES)[number];
  * How an armed repository fails until it is disarmed or the host is reset
  * (HOST-03): it answers an error status, drops the connection on every
  * request, answers 401 to every request that does not carry one user and
- * password, answers 302 to a location, or holds the response open. A
+ * password, answers 302 to a location, or holds the response open. A `hold`
+ * arm answers what it held once the repository is disarmed. A
  * `refuse-sha-want` arm serves the repository with protocol v0 and no SHA
  * wants, so a fetch of a commit by its SHA fails and a caller can drive its
  * fallback, while a clone and a fetch of a ref still serve (SG-HRN-02).
@@ -263,7 +264,7 @@ function basicAuthorization(user: string, password: string): string {
  * CGI serves it under the refuse policy.
  */
 function failArmed(
-  arm: GitHostArm,
+  arm: Exclude<GitHostArm, { readonly kind: "hold" }>,
   logged: LoggedRequest,
   req: IncomingMessage,
   res: ServerResponse,
@@ -273,8 +274,6 @@ function failArmed(
     case "drop":
       logged.status = "dropped";
       req.socket.destroy();
-      return true;
-    case "hold":
       return true;
     case "hold-git-body": {
       res.writeHead(200, { "Content-Type": "application/x-git-upload-pack-advertisement" });
@@ -395,6 +394,8 @@ export class HttpsGitHost {
   private readonly log: LoggedRequest[] = [];
   private readonly children = new Set<ChildProcess>();
   private readonly arms = new Map<string, GitHostArm>();
+  /** The requests that a `hold` arm keeps, each as what serves it. */
+  private held: { readonly served: string; readonly serve: () => void }[] = [];
   private readonly files = new Map<string, Buffer>();
   private readonly requestWaiters = new Set<() => void>();
   private readonly requestStatusWaiters = new Set<() => void>();
@@ -487,11 +488,20 @@ export class HttpsGitHost {
   }
 
   /**
-   * Disarms the repository `directory` of `owner`, so it serves again, and
-   * returns whether it was armed.
+   * Disarms the repository `directory` of `owner`, so it serves again and
+   * answers what a `hold` arm kept, and returns whether it was armed.
    */
   disarm(directory: string, owner = DEFAULT_OWNER): boolean {
-    return this.arms.delete(repositoryKey(directory, owner));
+    const wasArmed = this.arms.delete(repositoryKey(directory, owner));
+    const isHeld = ({ served }: { readonly served: string }) =>
+      armFor(this.arms, served)?.kind === "hold";
+    const free = this.held.filter((request) => !isHeld(request));
+    this.held = this.held.filter(isHeld);
+    for (const { serve } of free) {
+      serve();
+    }
+
+    return wasArmed;
   }
 
   /** Returns the current counts, which open a window for `requestsSince()`. */
@@ -590,6 +600,7 @@ export class HttpsGitHost {
   async reset(): Promise<void> {
     await this.killChildren();
     this.arms.clear();
+    this.held = [];
     this.files.clear();
     this.log.splice(0);
     this.connections = 0;
@@ -667,10 +678,32 @@ export class HttpsGitHost {
     }
 
     const arm = armFor(this.arms, served);
+    if (arm?.kind === "hold") {
+      const serve = () => {
+        this.serve(logged, req, res, served);
+      };
+
+      this.held.push({ served, serve });
+      res.on("close", () => {
+        this.held = this.held.filter((request) => request.serve !== serve);
+      });
+      return;
+    }
+
     if (arm !== undefined && failArmed(arm, logged, req, res, served)) {
       return;
     }
 
+    this.serve(logged, req, res, served, arm);
+  }
+
+  private serve(
+    logged: LoggedRequest,
+    req: IncomingMessage,
+    res: ServerResponse,
+    served: string,
+    arm?: GitHostArm,
+  ): void {
     const file = logged.method === "GET" ? this.files.get(served) : undefined;
     if (file !== undefined) {
       answerFile(logged, file, res);

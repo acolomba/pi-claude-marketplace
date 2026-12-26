@@ -7,7 +7,7 @@ import { chosenOptions, type InstallOptions, needsPartial } from "./install-form
 import { installScopes, same } from "./retry.ts";
 
 import type { Scope } from "../../shared/types.ts";
-import type { FetchEnd } from "./operation.ts";
+import type { FetchEnd, Progress } from "./operation.ts";
 import type {
   BrowserResult,
   MarketplaceEntry,
@@ -123,7 +123,14 @@ export function planBatch(
 /** How the install of one member ended. */
 export interface BatchEnd {
   readonly plugin: PluginName;
-  readonly kind: "installed" | "already installed" | "failed" | "needs-partial" | "unavailable";
+  readonly kind:
+    | "installed"
+    | "already installed"
+    | "failed"
+    | "needs-partial"
+    | "unavailable"
+    /** The user stopped the batch before it. */
+    | "not-started";
   /** Why its row says that it was not installed. Empty without such a row. */
   readonly reason: string;
   /** What its message says about it. */
@@ -149,6 +156,7 @@ function memberLines(
     failed: [failure?.reason ? failure.reason + "." : text],
     "needs-partial": ["needs Partial" + why],
     unavailable: ["unavailable" + why],
+    "not-started": ["not started" + why],
   }[kind];
   return [
     ...own.map((line) => lead + line),
@@ -166,27 +174,51 @@ function endOf(plugin: PluginName, result: BrowserResult): BatchEnd {
   return { plugin, kind, reason: failure?.reason ?? "", lines, reload };
 }
 
+/** The end of a member that runs no command. */
+function idleEnd(plugin: PluginName, kind: "needs-partial" | "not-started"): BatchEnd {
+  return {
+    plugin,
+    kind,
+    reason: "",
+    lines: memberLines(plugin, kind, { text: "" }),
+    reload: false,
+  };
+}
+
+/** What the run of a batch works with. */
+export interface BatchRun {
+  readonly perform: (command: PluginChange, check: OfferCheck) => Promise<BrowserResult>;
+  /**
+   * Stops the batch before its next member. It never reaches the running one, which
+   * changes several files under a lock (PBO-03).
+   */
+  readonly signal: AbortSignal;
+  /** Says how far the batch is when a member starts. */
+  readonly onStart: (progress: Progress) => void;
+}
+
 /**
  * Runs the installs one after the other, because two would compete for the lock
  * of one state file. One that fails stops no other and undoes none.
  */
 export async function runBatch(
   steps: readonly BatchStep[],
-  perform: (command: PluginChange, check: OfferCheck) => Promise<BrowserResult>,
+  { perform, signal, onStart }: BatchRun,
 ): Promise<readonly BatchEnd[]> {
   const ends: BatchEnd[] = [];
+  const total = steps.filter(({ lacksPartial }) => !lacksPartial).length;
+  let done = 0;
   // The first install declares the marketplace in its own configuration, and one into
   // Project takes the marketplace of User along (D-MF-04).
   const added = new Set<string>();
   for (const { command, check, lacksPartial } of steps) {
     const plugin = { name: command.plugin, marketplace: command.marketplace };
-    if (lacksPartial) {
-      const kind = "needs-partial";
-      const lines = memberLines(plugin, kind, { text: "" });
-      ends.push({ plugin, kind, reason: "", lines, reload: false });
+    if (lacksPartial || signal.aborted) {
+      ends.push(idleEnd(plugin, lacksPartial ? "needs-partial" : "not-started"));
       continue;
     }
 
+    onStart({ current: clean(plugin.name + "@" + plugin.marketplace), done, total });
     const unexpected = { text: "Command failed unexpectedly.", info: undefined };
     // eslint-disable-next-line no-await-in-loop -- The installs share the state lock of a scope.
     const result = await perform(
@@ -199,6 +231,7 @@ export async function runBatch(
     }));
     const end = endOf(plugin, result);
     ends.push(end);
+    done += 1;
     if (end.kind === "installed") {
       added.add(plugin.marketplace);
     }
@@ -266,15 +299,18 @@ function shortText(ends: readonly BatchEnd[], scope: Scope): string | undefined 
 export function batchText(ends: readonly BatchEnd[], scope: Scope, place: string): FetchEnd {
   const installed = pluginsOf(ends, "installed");
   const failed = pluginsOf(ends, "failed");
+  const notStarted = pluginsOf(ends, "not-started");
+  const nothing = notStarted.length ? "Canceled." : "Nothing installed.";
   const what = installed.length === 1 ? listOf(installed) : String(installed.length) + " plugins";
   const groups = [
     ["Already installed", pluginsOf(ends, "already installed")],
     ["Failed", failed],
     ["Needs Partial", pluginsOf(ends, "needs-partial")],
     ["Unavailable", pluginsOf(ends, "unavailable")],
+    ["Not started", notStarted],
   ] as const;
   const text = [
-    installed.length ? "Installed " + what + place + "." : "Nothing installed.",
+    installed.length ? "Installed " + what + place + "." : nothing,
     ...groups
       .filter(([, plugins]) => plugins.length)
       .map(([label, plugins]) => label + ": " + listOf(plugins) + "."),
@@ -282,6 +318,6 @@ export function batchText(ends: readonly BatchEnd[], scope: Scope, place: string
   return {
     text: shortText(ends, scope) ?? text,
     causes: ends.flatMap(({ lines }) => lines),
-    isError: !installed.length || failed.length > 0,
+    isError: !installed.length || failed.length + notStarted.length > 0,
   };
 }

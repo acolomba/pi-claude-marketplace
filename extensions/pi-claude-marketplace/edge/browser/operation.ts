@@ -16,7 +16,10 @@ export const words = {
   fetch: { now: "Fetching", done: "Fetched" },
 } as const;
 
-/** How far a fetch of several plugins is. Only sources that need git count. */
+/**
+ * How far an operation on several plugins is. Of a fetch only the sources that need
+ * git count, and of an install only the plugins that run.
+ */
 export interface Progress {
   readonly current: string;
   readonly done: number;
@@ -41,8 +44,8 @@ export interface Work {
   isRunning?: boolean;
   /**
    * Stops a fetch while its command runs, also the one that an install starts
-   * with. PBO-03: no other command has it, because the others change several
-   * files under a lock.
+   * with, or an install of several plugins before its next one. PBO-03: nothing
+   * stops another command, because it changes several files under a lock.
    */
   cancel?: AbortController | undefined;
   /** Whether the user asked for the stop, and the command has not reported yet. */
