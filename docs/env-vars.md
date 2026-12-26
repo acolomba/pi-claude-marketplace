@@ -351,6 +351,7 @@ One value serves the plugin in both scopes. When the two scopes hold versions th
 The command removes blanks at the ends of a value. It refuses an empty value, a value with a line end, a value with more than 65,536 characters, and a value that is too long for the environment variable of its option (`features/plugin/configure.feature`). For the last limit, see [When a value cannot be used](#when-a-value-cannot-be-used).
 
 - To type a value with a blank, put quotes around it: `title='two words'`.
+- To type a value that holds a quote, put the other kind of quotes around it: `name="O'Brien"`. The command refuses quotes that do not enclose a whole value or a whole pair. A value that holds both kinds needs an edit of the file (`features/plugin/configure.feature`).
 - To remove a saved value, delete its key from the file by hand.
 - If you name one key two times, the last pair counts.
 - If one pair is refused, the command saves none of them.

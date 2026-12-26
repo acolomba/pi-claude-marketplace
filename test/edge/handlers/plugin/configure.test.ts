@@ -25,15 +25,18 @@ const REF_SENTENCE = "The first argument must be a <plugin>@<marketplace> refere
 const PAIR_SENTENCE =
   "Each argument after the plugin reference must be a KEY=VALUE pair. " +
   "Put quotes around a value with spaces.";
+const QUOTE_SENTENCE =
+  "Quotes must enclose a whole value. " +
+  `To type a value that holds a quote, enclose it in the other kind, such as KEY="it's".`;
 
-test("ends each key at its first = and keeps the quoted spaces of a value", async (t) => {
+test("ends each key at its first = and keeps the text of a quoted value or pair", async (t) => {
   // arrange
   const { cwd } = await createHermeticEnvironment(t, "configure-handler-");
   const project = locationsFor("project", cwd);
   const text = { type: "string", title: "Text", description: "A text." };
   const record = {
     ...pluginRecord("/sources/catalog/demo", true),
-    userConfig: { url: text, label: text },
+    userConfig: { url: text, label: text, owner: text, quote: text, size: text },
   };
   await seedState(project.extensionRoot, stateFor("project", "/sources/catalog", { demo: record }));
   const { ctx, notifications, verifyBoundary } = createNotificationBoundary(1, {
@@ -46,7 +49,7 @@ test("ends each key at its first = and keeps the quoted spaces of a value", asyn
 
   // act
   await makeConfigureHandler()(
-    'demo@catalog url=https://a.example/?q=1 label="two words"',
+    `demo@catalog url=https://a.example/?q=1 label="two words" owner="O'Brien" 'quote=say "a=b"' size='3"'`,
     ctx,
     runWithNothingLoaded(),
   );
@@ -63,7 +66,15 @@ test("ends each key at its first = and keeps the quoted spaces of a value", asyn
   assert.deepStrictEqual(written, {
     schemaVersion: 1,
     pluginConfigs: {
-      "demo@catalog": { options: { url: "https://a.example/?q=1", label: "two words" } },
+      "demo@catalog": {
+        options: {
+          url: "https://a.example/?q=1",
+          label: "two words",
+          owner: "O'Brien",
+          quote: 'say "a=b"',
+          size: '3"',
+        },
+      },
     },
   });
   verifyBoundary();
@@ -89,6 +100,19 @@ for (const { label, args, sentence } of [
   },
   { label: "an argument with no =", args: "demo@tools a=b marked", sentence: PAIR_SENTENCE },
   { label: "a pair with no key", args: "demo@tools =marked", sentence: PAIR_SENTENCE },
+  {
+    label: "a quote with no partner",
+    args: "demo@tools a=mark'ed region=eu",
+    sentence: QUOTE_SENTENCE,
+  },
+  {
+    label: "two values with one quote each",
+    args: "demo@tools a=marked's b=other's",
+    sentence: QUOTE_SENTENCE,
+  },
+  { label: "a quoted part of a value", args: 'demo@tools a=mar"ked"', sentence: QUOTE_SENTENCE },
+  { label: "a quoted key", args: "demo@tools 'marked'=b", sentence: QUOTE_SENTENCE },
+  { label: "a quote in the reference", args: "demo@tools' marked", sentence: QUOTE_SENTENCE },
   { label: "a flag before the pairs", args: "demo@tools --marked a=b", sentence: FLAG_SENTENCE },
   { label: "a flag with a value", args: "demo@tools a=b --marked=x", sentence: FLAG_SENTENCE },
   { label: "a flag as the reference", args: "--marked demo@tools a=b", sentence: FLAG_SENTENCE },

@@ -228,11 +228,13 @@ Feature: Plugin usage errors
       | usage        | Usage: /claude:plugin configure <plugin>@<marketplace> KEY=VALUE [KEY=VALUE ...] |
 
     Examples:
-      | arguments                                      | message                                                                                                   |
-      | configure                                      | A <plugin>@<marketplace> reference is required.                                                           |
-      | configure demo mode=slow                       | The first argument must be a <plugin>@<marketplace> reference.                                            |
-      | configure mode=slow@fixtures mode=slow         | The first argument must be a <plugin>@<marketplace> reference.                                            |
-      | configure demo@fixtures                        | At least one KEY=VALUE pair is required.                                                                  |
-      | configure demo@fixtures mode                   | Each argument after the plugin reference must be a KEY=VALUE pair. Put quotes around a value with spaces. |
-      | configure demo@fixtures =slow                  | Each argument after the plugin reference must be a KEY=VALUE pair. Put quotes around a value with spaces. |
-      | configure demo@fixtures --scope user mode=slow | configure takes no flags. Put the plugin reference first, then one or more KEY=VALUE pairs.               |
+      | arguments                                       | message                                                                                                                  |
+      | configure                                       | A <plugin>@<marketplace> reference is required.                                                                          |
+      | configure demo mode=slow                        | The first argument must be a <plugin>@<marketplace> reference.                                                           |
+      | configure mode=slow@fixtures mode=slow          | The first argument must be a <plugin>@<marketplace> reference.                                                           |
+      | configure demo@fixtures                         | At least one KEY=VALUE pair is required.                                                                                 |
+      | configure demo@fixtures mode                    | Each argument after the plugin reference must be a KEY=VALUE pair. Put quotes around a value with spaces.                |
+      | configure demo@fixtures =slow                   | Each argument after the plugin reference must be a KEY=VALUE pair. Put quotes around a value with spaces.                |
+      | configure demo@fixtures mode=O'Brien region=eu  | Quotes must enclose a whole value. To type a value that holds a quote, enclose it in the other kind, such as KEY="it's". |
+      | configure demo@fixtures mode=Bob's region=Ann's | Quotes must enclose a whole value. To type a value that holds a quote, enclose it in the other kind, such as KEY="it's". |
+      | configure demo@fixtures --scope user mode=slow  | configure takes no flags. Put the plugin reference first, then one or more KEY=VALUE pairs.                              |

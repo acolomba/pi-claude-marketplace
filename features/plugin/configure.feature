@@ -171,6 +171,33 @@ Feature: Plugin configure
 
       """
 
+  Scenario: Configure saves a value that holds a quote (D-PO1-07)
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    When the user runs '/claude:plugin configure demo@fixtures mode="it\'s slow" region=eu'
+    Then the result has these fields:
+      | kind         | cascade |
+      | severity     | info    |
+      | needs reload | true    |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id            | name | status     | reasons | version | scope   |
+      | fixtures         | project           | demo@fixtures | demo | configured |         | 1.0.0   | project |
+    Then the "claude-plugins.json" file of the user scope holds this text:
+      """
+      {
+        "schemaVersion": 1,
+        "pluginConfigs": {
+          "demo@fixtures": {
+            "options": {
+              "mode": "it's slow",
+              "region": "eu"
+            }
+          }
+        }
+      }
+
+      """
+
   Scenario: Configure of a plugin of the project saves in the user's file and leaves the project's files alone (D-PO1-01)
     Given the marketplace "fixtures" is added to the project scope
     Given the user has run "/claude:plugin install demo@fixtures --scope project"

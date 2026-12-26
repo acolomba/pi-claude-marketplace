@@ -6042,7 +6042,7 @@ At least one KEY=VALUE pair is required.
 Usage: /claude:plugin configure <plugin>@<marketplace> KEY=VALUE [KEY=VALUE ...]
 ```
 
-The command checks the line before it reads a file. It has its own sentences for a missing reference, for a first argument that is no reference, for a flag, and for an argument that is no pair. None of them repeats an argument, because an argument can hold a part of a secret (D-PO1-09). Severity `error`.
+The command checks the line before it reads a file. It has its own sentences for a missing reference, for a first argument that is no reference, for a quote that does not enclose a whole value, for a flag, and for an argument that is no pair. None of them repeats an argument, because an argument can hold a part of a secret (D-PO1-09). Severity `error`.
 
 ______________________________________________________________________
 

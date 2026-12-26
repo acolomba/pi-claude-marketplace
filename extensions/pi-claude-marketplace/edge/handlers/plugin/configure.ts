@@ -25,6 +25,13 @@ const PAIR_MISSING = "At least one KEY=VALUE pair is required.";
 const PAIR_REFUSED =
   "Each argument after the plugin reference must be a KEY=VALUE pair. " +
   "Put quotes around a value with spaces.";
+const QUOTE_REFUSED =
+  "Quotes must enclose a whole value. " +
+  `To type a value that holds a quote, enclose it in the other kind, such as KEY="it's".`;
+
+// The quote rule of a typed argument: no quote, or one quoted text that is the
+// whole argument or the whole value after its key.
+const QUOTED_WHOLE = /^(?:[^'"]*|(?:[^'"=]+=)?(?:"[^"]*"|'[^']*'))$/;
 
 interface ConfigureLine extends PluginMarketplaceRef {
   readonly pairs: readonly TypedOption[];
@@ -46,9 +53,16 @@ function refused(message: string): ParsedLine {
 
 /** The parts of the line, or the sentence that refuses it. */
 function parseConfigureLine(args: string): ParsedLine {
-  const [ref, ...rest] = tokenizeArgs(args).map((token) => token.value);
+  const tokens = tokenizeArgs(args);
+  const [ref, ...rest] = tokens.map((token) => token.value);
   if (ref === undefined) {
     return refused(REF_MISSING);
+  }
+
+  // The tokenizer drops every quote, and a quote with no partner takes the
+  // pairs after it, so any other quote would change what is saved.
+  if (!tokens.every(({ start, end }) => QUOTED_WHOLE.test(args.slice(start, end)))) {
+    return refused(QUOTE_REFUSED);
   }
 
   if (ref.startsWith("-") || rest.some((argument) => argument.startsWith("-"))) {
