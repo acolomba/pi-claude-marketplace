@@ -113,7 +113,7 @@ Phase 6 do not depend on the result.
   4. When the store cannot be read or holds a value that the schema refuses, each hook and MCP server that names the option is refused with a reason. The other parts of the plugin work, and the file stays as it was (OPTST-05).
   5. Each of these behaviors has a cucumber scenario that fails without the change.
 
-**Plans**: 2/12 plans executed
+**Plans**: 4/12 plans executed
 
 Plans:
 **Wave 1**
@@ -121,9 +121,9 @@ Plans:
 - [x] 01-02-PLAN.md — The row of a broken config file quotes nothing from it, and the closed sets get `configured` and `invalid options`
 
 **Wave 2** *(blocked on Wave 1 completion)*
-- [ ] 01-03-PLAN.md — A hook that names a refused option does not start, and a skill's own hooks get no option
+- [x] 01-03-PLAN.md — A hook that names a refused option does not start, and a skill's own hooks get no option
 - [ ] 01-04-PLAN.md — `/claude:plugin configure` checks option values and saves them
-- [ ] 01-12-PLAN.md — A hook whose program comes from an option and cannot start shows the option's name and not its value
+- [x] 01-12-PLAN.md — A hook whose program comes from an option and cannot start shows the option's name and not its value
 
 **Wave 3** *(blocked on Wave 2 completion)*
 - [ ] 01-05-PLAN.md — `configure` for a plugin in both scopes and for a disabled plugin, its refusals, and tab completion
@@ -383,7 +383,7 @@ Plans:
 
 | Phase | Plans Complete | Status | Completed |
 | --- | --- | --- | --- |
-| 1. Saved Values in Hooks and MCP Servers | 2/12 | In Progress | - |
+| 1. Saved Values in Hooks and MCP Servers | 4/12 | In Progress | - |
 | 2. Saved Values in Skills, Commands, and Agents | 0/TBD | Not started | - |
 | 3. Install Values and Unset Options | 0/TBD | Not started | - |
 | 4. Secrets File and Lifecycle | 0/TBD | Not started | - |
