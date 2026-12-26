@@ -26,6 +26,7 @@ This page is generated from the ledger files under `parity/`. To change it, edit
 | [Hook handlers](hook-handlers.md) | 30 | 23 | 0 | 0 | 0 | 0 | 44 |
 | [Hook input of prompt and stop events](hook-input-prompts.md) | 8 | 3 | 0 | 0 | 0 | 0 | 24 |
 | [Hook input](hook-input.md) | 15 | 26 | 0 | 0 | 1 | 0 | 23 |
+| [Hook matchers and conditions](hook-matchers.md) | 26 | 18 | 0 | 4 | 0 | 0 | 13 |
 | [Hook output](hook-output.md) | 54 | 24 | 0 | 0 | 0 | 0 | 17 |
 | [How hooks run](hook-running.md) | 39 | 4 | 0 | 2 | 1 | 0 | 30 |
 | [The plugin manifest](manifest.md) | 32 | 5 | 0 | 0 | 2 | 0 | 20 |

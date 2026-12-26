@@ -1,0 +1,381 @@
+{
+  "area": "hook-matchers",
+  "files": [
+    "parity/hook-matchers.json"
+  ],
+  "rows": {
+    "hook.behavior.if-agent-type": {
+      "research": [
+        "IF-20"
+      ]
+    },
+    "hook.behavior.if-bare-tool-name": {
+      "research": [
+        "IF-15"
+      ]
+    },
+    "hook.behavior.if-folder-globs": {
+      "research": [
+        "IF-25"
+      ],
+      "seed": "shipped",
+      "now": "shipped-with-limit PLDG-07",
+      "reason": "The new scenario showed that `**/src/**` does not select a `src` directly in the project folder, and a probe of Claude Code 2.1.358 with no network showed that it selects it there."
+    },
+    "hook.behavior.if-mcp-server": {
+      "research": [
+        "IF-17"
+      ],
+      "seed": "shipped",
+      "now": "open PHRN-01",
+      "reason": "A probe of Claude Code 2.1.358 with no network showed that a rule of only the server selects no call. Our code selects each tool of the server, so the row is a difference and not a shipped capability."
+    },
+    "hook.behavior.if-mcp-tool": {
+      "research": [
+        "IF-16"
+      ],
+      "seed": "shipped",
+      "now": "shipped-with-limit PLDG-07",
+      "reason": "A server that the user adds to pi-mcp-adapter has the adapter's own tool names, as the finished row hook.input.PreToolUse.tool_name says."
+    },
+    "hook.behavior.if-mcp-wildcard": {
+      "research": [
+        "IF-18"
+      ],
+      "settled": "The probe of 2.1.358 ran `mcp__*`, `mcp__srv__ec*`, and `*` as rules: none selected a call. So the row says what Claude Code does and not what the research guessed."
+    },
+    "hook.behavior.if-on-an-event-with-no-tool": {
+      "research": [
+        "IF-02"
+      ],
+      "seed": "shipped",
+      "now": "shipped-with-limit PLDG-07",
+      "reason": "HOOKIFBLANK-01 in BACKLOG.md: a rule of spaces only still runs the hook here, and the probe of 2.1.358 showed that Claude Code holds it back.",
+      "settled": "Read compileIfPredicate in bridges/hooks/if-field/index.ts, the scenario, D-CF5-23, and HOOKIFBLANK-01, and probed 2.1.358 with a rule of spaces and with an empty rule. An empty rule runs the hook in both."
+    },
+    "hook.behavior.if-on-tool-events": {
+      "research": [
+        "IF-01"
+      ]
+    },
+    "hook.behavior.if-rule-that-does-not-parse": {
+      "research": [
+        "IF-24"
+      ],
+      "seed": "shipped",
+      "now": "open PHRN-01",
+      "reason": "A probe of 2.1.358 showed that Claude Code never runs a hook with the rule `Bash(echo` or `Bash(`. Our code runs it on every call, so the seed had the capability the wrong way round."
+    },
+    "hook.behavior.if-tool-parameter": {
+      "research": [
+        "IF-23"
+      ],
+      "settled": "The probe of 2.1.358 ran `Bash(run_in_background:true)` on a call that sets it, and `Grep(output_mode:content)`: neither selected the call. The page of the permission rules gives this form for deny and ask rules only."
+    },
+    "hook.behavior.matcher-exact-name": {
+      "research": [
+        "MA-02"
+      ]
+    },
+    "hook.behavior.matcher-for-a-tool-that-pi-lacks": {
+      "research": [
+        "MA-30"
+      ]
+    },
+    "hook.behavior.matcher-invalid-expression": {
+      "research": [
+        "MA-06"
+      ],
+      "seed": "shipped",
+      "now": "shipped-with-limit PLDG-07",
+      "reason": "The plugin of the scenario installs only with `--partial`, and Claude Code asks for nothing."
+    },
+    "hook.behavior.matcher-list": {
+      "research": [
+        "MA-03"
+      ]
+    },
+    "hook.behavior.matcher-mcp-server-alone": {
+      "research": [
+        "MA-09"
+      ],
+      "seed": "shipped",
+      "now": "shipped-with-limit PLDG-07",
+      "reason": "The new scenario needs `--partial` to install the plugin, and Claude Code asks for nothing."
+    },
+    "hook.behavior.matcher-mcp-tool": {
+      "research": [
+        "MA-07"
+      ],
+      "seed": "shipped",
+      "now": "shipped-with-limit PLDG-07",
+      "reason": "A server that the user adds to pi-mcp-adapter has the adapter's own tool names, as the finished row hook.input.PreToolUse.tool_name says."
+    },
+    "hook.behavior.matcher-plugin-mcp-tool": {
+      "research": [
+        "MA-08"
+      ],
+      "seed": "shipped",
+      "now": "shipped-with-limit D-PG1-08",
+      "reason": "D-PG1-08: a pattern for all tools of a server does not reach a name that pi-mcp-adapter shortened inside the server part."
+    },
+    "hook.behavior.matcher-regular-expression": {
+      "research": [
+        "MA-04"
+      ],
+      "seed": "shipped-with-limit PLDG-07",
+      "now": "shipped-with-limit D-PG1-08 PLDG-07",
+      "reason": "D-PG1-08 adds a limit to the missing time limit of the seed.",
+      "settled": "HOOKMATCHRUN-01 has two effects, so the row has two limits. A probe of 2.1.358 with a pattern that keeps Node busy for more than a minute on the name `Write` ended in less than one second, with the other hooks run. So Claude Code has a bound that we lack. PHRN-01 is about forms, so PLDG-07 stays."
+    },
+    "hook.behavior.matcher-regular-expression-on-session-events": {
+      "research": [
+        "MA-05"
+      ]
+    },
+    "hook.behavior.tool-name-of-an-mcp-tool": {
+      "research": [
+        "TN-10"
+      ],
+      "seed": "shipped",
+      "now": "shipped-with-limit D-MB-08 D-PG1-08 PLDG-07",
+      "reason": "The finished row hook.input.PreToolUse.tool_name has these three limits for the same name."
+    },
+    "hook.behavior.tools-that-the-extension-could-register": {
+      "research": [
+        "TN-90"
+      ]
+    },
+    "hook.if.Agent": {
+      "research": [
+        "IF-19"
+      ],
+      "seed": "shipped",
+      "now": "shipped-with-limit PLDG-07",
+      "reason": "A probe of 2.1.358 showed that the empty rule `Agent()` selects each `Agent` call. Our code selects none."
+    },
+    "hook.if.Bash": {
+      "research": [
+        "IF-06"
+      ],
+      "seed": "shipped",
+      "now": "shipped-with-limit PLDG-07",
+      "reason": "A probe of 2.1.358 showed that the empty rule `Bash()` selects each `Bash` call. Our code selects none."
+    },
+    "hook.if.Edit": {
+      "research": [
+        "IF-10"
+      ],
+      "settled": "Read IF_PREFIX_TARGETS and probed 2.1.358: `Edit(notes/**)` selected the `Edit` call and not the `Write` call. PHRN-01 is about forms that we do not take, and this form is taken for too many tools, so PLDG-07 stays. The limits about `**` and about a folder alone come from the same probe."
+    },
+    "hook.if.Glob": {
+      "research": [
+        "IF-13"
+      ]
+    },
+    "hook.if.Grep": {
+      "research": [
+        "IF-12"
+      ]
+    },
+    "hook.if.Monitor": {
+      "research": [
+        "IF-08"
+      ]
+    },
+    "hook.if.NotebookEdit": {
+      "research": [
+        "IF-14"
+      ]
+    },
+    "hook.if.PermissionDenied": {
+      "research": [
+        "IF-05"
+      ]
+    },
+    "hook.if.PermissionRequest": {
+      "research": [
+        "IF-03"
+      ]
+    },
+    "hook.if.PowerShell": {
+      "research": [
+        "IF-07"
+      ],
+      "thin": "PowerShell is not on the machine, so Claude Code was not probed. The scenario denies the call, so no PowerShell runs."
+    },
+    "hook.if.PreSkillShellCommand": {
+      "research": [
+        "IF-04"
+      ]
+    },
+    "hook.if.Read": {
+      "research": [
+        "IF-09"
+      ],
+      "settled": "Read IF_PREFIX_TARGETS and probed 2.1.358: `Read(notes/**)` selected the `Read` call and not the `Grep` and `Glob` calls in that folder. PLDG-07 stays for the reason in hook.if.Edit.",
+      "thin": "No scenario shows the limit about `Grep`, `Glob`, and `LS`. It comes from the code and from a run of the compiled rule."
+    },
+    "hook.if.Skill": {
+      "research": [
+        "IF-21"
+      ],
+      "settled": "The probe of 2.1.358 ran `Skill(deploy)` on a start of the skill deploy, and it did not select the call. The rule `Skill` did."
+    },
+    "hook.if.Task": {
+      "research": [
+        "IF-19"
+      ],
+      "thin": "The empty rule `Task()` was not probed."
+    },
+    "hook.if.WebFetch": {
+      "research": [
+        "IF-22"
+      ],
+      "settled": "The probe of 2.1.358 ran `WebFetch(domain:example.com)` on a call for that host, and it did not select the call. The rule `WebFetch` did."
+    },
+    "hook.if.Write": {
+      "research": [
+        "IF-11"
+      ],
+      "seed": "shipped",
+      "now": "shipped-with-limit PLDG-07",
+      "reason": "The new scenario and the probe of 2.1.358 showed the two differences of the path patterns that hook.if.Edit has too."
+    },
+    "hook.matcher.ConfigChange": {
+      "research": [
+        "MA-21"
+      ]
+    },
+    "hook.matcher.DirectoryAdded": {
+      "research": [
+        "MA-28"
+      ]
+    },
+    "hook.matcher.Elicitation": {
+      "research": [
+        "MA-29"
+      ]
+    },
+    "hook.matcher.ElicitationResult": {
+      "research": [
+        "MA-29"
+      ]
+    },
+    "hook.matcher.FileChanged": {
+      "research": [
+        "MA-22"
+      ]
+    },
+    "hook.matcher.InstructionsLoaded": {
+      "research": [
+        "MA-24"
+      ]
+    },
+    "hook.matcher.Interrupt": {
+      "research": [
+        "MA-23"
+      ]
+    },
+    "hook.matcher.Notification": {
+      "research": [
+        "MA-17"
+      ],
+      "seed": "shipped",
+      "now": "shipped-with-limit PHEV-12",
+      "reason": "The finished row hook.event.Notification has this limit: only `idle_prompt` comes."
+    },
+    "hook.matcher.PermissionDenied": {
+      "research": [
+        "MA-27"
+      ]
+    },
+    "hook.matcher.PermissionRequest": {
+      "research": [
+        "MA-26"
+      ]
+    },
+    "hook.matcher.PostCompact": {
+      "research": [
+        "MA-12"
+      ]
+    },
+    "hook.matcher.PostModelSwitch": {
+      "research": [
+        "MA-16"
+      ]
+    },
+    "hook.matcher.PreCompact": {
+      "research": [
+        "MA-12"
+      ]
+    },
+    "hook.matcher.PreModelSwitch": {
+      "research": [
+        "MA-20"
+      ]
+    },
+    "hook.matcher.PreSkillShellCommand": {
+      "research": [
+        "MA-25"
+      ]
+    },
+    "hook.matcher.SessionEnd": {
+      "research": [
+        "MA-11"
+      ],
+      "seed": "shipped",
+      "now": "shipped-with-limit PLDG-09",
+      "reason": "The finished row hook.input.SessionEnd.reason has these two limits for the value that the matcher reads."
+    },
+    "hook.matcher.SessionStart": {
+      "research": [
+        "MA-10"
+      ]
+    },
+    "hook.matcher.Setup": {
+      "research": [
+        "MA-19"
+      ]
+    },
+    "hook.matcher.Stop": {
+      "research": [
+        "MA-18"
+      ]
+    },
+    "hook.matcher.StopFailure": {
+      "research": [
+        "MA-13"
+      ],
+      "seed": "shipped",
+      "now": "shipped-with-limit PHIO-02",
+      "reason": "The finished row hook.input.StopFailure.error has these two limits for the value that the matcher reads."
+    },
+    "hook.matcher.SubagentStart": {
+      "research": [
+        "MA-14"
+      ],
+      "thin": "The scenarios use names with a colon, which are tested as a pattern. No scenario shows a name of plain letters."
+    },
+    "hook.matcher.SubagentStop": {
+      "research": [
+        "MA-14"
+      ],
+      "thin": "The scenario uses names with a colon, which are tested as a pattern, and a background child only."
+    },
+    "hook.matcher.UserPromptExpansion": {
+      "research": [
+        "MA-15"
+      ],
+      "seed": "shipped",
+      "now": "shipped-with-limit D-PG6-19",
+      "reason": "docs/hooks-compatibility.md names the shorter command name as a difference by project decision, and D-PG6-19 says that the matcher reads the Pi name of a command."
+    },
+    "hook.matcher.UserPromptSubmit": {
+      "research": [
+        "MA-18"
+      ]
+    }
+  },
+  "noRow": {}
+}

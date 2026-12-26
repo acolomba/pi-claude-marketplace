@@ -548,3 +548,59 @@ Feature: Hook configuration
       | call | role | text                                                     |
       | 1    | user | say done                                                 |
       | 1    | user | UserPromptSubmit hook additional context: first\nsecond |
+
+  Scenario: An if path condition selects the writes and the edits in the folder that its pattern names
+    Given pi runs with the scripted model
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has these hooks, each recording its runs:
+      | name           | event      | matcher | if                |
+      | write-src      | PreToolUse | Write   | Write(src/**)     |
+      | write-lib      | PreToolUse | Write   | Write(lib/**)     |
+      | write-any-deep | PreToolUse | Write   | Write(**/deep/**) |
+      | edit-src       | PreToolUse | Edit    | Edit(src/**)      |
+      | edit-lib       | PreToolUse | Edit    | Edit(lib/**)      |
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply | tool  | arguments                                                          |
+      |       | write | {"path":"src/a.txt","content":"one"}                               |
+      |       | write | {"path":"lib/deep/b.txt","content":"two"}                          |
+      |       | edit  | {"path":"src/a.txt","edits":[{"oldText":"one","newText":"three"}]} |
+      | Done. |       |                                                                    |
+    When the user prompts "write the files and edit one"
+    Then the hooks record these runs in any order:
+      | event      | session | tool name | tool use id  | tool input                                                                      | cwd           | transcript path | arguments      | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                        | CLAUDE_PLUGIN_DATA                                         | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE | CLAUDE_CODE_CHILD_SESSION | CLAUDE_PID |
+      | PreToolUse | first   | Write     | {tool use 1} | {"file_path":"{project dir}/src/a.txt","content":"one"}                         | {project dir} |                 | write-src      | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
+      | PreToolUse | first   | Write     | {tool use 2} | {"file_path":"{project dir}/lib/deep/b.txt","content":"two"}                    | {project dir} |                 | write-lib      | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
+      | PreToolUse | first   | Write     | {tool use 2} | {"file_path":"{project dir}/lib/deep/b.txt","content":"two"}                    | {project dir} |                 | write-any-deep | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
+      | PreToolUse | first   | Edit      | {tool use 3} | {"file_path":"{project dir}/src/a.txt","old_string":"one","new_string":"three"} | {project dir} |                 | edit-src       | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
+
+  Scenario: An if condition selects the runs of the hooks after a call, and one command of a compound call is enough
+    Given pi runs with the scripted model
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has these hooks, each recording its runs:
+      | name        | event              | matcher | if           |
+      | after-echo  | PostToolUse        | Bash    | Bash(echo *) |
+      | after-rm    | PostToolUse        | Bash    | Bash(rm *)   |
+      | failed-exit | PostToolUseFailure | Bash    | Bash(exit *) |
+      | failed-echo | PostToolUseFailure | Bash    | Bash(echo *) |
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply | tool | arguments                             |
+      |       | bash | {"command":"cd . && echo from-model"} |
+      |       | bash | {"command":"exit 3"}                  |
+      | Done. |      |                                       |
+    When the user prompts "run the two commands"
+    Then the hooks record these runs:
+      | event              | session | tool name | tool use id  | duration ms    | tool input                            | tool response                                                                      | error                                     | is interrupt | cwd           | transcript path | arguments   | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                        | CLAUDE_PLUGIN_DATA                                         | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE | CLAUDE_CODE_CHILD_SESSION | CLAUDE_PID |
+      | PostToolUse        | first   | Bash      | {tool use 1} | {milliseconds} | {"command":"cd . && echo from-model"} | {"interrupted":false,"structuredContent":[{"type":"text","text":"from-model\\n"}]} |                                           |              | {project dir} |                 | after-echo  | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
+      | PostToolUseFailure | first   | Bash      | {tool use 2} | {milliseconds} | {"command":"exit 3"}                  |                                                                                    | (no output)\n\nCommand exited with code 3 | false        | {project dir} |                 | failed-exit | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
