@@ -22,6 +22,11 @@
         "AS-01"
       ]
     },
+    "hook.behavior.async-on-interrupt": {
+      "research": [
+        "AS-05"
+      ]
+    },
     "hook.behavior.async-rewake-wakes-a-running-turn": {
       "research": [
         "AS-04"
@@ -56,6 +61,16 @@
       "now": "open PLDG-10",
       "reason": "The value stands in bridges/hooks/timeout.ts, and no scenario waits for it: each scenario about a time limit sets `timeout`."
     },
+    "hook.behavior.default-timeout-of-message-display": {
+      "research": [
+        "AS-13"
+      ]
+    },
+    "hook.behavior.default-timeout-of-pre-model-switch-and-interrupt": {
+      "research": [
+        "AS-12"
+      ]
+    },
     "hook.behavior.default-timeout-of-prompt-submit-and-model-switch": {
       "research": [
         "AS-11"
@@ -74,6 +89,11 @@
         "HT-10"
       ]
     },
+    "hook.behavior.file-with-no-hooks-key": {
+      "research": [
+        "SRC-13"
+      ]
+    },
     "hook.behavior.hooks-file-named-twice": {
       "research": [
         "SRC-08"
@@ -81,17 +101,42 @@
       "settled": "Read `namesStandardFile` in domain/hooks-composition.ts: it compares the paths as written, byte for byte. HOOKSRCCASE-01 of the backlog names `stat` (device and inode) as the way to close it, and no requirement of the milestone covers it, so PLDG-07 stays.",
       "thin": "The scenario shows the exact path `./hooks/hooks.json` only. The second load on a disk that ignores case was read in the code and not run."
     },
+    "hook.behavior.hooks-module": {
+      "research": [
+        "SRC-10"
+      ]
+    },
+    "hook.behavior.hooks-of-user-settings": {
+      "research": [
+        "SRC-19"
+      ]
+    },
+    "hook.behavior.hooks-screen": {
+      "research": [
+        "SRC-20"
+      ]
+    },
     "hook.behavior.json-deny-at-any-exit-code": {
       "research": [
         "EX-42"
       ],
       "thin": "Shown at exit code 1 only."
     },
+    "hook.behavior.linked-hooks-file": {
+      "research": [
+        "SRC-14"
+      ]
+    },
     "hook.behavior.matching-hooks-run-in-parallel": {
       "research": [
         "HT-11"
       ],
       "thin": "Shown with two hooks on PreToolUse."
+    },
+    "hook.behavior.missing-script-after-a-timeout": {
+      "research": [
+        "EX-45"
+      ]
     },
     "hook.behavior.missing-script-does-not-block": {
       "research": [
@@ -104,6 +149,21 @@
       ],
       "thin": "The scripted hook prints the message of an interpreter that cannot open its file. Shown for a subagent that the main session waits for."
     },
+    "hook.behavior.notice-severity": {
+      "research": [
+        "EX-50"
+      ]
+    },
+    "hook.behavior.one-bad-hook": {
+      "research": [
+        "SRC-12"
+      ]
+    },
+    "hook.behavior.one-bad-source": {
+      "research": [
+        "SRC-11"
+      ]
+    },
     "hook.behavior.other-exit-code-shows-an-error": {
       "research": [
         "EX-40"
@@ -115,6 +175,21 @@
         "HT-09"
       ],
       "thin": "Sixteen `prompt` hooks show the limit. No scenario has `agent` hooks in the same twelve places."
+    },
+    "hook.behavior.prompt-timeout-notice": {
+      "research": [
+        "EX-49"
+      ]
+    },
+    "hook.behavior.session-end-does-not-wait-for-a-hook": {
+      "research": [
+        "AS-16"
+      ]
+    },
+    "hook.behavior.session-end-error-notice": {
+      "research": [
+        "EX-41"
+      ]
     },
     "hook.behavior.session-end-time-limit": {
       "research": [
@@ -137,6 +212,16 @@
         "EX-46"
       ]
     },
+    "hook.behavior.stop-block-notice": {
+      "research": [
+        "EX-48"
+      ]
+    },
+    "hook.behavior.two-plugins-with-one-manifest-name": {
+      "research": [
+        "SRC-16"
+      ]
+    },
     "hook.behavior.unknown-event": {
       "research": [
         "SRC-15"
@@ -145,11 +230,71 @@
       "now": "shipped-with-limit PHRN-04",
       "reason": "A new scenario shows that a hooks/hooks.json with such an event makes the plugin partially available, so it installs only with --partial. Claude Code installs it with a warning (docs/research/claude-hook-sources.md, sections 7 and 12). The cited scenario of the research shows a hook of a skill only."
     },
+    "hook.behavior.wait-for-open-output": {
+      "research": [
+        "AS-07"
+      ]
+    },
+    "hook.exit.ConfigChange": {
+      "research": [
+        "EX-19"
+      ]
+    },
+    "hook.exit.CwdChanged": {
+      "research": [
+        "EX-33"
+      ]
+    },
+    "hook.exit.DirectoryAdded": {
+      "research": [
+        "EX-34"
+      ]
+    },
+    "hook.exit.Elicitation": {
+      "research": [
+        "EX-25"
+      ]
+    },
+    "hook.exit.ElicitationResult": {
+      "research": [
+        "EX-26"
+      ]
+    },
+    "hook.exit.FileChanged": {
+      "research": [
+        "EX-35"
+      ]
+    },
+    "hook.exit.InstructionsLoaded": {
+      "research": [
+        "EX-30"
+      ]
+    },
+    "hook.exit.Interrupt": {
+      "research": [
+        "EX-32"
+      ]
+    },
+    "hook.exit.MessageDisplay": {
+      "research": [
+        "EX-31"
+      ]
+    },
     "hook.exit.Notification": {
       "research": [
         "EX-15"
       ],
       "thin": "Shown for `idle_prompt`, the one notification that the extension sends."
+    },
+    "hook.exit.PermissionDenied": {
+      "research": [
+        "EX-28"
+      ]
+    },
+    "hook.exit.PermissionRequest": {
+      "research": [
+        "EX-27"
+      ]
     },
     "hook.exit.PostCompact": {
       "research": [
@@ -160,6 +305,11 @@
     "hook.exit.PostModelSwitch": {
       "research": [
         "EX-13"
+      ]
+    },
+    "hook.exit.PostToolBatch": {
+      "research": [
+        "EX-17"
       ]
     },
     "hook.exit.PostToolUse": {
@@ -177,6 +327,16 @@
         "EX-06"
       ]
     },
+    "hook.exit.PreModelSwitch": {
+      "research": [
+        "EX-18"
+      ]
+    },
+    "hook.exit.PreSkillShellCommand": {
+      "research": [
+        "EX-16"
+      ]
+    },
     "hook.exit.PreToolUse": {
       "research": [
         "EX-01"
@@ -190,6 +350,11 @@
     "hook.exit.SessionStart": {
       "research": [
         "EX-09"
+      ]
+    },
+    "hook.exit.Setup": {
+      "research": [
+        "EX-29"
       ]
     },
     "hook.exit.Stop": {
@@ -217,6 +382,21 @@
       "reason": "When a ceiling of another extension denies extensions to a child in the process of Pi, the main session runs the hook after the child has ended, and a block reaches nobody (SAGAP-01 of the backlog, bridges/hooks/observed-subagent.ts). The rows of `additionalContext` in parity/hook-output.json have the same limit.",
       "thin": "Shown for a background subagent only. The limit was read in the code."
     },
+    "hook.exit.TaskCompleted": {
+      "research": [
+        "EX-24"
+      ]
+    },
+    "hook.exit.TaskCreated": {
+      "research": [
+        "EX-23"
+      ]
+    },
+    "hook.exit.TeammateIdle": {
+      "research": [
+        "EX-22"
+      ]
+    },
     "hook.exit.UserPromptExpansion": {
       "research": [
         "EX-03"
@@ -225,6 +405,16 @@
     "hook.exit.UserPromptSubmit": {
       "research": [
         "EX-02"
+      ]
+    },
+    "hook.exit.WorktreeCreate": {
+      "research": [
+        "EX-20"
+      ]
+    },
+    "hook.exit.WorktreeRemove": {
+      "research": [
+        "EX-21"
       ]
     }
   },

@@ -42,6 +42,14 @@
       "source": "https://code.claude.com/docs/en/hooks#timeouts"
     },
     {
+      "id": "hook.behavior.async-on-interrupt",
+      "capability": "Ignores `async` on an `Interrupt` hook.",
+      "state": "open",
+      "requirement": "PHEV-09",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#command-hook-fields"
+    },
+    {
       "id": "hook.behavior.async-rewake-wakes-a-running-turn",
       "capability": "Gives the model the message of an `asyncRewake` hook that exits with code 2 while a turn is running, in that same turn.",
       "state": "shipped",
@@ -90,6 +98,23 @@
       "source": "https://code.claude.com/docs/en/hooks#timeouts"
     },
     {
+      "id": "hook.behavior.default-timeout-of-message-display",
+      "capability": "Stops a `MessageDisplay` hook after 10 seconds when the hook sets no `timeout`.",
+      "state": "open",
+      "requirement": "PHEV-08",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#timeouts"
+    },
+    {
+      "id": "hook.behavior.default-timeout-of-pre-model-switch-and-interrupt",
+      "capability": "Stops a `PreModelSwitch` or `Interrupt` hook after 30 seconds when the hook sets no `timeout`.",
+      "state": "open",
+      "requirement": "PHEV-06",
+      "note": "PHEV-06 covers `PreModelSwitch`. The part about `Interrupt` waits for PHEV-09.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#timeouts"
+    },
+    {
       "id": "hook.behavior.default-timeout-of-prompt-submit-and-model-switch",
       "capability": "Stops a `command`, `http`, or `mcp_tool` hook on `UserPromptSubmit` or `PostModelSwitch` after 30 seconds when the hook sets no `timeout`.",
       "state": "open",
@@ -120,6 +145,15 @@
       "source": "https://code.claude.com/docs/en/hooks#hook-handler-fields"
     },
     {
+      "id": "hook.behavior.file-with-no-hooks-key",
+      "capability": "Refuses a hooks file that holds the events with no `hooks` key around them.",
+      "state": "open",
+      "requirement": "PHRN-04",
+      "note": "The extension refuses such a file when `plugin.json` names it, and still loads it as `hooks/hooks.json`.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/plugins/manifest-reference#hooks"
+    },
+    {
       "id": "hook.behavior.hooks-file-named-twice",
       "capability": "Loads `hooks/hooks.json` once when `plugin.json` names that file too.",
       "state": "shipped-with-limit",
@@ -136,6 +170,32 @@
       "source": "binary:names the standard hooks/hooks.json, which loads on its own"
     },
     {
+      "id": "hook.behavior.hooks-module",
+      "capability": "Loads the `modules` of a hooks file as hooks in program code, which makes the plugin a mod.",
+      "state": "declined",
+      "decision": "D-CPL-02",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/plugins/mods/create"
+    },
+    {
+      "id": "hook.behavior.hooks-of-user-settings",
+      "capability": "Runs the hooks of the user's `settings.json` files beside the hooks of the plugins.",
+      "state": "open",
+      "requirement": "PLDG-09",
+      "note": "Proposed: not applicable. These hooks belong to the user and to no plugin.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#hook-locations"
+    },
+    {
+      "id": "hook.behavior.hooks-screen",
+      "capability": "Lists the hooks of the session, and where each one comes from, on the `/hooks` screen.",
+      "state": "open",
+      "requirement": "PLDG-09",
+      "note": "Proposed: not applicable. The screen only shows hooks, and `/claude:plugin info` lists the hooks of a plugin.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#the-/hooks-menu"
+    },
+    {
       "id": "hook.behavior.json-deny-at-any-exit-code",
       "capability": "Applies the decision in the JSON output of a hook at an exit code other than 0 too, so a `deny` still blocks the tool call.",
       "state": "shipped",
@@ -146,12 +206,30 @@
       "source": "https://code.claude.com/docs/en/hooks#exit-code-output"
     },
     {
+      "id": "hook.behavior.linked-hooks-file",
+      "capability": "Follows a symbolic link in the path of a hooks file that `plugin.json` names.",
+      "state": "open",
+      "requirement": "PHRN-05",
+      "note": "The extension follows a link at `hooks/hooks.json` that stays inside the plugin. It refuses a link in any other hooks path.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/plugins/host-marketplace#share-files-within-a-marketplace-with-symlinks"
+    },
+    {
       "id": "hook.behavior.matching-hooks-run-in-parallel",
       "capability": "Runs all the hooks that match one event at the same time.",
       "state": "shipped",
       "scenarios": ["features/hook/tool-use.feature :: Matching PreToolUse hooks run in parallel"],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#hook-handler-fields"
+    },
+    {
+      "id": "hook.behavior.missing-script-after-a-timeout",
+      "capability": "Discards the output and the exit code of a hook that its time limit stopped, so the rule about a missing script does not count for it.",
+      "state": "open",
+      "requirement": "PHRN-07",
+      "note": "The extension applies that rule to a stopped `Stop` or `UserPromptSubmit` hook too, so the hook ends as if it had succeeded.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#timeouts"
     },
     {
       "id": "hook.behavior.missing-script-does-not-block",
@@ -175,6 +253,33 @@
       "source": "https://code.claude.com/docs/en/hooks#exit-code-output"
     },
     {
+      "id": "hook.behavior.notice-severity",
+      "capability": "Shows each notice of a hook as an error, a warning, or an information, as its kind asks.",
+      "state": "open",
+      "requirement": "PHIO-09",
+      "note": "The extension shows every notice of a hook as an information.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#exit-code-output"
+    },
+    {
+      "id": "hook.behavior.one-bad-hook",
+      "capability": "Leaves out one malformed hook and runs the others, except on `PreToolUse`, `PermissionRequest`, and `PreSkillShellCommand`, where the whole plugin does not load.",
+      "state": "open",
+      "requirement": "PHRN-04",
+      "note": "The extension refuses the whole plugin on every event.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#hook-handler-fields"
+    },
+    {
+      "id": "hook.behavior.one-bad-source",
+      "capability": "Runs the hooks of the other sources when one hooks file or inline object of a plugin is malformed.",
+      "state": "open",
+      "requirement": "PHRN-04",
+      "note": "The extension refuses the whole plugin.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/plugins/troubleshooting#hooks-fail-to-load"
+    },
+    {
       "id": "hook.behavior.other-exit-code-shows-an-error",
       "capability": "Shows the user an error, and lets the action go on, when a hook exits with a code other than 0 and 2.",
       "state": "shipped",
@@ -193,6 +298,31 @@
       ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#hook-handler-fields"
+    },
+    {
+      "id": "hook.behavior.prompt-timeout-notice",
+      "capability": "Shows the user a notice when a `UserPromptSubmit` hook reaches its time limit, with the name of the hook and the limit.",
+      "state": "open",
+      "requirement": "PHIO-09",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#userpromptsubmit"
+    },
+    {
+      "id": "hook.behavior.session-end-does-not-wait-for-a-hook",
+      "capability": "Ends the session on time when a `SessionEnd` hook ignores the signal to stop.",
+      "state": "open",
+      "requirement": "PHRN-07",
+      "note": "The extension stops such a hook by force only 5 seconds after the signal, and Pi waits for that.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#sessionend-input"
+    },
+    {
+      "id": "hook.behavior.session-end-error-notice",
+      "capability": "Shows the user an error when a `SessionEnd` hook exits with a code other than 0 and 2.",
+      "state": "open",
+      "requirement": "PHIO-09",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#other-exit-codes"
     },
     {
       "id": "hook.behavior.session-end-time-limit",
@@ -238,6 +368,22 @@
       "source": "https://code.claude.com/docs/en/hooks#stop-input"
     },
     {
+      "id": "hook.behavior.stop-block-notice",
+      "capability": "Shows the user a notice with the reason when a `Stop` hook keeps the model working.",
+      "state": "open",
+      "requirement": "PHIO-09",
+      "claudeCode": "2.1.358",
+      "source": "binary:hook blocking error from command"
+    },
+    {
+      "id": "hook.behavior.two-plugins-with-one-manifest-name",
+      "capability": "Runs the `hooks/hooks.json` hooks of only one plugin when two enabled plugins have the same name in `plugin.json`.",
+      "state": "open",
+      "requirement": "PHRN-06",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/plugins/loading#hooks-when-two-enabled-plugins-share-a-name"
+    },
+    {
       "id": "hook.behavior.unknown-event",
       "capability": "Ignores the hooks of an event that Claude Code does not know, and runs the other hooks of the file.",
       "state": "shipped-with-limit",
@@ -255,12 +401,111 @@
       "source": "https://code.claude.com/docs/en/hooks#preskillshellcommand"
     },
     {
+      "id": "hook.behavior.wait-for-open-output",
+      "capability": "Waits at most 10 seconds for a hook whose process has ended while a program that it started still holds its output open.",
+      "state": "open",
+      "requirement": "PHRN-07",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#hooks-that-start-a-background-process"
+    },
+    {
+      "id": "hook.exit.ConfigChange",
+      "capability": "Blocks the reload that follows the change when a `ConfigChange` hook exits with code 2, except for a change of the managed settings.",
+      "state": "open",
+      "requirement": "PHEV-05",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#exit-code-2-behavior-per-event"
+    },
+    {
+      "id": "hook.exit.CwdChanged",
+      "capability": "Shows the stderr of a `CwdChanged` hook that exits with code 2 to the user only. The folder stays changed.",
+      "state": "open",
+      "requirement": "PHEV-16",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#exit-code-2-behavior-per-event"
+    },
+    {
+      "id": "hook.exit.DirectoryAdded",
+      "capability": "Writes the stderr of a `DirectoryAdded` hook that exits with code 2 to the debug log. The folder stays added.",
+      "state": "open",
+      "requirement": "PHEV-16",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#exit-code-2-behavior-per-event"
+    },
+    {
+      "id": "hook.exit.Elicitation",
+      "capability": "Declines the request of the MCP server when an `Elicitation` hook exits with code 2, and shows no dialog.",
+      "state": "open",
+      "requirement": "PHEV-14",
+      "note": "PHEV-14 covers the servers of a plugin. Claude Code also runs the hook for a server that the user configured, and no requirement covers that part.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#exit-code-2-behavior-per-event"
+    },
+    {
+      "id": "hook.exit.ElicitationResult",
+      "capability": "Holds back the user's answer when an `ElicitationResult` hook exits with code 2, and tells the MCP server that the user declined.",
+      "state": "open",
+      "requirement": "PHEV-14",
+      "note": "PHEV-14 covers the servers of a plugin. Claude Code also runs the hook for a server that the user configured, and no requirement covers that part.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#exit-code-2-behavior-per-event"
+    },
+    {
+      "id": "hook.exit.FileChanged",
+      "capability": "Shows the stderr of a `FileChanged` hook that exits with code 2 to the user only.",
+      "state": "open",
+      "requirement": "PHEV-04",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#exit-code-2-behavior-per-event"
+    },
+    {
+      "id": "hook.exit.InstructionsLoaded",
+      "capability": "Ignores the exit code of an `InstructionsLoaded` hook.",
+      "state": "open",
+      "requirement": "PHEV-03",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#exit-code-2-behavior-per-event"
+    },
+    {
+      "id": "hook.exit.Interrupt",
+      "capability": "Ignores the exit code and the output of an `Interrupt` hook, except `terminalSequence`.",
+      "state": "open",
+      "requirement": "PHEV-09",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#exit-code-2-behavior-per-event"
+    },
+    {
+      "id": "hook.exit.MessageDisplay",
+      "capability": "Shows the original text when a `MessageDisplay` hook exits with code 2.",
+      "state": "open",
+      "requirement": "PHEV-08",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#exit-code-2-behavior-per-event"
+    },
+    {
       "id": "hook.exit.Notification",
       "capability": "Ignores the exit code and the stderr of a `Notification` hook.",
       "state": "shipped",
       "scenarios": [
         "features/hook/idle-notification.feature :: What an idle_prompt Notification hook prints and exits with changes nothing the user or the model sees"
       ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#exit-code-2-behavior-per-event"
+    },
+    {
+      "id": "hook.exit.PermissionDenied",
+      "capability": "Ignores the exit code and the stderr of a `PermissionDenied` hook, because the call is already denied.",
+      "state": "open",
+      "requirement": "PHEV-15",
+      "note": "PHEV-15 covers the tool calls of a subagent. The main session waits for PHEV-16.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#exit-code-2-behavior-per-event"
+    },
+    {
+      "id": "hook.exit.PermissionRequest",
+      "capability": "Does not read exit code 2 of a `PermissionRequest` hook as a decision. Only the `decision` object denies the request.",
+      "state": "open",
+      "requirement": "PHEV-02",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#exit-code-2-behavior-per-event"
     },
@@ -283,6 +528,14 @@
       "scenarios": [
         "features/hook/model-switch.feature :: A PostModelSwitch hook that exits with code 2 shows its stderr to the user only"
       ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#exit-code-2-behavior-per-event"
+    },
+    {
+      "id": "hook.exit.PostToolBatch",
+      "capability": "Stops the run before the next model call when a `PostToolBatch` hook exits with code 2.",
+      "state": "open",
+      "requirement": "PHEV-01",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#exit-code-2-behavior-per-event"
     },
@@ -317,6 +570,22 @@
       "source": "https://code.claude.com/docs/en/hooks#exit-code-2-behavior-per-event"
     },
     {
+      "id": "hook.exit.PreModelSwitch",
+      "capability": "Blocks the switch of the model when a `PreModelSwitch` hook exits with code 2, and shows the user the stderr of the hook.",
+      "state": "open",
+      "requirement": "PHEV-06",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#exit-code-2-behavior-per-event"
+    },
+    {
+      "id": "hook.exit.PreSkillShellCommand",
+      "capability": "Blocks the shell command when a `PreSkillShellCommand` hook exits with code 2, and the skill loads without its output.",
+      "state": "open",
+      "requirement": "PHEV-07",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#exit-code-2-behavior-per-event"
+    },
+    {
       "id": "hook.exit.PreToolUse",
       "capability": "Blocks the tool call when a `PreToolUse` hook exits with code 2, and gives the model the stderr of the hook.",
       "state": "shipped",
@@ -343,6 +612,14 @@
       "scenarios": [
         "features/hook/messages.feature :: A session start hook that exits 2 shows its error to the user"
       ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#exit-code-2-behavior-per-event"
+    },
+    {
+      "id": "hook.exit.Setup",
+      "capability": "Ignores the exit code and the stderr of a `Setup` hook.",
+      "state": "open",
+      "requirement": "PHEV-10",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#exit-code-2-behavior-per-event"
     },
@@ -394,6 +671,30 @@
       "source": "https://code.claude.com/docs/en/hooks#exit-code-2-behavior-per-event"
     },
     {
+      "id": "hook.exit.TaskCompleted",
+      "capability": "Keeps the task open when a `TaskCompleted` hook exits with code 2.",
+      "state": "deferred",
+      "decision": "D-CPL-03",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#exit-code-2-behavior-per-event"
+    },
+    {
+      "id": "hook.exit.TaskCreated",
+      "capability": "Takes back the new task when a `TaskCreated` hook exits with code 2.",
+      "state": "deferred",
+      "decision": "D-CPL-03",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#exit-code-2-behavior-per-event"
+    },
+    {
+      "id": "hook.exit.TeammateIdle",
+      "capability": "Keeps the teammate working when a `TeammateIdle` hook exits with code 2.",
+      "state": "open",
+      "requirement": "PHEV-16",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#exit-code-2-behavior-per-event"
+    },
+    {
       "id": "hook.exit.UserPromptExpansion",
       "capability": "Blocks the command that the user typed when a `UserPromptExpansion` hook exits with code 2.",
       "state": "shipped",
@@ -410,6 +711,22 @@
       "scenarios": [
         "features/hook/messages.feature :: A blocked prompt shows the user why and does not reach the model"
       ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#exit-code-2-behavior-per-event"
+    },
+    {
+      "id": "hook.exit.WorktreeCreate",
+      "capability": "Fails the creation of the worktree when a `WorktreeCreate` hook exits with any code other than 0.",
+      "state": "open",
+      "requirement": "PHEV-11",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#exit-code-2-behavior-per-event"
+    },
+    {
+      "id": "hook.exit.WorktreeRemove",
+      "capability": "Fails the removal of the worktree when a `WorktreeRemove` hook exits with any code other than 0 and the folder still exists.",
+      "state": "open",
+      "requirement": "PHEV-16",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#exit-code-2-behavior-per-event"
     }
