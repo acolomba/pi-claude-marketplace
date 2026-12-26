@@ -15,7 +15,8 @@ type RecordPage =
   | { readonly kind: "catalog"; readonly market: MarketplaceEntry }
   | DetailPage
   | { readonly kind: "info"; readonly of: MarketPage | DetailPage }
-  | { readonly kind: "form" | "remove"; readonly detail: InspectedPlugin };
+  | { readonly kind: "form" | "remove"; readonly detail: InspectedPlugin }
+  | { readonly kind: "batch"; readonly offer?: InspectedPlugin | undefined };
 
 /** The pages that show no record, or look it up when they are drawn. */
 interface OtherPage {
@@ -60,6 +61,8 @@ export function renewPages(positions: readonly OpenPage[], records: Records): vo
       position.page = renewDetail(page, records);
     } else if (page.kind === "form" || page.kind === "remove") {
       position.page = { ...page, detail: renewDetail(page.detail, records) };
+    } else if (page.kind === "batch" && page.offer) {
+      position.page = { ...page, offer: renewDetail(page.offer, records) };
     }
   }
 }

@@ -410,9 +410,9 @@ Feature: Plugin TUI catalog text
     When the user presses "Down" in the plugin browser
     Then the plugin browser shows these rows:
       """
-      ○ formatter-with-an-identical-pref…  @tools  [user]
+      ○ formatter-with-an-identical-…  @tools  [user]
       東京 é 👩‍💻
-      ❯ ○ formatter-with-an-identical-pref…  @tools  [user]
+      ❯ ○ formatter-with-an-identical-…  @tools  [user]
       東京 é 👩‍💻
       1\u20132 of 2
       """

@@ -7,7 +7,7 @@ import path from "node:path";
 import { test } from "node:test";
 import { isDeepStrictEqual as equal, stripVTControlCharacters } from "node:util";
 
-import { truncateToWidth, visibleWidth, wrapTextWithAnsi } from "@earendil-works/pi-tui";
+import { truncateToWidth, wrapTextWithAnsi } from "@earendil-works/pi-tui";
 import xterm from "@xterm/headless";
 
 import { launchedPiVersion } from "../features/lib/pi-rpc.ts";
@@ -20,7 +20,7 @@ import {
   scrollbarCell,
 } from "../features/lib/plugin-picker.ts";
 
-import { cases, journeys, referenceDescription } from "./tui-browser-cases.mjs";
+import { cases, journeys } from "./tui-browser-cases.mjs";
 import {
   checkRemovalForm,
   obstruct,
@@ -290,11 +290,7 @@ function checkRun(source, scenario, expected, actual) {
 // The only edits here are literal replacements at known positions in a
 // reference frame. A new layout needs a reviewed rule, never an actual frame.
 const decision = "01-CASES.md#controls-that-span-phases (2026-12-20)";
-const hints = [
-  { entry: "help", line: -1 },
-  { entry: "selection", line: -2, before: " · Enter details" },
-  { entry: "selection", line: -2, before: " · Enter open" },
-];
+const hints = [{ entry: "help", line: -1 }];
 
 const blank = [" ", 1, "", 0, -1, 0, -1];
 
@@ -303,14 +299,6 @@ function refill(row, columns) {
   const bar = row.cells.length - 4;
   const at = /^[↑┃│↓]$/u.test(row.cells[bar]?.[0] ?? "") ? bar : row.cells.length;
   row.cells.splice(at, 0, ...Array(columns - row.cells.length).fill(blank));
-}
-
-// Takes the four blank cells of the unused checkbox out of a row.
-function dropGutter(row, at, columns) {
-  const removed = row.cells.splice(at, 4);
-  assert.ok(removed.every((cell) => equal(cell, blank)));
-  refill(row, columns);
-  return removed;
 }
 
 function applyControl(frame, rule, context) {
@@ -323,7 +311,7 @@ function applyControl(frame, rule, context) {
 
   const end = start + rule.find.length;
   const tail = text.slice(end);
-  if (rule.before ? !tail.startsWith(rule.before) : tail.trim()) {
+  if (tail.trim()) {
     return undefined;
   }
 
@@ -482,59 +470,6 @@ function omitRow(frame, line, reason, context, changes) {
   });
 }
 
-// The pinned pluginItem gives the four checkbox columns back to a clipped
-// name first. At 79 columns only the marketplace needs more room.
-const clippedOffers = new Map([
-  [60, ["formatter-with", "-a-l…"]],
-  [61, ["formatter-with-", "a-lo…"]],
-  [79, ["formatter-with-a-long-readable-name  @inspection-too", "ls", "  [project]"]],
-]);
-
-function expandOffer(frame, line, context, changes) {
-  const expansion =
-    context.id === "C6"
-      ? new Map([
-          [60, ["formatter-with-an-identical-", "pref…"]],
-          [61, ["formatter-with-an-identical-p", "refi…"]],
-        ]).get(frame.columns)
-      : clippedOffers.get(frame.columns);
-  if (!expansion || !["E5", "I1", "R1", "C6"].includes(context.id)) {
-    return;
-  }
-
-  const [prefix, replacement, suffix = ""] = expansion;
-  const row = frame.rows[line];
-  const start = 6 + prefix.length;
-  if (!rowText(row).startsWith("○ " + prefix + "…" + suffix, 4)) {
-    return;
-  }
-
-  // Truncation resets color at the ellipsis. Without it the rest of
-  // the same marketplace suffix keeps its original muted style.
-  const tail = row.cells.slice(start, start + 1 + suffix.length);
-  if (tail.some((cell) => !equal(cell.slice(1), blank.slice(1)))) {
-    return;
-  }
-
-  const style = row.cells[start - 1].slice(1);
-  const inserted = [...(replacement + suffix)].map((c) =>
-    c === "…" ? row.cells[start] : [c, ...style],
-  );
-  const removed = row.cells.splice(start, tail.length, ...inserted);
-  row.cells.length = frame.columns;
-  changes.push({
-    ...context,
-    decision,
-    control: "Selection checkbox (clipped label)",
-    entry: "selection",
-    row: line + 1,
-    column: start + 1,
-    removed,
-    inserted,
-    shift: inserted.length - removed.length,
-  });
-}
-
 // Text without a style, at the columns of a line of Info.
 function plainRow(text, columns) {
   const cells = Array(columns).fill(blank);
@@ -579,133 +514,6 @@ function stageNoOffers(frame, context, changes) {
     removed,
     inserted: rows.slice(3, last + 1),
   });
-}
-
-// Removing the checkbox frees four cells at the cut. Derive only those
-// cells from the fixture, leaving the pin's prefix and ellipsis intact.
-function extendCut(row, text, columns) {
-  const cut = (width) => stripVTControlCharacters(truncateToWidth(text, width, "…"));
-  const original = cut(columns - 15);
-  assert.equal(rowText(row).replace(/ +[↑┃│↓]$/u, ""), "          " + original);
-  if (!original.endsWith("…")) {
-    return [];
-  }
-
-  const prefix = original.slice(0, -1);
-  const wider = cut(columns - 11);
-  assert.ok(wider.startsWith(prefix) && wider.endsWith("…"));
-  const start = 10 + visibleWidth(prefix);
-  const style = row.cells[10].slice(2);
-  const added = [];
-  for (const { segment } of new Intl.Segmenter().segment(wider.slice(prefix.length, -1))) {
-    const width = visibleWidth(segment);
-    added.push([segment, width, ...style]);
-    if (width === 2) {
-      added.push(["", 0, ...style]);
-    }
-  }
-
-  assert.equal(added.length, 4);
-  row.cells.splice(start, 0, ...added);
-  assert.ok(row.cells.splice(columns).every((cell) => equal(cell, blank)));
-  return added;
-}
-
-// Reads the description that the fixture gives the plugin of an offer row.
-// Plugins that share a clipped name must share the description too.
-function offerDescription(row, id) {
-  const [, name] = /^ {2}[❯ ] [○⊖◌] (\S+)/u.exec(rowText(row));
-  const { fixture } = cases.find((c) => c.id === id || c.restored?.id === id);
-  const texts = fixture.plugins
-    .filter((p) => (name.endsWith("…") ? p.name.startsWith(name.slice(0, -1)) : p.name === name))
-    .map((p) => p.description ?? "");
-  assert.equal(new Set(texts).size, 1, "description of " + name + " in " + id);
-  return texts[0];
-}
-
-function shiftDescription(frame, line, context, changes) {
-  const text = referenceDescription(
-    offerDescription(frame.rows[line], context.id),
-    frame.columns,
-  ).replace(/\s+/gu, " ");
-  if (!text) {
-    return;
-  }
-
-  const row = frame.rows[line + 1];
-  const inserted = extendCut(row, text, frame.columns);
-  const removed = dropGutter(row, 6, frame.columns);
-  changes.push({
-    ...context,
-    decision,
-    control: "Selection checkbox (description)",
-    entry: "selection",
-    row: line + 2,
-    column: 7,
-    inserted,
-    removed,
-    shift: -4,
-  });
-}
-
-// Filters lets Browse show rows that nobody can select for installation.
-const browsedStatuses = ["F9", "F20"];
-const longCatalogs = ["P8", "P9", "P15", "P15-mixed"];
-
-function stageCatalog(frame, context, changes) {
-  if (
-    ![
-      "C1",
-      "C3",
-      "D7",
-      "K10-install",
-      "K10-reopen",
-      "K10-fresh",
-      "K10-remove",
-      "K10-refuse-restored",
-      "R14-control",
-      "R14-short",
-      "R14-long",
-      "S20",
-      ...longCatalogs,
-      ...browsedStatuses,
-    ].includes(context.id)
-  ) {
-    return;
-  }
-
-  for (const [line, row] of frame.rows.entries()) {
-    const text = rowText(row).replace(/ +[↑┃│↓]$/u, "");
-    if (
-      (/^ {2}[❯ ] {5}● (app|lint)( \(installed\))? {2}\[(user|project)\]$/u.test(text) ||
-        (["K10-reopen", "K10-fresh"].includes(context.id) &&
-          /^ {8}● lib( \(installed\))? {2}\[project\]$/u.test(text)) ||
-        (context.id === "D7" &&
-          /^ {2}[❯ ] {5}⊘ lib( \(unavailable\))? {2}\[project\]$/u.test(text)) ||
-        (context.id === "R14-long" &&
-          /^ {8}● lib-(?:0[1-9]|1[01])( \(installed\))? {2}\[project\]$/u.test(text)) ||
-        (browsedStatuses.includes(context.id) &&
-          /^ {2}[❯ ] {5}(● app|⊘ lib-02)( \((installed|unavailable)\))? {2}@tools {2}\[project\]$/u.test(
-            text,
-          )) ||
-        (longCatalogs.includes(context.id) &&
-          /^ {2}[❯ ] {5}⊘ lib-(?:0[89]|[123]\d)( \(unavailable\))? {2}\[project\]$/u.test(text)) ||
-        (context.id === "P15-mixed" &&
-          /^ {2}[❯ ] {5}⊘ lib-(?:0[5-7]|40)( \(unavailable\))? {2}\[project\]$/u.test(text))) &&
-      lacks(context.unshipped, "selection")
-    ) {
-      const removed = dropGutter(row, 4, frame.columns);
-      changes.push({
-        ...context,
-        decision,
-        entry: "selection",
-        control: "Unused selection gutter",
-        row: line + 1,
-        shift: -4,
-        removed,
-      });
-    }
-  }
 }
 
 function stageDetails(frame, context, changes) {
@@ -902,30 +710,10 @@ function stageLocal(frame, tab, context, changes) {
     omitRow(frame, line, { entry }, context, changes);
   }
 
-  stageCatalog(frame, context, changes);
   stageDetails(frame, context, changes);
   stageNoOffers(frame, context, changes);
   nameDependencies(frame, context, changes);
   nameCompanion(frame, context, changes);
-
-  for (const [line, row] of frame.rows.entries()) {
-    const [, mark] =
-      /^ {2}[❯ ] \[ \] ([○⊖◌] )(?:formatter|lint|app|lib|ghp|pin|one|two|three)/u.exec(
-        rowText(row),
-      ) ?? [];
-    if (mark) {
-      const change = applyControl(
-        frame,
-        { entry: "selection", label: "Selection checkbox", find: "[ ] ", before: mark, line },
-        context,
-      );
-      if (change) {
-        changes.push(change);
-        expandOffer(frame, line, context, changes);
-        shiftDescription(frame, line, context, changes);
-      }
-    }
-  }
 }
 
 function stageEmpty(frame, context, changes) {
@@ -2209,21 +1997,14 @@ async function stagedControls(folder, scenario, frames) {
   const result = compareStep(scenario, 0, frames, right);
   await save(folder, "approved", result);
   assert.equal(result.failure, undefined);
-  const label =
-    scenario.columns === 60
-      ? ({
-          I1: "Selection checkbox (clipped label)",
-          "C9-start": "Selection checkbox (description)",
-        }[scenario.id] ?? "? help")
-      : "? help";
-  const allowance = result.changes.find(({ control }) => control === label);
+  const allowance = result.changes.find(({ control }) => control === "? help");
   assert.ok(allowance);
   const text = approved.raw.rows.map(rowText).join("\n");
-  assert.doesNotMatch(text, /\? help|Bootstrap|Pending|Space select|\[ \]/);
+  assert.doesNotMatch(text, /\? help|Bootstrap|Pending/);
   const content = {
     E1: /1\/5 .*\n.*\n.*No marketplaces.*\n.*marketplace add <source>/,
-    "C9-start": /❯ ○ app.*\n {6}│ ❯ Install/u,
-    I1: /❯ ○ formatter/,
+    "C9-start": /❯ \[ \] ○ app.*\n {10}│ ❯ Install/u,
+    I1: /❯ \[ \] ○ formatter/,
   };
   assert.match(text, content[scenario.id]);
   const expired = compareStep(
@@ -3043,109 +2824,52 @@ if (mode === "--negative") {
     const form = await draw(60, 20, lines.with(2, "  ‹ Install · app"));
     assert.deepEqual(staged(form, context).changes, []);
   });
-  for (const { control, id, line } of [
-    { control: "checkbox", id: "I1", line: "    [ ] ○ lint (available)  [project]" },
-    { control: "gutter", id: "C1", line: "        ● app (installed)  [project]" },
-    {
-      control: "gutter for an unavailable plugin",
-      id: "P8",
-      line: "        ⊘ lib-08 (unavailable)  [project]",
-    },
-    {
-      control: "gutter for an unavailable plugin of a mixed list",
-      id: "P15-mixed",
-      line: "        ⊘ lib-05 (unavailable)  [project]",
-    },
-    {
-      control: "gutter for a plugin without its files",
-      id: "D7",
-      line: "        ⊘ lib (unavailable)  [project]",
-    },
-    {
-      control: "checkbox before a partial mark",
-      id: "F9",
-      line: "    [ ] ⊖ formatter (partially-available)  [project]",
-    },
-    {
-      control: "checkbox before a remote mark",
-      id: "F9",
-      line: "    [ ] ◌ lib (remote)  [project]",
-    },
-    {
-      control: "gutter for an installed plugin on Browse",
-      id: "F20",
-      line: "  ❯     ● app (installed)  @tools  [project]",
-    },
-    {
-      control: "gutter for an unavailable plugin on Browse",
-      id: "F9",
-      line: "        ⊘ lib-02 (unavailable)  @tools  [project]",
-    },
+  for (const [title, row, wrong] of [
+    ["a row without its box", "[ ] ○ lint (available)", "○ lint (available)"],
+    ["a box without its check", "[x] ○ lint (available)", "[ ] ○ lint (available)"],
+    [
+      "a check that is not there",
+      "[ ] ⊖ lint (partially-available)",
+      "[x] ⊖ lint (partially-available)",
+    ],
+    ["a box on an installed plugin", "    ● app (installed)", "[ ] ● app (installed)"],
+    ["a box on an unavailable plugin", "    ⊘ lib (unavailable)", "[ ] ⊘ lib (unavailable)"],
+    [
+      "a row that does not keep the columns of a box",
+      "    ⊘ lib (unavailable)",
+      "⊘ lib (unavailable)",
+    ],
+    [
+      "a description that does not keep them",
+      "[ ] ○ app\x1b[7;11HFormats code.",
+      "[ ] ○ app\x1b[7;7HFormats code.",
+    ],
   ]) {
-    test("a row without its " + control + " keeps each scrollbar cell in its column", async () => {
-      const text =
-        "\x1b[2;1H  Plugins  Browse\x1b[5;1H" + line + "\x1b[5;57H┃\x1b[18;1H  1\u20131 of 40";
-      const frame = await replay([
-        { kind: "resize", columns: 60, rows: 20 },
-        { kind: "output", text },
-      ]);
-      const { frame: approved, changes } = staged(frame, { id, unshipped: everyName });
-      assert.equal(changes.length, 1);
-      const context = { id, step: { exit: true }, unshipped: [] };
-      assert.equal(compareCells(frame, approved, context).failure?.kind, "cell");
-      assert.equal(rowText(approved.rows[4]), (line.slice(0, 4) + line.slice(8)).padEnd(56) + "┃");
-      assert.equal(difference(approved, approved), undefined);
-      const wrong = structuredClone(approved);
-      wrong.rows[4].cells[56][0] = "│";
-      const { row, column } = difference(approved, wrong);
-      assert.deepEqual([row, column], [5, 57]);
+    test(title + " fails the comparison", async () => {
+      const list = (text) =>
+        replay([
+          { kind: "resize", columns: 60, rows: 20 },
+          { kind: "output", text: "\x1b[2;1H  Plugins  Browse\x1b[6;1H    " + text },
+        ]);
+      const context = { id: "F9", unshipped: everyName, step: { exit: true } };
+      const expected = await list(row);
+      assert.equal(compareCells(expected, expected, context).failure, undefined);
+      assert.deepEqual(staged(expected, context).changes, []);
+      assert.equal(compareCells(expected, await list(wrong), context).failure?.kind, "cell");
     });
   }
 
-  test("a description loses the checkbox columns and keeps the text of its own plugin", async () => {
-    const lines = [
-      "\x1b[2;1H  Plugins  Browse",
-      "\x1b[6;1H    [ ] ○ lint (available)  @tools  [project]",
-      "\x1b[7;1H    [ ] ○ app (available)  @tools  [project]",
-      "\x1b[8;1H          Runs a code review on every file.",
-    ];
-    const frame = (rows) =>
+  test("a hint row without the key of the box fails the comparison", async () => {
+    const hint = (text) =>
       replay([
-        { kind: "resize", columns: 60, rows: 20 },
-        { kind: "output", text: rows.join("") },
+        { kind: "resize", columns: 80, rows: 24 },
+        { kind: "output", text: "\x1b[2;1H  Plugins  Browse\x1b[23;1H  ↑ ↓ navigate" + text },
       ]);
-    const expected = await frame(lines);
-    const context = { id: "S1", unshipped: everyName, step: { exit: true } };
-    const { frame: approved } = staged(expected, context);
-    assert.equal(rowText(approved.rows[6]), "    ○ app (available)  @tools  [project]");
-    assert.equal(rowText(approved.rows[7]), "      Runs a code review on every file.");
-    assert.equal(compareCells(expected, approved, context).failure, undefined);
-    const wrong = structuredClone(approved);
-    wrong.rows[7].cells[6][0] = "r";
-    const { kind, row, column } = compareCells(expected, wrong, context).failure;
-    assert.deepEqual([kind, row, column], ["cell", 8, 7]);
-    const other = await frame(lines.with(3, "\x1b[8;1H          Reviews code by hand."));
-    assert.throws(() => staged(other, context), /Runs a code review/u);
-  });
-  test("a description beside a scrollbar keeps each scrollbar cell in its column", async () => {
-    const frame = await replay([
-      { kind: "resize", columns: 60, rows: 20 },
-      {
-        kind: "output",
-        text:
-          "\x1b[2;1H  Plugins  Browse\x1b[7;1H    [ ] ○ app (available)  @tools  [project]" +
-          "\x1b[8;1H          Runs a code review on every file.\x1b[8;57H┃",
-      },
-    ]);
-    const context = { id: "S1", unshipped: everyName, step: { exit: true } };
-    const { frame: approved } = staged(frame, context);
-    const text = "      Runs a code review on every file.";
-    assert.equal(rowText(approved.rows[7]), text.padEnd(56) + "┃");
-    assert.equal(compareCells(frame, approved, context).failure, undefined);
-    const wrong = structuredClone(approved);
-    wrong.rows[7].cells[56][0] = "│";
-    const { kind, row, column } = compareCells(frame, wrong, context).failure;
-    assert.deepEqual([kind, row, column], ["cell", 8, 57]);
+    const context = { id: "F9", unshipped: everyName, step: { exit: true } };
+    const expected = await hint(" · Space select · Enter details");
+    assert.equal(compareCells(expected, expected, context).failure, undefined);
+    const wrong = await hint(" · Enter details");
+    assert.equal(compareCells(expected, wrong, context).failure?.kind, "cell");
   });
   test("a caret one cell away from its place fails the comparison", async () => {
     const frame = (field) =>

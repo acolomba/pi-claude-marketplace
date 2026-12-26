@@ -4,7 +4,7 @@ import { redactShownText } from "../../shared/redact-absolute-paths.ts";
 
 import { clean } from "./browser-text.ts";
 
-import type { PickerResult } from "./plugin-browser.ts";
+import type { BulkInstall, PickerResult } from "./plugin-browser.ts";
 
 /** Whether the parser takes a name. It splits on the first @ and reads quotes and spaces as syntax. */
 function isTypableName(name: string): boolean {
@@ -47,8 +47,13 @@ export function commandArgs(selection: PickerResult): string {
 }
 
 /** What a user types for the same result. The browser only shows it and never runs it. */
-export function shownCommand(selection: PickerResult): string {
+function shownCommand(selection: PickerResult): string {
   return ("/claude:plugin " + selection.action + " " + commandArgs(selection)).trimEnd();
+}
+
+/** What a user types for an operation, one command for each plugin of an install of several. */
+export function shownCommands(selection: PickerResult | BulkInstall): string[] {
+  return ("installs" in selection ? selection.installs : [selection]).map(shownCommand);
 }
 
 /** Takes credentials, absolute paths and control characters out of one line. */

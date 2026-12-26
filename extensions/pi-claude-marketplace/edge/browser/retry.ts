@@ -4,7 +4,7 @@ import { isInstallable } from "./install-form.ts";
 
 import type { Scope } from "../../shared/types.ts";
 import type { Message, Selection } from "./browser-session.ts";
-import type { MarketplaceEntry, PluginEntry } from "./plugin-browser.ts";
+import type { BulkInstall, MarketplaceEntry, PluginEntry } from "./plugin-browser.ts";
 
 type PluginChange = Extract<Selection, { readonly plugin: string }>;
 
@@ -107,19 +107,23 @@ export function unreadMarket(
   return needed.find((market) => market !== undefined && isUnread(market));
 }
 
+function isBatch(selection: Selection): selection is BulkInstall {
+  return selection.plugin === undefined && selection.action === "install";
+}
+
 /**
  * What a new attempt would do now, or nothing when nothing is left. It has the
  * scope, the configuration and the options of the first attempt, and of a fetch
  * of several plugins only the sources that are not done. Such a fetch runs whole
  * when it failed before it named a source. A target counts while its catalog
- * cannot be read.
+ * cannot be read. An install of several plugins has no new attempt.
  */
 export function retrySelection(
   message: Message,
   markets: readonly MarketplaceEntry[],
-): Selection | undefined {
+): Exclude<Selection, BulkInstall> | undefined {
   const { selection, unfinished, mayRetry } = message;
-  if (!mayRetry) {
+  if (!mayRetry || isBatch(selection)) {
     return undefined;
   }
 

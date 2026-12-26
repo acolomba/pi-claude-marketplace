@@ -9,6 +9,7 @@ import {
   isWorkRow,
   messageText,
   openPicker,
+  pickerBoxes,
   pickerControls,
   pickerHints,
   pickerPaste,
@@ -27,6 +28,7 @@ import {
   typePickerText,
   waitForInspectionCompletion,
   waitForPickerSettlement,
+  withoutFreeBox,
 } from "../../features/lib/plugin-picker.ts";
 
 // Pi brackets each redraw with the terminal's synchronized output sequences.
@@ -217,6 +219,72 @@ describe("isWorkRow", () => {
       assert.equal(isWorkRow(row), false);
     });
   }
+});
+
+describe("withoutFreeBox", () => {
+  for (const [title, row, expected] of [
+    ["a free box", "    [ ] ○ app (available)", "    ○ app (available)"],
+    ["a free box after the marker", "  ❯ [ ] ◌ app (remote)", "  ❯ ◌ app (remote)"],
+    [
+      "the columns of a row without a box",
+      "        ⊘ app (unavailable)",
+      "    ⊘ app (unavailable)",
+    ],
+    ["those columns after the marker", "  ❯     ● app (installed)", "  ❯ ● app (installed)"],
+    ["one box before a name that looks like one", "    [ ] ○ [ ] ○ app", "    ○ [ ] ○ app"],
+  ] as const) {
+    test("takes out " + title, () => {
+      // act
+      const line = withoutFreeBox(row);
+
+      // assert
+      assert.equal(line, expected);
+    });
+  }
+
+  for (const row of [
+    "    [x] ○ app (available)",
+    "  ❯ [x] ○ app (available)",
+    "    ○ app (available)",
+    "    ○ [ ] ○ app",
+    "    [ ] Available",
+    "  ❯ [ ] tools [project]",
+    "    [ ] Partial (omit unsupported components)",
+    "  ⊘ Nothing installed.",
+    "      ○ a description",
+  ]) {
+    test("leaves " + JSON.stringify(row), () => {
+      // act
+      const line = withoutFreeBox(row);
+
+      // assert
+      assert.equal(line, row);
+    });
+  }
+});
+
+describe("pickerBoxes", () => {
+  test("gives the plugin rows of a list with every box and marker", () => {
+    // arrange
+    const rows = [
+      "    [ ] ○ app (available)  @tools   ",
+      "        A description",
+      "  ❯ [x] ⊖ lib (partially-available)",
+      "        ⊘ old (unavailable)",
+      "    [ ] Available",
+      "    ○ lint (available)",
+    ];
+
+    // act
+    const boxes = pickerBoxes([...BROWSER.slice(0, 3), ...rows, ...BROWSER.slice(-2)]);
+
+    // assert
+    assert.deepEqual(boxes, [
+      "  [ ] ○ app (available)  @tools",
+      "❯ [x] ⊖ lib (partially-available)",
+      "      ⊘ old (unavailable)",
+    ]);
+  });
 });
 
 describe("sendWhileWorking", () => {

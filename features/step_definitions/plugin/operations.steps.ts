@@ -13,6 +13,7 @@ import {
   pointerCodes,
   pointerReport,
   sendWhileWorking,
+  showsRow,
 } from "../../lib/plugin-picker.ts";
 
 import type { GitHostRequest } from "../../lib/https-git-host/server.ts";
@@ -164,7 +165,7 @@ When(
     assert.ok(release);
     delete this.releaseRead;
     await release();
-    const isOpen = (lines: readonly string[]) => lines.some((line) => line.trim() === row);
+    const isOpen = (lines: readonly string[]) => showsRow(lines, row);
     await this.requireTuiSession().waitForScreen(isOpen, HOST_MS, "row " + row);
   },
 );
@@ -173,7 +174,7 @@ When(
 Then(
   "the open page of the plugin browser gets the row {string}",
   async function (this: ScenarioWorld, row: string) {
-    const hasRow = (lines: readonly string[]) => lines.some((line) => line.trim() === row);
+    const hasRow = (lines: readonly string[]) => showsRow(lines, row);
     await this.requireTuiSession().waitForScreen(hasRow, HOST_MS, "row " + row);
   },
 );

@@ -12,7 +12,7 @@ Feature: Plugin TUI pointer
     Then the list shows the range "1\u201314 of 40"
     Then the plugin browser shows these hints:
       """
-      ↑ ↓ navigate · Enter details · type to search
+      ↑ ↓ navigate · Space select · Enter details · type to search
       PgUp/PgDn page · ← → tabs · Esc close
       """
     When the user presses "PgDn" in the plugin browser
@@ -44,7 +44,7 @@ Feature: Plugin TUI pointer
     Then the list shows the range "1\u201310 of 10"
     Then the plugin browser shows these hints:
       """
-      ↑ ↓ navigate · Enter details · type to search
+      ↑ ↓ navigate · Space select · Enter details · type to search
       ← → tabs · Esc clear search
       """
     When the user presses "PgDn" in the plugin browser

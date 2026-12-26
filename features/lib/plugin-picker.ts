@@ -59,6 +59,7 @@ export const pickerKeys = {
   "Alt+Y": "\x1by",
   "Ctrl+Left": "\x1b[1;5D",
   "Ctrl+Right": "\x1b[1;5C",
+  i: "i",
 };
 
 /** Decodes the `\uXXXX` escapes that a scenario uses for text that the commit hooks rewrite. */
@@ -404,6 +405,31 @@ export function messageActions(rows: readonly string[]): readonly string[] {
   return rows.slice(first);
 }
 
+/** The free box of a plugin row, or the columns of a row without one, before its status mark. */
+const freeBox = /^( {2}(?:❯ | {2}))(?:\[ \]| {3}) (?=[○◌⊖⊘●◍◉] )/u;
+
+/**
+ * Takes a box without a check out of a plugin row. Only the scenarios about the
+ * selection show it. A check stays, because it says what `i` installs.
+ */
+// fallow-ignore-next-line unused-export -- currentPickerScreen below applies it, and the reference scripts read the same rows.
+export function withoutFreeBox(line: string): string {
+  return line.replace(freeBox, "$1");
+}
+
+/** Whether a row of the screen says this, with or without a free box before it. */
+export function showsRow(lines: readonly string[], row: string): boolean {
+  return lines.some((line) => withoutFreeBox(line).trim() === row);
+}
+
+/** The plugin rows of a list with boxes, each with its marker and its box or free columns. */
+export function pickerBoxes(lines: readonly string[]): string[] {
+  assert.ok(isBrowser(lines), "expected the open browser:\n" + lines.join("\n"));
+  return lines
+    .filter((line) => /^ {2}(?:❯ | {2})(?:\[[ x]\]| {3}) [○◌⊖⊘●◍◉] /u.test(line))
+    .map((line) => line.slice(2).trimEnd());
+}
+
 /** All content rows but the controls, including the focus marker, notice and range. */
 export function currentPickerScreen(tui: PiTuiSession): string[] {
   const lines = tui.screenLines();
@@ -411,7 +437,7 @@ export function currentPickerScreen(tui: PiTuiSession): string[] {
   return lines
     .slice(3, -2)
     .filter((line) => !isControlRow(line))
-    .map((line) => line.trim())
+    .map((line) => withoutFreeBox(line).trim())
     .filter(Boolean);
 }
 
@@ -546,7 +572,7 @@ export async function sendWhileWorking(
   await tui.waitForScreen(
     (lines, output) => {
       drawn = output.slice(mark);
-      const isShown = isBrowser(lines) && lines.some((line) => line.trim() === row);
+      const isShown = isBrowser(lines) && showsRow(lines, row);
       return hasTuiFrame(output, mark) && isShown;
     },
     deadline,

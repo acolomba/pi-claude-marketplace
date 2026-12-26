@@ -17,6 +17,7 @@ import {
   isControlRow,
   markedRows,
   messageActions,
+  pickerBoxes,
   pickerControls,
   messageText,
   pickerKeys,
@@ -29,6 +30,7 @@ import {
   scrollbarCell,
   searchField,
   stripMessages,
+  withoutFreeBox,
 } from "../features/lib/plugin-picker.ts";
 
 import { catalogSource, referenceDescription } from "./tui-browser-cases.mjs";
@@ -465,22 +467,6 @@ function hiddenLabels(app, lines) {
   return new Set(hidden.map(({ line }) => line.trim()));
 }
 
-/** Gives a row with a checkbox, or with its free columns, the text and the room that Pi has. */
-function withoutSelection(line) {
-  if (!lacks(absent, "selection")) {
-    return line;
-  }
-
-  return line
-    .replace(/^❯ {5}(?=[●⊘] )/u, "❯ ")
-    .replace(/^(❯ )?\[ \] (?=[○⊖◌] )/u, "$1")
-    .replace(
-      /^(❯ )?○ formatter-with-a-long-readable-name {2}@extras {2}\[project\]$/u,
-      "$1○ formatter-with-a-long-readable-name (available)  @extras  [project]",
-    )
-    .replace("formatter-with-an-identical-…", "formatter-with-an-identical-pref…");
-}
-
 /** Gives the two texts that name marketplace actions the words that Pi has without them. */
 function withoutMarketplaceActions(rows) {
   if (!lacks(absent, "marketplace actions")) {
@@ -505,9 +491,8 @@ function sharedRows(app) {
   const rows = withoutMarketplaceActions(
     lines
       .filter((line) => !isControlRow(line))
-      .map((line) => line.trim())
-      .filter((line) => line && !hidden.has(line))
-      .map(withoutSelection),
+      .map((line) => withoutFreeBox(line).trim())
+      .filter((line) => line && !hidden.has(line)),
   );
 
   // D-PBT-07. Only the pin lists the newly installed app last.
@@ -1225,7 +1210,7 @@ function pointerInput(app, size, text) {
 }
 
 function hints(app) {
-  const hidden = ["selection", "help"].filter((name) => lacks(absent, name));
+  const hidden = ["help"].filter((name) => lacks(absent, name));
   return app
     .render()
     .slice(-2)
@@ -1264,6 +1249,8 @@ async function checkSearch(app, size, text, argument) {
       pickerControls(lines).map((row) => (hasActions ? row : row.replace(/ {3}Actions \^A$/u, ""))),
       argument.docString.content.split("\n"),
     );
+  } else if (text === "the plugin browser shows these boxes:") {
+    assert.deepEqual(pickerBoxes(plainLines(app)), argument.docString.content.split("\n"));
   } else if (text === "the plugin browser shows these hints:") {
     assert.deepEqual(hints(app), argument.docString.content.split("\n"));
   } else {

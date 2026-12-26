@@ -4,7 +4,7 @@ import test from "node:test";
 import {
   commandArgs,
   isTypable,
-  shownCommand,
+  shownCommands,
   shownText,
 } from "../../../extensions/pi-claude-marketplace/edge/browser/shown-command.ts";
 
@@ -96,11 +96,19 @@ for (const { plugin, marketplace, expected } of [
 
 test("PBO-04: shows the command that a user could type, with the same arguments", () => {
   // act
-  const commands = (["install", "uninstall", "enable", "disable"] as const).map((action) =>
-    shownCommand({ ...base, action, local: true }),
+  const commands = (["install", "uninstall", "enable", "disable"] as const).flatMap((action) =>
+    shownCommands({ ...base, action, local: true }),
   );
-  const fetch = shownCommand({ ...base, action: "fetch" });
-  const fetchAll = shownCommand({ action: "fetch" });
+  const [fetch] = shownCommands({ ...base, action: "fetch" });
+  const [fetchAll] = shownCommands({ action: "fetch" });
+  const batch = shownCommands({
+    action: "install",
+    scope: "project",
+    installs: [
+      { ...base, action: "install", partial: true },
+      { ...base, action: "install", plugin: "kit" },
+    ],
+  });
 
   // assert
   assert.deepStrictEqual(
@@ -110,6 +118,10 @@ test("PBO-04: shows the command that a user could type, with the same arguments"
     ),
   );
   assert.equal(fetch, "/claude:plugin fetch app@tools --scope project");
+  assert.deepStrictEqual(batch, [
+    "/claude:plugin install app@tools --scope project --partial",
+    "/claude:plugin install kit@tools --scope project",
+  ]);
   assert.equal(fetchAll, "/claude:plugin fetch");
 });
 

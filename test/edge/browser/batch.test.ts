@@ -1,0 +1,552 @@
+import assert from "node:assert/strict";
+import { describe, test } from "node:test";
+import { setImmediate } from "node:timers/promises";
+
+import {
+  batchPlace,
+  batchScopes,
+  batchText,
+  isLocalOnly,
+  planBatch,
+  runBatch,
+  startScope,
+  takenBy,
+  type BatchEnd,
+} from "../../../extensions/pi-claude-marketplace/edge/browser/batch.ts";
+
+import type {
+  BrowserResult,
+  MarketplaceEntry,
+  PluginEntry,
+} from "../../../extensions/pi-claude-marketplace/edge/browser/plugin-browser.ts";
+import type { Scope } from "../../../extensions/pi-claude-marketplace/shared/types.ts";
+
+function plugin(name: string, changes: Partial<PluginEntry> = {}): PluginEntry {
+  return {
+    name,
+    displayName: undefined,
+    marketplace: "tools",
+    version: "1.0.0",
+    description: undefined,
+    status: "available",
+    installed: false,
+    scope: "project",
+    layer: "none",
+    toggleLocal: false,
+    fetchable: false,
+    ...changes,
+  };
+}
+
+/** A marketplace whose plugins have its name and its scope. */
+function market(
+  scope: Scope,
+  plugins: readonly PluginEntry[],
+  changes: Partial<MarketplaceEntry> = {},
+): MarketplaceEntry {
+  const { name = "tools" } = changes;
+  return {
+    name,
+    scope,
+    source: "/" + name,
+    layer: "",
+    pluginCount: plugins.length,
+    installedCount: 0,
+    plugins: plugins.map((p) => ({ ...p, marketplace: name, scope })),
+    ...changes,
+  };
+}
+
+const app = plugin("app");
+const kit = plugin("kit");
+const lint = plugin("lint", { marketplace: "extras" });
+const held = { status: "installed", installed: true } as const;
+const extras = (scope: Scope) => market(scope, [lint], { name: "extras" });
+
+describe("batchScopes", () => {
+  for (const [title, markets, members, expected] of [
+    ["a marketplace of User", [market("user", [app, kit])], [app, kit], ["project", "user"]],
+    ["a marketplace of Project alone", [market("project", [app, kit])], [app, kit], ["project"]],
+    [
+      "one marketplace of User and one of Project",
+      [market("user", [app]), extras("project")],
+      [app, lint],
+      ["project"],
+    ],
+    [
+      "marketplaces that User has all",
+      [market("user", [app]), market("project", [app]), extras("user")],
+      [app, lint],
+      ["project", "user"],
+    ],
+    [
+      "one member that User has installed",
+      [market("user", [plugin("app", held)]), market("project", [app])],
+      [app],
+      ["project"],
+    ],
+  ] as const) {
+    test("PBL-05: offers the scopes that all members permit with " + title, () => {
+      // act
+      const scopes = batchScopes(markets, members);
+
+      // assert
+      assert.deepStrictEqual(scopes, expected);
+    });
+  }
+});
+
+describe("startScope", () => {
+  const both = [market("user", [app, kit]), market("project", [app, kit])];
+  const inUser = [market("user", [plugin("app", held), plugin("kit", held)])];
+  for (const [title, markets, members, shown, expected] of [
+    ["User from Browse", both, [app, kit], undefined, "user"],
+    ["the scope of the page in Project", both, [app, kit], "project", "project"],
+    ["the scope of the page in User", both, [app, kit], "user", "user"],
+    [
+      "Project when User holds every member",
+      [...inUser, market("project", [app, kit])],
+      [app, kit],
+      undefined,
+      "project",
+    ],
+    [
+      "User when User holds only one of them",
+      [market("user", [plugin("app", held), kit]), market("project", [app, kit])],
+      [app, kit],
+      undefined,
+      "user",
+    ],
+    [
+      "Project when User has no marketplace",
+      [market("project", [app])],
+      [app],
+      undefined,
+      "project",
+    ],
+    [
+      "Project when only one marketplace is in User",
+      [market("user", [app]), extras("project")],
+      [app, lint],
+      "user",
+      "project",
+    ],
+    ["User for a plugin that is gone from every marketplace", [], [app], undefined, "user"],
+  ] as const) {
+    test("TUI-S78: starts with " + title, () => {
+      // act
+      const scope = startScope(markets, members, shown);
+
+      // assert
+      assert.equal(scope, expected);
+    });
+  }
+});
+
+describe("isLocalOnly", () => {
+  for (const [title, layer, scope, expected] of [
+    ["only Local declares", " (Local)", "project", true],
+    ["Base declares", "", "project", false],
+    ["Local declares in the other scope", " (Local)", "user", false],
+  ] as const) {
+    test("TUI-S79: a marketplace that " + title, () => {
+      // arrange
+      const markets = [extras("project"), extras("user"), market("project", [app], { layer })];
+
+      // act
+      const result = isLocalOnly(markets, [lint, app], scope);
+
+      // assert
+      assert.equal(result, expected);
+    });
+  }
+});
+
+describe("batchPlace", () => {
+  const user = market("user", [app, kit]);
+  const project = market("project", [app, kit]);
+  for (const [title, markets, scope, shown, expected] of [
+    ["one scope has the plugins", [project], "project", undefined, ""],
+    [
+      "the list shows rows of both scopes",
+      [user, project],
+      "project",
+      undefined,
+      " in Project scope",
+    ],
+    ["the list shows only rows of User", [user], "project", undefined, " in Project scope"],
+    ["the page has the other scope", [user, project], "user", "project", " in User scope"],
+    ["the page has the same scope", [user, project], "user", "user", ""],
+    [
+      "a member is installed in the other scope",
+      [market("user", [plugin("kit", held)]), project],
+      "project",
+      "project",
+      " in Project scope",
+    ],
+  ] as const) {
+    test("TUI-S82: names the scope or not when " + title, () => {
+      // act
+      const place = batchPlace(markets, [app, kit], scope, shown);
+
+      // assert
+      assert.equal(place, expected);
+    });
+  }
+});
+
+const chosen = { scope: "project", local: false, partial: false, mapModel: false } as const;
+const change = (name: string, changes = {}) => ({
+  action: "install" as const,
+  plugin: name,
+  marketplace: "tools",
+  scope: "project" as const,
+  local: false,
+  ...changes,
+});
+
+describe("planBatch", () => {
+  const some = plugin("some", { status: "partially-available" });
+  const far = plugin("far", { status: "remote" });
+  const project = market("project", [app, some, far]);
+
+  test("PBL-05: a member that needs Partial runs no command while Partial is off", () => {
+    // act
+    const steps = planBatch([project], [app, some, far], chosen);
+
+    // assert
+    const check = { target: "project", source: project };
+    assert.deepStrictEqual(steps, [
+      { command: change("app"), check, lacksPartial: false },
+      { command: change("some"), check, lacksPartial: true },
+      { command: change("far"), check, lacksPartial: false },
+    ]);
+  });
+
+  test("PBL-05: Partial goes to the members whose content is known, Map model to all", () => {
+    // act
+    const steps = planBatch([project], [app, some, far], {
+      ...chosen,
+      partial: true,
+      mapModel: true,
+    });
+
+    // assert
+    const [first, second, third] = steps.map(({ command }) => command);
+    assert.deepStrictEqual(first, change("app", { partial: true, mapModel: true }));
+    assert.deepStrictEqual(second, change("some", { partial: true, mapModel: true }));
+    assert.deepStrictEqual(third, change("far", { mapModel: true }));
+    assert.ok(steps.every(({ lacksPartial }) => !lacksPartial));
+  });
+
+  test("PBL-05: takes each source from the target scope, else from User", () => {
+    // arrange
+    const markets = [market("user", [app]), extras("user"), project];
+
+    // act
+    const steps = planBatch(markets, [app, lint], chosen);
+
+    // assert
+    assert.deepStrictEqual(
+      steps.map(({ check }) => check),
+      [
+        { target: "project", source: project },
+        { target: "project", source: markets[1] },
+      ],
+    );
+  });
+
+  test("TUI-S79: installs all in Local when only Local declares one of the marketplaces", () => {
+    // arrange
+    const markets = [market("project", [app], { layer: " (Local)" }), extras("project")];
+
+    // act
+    const steps = planBatch(markets, [app, lint], chosen);
+
+    // assert
+    assert.deepStrictEqual(
+      steps.map(({ command }) => command.local),
+      [true, true],
+    );
+  });
+
+  test("a plugin that its source lost still runs, and its command says so", () => {
+    // act
+    const [step] = planBatch([market("project", [])], [app], chosen);
+
+    // assert
+    assert.equal(step?.lacksPartial, false);
+  });
+});
+
+function result(changes: Partial<BrowserResult> = {}): BrowserResult {
+  return {
+    text: "Installed.",
+    info: undefined,
+    success: true,
+    reload: true,
+    outcome: { kind: "installed" },
+    ...changes,
+  };
+}
+
+const project = market("project", [app, kit, plugin("lib"), plugin("far")]);
+
+describe("runBatch", () => {
+  test("PBL-05: runs one install after the other, in the order of the members", async () => {
+    // arrange
+    const events: string[] = [];
+    const steps = planBatch([project], [app, kit], chosen);
+
+    // act
+    await runBatch(steps, async (command, check) => {
+      events.push("start " + command.plugin);
+      assert.deepStrictEqual(check, { target: "project", source: project });
+      await setImmediate();
+      events.push("end " + command.plugin);
+      return result();
+    });
+
+    // assert
+    assert.deepStrictEqual(events, ["start app", "end app", "start kit", "end kit"]);
+  });
+
+  test("PBL-05: runs nothing for a member that lacks Partial, and runs the next one", async () => {
+    // arrange
+    const calls: string[] = [];
+    const markets = [market("project", [plugin("app", { status: "partially-available" }), kit])];
+
+    // act
+    const ends = await runBatch(planBatch(markets, [app, kit], chosen), (command) => {
+      calls.push(command.plugin);
+      return Promise.resolve(result());
+    });
+
+    // assert
+    assert.deepStrictEqual(calls, ["kit"]);
+    assert.deepStrictEqual(
+      ends.map(({ plugin, kind, reload }) => [plugin.name, kind, reload]),
+      [
+        ["app", "needs-partial", false],
+        ["kit", "installed", true],
+      ],
+    );
+  });
+
+  const gone = { success: false, reload: false, outcome: undefined } as const;
+  for (const { title, first, kind, lines } of [
+    { title: "installed", first: result(), kind: "installed", lines: [] },
+    {
+      title: "installed in part",
+      first: result({ outcome: { kind: "partial", omitted: ["lsp"] }, notes: ["Left out LSP."] }),
+      kind: "installed",
+      lines: ["app@tools: Left out LSP."],
+    },
+    {
+      title: "failed with causes",
+      first: result({
+        ...gone,
+        text: "Install failed.",
+        outcome: { kind: "failed" },
+        failure: { reason: "lock held", causes: ["Lock file is already being held"] },
+        notes: ["Run it again."],
+      }),
+      kind: "failed",
+      lines: [
+        "app@tools: lock held.",
+        "Lock file is already being held",
+        "app@tools: Run it again.",
+      ],
+    },
+    {
+      title: "needs Partial after its download",
+      first: result({ ...gone, outcome: { kind: "needs-partial" } }),
+      kind: "needs-partial",
+      lines: [],
+    },
+    {
+      title: "unavailable",
+      first: result({ ...gone, outcome: { kind: "unavailable" } }),
+      kind: "unavailable",
+      lines: [],
+    },
+    {
+      title: "installed by another command before",
+      first: result({ ...gone, text: "Already installed.", problem: "installed" }),
+      kind: "already installed",
+      lines: [],
+    },
+    {
+      title: "behind a marketplace that changed",
+      first: result({ ...gone, text: "The marketplace changed.", problem: "changed" }),
+      kind: "failed",
+      lines: ["app@tools: The marketplace changed."],
+    },
+    {
+      title: "behind a configuration that nobody can read",
+      first: result({ ...gone, text: "Cannot read it.", problem: "unreadable" }),
+      kind: "failed",
+      lines: ["app@tools: Cannot read it."],
+    },
+    {
+      title: "refused by a gate",
+      first: result({ ...gone, text: "Run reset first." }),
+      kind: "failed",
+      lines: ["app@tools: Run reset first."],
+    },
+    {
+      title: "without a row that says how it ended",
+      first: result({ text: "Skipped app.", outcome: undefined }),
+      kind: "failed",
+      lines: ["app@tools: Skipped app."],
+    },
+  ]) {
+    test(
+      "PBL-05: a member that is " + title + " has an outcome, and the next one runs",
+      async () => {
+        // arrange
+        const steps = planBatch([project], [app, kit], chosen);
+
+        // act
+        const ends = await runBatch(steps, ({ plugin: name }) =>
+          Promise.resolve(name === "app" ? first : result()),
+        );
+
+        // assert
+        assert.deepStrictEqual(ends, [
+          { plugin: { name: "app", marketplace: "tools" }, kind, lines, reload: first.reload },
+          {
+            plugin: { name: "kit", marketplace: "tools" },
+            kind: "installed",
+            lines: [],
+            reload: true,
+          },
+        ]);
+      },
+    );
+  }
+
+  test("PBL-05: an exception is the failure of its member alone", async () => {
+    // arrange
+    const steps = planBatch([project], [app, kit], chosen);
+
+    // act
+    const ends = await runBatch(steps, ({ plugin: name }) =>
+      name === "app" ? Promise.reject(new Error("private")) : Promise.resolve(result()),
+    );
+
+    // assert
+    assert.deepStrictEqual(
+      ends.map(({ kind, lines }) => [kind, ...lines]),
+      [["failed", "app@tools: Command failed unexpectedly."], ["installed"]],
+    );
+  });
+});
+
+const ended = (kind: BatchEnd["kind"], ...names: string[]): BatchEnd[] =>
+  names.map((name) => ({
+    plugin: { name, marketplace: "tools" },
+    kind,
+    lines: [name + " " + kind],
+    reload: kind === "installed",
+  }));
+
+describe("takenBy", () => {
+  for (const [title, ends, expected] of [
+    [
+      "an install takes also what the scope had",
+      [
+        ...ended("installed", "app"),
+        ...ended("already installed", "kit"),
+        ...ended("failed", "lib"),
+      ],
+      ["app", "kit"],
+    ],
+    ["nothing when the scope had them all", ended("already installed", "app", "kit"), []],
+    [
+      "nothing when none was installed",
+      [...ended("failed", "app"), ...ended("already installed", "kit")],
+      [],
+    ],
+  ] as const) {
+    test("TUI-S45: " + title, () => {
+      // act
+      const taken = takenBy(ends);
+
+      // assert
+      assert.deepStrictEqual(
+        taken.map(({ name }) => name),
+        expected,
+      );
+    });
+  }
+});
+
+describe("batchText", () => {
+  for (const [ends, place, text, isError] of [
+    [ended("installed", "app"), "", "Installed app.", false],
+    [ended("installed", "app", "kit"), "", "Installed 2 plugins.", false],
+    [
+      ended("installed", "app", "kit"),
+      " in Project scope",
+      "Installed 2 plugins in Project scope.",
+      false,
+    ],
+    [
+      [...ended("already installed", "app"), ...ended("installed", "kit")],
+      "",
+      "Installed kit. Already installed: app.",
+      false,
+    ],
+    [
+      [
+        ...ended("installed", "app"),
+        ...ended("needs-partial", "kit"),
+        ...ended("unavailable", "lib"),
+      ],
+      "",
+      "Installed app. Needs Partial: kit. Unavailable: lib.",
+      false,
+    ],
+    [
+      [
+        ...ended("unavailable", "one"),
+        ...ended("needs-partial", "two"),
+        ...ended("failed", "three"),
+        ...ended("already installed", "four"),
+        ...ended("installed", "five"),
+      ],
+      " in User scope",
+      "Installed five in User scope. Already installed: four. Failed: three. " +
+        "Needs Partial: two. Unavailable: one.",
+      true,
+    ],
+    [
+      ended("already installed", "app", "kit", "lib"),
+      " in User scope",
+      "Nothing installed. Already installed: app, kit, lib.",
+      true,
+    ],
+    [
+      ended("failed", "app", "kit", "lib", "far"),
+      "",
+      "Nothing installed. Failed: app, kit, lib and 1 more.",
+      true,
+    ],
+    [
+      ended("failed", "a", "b", "c", "d", "e"),
+      "",
+      "Nothing installed. Failed: a, b, c and 2 more.",
+      true,
+    ],
+  ] as const) {
+    test("PBL-05: " + text, () => {
+      // act
+      const result = batchText(ends, place);
+
+      // assert
+      const causes = ends.flatMap(({ lines }) => lines);
+      assert.deepStrictEqual(result, { text, causes, isError });
+    });
+  }
+});

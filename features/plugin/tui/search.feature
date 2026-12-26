@@ -239,7 +239,7 @@ Feature: Plugin TUI search
     Then the plugin browser marks the row "○ app (available)  @tools  [project]"
     Then the plugin browser shows these hints:
       """
-      ↑ ↓ navigate · Enter details · type to search
+      ↑ ↓ navigate · Space select · Enter details · type to search
       ← → tabs · Esc clear search
       """
     When the user presses "Up" in the plugin browser

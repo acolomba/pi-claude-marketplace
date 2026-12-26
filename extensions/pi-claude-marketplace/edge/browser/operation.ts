@@ -30,7 +30,7 @@ export interface Work {
   readonly target: string;
   /** The end of the text of a success, such as " in Local". */
   readonly place: string;
-  /** The scope of the row that the user started from. A fetch of several plugins has no row. */
+  /** The scope of the row that the user started from. An operation on several plugins has no row. */
   readonly from: Scope | undefined;
   /** The place in the browser that the user started from. */
   readonly start: object;

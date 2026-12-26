@@ -602,12 +602,18 @@ function resultFor(selection: PluginSelection, items: readonly TuiPresentation[]
   return { ...fallback, success: true, notes: actionNotes(facts, target) };
 }
 
+/** Why the target scope cannot take the plugin that the user saw. */
+interface TargetProblem {
+  readonly kind: NonNullable<BrowserResult["problem"]>;
+  readonly text: string;
+}
+
 async function checkTarget(
   cwd: string,
   selection: PluginSelection,
   check: OfferCheck,
   sourceIdentities: WeakMap<MarketplaceEntry, string>,
-): Promise<string | undefined> {
+): Promise<TargetProblem | undefined> {
   const { marketplace, plugin } = selection;
   const { source, target } = check;
   const [records, layers] = await Promise.all([
@@ -615,13 +621,14 @@ async function checkTarget(
     loadTargetLayers({ cwd, scope: target, local: false }),
   ]);
   if (layers.kind === "unreadable") {
-    return "Cannot read " + target + " configuration.";
+    return { kind: "unreadable", text: "Cannot read " + target + " configuration." };
   }
 
   const own = records.find((m) => m.scope === target && m.record.name === marketplace);
   const resolved = own ?? records.find((m) => m.scope === "user" && m.record.name === marketplace);
   if (own && Object.hasOwn(own.record.plugins, plugin)) {
-    return "Already installed in " + target + " scope: " + plugin + ".";
+    const text = "Already installed in " + target + " scope: " + plugin + ".";
+    return { kind: "installed", text };
   }
 
   const current = layer(layers.current.marketplaces, layers.other.marketplaces, marketplace);
@@ -630,7 +637,7 @@ async function checkTarget(
     sourceLogical(resolved.record.source as ParsedSource) !== sourceIdentities.get(source) ||
     current !== (own ? source.layer : "")
   ) {
-    return "The marketplace changed. Check the offer again.";
+    return { kind: "changed", text: "The marketplace changed. Check the offer again." };
   }
 
   return undefined;
@@ -718,6 +725,39 @@ export function makeBrowseHandler(
       return;
     }
 
+    /** Reads the offer, or returns why the command must not run. */
+    async function checkOffer(
+      selection: PluginSelection,
+      check: OfferCheck,
+    ): Promise<BrowserResult | undefined> {
+      const { source, confirmed } = check;
+      const isRead = selection.action === "info";
+      const { plugin, marketplace } = selection;
+      const lookup = { action: "info", scope: source.scope, plugin, marketplace } as const;
+      // The user saw no offer of a member of a batch, so nothing compares it.
+      const read =
+        isRead || confirmed
+          ? resultFor(lookup, await runSelection(handlers, lookup, ctx, run, { offerOnly: true }))
+          : undefined;
+      if (read && (!read.info || read.info.status === "failed")) {
+        return read;
+      }
+
+      const problem = await checkTarget(cwd, selection, check, sourceIdentities);
+      if (problem) {
+        const { kind, text } = problem;
+        return { success: false, reload: false, ...read, info: undefined, text, problem: kind };
+      }
+
+      if (isRead || !read) {
+        return read;
+      }
+
+      return isDeepStrictEqual(confirmed, read.info)
+        ? undefined
+        : { ...read, info: undefined, text: "The offer changed. Check it again." };
+    }
+
     let opened: PluginBrowser | undefined;
     let next: "reload" | undefined;
     try {
@@ -736,33 +776,9 @@ export function makeBrowseHandler(
               }
 
               assert(selection.plugin !== undefined);
-              if (check) {
-                const lookup: PluginSelection = {
-                  action: "info",
-                  scope: check.source.scope,
-                  plugin: selection.plugin,
-                  marketplace: selection.marketplace,
-                };
-                const read = resultFor(
-                  lookup,
-                  await runSelection(handlers, lookup, ctx, run, { offerOnly: true }),
-                );
-                if (!read.info || read.info.status === "failed") {
-                  return read;
-                }
-
-                const problem = await checkTarget(cwd, selection, check, sourceIdentities);
-                if (problem) {
-                  return { ...read, info: undefined, text: problem };
-                }
-
-                if (!check.confirmed) {
-                  return read;
-                }
-
-                if (!isDeepStrictEqual(check.confirmed, read.info)) {
-                  return { ...read, info: undefined, text: "The offer changed. Check it again." };
-                }
+              const refused = check && (await checkOffer(selection, check));
+              if (refused) {
+                return refused;
               }
 
               return resultFor(selection, await runSelection(handlers, selection, ctx, run));

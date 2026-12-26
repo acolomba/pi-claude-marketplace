@@ -129,6 +129,24 @@ describe("renewPages", () => {
     assert.deepStrictEqual(renewed, [{ page: { kind: "info", of } }, { page: ofPlugin }]);
   });
 
+  test("PBO-02: renews the offer in the form of a checked plugin and leaves a form without one", () => {
+    // arrange
+    const several = { page: { kind: "batch", ...choices } } as const;
+    const positions = [
+      { page: { kind: "batch", offer: { ...detail, info }, ...choices } } as const,
+      several,
+    ].map((position) => ({ ...position }));
+
+    // act
+    renewPages(positions, records(fresh));
+
+    // assert
+    assert.deepStrictEqual(positions, [
+      { page: { kind: "batch", offer: { ...detail, plugin: current }, ...choices } },
+      several,
+    ]);
+  });
+
   test("PBO-02: the pages of a marketplace that is gone keep it", () => {
     // arrange
     const positions = pages()

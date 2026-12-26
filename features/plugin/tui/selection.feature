@@ -1,0 +1,72 @@
+Feature: Plugin TUI selection
+
+  A box stands before each plugin that the browser can install, and `i` installs the checked ones.
+
+  Scenario: A box stands before each plugin that can be installed
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name      | version |
+      | app       | 1.0.0   |
+      | formatter | 1.0.0   |
+      | lib-02    | 1.0.0   |
+      | lint      | 1.0.0   |
+    Given the published plugin "formatter" of the marketplace "tools" has an output style
+    Given the marketplace "tools" publishes this manifest:
+      """
+      {
+        "name": "tools",
+        "owner": { "name": "features" },
+        "plugins": [
+          { "name": "app", "source": "./plugins/app", "version": "1.0.0" },
+          { "name": "formatter", "source": "./plugins/formatter", "version": "1.0.0" },
+          { "name": "lib", "source": { "source": "github", "repo": "example/lib" } },
+          { "name": "lib-02", "source": "./plugins/lib-02", "version": "1.0.0" },
+          { "name": "lint", "source": "./plugins/lint", "version": "1.0.0" }
+        ]
+      }
+      """
+    Given the marketplace "tools" is added to the project scope
+    Given the user has run "/claude:plugin install app@tools --scope project"
+    Given the marketplace "tools" no longer holds the files of the plugin "lib-02"
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Ctrl+F Space Down Down Space Escape" in the plugin browser
+    Then the plugin browser shows these boxes:
+      """
+            ● app (installed)  @tools  [project]
+      ❯ [ ] ⊖ formatter (partially-available)  @tools  [project]
+        [ ] ◌ lib (remote)  @tools  [project]
+            ⊘ lib-02 (unavailable)  @tools  [project]
+        [ ] ○ lint (available)  @tools  [project]
+      """
+    Then the plugin browser shows these hints:
+      """
+      ↑ ↓ navigate · Space select · Enter details · type to search
+      ← → tabs · Esc close
+      """
+    When the user presses "Space" in the plugin browser
+    Then the plugin browser marks the row "[x] ⊖ formatter (partially-available)  @tools  [project]"
+    Then the plugin browser shows these hints:
+      """
+      ↑ ↓ navigate · Space deselect · i install 1 · Enter details · type to search
+      ← → tabs · Esc close
+      """
+    When the user presses "Down Down" in the plugin browser
+    When the user presses "Space" in the plugin browser, which changes nothing
+    Then the plugin browser marks the row "⊘ lib-02 (unavailable)  @tools  [project]"
+    Then the plugin browser shows these hints:
+      """
+      ↑ ↓ navigate · i install 1 · Enter details · type to search
+      ← → tabs · Esc close
+      """
+    When the user presses "Right Right Enter Enter" in the plugin browser
+    Then the plugin browser shows these boxes:
+      """
+      ❯     ● app (installed)  [project]
+        [x] ⊖ formatter (partially-available)  [project]
+        [ ] ◌ lib (remote)  [project]
+            ⊘ lib-02 (unavailable)  [project]
+        [ ] ○ lint (available)  [project]
+      """
+    When the user presses "Escape Escape Escape" in the plugin browser
+    Then the plugin picker is closed without a duplicate notice
+    Then the git host receives no request

@@ -28,14 +28,14 @@ Feature: Plugin TUI install
     When the user presses "Down" in the plugin browser
     Then the plugin browser shows these rows:
       """
-      ○ formatter-with-a-long-readable-name (available)  @extras  [project]
+      ○ formatter-with-a-long-readable-name  @extras  [project]
       ❯ ○ lint (available)  @extras  [project]
       1\u20132 of 2
       """
     When the user presses "Up" in the plugin browser
     Then the plugin browser shows these rows:
       """
-      ❯ ○ formatter-with-a-long-readable-name (available)  @extras  [project]
+      ❯ ○ formatter-with-a-long-readable-name  @extras  [project]
       ○ lint (available)  @extras  [project]
       1\u20132 of 2
       """
@@ -144,14 +144,14 @@ Feature: Plugin TUI install
     When the user presses "Down" in the plugin browser
     Then the plugin browser shows these rows:
       """
-      ○ formatter-with-a-long-readable-name (available)  @extras  [project]
+      ○ formatter-with-a-long-readable-name  @extras  [project]
       ❯ ○ lint (available)  @extras  [project]
       1\u20132 of 2
       """
     When the user presses "Up" in the plugin browser
     Then the plugin browser shows these rows:
       """
-      ❯ ○ formatter-with-a-long-readable-name (available)  @extras  [project]
+      ❯ ○ formatter-with-a-long-readable-name  @extras  [project]
       ○ lint (available)  @extras  [project]
       1\u20132 of 2
       """

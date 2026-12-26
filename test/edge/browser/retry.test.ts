@@ -213,6 +213,18 @@ describe("retrySelection", () => {
     });
   }
 
+  test("PBO-05: does not offer an install of several plugins", () => {
+    // arrange
+    const installs = [change("install")];
+    const message = failed({ action: "install", scope: "project", installs });
+
+    // act
+    const again = retrySelection(message, [market([plugin()])]);
+
+    // assert
+    assert.equal(again, undefined);
+  });
+
   test("PBO-05: a message that may not be tried again offers nothing", () => {
     // arrange
     const message = failed(change("enable"), { mayRetry: false });

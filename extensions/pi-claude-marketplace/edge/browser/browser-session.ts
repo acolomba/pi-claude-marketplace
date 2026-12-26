@@ -4,10 +4,10 @@ import type { FetchedSource } from "../../orchestrators/plugin/fetch.ts";
 import type { PluginInfoRow } from "../../shared/notification-types.ts";
 import type { Scope } from "../../shared/types.ts";
 import type { Work } from "./operation.ts";
-import type { BulkFetch, PluginBrowser, PluginChange } from "./plugin-browser.ts";
+import type { BulkFetch, BulkInstall, PluginBrowser, PluginChange } from "./plugin-browser.ts";
 
 /** What an operation was asked to do, without the preview that the user confirmed. */
-export type Selection = Omit<PluginChange, "expectedRemoval"> | BulkFetch;
+export type Selection = Omit<PluginChange, "expectedRemoval"> | BulkFetch | BulkInstall;
 
 /** What the user saw and accepted before an install. */
 export interface ConfirmedOffer {
@@ -27,7 +27,7 @@ export interface Message {
   /** The typed form, to read only. An operation uses `selection`. */
   readonly commands: readonly string[];
   readonly selection: Selection;
-  /** The scope of the row that the user started from. A fetch of several plugins has no row. */
+  /** The scope of the row that the user started from. An operation on several plugins has no row. */
   readonly from: Scope | undefined;
   /** Whether the operation is one to try again, if the current data allow it (PBO-05). */
   readonly mayRetry: boolean;

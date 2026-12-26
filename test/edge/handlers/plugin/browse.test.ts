@@ -558,7 +558,7 @@ test("TUI mode lists plugin rows as the run's MCP implementation sees them (MREC
   assert.deepStrictEqual(rows, [
     browseControls,
     "⌕ Search plugins…",
-    "❯ ⊖ events-plugin (partially-available)  @official  [project]",
+    "❯ [ ] ⊖ events-plugin (partially-available)  @official  [project]",
     "1\u20131 of 1",
   ]);
 });
@@ -593,14 +593,14 @@ test("D-PS-11: finds a plugin by its display name and tells like names apart by 
   assert.deepStrictEqual(all, [
     browseControls,
     "⌕ Search plugins…",
-    "❯ ○ alpha (available)  @extras  [project]",
-    "○ alpha (available)  @official  [project]",
+    "❯ [ ] ○ alpha (available)  @extras  [project]",
+    "[ ] ○ alpha (available)  @official  [project]",
     "1\u20132 of 2",
   ]);
   assert.deepStrictEqual(found, [
     browseControls,
     "❯ ⌕ review",
-    "○ alpha (available)  @official  [project]",
+    "[ ] ○ alpha (available)  @official  [project]",
     "1\u20131 of 1",
   ]);
   await browser.close();
@@ -632,8 +632,8 @@ test("SCACHE-01: a plugin row comes from the cache that another handler left aft
   const expectedRows = [
     browseControls,
     "⌕ Search plugins…",
-    "❯ ○ alpha (available)  @official  [project]",
-    "○ beta (available)  @official  [project]",
+    "❯ [ ] ○ alpha (available)  @official  [project]",
+    "[ ] ○ beta (available)  @official  [project]",
     "1\u20132 of 2",
   ];
   assert.deepStrictEqual(firstRows, expectedRows);
@@ -2739,4 +2739,74 @@ for (const { title, isReached } of [
     assert.deepStrictEqual(kinds, ["network", ...(isReached ? ["aborted"] : []), "network"]);
     await browser.close();
   });
+}
+
+for (const [fault, commands, message] of [
+  [undefined, 2, "✓ Installed 2 plugins."],
+  ["installed", 1, "✓ Installed beta. Already installed: alpha."],
+  [
+    "unreadable",
+    0,
+    "⊘ Nothing installed. Failed: alpha, beta. Could not refresh the browser. Close it and try again.",
+  ],
+  ["changed", 0, "⊘ Nothing installed. Failed: alpha, beta."],
+] as const) {
+  const title = fault === undefined ? "" : " when the target scope is " + fault;
+  test(
+    "PBL-05: installs each checked plugin without a new read of its offer" + title,
+    async (t) => {
+      // arrange
+      const cwd = await seedOffer(t);
+      await mkdir(path.join(cwd, "marketplaces", "official", "plugins", "beta"));
+      await writeCatalog(cwd, twoEntryCatalog("official"));
+      const installs: string[] = [];
+      // The mock of the Info handler refuses every call.
+      const browser = await mount(cwd, {
+        install(args, ctx, run) {
+          installs.push(args);
+          const name = args.slice(0, args.indexOf("@"));
+          notify(ctx, run, {
+            marketplaces: [
+              {
+                name: "official",
+                scope: "project",
+                plugins: [
+                  {
+                    name,
+                    status: "installed",
+                    version: "1.0.0",
+                    dependencies: [],
+                    severity: "info",
+                    needsReload: true,
+                  },
+                ],
+              },
+            ],
+          });
+          return Promise.resolve();
+        },
+      });
+      browser.press(" ", down, " ", "i");
+      const config = locationsFor("project", cwd).localConfigJsonPath;
+      if (fault === "unreadable") {
+        await writeFile(config, "{");
+      } else if (fault === "changed") {
+        await writeFile(config, JSON.stringify({ marketplaces: { official: { source: cwd } } }));
+      } else if (fault === "installed") {
+        await seedMarketplace(cwd, "official", oneInstalledPlugin());
+        await writeCatalog(cwd, twoEntryCatalog("official"));
+      }
+
+      // act
+      const screen = await browser.choose();
+
+      // assert
+      assert.ok(screen.includes(message), screen.join("\n"));
+      assert.deepStrictEqual(
+        installs,
+        ["alpha@official --scope project", "beta@official --scope project"].slice(2 - commands),
+      );
+      await browser.close();
+    },
+  );
 }

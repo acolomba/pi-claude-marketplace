@@ -78,7 +78,8 @@ export interface BrowserList {
   filtersHideAll(view: Pick<ListView, "scope" | "filters">): boolean;
 }
 
-function comparePlugins(a: PluginEntry, b: PluginEntry): number {
+/** The order of a list without a search. */
+export function comparePlugins(a: PluginEntry, b: PluginEntry): number {
   return compareByNameThenScope(a, b) || compareNames(a.marketplace, b.marketplace);
 }
 
@@ -150,7 +151,7 @@ function browsedPlugins(
 }
 
 /** Adds the value to a copy of the set, or removes it when the set has it. */
-function toggled<T>(set: ReadonlySet<T>, value: T): Set<T> {
+export function toggled<T>(set: ReadonlySet<T>, value: T): Set<T> {
   const next = new Set(set);
   if (!next.delete(value)) {
     next.add(value);
