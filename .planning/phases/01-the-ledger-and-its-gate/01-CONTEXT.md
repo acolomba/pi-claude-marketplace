@@ -58,6 +58,9 @@ One closed shape for each state, and a row with a field that its state does not 
 - The gate reads the rows under `## Key Decisions` of `.planning/PROJECT.md`: the IDs in the first cell and the status in the last cell. It understands a first cell with several IDs (`D-PG7-01/02/03`, `D-12-01..03`).
 - It fails closed. It accepts a status only when the text says that the maintainer or the user decided, reviewed, or confirmed it, or when it is one of the plain old forms (`✓ Good`, `Locked`) with no word about an agent. It refuses "pending", "has not confirmed", "settled autonomously" or "autonomous decision" without a confirmation, "Superseded", and "Reversed". It refuses a wording that it does not know, and names it.
 - The row "Two scopes only" gets its ID SC-1.
+- Amended after research: the reader takes the last cell first. When that cell says nothing about an author, it also reads the parenthesis after the IDs in the first cell, because 87 rows say "settled autonomously" only there. An approval in the last cell wins.
+- Amended after research: a decision ID that stands in two rows is refused, and the finding names both lines. Five IDs do today. A plain `✓ Good` or `-- Locked` with no author in either cell counts as approved, and the script header says so.
+- D-SG-01 to D-SG-40 hold evidence in place of a status, so no row can cite them until the maintainer gives them one.
 
 ### Open rows (D-CPL1-04)
 
@@ -68,6 +71,7 @@ One closed shape for each state, and a row with a field that its state does not 
 
 - For at least one cited scenario of a `shipped` or `shipped-with-limit` row, the title, the steps, the tables, or the doc strings hold the last part of the id, or the same words split and in lower case (`async rewake` for `asyncRewake`).
 - It catches a wrong citation. It does not prove a right one, and the script says so in its header.
+- Amended after research: the name matches as whole words, because `Stop` also stands inside `StopFailure` and `SubagentStop`.
 
 ### Files, ids, and pages (D-CPL1-06)
 
@@ -76,6 +80,7 @@ One closed shape for each state, and a row with a field that its state does not 
 - `docs/parity/hook-events.md` is rendered from it, and `docs/parity/README.md` is a rendered index: what the states mean, and the number of rows in each state for each area. Each page says that it is generated and names the command.
 - A page uses plain words for the states: Works; Works, with a limit; Not built yet; Deferred; Declined; Not possible today; Not applicable.
 - The renderer writes what the pre-commit fixers leave alone, or the fixers skip `docs/parity/`.
+- Settled by research: `mdformat` and `markdownlint-cli2` exclude `docs/parity/`. No other fixer changes the files.
 
 ### Where the gate runs (D-CPL1-07)
 
@@ -84,11 +89,13 @@ One closed shape for each state, and a row with a field that its state does not 
 - `.planning/PROJECT.md` and `.planning/REQUIREMENTS.md` do not join the build inputs, because every planning commit would then run the commit check. A small pre-commit hook runs only `check:parity` when a commit changes one of these two files. The Lint workflow skips it, because it has no npm packages there.
 - The gate compares the ledger with the tables of the code in both directions: `ADMITTED_EVENT_NAMES` (an event is shipped if and only if it stands there) and `CLAUDE_HOOK_EVENTS` (the same 35 names). It reads them from the syntax tree, so no constant is exported for a script. A table that is gone or empty is a failure.
 - Each reader has a floor (scenarios, decisions, requirements, code tables), so a broken reader cannot pass.
+- Amended after research: the floor of the requirement reader holds only when REQUIREMENTS.md exists, because the file is gone between milestones. Without it, each row that names a requirement is refused.
+- Accepted limit: a merge that changes only PROJECT.md or REQUIREMENTS.md runs neither the hook nor CI. The next commit or pull request that runs the gate finds the fault.
 - No planted bad row and no test for one is committed (project rule). The plan that builds the gate tries each rule with planted rows in a scratch copy and writes the output into its SUMMARY.
 
 ### The gap rows (D-CPL1-08)
 
-- The research marks eight events as gaps: `PermissionDenied`, `TeammateIdle`, `CwdChanged`, `DirectoryAdded`, `WorktreeRemove`, `Elicitation`, `ElicitationResult`, and a part of `InstructionsLoaded` and `WorktreeCreate`. Wrong gap claims are the reason for this milestone. So a second reader looks for a route in Pi and the companions for each one, before the row is written. A row with a route becomes `open`, and gets a requirement.
+- The research marks seven events as gaps: `PermissionDenied`, `TeammateIdle`, `CwdChanged`, `DirectoryAdded`, `WorktreeRemove`, `Elicitation`, and `ElicitationResult`. It also marks a part of `InstructionsLoaded` and a part of `WorktreeCreate`. Wrong gap claims are the reason for this milestone. So a second reader looks for a route in Pi and the companions for each one, before the row is written. A row with a route becomes `open`, and gets a requirement. The result stands in `01-GAP-REVIEW.md`.
 
 ### Claude's Discretion
 
