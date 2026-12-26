@@ -1268,3 +1268,64 @@ Feature: Hook sources
       | UserPromptSubmit | first   | say done | {project dir} |                 | first-guard  | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
       | UserPromptSubmit | first   | say done | {project dir} |                 | second-guard | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
       | UserPromptSubmit | first   | say done | {project dir} |                 | inline-guard | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
+
+  Scenario: A hooks/hooks.json with a description beside its hooks installs without --partial and its hooks run
+    Given pi runs with the scripted model
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the file "hooks/hooks.json" with this text:
+      """
+      {
+        "description": "Notes each prompt.",
+        "hooks": {
+          "UserPromptSubmit": [{ "hooks": [{ "type": "command", "command": "printf ran >> prompts.txt" }] }]
+        }
+      }
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply |
+      | Done. |
+    When the user prompts "say done"
+    Then the project directory holds the file "prompts.txt" with the text "ran"
+    Then the model receives these calls:
+      | call | role | text     |
+      | 1    | user | say done |
+
+  Scenario: A hooks/hooks.json with an event that Claude Code does not know installs with --partial and its other hooks run
+    Given pi runs with the scripted model
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the file "hooks/hooks.json" with this text:
+      """
+      {
+        "hooks": {
+          "NotAnEvent": [{ "hooks": [{ "type": "command", "command": "printf unknown >> prompts.txt" }] }],
+          "UserPromptSubmit": [{ "hooks": [{ "type": "command", "command": "printf ran >> prompts.txt" }] }]
+        }
+      }
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    Given the scripted model plays these steps:
+      | reply |
+      | Done. |
+    When the user runs "/claude:plugin install demo@fixtures --scope project"
+    Then the results list these marketplaces and plugins:
+      | marketplace name | marketplace scope | id            | name | status              | reasons           | hint            |
+      | fixtures         | project           | demo@fixtures | demo | partially-available | unsupported hooks | partial-install |
+    When the user runs "/claude:plugin install demo@fixtures --scope project --partial"
+    Then the results list these marketplaces and plugins:
+      | marketplace name | marketplace scope | id            | name | status              | reasons           | scope   | version |
+      | fixtures         | project           | demo@fixtures | demo | partially-installed | unsupported hooks | project | 1.0.0   |
+    When the user reloads pi
+    When the user prompts "say done"
+    Then the project directory holds the file "prompts.txt" with the text "ran"
+    Then the model receives these calls:
+      | call | role | text     |
+      | 1    | user | say done |

@@ -339,3 +339,36 @@ Feature: Hook failures
       | severity | text                                                                   |
       | info     | PreToolUse:Edit hook error: Failed with non-blocking status code: boom |
     Then the project file "document.txt" has the text "one\nmiddle\ntwo\n" after a tool hook
+
+  Scenario: A SubagentStop hook whose script is missing lets the subagent end and shows its error
+    Given pi runs with the scripted model and these companions:
+      | companion    |
+      | pi-subagents |
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the agent "reviewer" described as "Reviews the files it is given." with this body:
+      """
+      Review the files named in the task and report every problem you find.
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has these hooks, each recording its runs:
+      | name | event        | matcher | form   | exit code | stderr                                                                     |
+      | gone | SubagentStop |         | script | 2         | python3: can't open file '/x/gone.py': [Errno 2] No such file or directory |
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope user"
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply                       | tool     | arguments                                                          |
+      |                             | subagent | {"agent":"demo:reviewer","task":"Review the notes.","async":false} |
+      | The notes have no problems. |          |                                                                    |
+      | The reviewer has ended.     |          |                                                                    |
+    When the user prompts "Have the notes reviewed."
+    Then the hooks show the user these messages:
+      | severity | text                                                                                                                                                                                                                                                                                                                               |
+      | info     | SubagentStop:demo:reviewer hook error: Hook script appears to be missing {em dash} "${CLAUDE_PLUGIN_ROOT}/hooks/gone.sh" exited 2 with: python3: can't open file '/x/gone.py': [Errno 2] No such file or directory. Treating as non-blocking. Run /claude:plugin reinstall demo@fixtures --scope user --keep-data to reinstall it. |
+    Then the model call 3 receives these messages:
+      | role        | text                                                                                  |
+      | user        | Have the notes reviewed.                                                              |
+      | assistant   | tool call subagent {"agent":"demo:reviewer","task":"Review the notes.","async":false} |
+      | tool result | subagent returned: The notes have no problems.                                        |
