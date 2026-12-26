@@ -6234,3 +6234,12 @@ Noted 2026-12-24 (runtime-gaps, Phase 6 staging review, second pass, WR-01 and I
 - Agents: `repairFrontmatter` does not split a line at a lone carriage return. So an agent file with only such line ends and a value that YAML refuses loads with no `tools` and no `disallowedTools`, and install shows a note. A fix passes `withoutLoneCr(stripBom(text))` to the repair in `bridges/agents/frontmatter.ts`.
 
 Both need a file that nobody writes by hand, and both are older than the milestone's last fixes. No published plugin with such a file is known.
+
+## PKGWIN-01: the prebuilt package has not run on Windows or through a release
+
+Noted 2026-12-26 (PR #393, D-BND-01, D-BND-02). The npm package now holds prebuilt bundles, mainly to make Pi start faster on Windows. Two things have no evidence yet:
+
+- Nothing ran on Windows, neither the start times nor the features. The times in D-BND-01 come from Linux.
+- The build and publish steps of `publish.yml` have not run. The `package` job of `ci.yml` builds the package and checks it with `npm pack --dry-run`, but it does not publish.
+
+**When to pick up:** at the next release. Watch the publish job, then install the released package on Windows, start Pi, and run one command.

@@ -2,7 +2,7 @@
 
 ## foreground-child-hooks Foreground Child Hooks (Completed: 2026-12-25)
 
-**Branch:** `features/runtime-gaps` (PR [#391](https://github.com/acolomba/pi-claude-marketplace/pull/391), open, version not raised).
+**Branch:** `features/runtime-gaps` (PR [#391](https://github.com/acolomba/pi-claude-marketplace/pull/391), merged to main 2026-12-25 as squash `4b35314e`, version not raised).
 
 **Phases completed:** 1 phase, 9 plans
 
@@ -19,7 +19,7 @@ This milestone closes the limits that HEVT-05 and HEVT-06 of runtime-gaps name b
 
 ## runtime-gaps Claude Code Run-time Parity Gaps (Completed: 2026-12-24)
 
-**Branch:** `features/runtime-gaps` (PR [#391](https://github.com/acolomba/pi-claude-marketplace/pull/391), open, version not raised).
+**Branch:** `features/runtime-gaps` (PR [#391](https://github.com/acolomba/pi-claude-marketplace/pull/391), merged to main 2026-12-25 as squash `4b35314e`, version not raised).
 
 **Phases completed:** 17 phases, 166 plans
 
@@ -72,7 +72,7 @@ The other 25 requirements shipped in full. The table "Closing states" in [the ar
 
 ## scope-isolation Scope Isolation (Shipped: 2026-12-19)
 
-**Branch:** `features/scope-isolation` (PR [#380](https://github.com/acolomba/pi-claude-marketplace/pull/380), version not raised).
+**Branch:** `features/scope-isolation` (PR [#380](https://github.com/acolomba/pi-claude-marketplace/pull/380), merged to main 2026-12-20 as squash `0951267b`, version not raised).
 
 **Phases completed:** 2 phases, 24 plans
 
