@@ -1516,7 +1516,10 @@ function seedNotes(app, fixture) {
   }
 }
 
-/** The pin keeps the form or the question of an operation that failed. Pi leaves it. */
+/**
+ * The pin keeps the form or the question of an operation that failed. Pi leaves it, except
+ * the form of an install of several plugins.
+ */
 function leaveAfterFailure(app) {
   const handleInput = app.handleInput.bind(app);
   app.handleInput = (input) => {
@@ -1526,7 +1529,11 @@ function leaveAfterFailure(app) {
       return;
     }
 
-    const { notice } = app;
+    const { notice, detail } = app;
+    if (detail?.operation === "install" && Array.isArray(detail.subject)) {
+      return;
+    }
+
     while (["operation", "removal"].includes(app.page)) {
       app.render();
       handleInput(pickerKeys.Escape);
@@ -1540,7 +1547,7 @@ function leaveAfterFailure(app) {
 function readFailure(setup, steps) {
   // The first failure that the scenario expects names the operation.
   const rows = steps.map(({ argument }) => argument?.docString?.content ?? "").join("\n");
-  const [, operation] = /⊘ (\w+) failed for /u.exec(rows) ?? [];
+  const [, operation] = /⊘ (\w+) failed(?: for|:) /u.exec(rows) ?? [];
   const lost = setup.flatMap(
     ({ text }) => /^the git host answers 404 for the plugin "(.+)"$/u.exec(text)?.[1] ?? [],
   );
@@ -1671,6 +1678,7 @@ const onlyInPi = new Set([
   "A refused reload keeps the notice and says what to do",
   "A pending declaration survives installation in another configuration",
   "A plugin that cannot be read keeps its row and its state",
+  "A plugin that is declared but not installed can be tried again",
   "A plugin that fails does not stop the others",
   "A result after closing waits for the next browser",
   "A result names the parts that a dependency loses",
@@ -1712,6 +1720,8 @@ const onlyInPi = new Set([
   "Reloading Pi after browser exit leaves one usable browser",
   "Retry after a cancellation fetches only the rest",
   "Retry changes a dependency that no configuration declares",
+  "Retry installs only the rest, with the choices of the first attempt",
+  "Retry leaves out what another Pi installed",
   "Retry repeats a fetch that failed before it named a plugin",
   "Space changes a plugin without leaving the list",
   "The plugin command with no subcommand is refused as browse outside the terminal UI",

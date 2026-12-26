@@ -568,7 +568,7 @@ Feature: Plugin TUI install many
       """
       [x] ◌ gone (remote)  @gits  [project]
       ❯ [x] ⊖ part (partially-available)  @tools  [project]
-      ⊘ Installed kit. Failed: gone. Needs Partial: part. Unavailable: bad.
+      ⊘ Installed kit. Failed: gone. Needs Partial: part. Unavailable: bad. See Messages.
       1\u20132 of 2   Changes applied. Reload now ^R
       """
     Then the plugin browser shows these boxes:
@@ -605,6 +605,7 @@ Feature: Plugin TUI install many
       /claude:plugin install kit@tools --scope project
       /claude:plugin install part@tools --scope project
       ❯ Open plugin
+      Retry
       Dismiss message
       Changes applied. Reload now ^R
       """
@@ -868,7 +869,7 @@ Feature: Plugin TUI install many
     When the user presses "Ctrl+X" while the browser works and sees "Canceling…"
     When the user presses "Enter" while the browser works and sees "Canceling…"
     When the git host gives its answer for the plugin "three"
-    Then the plugin browser waits until it says "⊘ Installed 2 plugins. Not started: two."
+    Then the plugin browser waits until it says "⊘ Installed 2 plugins. Not started: two. See Messages."
     Then the plugin browser shows these boxes:
       """
       ❯ [x] ◌ two (remote)  @gits  [project]
@@ -933,6 +934,22 @@ Feature: Plugin TUI install many
       /claude:plugin install one@gits --scope project
       /claude:plugin install three@gits --scope project
       /claude:plugin install two@gits --scope project
-      ❯ Dismiss message
+      ❯ Retry
+      Dismiss message
       Changes applied. Reload now ^R
       """
+    When the user presses "Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ❯ ✓ Installed two.  [project]
+      /claude:plugin install two@gits --scope project
+      ⊘ Installed 2 plugins. Not started: two.  [project]
+      /claude:plugin install one@gits --scope project  +2 more
+      ✓ Installed two.
+      1\u20132 of 2   Changes applied. Reload now ^R
+      """
+    Then the installation record of the project scope holds these plugins:
+      | id         | version | enabled |
+      | one@gits   | 1.0.0   | true    |
+      | three@gits | 1.0.0   | true    |
+      | two@gits   | 1.0.0   | true    |

@@ -319,7 +319,8 @@ function pointToMessages(app) {
 
 /**
  * Makes the first operation of the pin fail as it fails in Pi. The pin has one reason for
- * every failure and no causes, so its open message gets those of the fixture.
+ * every failure and no causes, so its open message gets those of the fixture. That of a
+ * batch has them for each plugin.
  */
 export function seedFailure(app, failure) {
   if (!failure) {
@@ -336,7 +337,11 @@ export function seedFailure(app, failure) {
       return;
     }
 
-    assert.ok(text.startsWith(operation + " failed for "), text);
+    const isBatch = text === operation + " failed" + generic;
+    assert.ok(isBatch || text.startsWith(operation + " failed for "), text);
+    const lines = isBatch
+      ? app.detail.subject.flatMap((p) => [`${p.name}@${p.market}: ${reason}.`, ...causes])
+      : causes;
     notify(text.slice(0, -generic.length) + ": " + reason + ".", ...args);
     const [message] = app.messages;
     const { text: line } = message;
@@ -346,7 +351,7 @@ export function seedFailure(app, failure) {
     Object.defineProperty(message, "text", {
       get: () =>
         app.page === "message" && app.detail.message === message
-          ? [line, ...causes].join("\n")
+          ? [line, ...lines].join("\n")
           : line,
     });
   };

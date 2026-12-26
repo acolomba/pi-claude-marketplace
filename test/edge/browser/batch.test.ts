@@ -8,10 +8,13 @@ import {
   batchText,
   installedBy,
   isLocalOnly,
+  isSameOffer,
   planBatch,
+  repeatBatch,
   runBatch,
   startScope,
   uncheckedBy,
+  unfinishedBy,
   type BatchEnd,
   type BatchRun,
   type BatchStep,
@@ -20,7 +23,9 @@ import {
 import type {
   BrowserResult,
   MarketplaceEntry,
+  MemberInstall,
   PluginEntry,
+  SeenOffer,
 } from "../../../extensions/pi-claude-marketplace/edge/browser/plugin-browser.ts";
 import type { Scope } from "../../../extensions/pi-claude-marketplace/shared/types.ts";
 
@@ -199,6 +204,13 @@ describe("batchPlace", () => {
 });
 
 const chosen = { scope: "project", local: false, partial: false, mapModel: false } as const;
+const offer = (changes: Partial<SeenOffer> = {}): SeenOffer => ({
+  scope: "project",
+  source: "/tools",
+  status: "available",
+  version: "1.0.0",
+  ...changes,
+});
 const change = (name: string, changes = {}) => ({
   action: "install" as const,
   plugin: name,
@@ -220,9 +232,14 @@ describe("planBatch", () => {
     // assert
     const check = { target: "project", source: project };
     assert.deepStrictEqual(steps, [
-      { command: change("app"), check, lacksPartial: false },
-      { command: change("some"), check, lacksPartial: true },
-      { command: change("far"), check, lacksPartial: false },
+      { command: change("app"), seen: offer(), check, lacksPartial: false },
+      {
+        command: change("some"),
+        seen: offer({ status: "partially-available" }),
+        check,
+        lacksPartial: true,
+      },
+      { command: change("far"), seen: offer({ status: "remote" }), check, lacksPartial: false },
     ]);
   });
 
@@ -279,7 +296,108 @@ describe("planBatch", () => {
 
     // assert
     assert.equal(step?.lacksPartial, false);
+    assert.deepStrictEqual(step.seen, offer({ status: undefined, version: undefined }));
   });
+});
+
+describe("isSameOffer", () => {
+  for (const [title, seen, now, target, expected] of [
+    ["the same offer", offer(), offer(), "project", true],
+    ["another version", offer(), offer({ version: "2.0.0" }), "project", false],
+    ["another status", offer(), offer({ status: "remote" }), "project", false],
+    ["another source", offer(), offer({ source: "/other" }), "project", false],
+    [
+      "User's marketplace, declared in the target",
+      offer({ scope: "user" }),
+      offer(),
+      "project",
+      true,
+    ],
+    ["another scope than the target", offer(), offer({ scope: "user" }), "project", false],
+  ] as const) {
+    test("PBO-05: compares an offer with " + title, () => {
+      // act
+      const isSame = isSameOffer(seen, now, target);
+
+      // assert
+      assert.equal(isSame, expected);
+    });
+  }
+});
+
+describe("repeatBatch", () => {
+  const again = (installs: readonly MemberInstall[], markets: readonly MarketplaceEntry[]) =>
+    repeatBatch(markets, { action: "install", scope: "project", installs });
+  const some = offer({ status: "partially-available" });
+  const withPartial = { command: change("app", { partial: true, mapModel: true }), seen: some };
+
+  for (const [title, now, partial, lacksPartial] of [
+    ["the same content", { status: "partially-available" }, { partial: true }, false],
+    ["another version", { status: "partially-available", version: "2.0.0" }, {}, true],
+    ["another status", { status: "available" }, {}, false],
+  ] as const) {
+    test("PBL-03: a consent to Partial covers " + title + " or runs without it", () => {
+      // arrange
+      const source = market("project", [plugin("app", now)]);
+
+      // act
+      const steps = again([withPartial], [source]);
+
+      // assert
+      assert.deepStrictEqual(steps, [
+        {
+          command: change("app", { mapModel: true, ...partial }),
+          seen: some,
+          check: { target: "project", source },
+          lacksPartial,
+          isMoved: false,
+        },
+      ]);
+    });
+  }
+
+  test("PBL-03: a member that ran without Partial gets none", () => {
+    // arrange
+    const command = change("app", { local: true });
+    const source = market("project", [plugin("app", { status: "partially-available" })]);
+
+    // act
+    const [step] = again([{ command, seen: offer() }], [source]);
+
+    // assert
+    assert.deepStrictEqual(step?.command, command);
+    assert.equal(step.lacksPartial, true);
+  });
+
+  test("PBO-05: a member that its unread source does not show runs without Partial", () => {
+    // act
+    const [step] = again([withPartial], [market("project", [])]);
+
+    // assert
+    assert.deepStrictEqual(step?.command, change("app", { mapModel: true }));
+    assert.equal(step.lacksPartial, false);
+  });
+
+  for (const [title, seen, source, isMoved] of [
+    [
+      "User's, declared in Project since",
+      offer({ scope: "user" }),
+      market("project", [app]),
+      false,
+    ],
+    ["User's as before", offer({ scope: "user" }), market("user", [app]), false],
+    ["another source", offer(), market("project", [app], { source: "/other" }), true],
+    ["User's instead of that of Project", offer(), market("user", [app]), true],
+  ] as const) {
+    test("PBO-05: knows whether the marketplace moved: " + title, () => {
+      // act
+      const [step] = again([{ command: change("app"), seen }], [source]);
+
+      // assert
+      assert.equal(step?.isMoved, isMoved);
+      assert.deepStrictEqual(step.check, { target: "project", source });
+    });
+  }
 });
 
 function result(changes: Partial<BrowserResult> = {}): BrowserResult {
@@ -322,6 +440,35 @@ describe("runBatch", () => {
 
     // assert
     assert.deepStrictEqual(events, ["start app", "end app", "start kit", "end kit"]);
+  });
+
+  test("PBO-05: a member whose marketplace moved fails without a command", async () => {
+    // arrange
+    const [first, second] = planBatch([project], [app, kit], chosen);
+    assert.ok(first && second);
+    const ran: (string | undefined)[] = [];
+    const counts: unknown[] = [];
+
+    // act
+    const ends = await runAll(
+      [{ ...first, isMoved: true }, second],
+      ({ plugin: name }) => {
+        ran.push(name);
+        return Promise.resolve(result());
+      },
+      { onStart: ({ done, total }) => counts.push([done, total]) },
+    );
+
+    // assert
+    assert.deepStrictEqual(ran, ["kit"]);
+    assert.deepStrictEqual(counts, [[0, 1]]);
+    assert.deepStrictEqual(ends[0], {
+      plugin: { name: "app", marketplace: "tools" },
+      kind: "failed",
+      reason: "",
+      lines: ["app@tools: The marketplace changed. Check the offer again."],
+      reload: false,
+    });
   });
 
   for (const { title, target, first, isAdded } of [
@@ -655,6 +802,29 @@ const ended = (kind: BatchEnd["kind"], ...names: string[]): BatchEnd[] =>
 
 const failedFor = (reason: string, name: string): BatchEnd[] =>
   ended("failed", name).map((end) => ({ ...end, reason }));
+
+describe("unfinishedBy", () => {
+  test("PBO-05: names the plugins that failed or did not start and that a command can name", () => {
+    // arrange
+    const all = [
+      ...ended("installed", "app"),
+      ...ended("failed", "kit", "--odd"),
+      ...ended("already installed", "held"),
+      ...ended("needs-partial", "some"),
+      ...ended("unavailable", "bad"),
+      ...ended("not-started", "lib"),
+    ];
+
+    // act
+    const left = unfinishedBy(all, "user");
+
+    // assert
+    assert.deepStrictEqual(
+      left,
+      ["kit", "lib"].map((name) => ({ scope: "user", marketplace: "tools", plugin: name })),
+    );
+  });
+});
 
 describe("the plugins of a batch that ended", () => {
   for (const [title, ends, unchecked, installed] of [

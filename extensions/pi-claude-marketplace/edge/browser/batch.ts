@@ -5,15 +5,20 @@ import assert from "node:assert/strict";
 import { caption, clean } from "./browser-text.ts";
 import { chosenOptions, type InstallOptions, needsPartial } from "./install-form.ts";
 import { installScopes, same } from "./retry.ts";
+import { isTypable } from "./shown-command.ts";
 
+import type { FetchedSource } from "../../orchestrators/plugin/fetch.ts";
 import type { Scope } from "../../shared/types.ts";
 import type { FetchEnd, Progress } from "./operation.ts";
 import type {
   BrowserResult,
+  BulkInstall,
   MarketplaceEntry,
+  MemberInstall,
   OfferCheck,
   PluginChange,
   PluginEntry,
+  SeenOffer,
 } from "./plugin-browser.ts";
 import type { PluginName } from "./selection.ts";
 
@@ -89,12 +94,48 @@ export function batchPlace(
   return isApart ? " in " + caption(scope) + " scope" : "";
 }
 
+/** What the user can read of an offer in the lists. */
+export function seenOffer(
+  { scope, source }: MarketplaceEntry,
+  plugin: Pick<PluginEntry, "status" | "version"> | undefined,
+): SeenOffer {
+  return { scope, source, status: plugin?.status, version: plugin?.version };
+}
+
+function hasSameContent(seen: SeenOffer, now: SeenOffer): boolean {
+  return now.status === seen.status && now.version === seen.version;
+}
+
+/**
+ * Whether a marketplace still has the source that the user saw. The first attempt
+ * can have declared it in the target scope, or taken that of User along (D-MF-04).
+ */
+function hasSameSource(seen: SeenOffer, now: SeenOffer, target: Scope): boolean {
+  return now.source === seen.source && (now.scope === seen.scope || now.scope === target);
+}
+
+/** Whether an offer is still the one that the user confirmed for a scope (PBO-05). */
+export function isSameOffer(seen: SeenOffer, now: SeenOffer, target: Scope): boolean {
+  return hasSameContent(seen, now) && hasSameSource(seen, now, target);
+}
+
 /** One plugin of a batch, as the user saw it at the press of the last row. */
-export interface BatchStep {
-  readonly command: PluginChange;
+export interface BatchStep extends MemberInstall {
   readonly check: OfferCheck;
   /** Whether the plugin needs a Partial that is off, so that no command runs. */
   readonly lacksPartial: boolean;
+  /** Whether its marketplace has another source now, so that no command runs. */
+  readonly isMoved?: boolean;
+}
+
+function sourceFor(
+  markets: readonly MarketplaceEntry[],
+  marketplace: string,
+  scope: Scope,
+): MarketplaceEntry {
+  const source = marketIn(markets, marketplace, scope) ?? marketIn(markets, marketplace, "user");
+  assert.ok(source, "a permitted scope has a source for each member");
+  return source;
 }
 
 /**
@@ -108,14 +149,39 @@ export function planBatch(
 ): readonly BatchStep[] {
   const isLocal = local === true || isLocalOnly(markets, members, scope);
   return members.map(({ name, marketplace }) => {
-    const source = marketIn(markets, marketplace, scope) ?? marketIn(markets, marketplace, "user");
-    assert.ok(source, "a permitted scope has a source for each member");
-    const status = source.plugins.find((p) => same(p, { name, marketplace }))?.status;
-    const options = chosenOptions({ partial: partial && status !== "remote", mapModel });
+    const source = sourceFor(markets, marketplace, scope);
+    const entry = source.plugins.find((p) => same(p, { name, marketplace }));
+    const options = chosenOptions({ partial: partial && entry?.status !== "remote", mapModel });
     return {
       command: { action: "install", plugin: name, marketplace, scope, local: isLocal, ...options },
+      seen: seenOffer(source, entry),
       check: { target: scope, source },
-      lacksPartial: !partial && status !== undefined && needsPartial(status),
+      lacksPartial: !partial && entry !== undefined && needsPartial(entry.status),
+    };
+  });
+}
+
+/**
+ * Fixes what a new attempt runs for the members that are left. Each one keeps the
+ * choices of the first attempt. The consent to Partial covers only the content
+ * that the user saw then (PBL-03).
+ */
+export function repeatBatch(
+  markets: readonly MarketplaceEntry[],
+  { installs }: BulkInstall,
+): readonly BatchStep[] {
+  return installs.map(({ command: { partial, ...command }, seen }) => {
+    const { plugin: name, marketplace, scope } = command;
+    const source = sourceFor(markets, marketplace, scope);
+    const entry = source.plugins.find((p) => same(p, { name, marketplace }));
+    const now = seenOffer(source, entry);
+    const hasConsent = partial === true && hasSameContent(seen, now);
+    return {
+      command: hasConsent ? { ...command, partial } : command,
+      seen,
+      check: { target: scope, source },
+      lacksPartial: !hasConsent && entry !== undefined && needsPartial(entry.status),
+      isMoved: !hasSameSource(seen, now, scope),
     };
   });
 }
@@ -174,15 +240,20 @@ function endOf(plugin: PluginName, result: BrowserResult): BatchEnd {
   return { plugin, kind, reason: failure?.reason ?? "", lines, reload };
 }
 
+/** Said of an offer whose marketplace is gone, or has another source than the user saw. */
+export const marketChangedText = "The marketplace changed. Check the offer again.";
+
 /** The end of a member that runs no command. */
-function idleEnd(plugin: PluginName, kind: "needs-partial" | "not-started"): BatchEnd {
-  return {
-    plugin,
-    kind,
-    reason: "",
-    lines: memberLines(plugin, kind, { text: "" }),
-    reload: false,
-  };
+function idleEnd(
+  plugin: PluginName,
+  kind: "needs-partial" | "not-started" | "failed",
+  text = "",
+): BatchEnd {
+  return { plugin, kind, reason: "", lines: memberLines(plugin, kind, { text }), reload: false };
+}
+
+function runs({ lacksPartial, isMoved }: BatchStep): boolean {
+  return !lacksPartial && isMoved !== true;
 }
 
 /** What the run of a batch works with. */
@@ -206,13 +277,19 @@ export async function runBatch(
   { perform, signal, onStart }: BatchRun,
 ): Promise<readonly BatchEnd[]> {
   const ends: BatchEnd[] = [];
-  const total = steps.filter(({ lacksPartial }) => !lacksPartial).length;
+  const total = steps.filter(runs).length;
   let done = 0;
   // The first install declares the marketplace in its own configuration, and one into
   // Project takes the marketplace of User along (D-MF-04).
   const added = new Set<string>();
-  for (const { command, check, lacksPartial } of steps) {
+  for (const step of steps) {
+    const { command, check, lacksPartial } = step;
     const plugin = { name: command.plugin, marketplace: command.marketplace };
+    if (step.isMoved) {
+      ends.push(idleEnd(plugin, "failed", marketChangedText));
+      continue;
+    }
+
     if (lacksPartial || signal.aborted) {
       ends.push(idleEnd(plugin, lacksPartial ? "needs-partial" : "not-started"));
       continue;
@@ -260,6 +337,14 @@ export function uncheckedBy(ends: readonly BatchEnd[]): readonly PluginName[] {
     ...(installed.length ? pluginsOf(ends, "already installed") : []),
     ...pluginsOf(ends, "unavailable"),
   ];
+}
+
+/** The plugins that a new attempt can try again. Its command has to be able to name them. */
+export function unfinishedBy(ends: readonly BatchEnd[], scope: Scope): readonly FetchedSource[] {
+  return ends
+    .filter(({ kind }) => kind === "failed" || kind === "not-started")
+    .map(({ plugin: { name, marketplace } }) => ({ scope, marketplace, plugin: name }))
+    .filter(isTypable);
 }
 
 /** Names at most three plugins. */

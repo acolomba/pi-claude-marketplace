@@ -1,4 +1,4 @@
-/** @fileoverview What a new attempt of a failed or canceled operation could still change (PBO-05). */
+/** @fileoverview What a new attempt of a failed or stopped operation could still change (PBO-05). */
 
 import { isInstallable } from "./install-form.ts";
 
@@ -56,15 +56,20 @@ function isDeclared({ layer }: PluginEntry, local: boolean | undefined): boolean
   return layer === "both" || layer === (local ? "local" : "base");
 }
 
+/**
+ * Whether an install can still put its plugin into its scope. A declaration alone
+ * does not stop it. An installed plugin that nothing declares came in as a
+ * dependency, and an install makes it explicit.
+ */
 function canInstall(markets: readonly MarketplaceEntry[], selection: PluginChange): boolean {
   const { plugin: name, marketplace, scope, local } = selection;
   const own = marketIn(markets, marketplace, scope);
   const entry = entryOf(own, name);
+  const isDependency = entry?.installed === true && entry.layer === "none";
   return (
-    installScopes(markets, { name, marketplace }).includes(scope) &&
+    (isDependency || installScopes(markets, { name, marketplace }).includes(scope)) &&
     // Base cannot use a marketplace that only Local declares.
-    (local === true || own?.layer !== " (Local)") &&
-    !(entry && isDeclared(entry, local))
+    (local === true || own?.layer !== " (Local)")
   );
 }
 
@@ -99,32 +104,48 @@ export function unreadMarket(
   { selection, unfinished = [] }: Message,
   markets: readonly MarketplaceEntry[],
 ): MarketplaceEntry | undefined {
-  const { action, plugin, marketplace, scope } = selection;
-  const needed =
-    plugin === undefined
-      ? unfinished.map((source) => marketIn(markets, source.marketplace, source.scope))
-      : [(action === "install" ? sourceOf : marketIn)(markets, marketplace, scope)];
+  const targets = selection.plugin === undefined ? unfinished : [selection];
+  const find = selection.action === "install" ? sourceOf : marketIn;
+  const needed = targets.map(({ marketplace, scope }) => find(markets, marketplace, scope));
   return needed.find((market) => market !== undefined && isUnread(market));
 }
 
-function isBatch(selection: Selection): selection is BulkInstall {
+export function isBatch(selection: Selection): selection is BulkInstall {
   return selection.plugin === undefined && selection.action === "install";
+}
+
+/** The install of the plugins of a batch that are left, or nothing when none is. */
+function remainingInstalls(
+  selection: BulkInstall,
+  unfinished: Message["unfinished"],
+  markets: readonly MarketplaceEntry[],
+): BulkInstall | undefined {
+  const installs = selection.installs.filter(({ command }) => {
+    const { plugin, marketplace, scope } = command;
+    const isLeft = unfinished?.some((p) => p.plugin === plugin && p.marketplace === marketplace);
+    const source = sourceOf(markets, marketplace, scope);
+    return isLeft && source && (isUnread(source) || canInstall(markets, command));
+  });
+  return installs.length ? { ...selection, installs } : undefined;
 }
 
 /**
  * What a new attempt would do now, or nothing when nothing is left. It has the
- * scope, the configuration and the options of the first attempt, and of a fetch
- * of several plugins only the sources that are not done. Such a fetch runs whole
- * when it failed before it named a source. A target counts while its catalog
- * cannot be read. An install of several plugins has no new attempt.
+ * scope, the configuration and the options of the first attempt, and of several
+ * plugins only those that are not done. A fetch of several runs whole when it
+ * failed before it named a source. A target counts while its catalog cannot be read.
  */
 export function retrySelection(
   message: Message,
   markets: readonly MarketplaceEntry[],
-): Exclude<Selection, BulkInstall> | undefined {
+): Selection | undefined {
   const { selection, unfinished, mayRetry } = message;
-  if (!mayRetry || isBatch(selection)) {
+  if (!mayRetry) {
     return undefined;
+  }
+
+  if (isBatch(selection)) {
+    return remainingInstalls(selection, unfinished, markets);
   }
 
   if (selection.plugin !== undefined) {

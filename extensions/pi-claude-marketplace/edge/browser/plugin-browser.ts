@@ -7,15 +7,21 @@ import { isKeyRelease, parseKey, visibleWidth } from "@earendil-works/pi-tui";
 import { marketplaceDescription } from "../marketplace-counts.ts";
 
 import {
+  type BatchStep,
   batchPlace,
   batchScopes,
   batchText,
   installedBy,
   isLocalOnly,
+  isSameOffer,
+  marketChangedText,
   planBatch,
+  repeatBatch,
   runBatch,
+  seenOffer,
   startScope,
   uncheckedBy,
+  unfinishedBy,
 } from "./batch.ts";
 import {
   createBrowserList,
@@ -55,7 +61,7 @@ import {
   workRow,
 } from "./operation.ts";
 import { PointerTracker } from "./pointer.ts";
-import { installScopes, retrySelection, same, unreadMarket } from "./retry.ts";
+import { installScopes, isBatch, retrySelection, same, unreadMarket } from "./retry.ts";
 import {
   afterInstall,
   afterRefresh,
@@ -140,8 +146,24 @@ export interface BulkInstall {
   readonly marketplace?: undefined;
   readonly scope: Scope;
   readonly partial?: undefined;
-  /** The command of each plugin, in the order of the run. */
-  readonly installs: readonly PluginChange[];
+  /** The plugins in the order of the run. */
+  readonly installs: readonly MemberInstall[];
+}
+/**
+ * An offer as the lists had it. A later browser does not know the entry of its
+ * marketplace, so that has its scope and its source.
+ */
+export interface SeenOffer {
+  readonly scope: Scope;
+  readonly source: string;
+  /** Without one, the marketplace did not have the plugin. */
+  readonly status: PluginEntry["status"] | undefined;
+  readonly version: string | undefined;
+}
+/** The install of one of several plugins, with what the user saw of it at the press. */
+export interface MemberInstall {
+  readonly command: PluginChange;
+  readonly seen: SeenOffer;
 }
 /** An operation on one plugin, which can change something. */
 export interface PluginChange extends PluginSelection {
@@ -461,6 +483,10 @@ function endOf(command: Command, target: string, outcome: Outcome): FetchEnd {
 
 function confirmedOffer(info: PluginInfoRow, { scope, source }: MarketplaceEntry): ConfirmedOffer {
   return { info, scope, source };
+}
+
+function countOf({ length }: readonly unknown[]): string {
+  return String(length) + (length === 1 ? " plugin" : " plugins");
 }
 
 /** What a retry needs of a command. The preview of a removal is not part of it. */
@@ -1490,17 +1516,13 @@ export class PluginBrowser {
         },
       },
       {
-        label: "Install " + this.batchName(form),
+        label: "Install " + countOf(this.membersIn(form)),
         id: "install",
         run: () => {
           this.submitBatch(form);
         },
       },
     ];
-  }
-  private batchName(form: BatchForm): string {
-    const count = this.membersIn(form).length;
-    return String(count) + (count === 1 ? " plugin" : " plugins");
   }
   private submitBatch(form: BatchForm): void {
     const members = this.membersIn(form);
@@ -1514,13 +1536,13 @@ export class PluginBrowser {
       return;
     }
 
-    const steps = planBatch(this.markets, members, choice);
-    const command: BulkInstall = {
-      action: "install",
-      scope,
-      installs: steps.map((step) => step.command),
-    };
-    const subject = { target: this.batchName(form), place, from: undefined };
+    this.beginBatch(planBatch(this.markets, members, choice), scope, place);
+  }
+  /** Installs several plugins, each with its own command. */
+  private beginBatch(steps: readonly BatchStep[], scope: Scope, place: string): void {
+    const installs = steps.map(({ command: change, seen }) => ({ command: change, seen }));
+    const command: BulkInstall = { action: "install", scope, installs };
+    const subject = { target: countOf(steps), place, from: undefined };
     this.begin(command, subject, async (work) => {
       const control = new AbortController();
       work.isRunning = true;
@@ -1537,8 +1559,15 @@ export class PluginBrowser {
       });
       const end = batchText(ends, scope, place);
       const reload = ends.some((member) => member.reload);
-      const [unchecked, installed] = [uncheckedBy(ends), installedBy(ends)];
-      return { ...end, end, success: !end.isError, reload, unchecked, installed };
+      return {
+        ...end,
+        end,
+        success: !end.isError,
+        reload,
+        unchecked: uncheckedBy(ends),
+        installed: installedBy(ends),
+        unfinished: unfinishedBy(ends, scope),
+      };
     });
   }
   /** The two options of an installation (PBL-01). */
@@ -1663,20 +1692,26 @@ export class PluginBrowser {
     this.notice = { text, isError, pointer: false, waits: false, presented: false };
   }
   /** Starts an operation from the list of messages, on the plugin that the lists have now. */
-  private startAgain(selection: Exclude<Selection, BulkInstall>, { confirmed }: Message): void {
+  private startAgain(selection: Selection, { confirmed }: Message): void {
+    if (isBatch(selection)) {
+      this.installRest(selection);
+      return;
+    }
+
     if (selection.plugin === undefined) {
       this.fetchSeveral(selection);
       return;
     }
 
     const { action, plugin: name, marketplace, scope } = selection;
-    const key = { name, marketplace };
     if (action === "install") {
-      this.installAgain(selection, key, confirmed);
+      this.installAgain(selection, ({ info }, source) =>
+        isDeepStrictEqual(confirmed, confirmedOffer(info, source)),
+      );
       return;
     }
 
-    const plugin = this.find(key, scope);
+    const plugin = this.find({ name, marketplace }, scope);
     assert.ok(plugin);
     if (action === "uninstall") {
       this.askAgain(selection, plugin);
@@ -1688,19 +1723,41 @@ export class PluginBrowser {
       this.change(selection, plugin);
     }
   }
+  /** Installs what is left of several plugins. The last one installs as a single plugin does. */
+  private installRest(selection: BulkInstall): void {
+    const { scope, installs } = selection;
+    const [only, ...others] = installs;
+    if (only && !others.length) {
+      const { command, seen } = only;
+      this.installAgain(command, ({ plugin }, source) => {
+        // The user saw the version of the list, and Info can have another word for it.
+        const version = this.find(plugin, plugin.scope)?.version;
+        return isSameOffer(seen, seenOffer(source, { status: plugin.status, version }), scope);
+      });
+      return;
+    }
+
+    const members = installs.map(({ command: { plugin: name, marketplace } }) => ({
+      name,
+      marketplace,
+    }));
+    const place = batchPlace(this.markets, members, scope, undefined);
+    this.beginBatch(repeatBatch(this.markets, selection), scope, place);
+  }
   /** Repeats an installation of the offer that the user confirmed. Another offer opens the form. */
   private installAgain(
     selection: PluginChange,
-    key: PluginName,
-    confirmed: ConfirmedOffer | undefined,
+    isConfirmed: (detail: Detail, source: MarketplaceEntry) => boolean,
   ): void {
-    const { scope, local = false, partial = false, mapModel = false } = selection;
+    const { plugin: name, marketplace, scope } = selection;
+    const { local = false, partial = false, mapModel = false } = selection;
+    const key = { name, marketplace };
     this.push({ kind: "document", lines: [] });
     const scopes = installScopes(this.markets, key);
     void this.inspectOffer(scope, key, (detail) => {
-      const { info, plugin } = detail;
+      const { plugin } = detail;
       const { source } = this.offerCheck(plugin, scope);
-      if (isDeepStrictEqual(confirmed, confirmedOffer(info, source))) {
+      if (isConfirmed(detail, source)) {
         this.back();
         this.start(selection, detail, this.subject(selection, plugin));
         this.redraw();
@@ -1858,7 +1915,7 @@ export class PluginBrowser {
   /** Starts an operation on a plugin whose page or offer the browser just read. */
   private start(command: PluginChange, { plugin, info }: Detail, subject: Subject): void {
     if (command.action === "install" && !this.findMarket(plugin.marketplace, plugin.scope)) {
-      this.say("The marketplace changed. Check the offer again.", true);
+      this.say(marketChangedText, true);
       return;
     }
 
@@ -2181,7 +2238,7 @@ export class PluginBrowser {
         !isBarred(outcome) &&
         !lacksConsent(outcome) &&
         outcome.declaration !== "removed" &&
-        !outcome.end &&
+        (!outcome.end || !!outcome.unfinished?.length) &&
         isTypable(command),
       unfinished: outcome.unfinished,
       confirmed: outcome.confirmed,
@@ -2811,7 +2868,7 @@ export class PluginBrowser {
       case "form":
         return caption(page.operation) + " · " + clean(page.detail.plugin.name);
       case "batch":
-        return "Install · " + this.batchName(page);
+        return "Install · " + countOf(this.membersIn(page));
       case "members":
         return "Selected plugins";
       case "remove":

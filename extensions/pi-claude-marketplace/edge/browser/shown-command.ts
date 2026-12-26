@@ -53,7 +53,9 @@ function shownCommand(selection: PickerResult): string {
 
 /** What a user types for an operation, one command for each plugin of an install of several. */
 export function shownCommands(selection: PickerResult | BulkInstall): string[] {
-  return ("installs" in selection ? selection.installs : [selection]).map(shownCommand);
+  const commands =
+    "installs" in selection ? selection.installs.map(({ command }) => command) : [selection];
+  return commands.map(shownCommand);
 }
 
 /** Takes credentials, absolute paths and control characters out of one line. */

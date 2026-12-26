@@ -32,7 +32,10 @@ export interface Message {
   readonly from: Scope | undefined;
   /** Whether the operation is one to try again, if the current data allow it (PBO-05). */
   readonly mayRetry: boolean;
-  /** The sources that a fetch of several plugins did not get. Without it, the fetch named none. */
+  /**
+   * The sources that a fetch of several plugins did not get. Without it, the fetch named
+   * none. Of an install of several plugins, those that failed or did not start.
+   */
   readonly unfinished: readonly FetchedSource[] | undefined;
   /** Only an install has one. */
   readonly confirmed?: ConfirmedOffer | undefined;

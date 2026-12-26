@@ -599,3 +599,281 @@ Feature: Plugin TUI retry
       ✓ Fetched 2 plugins of gits.
       1\u20132 of 2
       """
+
+  Scenario: A failed batch can be tried again from its message
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | app  | 1.0.0   |
+      | kit  | 1.0.0   |
+    Given the marketplace "tools" is added to the project scope
+    Given another process holds the state lock of the project scope
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Space Down Space i Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Install · 2 plugins
+      ⚠ Plugins can run code on your computer.
+      Install only plugins that you trust.
+      Scope: Project (this repository)
+      Configuration: (x) Base  ( ) Local
+      [ ] Partial (omit unsupported components)
+      [ ] Map model (Claude to Pi)
+      Selected plugins (2)
+      ❯ Install 2 plugins
+      ⊘ Install failed: lock held. See Messages.
+      """
+    When the user presses "Escape" in the plugin browser
+    Then the plugin browser shows these boxes:
+      """
+        [x] ○ app (available)  @tools  [project]
+      ❯ [x] ○ kit (available)  @tools  [project]
+      """
+    When the user presses "Right Right Right Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Message
+      Install failed: lock held.
+      app@tools: lock held.
+      Another pi-claude-marketplace operation is in progress for project scope (.state-lock). Retry after it
+      completes.
+      Lock file is already being held
+      kit@tools: lock held.
+      Another pi-claude-marketplace operation is in progress for project scope (.state-lock). Retry after it
+      completes.
+      Lock file is already being held
+      Scope: [project]
+      /claude:plugin install app@tools --scope project
+      /claude:plugin install kit@tools --scope project
+      ❯ Retry
+      Dismiss message
+      """
+    When the other process releases the state lock of the project scope
+    When the user presses "Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ❯ ✓ Installed 2 plugins.  [project]
+      /claude:plugin install app@tools --scope project  +1 more
+      ⊘ Install failed: lock held.  [project]
+      /claude:plugin install app@tools --scope project  +1 more
+      ✓ Installed 2 plugins.
+      1\u20132 of 2   Changes applied. Reload now ^R
+      """
+    When the user presses "Down Enter" in the plugin browser
+    Then the message offers these actions:
+      """
+      ❯ Dismiss message
+      Changes applied. Reload now ^R
+      """
+    Then the installation record of the project scope holds these plugins:
+      | id        | version | enabled |
+      | app@tools | 1.0.0   | true    |
+      | kit@tools | 1.0.0   | true    |
+    When the user presses "Escape Left Left Left" in the plugin browser
+    Then the plugin browser shows these hints:
+      """
+      Ctrl+F filters
+      ← → tabs · Esc close
+      """
+
+  Scenario: Retry installs only the rest, with the choices of the first attempt
+    Given the git repository "one" holds these plugins:
+      | name | version | path |
+      | one  | 1.0.0   |      |
+    Given the git repository "one" adds this file "agents/helper.md" to the plugin "one":
+      """
+      ---
+      name: helper
+      description: Helps with the task.
+      model: sonnet
+      ---
+
+      Help with the task.
+      """
+    Given the git repository "two" holds these plugins:
+      | name | version | path |
+      | two  | 1.0.0   |      |
+    Given the git repository "two" adds this file "agents/writer.md" to the plugin "two":
+      """
+      ---
+      name: writer
+      description: Writes the text.
+      model: sonnet
+      ---
+
+      Write the text.
+      """
+    Given the marketplace "gits" is published as a dir source
+    Given the marketplace "gits" offers these plugins from git repositories:
+      | name | source kind | repository | pinned |
+      | one  | github      | one        | false  |
+      | two  | github      | two        | false  |
+    Given the marketplace "gits" is added to the user scope
+    Given the git host answers 404 for the plugin "one"
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Space Down Space i Home Left Down Right Down Down Space End Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      [x] ◌ one (remote)  @gits  [project]
+      ❯ [x] ◌ one (remote)  @gits  [user]
+      ⊘ Installed two in Project scope. Failed: one. See Messages.
+      1\u20132 of 2   Changes applied. Reload now ^R
+      """
+    When the user presses "Right Right Right Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Message
+      Installed two in Project scope. Failed: one.
+      one@gits: source missing.
+      git clone --depth failed: repository-not-found, exit code 128
+      git printed: Cloning into 'mirror-a649bb18763f'...; fatal: repository 'https://{git host}/acme/one.git/'
+      not found
+      fetched https://{git host}/acme/one.git
+      two@gits: Running agents requires pi-subagents. Install pi-subagents to use them.
+      Scope: [project]
+      /claude:plugin install one@gits --scope project --local --map-model
+      /claude:plugin install two@gits --scope project --local --map-model
+      ❯ Open plugin
+      Retry
+      Dismiss message
+      Changes applied. Reload now ^R
+      """
+    When the git host serves the plugin "one" again
+    When the user presses "Down Enter" in the plugin browser
+    Then the git host receives these requests:
+      | method | path                                            | status |
+      | GET    | /acme/one.git/info/refs?service=git-upload-pack | 200    |
+      | POST   | /acme/one.git/git-upload-pack                   | 200    |
+      | POST   | /acme/one.git/git-upload-pack                   | 200    |
+      | GET    | /acme/one.git/info/refs?service=git-upload-pack | 200    |
+      | POST   | /acme/one.git/git-upload-pack                   | 200    |
+    Then the plugin browser shows these rows:
+      """
+      ❯ ✓ Installed one. Running agents requires pi-subagents. Install pi-subagents to use them.  [project]
+      /claude:plugin install one@gits --scope project --local --map-model
+      ⊘ Installed two in Project scope. Failed: one.  [project]
+      /claude:plugin install one@gits --scope project --local --map-model  +1 more
+      ✓ Installed one. Running agents requires pi-subagents. Install pi-subagents to use them.
+      1\u20132 of 2   Changes applied. Reload now ^R
+      """
+    Then the installation record of the project scope holds these plugins:
+      | id       | version | enabled |
+      | one@gits | 1.0.0   | true    |
+      | two@gits | 1.0.0   | true    |
+    Then the "claude-plugins.local.json" file of the project scope declares these plugins:
+      | id       |
+      | two@gits |
+      | one@gits |
+    Then the "claude-plugins.json" file of the project scope does not exist
+    Then the agents folder of the project scope holds the file "pi-claude-marketplace-one-helper.md" with this text:
+      """
+      ---
+      name: one:helper
+      description: Helps with the task.
+      aliases: pi-claude-marketplace-one-helper
+      model: claude-sonnet-5-5
+      allowNestedSubagents: true
+      systemPromptMode: replace
+      inheritProjectContext: true
+      inheritSkills: true
+      advertise: true
+      provenance:
+        generatedBy: pi-claude-marketplace
+        sourcePlugin: one
+        sourceAgent: helper
+        sourcePath: {project dir}/.pi/pi-claude-marketplace/plugin-clones/a649bb18763f-{one revision 2}/agents/helper.md
+        originalModel: sonnet
+        droppedFields: []
+        droppedTools: []
+        warnings: []
+      ---
+
+      Help with the task.
+      """
+
+  Scenario: Retry leaves out what another Pi installed
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | app  | 1.0.0   |
+      | kit  | 1.0.0   |
+    Given the marketplace "tools" is added to the project scope
+    Given another process holds the state lock of the project scope
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Space Down Space i Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Install · 2 plugins
+      ⚠ Plugins can run code on your computer.
+      Install only plugins that you trust.
+      Scope: Project (this repository)
+      Configuration: (x) Base  ( ) Local
+      [ ] Partial (omit unsupported components)
+      [ ] Map model (Claude to Pi)
+      Selected plugins (2)
+      ❯ Install 2 plugins
+      ⊘ Install failed: lock held. See Messages.
+      """
+    When the user presses "Escape Right Right Right Enter" in the plugin browser
+    When the other process releases the state lock of the project scope
+    When the user runs "/claude:plugin install app@tools --scope project"
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id | name | status | reasons | scope | version |
+      | tools | project | app@tools | app | installed | | project | 1.0.0 |
+    When the user presses "Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ❯ ✓ Installed kit.  [project]
+      /claude:plugin install kit@tools --scope project
+      ⊘ Install failed: lock held.  [project]
+      /claude:plugin install app@tools --scope project  +1 more
+      ✓ Installed kit.
+      1\u20132 of 2   Changes applied. Reload now ^R
+      """
+    Then the installation record of the project scope holds these plugins:
+      | id        | version | enabled |
+      | app@tools | 1.0.0   | true    |
+      | kit@tools | 1.0.0   | true    |
+
+  Scenario: A plugin that is declared but not installed can be tried again
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | app  | 1.0.0   |
+    Given the marketplace "tools" is added to the project scope
+    Given a config in scope project and layer base, with these marketplaces:
+      | name  | source                    | autoupdate |
+      | tools | {home}/marketplaces/tools | false      |
+    Given a config in scope project and layer base, with these plugins:
+      | marketplace | plugin | enabled |
+      | tools       | app    |         |
+    Given another process holds the state lock of the project scope
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Enter Enter Enter Escape Right Right Right Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Message
+      Install failed for app: lock held.
+      Another pi-claude-marketplace operation is in progress for project scope (.state-lock). Retry after it
+      completes.
+      Lock file is already being held
+      Scope: [project]
+      /claude:plugin install app@tools --scope project
+      ❯ Open plugin
+      Retry
+      Dismiss message
+      """
+    When the other process releases the state lock of the project scope
+    When the user presses "Down Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ❯ ✓ Installed app.  [project]
+      /claude:plugin install app@tools --scope project
+      ⊘ Install failed for app: lock held.  [project]
+      /claude:plugin install app@tools --scope project
+      ✓ Installed app.
+      1\u20132 of 2   Changes applied. Reload now ^R
+      """
+    Then the installation record of the project scope holds these plugins:
+      | id        | version | enabled |
+      | app@tools | 1.0.0   | true    |
