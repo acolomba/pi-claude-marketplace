@@ -69,6 +69,8 @@ describe("isMcpProxyToolName", () => {
     { toolName: "mcp__stub", proxy: true },
     { toolName: "mcp__stub__echo", proxy: false },
     { toolName: "mcp__plugin_hook-proxy-shaped-tool-names-of-a-long-plug_aa6b8bc3", proxy: false },
+    { toolName: "mcp___mcpns__h_a_server_that_the_user_gave_a_na_22ba8ad72e4703f9", proxy: true },
+    { toolName: "mcp___mcpns__h_a_server_that_the_user_gave_a_na_22ba8ad_128e460f", proxy: false },
     { toolName: "read", proxy: false },
   ]) {
     test(`reads ${toolName} as a proxy name: ${proxy} (D-CF5-12)`, () => {
@@ -94,6 +96,18 @@ describe("isMcpProxyCall", () => {
       toolName: "mcp__stub",
       input: { tool: "echo", args: {} },
       proxy: true,
+    },
+    {
+      title: "a call of the namespace proxy of a server with a long name",
+      toolName: "mcp___mcpns__h_a_server_that_the_user_gave_a_na_22ba8ad72e4703f9",
+      input: { tool: "echo", args: {} },
+      proxy: true,
+    },
+    {
+      title: "a tool of a server with a long name whose input names a tool",
+      toolName: "mcp___mcpns__h_a_server_that_the_user_gave_a_na_22ba8ad_128e460f",
+      input: { tool: "echo" },
+      proxy: false,
     },
     {
       title: "a search through the mcp proxy",

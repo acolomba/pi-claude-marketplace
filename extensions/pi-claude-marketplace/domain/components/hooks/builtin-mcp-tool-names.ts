@@ -68,6 +68,12 @@ export function looksLikeCutAdapterToolName(name: string): boolean {
 // pi-mcp-adapter's proxy (D-CF5-12)
 const MCP_PROXY_TOOL = "mcp";
 
+// The adapter's `formatServerNamespace` for a namespace over 59 characters:
+// `_mcpns__h_`, 32 characters of the server's name, `_`, and 16 hash digits.
+// The proxy's name is then exactly 64 characters, so the adapter cuts the name
+// of every tool of that server, and a cut name has a `_` among those digits.
+const HASHED_NAMESPACE_PROXY = /^mcp___mcpns__h_\w{32}_[0-9a-f]{16}$/;
+
 /**
  * D-CF5-12: the shape of a call pi-mcp-adapter's proxy makes in call mode:
  * the tool is `mcp` or a namespace proxy `mcp__<server>` (a name with no
@@ -88,7 +94,8 @@ const MCP_PROXY_TOOL = "mcp";
  * D-PG1-08: an adapter cut is a direct tool even when its input names a `tool`;
  * the adapter's proxy is `mcp`, and this extension registers direct tools.
  * Namespace proxies serve proxy-only servers; a long namespace has `_mcpns_`
- * and a 16-digit hash, so it cannot have the cut shape. A third-party proxy
+ * and a 16-digit hash, so it cannot have the cut shape, and its proxy is known
+ * by that hash although its name holds a `__`. A third-party proxy
  * namespace could coincide with a 64-character cut shape by chance; its outer
  * call would then run hooks alongside its nested call.
  */
@@ -112,6 +119,7 @@ export function isMcpProxyToolName(toolName: string): boolean {
   return (
     !looksLikeCutAdapterToolName(toolName) &&
     (toolName === MCP_PROXY_TOOL ||
+      HASHED_NAMESPACE_PROXY.test(toolName) ||
       (toolName.startsWith(MCP_TOOL_PREFIX) &&
         !toolName.slice(MCP_TOOL_PREFIX.length).includes(SEGMENT_SEPARATOR)))
   );

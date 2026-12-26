@@ -201,6 +201,18 @@ for (const { rule, toolName, input, refusal } of [
   },
   {
     rule: ADAPTER_PONG,
+    toolName: "mcp___mcpns__h_a_server_that_the_user_gave_a_na_22ba8ad72e4703f9",
+    input: { tool: "pong" },
+    refusal: NO_SUCH_PONG,
+  },
+  {
+    rule: ADAPTER_PONG,
+    toolName: "mcp___mcpns__h_a_server_that_the_user_gave_a_na_22ba8ad72e4703f9",
+    input: { tool: "ping" },
+    refusal: undefined,
+  },
+  {
+    rule: ADAPTER_PONG,
     toolName: "mcp",
     input: { tool: 7 },
     refusal: { block: true, reason: "Error: No such tool available: 7" },

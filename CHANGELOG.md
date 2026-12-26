@@ -12,6 +12,8 @@
   - Security fix: a plugin's MCP server fields and HTTP hook headers no longer read the options of another plugin.
   - Installed MCP servers need a reinstall for both security fixes, as does a server that 0.24.0 left out because of an option. Run `/claude:plugin reinstall --keep-data` once, then `/reload`. An `update` without a new version is not enough.
 
+- With pi-mcp-adapter, a hook now runs once for a call to an MCP server whose name has more than 59 characters. A skill's `disallowed-tools` rules now also cover the proxy tool of such a server.
+
 - Enter in Pi's terminal now runs a complete `/claude:plugin` command, such as `update` or `list`, exactly as you typed it. Press Tab to choose an argument from the menu. (#394)
 
 - Pi's `/` menu now suggests plugin skill and command aliases before you type a colon. Skill aliases replace the matching `/skill:` rows. Thanks to @rakesh-vs, who reported #389. (#392)

@@ -1374,6 +1374,37 @@ Feature: Skill run tool limits
       | assistant   | tool call srv_echo {"text":"ping"}                                                                                                                                                                                                        |
       | tool result | srv_echo failed: Error: No such tool available: srv_echo                                                                                                                                                                                  |
 
+  @adapter-only
+  Scenario: A call through the own proxy tool of a server with a long name is refused under a limit on its tool (D-RG5-03)
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the skill "guard" with this skill file:
+      """
+      ---
+      name: guard
+      description: Guards the stub.
+      disallowed-tools: mcp__a-server-that-the-user-gave-a-name-that-is-longer-than-usual__echo
+      ---
+
+      Leave the stub alone.
+      """
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope user", which did not fail
+    Given the user has configured the hooks' stub mcp server "a-server-that-the-user-gave-a-name-that-is-longer-than-usual" in the mcp-adapter.json file of the user scope
+    Given pi runs with the scripted model and the mcp implementation
+    Given pi-mcp-adapter has listed the hooks' stub mcp server "a-server-that-the-user-gave-a-name-that-is-longer-than-usual" of the plugin "user"
+    Given the scripted model plays these steps:
+      | reply | tool                                                             | arguments                                  |
+      |       | mcp___mcpns__h_a_server_that_the_user_gave_a_na_22ba8ad72e4703f9 | {"tool": "echo", "args": {"text": "ping"}} |
+      | Done. |                                                                  |                                            |
+    When the user prompts "/skill:demo-guard"
+    Then the last model call receives this failed tool result:
+      """
+      Error: No such tool available: echo
+      """
+
   Scenario: A skill that limits every tool with a bare * has each call of its run refused (D-RG17-09)
     Given pi runs with the scripted model
     Given the marketplace "fixtures" is published as a dir source
