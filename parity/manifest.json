@@ -82,7 +82,8 @@
       "state": "shipped",
       "scenarios": [
         "features/slash-command/manifest-forms.feature :: A plugin manifest's object map of commands lists each command under its key",
-        "features/slash-command/manifest-forms.feature :: A command map entry whose source is a directory is read as a directory"
+        "features/slash-command/manifest-forms.feature :: A command map entry whose source is a directory is read as a directory",
+        "features/slash-command/manifest-forms.feature :: A marketplace entry's command map key names a folder file whose own command name another file took"
       ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/plugins/manifest-reference#commands"
@@ -185,7 +186,8 @@
       "capability": "Limits a dependency to a range of versions, and the newest release that fits is installed.",
       "state": "shipped",
       "scenarios": [
-        "features/plugin/install-dependencies.feature :: Installing a plugin with the dependency <dependency> takes the release <release>, because only a range that names a pre-release admits one"
+        "features/plugin/install-dependencies.feature :: Installing a plugin with the dependency <dependency> takes the release <release>, because only a range that names a pre-release admits one",
+        "features/plugin/install-dependencies.feature :: Installing a plugin installs its path-source dependency from the marketplace tag that its version constraint selects, not from a later marketplace commit (TAGS-01, TAGS-03)"
       ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/plugins/dependencies"
@@ -520,7 +522,8 @@
         "features/plugin/info.feature :: Info on a path-source plugin shows the version its plugin.json declares over its entry's",
         "features/plugin/list.feature :: The list shows the version a path-source plugin's plugin.json declares over its entry's",
         "features/plugin/update.feature :: Updating a plugin reports the move from the installed version to the offered one",
-        "features/plugin/git-source-update.feature :: Updating a git-source plugin to a new commit with the same declared version updates it"
+        "features/plugin/git-source-update.feature :: Updating a git-source plugin to a new commit with the same declared version updates it",
+        "features/plugin/update.feature :: Updating a plugin whose files changed under the same version skips it and keeps the installed files"
       ],
       "limits": [
         {
@@ -603,7 +606,8 @@
         "features/slash-command/invocation.feature :: A command's path variables keep the values install gave them",
         "features/mcp-server/configuration.feature :: A server's env value reaches it as Claude Code expands it",
         "features/mcp-server/configuration.feature :: A server's env value reaches it as Claude Code expands it, with nothing Pi reinterprets (BLT-02)",
-        "features/agent/frontmatter.feature :: A user-scope agent's staged body keeps the project directory variable as written (PG-CORE-05)"
+        "features/agent/frontmatter.feature :: A user-scope agent's staged body keeps the project directory variable as written (PG-CORE-05)",
+        "features/agent/frontmatter.feature :: A project-scope agent's staged body names the project folder in place of the project directory variable (PG-CORE-05)"
       ],
       "limits": [
         {

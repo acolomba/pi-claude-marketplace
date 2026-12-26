@@ -213,6 +213,19 @@ Feature: Plugin install
       | id            | version | enabled |
       | demo@fixtures | 1.0.0   | true    |
 
+  Scenario: A plugin whose plugin.json holds another name keeps the name of its entry
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      { "name": "other", "version": "1.0.0" }
+      """
+    When the user runs "/claude:plugin install demo@fixtures --scope project"
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id            | name | status    | reasons | scope   | version |
+      | fixtures         | project           | demo@fixtures | demo | installed |         | project | 1.0.0   |
+    Then the installation record of the project scope holds these plugins:
+      | id            | version | enabled |
+      | demo@fixtures | 1.0.0   | true    |
+
   Scenario: Installing a path-source plugin whose directory is missing names it unavailable as source missing
     Given the marketplace "fixtures" publishes this manifest:
       """

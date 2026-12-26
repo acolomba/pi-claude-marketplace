@@ -290,7 +290,7 @@
     },
     {
       "id": "cli.plugin.help",
-      "capability": "Prints the list of the plugin commands and their options in the session.",
+      "capability": "Prints the list of the plugin commands in the session.",
       "state": "shipped",
       "scenarios": ["features/plugin/help.feature :: Help shows the plugin usage"],
       "claudeCode": "2.1.358",
@@ -310,7 +310,8 @@
       "state": "shipped",
       "scenarios": [
         "features/plugin/install.feature :: Installing a plugin reports it installed in the chosen scope",
-        "features/plugin/install.feature :: A reload offers the skills of the installed plugin"
+        "features/plugin/install.feature :: A reload offers the skills of the installed plugin",
+        "features/plugin/install.feature :: A session in another project offers the skills of a plugin installed with no --scope"
       ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/plugins/cli-reference#plugin-install"
@@ -447,7 +448,9 @@
         "features/marketplace/add.feature :: Adding a marketplace records it in the chosen scope",
         "features/marketplace/github-source.feature :: Adding a github marketplace at a ref clones that ref",
         "features/marketplace/ssh-source.feature :: Adding a marketplace from a git@host:path address clones it over ssh",
-        "features/marketplace/hosted-source.feature :: Adding a hosted marketplace downloads its catalog once"
+        "features/marketplace/hosted-source.feature :: Adding a hosted marketplace downloads its catalog once",
+        "features/marketplace/url-source.feature :: Adding a url marketplace clones it from the git host",
+        "features/plugin/import.feature :: Importing settings that declare a <source form> marketplace at a <ref kind> adds it at that ref"
       ],
       "limits": [
         {
@@ -538,7 +541,8 @@
       "state": "shipped",
       "scenarios": [
         "features/marketplace/update.feature :: Autoupdate off preserves installed versions",
-        "features/marketplace/update.feature :: A bare update continues after a marketplace fails"
+        "features/marketplace/update.feature :: A bare update continues after a marketplace fails",
+        "features/marketplace/update.feature :: Autoupdate does not install newly offered plugins"
       ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/plugins/cli-reference#plugin-marketplace-update"
@@ -628,7 +632,8 @@
       "state": "shipped-with-limit",
       "scenarios": [
         "features/plugin/uninstall.feature :: Uninstalling an installed plugin reports it uninstalled from the chosen scope",
-        "features/plugin/uninstall.feature :: Uninstalling a plugin removes its data directory and the file in it"
+        "features/plugin/uninstall.feature :: Uninstalling a plugin removes its data directory and the file in it",
+        "features/plugin/uninstall.feature :: A reload no longer offers the skills of the uninstalled plugin"
       ],
       "limits": [
         {
@@ -660,7 +665,8 @@
       "capability": "Keeps the plugin's data folder when the plugin is uninstalled, so that a later install finds the saved files again.",
       "state": "shipped",
       "scenarios": [
-        "features/plugin/uninstall.feature :: Uninstalling with --keep-data keeps the plugin's data directory and the file in it"
+        "features/plugin/uninstall.feature :: Uninstalling with --keep-data keeps the plugin's data directory and the file in it",
+        "features/plugin/uninstall.feature :: Installing a plugin again after an uninstall with --keep-data finds the file it saved before"
       ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/plugins/cli-reference#plugin-uninstall"

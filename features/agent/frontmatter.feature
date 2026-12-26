@@ -142,6 +142,44 @@ Feature: Agent frontmatter
       project ${CLAUDE_PROJECT_DIR}
       """
 
+  Scenario: A project-scope agent's staged body names the project folder in place of the project directory variable (PG-CORE-05)
+    Given pi runs with the scripted model and these companions:
+      | companion    |
+      | pi-subagents |
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the agent "helper" described as "Helps with the task." with this body:
+      """
+      project ${CLAUDE_PROJECT_DIR}
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Then the agents folder of the project scope holds the file "pi-claude-marketplace-demo-helper.md" with this text:
+      """
+      ---
+      name: demo:helper
+      description: Helps with the task.
+      aliases: pi-claude-marketplace-demo-helper
+      allowNestedSubagents: true
+      systemPromptMode: replace
+      inheritProjectContext: true
+      inheritSkills: true
+      advertise: true
+      provenance:
+        generatedBy: pi-claude-marketplace
+        sourcePlugin: demo
+        sourceAgent: helper
+        sourcePath: {home}/marketplaces/fixtures/plugins/demo/agents/helper.md
+        droppedFields: []
+        droppedTools: []
+        warnings: []
+      ---
+
+      project {project dir}
+      """
+
   Scenario: An installed ordinary agent adopts the delegated preference on update
     Given pi runs with the scripted model and these companions:
       | companion    |

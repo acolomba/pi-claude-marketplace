@@ -304,7 +304,9 @@ Given(
   async function (this: ScenarioWorld, table: DataTable) {
     const [header, ...rows] = table.raw();
     assert.deepStrictEqual(header, ["name", "value"]);
-    const variables = Object.fromEntries(rows.map(([name = "", value = ""]) => [name, value]));
+    const variables = Object.fromEntries(
+      rows.map(([name = "", value = ""]) => [name, expandTokens(value, this.tokens)]),
+    );
     assert.strictEqual(Object.keys(variables).length, rows.length, "a variable appears twice");
     await writeLaunchEnvironment(this.tokens.home, variables);
     await this.usePiWithProfile({

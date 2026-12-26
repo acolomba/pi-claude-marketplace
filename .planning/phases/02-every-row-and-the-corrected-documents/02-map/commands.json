@@ -238,7 +238,7 @@
       "seed": "shipped",
       "now": "shipped-with-limit PLDG-09",
       "reason": "The code clones a web address that does not end in .json and refuses an http:// catalog. The decision that says so, D-PL5-04, names nobody.",
-      "thin": "The scenarios show a branch as the ref. Other scenarios of the same folder show tags and commit ids."
+      "thin": "The scenarios of the command show a branch as the ref. A tag is shown through import."
     },
     "cli.plugin.marketplace.add.json": {
       "research": [

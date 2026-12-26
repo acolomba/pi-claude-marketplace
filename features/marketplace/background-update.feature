@@ -337,3 +337,28 @@ Feature: Marketplace background update
       | marketplace name | marketplace scope | marketplace details autoupdate | id            | name   | status     | reasons | scope   | version |
       | extras           | project           |                                | helper@extras | helper | upgradable |         | project | 1.0.0   |
       | tools            | project           | true                           | demo@tools    | demo   | installed  |         | project | 1.10.0  |
+
+  Scenario Outline: A user updates a plugin with a command while <variable> is set to 1
+    Given pi runs with a scripted model that reasons and inherits these variables:
+      | name       | value |
+      | <variable> | 1     |
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the marketplace "tools" is added to the project scope
+    Given the user has run "/claude:plugin install demo@tools --scope project"
+    Given the user has run "/claude:plugin marketplace autoupdate tools --scope project"
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | demo | 1.10.0  |
+    When the user runs "/claude:plugin update demo@tools --scope project"
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id         | name | status  | reasons | scope   | from  | to     |
+      | tools            | project           | demo@tools | demo | updated |         | project | 1.0.0 | 1.10.0 |
+
+    Examples:
+      | variable                                 |
+      | DISABLE_AUTOUPDATER                      |
+      | DISABLE_UPDATES                          |
+      | CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC |

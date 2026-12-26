@@ -288,8 +288,7 @@
       "seed": "shipped",
       "now": "shipped-with-limit PLDG-07 PLDG-09",
       "reason": "isSameRevision in orchestrators/plugin/shared.ts compares the commit too, so a git plugin moves at the same version, and a local plugin keeps its installed copy until the version changes.",
-      "settled": "Read orchestrators/plugin/shared.ts (isSameRevision), the sections on the version and on plugins that load in place, and ran a throwaway scenario in the harness: a skill added to a local plugin at the same version is skipped by update as up-to-date and is not offered after a reload.",
-      "thin": "No scenario shows that an edit of a local plugin at the same version changes nothing."
+      "settled": "Read orchestrators/plugin/shared.ts (isSameRevision), the sections on the version and on plugins that load in place, and ran a throwaway scenario in the harness: a skill added to a local plugin at the same version is skipped by update as up-to-date and is not offered after a reload."
     },
     "manifest.plugin.workflows": {
       "research": [
@@ -325,8 +324,7 @@
       ],
       "seed": "shipped",
       "now": "shipped-with-limit D-PG10-16",
-      "reason": "The body of a user-scope agent keeps the variable as written, by D-PG10-16, and Claude Code fills it there.",
-      "thin": "No scenario fills the variable in the text of an agent of the project scope."
+      "reason": "The body of a user-scope agent keeps the variable as written, by D-PG10-16, and Claude Code fills it there."
     }
   },
   "noRow": {}

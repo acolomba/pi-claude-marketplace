@@ -63,7 +63,8 @@
       "capability": "Reads a variable that holds a credential of Claude Code, such as `ANTHROPIC_API_KEY`, as empty in the `url` and `headers` of a remote server, so that a plugin cannot send it away.",
       "state": "shipped",
       "scenarios": [
-        "features/mcp-server/configuration.feature :: A remote server's headers never hold a set credential that Claude Code keeps from remote servers, and the install says so (AVAR-05)"
+        "features/mcp-server/configuration.feature :: A remote server's url and headers never hold a set credential that Claude Code keeps from remote servers, and the install says so (AVAR-05)",
+        "features/mcp-server/builtin-values.feature :: A remote server reaches Pi with nothing in place of a credential variable of Claude Code in its url and headers, a default beside it left out too (AVAR-05, BLT-02)"
       ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/mcp#credential-variables-that-read-as-empty"
@@ -286,8 +287,10 @@
       "state": "shipped",
       "scenarios": [
         "features/mcp-server/resources.feature :: The model reads a plugin server's resource through pi-mcp-adapter's resource tool (PG-MCP-08)",
-        "features/mcp-server/resources.feature :: The model reads a plugin server's resource through Pi's read_mcp_resource tool after a tool search (PG-MCP-08, BLT-01)"
+        "features/mcp-server/resources.feature :: The model reads a plugin server's resource through Pi's read_mcp_resource tool after a tool search (PG-MCP-08, BLT-01)",
+        "features/mcp-server/resources.feature :: The model lists the resources of a plugin server with Pi's list_mcp_resources tool (PG-MCP-08, BLT-01)"
       ],
+      "note": "Pi's built-in MCP has a tool that lists the resources. pi-mcp-adapter has none: it gives one tool for each resource, such as `read_notes`, and names it among the tools of the server.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/mcp#use-mcp-resources"
     },
@@ -370,7 +373,10 @@
         "features/mcp-server/listing.feature :: Each server of a plugin gets tools named after the plugin and the server (BLT-01, BLT-04, D-MB-13)",
         "features/mcp-server/listing.feature :: A server name with a hyphen keeps it in Pi's registry while its tools fold it to an underscore, where Claude Code keeps the hyphen (BLT-04, D-MB-13)",
         "features/mcp-server/listing.feature :: A server whose tool names pass Pi's 64-character limit gets Pi's cut tool names, where Claude Code keeps the full names (BLT-04, D-MB-13)",
-        "features/mcp-server/listing.feature :: A server whose tool names pass 64 characters gets the cut tool names of pi-mcp-adapter, where Claude Code keeps the full names (PG-MCP-02, D-PG1-07)"
+        "features/mcp-server/listing.feature :: A server whose tool names pass 64 characters gets the cut tool names of pi-mcp-adapter, where Claude Code keeps the full names (PG-MCP-02, D-PG1-07)",
+        "features/hook/tool-use.feature :: A hook on a plugin MCP tool runs once per call through pi-mcp-adapter's proxy (D-CF5-12, MHK-02)",
+        "features/hook/tool-use.feature :: A hook on a plugin MCP tool runs on every built-in call, the tool search included (MHK-01, MHK-02)",
+        "features/skill/run-tool-limits.feature :: A skill that limits an MCP tool has the call refused before its PreToolUse hooks"
       ],
       "limits": [
         {
@@ -427,7 +433,7 @@
           "requirement": "PLDG-07"
         }
       ],
-      "note": "The same limit for `headers` stands in the row of that field.",
+      "note": "The same limit for `headers` stands in the row of that field. The scenarios show a filled value in `env` and `headers`. For `args` and `url`, tests run the code of pi-mcp-adapter. For `command`, unit tests show only that the value is not written into the file, so the MCP program fills it.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/mcp#environment-variable-expansion-in-mcp-json"
     },
@@ -581,6 +587,7 @@
         "features/mcp-server/configuration.feature :: A remote server's request_timeout_ms is written to mcp-adapter.json as its time limit, and a timeout beside it wins (ANAME-07)",
         "features/mcp-server/builtin-values.feature :: A remote server's request_timeout_ms reaches Pi in seconds as its time limit, and a timeout beside it wins (BLT-02)"
       ],
+      "note": "The scenarios show the value that each MCP program gets, and no call that ends at it. The row of the field `timeout` shows such a call.",
       "claudeCode": "2.1.358",
       "source": "binary:request_timeout_ms"
     },
@@ -591,7 +598,8 @@
       "scenarios": [
         "features/mcp-server/configuration.feature :: A remote server's request_timeout_ms is written to mcp-adapter.json as its time limit, and a timeout beside it wins (ANAME-07)",
         "features/mcp-server/builtin-values.feature :: A remote server's request_timeout_ms reaches Pi in seconds as its time limit, and a timeout beside it wins (BLT-02)",
-        "features/mcp-server/builtin-values.feature :: A stdio server's timeout reaches Pi in seconds and its tools stay deferred (BLT-02, D-MB-02, P2-DC-05)"
+        "features/mcp-server/builtin-values.feature :: A stdio server's timeout reaches Pi in seconds and its tools stay deferred (BLT-02, D-MB-02, P2-DC-05)",
+        "features/mcp-server/invocation.feature :: A call that the plugin's server does not answer within the timeout of its config ends at that time"
       ],
       "limits": [
         {
@@ -599,6 +607,7 @@
           "requirement": "PMCP-05"
         }
       ],
+      "note": "No scenario shows a server that reports progress. The limit is read in the code of both MCP programs.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/mcp#time-limits-on-mcp-tool-calls"
     },
@@ -640,7 +649,8 @@
       "scenarios": [
         "features/mcp-server/configuration.feature :: An install writes the lifecycle that keeps a stdio plugin server for the session, and no lifecycle for a remote server (PG-MCP-06, D-PG9-01, D-PG9-02)",
         "features/mcp-server/verdict-info.feature :: Plugin info shows an sse server as written, under pi-mcp-adapter (MREC-04)",
-        "features/mcp-server/verdict-info.feature :: Plugin info shows an sse server as left out, under Pi's built-in MCP (MREC-04)"
+        "features/mcp-server/verdict-info.feature :: Plugin info shows an sse server as left out, under Pi's built-in MCP (MREC-04)",
+        "features/mcp-server/invocation.feature :: A call reaches a plugin's remote server of the type sse, which answers on its event stream (PG-MCP-02)"
       ],
       "limits": [
         {

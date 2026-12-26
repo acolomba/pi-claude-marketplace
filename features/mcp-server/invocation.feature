@@ -342,3 +342,60 @@ Feature: MCP server invocation
       | builtin | 3    | tool result | tool_search returned: Loaded 1 tool. They are available from your next call:\n- mcp__plugin_demo_stub__echo: Answers with its own name and the text it is given. |
       | builtin | 3    | assistant   | tool call mcp__plugin_demo_stub__echo {"text":"image"}                                                                                                           |
       | builtin | 3    | tool result | mcp__plugin_demo_stub__echo returned: ORIGINAL_IMAGE_TEXT\nimage                                                                                                 |
+
+  @mcp
+  Scenario: A call that the plugin's server does not answer within the timeout of its config ends at that time
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the stub mcp server "stub" with these fields:
+      """
+      {"timeout": 5000, "env": {"STUB_DELAY_SECONDS": "20"}}
+      """
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope user", which did not fail
+    Given pi runs with the scripted model and the mcp implementation
+    Given the mcp implementation has listed the tools of the stub mcp server "stub" of the plugin "demo"
+    Given the scripted model calls the tool "echo" of the hooks' stub mcp server "stub" of the plugin "demo" through the mcp implementation with '{"text":"ping"}', then replies "Done."
+    When the user prompts "call the slow server"
+    Then the hooks' stub mcp server "stub" of the plugin "demo" has received these tool calls:
+      | tool | arguments       |
+      | echo | {"text":"ping"} |
+    Then the model's last tool call fails as timed out
+
+  @adapter-only
+  Scenario: A call reaches a plugin's remote server of the type sse, which answers on its event stream (PG-MCP-02)
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the sse mcp server "web"
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope user", which did not fail
+    Given pi runs with the scripted model and the mcp implementation
+    Given pi-mcp-adapter has listed the tools of the http mcp server "web"
+    Given the scripted model plays these steps:
+      | reply | tool | arguments                                                        |
+      |       | mcp  | {"tool": "mcp__plugin_demo_web__echo", "args": {"text": "ping"}} |
+      | Done. |      |                                                                  |
+    When the user prompts "call the web server"
+    Then the model receives these calls:
+      | call | role        | text                                                                       |
+      | 1    | user        | call the web server                                                        |
+      | 2    | user        | call the web server                                                        |
+      | 2    | assistant   | tool call mcp {"tool":"mcp__plugin_demo_web__echo","args":{"text":"ping"}} |
+      | 2    | tool result | mcp returned: echo:ping                                                    |
+    Then the http mcp server "web" receives these json-rpc requests:
+      | request                        | mcp-protocol-version |
+      | POST initialize                | (none)               |
+      | POST notifications/initialized | 2025-11-25           |
+      | POST tools/list                | 2025-11-25           |
+      | POST initialize                | (none)               |
+      | POST notifications/initialized | 2025-11-25           |
+      | POST tools/list                | 2025-11-25           |
+      | POST tools/call                | 2025-11-25           |
+    Then the http mcp server "web" receives these other requests in any order:
+      | request | mcp-protocol-version |
+      | GET     | (none)               |
+      | GET     | (none)               |
