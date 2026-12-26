@@ -25,7 +25,7 @@ The IDs D-01 to D-24 are local to this file. Do not cite them in source, tests o
 - **D-03:** Results follow the outcome of the command: a refusal is an error, nothing to do is a success, and a result says what is true now (TUI-S48, S56, S62). Every plugin that a bulk operation leaves out is named or counted.
 
 ### Enable and Disable
-- **D-04:** Space on Installed and the detail action write the configuration that decides the state (TUI-S31, S68). If Local still overrides Base after the change, the result says so and names Local.
+- **D-04:** Space on Installed and the detail action write the configuration that decides the state (TUI-S31, S68). When Local overrides Base and the user picks Base, the command refuses and changes nothing. The result is that refusal, and it names Local.
 - **D-05:** The installed record shows its effective state and the overriding configuration when there is one. Info of an installed plugin names its dependencies and the installed plugins that need it, so the effect of Disable is visible before it runs. The typed command decides whether a dependent blocks it, and the browser shows that reason and those names.
 
 ### Update
@@ -38,7 +38,7 @@ The IDs D-01 to D-24 are local to this file. Do not cite them in source, tests o
 ### Reinstall
 - **D-11:** `Reinstall` opens a form with `Keep data` and the sentence that the plugin's saved data is deleted without it. This is a reviewed difference: the prototype reinstalls at once and knows no Keep data (D-RG17-17).
 - **D-12:** `Keep data` starts off, as in the typed command and in the Uninstall form. The form opens on `Keep data`, so a second Enter toggles a choice and deletes nothing.
-- **D-13:** `Reinstall plugins` has the same choice beside scope and `All` or `Local only`. A disabled plugin offers no Reinstall, and a bulk run names the disabled ones that it left alone.
+- **D-13:** `Reinstall plugins` has the same choice beside scope and `All` or `Local only`, and it opens on `Keep data` too. This differs from TUI-S118, which opens on `All`, because Enter there would delete the data of every plugin. A disabled plugin offers no Reinstall, and a bulk run names the disabled ones that it left alone.
 - **D-14:** The result names both versions when they differ, the content that was left out, and `Data kept.` when it was.
 
 ### Uninstall
@@ -53,7 +53,7 @@ The IDs D-01 to D-24 are local to this file. Do not cite them in source, tests o
 
 ### While it runs
 - **D-21:** Update, Reinstall, Uninstall and Prune have no Cancel, because each changes files under a lock. Closing the browser lets them finish, and Messages has the result. The time limit of git ends a host that does not answer.
-- **D-22:** Retry of Update and Reinstall repeats the same target, scope, configuration and options. After a bulk run it covers only what can still change. A plugin that needs Partial has no Retry, because it would be refused again.
+- **D-22:** Retry of Update and Reinstall repeats the same target, scope, configuration and options, and Retry of Prune the same scope and Dry run. After a bulk run it covers only what can still change. A plugin that needs Partial has no Retry, because it would be refused again.
 
 ### Evidence
 - **D-23:** The entries `plugin updates` and `removal options` of `scripts/tui-unshipped.mjs`, and the spacing rule of Z5-journey, end in this phase. The routes H1, H5, J1, J2, J3, Q1 and Q3 stop early because of them. Extend them to their full length.
@@ -66,6 +66,21 @@ The IDs D-01 to D-24 are local to this file. Do not cite them in source, tests o
 - [Bulk] Q: "One command or one for each plugin?" → Selected: "One typed command." — Update and Reinstall already work on a marketplace or a scope, in the right order of dependencies.
 - [Cancel] Q: "Can an update be stopped?" → Selected: "No." — This follows the rule of Phase 3. Alternative: a stop between two plugins, which the typed command has no place for.
 - [Dependents] Q: "Where does the user see what Disable affects?" → Selected: "In Info and in the refusal." — No question before a Space toggle, as TUI-S31 wants.
+
+### Decided after research
+- [Offered version] Q: "Which version does the Update form show?" → Selected: "The one that the last sync knows, as offered and not as promised." — Without the network nothing better exists. `Update now` therefore always shows, and the result has the true version.
+- [Consent for an update] Q: "What if the repository moved after the form opened?" → Selected: "The command compares what the form showed, after its sync and before the swap. If the update would omit something that was not shown, it changes nothing, and the form asks again without Partial." — A run showed that `update --partial` can install a version whose losses nobody saw. The typed command without the browser keeps its behavior.
+- [Bulk consent] Q: "What does Partial mean in a bulk update?" → Selected: "Consent for whatever the plugins omit, as in the prototype and the typed command." — No form lists the parts. It starts off, and the result names each plugin that lost something.
+- [Aborted bulk update] Q: "How does the browser know which plugins an aborted run never reached?" → Selected: "The command reports its progress, as a fetch does." — The result then says `Not started: …`. The command still stops at a failed sync, by its own rule.
+- [Who needs a plugin] Q: "Where does `Required by` stand?" → Selected: "In the browser's Info, for the same scope." — The typed `info` does not change.
+- [Unreadable catalog] Q: "What does a question say when it cannot find out who needs the plugin?" → Selected: "It says so and offers no Uninstall." — The command refuses in that case too. An empty list would look like nothing needs it.
+- [Needed dependency] Q: "What about Uninstall of a dependency without a declaration that an enabled plugin needs?" → Selected: "The question gives the reason and offers no Uninstall." — The command refuses it.
+- [Prune in Uninstall] The question gets its list from the function that the command uses, and passes the names. The command refuses under its lock when it would remove another one. Changed dependents alone do not refuse, because they are not removed.
+- [Prune] The form offers Project and User, no All, because the command takes one scope. It says that the saved data of what it removes is deleted.
+- [Omitted content on Reinstall] Q: "Does Reinstall ask for Partial?" → Selected: "No, but the form says when the offered version would leave parts out." — The typed command asks no consent there.
+- [Marks] A plugin that a dependent holds back is an error for a targeted update, because the move did not happen (TUI-S48). A bulk update that finds only plugins needing Partial is a success that names them, as in the prototype. It has the error mark when a plugin failed, was held or was not started.
+- [Bulk Retry] Retry runs one typed command for each plugin that failed or was not started. No command takes a list.
+- [Row names] A failure row can have the name of the marketplace, `(update)`, `(reinstall)` or `(prune)`. It counts as the failure of the target.
 
 ### Claude's Discretion
 Module layout, the exact words where the prototype has none, and how the browser learns versions, dependents and prune candidates without the network. List what a maintainer may want to revisit in each SUMMARY under "Decisions to revisit".
