@@ -109,7 +109,8 @@ function catalogVerbForPositionals(positionals: readonly string[]): CatalogVerb 
 /**
  * Verbs that accept no flag at all, not even the global `--scope`. `bootstrap`,
  * `browse`, `reload` (RELOADCMD-D1), and `marketplace help` reject every
- * argument; `help` takes one topic name and rejects every flag. Suggesting
+ * argument; `help` takes one topic name and rejects every flag. `configure` has
+ * no scope to choose, because there is one set of values (D-PO1-07). Suggesting
  * `--scope` for any of them would offer a token its handler answers with a
  * usage error.
  */
@@ -118,6 +119,7 @@ const NO_FLAG_VERBS: ReadonlySet<CatalogVerb> = new Set([
   "browse",
   "reload",
   "help",
+  "configure",
   "marketplace help",
 ]);
 
@@ -215,7 +217,15 @@ function marketplaceNameWanted(positionals: readonly string[]): boolean {
 }
 
 type PluginRefMode =
-  "install" | "uninstall" | "update" | "fetch" | "reinstall" | "info" | "enable" | "disable";
+  | "install"
+  | "uninstall"
+  | "update"
+  | "fetch"
+  | "reinstall"
+  | "info"
+  | "enable"
+  | "disable"
+  | "configure";
 
 interface PluginRefBranchConfig {
   readonly mode: PluginRefMode;
@@ -299,6 +309,10 @@ function pluginRefBranchConfig(
         allowMarketplaceOnly: false,
         ...(explicitScope !== undefined && { targetScope: explicitScope }),
       };
+    case "configure":
+      // D-PO1-07: configure targets the installed plugins of both scopes, a
+      // disabled one too. It has no `--scope`, so no scope narrows them.
+      return { mode: "configure", allowMarketplaceOnly: false };
     default:
       return null;
   }
@@ -411,17 +425,22 @@ export async function getArgumentCompletions(
   return autoapplyValueCompletions(positionals, current, headPrefix);
 }
 
-/** Verbs that do nothing but report an error until they get an argument. */
-const VERBS_WITH_REQUIRED_ARG: ReadonlySet<CatalogVerb> = new Set([
-  "install",
-  "uninstall",
-  "info",
-  "search",
-  "enable",
-  "disable",
-  "marketplace add",
-  "marketplace remove",
-  "marketplace info",
+/**
+ * How many arguments a verb needs before it does more than report an error.
+ * `configure` needs a plugin and one `KEY=VALUE` (D-PO1-07). A verb that is not
+ * here needs none.
+ */
+const REQUIRED_ARG_COUNTS: ReadonlyMap<CatalogVerb, number> = new Map([
+  ["install", 1],
+  ["uninstall", 1],
+  ["info", 1],
+  ["search", 1],
+  ["enable", 1],
+  ["disable", 1],
+  ["configure", 2],
+  ["marketplace add", 1],
+  ["marketplace remove", 1],
+  ["marketplace info", 1],
 ]);
 
 /** Verbs that take a bare `@<marketplace>`, which Pi's menu reads as a file name. */
@@ -461,10 +480,10 @@ export function runsAsTyped(typed: string, suggestions: readonly AutocompleteIte
   }
 
   const verbWords = verb.startsWith("marketplace ") ? 2 : 1;
-  // The value of `--limit` is not the argument that a verb needs.
+  // The value of `--limit` is not an argument that a verb needs.
   const args = words.filter((word, i) => word !== LIMIT_FLAG && words[i - 1] !== LIMIT_FLAG);
   const positionals = extractPositionals(args, [...parseFlagNames(verb)]);
-  return !VERBS_WITH_REQUIRED_ARG.has(verb) || positionals.length > verbWords;
+  return positionals.length >= verbWords + (REQUIRED_ARG_COUNTS.get(verb) ?? 0);
 }
 
 /**

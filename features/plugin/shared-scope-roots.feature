@@ -50,6 +50,7 @@ Feature: Plugin shared scope roots
       | reinstall demo@fixtures                   |
       | enable demo@fixtures                      |
       | disable demo@fixtures                     |
+      | configure demo@fixtures mode=slow         |
       | prune                                     |
       | apply                                     |
       | autoapply on                              |

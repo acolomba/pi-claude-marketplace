@@ -358,3 +358,112 @@ Feature: Plugin configuration
     Then the session offers these skills:
       | command           | description            |
       | /skill:demo-skill | A skill of demo 1.0.0. |
+
+  Scenario Outline: A command that writes the user's config keeps the saved options in it: <command> (D-PO1-01)
+    Given the marketplace "fixtures" offers these plugins:
+      | name  | version |
+      | demo  | 1.0.0   |
+      | other | 1.0.0   |
+      | third | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {
+        "name": "demo",
+        "version": "1.0.0",
+        "userConfig": {
+          "mode": { "type": "string", "title": "Mode", "description": "The mode.", "default": "fast" }
+        }
+      }
+      """
+    Given the marketplace "tools" is published as a dir source
+    Given the claude code settings file of the user scope holds this text:
+      """
+      {
+        "enabledPlugins": { "third@fixtures": true },
+        "extraKnownMarketplaces": {
+          "fixtures": {
+            "source": { "source": "directory", "path": "{home}/marketplaces/fixtures" }
+          }
+        }
+      }
+      """
+    Given a config in scope user and layer base, with this text:
+      """
+      {
+        "pluginConfigs": {
+          "demo@fixtures": { "future": [1], "options": { "mode": "slow", "undeclared": "kept" } },
+          "absent@elsewhere": { "options": { "level": 3 } }
+        }
+      }
+      """
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope user"
+    Given the user has run "/claude:plugin install other@fixtures --scope user"
+    Given the user has run "/claude:plugin disable other@fixtures --scope user"
+    Given the user has run "/claude:plugin <command> --scope user"
+    When the user reloads pi
+    Then the session reports no results
+    Then the "claude-plugins.json" file of the user scope holds this "pluginConfigs" member:
+      """
+      {
+        "demo@fixtures": { "future": [1], "options": { "mode": "slow", "undeclared": "kept" } },
+        "absent@elsewhere": { "options": { "level": 3 } }
+      }
+      """
+
+    Examples:
+      | command                                   |
+      | install third@fixtures                    |
+      | disable demo@fixtures                     |
+      | enable other@fixtures                     |
+      | uninstall demo@fixtures                   |
+      | import                                    |
+      | autoapply on                              |
+      | reset                                     |
+      | marketplace add {home}/marketplaces/tools |
+      | marketplace remove fixtures               |
+      | marketplace autoupdate fixtures           |
+
+  Scenario: Apply keeps the saved options in the user's config (D-PO1-01)
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {
+        "name": "demo",
+        "version": "1.0.0",
+        "userConfig": {
+          "mode": { "type": "string", "title": "Mode", "description": "The mode.", "default": "fast" }
+        }
+      }
+      """
+    Given a config in scope user and layer base, with this text:
+      """
+      {
+        "pluginConfigs": {
+          "demo@fixtures": { "future": [1], "options": { "mode": "slow", "undeclared": "kept" } },
+          "absent@elsewhere": { "options": { "level": 3 } }
+        }
+      }
+      """
+    Given the marketplace "fixtures" is added to the user scope
+    Given a config in scope user and layer base, with these plugins:
+      | marketplace | plugin | enabled |
+      | fixtures    | demo   |         |
+    When the user runs "/claude:plugin apply --scope user"
+    Then the result has these fields:
+      | kind                | reconcile-applied-cascade |
+      | severity            | info                      |
+      | needs reload        | true                      |
+      | tally label         | Reconcile                 |
+      | tally failures      | 0                         |
+      | tally warnings      | 0                         |
+      | tally success count | 1                         |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id            | name | status    | reasons | version | scope |
+      | fixtures         | user              | demo@fixtures | demo | installed |         | 1.0.0   | user  |
+    Then the "claude-plugins.json" file of the user scope holds this "pluginConfigs" member:
+      """
+      {
+        "demo@fixtures": { "future": [1], "options": { "mode": "slow", "undeclared": "kept" } },
+        "absent@elsewhere": { "options": { "level": 3 } }
+      }
+      """

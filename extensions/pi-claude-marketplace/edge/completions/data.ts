@@ -121,7 +121,15 @@ const FETCH_STATUSES: ReadonlySet<PluginIndexRow["status"]> = new Set([
 
 /** The modes `getPluginRefCompletions` accepts, one per plugin-targeting verb it serves. */
 export type PluginRefCompletionMode =
-  "install" | "uninstall" | "update" | "fetch" | "reinstall" | "info" | "enable" | "disable";
+  | "install"
+  | "uninstall"
+  | "update"
+  | "fetch"
+  | "reinstall"
+  | "info"
+  | "enable"
+  | "disable"
+  | "configure";
 
 // ---------------------------------------------------------------------------
 // LocationsResolver -- the edge/ -> persistence/ injection seam.
