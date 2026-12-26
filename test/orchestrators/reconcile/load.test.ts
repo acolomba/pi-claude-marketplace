@@ -1132,6 +1132,24 @@ test("MGRT-02 / D-MB-12: outside a pi-subagents background child, the load runs 
   verifyBoundary();
 });
 
+test("D-PO1-06: in a project Pi does not trust, the MCP load step runs for the user scope only and the load still reports the project", async (t) => {
+  // arrange
+  const scope = await createHelloScope(t, "untrusted-mcp-load-step", undefined);
+  const { mcpLoadStep, ran } = recordingStep();
+  const { ctx, notifications, verifyBoundary } = createNotificationBoundary(1);
+
+  // act
+  await loadReconcile({
+    ...trustedLoadOptions(ctx, scope.cwd, mcpLoadStep),
+    projectTrusted: false,
+  });
+
+  // assert
+  assert.deepStrictEqual(ran, ["user"]);
+  assert.deepStrictEqual(notifications, [PENDING_HELLO]);
+  verifyBoundary();
+});
+
 test("MGRT-02 / NFR-2: a child marker set after the load step was created makes the next load a child load", async (t) => {
   // arrange
   const scope = await createHelloScope(t, "child-late-marker", true);
