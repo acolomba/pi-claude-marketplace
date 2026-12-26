@@ -1492,7 +1492,14 @@ const lengths = {
   "U12-dependency": 7,
   "U13-message": 16,
   "U14-omits": 10,
+  "U15-progress": 9,
+  "U16-cancel": 11,
+  "U17-closed": 10,
   "U18-one": 5,
+  "V1-again": 21,
+  "V2-rest": 15,
+  "V3-other": 13,
+  "V4-declared": 12,
   "J1-remote": 9,
   "J2-omits": 16,
   "J3-unavailable": 7,
@@ -3188,6 +3195,12 @@ if (mode === "--negative") {
     assert.ok(isForm(from));
     const frame = await draw(60, 20, page);
     assert.ok(!isForm(frame));
+    // The form of a batch stays on both sides, with the failure above its hints.
+    for (const title of ["Install · 1 plugin", "Install · 12 plugins"]) {
+      assert.ok(!isForm(await draw(60, 20, form.with(2, "  ‹ " + title))), title);
+    }
+
+    assert.ok(isForm(await draw(60, 20, form.with(2, "  ‹ Install · plugins"))));
     const changes = [];
     keepFailure(from, frame, { index: 2 }, changes);
     assert.deepEqual(frame.rows.slice(15, 17), from.rows.slice(15, 17));

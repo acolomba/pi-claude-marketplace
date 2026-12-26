@@ -2849,7 +2849,7 @@ for (const { title, row, partial = [], isChanged = false, message, lines } of [
     title: "is already installed when Partial could not help",
     row: refusedRow,
     partial: ["\x1b[H", down, " ", end],
-    message: "⊘ Install failed for alpha: already installed.",
+    message: "⊘ Install failed for alpha: already installed. See Messages.",
     lines: ["Install failed for alpha: already installed."],
   },
   {
@@ -2897,7 +2897,7 @@ for (const { title, keys = [], source, layer = {}, message } of [
   {
     title: "another source",
     source: "/elsewhere",
-    message: "⊘ Installed alpha in Project scope. Failed: beta.",
+    message: "⊘ Installed alpha in Project scope. Failed: beta. See Messages.",
   },
   {
     title: "a declaration in Local alone",
@@ -2959,7 +2959,7 @@ for (const [fault, commands, message] of [
   [
     "unreadable",
     0,
-    "⊘ Nothing installed. Failed: alpha, beta. Could not refresh the browser. Close it and try again.",
+    "⊘ Nothing installed. Failed: alpha, beta. Could not refresh the browser. Close it and try again. See Messages.",
   ],
   ["changed", 0, "⊘ Nothing installed. Failed: alpha, beta."],
 ] as const) {

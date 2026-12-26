@@ -137,6 +137,13 @@ async function changeRemovalFootprint(world, fault) {
 async function changeRecord(root, fault) {
   const file = path.join(root, "pi-claude-marketplace", "state.json");
   const state = await json(file);
+  if (fault === "started member") {
+    const { plugins } = state.marketplaces.gits;
+    assert.ok(plugins.one && !plugins.two);
+    plugins.two = structuredClone(plugins.one);
+    return replace(file, state);
+  }
+
   const { plugins } = state.marketplaces.tools;
   if (fault === "lost sibling") {
     delete plugins.app;
@@ -604,8 +611,21 @@ async function dropModel(root) {
   await writeFile(file, plain);
 }
 
+const recordFaults = new Set([
+  "disabled",
+  "changed sibling",
+  "unchanged enabled",
+  "lost sibling",
+  "pruned dependency",
+  "started member",
+]);
+
 async function inject(world, fault, text) {
   const root = world.scopeRoot(text.includes("user scope") ? "user" : "project");
+  if (recordFaults.has(fault)) {
+    return changeRecord(root, fault);
+  }
+
   switch (fault) {
     case "wrong message":
       world.lastResult().message = "Use /claude:plugin install instead.";
@@ -641,12 +661,6 @@ async function inject(world, fault, text) {
     case "lost declaration":
     case "wrong layer":
       return changeDeclaration(root, text, fault);
-    case "disabled":
-    case "changed sibling":
-    case "unchanged enabled":
-    case "lost sibling":
-    case "pruned dependency":
-      return changeRecord(root, fault);
     default:
       return alterScreen(world, fault, text);
   }

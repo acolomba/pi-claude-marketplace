@@ -21,9 +21,9 @@ The letters are H for the form of one plugin, J for remote plugins and the ends 
 | [install-results.feature](../../../features/plugin/tui/install-results.feature) | J9-broken, U14-omits |
 | [install-partial.feature](../../../features/plugin/tui/install-partial.feature) | H1-partial, H1-refused, H3-model, H4-long, H8-options, J2-omits, J6-consent, J7-moved, J8-named |
 | [install-scope.feature](../../../features/plugin/tui/install-scope.feature) | H5-scope, H6-second, H7-offer |
-| [retry.feature](../../../features/plugin/tui/retry.feature) | J4-fail |
+| [retry.feature](../../../features/plugin/tui/retry.feature) | J4-fail, V1-again, V2-rest, V3-other, V4-declared |
 | [selection.feature](../../../features/plugin/tui/selection.feature) | Q1-box, Q2-click, Q3-keep, Q4-none, Q5-market, Q6-ends, Q7-removed, Q8-scope |
-| [install-many.feature](../../../features/plugin/tui/install-many.feature) | U1-two, U2-one, U3-scope, U4-fail, U5-list, U6-follow, U7-mixed, U8-partial, U9-none, U10-names, U11-known, U12-dependency, U13-message, U18-one |
+| [install-many.feature](../../../features/plugin/tui/install-many.feature) | U1-two, U2-one, U3-scope, U4-fail, U5-list, U6-follow, U7-mixed, U8-partial, U9-none, U10-names, U11-known, U12-dependency, U13-message, U15-progress, U16-cancel, U17-closed, U18-one |
 
 Each plan adds its own rows.
 
@@ -49,7 +49,7 @@ These rules have no end, because each is a decided difference. They come from [0
 - D-PBT-07: installed names in alphabetical order on the page of a marketplace.
 - PBC-04: the line `Dependencies:` in Info, and `Requires mcp` where the pin names the MCP implementation.
 - PBC-05: `nameFetch`, the command of a fetch in Messages.
-- PBO-05: `leaveFailure`, the page after a failed operation.
+- PBO-05: `leaveFailure`, the page after a failed operation. The form of a batch stays on both sides, so the rule leaves it alone.
 
 ## The ends of a typed install
 
@@ -184,11 +184,38 @@ The check before an install lets a plugin pass whose record in the target scope 
 
 The first install of a batch declares the marketplace in its own configuration. So the check accepts a marketplace that the same batch just declared, also in the scope that had it. Without this U8 failed for its second plugin after a change to Local.
 
-Cases U15 to U17 come with 04-07.
-
 ## Progress, Cancel and Retry of a batch
 
-Cases U15 to U17 and V1 to V4. 04-07 fills this section.
+| Case | Result and what must not happen | Fault |
+| --- | --- | --- |
+| U15-progress | Three remote plugins, whose downloads wait. `Installing three@gits: 1 of 3 done   Cancel ^X`, then `Installing two@gits: 2 of 3 done` without Cancel, where `Ctrl+X` does nothing. A second `Enter` is refused | `lost progress` |
+| U16-cancel | Cancel while the second plugin downloads. That one finishes. `⊘ Installed 2 plugins. Not started: two. See Messages.` The host got no request for `two`, its files and its record do not exist, and it stays checked | `started member`, on disk. `lost cancel` also fails, at the row with Cancel |
+| U17-closed | `Ctrl+C` during the second plugin. It finishes in the background, and `two` is not started. The next browser shows the result, and `Retry` in its message installs `two` | `lost retry` |
+
+A stop counts only between two plugins. The typed install changes several files under a lock, so it never gets the signal. A plugin that only lacks Partial does not count as one that is left, so no Cancel stands there without an effect.
+
+### Retry
+
+| Case | Result and what must not happen | Fault |
+| --- | --- | --- |
+| V1-again | Another process holds the lock of the scope. `⊘ Install failed: lock held. See Messages.` The form stays, and both plugins stay checked. After the lock is free, `Retry` installs both without a form, ends both checks, and the old message has no `Retry` any more | `wrong check` |
+| V2-rest | Two remote plugins from User into Project, with Local and Map model. The host does not find `one`. After it is back, `Retry` sends requests only for `one`, declares it in Local, and its agent has the mapped model | `wrong layer`, on disk |
+| V3-other | Both failed, and another Pi then installs `app`. `Retry` installs only `kit`, and its message has one command | `changed sibling`, on disk |
+| V4-declared | `claude-plugins.json` declares `app`, and its install failed. The message offers `Retry`, which installs it. Before, a declaration alone took `Retry` away | `lost retry` |
+
+The message keeps for each plugin its command and what the list said of it: the marketplace with its scope and source, the status and the version. A new attempt reads the lists first.
+
+| What changed since | What Retry does |
+| --- | --- |
+| The plugin is installed in the scope, in either file | Leaves it out |
+| It is unavailable, or its marketplace is gone | Leaves it out |
+| The first attempt declared the marketplace in the target scope, or took it along from User | Goes on. The source is the same |
+| The marketplace has another source | Runs no command, and says `The marketplace changed. Check the offer again.` |
+| The version or the status is another one | Runs without `--partial`. A plugin that needs it then says so |
+| It came in as a dependency | Installs it, which makes it explicit |
+| Its catalog cannot be read | Waits, and names the catalog |
+
+One plugin that is left installs as a single one does. It gets a row for its download with Cancel, a message of its own, and its form when the offer changed.
 
 ## Inventory rows
 
@@ -234,21 +261,21 @@ The rows are those of [04-RESEARCH.md](04-RESEARCH.md), "Inventory of prototype 
 | B7 | One typed install for each member, in the order of the list | 04-04 | U1. `batch.test.ts` has a run that waits for each install |
 | B8 | A failure does not stop the others | 04-04 | `batch.test.ts` and `plugin-browser.test.ts`. U4 has one plugin of each outcome |
 | B9 | A member that came in as a dependency becomes explicit | 04-06 | U12. `browse.test.ts` has a promoted plugin, one that needs Partial, and one whose marketplace changed |
-| B10 | The work row counts members | 04-07 |  |
-| B11 | Cancel and closing stop before the next member | 04-07 |  |
+| B10 | The work row counts members | 04-07 | U15. `batch.test.ts` has the count when a member needs Partial |
+| B11 | Cancel and closing stop before the next member | 04-07 | U16 and U17. `plugin-browser.test.ts` has a click on Cancel, a stop after which nothing was installed, and a browser that opens during the run |
 | X1 | `Installed N plugins`, with the scope when it differs | 04-04 | U1 and U2. `batch.test.ts` has the other places |
 | X2 | Needs Partial beside installed ones keeps ✓ | 04-06 | U7. `batch.test.ts` has the mark for each mix |
 | X3 | All need Partial: ⊘, the form stays | 04-06 | U8. `plugin-browser.test.ts` has each result for a user on the form, on another row and on another tab |
 | X4 | Unavailable members are named and lose their check | 04-06 | U7 and U9 |
-| X5 | Failed and not started members are named and stay checked | 04-07 |  |
+| X5 | Failed and not started members are named and stay checked | 04-07 | U4, U16 and V1 |
 | X6 | Three names, then `and N more` | 04-06 | U10. `batch.test.ts` has one to five names |
 | X7 | The message has one command and the causes for each member | 04-06 | U13 for the commands, and U4 for the causes. `plugin-browser.test.ts` has a batch of five outcomes and a cause with a password |
 | X8 | One reload notice when any member needs it | 04-04 | U1 |
-| Y1 | Retry repeats only failed and not started members | 04-07 |  |
-| Y2 | It keeps scope, configuration, Map model and consent for each member | 04-07 |  |
-| Y3 | It never repeats one that is installed now, also by another Pi | 04-07 |  |
-| Y4 | It goes away when nothing is left | 04-07 |  |
-| Y5 | Its success ends the checks | 04-07 |  |
+| Y1 | Retry repeats only failed and not started members | 04-07 | V2 and U17 |
+| Y2 | It keeps scope, configuration, Map model and consent for each member | 04-07 | V2 for the first three. `batch.test.ts` has the consent for the same offer, for another version, and for a plugin that ran without it |
+| Y3 | It never repeats one that is installed now, also by another Pi | 04-07 | V3. `retry.test.ts` has every state of a member |
+| Y4 | It goes away when nothing is left | 04-07 | V1. `plugin-browser.test.ts` has a message that is open when another Pi installs the rest |
+| Y5 | Its success ends the checks | 04-07 | V1 |
 
 ## Reviewed differences
 
@@ -274,6 +301,7 @@ No tool checks these sentences as a whole. Each row says where to look.
 | PBL-03. The browser must never install a plugin without a part that the form did not name as left out, unless the result names it | `confirmed` in `plugin-browser.ts` compares the whole offer before the command. The command judges the source again: without `--partial` it refuses new omissions (J7-moved), and with it `omissionNotes` in `handlers/plugin/browse.ts` names the reasons of its row (H1, H8, J8). Partial from before a download does not count (J6) |
 | PBL-03. The browser must never check Partial by itself or remember it for another plugin | `noOptions` in `install-form.ts` is the start of every new form. Only a key or a click on the row, a new offer for the same open form, and the Retry of the same install carry a choice on |
 | PBL-03. The browser must never use the consent for one plugin of a batch for another whose content nobody knew | `planBatch` in `batch.ts` gives `--partial` to each member by its status at the press. U11 proves it on disk and in the shown commands, and fails when every member gets the option |
+| PBO-05. A new attempt of a batch must never install what the user did not ask for, or with more consent | `remainingInstalls` in `retry.ts` takes only members of the message that failed or did not start. `repeatBatch` in `batch.ts` drops `--partial` with another version or status, and runs nothing from another source |
 | PBL-05. The browser must never let a plugin disappear from a result without a word about it | `memberLines` in `batch.ts` has a line for every kind of end but a plain install, and `batchText` names or counts every member. `plugin-browser.test.ts` has a batch of five outcomes |
 
 ## Flagged assumptions
@@ -299,7 +327,11 @@ The edge probe could not classify these two.
 | U11-known | A reviewed difference. The pin installs both plugins at once |
 | U12-dependency | The pin has no typed command that removes a plugin or prunes |
 | U14-omits | The pin has no parts of a dependency |
+| U15-progress, U16-cancel, U17-closed | The pin installs a batch at once. Nothing runs that shows progress, that Cancel could stop, or that goes on after the browser closed |
 | U18-one | The pin has no download that runs |
+| V2-rest | The pin fails or installs a batch as a whole, so it never has a rest |
+| V3-other | The pin has no second process. In Pi it also holds the lock |
+| V4-declared | The pin has no plugin that a file declares and nothing installed |
 
 ## Where the two sides are not compared
 
@@ -325,7 +357,11 @@ The edge probe could not classify these two.
 | U4-fail, U11-known | The form with its choices, before the run |
 | U12-dependency | The whole install of both plugins. The records and the two typed commands are only in the shared scenario |
 | U14-omits | The form of `app` with Partial on, before the install |
+| U15-progress, U16-cancel, U17-closed | The form of three plugins, before the run. U17 also closes the browser on the form and opens it again |
 | U18-one | The form of the remote plugin, before the download |
+| V2-rest | The form with Project, Local and Map model, before the run |
+| V3-other | The whole failure and its message, before the second process |
+| V4-declared | The failure and Retry of a plugin that nothing declares |
 | D9-variables | Info. In the form the pin names the MCP implementation (PBC-04), so only the shared scenario compares its lines |
 
 ## Evidence
@@ -411,3 +447,17 @@ After the changes, all 274 cases pass under pi-mcp-adapter and 19 under the buil
 `node scripts/tui-scenarios.mjs` passes 199 of 199 on the pin. The self-test of the comparison passes 41 of 41. No rule was added to the comparison.
 
 All 262 cases match at their first size and at 60x20, in `pi-tui-compare-{VwK0Ba,rHKSiN,AD98c2,BI54uh,oHLpWH,XIaPWj,bPxZFs,SxmAAA}` under `/var/tmp/pbt`: 524 cells, and the second run of K10-refuse at both sizes. U7, U8, U9, U10, U12 and U13 match in 16 folders each: 96 cells, `pi-tui-compare-{2qvO5t,7391FT,DPrSBg,ggnuV2,Ub5Vn0,ukpk5R,YL5nR3}`.
+
+### Progress, Cancel and Retry of a batch
+
+Before the change, U15, U16 and U17 failed in Pi at their first `Enter`, because the row said no count and had no Cancel (`/var/tmp/pbt/0407/red1.txt`). V1, V2 and V3 failed at the result, which did not point to Messages, and V4 because its message had no `Retry` (`red2.txt`).
+
+Each rule also ran without its code, and a case failed each time. The logs are `/var/tmp/pbt/0407/mut-*.txt`. U16 and U17 when the run does not read the signal, and again when the signal reaches the command. U17 when a closed browser does not stop the run. V3 when `Retry` repeats every member. V2 when `Retry` drops the scope, the configuration or Map model.
+
+Two attempts of a batch ran in Pi outside the suite (`/var/tmp/pbt/0407/adhoc.feature`). In the first, one of three plugins of a User marketplace was installed into Project, once with Base and once with Local, and `Retry` installed the other two. In the second, a plugin came in as a dependency after its own install had failed, and `Retry` made it explicit.
+
+With their faults, the seven cases fail at their named steps, and U4-fail does under both MCP implementations. It ran again because its message now has `Retry`. The reports are in `/var/tmp/pbt/browser-selected.yyOQhY`. U16 also fails with `lost cancel` (`/var/tmp/pbt/0407/lostcancel.txt`). Without a fault all 281 cases pass under pi-mcp-adapter and 19 under the built-in MCP. The ledger has 300 rows. Seven are new, and only the two of U4-fail changed. The fault `started member` is new.
+
+`node scripts/tui-scenarios.mjs` passes 200 of 200 on the pin. The self-test of the comparison passes 41 of 41. No rule was added to the comparison, and `leaveFailure` got narrower: it no longer leaves the form of a batch.
+
+All 269 cases match at their first size and at 60x20, in `pi-tui-compare-{uiFMBW,e77RZL,A6KrUx,ek4cgw,qNhlRZ,963jYk,I2jTZv,Vj3Nw5}` under `/var/tmp/pbt`: 538 cells, and the second run of K10-refuse at both sizes. V1-again matches in 16 folders, `pi-tui-compare-{MWXJAR,R12nOV,Qg0I9G,lPkSTn}`.

@@ -860,6 +860,7 @@ Feature: Plugin TUI install many
     When the user presses "Space Down Space Down Space i" in the plugin browser
     When the user presses "Enter" while the browser works and sees "Installing three@gits: 1 of 3 done   Cancel ^X"
     Then the git host is holding a request for "three"
+    Then the browser says "Installing three@gits: 1 of 3 done   Cancel ^X" above its hints
     Then the git host receives these requests:
       | method | path                                              | status  |
       | GET    | /acme/one.git/info/refs?service=git-upload-pack   | 200     |

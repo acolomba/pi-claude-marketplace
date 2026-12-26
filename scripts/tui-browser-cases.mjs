@@ -312,6 +312,7 @@ const everywhere = catalog(
   [inGits, ...remotes("one", "two"), remotely({ ...ghp, name: "three", market: "more" })],
   [held(project, false, inGits)],
 );
+const threeRemote = catalog([gits(project)], remotes("one", "two", "three"));
 const formatter = { ...app, name: "formatter" };
 const pair = [app, lintOffer];
 const kit = { ...app, name: "kit" };
@@ -1234,6 +1235,53 @@ cases.push(
     catalog([gits(project)], [ghpInPart]),
     "X Space i Back Exit",
     "Only Pi can stop the download. The comparison ends before it.",
+  ),
+  // The pin installs a batch at once, so nothing runs that a user can watch, stop or leave.
+  route(
+    "U15-progress",
+    threeRemote,
+    "X Space Down Space Down Space i Back Exit",
+    "Only Pi has a batch that runs. The comparison ends before it.",
+  ),
+  route(
+    "U16-cancel",
+    threeRemote,
+    "X Space Down Space Down Space i Up End Back Exit",
+    "Only Pi can stop a batch. The comparison ends before it.",
+  ),
+  route(
+    "U17-closed",
+    threeRemote,
+    "X Space Down Space Down Space i Interrupt X Exit",
+    "Only Pi has a batch that runs while the browser closes. The comparison closes the form.",
+  ),
+  route(
+    "V1-again",
+    { ...catalog([tools(project)], [app, kit]), failure: lockHeld("Install", project) },
+    [
+      "X Space Down Space i",
+      fails,
+      "Back Right Right Right Enter End Up Enter Down Enter Back Left Left Left Exit",
+    ],
+  ),
+  // The pin fails or installs a batch as a whole, and it has no second Pi.
+  route(
+    "V2-rest",
+    catalog([gits(user)], remotes("one", "two")),
+    "X Space Down Space i Home Left Down Right Down Down Space End Back Exit",
+    "Only Pi has a batch that fails in part. The comparison ends before the run.",
+  ),
+  route(
+    "V3-other",
+    { ...catalog([tools(project)], [app, kit]), failure: lockHeld("Install", project) },
+    ["X Space Down Space i", fails, "Back Right Right Right Enter Back Exit"],
+    "Only Pi has a second process that installs one of the plugins.",
+  ),
+  route(
+    "V4-declared",
+    { ...catalog([tools(project)], [app]), failure: lockHeld("Install", project) },
+    [form, fails, "Back Right Right Right Enter Down Enter Exit"],
+    "Only Pi has a plugin that a file declares and nothing installed.",
   ),
   route(
     "Y1-fetch",
@@ -2992,6 +3040,41 @@ const branches = [
     "install-many",
     "One checked remote plugin is fetched before it is installed",
     [["U18-one", [], 11, "lost cancel"]],
+  ],
+  [
+    "install-many",
+    "The row above the hints counts the plugins that are done",
+    [["U15-progress", [], 13, "lost progress"]],
+  ],
+  [
+    "install-many",
+    "Cancel stops a batch before the next plugin",
+    [["U16-cancel", [], 20, "started member"]],
+  ],
+  [
+    "install-many",
+    "Closing the browser lets the running plugin finish and starts no other",
+    [["U17-closed", [], 20, "lost retry"]],
+  ],
+  [
+    "retry",
+    "A failed batch can be tried again from its message",
+    [["V1-again", [], 9, "wrong check"]],
+  ],
+  [
+    "retry",
+    "Retry installs only the rest, with the choices of the first attempt",
+    [["V2-rest", [], 19, "wrong layer"]],
+  ],
+  [
+    "retry",
+    "Retry leaves out what another Pi installed",
+    [["V3-other", [], 14, "changed sibling"]],
+  ],
+  [
+    "retry",
+    "A plugin that is declared but not installed can be tried again",
+    [["V4-declared", [], 9, "lost retry"]],
   ],
   [
     "install-many",
