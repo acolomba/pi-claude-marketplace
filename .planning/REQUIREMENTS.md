@@ -79,7 +79,7 @@ A project rule (NFR-5, NFR-10, a rule-pack chokepoint, an earlier exclusion) is 
 
 ### Hook matching and running (PHRN)
 
-- [ ] **PHRN-01**: A matcher and an `if` rule take every form that Claude Code takes. Rows: MA-05, IF-12, IF-13, IF-15, IF-18, IF-21, IF-23.
+- [ ] **PHRN-01**: A matcher and an `if` rule take every form that Claude Code takes, and a hook with a rule that Claude Code never runs is held back. Rows: MA-05, IF-12, IF-13, IF-15, IF-18, IF-21, IF-23.
 - [ ] **PHRN-02**: A hook that names a Claude Code tool runs for the Pi or companion tool that does the same work. Rows: TN-12 to TN-16, TN-18 to TN-24.
 - [ ] **PHRN-03**: A hook on a tool that Pi does not have does not make the plugin partial, as in Claude Code (amends D-CF5-19). Rows: MA-30.
 - [ ] **PHRN-04**: One malformed hook source or entry leaves the others working, with the exceptions that Claude Code makes. A hooks file with no `hooks` key is refused as Claude Code refuses it. Rows: SRC-11, SRC-12, SRC-13.
@@ -151,7 +151,7 @@ A project rule (NFR-5, NFR-10, a rule-pack chokepoint, an earlier exclusion) is 
 - [ ] **PCMD-03**: The remaining flags and views of the plugin commands work. Rows: X-14, X-19, X-21, X-43, X-44, X-45.
 - [ ] **PCMD-04**: A plugin author can start, check, and tag a plugin with the commands that Claude Code has. **[decision]** Rows: X-28, X-31, X-33, X-34.
 - [ ] **PCMD-05**: A change to the installed plugins takes effect with no separate `/reload` where Claude Code needs none. **[decision]** Rows: X-49.
-- [ ] **PCMD-06**: The variables that limit an install and turn off updates work. Rows: N-09, N-15.
+- [ ] **PCMD-06**: The variables that limit an install work, and `DISABLE_UPDATES` goes on turning off updates. Rows: N-09, N-15.
 
 ### MCP servers (PMCP)
 
@@ -170,7 +170,7 @@ A project rule (NFR-5, NFR-10, a rule-pack chokepoint, an earlier exclusion) is 
 
 ### Workflows (PWFL)
 
-- [ ] **PWFL-01**: The user approves a workflow that the model starts, and one variable turns workflows off. Rows: W-44, N-31, W-30, W-45, N-32.
+- [ ] **PWFL-01**: The user approves a workflow that the model starts, one variable turns workflows off, and one sets how many agents run at once. Rows: W-44, N-31, W-30, W-45, N-32.
 - [ ] **PWFL-02**: The agents of a workflow run the plugin's hooks and see its skills. Rows: W-47, W-48, EV-36, W-46.
 - [ ] **PWFL-03**: A workflow script can set an agent's effort, the user is told of each option that the engine ignores, and a dot-named script installs. **[decision]** Rows: W-14, W-20, W-52.
 - [ ] **PWFL-04**: The model knows the installed workflows of the plugins, with their names and descriptions, before it starts one. Row of STACK.md: F-45. Rows: W-02, W-42.

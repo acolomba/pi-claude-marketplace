@@ -528,7 +528,10 @@
     "hook.input.UserPromptExpansion.command_name": {
       "research": [
         "IE-15"
-      ]
+      ],
+      "seed": "shipped",
+      "now": "shipped-with-limit D-PG6-19",
+      "reason": "The matcher has the same limit."
     },
     "hook.input.UserPromptExpansion.command_source": {
       "research": [

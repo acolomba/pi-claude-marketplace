@@ -291,10 +291,16 @@
     {
       "id": "hook.input.UserPromptExpansion.command_name",
       "capability": "Names the skill or the command that the user typed, such as `my-plugin:deploy`.",
-      "state": "shipped",
+      "state": "shipped-with-limit",
       "scenarios": [
         "features/hook/prompt-expansion.feature :: An expansion hook records the typed plugin <typed kind>, and the model gets the expanded text",
         "features/hook/prompt-expansion.feature :: An expansion hook with no matcher sees the user's own template"
+      ],
+      "limits": [
+        {
+          "text": "A command whose file name starts with the name of the plugin has a shorter name here: the value is `demo:lint` for `demo-lint.md` of the plugin `demo`, and not `demo:demo-lint`.",
+          "decision": "D-PG6-19"
+        }
       ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#userpromptexpansion-input"
