@@ -1,0 +1,375 @@
+{
+  "title": "Skills",
+  "about": "Each row is a rule for how a skill is found, named, started, filled with its values, or run in a fork. The fields of the frontmatter stand in the area of the fields of skills and commands.",
+  "rows": [
+    {
+      "id": "skill.behavior.agent-rules-in-disallowed-tools",
+      "capability": "Reads the rules `Agent`, `Agent(<type>)`, and `Task(<type>)` in the `disallowed-tools` of a skill, and refuses the start of each subagent that a rule names.",
+      "state": "shipped",
+      "scenarios": [
+        "features/skill/run-tool-limits.feature :: An Agent type limit refuses a subagent call for that agent after its PreToolUse hooks",
+        "features/skill/run-tool-limits.feature :: The rule <rule> in a skill's disallowed-tools refuses the start that it names",
+        "features/skill/run-tool-limits.feature :: An Agent limit refuses a resume of a child, and a tasks run when pi has no subagent_launch to ask before each child"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/permissions#agent-subagents"
+    },
+    {
+      "id": "skill.behavior.argument-by-name",
+      "capability": "Replaces `$<name>` in the text of a skill or command with the argument that the field `arguments` gives that name.",
+      "state": "shipped",
+      "scenarios": [
+        "features/skill/invocation.feature :: Arguments fill a skill's placeholders as Claude Code fills them",
+        "features/slash-command/invocation.feature :: Arguments fill a command's placeholders as Claude Code fills them"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/skills#available-string-substitutions"
+    },
+    {
+      "id": "skill.behavior.argument-by-position",
+      "capability": "Replaces `$ARGUMENTS[N]` and its short form `$N` with the argument at that position, counted from 0.",
+      "state": "shipped",
+      "scenarios": [
+        "features/skill/invocation.feature :: Arguments fill a skill's placeholders as Claude Code fills them"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/skills#pass-arguments-to-skills"
+    },
+    {
+      "id": "skill.behavior.arguments-at-the-end-of-the-text",
+      "capability": "Adds the line `ARGUMENTS: <text>` to the end of a skill when the user types arguments and no placeholder of the skill takes them.",
+      "state": "shipped",
+      "scenarios": [
+        "features/skill/invocation.feature :: Arguments fill a skill's placeholders as Claude Code fills them",
+        "features/skill/invocation.feature :: Invoking a skill sends the model its body in a skill block"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/skills#pass-arguments-to-skills"
+    },
+    {
+      "id": "skill.behavior.background-fork",
+      "capability": "Runs a skill with `context: fork` in a subagent in the background, so the user goes on with the conversation. The result arrives there when the subagent ends.",
+      "state": "shipped",
+      "scenarios": [
+        "features/skill/fork.feature :: A typed skill that forks in the background runs in a real child under its Claude agent's name, keeps its limits, and wakes the model with pi-subagents' notice",
+        "features/skill/fork.feature :: The model's read of a skill that forks in the background gets Claude Code's launch text"
+      ],
+      "note": "The text that tells the model about the end of the fork is not Claude Code's. A row of its own names that text.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/skills#run-skills-in-a-subagent"
+    },
+    {
+      "id": "skill.behavior.command-and-skill-with-one-name",
+      "capability": "Decides which item runs when a command and a skill of one plugin have the same name: the command.",
+      "state": "shipped",
+      "scenarios": [
+        "features/skill/collisions.feature :: A skill that shares its name with a command of its plugin is skipped with a warning",
+        "features/skill/collisions.feature :: Prompting /demo:clash sends the model the command's body"
+      ],
+      "note": "The page gives the opposite order for the skills and commands of a project. The order for a plugin comes from runs of Claude Code.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/skills#resolve-skills-that-share-a-name"
+    },
+    {
+      "id": "skill.behavior.escape-stops-a-fork",
+      "capability": "Lets the user stop a fork that the conversation waits for with the Escape key.",
+      "state": "shipped",
+      "scenarios": [
+        "features/skill/fork.feature :: Escape stops a waiting typed fork in the terminal and then works as before"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/skills#run-skills-in-a-subagent"
+    },
+    {
+      "id": "skill.behavior.escaped-dollar-sign",
+      "capability": "Keeps a placeholder as text when a backslash stands before its dollar sign, so a skill can write `\\$1.00` for an amount of money.",
+      "state": "shipped",
+      "scenarios": [
+        "features/skill/invocation.feature :: A backslash before a skill's <placeholder> placeholder keeps the placeholder as text"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/skills#available-string-substitutions"
+    },
+    {
+      "id": "skill.behavior.file-reference",
+      "capability": "Gives the model the content of a text file that the author of a skill or command names with `@<path>` in its text.",
+      "state": "shipped",
+      "scenarios": [
+        "features/skill/invocation.feature :: A skill attaches the file that its body mentions when the user types its alias (PG-SKILL-01)"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/common-workflows"
+    },
+    {
+      "id": "skill.behavior.fork-keeps-the-tool-limits",
+      "capability": "Refuses in the subagent of a fork each tool that the `disallowed-tools` of the skill names.",
+      "state": "shipped-with-limit",
+      "scenarios": [
+        "features/skill/fork.feature :: A typed skill that forks refuses in its child a tool that its disallowed-tools names",
+        "features/skill/fork.feature :: A typed skill that forks in the background runs in a real child under its Claude agent's name, keeps its limits, and wakes the model with pi-subagents' notice"
+      ],
+      "limits": [
+        {
+          "text": "A fork with a limit on any tool also refuses every start of a subagent and of a workflow, because the limits would not reach the children of the fork.",
+          "requirement": "PLDG-07"
+        }
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/skills#frontmatter-reference"
+    },
+    {
+      "id": "skill.behavior.fork-model-and-effort",
+      "capability": "Runs the subagent of a fork with the `model` and the `effort` of its skill, and leaves the session with its own.",
+      "state": "shipped",
+      "scenarios": [
+        "features/skill/run-model.feature :: A typed skill that forks with a model runs its child on that model and keeps the session's model",
+        "features/skill/fork.feature :: A typed skill that forks with an effort runs its child at that thinking level"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/skills#frontmatter-reference"
+    },
+    {
+      "id": "skill.behavior.fork-that-still-runs",
+      "capability": "Makes the second start of a forked skill wait for its result while an earlier start of the same skill still runs in the background.",
+      "state": "shipped-with-limit",
+      "scenarios": [
+        "features/skill/fork.feature :: A second typed start of a skill whose fork still runs in the background waits for its child"
+      ],
+      "limits": [
+        {
+          "text": "After `/reload`, a second start does not wait for a fork that began before it, because the list of the running forks is lost.",
+          "requirement": "PLDG-07"
+        }
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/skills#run-skills-in-a-subagent"
+    },
+    {
+      "id": "skill.behavior.fork-without-a-terminal",
+      "capability": "Makes every fork wait in a run without a terminal, as with `-p`, so its result is there before the run ends.",
+      "state": "shipped-with-limit",
+      "scenarios": [
+        "features/skill/fork.feature :: A typed skill that forks waits in pi's json mode and puts its result in a message event"
+      ],
+      "limits": [
+        {
+          "text": "In print mode, Pi does not print the result of a fork that the user starts by name. The result stands in the session file.",
+          "requirement": "PLDG-09"
+        },
+        {
+          "text": "In RPC mode, where another program drives Pi, a fork runs in the background unless the skill sets `background: false`.",
+          "requirement": "PLDG-09"
+        }
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/skills#run-skills-in-a-subagent"
+    },
+    {
+      "id": "skill.behavior.hook-events-that-never-run",
+      "capability": "Never runs the hooks of a skill for `SessionStart`, `SubagentStart`, `SubagentStop`, and `Notification`, while the other hooks of the skill run.",
+      "state": "shipped",
+      "scenarios": [
+        "features/skill/hooks.feature :: A skill's hooks for the start of a session and for the start and stop of a subagent never run",
+        "features/hook/idle-notification.feature :: A skill's Notification hook for idle_prompt does not run"
+      ],
+      "note": "The page does not name these events. They come from runs of Claude Code. Installing the plugin names each such hook in a note.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#hooks-in-skills-and-agents"
+    },
+    {
+      "id": "skill.behavior.hooks-end-with-the-session",
+      "capability": "Removes the hooks of a skill when the user leaves the conversation, for example with a new session or another saved one.",
+      "state": "shipped",
+      "scenarios": [
+        "features/skill/hooks.feature :: A new session starts without the skill's hooks",
+        "features/skill/hooks.feature :: A continued session starts without the skill's hooks, also after a reload",
+        "features/skill/hooks.feature :: A forked session starts without the skill's hooks, also after a reload"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#hooks-in-skills-and-agents"
+    },
+    {
+      "id": "skill.behavior.hooks-size-limit",
+      "capability": "Limits the hooks that the skills of one plugin can register in a session to 1,024 hooks with 16,384 characters of matchers. A skill that goes past a limit registers none of its hooks.",
+      "state": "shipped",
+      "scenarios": [
+        "features/skill/hooks.feature :: A skill whose hooks pass its plugin's matcher limit registers none of its hooks"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#limits-on-skill-hooks"
+    },
+    {
+      "id": "skill.behavior.hooks-start-with-the-skill",
+      "capability": "Runs the hooks in the `hooks` field of a skill from the moment that the skill starts, and not before.",
+      "state": "shipped-with-limit",
+      "scenarios": [
+        "features/skill/hooks.feature :: A typed skill's hook runs for a tool call after the skill starts",
+        "features/skill/hooks.feature :: The model's read of a skill file starts its hooks for the next message"
+      ],
+      "limits": [
+        {
+          "text": "When the model starts a skill by reading its file, the hooks run from the next message on. A tool call in the same message as the read is not covered.",
+          "requirement": "PHRN-09"
+        }
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#hooks-in-skills-and-agents"
+    },
+    {
+      "id": "skill.behavior.link-out-of-the-marketplace",
+      "capability": "Skips a symbolic link in the skills folder of a plugin whose target lies outside the marketplace, so a plugin cannot take files from elsewhere on the machine.",
+      "state": "shipped",
+      "scenarios": [
+        "features/skill/sibling-links.feature :: A link to a skill folder outside the marketplace adds no skill"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/plugins/host-marketplace#share-files-within-a-marketplace-with-symlinks"
+    },
+    {
+      "id": "skill.behavior.model-sees-the-skills",
+      "capability": "Lists the name and the description of each skill for the model, so it can choose a skill that fits the task.",
+      "state": "shipped",
+      "scenarios": [
+        "features/skill/frontmatter.feature :: A skill that disables model invocation runs on its slash command and is left out of the model's skill list"
+      ],
+      "note": "The list of Pi also gives the path of each skill file, because the model starts a skill by reading that file.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/skills#control-who-invokes-a-skill"
+    },
+    {
+      "id": "skill.behavior.names-that-start-a-skill",
+      "capability": "Starts a skill by three names: `/<plugin>:<folder>`, `/<plugin>:<name>` with the `name` of its frontmatter, and that name alone.",
+      "state": "shipped",
+      "scenarios": [
+        "features/skill/aliases.feature :: Each name Claude Code gives a skill sends it to the model"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/skills#how-a-skill-gets-its-command-name"
+    },
+    {
+      "id": "skill.behavior.preloaded-skill-starts-no-hooks",
+      "capability": "Leaves the hooks of a skill off when an agent only loads the text of the skill through its `skills` field.",
+      "state": "shipped",
+      "scenarios": [
+        "features/skill/hooks.feature :: A skill that an agent preloads does not start its hooks in the subagent"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/sub-agents#preload-skills-into-subagents"
+    },
+    {
+      "id": "skill.behavior.root-claude-md-is-not-loaded",
+      "capability": "Never loads a `CLAUDE.md` at the root of a plugin as context. A plugin gives its instructions to the model in a skill.",
+      "state": "open",
+      "requirement": "PLDG-10",
+      "note": "This works, and no scenario proves it: a scenario would have to show that the whole system prompt of a session holds no text of that file.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/plugins/components#skills"
+    },
+    {
+      "id": "skill.behavior.shell-block-in-the-text",
+      "capability": "Runs a fenced block that has `!` after its opening fence as one shell script when the user starts the skill, and puts the output in the place of the block before the model reads the text.",
+      "state": "shipped",
+      "scenarios": [
+        "features/skill/invocation.feature :: A fenced block in a skill runs as one script and its output replaces the block"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/skills#inject-dynamic-context"
+    },
+    {
+      "id": "skill.behavior.shell-command-in-the-text",
+      "capability": "Runs each shell command that the text of a skill marks with `!` and a pair of backticks when the user starts the skill, and puts the output in the place of the command before the model reads the text.",
+      "state": "shipped",
+      "scenarios": [
+        "features/skill/invocation.feature :: A context command in a skill runs before the model sees the skill"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/skills#inject-dynamic-context"
+    },
+    {
+      "id": "skill.behavior.skill-rules-in-disallowed-tools",
+      "capability": "Reads the rules `Skill`, `Skill(<name>)`, and `Skill(<name> *)` in the `disallowed-tools` of a skill, and refuses each skill or command that a rule names when the model starts it.",
+      "state": "shipped",
+      "scenarios": [
+        "features/skill/run-tool-limits.feature :: A Skill limit refuses a plugin command the model runs and a skill it reads",
+        "features/skill/run-tool-limits.feature :: The rule <rule> in a skill's disallowed-tools refuses the start that it names"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/skills#restrict-claudes-skill-access"
+    },
+    {
+      "id": "skill.behavior.skill-two-folders-down",
+      "capability": "Finds a skill of a plugin only in a folder that stands directly in `skills/`. A `SKILL.md` one folder deeper is no skill.",
+      "state": "shipped",
+      "scenarios": [
+        "features/skill/listing.feature :: A skill two folders below skills/ is not found"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/plugins/components#skills"
+    },
+    {
+      "id": "skill.behavior.skills-folder",
+      "capability": "Finds each skill of a plugin as `skills/<folder>/SKILL.md` and offers it to the user and to the model.",
+      "state": "shipped",
+      "scenarios": [
+        "features/skill/listing.feature :: A reload lists a bridged skill under its generated name with its description"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/plugins/components#skills"
+    },
+    {
+      "id": "skill.behavior.start-of-a-fork-by-the-model",
+      "capability": "Lets the model start a skill or command that runs in a fork. The model gets the result, or a line that says that the fork runs in the background.",
+      "state": "shipped",
+      "scenarios": [
+        "features/skill/fork.feature :: The model's read of a skill that forks with background false gets the child's result in place of the file",
+        "features/skill/fork.feature :: The model's read of a skill that forks in the background gets Claude Code's launch text",
+        "features/slash-command/fork.feature :: The model's run_plugin_command call for a command that forks waits for the child and gets its result"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/skills#run-skills-in-a-subagent"
+    },
+    {
+      "id": "skill.behavior.start-over-rpc",
+      "capability": "Starts a skill by its name when another program sends the line, as with the Agent SDK.",
+      "state": "shipped",
+      "scenarios": [
+        "features/skill/invocation.feature :: Invoking a skill through its plugin-qualified name over RPC sends the same skill block"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/skills#control-who-invokes-a-skill"
+    },
+    {
+      "id": "skill.behavior.two-items-with-one-bare-name",
+      "capability": "Starts the first of two skills or two commands when the user types a bare name that both have.",
+      "state": "shipped",
+      "scenarios": [
+        "features/skill/aliases.feature :: A bare frontmatter name two skills share goes to the first skill",
+        "features/slash-command/aliases.feature :: A bare frontmatter name two commands share goes to the first command"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/skills#how-a-skill-gets-its-command-name"
+    },
+    {
+      "id": "skill.behavior.typed-start",
+      "capability": "Starts a skill or command when the user types its name at the start of a line, and gives its text to the model with the words that follow the name as arguments.",
+      "state": "shipped",
+      "scenarios": [
+        "features/skill/invocation.feature :: Invoking a skill sends the model its body in a skill block",
+        "features/slash-command/invocation.feature :: Invoking a command sends the model its body with the typed arguments"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/skills#where-you-write-the-skills-name"
+    },
+    {
+      "id": "skill.behavior.waiting-fork",
+      "capability": "Waits for the result of a fork whose skill sets `background: false`, and puts the result into the conversation.",
+      "state": "shipped",
+      "scenarios": [
+        "features/skill/fork.feature :: A typed skill that forks with background false runs its body in a pi-subagents child and puts the result in the conversation",
+        "features/skill/fork.feature :: The model's read of a skill that forks with background false gets the child's result in place of the file"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/skills#run-skills-in-a-subagent"
+    }
+  ]
+}

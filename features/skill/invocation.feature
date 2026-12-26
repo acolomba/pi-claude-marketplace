@@ -396,3 +396,36 @@ Feature: Skill invocation
     Then the model receives these calls:
       | call | role | text                                                                                                                                                                                                                                                                                                |
       | 1    | user | <skill name="demo-review" location="{project dir}/.pi/pi-claude-marketplace/resources/skills/demo-review/SKILL.md">\nReferences are relative to {project dir}/.pi/pi-claude-marketplace/resources/skills/demo-review.\n\nReview @{home}/marketplaces/fixtures/plugins/demo/templates/x.md\n</skill> |
+
+  Scenario Outline: A backslash before a skill's <placeholder> placeholder keeps the placeholder as text
+    Given pi runs with the scripted model
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the skill "price" with this skill file:
+      """
+      ---
+      name: price
+      description: Names a price.
+      arguments: [name, place]
+      ---
+
+      <body>
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply  |
+      | Noted. |
+    When the user prompts "/skill:demo-price Ada Grace"
+    Then the model receives these calls:
+      | call | role | text                                                                                                                                                                                                                                       |
+      | 1    | user | <skill name="demo-price" location="{project dir}/.pi/pi-claude-marketplace/resources/skills/demo-price/SKILL.md">\nReferences are relative to {project dir}/.pi/pi-claude-marketplace/resources/skills/demo-price.\n\n<received>\n</skill> |
+
+    Examples:
+      | placeholder | body                   | received              |
+      | position    | $0 pays \\$1.00.       | Ada pays $1.00.       |
+      | named       | $0 types \\$name.      | Ada types $name.      |
+      | ARGUMENTS   | $0 types \\$ARGUMENTS. | Ada types $ARGUMENTS. |

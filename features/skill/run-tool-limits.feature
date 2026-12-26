@@ -1652,3 +1652,54 @@ Feature: Skill run tool limits
       | user        | <skill name="demo-guard" location="{project dir}/.pi/pi-claude-marketplace/resources/skills/demo-guard/SKILL.md">\nReferences are relative to {project dir}/.pi/pi-claude-marketplace/resources/skills/demo-guard.\n\nRun nothing of the plugin.\n</skill> |
       | assistant   | tool call read {"path":"{project dir}/.pi/pi-claude-marketplace/resources/skills/demo-review/SKILL.md"}                                                                                                                                                    |
       | tool result | read failed: Skill execution blocked by permission rules                                                                                                                                                                                                   |
+
+  Scenario Outline: The rule <rule> in a skill's disallowed-tools refuses the start that it names
+    Given pi runs with the scripted model and these companions:
+      | companion    |
+      | pi-subagents |
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the agent "runner" described as "Runs the given task." with this body:
+      """
+      Run the task you are given and report what happened.
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has the slash command "deploy" with this command file:
+      """
+      ---
+      description: Deploys the branch.
+      ---
+
+      Deploy the branch.
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has the skill "guard" with this skill file:
+      """
+      ---
+      name: guard
+      description: Guards the plugin.
+      disallowed-tools: <rule>
+      ---
+
+      Start nothing of the plugin.
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project", which did not fail
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply    | tool   | arguments   |
+      |          | <tool> | <arguments> |
+      | Stopped. |        |             |
+    When the user prompts "/skill:demo-guard"
+    Then the model call 2 receives these messages:
+      | role        | text                                                                                                                                                                                                                                                         |
+      | user        | <skill name="demo-guard" location="{project dir}/.pi/pi-claude-marketplace/resources/skills/demo-guard/SKILL.md">\nReferences are relative to {project dir}/.pi/pi-claude-marketplace/resources/skills/demo-guard.\n\nStart nothing of the plugin.\n</skill> |
+      | assistant   | tool call <tool> <arguments>                                                                                                                                                                                                                                 |
+      | tool result | <tool> failed: <refusal>                                                                                                                                                                                                                                     |
+
+    Examples:
+      | rule                 | tool               | arguments                                                     | refusal                                                                                        |
+      | Task(demo:runner)    | subagent           | {"agent":"demo:runner","task":"Run the tests.","async":false} | Agent type 'demo:runner' has been denied by permission rule 'Task(demo:runner)' from command.  |
+      | Task                 | subagent           | {"agent":"demo:runner","task":"Run the tests.","async":false} | Permission to use Agent has been denied.                                                       |
+      | Skill(demo:deploy)   | run_plugin_command | {"command":"demo:deploy"}                                     | Skill execution blocked by permission rules                                                    |
+      | Skill(demo:deploy *) | run_plugin_command | {"command":"demo:deploy","arguments":"staging"}               | Skill execution blocked by permission rules                                                    |
