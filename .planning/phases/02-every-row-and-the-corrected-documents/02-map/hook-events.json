@@ -95,7 +95,10 @@
     "hook.event.PostCompact": {
       "research": [
         "EV-33"
-      ]
+      ],
+      "seed": "shipped",
+      "now": "shipped-with-limit PLDG-07",
+      "reason": "The changelog of 2.1.323 says that Claude Code runs the hook in a subagent. Here a scenario shows that a compaction in a child runs none."
     },
     "hook.event.PostModelSwitch": {
       "research": [
@@ -110,17 +113,26 @@
     "hook.event.PostToolUse": {
       "research": [
         "EV-10"
-      ]
+      ],
+      "seed": "shipped",
+      "now": "shipped-with-limit PLDG-07 PLDG-09 PWFL-02",
+      "reason": "The row of the field has the same limit. SubagentStart has a limit for the same case. workflow.behavior.plugin-hooks-in-agents is open."
     },
     "hook.event.PostToolUseFailure": {
       "research": [
         "EV-11"
-      ]
+      ],
+      "seed": "shipped",
+      "now": "shipped-with-limit PLDG-09 PWFL-02",
+      "reason": "SubagentStart has a limit for the same case. workflow.behavior.plugin-hooks-in-agents is open."
     },
     "hook.event.PreCompact": {
       "research": [
         "EV-32"
       ],
+      "seed": "shipped",
+      "now": "shipped-with-limit PHIO-10 PLDG-07",
+      "reason": "The changelog of 2.1.323 says that Claude Code runs the hook in a subagent. Here a scenario shows that a compaction in a child runs none. The row about the output of PreCompact is open.",
       "thin": "The block is shown for a manual compaction only."
     },
     "hook.event.PreModelSwitch": {
@@ -137,17 +149,26 @@
     "hook.event.PreToolUse": {
       "research": [
         "EV-07"
-      ]
+      ],
+      "seed": "shipped",
+      "now": "shipped-with-limit PLDG-09 PWFL-02",
+      "reason": "The row of the field has the same limit. SubagentStart has a limit for the same case. workflow.behavior.plugin-hooks-in-agents is open."
     },
     "hook.event.SessionEnd": {
       "research": [
         "EV-03"
-      ]
+      ],
+      "seed": "shipped",
+      "now": "shipped-with-limit PLDG-09",
+      "reason": "The row of the field has the same limit."
     },
     "hook.event.SessionStart": {
       "research": [
         "EV-01"
       ],
+      "seed": "shipped",
+      "now": "shipped-with-limit PLDG-07",
+      "reason": "The changelog of 2.1.323 says that Claude Code runs the hook in a subagent. Here a scenario shows that a compaction in a child runs none.",
       "thin": "The added output is shown for a new session and for a compaction. The cited scenarios do not show it for a resumed, a cleared, or a forked session."
     },
     "hook.event.Setup": {
@@ -170,16 +191,16 @@
         "EV-15"
       ],
       "seed": "shipped",
-      "now": "shipped-with-limit PLDG-09",
-      "reason": "The same limit as in hook.output.SubagentStart.additionalContext: the scenario about a ceiling that denies extensions shows that the main session runs the hook."
+      "now": "shipped-with-limit PLDG-09 PWFL-02",
+      "reason": "The same limit as in hook.output.SubagentStart.additionalContext: the scenario about a ceiling that denies extensions shows that the main session runs the hook. workflow.behavior.plugin-hooks-in-agents is open."
     },
     "hook.event.SubagentStop": {
       "research": [
         "EV-16"
       ],
       "seed": "shipped",
-      "now": "shipped-with-limit PLDG-09",
-      "reason": "The same two limits as in hook.output.SubagentStop.additionalContext and hook.exit.SubagentStop."
+      "now": "shipped-with-limit PLDG-09 PWFL-02",
+      "reason": "The same two limits as in hook.output.SubagentStop.additionalContext and hook.exit.SubagentStop. workflow.behavior.plugin-hooks-in-agents is open."
     },
     "hook.event.TaskCompleted": {
       "research": [
@@ -200,12 +221,18 @@
       "research": [
         "EV-05"
       ],
+      "seed": "shipped",
+      "now": "shipped-with-limit PLDG-07 PLDG-09",
+      "reason": "The row of the field has the same limit. The row of expansion_type has the same limit.",
       "thin": "The block is shown for a command, and not for a skill."
     },
     "hook.event.UserPromptSubmit": {
       "research": [
         "EV-04"
       ],
+      "seed": "shipped",
+      "now": "shipped-with-limit PLDG-07 PLDG-09",
+      "reason": "The row of the field has the same limit. The documentation names this start. pi-subagents posts the report without an input event. Read in the code and not run.",
       "thin": "The added context is shown for a prompt that the user types while Pi is idle. The row of hook.output.UserPromptSubmit.additionalContext has limits for a queued prompt."
     },
     "hook.event.WorktreeCreate": {

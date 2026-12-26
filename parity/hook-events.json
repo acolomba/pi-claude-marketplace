@@ -176,11 +176,17 @@
     {
       "id": "hook.event.PostCompact",
       "capability": "Runs a hook after a manual or automatic compaction, and gives it the summary.",
-      "state": "shipped",
+      "state": "shipped-with-limit",
       "scenarios": [
         "features/hook/compaction.feature :: A turn that fills the context window runs PostCompact with trigger auto",
         "features/hook/compaction.feature :: After a manual compaction one notice lists how each PostCompact hook ended",
         "features/hook/session.feature :: A compaction runs SessionStart with source compact between PreCompact and PostCompact"
+      ],
+      "limits": [
+        {
+          "text": "When the context of a subagent is compacted, the hook does not run.",
+          "requirement": "PLDG-07"
+        }
       ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#postcompact"
@@ -195,6 +201,7 @@
         "features/hook/model-switch.feature :: The PostModelSwitch hook context reaches the next request once",
         "features/hook/model-switch.feature :: Plain output of a PostModelSwitch hook reaches the next request"
       ],
+      "note": "A resumed session runs no hook when Pi's settings name no default model that works and no set of models.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#postmodelswitch"
     },
@@ -209,10 +216,24 @@
     {
       "id": "hook.event.PostToolUse",
       "capability": "Runs a hook after a tool call succeeds, and the hook can add feedback or replace the output that the model reads.",
-      "state": "shipped",
+      "state": "shipped-with-limit",
       "scenarios": [
         "features/hook/tool-use.feature :: A PostToolUse block keeps the tool output and adds the hook's feedback",
         "features/hook/tool-use.feature :: A PostToolUse hook's updated tool output replaces what the model reads"
+      ],
+      "limits": [
+        {
+          "text": "A new output with a field that the extension does not know, such as `originalFile` for `Edit` or `Write`, is not used, and the model reads the original output.",
+          "requirement": "PLDG-07"
+        },
+        {
+          "text": "When another extension keeps all extensions out of a subagent in Pi's own process, the hook does not run for its tool calls.",
+          "requirement": "PLDG-09"
+        },
+        {
+          "text": "The hook does not run for the tool calls of a workflow's agents.",
+          "requirement": "PWFL-02"
+        }
       ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#posttooluse"
@@ -220,10 +241,20 @@
     {
       "id": "hook.event.PostToolUseFailure",
       "capability": "Runs a hook after a tool that started has failed, and the hook can add context next to the error.",
-      "state": "shipped",
+      "state": "shipped-with-limit",
       "scenarios": [
         "features/hook/tool-failure.feature :: A failed read runs the PostToolUseFailure hooks its matchers select and no PostToolUse hook",
         "features/hook/tool-failure.feature :: A PostToolUseFailure hook's additional context reaches the model after the failed result"
+      ],
+      "limits": [
+        {
+          "text": "When another extension keeps all extensions out of a subagent in Pi's own process, the hook does not run for its tool calls.",
+          "requirement": "PLDG-09"
+        },
+        {
+          "text": "The hook does not run for the tool calls of a workflow's agents.",
+          "requirement": "PWFL-02"
+        }
       ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#posttoolusefailure"
@@ -231,11 +262,21 @@
     {
       "id": "hook.event.PreCompact",
       "capability": "Runs a hook before a manual or automatic compaction, and the hook can stop the compaction.",
-      "state": "shipped",
+      "state": "shipped-with-limit",
       "scenarios": [
         "features/hook/session.feature :: A compaction with instructions gives the PreCompact hook the instructions",
         "features/hook/session.feature :: A PreCompact hook that exits 2 blocks the compaction",
         "features/hook/compaction.feature :: An automatic compaction gives the PreCompact hook the trigger auto and no custom instructions"
+      ],
+      "limits": [
+        {
+          "text": "When the context of a subagent is compacted, the hook does not run.",
+          "requirement": "PLDG-07"
+        },
+        {
+          "text": "What the hook prints is not used as an instruction for the summary.",
+          "requirement": "PHIO-10"
+        }
       ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#precompact"
@@ -259,11 +300,25 @@
     {
       "id": "hook.event.PreToolUse",
       "capability": "Runs a hook after the model has chosen a tool's input and before the tool runs, and the hook can block the call or change the input.",
-      "state": "shipped",
+      "state": "shipped-with-limit",
       "scenarios": [
         "features/hook/tool-use.feature :: A PreToolUse hook that exits 2 blocks the tool call with its command and stderr",
         "features/hook/tool-use.feature :: A PreToolUse hook runs once for a scripted bash call with Claude's tool name and input",
         "features/hook/tool-use.feature :: A PreToolUse hook's updatedInput replaces the tool's whole input"
+      ],
+      "limits": [
+        {
+          "text": "When the new input holds an argument or a value that Pi's tool does not take, such as `run_in_background` for `Bash`, the original call runs unchanged, and the user sees a notice.",
+          "requirement": "PLDG-09"
+        },
+        {
+          "text": "When another extension keeps all extensions out of a subagent in Pi's own process, the hook does not run for its tool calls, so it blocks none of them.",
+          "requirement": "PLDG-09"
+        },
+        {
+          "text": "The hook does not run for the tool calls of a workflow's agents, so it blocks none of them.",
+          "requirement": "PWFL-02"
+        }
       ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#pretooluse"
@@ -271,11 +326,17 @@
     {
       "id": "hook.event.SessionEnd",
       "capability": "Runs a hook when a session ends, and tells it why the session ended.",
-      "state": "shipped",
+      "state": "shipped-with-limit",
       "scenarios": [
         "features/hook/session-end.feature :: Resuming a saved session runs SessionEnd with reason resume and SessionStart with source resume",
         "features/hook/session-end.feature :: A SessionEnd matcher selects only the clear run of a new session",
         "features/hook/session.feature :: Quitting pi in the terminal runs SessionEnd with reason prompt_input_exit"
+      ],
+      "limits": [
+        {
+          "text": "When a signal ends Pi in the terminal, the reason is `prompt_input_exit` and not `other`.",
+          "requirement": "PLDG-09"
+        }
       ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#sessionend"
@@ -283,7 +344,7 @@
     {
       "id": "hook.event.SessionStart",
       "capability": "Runs a hook when a session starts, resumes, is cleared, is compacted, or is forked, and adds the hook's output to the model's context.",
-      "state": "shipped",
+      "state": "shipped-with-limit",
       "scenarios": [
         "features/hook/session.feature :: A new session runs SessionEnd with reason clear and SessionStart with source clear",
         "features/hook/session.feature :: Forking a session runs SessionEnd with reason resume and SessionStart with source fork",
@@ -292,6 +353,12 @@
         "features/hook/session.feature :: A compaction runs SessionStart with source compact between PreCompact and PostCompact",
         "features/hook/additional-context.feature :: A session start hook's additional context reaches the model on the first turn",
         "features/hook/additional-context.feature :: A manual compaction puts the session start hook's compact context after the summary"
+      ],
+      "limits": [
+        {
+          "text": "When the context of a subagent is compacted, the hook does not run for the source `compact`.",
+          "requirement": "PLDG-07"
+        }
       ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#sessionstart"
@@ -338,6 +405,10 @@
         {
           "text": "When another extension keeps all extensions out of a subagent in Pi's own process, the main session runs the hook for it, and the text reaches nobody.",
           "requirement": "PLDG-09"
+        },
+        {
+          "text": "The hook does not run for the agents of a workflow of the plugin.",
+          "requirement": "PWFL-02"
         }
       ],
       "claudeCode": "2.1.358",
@@ -359,6 +430,10 @@
         {
           "text": "A hook that takes longer than one second does not keep the subagent working, because pi-subagents ends the subagent one second after its last answer.",
           "requirement": "PLDG-09"
+        },
+        {
+          "text": "The hook does not run for the agents of a workflow of the plugin.",
+          "requirement": "PWFL-02"
         }
       ],
       "claudeCode": "2.1.358",
@@ -391,11 +466,21 @@
     {
       "id": "hook.event.UserPromptExpansion",
       "capability": "Runs a hook when a command that the user typed expands into a prompt, and the hook can block the expansion or add context.",
-      "state": "shipped",
+      "state": "shipped-with-limit",
       "scenarios": [
         "features/hook/prompt-expansion.feature :: An expansion hook with the matcher demo:deploy blocks the typed command",
         "features/hook/prompt-expansion.feature :: An expansion hook records the typed plugin <typed kind>, and the model gets the expanded text",
         "features/hook/prompt-expansion.feature :: An expansion hook's context reaches the model after the expanded command"
+      ],
+      "limits": [
+        {
+          "text": "A skill or command that the user queues for the end of a run loses the context.",
+          "requirement": "PLDG-07"
+        },
+        {
+          "text": "The hook does not run for a prompt of an MCP server.",
+          "requirement": "PLDG-09"
+        }
       ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#userpromptexpansion"
@@ -403,11 +488,21 @@
     {
       "id": "hook.event.UserPromptSubmit",
       "capability": "Runs a hook when a prompt is submitted and before the model reads it, and the hook can block the prompt or add context.",
-      "state": "shipped",
+      "state": "shipped-with-limit",
       "scenarios": [
         "features/hook/messages.feature :: A blocked prompt shows the user why and does not reach the model",
         "features/hook/messages.feature :: A prompt hook that blocks with suppressOriginalPrompt leaves the prompt out of the notice",
         "features/hook/additional-context.feature :: A prompt hook's additional context reaches the model beside the prompt"
+      ],
+      "limits": [
+        {
+          "text": "The context for a prompt that the user queues for the end of a run can get lost, and for a queued skill or command it always does.",
+          "requirement": "PLDG-07"
+        },
+        {
+          "text": "The hook does not run when the report of a background subagent starts a turn.",
+          "requirement": "PLDG-09"
+        }
       ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#userpromptsubmit"

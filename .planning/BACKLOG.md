@@ -6257,3 +6257,9 @@ Noted 2026-12-26 (parity-ledger, Phase 2, second reading of the marketplace rows
 The fix refuses a text source of a plugin entry that is not a relative path. An object source `{"source": "github", "repo": "owner/repo"}` stays as it is, and so does `marketplace add owner/repo`.
 
 **When to pick up:** before the next release, because it can bring in code that the author never chose.
+
+## CHILDCOMPACT-01: a compaction inside a subagent runs no `PreCompact`, `PostCompact`, or `SessionStart` hook
+
+Noted 2026-12-26 (parity-ledger, Phase 2, second reading of the hook events). Claude Code runs the three hooks when a subagent compacts its context, and since 2.1.323 it gives them `agent_id` and `agent_type`. Here `CHILD_EVENT_POLICY` in `bridges/hooks/event-router.ts` suppresses `PreCompact` and `PostCompact` in a child and turns `SessionStart` into `SubagentStart`, and the scenario "Child compaction runs no main-session hooks" of `features/plugin/subagent-child.feature` holds that. No recorded decision for it was found.
+
+**When to pick up:** with the next change to the hooks of a subagent.

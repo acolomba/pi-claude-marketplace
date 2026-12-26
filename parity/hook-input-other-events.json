@@ -282,6 +282,7 @@
       "capability": "Says who stopped the turn: `user` for a person, `session` for Claude in another session, or `system` for a hook, a plugin, a permission check, or a service. A matcher selects by this value.",
       "state": "open",
       "requirement": "PHEV-09",
+      "note": "Pi can supply only `user`.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#interrupt-input"
     },
