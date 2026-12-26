@@ -1825,7 +1825,10 @@ export class PluginBrowser {
     const [only, ...others] = installs;
     if (only && !others.length) {
       const { partial, ...command } = only.command;
-      this.installAgain({ ...command, ...(partial && !isWaiting && { partial }) }, only.seen);
+      // The choice that a kept offer has could bring Partial back.
+      const hasChoice = isWaiting && only.seen.wantsPartial;
+      const seen = hasChoice ? { ...only.seen, wantsPartial: false } : only.seen;
+      this.installAgain({ ...command, ...(partial && !isWaiting && { partial }) }, seen);
       return;
     }
 

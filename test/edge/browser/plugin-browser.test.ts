@@ -10333,6 +10333,33 @@ describe("Retry keeps to what the user agreed to", () => {
       assert.deepStrictEqual(later().slice(both.length * 2), ["lib " + scope]);
     });
 
+    test(`PBL-03: a dependency that is gone has no Partial while another plugin waits for it, ${scope}`, async () => {
+      // arrange
+      const { view, held, offers, later, next, openMessage } = await attempted({
+        offers: { app: {}, kit: partly(), lib: partly() },
+        brought: ["lib"],
+        copy: { status: "partially-installed" },
+        scope,
+        partial: true,
+      });
+      offers["kit"] = more;
+      next((name) => (name === "kit" ? needsPartial : failure));
+      await openMessage();
+      const list = await view.press(enter);
+      const before = later();
+      held.delete("lib");
+      await openMessage();
+
+      // act
+      const form = await view.press(enter);
+
+      // assert
+      assert.match(list, /Needs Partial: kit\./u);
+      assert.deepStrictEqual(before, ["kit " + scope, `lib ${scope} in part`]);
+      assert.deepStrictEqual(later(), before);
+      assert.match(form, /‹ Install · lib\n[\s\S]*\n\[ \] Partial /u);
+    });
+
     test(`PBL-03: none of several dependencies in part that are gone gets Partial, ${scope}`, async () => {
       // arrange
       const { view, held, later, next, openMessage } = await attempted({
