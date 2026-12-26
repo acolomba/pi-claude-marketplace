@@ -2,7 +2,7 @@
 
 ## Milestones
 
-- 🚧 **parity-ledger** Claude Code Parity Ledger *(in progress on branch `claude/hopeful-tesla-acwjv3`, started 2026-12-26; 24 phases, 114 requirements)*
+- 🚧 **parity-ledger** Claude Code Parity Ledger *(in progress on branch `claude/hopeful-tesla-acwjv3`, started 2026-12-26; 24 phases, 117 requirements)*
 
 ### Completed milestones
 
@@ -40,7 +40,7 @@ plugin, whether this extension does it, and close every gap that Pi's feature
 set lets us close (D-CPL-01).
 
 Inputs: `.planning/PROJECT.md` (Current Milestone, D-CPL-01 to D-CPL-05),
-`.planning/REQUIREMENTS.md` (114 requirements with their rows), and
+`.planning/REQUIREMENTS.md` (117 requirements with their rows), and
 `.planning/research/` (2026-12-26). The research read code and documents. It
 ran nothing. `EV-12` and similar ids are rows of the FEATURES files.
 
@@ -231,7 +231,7 @@ Plans:
   2. Each row on which two research files disagree has the state that a fresh reading of the code gives, with that reading as its evidence (PLDG-03).
   3. Each row that is still open names a requirement of this milestone, and the maintainer has the list of the buildable rows that had none.
   4. None of the claims that the research lists as wrong is left in the documents, and a document names a Pi or companion gap only where a limit or a row of the ledger names the same gap (PLDG-06).
-**Plans**: 21/22 plans executed
+**Plans**: 22/22 plans executed
 
 Plans:
 **Wave 1**
@@ -272,7 +272,7 @@ Plans:
 - [x] 02-21-PLAN.md — Correct the rest of the documents: 11 places in `docs/env-vars.md`, 17 comments of the hook code and its neighbors, four scenario titles, 26 places in the planning documents and one skill, and the top of 39 dated reports.
 
 **Wave 9** *(blocked on Wave 8 completion)*
-- [ ] 02-22-PLAN.md — Close the phase: join the maps of the 18 areas, give a requirement to each row that has none, complete the maintainer's list, let the gate hold the list of areas and the names of the code, and correct the texts that describe the ledger.
+- [x] 02-22-PLAN.md — Close the phase: join the maps of the 18 areas, give a requirement to each row that has none, complete the maintainer's list, let the gate hold the list of areas and the names of the code, and correct the texts that describe the ledger.
 
 **Cross-cutting constraints:** <!-- gsd:generated -->
 - Rows stand in id order by code unit, and every text is one line of plain ASCII (edge: ordering, edge: encoding).
@@ -379,7 +379,7 @@ Plans:
 
 **Goal**: A hook can end the turn after a tool, act on a whole batch of tool calls, and answer a permission dialog for the user.
 **Depends on**: Phase 6, Phase 8
-**Requirements**: PHIO-05, PHIO-08, PHEV-01, PHEV-02, PHEV-09, PHEV-12, PHEV-15, PHRN-11, PHRN-12
+**Requirements**: PHIO-05, PHIO-08, PHEV-01, PHEV-02, PHEV-09, PHEV-12, PHEV-15, PHRN-11, PHRN-12, PHRN-13, PHRN-14
 **Decision first**: None.
 **Trial first**: PHIO-05. `ctx.abort()` marks the run as aborted, so the trial shows what the user sees and which hooks still run. `PostToolBatch`, `PermissionRequest`, and `Interrupt` rest on the result.
 **Notes**: The stop of a run comes first in the phase. An `Interrupt` hook must not run when our own stop ended the run. pi-mcp-adapter's approval event serves PHEV-02 and PHIO-08. Phase 2 settles which other notification types PHEV-12 covers.
@@ -566,7 +566,7 @@ Plans:
 
 **Goal**: Each server form that starts in Claude Code starts here, and its resources, limits, and permissions work as there.
 **Depends on**: Phase 17, Phase 19
-**Requirements**: PMCP-01, PMCP-02, PMCP-03, PMCP-04, PMCP-05, PMCP-06, PHEV-14, PMCP-07, PMCP-08, PMCP-09, PMCP-10, PMCP-11, PMCP-12
+**Requirements**: PMCP-01, PMCP-02, PMCP-03, PMCP-04, PMCP-05, PMCP-06, PHEV-14, PMCP-07, PMCP-08, PMCP-09, PMCP-10, PMCP-11, PMCP-12, PMCP-13
 **Decision first**: PMCP-06. The permission fields amend ANAME-07, and the phase first finds out whether Claude Code obeys them for a plugin's server. Ask too about the network row for a bundle at an address (P-29, NFR-5).
 **Trial first**: PHEV-14. A proxy or transport of ours stands between the MCP client and the server (`01-GAP-REVIEW.md` sections 7 to 9). The research did not run the relay for `ws` servers (P-04) or the way to keep a leading `~` (P-08), so try both early.
 **Notes**: Bundles use the archive reader of Phase 17 and the options of Phase 19. P-27 says that Claude Code refuses a path without `./`, so this row closes with a refusal. The protocol event of pi-mcp-adapter serves the skills of a server, and Phase 23 uses the same client.
@@ -777,7 +777,7 @@ Plans:
 | Phase | Plans Complete | Status | Completed |
 | --- | --- | --- | --- |
 | 1. The Ledger and Its Gate | 3/3 | Complete    | 2026-12-26 |
-| 2. Every Row and the Corrected Documents | 21/22 | In Progress | - |
+| 2. Every Row and the Corrected Documents | 22/22 | In Progress | - |
 | 3. Release Check | 0/TBD | Not started | - |
 | 4. Current Models | 0/TBD | Not started | - |
 | 5. Plugin Names, Manifest, and Catalog | 0/TBD | Not started | - |
