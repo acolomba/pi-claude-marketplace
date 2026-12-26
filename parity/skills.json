@@ -110,11 +110,13 @@
     },
     {
       "id": "skill.behavior.file-reference",
-      "capability": "Gives the model the content of a text file that the author of a skill or command names with `@<path>` in its text.",
+      "capability": "Gives the model the content of a text file that the author of a skill or command names with `@<path>` in its text, when the user starts the skill or command.",
       "state": "shipped",
       "scenarios": [
-        "features/skill/invocation.feature :: A skill attaches the file that its body mentions when the user types its alias (PG-SKILL-01)"
+        "features/skill/invocation.feature :: A skill attaches the file that its body mentions when the user types its alias (PG-SKILL-01)",
+        "features/slash-command/invocation.feature :: A command attaches the file that its body mentions <mention place> (PG-SKILL-01)"
       ],
+      "note": "Nobody has checked yet whether Claude Code also does this when the model starts the skill. Today no file is attached then.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/common-workflows"
     },
@@ -160,7 +162,8 @@
       "state": "shipped-with-limit",
       "scenarios": [
         "features/skill/fork.feature :: A typed skill that forks refuses in its child a tool that its disallowed-tools names",
-        "features/skill/fork.feature :: A typed skill that forks in the background runs in a real child under its Claude agent's name, keeps its limits, and wakes the model with pi-subagents' notice"
+        "features/skill/fork.feature :: A typed skill that forks in the background runs in a real child under its Claude agent's name, keeps its limits, and wakes the model with pi-subagents' notice",
+        "features/skill/fork.feature :: A background fork of a skill that limits a tool also limits Agent and Workflow in its child"
       ],
       "limits": [
         {
@@ -301,7 +304,8 @@
       "state": "shipped-with-limit",
       "scenarios": [
         "features/skill/hooks.feature :: A typed skill's hook runs for a tool call after the skill starts",
-        "features/skill/hooks.feature :: The model's read of a skill file starts its hooks for the next message"
+        "features/skill/hooks.feature :: The model's read of a skill file starts its hooks for the next message",
+        "features/skill/hooks.feature :: A skill's prompt hooks do not see the line that starts it"
       ],
       "limits": [
         {
@@ -309,6 +313,7 @@
           "requirement": "PHRN-09"
         }
       ],
+      "note": "A skill with `context: fork` starts no hooks, as in Claude Code.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#hooks-in-skills-and-agents"
     },
@@ -345,7 +350,7 @@
       "capability": "Finds a skill behind a symbolic link when the target of the link stays in the plugin or in its marketplace, so two plugins can share one skill.",
       "state": "open",
       "requirement": "PSKL-06",
-      "note": "Today every link in a skills folder is skipped with no message.",
+      "note": "Today every link in a skills folder is skipped with no message. For a plugin from a local folder, Claude Code keeps only the links whose target is inside the plugin.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/plugins/host-marketplace#share-files-within-a-marketplace-with-symlinks"
     },
@@ -530,11 +535,12 @@
     },
     {
       "id": "skill.behavior.skill-two-folders-down",
-      "capability": "Finds a skill of a plugin only in a folder that stands directly in `skills/`. A `SKILL.md` one folder deeper is no skill.",
+      "capability": "Looks for skills one folder deep in `skills/`. A `SKILL.md` one folder deeper is no skill.",
       "state": "shipped",
       "scenarios": [
         "features/skill/listing.feature :: A skill two folders below skills/ is not found"
       ],
+      "note": "The documentation does not say what happens with a deeper file. The program of Claude Code shows it.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/plugins/components#skills"
     },
@@ -552,7 +558,8 @@
       "capability": "Finds each skill of a plugin as `skills/<folder>/SKILL.md` and offers it to the user and to the model.",
       "state": "shipped",
       "scenarios": [
-        "features/skill/listing.feature :: A reload lists a bridged skill under its generated name with its description"
+        "features/skill/listing.feature :: A reload lists a bridged skill under its generated name with its description",
+        "features/skill/frontmatter.feature :: A skill that disables model invocation runs on its slash command and is left out of the model's skill list"
       ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/plugins/components#skills"
@@ -599,7 +606,7 @@
     },
     {
       "id": "skill.behavior.two-items-with-one-bare-name",
-      "capability": "Starts the first of two skills or two commands when the user types a bare name that both have.",
+      "capability": "Starts the first of two skills or two commands of one plugin when the user types a bare name that both have.",
       "state": "shipped",
       "scenarios": [
         "features/skill/aliases.feature :: A bare frontmatter name two skills share goes to the first skill",
@@ -610,7 +617,7 @@
     },
     {
       "id": "skill.behavior.typed-start",
-      "capability": "Starts a skill or command when the user types its name at the start of a line, and gives its text to the model with the words that follow the name as arguments.",
+      "capability": "Starts a skill or command when the user types its name at the start of a message, and gives its text to the model with the words that follow the name as arguments.",
       "state": "shipped",
       "scenarios": [
         "features/skill/invocation.feature :: Invoking a skill sends the model its body in a skill block",
@@ -630,10 +637,16 @@
     {
       "id": "skill.behavior.waiting-fork",
       "capability": "Waits for the result of a fork whose skill sets `background: false`, and puts the result into the conversation.",
-      "state": "shipped",
+      "state": "shipped-with-limit",
       "scenarios": [
         "features/skill/fork.feature :: A typed skill that forks with background false runs its body in a pi-subagents child and puts the result in the conversation",
         "features/skill/fork.feature :: The model's read of a skill that forks with background false gets the child's result in place of the file"
+      ],
+      "limits": [
+        {
+          "text": "After a fork that the user starts by name and waits for, no `Stop` hook of the main conversation runs, because the model of the main conversation has no turn.",
+          "requirement": "PLDG-07"
+        }
       ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/skills#run-skills-in-a-subagent"

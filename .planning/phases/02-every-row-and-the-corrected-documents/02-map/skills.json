@@ -51,7 +51,8 @@
     "skill.behavior.escape-stops-a-fork": {
       "research": [
         "FK-06"
-      ]
+      ],
+      "thin": "Shown for a fork that the user typed, and not for one that the model started."
     },
     "skill.behavior.escaped-dollar-sign": {
       "research": [
@@ -288,7 +289,8 @@
       "research": [
         "IN-10"
       ],
-      "settled": "New scenario for the two forms with a name of the plugin and for the form with a star."
+      "settled": "New scenario for the two forms with a name of the plugin and for the form with a star.",
+      "thin": "A rule with a name is shown for a command only, and not for a skill that the model reads."
     },
     "skill.behavior.skill-two-folders-down": {
       "research": [
@@ -329,7 +331,7 @@
       "research": [
         "DN-14"
       ],
-      "thin": "Shown for two items of one plugin. Two plugins with the same bare name are not shown."
+      "thin": "Nobody has checked in Claude Code what happens for two plugins with the same bare name (D-CF2-02)."
     },
     "skill.behavior.typed-start": {
       "research": [
@@ -345,7 +347,10 @@
     "skill.behavior.waiting-fork": {
       "research": [
         "FK-01"
-      ]
+      ],
+      "seed": "shipped",
+      "now": "shipped-with-limit PLDG-07",
+      "reason": "Claude Code runs the `Stop` hook of the main conversation with the result of the fork (docs/research/claude-forked-skills.md, probe f1). D-RG6-02 lists it as not built, and no requirement names it."
     }
   },
   "noRow": {}
