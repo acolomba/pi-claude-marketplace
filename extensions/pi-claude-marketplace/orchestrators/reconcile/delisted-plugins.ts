@@ -37,7 +37,7 @@
 import { lookupDeclaredPlugin } from "../../domain/manifest-lookup.ts";
 import { loadMarketplaceManifest } from "../../domain/manifest.ts";
 import { recordedMarketplaceNameRefusal } from "../../domain/name.ts";
-import { unsavableOptionsOf } from "../../domain/user-config.ts";
+import { refusalsOf, unsavableOptionsOf } from "../../domain/user-config.ts";
 import { recordedOptionsOf, unreadableUserConfigOf } from "../../persistence/state-io.ts";
 import { CauseListError } from "../../shared/errors.ts";
 import { CORRECT_SAVED_OPTIONS, optionRemedies } from "../../shared/option-remedies.ts";
@@ -312,16 +312,14 @@ interface OptionRefusal extends RefusedOption {
 }
 
 /** The refused options of a record: the declared ones in the order of its manifest, then the others. */
-function refusalsOf(
+function orderedRefusals(
   record: Pick<PluginInstallRecord, "userConfig">,
   options: ResolvedOptions,
 ): readonly OptionRefusal[] {
-  const keys = new Set([
-    ...Object.keys(record.userConfig ?? {}),
-    ...(options.refused?.keys() ?? []),
-  ]);
+  const refusals = refusalsOf(options);
+  const keys = new Set([...Object.keys(record.userConfig ?? {}), ...refusals.keys()]);
   return [...keys].flatMap((key) => {
-    const refused = options.refused?.get(key);
+    const refused = refusals.get(key);
     return refused === undefined ? [] : [{ key, ...refused }];
   });
 }
@@ -363,7 +361,7 @@ function refusalSentences(refusals: readonly OptionRefusal[]): readonly string[]
 export function optionFaultReasonOf(options: ResolvedOptions): OptionFaultReason | undefined {
   return options.unreadable === true
     ? "unreadable"
-    : refusalReasonOf([...(options.refused?.values() ?? [])]);
+    : refusalReasonOf([...refusalsOf(options).values()]);
 }
 
 /** D-PO1-08: the sentences about the refused options of a record, none for no refusal. */
@@ -371,7 +369,7 @@ export function refusedOptionSentences(
   record: Pick<PluginInstallRecord, "userConfig">,
   options: ResolvedOptions,
 ): readonly string[] {
-  return refusalSentences(refusalsOf(record, options));
+  return refusalSentences(orderedRefusals(record, options));
 }
 
 /** Why the options of one record need the user, with the cause of its row. */
@@ -387,7 +385,7 @@ function optionFaultOf(
   }
 
   const options = recordedOptionsOf(record, saved);
-  const refusals = refusalsOf(record, options);
+  const refusals = orderedRefusals(record, options);
   const reason = refusalReasonOf(refusals);
   if (reason === undefined) {
     return undefined;

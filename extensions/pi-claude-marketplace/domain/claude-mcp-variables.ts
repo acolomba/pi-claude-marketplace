@@ -39,7 +39,7 @@ import {
   REMOTE_SINK_DENIED_NAMES,
   valueCarriesCredential,
 } from "./claude-credential-denylist.ts";
-import { OWNED_VARIABLE_PREFIX, replaceUserConfigReferences } from "./user-config.ts";
+import { OWNED_VARIABLE_PREFIX, refusalsOf, replaceUserConfigReferences } from "./user-config.ts";
 
 import type { RefusedOption } from "./option-values.ts";
 import type { ResolvedOptions } from "./user-config.ts";
@@ -523,7 +523,8 @@ export interface McpOptionBlock {
  */
 export function mcpOptionBlock(
   server: unknown,
-  options: Pick<ResolvedOptions, "mcpValues" | "refused" | "unreadable"> | undefined,
+  options:
+    Pick<ResolvedOptions, "mcpValues" | "refused" | "refusedUndeclared" | "unreadable"> | undefined,
   adapterEnv: ClaudeEnv | undefined,
 ): McpOptionBlock | undefined {
   const fields = scannedFields(server);
@@ -532,8 +533,9 @@ export function mcpOptionBlock(
   }
 
   const named = namedOptionKeys(fields.values);
+  const refusals = refusalsOf(options);
   const refusedFor = (cause: RefusedOption["cause"]): string[] =>
-    named.filter((key) => options.refused?.get(key)?.cause === cause);
+    named.filter((key) => refusals.get(key)?.cause === cause);
   const blocks: readonly McpOptionBlock[] = [
     { reason: "unreadable", keys: options.unreadable === true ? named : refusedFor("store") },
     { reason: "refused", keys: refusedFor("value") },

@@ -103,6 +103,15 @@ function sharedVariable(): RoutingEntry["options"] {
   );
 }
 
+/** `MODE` is declared and good, and the undeclared `mode` and `extra` are too long. */
+function longUndeclaredMode(): RoutingEntry["options"] {
+  const long = "漢".repeat(50_000);
+  return resolveOptions(
+    { MODE: { type: "string", title: "Mode", description: "The mode." } },
+    savedValues({ MODE: "good", mode: long, extra: long }),
+  );
+}
+
 function shellForm(entry: RoutingEntry, command: string): RoutingEntry {
   return { ...entry, handlerDecl: { type: "command", command } };
 }
@@ -345,6 +354,50 @@ describe("planSpawn", () => {
 
       // assert
       assert.deepStrictEqual(spawnPlan, { command: text, args: [], shell: true });
+    });
+  }
+
+  test("D-PO1-04: runs a hook that names a declared option while an undeclared key with the same variable is refused", () => {
+    // arrange
+    const entry = {
+      ...execEntry("/bin/sh", ["${user_config.MODE}", "$CLAUDE_PLUGIN_OPTION_MODE"]),
+      options: longUndeclaredMode(),
+    };
+
+    // act
+    const spawnPlan = planSpawn(entry, PATH_VARS);
+
+    // assert
+    assert.deepStrictEqual(spawnPlan, {
+      command: "/bin/sh",
+      args: ["good", "$CLAUDE_PLUGIN_OPTION_MODE"],
+      shell: false,
+    });
+  });
+
+  for (const { name, text, key } of [
+    {
+      name: "the exact key of a refused undeclared option",
+      text: "${user_config.mode}",
+      key: "mode",
+    },
+    {
+      name: "the variable of a refused undeclared option",
+      text: "$CLAUDE_PLUGIN_OPTION_EXTRA",
+      key: "extra",
+    },
+  ]) {
+    test(`D-PO1-04: refuses a hook that names ${name}`, () => {
+      // arrange
+      const entry = { ...execEntry("/bin/sh", [text]), options: longUndeclaredMode() };
+
+      // act & assert
+      assert.throws(() => planSpawn(entry, PATH_VARS), {
+        name: "RefusedPluginOptionError",
+        message:
+          `Plugin option "${key}" has no usable value. ` +
+          `${key} is too long for an environment variable (over 128 KB).`,
+      });
     });
   }
 

@@ -11,7 +11,11 @@
 
 import path from "node:path";
 
-import { HOOK_VARIABLE_PREFIX, hookOptionVariableName } from "../../domain/user-config.ts";
+import {
+  HOOK_VARIABLE_PREFIX,
+  hookOptionVariableName,
+  hookVariableRefusals,
+} from "../../domain/user-config.ts";
 import { assertPathInside } from "../../shared/path-safety.ts";
 import { claudeSessionEnvFor } from "../../shared/session-env.ts";
 
@@ -160,11 +164,10 @@ export async function prepareHookEnv(
 // usable value (D-PO1-04). A record whose options do not parse does not tell
 // its keys, so there every option variable goes.
 function removeUnusableOptions(env: NodeJS.ProcessEnv, entry: RoutingEntry): void {
-  const { refused, unreadable } = entry.options;
   const names =
-    unreadable === true
+    entry.options.unreadable === true
       ? Object.keys(env).filter((name) => name.startsWith(HOOK_VARIABLE_PREFIX))
-      : Array.from(refused?.keys() ?? [], hookOptionVariableName);
+      : hookVariableRefusals(entry.options).map(hookOptionVariableName);
   for (const name of names) {
     Reflect.deleteProperty(env, name);
   }

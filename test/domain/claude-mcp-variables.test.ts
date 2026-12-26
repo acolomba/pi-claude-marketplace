@@ -1140,6 +1140,12 @@ const PARTLY_REFUSED = resolveOptions(REFUSABLE_SCHEMA, {
   values: new Map([["count", "many"]]),
 });
 
+/** A saved `extra` that is not declared and is too long. */
+const LONG_UNDECLARED = resolveOptions(REFUSABLE_SCHEMA, {
+  kind: "values",
+  values: new Map([["extra", "漢".repeat(50_000)]]),
+});
+
 const UNSET_TOKEN: McpOptionBlock = { reason: "unset", keys: ["token"] };
 
 const OPTION_BLOCK_ROWS: readonly OptionBlockRow[] = [
@@ -1359,6 +1365,18 @@ const OPTION_BLOCK_ROWS: readonly OptionBlockRow[] = [
       values: new Map([["mode", "漢".repeat(50_000)]]),
     }),
     block: { reason: "too-long", keys: ["mode"] },
+  },
+  {
+    title: "D-PO1-05: an undeclared option whose text is too long blocks the server that names it",
+    server: { command: "node", args: ["${user_config.extra}"] },
+    options: LONG_UNDECLARED,
+    block: { reason: "too-long", keys: ["extra"] },
+  },
+  {
+    title: "D-PO1-05: a server that names a declared option runs beside a refused undeclared one",
+    server: { command: "node", args: ["${user_config.mode}"] },
+    options: LONG_UNDECLARED,
+    block: undefined,
   },
   {
     title: "D-PO1-05: a server that names only a usable option runs beside a refused one",

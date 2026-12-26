@@ -40,7 +40,11 @@ import { homedir } from "node:os";
 
 import { ownedOptionVariables, withAdapterOptionValues } from "../bridges/mcp/adapter-escape.ts";
 import { mcpOptionBlock, serverOptionKeys } from "../domain/claude-mcp-variables.ts";
-import { OWNED_VARIABLE_PREFIX, ownedOptionVariableName } from "../domain/user-config.ts";
+import {
+  OWNED_VARIABLE_PREFIX,
+  ownedOptionVariableName,
+  refusalsOf,
+} from "../domain/user-config.ts";
 import { locationsFor } from "../persistence/locations.ts";
 import { isRecordedButDisabled, recordedOptionsOf } from "../persistence/state-io.ts";
 import { hookDebugLog } from "../shared/debug-log.ts";
@@ -160,8 +164,8 @@ async function stateVariables(
         variables: [...ownedOptionVariables(address, usable).values()].map(
           ({ name, value }) => [name, value] as const,
         ),
-        unusable: [...(options.refused?.keys() ?? []), ...options.unsetRequired, ...left].map(
-          (key) => ownedOptionVariableName({ ...address, key }),
+        unusable: [...refusalsOf(options).keys(), ...options.unsetRequired, ...left].map((key) =>
+          ownedOptionVariableName({ ...address, key }),
         ),
       };
     }),

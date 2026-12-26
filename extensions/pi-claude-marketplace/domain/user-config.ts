@@ -115,11 +115,18 @@ export interface ResolvedOptions {
    */
   readonly unreadable?: true;
   /**
-   * D-PO1-03: the options that have no value for a reason, set only when there
-   * is one. A refused key is in none of the other members but `sensitive` and
-   * `undeclared`.
+   * D-PO1-03: the declared options that have no value for a reason, set only
+   * when there is one. A refused key is in none of the other members but
+   * `sensitive`.
    */
   readonly refused?: ReadonlyMap<string, RefusedOption>;
+  /**
+   * D-PO1-04 / D-PO1-05: the saved keys that the plugin does not declare and
+   * whose text is too long for a variable, set only when there is one. They
+   * stand apart from `refused`, because they say nothing about a declared
+   * option, or about a server or a hook that does not name them.
+   */
+  readonly refusedUndeclared?: ReadonlyMap<string, RefusedOption>;
   /**
    * D-PO1-02: the keys of the saved values that the plugin does not declare,
    * set only when there is one.
@@ -313,6 +320,7 @@ interface OptionDraft {
   readonly mcpValues: Map<string, string>;
   readonly unsetRequired: string[];
   readonly refused: Map<string, RefusedOption>;
+  readonly refusedUndeclared: Map<string, RefusedOption>;
   readonly undeclared: Set<string>;
 }
 
@@ -371,7 +379,7 @@ function takeUndeclared(draft: OptionDraft, key: string, value: unknown): void {
 
   draft.undeclared.add(key);
   if (!fitsHookVariable(key, saved.text)) {
-    draft.refused.set(key, longTextRefusal(key));
+    draft.refusedUndeclared.set(key, longTextRefusal(key));
     return;
   }
 
@@ -428,19 +436,48 @@ export function resolveOptions(
     mcpValues: new Map(),
     unsetRequired: [],
     refused: new Map(),
+    refusedUndeclared: new Map(),
     undeclared: new Set(),
   };
   resolveInto(draft, options, saved);
   const sensitive = new Set(
     Array.from(options).flatMap(([key, option]) => (option.sensitive === true ? [key] : [])),
   );
-  const { refused, undeclared, ...resolved } = draft;
+  const { refused, refusedUndeclared, undeclared, ...resolved } = draft;
   return {
     ...resolved,
     sensitive,
     ...(refused.size === 0 ? {} : { refused }),
+    ...(refusedUndeclared.size === 0 ? {} : { refusedUndeclared }),
     ...(undeclared.size === 0 ? {} : { undeclared }),
   };
+}
+
+/** Every refused key of a plugin with its reason, the declared options first. */
+export function refusalsOf(
+  options: Pick<ResolvedOptions, "refused" | "refusedUndeclared">,
+): ReadonlyMap<string, RefusedOption> {
+  return new Map([...(options.refused ?? []), ...(options.refusedUndeclared ?? [])]);
+}
+
+/**
+ * D-PO1-04: the refused keys that leave their hook variable without a value.
+ * Two keys can share one variable, because its name is in upper case. A
+ * refused key that the plugin does not declare never takes the variable of a
+ * declared option.
+ */
+export function hookVariableRefusals(options: ResolvedOptions): readonly string[] {
+  const declaredNames = new Set(
+    [...options.mcpValues.keys(), ...options.unsetRequired]
+      .filter((key) => options.undeclared?.has(key) !== true)
+      .map(hookOptionVariableName),
+  );
+  return [
+    ...(options.refused?.keys() ?? []),
+    ...[...(options.refusedUndeclared?.keys() ?? [])].filter(
+      (key) => !declaredNames.has(hookOptionVariableName(key)),
+    ),
+  ];
 }
 
 /** The keys that `/claude:plugin configure` cannot save, by the reason (D-PO1-07). */
@@ -491,13 +528,17 @@ export function withoutLongMcpValues(
     return options;
   }
 
+  const refusals = (undeclared: boolean): (readonly [string, RefusedOption])[] =>
+    long
+      .filter((key) => (options.undeclared?.has(key) === true) === undeclared)
+      .map((key) => [key, longTextRefusal(key)] as const);
+  const refused = new Map([...(options.refused ?? []), ...refusals(false)]);
+  const refusedUndeclared = new Map([...(options.refusedUndeclared ?? []), ...refusals(true)]);
   return {
     ...options,
     mcpValues: new Map([...options.mcpValues].filter(([key]) => !long.includes(key))),
-    refused: new Map([
-      ...(options.refused ?? []),
-      ...long.map((key) => [key, longTextRefusal(key)] as const),
-    ]),
+    ...(refused.size === 0 ? {} : { refused }),
+    ...(refusedUndeclared.size === 0 ? {} : { refusedUndeclared }),
   };
 }
 

@@ -547,6 +547,32 @@ test("D-PO1-04: gives no variable when one of two keys that share its name is re
   assert.deepStrictEqual(optionVariables(environment), {});
 });
 
+test("D-PO1-04: a refused undeclared key leaves the variable of the declared option that shares it, and takes its own", async (t) => {
+  // arrange
+  inheritEnvironment(t, { CLAUDE_PLUGIN_OPTION_EXTRA: "from-shell" });
+  const long = "漢".repeat(50_000);
+  const entry = optionEntry(
+    resolveOptions(
+      { MODE: { type: "string", title: "Mode", description: "The mode." } },
+      {
+        kind: "values",
+        values: new Map([
+          ["MODE", "good"],
+          ["mode", long],
+          ["extra", long],
+        ]),
+      },
+    ),
+  );
+  const locations = locationsFor("project", "/scope/project-options");
+
+  // act
+  const environment = await prepareHookEnv(entry, OPTION_CONTEXT, locations);
+
+  // assert
+  assert.deepStrictEqual(optionVariables(environment), { CLAUDE_PLUGIN_OPTION_MODE: "good" });
+});
+
 test("D-PO1-04: gives no option variable at all when the record's options do not parse", async (t) => {
   // arrange
   inheritEnvironment(t, { CLAUDE_PLUGIN_OPTION_MODE: "from-shell" });

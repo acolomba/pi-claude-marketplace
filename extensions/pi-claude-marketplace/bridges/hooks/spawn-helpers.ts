@@ -18,6 +18,8 @@
 import {
   HOOK_VARIABLE_PREFIX,
   hookOptionVariableName,
+  hookVariableRefusals,
+  refusalsOf,
   replaceUserConfigReferences,
 } from "../../domain/user-config.ts";
 import {
@@ -163,12 +165,14 @@ function refuseUnusableOptions(entry: RoutingEntry, texts: readonly string[]): v
   const references = texts.map(hookOptionReferences);
   const keys = new Set(references.flatMap((reference) => reference.keys));
   const variables = new Set(references.flatMap((reference) => reference.variables));
-  const { refused, unreadable } = entry.options;
+  const refusedVariables = new Set(hookVariableRefusals(entry.options));
   const named =
-    unreadable === true
+    entry.options.unreadable === true
       ? [...keys, ...Array.from(variables, (name) => name.slice(HOOK_VARIABLE_PREFIX.length))]
-      : Array.from(refused?.keys() ?? []).filter(
-          (key) => keys.has(key) || variables.has(hookOptionVariableName(key)),
+      : [...refusalsOf(entry.options).keys()].filter(
+          (key) =>
+            keys.has(key) ||
+            (refusedVariables.has(key) && variables.has(hookOptionVariableName(key))),
         );
   const [key] = named;
   if (key !== undefined) {
@@ -177,12 +181,11 @@ function refuseUnusableOptions(entry: RoutingEntry, texts: readonly string[]): v
 }
 
 function missingOptionError(entry: RoutingEntry, key: string): Error {
-  const { refused, unreadable } = entry.options;
-  if (unreadable === true) {
+  if (entry.options.unreadable === true) {
     return new UnreadablePluginOptionsError(`${entry.pluginId}@${entry.marketplace}`, key);
   }
 
-  const refusal = refused?.get(key);
+  const refusal = refusalsOf(entry.options).get(key);
   return refusal === undefined
     ? new UnsetPluginOptionError(key)
     : new RefusedPluginOptionError(key, refusal.reason);

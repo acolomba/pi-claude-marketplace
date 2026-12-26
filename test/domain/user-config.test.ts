@@ -6,9 +6,11 @@ import {
   declaredOptions,
   HOOK_VARIABLE_PREFIX,
   hookOptionVariableName,
+  hookVariableRefusals,
   OWNED_VARIABLE_PREFIX,
   ownedOptionVariableName,
   parseUserConfig,
+  refusalsOf,
   replaceUserConfigReferences,
   resolveOptions,
   unsavableOptionsOf,
@@ -678,6 +680,8 @@ describe("resolveOptions", () => {
             reason: "note is too long for an environment variable (over 128 KB).",
           },
         ],
+      ]),
+      refusedUndeclared: new Map([
         [
           "extra",
           {
@@ -751,7 +755,133 @@ describe("unsavableOptionsOf", () => {
   });
 });
 
+describe("refusalsOf", () => {
+  test("gives each refused key, the declared options before the others (D-PO1-05)", () => {
+    // arrange
+    const options = resolveOptions(
+      { count: { type: "number", title: "Count", description: "The count." } },
+      savedValues([
+        ["extra", "漢".repeat(50_000)],
+        ["count", "many"],
+      ]),
+    );
+
+    // act
+    const refusals = refusalsOf(options);
+
+    // assert
+    assert.deepStrictEqual(
+      [...refusals],
+      [
+        ["count", { cause: "value", reason: "count: It takes a number." }],
+        [
+          "extra",
+          {
+            cause: "length",
+            reason: "extra is too long for an environment variable (over 128 KB).",
+          },
+        ],
+      ],
+    );
+  });
+
+  test("gives nothing when no option is refused (D-PO1-05)", () => {
+    // arrange
+    const options = resolveOptions({ mode: modeOption() });
+
+    // act
+    const refusals = refusalsOf(options);
+
+    // assert
+    assert.deepStrictEqual(refusals, new Map());
+  });
+});
+
+describe("hookVariableRefusals", () => {
+  const long = "漢".repeat(50_000);
+  const text = { type: "string", title: "Text", description: "A text." } as const;
+
+  test("leaves out an undeclared key that shares the variable of a declared option (D-PO1-04)", () => {
+    // arrange
+    const options = resolveOptions(
+      { MODE: text, NEED: { ...text, required: true }, count: { ...text, type: "number" } },
+      savedValues([
+        ["MODE", "good"],
+        ["mode", long],
+        ["need", long],
+        ["extra", long],
+        ["count", "many"],
+      ]),
+    );
+
+    // act
+    const refused = hookVariableRefusals(options);
+
+    // assert
+    assert.deepStrictEqual(refused, ["count", "extra"]);
+  });
+
+  test("names an undeclared key that shares the variable of another undeclared key (D-PO1-04)", () => {
+    // arrange
+    const options = resolveOptions(
+      { note: text },
+      savedValues([
+        ["MODE", "good"],
+        ["mode", long],
+      ]),
+    );
+
+    // act
+    const refused = hookVariableRefusals(options);
+
+    // assert
+    assert.deepStrictEqual(refused, ["mode"]);
+  });
+
+  test("names no key when no option is refused (D-PO1-04)", () => {
+    // arrange
+    const options = resolveOptions({ mode: modeOption() });
+
+    // act
+    const refused = hookVariableRefusals(options);
+
+    // assert
+    assert.deepStrictEqual(refused, []);
+  });
+});
+
 describe("withoutLongMcpValues", () => {
+  test("keeps an undeclared key whose written text is too long apart from the declared options (D-PO1-05)", () => {
+    // arrange
+    const options = resolveOptions(
+      { mode: modeOption() },
+      savedValues([
+        ["other", "漢".repeat(50_000)],
+        ["extra", "x"],
+      ]),
+    );
+    const longRefusal = (key: string) =>
+      [
+        key,
+        {
+          cause: "length",
+          reason: `${key} is too long for an environment variable (over 128 KB).`,
+        },
+      ] as const;
+
+    // act
+    const kept = withoutLongMcpValues(options, (value) =>
+      value === "x" ? "x".repeat(200_000) : value,
+    );
+
+    // assert
+    assert.deepStrictEqual(kept, {
+      ...options,
+      mcpValues: new Map([["mode", "fast"]]),
+      refusedUndeclared: new Map([longRefusal("other"), longRefusal("extra")]),
+    });
+  });
+
   test("gives back the options when every written value fits its process variable (D-PO1-05)", () => {
     // arrange
     const options = resolveOptions(undefined);

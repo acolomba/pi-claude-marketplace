@@ -51,6 +51,12 @@ function tokenOptions(token?: unknown): ResolvedOptions {
   );
 }
 
+/** The option `note` of `demo`, beside a saved `token` that it does not declare and that is too long. */
+const LONG_UNDECLARED = resolveOptions(
+  { note: NOTE_OPTION },
+  { kind: "values", values: new Map([["token", "漢".repeat(50_000)]]) },
+);
+
 /** The facts of `demo`, whose servers `keyed`, `noted`, and `plain` name an option or none. */
 function factsWith(options: ResolvedOptions): OwnerServerFacts {
   return {
@@ -568,6 +574,22 @@ describe("syncWithheldOptionServers", () => {
       title: "holds back an entry that names an option that the plugin does not declare",
       key: "plugin_demo_keyed_",
       facts: { servers: UNREADABLE_SERVERS, options: resolveOptions({ note: NOTE_OPTION }) },
+      arg: OPTION,
+      heldBefore: false,
+      heldAfter: true,
+    },
+    {
+      title: "leaves an entry that names a good option beside a refused undeclared key",
+      key: "plugin_demo_keyed_",
+      facts: { servers: UNREADABLE_SERVERS, options: LONG_UNDECLARED },
+      arg: NOTE,
+      heldBefore: false,
+      heldAfter: false,
+    },
+    {
+      title: "holds back an entry that names a refused undeclared key",
+      key: "plugin_demo_keyed_",
+      facts: { servers: UNREADABLE_SERVERS, options: LONG_UNDECLARED },
       arg: OPTION,
       heldBefore: false,
       heldAfter: true,
