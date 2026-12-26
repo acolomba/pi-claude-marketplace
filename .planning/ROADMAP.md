@@ -231,7 +231,7 @@ Plans:
   2. Each row on which two research files disagree has the state that a fresh reading of the code gives, with that reading as its evidence (PLDG-03).
   3. Each row that is still open names a requirement of this milestone, and the maintainer has the list of the buildable rows that had none.
   4. None of the claims that the research lists as wrong is left in the documents, and a document names a Pi or companion gap only where a limit or a row of the ledger names the same gap (PLDG-06).
-**Plans**: 17/22 plans executed
+**Plans**: 18/22 plans executed
 
 Plans:
 **Wave 1**
@@ -264,7 +264,7 @@ Plans:
 
 **Wave 7** *(blocked on Wave 6 completion)*
 - [x] 02-17-PLAN.md — Correct `docs/hooks-compatibility.md`: 94 places, of which 66 repeat a wrong claim and 37 blame Pi or a companion for a gap. Nine places do both.
-- [ ] 02-18-PLAN.md — Correct everything about MCP servers that the research found wrong: 51 places in `docs/mcp-compatibility.md`, three comments in the code, six titles and descriptions of features, and the claim about an agent with `model: inherit`.
+- [x] 02-18-PLAN.md — Correct everything about MCP servers that the research found wrong: 51 places in `docs/mcp-compatibility.md`, three comments in the code, six titles and descriptions of features, and the claim about an agent with `model: inherit`.
 - [ ] 02-19-PLAN.md — Correct what the project says about skills, commands, and agents: 27 places in `docs/skills-commands-compatibility.md`, 12 in `docs/agents-compatibility.md`, two in the requirements document, the comments and titles beside them, and one text that a user sees.
 
 **Wave 8** *(blocked on Wave 7 completion)*
@@ -777,7 +777,7 @@ Plans:
 | Phase | Plans Complete | Status | Completed |
 | --- | --- | --- | --- |
 | 1. The Ledger and Its Gate | 3/3 | Complete    | 2026-12-26 |
-| 2. Every Row and the Corrected Documents | 17/22 | In Progress | - |
+| 2. Every Row and the Corrected Documents | 18/22 | In Progress | - |
 | 3. Release Check | 0/TBD | Not started | - |
 | 4. Current Models | 0/TBD | Not started | - |
 | 5. Plugin Names, Manifest, and Catalog | 0/TBD | Not started | - |
