@@ -86,9 +86,10 @@ function resolvedAgentsDirs(resolved: MaterializablePlugin): readonly string[] {
 
 /**
  * D-PG4-11: the Pi built-in tools that Pi's default tool set gives a workflow
- * engine subagent, each with its Claude Code name (AG-7). The engine filters
- * them only when its `providerMiddlewareExtensions` setting lists
- * `builtin:codemode`.
+ * engine subagent, each with its Claude Code name (AG-7). Engine 3.15.0
+ * filters them by the agent's `tools` only when its
+ * `providerMiddlewareExtensions` setting lists `builtin:codemode`. Engine
+ * 3.19.1 does so without that setting.
  */
 const ENGINE_BUILTIN_TOOLS: readonly (readonly [pi: string, claude: string])[] = [
   ["read", "Read"],
@@ -178,7 +179,7 @@ function restrictionNote(
   agentType: string,
   unkept: readonly string[],
 ): string {
-  return `${agentTypeLead(fileName, scriptFile, agentType)}, which restricts its tools; unless the workflow engine's providerMiddlewareExtensions setting lists builtin:codemode, the engine does not keep that restriction, so the agent may use ${TOOL_LIST_FORMAT.format(unkept)}`;
+  return `${agentTypeLead(fileName, scriptFile, agentType)}, which restricts its tools; the workflow engine may not keep that restriction, so the agent may use ${TOOL_LIST_FORMAT.format(unkept)}`;
 }
 
 /** PG-WF-02 / D-PG8-05: the text has no tense, so install and `info` print the same bytes. */
@@ -259,14 +260,16 @@ function scriptAgentNotes(
  *
  * PG-SEC-01 / D-PG4-11: a note for an agent of the same plugin that restricts
  * its tools. Claude Code keeps that restriction when a workflow runs the
- * agent. The workflow engine keeps it only when its
- * `providerMiddlewareExtensions` setting lists `builtin:codemode`, which is
- * not Pi's own `codemode` tool. Otherwise the engine passes no tool list to Pi
- * for the child session, and the child gets Pi's default tools. Those are
- * read, bash, edit, and write unless the user's Pi `defaultTools` setting or
- * the engine's `excludeSubagentTools` setting changes them. So the note says
- * the agent may use the ones its restriction does not keep, and an agent whose
- * restriction keeps all four gets no note.
+ * agent. The workflow engine keeps a `tools` list from 3.19.1 on. Engine
+ * 3.15.0 keeps it only when the `providerMiddlewareExtensions` setting lists
+ * `builtin:codemode`, which is not Pi's own `codemode` tool. Neither reads
+ * `excludeTools`, the field that carries the agent's `disallowedTools`. A
+ * child whose restriction the engine does not keep gets Pi's default tools.
+ * Those are read, bash, edit, and write unless the user's Pi `defaultTools`
+ * setting or the engine's `excludeSubagentTools` setting changes them. This
+ * extension does not know which engine will run the script. So the note says
+ * that the agent may use the ones its restriction leaves out, and an agent
+ * whose restriction allows all four gets no note.
  *
  * PG-WF-02 / D-PG8-04: a note for an agent type that starts with the plugin
  * name and a colon and equals the declared name of no discovered agent.

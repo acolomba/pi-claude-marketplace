@@ -1,8 +1,8 @@
 Feature: Workflow run
 
   A workflow command, the model by installed name with an argument object, or a sibling script
-  runs a plugin's script in the workflow engine; Pi asks no approval first, unlike Claude Code
-  in its manual permission mode (a Pi gap). A scripted model and a local marketplace stand in.
+  runs a plugin's script in the workflow engine. Claude Code asks first in its manual permission
+  mode, and here the run starts with no question. A scripted model and a local marketplace stand in.
 
   Background:
     Given pi runs with the scripted model and these companions:

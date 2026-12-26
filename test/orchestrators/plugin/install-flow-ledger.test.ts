@@ -19625,7 +19625,7 @@ test("WGATE-03: a script whose meta carries shapes the gate predicates never exp
   assert.ok(diagnostic !== undefined);
   assert.strictEqual(
     diagnostic,
-    'Plugin "hello" [project] installed; 1 declared component has a note.\n\nworkflow script "greet.js" in "workflows" was installed but the engine will refuse to load it: the engine refuses at its check 8 -- every value inside `meta` must be a plain literal, so no spread, computed key, key written as anything but an identifier, string or number, method, accessor, reserved key name (`__proto__`, `constructor`, `prototype`), array hole, substituted template or computed expression',
+    'Plugin "hello" [project] installed; 1 declared component has a note.\n\nworkflow script "greet.js" in "workflows" was installed but the engine will refuse to run it: the engine refuses at its check 8 -- every value inside `meta` must be a plain literal, so no spread, computed key, key written as anything but an identifier, string or number, method, accessor, reserved key name (`__proto__`, `constructor`, `prototype`), array hole, substituted template or computed expression',
   );
 });
 
@@ -19797,7 +19797,7 @@ const WORKFLOW_DISCOVERY_FAMILY_SCRIPTS: readonly {
 
 /** The line each family earns, in directory-entry-name order. */
 const EXPECTED_DISCOVERY_FAMILY_LINES: readonly string[] = [
-  'workflow script "alpha-gate.js" in "workflows" was installed but the engine will refuse to load it: the engine refuses at its check 9 -- `meta.description` must be a non-empty string, and `meta.model` (a string) and `meta.phases` (an array of objects each carrying a string `title`) must match those shapes wherever they are declared',
+  'workflow script "alpha-gate.js" in "workflows" was installed but the engine will refuse to run it: the engine refuses at its check 9 -- `meta.description` must be a non-empty string, and `meta.model` (a string) and `meta.phases` (an array of objects each carrying a string `title`) must match those shapes wherever they are declared',
   'workflow script "beta-helper.js" in "workflows" was not installed: beta-helper.js declares no `meta`, so there is nothing to install',
   'workflow script "delta-nameless.js" in "workflows" was not installed: delta-nameless.js declares no string-literal `meta.name`, so there is no command to install',
   'workflow script "epsilon-bad.js" in "workflows" could not be read and was skipped: the file is not valid UTF-8, so its bytes cannot be copied verbatim',
@@ -19847,7 +19847,7 @@ test("WGATE-01 / D-115-05: a standalone install renders every workflow discovery
       //
       // The header counts the lines and claims no disposal, because one of the
       // six components below it WAS installed -- the one the host engine will
-      // refuse to load. It is shared by install, update and reinstall.
+      // refuse to run. It is shared by install, update and reinstall.
       assert.equal(
         diagnostic.message,
         `Plugin "hello" [project] installed; 6 declared components have notes.\n\n${EXPECTED_DISCOVERY_FAMILY_LINES.join("\n")}`,

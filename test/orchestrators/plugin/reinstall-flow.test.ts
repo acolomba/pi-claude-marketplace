@@ -7253,7 +7253,7 @@ async function writeUnreadableWorkflowScript(pluginRoot: string): Promise<void> 
 
 /** The rendered line each family earns, in directory-entry-name order. */
 const EXPECTED_FAMILY_LINES: readonly string[] = [
-  'workflow script "aa-gate.js" in "workflows" was installed but the engine will refuse to load it: the engine refuses at its check 9 -- `meta.description` must be a non-empty string, and `meta.model` (a string) and `meta.phases` (an array of objects each carrying a string `title`) must match those shapes wherever they are declared',
+  'workflow script "aa-gate.js" in "workflows" was installed but the engine will refuse to run it: the engine refuses at its check 9 -- `meta.description` must be a non-empty string, and `meta.model` (a string) and `meta.phases` (an array of objects each carrying a string `title`) must match those shapes wherever they are declared',
   'workflow script "bb-helper.js" in "workflows" was not installed: bb-helper.js declares no `meta`, so there is nothing to install',
   'workflow script "cc-roll.js" in "workflows" was refused: cc-roll.js calls `Math.random`, which the workflow engine refuses as nondeterministic',
   'workflow script "dd-nameless.js" in "workflows" was not installed: dd-nameless.js declares no string-literal `meta.name`, so there is no command to install',
@@ -7324,7 +7324,7 @@ test("WGATE-01 / D-115-05: a standalone reinstall renders every workflow discove
       //
       // The header counts the lines and claims no disposal, because one of the
       // six components below it WAS installed -- the one the host engine will
-      // refuse to load. It is shared by install, update and reinstall.
+      // refuse to run. It is shared by install, update and reinstall.
       assert.equal(
         diagnostic.message,
         `Plugin "hello" [project] reinstalled; 6 declared components have notes.\n\n${EXPECTED_FAMILY_LINES.join("\n")}`,
