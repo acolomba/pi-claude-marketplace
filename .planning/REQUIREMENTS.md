@@ -1,0 +1,101 @@
+# Requirements: Plugin Options
+
+**Milestone:** plugin-options
+
+**Defined:** 2026-12-26
+
+A Claude plugin declares options in the `userConfig` field of its manifest.
+Today only the declared defaults reach the plugin's components, because a user
+has no way to set a value. This milestone lets a user set them, secrets
+included. It closes BACKLOG USRCFG-01 and builds D-PO-01 to D-PO-03.
+
+## Milestone Requirements
+
+### Storage
+
+- [ ] **OPTST-01**: A value that a user sets for a non-sensitive option is saved in the user scope's `claude-plugins.json`, under the plugin's `<plugin>@<marketplace>` id, and it survives `/reload` and a restart of Pi.
+- [ ] **OPTST-02**: A value of a sensitive option is saved in a separate user-scope file that only the user can read (mode 0600). It is never written to `claude-plugins.json`, `state.json`, `mcp-adapter.json`, or staged content.
+- [ ] **OPTST-03**: Option values in a project's files are ignored. A plugin installed in project scope uses the values of the user scope.
+- [ ] **OPTST-04**: No command output, notification, error, or debug line shows the value of a sensitive option.
+- [ ] **OPTST-05**: When a store cannot be read or holds a value that the plugin's schema refuses, the parts of the plugin that name the option are refused with a reason, and the file is left as it was.
+
+### Use of the values
+
+- [ ] **OPTUSE-01**: A plugin's hooks read a saved value in `CLAUDE_PLUGIN_OPTION_<KEY>` and in exec-form `${user_config.KEY}`, and a saved value wins over the declared default.
+- [ ] **OPTUSE-02**: Skills, commands, and agents get a saved non-sensitive value for `${user_config.KEY}`. A sensitive option stays the placeholder text of Claude Code.
+- [ ] **OPTUSE-03**: `$ARGUMENTS`, `$1`, a variable reference, or an embedded shell command inside a saved value reaches the model as plain text and never expands or runs.
+- [ ] **OPTUSE-04**: A plugin's MCP servers get saved non-sensitive values under pi-mcp-adapter and under Pi's built-in MCP.
+- [ ] **OPTUSE-05**: After a user changes a value and runs `/reload`, every component uses the new value, with no reinstall and no restart of Pi.
+
+### Secrets in MCP servers
+
+- [ ] **OPTSEC-01**: Under pi-mcp-adapter, a server that names a sensitive option connects with the saved secret, and the model can call its tools through the proxy tool.
+- [ ] **OPTSEC-02**: The secret of such a server is not in Pi's process environment, so the bash tool, another plugin's hook, and another MCP server cannot read it there.
+- [ ] **OPTSEC-03**: Under Pi's built-in MCP, a server that names a sensitive option connects with the saved secret.
+- [ ] **OPTSEC-04**: `list`, `info`, `disable`, `enable`, `update`, and `uninstall` treat a server registered in memory as they treat the plugin's other servers. An agent or a hook that names a tool of such a server either works or is reported.
+
+### Commands
+
+- [ ] **OPTCMD-01**: A user can set options at install with `--config KEY=VALUE`, once for each option.
+- [ ] **OPTCMD-02**: A `--config` key that the plugin does not declare, or a value that its schema refuses, is not saved. The plugin still installs, and the result says which value was not applied and why.
+- [ ] **OPTCMD-03**: A user can set options of an installed plugin with `/claude:plugin configure <plugin>@<marketplace> KEY=VALUE`. A refused key or value saves nothing and reports the reason, and options left out keep their values.
+- [ ] **OPTCMD-04**: Where no dialog can open, `configure` with no value lists each option as required or optional, sensitive or not, and set or not set.
+- [ ] **OPTCMD-05**: `info` shows which options of a plugin are set, and tab completion offers `configure`, the installed plugins that declare options, and their option keys.
+- [ ] **OPTCMD-06**: `--config` and `configure` accept a sensitive option. Phase research first checks whether Pi writes a typed line to its session file or input history. If it does, the maintainer decides before this is built.
+
+### Install without every value
+
+- [ ] **OPTREQ-01**: A plugin with a required option that has no value installs without `--partial`.
+- [ ] **OPTREQ-02**: When options are not set after an install, the result says how many, how many of them are required, and which command sets them.
+- [ ] **OPTREQ-03**: A hook or an MCP server that needs an unset required option is refused with a reason that names the option and `/claude:plugin configure`. The plugin's other parts work.
+
+### Dialog
+
+- [ ] **OPTDLG-01**: In the terminal, `/claude:plugin configure <plugin>@<marketplace>` opens a form that shows the title, description, and current value of each option.
+- [ ] **OPTDLG-02**: The form masks the input of a sensitive option and never shows a saved secret.
+- [ ] **OPTDLG-03**: The form checks each value against its declared type, limits, and fixed choices, and it accepts no empty value for a required option.
+- [ ] **OPTDLG-04**: In the terminal, the form opens on install when a required option has no default and no value, and on enable from the plugin browser when any option is not set.
+- [ ] **OPTDLG-05**: A user can cancel the form. Cancel saves nothing, and the install or enable that opened it stays done.
+- [ ] **OPTDLG-06**: The plugin browser has a Configure action for an installed plugin that declares options.
+
+### Lifecycle
+
+- [ ] **OPTLIFE-01**: The uninstall of a plugin's last installation deletes its saved values and secrets. They stay while the plugin is still installed in the other scope or while an install record cannot be read.
+- [ ] **OPTLIFE-02**: `update`, `reinstall`, `disable`, `enable`, `apply`, and `reset` keep the saved values and secrets.
+
+### Documents
+
+- [ ] **OPTDOC-01**: The README, the environment variable, hooks, MCP, and skills documents, and the output catalog describe how to set options, where values are stored, and each difference from Claude Code.
+
+## Verification
+
+Each requirement that a user can see needs a cucumber scenario that fails
+without the change. The secret requirements need a scenario that looks for the
+secret in Pi's environment and in every file the extension writes. The full
+gate passes on the final tree.
+
+## Future Requirements
+
+- The settings of a server inside an `.mcpb` bundle (`--config <server>.<key>=<value>`). No MCP implementation runs a bundle today.
+- An option inside a `${NAME:-default}` default (BACKLOG MCPOPTFALLBACK-01).
+- A form in RPC mode. Pi's `ctx.ui.input` cannot mask its text there.
+
+## Out of Scope
+
+| Feature | Reason |
+| ------- | ------ |
+| OS keychains | Pi gives extensions no keychain. Claude Code uses a plain credentials file where there is none. |
+| Values in project files | A cloned repository must not supply values to hooks and MCP servers (D-PO-01). |
+| `channels` options | `channels` is an unsupported component kind. |
+| Managed settings | This project has no managed settings. |
+| The values that Claude Code saved | This extension does not read Claude Code's own files in place. |
+| Rows in a `/config` panel | Pi has no such panel for extensions. |
+
+## Traceability
+
+| Requirement | Phase | Status |
+| ----------- | ----- | ------ |
+
+---
+
+_Requirements defined: 2026-12-26_
