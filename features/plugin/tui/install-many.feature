@@ -74,3 +74,49 @@ Feature: Plugin TUI install many
       """
     When the user presses "Escape Escape" in the plugin browser
     Then the plugin picker is closed without a duplicate notice
+
+  Scenario: One checked plugin shows its offer and loses its check after the install
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | app  | 1.0.0   |
+    Given the marketplace "tools" is added to the user scope
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Space i" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Install · 1 plugin
+      ○ app@tools
+      Status: available · Version: 1.0.0
+      Skills · supported
+      No description provided.
+      ⚠ Plugins can run code on your computer.
+      Install only plugins that you trust.
+      Scope: ( ) Project (this repository)  (x) User (all projects)
+      Configuration: (x) Base  ( ) Local
+      [ ] Partial (omit unsupported components)
+      [ ] Map model (Claude to Pi)
+      ❯ Install 1 plugin
+      """
+    When the user presses "Home Left End Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      No plugins to install. Ctrl+F shows installed and unavailable plugins.
+      ✓ Installed app in Project scope.
+      Changes applied. Reload now ^R
+      """
+    Then the plugin browser shows these hints:
+      """
+      Ctrl+F filters
+      ← → tabs · Esc close
+      """
+    Then the installation record of the project scope holds these plugins:
+      | id        | version | enabled |
+      | app@tools | 1.0.0   | true    |
+    When the user presses "Right Right Down Enter Enter" in the plugin browser
+    Then the plugin browser shows these boxes:
+      """
+      ❯ [ ] ○ app (available)  [user]
+      """
+    When the user presses "Escape Escape Escape" in the plugin browser
+    Then the plugin picker is closed without a duplicate notice

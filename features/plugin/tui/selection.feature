@@ -70,3 +70,87 @@ Feature: Plugin TUI selection
     When the user presses "Escape Escape Escape" in the plugin browser
     Then the plugin picker is closed without a duplicate notice
     Then the git host receives no request
+
+  Scenario: A click on the box checks a plugin and a click on its name marks it
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | app  | 1.0.0   |
+      | lint | 1.0.0   |
+    Given the marketplace "tools" is added to the project scope
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Space" in the plugin browser
+    When the user clicks "[ ]" in the plugin browser
+    Then the plugin browser shows these boxes:
+      """
+        [x] ○ app (available)  @tools  [project]
+      ❯ [x] ○ lint (available)  @tools  [project]
+      """
+    When the user clicks "app" in the plugin browser
+    Then the plugin browser shows these boxes:
+      """
+      ❯ [x] ○ app (available)  @tools  [project]
+        [x] ○ lint (available)  @tools  [project]
+      """
+    When the user clicks "app" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ app
+      Status:       ○ available
+      Marketplace:  tools
+      Version:      1.0.0
+      Components: Skills
+      ❯ Install
+      Info
+      """
+    When the user presses "Escape Escape" in the plugin browser
+    Then the plugin picker is closed without a duplicate notice
+
+  Scenario: Checked plugins stay checked behind a search, a filter and another tab
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | app  | 1.0.0   |
+      | kit  | 1.0.0   |
+      | old  | 1.0.0   |
+    Given the marketplace "tools" is added to the project scope
+    Given the user has run "/claude:plugin install old@tools --scope project"
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Space Down Space" in the plugin browser
+    When the user types "kit" in the plugin browser
+    When the user presses "Enter" in the plugin browser
+    Then the plugin browser marks the row "[x] ○ kit (available)  @tools  [project]"
+    Then the plugin browser shows these hints:
+      """
+      ↑ ↓ navigate · Space deselect · i install 2 (1 hidden) · Enter details · type to search
+      ← → tabs · Esc clear search
+      """
+    When the user presses "Escape Ctrl+F Down Space Escape" in the plugin browser
+    Then the plugin browser shows these hints:
+      """
+      i install 2 (2 hidden) · Ctrl+F filters
+      ← → tabs · Esc close
+      """
+    When the user presses "Ctrl+F Down Space Escape Right Enter Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ old
+      Status:       ◍ disabled
+      Marketplace:  tools
+      Scope:        project
+      Version:      1.0.0
+      Installed components: Skills
+      ❯ Enable plugin
+      Uninstall
+      Info
+      ✓ Disabled old.
+      Changes applied. Reload now ^R
+      """
+    When the user presses "Escape Left" in the plugin browser
+    Then the plugin browser shows these boxes:
+      """
+      ❯ [x] ○ app (available)  @tools  [project]
+        [x] ○ kit (available)  @tools  [project]
+      """
+    When the user presses "Escape" in the plugin browser
+    Then the plugin picker is closed without a duplicate notice
