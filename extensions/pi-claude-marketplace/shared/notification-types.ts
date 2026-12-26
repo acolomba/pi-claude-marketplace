@@ -325,7 +325,14 @@ export type Reason =
   | "workflow name taken"
   // D-SI-02 / WISO-04: a removal kept a workflow file, because another scope's
   // records claim it too.
-  | "workflow kept";
+  | "workflow kept"
+  // D-PO1-08: a saved option value does not fit its option. In the result of
+  // `/claude:plugin configure`, also a key that the plugin does not declare or
+  // a typed value that does not fit. `options not set` means a required option
+  // that has no value, and `unreadable` means that the saved values or the
+  // options of a record cannot be read. The keys ride the row's cause line,
+  // and no text repeats a value (D-PO1-09).
+  | "invalid options";
 
 /** Reasons that describe a content row rather than marketplace absence. */
 export type ContentReason = Exclude<

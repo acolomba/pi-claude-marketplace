@@ -128,6 +128,7 @@ const REASON_ENROLLMENT: Record<Reason, true> = {
   "workflow folder shared": true,
   "workflow name taken": true,
   "workflow kept": true,
+  "invalid options": true,
 };
 
 const STATUS_TOKEN_ENROLLMENT: Record<StatusToken, true> = {
@@ -238,7 +239,7 @@ const NOTIFICATION_KIND_ENROLLMENT: Record<
   "plugin-search": true,
 };
 
-test("OUT-08: Reason is the closed 87-entry reason set", () => {
+test("OUT-08: Reason is the closed 88-entry reason set", () => {
   // The set is append-only and its declared order is catalog-stable, so this
   // length is a tripwire: an additive drift has to be a deliberate bump made
   // here, in the same edit as the member. The MEMBERSHIP is pinned separately by
@@ -252,7 +253,7 @@ test("OUT-08: Reason is the closed 87-entry reason set", () => {
   const memberCount = Object.keys(REASON_ENROLLMENT).length;
 
   // assert
-  assert.strictEqual(memberCount, 87);
+  assert.strictEqual(memberCount, 88);
 });
 
 test("SNM-02: StatusToken is the closed 28-entry token set", () => {

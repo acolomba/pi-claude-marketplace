@@ -168,6 +168,7 @@ const REASONS = {
   "workflow folder shared": true,
   "workflow name taken": true,
   "workflow kept": true,
+  "invalid options": true,
 } as const satisfies Record<Reason, true>;
 
 const SEVERITIES = {

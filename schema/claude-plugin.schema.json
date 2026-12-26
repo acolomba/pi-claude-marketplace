@@ -190,7 +190,8 @@
                           "hook matcher mismatch",
                           "workflow folder shared",
                           "workflow name taken",
-                          "workflow kept"
+                          "workflow kept",
+                          "invalid options"
                         ]
                       }
                     },
@@ -370,7 +371,8 @@
                     "hook matcher mismatch",
                     "workflow folder shared",
                     "workflow name taken",
-                    "workflow kept"
+                    "workflow kept",
+                    "invalid options"
                   ]
                 }
               },
@@ -590,7 +592,8 @@
                           "hook matcher mismatch",
                           "workflow folder shared",
                           "workflow name taken",
-                          "workflow kept"
+                          "workflow kept",
+                          "invalid options"
                         ]
                       }
                     },
@@ -770,7 +773,8 @@
                     "hook matcher mismatch",
                     "workflow folder shared",
                     "workflow name taken",
-                    "workflow kept"
+                    "workflow kept",
+                    "invalid options"
                   ]
                 }
               },
@@ -1053,7 +1057,8 @@
                       "hook matcher mismatch",
                       "workflow folder shared",
                       "workflow name taken",
-                      "workflow kept"
+                      "workflow kept",
+                      "invalid options"
                     ]
                   }
                 },
@@ -1273,7 +1278,8 @@
                       "hook matcher mismatch",
                       "workflow folder shared",
                       "workflow name taken",
-                      "workflow kept"
+                      "workflow kept",
+                      "invalid options"
                     ]
                   }
                 },
@@ -1567,7 +1573,8 @@
                             "hook matcher mismatch",
                             "workflow folder shared",
                             "workflow name taken",
-                            "workflow kept"
+                            "workflow kept",
+                            "invalid options"
                           ]
                         }
                       },
@@ -1795,7 +1802,8 @@
                             "hook matcher mismatch",
                             "workflow folder shared",
                             "workflow name taken",
-                            "workflow kept"
+                            "workflow kept",
+                            "invalid options"
                           ]
                         }
                       },
@@ -1958,7 +1966,8 @@
               "hook matcher mismatch",
               "workflow folder shared",
               "workflow name taken",
-              "workflow kept"
+              "workflow kept",
+              "invalid options"
             ]
           }
         }
@@ -2289,7 +2298,8 @@
                     "hook matcher mismatch",
                     "workflow folder shared",
                     "workflow name taken",
-                    "workflow kept"
+                    "workflow kept",
+                    "invalid options"
                   ]
                 }
               },
@@ -2487,7 +2497,8 @@
                           "hook matcher mismatch",
                           "workflow folder shared",
                           "workflow name taken",
-                          "workflow kept"
+                          "workflow kept",
+                          "invalid options"
                         ]
                       }
                     },
@@ -2667,7 +2678,8 @@
                     "hook matcher mismatch",
                     "workflow folder shared",
                     "workflow name taken",
-                    "workflow kept"
+                    "workflow kept",
+                    "invalid options"
                   ]
                 }
               },

@@ -22,6 +22,8 @@ void ("source missing" satisfies FailureReason);
 void ("network unreachable" satisfies FailureReason);
 void ("authentication required" satisfies FailureReason);
 void ("unreadable" satisfies FailureReason);
+// D-PO1-08: invalid options has the group of unreadable
+void ("invalid options" satisfies FailureReason);
 void ("unparseable" satisfies FailureReason);
 void ("unreadable manifest" satisfies FailureReason);
 void ("invalid manifest" satisfies FailureReason);

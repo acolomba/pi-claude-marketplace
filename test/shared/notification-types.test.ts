@@ -194,6 +194,7 @@ const EXPECTED_REASONS = [
   "workflow folder shared",
   "workflow name taken",
   "workflow kept",
+  "invalid options",
 ] as const;
 
 const EXPECTED_STATUS_TOKENS = [
