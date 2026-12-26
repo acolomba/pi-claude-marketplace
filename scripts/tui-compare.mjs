@@ -535,236 +535,11 @@ function expandOffer(frame, line, context, changes) {
   });
 }
 
-function checkOfferSource(id, rows, description) {
-  if (id === "C6") {
-    assert.equal(rowText(description), "  東京 e\u0301 👩‍💻");
-  } else {
-    assert.equal(rowText(rows[6]), "    Skills · supported");
-    if (rows.length === 21) {
-      assert.equal(rowText(rows[7]), "    MCP servers · supported");
-    }
-  }
-}
-
-// A form with two free rows shows its whole Info, so the keys that scroll it go.
-const infoHint = {
-  entry: "install options",
-  label: "PgUp/PgDn info",
-  line: -1,
-  find: "PgUp/PgDn info · ",
-  before: "Esc back",
-};
-
-function revealLongOffer(frame, context, changes) {
-  const rows = frame.rows;
-  if (
-    !["C6", "I10"].includes(context.id) ||
-    !lacks(context.unshipped, "install options") ||
-    !(
-      (frame.columns === 60 && rows.length === 20) ||
-      (context.id === "I10" && frame.columns === 61 && rows.length === 21)
-    ) ||
-    rowText(rows.at(-3)) !== "  Info 1\u2013" + String(rows.length - 17) + " of 5" ||
-    rowText(rows.at(-13)) !== "    ⚠ Plugins can run code on your computer." ||
-    !changes.some((c) => c.control === "[ ] Map model (Claude to Pi)") ||
-    !changes.some((c) => c.control === "[ ] Partial (omit unsupported components)")
-  ) {
-    return;
-  }
-
-  const description = context.description;
-  checkOfferSource(context.id, rows, description);
-  const [first, second] = rows.splice(rows.length - 6, 2);
-  assert.equal(rowText(first) + rowText(second), "");
-  const support = structuredClone(first);
-  const label = context.id === "C6" ? "    Skills · supported" : "    MCP servers · supported";
-  for (const [i, c] of [...label].entries()) {
-    support.cells[i] = [c, ...blank.slice(1)];
-  }
-
-  const text = structuredClone(second);
-  if (context.id === "C6") {
-    text.cells = [blank, blank, ...description.cells.slice(0, -2)];
-  } else {
-    for (const [i, c] of [..."    No description provided."].entries()) {
-      text.cells[i] = [c, ...blank.slice(1)];
-    }
-  }
-
-  const inserted = frame.columns === 60 ? [support, text] : [text, second];
-  rows.splice(frame.columns === 60 ? 7 : 8, 0, ...inserted);
-  const [range] = rows.splice(rows.length - 3, 1, first);
-  const hint = applyControl(frame, infoHint, context);
-  assert.ok(hint);
-  changes.push(
-    {
-      ...context,
-      decision,
-      entry: "install options",
-      control: "Partial and Map model (long offer)",
-      row: frame.columns === 60 ? 8 : 9,
-      through: rows.length - 4,
-      shiftRows: 2,
-      removed: range,
-      inserted,
-    },
-    hint,
-  );
-}
-
-const agentCases = ["D9", "R11-agent", "R13-overflow", "R14-control", "R14-short", "R14-long"];
-
 // Text without a style, at the columns of a line of Info.
 function plainRow(text, columns) {
   const cells = Array(columns).fill(blank);
   cells.splice(0, text.length, ...[...text].map((glyph) => [glyph, ...blank.slice(1)]));
   return { wrapped: false, cells };
-}
-
-// The pin gives two rows of a short form to Partial and Map model. Without them
-// the next two lines of its own text fit: the companion and the description.
-function revealCompanion(frame, context, changes) {
-  const { rows, columns } = frame;
-  const compact = columns === 60 && rows.length === 20;
-  const at = compact ? 8 : 9;
-  if (
-    !lacks(context.unshipped, "install options") ||
-    !agentCases.includes(context.id) ||
-    !(compact || (columns === 61 && rows.length === 21)) ||
-    rowText(rows[7]) !== "    Agents · supported" ||
-    rowText(rows[at]) !== "    ⚠ Plugins can run code on your computer." ||
-    rowText(rows.at(-3)) !== "  Info 1\u2013" + String(at - 4) + " of 7" ||
-    !changes.some((c) => c.control === "[ ] Map model (Claude to Pi)") ||
-    !changes.some((c) => c.control === "[ ] Partial (omit unsupported components)")
-  ) {
-    return;
-  }
-
-  const inserted = [
-    "    {requires pi-subagents} Runtime requirement;",
-    "    installation can proceed.",
-    "    No description provided.",
-  ]
-    .slice(at - 8, at - 6)
-    .map((text) => plainRow(text, columns));
-  const free = rows.splice(rows.length - 6, 2);
-  assert.equal(free.map(rowText).join(""), "");
-  rows.splice(at, 0, ...inserted);
-  const removed = structuredClone(rows.at(-3));
-  if (compact) {
-    const last = rows.at(-3).cells["  Info 1\u2013".length];
-    assert.equal(last[0], "4");
-    last[0] = "6";
-  } else {
-    // The whole text is in view, so the range and its keys go.
-    rows.splice(-3, 1, free[0]);
-    const hint = applyControl(frame, infoHint, context);
-    assert.ok(hint);
-    changes.push(hint);
-  }
-
-  changes.push({
-    ...context,
-    decision,
-    control: "Partial and Map model (companion)",
-    entry: "install options",
-    row: at + 1,
-    through: rows.length - 4,
-    shiftRows: 2,
-    removed,
-    inserted,
-  });
-}
-
-const continuation = {
-  "C9-wrap": "│ ❯ Install",
-  "C9-join-wrap": "│ \u034f❯ Install",
-};
-
-function revealDescription(frame, context, changes) {
-  revealLongOffer(frame, context, changes);
-  const rows = frame.rows;
-  const wrapped = continuation[context.id];
-  const at = wrapped ? 8 : 7;
-  const rangeText = wrapped ? "  Info 1\u20134 of 5" : "  Info 1\u20133 of 4";
-  if (
-    !lacks(context.unshipped, "install options") ||
-    frame.columns !== 60 ||
-    rows.length !== 20 ||
-    rowText(rows[3]) !== "  ‹ Install · app" ||
-    rowText(rows[6]) !== "    Skills · supported" ||
-    rowText(rows[at]) !== "    ⚠ Plugins can run code on your computer." ||
-    rowText(rows[17]) !== rangeText ||
-    rowText(rows[19]) !== "  PgUp/PgDn info · Esc back · ? help" ||
-    !changes.some((c) => c.control === "[ ] Map model (Claude to Pi)") ||
-    !changes.some((c) => c.control === "[ ] Partial (omit unsupported components)")
-  ) {
-    return;
-  }
-
-  // Both hidden toggles free the last Info line and the normal gap.
-  // Take the continuation from the pinned detail immediately before the form.
-  const cells = Array(60).fill(blank);
-  if (wrapped) {
-    assert.equal(rowText(context.description), "  " + wrapped);
-    cells.splice(2, 58, ...context.description.cells.slice(0, -2));
-  } else {
-    const text = "    No description provided.";
-    cells.splice(0, text.length, ...[...text].map((glyph) => [glyph, ...blank.slice(1)]));
-  }
-
-  const [free] = rows.splice(15, 1);
-  assert.equal(rowText(free), "");
-  rows.splice(at, 0, { wrapped: false, cells });
-  const [range] = rows.splice(17, 1, free);
-  const hint = applyControl(frame, infoHint, context);
-  assert.ok(hint);
-  changes.push(
-    {
-      ...context,
-      decision,
-      control: "Partial and Map model (Info range)",
-      entry: "install options",
-      row: at + 1,
-      through: 16,
-      shiftRows: 1,
-      removed: range,
-      inserted: rows[at],
-    },
-    hint,
-  );
-}
-
-function spaceAboveWarning(frame, context, changes) {
-  const quote = continuation[context.id];
-  const wrapped = quote && rowText(frame.rows[8]) === "    " + quote;
-  const at = wrapped ? 9 : 8;
-  if (
-    lacks(context.unshipped, "install options") &&
-    ((frame.columns === 60 && frame.rows.length === 20) ||
-      (frame.columns === 61 &&
-        frame.rows.length === 21 &&
-        (wrapped ||
-          /^ {2}(?: {2}|❯ )Scope: \([ x]\) Project \(this repository\)$/u.test(
-            rowText(frame.rows[11]),
-          )))) &&
-    rowText(frame.rows[at]) === "    ⚠ Plugins can run code on your computer." &&
-    changes.some(({ control }) => control === "[ ] Map model (Claude to Pi)") &&
-    changes.some(({ control }) => control === "[ ] Partial (omit unsupported components)")
-  ) {
-    const [gap] = frame.rows.splice(frame.rows.length - 5, 1);
-    assert.equal(rowText(gap), "");
-    frame.rows.splice(at, 0, gap);
-    changes.push({
-      ...context,
-      decision,
-      control: "Partial and Map model (Info spacing)",
-      entry: "install options",
-      row: at + 1,
-      through: frame.rows.length - 4,
-      shiftRows: 1,
-    });
-  }
 }
 
 function stageNoOffers(frame, context, changes) {
@@ -1013,16 +788,6 @@ function alphabeticalSummary(frame, { id }, changes) {
   });
 }
 
-// The gap below the note about Partial goes with it. The free row lands above the footer.
-function omitNoteGap({ rows }, context, changes) {
-  const note = changes.find(({ control }) => control.startsWith("Install shows "));
-  if (note && !rowText(rows[note.row - 1])) {
-    rows.splice(rows.length - 3, 0, ...rows.splice(note.row - 1, 1));
-    const control = "Partial note (gap)";
-    changes.push({ ...context, decision, control, entry: "partial install", row: note.row });
-  }
-}
-
 // PBC-04: the pin does not say what a plugin depends on, so the line comes from the fixture.
 function nameDependencies({ columns, rows }, context, changes) {
   const [plugin] = cases.find((c) => c.id === context.id)?.fixture.plugins ?? [];
@@ -1137,16 +902,11 @@ function stageLocal(frame, tab, context, changes) {
     omitRow(frame, line, { entry }, context, changes);
   }
 
-  omitNoteGap(frame, context, changes);
-
   stageCatalog(frame, context, changes);
   stageDetails(frame, context, changes);
   stageNoOffers(frame, context, changes);
-  revealCompanion(frame, context, changes);
   nameDependencies(frame, context, changes);
   nameCompanion(frame, context, changes);
-  revealDescription(frame, context, changes);
-  spaceAboveWarning(frame, context, changes);
 
   for (const [line, row] of frame.rows.entries()) {
     const [, mark] =
@@ -1427,7 +1187,6 @@ function compareStep(scenario, index, left, right) {
     return { failure };
   }
 
-  const descriptionRow = { C6: 8, "C9-wrap": 9, "C9-join-wrap": 9 }[scenario.id];
   const context = {
     id: scenario.id,
     index,
@@ -1438,7 +1197,6 @@ function compareStep(scenario, index, left, right) {
     unstyled: !!scenario.unstyled,
     columns: scenario.columns,
     size: sizeKey(expected.snapshot),
-    description: left[index - 1]?.normalized.rows[descriptionRow],
   };
   return compareCells(expected.normalized, actual.normalized, context);
 }
@@ -1784,7 +1542,9 @@ const lengths = {
   "R11-dependent": 10,
   "R12-disabled": 8,
   "R13-overflow": 14,
-  D6: 6,
+  D6: 7,
+  "H1-partial": 17,
+  "H1-refused": 8,
   D7: 13,
   D8: 4,
   D9: 9,
@@ -1853,7 +1613,7 @@ const lengths = {
   P9: 24,
   P15: 15,
   "P15-mixed": 11,
-  P18: 16,
+  P18: 21,
   S1: 7,
   S2: 10,
   S3: 11,
@@ -3142,8 +2902,7 @@ if (mode === "--negative") {
       {
         status: "⊖ partially available",
         rows: [...note, "  Components: Skills", "", "    Install", "  ❯ Info"],
-        kept: ["  Components: Skills", "", "  ❯ Info"],
-        controls: ["Install", "Install shows what Partial will omit.", "Partial note (gap)"],
+        controls: [],
       },
       {
         status: "◌ remote",
@@ -3226,8 +2985,7 @@ if (mode === "--negative") {
     assert.equal(await next(remote), "Down");
     assert.equal(await next(remote, without("remote install")), undefined);
     const partial = ["  Status:       ⊖ partially available", "  ❯ Install", "    Info"];
-    assert.equal(await next(partial), "Down");
-    assert.equal(await next(partial, without("partial install")), undefined);
+    assert.equal(await next(partial), undefined);
     assert.equal(await next(["  Status:       ○ available", "  ❯ Install"]), undefined);
     assert.equal(await next(["  ❯ Update now", "    Uninstall"]), "Down");
     assert.equal(
@@ -3281,57 +3039,6 @@ if (mode === "--negative") {
       "      /claude:plugin fetch ghp@gits --scope project",
       "",
     ]);
-  });
-  test("a companion fills the two rows of a short form that later controls take", async () => {
-    for (const [columns, rows, last] of [
-      [60, 20, 4],
-      [61, 21, 5],
-    ]) {
-      const form = [
-        "  Plugins  Browse",
-        "",
-        "  ‹ Install · app",
-        "    ○ app@tools",
-        "    Status: available · Version: 1.0.0",
-        "    Skills · supported",
-        "    Agents · supported",
-        ...(columns === 61 ? ["    {requires pi-subagents} Runtime requirement;"] : []),
-        "    ⚠ Plugins can run code on your computer.",
-        "",
-        "    [ ] Partial (omit unsupported components)",
-        "    [ ] Map model (Claude to Pi)",
-        "  ❯ Install",
-      ];
-      const lines = [
-        ...form,
-        ...Array(rows - 4 - form.length).fill(""),
-        "  Info 1\u2013" + last + " of 7",
-        "  Enter select",
-        "  PgUp/PgDn info · Esc back · ? help",
-      ];
-      const context = { id: "D9", unshipped: everyName, step: {} };
-      const { frame: approved, changes } = staged(await draw(columns, rows, lines), context);
-      const texts = approved.rows.map(rowText);
-      const sentence = [
-        "    {requires pi-subagents} Runtime requirement;",
-        "    installation can proceed.",
-      ];
-      assert.deepEqual(texts.slice(8, columns === 60 ? 11 : 12), [
-        ...sentence,
-        ...(columns === 60 ? [] : ["    No description provided."]),
-        "    ⚠ Plugins can run code on your computer.",
-      ]);
-      assert.equal(texts.at(-3), columns === 60 ? "  Info 1\u20136 of 7" : "");
-      assert.equal(texts.length, rows);
-      assert.ok(changes.some((c) => c.control === "Partial and Map model (companion)"));
-      const later = staged(await draw(columns, rows, lines), {
-        ...context,
-        unshipped: without("install options"),
-      });
-      assert.equal(later.frame.rows.map(rowText)[columns === 60 ? 8 : 9], form.at(-5));
-      const other = staged(await draw(columns, rows, lines), { ...context, id: "I1" });
-      assert.ok(!other.frame.rows.map(rowText).includes("    installation can proceed."));
-    }
   });
   test("the line of dependencies comes from the fixture and hides no other row", async () => {
     const lines = ["  Plugins  Browse", "", "  ‹ Info", "    ○ app@tools [project]", "    Skills"];
@@ -3692,6 +3399,7 @@ if (mode === "--negative") {
       "Z3",
       "Z4",
       "Z5",
+      "H1",
       "J9",
       "G1",
       "G2",

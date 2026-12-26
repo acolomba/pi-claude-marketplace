@@ -176,6 +176,17 @@ const rowFaults = {
       (line) =>
         !/ (?:⊘ source missing|required option |\{requires |Runtime: |Dependencies: )/u.test(line),
     ),
+  "lost omission": (lines) => {
+    const sentence = / (?:Omitted: [^.]+\.|Some options are not set\.)/u;
+    const said = lines.findIndex((line) => sentence.test(line));
+    if (said >= 0) {
+      return lines.with(said, lines[said].replace(sentence, ""));
+    }
+
+    const row = lines.findIndex((line) => /^ +\u2296 (?:Hook|MCP server): /u.test(line));
+    assert.ok(row >= 0, "nothing is left out");
+    return lines.toSpliced(row, 1);
+  },
   "wrong total": (lines) =>
     lines.with(1, lines[1].replace(/Messages(?: \(\d+\+?\))?/u, "Messages (9)")),
   "lost sibling": (lines) => {
@@ -284,7 +295,7 @@ function alterRows(lines, fault) {
       break;
     case "stale offer": {
       const i = result.findIndex((line) => line.includes("Version:"));
-      result[i] = result[i].replace("1.0.0", "2.0.0");
+      result[i] = result[i].replace(/[12](?=\.0\.0)/u, (major) => (major === "1" ? "2" : "1"));
       break;
     }
 
@@ -531,6 +542,28 @@ async function alterScreen(world, fault, text) {
   return alterTerminal(tui, fault, text, observe);
 }
 
+async function changeLocalPlugins(root, fault) {
+  const file = path.join(root, "claude-plugins.local.json");
+  const config = await json(file);
+  const plugins = config.plugins;
+  if (fault === "wrong plugin key") {
+    plugins["other@tools"] = plugins["app@tools"];
+    delete plugins["app@tools"];
+  } else {
+    plugins["app@tools"].enabled = false;
+  }
+
+  await replace(file, config);
+}
+
+async function dropModel(root) {
+  const file = path.join(root, "agents", "pi-claude-marketplace-app-helper.md");
+  const agent = await readFile(file, "utf8");
+  const plain = agent.replace(/^model: .+\n/mu, "");
+  assert.notEqual(plain, agent, "no model");
+  await writeFile(file, plain);
+}
+
 async function inject(world, fault, text) {
   const root = world.scopeRoot(text.includes("user scope") ? "user" : "project");
   switch (fault) {
@@ -551,23 +584,13 @@ async function inject(world, fault, text) {
         path.join(world.scopeRoot("user"), "mcp-adapter.json"),
         path.join(world.scopeRoot("user"), "missing-server"),
       );
+    case "lost model":
+      return dropModel(root);
     case "double lock":
       return duplicateLock(world);
     case "wrong plugin key":
-    case "wrote other layer": {
-      const file = path.join(root, "claude-plugins.local.json");
-      const config = await json(file);
-      const plugins = config.plugins;
-      if (fault === "wrong plugin key") {
-        plugins["other@tools"] = plugins["app@tools"];
-        delete plugins["app@tools"];
-      } else {
-        plugins["app@tools"].enabled = false;
-      }
-
-      return replace(file, config);
-    }
-
+    case "wrote other layer":
+      return changeLocalPlugins(root, fault);
     case "write on cancel":
       await mkdir(root, { recursive: true });
       return replace(path.join(root, "claude-plugins.json"), {

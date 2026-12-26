@@ -363,6 +363,18 @@ const threeHeld = catalog(
   [app, lib, lintOffer].map((plugin) => held(project, false, plugin)),
 );
 
+/** Pi leaves out a hook and a server of this one. */
+const appInPart = {
+  ...app,
+  partial: true,
+  components: [
+    { kind: "Skills", state: "supported" },
+    { kind: "Hook: ConfigChange", state: "unsupported" },
+    { kind: "MCP server: live", state: "unsupported", reason: "ws" },
+  ],
+  reasons: ["unsupported mcp", "unsupported hooks"],
+};
+
 const half = catalog(offers.markets, offers.plugins, [held(user)]);
 const siblings = catalog([tools(user)], [app, { ...app, name: "lib" }]);
 const siblingsOfProject = catalog([tools(project)], [app, lib]);
@@ -746,24 +758,30 @@ cases.push(
     scopedDetail + " Enter Enter Back Back Back Right Enter End Back Exit",
     "Only Pi holds the read and acknowledges Down.",
   ),
+  route("D6", catalog([tools(project)], [appInPart]), "X Enter End Enter " + cancel),
+  // Beside `Update now` and `Reinstall` the pin has no room for the page of a partial
+  // plugin on a small screen, so it packs the facts. H1-partial ends before that page.
   route(
-    "D6",
+    "H1-partial",
+    catalog([tools(project)], [appInPart]),
+    form + " End Enter Up Up Space End Back Back Right Right Right Enter Back Exit",
+    "Only the shared scenario installs and compares the result.",
+  ),
+  route(
+    "H1-refused",
     catalog(
       [tools(project)],
       [
         {
           ...app,
           partial: true,
-          components: [
-            { kind: "Skills", state: "supported" },
-            { kind: "Hook: ConfigChange", state: "unsupported" },
-            { kind: "MCP server: live", state: "unsupported", reason: "ws" },
-          ],
-          reasons: ["unsupported mcp", "unsupported hooks"],
+          components: appInPart.components.slice(0, 2),
+          reasons: ["unsupported hooks"],
         },
       ],
     ),
-    form + " " + cancel,
+    form + " End Enter Back Back Exit",
+    "Only Pi counts the attempts to lock the scope.",
   ),
   route(
     "D7",
@@ -790,7 +808,7 @@ cases.push(
       ],
     ),
     "X Enter End Enter " + cancel,
-    "The form of the pin has two more choices, so only the shared scenario compares its lines.",
+    "The form of the pin names the MCP implementation, so only the shared scenario compares its lines.",
   ),
   route(
     "D9-state",
@@ -1351,19 +1369,16 @@ cases.push(
     "X Right Right Enter Enter PgDn PgDn Home Back Back Exit",
     "The prototype skips plugins where the next page has room for fewer, so only Pi pages through such a list.",
   ),
-  route(
-    "P18",
-    described(numberedWords(500)),
-    [
-      "X Enter End Enter",
-      pointer("wheel up", undefined, true),
-      pointer("wheel down"),
-      ...arrowCell("↓"),
-      ...drag("end"),
-      "PgUp PgDn Back Back Exit",
-    ],
-    "The install form of the prototype has two more choices, so only Pi scrolls the Info there.",
-  ),
+  route("P18", described(numberedWords(500)), [
+    "X Enter End Enter",
+    pointer("wheel up", undefined, true),
+    pointer("wheel down"),
+    ...arrowCell("↓"),
+    ...drag("end"),
+    "PgUp PgDn Back Up Enter",
+    pointer("wheel down"),
+    "PgDn Back Back Exit",
+  ]),
   route("T2", searchable, [
     "X Right Right Enter Enter",
     typed("code review app"),
@@ -2534,6 +2549,16 @@ const branches = [
     "Clearing a zero-match filter restores the choices and the row",
     [["F19", [], 22, "lost focus"]],
   ],
+  [
+    "install-partial",
+    "Partial names what it omits and installs the rest",
+    [["H1-partial", [], 17, "lost omission"]],
+  ],
+  [
+    "install-partial",
+    "Install without Partial starts no command",
+    [["H1-refused", [], 14, "double lock"]],
+  ],
   ["plugin-info", "Info shows which components Pi leaves out", [["D6", [], 12, "false support"]]],
   [
     "plugin-info",
@@ -2802,7 +2827,7 @@ function profilesOf(id) {
     return ["builtin"];
   }
 
-  return ["R6", "I10", "D6", "D9-variables", "J9-broken"].includes(id)
+  return ["R6", "I10", "D6", "D9-variables", "H1-partial", "J9-broken"].includes(id)
     ? ["adapter", "builtin"]
     : ["adapter"];
 }

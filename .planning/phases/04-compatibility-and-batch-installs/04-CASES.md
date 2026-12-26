@@ -27,8 +27,6 @@ Each plan adds its own rows.
 
 | Entry | What it hides | Ends with |
 | --- | --- | --- |
-| `partial install` | `Install` and `Install shows what Partial will omit.` with its gap, on the page of a partially available plugin | 04-02 |
-| `install options` | `[ ] Partial (omit unsupported components)`, `[ ] Map model (Claude to Pi)`, and the repairs of a form with two rows less | 04-02 |
 | `remote install` | `Install` on the page of a remote plugin | 04-03 |
 | `selection` | The boxes, their four columns, `Space select`, and the repairs of names, descriptions and markets | 04-04 |
 | `selected plugins` | The row `Selected plugins (N)` of an install form, with any number | 04-05 |
@@ -57,8 +55,8 @@ These rules have no end, because each is a decided difference. They come from [0
 | Row | End | What the browser says |
 | --- | --- | --- |
 | `installed`, also with `already installed` or `dependency promoted`, and `disabled` with `installs disabled` | `installed` | As before |
-| `partially-installed` | `partial`, with the reasons that name an omission: `lsp`, `unsupported component`, `unsupported hooks`, `unsupported mcp`, `options not set` | A success. 04-02 adds the text that names the omissions |
-| `partially-available` | `needs-partial` | The raw text of the command until Partial ships in 04-02 |
+| `partially-installed` | `partial`, with the reasons that name an omission: `lsp`, `unsupported component`, `unsupported hooks`, `unsupported mcp`, `options not set` | A success that says `Omitted: <reasons>.` and, for `options not set`, `Some options are not set.` The other reasons stay notes |
+| `partially-available` | `needs-partial` | The browser reads the offer again and stays on the form, with the choices of the user, Info from its first line, and `<name> needs Partial.` |
 | `unavailable` | `unavailable` | `This plugin is unavailable and cannot be installed.` Info has the place of the form, and the message has no Retry |
 | `failed` | `failed` | As before |
 | Any other | none | As before |
