@@ -276,10 +276,16 @@
     {
       "id": "plugin.behavior.dependency-in-another-marketplace",
       "capability": "Installs a dependency from another marketplace only when the marketplace of the plugin names that one in `allowCrossMarketplaceDependenciesOn`.",
-      "state": "shipped",
+      "state": "shipped-with-limit",
       "scenarios": [
         "features/plugin/cross-scope-install.feature :: Installing a plugin into the project scope declares the user-scope marketplace of its dependency in the project's base config",
         "features/plugin/install-dependencies.feature :: Installing a plugin whose disabled dependency comes from a marketplace its own marketplace does not allow fails as cross-marketplace and keeps the dependency disabled"
+      ],
+      "limits": [
+        {
+          "text": "When `plugin.json` names the dependency, Claude Code installs the plugin and then does not load it. Here the install is refused.",
+          "requirement": "PLDG-09"
+        }
       ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/plugins/dependencies#depend-on-a-plugin-from-another-marketplace"

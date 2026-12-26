@@ -111,7 +111,10 @@
     "plugin.behavior.dependency-in-another-marketplace": {
       "research": [
         "Y-02"
-      ]
+      ],
+      "seed": "shipped",
+      "now": "shipped-with-limit PLDG-09",
+      "reason": "The documentation of dependencies says that the install completes."
     },
     "plugin.behavior.dependency-starts-enabled": {
       "research": [

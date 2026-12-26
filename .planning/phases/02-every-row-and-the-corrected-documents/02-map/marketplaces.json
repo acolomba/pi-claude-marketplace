@@ -55,7 +55,7 @@
         "K-05"
       ],
       "seed": "shipped",
-      "now": "shipped-with-limit D-PS-16",
+      "now": "shipped-with-limit D-PS-16 PCMD-04",
       "reason": "The seed called K-05 shipped. D-PS-16 says that the extension is stricter: Claude Code reports the error only in validate, loads the catalog, and takes the first entry. The row names that decision as the reason of the limit."
     },
     "marketplace.behavior.reserved-names": {
@@ -100,7 +100,8 @@
       ],
       "seed": "open PMNF-01",
       "now": "shipped",
-      "reason": "The seed took E-08 for the whole field. The description of the entry itself is shown by search, list, and info (trials of list and info gave the field). Only the fall back to plugin.json is missing, which is the row entry-display-fields-win and the row manifest.plugin.description."
+      "reason": "The seed took E-08 for the whole field. The description of the entry itself is shown by search, list, and info (trials of list and info gave the field). Only the fall back to plugin.json is missing, which is the row entry-display-fields-win and the row manifest.plugin.description.",
+      "thin": "Shown in `search` only. `info` and `list` rest on a trial."
     },
     "marketplace.entry.displayName": {
       "research": [
@@ -150,7 +151,8 @@
       "research": [
         "MF-03",
         "E-07"
-      ]
+      ],
+      "thin": "Shown only for a plugin that is the root of the marketplace."
     },
     "marketplace.entry.source": {
       "research": [
@@ -162,7 +164,7 @@
       "research": [
         "E-03"
       ],
-      "thin": "No scenario writes `strict: true`. Two show the default, and one shows that `strict: false` refuses what the default allows."
+      "thin": "No scenario writes `strict: true`. Two show the default, and one shows that `strict: false` refuses what the default allows. Added paths are shown for `commands` only."
     },
     "marketplace.entry.strict.false": {
       "research": [
@@ -178,7 +180,8 @@
       "research": [],
       "seed": "shipped",
       "now": "shipped-with-limit PLDG-07 PLDG-09",
-      "reason": "The seed called the row shipped. The version of the entry goes through the same resolution as the version of plugin.json, so it has the two limits of the row manifest.plugin.version."
+      "reason": "The seed called the row shipped. The version of the entry goes through the same resolution as the version of plugin.json, so it has the two limits of the row manifest.plugin.version.",
+      "thin": "No scenario shows that users keep the version while the one in the entry stays the same."
     },
     "marketplace.field.$schema": {
       "research": [
@@ -188,7 +191,10 @@
     "marketplace.field.allowCrossMarketplaceDependenciesOn": {
       "research": [
         "K-12"
-      ]
+      ],
+      "seed": "shipped",
+      "now": "shipped-with-limit PLDG-09",
+      "reason": "The documentation of dependencies says that the install completes."
     },
     "marketplace.field.description": {
       "research": [

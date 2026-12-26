@@ -28,7 +28,7 @@ This page is generated from the ledger files under `parity/`. To change it, edit
 | [Hook input](hook-input.md) | 15 | 26 | 0 | 0 | 1 | 0 | 23 |
 | [Hook output](hook-output.md) | 54 | 24 | 0 | 0 | 0 | 0 | 17 |
 | [The plugin manifest](manifest.md) | 32 | 5 | 0 | 0 | 2 | 0 | 20 |
-| [Marketplaces](marketplaces.md) | 51 | 11 | 0 | 0 | 1 | 0 | 31 |
+| [Marketplaces](marketplaces.md) | 51 | 12 | 0 | 0 | 1 | 0 | 30 |
 | [MCP servers](mcp-servers.md) | 31 | 10 | 0 | 1 | 1 | 0 | 17 |
-| [Components and options of a plugin](plugin-components.md) | 15 | 17 | 0 | 0 | 5 | 0 | 10 |
+| [Components and options of a plugin](plugin-components.md) | 15 | 18 | 0 | 0 | 5 | 0 | 9 |
 | [Skills](skills.md) | 28 | 5 | 0 | 2 | 1 | 0 | 26 |

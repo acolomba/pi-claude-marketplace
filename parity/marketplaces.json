@@ -93,16 +93,19 @@
       "scenarios": [
         "features/marketplace/submodules.feature :: Adding a marketplace fetches only the submodule that holds its plugin",
         "features/marketplace/submodules.feature :: A root plugin whose files name no path inside a submodule fetches none",
-        "features/plugin/install-dependencies.feature :: Installing a plugin installs its path-source dependency from the marketplace tag that its version constraint selects, not from a later marketplace commit (TAGS-01, TAGS-03)",
-        "features/marketplace/hosted-relative-entry.feature :: Installing a plugin that a hosted catalog lists by a relative path fails as unavailable with an unsupported source"
+        "features/plugin/install-dependencies.feature :: Installing a plugin installs its path-source dependency from the marketplace tag that its version constraint selects, not from a later marketplace commit (TAGS-01, TAGS-03)"
       ],
       "limits": [
         {
-          "text": "Claude Code keeps a copy of the plugin for each version. Here the plugin runs from the clone of the marketplace, so an update of the marketplace changes the scripts and the other files that the plugin's components call, before anybody updates the plugin.",
+          "text": "For a marketplace from a git repository, Claude Code keeps a copy of the plugin for each version. Here the plugin runs from the clone of the marketplace, so an update of the marketplace changes the scripts and the other files that the plugin's components call, before anybody updates the plugin.",
           "requirement": "PLDG-07"
         },
         {
           "text": "A source of `\".\"` alone is refused as an unsupported source. `\"./\"` works.",
+          "requirement": "PLDG-07"
+        },
+        {
+          "text": "A source such as `plugins/formatter`, with no `./`, is taken as a repository on GitHub. Claude Code refuses it.",
           "requirement": "PLDG-07"
         }
       ],
@@ -111,7 +114,7 @@
     },
     {
       "id": "marketplace.behavior.repeated-plugin-name",
-      "capability": "Reports an error for a catalog that lists two plugins with one name, when the author checks it with `claude plugin validate`.",
+      "capability": "Treats a catalog that lists two plugins with one name as wrong, and says so to its author.",
       "state": "shipped-with-limit",
       "scenarios": [
         "features/marketplace/add.feature :: Adding a marketplace whose manifest names one plugin twice fails as invalid manifest"
@@ -120,6 +123,10 @@
         {
           "text": "Claude Code still loads such a catalog and installs the first of the two. Here the whole catalog is refused, for the user too, until the author gives each plugin its own name.",
           "decision": "D-PS-16"
+        },
+        {
+          "text": "There is no `validate` command yet, so the author sees the error only when somebody adds or reads the marketplace.",
+          "requirement": "PCMD-04"
         }
       ],
       "claudeCode": "2.1.358",
@@ -168,15 +175,16 @@
     },
     {
       "id": "marketplace.behavior.submodules-of-a-plugin",
-      "capability": "Fetches the git submodules of a plugin that has a repository of its own, so that a component inside one works. A plugin pinned with `sha` gets none.",
+      "capability": "Fetches the git submodules of a plugin that has a repository of its own, so that a component inside one works. A plugin pinned with `sha`, or one that is a folder of a repository (`git-subdir`), gets none.",
       "state": "shipped",
       "scenarios": [
         "features/plugin/submodules.feature :: Installing a plugin from a url source whose repository has submodules offers the skills inside them",
         "features/plugin/submodules.feature :: Installing a plugin from a github source whose repository has submodules offers the skills inside them",
-        "features/plugin/submodules.feature :: A plugin pinned to a commit installs without its submodules, as Claude Code's commit path does"
+        "features/plugin/submodules.feature :: A plugin pinned to a commit installs without its submodules, as Claude Code's commit path does",
+        "features/plugin/submodules.feature :: A git-subdir plugin installs without the submodules of its repository"
       ],
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/plugins/marketplace-reference#plugin-sources"
+      "source": "binary:--recurse-submodules"
     },
     {
       "id": "marketplace.entry.category",
@@ -199,11 +207,12 @@
     },
     {
       "id": "marketplace.entry.dependencies",
-      "capability": "Lists the plugins that the plugin needs, for a plugin whose own `plugin.json` does not say it.",
+      "capability": "Lists the plugins that the plugin needs, for a plugin that has no `plugin.json`.",
       "state": "shipped",
       "scenarios": [
         "features/plugin/enable.feature :: Enabling a git-source plugin whose installed copy has no manifest enables the dependency its marketplace entry declares"
       ],
+      "note": "When the plugin has a `plugin.json`, the list of the entry is ignored here, also when `plugin.json` names no dependency. Nobody has checked yet what Claude Code does then.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/plugins/marketplace-reference#plugin-entries"
     },
@@ -418,10 +427,16 @@
     {
       "id": "marketplace.field.allowCrossMarketplaceDependenciesOn",
       "capability": "Names other marketplaces from which a plugin of this catalog may bring in a dependency. A dependency from any other marketplace is not installed for it, and the plugin does not work without it.",
-      "state": "shipped",
+      "state": "shipped-with-limit",
       "scenarios": [
         "features/plugin/install-dependencies.feature :: Installing a plugin whose disabled dependency comes from a marketplace its own marketplace does not allow fails as cross-marketplace and keeps the dependency disabled",
         "features/marketplace/add.feature :: Adding a marketplace installs the missing dependency of an installed plugin that it offers"
+      ],
+      "limits": [
+        {
+          "text": "When `plugin.json` names the dependency, Claude Code installs the plugin and then does not load it. Here the install is refused.",
+          "requirement": "PLDG-09"
+        }
       ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/plugins/marketplace-reference#top-level-fields"
@@ -480,7 +495,7 @@
       ],
       "limits": [
         {
-          "text": "A name that breaks the rule, for example with a space, is accepted by `marketplace add`, and no plugin of that marketplace can then be installed. Claude Code refuses a name with a space at the add.",
+          "text": "A name that breaks the rule, for example with a space, is accepted by `marketplace add`, and no plugin of that marketplace can then be installed. Claude Code refuses such a name at the add.",
           "requirement": "PLDG-07"
         }
       ],
@@ -501,7 +516,7 @@
       "capability": "Lists the plugins of the marketplace. Each entry is checked on its own, so one bad entry does not stop the others.",
       "state": "open",
       "requirement": "PMNF-04",
-      "note": "The list itself works. One field of a wrong type in one entry still refuses the whole catalog, unless that field is `dependencies`.",
+      "note": "The list itself works. A `name`, `version`, `description`, `defaultEnabled`, or `mcpServers` of a wrong type in one entry still refuses the whole catalog.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/plugins/marketplace-reference#top-level-fields"
     },

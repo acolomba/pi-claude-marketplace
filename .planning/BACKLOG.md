@@ -6249,3 +6249,11 @@ Noted 2026-12-26 (PR #393, D-BND-01, D-BND-02). The npm package now holds prebui
 Noted 2026-12-26 (D-CPR-03, moved here from the closed seed SEED-261212-hfz). pi-subagents 0.91 removed the prompt catalog of agents, so the `advertise: true` that `bridges/agents/frontmatter.ts` writes into each generated agent file (D-CF4-14) has no effect. The parent model finds a bridged agent only through `subagent_agents`. Open: drop the field and amend D-CF4-14, or keep it.
 
 **When to pick up:** with the next change to the generated agent files.
+
+## BAREPLUGINSRC-01: a catalog entry with a path that lacks `./` is cloned from GitHub
+
+Noted 2026-12-26 (parity-ledger, Phase 2, second reading of the marketplace rows). The `source` of a plugin entry may be a text only when it is a relative path that starts with `./`. Claude Code refuses another text with `Invalid string: must start with "./"`. `parsePluginSource` in `domain/source.ts` reads `plugins/formatter` as the GitHub repository `plugins/formatter`, and `classifySourceSupport` in `domain/plugin-resolver.ts` accepts that kind. So an author who forgets the `./` makes the install clone a repository of somebody else. The parse was run, and such an install was not.
+
+The fix refuses a text source of a plugin entry that is not a relative path. An object source `{"source": "github", "repo": "owner/repo"}` stays as it is, and so does `marketplace add owner/repo`.
+
+**When to pick up:** before the next release, because it can bring in code that the author never chose.
