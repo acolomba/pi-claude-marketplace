@@ -7765,19 +7765,24 @@ describe("the options of an installation", () => {
     );
   });
 
+  /** An offer whose left-out servers take more rows than Info has at 60 columns and 20 rows. */
+  const longInfo = {
+    name: "fmt",
+    status: "partially-available",
+    componentsResolved: true,
+    components: {
+      mcp: Array.from({ length: 12 }, (_, index) => ({
+        name: "plugin:fmt:s" + String(index),
+        unsupportedFeature: "ws",
+      })),
+    },
+  } as const;
+
   test("TUI-S83: a click still finds the options after a page key moved a long Info", async () => {
     // arrange
-    const lost = Array.from({ length: 12 }, (_, index) => ({
-      name: "plugin:fmt:s" + String(index),
-      unsupportedFeature: "ws",
-    }));
-    const info = {
-      name: "fmt",
-      status: "partially-available",
-      componentsResolved: true,
-      components: { mcp: lost },
-    } as const;
-    const view = setup([market([partial])], { perform: () => Promise.resolve(outcome({ info })) });
+    const view = setup([market([partial])], {
+      perform: () => Promise.resolve(outcome({ info: longInfo })),
+    });
     view.terminal.columns = 60;
     view.terminal.rows = 20;
     const before = await view.press(enter, enter);
@@ -7795,6 +7800,26 @@ describe("the options of an installation", () => {
       "❯ " + modelRow.replace("[ ]", "[x]"),
       "Install",
     ]);
+  });
+
+  test("PBL-01: the first choice of a form keeps the place in a long Info", async () => {
+    // arrange
+    const view = setup([market([partial])], {
+      perform: () => Promise.resolve(outcome({ info: longInfo })),
+    });
+    view.terminal.columns = 60;
+    view.terminal.rows = 20;
+    await view.press(enter, enter);
+    const moved = view.key(pageDown);
+
+    // act
+    view.key(down);
+    const first = view.key(up);
+
+    // assert
+    assert.match(first, /\n❯ Configuration: /u);
+    assert.doesNotMatch(moved, /\nInfo 1\u2013/u);
+    assert.equal(/\nInfo .+/u.exec(first)?.[0], /\nInfo .+/u.exec(moved)?.[0]);
   });
 
   test("PBL-03: the install runs once Partial is on", async () => {

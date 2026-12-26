@@ -2252,8 +2252,9 @@ export class PluginBrowser {
   }
   private moveTo(index: number, delta = 0): void {
     this.focus(index, delta);
-    // The heading above the first box of Filters shows with that box.
-    if (this.isOnFirst()) {
+    // The heading above the first box of Filters shows with that box. The offset
+    // of a form belongs to its Info, which only a page key and the wheel move.
+    if (this.isOnFirst() && !this.isText()) {
       this.position.offset = 0;
     }
   }
