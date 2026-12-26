@@ -365,3 +365,44 @@ Feature: MCP server saved options
       | builtin | 3    | tool result | tool_search returned: Loaded 1 tool. They are available from your next call:\n- mcp__plugin_demo_tagged__echo: Echoes the text it is given. |
       | builtin | 3    | assistant   | tool call mcp__plugin_demo_tagged__echo {"text":"ping"}                                                                                     |
       | builtin | 3    | tool result | mcp__plugin_demo_tagged__echo returned: [][${PI_CLAUDE_MARKETPLACE_OPTION_dfe5a3203c6b2152}]:echo:ping                                      |
+
+  @adapter-only
+  Scenario: A server keeps the old option value until the reload when the new one does not fit (D-PO1-06)
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {
+        "name": "demo",
+        "version": "1.0.0",
+        "userConfig": {
+          "count": { "type": "number", "title": "Count", "description": "The count.", "default": 3 }
+        }
+      }
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".mcp.json" with these stub mcp servers:
+      """
+      {"mcpServers": {"tagged": {"stub": {"env": {"STUB_TAG": "count-${user_config.count}"}}}}}
+      """
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope user", which did not fail
+    Given the user has run "/claude:plugin configure demo@fixtures count=5", which did not fail
+    Given pi runs with the scripted model and these companions:
+      | companion      |
+      | pi-mcp-adapter |
+    Given pi-mcp-adapter has listed the tools of the stub mcp server "tagged" of the plugin "demo"
+    Given the user has reloaded pi
+    Given the user has edited the "claude-plugins.json" file of the user scope by hand to hold these saved options of the plugin "demo@fixtures":
+      """
+      { "count": "many" }
+      """
+    Given the user has run "/claude:plugin marketplace list", which did not fail
+    Given the scripted model plays these steps:
+      | reply | tool | arguments                                                           |
+      |       | mcp  | {"tool": "mcp__plugin_demo_tagged__echo", "args": {"text": "ping"}} |
+      | Done. |      |                                                                     |
+    When the user prompts "call the stub"
+    Then the model receives these calls:
+      | call | role        | text                                                                          |
+      | 1    | user        | call the stub                                                                 |
+      | 2    | user        | call the stub                                                                 |
+      | 2    | assistant   | tool call mcp {"tool":"mcp__plugin_demo_tagged__echo","args":{"text":"ping"}} |
+      | 2    | tool result | mcp returned: count-5:echo:ping                                               |

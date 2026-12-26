@@ -494,3 +494,136 @@ test("D-PO1-03: each apply reads the saved values again, so a changed value arri
   });
   assert.deepStrictEqual(scope.savedReads, [scope.agentDir, scope.agentDir]);
 });
+
+// `alpha` of both scopes declares `count`, whose saved value fits, and the
+// required `team`, which has a saved value.
+async function seedCounted(scope: OptionScope): Promise<void> {
+  const alpha = optionsRecord("/plugins/alpha", true, {
+    count: option({ type: "number", default: 3 }),
+    team: option({ required: true }),
+  });
+  await seedState(
+    scope.userRoot,
+    stateFor("user", "/marketplaces/catalog", {
+      alpha,
+      beta: optionsRecord("/plugins/beta", true, { mode: option({ default: "fast" }) }),
+    }),
+  );
+  await seedState(
+    scope.projectRoot,
+    stateFor("project", "/project/marketplaces/catalog", { alpha }),
+  );
+  await seedSavedOptions(scope, { "alpha@catalog": { count: 5, team: "blue" } });
+}
+
+function countedNames(scope: "user" | "project"): { count: string; team: string } {
+  return {
+    count: ownedName(scope, "catalog", "alpha", "count"),
+    team: ownedName(scope, "catalog", "alpha", "team"),
+  };
+}
+
+test("D-PO1-06: the apply after a command keeps the variables of options that lost their usable values in both scopes, and the next load removes them", async (t) => {
+  // arrange
+  const scope = await createOptionScope(t, "left");
+  await seedCounted(scope);
+  const optionVariables = createPluginOptionVariables(scope.deps);
+  await optionVariables.applyForLoad(scope.cwd, true);
+  await seedSavedOptions(scope, { "alpha@catalog": { count: "many" } });
+  const user = countedNames("user");
+  const project = countedNames("project");
+  const beta = ownedName("user", "catalog", "beta", "mode");
+
+  // act
+  await optionVariables.applyAgain();
+  const afterCommand = { ...scope.env };
+  await optionVariables.applyAgain();
+  const afterNextCommand = { ...scope.env };
+  await optionVariables.applyForLoad(scope.cwd, true);
+
+  // assert
+  const left = {
+    [user.count]: "5",
+    [user.team]: "blue",
+    [beta]: "fast",
+    [project.count]: "5",
+    [project.team]: "blue",
+    PI_CLAUDE_MARKETPLACE_OPTIONS: [
+      `user:${beta}`,
+      `user:${user.count}`,
+      `user:${user.team}`,
+      `project:${project.count}`,
+      `project:${project.team}`,
+    ].join(","),
+  };
+  assert.deepStrictEqual([afterCommand, afterNextCommand], [left, left]);
+  assert.deepStrictEqual(scope.env, {
+    [beta]: "fast",
+    PI_CLAUDE_MARKETPLACE_OPTIONS: `user:${beta}`,
+  });
+});
+
+test("D-PO1-06: before any load, the apply after a command keeps such a variable, and a new start of the extension removes it", async (t) => {
+  // arrange
+  const scope = await createOptionScope(t, "left-start");
+  await seedCounted(scope);
+  const optionVariables = createPluginOptionVariables(scope.deps);
+  await optionVariables.applyUserScope();
+  await seedSavedOptions(scope, { "alpha@catalog": { count: "many", team: "blue" } });
+  const { count, team } = countedNames("user");
+
+  // act
+  await optionVariables.applyAgain();
+  const afterCommand = [scope.env[count], scope.env[team]];
+  await createPluginOptionVariables(scope.deps).applyUserScope();
+
+  // assert
+  assert.deepStrictEqual(
+    [afterCommand, [scope.env[count], scope.env[team]]],
+    [
+      ["5", "blue"],
+      [undefined, "blue"],
+    ],
+  );
+});
+
+test("D-PO1-06: the apply after a command adds no variable for an option that never had a usable value", async (t) => {
+  // arrange
+  const scope = await createOptionScope(t, "never-set");
+  await seedCounted(scope);
+  await seedSavedOptions(scope, { "alpha@catalog": { count: "many" } });
+  const beta = ownedName("user", "catalog", "beta", "mode");
+  const optionVariables = createPluginOptionVariables(scope.deps);
+
+  // act
+  await optionVariables.applyAgain();
+
+  // assert
+  assert.deepStrictEqual(scope.env, {
+    [beta]: "fast",
+    PI_CLAUDE_MARKETPLACE_OPTIONS: `user:${beta}`,
+  });
+});
+
+test("D-PO1-06: the apply after a command removes the variables of a disabled plugin at once, a value that does not fit included", async (t) => {
+  // arrange
+  const scope = await createOptionScope(t, "left-disabled");
+  await seedCounted(scope);
+  const optionVariables = createPluginOptionVariables(scope.deps);
+  await optionVariables.applyUserScope();
+  await seedState(
+    scope.userRoot,
+    stateFor("user", "/marketplaces/catalog", {
+      alpha: optionsRecord("/plugins/alpha", false, {
+        count: option({ type: "number", default: 3 }),
+      }),
+    }),
+  );
+  await seedSavedOptions(scope, { "alpha@catalog": { count: "many" } });
+
+  // act
+  await optionVariables.applyAgain();
+
+  // assert
+  assert.deepStrictEqual(scope.env, {});
+});

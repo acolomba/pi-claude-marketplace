@@ -207,10 +207,17 @@ const OPTION_LEDGER_ENTRY = /^(?:user|project):\w+$/;
 /**
  * What one apply does with one scope's option variables: `fresh` replaces the
  * scope's names with the pairs read from its state, `keep` leaves its names and
- * their values as they are, and `remove` deletes them (D-PG10-23).
+ * their values as they are, and `remove` deletes them (D-PG10-23). A `fresh`
+ * outcome may name variables to `leave` (D-PO1-06): each one that this
+ * extension set before keeps its value and its ledger entry, and any other adds
+ * nothing. `variables` holds none of them.
  */
 export type OptionScopeOutcome =
-  | { readonly kind: "fresh"; readonly variables: readonly (readonly [string, string])[] }
+  | {
+      readonly kind: "fresh";
+      readonly variables: readonly (readonly [string, string])[];
+      readonly leave?: readonly string[];
+    }
   | { readonly kind: "keep" }
   | { readonly kind: "remove" };
 
@@ -280,12 +287,18 @@ function scopeLedgerChange(
       return { remove: [], set: [], entries: priorNames.map((name) => `${scope}:${name}`) };
     case "remove":
       return { remove: priorNames, set: [], entries: [] };
-    case "fresh":
+    case "fresh": {
+      const leave = new Set(outcome.leave);
+      const names = [
+        ...outcome.variables.map(([name]) => name),
+        ...priorNames.filter((name) => leave.has(name)),
+      ];
       return {
-        remove: priorNames,
+        remove: priorNames.filter((name) => !leave.has(name)),
         set: [...outcome.variables],
-        entries: outcome.variables.map(([name]) => `${scope}:${name}`),
+        entries: names.map((name) => `${scope}:${name}`),
       };
+    }
   }
 }
 

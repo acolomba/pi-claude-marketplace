@@ -21,11 +21,19 @@
  * default, with each `${NAME}` inside it filled from Pi's environment once. The
  * saved values come from the user scope's file for both scopes
  * (D-PO1-01), are read once per apply, and are kept nowhere (D-PO1-03).
+ *
+ * D-PO1-06: the apply after a command leaves the variable of an option that
+ * has no usable value now. pi-mcp-adapter still holds the enabled entry of its
+ * server until the next load, so a server that starts before then gets the
+ * value it had and not the empty string. The factory start and a load remove
+ * such a variable. The variables of a disabled or uninstalled plugin go at
+ * once, and so do those of a record whose options do not parse, which names no
+ * option; the load holds back its servers (D-PG10-25).
  */
 import { homedir } from "node:os";
 
 import { adapterOptionValues, ownedOptionVariables } from "../bridges/mcp/adapter-escape.ts";
-import { OWNED_VARIABLE_PREFIX } from "../domain/user-config.ts";
+import { OWNED_VARIABLE_PREFIX, ownedOptionVariableName } from "../domain/user-config.ts";
 import { locationsFor } from "../persistence/locations.ts";
 import { isRecordedButDisabled, recordedOptionsOf } from "../persistence/state-io.ts";
 import { hookDebugLog } from "../shared/debug-log.ts";
@@ -57,42 +65,56 @@ export interface PluginOptionVariables {
   /**
    * D-PG10-11: applies again with the working directory and the trust answer
    * of the last load, or the user scope only before any load. It reads no trust.
+   * It leaves the variable of an option with no usable value (D-PO1-06).
    */
   readonly applyAgain: () => Promise<void>;
 }
+
+// D-PO1-06: what an apply does with the variable of an option that has no
+// usable value.
+type UnusableOptions = "remove" | "leave";
 
 interface LastLoad {
   readonly cwd: string;
   readonly projectTrusted: boolean;
 }
 
-// One pair per option of the MCP value map of each enabled record, in
-// marketplace then plugin order.
+/** One scope's option variables, and the names of the options with no usable value. */
+interface StateVariables {
+  readonly variables: readonly (readonly [string, string])[];
+  readonly unusable: readonly string[];
+}
+
+// One pair per option of the MCP value map of each enabled record, and one
+// name per option that is refused or required with no value (D-PO1-06), both
+// in marketplace then plugin order.
 function stateVariables(
   scope: Scope,
   state: ExtensionState,
   saved: SavedOptions,
   env: NodeJS.ProcessEnv,
-): (readonly [string, string])[] {
+): StateVariables {
   const variables: (readonly [string, string])[] = [];
+  const unusable: string[] = [];
   for (const [marketplace, mp] of Object.entries(state.marketplaces)) {
     for (const [plugin, record] of Object.entries(mp.plugins)) {
       if (isRecordedButDisabled(record)) {
         continue;
       }
 
-      const owned = ownedOptionVariables(
-        { scope, marketplace, plugin },
-        adapterOptionValues(
-          recordedOptionsOf(record, saved.of(`${plugin}@${marketplace}`)).mcpValues,
-          env,
+      const address = { scope, marketplace, plugin };
+      const options = recordedOptionsOf(record, saved.of(`${plugin}@${marketplace}`));
+      const owned = ownedOptionVariables(address, adapterOptionValues(options.mcpValues, env));
+      variables.push(...[...owned.values()].map(({ name, value }) => [name, value] as const));
+      unusable.push(
+        ...[...(options.refused?.keys() ?? []), ...options.unsetRequired].map((key) =>
+          ownedOptionVariableName({ ...address, key }),
         ),
       );
-      variables.push(...[...owned.values()].map(({ name, value }) => [name, value] as const));
     }
   }
 
-  return variables;
+  return { variables, unusable };
 }
 
 /** Creates the option variable applies over the readers and one environment. */
@@ -107,10 +129,16 @@ export function createPluginOptionVariables(deps: PluginOptionDeps): PluginOptio
     scope: Scope,
     cwd: string,
     saved: SavedOptions,
+    unusable: UnusableOptions,
   ): Promise<OptionScopeOutcome> {
     try {
       const state = await deps.loadState(locationsFor(scope, cwd).extensionRoot);
-      return { kind: "fresh", variables: stateVariables(scope, state, saved, deps.env) };
+      const found = stateVariables(scope, state, saved, deps.env);
+      return {
+        kind: "fresh",
+        variables: found.variables,
+        leave: unusable === "leave" ? found.unusable : [],
+      };
     } catch (err) {
       hookDebugLog(
         `plugin options: kept the ${scope} scope's variables: ${errorMessage(err)}`,
@@ -128,28 +156,28 @@ export function createPluginOptionVariables(deps: PluginOptionDeps): PluginOptio
     applyOptionLedger(deps.env, change);
   }
 
-  async function applyUserScope(): Promise<void> {
-    apply(await scopeOutcome("user", homedir(), await readSaved()), { kind: "keep" });
+  async function applyUserScope(unusable: UnusableOptions): Promise<void> {
+    apply(await scopeOutcome("user", homedir(), await readSaved(), unusable), { kind: "keep" });
   }
 
-  async function applyLoaded(load: LastLoad): Promise<void> {
+  async function applyLoaded(load: LastLoad, unusable: UnusableOptions): Promise<void> {
     const saved = await readSaved();
-    const user = await scopeOutcome("user", homedir(), saved);
+    const user = await scopeOutcome("user", homedir(), saved, unusable);
     const project: OptionScopeOutcome = load.projectTrusted
-      ? await scopeOutcome("project", load.cwd, saved)
+      ? await scopeOutcome("project", load.cwd, saved, unusable)
       : { kind: "remove" };
     apply(user, project);
   }
 
   let lastLoad: LastLoad | undefined;
   return {
-    applyUserScope,
+    applyUserScope: () => applyUserScope("remove"),
     applyForLoad: async (cwd, projectTrusted) => {
       lastLoad = { cwd, projectTrusted };
-      await applyLoaded(lastLoad);
+      await applyLoaded(lastLoad, "remove");
     },
     applyAgain: async () => {
-      await (lastLoad === undefined ? applyUserScope() : applyLoaded(lastLoad));
+      await (lastLoad === undefined ? applyUserScope("leave") : applyLoaded(lastLoad, "leave"));
     },
   };
 }
