@@ -14,7 +14,7 @@ Feature: Workflow agent steps
       | name | version |
       | demo | 1.0.0   |
 
-  Scenario: A workflow step on a plugin agent whose source model is inherit runs on the session's model
+  Scenario: A workflow step runs on a plugin agent whose source model is inherit
     Given the published plugin "demo" of the marketplace "fixtures" has these agents:
       | file      | name   | description       | model   | body             |
       | helper.md | helper | Answers the task. | inherit | Answer the task. |

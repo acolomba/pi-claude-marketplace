@@ -101,6 +101,14 @@
         {
           "text": "With Pi's built-in MCP, the user is told that the server failed, and the model is not. Only a code mode script that calls one of its tools gets the reason.",
           "requirement": "PMCP-11"
+        },
+        {
+          "text": "With pi-mcp-adapter, a server that failed or needs a sign-in when its tools were first read is not started in the next session. It starts again when the model uses it or its definition changes.",
+          "requirement": "PMCP-11"
+        },
+        {
+          "text": "With Pi's built-in MCP, `/claude:plugin info` shows `not connected` for a server that failed, one that still connects, and one that needs a sign-in.",
+          "requirement": "PLDG-07"
         }
       ],
       "note": "The scenarios run with pi-mcp-adapter only.",
@@ -130,7 +138,7 @@
       "capability": "Passes a `command` or an argument that starts with `~` to the program as it is written.",
       "state": "open",
       "requirement": "PMCP-02",
-      "note": "The server is left out today, and the plugin is partially available, because pi-mcp-adapter and Pi's built-in MCP would put the home folder in its place.",
+      "note": "The server is left out today, and the plugin is partially available, because pi-mcp-adapter and Pi's built-in MCP would put the home folder in its place. When the `~` comes from the value of a variable, pi-mcp-adapter puts the home folder in its place, and Pi's built-in MCP does not run the server.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/plugins/components#mcp-servers"
     },
@@ -155,9 +163,15 @@
     {
       "id": "mcp.behavior.long-tool-name",
       "capability": "Keeps a tool whose full name is over 128 characters from breaking the session, because the API refuses a request that holds such a name.",
-      "state": "shipped",
+      "state": "shipped-with-limit",
       "scenarios": [
         "features/mcp-server/listing.feature :: A tool whose full name passes 128 characters stays callable, under a name that Pi can send (PG-MCP-02, D-MB-13)"
+      ],
+      "limits": [
+        {
+          "text": "With pi-mcp-adapter, an agent whose `tools` names a tool with a name over 64 characters, or the server of such a tool, does not start.",
+          "requirement": "PLDG-07"
+        }
       ],
       "note": "Claude Code leaves the tool out. Here both MCP programs cut its name to 64 characters, so the model can still call it.",
       "claudeCode": "2.1.358",
@@ -354,9 +368,9 @@
       "state": "shipped-with-limit",
       "scenarios": [
         "features/mcp-server/listing.feature :: Each server of a plugin gets tools named after the plugin and the server (BLT-01, BLT-04, D-MB-13)",
-        "features/mcp-server/listing.feature :: A server name with a hyphen keeps it in Pi's registry while its tools fold it to an underscore, a Pi capability gap (BLT-04, D-MB-13)",
-        "features/mcp-server/listing.feature :: A server whose tool names pass Pi's 64-character limit gets Pi's cut tool names, a Pi capability gap (BLT-04, D-MB-13)",
-        "features/mcp-server/listing.feature :: A server whose tool names pass 64 characters gets the cut tool names of pi-mcp-adapter, a Pi capability gap (PG-MCP-02, D-PG1-07)"
+        "features/mcp-server/listing.feature :: A server name with a hyphen keeps it in Pi's registry while its tools fold it to an underscore, where Claude Code keeps the hyphen (BLT-04, D-MB-13)",
+        "features/mcp-server/listing.feature :: A server whose tool names pass Pi's 64-character limit gets Pi's cut tool names, where Claude Code keeps the full names (BLT-04, D-MB-13)",
+        "features/mcp-server/listing.feature :: A server whose tool names pass 64 characters gets the cut tool names of pi-mcp-adapter, where Claude Code keeps the full names (PG-MCP-02, D-PG1-07)"
       ],
       "limits": [
         {
@@ -366,6 +380,14 @@
         {
           "text": "With Pi's built-in MCP, a name over 64 characters is cut in the same way, and a hyphen in the name of the plugin or the server becomes an underscore.",
           "decision": "D-MB-13"
+        },
+        {
+          "text": "Two plugin servers whose names differ only in a hyphen and an underscore, or in characters that Claude Code writes as an underscore, do not both run. A plugin that brings the second one does not install, unless pi-mcp-adapter cannot run that server.",
+          "requirement": "PLDG-07"
+        },
+        {
+          "text": "With pi-mcp-adapter, a character in the name of a tool that is no letter, digit, underscore, hyphen, or dot stays as it is. Claude Code writes an underscore in its place.",
+          "requirement": "PLDG-07"
         }
       ],
       "note": "Plugin hooks still see the name of Claude Code for most of these tools. The rows about hook input say where they do not.",
@@ -398,6 +420,10 @@
       "limits": [
         {
           "text": "With pi-mcp-adapter, a variable that is not set and has no default becomes empty, and a server with such a variable in its `url` does not connect. Claude Code keeps the text `${VAR}`.",
+          "requirement": "PLDG-07"
+        },
+        {
+          "text": "With pi-mcp-adapter, text of the form `$env:NAME` or `{env:NAME}` in the value of a variable is filled a second time, and a default that holds such text is chosen when the plugin is installed.",
           "requirement": "PLDG-07"
         }
       ],
@@ -465,13 +491,17 @@
       "scenarios": [
         "features/mcp-server/configuration.feature :: A loopback remote server receives the plugin's headers, a variable among them expanded when it connects",
         "features/mcp-server/configuration.feature :: A remote server receives the plugin's headers, a variable among them expanded at registration (BLT-02)",
-        "features/mcp-server/configuration.feature :: A header whose variable is unset when the server connects reaches it empty, a documented Pi gap where Claude Code keeps the literal",
+        "features/mcp-server/configuration.feature :: A header whose variable is unset when the server connects reaches it empty, where Claude Code keeps the literal (PMCP-11)",
         "features/mcp-server/configuration.feature :: A header whose variable is unset reaches the server as Claude Code's literal reference (BLT-02, AVAR-02)"
       ],
       "limits": [
         {
           "text": "With pi-mcp-adapter, a header whose variable is not set arrives empty. Claude Code keeps the text `${VAR}`.",
           "requirement": "PMCP-11"
+        },
+        {
+          "text": "With pi-mcp-adapter, a server with a header that is empty or that names a variable without a value gets no sign-in with OAuth.",
+          "requirement": "PLDG-07"
         }
       ],
       "claudeCode": "2.1.358",
@@ -624,11 +654,17 @@
     {
       "id": "mcp.field.type.stdio",
       "capability": "Runs the server as a process on the user's machine and talks to it over its standard input and output, also when the server names no `type`.",
-      "state": "shipped",
+      "state": "shipped-with-limit",
       "scenarios": [
         "features/mcp-server/invocation.feature :: A scripted call through the mcp tool reaches the plugin's server and returns its result",
         "features/mcp-server/invocation.feature :: A tool search and a call to the loaded tool reach the plugin's server and return its result (BLT-01)",
         "features/mcp-server/configuration.feature :: An install writes the lifecycle that keeps a stdio plugin server for the session, and no lifecycle for a remote server (PG-MCP-06, D-PG9-01, D-PG9-02)"
+      ],
+      "limits": [
+        {
+          "text": "The server starts in the folder where the user started the session. Claude Code starts it in the root of the project.",
+          "decision": "D-MB-16"
+        }
       ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/mcp#option-3-add-a-local-stdio-server"
