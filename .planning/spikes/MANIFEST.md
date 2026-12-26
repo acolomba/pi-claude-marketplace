@@ -113,6 +113,14 @@ an authenticated LLM is available in tests. Can a headless RPC Pi with the
 companions loaded show each kind working, and how much of the contract needs
 a model turn at all?
 
+### Plugin options that a user sets (spikes 029-030)
+
+A plugin declares options in `userConfig`, and a user must be able to give them
+values, secrets included. Two facts about other programs decide how the secrets
+can work: whether Pi writes a typed command line to disk, and whether
+pi-mcp-adapter can take a server that no config file and no process variable
+holds.
+
 ## Requirements
 
 ### GitLab plugin-marketplace parity
@@ -338,6 +346,14 @@ a model turn at all?
   `/skill:<name>`; record it as a divergence licensed by the Pi capability
   gap and report the gap to Pi (spike 028).
 
+### Plugin options that a user sets
+
+- A typed `--config` or `configure` value may be a secret: Pi 1.11.0 keeps a
+  line that runs an extension command in memory only (spike 029).
+- No notice, error, or usage text of the extension may repeat a typed value,
+  because Pi writes the extension's notices into the session file in json and
+  RPC mode (spike 029).
+
 ## Spikes
 
 | #    | Name                                | Type       | Validates                                                                                                                                                                                                                                                                    | Verdict             | Tags                                                                     |
@@ -373,3 +389,4 @@ a model turn at all?
 | 026  | meta-name-extraction                | standard   | Given a Claude workflow script, when meta.name is extracted statically with acorn rather than by regex or filename, then confirm it survives comment/string decoys, reports its failure modes precisely, and matches upstream command naming on real plugin scripts | ✓ VALIDATED       | pi-extension, workflows, naming, parser, prototype |
 | 027  | workflow-engine-3-10-1-recheck      | standard   | Given the workflows-milestone claims measured against @quintinshaw/pi-dynamic-workflows 3.5.1, when the same probes are re-driven against 3.10.1, then determine which claims survive the six-minor engine drift and which need regrading | ✓ VALIDATED       | pi-extension, workflows, engine-drift, re-verification |
 | 028  | model-free-harness                  | standard   | Given kit@fixtures with every component kind installed in a headless RPC Pi with its companions, when each kind is checked through host surfaces and Pi's faux model, then every kind is verifiable without an authenticated LLM | ✓ VALIDATED       | cucumber, rpc, faux-model, components, companions |
+| 029  | typed-line-on-disk                  | standard   | Given a secret typed on a `/claude:plugin` command line, when Pi 1.11.0 runs the line in terminal, print, json, and RPC mode, then Pi writes the line to no file | ✓ VALIDATED       | plugin-options, secrets, session-file, history, pi |

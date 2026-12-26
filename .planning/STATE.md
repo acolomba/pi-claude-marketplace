@@ -105,9 +105,8 @@ Earlier quick tasks are in [STATE-ARCHIVE.md](STATE-ARCHIVE.md).
   confirmed it". The merge of PR #391 did not change their status.
 - Check the published package at the next release (BACKLOG PKGWIN-01).
 - Review the roadmap of plugin-options, then run `/gsd-discuss-phase 1`.
-- Run the two early checks of plugin-options while Phase 1 is in work: the
-  spike of `pi-mcp-adapter:runtime-register:v1` (Phase 5, D-PO-02), and
-  whether Pi writes a typed line to disk (Phase 4, OPTCMD-06).
+- Finish the early check of plugin-options that is still open: the spike of
+  `pi-mcp-adapter:runtime-register:v1` (Phase 5, D-PO-02).
 
 ## Performance Metrics
 
@@ -142,10 +141,9 @@ rows of plugin-options are in `.planning/PROJECT.md` under Key Decisions:
   open below the gate in `01-SECURITY.md`; the rows of D-RG1-01 to
   D-RG17-12 and D-FCH-01 to D-FCH-05 that PROJECT.md does not mark as
   confirmed wait for review.
-- [plugin-options `04/`] OPTCMD-06 accepts typed secrets unless Pi writes typed
-  lines to disk; a run must confirm that before the forms are built. In Pi 1.11.0 (source read, not run), the editor keeps
-  a typed command in an input history in memory. The session file does not get
-  it.
+- [plugin-options `04/`] Checked on 2026-12-26 (spike 029): Pi 1.11.0 writes no
+  typed command line to disk in any mode, so OPTCMD-06 accepts typed secrets.
+  No message of the extension may repeat a typed value.
 - [plugin-options `05/`] The phase waits for the spike. If it fails, D-PO-02
   goes back to the maintainer.
 
