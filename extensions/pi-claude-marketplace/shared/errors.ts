@@ -151,10 +151,27 @@ export function cleanupFailuresFromError(err: unknown): readonly CleanupFailure[
  * D-11: one `Error.cause` chain as display data. `causeChain` holds the
  * rendered entries of each link, head first. `truncated` is set when the walk
  * stopped at the depth bound and the last link still carries an onward cause.
+ * `list` is set for a `CauseListError`, whose entries are causes side by side:
+ * the text output gives each its own `cause:` line. The JSON output does not
+ * write `list`.
  */
 export interface SerializedCauseChain {
   readonly causeChain: readonly string[];
   readonly truncated: boolean;
+  readonly list?: true;
+}
+
+/**
+ * D-PO1-07: several causes of one failure, each a sentence of its own. They
+ * are no chain, because none of them led to the next.
+ */
+export class CauseListError extends Error {
+  readonly causes: readonly string[];
+  constructor(causes: readonly string[]) {
+    super(causes.join(" "));
+    this.name = "CauseListError";
+    this.causes = causes;
+  }
 }
 
 /**
@@ -170,6 +187,7 @@ export interface SerializedCauseChain {
  *     yields up to three entries in this order: its typed line, the remedy
  *     of its class, and `git printed: <output>` (D-SG-31, D-SG-32,
  *     `gitFailureDetails`). The depth bound counts links, not entries. A
+ *     `CauseListError` yields one entry for each of its causes. A
  *     `CleanupContextError` link appends its `(cleanup: ...)` facts with
  *     every path reduced to its basename. A `string` cause renders verbatim; any other value renders
  *     via `Object.prototype.toString.call(c)`, so a `{x: 1}` cause renders as
@@ -198,6 +216,7 @@ export function serializeCauseChain(err: unknown): SerializedCauseChain | undefi
   return {
     causeChain: links.flatMap(linkEntries).map((entry) => redactCredentials(entry)),
     truncated: hasOnwardCause(links.at(-1)),
+    ...(err instanceof CauseListError && { list: true }),
   };
 }
 
@@ -248,9 +267,13 @@ export function linkMessage(link: unknown): string {
   return Object.prototype.toString.call(link);
 }
 
-// A git link expands into its typed line and its details; any other link is
-// one entry.
+// A git link expands into its typed line and its details, and a list into its
+// causes; any other link is one entry.
 function linkEntries(link: unknown): readonly string[] {
+  if (link instanceof CauseListError) {
+    return link.causes;
+  }
+
   return link instanceof GitCommandError
     ? [link.message, ...gitFailureDetails(link)]
     : [linkMessage(link)];

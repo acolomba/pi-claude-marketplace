@@ -15,7 +15,10 @@ import {
   type TypedOption,
 } from "../../../extensions/pi-claude-marketplace/orchestrators/plugin/configure.ts";
 import { locationsFor } from "../../../extensions/pi-claude-marketplace/persistence/locations.ts";
-import { createNotificationBoundary } from "../../edge/notification-boundary.ts";
+import {
+  createMachineNotificationBoundary,
+  createNotificationBoundary,
+} from "../../edge/notification-boundary.ts";
 import { createHermeticEnvironment } from "../../platform/hermetic-environment.ts";
 import { runWithNothingLoaded } from "../../shared/notification-run-seeds.ts";
 import { pluginRecord, seedState, stateFor } from "../scope-state-seeds.ts";
@@ -255,6 +258,97 @@ for (const { label, userConfig, pairs, cause } of [
     assert.strictEqual(await readFile(tree.user.baseConfigJsonPath, "utf8"), before);
   });
 }
+
+test("D-PO1-07: gives every undeclared key in one line and each refused value its own, and saves nothing", async (t) => {
+  // arrange
+  const tree = await createTree(t, "every-refusal");
+  await seedDemo(tree.user, OPTIONS);
+  const before = await writeUserConfig(tree, DECLARED);
+
+  // act
+  const notification = await configure(tree, [
+    { key: "token", text: MARKED },
+    { key: "nokey", text: MARKED },
+    { key: "mode", text: "slow" },
+    { key: "count", text: MARKED },
+    { key: "other", text: MARKED },
+    { key: "nokey", text: MARKED },
+    { key: "count", text: "9" },
+  ]);
+
+  // assert
+  assert.deepStrictEqual(notification, {
+    message:
+      "A plugin operation has failed.\n\n● catalog [user]\n" +
+      "  ⊘ demo (failed) {invalid options}\n" +
+      '    cause: This plugin has no options "nokey", "other". Known options: mode, count, token.\n' +
+      "    cause: token is sensitive, and claude-plugins.json cannot hold its value.\n" +
+      "    cause: count: It takes a number between 1 and 5.",
+    severity: "error",
+  });
+  assert.strictEqual(await readFile(tree.user.baseConfigJsonPath, "utf8"), before);
+});
+
+test("D-PO1-07: gives JSON output one cause entry for each reason and no other member", async (t) => {
+  // arrange
+  const tree = await createTree(t, "json");
+  await seedDemo(tree.project, OPTIONS);
+  const { ctx, run, capture, verifyBoundary } = createMachineNotificationBoundary("json");
+
+  // act
+  await configurePlugin({
+    ctx,
+    run,
+    cwd: tree.cwd,
+    plugin: "demo",
+    marketplace: "catalog",
+    pairs: [
+      { key: "nokey", text: MARKED },
+      { key: "count", text: MARKED },
+    ],
+  });
+
+  // assert
+  capture.assertValid();
+  verifyBoundary();
+  assert.deepStrictEqual(capture.entries, [
+    {
+      customType: "claude-plugin",
+      payload: {
+        schemaVersion: 1,
+        origin: run.origin,
+        kind: "cascade",
+        severity: "error",
+        needsReload: false,
+        summary: "A plugin operation has failed.",
+        marketplaces: [
+          {
+            name: "catalog",
+            scope: "project",
+            plugins: [
+              {
+                id: "demo@catalog",
+                name: "demo",
+                scope: "project",
+                status: "failed",
+                reasons: ["invalid options"],
+                cause: {
+                  causeChain: [
+                    'This plugin has no option "nokey". Known options: mode, count, token.',
+                    "count: It takes a number between 1 and 5.",
+                  ],
+                  truncated: false,
+                },
+                leaks: [],
+                rollbackPartial: [],
+              },
+            ],
+          },
+        ],
+      },
+    },
+  ]);
+});
 
 test("D-PG10-25: saves nothing while the options of the record do not parse, and says how to restore them", async (t) => {
   // arrange

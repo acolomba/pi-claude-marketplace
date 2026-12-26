@@ -18,7 +18,10 @@ Feature: Plugin configure
         "userConfig": {
           "mode": { "type": "string", "title": "Mode", "description": "The mode.", "default": "fast" },
           "count": { "type": "number", "title": "Count", "description": "The count.", "min": 1, "max": 5, "default": 2 },
-          "region": { "type": "string", "title": "Region", "description": "The region.", "default": "us" }
+          "region": { "type": "string", "title": "Region", "description": "The region.", "default": "us" },
+          "loud": { "type": "boolean", "title": "Loud", "description": "A switch." },
+          "size": { "type": "string", "title": "Size", "description": "The size.", "options": ["small", "large"], "default": "small" },
+          "token": { "type": "string", "title": "Token", "description": "The token.", "sensitive": true }
         }
       }
       """
@@ -50,15 +53,15 @@ Feature: Plugin configure
     When the user reloads pi
     When the user prompts "say done"
     Then the hooks record these runs:
-      | event            | session | prompt   | cwd           | transcript path | arguments   | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                        | CLAUDE_PLUGIN_DATA                                   | CLAUDE_PLUGIN_OPTION_MODE | CLAUDE_PLUGIN_OPTION_COUNT | CLAUDE_PLUGIN_OPTION_REGION | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE | CLAUDE_CODE_CHILD_SESSION | CLAUDE_PID |
-      | UserPromptSubmit | first   | say done | {project dir} | {session file}  | option-hook | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {agent dir}/pi-claude-marketplace/data/fixtures/demo | slow                      | 3                          | eu                          | first                  | first             | 1          | 1                         | {pi pid}   |
+      | event            | session | prompt   | cwd           | transcript path | arguments   | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                        | CLAUDE_PLUGIN_DATA                                   | CLAUDE_PLUGIN_OPTION_MODE | CLAUDE_PLUGIN_OPTION_COUNT | CLAUDE_PLUGIN_OPTION_REGION | CLAUDE_PLUGIN_OPTION_SIZE | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE | CLAUDE_CODE_CHILD_SESSION | CLAUDE_PID |
+      | UserPromptSubmit | first   | say done | {project dir} | {session file}  | option-hook | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {agent dir}/pi-claude-marketplace/data/fixtures/demo | slow                      | 3                          | eu                          | small                     | first                  | first             | 1          | 1                         | {pi pid}   |
     Then the model receives these calls:
       | call | role | text     |
       | 1    | user | say done |
     When the user starts pi again and continues the last session with the hooks recording
     Then the hooks record these runs:
-      | event        | session | source | model  | cwd           | transcript path | arguments  | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                        | CLAUDE_PLUGIN_DATA                                   | CLAUDE_PLUGIN_OPTION_MODE | CLAUDE_PLUGIN_OPTION_COUNT | CLAUDE_PLUGIN_OPTION_REGION | CLAUDE_ENV_FILE                                                     | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE | CLAUDE_CODE_CHILD_SESSION | CLAUDE_PID |
-      | SessionStart | first   | resume | faux-1 | {project dir} | {session file}  | start-hook | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {agent dir}/pi-claude-marketplace/data/fixtures/demo | slow                      | 3                          | eu                          | {agent dir}/pi-claude-marketplace/data/_shared/claude-env-first.env | first                  | first             | 1          | 1                         | {pi pid}   |
+      | event        | session | source | model  | cwd           | transcript path | arguments  | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                        | CLAUDE_PLUGIN_DATA                                   | CLAUDE_PLUGIN_OPTION_MODE | CLAUDE_PLUGIN_OPTION_COUNT | CLAUDE_PLUGIN_OPTION_REGION | CLAUDE_PLUGIN_OPTION_SIZE | CLAUDE_ENV_FILE                                                     | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE | CLAUDE_CODE_CHILD_SESSION | CLAUDE_PID |
+      | SessionStart | first   | resume | faux-1 | {project dir} | {session file}  | start-hook | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {agent dir}/pi-claude-marketplace/data/fixtures/demo | slow                      | 3                          | eu                          | small                     | {agent dir}/pi-claude-marketplace/data/_shared/claude-env-first.env | first                  | first             | 1          | 1                         | {pi pid}   |
 
   Scenario: Configure keeps everything else in the user's config file (D-PO1-01)
     Given a config in scope user and layer base, with this text:
@@ -294,3 +297,74 @@ Feature: Plugin configure
       | marketplace name | marketplace scope | id            | name | status | reasons    | scope | cause chain                                                                                                                                                                                                                            | cause truncated | leaks | rollback partial |
       | fixtures         | user              | demo@fixtures | demo | failed | unreadable | user  | The plugin options in the install record of demo@fixtures do not parse (userConfig is not an object). Run /claude:plugin disable demo@fixtures --scope user and then /claude:plugin enable demo@fixtures --scope user to restore them. | false           |       |                  |
     Then the config and installation record bytes of the user scope are unchanged
+
+  Scenario: Configure names every undeclared key and every refused value, and saves nothing (D-PO1-07)
+    Given a config in scope user and layer base, with this text:
+      """
+      {
+        "pluginConfigs": { "demo@fixtures": { "options": { "region": "eu" } } }
+      }
+      """
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope user"
+    Given the config bytes of the user scope are remembered
+    When the user runs "/claude:plugin configure demo@fixtures nokey=1 mode=slow count=9 other=2 loud=maybe"
+    Then the result has these fields:
+      | kind         | cascade                        |
+      | severity     | error                          |
+      | needs reload | false                          |
+      | summary      | A plugin operation has failed. |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id            | name | status | reasons         | scope | cause chain                                                                                                                                                                                          | cause truncated | leaks | rollback partial |
+      | fixtures         | user              | demo@fixtures | demo | failed | invalid options | user  | This plugin has no options "nokey", "other". Known options: mode, count, region, loud, size, token., count: It takes a number between 1 and 5., loud must be true or false (or 1/0, yes/no, on/off). | false           |       |                  |
+    Then the config bytes of the user scope are unchanged
+
+  Scenario Outline: Configure refuses a value outside the rule of its option: <pairs> (D-PO1-02)
+    Given a config in scope user and layer base, with this text:
+      """
+      {
+        "pluginConfigs": { "demo@fixtures": { "options": { "region": "eu" } } }
+      }
+      """
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope user"
+    Given the config bytes of the user scope are remembered
+    When the user runs "/claude:plugin configure demo@fixtures <pairs>"
+    Then the result has these fields:
+      | kind         | cascade                        |
+      | severity     | error                          |
+      | needs reload | false                          |
+      | summary      | A plugin operation has failed. |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id            | name | status | reasons         | scope | cause chain | cause truncated | leaks | rollback partial |
+      | fixtures         | user              | demo@fixtures | demo | failed | invalid options | user  | <sentence>  | false           |       |                  |
+    Then the config bytes of the user scope are unchanged
+
+    Examples:
+      | pairs              | sentence                                                                                                                                |
+      | count=6            | count: It takes a number between 1 and 5.                                                                                               |
+      | count=many count=3 | count: It takes a number between 1 and 5.                                                                                               |
+      | loud=maybe         | loud must be true or false (or 1/0, yes/no, on/off).                                                                                    |
+      | size=medium        | size must be one of: small, large                                                                                                       |
+      | mode=              | mode must not be empty. To remove a saved value, delete its key from the entry of the plugin in "pluginConfigs" in claude-plugins.json. |
+
+  Scenario: Configure refuses a sensitive option (D-PO1-07)
+    Given a config in scope user and layer base, with this text:
+      """
+      {
+        "pluginConfigs": { "demo@fixtures": { "options": { "region": "eu" } } }
+      }
+      """
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope user"
+    Given the config bytes of the user scope are remembered
+    When the user runs "/claude:plugin configure demo@fixtures mode=slow token=dummy"
+    Then the result has these fields:
+      | kind         | cascade                        |
+      | severity     | error                          |
+      | needs reload | false                          |
+      | summary      | A plugin operation has failed. |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id            | name | status | reasons         | scope | cause chain                                                        | cause truncated | leaks | rollback partial |
+      | fixtures         | user              | demo@fixtures | demo | failed | invalid options | user  | token is sensitive, and claude-plugins.json cannot hold its value. | false           |       |                  |
+    Then the config bytes of the user scope are unchanged

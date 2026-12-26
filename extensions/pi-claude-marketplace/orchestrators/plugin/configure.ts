@@ -18,7 +18,7 @@ import { parseUserConfig, type UserConfigSchema } from "../../domain/user-config
 import { writePluginOptions } from "../../persistence/config-write-back.ts";
 import { locationsFor } from "../../persistence/locations.ts";
 import { loadState, type PluginInstallRecord } from "../../persistence/state-io.ts";
-import { errorMessage } from "../../shared/errors.ts";
+import { CauseListError, errorMessage } from "../../shared/errors.ts";
 import { notifyWithContext } from "../../shared/notify-context.ts";
 import { ownValue } from "../../shared/own-key.ts";
 import { redactAbsolutePaths } from "../../shared/redact-absolute-paths.ts";
@@ -150,7 +150,7 @@ async function saveOptions(
 
   const judged = judgePairs(declared.schema, pairs);
   if (!judged.ok) {
-    const cause = new Error(judged.reasons[0]);
+    const cause = new CauseListError(judged.reasons);
     return { scope, row: configureFailedRow(plugin, scope, "invalid options", cause) };
   }
 

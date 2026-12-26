@@ -604,6 +604,31 @@ test("composes descriptions, hints, causes, leaks, and rollback failures in orde
   ]);
 });
 
+test("D-PO1-07: gives each cause of a list its own line with the same indent", () => {
+  // arrange
+  const plugin = {
+    status: "failed",
+    severity: "error",
+    name: "alpha",
+    reasons: ["invalid options"],
+    failure: {
+      cause: { causeChain: ["first", "second"], truncated: false, list: true },
+      leaks: [],
+      rollbackPartial: [],
+    },
+  } satisfies ResolvedRow<PluginFailedMessage>;
+
+  // act
+  const lines = composePluginLines(plugin, "user");
+
+  // assert
+  assert.deepStrictEqual(lines, [
+    "  ⊘ alpha (failed) {invalid options}",
+    "    cause: first",
+    "    cause: second",
+  ]);
+});
+
 test("D-SG-22: renders an installed row's clone note under the row", () => {
   // arrange
   const plugin = {

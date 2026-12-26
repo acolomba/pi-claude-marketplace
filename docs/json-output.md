@@ -968,10 +968,10 @@ The plain branch has `event` and an optional `matcher`. The lenient branch adds 
 
 <!-- fields: cause -->
 
-| Field path   | Type     | Presence | Meaning                                                                                                                                                                                                   |
-| ------------ | -------- | -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `causeChain` | string[] | required | The serialized cause, outermost first, with credentials and absolute paths redacted (D-SG-35). A git command failure yields up to three entries: its typed line, its remedy, and `git printed: <output>`. |
-| `truncated`  | boolean  | required | Whether serialization stopped before the whole chain was included.                                                                                                                                        |
+| Field path   | Type     | Presence | Meaning                                                                                                                                                                                                                                                                                       |
+| ------------ | -------- | -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `causeChain` | string[] | required | The serialized cause, outermost first, with credentials and absolute paths redacted (D-SG-35). A git command failure yields up to three entries: its typed line, its remedy, and `git printed: <output>`. A `configure` row with refused options yields one entry for each reason (D-PO1-07). |
+| `truncated`  | boolean  | required | Whether serialization stopped before the whole chain was included.                                                                                                                                                                                                                            |
 
 <!-- /fields -->
 
