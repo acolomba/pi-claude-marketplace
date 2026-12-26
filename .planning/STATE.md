@@ -4,12 +4,12 @@ milestone: parity-ledger
 milestone_name: Claude Code Parity Ledger
 current_phase: 01
 current_phase_name: The Ledger and Its Gate
-status: planning
+status: executing
 stopped_at: Roadmap of parity-ledger written, not yet approved
-last_updated: "2026-12-26T06:06:57.976Z"
+last_updated: "2026-12-26T06:07:55.764Z"
 last_activity: 2026-12-26
-last_activity_desc: Roadmap of milestone parity-ledger approved
-state_head: 9d87665259afb47b14708e1c352213a99c94472f
+last_activity_desc: Phase 01 execution started
+state_head: 797ec670b174a0095e915cd18a08e2f3996302c6
 progress:
   total_phases: 24
   completed_phases: 0
@@ -27,14 +27,14 @@ See: `.planning/PROJECT.md` (updated 2026-12-26 with the decisions of PRs #392 t
 **Core value:** A Pi user can install a Claude plugin and load each supported
 component as a working Pi artifact.
 
-**Current focus:** Phase 1 (The Ledger and Its Gate) of milestone parity-ledger.
+**Current focus:** Phase 01 — The Ledger and Its Gate
 
 ## Current Position
 
-Phase: 01 (The Ledger and Its Gate) — READY TO EXECUTE
-Plan: Not started
-Status: Roadmap approved by the maintainer (2026-12-26). Phases 1 to 4 run autonomously, then the first pull request
-Last activity: 2026-12-26 — Roadmap of milestone parity-ledger approved
+Phase: 01 (The Ledger and Its Gate) — EXECUTING
+Plan: 1 of 3
+Status: Executing Phase 01
+Last activity: 2026-12-26 — Phase 01 execution started
 
 
 ## Known Snags for the Next Close
