@@ -346,7 +346,10 @@
     "hook.exit.SessionEnd": {
       "research": [
         "EX-10"
-      ]
+      ],
+      "seed": "shipped",
+      "now": "shipped-with-limit PLDG-07",
+      "reason": "Two runs in Pi's terminal, one ended with ctrl+c and one with /quit: the SessionEnd hook ran and exited with code 2, and its stderr is nowhere in the bytes that the terminal got. Pi closes its screen before it ends the session."
     },
     "hook.exit.SessionStart": {
       "research": [

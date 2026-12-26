@@ -36,6 +36,15 @@
       "source": "https://code.claude.com/docs/en/hooks#elicitation"
     },
     {
+      "id": "hook.event.Elicitation.builtin-mcp",
+      "capability": "Runs the hook for an MCP server that the agent program connects to itself, as Claude Code does with every MCP server.",
+      "state": "open",
+      "requirement": "PHEV-14",
+      "note": "On Pi, this is a server of a plugin under Pi's built-in MCP. `hook.event.Elicitation` stands for a server under pi-mcp-adapter.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#elicitation"
+    },
+    {
       "id": "hook.event.ElicitationResult",
       "capability": "Runs a hook after the user answers an MCP server and before the server gets the answer, and the hook can change or block the answer.",
       "state": "open",
@@ -57,7 +66,34 @@
       "capability": "Runs a hook in the background when an instruction file, such as CLAUDE.md or a rule file, goes into the context, at the session start or later.",
       "state": "open",
       "requirement": "PHEV-03",
-      "note": "PHEV-03 covers the files that load at the session start and after a compaction. The load reasons `nested_traversal`, `path_glob_match`, and `include` wait for PHEV-16.",
+      "note": "PHEV-03 covers the files that load at the session start and after a compaction. The other load reasons have rows of their own: `hook.event.InstructionsLoaded.include`, `hook.event.InstructionsLoaded.nested_traversal`, and `hook.event.InstructionsLoaded.path_glob_match`.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#instructionsloaded"
+    },
+    {
+      "id": "hook.event.InstructionsLoaded.include",
+      "capability": "Runs the hook when an instruction file that includes another file brings that file into the context.",
+      "state": "open",
+      "requirement": "PHEV-16",
+      "note": "Pi does not follow an include in an instruction file. The extension would have to load the file itself.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#instructionsloaded"
+    },
+    {
+      "id": "hook.event.InstructionsLoaded.nested_traversal",
+      "capability": "Runs the hook when Claude uses a file in a subfolder and the instruction file of that subfolder goes into the context.",
+      "state": "open",
+      "requirement": "PHEV-16",
+      "note": "Pi does not load the instruction file of a subfolder later in a session. The extension would have to load the file itself.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#instructionsloaded"
+    },
+    {
+      "id": "hook.event.InstructionsLoaded.path_glob_match",
+      "capability": "Runs the hook when Claude uses a file that matches the `paths` of a rule file and the rule file goes into the context.",
+      "state": "open",
+      "requirement": "PHEV-16",
+      "note": "Pi does not read rule files. The extension would have to load the file itself.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#instructionsloaded"
     },
@@ -83,15 +119,31 @@
       "state": "shipped-with-limit",
       "scenarios": [
         "features/hook/idle-notification.feature :: A Notification hook for idle_prompt runs once after a run ends and the terminal stays idle",
-        "features/hook/idle-notification.feature :: A Notification hook for idle_prompt runs once after a run that ends in an error"
+        "features/hook/idle-notification.feature :: A Notification hook for idle_prompt runs once after a run that ends in an error",
+        "features/hook/idle-notification.feature :: A Notification hook whose matcher names another notification type does not run beside one for idle_prompt"
       ],
       "limits": [
         {
-          "text": "Only `idle_prompt` runs a hook: the model has finished, and the user has typed nothing since. The other types run no hook.",
+          "text": "The type `permission_prompt`, for a question whether a tool may run, runs no hook.",
           "requirement": "PHEV-12"
+        },
+        {
+          "text": "The types about a question of an MCP server run no hook: `elicitation_dialog`, `elicitation_url_dialog`, `elicitation_complete`, and `elicitation_response`.",
+          "requirement": "PHEV-14"
+        },
+        {
+          "text": "The types about background sessions and usage limits run no hook: `agent_needs_input`, `agent_completed`, `quota_auto_resume_fired`, `quota_auto_resume_stale`, and `quota_auto_resume_disabled`.",
+          "requirement": "PHEV-16"
+        },
+        {
+          "text": "The types about a sign-in run no hook: `auth_success` and `auth_storage_failure`.",
+          "requirement": "PLDG-09"
+        },
+        {
+          "text": "The type `plugin_notification`, which a mod raises, runs no hook.",
+          "decision": "D-CPL-02"
         }
       ],
-      "note": "The notification types about an elicitation wait for PHEV-14.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#notification"
     },
@@ -100,7 +152,16 @@
       "capability": "Runs a hook when auto mode denies a tool call, and the hook can tell the model that it may try the call again.",
       "state": "open",
       "requirement": "PHEV-15",
-      "note": "PHEV-15 covers the tool calls of a subagent. The main session waits for PHEV-16.",
+      "note": "PHEV-15 covers the tool calls of a subagent. The main session has its own row, `hook.event.PermissionDenied.main-session`.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#permissiondenied"
+    },
+    {
+      "id": "hook.event.PermissionDenied.main-session",
+      "capability": "Runs the hook when auto mode denies a tool call of the main conversation.",
+      "state": "open",
+      "requirement": "PHEV-16",
+      "note": "Pi has no auto mode, so no model judges the tool calls of the main session. The extension would have to build such a mode first.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#permissiondenied"
     },
@@ -118,7 +179,8 @@
       "state": "shipped",
       "scenarios": [
         "features/hook/compaction.feature :: A turn that fills the context window runs PostCompact with trigger auto",
-        "features/hook/compaction.feature :: After a manual compaction one notice lists how each PostCompact hook ended"
+        "features/hook/compaction.feature :: After a manual compaction one notice lists how each PostCompact hook ended",
+        "features/hook/session.feature :: A compaction runs SessionStart with source compact between PreCompact and PostCompact"
       ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#postcompact"
@@ -129,7 +191,9 @@
       "state": "shipped",
       "scenarios": [
         "features/hook/model-switch.feature :: A model switch runs the PostModelSwitch hook with the switch in its input",
-        "features/hook/model-switch.feature :: Switching the model in the terminal runs the PostModelSwitch hook with source command and cycling runs it with source picker"
+        "features/hook/model-switch.feature :: Switching the model in the terminal runs the PostModelSwitch hook with source command and cycling runs it with source picker",
+        "features/hook/model-switch.feature :: The PostModelSwitch hook context reaches the next request once",
+        "features/hook/model-switch.feature :: Plain output of a PostModelSwitch hook reaches the next request"
       ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#postmodelswitch"
@@ -170,7 +234,8 @@
       "state": "shipped",
       "scenarios": [
         "features/hook/session.feature :: A compaction with instructions gives the PreCompact hook the instructions",
-        "features/hook/session.feature :: A PreCompact hook that exits 2 blocks the compaction"
+        "features/hook/session.feature :: A PreCompact hook that exits 2 blocks the compaction",
+        "features/hook/compaction.feature :: An automatic compaction gives the PreCompact hook the trigger auto and no custom instructions"
       ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#precompact"
@@ -197,7 +262,8 @@
       "state": "shipped",
       "scenarios": [
         "features/hook/tool-use.feature :: A PreToolUse hook that exits 2 blocks the tool call with its command and stderr",
-        "features/hook/tool-use.feature :: A PreToolUse hook runs once for a scripted bash call with Claude's tool name and input"
+        "features/hook/tool-use.feature :: A PreToolUse hook runs once for a scripted bash call with Claude's tool name and input",
+        "features/hook/tool-use.feature :: A PreToolUse hook's updatedInput replaces the tool's whole input"
       ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#pretooluse"
@@ -208,7 +274,8 @@
       "state": "shipped",
       "scenarios": [
         "features/hook/session-end.feature :: Resuming a saved session runs SessionEnd with reason resume and SessionStart with source resume",
-        "features/hook/session-end.feature :: A SessionEnd matcher selects only the clear run of a new session"
+        "features/hook/session-end.feature :: A SessionEnd matcher selects only the clear run of a new session",
+        "features/hook/session.feature :: Quitting pi in the terminal runs SessionEnd with reason prompt_input_exit"
       ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#sessionend"
@@ -219,7 +286,12 @@
       "state": "shipped",
       "scenarios": [
         "features/hook/session.feature :: A new session runs SessionEnd with reason clear and SessionStart with source clear",
-        "features/hook/session.feature :: Forking a session runs SessionEnd with reason resume and SessionStart with source fork"
+        "features/hook/session.feature :: Forking a session runs SessionEnd with reason resume and SessionStart with source fork",
+        "features/hook/session.feature :: A new saved session starts with source startup",
+        "features/hook/session.feature :: A continued session starts with source resume",
+        "features/hook/session.feature :: A compaction runs SessionStart with source compact between PreCompact and PostCompact",
+        "features/hook/additional-context.feature :: A session start hook's additional context reaches the model on the first turn",
+        "features/hook/additional-context.feature :: A manual compaction puts the session start hook's compact context after the summary"
       ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#sessionstart"
@@ -248,7 +320,8 @@
       "state": "shipped",
       "scenarios": [
         "features/hook/stop-failure.feature :: A turn the model ends in an authentication error runs the StopFailure hook",
-        "features/hook/stop-failure.feature :: An error turn of type <error type> runs only the StopFailure hook whose matcher names it"
+        "features/hook/stop-failure.feature :: An error turn of type <error type> runs only the StopFailure hook whose matcher names it",
+        "features/hook/stop-failure.feature :: An error turn runs the StopFailure hook and not the Stop hook"
       ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#stopfailure"
@@ -256,10 +329,16 @@
     {
       "id": "hook.event.SubagentStart",
       "capability": "Runs a hook when a subagent starts, and adds the hook's context to the subagent.",
-      "state": "shipped",
+      "state": "shipped-with-limit",
       "scenarios": [
         "features/plugin/subagent-child.feature :: A real background child runs SubagentStart once, gets its context, and a SubagentStop block runs it once more",
         "features/plugin/subagent-child.feature :: A real foreground child runs SubagentStart once, gets its context, and a SubagentStop block runs it once more"
+      ],
+      "limits": [
+        {
+          "text": "When another extension keeps all extensions out of a subagent in Pi's own process, the main session runs the hook for it, and the text reaches nobody.",
+          "requirement": "PLDG-09"
+        }
       ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#subagentstart"
@@ -267,10 +346,20 @@
     {
       "id": "hook.event.SubagentStop",
       "capability": "Runs a hook when a subagent has finished its answer, and the hook can make it continue.",
-      "state": "shipped",
+      "state": "shipped-with-limit",
       "scenarios": [
         "features/plugin/subagent-child.feature :: A real background child runs SubagentStart once, gets its context, and a SubagentStop block runs it once more",
         "features/plugin/subagent-child.feature :: A real foreground child runs SubagentStart once, gets its context, and a SubagentStop block runs it once more"
+      ],
+      "limits": [
+        {
+          "text": "When another extension keeps all extensions out of a subagent in Pi's own process, the main session runs the hook after the subagent has ended, and the hook cannot make it continue.",
+          "requirement": "PLDG-09"
+        },
+        {
+          "text": "A hook that takes longer than one second does not keep the subagent working, because pi-subagents ends the subagent one second after its last answer.",
+          "requirement": "PLDG-09"
+        }
       ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#subagentstop"
@@ -305,7 +394,8 @@
       "state": "shipped",
       "scenarios": [
         "features/hook/prompt-expansion.feature :: An expansion hook with the matcher demo:deploy blocks the typed command",
-        "features/hook/prompt-expansion.feature :: An expansion hook records the typed plugin <typed kind>, and the model gets the expanded text"
+        "features/hook/prompt-expansion.feature :: An expansion hook records the typed plugin <typed kind>, and the model gets the expanded text",
+        "features/hook/prompt-expansion.feature :: An expansion hook's context reaches the model after the expanded command"
       ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#userpromptexpansion"
@@ -315,7 +405,9 @@
       "capability": "Runs a hook when a prompt is submitted and before the model reads it, and the hook can block the prompt or add context.",
       "state": "shipped",
       "scenarios": [
-        "features/hook/messages.feature :: A blocked prompt shows the user why and does not reach the model"
+        "features/hook/messages.feature :: A blocked prompt shows the user why and does not reach the model",
+        "features/hook/messages.feature :: A prompt hook that blocks with suppressOriginalPrompt leaves the prompt out of the notice",
+        "features/hook/additional-context.feature :: A prompt hook's additional context reaches the model beside the prompt"
       ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#userpromptsubmit"
@@ -325,7 +417,15 @@
       "capability": "Runs a hook in place of `git worktree` when Claude Code needs a separate working folder, and uses the folder that the hook returns.",
       "state": "open",
       "requirement": "PHEV-11",
-      "note": "PHEV-11 covers the worktree of a subagent call and of a workflow agent. Claude Code also runs the hook for a session in its own worktree. Pi has no such session, and `hook.event.WorktreeRemove` waits for the decision about it (PHEV-16).",
+      "note": "This row is about a subagent call. The worktree of a workflow agent has its own row, `hook.event.WorktreeCreate.workflow`. Claude Code also runs the hook for a session in its own worktree. Pi has no such session, and `hook.event.WorktreeRemove` waits for the decision about it (PHEV-16).",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#worktreecreate"
+    },
+    {
+      "id": "hook.event.WorktreeCreate.workflow",
+      "capability": "Runs the hook when a workflow starts an agent in a worktree of its own, and the agent works in the folder that the hook returns.",
+      "state": "open",
+      "requirement": "PHEV-11",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#worktreecreate"
     },

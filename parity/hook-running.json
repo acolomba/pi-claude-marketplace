@@ -604,11 +604,16 @@
     {
       "id": "hook.exit.SessionEnd",
       "capability": "Shows the user the stderr of a `SessionEnd` hook that exits with code 2. The session still ends.",
-      "state": "shipped",
+      "state": "shipped-with-limit",
       "scenarios": [
         "features/hook/session-end.feature :: A SessionEnd hook that exits 2 shows its error and does not keep the next session from starting"
       ],
-      "note": "The scenario starts a new session. No scenario shows the stderr when the user quits Pi, and the code of Pi says that its screen is already closed then.",
+      "limits": [
+        {
+          "text": "When the user quits Pi in the terminal, the stderr is not shown.",
+          "requirement": "PLDG-07"
+        }
+      ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#exit-code-2-behavior-per-event"
     },
