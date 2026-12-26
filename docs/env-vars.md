@@ -241,7 +241,7 @@ A variable name inside the value is filled from Pi's environment one time, as Cl
 
 `features/mcp-server/saved-options.feature` proves these rules.
 
-The value is escaped with the split token of "Reserved `PI_CLAUDE_MARKETPLACE_EMPTY`", so pi-mcp-adapter does not expand `$env:` or `{env:` text in it a second time. For most values, the escaped text is the value itself. A child that reads the variable directly gets the escaped text.
+The value is escaped with the split token of "Reserved `PI_CLAUDE_MARKETPLACE_EMPTY`", so pi-mcp-adapter does not expand `$env:` or `{env:` text in it a second time. A value that ends in the start of such text, such as `{env`, also gets the token at its end, so the text after it cannot complete it. For most values, the escaped text is the value itself. A child that reads the variable directly gets the escaped text.
 
 `PI_CLAUDE_MARKETPLACE_OPTIONS` records the names that the extension set, as comma-separated `<scope>:<name>` entries, user scope first. Each apply removes the recorded names that it does not set again, and deletes the ledger when no name is left. An entry that is not `user:` or `project:` and an owned name is ignored, so a changed ledger cannot remove another variable. Like the `PATH` ledger, it lives in `process.env`, so it survives `/reload`.
 

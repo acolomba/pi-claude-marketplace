@@ -49,6 +49,8 @@ import {
   EXPANSION_CASES,
   OPTION_ENVIRONMENT,
   OPTION_FIELD_CASES,
+  SPLIT_MARKER_CASES,
+  SPLIT_MARKER_ENVIRONMENT,
 } from "../bridges/mcp/expansion-cases.ts";
 
 import {
@@ -62,7 +64,11 @@ import type {
   ClaudeBuiltins,
   Segment,
 } from "../../extensions/pi-claude-marketplace/domain/claude-mcp-variables.ts";
-import type { ExpansionField, OptionFieldCase } from "../bridges/mcp/expansion-cases.ts";
+import type {
+  ExpansionField,
+  OptionFieldCase,
+  SplitMarkerCase,
+} from "../bridges/mcp/expansion-cases.ts";
 import type { OptionalPeer } from "./optional-peer.ts";
 import type {
   PiMcpAdapterAuthFlow,
@@ -1044,3 +1050,204 @@ for (const row of OPTION_FIELD_CASES) {
     );
   });
 }
+
+const OPTION_FIELDS: readonly OptionFieldCase["field"][] = [
+  "command",
+  "args",
+  "env",
+  "url",
+  "headers",
+];
+
+// The stage's chain of `optionFieldRun` for several options in one field.
+function joinedOutput(
+  adapter: Adapter,
+  field: OptionFieldCase["field"],
+  { raw, values }: Pick<SplitMarkerCase, "raw" | "values">,
+  environment: Environment,
+): string {
+  const options = resolveOptions(
+    Object.fromEntries(
+      Object.entries(values).map(([key, value]) => [
+        key,
+        { type: "string", title: key, description: "One part.", default: value },
+      ]),
+    ),
+  );
+  const variables = ownedOptionVariables(
+    { scope: "user", marketplace: "mp", plugin: "plug" },
+    adapterOptionValues(options.mcpValues, environment),
+  );
+  const { entry } = substituteAndInject(
+    optionEntry(field, raw),
+    { ...EXPANSION_BUILTINS, env: environment, options },
+    adapterFieldEncoder(new Map([...variables].map(([key, { name }]) => [key, name]))),
+  );
+  return adapterOutput(adapter, field, writtenOptionField(field, entry), {
+    ...environment,
+    ...Object.fromEntries([...variables.values()].map(({ name, value }) => [name, value])),
+  });
+}
+
+// pi-mcp-adapter refuses a url that is not one, so the row's text follows a query.
+const SPLIT_MARKER_URL = "https://acme.example/?k=";
+
+function splitMarkerOutput(
+  adapter: Adapter,
+  field: OptionFieldCase["field"],
+  { raw, values }: SplitMarkerCase,
+): string {
+  const before = field === "url" ? SPLIT_MARKER_URL : "";
+  const output = joinedOutput(
+    adapter,
+    field,
+    { raw: before + raw, values },
+    SPLIT_MARKER_ENVIRONMENT,
+  );
+  return output.slice(before.length);
+}
+
+for (const row of SPLIT_MARKER_CASES) {
+  test(`AVAR-05: pi-mcp-adapter gives the joined text in every field for ${row.title}`, async () => {
+    // arrange
+    const adapter = await loadAdapter();
+
+    // act
+    const outputs = OPTION_FIELDS.map((field) => [field, splitMarkerOutput(adapter, field, row)]);
+
+    // assert
+    assert.deepStrictEqual(
+      outputs,
+      OPTION_FIELDS.map((field) => [field, row.claudeOutput]),
+    );
+  });
+}
+
+/** What can hold one part of a marker beside another part. */
+type PartSource = "text" | "option" | "variable" | "default";
+
+const PART_SOURCES: readonly PartSource[] = ["text", "option", "variable", "default"];
+
+const WHOLE_MARKERS = ["{env:K}", "$env:K"];
+
+interface MarkerPart {
+  readonly source: PartSource;
+  readonly text: string;
+}
+
+function threeParts(marker: string): string[][] {
+  const cuts = Array.from({ length: marker.length + 1 }, (_, index) => index);
+  return cuts.flatMap((first) =>
+    cuts
+      .filter((second) => second >= first)
+      .map((second) => [marker.slice(0, first), marker.slice(first, second), marker.slice(second)]),
+  );
+}
+
+function withSources(parts: readonly string[]): MarkerPart[][] {
+  return parts.reduce<MarkerPart[][]>(
+    (rows, text) => rows.flatMap((row) => PART_SOURCES.map((source) => [...row, { source, text }])),
+    [[]],
+  );
+}
+
+// A variable of the user that holds a whole marker is the user's own text, and
+// a default can hold no `}`, so neither is a row.
+function isPossible(parts: readonly MarkerPart[]): boolean {
+  return parts.every(
+    ({ source, text }) =>
+      (source !== "variable" || !WHOLE_MARKERS.includes(text)) &&
+      (source !== "default" || !text.includes("}")),
+  );
+}
+
+function rawOfParts(parts: readonly MarkerPart[]): string {
+  return parts
+    .map(
+      ({ source, text }, index) =>
+        ({
+          text,
+          option: `\${user_config.part${String(index)}}`,
+          variable: `\${PART_${String(index)}}`,
+          default: `\${UNSET_${String(index)}:-${text}}`,
+        })[source],
+    )
+    .join("");
+}
+
+function outputOfParts(adapter: Adapter, parts: readonly MarkerPart[]): string {
+  const texts = (wanted: PartSource, prefix: string): Record<string, string> =>
+    Object.fromEntries(
+      parts.flatMap(({ source, text }, index) =>
+        source === wanted ? [[`${prefix}${String(index)}`, text]] : [],
+      ),
+    );
+  return joinedOutput(
+    adapter,
+    "args",
+    { raw: rawOfParts(parts), values: texts("option", "part") },
+    { K: "leak", ...texts("variable", "PART_") },
+  );
+}
+
+// `{env:K}` has 36 cuts x 4^3 sources, less 576 with a default that holds `}`
+// and 48 with a variable that holds the marker: 1,680. `$env:K` has 28 cuts x
+// 4^3 sources, less 48 with such a variable: 1,744.
+const EXPECTED_MARKER_PART_ROWS = 3_424;
+
+test("AVAR-05: a marker in three parts never expands, whatever holds each part", async () => {
+  // arrange
+  const adapter = await loadAdapter();
+  const rows = WHOLE_MARKERS.flatMap((marker) =>
+    threeParts(marker)
+      .flatMap(withSources)
+      .filter(isPossible)
+      .map((parts) => ({ marker, parts })),
+  );
+
+  // act
+  const expanded = rows.filter(({ marker, parts }) => outputOfParts(adapter, parts) !== marker);
+
+  // assert
+  assert.deepStrictEqual(
+    { rows: rows.length, expanded },
+    { rows: EXPECTED_MARKER_PART_ROWS, expanded: [] },
+  );
+});
+
+// An entry that an earlier release wrote holds no split token between two
+// options. The variables get their values at each start of Pi, so they carry it.
+test("AVAR-05: two options side by side in an entry without a split token never form a marker", async () => {
+  // arrange
+  const adapter = await loadAdapter();
+  const cuts = WHOLE_MARKERS.flatMap((marker) =>
+    Array.from({ length: marker.length + 1 }, (_, index) => ({
+      marker,
+      values: new Map([
+        ["a", marker.slice(0, index)],
+        ["b", marker.slice(index)],
+      ]),
+    })),
+  );
+
+  // act
+  const outputs = cuts.map(({ values }) => {
+    const variables = [
+      ...ownedOptionVariables(
+        { scope: "user", marketplace: "mp", plugin: "plug" },
+        values,
+      ).values(),
+    ];
+    return adapter.utils.interpolateEnvVars(variables.map(({ name }) => `\${${name}}`).join(""), {
+      K: "leak",
+      [EMPTY_ENV_NAME]: "",
+      ...Object.fromEntries(variables.map(({ name, value }) => [name, value])),
+    });
+  });
+
+  // assert
+  assert.deepStrictEqual(
+    outputs,
+    cuts.map(({ marker }) => marker),
+  );
+});

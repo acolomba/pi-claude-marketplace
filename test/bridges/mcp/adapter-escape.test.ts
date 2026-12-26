@@ -91,10 +91,10 @@ const ROWS: readonly SerializeRow[] = [
     written: "x${PI_CM_R}",
   },
   {
-    title: "AVAR-03: does not guard a reference after a reference",
-    segments: [text("{"), ref("PI_CM_A"), ref("PI_CM_B")],
+    title: "AVAR-05: guards each reference after a reference",
+    segments: [text("{"), ref("PI_CM_A"), ref("PI_CM_B"), ref("PI_CM_C")],
     secret: false,
-    written: `{${SPLIT}\${PI_CM_A}\${PI_CM_B}`,
+    written: `{${SPLIT}\${PI_CM_A}${SPLIT}\${PI_CM_B}${SPLIT}\${PI_CM_C}`,
   },
   ...["env:K", "nv:K", "v:K", ":K", ":0", "K", "_x", "0", "}"].map((completion): SerializeRow => ({
     title: `AVAR-03: guards ${completion} after a reference`,
@@ -109,10 +109,16 @@ const ROWS: readonly SerializeRow[] = [
     written: `\${PI_CM_R}${following}`,
   })),
   {
-    title: "AVAR-03: does not guard a : between two references",
+    title: "AVAR-05: guards a : between two references",
     segments: [ref("PI_CM_A"), text(":"), ref("PI_CM_B")],
     secret: false,
-    written: "${PI_CM_A}:${PI_CM_B}",
+    written: `\${PI_CM_A}${SPLIT}:\${PI_CM_B}`,
+  },
+  {
+    title: "AVAR-03: does not guard a longer separator between two references",
+    segments: [ref("PI_CM_A"), text("://"), ref("PI_CM_B")],
+    secret: false,
+    written: "${PI_CM_A}://${PI_CM_B}",
   },
   {
     title: "AVAR-03: guards the start of a merged run after a reference",
@@ -187,17 +193,10 @@ const ROWS: readonly SerializeRow[] = [
     written: `\${PI_CM_V:-$en}${SPLIT}${completion}`,
   })),
   {
-    title:
-      "D-CF1-13: guards a default that could complete a marker begun by the reference before it",
+    title: "D-CF1-13: guards a reference with a default after a reference",
     segments: [ref("PI_CM_R"), refWithDefault("PI_CM_V", "v:K")],
     secret: false,
     written: `\${PI_CM_R}${SPLIT}\${PI_CM_V:-v:K}`,
-  },
-  {
-    title: "D-CF1-13: does not guard a default that cannot complete a marker after a reference",
-    segments: [ref("PI_CM_R"), refWithDefault("PI_CM_V", "/x")],
-    secret: false,
-    written: "${PI_CM_R}${PI_CM_V:-/x}",
   },
   {
     title: "D-CF1-13: guards a reference after a default that ends in a partial trigger",
@@ -413,6 +412,25 @@ describe("ownedOptionVariables", () => {
       [["home", { name: ownedName("user\0mp\0plug\0home"), value: `{env:${SPLIT}HOME}` }]],
     );
   });
+
+  for (const tail of ["$", "$e", "$en", "$env", "{", "{e", "{en", "{env"]) {
+    test(`AVAR-05: ends a value with the split token after ${tail}, which the next text could complete`, () => {
+      // arrange
+      const mcpValues = new Map([["part", `x${tail}`]]);
+
+      // act
+      const variables = ownedOptionVariables(
+        { scope: "user", marketplace: "mp", plugin: "plug" },
+        mcpValues,
+      );
+
+      // assert
+      assert.deepStrictEqual(
+        [...variables],
+        [["part", { name: ownedName("user\0mp\0plug\0part"), value: `x${tail}${SPLIT}` }]],
+      );
+    });
+  }
 
   test("D-PG10-23: gives nothing for an empty MCP value map", () => {
     // arrange

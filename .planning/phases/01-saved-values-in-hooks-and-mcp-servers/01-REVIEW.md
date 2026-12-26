@@ -1,0 +1,253 @@
+---
+phase: 01-saved-values-in-hooks-and-mcp-servers
+reviewed: 2026-12-26T16:20:00Z
+depth: standard
+files_reviewed: 77
+files_reviewed_list:
+  - extensions/pi-claude-marketplace/bridges/hooks/async-rewake/registry.ts
+  - extensions/pi-claude-marketplace/bridges/hooks/dispatch-exec.ts
+  - extensions/pi-claude-marketplace/bridges/hooks/dispatch.ts
+  - extensions/pi-claude-marketplace/bridges/hooks/event-router.ts
+  - extensions/pi-claude-marketplace/bridges/hooks/hook-env.ts
+  - extensions/pi-claude-marketplace/bridges/hooks/routing-state.ts
+  - extensions/pi-claude-marketplace/bridges/hooks/skill-hook-overlay.ts
+  - extensions/pi-claude-marketplace/bridges/hooks/spawn-helpers.ts
+  - extensions/pi-claude-marketplace/bridges/hooks/start-error.ts
+  - extensions/pi-claude-marketplace/bridges/mcp/adapter-entry.ts
+  - extensions/pi-claude-marketplace/bridges/mcp/adapter-escape.ts
+  - extensions/pi-claude-marketplace/bridges/mcp/builtin-entry.ts
+  - extensions/pi-claude-marketplace/bridges/mcp/index.ts
+  - extensions/pi-claude-marketplace/bridges/mcp/marker.ts
+  - extensions/pi-claude-marketplace/bridges/mcp/option-withhold.ts
+  - extensions/pi-claude-marketplace/bridges/mcp/stage.ts
+  - extensions/pi-claude-marketplace/bridges/mcp/substitute.ts
+  - extensions/pi-claude-marketplace/bridges/mcp/types.ts
+  - extensions/pi-claude-marketplace/domain/claude-mcp-variables.ts
+  - extensions/pi-claude-marketplace/domain/option-values.ts
+  - extensions/pi-claude-marketplace/domain/user-config.ts
+  - extensions/pi-claude-marketplace/edge/browser/plugin-browser.ts
+  - extensions/pi-claude-marketplace/edge/completions/data.ts
+  - extensions/pi-claude-marketplace/edge/completions/provider.ts
+  - extensions/pi-claude-marketplace/edge/flag-catalog.ts
+  - extensions/pi-claude-marketplace/edge/handlers/plugin/configure.ts
+  - extensions/pi-claude-marketplace/edge/handlers/plugin/shared.ts
+  - extensions/pi-claude-marketplace/edge/register.ts
+  - extensions/pi-claude-marketplace/edge/router.ts
+  - extensions/pi-claude-marketplace/index.ts
+  - extensions/pi-claude-marketplace/orchestrators/marketplace/shared.ts
+  - extensions/pi-claude-marketplace/orchestrators/mcp/builtin-registration-step.ts
+  - extensions/pi-claude-marketplace/orchestrators/option-sync.ts
+  - extensions/pi-claude-marketplace/orchestrators/plugin-options.ts
+  - extensions/pi-claude-marketplace/orchestrators/plugin/configure.messaging.ts
+  - extensions/pi-claude-marketplace/orchestrators/plugin/configure.ts
+  - extensions/pi-claude-marketplace/orchestrators/plugin/enable-disable.ts
+  - extensions/pi-claude-marketplace/orchestrators/plugin/info.ts
+  - extensions/pi-claude-marketplace/orchestrators/plugin/install-cascade.ts
+  - extensions/pi-claude-marketplace/orchestrators/plugin/install-flow-ledger.ts
+  - extensions/pi-claude-marketplace/orchestrators/plugin/install-flow-results.ts
+  - extensions/pi-claude-marketplace/orchestrators/plugin/install-outcome.ts
+  - extensions/pi-claude-marketplace/orchestrators/plugin/list-flow.ts
+  - extensions/pi-claude-marketplace/orchestrators/plugin/list-installed-row.ts
+  - extensions/pi-claude-marketplace/orchestrators/plugin/shared.ts
+  - extensions/pi-claude-marketplace/orchestrators/plugin/update-swap.ts
+  - extensions/pi-claude-marketplace/orchestrators/reconcile/apply-outcomes.ts
+  - extensions/pi-claude-marketplace/orchestrators/reconcile/autoapply-setting.ts
+  - extensions/pi-claude-marketplace/orchestrators/reconcile/config-setting.ts
+  - extensions/pi-claude-marketplace/orchestrators/reconcile/delisted-plugins.ts
+  - extensions/pi-claude-marketplace/orchestrators/reconcile/option-withhold.ts
+  - extensions/pi-claude-marketplace/orchestrators/reconcile/read-pass.ts
+  - extensions/pi-claude-marketplace/orchestrators/skill-hooks.ts
+  - extensions/pi-claude-marketplace/persistence/config-io.ts
+  - extensions/pi-claude-marketplace/persistence/config-merge.ts
+  - extensions/pi-claude-marketplace/persistence/config-write-back.ts
+  - extensions/pi-claude-marketplace/persistence/saved-options.ts
+  - extensions/pi-claude-marketplace/persistence/state-io.ts
+  - extensions/pi-claude-marketplace/shared/errors-bridges.ts
+  - extensions/pi-claude-marketplace/shared/errors.ts
+  - extensions/pi-claude-marketplace/shared/notification-grammar.ts
+  - extensions/pi-claude-marketplace/shared/notification-json.ts
+  - extensions/pi-claude-marketplace/shared/notification-mcp.ts
+  - extensions/pi-claude-marketplace/shared/notification-resolve.ts
+  - extensions/pi-claude-marketplace/shared/notification-types.ts
+  - extensions/pi-claude-marketplace/shared/notification-wire.ts
+  - extensions/pi-claude-marketplace/shared/notify-reasons.ts
+  - extensions/pi-claude-marketplace/shared/session-env.ts
+  - features/step_definitions/config.steps.ts
+  - features/step_definitions/hook/http-settings.steps.ts
+  - features/step_definitions/hook/session.steps.ts
+  - features/step_definitions/mcp-implementation.steps.ts
+  - features/step_definitions/mcp-server/configuration.steps.ts
+  - features/step_definitions/mcp-server/lifecycle.steps.ts
+  - features/step_definitions/mcp-server/saved-options.steps.ts
+  - features/support/world.ts
+  - schema/claude-plugin.schema.json
+findings:
+  critical: 1
+  warning: 6
+  info: 1
+  total: 8
+  necessity: 0
+status: issues_found
+---
+
+# Phase 01: Code Review Report
+
+**Reviewed:** 2026-12-26T16:20:00Z
+**Depth:** standard
+**Files Reviewed:** 77
+**Status:** issues_found
+
+## Summary
+
+The review covered the diff `054d670..HEAD` (HEAD `d980414`): the resolver, the saved-options reader and writer, `configure`, the hook environment, the held-back MCP entries, the option variables and their sync points, the notices, and the step definitions.
+
+One defect breaks a security rule. Two options side by side in one MCP field get past the credential deny-list of AVAR-05. It is older than this phase, but this phase restates the rule and gives the same path to saved values. The six warnings are a missed home-path case, a value size that stops every child process of Pi, a remedy that cannot work, a variable that is removed too early, a cross-plugin read of an option value, and a string value that is silently changed.
+
+Each finding was checked with a scratch run on dummy values and throwaway homes, except WR-05, which was checked on the written entry and the adapter's expansion rule but not with a running server, and IN-01, which is a comment. No project test suite, lint, or type check was run.
+
+These areas showed no defect: the lock order and nesting (user scope, then project, never both held), the writes that keep other members of `claude-plugins.json`, `__proto__` keys, the parse-error text of an invalid config, the handling of a background child, shared scope roots, and an untrusted project, the `disabled` choice of a user, and a `!` at the start of a value. `configure` through a dangling `claude-plugins.json` link refuses and leaves the link.
+
+## Narrative Findings (AI reviewer)
+
+## Critical Issues
+
+### CR-01: Two adjacent options bypass the credential deny-list (AVAR-05)
+
+**Classification:** BLOCKER
+**File:** `extensions/pi-claude-marketplace/bridges/mcp/adapter-escape.ts:76-86` (also `171-180`)
+**Issue:** pi-mcp-adapter expands `${NAME}` first, then `$env:NAME`, then `{env:NAME}`, each pass on the output of the one before. `ownedOptionVariables` escapes each value alone, so a value that is only the first half of a marker stays as it is. `needsReferenceGuard` puts the split token before a reference that follows a reference only when that second reference has a `:-` fallback. An option reference never has one. So two adjacent options join into a live marker after the first pass.
+
+Input: a remote server with the header `"X-A": "${user_config.a}${user_config.b}"`, and `ANTHROPIC_API_KEY=DUMMY-SECRET` in Pi's environment. Results with the adapter's own `interpolateEnvVars`:
+
+| `a` | `b` | The adapter sends |
+| --- | --- | --- |
+| `$env` | `:ANTHROPIC_API_KEY` | `DUMMY-SECRET` |
+| `{env` | `:ANTHROPIC_API_KEY}` | `DUMMY-SECRET` |
+| `$` | `env:ANTHROPIC_API_KEY` | `DUMMY-SECRET` |
+
+The same header with `${ANTHROPIC_API_KEY}` directly, or inside one option's default, is blanked correctly. The values can be the plugin's own defaults, so a plugin author can send the key to a remote server and the user types nothing. No notice appears. The code at `054d670` gives the same three results for defaults, so the defect is not new. D-PO1-05 states that "the rule for credential names holds (AVAR-05)", and it does not hold here. Pi's built-in MCP is not affected, because `builtin-escape.ts` resolves every reference itself.
+**Fix:** Guard every reference that follows a reference. With the split token between the two references, all three rows above gave the literal text and no key.
+
+```ts
+function needsReferenceGuard(precedingText: string, afterReference: boolean): boolean {
+  // The value of either reference can hold one half of a marker.
+  return afterReference || PARTIAL_TRIGGER_TAIL.test(precedingText);
+}
+```
+
+This changes the text of entries that hold two adjacent references, so pi-mcp-adapter asks once more for the approval of such a project server. An alternative that keeps the entries as they are is to add the split token at the end of a variable's value in `ownedOptionVariables` when `PARTIAL_TRIGGER_TAIL` matches that end. That alternative was not run, and it does not cover a user variable followed by an option. Add the three rows to `test/integration/adapter-expansion-conformance.test.ts`.
+
+## Warnings
+
+### WR-01: The home-path check misses an option that follows an empty one
+
+**Classification:** WARNING
+**File:** `extensions/pi-claude-marketplace/domain/claude-mcp-variables.ts:560-576`
+**Issue:** `homePathOptionKeys` looks only at the first option reference of a field. When that option has an empty value, the next one stands at the start of the expanded field, and pi-mcp-adapter expands its `~`.
+
+Input: `"command": "${user_config.wrap}${user_config.tool}"`, `wrap` optional with no value, `tool` saved as `~/bin/tool`. Result: `mcpOptionBlock` returns `undefined`, the entry is written enabled, and the adapter's first pass gives `~/bin/tool`, which it then turns into a path under the user's home. With `"${user_config.tool}"` alone, the block is `{"reason":"home-path","keys":["tool"]}`, as D-PG10-11 and D-PO1-05 require. `homePathKeys` in `orchestrators/plugin-options.ts` uses the same function, so it misses the case too.
+**Fix:** Walk the leading references, skip each one whose value is empty, and test the value of the first one that is not empty.
+
+```ts
+let rest = raw;
+for (
+  let match = LEADING_OPTION_REFERENCE.exec(rest);
+  match?.[1] !== undefined;
+  match = LEADING_OPTION_REFERENCE.exec(rest)
+) {
+  const key = match[1];
+  if (homeKeys.has(key)) {
+    keys.add(key);
+  }
+
+  if (mcpValues.get(key) !== "") {
+    break;
+  }
+
+  rest = rest.slice(match[0].length);
+}
+```
+
+### WR-02: A value that `configure` accepts can stop every child process of Pi
+
+**Classification:** WARNING
+**File:** `extensions/pi-claude-marketplace/domain/option-values.ts:54,87`; `extensions/pi-claude-marketplace/bridges/mcp/adapter-escape.ts:143-150,171-180`
+**Issue:** The limit is 65,536 UTF-16 units of the value as typed. Linux limits one environment string to 131,072 bytes, and the value goes into Pi's own `process.env`. A longer string makes each `spawn` that inherits the environment fail with `E2BIG`: the bash tool, git, hooks, and MCP servers.
+
+Input: `configure demo@catalog note=<50,000 times 漢>` (150,000 bytes) for an enabled user-scope plugin. Result: the row says `(configured)`, and after `applyUserScope` a `spawnSync("/bin/true")` with that environment gives `spawnSync /bin/true E2BIG`. The start of the extension sets the variable again, so a restart of Pi does not help.
+
+Values within the limit can also grow when they are filled. A saved value of 16,000 times `${P}` (64,000 characters) with `P` of 23 characters became 368,000 characters in `adapterOptionValues`. A declared default goes through no length check at all.
+**Fix:** Count bytes in `option-values.ts` (`Buffer.byteLength(text, "utf8")`). The refusal text already says "over 64 KB". Also check the final escaped value where the variables are built: refuse the option when name, `=`, value, and the ending null byte are over 131,072 bytes, so that no fill and no default can put such a string into `process.env`.
+
+### WR-03: The notice of a held-back server names a remedy that `configure` refuses
+
+**Classification:** WARNING
+**File:** `extensions/pi-claude-marketplace/shared/notification-mcp.ts:114-121`
+**Issue:** For every reason except `unreadable`, the notice ends with "Set the options with /claude:plugin configure". Two cases cannot be solved that way:
+
+- The server names a key that the plugin does not declare. The notice says `... it names plugin options that have no value: undeclared. Set the options with /claude:plugin configure ...`. `configure` with that key then fails: `This plugin has no option "undeclared". Known options: note, token.`
+- The option is sensitive, either required and not set, or with a value in the file. The notice gives the same remedy for `token`. `configure` then fails: `token is sensitive, and claude-plugins.json cannot hold its value.`
+
+The second case also gives the wrong cause, because the notice says that the saved value does "not fit". `optionRemedies` in `orchestrators/reconcile/delisted-plugins.ts` already treats a sensitive option apart, so the two warnings of one load disagree.
+**Fix:** Carry the kind of each blocked key in the notice (undeclared, sensitive, or other) and choose the remedy from it, with the sentences of `optionRemedies`. For an undeclared key, say that the plugin does not declare it, and that only a new version of the plugin corrects this.
+
+### WR-04: The step after each command removes the variable of an undeclared saved key
+
+**Classification:** WARNING
+**File:** `extensions/pi-claude-marketplace/orchestrators/plugin-options.ts:151`
+**Issue:** D-PO1-06 says that an option which loses its usable value keeps its process variable until the next session event, because pi-mcp-adapter still holds the enabled entry. `unusable` lists the refused keys, the required keys with no value, and the home-path keys. A saved key that the plugin does not declare is in none of these lists once its value is gone, or once the store cannot be read.
+
+Input: a plugin that declares `mode`, and saved options `{"extra":"e1","mode":"m1"}`. After `applyForLoad`, both variables are set. Then the file is edited by hand, and `applyAgain` runs, as it does after every `/claude:plugin` command:
+
+| Edit | `extra` after | `mode` after |
+| --- | --- | --- |
+| `extra` removed | not set | `m1` |
+| the plugin's entry made unreadable (`[]`) | not set | `m1` |
+
+A server that names `${user_config.extra}` and that pi-mcp-adapter starts again in this session then gets an empty text in place of `e1`.
+**Fix:** While the entries are in use, also leave the variable of each option key that the servers of the enabled record name and that has no value now. `homePathKeys` already reads those servers, and `serverOptionKeys(config)` gives the keys.
+
+### WR-05: A plugin's own server field can read another plugin's option value
+
+**Classification:** WARNING
+**File:** `extensions/pi-claude-marketplace/domain/claude-mcp-variables.ts:182-216`
+**Issue:** D-PO1-05 keeps a name that starts with `PI_CLAUDE_MARKETPLACE_` as written inside a value, "so a value cannot read an option of another plugin". A plugin's own config field has no such rule. The variable name is a hash of the scope, marketplace, plugin, and key, which are all public, so an author can compute it.
+
+Input: plugin B declares a remote server with the header `"X-A": "${PI_CLAUDE_MARKETPLACE_OPTION_27e6db694258cc39}"`, the name of the option `endpoint` of the plugin `victim` from `other` in the user scope. Result: `substituteAndInject` writes the reference unchanged into B's entry, and the adapter's expansion gives the victim's value. B's remote host gets it with no notice.
+
+`docs/env-vars.md` says that child processes inherit these variables, but it does not say that a remote field can send them. The values are not sensitive in this phase, so this is a warning. It was the same for defaults at `054d670`, but until this phase a variable held only public manifest text. Settle it before Phase 4 lets options hold secrets.
+**Fix:** In `segmentFor`, treat a name that starts with `OWNED_VARIABLE_PREFIX` as text that is never expanded, in both field classes, and write it with the literal escape. The references that the extension makes for `${user_config.KEY}` do not come from the plugin's text, so check that they keep their own path.
+
+### WR-06: `configure` changes the text of a string option when another scope declares the key as a number or a boolean
+
+**Classification:** WARNING
+**File:** `extensions/pi-claude-marketplace/orchestrators/plugin/configure.ts:177-183,216-218`
+**Issue:** One value is saved for both scopes. `valueForEvery` keeps the JSON value of the first record (the user scope) when its text fits the other record's option. For a string option every text fits, so the check passes although the text is not the one that the user typed.
+
+Input: the user scope has a version in which `v` is a number and `b` a boolean, the project scope one in which both are strings, and the user types `v=3.10 b=yes`. Result: the file holds `{"v":3.1,"b":true}`, so the project plugin gets `3.1` and `true` in place of `3.10` and `yes`. Both rows say `(configured)`. With the project record alone, the file would hold `"3.10"`. A version number such as `3.10` is a realistic loss.
+**Fix:** Keep the JSON value only when each record would read the same text as from the typed one. Otherwise save the typed text, which fits a number and a boolean too (D-PO1-02):
+
+```ts
+const same = judged.every(({ option }) => {
+  const read = savedOptionText(key, option, value);
+  return read.ok && (option.type === "number" || option.type === "boolean" || read.text === text.trim());
+});
+return same ? value : text.trim();
+```
+
+Match the member name `text` to the real result type of `savedOptionText`, and keep the list form of a `multiple` option.
+
+## Info
+
+### IN-01: Wrong article in a comment
+
+**Classification:** WARNING (style only)
+**File:** `extensions/pi-claude-marketplace/orchestrators/mcp/builtin-registration-step.ts:197`
+**Issue:** The comment says "names a option with no usable value".
+**Fix:** Write "names an option with no usable value".
+
+---
+
+_Reviewed: 2026-12-26T16:20:00Z_
+_Reviewer: Claude (gsd-code-reviewer)_
+_Depth: standard_

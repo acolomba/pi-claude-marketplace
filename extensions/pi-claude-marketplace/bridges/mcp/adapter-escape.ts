@@ -42,6 +42,10 @@ const PARTIAL_TRIGGER_TAIL = /[${](?:e(?:nv?)?)?$/;
 // a name character, or the closing `}`.
 const MARKER_COMPLETION = /^(?:[\w}]|:\w)/;
 
+// Text between two references that lets the second one name the variable of a
+// marker begun by the first one.
+const NAME_SEPARATOR = ":";
+
 type Reference = Extract<Segment, { kind: "ref" }>;
 
 function escapeTrigger(trigger: string): string {
@@ -71,17 +75,9 @@ function mergedRuns(segments: readonly Segment[]): Segment[] {
   return runs;
 }
 
-// A reference's default cannot complete a marker begun by the reference
-// before it, nor a partial trigger in the text or default before it.
-function needsReferenceGuard(
-  reference: Reference,
-  precedingText: string,
-  afterReference: boolean,
-): boolean {
-  const { fallback } = reference;
+function needsTextGuard(text: string, afterReference: boolean, beforeReference: boolean): boolean {
   return (
-    PARTIAL_TRIGGER_TAIL.test(precedingText) ||
-    (afterReference && fallback !== undefined && MARKER_COMPLETION.test(fallback))
+    afterReference && (MARKER_COMPLETION.test(text) || (beforeReference && text === NAME_SEPARATOR))
   );
 }
 
@@ -94,28 +90,33 @@ function writtenReference({ name, fallback }: Reference): string {
  * adapter trigger, and each reference is written as `${NAME}`, or as
  * `${NAME:-default}` when it carries a default (D-CF1-13). The split token
  * also goes in front of a kept reference after a partial trigger, in front of
- * literal text after a kept reference when that text could complete a marker
- * begun by the reference's value or default (AVAR-05), and in front of a
- * reference after a reference when its default could complete such a marker.
+ * literal text after a kept reference when that text could continue a marker
+ * begun by the reference's value or default (AVAR-05), and in front of every
+ * reference that follows a reference, because their two values can hold the two
+ * halves of a marker.
  * A `secret` field (`env` and `headers` values) that starts with `!` gains one
  * more `!`, which the adapter removes instead of running a shell command.
  */
 export function serializeSegments(segments: readonly Segment[], secret: boolean): string {
+  const runs = mergedRuns(segments);
   let written = "";
-  let precedingText = "";
-  let afterReference = false;
-  for (const segment of mergedRuns(segments)) {
+  let previous: Segment | undefined;
+  for (const [index, segment] of runs.entries()) {
+    const afterReference = previous?.kind === "ref";
     if (segment.kind === "text") {
-      const guard = afterReference && MARKER_COMPLETION.test(segment.text) ? SPLIT_TOKEN : "";
+      const beforeReference = index < runs.length - 1;
+      const guard = needsTextGuard(segment.text, afterReference, beforeReference)
+        ? SPLIT_TOKEN
+        : "";
       written += guard + segment.text.replace(TRIGGER, (trigger) => escapeTrigger(trigger));
-      precedingText = segment.text;
-      afterReference = false;
     } else {
-      const guard = needsReferenceGuard(segment, precedingText, afterReference) ? SPLIT_TOKEN : "";
-      written += guard + writtenReference(segment);
-      precedingText = segment.fallback ?? "";
-      afterReference = true;
+      const afterPartialTrigger =
+        previous?.kind === "text" && PARTIAL_TRIGGER_TAIL.test(previous.text);
+      written +=
+        (afterReference || afterPartialTrigger ? SPLIT_TOKEN : "") + writtenReference(segment);
     }
+
+    previous = segment;
   }
 
   return secret && written.startsWith("!") ? `!${written}` : written;
@@ -159,12 +160,18 @@ export function withAdapterOptionValues(options: ResolvedOptions, env: ClaudeEnv
   return { ...options, mcpValues: adapterOptionValues(options.mcpValues, env) };
 }
 
+function ownedValue(value: string): string {
+  return serializeLiteral(value, false) + (PARTIAL_TRIGGER_TAIL.test(value) ? SPLIT_TOKEN : "");
+}
+
 /**
  * D-PG10-23 / AVAR-05: the owned process variable of each option of one
  * plugin, by option key, in the map's order. `values` come from
  * `adapterOptionValues`, so their variable names are filled once and what is
  * left is text. Each value is written as a literal run, so the adapter's later
- * `$env:` and `{env:` passes cannot expand a marker in it. An option with no
+ * `$env:` and `{env:` passes cannot expand a marker in it. A value that ends in
+ * a partial trigger gets the split token after it: an entry that an earlier
+ * release wrote has none between two options side by side. An option with no
  * value has no variable, and an entry can still name it (D-PO1-05): both take
  * the name from `ownedOptionVariableName`.
  */
@@ -175,7 +182,7 @@ export function ownedOptionVariables(
   return new Map(
     [...values].map(([key, value]) => [
       key,
-      { name: ownedOptionVariableName({ ...plugin, key }), value: serializeLiteral(value, false) },
+      { name: ownedOptionVariableName({ ...plugin, key }), value: ownedValue(value) },
     ]),
   );
 }

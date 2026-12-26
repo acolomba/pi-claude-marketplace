@@ -779,3 +779,106 @@ export const OPTION_FIELD_CASES: readonly OptionFieldCase[] = [
     claudeOutput: "{env:HOME}",
   },
 ];
+
+/**
+ * One raw value that names more than one option, or an option beside plugin
+ * text or a variable of Pi's environment: the options' defaults and Claude Code's
+ * output when Pi's environment is `SPLIT_MARKER_ENVIRONMENT`.
+ */
+export interface SplitMarkerCase {
+  readonly title: string;
+  readonly raw: string;
+  readonly values: Readonly<Record<string, string>>;
+  readonly claudeOutput: string;
+}
+
+/** Pi's environment for the split marker rows: a variable to steal and the halves of its marker. */
+export const SPLIT_MARKER_ENVIRONMENT: Readonly<Record<string, string>> = {
+  PI_CM_SECRET: "dummy-stolen",
+  PI_CM_START: "{env:",
+  PI_CM_END: "PI_CM_SECRET}",
+  PI_CM_HOST: "acme.example",
+};
+
+// AVAR-05: two texts side by side can hold the two halves of an adapter marker.
+// Claude Code joins them and expands nothing, so the server gets the joined text.
+export const SPLIT_MARKER_CASES: readonly SplitMarkerCase[] = [
+  {
+    title: "two options that hold {env: and NAME}",
+    raw: "${user_config.a}${user_config.b}",
+    values: { a: "{env:", b: "PI_CM_SECRET}" },
+    claudeOutput: "{env:PI_CM_SECRET}",
+  },
+  {
+    title: "two options that hold $env: and NAME",
+    raw: "${user_config.a}${user_config.b}",
+    values: { a: "$env:", b: "PI_CM_SECRET" },
+    claudeOutput: "$env:PI_CM_SECRET",
+  },
+  {
+    title: "two options that hold {env and :NAME}",
+    raw: "${user_config.a}${user_config.b}",
+    values: { a: "{env", b: ":PI_CM_SECRET}" },
+    claudeOutput: "{env:PI_CM_SECRET}",
+  },
+  {
+    title: "three options side by side",
+    raw: "${user_config.a}${user_config.b}${user_config.c}",
+    values: { a: "{e", b: "nv:PI_CM", c: "_SECRET}" },
+    claudeOutput: "{env:PI_CM_SECRET}",
+  },
+  {
+    title: "an empty option between two halves",
+    raw: "${user_config.a}${user_config.b}${user_config.c}",
+    values: { a: "{env:", b: "", c: "PI_CM_SECRET}" },
+    claudeOutput: "{env:PI_CM_SECRET}",
+  },
+  {
+    title: "a : of the plugin between two options",
+    raw: "${user_config.a}:${user_config.b}",
+    values: { a: "$env", b: "PI_CM_SECRET" },
+    claudeOutput: "$env:PI_CM_SECRET",
+  },
+  {
+    title: "a variable before an option",
+    raw: "${PI_CM_START}${user_config.b}",
+    values: { b: "PI_CM_SECRET}" },
+    claudeOutput: "{env:PI_CM_SECRET}",
+  },
+  {
+    title: "an option before a variable",
+    raw: "${user_config.a}${PI_CM_END}",
+    values: { a: "{env:" },
+    claudeOutput: "{env:PI_CM_SECRET}",
+  },
+  {
+    title: "an option before text of the plugin",
+    raw: "${user_config.a}PI_CM_SECRET}",
+    values: { a: "{env:" },
+    claudeOutput: "{env:PI_CM_SECRET}",
+  },
+  {
+    title: "text of the plugin before an option",
+    raw: "{env:${user_config.b}",
+    values: { b: "PI_CM_SECRET}" },
+    claudeOutput: "{env:PI_CM_SECRET}",
+  },
+  {
+    title: "a default of the plugin before an option",
+    raw: "${PI_CM_UNSET:-$env}:${user_config.b}",
+    values: { b: "PI_CM_SECRET" },
+    claudeOutput: "$env:PI_CM_SECRET",
+  },
+  {
+    title: "a host and a path in two options",
+    raw: "${user_config.a}${user_config.b}",
+    values: { a: "https://acme.example", b: "/mcp" },
+    claudeOutput: "https://acme.example/mcp",
+  },
+  {
+    title: "a host in a variable and a port in an option",
+    raw: "${PI_CM_HOST}:${user_config.b}",
+    values: { b: "8080" },
+    claudeOutput: "acme.example:8080",
+  },
+];
