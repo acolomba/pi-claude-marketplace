@@ -1,0 +1,228 @@
+{
+  "area": "hook-events",
+  "files": [
+    "parity/hook-events.json"
+  ],
+  "rows": {
+    "hook.event.ConfigChange": {
+      "research": [
+        "EV-25"
+      ]
+    },
+    "hook.event.CwdChanged": {
+      "research": [
+        "EV-26"
+      ]
+    },
+    "hook.event.DirectoryAdded": {
+      "research": [
+        "EV-27"
+      ]
+    },
+    "hook.event.Elicitation": {
+      "research": [
+        "EV-37"
+      ]
+    },
+    "hook.event.Elicitation.builtin-mcp": {
+      "research": [
+        "EV-38"
+      ]
+    },
+    "hook.event.ElicitationResult": {
+      "research": [
+        "EV-39"
+      ]
+    },
+    "hook.event.FileChanged": {
+      "research": [
+        "EV-28"
+      ]
+    },
+    "hook.event.InstructionsLoaded": {
+      "research": [
+        "EV-23"
+      ]
+    },
+    "hook.event.InstructionsLoaded.include": {
+      "research": [
+        "EV-24"
+      ]
+    },
+    "hook.event.InstructionsLoaded.nested_traversal": {
+      "research": [
+        "EV-24"
+      ]
+    },
+    "hook.event.InstructionsLoaded.path_glob_match": {
+      "research": [
+        "EV-24"
+      ]
+    },
+    "hook.event.Interrupt": {
+      "research": [
+        "EV-21"
+      ]
+    },
+    "hook.event.MessageDisplay": {
+      "research": [
+        "EV-13"
+      ]
+    },
+    "hook.event.Notification": {
+      "research": [
+        "EV-14"
+      ],
+      "seed": "shipped-with-limit PHEV-12 PHEV-14",
+      "now": "shipped-with-limit D-CPL-02 PHEV-12 PHEV-14 PHEV-16 PLDG-09",
+      "reason": "The seed names two reasons, but its own rows of the notification types have five: agent view and usage limits wait under PHEV-16, the sign-in types under PLDG-09, and the type of a mod is declined. With two limits the page would say that these types run a hook."
+    },
+    "hook.event.PermissionDenied": {
+      "research": [
+        "EV-09"
+      ]
+    },
+    "hook.event.PermissionDenied.main-session": {
+      "research": [
+        "EV-09"
+      ]
+    },
+    "hook.event.PermissionRequest": {
+      "research": [
+        "EV-08"
+      ]
+    },
+    "hook.event.PostCompact": {
+      "research": [
+        "EV-33"
+      ]
+    },
+    "hook.event.PostModelSwitch": {
+      "research": [
+        "EV-35"
+      ]
+    },
+    "hook.event.PostToolBatch": {
+      "research": [
+        "EV-12"
+      ]
+    },
+    "hook.event.PostToolUse": {
+      "research": [
+        "EV-10"
+      ]
+    },
+    "hook.event.PostToolUseFailure": {
+      "research": [
+        "EV-11"
+      ]
+    },
+    "hook.event.PreCompact": {
+      "research": [
+        "EV-32"
+      ],
+      "thin": "The block is shown for a manual compaction only."
+    },
+    "hook.event.PreModelSwitch": {
+      "research": [
+        "EV-34"
+      ]
+    },
+    "hook.event.PreSkillShellCommand": {
+      "research": [
+        "EV-06",
+        "BD-15"
+      ]
+    },
+    "hook.event.PreToolUse": {
+      "research": [
+        "EV-07"
+      ]
+    },
+    "hook.event.SessionEnd": {
+      "research": [
+        "EV-03"
+      ]
+    },
+    "hook.event.SessionStart": {
+      "research": [
+        "EV-01"
+      ],
+      "thin": "The added output is shown for a new session and for a compaction. The cited scenarios do not show it for a resumed, a cleared, or a forked session."
+    },
+    "hook.event.Setup": {
+      "research": [
+        "EV-02"
+      ]
+    },
+    "hook.event.Stop": {
+      "research": [
+        "EV-19"
+      ]
+    },
+    "hook.event.StopFailure": {
+      "research": [
+        "EV-20"
+      ]
+    },
+    "hook.event.SubagentStart": {
+      "research": [
+        "EV-15"
+      ],
+      "seed": "shipped",
+      "now": "shipped-with-limit PLDG-09",
+      "reason": "The same limit as in hook.output.SubagentStart.additionalContext: the scenario about a ceiling that denies extensions shows that the main session runs the hook."
+    },
+    "hook.event.SubagentStop": {
+      "research": [
+        "EV-16"
+      ],
+      "seed": "shipped",
+      "now": "shipped-with-limit PLDG-09",
+      "reason": "The same two limits as in hook.output.SubagentStop.additionalContext and hook.exit.SubagentStop."
+    },
+    "hook.event.TaskCompleted": {
+      "research": [
+        "EV-18"
+      ]
+    },
+    "hook.event.TaskCreated": {
+      "research": [
+        "EV-17"
+      ]
+    },
+    "hook.event.TeammateIdle": {
+      "research": [
+        "EV-22"
+      ]
+    },
+    "hook.event.UserPromptExpansion": {
+      "research": [
+        "EV-05"
+      ],
+      "thin": "The block is shown for a command, and not for a skill."
+    },
+    "hook.event.UserPromptSubmit": {
+      "research": [
+        "EV-04"
+      ],
+      "thin": "The added context is shown for a prompt that the user types while Pi is idle. The row of hook.output.UserPromptSubmit.additionalContext has limits for a queued prompt."
+    },
+    "hook.event.WorktreeCreate": {
+      "research": [
+        "EV-29"
+      ]
+    },
+    "hook.event.WorktreeCreate.workflow": {
+      "research": [
+        "EV-30"
+      ]
+    },
+    "hook.event.WorktreeRemove": {
+      "research": [
+        "EV-31"
+      ]
+    }
+  },
+  "noRow": {}
+}

@@ -1,0 +1,454 @@
+{
+  "area": "hook-input-other-events",
+  "files": [
+    "parity/hook-input-other-events.json"
+  ],
+  "rows": {
+    "hook.input.ConfigChange.file_path": {
+      "research": [
+        "IE-102"
+      ]
+    },
+    "hook.input.ConfigChange.hook_event_name": {
+      "research": []
+    },
+    "hook.input.ConfigChange.source": {
+      "research": [
+        "IE-101"
+      ]
+    },
+    "hook.input.CwdChanged.hook_event_name": {
+      "research": []
+    },
+    "hook.input.CwdChanged.new_cwd": {
+      "research": [
+        "IE-104"
+      ]
+    },
+    "hook.input.CwdChanged.old_cwd": {
+      "research": [
+        "IE-103"
+      ]
+    },
+    "hook.input.DirectoryAdded.directory": {
+      "research": [
+        "IE-105"
+      ]
+    },
+    "hook.input.DirectoryAdded.hook_event_name": {
+      "research": []
+    },
+    "hook.input.DirectoryAdded.source": {
+      "research": [
+        "IE-106"
+      ]
+    },
+    "hook.input.Elicitation.elicitation_id": {
+      "research": [
+        "IE-124"
+      ]
+    },
+    "hook.input.Elicitation.hook_event_name": {
+      "research": []
+    },
+    "hook.input.Elicitation.mcp_server_name": {
+      "research": [
+        "IE-120"
+      ]
+    },
+    "hook.input.Elicitation.message": {
+      "research": [
+        "IE-121"
+      ]
+    },
+    "hook.input.Elicitation.mode": {
+      "research": [
+        "IE-122"
+      ]
+    },
+    "hook.input.Elicitation.requested_schema": {
+      "research": [
+        "IE-125"
+      ]
+    },
+    "hook.input.Elicitation.url": {
+      "research": [
+        "IE-123"
+      ]
+    },
+    "hook.input.ElicitationResult.action": {
+      "research": [
+        "IE-127"
+      ]
+    },
+    "hook.input.ElicitationResult.content": {
+      "research": [
+        "IE-130"
+      ]
+    },
+    "hook.input.ElicitationResult.elicitation_id": {
+      "research": [
+        "IE-129"
+      ]
+    },
+    "hook.input.ElicitationResult.hook_event_name": {
+      "research": []
+    },
+    "hook.input.ElicitationResult.mcp_server_name": {
+      "research": [
+        "IE-126"
+      ]
+    },
+    "hook.input.ElicitationResult.mode": {
+      "research": [
+        "IE-128"
+      ]
+    },
+    "hook.input.FileChanged.event": {
+      "research": [
+        "IE-108"
+      ]
+    },
+    "hook.input.FileChanged.file_path": {
+      "research": [
+        "IE-107"
+      ]
+    },
+    "hook.input.FileChanged.hook_event_name": {
+      "research": []
+    },
+    "hook.input.InstructionsLoaded.file_path": {
+      "research": [
+        "IE-61"
+      ]
+    },
+    "hook.input.InstructionsLoaded.globs": {
+      "research": [
+        "IE-64"
+      ]
+    },
+    "hook.input.InstructionsLoaded.hook_event_name": {
+      "research": []
+    },
+    "hook.input.InstructionsLoaded.load_reason": {
+      "research": [
+        "IE-63"
+      ]
+    },
+    "hook.input.InstructionsLoaded.memory_type": {
+      "research": [
+        "IE-62"
+      ]
+    },
+    "hook.input.InstructionsLoaded.parent_file_path": {
+      "research": [
+        "IE-66"
+      ]
+    },
+    "hook.input.InstructionsLoaded.trigger_file_path": {
+      "research": [
+        "IE-65"
+      ]
+    },
+    "hook.input.Interrupt.hook_event_name": {
+      "research": []
+    },
+    "hook.input.Interrupt.reason": {
+      "research": [
+        "IE-99"
+      ]
+    },
+    "hook.input.Interrupt.source": {
+      "research": [
+        "IE-98"
+      ]
+    },
+    "hook.input.Interrupt.via": {
+      "research": [
+        "IE-100"
+      ]
+    },
+    "hook.input.MessageDisplay.delta": {
+      "research": [
+        "IE-77"
+      ]
+    },
+    "hook.input.MessageDisplay.final": {
+      "research": [
+        "IE-76"
+      ]
+    },
+    "hook.input.MessageDisplay.hook_event_name": {
+      "research": []
+    },
+    "hook.input.MessageDisplay.index": {
+      "research": [
+        "IE-75"
+      ]
+    },
+    "hook.input.MessageDisplay.message_id": {
+      "research": [
+        "IE-74"
+      ]
+    },
+    "hook.input.MessageDisplay.turn_id": {
+      "research": [
+        "IE-73"
+      ]
+    },
+    "hook.input.PermissionDenied.hook_event_name": {
+      "research": []
+    },
+    "hook.input.PermissionDenied.mcp_server": {
+      "research": [
+        "IE-90"
+      ]
+    },
+    "hook.input.PermissionDenied.reason": {
+      "research": [
+        "IE-89"
+      ]
+    },
+    "hook.input.PermissionDenied.tool_input": {
+      "research": [
+        "IE-87"
+      ]
+    },
+    "hook.input.PermissionDenied.tool_name": {
+      "research": [
+        "IE-86"
+      ]
+    },
+    "hook.input.PermissionDenied.tool_use_id": {
+      "research": [
+        "IE-88"
+      ]
+    },
+    "hook.input.PermissionRequest.hook_event_name": {
+      "research": []
+    },
+    "hook.input.PermissionRequest.mcp_server": {
+      "research": [
+        "IE-80"
+      ]
+    },
+    "hook.input.PermissionRequest.permission_suggestions": {
+      "research": [
+        "IE-81"
+      ]
+    },
+    "hook.input.PermissionRequest.tool_input": {
+      "research": [
+        "IE-79"
+      ]
+    },
+    "hook.input.PermissionRequest.tool_name": {
+      "research": [
+        "IE-78"
+      ]
+    },
+    "hook.input.PostToolBatch.hook_event_name": {
+      "research": []
+    },
+    "hook.input.PostToolBatch.tool_calls": {
+      "research": [
+        "IE-82"
+      ]
+    },
+    "hook.input.PostToolBatch.tool_calls.tool_input": {
+      "research": [
+        "IE-83"
+      ]
+    },
+    "hook.input.PostToolBatch.tool_calls.tool_name": {
+      "research": [
+        "IE-82"
+      ]
+    },
+    "hook.input.PostToolBatch.tool_calls.tool_response": {
+      "research": [
+        "IE-85"
+      ]
+    },
+    "hook.input.PostToolBatch.tool_calls.tool_use_id": {
+      "research": [
+        "IE-84"
+      ]
+    },
+    "hook.input.PreModelSwitch.cache_ttl": {
+      "research": [
+        "IE-116"
+      ]
+    },
+    "hook.input.PreModelSwitch.context_tokens": {
+      "research": [
+        "IE-114"
+      ]
+    },
+    "hook.input.PreModelSwitch.estimated_cache_write_usd": {
+      "research": [
+        "IE-117"
+      ]
+    },
+    "hook.input.PreModelSwitch.from_model": {
+      "research": [
+        "IE-111"
+      ]
+    },
+    "hook.input.PreModelSwitch.hook_event_name": {
+      "research": []
+    },
+    "hook.input.PreModelSwitch.pricing": {
+      "research": [
+        "IE-119"
+      ]
+    },
+    "hook.input.PreModelSwitch.prompt_cache_warm": {
+      "research": [
+        "IE-115"
+      ]
+    },
+    "hook.input.PreModelSwitch.requested_model": {
+      "research": [
+        "IE-113"
+      ]
+    },
+    "hook.input.PreModelSwitch.source": {
+      "research": [
+        "IE-118"
+      ]
+    },
+    "hook.input.PreModelSwitch.to_model": {
+      "research": [
+        "IE-112"
+      ]
+    },
+    "hook.input.PreSkillShellCommand.command_name": {
+      "research": [
+        "IE-70"
+      ]
+    },
+    "hook.input.PreSkillShellCommand.command_source": {
+      "research": [
+        "IE-71"
+      ]
+    },
+    "hook.input.PreSkillShellCommand.hook_event_name": {
+      "research": []
+    },
+    "hook.input.PreSkillShellCommand.invoked_by": {
+      "research": [
+        "IE-72"
+      ]
+    },
+    "hook.input.PreSkillShellCommand.tool_input": {
+      "research": [
+        "IE-68"
+      ]
+    },
+    "hook.input.PreSkillShellCommand.tool_name": {
+      "research": [
+        "IE-67"
+      ]
+    },
+    "hook.input.PreSkillShellCommand.tool_use_id": {
+      "research": [
+        "IE-69"
+      ]
+    },
+    "hook.input.Setup.hook_event_name": {
+      "research": []
+    },
+    "hook.input.Setup.trigger": {
+      "research": [
+        "IE-60"
+      ]
+    },
+    "hook.input.TaskCompleted.hook_event_name": {
+      "research": []
+    },
+    "hook.input.TaskCompleted.task_description": {
+      "research": [
+        "IE-93"
+      ]
+    },
+    "hook.input.TaskCompleted.task_id": {
+      "research": [
+        "IE-91"
+      ]
+    },
+    "hook.input.TaskCompleted.task_subject": {
+      "research": [
+        "IE-92"
+      ]
+    },
+    "hook.input.TaskCompleted.team_name": {
+      "research": [
+        "IE-95"
+      ]
+    },
+    "hook.input.TaskCompleted.teammate_name": {
+      "research": [
+        "IE-94"
+      ]
+    },
+    "hook.input.TaskCreated.hook_event_name": {
+      "research": []
+    },
+    "hook.input.TaskCreated.task_description": {
+      "research": [
+        "IE-93"
+      ]
+    },
+    "hook.input.TaskCreated.task_id": {
+      "research": [
+        "IE-91"
+      ]
+    },
+    "hook.input.TaskCreated.task_subject": {
+      "research": [
+        "IE-92"
+      ]
+    },
+    "hook.input.TaskCreated.team_name": {
+      "research": [
+        "IE-95"
+      ]
+    },
+    "hook.input.TaskCreated.teammate_name": {
+      "research": [
+        "IE-94"
+      ]
+    },
+    "hook.input.TeammateIdle.hook_event_name": {
+      "research": []
+    },
+    "hook.input.TeammateIdle.team_name": {
+      "research": [
+        "IE-97"
+      ]
+    },
+    "hook.input.TeammateIdle.teammate_name": {
+      "research": [
+        "IE-96"
+      ]
+    },
+    "hook.input.WorktreeCreate.hook_event_name": {
+      "research": []
+    },
+    "hook.input.WorktreeCreate.name": {
+      "research": [
+        "IE-109"
+      ]
+    },
+    "hook.input.WorktreeRemove.hook_event_name": {
+      "research": []
+    },
+    "hook.input.WorktreeRemove.worktree_path": {
+      "research": [
+        "IE-110"
+      ]
+    }
+  },
+  "noRow": {}
+}
