@@ -1537,6 +1537,146 @@ for (const { title, event } of [
   });
 }
 
+/** The text parts that two PostToolUse hooks added to a read. */
+const FEEDBACK: ToolResultEvent["content"] = [
+  { type: "text", text: "First feedback." },
+  { type: "text", text: "Second feedback." },
+];
+
+/** The read of the staged skill with the hooks' feedback after the file's text. */
+function readWithFeedback(): ToolResultEvent {
+  const event = readResult({ path: SKILL }, "Greet $ARGUMENTS.");
+  return { ...event, content: [...event.content, ...FEEDBACK] };
+}
+
+for (const { title, answer, replaced } of [
+  {
+    title: "fills the text of the file and keeps the parts",
+    answer: filled("Greet ."),
+    replaced: { content: [{ type: "text", text: "Greet ." }, ...FEEDBACK] },
+  },
+  {
+    title: "puts the reason in place of the text and keeps the parts",
+    answer: { kind: "refused", message: "The option has no value." },
+    replaced: {
+      content: [{ type: "text", text: "The option has no value." }, ...FEEDBACK],
+      isError: true,
+    },
+  },
+  {
+    title: "stays as it is when the fill keeps the text",
+    answer: undefined,
+    replaced: undefined,
+  },
+] satisfies {
+  title: string;
+  answer: SkillReadFill | undefined;
+  replaced: ToolResultEventResult | undefined;
+}[]) {
+  test(`D-PO2-01 / D-CF5-11: a read with hook feedback ${title}`, async () => {
+    // arrange
+    const fill = mock<ReadFill>({ exactParams: true, name: "read fill" });
+    when(() => fill(fillRequest({})))
+      .thenResolve(answer)
+      .times(1);
+    const ctx = fillContext();
+    const { pi, listener } = register(fill);
+    armFill(pi);
+
+    // act
+    const result = await listener(readWithFeedback(), ctx);
+
+    // assert
+    assert.deepStrictEqual(result, replaced);
+    verify(fill);
+    verify(ctx);
+  });
+
+  test(`D-PO2-01 / D-CF5-11: a child's read with hook feedback ${title}`, async () => {
+    // arrange
+    const fill = idleFill();
+    when(() => fill(fillRequest({ thinkingLevel: "high" })))
+      .thenResolve(answer)
+      .times(1);
+    const main = readableHost();
+    const child = await readingChild(() => main, fillPorts(fill));
+
+    // act
+    const result = await child.read(readWithFeedback());
+
+    // assert
+    assert.deepStrictEqual(result, replaced);
+    verify(fill);
+  });
+}
+
+for (const { title, fill, starts } of [
+  {
+    title: "starts the skill's settings and hooks",
+    fill: filled("Greet ."),
+    starts: ["settings", "hooks"],
+  },
+  {
+    title: "starts nothing when the skill is refused",
+    fill: { kind: "refused", message: "The option has no value." },
+    starts: [],
+  },
+] satisfies { title: string; fill: SkillReadFill; starts: string[] }[]) {
+  test(`D-RG5-05 / D-CF5-11: a read with hook feedback ${title}`, async () => {
+    // arrange
+    const steps: string[] = [];
+    const { pi, listener } = register(
+      () => Promise.resolve(fill),
+      { start: () => steps.push("settings") },
+      () => Promise.resolve({ settings: HIGH, hooks: GUARD_START }),
+      {
+        startHooks: {
+          start: () => {
+            steps.push("hooks");
+            return Promise.resolve();
+          },
+        },
+      },
+    );
+    armFill(pi);
+    const ctx = starts.length === 0 ? fillContext() : fillContext(MODEL);
+
+    // act
+    await listener(readWithFeedback(), ctx);
+
+    // assert
+    assert.deepStrictEqual(steps, starts);
+    verify(ctx);
+  });
+}
+
+test("D-RG6-01 / D-CF5-11: a read with hook feedback of a skill that forks gets the fork's text before the feedback", async () => {
+  // arrange
+  const ctx = forkContext(undefined);
+  const forks = forksEnding(forkStart(undefined), ctx, {
+    kind: "result",
+    status: "failed",
+    text: "The child failed.",
+  });
+  const { pi, listener } = register(idleFill(), idleRecord(), undefined, {
+    forks,
+    names: namesOf("demo:greet"),
+    forkOf: () => Promise.resolve(READ_FORK),
+  });
+  armFill(pi);
+
+  // act
+  const result = await listener(readWithFeedback(), ctx);
+
+  // assert
+  assert.deepStrictEqual(result, {
+    content: [{ type: "text", text: "The child failed." }, ...FEEDBACK],
+    isError: true,
+  });
+  verify(forks);
+  verify(ctx);
+});
+
 test("D-PO2-01: a read of a child that goes on after the main session ended stays as it is, with no debug line", async (t) => {
   // arrange
   let main: MainSession | undefined = readableHost();

@@ -330,3 +330,50 @@ Feature: Skill model reads
       | 4    | assistant   | tool call write {"path":"notes.txt","content":"changed"}                                                                                                                                          |
       | 4    | tool result | write returned: Successfully wrote to notes.txt                                                                                                                                                   |
     Then the session holds no entry of the type "claude-skill-hooks"
+
+  Scenario: A skill that the model reads shows its saved value and keeps its tool limit when a read hook adds feedback (D-PO2-01, D-CF5-11)
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {
+        "name": "demo",
+        "version": "1.0.0",
+        "userConfig": {
+          "note": { "type": "string", "title": "Note", "description": "A note.", "default": "core" }
+        }
+      }
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has the skill "options" with this skill file:
+      """
+      ---
+      name: options
+      description: Reports the note.
+      disallowed-tools: Write
+      ---
+
+      Note: ${user_config.note}
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has these hooks, each recording its runs:
+      | name | event       | matcher | form   | output                                         |
+      | post | PostToolUse | Read    | script | {"decision":"block","reason":"check the note"} |
+    Given a config in scope user and layer base, with this text:
+      """
+      {
+        "pluginConfigs": { "demo@fixtures": { "options": { "note": "blue" } } }
+      }
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project", which did not fail
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply  | tool  | arguments                                                                                 |
+      |        | read  | {"path":"{project dir}/.pi/pi-claude-marketplace/resources/skills/demo-options/SKILL.md"} |
+      |        | write | {"path":"notes.txt","content":"changed"}                                                  |
+      | Noted. |       |                                                                                           |
+    When the user prompts "Report the note."
+    Then the model call 3 receives these messages:
+      | role        | text                                                                                                                                                                                                                                                                                                                                                                                                                         |
+      | user        | Report the note.                                                                                                                                                                                                                                                                                                                                                                                                             |
+      | assistant   | tool call read {"path":"{project dir}/.pi/pi-claude-marketplace/resources/skills/demo-options/SKILL.md"}                                                                                                                                                                                                                                                                                                                     |
+      | tool result | read returned: ---\nname: demo-options\ndescription: Reports the note.\ndisallowed-tools: Write\npi-claude-marketplace: {"names":["demo:options","options"],"pluginRoot":"{home}/marketplaces/fixtures/plugins/demo","pluginData":"{project dir}/.pi/pi-claude-marketplace/data/fixtures/demo"}\n---\n\nNote: blue\nPostToolUse:Read hook blocking error from command: "${CLAUDE_PLUGIN_ROOT}/hooks/post.sh": check the note |
+      | assistant   | tool call write {"path":"notes.txt","content":"changed"}                                                                                                                                                                                                                                                                                                                                                                     |
+      | tool result | write failed: Permission to use Write has been denied.                                                                                                                                                                                                                                                                                                                                                                       |
