@@ -628,28 +628,28 @@ The new totals are 294 cases with 4,714 folders, 202 shared scenarios, 306 scena
 
 ## Final evidence
 
-All runs used revision `5423138e7995fa25e493ae2f0e3f92759f93dd5b` with Node v26.15.1 on Linux, on 2026-12-26. No file of the repository changed between the first run and the last one.
-
-**This evidence is older than the fixes of all five reviews.** Those fixes changed code, tests, scenarios and the ledger. So the whole evidence must run again on the final revision. Until then, the only proofs of the fixes are the focused checks in the five fix reports.
+All runs used revision `ce78b157015a8a280ebb2c65369449f9056f7018` with Node v26.15.1 on Linux, on 2026-12-26. It has the fixes of all five reviews. No tracked file changed between the first run and the last one. The commits after it change only planning files.
 
 | Check | Result |
 | --- | --- |
-| `tui-reference.mjs --probe` | 3 of 3, 32 seconds |
-| `tui-scenarios.mjs` | 201 of 201 shared scenarios on the pin, 6 seconds |
-| `tui-compare.mjs --self-test` | 41 of 41, 62 seconds |
+| `tui-reference.mjs --probe` | Exit code 0, 33 seconds |
+| `tui-scenarios.mjs` | 202 of 202 shared scenarios on the pin, 7 seconds |
+| `tui-compare.mjs --self-test` | 41 of 41, 63 seconds |
 | `npm run test:tui` | 2 of 2, dark and light, 17 seconds |
-| `tui-compare.mjs`, every folder of `--all` in six parts | 4,330 of 4,330 folders, 52,353 of 52,353 steps, none missing, none twice, none failed. 2,024 seconds |
-| Cucumber with faults | adapter 282 of 282 and builtin 19 of 19 fail with an assertion at their named step |
-| Cucumber without faults | adapter 282 of 282 scenarios and 6,908 steps, builtin 19 of 19 and 421 steps |
-| `tui-browser-cases.mjs --audit-cases`, with and without the reports | adapter 282, builtin 19 |
-| `tui-browser-cases.mjs --test-audit` | 6 of 6 |
-| Ledger | 301 rows. The replay of the reports is equal to it, so no row changed |
-| `npm run test:modules` | Exit code 0, on the same revision |
+| `tui-compare.mjs`, every folder of `--all` in six parts | 4,714 of 4,714 folders, 57,361 of 57,361 steps, none missing, none twice, none failed. 2,216 seconds |
+| Cucumber with faults | adapter 306 of 306 and builtin 19 of 19 fail with an assertion at their named step |
+| Cucumber without faults | adapter 306 of 306 scenarios and 7,402 steps, builtin 19 of 19 and 421 steps |
+| `tui-browser-cases.mjs --audit-cases`, with and without the reports | adapter 306, builtin 19 |
+| `tui-browser-cases.mjs --test-audit` | Exit code 0 |
+| Ledger | 325 rows. The replay of the reports is equal to it, so no row changed |
+| Every part of `npm run check` | Exit code 0: static checks, unpaired and integration tests, direct coverage, and Cucumber with adapter 3,803 of 3,803 and builtin 291 of 291 scenarios |
 
-Four Cucumber streams: `/var/tmp/pbt/browser-cases.iWtMGu`
+Four Cucumber streams: `/var/tmp/pbt/browser-cases.XsFDUu`
 
-Parts of the comparison: `/var/tmp/pbt/pi-tui-compare-HNOAKw`, `-USqSdd`, `-h1btwO`, `-Pj6p6q`, `-nxmDmL` and `-GkMX07`. The logs of the other checks are in `/var/tmp/pbt/0408-final`.
+Parts of the comparison: `/var/tmp/pbt/pi-tui-compare-QZqOB7`, `-9g1B0W`, `-ZCqmar`, `-91awor`, `-Y2jT84` and `-vlBDTT`. The logs of the other checks are in `/var/tmp/pbt/04-final` and `/var/tmp/pbt/check-04-full`.
 
-The comparison has 270 cases. 266 of them run in 16 folders: the first size, and 60×20, 61×21, 79×24, 80×24 and 100×32 in dark, light and monochrome. K4-59x19, K4-59x20-Exit, K4-60x19-Interrupt and L6 bring their own small terminal and run in 15. No terminal was slow, and no case had to run again.
+The comparison has 294 cases. 290 of them run in 16 folders: the first size, and 60×20, 61×21, 79×24, 80×24 and 100×32 in dark, light and monochrome. K4-59x19, K4-59x20-Exit, K4-60x19-Interrupt and L6 bring their own small terminal and run in 15. No case had to run again.
 
 I searched the reports for `password`, `token=`, a URL with a password, the shapes of provider tokens and the real home folder. `token=` stands there masked or with invented values of the fixtures, and the only URL with a password is `alice:demo@example.test` from a fixture. No path of the home folder outside this checkout was found. Paths of this checkout stand in the reports, as in Phase 3. The user accepted that on 2026-12-25 for local reports, and this file relies on that decision. The reports are not committed.
+
+An earlier full run on `5423138e7`, before the review fixes, passed too. [04-08-SUMMARY.md](04-08-SUMMARY.md) names its folders. This run replaces it, and its comparison folders were deleted.

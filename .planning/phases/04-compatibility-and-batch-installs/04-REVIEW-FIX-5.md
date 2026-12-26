@@ -1,6 +1,6 @@
 ---
 phase: 04-compatibility-and-batch-installs
-fixed_at: 2026-12-26T16:30:00Z
+fixed_at: 2026-12-26T15:50:49Z
 review_path: .planning/phases/04-compatibility-and-batch-installs/04-REVIEW-5.md
 iteration: 5
 findings_in_scope: 2
