@@ -141,8 +141,7 @@
       ],
       "seed": "shipped",
       "now": "shipped-with-limit PLDG-09",
-      "reason": "The variable moves the plugins of Claude Code too. Here only orchestrators/import/settings.ts reads it, and PI_CODING_AGENT_DIR moves the plugins.",
-      "thin": "The scenario names a folder that cannot be read, /dev/null, because no step gives a path of the sandbox to a variable. It shows that import looks there and not in ~/.claude. An import that succeeds from such a folder is not shown."
+      "reason": "The variable moves the plugins of Claude Code too. Here only orchestrators/import/settings.ts reads it, and PI_CODING_AGENT_DIR moves the plugins."
     },
     "env.var.DISABLE_AUTOUPDATER": {
       "research": [

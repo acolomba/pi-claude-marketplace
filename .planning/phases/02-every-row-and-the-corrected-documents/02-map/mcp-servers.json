@@ -39,7 +39,7 @@
       "research": [
         "P-26"
       ],
-      "thin": "Shown for `headers` and in the text of `mcp-adapter.json` only, and not for `url` or for Pi's built-in MCP."
+      "thin": "Shown in the text of `mcp-adapter.json` and in the config that Pi's built-in MCP gets. No scenario reads a request that a server receives."
     },
     "mcp.behavior.elicitation": {
       "research": [
@@ -168,8 +168,7 @@
     "mcp.behavior.resources-as-tools": {
       "research": [
         "P-38"
-      ],
-      "thin": "The model reads a resource in both scenarios, and it never calls the tool that lists them."
+      ]
     },
     "mcp.behavior.roots": {
       "research": [
@@ -317,14 +316,12 @@
     "mcp.field.request_timeout_ms": {
       "research": [
         "P-19"
-      ],
-      "thin": "Shown is the value that each program gets. No scenario waits until a call ends."
+      ]
     },
     "mcp.field.timeout": {
       "research": [
         "P-18"
-      ],
-      "thin": "Shown is the value that each program gets. No scenario waits until a call ends."
+      ]
     },
     "mcp.field.toolPermissions": {
       "research": [
@@ -347,8 +344,7 @@
       ],
       "seed": "shipped",
       "now": "shipped-with-limit PLDG-07",
-      "reason": "Pi's built-in MCP refuses the type, as docs/mcp-compatibility.md and the scenarios of verdict-info.feature say. PMCP-02 lists the forms that it means, and sse is not among them, so the limit names PLDG-07.",
-      "thin": "Shown is the entry that pi-mcp-adapter gets, with httpTransport set to sse. No scenario connects to an SSE server."
+      "reason": "Pi's built-in MCP refuses the type, as docs/mcp-compatibility.md and the scenarios of verdict-info.feature say. PMCP-02 lists the forms that it means, and sse is not among them, so the limit names PLDG-07."
     },
     "mcp.field.type.stdio": {
       "research": [

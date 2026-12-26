@@ -101,7 +101,7 @@
       "seed": "open PMNF-01",
       "now": "shipped",
       "reason": "The seed took E-08 for the whole field. The description of the entry itself is shown by search, list, and info (trials of list and info gave the field). Only the fall back to plugin.json is missing, which is the row entry-display-fields-win and the row manifest.plugin.description.",
-      "thin": "Shown in `search` only. `info` and `list` rest on a trial."
+      "thin": "Shown in `search` and `info`. `list` rests on a trial."
     },
     "marketplace.entry.displayName": {
       "research": [
@@ -139,8 +139,7 @@
       "research": [
         "E-01"
       ],
-      "settled": "The reason of the seed is wrong for the install: isRenderableDependencyToken in domain/dependencies.ts applies the id rule of Claude Code, and the cited scenario shows the refusal. What stays is the listing: a trial with an entry `my demo` showed it as available. Claude Code reads the space as an invalid entry. It can be closed with the same rule at the read, so PLDG-07 stands.",
-      "thin": "No scenario installs a plugin whose entry and plugin.json hold two different names."
+      "settled": "The reason of the seed is wrong for the install: isRenderableDependencyToken in domain/dependencies.ts applies the id rule of Claude Code, and the cited scenario shows the refusal. What stays is the listing: a trial with an entry `my demo` showed it as available. Claude Code reads the space as an invalid entry. It can be closed with the same rule at the read, so PLDG-07 stands."
     },
     "marketplace.entry.relevance": {
       "research": [
@@ -151,8 +150,7 @@
       "research": [
         "MF-03",
         "E-07"
-      ],
-      "thin": "Shown only for a plugin that is the root of the marketplace."
+      ]
     },
     "marketplace.entry.source": {
       "research": [
@@ -180,8 +178,7 @@
       "research": [],
       "seed": "shipped",
       "now": "shipped-with-limit PLDG-07 PLDG-09",
-      "reason": "The seed called the row shipped. The version of the entry goes through the same resolution as the version of plugin.json, so it has the two limits of the row manifest.plugin.version.",
-      "thin": "No scenario shows that users keep the version while the one in the entry stays the same."
+      "reason": "The seed called the row shipped. The version of the entry goes through the same resolution as the version of plugin.json, so it has the two limits of the row manifest.plugin.version."
     },
     "marketplace.field.$schema": {
       "research": [

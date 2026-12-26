@@ -259,8 +259,10 @@
       "capability": "Puts the `bin/` folder of each enabled plugin on the `PATH` of the shell that runs the model's commands, so the model can call an executable by its name.",
       "state": "shipped",
       "scenarios": [
-        "features/plugin/executables.feature :: The bash tool finds the executable of an enabled project plugin in a trusted project"
+        "features/plugin/executables.feature :: The bash tool finds the executable of an enabled project plugin in a trusted project",
+        "features/plugin/executables.feature :: The bash tool finds the executable of a user-scope plugin in a project the user marked do not trust (D-PG10-02)"
       ],
+      "note": "No scenario shows that the folder of a disabled plugin stays out. A unit test shows it.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/plugins/components#executables"
     },
@@ -382,8 +384,10 @@
       "state": "shipped",
       "scenarios": [
         "features/plugin/package-dependencies.feature :: Installing a plugin whose lockfile lists an npm package installs the package into the plugin",
-        "features/plugin/package-dependencies.feature :: A session start hook of an installed plugin loads the npm package its lockfile lists"
+        "features/plugin/package-dependencies.feature :: A session start hook of an installed plugin loads the npm package its lockfile lists",
+        "features/plugin/package-dependencies.feature :: A plugin from a local marketplace is installed with a note naming the command to run in its folder"
       ],
+      "note": "The scenarios show npm and a hook. No scenario shows an MCP server that loads a package. The packages stand in the plugin's own folder, where a hook and a server find them in the same way. A plugin of a marketplace from a local folder gets no packages, as in Claude Code, and the install names the command to run.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/plugins/loading#node-js-package-dependencies"
     },

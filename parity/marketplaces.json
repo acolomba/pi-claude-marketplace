@@ -22,6 +22,7 @@
         "features/mcp-server/sources.feature :: With a plugin.json, Pi's built-in MCP registers none of the marketplace entry's servers (BLT-02, D-CF6-01)",
         "features/hook/sources.feature :: A plugin with no plugin.json runs the hooks its marketplace entry declares"
       ],
+      "note": "Only a unit test shows an entry with `strict: false` and no `plugin.json`: the plugin loads.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/plugins/marketplace-reference#how-an-entry-combines-with-plugin-json"
     },
@@ -162,7 +163,7 @@
     },
     {
       "id": "marketplace.behavior.submodules-of-a-marketplace",
-      "capability": "Fetches, with a marketplace, only the git submodules that hold files of its plugins, and leaves the others out.",
+      "capability": "Fetches, with a marketplace, only the git submodules that hold files of its plugins, and leaves the others out. For a plugin that is the whole marketplace, it fetches all of them or none.",
       "state": "shipped",
       "scenarios": [
         "features/marketplace/submodules.feature :: Adding a marketplace fetches only the submodule that holds its plugin",
@@ -221,8 +222,8 @@
       "capability": "Says what the plugin does, in the listings and the details that a user sees.",
       "state": "shipped",
       "scenarios": [
-        "features/plugin/search.feature :: A term matches the name or the description, with case ignored",
-        "features/plugin/search.feature :: Pi's terminal shows each match with its scope and description, then the failed catalog and the tally"
+        "features/plugin/search.feature :: Pi's terminal shows each match with its scope and description, then the failed catalog and the tally",
+        "features/plugin/info.feature :: Info shows the description of the marketplace entry"
       ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/plugins/marketplace-reference#plugin-entries"
@@ -306,7 +307,8 @@
       "state": "shipped-with-limit",
       "scenarios": [
         "features/plugin/install.feature :: Installing a plugin whose name breaks the plugin id rule fails as an invalid manifest",
-        "features/plugin/search.feature :: A term matches the name or the description, with case ignored"
+        "features/plugin/search.feature :: A term matches the name or the description, with case ignored",
+        "features/plugin/install.feature :: A plugin whose plugin.json holds another name keeps the name of its entry"
       ],
       "limits": [
         {
@@ -331,7 +333,8 @@
       "state": "shipped",
       "scenarios": [
         "features/skill/root-source-entries.feature :: Installing a root-source entry that lists skills stages only the listed skills",
-        "features/skill/root-source-entries.feature :: Two root-source entries that share one skills folder each stage only their own listed skills"
+        "features/skill/root-source-entries.feature :: Two root-source entries that share one skills folder each stage only their own listed skills",
+        "features/plugin/component-directories.feature :: A skills path of the marketplace entry adds to the skills folder"
       ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/plugins/marketplace-reference#how-an-entry-combines-with-plugin-json"
@@ -400,7 +403,8 @@
       "state": "shipped-with-limit",
       "scenarios": [
         "features/plugin/install.feature :: Installing a path-source plugin records the version its plugin.json declares over its entry's",
-        "features/skill/root-source-entries.feature :: An update that drops a listed skill removes its staged folder and its record"
+        "features/skill/root-source-entries.feature :: An update that drops a listed skill removes its staged folder and its record",
+        "features/skill/root-source-entries.feature :: An update keeps a skill that the entry stopped listing under the same version"
       ],
       "limits": [
         {
@@ -612,6 +616,7 @@
       "scenarios": [
         "features/plugin/import.feature :: Importing the user's claude code settings adds their marketplace and installs their enabled plugin"
       ],
+      "note": "In no scenario: by the code, a plugin with this source is not supported.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/plugins/marketplace-reference#marketplace-sources"
     },
@@ -679,6 +684,7 @@
       "scenarios": [
         "features/plugin/git-source.feature :: Installing a plugin from a git-subdir source clones its repository from the git host"
       ],
+      "note": "In no scenario: by the code, import leaves out a marketplace with this source and says so.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/plugins/marketplace-reference#git-subdir-plugin-source"
     },
@@ -730,6 +736,7 @@
         "features/plugin/import.feature :: Importing settings that declare an ssh git marketplace adds it over ssh",
         "features/plugin/import.feature :: Importing settings that declare a <source form> marketplace at a <ref kind> adds it at that ref"
       ],
+      "note": "In no scenario: by the code, a plugin with this source is not supported.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/plugins/marketplace-reference#marketplace-sources"
     },

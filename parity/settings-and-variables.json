@@ -34,8 +34,10 @@
       "capability": "Turns off all traffic that Claude Code does not need, and the background update of plugins with it. Every value that is not empty counts, `0` too.",
       "state": "shipped",
       "scenarios": [
-        "features/marketplace/background-update.feature :: The <variable> variable set to <value> keeps the TUI from updating an autoupdate marketplace"
+        "features/marketplace/background-update.feature :: The <variable> variable set to <value> keeps the TUI from updating an autoupdate marketplace",
+        "features/marketplace/background-update.feature :: A user updates a plugin with a command while <variable> is set to 1"
       ],
+      "note": "Here the variable stops the background update of plugins only. Pi does not read it, so it changes no other traffic of Pi.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/env-vars"
     },
@@ -149,6 +151,7 @@
         "features/marketplace/failure-messages.feature :: Updating a url marketplace whose git host holds the request past CLAUDE_CODE_PLUGIN_GIT_TIMEOUT_MS fails as network unreachable and says how to raise the limit",
         "features/plugin/failure-messages.feature :: Installing a plugin whose git host holds the clone past CLAUDE_CODE_PLUGIN_GIT_TIMEOUT_MS fails as network unreachable and says how to raise the limit"
       ],
+      "note": "No scenario waits for the limit of two minutes. A unit test checks the number.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/env-vars"
     },
@@ -247,7 +250,8 @@
       "capability": "Turns the background update off, so no plugin changes by itself. A user can still update a plugin with a command.",
       "state": "shipped",
       "scenarios": [
-        "features/marketplace/background-update.feature :: The DISABLE_AUTOUPDATER variable keeps the TUI from updating an autoupdate marketplace"
+        "features/marketplace/background-update.feature :: The DISABLE_AUTOUPDATER variable keeps the TUI from updating an autoupdate marketplace",
+        "features/marketplace/background-update.feature :: A user updates a plugin with a command while <variable> is set to 1"
       ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/env-vars"
@@ -257,8 +261,10 @@
       "capability": "Turns off every update of Claude Code itself, those that a user asks for too. For plugins, it turns off the background update only.",
       "state": "shipped",
       "scenarios": [
-        "features/marketplace/background-update.feature :: The <variable> variable set to <value> keeps the TUI from updating an autoupdate marketplace"
+        "features/marketplace/background-update.feature :: The <variable> variable set to <value> keeps the TUI from updating an autoupdate marketplace",
+        "features/marketplace/background-update.feature :: A user updates a plugin with a command while <variable> is set to 1"
       ],
+      "note": "Pi does not read this variable, so it does not stop an update of Pi itself.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/plugins/loading#when-auto-update-runs"
     },
