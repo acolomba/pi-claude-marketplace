@@ -100,6 +100,8 @@ import {
 import { resolutionFor } from "../../domain/plugin-resolver.ts";
 import { asAbsolutePluginRoot } from "../../domain/plugin-root.ts";
 import { declaredOptions, resolveOptions } from "../../domain/user-config.ts";
+import { locationsFor } from "../../persistence/locations.ts";
+import { readSavedOptions } from "../../persistence/saved-options.ts";
 import {
   mcpServerConfigsOf,
   replaceCompatibility,
@@ -421,7 +423,10 @@ async function prepareUpdateHandles(
   const { plugin, marketplace, cwd, locations } = args;
   const { installable, record } = preflight;
   const pluginDataDir = await locations.pluginDataDir(marketplace, plugin);
+  // D-PO1-03: skills, commands, and agents get the declared defaults; only the
+  // MCP stage gets the values that the user saved (D-PO1-05).
   const options = declaredOptions(resolveOptions(installable.declaredUserConfig));
+  const saved = await readSavedOptions(locationsFor("user", cwd));
   const handles: Partial<PrepHandles> = {};
 
   try {
@@ -472,8 +477,10 @@ async function prepareUpdateHandles(
       sourcePath: `${installable.pluginRoot}#mcpServers`,
       description: installable.description,
       env: args.env,
-      // D-PG10-21: a server that names an option the new version leaves unset is left out.
-      options,
+      // D-PG10-21: a server that names an option with no value in the new version is left out.
+      options: declaredOptions(
+        resolveOptions(installable.declaredUserConfig, saved.of(`${plugin}@${marketplace}`)),
+      ),
     });
     handles.workflows = await prepareStageWorkflows({
       locations,

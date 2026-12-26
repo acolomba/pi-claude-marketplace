@@ -7,7 +7,8 @@
  * record with Pi's own MCP for the session, under Claude Code's server name
  * (D-MB-02, D-MB-13), and unregister the plugin servers no record wants any
  * more. A server's values are resolved here from the session environment
- * (BLT-02); nothing is written to a file (D-MB-04).
+ * (BLT-02) and the option values that the user saved, which one sync reads
+ * once (D-PO1-03, D-PO1-05); nothing is written to a file (D-MB-04).
  *
  * The user scope's records register first, then, only while Pi trusts the
  * project on this call and the two scope roots are distinct, the project
@@ -64,6 +65,7 @@ import { profileFor } from "../../domain/mcp-implementation.ts";
 import { foldedMcpServerKey } from "../../domain/name.ts";
 import { declaredOptions } from "../../domain/user-config.ts";
 import { locationsFor } from "../../persistence/locations.ts";
+import { readSavedOptions } from "../../persistence/saved-options.ts";
 import { isRecordedButDisabled, loadState, recordedOptionsOf } from "../../persistence/state-io.ts";
 import {
   builtinServerOwner,
@@ -84,6 +86,7 @@ import type { McpSubstitutionContext } from "../../bridges/mcp/index.ts";
 import type { ClaudeEnv } from "../../domain/claude-mcp-variables.ts";
 import type { RecordedMcpServer } from "../../domain/mcp-implementation.ts";
 import type { ScopedLocations } from "../../persistence/locations.ts";
+import type { SavedOptions } from "../../persistence/saved-options.ts";
 import type { ExtensionState, PluginInstallRecord } from "../../persistence/state-io.ts";
 import type { BuiltinServerOwner } from "../../platform/mcp-builtin-status.ts";
 import type { ExtensionContext, McpServerConfig, PiMcpRegistry } from "../../platform/pi-api.ts";
@@ -112,6 +115,8 @@ interface SessionFacts {
   /** The session's working directory: `${CLAUDE_PROJECT_DIR}` for both scopes. */
   readonly cwd: string;
   readonly env: ClaudeEnv;
+  /** D-PO1-01: what the user saved, for the records of both scopes. */
+  readonly saved: SavedOptions;
 }
 
 type Registration = readonly [name: string, config: McpServerConfig, owner: BuiltinServerOwner];
@@ -246,14 +251,15 @@ async function recordRegistrations(
       pin: source.record.resolvedSha,
     }),
   ]);
-  // D-PG10-12: the record's options are read at every session, and their
-  // values go into the config Pi holds in memory; nothing is written to a file.
+  // D-PG10-12: the record's options are resolved at every session, a saved
+  // value before a default (D-PO1-05), and their values go into the config Pi
+  // holds in memory; nothing is written to a file.
   const ctx: McpSubstitutionContext = {
     pluginRoot: source.record.resolvedSource,
     pluginData,
     projectDir: session.cwd,
     env: session.env,
-    options: declaredOptions(recordedOptionsOf(source.record)),
+    options: declaredOptions(recordedOptionsOf(source.record, session.saved.of(plugin))),
   };
   return serverRegistrations(source.pluginName, recorded.servers, ctx, description, {
     scope: locations.scope,
@@ -406,8 +412,9 @@ async function syncSession({ pi, ctx, snapshot }: BuiltinRegistrationStepInput):
     // scope-roots relation are asked on every call, since the user can trust
     // a project mid-session (ISO-04).
     const cwd = ctx.cwd;
+    const saved = await readSavedOptions(locationsFor("user", cwd));
     const desired = await desiredRegistrations(
-      { cwd, env: process.env },
+      { cwd, env: process.env, saved },
       await projectScopeLoads(cwd, ctx.isProjectTrusted()),
     );
     const { registrations, leftOutOwners } = onePerNamespace(desired.registrations);

@@ -206,18 +206,25 @@ function optionRecord(fixture: Session, toolDefault: string): PluginInstallRecor
 }
 
 /** The config the server of `optionRecord` registers with when `tool` is `value`. */
-function keyedConfig(fixture: Session, value: string): McpServerConfig {
+function keyedConfig(fixture: Session, value: string, scope: ScopeName = "user"): McpServerConfig {
   return {
     command: "node",
     args: [value],
     env: {
       CLAUDE_PLUGIN_ROOT: fixture.pluginRoot,
-      CLAUDE_PLUGIN_DATA: dataDir(fixture, "user"),
+      CLAUDE_PLUGIN_DATA: dataDir(fixture, scope),
       TOOL: value,
     },
     timeout: 1800,
     exposure: "deferred",
   };
+}
+
+/** Saves `value` as the user's value of the option `tool` of `demo`. */
+async function writeSavedTool(fixture: Session, value: unknown): Promise<void> {
+  await writeJson(path.join(fixture.environment.agentDir, "claude-plugins.json"), {
+    pluginConfigs: { "demo@mp": { options: { tool: value } } },
+  });
 }
 
 function sessionContext(fixture: Session, trusted: boolean): ExtensionContext {
@@ -1149,6 +1156,43 @@ describe("builtinRegistrationStep", () => {
     // act & assert
     await assert.doesNotReject(builtinRegistrationStep({ pi, ctx, snapshot: runOf("builtin") }));
     verify(firstPi);
+    verify(pi);
+    verify(ctx);
+  });
+
+  test("D-PO1-05: the value that the user saved reaches the registered server, a project's server included (D-PO1-01)", async (t) => {
+    // arrange
+    const fixture = await session(t);
+    await writeState(fixture, "project", { demo: optionRecord(fixture, "reverse") });
+    await writeSavedTool(fixture, "upper");
+    const ctx = sessionContext(fixture, true);
+    const pi = emptyRegistry();
+    when(() => {
+      pi.registerMcpServer("plugin_demo_keyed", keyedConfig(fixture, "upper", "project"));
+    }).thenReturn(undefined);
+
+    // act & assert
+    await assert.doesNotReject(builtinRegistrationStep({ pi, ctx, snapshot: runOf("builtin") }));
+    verify(pi);
+    verify(ctx);
+  });
+
+  test("D-PO1-05: a server whose saved option value does not fit is not registered, although the option has a default", async (t) => {
+    // arrange
+    const fixture = await session(t);
+    const logged = captureDebugLog(t);
+    await writeState(fixture, "user", { demo: optionRecord(fixture, "reverse") });
+    await writeSavedTool(fixture, ["upper"]);
+    const ctx = sessionContext(fixture, false);
+    const pi = emptyRegistry();
+
+    // act
+    await builtinRegistrationStep({ pi, ctx, snapshot: runOf("builtin") });
+
+    // assert
+    assert.deepStrictEqual(logged, [
+      "[mcp] MCP server plugin_demo_keyed not registered: it names plugin options (unset): tool",
+    ]);
     verify(pi);
     verify(ctx);
   });

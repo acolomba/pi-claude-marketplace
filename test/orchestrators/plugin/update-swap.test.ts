@@ -1295,6 +1295,31 @@ test("D-PG10-13: a swap writes the options the new version declares into its ski
   assert.strictEqual(skill, "Mode slow.\n");
 });
 
+test("D-PO1-03 / D-PO1-05: a swap gives its skill the default of an option and judges its servers by the saved value", async (t) => {
+  // arrange
+  const { cwd } = await createHermeticEnvironment(t, "update-swap-server-options-");
+  await writeFile(
+    locationsFor("user", cwd).baseConfigJsonPath,
+    '{"pluginConfigs":{"hello@mp":{"options":{"mode":"~/tool"}}}}',
+  );
+  const pluginRoot = path.join(cwd, "mp-src", "plugins", "hello");
+  await mkdir(pluginRoot, { recursive: true });
+  await writeFile(
+    path.join(pluginRoot, ".mcp.json"),
+    JSON.stringify({ homed: { command: "${user_config.mode}" }, plain: { command: "node" } }),
+  );
+
+  // act
+  const { skill } = await swapOptionContent(cwd, { mode: { ...MODE_OPTION, default: "slow" } });
+
+  // assert
+  const state = await loadState(locationsFor("project", cwd).extensionRoot);
+  assert.deepStrictEqual(
+    { skill, servers: state.marketplaces.mp?.plugins.hello?.resources.mcpServers },
+    { skill: "Mode slow.\n", servers: ["plain"] },
+  );
+});
+
 test("D-PG10-21: a swap to a version that declares no options keeps its skill's references", async (t) => {
   // arrange
   const { cwd } = await createHermeticEnvironment(t, "update-swap-skill-no-options-");

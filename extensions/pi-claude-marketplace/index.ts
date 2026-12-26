@@ -315,7 +315,11 @@ export default async function claudeMarketplaceExtension(
   applyMcpAdapterEnvFrom(() => process.cwd());
   // D-PG10-23: the user scope's option variables are set here, awaited, for
   // the same reason. The project scope waits for the load's trust answer.
-  const optionVariables = createPluginOptionVariables({ loadState, env: process.env });
+  const optionVariables = createPluginOptionVariables({
+    loadState,
+    readSavedOptions,
+    env: process.env,
+  });
   await applyOptionVariablesWith(optionVariables.applyUserScope);
   // D-PG10-25: and for the same reason, a user-scope server that names an
   // option of a record whose options do not parse is held back here.

@@ -116,3 +116,72 @@ Feature: MCP server builtin options
     Then pi holds these whole mcp server configs:
       | name              | config                                                                                                                                                                                                                                |
       | plugin_demo_plain | {"command":"pi-features-absent-mcp-server","env":{"CLAUDE_PLUGIN_ROOT":"{home}/marketplaces/fixtures/plugins/demo","CLAUDE_PLUGIN_DATA":"{agent dir}/pi-claude-marketplace/data/fixtures/demo"},"timeout":1800,"exposure":"deferred"} |
+
+  Scenario: Pi's built-in MCP registers a server at the next load after its option gets a value (D-PO1-05)
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {
+        "name": "demo",
+        "version": "1.0.0",
+        "userConfig": {
+          "team": { "type": "string", "title": "Team", "description": "The team.", "required": true }
+        }
+      }
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".mcp.json" with these stub mcp servers:
+      """
+      {"mcpServers": {"keyed": {"command": "pi-features-absent-mcp-server", "env": {"TEAM": "${user_config.team}"}}, "plain": {"command": "pi-features-absent-mcp-server"}}}
+      """
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope user --partial", which did not fail
+    Given pi runs with the scripted model and a probe of the mcp servers registered with pi's built-in mcp
+    When the user asks pi for the configs of the mcp servers registered with it
+    Then pi holds these whole mcp server configs:
+      | name              | config                                                                                                                                                                                                                                |
+      | plugin_demo_plain | {"command":"pi-features-absent-mcp-server","env":{"CLAUDE_PLUGIN_ROOT":"{home}/marketplaces/fixtures/plugins/demo","CLAUDE_PLUGIN_DATA":"{agent dir}/pi-claude-marketplace/data/fixtures/demo"},"timeout":1800,"exposure":"deferred"} |
+    When the user runs "/claude:plugin configure demo@fixtures team=blue"
+    Then the result has these fields:
+      | kind         | cascade |
+      | severity     | info    |
+      | needs reload | true    |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id            | name | status     | reasons | version | scope |
+      | fixtures         | user              | demo@fixtures | demo | configured |         | 1.0.0   | user  |
+    When the user reloads pi
+    When the user asks pi for the configs of the mcp servers registered with it
+    Then pi holds these whole mcp server configs:
+      | name              | config                                                                                                                                                                                                                                              |
+      | plugin_demo_keyed | {"command":"pi-features-absent-mcp-server","env":{"CLAUDE_PLUGIN_ROOT":"{home}/marketplaces/fixtures/plugins/demo","CLAUDE_PLUGIN_DATA":"{agent dir}/pi-claude-marketplace/data/fixtures/demo","TEAM":"blue"},"timeout":1800,"exposure":"deferred"} |
+      | plugin_demo_plain | {"command":"pi-features-absent-mcp-server","env":{"CLAUDE_PLUGIN_ROOT":"{home}/marketplaces/fixtures/plugins/demo","CLAUDE_PLUGIN_DATA":"{agent dir}/pi-claude-marketplace/data/fixtures/demo"},"timeout":1800,"exposure":"deferred"}               |
+
+  Scenario: Pi's built-in MCP does not register a server whose saved option value does not fit (D-PO1-05)
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {
+        "name": "demo",
+        "version": "1.0.0",
+        "userConfig": {
+          "team": { "type": "string", "title": "Team", "description": "The team.", "options": ["core", "blue"], "default": "core" }
+        }
+      }
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".mcp.json" with these stub mcp servers:
+      """
+      {"mcpServers": {"keyed": {"command": "pi-features-absent-mcp-server", "env": {"TEAM": "${user_config.team}"}}, "plain": {"command": "pi-features-absent-mcp-server"}}}
+      """
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope user", which did not fail
+    Given a config in scope user and layer base, with this text:
+      """
+      {
+        "schemaVersion": 1,
+        "marketplaces": { "fixtures": { "source": "{home}/marketplaces/fixtures" } },
+        "plugins": { "demo@fixtures": {} },
+        "pluginConfigs": { "demo@fixtures": { "options": { "team": "green" } } }
+      }
+      """
+    Given pi runs with the scripted model and a probe of the mcp servers registered with pi's built-in mcp
+    When the user asks pi for the configs of the mcp servers registered with it
+    Then pi holds these whole mcp server configs:
+      | name              | config                                                                                                                                                                                                                                |
+      | plugin_demo_plain | {"command":"pi-features-absent-mcp-server","env":{"CLAUDE_PLUGIN_ROOT":"{home}/marketplaces/fixtures/plugins/demo","CLAUDE_PLUGIN_DATA":"{agent dir}/pi-claude-marketplace/data/fixtures/demo"},"timeout":1800,"exposure":"deferred"} |

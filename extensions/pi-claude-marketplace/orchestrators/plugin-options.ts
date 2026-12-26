@@ -5,8 +5,9 @@
  * pi-mcp-adapter reads only its config file and the process environment, so an
  * adapter entry references an option through a process variable this extension
  * sets on Pi's process, one per scope, plugin, and option key. This shell reads
- * install state and threads it through the pure ledger core in
- * `shared/session-env.ts` into `process.env` + `PI_CLAUDE_MARKETPLACE_OPTIONS`.
+ * install state and the user's saved option values, and threads them through
+ * the pure ledger core in `shared/session-env.ts` into `process.env` +
+ * `PI_CLAUDE_MARKETPLACE_OPTIONS`.
  * Lives in `orchestrators/` (not `shared/`) because it imports `persistence/`,
  * which the D-v1.0-01-11 import-direction rule forbids `shared/` from importing.
  *
@@ -15,6 +16,10 @@
  * removed when it is false, so an untrusted project's `state.json` never feeds
  * the process environment. A scope whose state cannot be read keeps its names:
  * a removed variable would turn a reference into the empty string.
+ *
+ * D-PO1-05: a variable holds the value that the user saved, else the option's
+ * default. The saved values come from the user scope's file for both scopes
+ * (D-PO1-01), are read once per apply, and are kept nowhere (D-PO1-03).
  */
 import { homedir } from "node:os";
 
@@ -26,6 +31,8 @@ import { hookDebugLog } from "../shared/debug-log.ts";
 import { errorMessage } from "../shared/errors.ts";
 import { applyOptionLedger, OPTION_LEDGER_ENV, planOptionLedger } from "../shared/session-env.ts";
 
+import type { ScopedLocations } from "../persistence/locations.ts";
+import type { SavedOptions } from "../persistence/saved-options.ts";
 import type { ExtensionState } from "../persistence/state-io.ts";
 import type { OptionScopeOutcome } from "../shared/session-env.ts";
 import type { Scope } from "../shared/types.ts";
@@ -34,6 +41,8 @@ import type { Scope } from "../shared/types.ts";
 export interface PluginOptionDeps {
   /** The state reader, which writes nothing. */
   readonly loadState: (extensionRoot: string) => Promise<ExtensionState>;
+  /** The reader of the user's saved option values, which never throws. */
+  readonly readSavedOptions: (user: ScopedLocations) => Promise<SavedOptions>;
   /** The environment the variables live in: Pi's `process.env` in production. */
   readonly env: NodeJS.ProcessEnv;
 }
@@ -58,7 +67,11 @@ interface LastLoad {
 
 // One pair per option of the MCP value map of each enabled record, in
 // marketplace then plugin order.
-function stateVariables(scope: Scope, state: ExtensionState): (readonly [string, string])[] {
+function stateVariables(
+  scope: Scope,
+  state: ExtensionState,
+  saved: SavedOptions,
+): (readonly [string, string])[] {
   const variables: (readonly [string, string])[] = [];
   for (const [marketplace, mp] of Object.entries(state.marketplaces)) {
     for (const [plugin, record] of Object.entries(mp.plugins)) {
@@ -68,7 +81,7 @@ function stateVariables(scope: Scope, state: ExtensionState): (readonly [string,
 
       const owned = ownedOptionVariables(
         { scope, marketplace, plugin },
-        recordedOptionsOf(record).mcpValues,
+        recordedOptionsOf(record, saved.of(`${plugin}@${marketplace}`)).mcpValues,
       );
       variables.push(...[...owned.values()].map(({ name, value }) => [name, value] as const));
     }
@@ -77,12 +90,22 @@ function stateVariables(scope: Scope, state: ExtensionState): (readonly [string,
   return variables;
 }
 
-/** Creates the option variable applies over one state reader and one environment. */
+/** Creates the option variable applies over the readers and one environment. */
 export function createPluginOptionVariables(deps: PluginOptionDeps): PluginOptionVariables {
-  async function scopeOutcome(scope: Scope, cwd: string): Promise<OptionScopeOutcome> {
+  // The user scope ignores the working directory (`getAgentDir()`), so
+  // `homedir()` stands in for it.
+  function readSaved(): Promise<SavedOptions> {
+    return deps.readSavedOptions(locationsFor("user", homedir()));
+  }
+
+  async function scopeOutcome(
+    scope: Scope,
+    cwd: string,
+    saved: SavedOptions,
+  ): Promise<OptionScopeOutcome> {
     try {
       const state = await deps.loadState(locationsFor(scope, cwd).extensionRoot);
-      return { kind: "fresh", variables: stateVariables(scope, state) };
+      return { kind: "fresh", variables: stateVariables(scope, state, saved) };
     } catch (err) {
       hookDebugLog(
         `plugin options: kept the ${scope} scope's variables: ${errorMessage(err)}`,
@@ -92,7 +115,7 @@ export function createPluginOptionVariables(deps: PluginOptionDeps): PluginOptio
     }
   }
 
-  // The state reads come first and the prior ledger is read after them, so the
+  // The reads come first and the prior ledger is read after them, so the
   // change is computed and applied with no await in between.
   function apply(user: OptionScopeOutcome, project: OptionScopeOutcome): void {
     const priorLedger = deps.env[OPTION_LEDGER_ENV] ?? "";
@@ -101,14 +124,14 @@ export function createPluginOptionVariables(deps: PluginOptionDeps): PluginOptio
   }
 
   async function applyUserScope(): Promise<void> {
-    // user scope ignores cwd (getAgentDir()); pass homedir() for symmetry.
-    apply(await scopeOutcome("user", homedir()), { kind: "keep" });
+    apply(await scopeOutcome("user", homedir(), await readSaved()), { kind: "keep" });
   }
 
   async function applyLoaded(load: LastLoad): Promise<void> {
-    const user = await scopeOutcome("user", homedir());
+    const saved = await readSaved();
+    const user = await scopeOutcome("user", homedir(), saved);
     const project: OptionScopeOutcome = load.projectTrusted
-      ? await scopeOutcome("project", load.cwd)
+      ? await scopeOutcome("project", load.cwd, saved)
       : { kind: "remove" };
     apply(user, project);
   }
