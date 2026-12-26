@@ -27,7 +27,7 @@
         "features/skill/options.feature :: A typed skill shows a plugin option by what the manifest declares for it (PG-CORE-03)",
         "features/mcp-server/options.feature :: A plugin option reaches an argument of a stdio server (PG-CORE-03)"
       ],
-      "note": "Hooks, skills, commands, and agents read the default here too. Claude Code gives them only the values that the user saved (D-PG10-19).",
+      "note": "Hooks read the default here too. Claude Code gives a hook only the values that the user saved (D-PG10-19).",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/plugins/manifest-reference#user-configuration"
     },
