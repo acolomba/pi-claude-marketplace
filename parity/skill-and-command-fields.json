@@ -263,7 +263,7 @@
       "limits": [
         {
           "text": "When Pi has no such model, or no key for it, the run keeps the model of the session and shows a warning. In Claude Code the run fails.",
-          "requirement": "PLDG-09"
+          "decision": "D-RG7-03"
         }
       ],
       "note": "Which model an alias such as `opus` selects has the row `skill.behavior.model-alias-selects-the-current-model`.",
@@ -533,7 +533,7 @@
       "limits": [
         {
           "text": "When Pi has no such model, or no key for it, the run keeps the model of the session and shows a warning. In Claude Code the run fails.",
-          "requirement": "PLDG-09"
+          "decision": "D-RG7-03"
         }
       ],
       "note": "Which model an alias such as `opus` selects has the row `skill.behavior.model-alias-selects-the-current-model`.",

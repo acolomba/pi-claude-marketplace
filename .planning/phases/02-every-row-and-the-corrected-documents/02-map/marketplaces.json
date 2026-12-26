@@ -235,8 +235,8 @@
         "K-03"
       ],
       "seed": "shipped-with-limit PLDG-07",
-      "now": "open PLDG-09",
-      "reason": "The seed called the row shipped with a limit. domain/manifest.ts only checks that owner.name is a string, and marketplace info shows no owner at all, so nothing of the field works for a user and no scenario can prove it. PMNF-04 does not list K-03 among its rows, so the row names PLDG-09.",
+      "now": "open PMNF-04",
+      "reason": "The seed called the row shipped with a limit. domain/manifest.ts only checks that owner.name is a string, and marketplace info shows no owner at all, so nothing of the field works for a user and no scenario can prove it. PMNF-04 is about the fields of a catalog and now lists K-03.",
       "settled": "Read domain/manifest.ts and orchestrators/marketplace/info.ts: owner.name is only checked for its type, email and url are not read, and no command shows any of them."
     },
     "marketplace.field.plugins": {
@@ -304,16 +304,16 @@
         "S-18"
       ],
       "seed": "shipped",
-      "now": "shipped-with-limit PLDG-07",
-      "reason": "A path of a file works with marketplace add and update. The same path in a source object of the settings is not read by the import, so the row has a limit."
+      "now": "shipped-with-limit PSRK-04",
+      "reason": "A path of a file works with marketplace add and update. The same path in a source object of the settings is not read by the import, so the row has a limit. PSRK-04 now covers it."
     },
     "marketplace.source.file.source": {
       "research": [
         "S-18"
       ],
       "seed": "shipped",
-      "now": "open PLDG-09",
-      "reason": "The seed cited no scenario of the object. The import has no case for `file` (nestedMarketplaceSource in orchestrators/import/marketplaces.ts), and a trial scenario with this object got the warning that the source is not supported. No requirement covers it."
+      "now": "open PSRK-04",
+      "reason": "The seed cited no scenario of the object. The import has no case for `file` (nestedMarketplaceSource in orchestrators/import/marketplaces.ts), and a trial scenario with this object got the warning that the source is not supported. PSRK-04 is about the sources that the settings of Claude Code can hold and now covers this one."
     },
     "marketplace.source.git-subdir.path": {
       "research": [

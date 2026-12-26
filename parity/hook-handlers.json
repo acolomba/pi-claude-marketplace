@@ -160,6 +160,17 @@
       "source": "https://code.claude.com/docs/en/hooks#failed-hooks-on-windows-without-git-bash"
     },
     {
+      "id": "hook.env.AI_AGENT",
+      "capability": "Names the agent that started the command, so that a tool such as `gh` can say for whom it works.",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/process.feature :: A hook command finds the name of the agent that runs it in AI_AGENT"
+      ],
+      "note": "The value here is `pi`, because Pi sets it for itself. Claude Code sets a value that names Claude Code.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/changelog"
+    },
+    {
       "id": "hook.env.CLAUDECODE",
       "capability": "Is `1` in each command that the session starts, so a script knows that it does not run in a plain terminal.",
       "state": "shipped",
@@ -188,6 +199,15 @@
       "note": "The commands of tools do not get it yet. That has its own row.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/env-vars#variables"
+    },
+    {
+      "id": "hook.env.CLAUDE_CODE_ENTRYPOINT",
+      "capability": "Tells a command that inherits it which program started Claude Code, such as the desktop app.",
+      "state": "open",
+      "requirement": "PLDG-09",
+      "note": "Proposed: not applicable. The name describes a start of Claude Code, and Pi is another program. The documentation does not name the variable. A value that Pi inherited reaches the hook as it is.",
+      "claudeCode": "2.1.358",
+      "source": "binary:CLAUDE_CODE_ENTRYPOINT"
     },
     {
       "id": "hook.env.CLAUDE_CODE_MESSAGING_SOCKET",
@@ -630,11 +650,11 @@
       "limits": [
         {
           "text": "On macOS and Linux, `bash` starts `bash` and not `sh`, so the hook fails on a computer with no `bash`.",
-          "requirement": "PLDG-07"
+          "requirement": "PHRN-08"
         },
         {
           "text": "On Windows, `bash` starts the first `bash` on the `PATH`, which can be another one than Git Bash.",
-          "requirement": "PLDG-07"
+          "requirement": "PHRN-08"
         }
       ],
       "note": "`powershell` has its own row. The path of a shell, such as `/bin/bash`, works here too. Claude Code takes only the two words.",
@@ -645,8 +665,8 @@
       "id": "hook.handler.command.shell.powershell",
       "capability": "Runs the command of the hook in PowerShell, whatever the default shell of the computer is.",
       "state": "open",
-      "requirement": "PLDG-09",
-      "note": "No requirement names this yet. The word itself is started as a program. On macOS and Linux PowerShell is named `pwsh`, so the hook does not start there. On Windows it can start, and no scenario shows it.",
+      "requirement": "PHRN-08",
+      "note": "The word itself is started as a program. On macOS and Linux PowerShell is named `pwsh`, so the hook does not start there. On Windows it can start, and no scenario shows it.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#command-hook-fields"
     },

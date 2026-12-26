@@ -750,7 +750,7 @@ The behaviors below differ from Claude Code. An item with a reason names a recor
 
 ### User choices
 
-- Claude Code keeps the `/mcp` choice for a plugin server per project, in `~/.claude.json`, keyed by `plugin:<plugin>:<server>`. This extension keeps your choices for a server per scope file, in the `mcp-adapter.json` of the install scope, keyed by the server key and the plugin name. So a value that you write into a user-scope entry applies in every project. Not decided yet (`setting.key.disabledMcpServers`). This extension keeps no choice for each project (D-08-02). The one exception is the `disabled` choice, which `/mcp-adapter disable` writes into the project file. See [User overrides](#user-overrides).
+- Claude Code keeps the `/mcp` choice for a plugin server per project, in `~/.claude.json`, keyed by `plugin:<plugin>:<server>`. This extension keeps your choices for a server per scope file, in the `mcp-adapter.json` of the install scope, keyed by the server key and the plugin name. So a value that you write into a user-scope entry applies in every project. Not built yet (`setting.key.disabledMcpServers`). This extension keeps no choice for each project (D-08-02). The one exception is the `disabled` choice, which `/mcp-adapter disable` writes into the project file. See [User overrides](#user-overrides).
 
 ### Variables
 

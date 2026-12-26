@@ -116,8 +116,8 @@
         "N-08"
       ],
       "seed": "shipped-with-limit PLDG-07",
-      "now": "open PLDG-09",
-      "reason": "Nothing reads the variable, and the method keeps such a row out of the works states. PCMD-06 names only the variable that limits the wait.",
+      "now": "open PCMD-06",
+      "reason": "Nothing reads the variable, and the method keeps such a row out of the works states. PCMD-06 named only the variable that limits the wait, and now also names the wait.",
       "settled": "Read the entry of the variable in env-vars and searched the extension for its name: no reader. With autoapply on, the load installs before the first message (index.ts, resources_discover), whatever the variable says."
     },
     "env.var.CLAUDE_CODE_SYNC_PLUGIN_INSTALL_TIMEOUT_MS": {
@@ -387,8 +387,8 @@
         "G-25"
       ],
       "seed": "shipped-with-limit PLDG-07",
-      "now": "open PLDG-09",
-      "reason": "Nothing reads the setting. Removing the engine is another act of the user, and PWFL-01 names only the variable.",
+      "now": "open PWFL-01",
+      "reason": "Nothing reads the setting. Removing the engine is another act of the user. PWFL-01 builds the variable CLAUDE_CODE_DISABLE_WORKFLOWS and now also names the settings.",
       "settled": "Read settings-reference#disableworkflows and searched the extension for the name: no reader."
     },
     "setting.key.disabledMcpServers": {
@@ -396,8 +396,8 @@
         "G-30"
       ],
       "seed": "shipped-with-limit PLDG-07",
-      "now": "open PLDG-09",
-      "reason": "Nothing reads the list. It is kept for each project, and the field of an entry in mcp-adapter.json is another place that counts for the scope of the plugin.",
+      "now": "open PMCP-13",
+      "reason": "Nothing reads the list. It is kept for each project, and the field of an entry in mcp-adapter.json is another place that counts for the scope of the plugin. PMCP-13 is new for it.",
       "settled": "Read mcp#disable-a-server-without-removing-it and docs/mcp-compatibility.md, sections about the user's own values of an entry and about Pi's /mcp manager."
     },
     "setting.key.disabledMcpjsonServers": {
@@ -415,8 +415,8 @@
         "G-25"
       ],
       "seed": "shipped-with-limit PLDG-07",
-      "now": "open PLDG-09",
-      "reason": "Nothing reads the setting. PWFL-01 names only the variable CLAUDE_CODE_DISABLE_WORKFLOWS.",
+      "now": "open PWFL-01",
+      "reason": "Nothing reads the setting. Removing the engine is another act of the user. PWFL-01 builds the variable CLAUDE_CODE_DISABLE_WORKFLOWS and now also names the settings.",
       "settled": "Read settings-reference#enableworkflows and searched the extension for the name: no reader."
     },
     "setting.key.enabledMcpjsonServers": {
@@ -439,7 +439,7 @@
       ],
       "seed": "shipped-with-limit PLDG-07",
       "now": "shipped-with-limit PLDG-07 PLDG-09 PSRK-04",
-      "reason": "Two of the forms that import leaves out belong to PSRK-04, which builds them.",
+      "reason": "Three of the forms that import leaves out belong to PSRK-04, which builds them.",
       "settled": "Read settings-reference#extraknownmarketplaces with its table of source types and aliases, orchestrators/import/settings.ts, and orchestrators/import/marketplaces.ts. The kinds file and settings give a warning and no marketplace. The fields are ignored without a word."
     },
     "setting.key.httpHookAllowedEnvVars": {

@@ -506,8 +506,8 @@
       "id": "marketplace.field.owner",
       "capability": "Says who maintains the marketplace, with a name and, if the author wants, an email address and a link. Claude Code requires the field.",
       "state": "open",
-      "requirement": "PLDG-09",
-      "note": "No requirement names this yet. `marketplace info` does not show the owner, and a catalog with no `owner` is accepted.",
+      "requirement": "PMNF-04",
+      "note": "`marketplace info` does not show the owner, and a catalog with no `owner` is accepted.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/plugins/marketplace-reference#top-level-fields"
     },
@@ -626,7 +626,7 @@
       "limits": [
         {
           "text": "`/claude:plugin import` leaves out a marketplace whose source in the settings of Claude Code is such a file. The user has to add it by its path.",
-          "requirement": "PLDG-07"
+          "requirement": "PSRK-04"
         }
       ],
       "claudeCode": "2.1.358",
@@ -636,8 +636,8 @@
       "id": "marketplace.source.file.source",
       "capability": "Marks the source of a marketplace as one catalog file on this computer. Only a marketplace can have this source.",
       "state": "open",
-      "requirement": "PLDG-09",
-      "note": "No requirement names this yet. A source object with this value stands in the settings of Claude Code, and `/claude:plugin import` leaves that marketplace out with a warning. `/claude:plugin marketplace add` with the path of the file adds such a marketplace.",
+      "requirement": "PSRK-04",
+      "note": "A source object with this value stands in the settings of Claude Code, and `/claude:plugin import` leaves that marketplace out with a warning. `/claude:plugin marketplace add` with the path of the file adds such a marketplace.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/plugins/marketplace-reference#marketplace-sources"
     },

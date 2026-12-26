@@ -412,3 +412,31 @@ Feature: Hook process
       | bash      |
       | sh        |
       | /bin/bash |
+
+  Scenario: A hook command finds the name of the agent that runs it in AI_AGENT
+    Given pi runs with the scripted model
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the file "hooks/hooks.json" with this text:
+      """
+      {
+        "hooks": {
+          "UserPromptSubmit": [{
+            "hooks": [{ "type": "command", "command": "echo \"run by $AI_AGENT\"" }]
+          }]
+        }
+      }
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply |
+      | Done. |
+    When the user prompts "say done"
+    Then the model receives these calls:
+      | call | role | text                                                |
+      | 1    | user | say done                                            |
+      | 1    | user | UserPromptSubmit hook additional context: run by pi |

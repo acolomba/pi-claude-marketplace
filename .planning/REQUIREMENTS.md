@@ -86,11 +86,13 @@ A project rule (NFR-5, NFR-10, a rule-pack chokepoint, an earlier exclusion) is 
 - [ ] **PHRN-05**: A symbolic link in a hooks path is followed when its target stays inside the plugin or its marketplace. Rows: SRC-14.
 - [ ] **PHRN-06**: When two enabled plugins have the same manifest name, the hooks of one run, as in Claude Code. Rows: SRC-16.
 - [ ] **PHRN-07**: Hook timing follows Claude Code: the wait for open output, the end of a session, the missing-script rule after a timeout, and the environment variables that change the limits. Rows: AS-07, AS-15, AS-16, EX-45, EX-47.
-- [ ] **PHRN-08**: On Windows, a hook with no `shell` runs in the shell that Claude Code chooses. Rows: HF-14, HF-15.
+- [ ] **PHRN-08**: On Windows, a hook with no `shell` runs in the shell that Claude Code chooses. On each system, `bash` and `powershell` start the shell that Claude Code starts. Rows: HF-12 to HF-15.
 - [ ] **PHRN-09**: A skill's hooks and tool limits behave as in Claude Code in the remaining cases. Rows: FM-07, FM-10, SK-13, FM-02.
 - [ ] **PHRN-10**: A user can turn off all plugin hooks with one setting. Rows: SRC-17, G-21.
 - [ ] **PHRN-11**: A tool call that a `PreToolUse` hook answers with `defer` does not run. In a run without a user, the run stops at the call, and a resumed session asks the hook again. Rows: OH-16.
 - [ ] **PHRN-12**: An `agent` hook also checks the tool calls and the end of a subagent. Rows: HT-07.
+- [ ] **PHRN-13**: The tool hooks of a plugin run for each call of an MCP tool that pi-mcp-adapter makes inside its `mcp` tool, so that a `PreToolUse` hook can block the call. Rows: EV-07, EV-10, EV-11 (the limit about these calls).
+- [ ] **PHRN-14**: The tool hooks of a plugin run in a subagent that a background subagent starts in its own process, so that a `PreToolUse` hook can block its calls. Rows: EV-07, EV-10, EV-11 (the limit about these subagents).
 
 ### Shell environment (PENF)
 
@@ -127,7 +129,7 @@ A project rule (NFR-5, NFR-10, a rule-pack chokepoint, an earlier exclusion) is 
 - [ ] **PMNF-01**: The user sees a plugin's display name, description, author, links, license, keywords, category, and tags, and the entry's values win over `plugin.json`. Rows: M-03, M-05 to M-10, E-08, E-09, E-10.
 - [ ] **PMNF-02**: The manifest name is the prefix of a plugin's components, as in Claude Code. An installed plugin moves to the new names through a documented command. **[decision]** Rows: M-02.
 - [ ] **PMNF-03**: `engines` and `optionalDependencies` have the effect that Claude Code gives them. Rows: M-18, M-20, Y-10.
-- [ ] **PMNF-04**: A catalog's own fields work, and one bad entry does not refuse the catalog. A duplicate plugin name still does (D-PS-16). Rows: K-04, K-07 to K-11, K-13, E-05.
+- [ ] **PMNF-04**: A catalog's own fields work, its owner included, and one bad entry does not refuse the catalog. A duplicate plugin name still does (D-PS-16). Rows: K-03, K-04, K-07 to K-11, K-13, E-05.
 - [ ] **PMNF-05**: A `settings.json` with no key that Claude Code honors does not make a plugin partial, and `info` names a manifest field that nothing reads. Rows: C-23, C-24.
 - [ ] **PMNF-06**: The `binaries` field has the effect that Claude Code gives it, once the phase finds the contract. **[decision]** Rows: C-21.
 
@@ -136,7 +138,7 @@ A project rule (NFR-5, NFR-10, a rule-pack chokepoint, an earlier exclusion) is 
 - [ ] **PSRK-01**: A plugin with an `npm` source installs, updates, and uninstalls, with install scripts off (D-CPL-04). Rows: S-05.
 - [ ] **PSRK-02**: A plugin with an `archive` source installs from a zip file over HTTPS. The checksum is checked when the source gives one, and no entry of the file can leave the plugin's folder (D-CPL-04). Rows: S-06, E-12, E-13.
 - [ ] **PSRK-03**: A plugin with a `command` source installs after the user accepts the exact command, and a changed command asks again (D-CPL-04). Rows: S-07, X-06.
-- [ ] **PSRK-04**: A marketplace can name another catalog path, request headers, a sparse checkout, and a catalog written in the config. Rows: S-12, S-13, S-16, S-17, S-20.
+- [ ] **PSRK-04**: A marketplace can name another catalog path, request headers, a sparse checkout, and a catalog written in the config, and `import` takes a marketplace whose source is one catalog file. Rows: S-12, S-13, S-16, S-17, S-18, S-20, G-02.
 - [ ] **PSRK-05**: The plugin cache and seed folder variables, and the plugin folder variables and options, work as in Claude Code. **[decision]** Rows: N-04, N-05, N-06, N-07, X-50, X-51.
 
 ### Plugin options (POPT)
@@ -151,7 +153,7 @@ A project rule (NFR-5, NFR-10, a rule-pack chokepoint, an earlier exclusion) is 
 - [ ] **PCMD-03**: The remaining flags and views of the plugin commands work. Rows: X-14, X-19, X-21, X-43, X-44, X-45.
 - [ ] **PCMD-04**: A plugin author can start, check, and tag a plugin with the commands that Claude Code has. **[decision]** Rows: X-28, X-31, X-33, X-34.
 - [ ] **PCMD-05**: A change to the installed plugins takes effect with no separate `/reload` where Claude Code needs none. **[decision]** Rows: X-49.
-- [ ] **PCMD-06**: The variables that limit an install work, and `DISABLE_UPDATES` goes on turning off updates. Rows: N-09, N-15.
+- [ ] **PCMD-06**: The variables that make a run without a user wait for the install of its plugins, and that limit the wait, work, and `DISABLE_UPDATES` goes on turning off updates. Rows: N-08, N-09, N-15.
 
 ### MCP servers (PMCP)
 
@@ -167,10 +169,11 @@ A project rule (NFR-5, NFR-10, a rule-pack chokepoint, an earlier exclusion) is 
 - [ ] **PMCP-10**: `ENABLE_TOOL_SEARCH` and the mark of a tool decide whether the tool loads at the start or on demand. Rows: P-48, N-22.
 - [ ] **PMCP-11**: A server that fails is named to the model with its reason and tried again in the next session, a missing permission is asked for at the next sign-in, and an unset variable in a header stays as text. Rows: P-11, P-58, P-59.
 - [ ] **PMCP-12**: The prompts of a server run under the names of Claude Code, and a job that a server runs as an MCP task returns at once and gives its result later. Rows: P-36, P-40.
+- [ ] **PMCP-13**: A user can turn off one server of a plugin in one project while the plugin stays on, and the choice lasts, under each MCP implementation. Rows: G-30.
 
 ### Workflows (PWFL)
 
-- [ ] **PWFL-01**: The user approves a workflow that the model starts, one variable turns workflows off, and one sets how many agents run at once. Rows: W-44, N-31, W-30, W-45, N-32.
+- [ ] **PWFL-01**: The user approves a workflow that the model starts, one variable and one setting turn workflows off, and one variable sets how many agents run at once. Rows: W-44, N-31, W-30, W-45, N-32, G-25.
 - [ ] **PWFL-02**: The agents of a workflow run the plugin's hooks and see its skills. Rows: W-47, W-48, EV-36, W-46.
 - [ ] **PWFL-03**: A workflow script can set an agent's effort, the user is told of each option that the engine ignores, and a dot-named script installs. **[decision]** Rows: W-14, W-20, W-52.
 - [ ] **PWFL-04**: The model knows the installed workflows of the plugins, with their names and descriptions, before it starts one. Row of STACK.md: F-45. Rows: W-02, W-42.
@@ -257,6 +260,8 @@ The roadmap fills this table.
 | PHRN-10 | Phase 6 | Pending |
 | PHRN-11 | Phase 9 | Pending |
 | PHRN-12 | Phase 9 | Pending |
+| PHRN-13 | Phase 9 | Pending |
+| PHRN-14 | Phase 9 | Pending |
 | PENF-01 | Phase 10 | Pending |
 | PENF-02 | Phase 10 | Pending |
 | PENF-03 | Phase 7 | Pending |
@@ -309,6 +314,7 @@ The roadmap fills this table.
 | PMCP-10 | Phase 21 | Pending |
 | PMCP-11 | Phase 21 | Pending |
 | PMCP-12 | Phase 21 | Pending |
+| PMCP-13 | Phase 21 | Pending |
 | PWFL-01 | Phase 22 | Pending |
 | PWFL-02 | Phase 22 | Pending |
 | PWFL-03 | Phase 22 | Pending |

@@ -131,9 +131,9 @@
         "CM-12"
       ],
       "seed": "shipped",
-      "now": "shipped-with-limit PLDG-09",
-      "reason": "D-RG7-03 decides it and waits for a review.",
-      "settled": "A model that Pi cannot run is a note and not a limit, because the field does its work for each model that the user has. D-RG7-03 decides it and waits for the review of the maintainer, so the gate would refuse it as a reason.",
+      "now": "shipped-with-limit D-RG7-03",
+      "reason": "The run keeps the model of the session when Pi cannot run the named one. The maintainer confirmed this part of D-RG7-03 on 2026-12-24.",
+      "settled": "Read D-RG7-03 in PROJECT.md: its status names the maintainer, the date, and \"the fallback to the session model with a warning\", which is this limit. The gate accepts it.",
       "thin": "Shown for the alias `haiku` only."
     },
     "frontmatter.command.name": {
@@ -258,9 +258,9 @@
         "SK-14"
       ],
       "seed": "shipped",
-      "now": "shipped-with-limit PLDG-09",
-      "reason": "D-RG7-03 decides it and waits for a review.",
-      "settled": "A model that Pi cannot run is a note and not a limit, because the field does its work for each model that the user has. D-RG7-03 decides it and waits for the review of the maintainer, so the gate would refuse it as a reason.",
+      "now": "shipped-with-limit D-RG7-03",
+      "reason": "The run keeps the model of the session when Pi cannot run the named one. The maintainer confirmed this part of D-RG7-03 on 2026-12-24.",
+      "settled": "Read D-RG7-03 in PROJECT.md: its status names the maintainer, the date, and \"the fallback to the session model with a warning\", which is this limit. The gate accepts it.",
       "thin": "Shown for the alias `haiku`. `inherit` and the full name of a model are not shown in the cited scenarios."
     },
     "frontmatter.skill.name": {
