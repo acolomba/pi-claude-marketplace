@@ -4,6 +4,8 @@
 
 - Internal: threads of a Claude project now start with the npm dependencies, the commit hook, and the rules in `AGENTS.md`. (#395)
 
+- Enter in Pi's terminal now runs a complete `/claude:plugin` command, such as `update` or `list`, exactly as you typed it. Press Tab to choose an argument from the menu. (#394)
+
 - Pi's `/` menu now suggests plugin skill and command aliases before you type a colon. Skill aliases replace the matching `/skill:` rows. Thanks to @rakesh-vs, who reported #389. (#392)
 
 - Pi now starts faster with this extension, most of all on Windows and at the first start after an update. Thanks to @MylesMCook, who reported #381. (#393)

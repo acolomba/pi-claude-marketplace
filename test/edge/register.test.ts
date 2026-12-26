@@ -106,11 +106,7 @@ import type { NotificationRun } from "../../extensions/pi-claude-marketplace/sha
 import type { Scope } from "../../extensions/pi-claude-marketplace/shared/types.ts";
 import type { Notification } from "./notification-boundary.ts";
 import type { ExtensionToolContext } from "@earendil-works/pi-coding-agent";
-import type {
-  AutocompleteItem,
-  AutocompleteProvider,
-  AutocompleteSuggestions,
-} from "@earendil-works/pi-tui";
+import type { AutocompleteItem, AutocompleteProvider } from "@earendil-works/pi-tui";
 
 type MarketplaceRecord = ExtensionState["marketplaces"][string];
 type ImportDelegate = NonNullable<EdgeDeps["importClaudeSettings"]>;
@@ -226,6 +222,7 @@ interface CommandProbes {
 
 interface WrapperUnderTest {
   readonly wrap: AutocompleteProviderFactory;
+  readonly pressKey: (data: string) => void;
   readonly verifyBoundary: () => void;
 }
 
@@ -2108,10 +2105,14 @@ function installAutocompleteWrapper(): WrapperUnderTest {
   })
     .thenReturn()
     .times(1);
+  const listener = It.willCapture<(data: string) => undefined>("terminal input listener");
+  when(() => ui.onTerminalInput(listener))
+    .thenReturn(() => undefined)
+    .times(1);
   const ctx = mock<ExtensionContext>({ exactParams: true, name: "session context" });
   when(() => ctx.ui)
     .thenReturn(ui)
-    .times(1);
+    .times(2);
 
   when(() => ctx.mode)
     .thenReturn("tui")
@@ -2125,6 +2126,9 @@ function installAutocompleteWrapper(): WrapperUnderTest {
 
   return {
     wrap,
+    pressKey: (data): void => {
+      listener.value?.(data);
+    },
     verifyBoundary: (): void => {
       verifyRegistrar();
       verify(ctx);
@@ -3487,37 +3491,33 @@ describe("registerClaudePluginCommand autocomplete wrapper", () => {
     verifyBoundary();
   });
 
-  test("returns the underlying provider's suggestions unchanged (TC-7)", async (t) => {
+  test("keeps the menu closed on a command line that can run as typed (TC-10)", async (t) => {
     // arrange
     await createHermeticScope(t, "suggestions");
-    const { wrap, verifyBoundary } = installAutocompleteWrapper();
-    const underlyingSuggestions = {
-      items: [{ label: "install", value: "install " }],
-      prefix: "ins",
-    } satisfies AutocompleteSuggestions;
-    const requests: [string[], number, number, { signal: AbortSignal; force?: boolean }][] = [];
+    const { wrap, pressKey, verifyBoundary } = installAutocompleteWrapper();
+    const menu = { items: [{ label: "hub", value: "list hub " }], prefix: "list" };
     const current = {
-      getSuggestions: (lines, cursorLine, cursorCol, options) => {
-        requests.push([lines, cursorLine, cursorCol, options]);
-        return Promise.resolve(underlyingSuggestions);
-      },
+      getSuggestions: () => Promise.resolve(menu),
       applyCompletion: () => {
-        throw new Error("the suggestion pass-through must not apply a completion");
+        throw new Error("a suggestion request must not apply a completion");
       },
       shouldTriggerFileCompletion: () => {
-        throw new Error("the suggestion pass-through must not test the file trigger");
+        throw new Error("a suggestion request must not test the file trigger");
       },
     } satisfies AutocompleteProvider;
     const wrapper = wrap(current);
-    const options = { signal: new AbortController().signal, force: true };
-    const expectedRequests = [[[OWN_COMMAND_LINE], 0, 23, options]];
+    const { signal } = new AbortController();
 
     // act
-    const suggestions = await wrapper.getSuggestions([OWN_COMMAND_LINE], 0, 23, options);
+    const typed = await wrapper.getSuggestions(["/claude:plugin list"], 0, 19, { signal });
+    pressKey("\t");
+    const asked = await wrapper.getSuggestions(["/claude:plugin list"], 0, 19, {
+      signal,
+      force: true,
+    });
 
     // assert
-    assert.deepStrictEqual(suggestions, underlyingSuggestions);
-    assert.deepStrictEqual(requests, expectedRequests);
+    assert.deepStrictEqual([typed, asked], [null, menu]);
     verifyBoundary();
   });
 

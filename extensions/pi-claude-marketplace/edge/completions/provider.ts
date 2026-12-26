@@ -411,6 +411,62 @@ export async function getArgumentCompletions(
   return autoapplyValueCompletions(positionals, current, headPrefix);
 }
 
+/** Verbs that do nothing but report an error until they get an argument. */
+const VERBS_WITH_REQUIRED_ARG: ReadonlySet<CatalogVerb> = new Set([
+  "install",
+  "uninstall",
+  "info",
+  "search",
+  "enable",
+  "disable",
+  "marketplace add",
+  "marketplace remove",
+  "marketplace info",
+]);
+
+/** Verbs that take a bare `@<marketplace>`, which Pi's menu reads as a file name. */
+const VERBS_WITH_MARKETPLACE_REF: ReadonlySet<CatalogVerb> = new Set([
+  "update",
+  "fetch",
+  "reinstall",
+]);
+
+/**
+ * TC-10: reports whether the arguments `typed` are a command that can run as typed,
+ * with its last word finished. `suggestions` are the completions for `typed`:
+ * a last word that is not a command name is finished when one of them equals
+ * it. A bare `@<marketplace>` always is, because Pi offers file names for it.
+ * A trailing space asks for the next argument, so it is never finished.
+ */
+export function runsAsTyped(typed: string, suggestions: readonly AutocompleteItem[]): boolean {
+  const lastWord = splitCompletionInput(typed).current;
+  const { tokens, current } = readCompletionInput(typed);
+  if (lastWord === "" || lastWord === "--scope" || lastWord === LIMIT_FLAG) {
+    return false;
+  }
+
+  // `readCompletionInput` moves an exact command name out of `current`.
+  const words = current === "" ? tokens : [...tokens, current];
+  const verb = catalogVerbForPositionals(extractPositionals(words));
+  if (verb === null) {
+    return false;
+  }
+
+  const finished =
+    current === "" ||
+    (current.startsWith("@") && VERBS_WITH_MARKETPLACE_REF.has(verb)) ||
+    suggestions.some(({ label }) => label === current);
+  if (!finished) {
+    return false;
+  }
+
+  const verbWords = verb.startsWith("marketplace ") ? 2 : 1;
+  // The value of `--limit` is not the argument that a verb needs.
+  const args = words.filter((word, i) => word !== LIMIT_FLAG && words[i - 1] !== LIMIT_FLAG);
+  const positionals = extractPositionals(args, [...parseFlagNames(verb)]);
+  return !VERBS_WITH_REQUIRED_ARG.has(verb) || positionals.length > verbWords;
+}
+
 /**
  * AAP-04: `on` and `off` after `autoapply`. Anywhere else no completion makes
  * sense -- Pi-tui contract requires `null` there, NOT `[]` (the latter would
