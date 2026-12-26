@@ -194,7 +194,10 @@
     "hook.event.StopFailure": {
       "research": [
         "EV-20"
-      ]
+      ],
+      "seed": "shipped",
+      "now": "shipped-with-limit PLDG-07",
+      "reason": "SAGAP-02 and SAGAP-06 of docs/hooks-compatibility.md: a subagent that only the main session observes can end with no end event."
     },
     "hook.event.SubagentStart": {
       "research": [

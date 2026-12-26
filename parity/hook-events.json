@@ -439,11 +439,17 @@
     {
       "id": "hook.event.StopFailure",
       "capability": "Runs a hook in place of `Stop` when an API error ends the turn.",
-      "state": "shipped",
+      "state": "shipped-with-limit",
       "scenarios": [
         "features/hook/stop-failure.feature :: A turn the model ends in an authentication error runs the StopFailure hook",
         "features/hook/stop-failure.feature :: An error turn of type <error type> runs only the StopFailure hook whose matcher names it",
         "features/hook/stop-failure.feature :: An error turn runs the StopFailure hook and not the Stop hook"
+      ],
+      "limits": [
+        {
+          "text": "A subagent that cannot load this extension's hooks can fail without the hook: when it moved to the background, or when pi-subagents did not report the end of a workflow's agent.",
+          "requirement": "PLDG-07"
+        }
       ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#stopfailure"

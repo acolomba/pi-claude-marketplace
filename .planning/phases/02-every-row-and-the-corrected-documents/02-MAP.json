@@ -4951,6 +4951,11 @@
       "now": "shipped-with-limit PLDG-07",
       "reason": "The hooks page names this difference, and no limit held it. An extension can take the line through the event user_bash of Pi 1.11.0 and start a turn after it."
     },
+    "hook.event.StopFailure": {
+      "seed": "shipped",
+      "now": "shipped-with-limit PLDG-07",
+      "reason": "SAGAP-02 and SAGAP-06 of docs/hooks-compatibility.md: a subagent that only the main session observes can end with no end event."
+    },
     "hook.event.SubagentStart": {
       "seed": "shipped",
       "now": "shipped-with-limit PLDG-07 PLDG-09 PWFL-02",
@@ -6383,7 +6388,7 @@
     },
     "PLDG-07": {
       "rows": 0,
-      "limits": 145
+      "limits": 146
     },
     "PLDG-09": {
       "rows": 141,
