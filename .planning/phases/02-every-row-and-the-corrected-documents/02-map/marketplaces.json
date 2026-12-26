@@ -1,0 +1,509 @@
+{
+  "area": "marketplaces",
+  "files": [
+    "parity/marketplaces.json"
+  ],
+  "rows": {
+    "marketplace.behavior.entry-display-fields-win": {
+      "research": [
+        "E-08"
+      ]
+    },
+    "marketplace.behavior.entry-is-the-manifest": {
+      "research": [
+        "E-06"
+      ],
+      "thin": "Shown for mcpServers and hooks. userConfig follows the same rule in domain/plugin-resolver.ts, and lspServers and channels are not built at all."
+    },
+    "marketplace.behavior.hosted-catalog": {
+      "research": [
+        "S-15"
+      ],
+      "seed": "shipped",
+      "now": "shipped-with-limit PLDG-07 PLDG-09",
+      "reason": "Read again with the row of `url.url`. The seed called S-15 shipped, and two limits stand: the parser refuses http for a catalog, and it takes an address without .json for a git repository. The gate refuses D-SG-17, so the http limit names PLDG-09."
+    },
+    "marketplace.behavior.marketplace-from-npm": {
+      "research": [
+        "S-21"
+      ]
+    },
+    "marketplace.behavior.marketplace-on-claude-ai": {
+      "research": [
+        "S-23"
+      ]
+    },
+    "marketplace.behavior.marketplace-on-github": {
+      "research": [
+        "S-09"
+      ]
+    },
+    "marketplace.behavior.marketplace-pinned-to-a-commit": {
+      "research": [
+        "S-11"
+      ]
+    },
+    "marketplace.behavior.plugin-source-relative-path": {
+      "research": [
+        "S-01"
+      ],
+      "settled": "The plugin does run from the clone: the scenario on the marketplace tag shows pluginRoot of the plugin `app` as <project>/.pi/pi-claude-marketplace/sources/tools/plugins/app, and a marketplace update swaps that clone (orchestrators/marketplace/clone-swap.ts). A copy for each version, as git sources have, closes it, so PLDG-07 stands. For a marketplace from a local folder Claude Code also runs the plugin in place.",
+      "thin": "No scenario shows a script that changes with a marketplace update. The limit rests on the recorded pluginRoot and on the code."
+    },
+    "marketplace.behavior.repeated-plugin-name": {
+      "research": [
+        "K-05"
+      ],
+      "seed": "shipped",
+      "now": "shipped-with-limit D-PS-16",
+      "reason": "The seed called K-05 shipped. D-PS-16 says that the extension is stricter: Claude Code reports the error only in validate, loads the catalog, and takes the first entry. The row names that decision as the reason of the limit."
+    },
+    "marketplace.behavior.reserved-names": {
+      "research": [
+        "K-02"
+      ],
+      "seed": "shipped",
+      "now": "shipped-with-limit PLDG-09",
+      "reason": "The seed called K-02 shipped. The documentation says that a registered marketplace under a refused name stops loading, along with its plugins. The cited scenario of refused-name.feature shows that an installed plugin goes on working here, which D-PL5-28 records as its divergence (f), licensed by APL-D1. The gate refuses both decisions, because neither row says in the words that the gate knows that the maintainer made it, so the limit names PLDG-09.",
+      "thin": "The rule on the download folder name <owner>-<repo> is not built. D-PL5-28 leaves it out because each checkout has a folder of its own here, so nothing can collide."
+    },
+    "marketplace.behavior.strict-that-is-not-a-boolean": {
+      "research": [
+        "E-05"
+      ]
+    },
+    "marketplace.behavior.submodules-of-a-marketplace": {
+      "research": [
+        "S-24"
+      ]
+    },
+    "marketplace.behavior.submodules-of-a-plugin": {
+      "research": [
+        "S-08"
+      ]
+    },
+    "marketplace.entry.category": {
+      "research": [
+        "E-09"
+      ]
+    },
+    "marketplace.entry.defaultEnabled": {
+      "research": []
+    },
+    "marketplace.entry.dependencies": {
+      "research": [],
+      "thin": "The scenario shows the dependency of the entry when the plugin is enabled. Its Given installs the plugin with the same dependency."
+    },
+    "marketplace.entry.description": {
+      "research": [
+        "E-08"
+      ],
+      "seed": "open PMNF-01",
+      "now": "shipped",
+      "reason": "The seed took E-08 for the whole field. The description of the entry itself is shown by search, list, and info (trials of list and info gave the field). Only the fall back to plugin.json is missing, which is the row entry-display-fields-win and the row manifest.plugin.description."
+    },
+    "marketplace.entry.displayName": {
+      "research": [
+        "E-08"
+      ]
+    },
+    "marketplace.entry.engines": {
+      "research": []
+    },
+    "marketplace.entry.headers": {
+      "research": [
+        "E-12"
+      ]
+    },
+    "marketplace.entry.headersHelper": {
+      "research": [
+        "E-13"
+      ]
+    },
+    "marketplace.entry.hooks": {
+      "research": [
+        "SRC-06"
+      ]
+    },
+    "marketplace.entry.hooks.path": {
+      "research": [
+        "SRC-07"
+      ],
+      "settled": "Read domain/hooks-resolution.ts and three scenarios of hook/sources.feature. Both sides leave the hooks of these forms out with one text. The difference is that the install stops here without --partial, so the row says that. It can be closed, so PLDG-07 stands."
+    },
+    "marketplace.entry.metadata": {
+      "research": []
+    },
+    "marketplace.entry.name": {
+      "research": [
+        "E-01"
+      ],
+      "settled": "The reason of the seed is wrong for the install: isRenderableDependencyToken in domain/dependencies.ts applies the id rule of Claude Code, and the cited scenario shows the refusal. What stays is the listing: a trial with an entry `my demo` showed it as available. Claude Code reads the space as an invalid entry. It can be closed with the same rule at the read, so PLDG-07 stands.",
+      "thin": "No scenario installs a plugin whose entry and plugin.json hold two different names."
+    },
+    "marketplace.entry.relevance": {
+      "research": [
+        "E-11"
+      ]
+    },
+    "marketplace.entry.skills": {
+      "research": [
+        "MF-03",
+        "E-07"
+      ]
+    },
+    "marketplace.entry.source": {
+      "research": [
+        "E-02"
+      ],
+      "settled": "The three missing kinds are the three rows of npm, archive, and command, and each has its own requirement."
+    },
+    "marketplace.entry.strict": {
+      "research": [
+        "E-03"
+      ],
+      "thin": "No scenario writes `strict: true`. Two show the default, and one shows that `strict: false` refuses what the default allows."
+    },
+    "marketplace.entry.strict.false": {
+      "research": [
+        "E-04"
+      ]
+    },
+    "marketplace.entry.tags": {
+      "research": [
+        "E-10"
+      ]
+    },
+    "marketplace.entry.version": {
+      "research": [],
+      "seed": "shipped",
+      "now": "shipped-with-limit PLDG-07 PLDG-09",
+      "reason": "The seed called the row shipped. The version of the entry goes through the same resolution as the version of plugin.json, so it has the two limits of the row manifest.plugin.version."
+    },
+    "marketplace.field.$schema": {
+      "research": [
+        "K-06"
+      ]
+    },
+    "marketplace.field.allowCrossMarketplaceDependenciesOn": {
+      "research": [
+        "K-12"
+      ]
+    },
+    "marketplace.field.description": {
+      "research": [
+        "K-07"
+      ],
+      "seed": "open PMNF-04",
+      "now": "shipped",
+      "reason": "The seed says that the field is not read. orchestrators/marketplace/info.ts reads it, and the cited scenario shows the text in marketplace info."
+    },
+    "marketplace.field.forceRemoveDeletedPlugins": {
+      "research": [
+        "K-11"
+      ]
+    },
+    "marketplace.field.metadata.description": {
+      "research": [
+        "K-09"
+      ]
+    },
+    "marketplace.field.metadata.pluginRoot": {
+      "research": [
+        "K-10"
+      ]
+    },
+    "marketplace.field.metadata.version": {
+      "research": [
+        "K-09"
+      ]
+    },
+    "marketplace.field.name": {
+      "research": [
+        "K-01"
+      ],
+      "settled": "A trial with the name `my tools` was added with no error, and `list` showed its plugins. An install refuses them by the id rule. The add can use the same rule, so PLDG-07 stands."
+    },
+    "marketplace.field.owner": {
+      "research": [
+        "K-03"
+      ],
+      "seed": "shipped-with-limit PLDG-07",
+      "now": "open PLDG-09",
+      "reason": "The seed called the row shipped with a limit. domain/manifest.ts only checks that owner.name is a string, and marketplace info shows no owner at all, so nothing of the field works for a user and no scenario can prove it. PMNF-04 does not list K-03 among its rows, so the row names PLDG-09.",
+      "settled": "Read domain/manifest.ts and orchestrators/marketplace/info.ts: owner.name is only checked for its type, email and url are not read, and no command shows any of them."
+    },
+    "marketplace.field.plugins": {
+      "research": [
+        "K-04"
+      ]
+    },
+    "marketplace.field.renames": {
+      "research": [
+        "K-13"
+      ]
+    },
+    "marketplace.field.version": {
+      "research": [
+        "K-08"
+      ]
+    },
+    "marketplace.source.archive.sha256": {
+      "research": [
+        "S-06"
+      ]
+    },
+    "marketplace.source.archive.source": {
+      "research": [
+        "S-06"
+      ]
+    },
+    "marketplace.source.archive.url": {
+      "research": [
+        "S-06"
+      ]
+    },
+    "marketplace.source.command.command": {
+      "research": [
+        "S-07"
+      ]
+    },
+    "marketplace.source.command.mode": {
+      "research": [
+        "S-07"
+      ]
+    },
+    "marketplace.source.command.source": {
+      "research": [
+        "S-07"
+      ]
+    },
+    "marketplace.source.command.timeout": {
+      "research": [
+        "S-07"
+      ]
+    },
+    "marketplace.source.directory.path": {
+      "research": [
+        "S-19"
+      ]
+    },
+    "marketplace.source.directory.source": {
+      "research": [
+        "S-19"
+      ]
+    },
+    "marketplace.source.file.path": {
+      "research": [
+        "S-18"
+      ],
+      "seed": "shipped",
+      "now": "shipped-with-limit PLDG-07",
+      "reason": "A path of a file works with marketplace add and update. The same path in a source object of the settings is not read by the import, so the row has a limit."
+    },
+    "marketplace.source.file.source": {
+      "research": [
+        "S-18"
+      ],
+      "seed": "shipped",
+      "now": "open PLDG-09",
+      "reason": "The seed cited no scenario of the object. The import has no case for `file` (nestedMarketplaceSource in orchestrators/import/marketplaces.ts), and a trial scenario with this object got the warning that the source is not supported. No requirement covers it."
+    },
+    "marketplace.source.git-subdir.path": {
+      "research": [
+        "S-04"
+      ]
+    },
+    "marketplace.source.git-subdir.ref": {
+      "research": [
+        "S-04"
+      ]
+    },
+    "marketplace.source.git-subdir.sha": {
+      "research": [
+        "S-04"
+      ]
+    },
+    "marketplace.source.git-subdir.source": {
+      "research": [
+        "S-04"
+      ]
+    },
+    "marketplace.source.git-subdir.url": {
+      "research": [
+        "S-04"
+      ],
+      "thin": "Shown for https addresses. The short form owner/repo of a GitHub repository, which Claude Code also takes here, is shown by no scenario, and the sentence does not name it."
+    },
+    "marketplace.source.git.path": {
+      "research": [
+        "S-12"
+      ]
+    },
+    "marketplace.source.git.ref": {
+      "research": [
+        "S-10"
+      ]
+    },
+    "marketplace.source.git.skipLfs": {
+      "research": [
+        "S-14"
+      ]
+    },
+    "marketplace.source.git.source": {
+      "research": [
+        "S-10"
+      ]
+    },
+    "marketplace.source.git.sparsePaths": {
+      "research": [
+        "S-13"
+      ]
+    },
+    "marketplace.source.git.url": {
+      "research": [
+        "S-10"
+      ]
+    },
+    "marketplace.source.github.path": {
+      "research": [
+        "S-12"
+      ]
+    },
+    "marketplace.source.github.ref": {
+      "research": [
+        "S-02"
+      ]
+    },
+    "marketplace.source.github.repo": {
+      "research": [
+        "S-02"
+      ]
+    },
+    "marketplace.source.github.sha": {
+      "research": [
+        "S-02"
+      ]
+    },
+    "marketplace.source.github.skipLfs": {
+      "research": [
+        "S-14"
+      ]
+    },
+    "marketplace.source.github.source": {
+      "research": [
+        "S-02"
+      ]
+    },
+    "marketplace.source.github.sparsePaths": {
+      "research": [
+        "S-13"
+      ]
+    },
+    "marketplace.source.hostPattern.hostPattern": {
+      "research": [
+        "S-22"
+      ]
+    },
+    "marketplace.source.hostPattern.source": {
+      "research": [
+        "S-22"
+      ]
+    },
+    "marketplace.source.npm.package": {
+      "research": [
+        "S-05"
+      ]
+    },
+    "marketplace.source.npm.registry": {
+      "research": [
+        "S-05"
+      ]
+    },
+    "marketplace.source.npm.source": {
+      "research": [
+        "S-05"
+      ]
+    },
+    "marketplace.source.npm.version": {
+      "research": [
+        "S-05"
+      ]
+    },
+    "marketplace.source.pathPattern.pathPattern": {
+      "research": [
+        "S-22"
+      ]
+    },
+    "marketplace.source.pathPattern.source": {
+      "research": [
+        "S-22"
+      ]
+    },
+    "marketplace.source.settings.name": {
+      "research": [
+        "S-20"
+      ]
+    },
+    "marketplace.source.settings.owner": {
+      "research": [
+        "S-20"
+      ]
+    },
+    "marketplace.source.settings.plugins": {
+      "research": [
+        "S-20"
+      ]
+    },
+    "marketplace.source.settings.source": {
+      "research": [
+        "S-20"
+      ]
+    },
+    "marketplace.source.skills-dir.source": {
+      "research": [
+        "S-22"
+      ]
+    },
+    "marketplace.source.unsupported.error": {
+      "research": []
+    },
+    "marketplace.source.unsupported.source": {
+      "research": []
+    },
+    "marketplace.source.url.headers": {
+      "research": [
+        "S-16"
+      ]
+    },
+    "marketplace.source.url.headersHelper": {
+      "research": [
+        "S-17"
+      ]
+    },
+    "marketplace.source.url.ref": {
+      "research": [
+        "S-03"
+      ]
+    },
+    "marketplace.source.url.sha": {
+      "research": [
+        "S-03"
+      ]
+    },
+    "marketplace.source.url.source": {
+      "research": [
+        "S-03"
+      ]
+    },
+    "marketplace.source.url.url": {
+      "research": [
+        "S-03"
+      ],
+      "seed": "shipped",
+      "now": "shipped-with-limit PLDG-07 PLDG-09",
+      "reason": "The seed called all of S-03 shipped. The documentation says that Claude Code downloads a catalog from any http or https address with this source. The parser refuses http for a catalog (D-SG-17, D-PL5-36), and it takes an address without .json for a git repository (parseHostedManifestForm in domain/source.ts). The gate refuses D-SG-17 because it does not know the status of its row, so that limit names PLDG-09."
+    }
+  },
+  "noRow": {}
+}

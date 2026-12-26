@@ -1363,3 +1363,47 @@ Feature: Plugin import
       | marketplace name | marketplace scope | marketplace status | marketplace reasons | id       | name | status | reasons                 | scope | leaks | rollback partial | cause chain                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 | cause truncated | clone note | clone url                       |
       | gits             | user              | skipped            | already added       | ghp@gits | ghp  | failed | authentication required | user  |       |                  | git clone --depth failed: https-auth, exit code 128, HTTPS authentication with {git host} failed. Make sure that your git credential helper has a valid credential for {git host}, for example a personal access token. This extension runs git with terminal prompts and askpass programs turned off, and it tells credential helpers not to prompt. So git can only use a credential that it gets without asking you, such as one that a credential helper already holds., git printed: {git output}, fetched https://{git host}/acme/ghp.git | false           | via-https  | https://github.com/acme/ghp.git |
     Then the user scope has no installed plugins
+
+  Scenario Outline: Importing settings that declare a <source form> marketplace at a <ref kind> adds it at that ref
+    Given the marketplace "tools" is published as a <source kind> source
+    Given the marketplace "tools" has the description "Tools for formatting"
+    Given the <ref kind> "<ref>" of the marketplace "tools" has the description "Pinned tools"
+    Given the claude code settings file of the user scope holds this text:
+      """
+      {
+        "extraKnownMarketplaces": {
+          "tools": {
+            "source": { "source": "<source form>", "<address field>": "<address>", "ref": "<ref>" }
+          }
+        }
+      }
+      """
+    Given the user has run "/claude:plugin import --scope user"
+    When the user runs "/claude:plugin marketplace info tools --scope user"
+    Then the marketplace info result has these fields:
+      | kind                    | marketplace-info |
+      | name                    | tools            |
+      | scope                   | user             |
+      | details autoupdate      | false            |
+      | details last updated at | {scenario time}  |
+      | source kind             | <source kind>    |
+      | source abs path         |                  |
+      | source url              | <source url>     |
+      | source owner            | <source owner>   |
+      | source repo             | <source repo>    |
+      | source ref              | <ref>            |
+      | description             | Pinned tools     |
+      | severity                | info             |
+      | needs reload            | false            |
+
+    @url
+    Examples:
+      | source kind | source form | address field | address                           | ref kind | ref    | source url                    | source owner | source repo |
+      | url         | git         | url           | https://{git host}/acme/tools.git | branch   | stable | https://{git host}/acme/tools |              |             |
+      | url         | git         | url           | https://{git host}/acme/tools.git | tag      | v1     | https://{git host}/acme/tools |              |             |
+
+    @github
+    Examples:
+      | source kind | source form | address field | address    | ref kind | ref    | source url | source owner | source repo |
+      | github      | github      | repo          | acme/tools | branch   | stable |            | acme         | tools       |
+      | github      | github      | repo          | acme/tools | tag      | v1     |            | acme         | tools       |
