@@ -50,7 +50,9 @@
  * them in the main Pi, and waits for pi-subagents' completion notice of the
  * fork's background run and for the main Pi's run that it starts to settle.
  * The fixture appends a marker line to each fork skill's body, so the
- * provider knows the fork's child by its task.
+ * provider knows the fork's child by its task, which the run returns. A run
+ * can give the plugin one option with a value that the user saved, which the
+ * fixture writes before the main Pi starts (D-PO2-02).
  *
  * `runConcurrentRealSubagentChildren` starts one runner process of its own,
  * with pi-subagents' child marker, that builds the sessions of a generation
@@ -240,6 +242,14 @@ export interface RealChildFixtureOptions {
   readonly register?: (release: () => Promise<void>) => void;
   /** The plugin skills that fork, which the plugin holds beside its agents. */
   readonly forkSkills?: readonly RealForkSkill[];
+  /** An option that the plugin declares, with the value the user saved for it. */
+  readonly savedOption?: RealChildSavedOption;
+}
+
+/** A string option of the plugin and its saved value. */
+export interface RealChildSavedOption {
+  readonly key: string;
+  readonly value: string;
 }
 
 /** A plugin skill that forks: its name, its whole skill file, and the tool calls of its child. */
@@ -351,6 +361,8 @@ export interface RealForkObservation extends MainObservation {
   readonly noticeRunIds: readonly string[];
   /** Who sent each provider request, by the fork's marker, and the model it named, in order. */
   readonly providerRequests: readonly ForkProviderRequest[];
+  /** The task that each fork's child sent the provider first, in the order of the fork skills. */
+  readonly forkTasks: readonly string[];
 }
 
 /** One provider request of a real fork: the main Pi's or the fork child's, and its model. */
@@ -624,6 +636,21 @@ function launchingSkillText(name: string, limits: string): string {
   return `---\n${lines.join("\n")}\n---\n\nLaunch the agent the arguments name.\n`;
 }
 
+// Declares the option `key` in the manifest of the plugin at `pluginRoot`, and
+// saves `value` for it in the config of the user scope at `agentDir`.
+async function writeSavedOption(
+  pluginRoot: string,
+  agentDir: string,
+  { key, value }: RealChildSavedOption,
+): Promise<void> {
+  const file = path.join(pluginRoot, ".claude-plugin", "plugin.json");
+  const manifest = JSON.parse(await readFile(file, "utf8")) as Readonly<Record<string, unknown>>;
+  const option = { type: "string", title: key, description: `The ${key}.`, required: false };
+  await writeFile(file, JSON.stringify({ ...manifest, userConfig: { [key]: option } }));
+  const saved = { pluginConfigs: { [`${PLUGIN}@${MARKETPLACE}`]: { options: { [key]: value } } } };
+  await writeFile(path.join(agentDir, "claude-plugins.json"), JSON.stringify(saved));
+}
+
 // Writes the fixture of one run: its directories, the trusted project, the
 // marketplace with the plugin, and pi-subagents' configuration.
 async function createFixture(
@@ -694,6 +721,14 @@ async function createFixture(
     const skill = path.join(marketplace, "plugins", PLUGIN, "skills", name);
     await mkdir(skill, { recursive: true });
     await writeFile(path.join(skill, "SKILL.md"), `${text}\n${forkMarker(name)}\n`);
+  }
+
+  if (options.savedOption !== undefined) {
+    await writeSavedOption(
+      path.join(marketplace, "plugins", PLUGIN),
+      agentDir,
+      options.savedOption,
+    );
   }
 
   const settings = {
@@ -1408,8 +1443,12 @@ export async function runRealFork(options: RealForkOptions): Promise<RealForkObs
       (record) => record.type === "agent_settled",
       CHILD_TIMEOUT_MS,
     );
+    const forkTasks: string[] = [];
     for (const { name, calls } of options.forkSkills) {
       const requests = run.provider.requests.filter(({ marker }) => marker === forkMarker(name));
+      forkTasks.push(
+        requests[0]?.userTexts.filter((text) => MARKER_PATTERN.test(text)).at(-1) ?? "",
+      );
       assert.ok(
         requests.some(({ toolResults }) => toolResults === calls.length),
         `the child of the fork ${name} sent the results of its ${calls.length} tool calls`,
@@ -1426,6 +1465,7 @@ export async function runRealFork(options: RealForkOptions): Promise<RealForkObs
         requester: marker !== undefined && script.has(marker) ? "fork child" : "main pi",
         model,
       })),
+      forkTasks,
     };
   });
 }

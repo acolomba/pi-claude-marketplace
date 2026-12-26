@@ -318,6 +318,40 @@ test("D-RG6-02 / D-RG6-04: a background fork with a rule registers its agent wit
   );
 });
 
+test("D-PO2-02: a background fork sends each {previous} of its task in the form that pi-subagents' one pass turns back into it", async () => {
+  // arrange
+  const { bus, runner } = runnerOn({ owner: "registered", spawn: "launched", asyncId: "run-7" });
+  const task = "Keep {previous}{previous}, {task}, {chain_dir}, and {outputs.x}.";
+
+  // act
+  await runner.run({ ...BACKGROUND_START, task }, CTX);
+
+  // assert
+  const [sent] = bus.emitted.filter(({ channel }) => channel === SPAWN);
+  const { params } = sent?.data as { readonly params: { readonly task: string } };
+  assert.strictEqual(
+    params.task,
+    "Keep {prev{previous}ious}{prev{previous}ious}, {task}, {chain_dir}, and {outputs.x}.",
+  );
+  assert.strictEqual(params.task.replaceAll("{previous}", ""), task);
+});
+
+test("D-PO2-02: a waiting fork sends a task that holds {previous} as it is", async () => {
+  // arrange
+  const { bus, runner } = runnerOn({ owner: "registered", answer: "started" });
+  const task = "Keep {previous}.";
+
+  // act
+  const running = runner.run({ ...START, task }, CTX);
+  await delegationOpened();
+  bus.respond(REQUEST_ID, { status: "completed", result: { kind: "text", text: "Done." } });
+  await running;
+
+  // assert
+  const [sent] = bus.emitted.filter(({ channel }) => channel === REQUEST);
+  assert.strictEqual((sent?.data as { readonly task: string }).task, task);
+});
+
 test("D-RG6-04: a background fork with no rule registers its agent without the child entry", async () => {
   // arrange
   const { bus, runner } = runnerOn({ owner: "registered", spawn: "launched", asyncId: "run-7" });

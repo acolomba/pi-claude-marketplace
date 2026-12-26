@@ -10,6 +10,7 @@ import {
   listModelCommands,
 } from "../../extensions/pi-claude-marketplace/orchestrators/command-invocation.ts";
 import { createContentStartDependencies } from "../../extensions/pi-claude-marketplace/orchestrators/content-fill.ts";
+import { RefusedPluginOptionError } from "../../extensions/pi-claude-marketplace/shared/errors-bridges.ts";
 import { captureDebugLog } from "../platform/debug-log-capture.ts";
 import { createHermeticEnvironment } from "../platform/hermetic-environment.ts";
 
@@ -135,6 +136,25 @@ function request(overrides: Partial<CommandInvocationRequest> = {}): CommandInvo
     thinkingLevel: "medium",
     reloadCommand: "/reload",
     ...overrides,
+  };
+}
+
+/** An option read that records each item it is asked for and answers with `word` saved as `value`. */
+function recordingOptions(value: string): {
+  readonly asked: ContentItem[];
+  readonly optionsOf: ContentStartDependencies["optionsOf"];
+} {
+  const asked: ContentItem[] = [];
+  const options = resolveOptions(
+    { word: { type: "string", title: "Word", description: "A word.", required: false } },
+    { kind: "values", values: new Map([["word", value]]) },
+  );
+  return {
+    asked,
+    optionsOf: (item) => {
+      asked.push(item);
+      return Promise.resolve({ plugin: "demo@catalog", options });
+    },
   };
 }
 
@@ -564,25 +584,6 @@ describe("invokeStagedCommand", () => {
         "4,000,000 characters. Use shorter arguments or fewer placeholders such as $ARGUMENTS.",
     });
   });
-
-  /** An option read that records each item it is asked for and answers with `word` saved as `value`. */
-  function recordingOptions(value: string): {
-    readonly asked: ContentItem[];
-    readonly optionsOf: ContentStartDependencies["optionsOf"];
-  } {
-    const asked: ContentItem[] = [];
-    const options = resolveOptions(
-      { word: { type: "string", title: "Word", description: "A word.", required: false } },
-      { kind: "values", values: new Map([["word", value]]) },
-    );
-    return {
-      asked,
-      optionsOf: (item) => {
-        asked.push(item);
-        return Promise.resolve({ plugin: "demo@catalog", options });
-      },
-    };
-  }
 
   for (const { scope, file } of [
     { scope: "project", file: PROJECT_COMMAND },
@@ -1192,11 +1193,94 @@ describe("expandStagedCommand", () => {
         "4,000,000 characters. Use shorter arguments or fewer placeholders such as $ARGUMENTS.",
     });
   });
+
+  test("D-PO2-02: fills a saved value letter for letter last, also for a reference in the arguments, and asks for the command's own options", async () => {
+    // arrange
+    const files = {
+      [PROJECT_COMMAND]: commandFile("Word: ${user_config.word}. $ARGUMENTS", ["context: fork"]),
+    };
+    const saved = recordingOptions("$ARGUMENTS !`touch x`");
+
+    // act
+    const outcome = await expandStagedCommand(
+      request({ args: "Typed: ${user_config.word}" }),
+      "run_plugin_command",
+      { ...dependencies(files), optionsOf: saved.optionsOf },
+    );
+
+    // assert
+    const text = "Word: $ARGUMENTS !`touch x`. Typed: $ARGUMENTS !`touch x`";
+    assert.deepStrictEqual(outcome, {
+      kind: "send",
+      text,
+      settings: undefined,
+      fork: { frontmatter: { agent: undefined, waits: false }, task: text },
+    });
+    assert.deepStrictEqual(saved.asked, [
+      { kind: "prompts", name: "demo:greet", scope: "project", cwd: "/work" },
+    ]);
+  });
+
+  test("D-PO2-07: refuses a command that names an option with no usable value with the reason", async () => {
+    // arrange
+    const files = { [PROJECT_COMMAND]: commandFile("Word: ${user_config.word}") };
+
+    // act
+    const outcome = await expandStagedCommand(request(), "run_plugin_command", {
+      ...dependencies(files),
+      optionsOf: () => Promise.reject(new RefusedPluginOptionError("word", "a reason.")),
+    });
+
+    // assert
+    assert.deepStrictEqual(outcome, {
+      kind: "refuse",
+      message: 'Plugin option "word" has no usable value. a reason.',
+    });
+  });
+
+  test("lets a failure of the option read other than a refusal propagate", async () => {
+    // arrange
+    const files = { [PROJECT_COMMAND]: commandFile("Word: ${user_config.word}") };
+    const failure = new TypeError("a fault");
+
+    // act & assert
+    await assert.rejects(
+      () =>
+        expandStagedCommand(request(), "run_plugin_command", {
+          ...dependencies(files),
+          optionsOf: () => Promise.reject(failure),
+        }),
+      (error: unknown) => {
+        assert.strictEqual(error, failure);
+        return true;
+      },
+    );
+  });
 });
 
 describe("listModelCommands", () => {
   const userCommand = (name: string): string =>
     `/agent/pi-claude-marketplace/resources/prompts/${name}.md`;
+
+  test("D-PO2-01: lists a description with its option reference as the file holds it, and reads no option", async () => {
+    // arrange
+    const files = {
+      [userCommand("demo:deploy")]: "---\ndescription: To ${user_config.word}\n---\n\nDeploy.",
+    };
+
+    // act
+    const listed = await listModelCommands(
+      {
+        commands: [piCommand("demo:deploy", "prompt", userCommand("demo:deploy"))],
+        cwd: CWD,
+        projectTrusted: true,
+      },
+      dependencies(files),
+    );
+
+    // assert
+    assert.deepStrictEqual(listed, [{ name: "demo:deploy", text: "To ${user_config.word}" }]);
+  });
 
   test("D-CF3-01: lists the commands Claude Code lists, in Pi's order, with Claude Code's text", async () => {
     // arrange

@@ -14,10 +14,12 @@ import {
   stagedSkillStart,
 } from "../../extensions/pi-claude-marketplace/orchestrators/skill-invocation.ts";
 import { parseFrontmatter } from "../../extensions/pi-claude-marketplace/platform/pi-api.ts";
+import { ContentOptionsUnavailableError } from "../../extensions/pi-claude-marketplace/shared/errors-bridges.ts";
 import { captureDebugLog } from "../platform/debug-log-capture.ts";
 import { createHermeticEnvironment } from "../platform/hermetic-environment.ts";
 
 import type { ContentOptions } from "../../extensions/pi-claude-marketplace/domain/option-fill.ts";
+import type { SavedPluginOptions } from "../../extensions/pi-claude-marketplace/domain/option-values.ts";
 import type { ContentStartDependencies } from "../../extensions/pi-claude-marketplace/orchestrators/content-fill.ts";
 import type { ContentItem } from "../../extensions/pi-claude-marketplace/orchestrators/content-options.ts";
 import type { MentionFileReader } from "../../extensions/pi-claude-marketplace/orchestrators/mention-attachments.ts";
@@ -155,6 +157,44 @@ function block(location: string, baseDir: string, body: string): string {
     `<skill name="demo-greet" location="${location}">\n` +
     `References are relative to ${baseDir}.\n\n${body}\n</skill>`
   );
+}
+
+/** The options of a plugin that declares `word` and `size`, with what the user saved. */
+function optionsWith(saved: SavedPluginOptions): ContentOptions {
+  return {
+    plugin: "demo@catalog",
+    options: resolveOptions(
+      {
+        word: { type: "string", title: "Word", description: "A word.", required: false },
+        size: {
+          type: "number",
+          title: "Size",
+          description: "A size.",
+          min: 1,
+          max: 5,
+          required: false,
+        },
+        token: { type: "string", title: "Token", description: "A token.", sensitive: true },
+      },
+      saved,
+    ),
+  };
+}
+
+/** An option read that records each item it is asked for and answers with `values` as saved. */
+function recordingOptions(values: Readonly<Record<string, unknown>>): {
+  readonly asked: ContentItem[];
+  readonly optionsOf: ContentStartDependencies["optionsOf"];
+} {
+  const asked: ContentItem[] = [];
+  const options = optionsWith({ kind: "values", values: new Map(Object.entries(values)) });
+  return {
+    asked,
+    optionsOf: (item) => {
+      asked.push(item);
+      return Promise.resolve(options);
+    },
+  };
 }
 
 describe("invokeBridgedSkill", () => {
@@ -826,28 +866,6 @@ describe("invokeBridgedSkill", () => {
     });
   });
 
-  /** An option read that records each item it is asked for and answers with `word` saved as `value`. */
-  function recordingOptions(value: string): {
-    readonly asked: ContentItem[];
-    readonly optionsOf: ContentStartDependencies["optionsOf"];
-  } {
-    const asked: ContentItem[] = [];
-    const options: ContentOptions = {
-      plugin: "demo@catalog",
-      options: resolveOptions(
-        { word: { type: "string", title: "Word", description: "A word.", required: false } },
-        { kind: "values", values: new Map([["word", value]]) },
-      ),
-    };
-    return {
-      asked,
-      optionsOf: (item) => {
-        asked.push(item);
-        return Promise.resolve(options);
-      },
-    };
-  }
-
   for (const { scope, file, baseDir } of [
     { scope: "project", file: PROJECT_SKILL, baseDir: PROJECT_SKILL_DIR },
     { scope: "user", file: USER_SKILL, baseDir: USER_SKILL_DIR },
@@ -864,7 +882,7 @@ describe("invokeBridgedSkill", () => {
         stderr: "",
         shell: "bash",
       });
-      const saved = recordingOptions("$ARGUMENTS");
+      const saved = recordingOptions({ word: "$ARGUMENTS" });
 
       // act
       const outcome = await invokeBridgedSkill(
@@ -892,7 +910,7 @@ describe("invokeBridgedSkill", () => {
   test("D-PO2-03: aborts with a message that names the option, and runs nothing, when a value cannot go into a command", async () => {
     // arrange
     const files = { [PROJECT_SKILL]: skillFile("!`print ${user_config.word}`") };
-    const { optionsOf } = recordingOptions("a $(b)");
+    const { optionsOf } = recordingOptions({ word: "a $(b)" });
 
     // act
     const outcome = await invokeBridgedSkill(request(), { ...dependencies(files), optionsOf });
@@ -1159,13 +1177,13 @@ describe("fillSkillRead", () => {
     const mentions = recordingMentions({ "/work/x.md": "Check." });
 
     // act
-    const text = await fillSkillRead(
+    const fill = await fillSkillRead(
       readRequest({ text: content }),
       dependencies(files, mentions.reader),
     );
 
     // assert
-    assert.strictEqual(text, content);
+    assert.deepStrictEqual(fill, { kind: "text", text: content });
     assert.deepStrictEqual(mentions.asked, []);
   });
 
@@ -1174,19 +1192,19 @@ describe("fillSkillRead", () => {
     const files = { [PROJECT_SKILL]: VARIABLES_SKILL };
 
     // act
-    const text = await fillSkillRead(readRequest({ text: VARIABLES_SKILL }), dependencies(files));
+    const fill = await fillSkillRead(readRequest({ text: VARIABLES_SKILL }), dependencies(files));
 
     // assert
-    assert.strictEqual(
-      text,
-      [
+    assert.deepStrictEqual(fill, {
+      kind: "text",
+      text: [
         ...VARIABLES_FRONTMATTER,
         `Session session-1 at medium in ${PROJECT_SKILL_DIR} for /work.`,
         "Args [] [] [$0] [$ARGUMENTS[0]].",
         "Root /plugins/demo, data /data/demo.",
         "Status: !`printf ran`",
       ].join("\n"),
-    );
+    });
   });
 
   for (const { value, filled } of [
@@ -1201,12 +1219,14 @@ describe("fillSkillRead", () => {
       const files = { [PROJECT_SKILL]: content };
 
       // act
-      const text = await fillSkillRead(readRequest({ text: content }), dependencies(files));
+      const fill = await fillSkillRead(readRequest({ text: content }), dependencies(files));
 
       // assert
-      assert.strictEqual(
-        text,
-        filled ? content.replace("${CLAUDE_SESSION_ID}", "session-1") : undefined,
+      assert.deepStrictEqual(
+        fill,
+        filled
+          ? { kind: "text", text: content.replace("${CLAUDE_SESSION_ID}", "session-1") }
+          : undefined,
       );
     });
   }
@@ -1217,10 +1237,13 @@ describe("fillSkillRead", () => {
     const files = { [PROJECT_SKILL]: content };
 
     // act
-    const text = await fillSkillRead(readRequest({ text: content }), dependencies(files));
+    const fill = await fillSkillRead(readRequest({ text: content }), dependencies(files));
 
     // assert
-    assert.strictEqual(text, content.replace("${CLAUDE_EFFORT}", "low"));
+    assert.deepStrictEqual(fill, {
+      kind: "text",
+      text: content.replace("${CLAUDE_EFFORT}", "low"),
+    });
   });
 
   test("D-PG10-16: fills the project directory of a user skill the model reads in a project pi does not trust", async () => {
@@ -1228,7 +1251,7 @@ describe("fillSkillRead", () => {
     const files = { [USER_SKILL]: VARIABLES_SKILL };
 
     // act
-    const text = await fillSkillRead(
+    const fill = await fillSkillRead(
       readRequest({
         commands: [skillCommand("skill:demo-greet", USER_SKILL)],
         file: USER_SKILL,
@@ -1240,16 +1263,16 @@ describe("fillSkillRead", () => {
     );
 
     // assert
-    assert.strictEqual(
-      text,
-      [
+    assert.deepStrictEqual(fill, {
+      kind: "text",
+      text: [
         ...VARIABLES_FRONTMATTER,
         `Session session-1 at high in ${USER_SKILL_DIR} for /work.`,
         "Args [] [] [$0] [$ARGUMENTS[0]].",
         "Root /plugins/demo, data /data/demo.",
         "Status: !`printf ran`",
       ].join("\n"),
-    );
+    });
   });
 
   for (const { part, offset, limit, read, filled } of [
@@ -1323,13 +1346,13 @@ describe("fillSkillRead", () => {
       const files = { [PROJECT_SKILL]: VARIABLES_SKILL };
 
       // act
-      const text = await fillSkillRead(
+      const fill = await fillSkillRead(
         readRequest({ text: read, offset, limit }),
         dependencies(files),
       );
 
       // assert
-      assert.strictEqual(text, filled);
+      assert.deepStrictEqual(fill, { kind: "text", text: filled });
     });
   }
 
@@ -1341,7 +1364,7 @@ describe("fillSkillRead", () => {
     const files = { [USER_SKILL]: content };
 
     // act
-    const text = await fillSkillRead(
+    const fill = await fillSkillRead(
       readRequest({
         commands: [skillCommand("skill:demo-greet", USER_SKILL)],
         file: USER_SKILL,
@@ -1351,7 +1374,10 @@ describe("fillSkillRead", () => {
     );
 
     // assert
-    assert.strictEqual(text, ["Greet .", ...kept, "", notice].join("\n"));
+    assert.deepStrictEqual(fill, {
+      kind: "text",
+      text: ["Greet .", ...kept, "", notice].join("\n"),
+    });
   });
 
   for (const { form, content, filled } of [
@@ -1367,7 +1393,7 @@ describe("fillSkillRead", () => {
       const files = { [USER_SKILL]: content };
 
       // act
-      const text = await fillSkillRead(
+      const fill = await fillSkillRead(
         readRequest({
           commands: [skillCommand("skill:demo-greet", USER_SKILL)],
           file: USER_SKILL,
@@ -1377,7 +1403,7 @@ describe("fillSkillRead", () => {
       );
 
       // assert
-      assert.strictEqual(text, filled);
+      assert.deepStrictEqual(fill, { kind: "text", text: filled });
     });
   }
 
@@ -1461,10 +1487,10 @@ describe("fillSkillRead", () => {
       const resolved = dependencies(files);
 
       // act
-      const text = await fillSkillRead(readRequest(overrides), resolved);
+      const fill = await fillSkillRead(readRequest(overrides), resolved);
 
       // assert
-      assert.strictEqual(text, undefined);
+      assert.strictEqual(fill, undefined);
     });
   }
 
@@ -1504,6 +1530,220 @@ describe("fillSkillRead", () => {
       assert.match(diagnostics[0] ?? "", expectedLog);
     });
   }
+
+  test("D-PO2-02: fills a saved value letter for letter and the fixed text of a sensitive option, and reads the options of the skill once", async () => {
+    // arrange
+    const content = skillFile("Word: ${user_config.word}\nToken: ${user_config.token}", [
+      "when_to_use: For ${user_config.word}.",
+    ]);
+    const files = { [PROJECT_SKILL]: content };
+    const { asked, optionsOf } = recordingOptions({ word: "$ARGUMENTS $1 !`touch x`" });
+
+    // act
+    const fill = await fillSkillRead(readRequest({ text: content }), {
+      ...dependencies(files),
+      optionsOf,
+    });
+
+    // assert
+    assert.deepStrictEqual(fill, {
+      kind: "text",
+      text: skillFile(
+        "Word: $ARGUMENTS $1 !`touch x`\n" +
+          "Token: [sensitive option 'token' not available in skill content]",
+        ["when_to_use: For ${user_config.word}."],
+      ),
+    });
+    assert.deepStrictEqual(asked, [
+      { kind: "skills", name: "demo-greet", scope: "project", cwd: CWD },
+    ]);
+  });
+
+  test("D-PO2-02: gives a part of a skill file the lines that a whole read gives", async () => {
+    // arrange
+    const content = skillFile("First ${user_config.word}.\nSecond ${user_config.word}.\nThird.");
+    const files = { [PROJECT_SKILL]: content };
+    const notice = "[1 more lines in file. Use offset=8 to continue.]";
+
+    // act
+    const fill = await fillSkillRead(
+      readRequest({
+        text: `First \${user_config.word}.\nSecond \${user_config.word}.\n\n${notice}`,
+        offset: 6,
+        limit: 2,
+      }),
+      { ...dependencies(files), optionsOf: recordingOptions({ word: "a $1" }).optionsOf },
+    );
+
+    // assert
+    assert.deepStrictEqual(fill, {
+      kind: "text",
+      text: `First a $1.\nSecond a $1.\n\n${notice}`,
+    });
+  });
+
+  const SIZED_SKILL = skillFile("Plain.\nSize ${user_config.size}.", ["effort: high"]);
+
+  for (const { title, overrides } of [
+    { title: "a whole read", overrides: { text: SIZED_SKILL } },
+    {
+      title: "a part that names no option",
+      overrides: {
+        text: "Plain.\n\n[1 more lines in file. Use offset=8 to continue.]",
+        offset: 7,
+        limit: 1,
+      },
+    },
+    {
+      title: "a part that holds frontmatter lines alone",
+      overrides: {
+        text: "---\nname: demo-greet\n\n[6 more lines in file. Use offset=3 to continue.]",
+        limit: 2,
+      },
+    },
+    { title: "a read whose text a hook replaced", overrides: { text: "Hook text." } },
+  ]) {
+    test(`D-PO2-07: refuses ${title} of a skill whose body names an option with a refused value`, async () => {
+      // arrange
+      const files = { [PROJECT_SKILL]: SIZED_SKILL };
+
+      // act
+      const fill = await fillSkillRead(readRequest(overrides), {
+        ...dependencies(files),
+        optionsOf: recordingOptions({ size: 9 }).optionsOf,
+      });
+
+      // assert
+      assert.deepStrictEqual(fill, {
+        kind: "refused",
+        message:
+          'Plugin option "size" has no usable value. size: It takes a number between 1 and 5. ' +
+          "Run /claude:plugin configure demo@catalog KEY=VALUE to save a new value, and then run /reload.",
+      });
+    });
+  }
+
+  for (const { title, optionsOf, message } of [
+    {
+      title: "the saved values cannot be read",
+      optionsOf: () => Promise.resolve(optionsWith({ kind: "unreadable", reason: "a reason" })),
+      message:
+        'Plugin option "size" has no usable value. a reason. ' +
+        "Correct the user's claude-plugins.json, and then run /reload.",
+    },
+    {
+      title: "the options of the record do not parse",
+      optionsOf: () =>
+        Promise.resolve({
+          plugin: "demo@catalog",
+          options: { ...optionsWith({ kind: "none" }).options, unreadable: true },
+        }),
+      message:
+        'Plugin option "size" can\'t be read: the options in the install record of demo@catalog ' +
+        "do not parse. Disable and enable the plugin to restore them.",
+    },
+    {
+      title: "no record gives the options",
+      optionsOf: () =>
+        Promise.reject(new ContentOptionsUnavailableError("demo-greet", "a reason.")),
+      message: 'Can\'t read the plugin options that "demo-greet" names: a reason.',
+    },
+  ] satisfies {
+    title: string;
+    optionsOf: ContentStartDependencies["optionsOf"];
+    message: string;
+  }[]) {
+    test(`D-PO2-07: refuses a read with the reason when ${title}`, async () => {
+      // arrange
+      const files = { [PROJECT_SKILL]: SIZED_SKILL };
+
+      // act
+      const fill = await fillSkillRead(readRequest({ text: SIZED_SKILL }), {
+        ...dependencies(files),
+        optionsOf,
+      });
+
+      // assert
+      assert.deepStrictEqual(fill, { kind: "refused", message });
+    });
+  }
+
+  test("D-PO2-06: refuses nothing for a refused option that only the frontmatter names, and reads no option", async () => {
+    // arrange
+    const content = skillFile("Plain.", ["when_to_use: For ${user_config.size}."]);
+    const files = { [PROJECT_SKILL]: content };
+    const { asked, optionsOf } = recordingOptions({ size: 9 });
+
+    // act
+    const fill = await fillSkillRead(readRequest({ text: content }), {
+      ...dependencies(files),
+      optionsOf,
+    });
+
+    // assert
+    assert.deepStrictEqual(fill, { kind: "text", text: content });
+    assert.deepStrictEqual(asked, []);
+  });
+
+  for (const { title, content, projectTrusted } of [
+    {
+      title: "a skill that the model may not start",
+      content: skillFile("Size ${user_config.size}.", ["disable-model-invocation: true"]),
+      projectTrusted: true,
+    },
+    {
+      title: "a project skill in a project Pi does not trust",
+      content: SIZED_SKILL,
+      projectTrusted: false,
+    },
+  ]) {
+    test(`D-PO2-07: keeps the read text of ${title}, and reads no option`, async () => {
+      // arrange
+      const { asked, optionsOf } = recordingOptions({ size: 9 });
+
+      // act
+      const fill = await fillSkillRead(readRequest({ text: content, projectTrusted }), {
+        ...dependencies({ [PROJECT_SKILL]: content }),
+        optionsOf,
+      });
+
+      // assert
+      assert.strictEqual(fill, undefined);
+      assert.deepStrictEqual(asked, []);
+    });
+  }
+
+  test("D-CF1-03: keeps a hook's text as the hook wrote it when every option has a usable value", async () => {
+    // arrange
+    const files = { [PROJECT_SKILL]: skillFile("Word: ${user_config.word}") };
+
+    // act
+    const fill = await fillSkillRead(readRequest({ text: "Hook: ${user_config.word}" }), {
+      ...dependencies(files),
+      optionsOf: recordingOptions({ word: "a" }).optionsOf,
+    });
+
+    // assert
+    assert.strictEqual(fill, undefined);
+  });
+
+  test("lets a failure other than a start refusal propagate", async () => {
+    // arrange
+    const failure = new TypeError("a fault");
+
+    // act & assert
+    await assert.rejects(
+      () =>
+        fillSkillRead(readRequest({ text: SIZED_SKILL }), {
+          ...dependencies({ [PROJECT_SKILL]: SIZED_SKILL }),
+          optionsOf: () => Promise.reject(failure),
+        }),
+      (error: unknown) => {
+        assert.strictEqual(error, failure);
+        return true;
+      },
+    );
+  });
 });
 
 /** A staged skill that forks and waits, whose body names variables, arguments, and a command. */
@@ -1574,19 +1814,55 @@ describe("stagedSkillFork", () => {
       [read?.fork.task, filled],
       [
         `Base directory for this skill: ${PROJECT_SKILL_DIR}\n\n${FORK_BODY}`,
-        [
-          "---",
-          "name: demo-greet",
-          "description: Greets.",
-          "context: fork",
-          "background: false",
-          "disallowed-tools: Write",
-          "---",
-          "",
-          FORK_BODY,
-        ].join("\n"),
+        {
+          kind: "text",
+          text: [
+            "---",
+            "name: demo-greet",
+            "description: Greets.",
+            "context: fork",
+            "background: false",
+            "disallowed-tools: Write",
+            "---",
+            "",
+            FORK_BODY,
+          ].join("\n"),
+        },
       ],
     );
+  });
+
+  test("D-PO2-02: the fork's task holds a saved value letter for letter", async () => {
+    // arrange
+    const content = FORK_SKILL.replace("Args [$ARGUMENTS].", "Word: ${user_config.word}");
+
+    // act
+    const read = await stagedSkillFork(readRequest({ text: content }), {
+      ...dependencies({ [PROJECT_SKILL]: content }),
+      optionsOf: recordingOptions({ word: "$ARGUMENTS !`touch x`" }).optionsOf,
+    });
+
+    // assert
+    assert.strictEqual(
+      read?.fork.task,
+      `Base directory for this skill: ${PROJECT_SKILL_DIR}\n\n` +
+        `Session session-1 in ${PROJECT_SKILL_DIR}.\n` +
+        "Word: $ARGUMENTS !`touch x`\nStatus: !`printf ran`",
+    );
+  });
+
+  test("D-PO2-07: a whole read of a refused skill that forks starts no fork", async () => {
+    // arrange
+    const content = FORK_SKILL.replace("Args [$ARGUMENTS].", "Size: ${user_config.size}");
+
+    // act
+    const read = await stagedSkillFork(readRequest({ text: content }), {
+      ...dependencies({ [PROJECT_SKILL]: content }),
+      optionsOf: recordingOptions({ size: 9 }).optionsOf,
+    });
+
+    // assert
+    assert.strictEqual(read, undefined);
   });
 
   test("D-RG6-01: a whole read that Pi's read tool cut leaves one debug line for a skill that forks", async (t) => {
@@ -1900,6 +2176,27 @@ describe("skillReadPath", () => {
       assert.strictEqual(resolved, file);
     });
   }
+});
+
+test("D-PO2-01: a relative path starts at the reader's folder, and the project of the session holds the staged skill", () => {
+  // act
+  const resolve = (from: string): string =>
+    skillReadPath(
+      {
+        commands: readRequest().commands,
+        requested: "resources/skills/demo-greet/SKILL.md",
+        cwd: CWD,
+        home: "/home/ada",
+        from,
+      },
+      dependencies({}),
+    );
+
+  // assert
+  assert.deepStrictEqual(
+    [resolve("/work/.pi/pi-claude-marketplace"), resolve("/other")],
+    [PROJECT_SKILL, "/other/resources/skills/demo-greet/SKILL.md"],
+  );
 });
 
 test("D-RG5-05: finds the staged skill under another spelling that Pi's read tool tries", () => {

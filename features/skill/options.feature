@@ -603,3 +603,58 @@ Feature: Skill options
     Then the model receives these calls:
       | call | role | text                                                                                                                                                                                                                                                                                                                                                                                               |
       | 1    | user | <skill name="demo-options" location="{project dir}/.pi/pi-claude-marketplace/resources/skills/demo-options/SKILL.md">\nReferences are relative to {project dir}/.pi/pi-claude-marketplace/resources/skills/demo-options.\n\nFollow @{home}/marketplaces/fixtures/plugins/demo/notes.md\n\n<file name="{home}/marketplaces/fixtures/plugins/demo/notes.md">\nCheck the spelling.\n</file>\n</skill> |
+
+  Scenario: A skill that a subagent of pi's own process reads shows the saved value (D-PO2-01)
+    Given pi runs with the scripted model and these companions:
+      | companion    |
+      | pi-subagents |
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {
+        "name": "demo",
+        "version": "1.0.0",
+        "userConfig": {
+          "note": { "type": "string", "title": "Note", "description": "A note.", "required": false }
+        }
+      }
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has the skill "note" with this skill file:
+      """
+      ---
+      name: note
+      description: Reports an option.
+      ---
+
+      Note: ${user_config.note}
+      Project: ${CLAUDE_PROJECT_DIR}
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has the agent "reviewer" described as "Reviews the files it is given." with this body:
+      """
+      Review the files named in the task and report every problem you find.
+      """
+    Given a config in scope user and layer base, with this text:
+      """
+      {
+        "pluginConfigs": { "demo@fixtures": { "options": { "note": "$ARGUMENTS $1 ${CLAUDE_PLUGIN_ROOT} !`touch option-ran`" } } }
+      }
+      """
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope user"
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply             | tool     | arguments                                                                        |
+      |                   | subagent | {"agent":"demo:reviewer","task":"Read the skill.","async":false}                 |
+      |                   | read     | {"path":"{agent dir}/pi-claude-marketplace/resources/skills/demo-note/SKILL.md"} |
+      | The note is long. |          |                                                                                  |
+      | Noted.            |          |                                                                                  |
+    When the user prompts "Have the skill read."
+    Then the model call 3 receives these messages:
+      | role        | text                                                                                                                                                                                                                                                                                                                                                   |
+      | user        | task Read the skill.                                                                                                                                                                                                                                                                                                                                   |
+      | assistant   | tool call read {"path":"{agent dir}/pi-claude-marketplace/resources/skills/demo-note/SKILL.md"}                                                                                                                                                                                                                                                        |
+      | tool result | read returned: ---\nname: demo-note\ndescription: Reports an option.\npi-claude-marketplace: {"names":["demo:note","note"],"pluginRoot":"{home}/marketplaces/fixtures/plugins/demo","pluginData":"{agent dir}/pi-claude-marketplace/data/fixtures/demo"}\n---\n\nNote: $ARGUMENTS $1 ${CLAUDE_PLUGIN_ROOT} !`touch option-ran`\nProject: {project dir} |
+    Then the project has no file "option-ran"

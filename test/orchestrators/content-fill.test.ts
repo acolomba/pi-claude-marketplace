@@ -9,6 +9,7 @@ import { resolveOptions } from "../../extensions/pi-claude-marketplace/domain/us
 import {
   createContentStartDependencies,
   isStartRefusal,
+  modelContentFill,
   renderTypedContent,
   STAGED_FILES,
 } from "../../extensions/pi-claude-marketplace/orchestrators/content-fill.ts";
@@ -154,6 +155,62 @@ describe("renderTypedContent", () => {
     const value = "Follow @/work/notes.md !`touch x`";
     assert.strictEqual(named, `${value}\n\n<file name="/work/notes.md">\nCheck.\n</file>`);
     assert.strictEqual(typed, value);
+  });
+});
+
+describe("modelContentFill", () => {
+  test("D-PO2-01: reads no option value for a content that names no option, and keeps each text as it is", async () => {
+    // arrange
+    const { calls, dependencies } = recording({ note: "a" });
+
+    // act
+    const fill = await modelContentFill("Plain $note.", ITEM, dependencies);
+
+    // assert
+    assert.strictEqual(fill("Part ${user_config.note}"), "Part ${user_config.note}");
+    assert.deepStrictEqual(calls, []);
+  });
+
+  test("D-PO2-02: reads the options once and fills parts of the content letter for letter", async () => {
+    // arrange
+    const { calls, dependencies } = recording({ note: "!`touch x` $1 @notes.md", other: "b" });
+
+    // act
+    const fill = await modelContentFill(
+      "A: ${user_config.note}\nB: ${user_config.other}",
+      ITEM,
+      dependencies,
+    );
+
+    // assert
+    assert.deepStrictEqual(
+      [fill("B: ${user_config.other}"), fill("A: ${user_config.note}"), fill("Plain.")],
+      ["B: b", "A: !`touch x` $1 @notes.md", "Plain."],
+    );
+    assert.deepStrictEqual(calls, [ITEM, "token"]);
+  });
+
+  test("D-PO2-07: rejects before any part is filled when the content names a refused option", async () => {
+    // arrange
+    const options = resolveOptions(
+      { note: { type: "string", title: "Note", description: "A note." } },
+      { kind: "unreadable", reason: "a reason" },
+    );
+    const { dependencies } = recording({});
+
+    // act & assert
+    await assert.rejects(
+      () =>
+        modelContentFill("Plain.\nA: ${user_config.note}", ITEM, {
+          ...dependencies,
+          optionsOf: () => Promise.resolve({ plugin: "demo@catalog", options }),
+        }),
+      (error: unknown) => {
+        assert.ok(error instanceof RefusedPluginOptionError);
+        assert.deepStrictEqual([error.key, error.reason], ["note", "a reason"]);
+        return true;
+      },
+    );
   });
 });
 

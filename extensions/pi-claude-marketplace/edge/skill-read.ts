@@ -1,8 +1,16 @@
+// edge/skill-read.ts
+//
+// D-CF1-03 / D-PO2-01: the model reads a plugin skill with Pi's read tool. The
+// main session's handler (`registerSkillReadFill`) fills the text and starts
+// the skill's settings, hooks, or fork. A child that runs in Pi's own process
+// loads no handler of its own, so its reads get the same fill through the
+// offer that carries the plugin hooks (`attachWithReadFill`, D-FCH-01). Nothing
+// else of a skill starts there.
+
 import { homedir } from "node:os";
 
 import { FORK_INTERRUPTED, forkToolText } from "../domain/fork-plan.ts";
 import { projectScopeLoads } from "../orchestrators/scope-roots.ts";
-import { NO_SKILL_HOOK_STARTER } from "../orchestrators/skill-hooks.ts";
 import {
   fillSkillRead,
   skillReadPath,
@@ -15,11 +23,13 @@ import { errorMessage } from "../shared/errors.ts";
 import { notifyForkInline } from "./fork-output.ts";
 import { resolveRunModel } from "./run-model.ts";
 
+import type { ModelContentDependencies } from "../orchestrators/content-fill.ts";
 import type { ForkRunner } from "../orchestrators/fork/run-fork.ts";
 import type { RunRecord } from "../orchestrators/run-settings/run-record.ts";
 import type { PluginNamesCache } from "../orchestrators/skill-alias-state.ts";
 import type { SkillHookStarter } from "../orchestrators/skill-hooks.ts";
 import type {
+  SkillReadFill,
   SkillReadFork,
   SkillReadRequest,
   SkillReadStart,
@@ -30,6 +40,7 @@ import type {
   ToolResultEvent,
   ToolResultEventResult,
 } from "../platform/pi-api.ts";
+import type { AttachChildHooks } from "../shared/child-hooks-slot.ts";
 import type { ForkSubject } from "./fork-output.ts";
 
 /**
@@ -37,20 +48,30 @@ import type { ForkSubject } from "./fork-output.ts";
  * `~` path names, and the starter of a skill's hooks.
  */
 export interface SkillReadPorts {
-  readonly fill: (request: SkillReadRequest) => Promise<string | undefined>;
+  readonly fill: (request: SkillReadRequest) => Promise<SkillReadFill | undefined>;
   readonly home: () => string;
   readonly startOf: (request: SkillReadRequest) => Promise<SkillReadStart | undefined>;
   readonly forkOf: (request: SkillReadRequest) => Promise<SkillReadFork | undefined>;
   readonly startHooks: SkillHookStarter;
 }
 
+/** What the fill of a read needs alone, in the main session and in a child. */
+export type SkillReadFillPorts = Pick<SkillReadPorts, "fill" | "home">;
+
+/** The production fill of a read, with `dependencies` as its reads of files and options. */
+export function skillReadFillPorts(dependencies: ModelContentDependencies): SkillReadFillPorts {
+  return { fill: (request) => fillSkillRead(request, dependencies), home: homedir };
+}
+
 /** The production reads of a staged skill, with `startHooks` as the starter of its hooks. */
-export function defaultSkillReadPorts(startHooks: SkillHookStarter): SkillReadPorts {
+export function defaultSkillReadPorts(
+  dependencies: ModelContentDependencies,
+  startHooks: SkillHookStarter,
+): SkillReadPorts {
   return {
-    fill: fillSkillRead,
-    home: homedir,
+    ...skillReadFillPorts(dependencies),
     startOf: stagedSkillStart,
-    forkOf: stagedSkillFork,
+    forkOf: (request) => stagedSkillFork(request, dependencies),
     startHooks,
   };
 }
@@ -60,12 +81,83 @@ function numberInput(input: unknown): number | undefined {
   return typeof input === "number" ? input : undefined;
 }
 
-/** The one text a successful read of a text file returned, or `undefined`. */
-function readText(event: ToolResultEvent): string | undefined {
+/** A successful read of a text file: its path as the model wrote it, and its text and part. */
+interface ReadResult extends Pick<SkillReadRequest, "text" | "offset" | "limit"> {
+  readonly requested: string;
+}
+
+/** The read of `event`, or `undefined` for any other result. */
+function readResultOf(event: ToolResultEvent): ReadResult | undefined {
   const [first, ...rest] = event.content;
-  return event.toolName === "read" && !event.isError && rest.length === 0 && first?.type === "text"
-    ? first.text
-    : undefined;
+  const requested = event.input.path;
+  if (
+    event.toolName !== "read" ||
+    event.isError ||
+    rest.length > 0 ||
+    first?.type !== "text" ||
+    typeof requested !== "string"
+  ) {
+    return undefined;
+  }
+
+  return {
+    requested,
+    text: first.text,
+    offset: numberInput(event.input.offset),
+    limit: numberInput(event.input.limit),
+  };
+}
+
+/** The session whose skills and trust a read is judged by. */
+export interface MainSession {
+  readonly pi: ExtensionAPI;
+  readonly ctx: ExtensionContext;
+}
+
+/**
+ * The request of `read` in the main session. `reader` is the session whose
+ * model reads: its Pi gives the thinking level, and `from` is the folder that a
+ * relative path starts at when it can differ from the main session's.
+ */
+async function requestOf(
+  { requested, ...read }: ReadResult,
+  { pi, ctx }: MainSession,
+  home: string,
+  { pi: readerPi, ...from }: { readonly pi: ExtensionAPI; readonly from?: string },
+): Promise<SkillReadRequest> {
+  const commands = pi.getCommands();
+  const { cwd } = ctx;
+  const piTrusts = ctx.isProjectTrusted();
+  return {
+    ...read,
+    commands,
+    file: skillReadPath({ commands, requested, cwd, home, ...from }),
+    cwd,
+    sessionId: ctx.sessionManager.getSessionId(),
+    thinkingLevel: readerPi.getThinkingLevel(),
+    // ISO-04: a project of a shared store is not loaded, so its skills
+    // read as the user scope's.
+    projectTrusted: await projectScopeLoads(cwd, piTrusts),
+  };
+}
+
+/** The debug line of a read that keeps its text because its fill failed (NFR-2). */
+function logFillFailed(err: unknown): void {
+  hookDebugLog(`a skill read fill failed: ${errorMessage(err)}`, "skills");
+}
+
+/** What the model gets for `read`, or `undefined` when the result keeps its text. */
+function filledResult(
+  read: SkillReadFill | undefined,
+  text: string,
+): ToolResultEventResult | undefined {
+  if (read?.kind === "refused") {
+    return { content: [{ type: "text", text: read.message }], isError: true };
+  }
+
+  return read === undefined || read.text === text
+    ? undefined
+    : { content: [{ type: "text", text: read.text }] };
 }
 
 /**
@@ -76,6 +168,11 @@ function readText(event: ToolResultEvent): string | undefined {
  * failed fill keeps it too. So does a read whose text a PostToolUse hook
  * replaced: the fill runs only on the text Pi's read tool returns for the
  * staged file (D-CF1-03).
+ *
+ * D-PO2-01: the option values are filled with the other variables. D-PO2-07: a
+ * skill that names an option with no usable value gives the model the reason
+ * as a failed result, for every read that would start the skill, and none of
+ * its settings, hooks, or forks starts.
  *
  * D-RG5-05: the same read starts the skill's run settings in `record`, apart
  * from the fill and whether or not the fill changed the text. D-RG10-01: it
@@ -105,9 +202,7 @@ export function registerSkillReadFill(
   record: Pick<RunRecord, "start">,
   forks: ForkRunner,
   names: PluginNamesCache,
-  { fill, home, startOf, forkOf, startHooks }: SkillReadPorts = defaultSkillReadPorts(
-    NO_SKILL_HOOK_STARTER,
-  ),
+  { fill, home, startOf, forkOf, startHooks }: SkillReadPorts,
 ): void {
   const started = async (request: SkillReadRequest, ctx: ExtensionContext): Promise<void> => {
     try {
@@ -123,23 +218,23 @@ export function registerSkillReadFill(
     }
   };
 
-  // The read fill and the start of the skill's settings and hooks.
+  // The read fill and the start of the skill's settings and hooks. A refused
+  // skill starts neither (D-PO2-07).
   const inlineRead = async (
     request: SkillReadRequest,
     ctx: ExtensionContext,
   ): Promise<ToolResultEventResult | undefined> => {
     let result: ToolResultEventResult | undefined;
     try {
-      const replaced = await fill(request);
-      result =
-        replaced === undefined || replaced === request.text
-          ? undefined
-          : { content: [{ type: "text", text: replaced }] };
+      result = filledResult(await fill(request), request.text);
     } catch (err) {
-      hookDebugLog(`a skill read fill failed: ${errorMessage(err)}`, "skills");
+      logFillFailed(err);
     }
 
-    await started(request, ctx);
+    if (result?.isError !== true) {
+      await started(request, ctx);
+    }
+
     return result;
   };
 
@@ -193,31 +288,14 @@ export function registerSkillReadFill(
   };
 
   const handled = async (
-    event: ToolResultEvent,
+    result: ReadResult,
     ctx: ExtensionContext,
-    text: string,
-    requested: string,
   ): Promise<ToolResultEventResult | undefined> => {
     let request: SkillReadRequest;
     try {
-      const commands = pi.getCommands();
-      const { cwd } = ctx;
-      const piTrusts = ctx.isProjectTrusted();
-      request = {
-        commands,
-        file: skillReadPath({ commands, requested, cwd, home: home() }),
-        text,
-        offset: numberInput(event.input.offset),
-        limit: numberInput(event.input.limit),
-        cwd,
-        sessionId: ctx.sessionManager.getSessionId(),
-        thinkingLevel: pi.getThinkingLevel(),
-        // ISO-04: a project of a shared store is not loaded, so its skills
-        // read as the user scope's.
-        projectTrusted: await projectScopeLoads(cwd, piTrusts),
-      };
+      request = await requestOf(result, { pi, ctx }, home(), { pi });
     } catch (err) {
-      hookDebugLog(`a skill read fill failed: ${errorMessage(err)}`, "skills");
+      logFillFailed(err);
       return undefined;
     }
 
@@ -246,10 +324,62 @@ export function registerSkillReadFill(
   };
 
   pi.on("tool_result", (event, ctx) => {
-    const text = readText(event);
-    const requested = event.input.path;
-    return text === undefined || typeof requested !== "string"
-      ? undefined
-      : handled(event, ctx, text, requested);
+    const result = readResultOf(event);
+    return result === undefined ? undefined : handled(result, ctx);
   });
+}
+
+/**
+ * D-PO2-01: `attach`, then the read fill of the main session on the child's Pi.
+ * The plugin hooks see the staged text first, as in the main session, and hooks
+ * that could not attach do not take the fill away. `host` gives the main
+ * session, or `undefined` once it ended. Then a new child gets no fill, and a
+ * child that goes on reads the file as it is.
+ *
+ * Pi gives such a child no command list, so the main session's commands, folder
+ * and trust say which file is a skill of a plugin, and an untrusted project's
+ * skill stays as it is. The text names the main session's id, as the hooks of
+ * the child do (D-PG6-01), and the child's own thinking level.
+ *
+ * D-PO2-07: a refused skill gives the reason here too. A child has no run
+ * record and no lane for a skill's hooks or fork, so a read starts none
+ * (D-RG5-05, D-RG6-01). The handler never throws: a failure leaves one debug
+ * line and the result as it was (NFR-2).
+ */
+export function attachWithReadFill(
+  attach: AttachChildHooks,
+  host: () => MainSession | undefined,
+  { fill, home }: SkillReadFillPorts,
+): AttachChildHooks {
+  const filledRead = async (
+    read: ReadResult,
+    pi: ExtensionAPI,
+    ctx: ExtensionContext,
+  ): Promise<ToolResultEventResult | undefined> => {
+    try {
+      const session = host();
+      if (session === undefined) {
+        return undefined;
+      }
+
+      const request = await requestOf(read, session, home(), { pi, from: ctx.cwd });
+      return filledResult(await fill(request), read.text);
+    } catch (err) {
+      logFillFailed(err);
+      return undefined;
+    }
+  };
+
+  return async (child, asker) => {
+    try {
+      await attach(child, asker);
+    } finally {
+      if (host() !== undefined) {
+        child.on("tool_result", async (event, ctx) => {
+          const read = readResultOf(event);
+          return read === undefined ? undefined : filledRead(read, child, ctx);
+        });
+      }
+    }
+  };
 }
