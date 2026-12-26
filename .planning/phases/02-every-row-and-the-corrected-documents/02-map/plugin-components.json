@@ -1,0 +1,254 @@
+{
+  "area": "plugin-components",
+  "files": [
+    "parity/plugin-components.json"
+  ],
+  "rows": {
+    "frontmatter.style.force-for-plugin": {
+      "research": [
+        "C-17"
+      ]
+    },
+    "frontmatter.style.keep-coding-instructions": {
+      "research": [
+        "C-16"
+      ]
+    },
+    "manifest.userConfig.default": {
+      "research": [
+        "U-07"
+      ]
+    },
+    "manifest.userConfig.description": {
+      "research": [
+        "U-06"
+      ],
+      "seed": "shipped",
+      "now": "shipped-with-limit POPT-01",
+      "reason": "domain/user-config.ts only checks that the field is there, and no part of the extension shows it, because the dialog of POPT-01 does not exist."
+    },
+    "manifest.userConfig.max": {
+      "research": [
+        "U-02"
+      ],
+      "thin": "Shown is that the field is read and its form is checked. No scenario compares a value with the bound, because nobody can enter one."
+    },
+    "manifest.userConfig.min": {
+      "research": [
+        "U-02"
+      ],
+      "thin": "Shown is that the field is read and its form is checked. No scenario compares a value with the bound, because nobody can enter one."
+    },
+    "manifest.userConfig.multiple": {
+      "research": [
+        "U-10"
+      ]
+    },
+    "manifest.userConfig.options": {
+      "research": [
+        "U-09"
+      ]
+    },
+    "manifest.userConfig.required": {
+      "research": [
+        "U-08"
+      ]
+    },
+    "manifest.userConfig.sensitive": {
+      "research": [
+        "U-11"
+      ]
+    },
+    "manifest.userConfig.title": {
+      "research": [
+        "U-06"
+      ],
+      "seed": "shipped",
+      "now": "shipped-with-limit POPT-01",
+      "reason": "domain/user-config.ts only checks that the field is there, and no part of the extension shows it, because the dialog of POPT-01 does not exist."
+    },
+    "manifest.userConfig.type": {
+      "research": [
+        "U-01"
+      ]
+    },
+    "manifest.userConfig.type.boolean": {
+      "research": [
+        "U-03"
+      ]
+    },
+    "manifest.userConfig.type.directory": {
+      "research": [
+        "U-04"
+      ]
+    },
+    "manifest.userConfig.type.file": {
+      "research": [
+        "U-05"
+      ]
+    },
+    "manifest.userConfig.type.number": {
+      "research": [
+        "U-02"
+      ]
+    },
+    "manifest.userConfig.type.string": {
+      "research": [
+        "U-01"
+      ]
+    },
+    "plugin.behavior.bin-folder-on-the-path": {
+      "research": [
+        "C-01"
+      ],
+      "thin": "Shown for the bash tool."
+    },
+    "plugin.behavior.channel-answers-a-permission-question": {
+      "research": [
+        "C-10"
+      ]
+    },
+    "plugin.behavior.dependency-in-another-marketplace": {
+      "research": [
+        "Y-02"
+      ]
+    },
+    "plugin.behavior.dependency-starts-enabled": {
+      "research": [
+        "Y-09"
+      ]
+    },
+    "plugin.behavior.dependency-with-a-command-source": {
+      "research": [
+        "Y-11"
+      ]
+    },
+    "plugin.behavior.lsp-server-limit-fields": {
+      "research": [
+        "C-14"
+      ]
+    },
+    "plugin.behavior.lsp-server-start-fields": {
+      "research": [
+        "C-13"
+      ]
+    },
+    "plugin.behavior.lsp-tool": {
+      "research": [
+        "C-12"
+      ]
+    },
+    "plugin.behavior.missing-dependencies-are-installed": {
+      "research": [
+        "Y-07"
+      ],
+      "thin": "The titles of the scenarios name none that shows the limit alone: that a reload with a missing dependency and `autoapply` off installs nothing."
+    },
+    "plugin.behavior.mods": {
+      "research": [
+        "C-19"
+      ]
+    },
+    "plugin.behavior.monitor-that-always-runs": {
+      "research": [
+        "C-05"
+      ]
+    },
+    "plugin.behavior.monitor-that-starts-with-a-skill": {
+      "research": [
+        "C-06"
+      ]
+    },
+    "plugin.behavior.node-and-bun-packages": {
+      "research": [
+        "C-02"
+      ],
+      "thin": "Shown for npm and for a hook only. No scenario installs from a `bun.lock`, and none starts an MCP server that loads a package."
+    },
+    "plugin.behavior.option-dialog": {
+      "research": [
+        "U-13"
+      ]
+    },
+    "plugin.behavior.option-values-are-kept": {
+      "research": [
+        "U-12"
+      ]
+    },
+    "plugin.behavior.options-in-hook-arguments": {
+      "research": [
+        "U-16"
+      ]
+    },
+    "plugin.behavior.options-in-lsp-servers": {
+      "research": [
+        "U-19"
+      ]
+    },
+    "plugin.behavior.options-in-mcp-servers": {
+      "research": [
+        "U-14"
+      ],
+      "seed": "shipped-with-limit POPT-01",
+      "now": "shipped-with-limit PLDG-07 PMCP-02 POPT-01",
+      "reason": "Two limits that the seed leaves out: a scenario shows that a server is left out when an option makes its command start with `~`, and the backlog item MCPOPTFALLBACK-01 records that an option inside the default of a variable stays as written.",
+      "thin": "No scenario shows the limit about a variable's default. It rests on BACKLOG MCPOPTFALLBACK-01, which was read in the source and not run."
+    },
+    "plugin.behavior.options-in-skill-command-and-agent-text": {
+      "research": [
+        "U-15"
+      ]
+    },
+    "plugin.behavior.options-of-an-mcp-bundle": {
+      "research": [
+        "U-20"
+      ]
+    },
+    "plugin.behavior.options-refused-in-a-shell-hook": {
+      "research": [
+        "U-17"
+      ]
+    },
+    "plugin.behavior.plugin-in-a-skills-folder": {
+      "research": [
+        "G-32"
+      ]
+    },
+    "plugin.behavior.pre-releases": {
+      "research": [
+        "Y-05"
+      ]
+    },
+    "plugin.behavior.prune-an-unneeded-dependency": {
+      "research": [
+        "Y-08"
+      ]
+    },
+    "plugin.behavior.ranges-that-do-not-meet": {
+      "research": [
+        "Y-06"
+      ]
+    },
+    "plugin.behavior.release-tags": {
+      "research": [
+        "Y-04"
+      ]
+    },
+    "plugin.behavior.release-whose-engines-do-not-fit": {
+      "research": [
+        "Y-10"
+      ]
+    },
+    "plugin.behavior.unknown-component-kind": {
+      "research": [
+        "C-24"
+      ]
+    },
+    "plugin.behavior.user-turns-a-channel-on": {
+      "research": [
+        "C-09"
+      ]
+    }
+  },
+  "noRow": {}
+}
