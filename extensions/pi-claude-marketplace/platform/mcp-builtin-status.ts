@@ -6,9 +6,11 @@
 // `pi-api.ts` types, the shared `Scope` type, and the shared debug log,
 // error message, and path redaction helpers.
 //
-// P2-DC-10: Pi gives extensions no connection state and emits no status
-// event, so a lookup infers the state from what Pi exposes, within the view
-// the parameter names: the registered servers and the tool list. Pi registers
+// P2-DC-10: Pi emits no status event, so a lookup infers the state from two
+// lists of Pi, within the view the parameter names: the registered servers and
+// the tool list. It does not read Pi's pending namespaces, whose promises fail
+// with the reason why a server did not connect. Pi leaves a server with the
+// exposure `direct` out of them. Pi registers
 // every tool of a server in `getAllTools()` as soon as the server connects,
 // deferred ones included, under the namespace `mcp__<server>` with `-` folded
 // to `_` (Pi's `mcpNamespace`), and its `/mcp` manager re-registers every
@@ -19,7 +21,8 @@
 // - `disabled` when every tool of its namespace is hidden, unless the
 //   server's last registration replaced another config;
 // - `not-connected` when its namespace has no tool: still connecting, failed,
-//   waiting for sign-in, or offering no tool, which Pi does not tell apart.
+//   waiting for sign-in, or offering no tool, which these two lists do not
+//   tell apart.
 //
 // Pi also hides every tool of a server that an extension registers again
 // with a changed config: it drops the old connection and starts a new one
