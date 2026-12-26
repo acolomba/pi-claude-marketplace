@@ -306,6 +306,33 @@ Feature: MCP server options
 
       """
 
+  @mcp
+  Scenario: A server whose command starts with an option without text and then one with a home path is held back, and the install says so (D-PG10-11, D-PO1-05)
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {
+        "name": "demo",
+        "version": "1.0.0",
+        "userConfig": {
+          "wrap": { "type": "string", "title": "Wrap", "description": "The program that wraps the tool." },
+          "tool": { "type": "string", "title": "Tool", "description": "The tool.", "default": "~/bin/tool" }
+        }
+      }
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".mcp.json" with these stub mcp servers:
+      """
+      {"mcpServers": {"homed": {"command": "${user_config.wrap}${user_config.tool}"}, "plain": {"command": "pi-features-absent-mcp-server"}}}
+      """
+    Given the marketplace "fixtures" is added to the user scope
+    When the user runs "/claude:plugin install demo@fixtures --scope user"
+    Then the command reports these results:
+      | kind               | severity | needs reload | notices                                                                                                                                    |
+      | cascade            | info     | true         |                                                                                                                                            |
+      | mcp-config-notices | warning  | false        | [{"kind":"option-blocked","scope":"user","file":"mcp-adapter.json","plugin":"demo","server":"homed","names":["tool"],"reason":"home-path"}] |
+    Then the results list these marketplaces and plugins:
+      | marketplace name | marketplace scope | id            | name | status    | reasons | scope | version |
+      | fixtures         | user              | demo@fixtures | demo | installed |         | user  | 1.0.0   |
+
   @adapter-only
   Scenario: The entry of a server that names a plugin option holds a reference and no option value (PG-CORE-03, D-PG10-11)
     Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:

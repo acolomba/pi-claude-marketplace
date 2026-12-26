@@ -1273,6 +1273,24 @@ const OPTION_BLOCK_ROWS: readonly OptionBlockRow[] = [
     block: { reason: "home-path", keys: ["home", "tool"] },
   },
   {
+    title: "D-PG10-11: a home-path option after options without text in command blocks the server",
+    server: { command: "${user_config.note}${user_config.note}${user_config.tool}" },
+    options: OPTIONS,
+    block: { reason: "home-path", keys: ["tool"] },
+  },
+  {
+    title: "D-PG10-11: a home-path option after an option with text in command blocks nothing",
+    server: { command: "${user_config.mode}${user_config.tool}" },
+    options: OPTIONS,
+    block: undefined,
+  },
+  {
+    title: "D-PG10-11: a command of options without text blocks nothing",
+    server: { command: "${user_config.note}${user_config.note}" },
+    options: OPTIONS,
+    block: undefined,
+  },
+  {
     title: "D-PG10-11: a home-path option after other text in an args element blocks nothing",
     server: { command: "node", args: ["--tool=${user_config.tool}"] },
     options: OPTIONS,

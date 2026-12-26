@@ -473,8 +473,9 @@ export function scanClaudeServerVariables(server: unknown, env: ClaudeEnv): Serv
  * field names an option while the saved values, or the options that the
  * install record stores, cannot be read. `refused`: a field names an option
  * whose saved value does not fit. `unset`: a field names an option that has no
- * value. `home-path` (D-PG10-11): `command` or an `args` element starts with
- * an option whose value pi-mcp-adapter expands to a path under the user's home.
+ * value. `home-path` (D-PG10-11): the first text of `command` or of an `args`
+ * element is the value of an option, and pi-mcp-adapter expands it to a path
+ * under the user's home.
  */
 export type McpOptionBlockReason = "unreadable" | "refused" | "unset" | "home-path";
 
@@ -557,17 +558,29 @@ function adapterExpandsHome(value: string): boolean {
   return value === "~" || value.startsWith("~/") || value.startsWith(`~${path.sep}`);
 }
 
+// The first option at the start of `raw` that has text. An option before it
+// whose value is empty leaves it at the start of the expanded field.
+function leadingOptionKey(raw: string, mcpValues: ReadonlyMap<string, string>): string | undefined {
+  let rest = raw;
+  for (;;) {
+    const match = LEADING_OPTION_REFERENCE.exec(rest);
+    const key = match?.[1];
+    if (match === null || key === undefined || mcpValues.get(key) !== "") {
+      return key;
+    }
+
+    rest = rest.slice(match[0].length);
+  }
+}
+
 function homePathOptionKeys(
   values: readonly string[],
   mcpValues: ReadonlyMap<string, string>,
 ): string[] {
-  const homeKeys = new Set(
-    [...mcpValues].filter(([, value]) => adapterExpandsHome(value)).map(([key]) => key),
-  );
   const keys = new Set<string>();
   for (const raw of values) {
-    const key = LEADING_OPTION_REFERENCE.exec(raw)?.[1];
-    if (key !== undefined && homeKeys.has(key)) {
+    const key = leadingOptionKey(raw, mcpValues);
+    if (key !== undefined && adapterExpandsHome(mcpValues.get(key) ?? "")) {
       keys.add(key);
     }
   }
