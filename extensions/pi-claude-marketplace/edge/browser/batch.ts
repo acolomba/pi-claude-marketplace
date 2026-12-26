@@ -124,26 +124,46 @@ export function planBatch(
 export interface BatchEnd {
   readonly plugin: PluginName;
   readonly kind: "installed" | "already installed" | "failed" | "needs-partial" | "unavailable";
+  /** Why its row says that it was not installed. Empty without such a row. */
+  readonly reason: string;
   /** What its message says about it. */
   readonly lines: readonly string[];
   readonly reload: boolean;
 }
 
-function endOf(plugin: PluginName, result: BrowserResult): BatchEnd {
-  const { problem, outcome, text, failure, notes = [], reload } = result;
-  const lead = plugin.name + "@" + plugin.marketplace + ": ";
-  if (problem === "installed") {
-    return { plugin, kind: "already installed", lines: [], reload };
-  }
-
-  // A result without a row, or with one that says nothing about the install, is a failure.
-  const kind = outcome?.kind === "partial" ? "installed" : (outcome?.kind ?? "failed");
-  const reason = failure ? failure.reason + "." : text;
-  const lines = [
-    ...(kind === "failed" ? [lead + reason, ...(failure?.causes ?? [])] : []),
-    ...notes.map((note) => lead + note),
+/**
+ * What the message of a batch says about one member. One that was simply installed
+ * has no line, and only a failure without a reason shows the text of its command.
+ */
+function memberLines(
+  { name, marketplace }: PluginName,
+  kind: BatchEnd["kind"],
+  result: Pick<BrowserResult, "text" | "failure" | "problem" | "notes">,
+): readonly string[] {
+  const { text, failure, problem, notes = [] } = result;
+  const lead = name + "@" + marketplace + ": ";
+  const why = failure?.reason ? " (" + failure.reason + ")." : ".";
+  const own = {
+    installed: [],
+    "already installed": [(failure ?? problem) ? "already installed." : text],
+    failed: [failure?.reason ? failure.reason + "." : text],
+    "needs-partial": ["needs Partial" + why],
+    unavailable: ["unavailable" + why],
+  }[kind];
+  return [
+    ...own.map((line) => lead + line),
+    ...(kind === "failed" ? (failure?.causes ?? []) : []),
+    ...notes.flatMap((note) => (lead + note).split("\n")),
   ];
-  return { plugin, kind, lines, reload };
+}
+
+function endOf(plugin: PluginName, result: BrowserResult): BatchEnd {
+  const { problem, outcome, failure, reload } = result;
+  // A result without a row, or with one that says nothing about the install, is a failure.
+  const known = outcome?.kind === "partial" ? "installed" : (outcome?.kind ?? "failed");
+  const kind = problem === "installed" ? "already installed" : known;
+  const lines = memberLines(plugin, kind, result);
+  return { plugin, kind, reason: failure?.reason ?? "", lines, reload };
 }
 
 /**
@@ -155,12 +175,15 @@ export async function runBatch(
   perform: (command: PluginChange, check: OfferCheck) => Promise<BrowserResult>,
 ): Promise<readonly BatchEnd[]> {
   const ends: BatchEnd[] = [];
-  // The first install into Project takes the marketplace of User along (D-MF-04).
+  // The first install declares the marketplace in its own configuration, and one into
+  // Project takes the marketplace of User along (D-MF-04).
   const added = new Set<string>();
   for (const { command, check, lacksPartial } of steps) {
     const plugin = { name: command.plugin, marketplace: command.marketplace };
     if (lacksPartial) {
-      ends.push({ plugin, kind: "needs-partial", lines: [], reload: false });
+      const kind = "needs-partial";
+      const lines = memberLines(plugin, kind, { text: "" });
+      ends.push({ plugin, kind, reason: "", lines, reload: false });
       continue;
     }
 
@@ -176,7 +199,7 @@ export async function runBatch(
     }));
     const end = endOf(plugin, result);
     ends.push(end);
-    if (end.kind === "installed" && check.source.scope !== check.target) {
+    if (end.kind === "installed") {
       added.add(plugin.marketplace);
     }
   }
@@ -184,13 +207,26 @@ export async function runBatch(
   return ends;
 }
 
-/** The plugins that the target scope has now. Without an installation, the checks stay. */
-export function takenBy(ends: readonly BatchEnd[]): readonly PluginName[] {
-  return ends.some(({ kind }) => kind === "installed")
-    ? ends
-        .filter(({ kind }) => kind === "installed" || kind === "already installed")
-        .map(({ plugin }) => plugin)
-    : [];
+function pluginsOf(ends: readonly BatchEnd[], wanted: BatchEnd["kind"]): readonly PluginName[] {
+  return ends.filter(({ kind }) => kind === wanted).map(({ plugin }) => plugin);
+}
+
+/** The plugins that a batch installed. */
+export function installedBy(ends: readonly BatchEnd[]): readonly PluginName[] {
+  return pluginsOf(ends, "installed");
+}
+
+/**
+ * The plugins whose checks end: the unavailable ones, and after an installation
+ * those that the target scope has now.
+ */
+export function uncheckedBy(ends: readonly BatchEnd[]): readonly PluginName[] {
+  const installed = pluginsOf(ends, "installed");
+  return [
+    ...installed,
+    ...(installed.length ? pluginsOf(ends, "already installed") : []),
+    ...pluginsOf(ends, "unavailable"),
+  ];
 }
 
 /** Names at most three plugins. */
@@ -200,26 +236,51 @@ function listOf(plugins: readonly PluginName[]): string {
   return names.join(", ") + (rest > 0 ? " and " + String(rest) + " more" : "");
 }
 
-/** The result of a batch. `place` names the scope, or is empty (TUI-S82). */
-export function batchText(ends: readonly BatchEnd[], place: string): FetchEnd {
-  const of = (wanted: BatchEnd["kind"]) =>
-    ends.filter(({ kind }) => kind === wanted).map(({ plugin }) => plugin);
-  const installed = of("installed");
-  const failed = of("failed");
+/** The shorter result of a batch that installed nothing, where one reason holds for all. */
+function shortText(ends: readonly BatchEnd[], scope: Scope): string | undefined {
+  const has = (...kinds: BatchEnd["kind"][]) => ends.every(({ kind }) => kinds.includes(kind));
+  if (has("failed") && ends.every(({ reason }) => reason)) {
+    const reasons = new Set(ends.flatMap(({ reason }) => reason.split(", ")));
+    return "Install failed: " + [...reasons].join(", ") + ".";
+  }
+
+  if (has("already installed")) {
+    const names = listOf(pluginsOf(ends, "already installed"));
+    return "Already installed in " + caption(scope) + " scope: " + names + ".";
+  }
+
+  const needing = pluginsOf(ends, "needs-partial");
+  const barred = pluginsOf(ends, "unavailable");
+  if (needing.length && has("needs-partial", "unavailable")) {
+    return [
+      "Needs Partial: " + listOf(needing) + ".",
+      ...(barred.length ? ["Unavailable: " + listOf(barred) + "."] : []),
+      ...(needing.length > 1 ? ["See Selected plugins."] : []),
+    ].join(" ");
+  }
+
+  return undefined;
+}
+
+/** The result of a batch. `place` names the scope where it is not clear, or is empty (TUI-S82). */
+export function batchText(ends: readonly BatchEnd[], scope: Scope, place: string): FetchEnd {
+  const installed = pluginsOf(ends, "installed");
+  const failed = pluginsOf(ends, "failed");
   const what = installed.length === 1 ? listOf(installed) : String(installed.length) + " plugins";
   const groups = [
-    ["Already installed", of("already installed")],
+    ["Already installed", pluginsOf(ends, "already installed")],
     ["Failed", failed],
-    ["Needs Partial", of("needs-partial")],
-    ["Unavailable", of("unavailable")],
+    ["Needs Partial", pluginsOf(ends, "needs-partial")],
+    ["Unavailable", pluginsOf(ends, "unavailable")],
   ] as const;
+  const text = [
+    installed.length ? "Installed " + what + place + "." : "Nothing installed.",
+    ...groups
+      .filter(([, plugins]) => plugins.length)
+      .map(([label, plugins]) => label + ": " + listOf(plugins) + "."),
+  ].join(" ");
   return {
-    text: [
-      installed.length ? "Installed " + what + place + "." : "Nothing installed.",
-      ...groups
-        .filter(([, plugins]) => plugins.length)
-        .map(([label, plugins]) => label + ": " + listOf(plugins) + "."),
-    ].join(" "),
+    text: shortText(ends, scope) ?? text,
     causes: ends.flatMap(({ lines }) => lines),
     isError: !installed.length || failed.length > 0,
   };

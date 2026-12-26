@@ -46,7 +46,11 @@ for (const [status, { reasons, outcome }] of [
   ],
   ["partially-installed", { reasons: [], outcome: { kind: "partial", omitted: [] } }],
   ["disabled", { reasons: [], outcome: undefined }],
-  ["skipped", { reasons: ["already installed"], outcome: undefined }],
+  ["failed", { reasons: ["already installed"], outcome: { kind: "already installed" } }],
+  [
+    "skipped",
+    { reasons: ["already installed in base layer"], outcome: { kind: "already installed" } },
+  ],
   ["updated", { reasons: [], outcome: undefined }],
 ] as [Status, Row][]) {
   test(`PBL-01: ${status} with [${reasons.join(", ")}] ends as ${outcome?.kind ?? "nothing"}`, () => {

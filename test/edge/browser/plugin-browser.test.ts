@@ -10367,6 +10367,189 @@ describe("checked plugins", () => {
     );
   });
 
+  /** How a member of a batch ends, by its name. */
+  const ends = {
+    app: outcome({ outcome: { kind: "installed" } }),
+    bad: outcome({
+      success: false,
+      reload: false,
+      outcome: { kind: "unavailable" },
+      failure: { reason: "malformed mcp", causes: ["malformed mcp"] },
+    }),
+    gone: outcome({
+      success: false,
+      reload: false,
+      outcome: { kind: "failed" },
+      failure: {
+        reason: "source missing",
+        causes: ["fetched https://ann:secret@host.example/acme/gone.git"],
+      },
+    }),
+    kept: outcome({
+      text: "Already installed in project scope: kept.",
+      success: false,
+      reload: false,
+      problem: "installed",
+    }),
+    some: outcome({
+      success: false,
+      reload: false,
+      outcome: { kind: "needs-partial" },
+      failure: { reason: "lsp", causes: [] },
+    }),
+  };
+  type Member = keyof typeof ends;
+
+  /** A form of these plugins with its marker on the last row, and a run that waits. */
+  async function batchOf(members: readonly Member[]) {
+    const go = delayedCommand();
+    const ran: string[] = [];
+    const view = installer(
+      [names(...members, "zed")],
+      [
+        market([
+          ...members.map((name) =>
+            name === "app" || name === "kept"
+              ? installed({ name })
+              : plugin({ name, status: name === "bad" ? "unavailable" : "available" }),
+          ),
+          plugin({ name: "zed" }),
+        ]),
+      ],
+      async ({ plugin: name }) => {
+        ran.push(name ?? "");
+        await go.promise;
+        return ends[name as Member];
+      },
+    );
+    await view.press(...members.flatMap(() => [" ", down]), "i", home, right, end, enter);
+    const finish = async () => {
+      go.resolve(outcome());
+      for (const _ of members) {
+        await setImmediate();
+      }
+
+      await setImmediate();
+      return view.screen();
+    };
+
+    return { view, ran, finish };
+  }
+
+  for (const { title, members, text, onForm } of [
+    {
+      title: "that installed something",
+      members: ["app", "gone"],
+      text: "⊘ Installed app. Failed: gone.",
+      onForm: /⌕ Search plugins…/u,
+    },
+    {
+      title: "that left two plugins",
+      members: ["gone", "some"],
+      text: "⊘ Nothing installed. Failed: gone. Needs Partial: some.",
+      onForm: /‹ Install · 2 plugins\n[\s\S]*Configuration: \( \) Base {2}\(x\) Local\n/u,
+    },
+    {
+      title: "that left one plugin",
+      members: ["bad", "gone"],
+      text: "⊘ Nothing installed. Failed: gone. Unavailable: bad.",
+      onForm: /‹ Install · 1 plugin\n○ gone@tools\n[\s\S]*\( \) Base {2}\(x\) Local\n/u,
+    },
+    {
+      title: "that left no plugin",
+      members: ["app", "kept"],
+      text: "✓ Installed app. Already installed: kept.",
+      onForm: /⌕ Search plugins…/u,
+    },
+  ] as const) {
+    for (const { where, keys, page } of [
+      { where: "the form", keys: [], page: onForm },
+      { where: "another row of the form", keys: [up], page: onForm },
+      { where: "a tab", keys: [escape, right], page: /No plugins inst|Search installed plugins/u },
+    ]) {
+      test("PBL-05: a batch " + title + " ends for a user on " + where, async () => {
+        // arrange
+        const { view, ran, finish } = await batchOf(members);
+        const before = await view.press(...keys);
+
+        // act
+        const screen = await finish();
+
+        // assert
+        assert.deepStrictEqual(ran, members);
+        assert.ok(screen.replaceAll("\n", " ").includes(text), screen);
+        assert.match(screen, page);
+        assert.ok(
+          !screen.includes("‹ Install · 2") || focusedRow(screen) === focusedRow(before),
+          screen,
+        );
+      });
+    }
+  }
+
+  test("PBL-05: the message names every plugin of a batch and shows no password", async () => {
+    // arrange
+    const { view, finish } = await batchOf(["app", "bad", "gone", "kept", "some"]);
+
+    // act
+    await finish();
+
+    // assert
+    assert.deepStrictEqual(
+      view.session.messages.map(({ lines, isError, mayRetry }) => ({ lines, isError, mayRetry })),
+      [
+        {
+          lines: [
+            "Installed app. Already installed: kept. Failed: gone. Needs Partial: some. Unavailable: bad.",
+            "bad@tools: unavailable (malformed mcp).",
+            "gone@tools: source missing.",
+            "fetched https://***@host.example/acme/gone.git",
+            "kept@tools: already installed.",
+            "some@tools: needs Partial (lsp).",
+          ],
+          isError: true,
+          mayRetry: false,
+        },
+      ],
+    );
+  });
+
+  test("PBL-05: a result takes two rows at 60 columns", async () => {
+    // arrange
+    const { view, finish } = await batchOf(["bad", "gone", "some"]);
+    Object.assign(view.terminal, { columns: 60, rows: 20 });
+
+    // act
+    await finish();
+
+    // assert
+    const rows = view.screen().split("\n");
+    const start = rows.findIndex((row) => row.startsWith("⊘"));
+    assert.deepStrictEqual(rows.slice(start, start + 2), [
+      "⊘ Nothing installed. Failed: gone. Needs Partial: some.",
+      "Unavailable: bad.",
+    ]);
+  });
+
+  for (const { members, canOpen } of [
+    { members: ["app", "gone"], canOpen: true },
+    { members: ["bad", "gone"], canOpen: false },
+  ] as const) {
+    test("PBL-05: Open plugin after a batch of " + members.join(" and "), async () => {
+      // arrange
+      const { view, finish } = await batchOf(members);
+      await finish();
+
+      // act
+      const message = await view.press(...(canOpen ? [] : [escape]), left, left, enter);
+
+      // assert
+      assert.match(message, /‹ Message\n/u);
+      assert.equal(message.includes("Open plugin"), canOpen);
+      assert.ok(!message.includes("Retry"), message);
+    });
+  }
+
   test("PBO-02: names the plugins of a running batch and refuses a second operation", async () => {
     // arrange
     const go = delayedCommand();
@@ -10887,6 +11070,28 @@ describe("checked plugins", () => {
         changes(view).map(({ scope }) => scope),
         ["project"],
       );
+    });
+
+    test("PBL-05: a failure shows the list with the plugin still checked", async () => {
+      // arrange
+      const failed = outcome({
+        success: false,
+        reload: false,
+        outcome: { kind: "failed" },
+        failure: { reason: "lock held", causes: [] },
+      });
+      const view = installer([names("app")], [names("app")], () => Promise.resolve(failed));
+
+      // act
+      const page = await view.press(" ", "i", enter);
+
+      // assert
+      assert.match(
+        page,
+        /⌕ Search plugins…\n[\s\S]*⊘ Install failed for app: lock held\. See Messages\.\n/u,
+      );
+      assert.deepStrictEqual(boxes(view), ["❯ [x] ○ app (available)  @tools  [project]"]);
+      assert.match(hintOf(view), /i install 1 ·/u);
     });
 
     test("PBL-03: without Partial it runs nothing and stays in the form", async () => {

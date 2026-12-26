@@ -10,11 +10,12 @@ import {
   batchPlace,
   batchScopes,
   batchText,
+  installedBy,
   isLocalOnly,
   planBatch,
   runBatch,
   startScope,
-  takenBy,
+  uncheckedBy,
 } from "./batch.ts";
 import {
   createBrowserList,
@@ -201,7 +202,7 @@ export interface OfferCheck {
   readonly target: Scope;
   readonly source: MarketplaceEntry;
   readonly confirmed?: PluginInfoRow;
-  /** Whether an install of the same batch just added this source to the target scope. */
+  /** Whether an install of the same batch just added or declared this source in the target scope. */
   readonly isAdded?: boolean;
 }
 
@@ -239,8 +240,10 @@ export interface Outcome
   readonly ran?: PluginChange;
   /** How an install of several plugins ended, in words. */
   readonly end?: FetchEnd;
-  /** The plugins that an install of several ones left in its scope, if it installed any. */
-  readonly taken?: readonly PluginName[];
+  /** The plugins of an install of several ones that are no longer checked after it. */
+  readonly unchecked?: readonly PluginName[];
+  /** The plugins that an install of several ones installed. */
+  readonly installed?: readonly PluginName[];
 }
 /** An operation that ended, for the browser that shows its result. */
 export interface EndedOperation {
@@ -1521,9 +1524,10 @@ export class PluginBrowser {
     this.begin(command, subject, async (work) => {
       work.isRunning = true;
       const ends = await runBatch(steps, this.options.perform);
-      const end = batchText(ends, place);
+      const end = batchText(ends, scope, place);
       const reload = ends.some((member) => member.reload);
-      return { ...end, end, success: !end.isError, reload, taken: takenBy(ends) };
+      const [unchecked, installed] = [uncheckedBy(ends), installedBy(ends)];
+      return { ...end, end, success: !end.isError, reload, unchecked, installed };
     });
   }
   /** The two options of an installation (PBL-01). */
@@ -1537,13 +1541,14 @@ export class PluginBrowser {
     }));
   }
   /** The plugin of a message in the scope of its operation, else in the one the user started from. */
-  private subjectOf({ selection, from }: Message): PluginEntry | undefined {
-    if (selection.plugin === undefined) {
+  private subjectOf({ selection, from, installed }: Message): PluginEntry | undefined {
+    const { plugin: name, marketplace, scope } = selection;
+    const key = name === undefined ? installed : { name, marketplace };
+    if (!key || !scope) {
       return undefined;
     }
 
-    const key = { name: selection.plugin, marketplace: selection.marketplace };
-    return this.find(key, selection.scope) ?? (from && this.find(key, from));
+    return this.find(key, scope) ?? (from && this.find(key, from));
   }
   /** Opens what a message is about, while the lists still have it. */
   private subjectItems(message: Message): Item[] {
@@ -2045,7 +2050,7 @@ export class PluginBrowser {
 
     const command = outcome.ran ?? submitted;
     // The checks end also when nobody can read the lists again.
-    this.options.session.view?.uncheck(outcome.taken ?? takenByOne(command, outcome));
+    this.options.session.view?.uncheck(outcome.unchecked ?? takenByOne(command, outcome));
     const message = this.report(command, work, outcome);
     await this.present({ command, work, outcome, message });
   }
@@ -2088,7 +2093,7 @@ export class PluginBrowser {
     work.isRunning = false;
     this.own = work;
     const form = isThere ? this.formToAskAgain(page, outcome) : undefined;
-    if (isThere && !form) {
+    if (isThere && !form && !this.keepsBatch(outcome)) {
       await this.showResult(command, outcome, { isFresh: markets !== undefined, hasMoved });
       return true;
     }
@@ -2124,6 +2129,10 @@ export class PluginBrowser {
       this.sourceOf(offerOf(page).plugin, this.choicesOf(page).scope) !== undefined;
     return isAsked ? page : undefined;
   }
+  /** Whether a batch that installed nothing leaves plugins on its form, for another attempt. */
+  private keepsBatch({ installed }: Outcome): boolean {
+    return installed?.length === 0 && this.page.kind === "batch";
+  }
   /** Goes back from the form that led to the operation, and from actions that Installed lost. */
   private leaveForm(): void {
     while (["form", "batch", "remove", "scopes"].includes(this.page.kind)) {
@@ -2148,6 +2157,7 @@ export class PluginBrowser {
     const notes = (outcome.notes ?? []).flatMap((note) => note.split("\n"));
     const text = [end.text, ...notes].map(shownText).filter(Boolean).join(" ");
     const causes = end.causes.map(shownText).filter(Boolean);
+    const [only, ...others] = outcome.installed ?? [];
     const message: Omit<Message, "id"> = {
       lines: [text, ...causes],
       isError,
@@ -2164,6 +2174,7 @@ export class PluginBrowser {
         isTypable(command),
       unfinished: outcome.unfinished,
       confirmed: outcome.confirmed,
+      ...(only && !others.length && { installed: only }),
     };
     return { ...message, id: session.add(message) };
   }

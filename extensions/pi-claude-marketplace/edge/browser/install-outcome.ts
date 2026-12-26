@@ -15,7 +15,9 @@ const omissions: readonly Reason[] = [
 export const unavailableText = "This plugin is unavailable and cannot be installed.";
 
 export type InstallOutcome =
-  | { readonly kind: "installed" | "needs-partial" | "unavailable" | "failed" }
+  | {
+      readonly kind: "installed" | "already installed" | "needs-partial" | "unavailable" | "failed";
+    }
   | { readonly kind: "partial"; readonly omitted: readonly Reason[] };
 
 /** Returns nothing for a row that says neither that the plugin was installed nor what prevented it. */
@@ -29,6 +31,11 @@ export function installOutcome(
 
   if (status === "partially-available") {
     return { kind: "needs-partial" };
+  }
+
+  // Another Pi installed the plugin since the browser looked, or only its declaration was missing.
+  if (status === "skipped" || (status === "failed" && reasons.includes("already installed"))) {
+    return { kind: "already installed" };
   }
 
   // A plugin can ask to be disabled at first. Without that reason, the row is not about an install.

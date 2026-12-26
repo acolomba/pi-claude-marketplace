@@ -532,11 +532,13 @@ function installResult(
         notes: otherNotes(target, facts),
         failure: { reason: row.reasons.join(", "), causes: row.reasons },
       };
+    case "already installed":
     case "failed":
       return row.reasons.length > 0
         ? changeFailure(target, facts, ended)
         : { ...ended, text: `Install failed for ${row.name} [${scope}]. ${fallback.text}` };
     case "needs-partial":
+      return { ...ended, failure: { reason: row.reasons.join(", "), causes: [] } };
     case undefined:
       return ended;
   }
@@ -580,11 +582,13 @@ function resultFor(selection: PluginSelection, items: readonly TuiPresentation[]
 
   if (row.status === "skipped") {
     const declaration = declarationNotice(target, selection);
+    const outcome =
+      selection.action === "install" ? installOutcome(row.status, row.reasons) : undefined;
     if (declaration) {
-      return { ...fallback, ...declaration, notes: actionNotes(facts, target) };
+      return { ...fallback, ...declaration, outcome, notes: actionNotes(facts, target) };
     }
 
-    return { ...fallback, text: "No change. " + text };
+    return { ...fallback, outcome, text: "No change. " + text };
   }
 
   if (selection.action === "install") {
@@ -633,7 +637,7 @@ async function checkTarget(
 
   const current = layer(layers.current.marketplaces, layers.other.marketplaces, marketplace);
   const before = own ? source.layer : "";
-  // A marketplace that the batch added has the source that the user saw. Base cannot
+  // A marketplace that the batch added or declared has the source that the user saw. Base cannot
   // use it while only Local declares it.
   const isExpected =
     own && isAdded

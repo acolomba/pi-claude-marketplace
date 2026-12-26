@@ -1445,6 +1445,16 @@ for (const [row, message] of [
     },
     "Install failed for alpha [project]. ",
   ],
+  [
+    {
+      name: "alpha",
+      status: "failed",
+      severity: "error",
+      needsReload: false,
+      reasons: ["already installed"],
+    },
+    "Install failed for alpha: already installed.",
+  ],
   [{ name: "alpha", status: "available" }, "available"],
 ] satisfies [PluginNotificationMessage, string][]) {
   test("never claims an install for a " + row.status + " row", async (t) => {

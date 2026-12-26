@@ -6,11 +6,12 @@ import {
   batchPlace,
   batchScopes,
   batchText,
+  installedBy,
   isLocalOnly,
   planBatch,
   runBatch,
   startScope,
-  takenBy,
+  uncheckedBy,
   type BatchEnd,
 } from "../../../extensions/pi-claude-marketplace/edge/browser/batch.ts";
 
@@ -299,9 +300,9 @@ describe("runBatch", () => {
     const steps = planBatch([project], [app, kit], chosen);
 
     // act
-    await runBatch(steps, async (command, check) => {
+    await runBatch(steps, async (command, { target, source }) => {
       events.push("start " + command.plugin);
-      assert.deepStrictEqual(check, { target: "project", source: project });
+      assert.deepStrictEqual([target, source], ["project", project]);
       await setImmediate();
       events.push("end " + command.plugin);
       return result();
@@ -313,7 +314,7 @@ describe("runBatch", () => {
 
   for (const { title, target, first, isAdded } of [
     { title: "an install into Project", target: "project", first: result(), isAdded: true },
-    { title: "an install into User", target: "user", first: result(), isAdded: undefined },
+    { title: "an install into User", target: "user", first: result(), isAdded: true },
     {
       title: "a failed install into Project",
       target: "project",
@@ -360,16 +361,16 @@ describe("runBatch", () => {
     // assert
     assert.deepStrictEqual(calls, ["kit"]);
     assert.deepStrictEqual(
-      ends.map(({ plugin, kind, reload }) => [plugin.name, kind, reload]),
+      ends.map(({ plugin, kind, lines, reload }) => [plugin.name, kind, lines, reload]),
       [
-        ["app", "needs-partial", false],
-        ["kit", "installed", true],
+        ["app", "needs-partial", ["app@tools: needs Partial."], false],
+        ["kit", "installed", [], true],
       ],
     );
   });
 
   const gone = { success: false, reload: false, outcome: undefined } as const;
-  for (const { title, first, kind, lines } of [
+  for (const { title, first, kind, lines, reason = "" } of [
     { title: "installed", first: result(), kind: "installed", lines: [] },
     {
       title: "installed in part",
@@ -384,32 +385,72 @@ describe("runBatch", () => {
         text: "Install failed.",
         outcome: { kind: "failed" },
         failure: { reason: "lock held", causes: ["Lock file is already being held"] },
-        notes: ["Run it again."],
+        notes: ["Run it again.\nThen reload."],
       }),
       kind: "failed",
+      reason: "lock held",
       lines: [
         "app@tools: lock held.",
         "Lock file is already being held",
         "app@tools: Run it again.",
+        "Then reload.",
       ],
     },
     {
       title: "needs Partial after its download",
       first: result({ ...gone, outcome: { kind: "needs-partial" } }),
       kind: "needs-partial",
-      lines: [],
+      lines: ["app@tools: needs Partial."],
+    },
+    {
+      title: "in need of Partial for named parts",
+      first: result({
+        ...gone,
+        outcome: { kind: "needs-partial" },
+        failure: { reason: "lsp, unsupported mcp", causes: [] },
+      }),
+      kind: "needs-partial",
+      reason: "lsp, unsupported mcp",
+      lines: ["app@tools: needs Partial (lsp, unsupported mcp)."],
     },
     {
       title: "unavailable",
-      first: result({ ...gone, outcome: { kind: "unavailable" } }),
+      first: result({
+        ...gone,
+        outcome: { kind: "unavailable" },
+        failure: { reason: "malformed mcp", causes: ["malformed mcp"] },
+      }),
       kind: "unavailable",
-      lines: [],
+      reason: "malformed mcp",
+      lines: ["app@tools: unavailable (malformed mcp)."],
     },
     {
       title: "installed by another command before",
       first: result({ ...gone, text: "Already installed.", problem: "installed" }),
       kind: "already installed",
-      lines: [],
+      lines: ["app@tools: already installed."],
+    },
+    {
+      title: "installed by another Pi since",
+      first: result({
+        ...gone,
+        outcome: { kind: "already installed" },
+        failure: { reason: "already installed", causes: ["app is there"] },
+      }),
+      kind: "already installed",
+      reason: "already installed",
+      lines: ["app@tools: already installed."],
+    },
+    {
+      title: "declared only",
+      first: result({
+        ...gone,
+        text: "Added the Local declaration for app.",
+        outcome: { kind: "already installed" },
+        declaration: "added",
+      }),
+      kind: "already installed",
+      lines: ["app@tools: Added the Local declaration for app."],
     },
     {
       title: "behind a marketplace that changed",
@@ -449,10 +490,17 @@ describe("runBatch", () => {
 
         // assert
         assert.deepStrictEqual(ends, [
-          { plugin: { name: "app", marketplace: "tools" }, kind, lines, reload: first.reload },
+          {
+            plugin: { name: "app", marketplace: "tools" },
+            kind,
+            reason,
+            lines,
+            reload: first.reload,
+          },
           {
             plugin: { name: "kit", marketplace: "tools" },
             kind: "installed",
+            reason: "",
             lines: [],
             reload: true,
           },
@@ -482,37 +530,54 @@ const ended = (kind: BatchEnd["kind"], ...names: string[]): BatchEnd[] =>
   names.map((name) => ({
     plugin: { name, marketplace: "tools" },
     kind,
+    reason: "",
     lines: [name + " " + kind],
     reload: kind === "installed",
   }));
 
-describe("takenBy", () => {
-  for (const [title, ends, expected] of [
+const failedFor = (reason: string, name: string): BatchEnd[] =>
+  ended("failed", name).map((end) => ({ ...end, reason }));
+
+describe("the plugins of a batch that ended", () => {
+  for (const [title, ends, unchecked, installed] of [
     [
-      "an install takes also what the scope had",
+      "an install ends the checks of what the scope had",
       [
         ...ended("installed", "app"),
         ...ended("already installed", "kit"),
         ...ended("failed", "lib"),
+        ...ended("needs-partial", "lint"),
       ],
       ["app", "kit"],
+      ["app"],
     ],
-    ["nothing when the scope had them all", ended("already installed", "app", "kit"), []],
     [
-      "nothing when none was installed",
+      "nothing is unchecked when the scope had them all",
+      ended("already installed", "app", "kit"),
+      [],
+      [],
+    ],
+    [
+      "nothing is unchecked when none was installed",
       [...ended("failed", "app"), ...ended("already installed", "kit")],
+      [],
+      [],
+    ],
+    [
+      "an unavailable plugin is unchecked in any case",
+      [...ended("unavailable", "app"), ...ended("needs-partial", "kit")],
+      ["app"],
       [],
     ],
   ] as const) {
     test("TUI-S45: " + title, () => {
       // act
-      const taken = takenBy(ends);
+      const names = [uncheckedBy(ends), installedBy(ends)].map((plugins) =>
+        plugins.map(({ name }) => name),
+      );
 
       // assert
-      assert.deepStrictEqual(
-        taken.map(({ name }) => name),
-        expected,
-      );
+      assert.deepStrictEqual(names, [unchecked, installed]);
     });
   }
 });
@@ -551,15 +616,21 @@ describe("batchText", () => {
         ...ended("already installed", "four"),
         ...ended("installed", "five"),
       ],
-      " in User scope",
-      "Installed five in User scope. Already installed: four. Failed: three. " +
+      " in Project scope",
+      "Installed five in Project scope. Already installed: four. Failed: three. " +
         "Needs Partial: two. Unavailable: one.",
       true,
     ],
     [
       ended("already installed", "app", "kit", "lib"),
-      " in User scope",
-      "Nothing installed. Already installed: app, kit, lib.",
+      "",
+      "Already installed in Project scope: app, kit, lib.",
+      true,
+    ],
+    [
+      [...ended("already installed", "app"), ...ended("needs-partial", "kit")],
+      "",
+      "Nothing installed. Already installed: app. Needs Partial: kit.",
       true,
     ],
     [
@@ -569,15 +640,59 @@ describe("batchText", () => {
       true,
     ],
     [
-      ended("failed", "a", "b", "c", "d", "e"),
+      [...failedFor("lock held", "app"), ...ended("failed", "kit")],
       "",
-      "Nothing installed. Failed: a, b, c and 2 more.",
+      "Nothing installed. Failed: app, kit.",
+      true,
+    ],
+    [
+      [...failedFor("lock held", "app"), ...failedFor("lock held", "kit")],
+      "",
+      "Install failed: lock held.",
+      true,
+    ],
+    [
+      [...failedFor("lock held", "app"), ...failedFor("source missing, lock held", "kit")],
+      "",
+      "Install failed: lock held, source missing.",
+      true,
+    ],
+    [ended("needs-partial", "app"), "", "Needs Partial: app.", true],
+    [ended("needs-partial", "a", "b"), "", "Needs Partial: a, b. See Selected plugins.", true],
+    [
+      ended("needs-partial", "a", "b", "c"),
+      "",
+      "Needs Partial: a, b, c. See Selected plugins.",
+      true,
+    ],
+    [
+      ended("needs-partial", "a", "b", "c", "d", "e"),
+      "",
+      "Needs Partial: a, b, c and 2 more. See Selected plugins.",
+      true,
+    ],
+    [
+      [...ended("needs-partial", "a", "b"), ...ended("unavailable", "c")],
+      "",
+      "Needs Partial: a, b. Unavailable: c. See Selected plugins.",
+      true,
+    ],
+    [
+      [...ended("needs-partial", "a"), ...ended("unavailable", "c")],
+      "",
+      "Needs Partial: a. Unavailable: c.",
+      true,
+    ],
+    [
+      ended("unavailable", "a", "b", "c", "d"),
+      "",
+      "Nothing installed. Unavailable: a, b, c and 1 more.",
       true,
     ],
   ] as const) {
     test("PBL-05: " + text, () => {
       // act
-      const result = batchText(ends, place);
+      const result = batchText(ends, "project", place);
 
       // assert
       const causes = ends.flatMap(({ lines }) => lines);
