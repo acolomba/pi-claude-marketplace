@@ -422,3 +422,37 @@ Feature: Slash command invocation
     Then the model receives these calls:
       | call | role | text                                                             |
       | 1    | user | Shown: @{home}/marketplaces/fixtures/plugins/demo/templates/x.md |
+
+  Scenario: A command that declares shell powershell runs its context command through PowerShell when the user turns that tool on
+    Given pi runs with a scripted model that reasons and inherits these variables:
+      | name                            | value |
+      | CLAUDE_CODE_USE_POWERSHELL_TOOL | 1     |
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the executable file "bin/pwsh" with this text:
+      """
+      #!/bin/bash
+      Write-Output() { echo "$*"; }
+      eval "$3"
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has the slash command "pwsh" with this command file:
+      """
+      ---
+      description: Reports.
+      shell: powershell
+      ---
+
+      Shell: !`Write-Output ran`
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply  |
+      | Noted. |
+    When the user prompts "/demo:pwsh"
+    Then the model receives these calls:
+      | call | role | text       |
+      | 1    | user | Shell: ran |

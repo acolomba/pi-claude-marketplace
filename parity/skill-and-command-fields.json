@@ -1,0 +1,732 @@
+{
+  "title": "Fields of skills and commands",
+  "about": "Each row is a frontmatter field, a variable, or a special case of a skill or a command.",
+  "rows": [
+    {
+      "id": "command.behavior.command-in-a-subfolder",
+      "capability": "Puts the names of the folders between the plugin and the file in the name of a command, so `commands/build/web.md` is `/<plugin>:build:web`.",
+      "state": "shipped",
+      "scenarios": [
+        "features/slash-command/listing.feature :: A nested command file is listed with its directories colon-joined"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/skills#how-a-skill-gets-its-command-name"
+    },
+    {
+      "id": "command.behavior.disable-model-invocation-true-words",
+      "capability": "Reads `yes`, `on`, and `1` in the `disable-model-invocation` of a command like `true`, in small or capital letters.",
+      "state": "open",
+      "requirement": "PSKL-01",
+      "note": "Today only `true` counts. With another word, the model can still start the command.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/skills#frontmatter-reference"
+    },
+    {
+      "id": "command.behavior.dot-named-command",
+      "capability": "Finds a command file or a folder of commands also when its name starts with a dot, such as `commands/.release.md`.",
+      "state": "open",
+      "requirement": "PSKL-06",
+      "note": "Today such a file or folder is skipped. The page does not name this case.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/plugins/components#commands"
+    },
+    {
+      "id": "command.behavior.file-that-starts-with-the-plugin-name",
+      "capability": "Keeps the whole file name in the name of a command also when it starts with the name of the plugin, so `demo-lint.md` in the plugin `demo` is `/demo:demo-lint`.",
+      "state": "shipped",
+      "scenarios": [
+        "features/slash-command/aliases.feature :: A command answers to its Pi name and to the name Claude Code gives it (PG-CMD-09)"
+      ],
+      "note": "Pi lists such a command under the shorter name `/demo:lint`. Both names start it.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/plugins/components#commands"
+    },
+    {
+      "id": "command.behavior.linked-command",
+      "capability": "Finds a command behind a symbolic link when the target of the link stays in the plugin or in its marketplace, so two plugins can share one command.",
+      "state": "open",
+      "requirement": "PSKL-06",
+      "note": "Today every link in a commands folder is skipped.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/plugins/host-marketplace#share-files-within-a-marketplace-with-symlinks"
+    },
+    {
+      "id": "command.behavior.model-sees-the-commands",
+      "capability": "Lists for the model the name and the description of each command that has a `description` or a `when_to_use`, so it can choose a command that fits the task.",
+      "state": "shipped",
+      "scenarios": [
+        "features/slash-command/model-runs.feature :: The model is offered a tool that lists the described commands"
+      ],
+      "note": "The list stands in the description of the tool `run_plugin_command`, which starts a command.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/skills#control-who-invokes-a-skill"
+    },
+    {
+      "id": "command.behavior.start-by-the-model",
+      "capability": "Lets the model start a command by its name and give it arguments.",
+      "state": "shipped",
+      "scenarios": [
+        "features/slash-command/model-runs.feature :: The model runs a command through the tool and gets its filled body with its context command not run"
+      ],
+      "note": "The model uses the tool `run_plugin_command` for this. The `!` commands in the text do not run then: the row `skill.behavior.shell-command-in-a-start-by-the-model` waits for that.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/skills#control-who-invokes-a-skill"
+    },
+    {
+      "id": "command.behavior.user-invocable-hides-the-menu-item",
+      "capability": "Leaves a command with `user-invocable: false` out of the `/` menu, because the user cannot start it.",
+      "state": "open",
+      "requirement": "PSKL-09",
+      "note": "A typed start is refused today, and the menu of Pi still shows the command.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/skills#frontmatter-reference"
+    },
+    {
+      "id": "frontmatter.command.agent",
+      "capability": "Names the agent that runs the command in a fork, such as `Explore` or an agent of the plugin. It counts only together with `context: fork`.",
+      "state": "shipped",
+      "scenarios": [
+        "features/slash-command/fork.feature :: A typed command that forks to the plugin agent of its own name runs its body in a child of that agent (D-RG6-03)"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/skills#frontmatter-reference"
+    },
+    {
+      "id": "frontmatter.command.allowed-tools",
+      "capability": "Lets Claude use the named tools with no question to the user while the command runs.",
+      "state": "open",
+      "requirement": "PLDG-09",
+      "note": "Proposed: not applicable. Pi never asks before a tool runs, so there is no question to skip.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/skills#frontmatter-reference"
+    },
+    {
+      "id": "frontmatter.command.argument-hint",
+      "capability": "Shows the user in the `/` menu which arguments the command expects, such as `<environment>`.",
+      "state": "shipped",
+      "scenarios": [
+        "features/slash-command/frontmatter.feature :: A command's argument hint is shown in pi's terminal menu"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/skills#frontmatter-reference"
+    },
+    {
+      "id": "frontmatter.command.arguments",
+      "capability": "Gives names to the arguments of the command in their order, so its text can use `$name` in place of a number.",
+      "state": "shipped",
+      "scenarios": [
+        "features/slash-command/invocation.feature :: Arguments fill a command's placeholders as Claude Code fills them"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/skills#frontmatter-reference"
+    },
+    {
+      "id": "frontmatter.command.background",
+      "capability": "Says for a command with `context: fork` whether the conversation waits for the result. `false` waits, and without the field the fork runs in the background.",
+      "state": "shipped",
+      "scenarios": [
+        "features/slash-command/fork.feature :: A typed command that forks with background false runs its body in a child and puts the result in the conversation",
+        "features/slash-command/fork-background.feature :: A typed command that forks with no background value launches a child and names its run"
+      ],
+      "note": "The other words for false have the row `skill.behavior.background-false-words`.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/skills#frontmatter-reference"
+    },
+    {
+      "id": "frontmatter.command.compatibility",
+      "capability": "Says which programs or which system the command needs. Claude Code accepts the text and does nothing with it.",
+      "state": "open",
+      "requirement": "PLDG-09",
+      "note": "Proposed: not applicable. The field has no effect in Claude Code either.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/skills#frontmatter-reference"
+    },
+    {
+      "id": "frontmatter.command.context",
+      "capability": "Runs the command in a subagent of its own when the value is `fork`, so its work stays out of the conversation and only the result comes back.",
+      "state": "shipped",
+      "scenarios": [
+        "features/slash-command/fork.feature :: A typed command that forks with background false runs its body in a child and puts the result in the conversation"
+      ],
+      "note": "The subagent needs pi-subagents. Without it, the command runs in the conversation.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/skills#frontmatter-reference"
+    },
+    {
+      "id": "frontmatter.command.description",
+      "capability": "Says what the command does. The `/` menu shows the text to the user, and the model reads it to choose a command. Without the field, the first line of the text of the command stands in the menu.",
+      "state": "shipped",
+      "scenarios": [
+        "features/slash-command/listing.feature :: A reload offers a bridged command as a prompt command with its description",
+        "features/slash-command/listing.feature :: A command without a description is listed with the first line of its body",
+        "features/slash-command/model-runs.feature :: The model is offered a tool that lists the described commands"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/skills#frontmatter-reference"
+    },
+    {
+      "id": "frontmatter.command.disable-model-invocation",
+      "capability": "Keeps the model from starting the command when the value is `true`, so that only the user starts it.",
+      "state": "shipped",
+      "scenarios": [
+        "features/slash-command/model-runs.feature :: The tool refuses a command that only the user may run",
+        "features/slash-command/model-runs.feature :: The model is offered a tool that lists the described commands"
+      ],
+      "note": "The other words for true do not work yet: the row `command.behavior.disable-model-invocation-true-words`.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/skills#frontmatter-reference"
+    },
+    {
+      "id": "frontmatter.command.disallowed-tools",
+      "capability": "Refuses the calls of the named tools from the start of the command until the next message of the user, also when the model starts the command. `*` names every tool.",
+      "state": "shipped",
+      "scenarios": [
+        "features/slash-command/run-tool-limits.feature :: A command typed or run with run_plugin_command refuses the tool it limits until its run ends",
+        "features/slash-command/run-tool-limits.feature :: A command that limits every tool with a bare * has each call of its run refused (D-RG17-09)"
+      ],
+      "note": "Two kinds of calls run although the field names them: calls in a subagent of Pi's own process, and some calls to an MCP server that the user set up. They have the rows `skill.behavior.tool-limits-in-an-in-process-child` and `skill.behavior.tool-limits-for-user-mcp-servers`. So do not use the field as the only guard.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/skills#frontmatter-reference"
+    },
+    {
+      "id": "frontmatter.command.effort",
+      "capability": "Sets how much the model thinks while the command runs, from `low` to `max`. The session has its own level again afterwards.",
+      "state": "shipped",
+      "scenarios": [
+        "features/slash-command/run-effort.feature :: A typed command with an effort runs each model call of its run at that thinking level",
+        "features/slash-command/run-effort.feature :: A command the model runs with run_plugin_command sets its effort from the next model call"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/skills#frontmatter-reference"
+    },
+    {
+      "id": "frontmatter.command.hooks",
+      "capability": "Is ignored in a command file. In the frontmatter of a skill, it sets hooks that start with the skill.",
+      "state": "open",
+      "requirement": "PLDG-09",
+      "note": "Proposed: not applicable. Claude Code ignores the field in a command file, as runs of it show, although the page does not say so. The install here names the field.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/skills#frontmatter-reference"
+    },
+    {
+      "id": "frontmatter.command.license",
+      "capability": "Names the license of the command. Claude Code accepts the text and does nothing with it.",
+      "state": "open",
+      "requirement": "PLDG-09",
+      "note": "Proposed: not applicable. The field has no effect in Claude Code either.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/skills#frontmatter-reference"
+    },
+    {
+      "id": "frontmatter.command.metadata",
+      "capability": "Holds data that the author of the command reads with tools of their own. Claude Code does nothing with it.",
+      "state": "open",
+      "requirement": "PLDG-09",
+      "note": "Proposed: not applicable. The field has no effect in Claude Code either.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/skills#frontmatter-reference"
+    },
+    {
+      "id": "frontmatter.command.model",
+      "capability": "Names the model that runs the command when the user types its name. When the model starts the command, the session keeps its model.",
+      "state": "shipped",
+      "scenarios": [
+        "features/slash-command/run-model.feature :: A typed command with a model runs each model call of its run on that model",
+        "features/slash-command/run-model.feature :: A command that the model runs with run_plugin_command runs on the session's model whatever model its frontmatter names"
+      ],
+      "note": "When Pi has no such model, or no key for it, the run keeps the model of the session and shows a warning. In Claude Code the run fails. Which model an alias such as `opus` selects has the row `skill.behavior.model-alias-selects-the-current-model`.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/skills#frontmatter-reference"
+    },
+    {
+      "id": "frontmatter.command.name",
+      "capability": "Gives a command of a plugin another name than its file, so `ship.md` with `name: fancy` also starts with `/<plugin>:fancy` and `/fancy`.",
+      "state": "shipped",
+      "scenarios": [
+        "features/slash-command/aliases.feature :: Each name Claude Code gives a command sends its body to the model",
+        "features/slash-command/aliases.feature :: A command whose frontmatter sets a name sends <typed name> to the model as <what the model gets>"
+      ],
+      "note": "The page says that a command file in `.claude/commands/` does not take this field. That the command of a plugin takes it comes from the program of Claude Code. The menu of Pi lists the command under the name of its file too.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/skills#frontmatter-reference"
+    },
+    {
+      "id": "frontmatter.command.paths",
+      "capability": "Is ignored in a command file. In a skill of the user or the project, it names the files that make the skill available.",
+      "state": "open",
+      "requirement": "PLDG-09",
+      "note": "Proposed: not applicable. Claude Code gives the field no effect in a command either. The install here names the field.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/skills#frontmatter-reference"
+    },
+    {
+      "id": "frontmatter.command.shell",
+      "capability": "Chooses the shell that runs the `!` commands in the text of the command: `bash`, or `powershell` when the PowerShell tool is on.",
+      "state": "shipped",
+      "scenarios": [
+        "features/slash-command/invocation.feature :: A command that declares shell powershell runs its context command through PowerShell when the user turns that tool on",
+        "features/slash-command/invocation.feature :: A command that declares shell powershell runs its context command through bash off Windows"
+      ],
+      "note": "On Linux and macOS, `powershell` counts only when the user sets `CLAUDE_CODE_USE_POWERSHELL_TOOL`. Else Bash runs the commands, as in Claude Code.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/skills#frontmatter-reference"
+    },
+    {
+      "id": "frontmatter.command.user-invocable",
+      "capability": "Keeps the user from starting the command by its name when the value is `false`. Only the model starts it then.",
+      "state": "shipped",
+      "scenarios": [
+        "features/slash-command/typed-refusal.feature :: Typing <typed line> for a command that the user may not type is refused under the name <typed name>",
+        "features/slash-command/model-runs.feature :: A command that the user may not type is refused when typed and runs through run_plugin_command"
+      ],
+      "note": "Pi still shows the command in its menu: the row `command.behavior.user-invocable-hides-the-menu-item`.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/skills#frontmatter-reference"
+    },
+    {
+      "id": "frontmatter.command.when_to_use",
+      "capability": "Tells the model when to choose the command. The text follows the description in the list that the model gets.",
+      "state": "shipped",
+      "scenarios": [
+        "features/slash-command/model-runs.feature :: The model is offered a tool that lists the described commands"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/skills#frontmatter-reference"
+    },
+    {
+      "id": "frontmatter.skill.agent",
+      "capability": "Names the agent that runs the skill in a fork: `Explore`, `Plan`, `general-purpose`, or an agent of a plugin. An unknown name gives `general-purpose`. The field counts only together with `context: fork`.",
+      "state": "shipped",
+      "scenarios": [
+        "features/skill/fork.feature :: A typed skill that forks to Explore runs in a child that has only the read-only tools",
+        "features/skill/fork.feature :: A typed skill that forks to a plugin agent runs in a child with that agent's tools",
+        "features/skill/fork.feature :: A typed skill that forks to an agent that does not exist runs in a general-purpose child"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/skills#frontmatter-reference"
+    },
+    {
+      "id": "frontmatter.skill.allowed-tools",
+      "capability": "Lets Claude use the named tools with no question to the user while the skill runs.",
+      "state": "open",
+      "requirement": "PLDG-09",
+      "note": "Proposed: not applicable. Pi never asks before a tool runs, so there is no question to skip.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/skills#pre-approve-tools-for-a-skill"
+    },
+    {
+      "id": "frontmatter.skill.argument-hint",
+      "capability": "Shows the user in the `/` menu which arguments the skill expects, such as `<change>` or `[change]`.",
+      "state": "shipped",
+      "scenarios": [
+        "features/skill/aliases.feature :: Pi's terminal menu shows a skill alias with its argument hint and its description (PG-SKILL-11)",
+        "features/skill/aliases.feature :: Pi's terminal menu shows a skill's bracketed argument hint without its brackets (PG-SKILL-11)"
+      ],
+      "note": "The hint stands beside the names that Claude Code gives the skill. Pi's own item `/skill:<name>` shows none.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/skills#frontmatter-reference"
+    },
+    {
+      "id": "frontmatter.skill.arguments",
+      "capability": "Gives names to the arguments of the skill in their order, so its text can use `$name` in place of a number.",
+      "state": "shipped",
+      "scenarios": [
+        "features/skill/invocation.feature :: Arguments fill a skill's placeholders as Claude Code fills them"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/skills#frontmatter-reference"
+    },
+    {
+      "id": "frontmatter.skill.background",
+      "capability": "Says for a skill with `context: fork` whether the conversation waits for the result. `false` waits, and without the field the fork runs in the background.",
+      "state": "shipped",
+      "scenarios": [
+        "features/skill/fork.feature :: A typed skill that forks with background false runs its body in a pi-subagents child and puts the result in the conversation",
+        "features/skill/fork.feature :: A typed skill that forks in the background runs in a real child under its Claude agent's name, keeps its limits, and wakes the model with pi-subagents' notice"
+      ],
+      "note": "The other words for false have the row `skill.behavior.background-false-words`.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/skills#frontmatter-reference"
+    },
+    {
+      "id": "frontmatter.skill.compatibility",
+      "capability": "Says which programs or which system the skill needs. Claude Code accepts the text and does nothing with it.",
+      "state": "open",
+      "requirement": "PLDG-09",
+      "note": "Proposed: not applicable. The field has no effect in Claude Code either.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/skills#frontmatter-reference"
+    },
+    {
+      "id": "frontmatter.skill.context",
+      "capability": "Runs the skill in a subagent of its own when the value is `fork`, so its work stays out of the conversation and only the result comes back.",
+      "state": "shipped",
+      "scenarios": [
+        "features/skill/fork.feature :: A typed skill that forks with background false runs its body in a pi-subagents child and puts the result in the conversation",
+        "features/skill/fork.feature :: Installing a plugin whose skill sets a context other than fork names the value"
+      ],
+      "note": "The subagent needs pi-subagents. Without it, the skill runs in the conversation. Any other value runs the skill in the conversation too, and the install names it.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/skills#frontmatter-reference"
+    },
+    {
+      "id": "frontmatter.skill.description",
+      "capability": "Says what the skill does and when to use it. The model reads the text to choose a skill, and the `/` menu shows it to the user. Without the field, the first line of the text of the skill takes its place.",
+      "state": "shipped",
+      "scenarios": [
+        "features/skill/listing.feature :: A reload lists a bridged skill under its generated name with its description",
+        "features/skill/listing.feature :: A skill without a description is listed with Claude Code's fallback for its body",
+        "features/skill/frontmatter.feature :: A skill that disables model invocation runs on its slash command and is left out of the model's skill list"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/skills#frontmatter-reference"
+    },
+    {
+      "id": "frontmatter.skill.disable-model-invocation",
+      "capability": "Keeps the model from starting the skill when the value is `true`, so that only the user starts it by its name.",
+      "state": "shipped",
+      "scenarios": [
+        "features/skill/frontmatter.feature :: A skill that disables model invocation runs on its slash command and is left out of the model's skill list",
+        "features/skill/model-reads.feature :: A skill that neither the user nor the model may start is refused when typed, and a model that reads its file gets the file as written and starts nothing"
+      ],
+      "note": "The model can still read the file of the skill, and that starts nothing. The other words for true do not work yet: the row `skill.behavior.disable-model-invocation-true-words`.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/skills#frontmatter-reference"
+    },
+    {
+      "id": "frontmatter.skill.disallowed-tools",
+      "capability": "Refuses the calls of the named tools from the start of the skill until the next message of the user. It takes the names of tools, rules such as `Bash(git push *)`, the names of MCP tools, and `*` for every tool.",
+      "state": "shipped",
+      "scenarios": [
+        "features/skill/run-tool-limits.feature :: A skill that limits Write has its write call refused while write stays offered",
+        "features/skill/run-tool-limits.feature :: A command rule refuses only the commands that it matches, whatever expansion a command holds",
+        "features/skill/run-tool-limits.feature :: A skill that limits an MCP tool has the call refused before its PreToolUse hooks",
+        "features/skill/run-tool-limits.feature :: A skill that limits every tool has each call of its run refused, and the next prompt calls them again"
+      ],
+      "note": "Two kinds of calls run although the field names them: calls in a subagent of Pi's own process, and some calls to an MCP server that the user set up. They have the rows `skill.behavior.tool-limits-in-an-in-process-child` and `skill.behavior.tool-limits-for-user-mcp-servers`. So do not use the field as the only guard.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/skills#frontmatter-reference"
+    },
+    {
+      "id": "frontmatter.skill.effort",
+      "capability": "Sets how much the model thinks while the skill runs, from `low` to `max`. A model that lacks the level uses the next lower one, and the session has its own level again afterwards.",
+      "state": "shipped",
+      "scenarios": [
+        "features/skill/run-effort.feature :: A typed skill with an effort runs each model call of its run at that thinking level",
+        "features/skill/run-effort.feature :: A skill effort that the model lacks goes down to the nearest level it supports",
+        "features/skill/run-effort.feature :: The prompt after a skill with an effort runs at the session thinking level"
+      ],
+      "note": "A subagent that the skill starts does not get the level: the row `skill.behavior.effort-reaches-a-child`.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/skills#frontmatter-reference"
+    },
+    {
+      "id": "frontmatter.skill.hooks",
+      "capability": "Sets hooks that start with the skill and stay for the rest of the session, such as a check before each `Bash` call.",
+      "state": "shipped",
+      "scenarios": [
+        "features/skill/hooks.feature :: A typed skill's hook runs for a tool call after the skill starts",
+        "features/skill/hooks.feature :: A skill's hooks stay active over a reload"
+      ],
+      "note": "The rows `skill.behavior.hooks-start-with-the-skill` and `skill.behavior.hooks-on-the-events-that-we-add` name what is missing.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/skills#frontmatter-reference"
+    },
+    {
+      "id": "frontmatter.skill.license",
+      "capability": "Names the license of the skill. Claude Code accepts the text and does nothing with it.",
+      "state": "open",
+      "requirement": "PLDG-09",
+      "note": "Proposed: not applicable. The field has no effect in Claude Code either.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/skills#frontmatter-reference"
+    },
+    {
+      "id": "frontmatter.skill.metadata",
+      "capability": "Holds data that the author of the skill reads with tools of their own. Claude Code does nothing with it.",
+      "state": "open",
+      "requirement": "PLDG-09",
+      "note": "Proposed: not applicable. The field has no effect in Claude Code either.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/skills#frontmatter-reference"
+    },
+    {
+      "id": "frontmatter.skill.model",
+      "capability": "Names the model that runs the skill when the user types its name: an alias such as `haiku`, the full name of a model, or `inherit`. When the model starts the skill, the session keeps its model.",
+      "state": "shipped",
+      "scenarios": [
+        "features/skill/run-model.feature :: A typed skill with a model runs each model call of its run on that model",
+        "features/skill/run-model.feature :: The prompt after a typed skill with a model runs on the session's model",
+        "features/skill/run-model.feature :: A skill that the model reads runs on the session's model whatever model its frontmatter names"
+      ],
+      "note": "When Pi has no such model, or no key for it, the run keeps the model of the session and shows a warning. In Claude Code the run fails. Which model an alias such as `opus` selects has the row `skill.behavior.model-alias-selects-the-current-model`.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/skills#frontmatter-reference"
+    },
+    {
+      "id": "frontmatter.skill.name",
+      "capability": "Gives the skill another name than its folder, so the skill in `review/` with `name: fancy` starts with `/<plugin>:fancy` and `/fancy`.",
+      "state": "shipped",
+      "scenarios": [
+        "features/skill/aliases.feature :: Each name Claude Code gives a skill sends it to the model",
+        "features/skill/frontmatter.feature :: A skill is listed under the name of its frontmatter, not under the name of its folder"
+      ],
+      "note": "The name of the folder, `/<plugin>:review`, starts the skill too.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/skills#frontmatter-reference"
+    },
+    {
+      "id": "frontmatter.skill.paths",
+      "capability": "Names the files that make a skill of the user or the project available when Claude works on them. In the skill of a plugin, the field has no effect.",
+      "state": "open",
+      "requirement": "PLDG-09",
+      "note": "Proposed: not applicable. Runs of Claude Code show that it ignores the field in the skill of a plugin, although the page does not say so. The install here names the field.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/skills#frontmatter-reference"
+    },
+    {
+      "id": "frontmatter.skill.shell",
+      "capability": "Chooses the shell that runs the `!` commands in the text of the skill: `bash`, or `powershell` when the PowerShell tool is on.",
+      "state": "shipped",
+      "scenarios": [
+        "features/skill/invocation.feature :: A skill that declares shell powershell runs its context command through PowerShell when the user turns that tool on",
+        "features/skill/invocation.feature :: A skill that declares shell powershell runs its context command through bash off Windows"
+      ],
+      "note": "On Linux and macOS, `powershell` counts only when the user sets `CLAUDE_CODE_USE_POWERSHELL_TOOL`. Else Bash runs the commands, as in Claude Code.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/skills#frontmatter-reference"
+    },
+    {
+      "id": "frontmatter.skill.user-invocable",
+      "capability": "Keeps the user from starting the skill by its name when the value is `false`. Only the model starts it then. The other words for true and false count too, such as `no` and `0`.",
+      "state": "shipped",
+      "scenarios": [
+        "features/skill/typed-refusal.feature :: Typing <typed line> for a skill that the user may not type is refused under the name <typed name>",
+        "features/skill/typed-refusal.feature :: A skill whose user-invocable value is <what> is refused when the user types it",
+        "features/skill/typed-refusal.feature :: A skill whose user-invocable value is <what> still runs when the user types it",
+        "features/skill/model-reads.feature :: A skill that the user may not type is refused when typed and still filled when the model reads it"
+      ],
+      "note": "Pi still shows its own item of the skill in the menu: the row `skill.behavior.user-invocable-hides-the-menu-item`.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/skills#frontmatter-reference"
+    },
+    {
+      "id": "frontmatter.skill.when_to_use",
+      "capability": "Tells the model when to choose the skill, for example with phrases that a user says. The text follows the description in the list of the skills.",
+      "state": "shipped",
+      "scenarios": [
+        "features/skill/listing.feature :: A skill's when_to_use follows its fallback description in the listing"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/skills#frontmatter-reference"
+    },
+    {
+      "id": "skill.behavior.background-false-words",
+      "capability": "Reads `no`, `off`, and `0` in the `background` of a skill or command like `false`, in small or capital letters.",
+      "state": "open",
+      "requirement": "PSKL-01",
+      "note": "Today only `false` and `no` count. With `off`, `0`, or `No`, the fork runs in the background.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/skills#frontmatter-reference"
+    },
+    {
+      "id": "skill.behavior.disable-model-invocation-true-words",
+      "capability": "Reads `yes`, `on`, and `1` in the `disable-model-invocation` of a skill like `true`, in small or capital letters.",
+      "state": "open",
+      "requirement": "PSKL-01",
+      "note": "Today only `true` counts. With another word, the model can still start the skill.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/skills#frontmatter-reference"
+    },
+    {
+      "id": "skill.behavior.effort-reaches-a-child",
+      "capability": "Runs a subagent that the model starts during a skill at the `effort` of the skill, when neither the agent nor the call sets a level.",
+      "state": "open",
+      "requirement": "PSKL-02",
+      "note": "Today such a subagent does not get the level. The subagent of a fork gets the `effort` of its own skill.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/model-config#effort-level-of-subagents-and-teammates"
+    },
+    {
+      "id": "skill.behavior.frontmatter-size-limit",
+      "capability": "Does not load a skill, a command, or an agent of a plugin whose frontmatter is larger than 64 KB, and tells the user which file it is.",
+      "state": "open",
+      "requirement": "PSKL-01",
+      "note": "Today the size is not checked.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/changelog#2-1-340"
+    },
+    {
+      "id": "skill.behavior.frontmatter-that-does-not-parse",
+      "capability": "Loads a skill whose frontmatter is not correct YAML. A simple mistake, such as `argument-hint: [file] [note]`, is repaired and the fields count. When that fails, the skill loads with no fields, and the user can still start it by its name.",
+      "state": "shipped-with-limit",
+      "scenarios": [
+        "features/skill/run-tool-limits.feature :: A skill whose argument hint YAML refuses still limits each tool of its list (D-RG17-09)",
+        "features/skill/frontmatter.feature :: A skill whose frontmatter does not parse sends its body when typed and is left out of the model's skill list"
+      ],
+      "limits": [
+        {
+          "text": "A skill that loads with no fields is hidden from the model, so only the user can start it. In Claude Code the model only lacks a description to choose the skill by.",
+          "requirement": "PLDG-07"
+        }
+      ],
+      "note": "The page does not name the repair. It comes from the program of Claude Code.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/skills#skill-not-triggering"
+    },
+    {
+      "id": "skill.behavior.model-alias-selects-the-current-model",
+      "capability": "Runs a skill or command on the current model of a family when its `model` is an alias such as `opus` or `sonnet`.",
+      "state": "open",
+      "requirement": "PMDL-01",
+      "note": "Today `opus` and `sonnet` select Opus 5.5 and Sonnet 5.5. Claude Code selects 5.6 of both.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/model-config#model-aliases"
+    },
+    {
+      "id": "skill.behavior.tool-limits-for-user-mcp-servers",
+      "capability": "Refuses the calls to one MCP server that the user set up when the `disallowed-tools` of a skill or command names that server or its tool.",
+      "state": "open",
+      "requirement": "PSKL-02",
+      "note": "Today a limit misses some of these calls under pi-mcp-adapter: a tool under its short name, such as `srv_echo`, and a call that names the server in a field of its own. The rule `mcp__*`, which names every MCP tool, refuses them.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/skills#frontmatter-reference"
+    },
+    {
+      "id": "skill.behavior.tool-limits-in-an-in-process-child",
+      "capability": "Refuses the tools that the `disallowed-tools` of a skill or command names also in a subagent that the model starts during the run.",
+      "state": "open",
+      "requirement": "PHRN-09",
+      "note": "Today such a call runs in a subagent of Pi's own process, for example in one that the conversation waits for. In a subagent that runs in the background, and in the fork of a skill, the call is refused.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/skills#frontmatter-reference"
+    },
+    {
+      "id": "skill.behavior.user-invocable-hides-the-menu-item",
+      "capability": "Leaves a skill with `user-invocable: false` out of the `/` menu, because the user cannot start it.",
+      "state": "open",
+      "requirement": "PSKL-09",
+      "note": "A typed start is refused today, and the menu of Pi still shows its own item `/skill:<name>`.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/skills#frontmatter-reference"
+    },
+    {
+      "id": "skill.behavior.yaml-alias-in-a-run-field",
+      "capability": "Reads a YAML alias in a field such as `model`, `effort`, or `context` as the value that the author marked with an anchor.",
+      "state": "open",
+      "requirement": "PSKL-01",
+      "note": "Today the install writes the line `name` again. So an alias of the value of `name` can give another field a wrong value, with no message. `disallowed-tools` and `agent` are checked.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/skills#frontmatter-reference"
+    },
+    {
+      "id": "skill.variable.ARGUMENTS",
+      "capability": "Is replaced by all the words that follow the name of the skill, exactly as the user types them.",
+      "state": "shipped",
+      "scenarios": [
+        "features/skill/invocation.feature :: Arguments fill a skill's placeholders as Claude Code fills them",
+        "features/slash-command/invocation.feature :: Arguments fill a command's placeholders as Claude Code fills them"
+      ],
+      "note": "It works in a command too.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/skills#available-string-substitutions"
+    },
+    {
+      "id": "skill.variable.CLAUDE_EFFORT",
+      "capability": "Is replaced by the effort level of the run, so a skill can ask for more or less work. It is the `effort` of the skill, or else the level of the session.",
+      "state": "shipped-with-limit",
+      "scenarios": [
+        "features/skill/run-effort.feature :: A skill body shows the effort of its own frontmatter",
+        "features/skill/invocation.feature :: The effort variable of a skill holds the session's level <session level>",
+        "features/skill/invocation.feature :: A skill's session id and effort are filled in when it runs",
+        "features/slash-command/invocation.feature :: A command's session id and effort are filled in when it runs"
+      ],
+      "limits": [
+        {
+          "text": "At Pi's level `off` the variable reads `low`, although the model may run at an effort of its own.",
+          "requirement": "PLDG-07"
+        }
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/skills#available-string-substitutions"
+    },
+    {
+      "id": "skill.variable.CLAUDE_PLUGIN_DATA",
+      "capability": "Is replaced by the folder where the plugin keeps files that survive an update, such as a cache.",
+      "state": "shipped",
+      "scenarios": [
+        "features/skill/invocation.feature :: A skill's path variables are filled in when it runs",
+        "features/slash-command/invocation.feature :: A command's path variables keep the values install gave them"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/skills#available-string-substitutions"
+    },
+    {
+      "id": "skill.variable.CLAUDE_PLUGIN_ROOT",
+      "capability": "Is replaced by the folder where the plugin is installed, so a skill or command can name a script of the plugin.",
+      "state": "shipped",
+      "scenarios": [
+        "features/skill/invocation.feature :: A skill's path variables are filled in when it runs",
+        "features/slash-command/invocation.feature :: A command's path variables keep the values install gave them"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/skills#available-string-substitutions"
+    },
+    {
+      "id": "skill.variable.CLAUDE_PROJECT_DIR",
+      "capability": "Is replaced by the folder of the project in which the session started, so a skill can name a file of the project from any place.",
+      "state": "shipped",
+      "scenarios": [
+        "features/skill/invocation.feature :: A skill's path variables are filled in when it runs",
+        "features/skill/invocation.feature :: A user-scope skill gets the project directory when the user invokes it (PG-CORE-05)"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/skills#available-string-substitutions"
+    },
+    {
+      "id": "skill.variable.CLAUDE_SESSION_ID",
+      "capability": "Is replaced by the id of the session, so a skill can write a log or a file for each session.",
+      "state": "shipped",
+      "scenarios": [
+        "features/skill/invocation.feature :: A skill's session id and effort are filled in when it runs",
+        "features/slash-command/invocation.feature :: A command's session id and effort are filled in when it runs"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/skills#available-string-substitutions"
+    },
+    {
+      "id": "skill.variable.CLAUDE_SKILL_DIR",
+      "capability": "Is replaced by the folder that holds the `SKILL.md`, so a skill can name its own scripts and files.",
+      "state": "shipped-with-limit",
+      "scenarios": [
+        "features/skill/invocation.feature :: A skill's path variables are filled in when it runs"
+      ],
+      "limits": [
+        {
+          "text": "A path that goes from this folder up to other files of the plugin, such as `${CLAUDE_SKILL_DIR}/../../scripts/`, leads to nothing, because only the skill is copied. `${CLAUDE_PLUGIN_ROOT}/scripts/` works.",
+          "requirement": "PLDG-07"
+        }
+      ],
+      "note": "The folder here is a copy of the skill, which the install makes. A path to another skill, such as `${CLAUDE_SKILL_DIR}/../<skill>/`, leads to the copy of that skill.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/skills#available-string-substitutions"
+    },
+    {
+      "id": "skill.variable.user_config",
+      "capability": "Is replaced by the value of an option of the plugin, written as `${user_config.<option>}`. The value of a sensitive option never goes into the text: a short remark stands there.",
+      "state": "shipped-with-limit",
+      "scenarios": [
+        "features/skill/options.feature :: A typed skill shows a plugin option by what the manifest declares for it (PG-CORE-03)",
+        "features/slash-command/options.feature :: A typed command shows a plugin option's default and hides a sensitive one (PG-CORE-03, D-PG10-09)"
+      ],
+      "limits": [
+        {
+          "text": "The text always gets the default of the option, because a user cannot set another value.",
+          "requirement": "POPT-01"
+        }
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/plugins/manifest-reference#reference-a-saved-value"
+    }
+  ]
+}

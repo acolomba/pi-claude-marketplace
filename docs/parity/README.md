@@ -31,4 +31,5 @@ This page is generated from the ledger files under `parity/`. To change it, edit
 | [Marketplaces](marketplaces.md) | 51 | 12 | 0 | 0 | 1 | 0 | 30 |
 | [MCP servers](mcp-servers.md) | 31 | 10 | 0 | 1 | 1 | 0 | 17 |
 | [Components and options of a plugin](plugin-components.md) | 15 | 18 | 0 | 0 | 5 | 0 | 9 |
+| [Fields of skills and commands](skill-and-command-fields.md) | 24 | 4 | 0 | 0 | 0 | 0 | 38 |
 | [Skills](skills.md) | 28 | 5 | 0 | 2 | 1 | 0 | 26 |
