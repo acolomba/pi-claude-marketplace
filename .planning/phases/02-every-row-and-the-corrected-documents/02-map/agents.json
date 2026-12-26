@@ -73,6 +73,9 @@
       "research": [
         "AR-08"
       ],
+      "seed": "shipped",
+      "now": "shipped-with-limit PMDL-01",
+      "reason": "pi-subagents compares the model of a call with whole model ids only (model-resolution.js). Read in the source, and not run.",
       "thin": "The call names the full id of a model of Pi. An alias of Claude Code, such as `haiku`, is not shown."
     },
     "agent.behavior.continue-a-finished-agent": {
@@ -87,6 +90,9 @@
       "research": [
         "AF-14"
       ],
+      "seed": "shipped",
+      "now": "shipped-with-limit PLDG-07",
+      "reason": "docs/agents-compatibility.md and D-RG17-08 name the exception.",
       "thin": "For an agent without a `tools` list, the run of the child is shown with pi-mcp-adapter only."
     },
     "agent.behavior.deny-one-mcp-server": {
@@ -140,7 +146,7 @@
       ],
       "seed": "shipped",
       "now": "shipped-with-limit PLDG-07",
-      "reason": "Two scenarios of features/mcp-server/agent-grants.feature show that a call that waits for such an agent fails: under pi-mcp-adapter the tool is unknown, and under Pi's built-in MCP the call is refused. The same limit as for `background: false`, so the same reason.",
+      "reason": "Two scenarios of features/mcp-server/agent-grants.feature show that a call that waits for such an agent fails: under pi-mcp-adapter the tool is unknown, and under Pi's built-in MCP the call is refused. The same limit as for `background: false`, so the same reason. docs/mcp-compatibility.md names the failed start.",
       "thin": "The whole server is granted as `mcp__plugin_demo_stub`, and the documented spelling with `__*` at the end is not shown for `tools`."
     },
     "agent.behavior.model-by-family": {
@@ -310,7 +316,7 @@
       "research": [
         "AF-08"
       ],
-      "thin": "Shown in the list of the agents for `max`, `med`, and `HIGH`. `low` and `xhigh` are not shown, and no run compares the level."
+      "thin": "The first scenario shows the level that the listing holds, and the second one a run with the level of the call. None runs an agent with `effort` in its file."
     },
     "frontmatter.agent.experimental": {
       "research": [
@@ -368,7 +374,8 @@
     "frontmatter.agent.model.inherit": {
       "research": [
         "AF-05"
-      ]
+      ],
+      "thin": "The scenario compares the messages that the model gets, and not the name of the model."
     },
     "frontmatter.agent.name": {
       "research": [
@@ -414,6 +421,9 @@
       "research": [
         "AF-10"
       ],
+      "seed": "shipped",
+      "now": "shipped-with-limit PLDG-07",
+      "reason": "A scenario pins it: the servers do not reach a child that a call waits for (D-CF6-10).",
       "thin": "Shown as one text. The spelling as a YAML list is not shown in the cited scenarios."
     }
   },

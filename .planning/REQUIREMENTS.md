@@ -39,7 +39,7 @@ A project rule (NFR-5, NFR-10, a rule-pack chokepoint, an earlier exclusion) is 
 
 ### Models (PMDL)
 
-- [ ] **PMDL-01**: The model aliases of a skill, a command, and an agent select the models that Claude Code 2.1.358 selects, `opus` and `sonnet` 5.6 included, and an agent's `model` that names a family selects a model of that family when the run starts. Rows: SK-15, AF-06.
+- [ ] **PMDL-01**: The model aliases of a skill, a command, and an agent select the models that Claude Code 2.1.358 selects, `opus` and `sonnet` 5.6 included, and an agent's `model` that names a family selects a model of that family when the run starts. A call that starts an agent takes the aliases too. Rows: SK-15, AF-06.
 - [ ] **PMDL-02**: A hook matcher on a model name knows every model name of Claude Code 2.1.358. Rows: MA-16.
 - [ ] **PMDL-03**: `CLAUDE_CODE_SUBAGENT_MODEL` selects the model of subagents as in Claude Code. Rows: AR-14.
 - [ ] **PMDL-04**: An agent runs on the model that its frontmatter names, with no `--map-model`, when Pi has that model and a key for it. This amends AG-7 and D-PG7-11. **[decision]** Rows: AF-04.
@@ -107,7 +107,7 @@ A project rule (NFR-5, NFR-10, a rule-pack chokepoint, an earlier exclusion) is 
 - [ ] **PAGT-05**: The remaining agent fields work: a long name, a numeric effort, a skill of another plugin, the limit of 32 skills, `autoCompactWindow`, `cacheTtl`, and a file with lone carriage returns. Rows: AF-02, AF-09, AF-18, AF-19, AF-26, AF-28, AF-35.
 - [ ] **PAGT-06**: The model knows each installed agent before it calls one, a user can start one with an `@` mention, a call can name an agent for later messages, and the built-in agent names that a plugin's text uses reach an agent. Rows: AR-05, AR-07, AR-11, AR-19, AR-12.
 - [ ] **PAGT-07**: The main session can run as a plugin agent, from the plugin's `settings.json` or a start option, with the agent's tool limits. Rows: AR-15, AR-16, AR-17, T-01.
-- [ ] **PAGT-08**: An agent with `isolation: worktree` works in a worktree of its own (amends D-RG15-04, and NFR-10 for the worktree's path). **[decision]** Rows: AF-24.
+- [ ] **PAGT-08**: An agent with `isolation: worktree`, in its file or in the call that starts it, works in a worktree of its own by Claude Code's rules (amends D-RG15-04, and NFR-10 for the worktree's path). **[decision]** Rows: AF-24.
 
 ### Skills and commands (PSKL)
 

@@ -126,6 +126,14 @@
         {
           "text": "pi-subagents refuses such a call while the project has changes that are not committed.",
           "requirement": "PAGT-08"
+        },
+        {
+          "text": "At the end pi-subagents keeps the changes as a patch and removes the worktree and its branch. Claude Code keeps both when the agent changed a file.",
+          "requirement": "PAGT-08"
+        },
+        {
+          "text": "The worktree starts at the commit that the project has checked out, and not at the default branch.",
+          "requirement": "PAGT-08"
         }
       ],
       "claudeCode": "2.1.358",
@@ -134,12 +142,18 @@
     {
       "id": "agent.behavior.call-sets-model-effort-and-folder",
       "capability": "Lets the call that starts an agent choose the model, the effort, and the folder of that one run.",
-      "state": "shipped",
+      "state": "shipped-with-limit",
       "scenarios": [
         "features/agent/invocation.feature :: A call that names a model and a folder runs the agent on that model in that folder",
         "features/agent/invocation.feature :: A call that names an effort runs the agent at that thinking level"
       ],
-      "note": "On Pi, the call names the effort at the end of the model, as in `<provider>/<model>:high`.",
+      "limits": [
+        {
+          "text": "The call must name a model of Pi. pi-subagents refuses an alias of Claude Code, such as `haiku`.",
+          "requirement": "PMDL-01"
+        }
+      ],
+      "note": "On Pi, the call names the effort at the end of the model, as in `<provider>/<model>:high`. The documentation of Claude Code does not say whether its call takes a folder. The program holds a text about it.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/sub-agents#choose-a-model"
     },
@@ -155,11 +169,17 @@
     {
       "id": "agent.behavior.deny-every-mcp-tool",
       "capability": "Takes every tool of every MCP server away from an agent whose `disallowedTools` holds `mcp__*`.",
-      "state": "shipped",
+      "state": "shipped-with-limit",
       "scenarios": [
         "features/mcp-server/agent-grants.feature :: An agent that disallows every MCP tool keeps its other tools",
         "features/plugin/subagent-child.feature :: A real background child whose agent disallows every MCP tool loses the one that its tools list grants",
         "features/plugin/subagent-child.feature :: A real background child whose agent disallows every MCP tool is offered none (D-RG17-08)"
+      ],
+      "limits": [
+        {
+          "text": "With pi-mcp-adapter, an agent with no `tools` list keeps a tool of the user's own MCP server whose name does not start with `mcp__`, such as `srv_echo`.",
+          "requirement": "PLDG-07"
+        }
       ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/sub-agents#restrict-which-tools-a-subagent-can-use"
@@ -257,6 +277,10 @@
         {
           "text": "The agent has these tools only in the background, where it starts by default. A call that waits for the agent fails.",
           "requirement": "PLDG-07"
+        },
+        {
+          "text": "With pi-mcp-adapter, a start of the agent fails before the adapter has read the tools of the server for the first time.",
+          "requirement": "PLDG-07"
         }
       ],
       "claudeCode": "2.1.358",
@@ -288,6 +312,7 @@
         "features/agent/invocation.feature :: A foreground agent run starts a child whose system prompt is the agent body",
         "features/agent/invocation.feature :: A same-name agent runs the body of the plugin that names it"
       ],
+      "note": "The agent of a project's plugin starts only when Pi trusts the project (D-PG10-01).",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/sub-agents#understand-automatic-delegation"
     },
@@ -392,6 +417,7 @@
       "scenarios": [
         "features/agent/invocation.feature :: A foreground run of an agent whose tools list names only <claude tool> offers the child only <pi tool>"
       ],
+      "note": "On macOS, Linux, and WSL, Claude Code gives this tool to an agent only when `tools` leaves out `Bash`.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/tools-reference#glob-tool-behavior"
     },
@@ -402,6 +428,7 @@
       "scenarios": [
         "features/agent/invocation.feature :: A foreground run of an agent whose tools list names only <claude tool> offers the child only <pi tool>"
       ],
+      "note": "On macOS, Linux, and WSL, Claude Code gives this tool to an agent only when `tools` leaves out `Bash`.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/tools-reference#grep-tool-behavior"
     },
@@ -412,8 +439,9 @@
       "scenarios": [
         "features/agent/invocation.feature :: A foreground run of an agent whose tools list names only <claude tool> offers the child only <pi tool>"
       ],
+      "note": "Older agent files name `LS`. The tool list in the documentation of Claude Code does not name it any more.",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/sub-agents#available-tools"
+      "source": "https://github.com/anthropics/claude-code/blob/main/CHANGELOG.md"
     },
     {
       "id": "agent.tool.NotebookEdit",
@@ -474,7 +502,7 @@
       "capability": "Gives an agent whose `tools` names `TodoWrite` the tool that keeps a list of tasks.",
       "state": "deferred",
       "decision": "D-CPL-03",
-      "note": "Pi has no such tool, so the name is dropped from the list.",
+      "note": "Pi has no such tool, so the name is dropped from the list. Claude Code turns it off by default, in favor of its Task tools.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/tools-reference"
     },
@@ -577,7 +605,8 @@
       "capability": "Sets how hard the model of the agent thinks: `low`, `medium`, `high`, `xhigh`, or `max`.",
       "state": "shipped",
       "scenarios": [
-        "features/agent/frontmatter.feature :: Effort levels are listed as the thinking levels pi-subagents runs"
+        "features/agent/frontmatter.feature :: Effort levels are listed as the thinking levels pi-subagents runs",
+        "features/agent/invocation.feature :: A call that names an effort runs the agent at that thinking level"
       ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/sub-agents#choose-an-effort-level"
@@ -772,11 +801,18 @@
     {
       "id": "frontmatter.agent.tools",
       "capability": "Names the only tools that the agent has, as a list or as one text. Without this field, or with `*`, the agent has every tool that an agent can have.",
-      "state": "shipped",
+      "state": "shipped-with-limit",
       "scenarios": [
         "features/agent/frontmatter.feature :: Tool lists split on commas and spaces as Claude Code splits them",
         "features/agent/invocation.feature :: A foreground run offers the child the tools its agent lists",
-        "features/agent/invocation.feature :: A run of an agent without a tools list offers the child the tools the session has"
+        "features/agent/invocation.feature :: A run of an agent without a tools list offers the child the tools the session has",
+        "features/mcp-server/agent-grants.feature :: A foreground agent without a tools list runs without the plugin's MCP tools (D-CF6-10)"
+      ],
+      "limits": [
+        {
+          "text": "An agent with no `tools` list that a call waits for runs without the tools of MCP servers.",
+          "requirement": "PLDG-07"
+        }
       ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/sub-agents#restrict-which-tools-a-subagent-can-use"
