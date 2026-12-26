@@ -33,11 +33,15 @@ const AGENTS_INDEX_MCP_FORM_SCHEMA = Type.Object({
  * agent file. `template` is the file's text after its frontmatter block, with
  * each option reference in place of its value. `writtenHash` is the sha256 of
  * that text as it was last written, with the values in it; it tells a file
- * that the user edited. The row holds no value.
+ * that the user edited. `nextHash` is there only while a session start changes
+ * the text: it is the sha256 of the new text, and the file holds the text of
+ * one of the two hashes. A row that an interrupted start left keeps both
+ * hashes until a later start settles it (NFR-3). The row holds no value.
  */
 const AGENTS_INDEX_OPTION_BODY_SCHEMA = Type.Object({
   template: Type.String(),
   writtenHash: Type.String(),
+  nextHash: Type.Optional(Type.String()),
 });
 
 /**
