@@ -84,26 +84,32 @@ The maintainer asked for an autonomous run. No question of this phase went to th
 - A command hook gets `CLAUDE_PLUGIN_OPTION_<KEY>` for each option with a usable value, and `${user_config.KEY}` is filled in the `command` and the `args` of an exec-form hook, on both lanes. Defaults still count (D-PG10-19). `http`, `prompt`, `agent`, and `mcp_tool` hooks take no option value, as in Claude Code (probe D1).
 - A hook that names a refused option does not start. It fails as a hook error with the reason, and the event goes on. A hook names an option when its command or an argument holds `${user_config.KEY}`, or the variable name `CLAUDE_PLUGIN_OPTION_<KEY>`. Without the second rule, a shell-form hook would run with an empty value and no word to the user.
 - The second rule also holds for a record that D-PG10-25 calls unreadable, so both cases behave alike.
+- A hook's environment has no `CLAUDE_PLUGIN_OPTION_<KEY>` of a refused option, also when the user's shell exports one.
+- When two keys give one variable name (`ab`, `AB`), the saved key that is later in the file gives the value. When one of the two is refused, there is no variable, and a hook that names it does not start.
 - A script that reads the variable in its own file cannot be seen from here. It gets no variable, and the warning of the load tells the user.
 - The hooks in a skill's frontmatter get no plugin option, as in Claude Code (probe D3): no `CLAUDE_PLUGIN_OPTION_<KEY>` variable, and `${user_config.KEY}` stays as written in both forms, with no refusal. Today they get the declared defaults. That rests on an assumption of an earlier research (`10-RESEARCH.md`, A5) that the probe disproves, and no decision covers it. No release has these hooks yet, so no user loses anything.
+- When a plugin hook and a skill hook are equal, one run is left, with the skill's environment (D-RG10-03). It gets no option.
 
 ### MCP servers (D-PO1-05; OPTUSE-04, OPTST-05)
 
 - Under pi-mcp-adapter, a server whose option has no usable value is written and held back: its entry has `disabled: true` and the marker member `withheld` of D-PG10-25. Until now the stage left such a server out, so only a reinstall brought it back. The rule is the same for each reason: a required option is not set, a saved value is refused, a key is not declared, the store or the record cannot be read, or a value at the start of `command` or of an argument is a home path that the adapter would expand (D-PG10-11). — **Reversibility:** costly — released entries carry the marker, and a change needs a step that rewrites them.
 - One function decides whether a server is held back, from its declared config in the install record and the resolved options. The stage, the start of the extension, the load, and `configure` use it.
 - An entry holds a reference to each option that it names, also for an option without a value.
-- An entry comes back with exactly its earlier content, so pi-mcp-adapter asks for no new approval of a project server. A server that the user disabled stays disabled.
+- An entry comes back with exactly its earlier content, so pi-mcp-adapter asks for no new approval of a project server. A server that the user disabled stays disabled. The one exception is the OAuth decision (D-PO1-06): when a header value stops being empty, `auth` comes back and the adapter asks again.
+- When the user enables a held-back server with the adapter's own command, that is the user's last choice. The server is held back again, and it runs when its option has a usable value.
 - The notice `MCP server left out.` says that the server is held back, why, and which command sets the option.
 - Under Pi's built-in MCP such a server is not registered, as today. It registers at the next load after its option has a usable value.
-- As in Claude Code, `${NAME}` and `${NAME:-text}` inside a value that reaches an MCP server are filled from Pi's environment (probe D2). A name that is not set stays as written, and so does each `${CLAUDE_*}` and `${user_config.*}` name. The rule for credential names holds (AVAR-05). One process variable serves every field of a plugin, so a name that is withheld in a remote field may be withheld in a stdio field too. In a hook, the text of a value is not read again.
+- As in Claude Code, `${NAME}` and `${NAME:-text}` inside a value that reaches an MCP server are filled from Pi's environment (probe D2). A name that is not set stays as written, and so does each `${CLAUDE_*}` and `${user_config.*}` name. A name that starts with `PI_CLAUDE_MARKETPLACE_` also stays as written, so a value cannot read an option of another plugin. The value is filled before it is judged. The rule for credential names holds (AVAR-05). One process variable serves every field of a plugin, so a name that is withheld in a remote field may be withheld in a stdio field too. In a hook, the text of a value is not read again.
 - A server that release 0.24 left out has no entry. One `reinstall` brings it back, and the documents and the CHANGELOG say so.
 
 ### When a changed value arrives (D-PO1-06; OPTST-01, OPTUSE-04)
 
 - A changed value arrives at `/reload`, as in Claude Code (probe D4). pi-mcp-adapter reads its config file and starts servers in its own `session_start`, before this extension's load. So `configure` sets the process variables and brings the held-back entries up to date itself, for the user scope and for a trusted project, one scope after the other under its own lock. Then one `/reload` is enough.
 - The start of the extension does the same for the user scope, as it does today for D-PG10-25.
+- `session_shutdown`, for any reason but `quit`, does the same for both scopes. When pi-mcp-adapter loads first, only this point is early enough for a hand edit of the file (research, question 1).
 - For the project scope, both also happen in this extension's `session_start`, as soon as Pi's trust answer is there, and not only at the load. This amends D-PG10-23. An untrusted project still feeds nothing into the process environment.
-- What stays open when pi-mcp-adapter loads first and Pi starts fresh in the project goes into the documents. The research measures it for both load orders.
+- One case stays open and goes into the documents: when pi-mcp-adapter loads first, each fresh start of Pi in a trusted project gives the project's servers an empty text for every option until one `/reload`. Release 0.24 behaves the same way. The plans do not read Pi's saved trust decision in the factory.
+- An option that loses its usable value keeps its process variable until the next `session_shutdown`, `session_start`, start, or load. The step after each command must not remove it, because pi-mcp-adapter still holds the enabled entry.
 - The OAuth decision of an entry (D-08-04) depends on whether a header value is empty. It is taken again with the current values wherever the held-back state is.
 - The `caFile` that a user set on an entry stays when the user changes an option value, because the user chose the new address. `reinstall` decides it again (D-PG9-14).
 
@@ -117,7 +123,8 @@ The maintainer asked for an autonomous run. No question of this phase went to th
 - The write goes to the user scope's base config under the user scope's lock, also for a project plugin. The command refuses and leaves every file as it is when a config is invalid (D-03), when the store or the plugin's entry is unreadable, when a record's options cannot be read, and when the write would create a base config whose absence protects installed plugins (D-NBC-06).
 - A saved value that does not fit does not block a save of another option (probe A8), and a new value replaces it.
 - A value that is already saved gives the same result as a new one, as in Claude Code.
-- The result is a cascade with one row for each installed scope, the new status `configured`, and the `/reload` hint for an enabled plugin. The notices name each server that is still held back. A refusal is one `(failed)` row with a cause line for each refused key.
+- The result is a cascade with one row for each installed scope, the new status `configured`, and the `/reload` hint for an enabled plugin. The notices name each server that is still held back. A refusal is one `(failed)` row with its own `cause:` line for each refused key.
+- The write of the value is the point after which the command succeeds. When an entry of `mcp-adapter.json` cannot be brought up to date after it, the row stays `configured` with a warning, and the next `/reload` repairs the entry.
 - `configure` with no pair is a usage error in this phase. Phase 3 makes it list the options.
 - Tab completion offers the verb and the installed plugins, through the code that the other verbs use.
 - The command passes the scope-roots gate and the generation gate as the other writing commands do.
@@ -132,6 +139,7 @@ The maintainer asked for an autonomous run. No question of this phase went to th
 ### No message repeats a value (D-PO1-09)
 
 - No output, error, or debug line of this phase repeats a value that a user typed or saved: not a refusal, not a usage error, not an unknown-flag error, and not the cause of a failed write. Claude Code's `configure` keeps the same rule (probe B3). Pi writes this extension's results into the session file in JSON and RPC mode (spike 029), and Phase 4 lets `configure` take secrets. An argument without `=` is not repeated either, because it can be the second half of a value.
+- `configure` has its own argument checks, because the shared ones repeat the typed text. The row of an invalid config file keeps `JSON parse failed`, but not the parser's own text, which quotes the file.
 
 ### Rules for the plans
 
