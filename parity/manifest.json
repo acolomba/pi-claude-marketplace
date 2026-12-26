@@ -448,7 +448,7 @@
       "requirement": "PMNF-05",
       "note": "Today any such file makes the plugin partial, also when no key of it would have an effect.",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/changelog"
+      "source": "binary:Loaded settings from manifest for plugin"
     },
     {
       "id": "manifest.plugin.skills",
