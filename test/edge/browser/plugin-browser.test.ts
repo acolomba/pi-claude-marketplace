@@ -9813,8 +9813,9 @@ describe("Retry of several plugins", () => {
     ["Cancel", "\x18"],
     ["closing the browser", "\x03"],
   ] as const) {
-    test(`PBL-05: ${title} ends a batch while a read of its plugins hangs`, async () => {
+    test(`PBL-05: ${title} ends a batch while a read of its plugins hangs`, async (t) => {
       // arrange
+      t.mock.timers.enable({ apis: ["setTimeout"] });
       const view = setup(
         [market(["app", "kit"].map((name) => plugin({ name, status: "partially-available" })))],
         { perform: () => delayedCommand().promise },
@@ -9823,10 +9824,13 @@ describe("Retry of several plugins", () => {
 
       // act
       await view.press(stop);
+      const { length: early } = view.session.messages;
+      t.mock.timers.tick(2000);
       await view.browser.settle();
 
       // assert
       assert.match(reading, /\nInstalling app@tools: 0 of 2 done {3}Cancel \^X\n/u);
+      assert.equal(early, 0);
       assert.deepStrictEqual(commandsOf(view), []);
       assert.deepStrictEqual(view.session.messages[0]?.lines, [
         "Canceled. Not started: app, kit.",
@@ -9835,6 +9839,35 @@ describe("Retry of several plugins", () => {
       ]);
     });
   }
+
+  test("PBL-03: Retry keeps the consent of a batch that Cancel stopped while it read", async () => {
+    // arrange
+    const read = delayedCommand();
+    const info = leavesOut("unsupported mcp");
+    const view = setup(
+      [market(["app", "kit"].map((name) => plugin({ name, status: "partially-available" })))],
+      {
+        perform: ({ action }) =>
+          action === "info"
+            ? read.promise
+            : Promise.resolve(outcome({ outcome: { kind: "installed" } })),
+      },
+    );
+    await view.press(" ", down, " ", "i", down, " ", end, enter, "\x18");
+    read.resolve(outcome({ info }));
+    await setImmediate();
+    const early = commandsOf(view);
+    await view.press(escape, right, right, right, enter);
+
+    // act
+    const list = await view.press(enter);
+
+    // assert
+    assert.deepStrictEqual(early, []);
+    assert.equal(view.session.messages.at(-1)?.lines[0], "Canceled. Not started: app, kit.");
+    assert.deepStrictEqual(commandsOf(view), [inPartOf("app"), inPartOf("kit")]);
+    assert.match(list, /✓ Installed 2 plugins\./u);
+  });
 
   test("PBO-05: downloads the last plugin with a Cancel before it installs", async () => {
     // arrange

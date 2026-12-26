@@ -177,7 +177,7 @@ export type PickerResult = PluginSelection | BulkFetch;
 
 /** How long a success stays without input. */
 const NOTICE_MS = 10_000;
-/** How long the result of a stopped batch waits for the lists. */
+/** How long the result of a stopped batch waits for a read. */
 const STOPPED_MS = 2000;
 const layerLabels = { none: "", base: "", local: " (Local)", both: " (Base, Local)" };
 export interface PluginEntry {
@@ -442,6 +442,15 @@ function initialLocal(plugin: PluginEntry, operation: Operation): boolean {
   }
 
   return operation === "uninstall" && plugin.layer === "local";
+}
+
+/** Ends when a stopped batch waits no longer for a read. */
+function stopLimit(): Promise<undefined> {
+  return new Promise((resolve) => {
+    setTimeout(() => {
+      resolve(undefined);
+    }, STOPPED_MS).unref();
+  });
 }
 
 /** The plugin that the install of one put into its scope. */
@@ -1594,8 +1603,11 @@ export class PluginBrowser {
       if (prepare && progress) {
         work.cancel = control;
         work.progress = progress;
-        // A read can hang, and nothing has begun that a stop would have to wait for.
-        const stop = once(control.signal, "abort").then(() => planned);
+        // A read can hang. One that ends soon after a stop still keeps the consent for a Retry.
+        const stop = once(control.signal, "abort").then(async () => {
+          await stopLimit();
+          return planned;
+        });
         steps = await Promise.race([prepare(), stop]);
       }
 
@@ -1651,13 +1663,8 @@ export class PluginBrowser {
    * So a read that fails or hangs gives none, and the result goes on without them.
    */
   private async listsNow(): Promise<readonly MarketplaceEntry[]> {
-    const limit = new Promise<undefined>((resolve) => {
-      setTimeout(() => {
-        resolve(undefined);
-      }, STOPPED_MS).unref();
-    });
     try {
-      return (await Promise.race([this.options.refresh(), limit])) ?? [];
+      return (await Promise.race([this.options.refresh(), stopLimit()])) ?? [];
     } catch {
       return [];
     }
