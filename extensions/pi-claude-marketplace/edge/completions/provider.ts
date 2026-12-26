@@ -432,7 +432,7 @@ const VERBS_WITH_MARKETPLACE_REF: ReadonlySet<CatalogVerb> = new Set([
 ]);
 
 /**
- * TC-10: whether the arguments `typed` are a command that can run as typed,
+ * TC-10: reports whether the arguments `typed` are a command that can run as typed,
  * with its last word finished. `suggestions` are the completions for `typed`:
  * a last word that is not a command name is finished when one of them equals
  * it. A bare `@<marketplace>` always is, because Pi offers file names for it.

@@ -39,13 +39,14 @@ function piProvider(menus: Readonly<Record<string, Suggestions>>): {
   return { current, requests };
 }
 
-/** Asks for the menu of `line` with the cursor at its end, as Pi does. */
+/** Asks for the menu of `line`, with the cursor at its end unless given. */
 function requester(
   current: AutocompleteProvider,
-): (line: string, force: boolean) => Promise<Suggestions> {
+): (line: string, force: boolean, cursorCol?: number) => Promise<Suggestions> {
   const getSuggestions = pluginMenuSuggestions(current);
   const { signal } = new AbortController();
-  return (line, force) => getSuggestions([line], 0, line.length, { signal, force });
+  return (line, force, cursorCol = line.length) =>
+    getSuggestions([line], 0, cursorCol, { signal, force });
 }
 
 test("typing a command that can run as typed opens no menu", async () => {
@@ -166,6 +167,40 @@ test("a lone argument that Tab inserts leaves no menu open", async () => {
   // assert
   assert.deepStrictEqual(suggestions, menu);
 });
+
+test("Tab reopens a menu that was closed on an unchanged command line", async () => {
+  // arrange
+  const { current } = piProvider({ "/claude:plugin autoapply": AUTOAPPLY_VALUES });
+  const request = requester(current);
+  await request("/claude:plugin autoapply", true);
+
+  // act
+  const suggestions = await request("/claude:plugin autoapply", true);
+
+  // assert
+  assert.deepStrictEqual(suggestions, AUTOAPPLY_VALUES);
+});
+
+for (const { change, openedAt, line } of [
+  { change: "the cursor moves", openedAt: 26, line: "/claude:plugin autoapply o" },
+  { change: "text after the cursor is deleted", openedAt: 24, line: "/claude:plugin autoapply" },
+]) {
+  test(`a menu that Tab opened is refreshed when ${change}`, async () => {
+    // arrange
+    const { current } = piProvider({
+      "/claude:plugin autoapply": AUTOAPPLY_VALUES,
+      "/claude:plugin autoapply o": AUTOAPPLY_VALUES,
+    });
+    const request = requester(current);
+    await request("/claude:plugin autoapply o", true, openedAt);
+
+    // act
+    const suggestions = await request(line, true, 24);
+
+    // assert
+    assert.strictEqual(suggestions, null);
+  });
+}
 
 for (const line of ["/other autoapply", "/claude:plugin", "autoapply"]) {
   test(`passes the request for ${JSON.stringify(line)} to Pi unchanged`, async () => {

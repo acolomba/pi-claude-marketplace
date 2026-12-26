@@ -26,23 +26,28 @@ function typedArguments(line: string, cursorCol: number): string | undefined {
  *
  * Pi also forces the request that refreshes a menu Tab opened, after each
  * later keystroke. The wrapper remembers that such a menu is open, so typing
- * on until the command is complete closes it.
+ * on until the command is complete closes it. Pi does not report that the user
+ * closed a menu, so a forced request for an unchanged line and cursor is a new
+ * Tab.
  */
 export function pluginMenuSuggestions(
   current: AutocompleteProvider,
 ): AutocompleteProvider["getSuggestions"] {
-  let tabMenuOpen = false;
+  // The line and cursor of the last request of an open menu that Tab opened.
+  let tabMenuAt: string | undefined;
 
   return async (lines, cursorLine, cursorCol, options) => {
-    const argumentText = typedArguments(lines[cursorLine] ?? "", cursorCol);
+    const line = lines[cursorLine] ?? "";
+    const argumentText = typedArguments(line, cursorCol);
     if (argumentText === undefined) {
-      tabMenuOpen = false;
+      tabMenuAt = undefined;
       return current.getSuggestions(lines, cursorLine, cursorCol, options);
     }
 
     const forced = options.force === true;
-    const refreshesTabMenu = forced && tabMenuOpen;
-    tabMenuOpen = false;
+    const requestedAt = `${cursorCol}:${line}`;
+    const refreshesTabMenu = forced && tabMenuAt !== undefined && tabMenuAt !== requestedAt;
+    tabMenuAt = undefined;
     const suggestions = await current.getSuggestions(lines, cursorLine, cursorCol, {
       ...options,
       force: false,
@@ -57,7 +62,10 @@ export function pluginMenuSuggestions(
     }
 
     // Pi inserts the lone answer to a Tab at once, so it opens no menu.
-    tabMenuOpen = refreshesTabMenu || (asksByTab && suggestions.items.length > 1);
+    if (refreshesTabMenu || (asksByTab && suggestions.items.length > 1)) {
+      tabMenuAt = requestedAt;
+    }
+
     return suggestions;
   };
 }

@@ -3487,9 +3487,9 @@ describe("registerClaudePluginCommand autocomplete wrapper", () => {
     // arrange
     await createHermeticScope(t, "suggestions");
     const { wrap, verifyBoundary } = installAutocompleteWrapper();
+    const menu = { items: [{ label: "hub", value: "list hub " }], prefix: "list" };
     const current = {
-      getSuggestions: () =>
-        Promise.resolve({ items: [{ label: "hub", value: "list hub " }], prefix: "list" }),
+      getSuggestions: () => Promise.resolve(menu),
       applyCompletion: () => {
         throw new Error("a suggestion request must not apply a completion");
       },
@@ -3498,13 +3498,17 @@ describe("registerClaudePluginCommand autocomplete wrapper", () => {
       },
     } satisfies AutocompleteProvider;
     const wrapper = wrap(current);
-    const options = { signal: new AbortController().signal };
+    const { signal } = new AbortController();
 
     // act
-    const suggestions = await wrapper.getSuggestions(["/claude:plugin list"], 0, 19, options);
+    const typed = await wrapper.getSuggestions(["/claude:plugin list"], 0, 19, { signal });
+    const asked = await wrapper.getSuggestions(["/claude:plugin list"], 0, 19, {
+      signal,
+      force: true,
+    });
 
     // assert
-    assert.strictEqual(suggestions, null);
+    assert.deepStrictEqual([typed, asked], [null, menu]);
     verifyBoundary();
   });
 

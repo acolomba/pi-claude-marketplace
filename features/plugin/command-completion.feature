@@ -3,15 +3,13 @@ Feature: Plugin command completion
   Protects what Enter and Tab do to a /claude:plugin command typed in pi's terminal, where a menu
   offers its arguments. A local marketplace stands in for a published one.
 
-  Background:
+  Scenario Outline: Enter runs a complete command as typed (TC-10)
     Given the marketplace "fixtures" is published as a dir source
     Given the marketplace "fixtures" offers these plugins:
       | name | version |
       | demo | 1.0.0   |
     Given the marketplace "fixtures" is added to the project scope
     Given the user has run "/claude:plugin install demo@fixtures --scope project"
-
-  Scenario Outline: Enter runs a complete command as typed (TC-10)
     When the user types "/claude:plugin <command>" in pi's terminal and presses "Enter"
     Then pi's terminal shows this result of the command:
       """
@@ -29,6 +27,8 @@ Feature: Plugin command completion
       | info demo@fixtures     | ● fixtures [project] <no autoupdate>\n  ● demo v1.0.0 (installed)\n    skills: demo-skill                                                                                                             |
 
   Scenario: Enter finishes a partly typed argument and does not run the command
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" is added to the project scope
     When the user types "/claude:plugin list fix" in pi's terminal and presses "Enter"
     Then pi's terminal waits with "/claude:plugin list fixtures" typed and no menu
 
@@ -40,11 +40,17 @@ Feature: Plugin command completion
       | off      |
 
   Scenario: Tab inserts the only argument a command can take
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" is added to the project scope
     When the user types "/claude:plugin list" in pi's terminal and presses "Tab"
     Then pi's terminal waits with "/claude:plugin list fixtures" typed and no menu
 
   Scenario: Enter runs a command as typed after Tab opened its menu (TC-10)
     When the user types "/claude:plugin autoapply" in pi's terminal and presses "Tab"
+    Then pi's terminal waits with "/claude:plugin autoapply" typed and a menu of these arguments:
+      | argument |
+      | on       |
+      | off      |
     When the user types " off --scope project" in pi's terminal and presses "Enter"
     Then pi's terminal shows this result of the command:
       """

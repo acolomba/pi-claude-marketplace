@@ -8,6 +8,9 @@
  * the terminal's current screen (D-BG-09). A command can also run while the
  * tool of a prompt that a profile Pi runs is working (RELOADCMD-D1).
  *
+ * A user can also type into the editor of Pi's terminal and press Enter or Tab,
+ * and two steps read the line left in the editor and the menu under it.
+ *
  * A `Given` command is setup and must succeed, unless its text says it
  * failed, warned, or did not fail.
  * A `When` command is the action under test, and its result is kept on the
@@ -432,6 +435,7 @@ function terminalPrompt(world: ScenarioWorld): { text: string; menu: readonly st
   );
   const below = lines.slice(bottom + 1);
   const menuEnd = below.findIndex((line) => !/^(?:→| ) \S/u.test(line));
+  assert.ok(menuEnd !== -1, `pi's terminal shows no row under the menu:\n${lines.join("\n")}`);
   return {
     text: lines
       .slice(top + 1, bottom)
