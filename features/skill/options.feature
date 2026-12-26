@@ -445,3 +445,161 @@ Feature: Skill options
       | needs reload | false                                                                                                                                                     |
       | message      | Shell command failed for pattern "!`printf ${user_config.word}; exit 3`": its output is not shown, because the command holds the value of a plugin option |
       | usage        |                                                                                                                                                           |
+
+  Scenario: A typed skill keeps the value of the last load until the next reload (D-PO2-01)
+    Given pi runs with the scripted model
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {
+        "name": "demo",
+        "version": "1.0.0",
+        "userConfig": {
+          "team": { "type": "string", "title": "Team", "description": "The team.", "required": false }
+        }
+      }
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has the skill "options" with this skill file:
+      """
+      ---
+      name: options
+      description: Reports an option.
+      ---
+
+      Team: ${user_config.team}
+      """
+    Given a config in scope user and layer base, with this text:
+      """
+      {
+        "pluginConfigs": { "demo@fixtures": { "options": { "team": "core" } } }
+      }
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply  |
+      | Noted. |
+      | Noted. |
+      | Noted. |
+    When the user prompts "/skill:demo-options"
+    Then the model receives these calls:
+      | call | role | text                                                                                                                                                                                                                                             |
+      | 1    | user | <skill name="demo-options" location="{project dir}/.pi/pi-claude-marketplace/resources/skills/demo-options/SKILL.md">\nReferences are relative to {project dir}/.pi/pi-claude-marketplace/resources/skills/demo-options.\n\nTeam: core\n</skill> |
+    When the user runs "/claude:plugin configure demo@fixtures team=blue"
+    Then the result has these fields:
+      | kind         | cascade |
+      | severity     | info    |
+      | needs reload | true    |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id            | name | status     | reasons | version | scope   |
+      | fixtures         | project           | demo@fixtures | demo | configured |         | 1.0.0   | project |
+    When the user prompts "/skill:demo-options again"
+    Then the model receives these calls:
+      | call | role      | text                                                                                                                                                                                                                                                                 |
+      | 2    | user      | <skill name="demo-options" location="{project dir}/.pi/pi-claude-marketplace/resources/skills/demo-options/SKILL.md">\nReferences are relative to {project dir}/.pi/pi-claude-marketplace/resources/skills/demo-options.\n\nTeam: core\n</skill>                     |
+      | 2    | assistant | Noted.                                                                                                                                                                                                                                                               |
+      | 2    | user      | <skill name="demo-options" location="{project dir}/.pi/pi-claude-marketplace/resources/skills/demo-options/SKILL.md">\nReferences are relative to {project dir}/.pi/pi-claude-marketplace/resources/skills/demo-options.\n\nTeam: core\n\nARGUMENTS: again\n</skill> |
+    When the user reloads pi
+    When the user prompts "/skill:demo-options at last"
+    Then the model receives these calls:
+      | call | role      | text                                                                                                                                                                                                                                                                   |
+      | 3    | user      | <skill name="demo-options" location="{project dir}/.pi/pi-claude-marketplace/resources/skills/demo-options/SKILL.md">\nReferences are relative to {project dir}/.pi/pi-claude-marketplace/resources/skills/demo-options.\n\nTeam: core\n</skill>                       |
+      | 3    | assistant | Noted.                                                                                                                                                                                                                                                                 |
+      | 3    | user      | <skill name="demo-options" location="{project dir}/.pi/pi-claude-marketplace/resources/skills/demo-options/SKILL.md">\nReferences are relative to {project dir}/.pi/pi-claude-marketplace/resources/skills/demo-options.\n\nTeam: core\n\nARGUMENTS: again\n</skill>   |
+      | 3    | assistant | Noted.                                                                                                                                                                                                                                                                 |
+      | 3    | user      | <skill name="demo-options" location="{project dir}/.pi/pi-claude-marketplace/resources/skills/demo-options/SKILL.md">\nReferences are relative to {project dir}/.pi/pi-claude-marketplace/resources/skills/demo-options.\n\nTeam: blue\n\nARGUMENTS: at last\n</skill> |
+
+  Scenario: A skill of a plugin that was reinstalled in this session gets the value of that moment (D-PO2-01)
+    Given pi runs with the scripted model
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {
+        "name": "demo",
+        "version": "1.0.0",
+        "userConfig": {
+          "team": { "type": "string", "title": "Team", "description": "The team.", "required": false }
+        }
+      }
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has the skill "options" with this skill file:
+      """
+      ---
+      name: options
+      description: Reports an option.
+      ---
+
+      Team: ${user_config.team}
+      """
+    Given a config in scope user and layer base, with this text:
+      """
+      {
+        "pluginConfigs": { "demo@fixtures": { "options": { "team": "core" } } }
+      }
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply  |
+      | Noted. |
+    Given the user has run "/claude:plugin configure demo@fixtures team=blue", which did not fail
+    Given the user has run "/claude:plugin reinstall demo@fixtures --scope project", which did not fail
+    When the user prompts "/skill:demo-options"
+    Then the model receives these calls:
+      | call | role | text                                                                                                                                                                                                                                             |
+      | 1    | user | <skill name="demo-options" location="{project dir}/.pi/pi-claude-marketplace/resources/skills/demo-options/SKILL.md">\nReferences are relative to {project dir}/.pi/pi-claude-marketplace/resources/skills/demo-options.\n\nTeam: blue\n</skill> |
+
+  Scenario: A file that a saved value mentions is attached, and the value stays as text (D-PO2-04)
+    Given pi runs with the scripted model
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {
+        "name": "demo",
+        "version": "1.0.0",
+        "userConfig": {
+          "note": { "type": "string", "title": "Note", "description": "A note.", "required": false }
+        }
+      }
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has the skill "options" with this skill file:
+      """
+      ---
+      name: options
+      description: Reports an option.
+      ---
+
+      Follow ${user_config.note}
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has the file "notes.md" with this text:
+      """
+      Check the spelling.
+      """
+    Given a config in scope user and layer base, with this text:
+      """
+      {
+        "pluginConfigs": { "demo@fixtures": { "options": { "note": "none" } } }
+      }
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the user has run "/claude:plugin configure demo@fixtures note=@{home}/marketplaces/fixtures/plugins/demo/notes.md", which did not fail
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply  |
+      | Noted. |
+    When the user prompts "/skill:demo-options"
+    Then the model receives these calls:
+      | call | role | text                                                                                                                                                                                                                                                                                                                                                                                               |
+      | 1    | user | <skill name="demo-options" location="{project dir}/.pi/pi-claude-marketplace/resources/skills/demo-options/SKILL.md">\nReferences are relative to {project dir}/.pi/pi-claude-marketplace/resources/skills/demo-options.\n\nFollow @{home}/marketplaces/fixtures/plugins/demo/notes.md\n\n<file name="{home}/marketplaces/fixtures/plugins/demo/notes.md">\nCheck the spelling.\n</file>\n</skill> |

@@ -8,7 +8,8 @@
 //    (D-PO2-03).
 // 3. The values take the place of the marks, so nothing in a value ran, and no
 //    command output is filled.
-// 4. The files that the body mentions follow the text (D-PG11-02).
+// 4. The files that the body and the values in it mention follow the text
+//    (D-PG11-02, D-PO2-04).
 //
 // D-PO2-07: `isStartRefusal` names every error that stops a start with a
 // message for the user. Any other error is a fault of the extension.
@@ -108,7 +109,12 @@ export async function renderTypedContent(
     marks,
   );
   return appendMentionedFiles(
-    { authored: content.authored, rendered: marks.fill(expanded), cwd: content.item.cwd },
+    {
+      authored: marks.mark(content.authored),
+      fill: marks.fill,
+      rendered: marks.fill(expanded),
+      cwd: content.item.cwd,
+    },
     dependencies.mentions,
   );
 }

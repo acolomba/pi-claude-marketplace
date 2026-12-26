@@ -252,7 +252,7 @@ function applyMcpAdapterEnvFrom(readCwd: () => string): void {
 }
 
 /**
- * D-PG10-23: runs one apply of the plugin option variables. A throw is
+ * D-PG10-23 / D-PO2-01: runs one apply of the plugin option values. A throw is
  * debug-logged and never escapes (NFR-2).
  */
 async function applyOptionVariablesWith(apply: () => Promise<void>): Promise<void> {
@@ -584,7 +584,12 @@ export default async function claudeMarketplaceExtension(
 
     // D-PG10-23: the project scope's option variables follow the load's trust
     // answer and its scope-roots relation (ISO-04), read above.
-    await applyOptionVariablesWith(() => optionVariables.applyForLoad(event.cwd, projectLoads));
+    // D-PO2-01: skills and commands use the values of this load.
+    await applyOptionVariablesWith(async () => {
+      const { cwd } = event;
+      await optionVariables.applyForLoad(cwd, projectLoads);
+      await contentOptions.load(cwd, projectLoads);
+    });
 
     // HOOKLATESS-D1: the plugins that this load's autoapply activated run their
     // SessionStart hooks in print, json, and rpc mode, as Claude Code's headless
@@ -702,15 +707,18 @@ export default async function claudeMarketplaceExtension(
   // nothing. `Math.random` is passed by reference, not called.
   const backgroundUpdate = createBackgroundUpdate({
     gate: backgroundGate,
-    pass: createBackgroundPass({
-      pi,
-      gate: backgroundGate,
-      completionCache,
-      beginPluginUpdateRun: pluginUpdateOperations.beginPluginUpdateRun,
-      updateMarketplace,
-      installMissingDependencies,
-      runWithAbortSignal: composePackageInstallAbortScope(runWithGitAbortSignal),
-    }),
+    // D-PO2-01: a plugin that the pass updated gets the option values of that moment.
+    pass: contentOptions.followAfter(
+      createBackgroundPass({
+        pi,
+        gate: backgroundGate,
+        completionCache,
+        beginPluginUpdateRun: pluginUpdateOperations.beginPluginUpdateRun,
+        updateMarketplace,
+        installMissingDependencies,
+        runWithAbortSignal: composePackageInstallAbortScope(runWithGitAbortSignal),
+      }),
+    ),
     env: process.env,
     random: Math.random,
   });
@@ -743,14 +751,18 @@ export default async function claudeMarketplaceExtension(
       // D-PG10-11: after every command, whatever its outcome, the option
       // variables are applied again with the last load's working directory and
       // trust answer, so an install is usable before the next `/reload`.
+      // D-PO2-01: then a plugin that the command installed or changed gets the
+      // option values of that moment for its skills and commands.
       runForeground: (command) =>
-        backgroundGate.runForeground(async () => {
-          try {
-            await command();
-          } finally {
-            await applyOptionVariablesWith(optionVariables.applyAgain);
-          }
-        }),
+        backgroundGate.runForeground(
+          contentOptions.followAfter(async () => {
+            try {
+              await command();
+            } finally {
+              await applyOptionVariablesWith(optionVariables.applyAgain);
+            }
+          }),
+        ),
     },
   );
   registerClaudeMarketplaceTools(pi, completionCache);

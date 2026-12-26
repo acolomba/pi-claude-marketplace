@@ -188,10 +188,44 @@ describe("findFileMentions", () => {
       const expectedMentions = expected;
 
       // act
-      const mentions = findFileMentions(body);
+      const mentions = findFileMentions(body, (text) => text);
 
       // assert
       assert.deepStrictEqual(mentions, expectedMentions);
+    });
+  }
+
+  for (const { title, body, value, texts } of [
+    {
+      title: "at the start of a line",
+      body: "Follow:\n<m>",
+      value: "@a.md",
+      texts: ["a.md"],
+    },
+    { title: "after a blank", body: "Follow <m>", value: "@a.md", texts: ["a.md"] },
+    { title: "inside a word, which is no mention", body: "Follow x<m>", value: "@a.md", texts: [] },
+    {
+      title: "inside the author's own command, which is no mention",
+      body: "Follow !`cat <m>`",
+      value: "@a.md",
+      texts: [],
+    },
+    {
+      title: "inside a command that the value itself holds, which is plain text",
+      body: "Follow <m>",
+      value: "!`cat @a.md`",
+      texts: ["a.md"],
+    },
+  ]) {
+    test(`D-PO2-04: reads a value that names a file ${title}`, () => {
+      // act
+      const mentions = findFileMentions(body, (text) => text.replace("<m>", value));
+
+      // assert
+      assert.deepStrictEqual(
+        mentions.map(({ text }) => text),
+        texts,
+      );
     });
   }
 });

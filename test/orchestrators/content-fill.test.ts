@@ -135,6 +135,26 @@ describe("renderTypedContent", () => {
     );
     assert.deepStrictEqual(commands, ["print saved"]);
   });
+
+  test("D-PO2-04: attaches the file that a value names, and none that a typed reference names", async () => {
+    // arrange
+    const { dependencies } = recording(
+      { note: "@/work/notes.md !`touch x`" },
+      { "/work/notes.md": "Check." },
+    );
+
+    // act
+    const named = await renderTypedContent(content("Follow ${user_config.note}"), dependencies);
+    const typed = await renderTypedContent(
+      content("Follow ${user_config.note}", { authored: "Follow $ARGUMENTS" }),
+      dependencies,
+    );
+
+    // assert
+    const value = "Follow @/work/notes.md !`touch x`";
+    assert.strictEqual(named, `${value}\n\n<file name="/work/notes.md">\nCheck.\n</file>`);
+    assert.strictEqual(typed, value);
+  });
 });
 
 describe("isStartRefusal", () => {

@@ -5,7 +5,12 @@
 // joins its declared options with what the user saved. The staged file names
 // neither the plugin nor its options, so the record is the one source.
 //
-// The values come from the user scope's file for both scopes (D-PO1-01).
+// The values come from the user scope's file for both scopes (D-PO1-01). They
+// are those of the last load, as in Claude Code: a value that the user saves
+// later, by `configure` or by hand, waits for the next load. A plugin that was
+// installed, reinstalled, updated, or enabled after the load gets the values
+// of that moment. Its record's `updatedAt` tells it, and `configure` does not
+// change that field.
 //
 // D-PO2-07: a record that cannot be read or found stops the start, because
 // nobody knows then which value an option has, or whether it is sensitive. No
@@ -21,7 +26,9 @@ import { ContentOptionsUnavailableError } from "../shared/errors-bridges.ts";
 import { recordedPlugins } from "./skill-hooks.ts";
 
 import type { ContentOptions } from "../domain/option-fill.ts";
-import type { readSavedOptions } from "../persistence/saved-options.ts";
+import type { SavedPluginOptions } from "../domain/option-values.ts";
+import type { ScopedLocations } from "../persistence/locations.ts";
+import type { readSavedOptions, SavedOptions } from "../persistence/saved-options.ts";
 import type { ExtensionState, loadState, PluginInstallRecord } from "../persistence/state-io.ts";
 import type { Scope } from "../shared/types.ts";
 
@@ -39,7 +46,23 @@ export interface ContentItem {
 /** The option values that content uses, for one load of the extension. */
 export interface ContentOptionsHolder {
   /**
-   * The options of the enabled plugin that owns `item`.
+   * Takes the values of a load for the enabled plugins of the user scope, and
+   * of the project scope at `cwd` when `projectLoads` is true, and drops those
+   * of every other scope. A scope that cannot be read keeps what is held.
+   * Never rejects.
+   */
+  readonly load: (cwd: string, projectLoads: boolean) => Promise<void>;
+  /**
+   * Gives `run` with a second step: after it, also when it failed, each plugin
+   * of the last load's scopes that it added or changed gets the values of that
+   * moment. The result fails only when `run` fails.
+   */
+  readonly followAfter: <Args extends readonly unknown[]>(
+    run: (...args: Args) => Promise<void>,
+  ) => (...args: Args) => Promise<void>;
+  /**
+   * The options of the enabled plugin that owns `item`, with the held values,
+   * or with those of this moment when nothing current is held.
    *
    * @throws ContentOptionsUnavailableError when no record gives them.
    */
@@ -60,6 +83,17 @@ interface EnabledPlugin {
   readonly record: PluginInstallRecord;
 }
 
+/** The saved values of one plugin, and the `updatedAt` of the record that they belong to. */
+interface HeldValues {
+  readonly updatedAt: string;
+  readonly saved: SavedPluginOptions;
+}
+
+/** The held values of one scope, by plugin id. */
+type HeldScope = ReadonlyMap<string, HeldValues>;
+
+const NOTHING_HELD: HeldScope = new Map();
+
 /**
  * The enabled plugins of `state`. The scope that a marketplace record holds is
  * not tested, because a store that both scopes share is read as the user
@@ -74,14 +108,79 @@ function enabledPlugins(state: ExtensionState): readonly EnabledPlugin[] {
     }));
 }
 
+/** The values that `held` has for `plugin`, or `undefined` when they are of another install. */
+function currentValues(held: HeldScope, { id, record }: EnabledPlugin): HeldValues | undefined {
+  const values = held.get(id);
+  return values?.updatedAt === record.updatedAt ? values : undefined;
+}
+
+/** A name for a failure that holds no path and no value (D-PO1-09). */
+function failureName(error: unknown): string {
+  return error instanceof Error ? error.name : typeof error;
+}
+
+function logUnreadable(scope: Scope, error: unknown): void {
+  hookDebugLog(`content options: the ${scope} scope can't be read: ${failureName(error)}`, "env");
+}
+
 /** Makes the holder of one load of the extension. It reads nothing here. */
 export function createContentOptions(deps: ContentOptionsDependencies): ContentOptionsHolder {
-  async function stateOf(item: ContentItem): Promise<ExtensionState> {
+  // By the scope's extension root.
+  let held: ReadonlyMap<string, HeldScope> = new Map();
+  let loadedScopes: readonly ScopedLocations[] = [];
+
+  function hold(extensionRoot: string, values: HeldScope): void {
+    held = new Map([...held, [extensionRoot, values]]);
+  }
+
+  // The user scope ignores the working directory (`getAgentDir()`), so
+  // `homedir()` stands in for it.
+  function readSaved(): Promise<SavedOptions> {
+    return deps.readSavedOptions(locationsFor("user", homedir()));
+  }
+
+  async function valuesNow(
+    { id, record }: EnabledPlugin,
+    saved: () => Promise<SavedOptions>,
+  ): Promise<HeldValues> {
+    return { updatedAt: record.updatedAt, saved: (await saved()).of(id) };
+  }
+
+  async function holdScope(
+    { scope, extensionRoot }: ScopedLocations,
+    known: HeldScope,
+    saved: () => Promise<SavedOptions>,
+  ): Promise<void> {
     try {
-      return await deps.loadState(locationsFor(item.scope, item.cwd).extensionRoot);
+      const plugins = enabledPlugins(await deps.loadState(extensionRoot));
+      const values = await Promise.all(
+        plugins.map(
+          async (plugin) =>
+            [plugin.id, currentValues(known, plugin) ?? (await valuesNow(plugin, saved))] as const,
+        ),
+      );
+      hold(extensionRoot, new Map(values));
     } catch (error) {
-      const kind = error instanceof Error ? error.name : typeof error;
-      hookDebugLog(`content options: the ${item.scope} scope can't be read: ${kind}`, "env");
+      logUnreadable(scope, error);
+    }
+  }
+
+  // Reads the store at most once, and only when a plugin is not in `known`.
+  async function holdScopes(known: (extensionRoot: string) => HeldScope): Promise<void> {
+    let store: Promise<SavedOptions> | undefined;
+    const saved = (): Promise<SavedOptions> => (store ??= readSaved());
+    await Promise.all(
+      loadedScopes.map((locations) => holdScope(locations, known(locations.extensionRoot), saved)),
+    );
+  }
+
+  const heldIn = (extensionRoot: string): HeldScope => held.get(extensionRoot) ?? NOTHING_HELD;
+
+  async function stateOf(item: ContentItem, extensionRoot: string): Promise<ExtensionState> {
+    try {
+      return await deps.loadState(extensionRoot);
+    } catch (error) {
+      logUnreadable(item.scope, error);
       throw new ContentOptionsUnavailableError(
         item.name,
         `state.json of the ${item.scope} scope can't be read.`,
@@ -89,22 +188,48 @@ export function createContentOptions(deps: ContentOptionsDependencies): ContentO
     }
   }
 
-  return {
-    async optionsOf(item) {
-      const owner = enabledPlugins(await stateOf(item)).find(({ record }) =>
-        record.resources[item.kind].includes(item.name),
+  async function ownerOf(item: ContentItem, extensionRoot: string): Promise<EnabledPlugin> {
+    const owner = enabledPlugins(await stateOf(item, extensionRoot)).find(({ record }) =>
+      record.resources[item.kind].includes(item.name),
+    );
+    if (owner === undefined) {
+      throw new ContentOptionsUnavailableError(
+        item.name,
+        `no enabled plugin of the ${item.scope} scope owns it.`,
       );
-      if (owner === undefined) {
-        throw new ContentOptionsUnavailableError(
-          item.name,
-          `no enabled plugin of the ${item.scope} scope owns it.`,
-        );
-      }
+    }
 
-      // The user scope ignores the working directory (`getAgentDir()`), so
-      // `homedir()` stands in for it.
-      const saved = await deps.readSavedOptions(locationsFor("user", homedir()));
-      return { plugin: owner.id, options: recordedOptionsOf(owner.record, saved.of(owner.id)) };
+    return owner;
+  }
+
+  return {
+    load: async (cwd, projectLoads) => {
+      loadedScopes = [
+        locationsFor("user", cwd),
+        ...(projectLoads ? [locationsFor("project", cwd)] : []),
+      ];
+      const roots = new Set(loadedScopes.map(({ extensionRoot }) => extensionRoot));
+      held = new Map([...held].filter(([extensionRoot]) => roots.has(extensionRoot)));
+      await holdScopes(() => NOTHING_HELD);
+    },
+
+    followAfter:
+      (run) =>
+      async (...args) => {
+        try {
+          await run(...args);
+        } finally {
+          await holdScopes(heldIn);
+        }
+      },
+
+    optionsOf: async (item) => {
+      const { extensionRoot } = locationsFor(item.scope, item.cwd);
+      const owner = await ownerOf(item, extensionRoot);
+      const values =
+        currentValues(heldIn(extensionRoot), owner) ?? (await valuesNow(owner, readSaved));
+      hold(extensionRoot, new Map([...heldIn(extensionRoot), [owner.id, values]]));
+      return { plugin: owner.id, options: recordedOptionsOf(owner.record, values.saved) };
     },
   };
 }
