@@ -11,6 +11,7 @@ import {
   reportRefusedMarketplaces,
   reportUnreadableDeclarer,
   reportUnreadableOptions,
+  unreadableOptionsCause,
 } from "../../../extensions/pi-claude-marketplace/orchestrators/reconcile/delisted-plugins.ts";
 import { STATE_SCHEMA_VERSION } from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
 
@@ -589,5 +590,22 @@ describe("reportUnreadableOptions", () => {
 
     // assert
     assert.deepStrictEqual(outcomes, []);
+  });
+});
+
+describe("unreadableOptionsCause", () => {
+  test("D-PG10-25: names the record, the parse failure, and the two commands that restore it", () => {
+    // act
+    const cause = unreadableOptionsCause("demo@mp", "user", "userConfig is not an object");
+
+    // assert
+    assert.deepStrictEqual(
+      cause,
+      new Error(
+        "The plugin options in the install record of demo@mp do not parse " +
+          "(userConfig is not an object). Run /claude:plugin disable demo@mp --scope user " +
+          "and then /claude:plugin enable demo@mp --scope user to restore them.",
+      ),
+    );
   });
 });

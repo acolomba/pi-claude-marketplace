@@ -88,6 +88,8 @@ export interface SubcommandHandlers {
   // D-54-01 / ENBL-01..04: enable/disable commands.
   enable: SubcommandHandler;
   disable: SubcommandHandler;
+  // D-PO1-07: `/claude:plugin configure` saves option values of a plugin.
+  configure: SubcommandHandler;
   import: SubcommandHandler;
   marketplaceAdd: SubcommandHandler;
   marketplaceRemove: SubcommandHandler;
@@ -125,6 +127,7 @@ export const TOP_LEVEL_SUBCOMMANDS = [
   "autoapply",
   "enable",
   "disable",
+  "configure",
   "import",
   "browse",
   "reload",
@@ -176,7 +179,7 @@ const MARKETPLACE_SPELLINGS = MARKETPLACE_VERB_ROWS.flatMap(([verb, { alias }]) 
 // RELOADCMD-D1: the top-level spellings and lines before `reload`, which a
 // host that takes no later commands leaves out of its usage.
 const SPELLINGS_BEFORE_RELOAD =
-  "bootstrap|install|uninstall|prune|update|fetch|reinstall|list|ls|info|search|pending|apply|reset|autoapply|enable|disable|import|browse";
+  "bootstrap|install|uninstall|prune|update|fetch|reinstall|list|ls|info|search|pending|apply|reset|autoapply|enable|disable|configure|import|browse";
 
 const USAGE_LINES_BEFORE_RELOAD = [
   "  bootstrap                                          add anthropics/claude-plugins-official to user scope",
@@ -195,6 +198,7 @@ const USAGE_LINES_BEFORE_RELOAD = [
   "  autoapply [on|off] [--scope user|project] [--local]",
   "  enable <plugin>@<marketplace> [--scope user|project] [--local]",
   "  disable <plugin>@<marketplace> [--scope user|project] [--local]",
+  "  configure <plugin>@<marketplace> KEY=VALUE [KEY=VALUE ...]",
   "  import [--scope user|project]",
   "  browse",
 ];
@@ -281,6 +285,7 @@ export type CommandId =
   | "plugin autoapply"
   | "plugin enable"
   | "plugin disable"
+  | "plugin configure"
   | "plugin import"
   | "plugin browse"
   | "plugin reload"
@@ -345,6 +350,7 @@ const TOP_LEVEL_VERB_ROUTES: ReadonlyMap<string, VerbRoute> = new Map([
   ["autoapply", { commandId: "plugin autoapply", handler: "autoapply" }],
   ["enable", { commandId: "plugin enable", handler: "enable" }],
   ["disable", { commandId: "plugin disable", handler: "disable" }],
+  ["configure", { commandId: "plugin configure", handler: "configure" }],
   ["import", { commandId: "plugin import", handler: "import" }],
   ["browse", { commandId: "plugin browse", handler: "browse" }],
   ["reload", { commandId: "plugin reload", handler: "reload" }],

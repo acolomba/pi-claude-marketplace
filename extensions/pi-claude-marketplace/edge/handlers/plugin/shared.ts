@@ -27,7 +27,8 @@ export interface ParsedPluginMarketplaceRef extends PluginMarketplaceRef {
   readonly scope?: Scope;
 }
 
-function splitPluginMarketplaceRef(ref: string): PluginMarketplaceRef | undefined {
+/** Splits a reference at its first `@`, or answers nothing when a half is absent or blank. */
+export function splitPluginMarketplaceRef(ref: string): PluginMarketplaceRef | undefined {
   const atIdx = ref.indexOf("@");
   if (atIdx < 0) {
     return undefined;

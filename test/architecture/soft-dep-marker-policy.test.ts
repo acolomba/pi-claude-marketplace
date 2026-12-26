@@ -45,6 +45,7 @@ import {
 import { MARKETPLACE_LIST_CONTEXT } from "../../extensions/pi-claude-marketplace/orchestrators/marketplace/list.messaging.ts";
 import { REMOVE_CONTEXT } from "../../extensions/pi-claude-marketplace/orchestrators/marketplace/remove.messaging.ts";
 import { UPDATE_CONTEXT as MARKETPLACE_UPDATE_CONTEXT } from "../../extensions/pi-claude-marketplace/orchestrators/marketplace/update.messaging.ts";
+import { CONFIGURE_CONTEXT } from "../../extensions/pi-claude-marketplace/orchestrators/plugin/configure.messaging.ts";
 import {
   DISABLE_CONTEXT,
   ENABLE_CONTEXT,
@@ -81,6 +82,7 @@ const DECLARED_MARKERS = {
   "UPDATE_CONTEXT (plugin/update.messaging.ts)": PLUGIN_UPDATE_CONTEXT.rowPolicies,
   "ENABLE_CONTEXT (plugin/enable-disable.messaging.ts)": ENABLE_CONTEXT.rowPolicies,
   "DISABLE_CONTEXT (plugin/enable-disable.messaging.ts)": DISABLE_CONTEXT.rowPolicies,
+  "CONFIGURE_CONTEXT (plugin/configure.messaging.ts)": CONFIGURE_CONTEXT.rowPolicies,
   "REINSTALL_CONTEXT (plugin/reinstall.messaging.ts)": REINSTALL_CONTEXT.rowPolicies,
   "UNINSTALL_CONTEXT (plugin/uninstall.messaging.ts)": UNINSTALL_CONTEXT.rowPolicies,
   "PLUGIN_INFO_CONTEXT (plugin/info.messaging.ts)": PLUGIN_INFO_CONTEXT.rowPolicies,
@@ -176,6 +178,13 @@ const MARKER_POLICY_TABLE = [
     markers: {
       disabled: { markers: false, contentReasons: true },
       skipped: { markers: false, contentReasons: true },
+      failed: { markers: false, contentReasons: true },
+    },
+  },
+  {
+    name: "CONFIGURE_CONTEXT (plugin/configure.messaging.ts)",
+    markers: {
+      configured: { markers: false, contentReasons: true },
       failed: { markers: false, contentReasons: true },
     },
   },

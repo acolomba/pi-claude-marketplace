@@ -57,6 +57,7 @@ const CLASS_OF = {
   "plugin autoapply": "conditionally read-only",
   "plugin enable": "writing",
   "plugin disable": "writing",
+  "plugin configure": "writing",
   "plugin import": "writing",
   "plugin browse": "writing",
   "plugin reload": "ungated",

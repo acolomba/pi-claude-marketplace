@@ -146,7 +146,7 @@ type PiRegistrar = Omit<ExtensionAPI, "registerTool"> & {
 
 // RELOADCMD-D1: the usage of a host that takes later commands lists reload.
 const EXPECTED_SESSIONFUL_USAGE =
-  "Usage: /claude:plugin <bootstrap|install|uninstall|prune|update|fetch|reinstall|list|ls|info|search|pending|apply|reset|autoapply|enable|disable|import|browse|reload|marketplace|market|help> ...\n" +
+  "Usage: /claude:plugin <bootstrap|install|uninstall|prune|update|fetch|reinstall|list|ls|info|search|pending|apply|reset|autoapply|enable|disable|configure|import|browse|reload|marketplace|market|help> ...\n" +
   "  bootstrap                                          add anthropics/claude-plugins-official to user scope\n" +
   "  install <plugin>@<marketplace> [--scope user|project]\n" +
   "  uninstall <plugin>@<marketplace> [--scope user|project] [--keep-data] [--local] [--prune]\n" +
@@ -163,6 +163,7 @@ const EXPECTED_SESSIONFUL_USAGE =
   "  autoapply [on|off] [--scope user|project] [--local]\n" +
   "  enable <plugin>@<marketplace> [--scope user|project] [--local]\n" +
   "  disable <plugin>@<marketplace> [--scope user|project] [--local]\n" +
+  "  configure <plugin>@<marketplace> KEY=VALUE [KEY=VALUE ...]\n" +
   "  import [--scope user|project]\n" +
   "  browse\n" +
   "  reload                                             activate pending plugin changes in the current session\n" +
@@ -171,7 +172,7 @@ const EXPECTED_SESSIONFUL_USAGE =
 
 // RELOADCMD-D1: the usage of a host that takes no later commands.
 const EXPECTED_ONE_SHOT_USAGE =
-  "Usage: /claude:plugin <bootstrap|install|uninstall|prune|update|fetch|reinstall|list|ls|info|search|pending|apply|reset|autoapply|enable|disable|import|browse|marketplace|market|help> ...\n" +
+  "Usage: /claude:plugin <bootstrap|install|uninstall|prune|update|fetch|reinstall|list|ls|info|search|pending|apply|reset|autoapply|enable|disable|configure|import|browse|marketplace|market|help> ...\n" +
   "  bootstrap                                          add anthropics/claude-plugins-official to user scope\n" +
   "  install <plugin>@<marketplace> [--scope user|project]\n" +
   "  uninstall <plugin>@<marketplace> [--scope user|project] [--keep-data] [--local] [--prune]\n" +
@@ -188,6 +189,7 @@ const EXPECTED_ONE_SHOT_USAGE =
   "  autoapply [on|off] [--scope user|project] [--local]\n" +
   "  enable <plugin>@<marketplace> [--scope user|project] [--local]\n" +
   "  disable <plugin>@<marketplace> [--scope user|project] [--local]\n" +
+  "  configure <plugin>@<marketplace> KEY=VALUE [KEY=VALUE ...]\n" +
   "  import [--scope user|project]\n" +
   "  browse\n" +
   "  marketplace <add|remove|rm|list|ls|info|update|autoupdate|noautoupdate> ...   (alias: market)\n" +
@@ -3726,7 +3728,14 @@ describe("registerClaudeMarketplaceTools", () => {
  * Verbs that reject `--scope` itself, so the empty-scope rejection below has no
  * valid spelling to exercise on them.
  */
-const SCOPELESS_VERBS = new Set(["bootstrap", "browse", "reload", "help", "marketplace help"]);
+const SCOPELESS_VERBS = new Set([
+  "bootstrap",
+  "configure",
+  "browse",
+  "reload",
+  "help",
+  "marketplace help",
+]);
 
 // ISO-03, GEN-03: help and reload run with no gate check, so they read no
 // working directory. Every other verb's scope-roots check reads it once before
@@ -3834,6 +3843,17 @@ const COMMAND_ARGUMENT_CASES = [
     verb: "disable",
     operand: "alpha@official",
     usage: "disable <plugin>@<marketplace> [--scope user|project] [--local]",
+  },
+  {
+    // D-PO1-09: configure repeats no argument, so its sentences are its own.
+    verb: "configure",
+    operand: "alpha@official mode=slow",
+    usage: "configure <plugin>@<marketplace> KEY=VALUE [KEY=VALUE ...]",
+    surplus:
+      "Each argument after the plugin reference must be a KEY=VALUE pair. " +
+      "Put quotes around a value with spaces.",
+    unknown:
+      "configure takes no flags. Put the plugin reference first, then one or more KEY=VALUE pairs.",
   },
   {
     verb: "import",

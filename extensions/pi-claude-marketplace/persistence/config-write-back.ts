@@ -30,7 +30,9 @@
 // for the schemaVersion-1 config family. Future schema versions land in a
 // successor file, not by bumping this literal.
 
-import { ownValue } from "../shared/own-key.ts";
+import { basename } from "node:path";
+
+import { ownValue, setOwn } from "../shared/own-key.ts";
 
 import {
   saveConfig,
@@ -38,6 +40,8 @@ import {
   type PluginConfigEntry,
   type ScopeConfig,
 } from "./config-io.ts";
+
+import type { OptionValue } from "../domain/option-values.ts";
 
 /**
  * Write a marketplace entry by entry-level patch. The `patch` is spread into
@@ -131,6 +135,57 @@ export async function writePluginConfigEntry(
     schemaVersion: 1,
     plugins: { ...current.plugins, [key]: merged },
   };
+  await saveConfig(targetConfigPath, patched, scopeRoot);
+}
+
+/** A copy of the object under `key`, empty when the key is absent. Any other value is refused. */
+function objectMember(
+  parent: Readonly<Record<string, unknown>>,
+  key: string,
+  subject: string,
+): Record<string, unknown> {
+  const member = ownValue(parent, key);
+  if (member === undefined) {
+    return {};
+  }
+
+  if (typeof member !== "object" || member === null || Array.isArray(member)) {
+    throw new TypeError(`${subject} is not an object`);
+  }
+
+  return { ...member };
+}
+
+/**
+ * D-PO1-01: sets the given option values of one plugin under `pluginConfigs`.
+ * Every other member of the file, of the plugin's entry, and of its options
+ * stays, and a key that stands there keeps its place. A level that is no
+ * object is the user's own text, so it throws and nothing is written. The
+ * error names the member and no value (D-PO1-09).
+ */
+export async function writePluginOptions(
+  current: ScopeConfig,
+  targetConfigPath: string,
+  scopeRoot: string,
+  pluginId: string,
+  values: ReadonlyMap<string, OptionValue>,
+): Promise<void> {
+  const file = basename(targetConfigPath);
+  const patched: Record<string, unknown> = { ...current, schemaVersion: 1 };
+  const configs = objectMember(patched, "pluginConfigs", `"pluginConfigs" in ${file}`);
+  const entry = objectMember(
+    configs,
+    pluginId,
+    `the entry "${pluginId}" of "pluginConfigs" in ${file}`,
+  );
+  const options = objectMember(entry, "options", `"options" of "${pluginId}" in ${file}`);
+  for (const [key, value] of values) {
+    setOwn(options, key, value);
+  }
+
+  setOwn<unknown>(entry, "options", options);
+  setOwn<unknown>(configs, pluginId, entry);
+  setOwn<unknown>(patched, "pluginConfigs", configs);
   await saveConfig(targetConfigPath, patched, scopeRoot);
 }
 
