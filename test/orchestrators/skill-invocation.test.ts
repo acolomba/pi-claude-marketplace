@@ -3,6 +3,8 @@ import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { describe, test } from "node:test";
 
+import { resolveOptions } from "../../extensions/pi-claude-marketplace/domain/user-config.ts";
+import { createContentStartDependencies } from "../../extensions/pi-claude-marketplace/orchestrators/content-fill.ts";
 import {
   fillSkillRead,
   invokeBridgedSkill,
@@ -15,9 +17,11 @@ import { parseFrontmatter } from "../../extensions/pi-claude-marketplace/platfor
 import { captureDebugLog } from "../platform/debug-log-capture.ts";
 import { createHermeticEnvironment } from "../platform/hermetic-environment.ts";
 
+import type { ContentOptions } from "../../extensions/pi-claude-marketplace/domain/option-fill.ts";
+import type { ContentStartDependencies } from "../../extensions/pi-claude-marketplace/orchestrators/content-fill.ts";
+import type { ContentItem } from "../../extensions/pi-claude-marketplace/orchestrators/content-options.ts";
 import type { MentionFileReader } from "../../extensions/pi-claude-marketplace/orchestrators/mention-attachments.ts";
 import type {
-  SkillInvocationDependencies,
   SkillInvocationRequest,
   SkillReadRequest,
 } from "../../extensions/pi-claude-marketplace/orchestrators/skill-invocation.ts";
@@ -108,12 +112,12 @@ function recordingMentions(files: Readonly<Record<string, string>> = {}): {
 
 /**
  * Reads only the named files; any other read fails the case, and a shell run
- * fails it too. The mention reader holds no file unless a case passes one.
+ * and a read of the option values fail it too. The mention reader holds no file unless a case passes one.
  */
 function dependencies(
   files: Readonly<Record<string, string>>,
   mentions: MentionFileReader = recordingMentions().reader,
-): SkillInvocationDependencies {
+): ContentStartDependencies {
   return {
     getAgentDir: () => AGENT_DIR,
     readFile: (file) => {
@@ -125,6 +129,9 @@ function dependencies(
     host,
     runShell: () => Promise.reject(new Error("a body without a ! command must not run a shell")),
     mentions,
+    optionsOf: () =>
+      Promise.reject(new Error("a body that names no option must not read the options")),
+    token: () => "0f0f",
   };
 }
 
@@ -671,10 +678,13 @@ describe("invokeBridgedSkill", () => {
     const file = path.join(skillDir, "SKILL.md");
     await mkdir(skillDir, { recursive: true });
     await writeFile(file, skillFile("Greet $0."), "utf8");
+    const optionsOf = (): Promise<never> =>
+      Promise.reject(new Error("a body that names no option must not read the options"));
 
     // act
     const outcome = await invokeBridgedSkill(
       request({ commands: [skillCommand("skill:demo-greet", file)], cwd }),
+      createContentStartDependencies(optionsOf),
     );
 
     // assert
@@ -690,7 +700,7 @@ describe("invokeBridgedSkill", () => {
   /** A shell that records each request and answers with `result`. */
   function recordingShell(result: PromptShellResult): {
     readonly requests: PromptShellRequest[];
-    readonly runShell: SkillInvocationDependencies["runShell"];
+    readonly runShell: ContentStartDependencies["runShell"];
   } {
     const requests: PromptShellRequest[] = [];
     return {
@@ -813,6 +823,86 @@ describe("invokeBridgedSkill", () => {
       message:
         "This skill, command or hook and the arguments filled into it add up to more than " +
         "4,000,000 characters. Use shorter arguments or fewer placeholders such as $ARGUMENTS.",
+    });
+  });
+
+  /** An option read that records each item it is asked for and answers with `word` saved as `value`. */
+  function recordingOptions(value: string): {
+    readonly asked: ContentItem[];
+    readonly optionsOf: ContentStartDependencies["optionsOf"];
+  } {
+    const asked: ContentItem[] = [];
+    const options: ContentOptions = {
+      plugin: "demo@catalog",
+      options: resolveOptions(
+        { word: { type: "string", title: "Word", description: "A word.", required: false } },
+        { kind: "values", values: new Map([["word", value]]) },
+      ),
+    };
+    return {
+      asked,
+      optionsOf: (item) => {
+        asked.push(item);
+        return Promise.resolve(options);
+      },
+    };
+  }
+
+  for (const { scope, file, baseDir } of [
+    { scope: "project", file: PROJECT_SKILL, baseDir: PROJECT_SKILL_DIR },
+    { scope: "user", file: USER_SKILL, baseDir: USER_SKILL_DIR },
+  ] as const) {
+    test(`D-PO2-02: fills a saved value of the ${scope} scope's record into the text and its command, and adds nothing to the command's environment`, async () => {
+      // arrange
+      const files = {
+        [file]: skillFile("Word: ${user_config.word}. !`print ${user_config.word}`"),
+      };
+      const shell = recordingShell({
+        kind: "exited",
+        code: 0,
+        stdout: "printed",
+        stderr: "",
+        shell: "bash",
+      });
+      const saved = recordingOptions("$ARGUMENTS");
+
+      // act
+      const outcome = await invokeBridgedSkill(
+        request({ args: "", commands: [skillCommand("skill:demo-greet", file)] }),
+        { ...dependencies(files), runShell: shell.runShell, optionsOf: saved.optionsOf },
+      );
+
+      // assert
+      assert.deepStrictEqual(outcome, {
+        kind: "ok",
+        hooks: undefined,
+        fork: undefined,
+        settings: undefined,
+        text: block(file, baseDir, "Word: $ARGUMENTS. printed"),
+      });
+      assert.deepStrictEqual(shell.requests, [
+        { command: "print $ARGUMENTS", shell: "bash", cwd: CWD, env: { PATH: "/usr/bin" } },
+      ]);
+      assert.deepStrictEqual(saved.asked, [
+        { kind: "skills", name: "demo-greet", scope, cwd: CWD },
+      ]);
+    });
+  }
+
+  test("D-PO2-03: aborts with a message that names the option, and runs nothing, when a value cannot go into a command", async () => {
+    // arrange
+    const files = { [PROJECT_SKILL]: skillFile("!`print ${user_config.word}`") };
+    const { optionsOf } = recordingOptions("a $(b)");
+
+    // act
+    const outcome = await invokeBridgedSkill(request(), { ...dependencies(files), optionsOf });
+
+    // assert
+    assert.deepStrictEqual(outcome, {
+      kind: "abort",
+      message:
+        `Plugin option "word" can't go into a shell command, because its value holds "$(", ` +
+        "a backtick, or a line break.",
     });
   });
 
@@ -1766,7 +1856,7 @@ describe("stagedSkillStart", () => {
     test(`NFR-2: gives no start with one debug line when the read rejects with ${title}`, async (t) => {
       // arrange
       const diagnostics = captureDebugLog(t);
-      const resolved: SkillInvocationDependencies = {
+      const resolved: ContentStartDependencies = {
         ...dependencies({}),
         // eslint-disable-next-line @typescript-eslint/prefer-promise-reject-errors -- NFR-2: a rejection that is no Error
         readFile: () => Promise.reject(failure),

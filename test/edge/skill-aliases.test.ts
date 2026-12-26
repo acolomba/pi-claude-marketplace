@@ -88,6 +88,18 @@ function aliasCache(
   );
 }
 
+/** A name cache that fails the case when a table is loaded. */
+function noAliases(pi: ExtensionAPI): PluginNamesCache {
+  return aliasCache(pi, () => {
+    throw new Error("this input must not load skill aliases");
+  });
+}
+
+/** An invocation that fails the case. */
+function noInvocation(): Promise<SkillInvocationOutcome> {
+  return Promise.reject(new Error("this input must not invoke a skill"));
+}
+
 const NO_MENU: AliasMenuText = { description: undefined, argumentHint: undefined };
 
 /** The alias target of the bridged skill `generatedName`, with the menu text `menu`. */
@@ -1482,6 +1494,7 @@ test("leaves a command collision unchanged", () => {
     aliasCache(pi, () => {
       throw new Error("command input must not load skill state");
     }),
+    noInvocation,
   );
   const collision = input.value?.(
     { type: "input", text: "/skill-creator", source: "interactive" },
@@ -1723,6 +1736,7 @@ test("offers plugin-qualified completion without replacing native commands", asy
     noPendingStarts(),
     noForks(),
     aliasCache(pi, () => Promise.resolve(new Map([["foo:bar", skillAlias("foo-bar")]]))),
+    noInvocation,
   );
   session.value?.({ type: "session_start", reason: "startup" }, ctx);
   const suggestions = await factory
@@ -1791,6 +1805,7 @@ test("ISO-04: completes the aliases of a shared store with the project unloaded"
       trustSeen.push(projectTrusted);
       return Promise.resolve(new Map([["foo:bar", skillAlias("foo-bar")]]));
     }),
+    noInvocation,
   );
   session.value?.({ type: "session_start", reason: "startup" }, ctx);
   const suggestions = await factory
@@ -1866,6 +1881,7 @@ test("creates a plugin-qualified completion when Pi has none", async () => {
     noPendingStarts(),
     noForks(),
     aliasCache(pi, () => Promise.resolve(new Map([["foo:bar", skillAlias("foo-bar")]]))),
+    noInvocation,
   );
   session.value?.({ type: "session_start", reason: "startup" }, ctx);
   const provider = factory.value?.(base);
@@ -1930,7 +1946,7 @@ test("leaves ordinary text, arguments, file completion, and /skill: to Pi", asyn
   } satisfies AutocompleteProvider;
 
   // act
-  registerSkillAliases(pi, noPendingStarts(), noForks());
+  registerSkillAliases(pi, noPendingStarts(), noForks(), noAliases(pi), noInvocation);
   session.value?.({ type: "session_start", reason: "startup" }, ctx);
   const provider = factory.value?.(base);
   const plain = await provider?.getSuggestions(["hello"], 0, 5, {
@@ -2006,7 +2022,7 @@ test("keeps Pi's suggestions and logs when the alias table fails, then loads it 
       : Promise.resolve(new Map([["foo:bar", skillAlias("foo-bar")]]));
   };
 
-  registerSkillAliases(pi, noPendingStarts(), noForks(), aliasCache(pi, loadAliases));
+  registerSkillAliases(pi, noPendingStarts(), noForks(), aliasCache(pi, loadAliases), noInvocation);
   session.value?.({ type: "session_start", reason: "startup" }, ctx);
   const provider = factory.value?.(base);
   const options = { signal: new AbortController().signal };
@@ -2084,6 +2100,7 @@ async function aliasSuggestions(
     noPendingStarts(),
     noForks(),
     aliasCache(pi, () => Promise.resolve(aliases), notUserInvocable),
+    noInvocation,
   );
   session.value?.({ type: "session_start", reason: "startup" }, ctx);
   const suggestions = await factory

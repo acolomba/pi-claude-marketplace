@@ -1,0 +1,128 @@
+// orchestrators/content-fill.ts
+//
+// D-PO2-02: the shared order of a typed skill and a typed command, from the
+// text with its arguments to the text for the model:
+//
+// 1. Each option reference with a value becomes a mark.
+// 2. The `!` commands run. A command that holds a mark gets the value itself
+//    (D-PO2-03).
+// 3. The values take the place of the marks, so nothing in a value ran, and no
+//    command output is filled.
+// 4. The files that the body mentions follow the text (D-PG11-02).
+//
+// D-PO2-07: `isStartRefusal` names every error that stops a start with a
+// message for the user. Any other error is a fault of the extension.
+
+import { randomBytes } from "node:crypto";
+import { readFile } from "node:fs/promises";
+
+import { InvocationTooLargeError } from "../domain/argument-substitution.ts";
+import { ContextInjectionError, expandContextInjections } from "../domain/context-injection.ts";
+import { createOptionMarks, namesOption, UNMARKED } from "../domain/option-fill.ts";
+import { getAgentDir } from "../platform/pi-api.ts";
+import {
+  createPromptShellRunner,
+  NODE_PROMPT_SHELL_HOST,
+  NODE_PROMPT_SHELL_SPAWN,
+} from "../platform/prompt-shell.ts";
+import {
+  ContentOptionsUnavailableError,
+  OptionInCommandError,
+  RefusedPluginOptionError,
+  UnreadablePluginOptionsError,
+} from "../shared/errors-bridges.ts";
+
+import { appendMentionedFiles, NODE_MENTION_FILE_READER } from "./mention-attachments.ts";
+
+import type { ShellRun } from "../domain/context-injection.ts";
+import type { PromptShellHost, PromptShellRunner } from "../platform/prompt-shell.ts";
+import type { ContentItem, ContentOptionsHolder } from "./content-options.ts";
+import type { MentionFileReader } from "./mention-attachments.ts";
+
+/** The reads of a staged file, which are all that a start by the model needs. */
+export interface StagedFileReads {
+  readonly getAgentDir: () => string;
+  readonly readFile: (file: string) => Promise<string>;
+}
+
+/** The side effects of a typed start. */
+export interface ContentStartDependencies extends StagedFileReads {
+  /** The machine facts that choose a shell and give the commands their environment. */
+  readonly host: PromptShellHost;
+  readonly runShell: PromptShellRunner;
+  /** D-PG11-08: the reads of the files a typed body mentions. */
+  readonly mentions: MentionFileReader;
+  /** D-PO2-01: the option values of the plugin that owns an item. */
+  readonly optionsOf: ContentOptionsHolder["optionsOf"];
+  /** The random part of the option marks, new for each start. */
+  readonly token: () => string;
+}
+
+export const STAGED_FILES: StagedFileReads = {
+  getAgentDir,
+  readFile: (file) => readFile(file, "utf8"),
+};
+
+const TOKEN_BYTES = 16;
+
+/** The side effects of a running Pi: its agent directory, the filesystem, and this machine's shells. */
+export function createContentStartDependencies(
+  optionsOf: ContentOptionsHolder["optionsOf"],
+): ContentStartDependencies {
+  const host = NODE_PROMPT_SHELL_HOST;
+  return {
+    ...STAGED_FILES,
+    host,
+    runShell: createPromptShellRunner({ host, spawn: NODE_PROMPT_SHELL_SPAWN }),
+    mentions: NODE_MENTION_FILE_READER,
+    optionsOf,
+    token: () => randomBytes(TOKEN_BYTES).toString("hex"),
+  };
+}
+
+/** The texts of one typed start, and what runs its commands. */
+export interface TypedContent {
+  /** The body with its variables filled and no argument substituted (D-PG11-02). */
+  readonly authored: string;
+  /** The body with its variables and the typed arguments filled. */
+  readonly substituted: string;
+  readonly item: ContentItem;
+  readonly run: ShellRun;
+}
+
+/**
+ * Gives the text that the model receives for a typed start. A text that names
+ * no option reads no record and no saved value. Throws the errors that
+ * `isStartRefusal` names.
+ */
+export async function renderTypedContent(
+  content: TypedContent,
+  dependencies: Pick<ContentStartDependencies, "optionsOf" | "token" | "mentions">,
+): Promise<string> {
+  const marks = namesOption(content.substituted)
+    ? createOptionMarks(await dependencies.optionsOf(content.item), dependencies.token())
+    : UNMARKED;
+  const expanded = await expandContextInjections(
+    marks.mark(content.substituted),
+    content.run,
+    marks,
+  );
+  return appendMentionedFiles(
+    { authored: content.authored, rendered: marks.fill(expanded), cwd: content.item.cwd },
+    dependencies.mentions,
+  );
+}
+
+const START_REFUSALS = [
+  ContextInjectionError,
+  InvocationTooLargeError,
+  OptionInCommandError,
+  RefusedPluginOptionError,
+  UnreadablePluginOptionsError,
+  ContentOptionsUnavailableError,
+] as const;
+
+/** Whether `error` stops a start with a message for the user or the model (T-01-24, D-PO2-07). */
+export function isStartRefusal(error: unknown): error is Error {
+  return START_REFUSALS.some((refusal) => error instanceof refusal);
+}

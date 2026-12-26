@@ -91,11 +91,19 @@ function pathValue(vars: ClaudePluginVars, name: PathToken, matched: string): st
   return vars[TOKEN_TO_FIELD[name]] ?? matched;
 }
 
+/**
+ * What content shows for the sensitive option `key`, in Claude Code's words
+ * (D-PG10-09, D-PO2-01).
+ */
+export function sensitiveOptionText(key: string): string {
+  return `[sensitive option '${key}' not available in skill content]`;
+}
+
 // Claude Code checks the sensitive set before it looks up a value
 // (D-PG10-09) and keeps a reference with no value as written (D-PG10-08).
 function optionText(options: ClaudeContentOptions, key: string, matched: string): string {
   if (options.sensitive.has(key)) {
-    return `[sensitive option '${key}' not available in skill content]`;
+    return sensitiveOptionText(key);
   }
 
   return options.values.get(key) ?? matched;

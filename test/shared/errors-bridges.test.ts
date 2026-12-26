@@ -6,9 +6,11 @@ import {
   AgentTargetOccupiedError,
   BridgeStagingError,
   CommandNameError,
+  ContentOptionsUnavailableError,
   McpConfigFileError,
   McpServerCollisionError,
   McpServerKeyCollisionError,
+  OptionInCommandError,
   RefusedPluginOptionError,
   ShellFormOptionReferenceError,
   SkillFrontmatterNodeError,
@@ -853,6 +855,65 @@ describe("RefusedPluginOptionError", () => {
           'Plugin option "count" has no usable value. count: It takes a number between 1 and 5.',
         key: "count",
         reason,
+      },
+    );
+  });
+
+  for (const { title, reason } of [
+    { title: "a reason that ends with a period", reason: "count: It takes a number." },
+    { title: "a reason with no period", reason: "count: It takes a number" },
+  ]) {
+    test(`D-PO2-07: puts the remedies after ${title}, with one period between them`, () => {
+      // act
+      const error = new RefusedPluginOptionError("count", reason, ["Do this.", "Then that."]);
+
+      // assert
+      assert.deepStrictEqual(
+        { message: error.message, reason: error.reason },
+        {
+          message:
+            'Plugin option "count" has no usable value. count: It takes a number. Do this. Then that.',
+          reason,
+        },
+      );
+    });
+  }
+});
+
+describe("OptionInCommandError", () => {
+  test("D-PO2-03: names the option and what its value holds, and keeps the key", () => {
+    // act
+    const error = new OptionInCommandError("dir");
+
+    // assert
+    assert.ok(error instanceof Error);
+    assert.deepStrictEqual(
+      { name: error.name, message: error.message, key: error.key },
+      {
+        name: "OptionInCommandError",
+        message:
+          `Plugin option "dir" can't go into a shell command, because its value holds "$(", ` +
+          "a backtick, or a line break.",
+        key: "dir",
+      },
+    );
+  });
+});
+
+describe("ContentOptionsUnavailableError", () => {
+  test("D-PO2-07: names the skill or the command and gives the reason, and keeps both", () => {
+    // act
+    const error = new ContentOptionsUnavailableError("demo-greet", "nothing owns it.");
+
+    // assert
+    assert.ok(error instanceof Error);
+    assert.deepStrictEqual(
+      { name: error.name, message: error.message, item: error.item, reason: error.reason },
+      {
+        name: "ContentOptionsUnavailableError",
+        message: `Can't read the plugin options that "demo-greet" names: nothing owns it.`,
+        item: "demo-greet",
+        reason: "nothing owns it.",
       },
     );
   });

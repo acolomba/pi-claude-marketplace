@@ -222,6 +222,43 @@ for (const { ending, result, reason, message } of [
   });
 }
 
+test("D-PO2-03: runs the command that the marks give, and replaces the marked pattern", async () => {
+  // arrange
+  const commands: string[] = [];
+  const run = tableRun({ "cat value": "output" }, commands);
+
+  // act
+  const expanded = await expandContextInjections("Run !`cat <m>` <m>", run, {
+    command: (text) => text.replace("<m>", "value"),
+  });
+
+  // assert
+  assert.strictEqual(expanded, "Run output <m>");
+  assert.deepStrictEqual(commands, ["cat value"]);
+});
+
+test("D-PO2-03: runs no command of a text when one of them cannot be built", async () => {
+  // arrange
+  const commands: string[] = [];
+  const run = tableRun({ first: "", second: "" }, commands);
+  const refusal = new Error("this command cannot be built");
+
+  // act & assert
+  await assert.rejects(
+    expandContextInjections("!`first` !`second`", run, {
+      command: (text) => {
+        if (text === "second") {
+          throw refusal;
+        }
+
+        return text;
+      },
+    }),
+    refusal,
+  );
+  assert.deepStrictEqual(commands, []);
+});
+
 for (const { title, text, expected } of [
   {
     title: "D-PG11-02: puts one ! in place of an inline command",

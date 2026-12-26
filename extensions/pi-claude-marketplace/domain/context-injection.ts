@@ -174,14 +174,32 @@ export function withoutContextInjections(text: string): string {
   );
 }
 
+/** How the option marks of a text reach its commands (D-PO2-03). */
+export interface CommandMarks {
+  /** Gives the command to run for a command as `text` holds it. */
+  readonly command: (text: string) => string;
+}
+
+const NO_MARKS: CommandMarks = { command: (text) => text };
+
 /**
  * D-CF1-02: runs every `!` command in `text` through `run`, all at once, and
  * replaces the first remaining occurrence of each pattern with its output,
  * fenced blocks first. Rejects with a `ContextInjectionError` when a command
  * fails, is interrupted, or cannot start.
+ *
+ * D-PO2-03: every command is built through `marks` before the first one runs,
+ * so an option value that a command cannot take stops all of them.
  */
-export async function expandContextInjections(text: string, run: ShellRun): Promise<string> {
-  const injections = findInjections(text);
+export async function expandContextInjections(
+  text: string,
+  run: ShellRun,
+  marks: CommandMarks = NO_MARKS,
+): Promise<string> {
+  const injections = findInjections(text).map((injection) => ({
+    ...injection,
+    command: marks.command(injection.command),
+  }));
   const outputs = await Promise.all(injections.map((injection) => runInjection(injection, run)));
   // A replacer function keeps `$&` and similar sequences in an output literal.
   return injections.reduce(

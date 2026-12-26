@@ -1,8 +1,8 @@
 Feature: Skill options
 
-  A skill's content shows a plugin option as the plugin's manifest declares
-  it. A scripted model stands in for a real one, and a local marketplace for
-  a published one.
+  A skill's content shows a plugin option with the value that the user saved,
+  or else as the plugin's manifest declares it. A scripted model stands in
+  for a real one, and a local marketplace for a published one.
 
   Scenario Outline: A typed skill shows a plugin option by what the manifest declares for it (PG-CORE-03)
     Given pi runs with the scripted model
@@ -227,3 +227,179 @@ Feature: Skill options
     Then the result lists these plugins:
       | marketplace name | marketplace scope | id            | name | status | reasons    | scope   | from  | version | cause chain                                                                                                                                                   | cause truncated | leaks | rollback partial |
       | fixtures         | project           | demo@fixtures | demo | failed | unreadable | project | 1.0.0 | 1.1.0   | skill "demo-files" cannot be staged, because writing plugin options, paths and names into its frontmatter would change its keys, its tool limits or its agent | false           |       |                  |
+
+  Scenario: A typed skill gets a saved value letter for letter, and no command in it runs (D-PO2-02)
+    Given pi runs with the scripted model
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {
+        "name": "demo",
+        "version": "1.0.0",
+        "userConfig": {
+          "note": { "type": "string", "title": "Note", "description": "A note.", "required": false }
+        }
+      }
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has the skill "options" with this skill file:
+      """
+      ---
+      name: options
+      description: Reports an option.
+      ---
+
+      Note: ${user_config.note}
+      """
+    Given a config in scope user and layer base, with this text:
+      """
+      {
+        "pluginConfigs": { "demo@fixtures": { "options": { "note": "$ARGUMENTS $1 ${CLAUDE_PLUGIN_ROOT} !`touch option-ran`" } } }
+      }
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply  |
+      | Noted. |
+    When the user prompts "/skill:demo-options now"
+    Then the model receives these calls:
+      | call | role | text                                                                                                                                                                                                                                                                                                                  |
+      | 1    | user | <skill name="demo-options" location="{project dir}/.pi/pi-claude-marketplace/resources/skills/demo-options/SKILL.md">\nReferences are relative to {project dir}/.pi/pi-claude-marketplace/resources/skills/demo-options.\n\nNote: $ARGUMENTS $1 ${CLAUDE_PLUGIN_ROOT} !`touch option-ran`\n\nARGUMENTS: now\n</skill> |
+    Then the project has no file "option-ran"
+
+  Scenario: A command that the author writes in a skill gets the value as it is (D-PO2-03)
+    Given pi runs with the scripted model
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {
+        "name": "demo",
+        "version": "1.0.0",
+        "userConfig": {
+          "words": { "type": "string", "title": "Words", "description": "The words.", "required": false }
+        }
+      }
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has the skill "options" with this skill file:
+      """
+      ---
+      name: options
+      description: Reports an option.
+      ---
+
+      Words: !`printf '%s;' ${user_config.words}`
+      """
+    Given a config in scope user and layer base, with this text:
+      """
+      {
+        "pluginConfigs": { "demo@fixtures": { "options": { "words": "~ one two" } } }
+      }
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply  |
+      | Noted. |
+    When the user prompts "/skill:demo-options"
+    Then the model receives these calls:
+      | call | role | text                                                                                                                                                                                                                                                         |
+      | 1    | user | <skill name="demo-options" location="{project dir}/.pi/pi-claude-marketplace/resources/skills/demo-options/SKILL.md">\nReferences are relative to {project dir}/.pi/pi-claude-marketplace/resources/skills/demo-options.\n\nWords: {home};one;two;\n</skill> |
+
+  Scenario: A skill does not start when a value would put a command into the author's command (D-PO2-03)
+    Given pi runs with the scripted model
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {
+        "name": "demo",
+        "version": "1.0.0",
+        "userConfig": {
+          "dir": { "type": "string", "title": "Folder", "description": "The folder.", "required": false }
+        }
+      }
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has the skill "options" with this skill file:
+      """
+      ---
+      name: options
+      description: Reports an option.
+      ---
+
+      Files: !`ls ${user_config.dir}`
+      """
+    Given a config in scope user and layer base, with this text:
+      """
+      {
+        "pluginConfigs": { "demo@fixtures": { "options": { "dir": "$(touch option-ran)" } } }
+      }
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the user has reloaded pi
+    When the user runs "/skill:demo-options"
+    Then the result has these fields:
+      | kind         | usage-error                                                                                                   |
+      | severity     | error                                                                                                         |
+      | needs reload | false                                                                                                         |
+      | message      | Plugin option "dir" can't go into a shell command, because its value holds "$(", a backtick, or a line break. |
+      | usage        |                                                                                                               |
+    Then the project has no file "option-ran"
+
+  Scenario: A skill that names an option whose saved value does not fit does not start (D-PO2-07)
+    Given pi runs with the scripted model
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {
+        "name": "demo",
+        "version": "1.0.0",
+        "userConfig": {
+          "count": { "type": "number", "title": "Count", "description": "The count.", "min": 1, "max": 5, "required": false }
+        }
+      }
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has the skill "options" with this skill file:
+      """
+      ---
+      name: options
+      description: Reports an option.
+      ---
+
+      Count: ${user_config.count}
+      """
+    Given a config in scope user and layer base, with this text:
+      """
+      {
+        "pluginConfigs": { "demo@fixtures": { "options": { "count": 9 } } }
+      }
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    When the user reloads pi
+    Then the session reports these results:
+      | kind                      | severity | needs reload | summary                             | tally label | tally failures | tally warnings |
+      | reconcile-applied-cascade | warning  | false        | A plugin operation needs attention. | Reconcile   | 0              | 1              |
+    Then the results list these marketplaces and plugins:
+      | marketplace name | marketplace scope | id            | name | status | reasons         | scope   | cause chain                                                                                                                                | cause truncated | leaks | rollback partial |
+      | fixtures         | project           | demo@fixtures | demo | failed | invalid options | project | count: It takes a number between 1 and 5., Run /claude:plugin configure demo@fixtures KEY=VALUE to save a new value, and then run /reload. | false           |       |                  |
+    When the user runs "/skill:demo-options"
+    Then the result has these fields:
+      | kind         | usage-error                                                                                                                                                                          |
+      | severity     | error                                                                                                                                                                                |
+      | needs reload | false                                                                                                                                                                                |
+      | message      | Plugin option "count" has no usable value. count: It takes a number between 1 and 5. Run /claude:plugin configure demo@fixtures KEY=VALUE to save a new value, and then run /reload. |
+      | usage        |                                                                                                                                                                                      |

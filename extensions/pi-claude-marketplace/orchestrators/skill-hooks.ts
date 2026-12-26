@@ -151,21 +151,33 @@ function scopeOf(
   );
 }
 
+/** One plugin of a scope's records, with the marketplace that offers it. */
+export interface RecordedPlugin<Plugin> {
+  /** The marketplace's name. */
+  readonly marketplace: string;
+  /** The scope that the marketplace's record names. */
+  readonly scope: Scope;
+  /** The plugin's name in its marketplace. */
+  readonly pluginId: string;
+  readonly plugin: Plugin;
+}
+
+/** Every plugin that `state` records, in the order of its marketplaces and their plugins. */
+export function recordedPlugins<Plugin>(state: {
+  readonly marketplaces: Readonly<
+    Record<string, { readonly scope: Scope; readonly plugins: Readonly<Record<string, Plugin>> }>
+  >;
+}): readonly RecordedPlugin<Plugin>[] {
+  return Object.entries(state.marketplaces).flatMap(([marketplace, { scope, plugins }]) =>
+    Object.entries(plugins).map(([pluginId, plugin]) => ({ marketplace, scope, pluginId, plugin })),
+  );
+}
+
 /** The plugin of `scope` whose record lists `skill`, as the hooks hydrate reads a record. */
 function pluginOf(state: SkillHookState, scope: Scope, skill: string) {
-  for (const [marketplace, record] of Object.entries(state.marketplaces)) {
-    if (record.scope !== scope) {
-      continue;
-    }
-
-    for (const [pluginId, plugin] of Object.entries(record.plugins)) {
-      if (plugin.resources.skills.includes(skill)) {
-        return { marketplace, pluginId, plugin };
-      }
-    }
-  }
-
-  return undefined;
+  return recordedPlugins(state).find(
+    (owner) => owner.scope === scope && owner.plugin.resources.skills.includes(skill),
+  );
 }
 
 /**

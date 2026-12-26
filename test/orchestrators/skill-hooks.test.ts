@@ -15,6 +15,7 @@ import {
 import {
   createSkillHookSession,
   NO_SKILL_HOOK_STARTER,
+  recordedPlugins,
   skillHooksStartOf,
 } from "../../extensions/pi-claude-marketplace/orchestrators/skill-hooks.ts";
 import { captureDebugLog } from "../platform/debug-log-capture.ts";
@@ -1266,6 +1267,26 @@ describe("createSkillHookSession", () => {
     assert.deepStrictEqual(routedHooks(runtime), []);
     verify(dependencies);
     verify(ctx);
+  });
+});
+
+describe("recordedPlugins", () => {
+  test("gives every plugin with its marketplace, in the order of the records", () => {
+    // arrange
+    const marketplaces = {
+      fixtures: { scope: "user", plugins: { demo: "a", other: "b" } },
+      more: { scope: "project", plugins: { demo: "c" } },
+    } as const;
+
+    // act
+    const plugins = recordedPlugins({ marketplaces });
+
+    // assert
+    assert.deepStrictEqual(plugins, [
+      { marketplace: "fixtures", scope: "user", pluginId: "demo", plugin: "a" },
+      { marketplace: "fixtures", scope: "user", pluginId: "other", plugin: "b" },
+      { marketplace: "more", scope: "project", pluginId: "demo", plugin: "c" },
+    ]);
   });
 });
 

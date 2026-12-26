@@ -21,6 +21,8 @@ import { registerSkillAliases } from "./edge/skill-aliases.ts";
 import { registerSkillHookSession } from "./edge/skill-hooks.ts";
 import { defaultSkillReadPorts, registerSkillReadFill } from "./edge/skill-read.ts";
 import { registerTypedRefusal } from "./edge/typed-refusal.ts";
+import { createContentStartDependencies } from "./orchestrators/content-fill.ts";
+import { createContentOptions } from "./orchestrators/content-options.ts";
 import { aggregateDiscoveredResources } from "./orchestrators/discover.ts";
 import {
   isForkChild,
@@ -323,6 +325,10 @@ export default async function claudeMarketplaceExtension(
   });
   const optionSync = createOptionSync({ variables: optionVariables, env: process.env });
   await optionSync.atExtensionStart(process.cwd());
+  // D-PO2-01: one holder of the option values that content uses per extension
+  // load. Creating it reads nothing.
+  const contentOptions = createContentOptions({ loadState, readSavedOptions });
+  const contentStart = createContentStartDependencies(contentOptions.optionsOf);
   // D-RG5-07: a pi-subagents background child reads the tool limits of the
   // run that started it once, here, and only a child reads them, so a `pi`
   // that a Bash command starts ignores the variable. D-RG6-04: a fork's child
@@ -752,7 +758,7 @@ export default async function claudeMarketplaceExtension(
     runRecord,
     forks,
     pluginNames,
-    invokeBridgedSkill,
+    (request) => invokeBridgedSkill(request, contentStart),
     randomUUID,
     skillHookStarter,
   );
