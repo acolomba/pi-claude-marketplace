@@ -38,14 +38,20 @@ function entryIn(
   return marketIn(markets, plugin.marketplace, scope)?.plugins.find((p) => same(p, plugin));
 }
 
-/** The scopes that every member permits. One member has those of its own page. */
+/**
+ * The scopes that every member permits. When none does, the form still offers what
+ * the marketplaces allow, and the run says which members their scope could not install.
+ */
 export function batchScopes(
   markets: readonly MarketplaceEntry[],
   members: readonly PluginName[],
 ): readonly Scope[] {
-  const [only] = members;
-  if (only && members.length === 1) {
-    return installScopes(markets, only);
+  const permitted = members.map((p) => installScopes(markets, p));
+  const common = (["project", "user"] as const).filter((scope) =>
+    permitted.every((scopes) => scopes.includes(scope)),
+  );
+  if (common.length || members.length === 1) {
+    return common;
   }
 
   // Project takes a marketplace of User when it has none.

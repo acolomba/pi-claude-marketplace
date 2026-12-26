@@ -89,6 +89,30 @@ describe("batchScopes", () => {
       ["project", "user"],
     ],
     [
+      "a member that only the catalog of Project has",
+      [market("user", [kit]), market("project", [app, kit])],
+      [app, kit],
+      ["project"],
+    ],
+    [
+      "a member that User has installed",
+      [market("user", [plugin("app", held), kit]), market("project", [app, kit])],
+      [app, kit],
+      ["project"],
+    ],
+    [
+      "members that no scope has together",
+      [market("user", [kit]), market("project", [app])],
+      [app, kit],
+      ["project", "user"],
+    ],
+    [
+      "members that no scope has together and a marketplace of Project alone",
+      [market("user", [kit]), market("project", [app]), extras("project")],
+      [app, kit, lint],
+      ["project"],
+    ],
+    [
       "one member that User has installed",
       [market("user", [plugin("app", held)]), market("project", [app])],
       [app],
@@ -120,11 +144,11 @@ describe("startScope", () => {
       "project",
     ],
     [
-      "User when User holds only one of them",
+      "Project when User holds one of them",
       [market("user", [plugin("app", held), kit]), market("project", [app, kit])],
       [app, kit],
       undefined,
-      "user",
+      "project",
     ],
     [
       "Project when User has no marketplace",

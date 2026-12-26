@@ -168,6 +168,35 @@ Feature: Plugin TUI install many
     When the user presses "Escape Escape" in the plugin browser
     Then the plugin picker is closed without a duplicate notice
 
+  Scenario: The form of several plugins leaves out a scope that lacks one of them
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | app  | 1.0.0   |
+      | kit  | 1.0.0   |
+    Given the marketplace "tools" and a separate info source "project-tools" are added to the user and project scopes
+    Given the separate source "project-tools" offers app version "2.0.0" with a command
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Space Down Down Space i" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Install · 2 plugins
+      ⚠ Plugins can run code on your computer.
+      Install only plugins that you trust.
+      Scope: User (all projects)
+      Configuration: (x) Base  ( ) Local
+      [ ] Partial (omit unsupported components)
+      [ ] Map model (Claude to Pi)
+      Selected plugins (2)
+      ❯ Install 2 plugins
+      """
+    When the user presses "Enter" in the plugin browser
+    Then the plugin browser waits until it says "✓ Installed 2 plugins in User scope."
+    Then the installation record of the user scope holds these plugins:
+      | id        | version | enabled |
+      | app@tools | 1.0.0   | true    |
+      | kit@tools | 1.0.0   | true    |
+
   Scenario: Quick keys install into the scope that they chose
     Given the marketplace "tools" is published as a dir source
     Given the marketplace "tools" offers these plugins:

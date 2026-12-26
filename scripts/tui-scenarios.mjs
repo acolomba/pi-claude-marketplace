@@ -1733,6 +1733,7 @@ const onlyInPi = new Set([
   "Retry repeats a fetch that failed before it named a plugin",
   "Space changes a plugin without leaving the list",
   "The plugin command with no subcommand is refused as browse outside the terminal UI",
+  "The form of several plugins leaves out a scope that lacks one of them",
   "The result names omissions that came after the consent",
   "The result of a finished action disappears after ten seconds",
   "The row above the hints counts the plugins that are done",

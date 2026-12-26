@@ -1154,6 +1154,12 @@ cases.push(
     catalog([tools(user), { name: "extras", scope: project }], [app, kitOfExtras]),
     "X Space Down Space i Back Space i Back Exit",
   ),
+  route(
+    "U22-lacks",
+    catalog([tools(user)], [app, kit]),
+    "X Space Down Space i Home Back Exit",
+    "The pin offers a scope that lacks one of the plugins, so here User has both.",
+  ),
   // The comparison presses the keys one by one. The scenario sends the last three at once.
   route(
     "U20-quick",
@@ -3025,6 +3031,11 @@ const branches = [
     "install-many",
     "The form of several plugins offers only a scope that fits all",
     [["U3-scope", [], 11, "wrong scope"]],
+  ],
+  [
+    "install-many",
+    "The form of several plugins leaves out a scope that lacks one of them",
+    [["U22-lacks", [], 7, "wrong scope"]],
   ],
   [
     "install-many",
