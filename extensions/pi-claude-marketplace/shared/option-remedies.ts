@@ -45,7 +45,7 @@ function undeclaredRemedy(key: string, { id, savedRefused }: UnusableOptions): s
 
   const byHand = savedRefused.includes(key)
     ? `Change or remove the value by hand in ${savedEntry(id)}`
-    : `You can write a value by hand in ${savedEntry(id)}`;
+    : `You can write or correct the value by hand in ${savedEntry(id)}`;
   return (
     `/claude:plugin configure cannot save ${key}, because the plugin does not declare it. ` +
     `${byHand}, and then run /reload.`

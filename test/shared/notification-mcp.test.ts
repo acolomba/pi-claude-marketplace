@@ -306,7 +306,7 @@ describe("composeMcpConfigNoticesText", () => {
     {
       label: "an undeclared option with no value",
       notice: { names: ["region"], reason: "unset", undeclared: ["region"] },
-      line: 'because it names plugin options that have no value: region. /claude:plugin configure cannot save region, because the plugin does not declare it. You can write a value by hand in the entry of hello@mp in "pluginConfigs" in the user\'s claude-plugins.json, and then run /reload.',
+      line: 'because it names plugin options that have no value: region. /claude:plugin configure cannot save region, because the plugin does not declare it. You can write or correct the value by hand in the entry of hello@mp in "pluginConfigs" in the user\'s claude-plugins.json, and then run /reload.',
     },
     {
       label: "an undeclared option whose saved value holds a home path",

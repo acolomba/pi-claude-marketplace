@@ -56,7 +56,7 @@ for (const { label, options, sentences } of [
     label: "keys that the plugin does not declare, with and without a saved value",
     options: { keys: ["x", "y"], savedRefused: ["y"], undeclared: ["x", "y"] },
     sentences: [
-      '/claude:plugin configure cannot save x, because the plugin does not declare it. You can write a value by hand in the entry of demo@mp in "pluginConfigs" in the user\'s claude-plugins.json, and then run /reload.',
+      '/claude:plugin configure cannot save x, because the plugin does not declare it. You can write or correct the value by hand in the entry of demo@mp in "pluginConfigs" in the user\'s claude-plugins.json, and then run /reload.',
       '/claude:plugin configure cannot save y, because the plugin does not declare it. Change or remove the value by hand in the entry of demo@mp in "pluginConfigs" in the user\'s claude-plugins.json, and then run /reload.',
     ],
   },
@@ -80,7 +80,7 @@ for (const { label, options, sentences } of [
       CONFIGURE,
       'Remove secret from the entry of demo@mp in "pluginConfigs" in the user\'s claude-plugins.json, and then run /reload.',
       "token is sensitive, and claude-plugins.json cannot hold its value.",
-      '/claude:plugin configure cannot save x, because the plugin does not declare it. You can write a value by hand in the entry of demo@mp in "pluginConfigs" in the user\'s claude-plugins.json, and then run /reload.',
+      '/claude:plugin configure cannot save x, because the plugin does not declare it. You can write or correct the value by hand in the entry of demo@mp in "pluginConfigs" in the user\'s claude-plugins.json, and then run /reload.',
     ],
   },
 ] satisfies ReadonlyArray<{

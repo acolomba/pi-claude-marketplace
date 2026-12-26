@@ -6465,7 +6465,7 @@ Server "srv" from hello is held back in the user-scope mcp-adapter.json, because
 ```text
 MCP server left out.
 
-Server "srv" from hello is held back in the user-scope mcp-adapter.json, because it names plugin options that have no value: region. /claude:plugin configure cannot save region, because the plugin does not declare it. You can write a value by hand in the entry of hello@mp in "pluginConfigs" in the user's claude-plugins.json, and then run /reload.
+Server "srv" from hello is held back in the user-scope mcp-adapter.json, because it names plugin options that have no value: region. /claude:plugin configure cannot save region, because the plugin does not declare it. You can write or correct the value by hand in the entry of hello@mp in "pluginConfigs" in the user's claude-plugins.json, and then run /reload.
 ```
 
 <!-- catalog-state: mcp-option-blocked-undeclared-saved -->
