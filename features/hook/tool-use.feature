@@ -2023,3 +2023,30 @@ Feature: Hook tool use
       | 2    | user        | run one echo                          |
       | 2    | assistant   | tool call bash {"command":"echo one"} |
       | 2    | tool result | bash returned: one\n                  |
+
+  Scenario: A PreToolUse ask decision asks the user in the terminal, and the call runs once the user allows it
+    Given pi runs with the scripted model
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has these hooks, each recording its runs:
+      | name  | event      | matcher | form   | output                                                                                                                       |
+      | guard | PreToolUse | Bash    | script | {"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"ask","permissionDecisionReason":"please confirm"}} |
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the scripted model plays these steps:
+      | reply | tool | arguments                                   |
+      |       | bash | {"command": "printf allowed > allowed.txt"} |
+      | Done. |      |                                             |
+    Given the user has started pi in the terminal with the scripted model
+    When the user types "write the file" in pi's terminal and waits for 1 hook run
+    Then the hooks record these runs:
+      | event      | session | tool name | tool use id  | tool input                                 | cwd           | transcript path | arguments | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                        | CLAUDE_PLUGIN_DATA                                         | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE | CLAUDE_CODE_CHILD_SESSION | CLAUDE_PID |
+      | PreToolUse | first   | Bash      | {tool use 1} | {"command":"printf allowed > allowed.txt"} | {project dir} |                 | guard     | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
+    Then pi's terminal comes to show "PreToolUse:Bash hook asks to allow this call"
+    Then pi's terminal comes to show "please confirm"
+    Then the project has no file "allowed.txt"
+    When the user types "" in pi's terminal and its running tool creates "allowed.txt"
+    Then pi's terminal comes to show "Done."
+    Then the project directory holds the file "allowed.txt" with the text "allowed"

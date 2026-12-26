@@ -1,0 +1,513 @@
+{
+  "title": "Hook output",
+  "about": "Each row is one field that a hook can answer with, for one event or for every event (*).",
+  "rows": [
+    {
+      "id": "hook.behavior.long-output-goes-to-a-file",
+      "capability": "Saves a text of a hook that is longer than 10,000 characters to a file, and puts the path of the file and a preview of at most 2,000 characters in its place.",
+      "state": "shipped-with-limit",
+      "scenarios": [
+        "features/hook/additional-context.feature :: A prompt hook's context over 10,000 characters reaches the model as a saved file and a preview",
+        "features/hook/model-switch.feature :: A long PostModelSwitch hook context is saved to a file"
+      ],
+      "limits": [
+        {
+          "text": "A long `systemMessage` is shown to the user whole, and no file holds it.",
+          "requirement": "PLDG-07"
+        }
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#json-output"
+    },
+    {
+      "id": "hook.behavior.plain-stdout-is-context",
+      "capability": "Gives Claude what a hook prints as plain text, when the hook exits with 0 on `SessionStart`, `UserPromptSubmit`, `UserPromptExpansion`, or `PostModelSwitch`.",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/additional-context.feature :: Plain output of SessionStart and UserPromptExpansion hooks reaches the model as additional context",
+        "features/hook/additional-context.feature :: A prompt hook's plain output reaches the model as additional context",
+        "features/hook/model-switch.feature :: Plain output of a PostModelSwitch hook reaches the next request"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#exit-code-0"
+    },
+    {
+      "id": "hook.behavior.top-level-additional-context-is-ignored",
+      "capability": "Reads `additionalContext` only inside `hookSpecificOutput`. At the top level of the answer, the field gives Claude nothing.",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/model-switch.feature :: A top-level additionalContext of a PostModelSwitch hook is not sent"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#add-context-for-claude"
+    },
+    {
+      "id": "hook.output.*.continue",
+      "capability": "With the value `false`, ends the turn after a `PreToolUse`, `UserPromptSubmit`, `UserPromptExpansion`, or `Stop` hook has run. From a `SubagentStop` hook, it ends only the subagent.",
+      "state": "shipped-with-limit",
+      "scenarios": [
+        "features/hook/tool-use.feature :: A PreToolUse hook's continue false ends the turn",
+        "features/hook/messages.feature :: A prompt hook that stops the prompt shows its stop reason",
+        "features/hook/prompt-expansion.feature :: An expansion hook that stops the command shows its stop reason",
+        "features/hook/messages.feature :: A stop hook that stops shows its stop reason",
+        "features/plugin/subagent-child.feature :: A real background child gets no text from a SubagentStart exit 2 or plain output, a SubagentStop exit 2 or bare block runs it once more, and a continue false ends it despite a block"
+      ],
+      "limits": [
+        {
+          "text": "From a `PreToolUse` hook, `false` also blocks the tool call. In Claude Code the tool still runs, and then the turn ends.",
+          "requirement": "PLDG-09"
+        },
+        {
+          "text": "When Claude asks for several tools in one message, the turn ends only when a hook stops each of them.",
+          "requirement": "PLDG-09"
+        }
+      ],
+      "note": "The field has no effect after a tool yet. The rows for `PostToolUse` and `PostToolUseFailure` stand on their own.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#json-output"
+    },
+    {
+      "id": "hook.output.*.decision",
+      "capability": "With the value `block`, refuses what the hook watches: it stops a prompt or a typed command, keeps Claude or a subagent working at its end, or adds a reason beside the result of a tool.",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/messages.feature :: A prompt hook that blocks with suppressOriginalPrompt leaves the prompt out of the notice",
+        "features/hook/prompt-expansion.feature :: An expansion hook that blocks with suppressOriginalPrompt leaves the typed command out of the notice",
+        "features/hook/prompt-and-stop.feature :: Every blocking stop hook's reason reaches the model in one feedback message",
+        "features/plugin/subagent-child.feature :: A real background child runs SubagentStart once, gets its context, and a SubagentStop block runs it once more",
+        "features/hook/tool-use.feature :: A PostToolUse block keeps the tool output and adds the hook's feedback",
+        "features/hook/tool-failure.feature :: A PostToolUseFailure hook's block decision sends its reason to the model after the failed result"
+      ],
+      "note": "The tool has already run when a `PostToolUse` or `PostToolUseFailure` hook answers, so a block there undoes nothing.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#decision-control"
+    },
+    {
+      "id": "hook.output.*.decision.approve",
+      "capability": "Lets a tool call of `PreToolUse` go on. It is the old word for `permissionDecision` with `allow`.",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/additional-context.feature :: Prompt and tool hooks that print only <output> change nothing and add nothing for the model"
+      ],
+      "note": "Pi asks no permission of its own, so there is no question to skip.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#pretooluse-decision-control"
+    },
+    {
+      "id": "hook.output.*.hookSpecificOutput",
+      "capability": "Holds the fields that belong to one event, such as `additionalContext` or `permissionDecision`.",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/tool-use.feature :: A denied tool call's hook context still reaches the model",
+        "features/hook/tool-use.feature :: A PostToolUse hook's updated tool output replaces what the model reads"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#json-output"
+    },
+    {
+      "id": "hook.output.*.reason",
+      "capability": "Explains a `decision` of `block`: the user reads the reason for a stopped prompt, and Claude reads it for a tool or at the end of a turn.",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/prompt-and-stop.feature :: Every blocking stop hook's reason reaches the model in one feedback message",
+        "features/hook/messages.feature :: A prompt hook that blocks with suppressOriginalPrompt leaves the prompt out of the notice",
+        "features/hook/tool-use.feature :: A PostToolUse block keeps the tool output and adds the hook's feedback"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#decision-control"
+    },
+    {
+      "id": "hook.output.*.stopReason",
+      "capability": "Tells the user why a hook ended the turn with `continue` set to `false`, and stays in the conversation for Claude.",
+      "state": "shipped-with-limit",
+      "scenarios": [
+        "features/hook/messages.feature :: A tool hook that stops the turn shows its stop reason",
+        "features/hook/messages.feature :: A prompt hook that stops the prompt shows its stop reason",
+        "features/hook/messages.feature :: A stop hook that stops shows its stop reason"
+      ],
+      "limits": [
+        {
+          "text": "The reason does not stay in the conversation, so Claude does not see it when the conversation goes on.",
+          "requirement": "PLDG-07"
+        }
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#json-output"
+    },
+    {
+      "id": "hook.output.*.suppressOutput",
+      "capability": "Is accepted and changes nothing.",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/additional-context.feature :: Prompt and tool hooks that print only <output> change nothing and add nothing for the model"
+      ],
+      "note": "Claude Code documents the field as one without an effect.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#json-output"
+    },
+    {
+      "id": "hook.output.*.systemMessage",
+      "capability": "Shows a message of the hook to the user and does not give it to Claude.",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/messages.feature :: A prompt hook's system message is shown to the user and not sent to the model",
+        "features/hook/messages.feature :: A tool hook's system message names the event and the tool",
+        "features/hook/messages.feature :: A session start hook's system message is shown with the session's results"
+      ],
+      "note": "The message of a hook that only observes, such as `SessionEnd` or `Notification`, is not shown, as in Claude Code.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#json-output"
+    },
+    {
+      "id": "hook.output.Notification.hookEventName",
+      "capability": "Names `Notification` in the answer of such a hook. The answer cannot block or change the notification.",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/idle-notification.feature :: What an idle_prompt Notification hook prints and exits with changes nothing the user or the model sees"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#notification-input"
+    },
+    {
+      "id": "hook.output.PostModelSwitch.additionalContext",
+      "capability": "Gives Claude a text with the next request after the switch of the model.",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/model-switch.feature :: The PostModelSwitch hook context reaches the next request once"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#postmodelswitch-decision-control"
+    },
+    {
+      "id": "hook.output.PostModelSwitch.hookEventName",
+      "capability": "Names `PostModelSwitch` as the event that the answer is for, beside its `additionalContext`.",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/model-switch.feature :: The PostModelSwitch hook context reaches the next request once"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#postmodelswitch-decision-control"
+    },
+    {
+      "id": "hook.output.PostToolUse.additionalContext",
+      "capability": "Gives Claude a text beside the result of the tool.",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/tool-use.feature :: A tool hook's additional context reaches the model after the tool result"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#posttooluse-decision-control"
+    },
+    {
+      "id": "hook.output.PostToolUse.hookEventName",
+      "capability": "Names `PostToolUse` as the event that the answer is for, beside a field such as `updatedToolOutput`.",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/tool-use.feature :: A PostToolUse hook's updated tool output replaces what the model reads"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#posttooluse-decision-control"
+    },
+    {
+      "id": "hook.output.PostToolUse.updatedMCPToolOutput",
+      "capability": "Replaces the result of an MCP tool before Claude reads it. It is the older field, and `updatedToolOutput` wins when a hook gives both.",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/tool-use.feature :: An MCP result alias replaces the result",
+        "features/hook/tool-use.feature :: The modern MCP output wins when both fields are supplied",
+        "features/hook/tool-use.feature :: A legacy MCP output field does not replace a built-in result"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#posttooluse-decision-control"
+    },
+    {
+      "id": "hook.output.PostToolUse.updatedToolOutput",
+      "capability": "Replaces the result of a tool before Claude reads it. The new value has the shape of the result of that tool.",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/tool-use.feature :: A PostToolUse hook's updated tool output replaces what the model reads",
+        "features/hook/tool-use.feature :: A search result replacement changes what the model receives",
+        "features/hook/tool-use.feature :: A file result replacement changes what the model reads"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#posttooluse-decision-control"
+    },
+    {
+      "id": "hook.output.PostToolUseFailure.additionalContext",
+      "capability": "Gives Claude a text beside the error of the tool.",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/tool-failure.feature :: A PostToolUseFailure hook's additional context reaches the model after the failed result"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#posttoolusefailure-decision-control"
+    },
+    {
+      "id": "hook.output.PostToolUseFailure.hookEventName",
+      "capability": "Names `PostToolUseFailure` as the event that the answer is for, beside its `additionalContext`.",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/tool-failure.feature :: A PostToolUseFailure hook's additional context reaches the model after the failed result"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#posttoolusefailure-decision-control"
+    },
+    {
+      "id": "hook.output.PreToolUse.additionalContext",
+      "capability": "Gives Claude a text beside the result of the tool, also when the hook denies the call.",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/tool-use.feature :: A denied tool call's hook context still reaches the model"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#pretooluse-decision-control"
+    },
+    {
+      "id": "hook.output.PreToolUse.hookEventName",
+      "capability": "Names `PreToolUse` as the event that the answer is for, beside a field such as `permissionDecision`.",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/tool-use.feature :: A PreToolUse hook's deny decision blocks the tool call even when the hook exits 1"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#pretooluse-decision-control"
+    },
+    {
+      "id": "hook.output.PreToolUse.permissionDecision",
+      "capability": "Decides about a tool call before it runs. With `allow`, the call runs, and Claude Code does not ask the user first.",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/tool-use.feature :: A PreToolUse hook's updatedInput replaces the tool's whole input"
+      ],
+      "note": "`ask`, `deny`, `defer`, and the approval of an MCP tool have rows of their own.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#pretooluse-decision-control"
+    },
+    {
+      "id": "hook.output.PreToolUse.permissionDecision.ask",
+      "capability": "Asks the user whether the tool call may run. Without a terminal nobody can answer, and the call does not run.",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/tool-use.feature :: A PreToolUse ask decision asks the user in the terminal, and the call runs once the user allows it",
+        "features/hook/tool-use.feature :: A PreToolUse ask decision blocks the tool call when pi has no terminal"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#pretooluse-decision-control"
+    },
+    {
+      "id": "hook.output.PreToolUse.permissionDecision.deny",
+      "capability": "Blocks the tool call before it runs.",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/tool-use.feature :: A denied tool call's hook context still reaches the model",
+        "features/hook/tool-use.feature :: A PreToolUse hook's deny decision blocks the tool call even when the hook exits 1"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#pretooluse-decision-control"
+    },
+    {
+      "id": "hook.output.PreToolUse.permissionDecisionReason",
+      "capability": "Explains the decision: Claude reads the reason of a `deny`, and the user reads the reason of an `ask` in the question.",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/tool-use.feature :: A PreToolUse hook's deny decision blocks the tool call even when the hook exits 1",
+        "features/hook/tool-use.feature :: A PreToolUse ask decision asks the user in the terminal, and the call runs once the user allows it",
+        "features/hook/tool-use.feature :: A PreToolUse ask decision blocks the tool call when pi has no terminal"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#pretooluse-decision-control"
+    },
+    {
+      "id": "hook.output.PreToolUse.updatedInput",
+      "capability": "Replaces the whole input of the tool call before the tool runs.",
+      "state": "shipped-with-limit",
+      "scenarios": [
+        "features/hook/tool-use.feature :: A PreToolUse hook's updatedInput replaces the tool's whole input",
+        "features/hook/tool-use.feature :: An unsupported rewrite runs the original whole call and shows a notice"
+      ],
+      "limits": [
+        {
+          "text": "When the new input holds an argument or a value that Pi's tool does not take, such as `run_in_background` for `Bash`, the original call runs unchanged, and the user sees a notice.",
+          "requirement": "PLDG-09"
+        }
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#pretooluse-decision-control"
+    },
+    {
+      "id": "hook.output.SessionStart.additionalContext",
+      "capability": "Gives Claude a text at the start of the conversation, before the first prompt.",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/additional-context.feature :: A session start hook's additional context reaches the model on the first turn",
+        "features/hook/additional-context.feature :: Session start context reaches the model before the prompt, and prompt hook context after it"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#sessionstart-decision-control"
+    },
+    {
+      "id": "hook.output.SessionStart.hookEventName",
+      "capability": "Names `SessionStart` as the event that the answer is for, beside its `additionalContext`.",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/additional-context.feature :: A session start hook's additional context reaches the model on the first turn"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#sessionstart-decision-control"
+    },
+    {
+      "id": "hook.output.Stop.additionalContext",
+      "capability": "Gives Claude a text at the end of the turn, and Claude goes on working with it.",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/prompt-and-stop.feature :: A stop hook's additional context is sent back as stop hook feedback"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#stop-decision-control"
+    },
+    {
+      "id": "hook.output.Stop.hookEventName",
+      "capability": "Names `Stop` as the event that the answer is for, beside its `additionalContext`.",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/prompt-and-stop.feature :: A stop hook's additional context is sent back as stop hook feedback"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#stop-decision-control"
+    },
+    {
+      "id": "hook.output.SubagentStart.additionalContext",
+      "capability": "Gives the subagent a text at the start of its conversation.",
+      "state": "shipped-with-limit",
+      "scenarios": [
+        "features/plugin/subagent-child.feature :: A real background child runs SubagentStart once, gets its context, and a SubagentStop block runs it once more",
+        "features/plugin/subagent-child.feature :: A real foreground child runs SubagentStart once, gets its context, and a SubagentStop block runs it once more"
+      ],
+      "limits": [
+        {
+          "text": "When another extension keeps all extensions out of a subagent in Pi's own process, the main session runs the hook for it, and the text reaches nobody.",
+          "requirement": "PLDG-09"
+        }
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#subagentstart-input"
+    },
+    {
+      "id": "hook.output.SubagentStart.hookEventName",
+      "capability": "Names `SubagentStart` as the event that the answer is for, beside its `additionalContext`.",
+      "state": "shipped",
+      "scenarios": [
+        "features/plugin/subagent-child.feature :: A real background child runs SubagentStart once, gets its context, and a SubagentStop block runs it once more"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#subagentstart-input"
+    },
+    {
+      "id": "hook.output.SubagentStop.additionalContext",
+      "capability": "Gives the subagent a text at its end, and the subagent goes on working with it.",
+      "state": "shipped-with-limit",
+      "scenarios": [
+        "features/plugin/subagent-child.feature :: A real background child whose SubagentStop hook adds additionalContext runs once more with that context"
+      ],
+      "limits": [
+        {
+          "text": "When another extension keeps all extensions out of a subagent in Pi's own process, the main session runs the hook for it, and the text reaches nobody.",
+          "requirement": "PLDG-09"
+        }
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#subagentstop-input"
+    },
+    {
+      "id": "hook.output.SubagentStop.hookEventName",
+      "capability": "Names `SubagentStop` as the event that the answer is for, beside its `additionalContext`.",
+      "state": "shipped",
+      "scenarios": [
+        "features/plugin/subagent-child.feature :: A real background child whose SubagentStop hook adds additionalContext runs once more with that context"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#subagentstop-input"
+    },
+    {
+      "id": "hook.output.UserPromptExpansion.additionalContext",
+      "capability": "Gives Claude a text beside the prompt that a typed command became.",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/prompt-expansion.feature :: An expansion hook's context reaches the model after the expanded command"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#userpromptexpansion-decision-control"
+    },
+    {
+      "id": "hook.output.UserPromptExpansion.hookEventName",
+      "capability": "Names `UserPromptExpansion` as the event that the answer is for, beside a field such as `suppressOriginalPrompt`.",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/prompt-expansion.feature :: An expansion hook's context reaches the model after the expanded command",
+        "features/hook/prompt-expansion.feature :: An expansion hook that blocks with suppressOriginalPrompt leaves the typed command out of the notice"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#userpromptexpansion-decision-control"
+    },
+    {
+      "id": "hook.output.UserPromptExpansion.suppressOriginalPrompt",
+      "capability": "Leaves the typed command out of the message that tells the user about a block.",
+      "state": "shipped-with-limit",
+      "scenarios": [
+        "features/hook/prompt-expansion.feature :: An expansion hook that blocks with suppressOriginalPrompt leaves the typed command out of the notice"
+      ],
+      "limits": [
+        {
+          "text": "The field counts only beside a `decision` of `block`. When the hook blocks with exit code 2, the message still shows the text.",
+          "requirement": "PLDG-07"
+        }
+      ],
+      "claudeCode": "2.1.358",
+      "source": "sdk.d.ts#UserPromptExpansionHookSpecificOutput"
+    },
+    {
+      "id": "hook.output.UserPromptSubmit.additionalContext",
+      "capability": "Gives Claude a text beside the prompt of the user.",
+      "state": "shipped-with-limit",
+      "scenarios": [
+        "features/hook/additional-context.feature :: A prompt hook's additional context reaches the model beside the prompt",
+        "features/hook/additional-context.feature :: A prompt hook's additional context for a steer reaches the model on the turn that reads the steer",
+        "features/hook/additional-context.feature :: A prompt hook's additional context for a follow-up reaches the model on the turn that reads the follow-up"
+      ],
+      "limits": [
+        {
+          "text": "A prompt that the user queues for the end of a run loses the text in four rare cases: the hook still runs when the run ends, the prompt comes after the last turn has ended, a tool ends the run, or Pi's setting `followUpMode` is `all`.",
+          "requirement": "PLDG-07"
+        }
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#userpromptsubmit-decision-control"
+    },
+    {
+      "id": "hook.output.UserPromptSubmit.hookEventName",
+      "capability": "Names `UserPromptSubmit` as the event that the answer is for, beside its `additionalContext`.",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/additional-context.feature :: A prompt hook's additional context reaches the model beside the prompt"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#userpromptsubmit-decision-control"
+    },
+    {
+      "id": "hook.output.UserPromptSubmit.suppressOriginalPrompt",
+      "capability": "Leaves the prompt out of the message that tells the user about a block.",
+      "state": "shipped-with-limit",
+      "scenarios": [
+        "features/hook/messages.feature :: A prompt hook that blocks with suppressOriginalPrompt leaves the prompt out of the notice"
+      ],
+      "limits": [
+        {
+          "text": "The field counts only beside a `decision` of `block`. When the hook blocks with exit code 2, the message still shows the text.",
+          "requirement": "PLDG-07"
+        }
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#userpromptsubmit-decision-control"
+    }
+  ]
+}
