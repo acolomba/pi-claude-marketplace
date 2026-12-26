@@ -1,8 +1,8 @@
 ---
 phase: "1"
 slug: "the-ledger-and-its-gate"
-status: draft
-nyquist_compliant: false
+status: validated
+nyquist_compliant: true
 wave_0_complete: true
 created: "2026-12-26"
 ---
@@ -40,11 +40,11 @@ A container with no IPv6 fails two cases of `test/platform/http-hook-request.tes
 
 | Requirement | Behavior | Test Type | Automated Command | Status |
 | --- | --- | --- | --- | --- |
-| PLDG-01 | 35 rows, each with an id, one state, evidence, and a version | gate | `npm run check:parity` | pending |
-| PLDG-01 | The pages are the ledger's pages | gate | `npm run parity:render && git diff --exit-code docs/parity` | pending |
-| PLDG-02 | Each rule refuses its fault and names the row and the reason | trials in a scratch copy | `node scripts/check-parity-ledger.mjs --root <copy>` | pending |
-| PLDG-02 | `npm run check` runs the gate | static | `CI=1 npm run check:static` prints "Parity gate passed." | pending |
-| PLDG-02 | A commit of only PROJECT.md or REQUIREMENTS.md runs only this gate | hook | `pre-commit run parity --files .planning/PROJECT.md` | pending |
+| PLDG-01 | 35 rows, each with an id, one state, evidence, and a version | gate | `npm run check:parity` | green |
+| PLDG-01 | The pages are the ledger's pages | gate | `npm run parity:render && git diff --exit-code docs/parity` | green |
+| PLDG-02 | Each rule refuses its fault and names the row and the reason | trials in a scratch copy | `node scripts/check-parity-ledger.mjs --root <copy>` | green |
+| PLDG-02 | `npm run check` runs the gate | static | `CI=1 npm run check:static` prints "Parity gate passed." | green |
+| PLDG-02 | A commit of only PROJECT.md or REQUIREMENTS.md runs only this gate | hook | `pre-commit run parity --files .planning/PROJECT.md` | green |
 
 ---
 
@@ -64,9 +64,11 @@ Existing infrastructure covers all phase requirements.
 
 ## Validation Sign-Off
 
-- [ ] All tasks have `<automated>` verify
-- [ ] No 3 consecutive tasks without automated verify
-- [ ] No watch-mode flags
-- [ ] `nyquist_compliant: true` set in frontmatter
+- [x] All tasks have `<automated>` verify
+- [x] No 3 consecutive tasks without automated verify
+- [x] No watch-mode flags
+- [x] `nyquist_compliant: true` set in frontmatter
 
-**Approval:** pending
+**Approval:** validated 2026-12-26
+
+The trials of the third row are not committed, because the project forbids planted faults for a gate. They ran again on the tree with the review fixes: 71 and 64 trials, none unexpected.

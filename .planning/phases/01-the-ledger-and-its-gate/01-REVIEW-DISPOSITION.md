@@ -9,7 +9,7 @@ findings:
     title: "The gate accepts a decision whose own words say that it does not stand"
   - id: CR-02
     severity: critical
-    disposition: open
+    disposition: fixed
     title: "A decision row that the reader cannot read is skipped, so a reversal goes unseen"
   - id: WR-01
     severity: warning
@@ -49,7 +49,7 @@ findings:
     title: "A key that stands twice in an object is dropped in silence"
   - id: IN-01
     severity: info
-    disposition: open
+    disposition: deferred
     title: "A large area cannot be committed"
   - id: IN-02
     severity: info
@@ -57,7 +57,7 @@ findings:
     title: "A gap version that does not exist never gets stale"
   - id: IN-03
     severity: info
-    disposition: open
+    disposition: deferred
     title: "A shipped row can rest on one MCP implementation only"
   - id: IN-04
     severity: info
@@ -73,7 +73,7 @@ recorded: 2026-12-26T08:10:33.250Z
 | Finding | Severity | Disposition | Source |
 |---------|----------|-------------|--------|
 | CR-01 | critical | fixed | 01-REVIEW-FIX.md |
-| CR-02 | critical | open | - |
+| CR-02 | critical | fixed | 01-REVIEW-FIX.md, commit 507c76c |
 | WR-01 | warning | fixed | 01-REVIEW-FIX.md |
 | WR-02 | warning | fixed | 01-REVIEW-FIX.md |
 | WR-03 | warning | fixed | 01-REVIEW-FIX.md |
@@ -83,9 +83,9 @@ recorded: 2026-12-26T08:10:33.250Z
 | WR-07 | warning | fixed | 01-REVIEW-FIX.md |
 | WR-08 | warning | fixed | 01-REVIEW-FIX.md |
 | WR-09 | warning | fixed | 01-REVIEW-FIX.md |
-| IN-01 | info | open | - |
+| IN-01 | info | deferred | Phase 2 splits large areas, when it adds their rows |
 | IN-02 | info | fixed | 01-REVIEW-FIX.md |
-| IN-03 | info | open | - |
+| IN-03 | info | deferred | Phase 2 names the MCP implementation that a scenario proves |
 | IN-04 | info | fixed | 01-REVIEW-FIX.md |
 
 Dispositions: `open` (recorded, not yet triaged), `fixed`, `skipped`, `deferred`.
