@@ -549,10 +549,13 @@ async function publishComponents(folder, plugin) {
     await writeFile(path.join(root, ".mcp.json"), JSON.stringify({ mcpServers }));
   }
 
-  const event = partOf("Hook: ");
-  if (event) {
+  const events = (plugin.components ?? []).flatMap(
+    ({ kind }) => /^Hook: (.+)$/u.exec(kind)?.[1] ?? [],
+  );
+  if (events.length) {
     await mkdir(path.join(root, "hooks"), { recursive: true });
-    const hooks = { [event]: [{ hooks: [{ type: "command", command: "true" }] }] };
+    const entries = [{ hooks: [{ type: "command", command: "true" }] }];
+    const hooks = Object.fromEntries(events.map((event) => [event, entries]));
     await writeFile(path.join(root, "hooks", "hooks.json"), JSON.stringify({ hooks }));
   }
 
@@ -572,7 +575,7 @@ async function publishComponents(folder, plugin) {
     await rm(root, { recursive: true });
   }
 
-  if (plugin.partial && !server && !event && !plugin.optionsUnset) {
+  if (plugin.partial && !server && !events.length && !plugin.optionsUnset) {
     await publishOutputStyle({ kind: "dir", root: folder }, plugin.name);
   }
 

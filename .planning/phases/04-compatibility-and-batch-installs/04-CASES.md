@@ -18,6 +18,8 @@ The letters are H for the form of one plugin, J for remote plugins and the ends 
 | Feature | Cases |
 | --- | --- |
 | [install-results.feature](../../../features/plugin/tui/install-results.feature) | J9-broken |
+| [install-partial.feature](../../../features/plugin/tui/install-partial.feature) | H1-partial, H1-refused, H3-model, H4-long, H8-options, J7-moved |
+| [install-scope.feature](../../../features/plugin/tui/install-scope.feature) | H5-scope, H6-second, H7-offer |
 
 Each plan adds its own rows.
 
@@ -67,7 +69,19 @@ These rules have no end, because each is a decided difference. They come from [0
 
 ## The form of one plugin
 
-Cases H1 to H8 and J7. 04-02 fills this section.
+The form has these rows in this order: Info, the warning, Scope, Configuration, Partial, Map model, `Install`. A choice with one possible value is a text row. Info of the form shows the status and the version, what Pi leaves out, the options without a value, the supported kinds, the reasons, missing companions, runtime facts and the description. When no row names what is left out, as with an output style, the reasons take that place.
+
+| Case | Result and what must not happen | Fault |
+| --- | --- | --- |
+| H1-partial (both MCP implementations) | The page has `Install`, `Info` and `Install shows what Partial will omit.` The form starts on Configuration and names the hook and the server below the status. `Install` says `⊘ app needs Partial.`, keeps the marker and writes nothing. With Partial on, the skill is staged and the hook and the server are not. The result names both reasons, and the message has `--partial`. After Reload Pi has the skill | `lost omission` |
+| H1-refused | `Install` without Partial does not try to lock the scope | `double lock` |
+| H3-model | The form opens on `Install`. With Map model on, the file of the agent has `model: claude-sonnet-5-5`. The result warns about `pi-subagents` and installs. The message has `--map-model` | `lost model`, on disk |
+| H4-long | At 60×20 the warning, the choices and `Install` keep their rows below six omissions and a long description. `PgDn` and the wheel move only Info. The arrows move only the marker, also up to the first choice | `wrong range` |
+| H5-scope | Both options stay on and the marker stays on Scope when the scope changes. The install goes to Project, and its message has `--partial --map-model` | `lost focus` |
+| H6-second (Pi only) | `app` 1.0.0 is in Project, and its User marketplace now has 2.0.0 with a command. `Install in User scope` shows 2.0.0 and `Commands · supported` | `stale offer` |
+| H7-offer (Pi only) | User has an `app` that needs Partial, and Project has one that does not. The form follows the scope and keeps both options and the marker | `stale offer` |
+| H8-options (Pi only) | The sentence of the `info` command names the option without a value. Without Partial the install is refused. With it the result says `Some options are not set.` | `lost omission` |
+| J7-moved (Pi only, both MCP implementations) | `app@gits` was fetched while Pi supported all of it. Then its repository gets a `ws` server. The command refuses. The form stays with Map model on, shows the server as left out, and says `⊘ app needs Partial.` Nothing is declared or recorded | `lost omission` |
 
 ## Remote plugins
 
@@ -91,24 +105,24 @@ The rows are those of [04-RESEARCH.md](04-RESEARCH.md), "Inventory of prototype 
 
 | ID | Behavior | Plan | Evidence |
 | --- | --- | --- | --- |
-| O1 | The form of one plugin shows name, status, version, support and description inline | 04-02 |  |
-| O2 | Omissions and `{options not set}` come first | 04-02 |  |
-| O3 | A second scope shows the offered version and content | 04-02 |  |
-| O4 | Page keys and wheel scroll Info. Arrows stay with the choices. The range shows only when needed | 04-02 |  |
-| O5 | Warning, choices and action stay on screen at 60×20 | 04-02 |  |
-| O6 | A change of the scope reads the offer again and keeps marker and options | 04-02 |  |
-| O7 | An unavailable plugin shows its reason in place of the form | 04-02 |  |
-| O8 | `Install` and "Install shows what Partial will omit." on the page of a partial plugin. `Install` on the page of a remote one | 04-03 (the partial half in 04-02) |  |
-| O9 | The form opens on Install, or on its first choice when Partial is needed | 04-02 |  |
-| P1 | Partial and Map model are checkboxes, off at first, and become flags | 04-02 |  |
-| P2 | Without consent nothing changes, and Info is at its top | 04-02 |  |
-| P3 | A partial install names what was omitted | 04-02 |  |
-| P4 | Map model sets the model of the installed agent | 04-02 |  |
+| O1 | The form of one plugin shows name, status, version, support and description inline | 04-02 | H1, H3 and every install form of the comparison |
+| O2 | Omissions and `{options not set}` come first | 04-02 | H1 and H8. `info-rows.test.ts` has the order, also for an output style |
+| O3 | A second scope shows the offered version and content | 04-02 | H6 |
+| O4 | Page keys and wheel scroll Info. Arrows stay with the choices. The range shows only when needed | 04-02 | H4 and P18 |
+| O5 | Warning, choices and action stay on screen at 60×20 | 04-02 | H4 at 60×20 |
+| O6 | A change of the scope reads the offer again and keeps marker and options | 04-02 | H5 and H7, and "A scope change replaces the offer before confirmation" |
+| O7 | An unavailable plugin shows its reason in place of the form | 04-02 | "An unavailable inspection replaces installation choices with Info", and `plugin-browser.test.ts` for an offer that turned unavailable after the command |
+| O8 | `Install` and "Install shows what Partial will omit." on the page of a partial plugin. `Install` on the page of a remote one | 04-03 (the partial half in 04-02) | The partial half: H1 and D8 |
+| O9 | The form opens on Install, or on its first choice when Partial is needed | 04-02 | H1, H3 and `install-form.test.ts` |
+| P1 | Partial and Map model are checkboxes, off at first, and become flags | 04-02 | H1, H3, H5 and `shown-command.test.ts` |
+| P2 | Without consent nothing changes, and Info is at its top | 04-02 | H1, H1-refused and J7. `plugin-browser.test.ts` has the first line of Info |
+| P3 | A partial install names what was omitted | 04-02 | H1 and H8 |
+| P4 | Map model sets the model of the installed agent | 04-02 | H3 |
 | P5 | A remote plugin is downloaded, read and then installed | 04-03 |  |
 | P6 | Cancel during the download, not during the install | 04-03 |  |
 | P7 | Consent from before the content was known does not count | 04-03 |  |
 | P8 | A failed download changes nothing | 04-03 |  |
-| P9 | Requirements that are not met give a warning, not a refusal | 04-02 |  |
+| P9 | Requirements that are not met give a warning, not a refusal | 04-02 | H3 and "A successful install reports its missing agent companion" |
 | C1 | Box and columns on Browse and in a catalog. Description indented by 6 | 04-04 |  |
 | C2 | Only available, partial and remote rows have a box | 04-04 |  |
 | C3 | Space and a click on the box toggle | 04-04 |  |
@@ -147,7 +161,11 @@ The rows are those of [04-RESEARCH.md](04-RESEARCH.md), "Inventory of prototype 
 
 ## Reviewed differences
 
-None is new. The reviewed differences of [03-CASES.md](../03-fetch-messages-and-reload/03-CASES.md) still hold.
+One is new, and it ends with Phase 5. On the page of an installed plugin the pin also has `Update now` and `Reinstall`. On a small screen it then has no room for the page of a partially installed plugin and packs four facts into two rows. Pi has room for all four. At 120×40 both sides match: H1-partial with its result and its message, 17 of 17 screens, in `/var/tmp/pbt/pi-tui-compare-Ym4kIM`. The routes of H1 and H5 end before that page. The plan that ships the two actions can extend them.
+
+The page of an installed plugin does not name a left-out hook, because the installation record holds none (INFO-11). It names a left-out server.
+
+The reviewed differences of [03-CASES.md](../03-fetch-messages-and-reload/03-CASES.md) still hold.
 
 ## Prohibitions that a person must judge
 
@@ -156,22 +174,39 @@ No tool checks these sentences as a whole. Each row says where to look.
 | Rule | Where the proof is |
 | --- | --- |
 | PBL-01. The browser must never report a plugin as installed when its typed row says something else | `resultFor` in `handlers/plugin/browse.ts` is the only code that classifies the row of an install, through `installOutcome`. The table in `install-outcome.test.ts` has every status of `install.messaging.ts`. Case J9-broken |
+| PBL-03. The browser must never install a plugin without a part that the form did not name as left out, unless the result names it | `confirmed` in `plugin-browser.ts` compares the whole offer before the command. The command judges the source again: without `--partial` it refuses new omissions (J7-moved), and with it `omissionNotes` in `handlers/plugin/browse.ts` names the reasons of its row (H1, H8) |
+| PBL-03. The browser must never check Partial by itself or remember it for another plugin | `noOptions` in `install-form.ts` is the start of every new form. Only a key or a click on the row, a new offer for the same open form, and the Retry of the same install carry a choice on |
 
 ## Flagged assumptions
 
-None is new in this plan. 04-02 records the two of PBL-01 and PBL-03.
+The edge probe could not classify these two.
+
+- PBL-01: the five statuses of today are all that an offer can have, and each has a form or a page that says what an install would do. Nothing proves it for a status that a later release adds.
+- PBL-03: consent belongs to one plugin, one offer and one press of `Install`. Nothing proves what the typed command reads after its own check, so only the result can name an omission that came in that moment.
 
 ## Pi only
 
 | Case | Why the pin cannot show it |
 | --- | --- |
 | J9-broken | The pin has no source that changes. Its text for an unavailable plugin is the one that Pi shows |
+| H6-second | No fixture of the comparison has a newer offer beside an installed plugin |
+| H7-offer | The pin keeps one offer for both scopes |
+| H8-options | The pin has other words for an option without a value |
+| J7-moved | The sources of the pin never move |
 
 ## Where the two sides are not compared
 
 | Cases | What the comparison shows instead |
 | --- | --- |
 | J9-broken | The page of a remote plugin, its fetch, and the form of its install, up to the last screen before the install |
+| H1-partial, H5-scope | The form with both options, the refusal and its message. The shared scenarios compare the text of the result and of its message on both sides |
+| H1-refused | The refusal. Only Pi counts the locks |
+| H3-model | The same keys for a plugin without an agent. R11-agent compares the warning about the companion |
+| H6-second | The form for the second scope, with the installed version |
+| H7-offer | The form after a change of the scope, with one offer for both scopes |
+| H8-options, D8 | The page of the plugin, before its form |
+| J7-moved | The form of the fetched plugin with Map model on, before the install |
+| D9-variables | Info. In the form the pin names the MCP implementation (PBC-04), so only the shared scenario compares its lines |
 
 ## Evidence
 
@@ -190,3 +225,15 @@ After it, the case passes under both MCP implementations. With its fault it fail
 ### The final tree
 
 At commit `4f7d52bae` all 223 cases match at their first size and at 60x20: 448 cells in four runs, `pi-tui-compare-{dguMTX,Fgm0Xt,t5Nbof,MnNIvx}` under `/var/tmp/pbt`.
+
+### The form of one plugin
+
+Before the change, H1-partial failed in Pi at the first page: it had `Info` alone, without `Install` and without `Install shows what Partial will omit.` H1-refused failed with one attempt to lock the scope when the refusal of the browser was taken out for a test. H1-partial still passed then, because the command refuses too and changes no file. H4-long found a fault of the browser: when the marker went back to the first choice, Info jumped to its first line.
+
+After the change, all 244 cases pass under pi-mcp-adapter and 9 under the built-in MCP. With their faults, all of them fail at their named steps. The new rows of the form moved others, so every recorded fault ran again. The reports are in `/var/tmp/pbt/browser-cases.8HeQaX`. The ledger has 253 rows. 11 are new, and the others kept their assertion lines.
+
+`node scripts/tui-scenarios.mjs` passes 178 of 178 on the pin. The self-test of the comparison passes 45 of 45.
+
+H1-partial, H3-model, H4-long and H5-scope match in 16 folders each: 64 cells, `pi-tui-compare-{lcjtPs,RnMxgT,XREE16,ysALZa}` under `/var/tmp/pbt`. All 232 cases match at their first size and at 60x20: 464 cells, `pi-tui-compare-{alO4Py,CMbV21,F6VLu0,GTCjz4}`.
+
+J7-moved ran again after one word of its scenario changed. Its reports are in `/var/tmp/pbt/browser-selected.Zotpvx`.

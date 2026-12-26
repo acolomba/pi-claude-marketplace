@@ -235,3 +235,177 @@ Feature: Plugin TUI install scope
       | user | --local | user (Local) | Project (this repository) | Home Right End Enter | Project | ● app (installed)  @tools  [project] | ❯ ● app (installed)  @tools  [user] | project | claude-plugins.local.json |
       | project | | project | User (all projects) | Home Right End Enter | User | ❯ ● app (installed)  @tools  [project] | ● app (installed)  @tools  [user] | user | claude-plugins.local.json |
       | project | --local | project (Local) | User (all projects) | Enter | User | ❯ ● app (installed)  @tools  [project] | ● app (installed)  @tools  [user] | user | claude-plugins.json |
+
+  Scenario: A change of the scope keeps the options and the marker
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | app  | 1.0.0   |
+    Given the published plugin "app" of the marketplace "tools" has these hooks, each recording its runs:
+      | name   | event        | matcher |
+      | notice | ConfigChange |         |
+    Given the marketplace "tools" is added to the user scope
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Enter Enter End Up Space Up Space Home" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Install · app
+      ⊖ app@tools
+      Status: partially available · Version: 1.0.0
+      ⊖ Hook: ConfigChange · unsupported
+      Skills · supported
+      ⊘ unsupported hooks
+      No description provided.
+      ⚠ Plugins can run code on your computer.
+      Install only plugins that you trust.
+      ❯ Scope: ( ) Project (this repository)  (x) User (all projects)
+      Configuration: (x) Base  ( ) Local
+      [x] Partial (omit unsupported components)
+      [x] Map model (Claude to Pi)
+      Install
+      """
+    When the user presses "Left" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Install · app
+      ⊖ app@tools
+      Status: partially available · Version: 1.0.0
+      ⊖ Hook: ConfigChange · unsupported
+      Skills · supported
+      ⊘ unsupported hooks
+      No description provided.
+      ⚠ Plugins can run code on your computer.
+      Install only plugins that you trust.
+      ❯ Scope: (x) Project (this repository)  ( ) User (all projects)
+      Configuration: (x) Base  ( ) Local
+      [x] Partial (omit unsupported components)
+      [x] Map model (Claude to Pi)
+      Install
+      """
+    When the user presses "End Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ app
+      Status:       ◉ partially installed
+      Marketplace:  tools
+      Scope:        project
+      Version:      1.0.0
+      Installed without its unsupported content; see Info.
+      Installed components: Skills
+      Disable plugin
+      Uninstall
+      Install in User scope
+      ❯ Info
+      ✓ Installed app. Omitted: unsupported hooks.
+      Changes applied. Reload now ^R
+      """
+    When the user presses "Escape Right Right Right Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Message
+      Installed app. Omitted: unsupported hooks.
+      Scope: [project]
+      /claude:plugin install app@tools --scope project --partial --map-model
+      ❯ Open plugin
+      Dismiss message
+      Changes applied. Reload now ^R
+      """
+    When the user presses "Escape Escape" in the plugin browser
+    Then the plugin picker is closed without a duplicate notice
+    Then the installation record of the project scope holds these plugins:
+      | id        | version | enabled |
+      | app@tools | 1.0.0   | true    |
+    Then the installation record of the user scope holds no plugins
+
+  Scenario: A second scope shows what the marketplace offers now
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | app  | 1.0.0   |
+    Given the marketplace "tools" is added to the user scope
+    Given the user has run "/claude:plugin install app@tools --scope project"
+    Given the separate source "tools" offers app version "2.0.0" with a command
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Right Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ app
+      Status:       ● upgradable
+      Marketplace:  tools
+      Scope:        project
+      Version:      1.0.0
+      Project app.
+      Installed components: Skills
+      ❯ Disable plugin
+      Uninstall
+      Install in User scope
+      Info
+      """
+    When the user presses "End Up Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Install · app
+      ○ app@tools
+      Status: available · Version: 2.0.0
+      Skills · supported
+      Commands · supported
+      Project app.
+      ⚠ Plugins can run code on your computer.
+      Install only plugins that you trust.
+      Scope: User (all projects)
+      Configuration: (x) Base  ( ) Local
+      [ ] Partial (omit unsupported components)
+      [ ] Map model (Claude to Pi)
+      ❯ Install
+      """
+    When the user presses "Escape Escape Escape" in the plugin browser
+    Then the plugin picker is closed without a duplicate notice
+
+  Scenario: Another scope shows its own offer
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | app  | 1.0.0   |
+    Given the published plugin "app" of the marketplace "tools" has these hooks, each recording its runs:
+      | name   | event        | matcher |
+      | notice | ConfigChange |         |
+    Given the marketplace "tools" and a separate info source "project-tools" are added to the user and project scopes
+    Given the separate source "project-tools" offers app version "2.0.0" with a command
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Enter Enter End Up Space Up Space Home" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Install · app
+      ⊖ app@tools
+      Status: partially available · Version: 1.0.0
+      ⊖ Hook: ConfigChange · unsupported
+      Skills · supported
+      ⊘ unsupported hooks
+      No description provided.
+      ⚠ Plugins can run code on your computer.
+      Install only plugins that you trust.
+      ❯ Scope: ( ) Project (this repository)  (x) User (all projects)
+      Configuration: (x) Base  ( ) Local
+      [x] Partial (omit unsupported components)
+      [x] Map model (Claude to Pi)
+      Install
+      """
+    When the user presses "Left" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Install · app
+      ○ app@tools
+      Status: available · Version: 2.0.0
+      Skills · supported
+      Commands · supported
+      Project app.
+      ⚠ Plugins can run code on your computer.
+      Install only plugins that you trust.
+      ❯ Scope: (x) Project (this repository)  ( ) User (all projects)
+      Configuration: (x) Base  ( ) Local
+      [x] Partial (omit unsupported components)
+      [x] Map model (Claude to Pi)
+      Install
+      """
+    When the user presses "Escape Escape Escape" in the plugin browser
+    Then the plugin picker is closed without a duplicate notice

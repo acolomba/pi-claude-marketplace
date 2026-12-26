@@ -108,13 +108,15 @@ function readLeftOut(offers, step) {
     plugin.components ??= [{ kind: "Skills", state: "supported" }];
     plugin.components.push({ state: "unsupported", ...component });
     // Pi names its reasons in a fixed order: MCP before hooks.
-    plugin.reasons = [...(plugin.reasons ?? []), reason].sort().reverse();
+    plugin.reasons = [...new Set([...(plugin.reasons ?? []), reason])].sort().reverse();
   };
 
   if (part === "these hooks") {
-    const [{ event, matcher }, ...others] = table(step);
-    assert.deepEqual([event, matcher, others], ["ConfigChange", "", []]);
-    leave({ kind: "Hook: " + event }, "unsupported hooks");
+    for (const { event, matcher } of table(step)) {
+      assert.equal(matcher, "");
+      leave({ kind: "Hook: " + event }, "unsupported hooks");
+    }
+
     return;
   }
 
@@ -211,14 +213,14 @@ function readOffer(offers, name, step) {
   }
 
   const agent =
-    /^the published plugin "app" of the marketplace "tools" has (the agent|two agents named) "helper"/.exec(
+    /^the published plugin "app" of the marketplace "tools" has (these agents:|the agent "helper"|two agents named "helper")/.exec(
       text,
     );
   if (agent) {
     const app = offers.get("tools").find((p) => p.name === "app");
     app.components = ["Skills", "Agents"].map((kind) => ({ kind, state: "supported" }));
     app.runtimeRequirements = ["pi-subagents"];
-    app.agents = agent[1] === "the agent" ? ["helper"] : ["first", "second"];
+    app.agents = agent[1].startsWith("two ") ? ["first", "second"] : ["helper"];
   }
 
   readStatus(offers, name, text);
@@ -1473,7 +1475,7 @@ function effectCheck(app, fixture, steps) {
     } else {
       assert.match(
         text,
-        /^(the user starts tracing the confirmation|the terminal has exposed no source credentials|the installation record of |the project scope stages |the config and installation record bytes of |the git host receives (?:no request|these requests:)|the git host serves the plugin |the staged skills directory|the staged project skill of "lib-\d\d" is unchanged|the "claude-plugins|the browser and typed installations match before and after reload|the user runs "\/claude:plugin list --installed"|the result lists these plugins:|pi's terminal shows this result of the command:|the browser saves the stub server|the running pi has |both scopes' declarations and staged files are unchanged)/,
+        /^(the user starts tracing the confirmation|the terminal has exposed no source credentials|the installation record of |the project scope stages |the agents folder of the project scope holds the file |the config and installation record bytes of |the git host receives (?:no request|these requests:)|the git host serves the plugin |the staged skills directory|the staged project skill of "lib-\d\d" is unchanged|the "claude-plugins|the browser and typed installations match before and after reload|the user runs "\/claude:plugin list --installed"|the result lists these plugins:|pi's terminal shows this result of the command:|the browser saves the stub server|the running pi has |both scopes' declarations and staged files are unchanged)/,
       );
     }
   };
@@ -1649,11 +1651,13 @@ const onlyInPi = new Set([
   "A result after closing waits for the next browser",
   "A result never takes the page of a user who went elsewhere",
   "A second action during an installation only says what still runs",
+  "A second scope shows what the marketplace offers now",
   "A toggle lets the user go elsewhere",
   "An install that finds the plugin unavailable shows the reason",
   "An install warning stays with the installed plugin",
   "An unreadable catalog leaves the other offers usable",
   "An unreadable configuration prevents an install",
+  "Another scope shows its own offer",
   "Browse hides an invalid project hosted source",
   "Browse hides an invalid user url source",
   "Browse separates addable plugins from installed and unavailable records",
@@ -1669,7 +1673,9 @@ const onlyInPi = new Set([
   "Install works on a page whose marketplace left the scope meanwhile",
   "Interrupting the browser returns control to Pi",
   "JSON mode directs both browser commands to list",
+  "New omissions after the offer stop an install without Partial",
   "Noninteractive browse rejects arguments before opening the browser",
+  "Partial leaves an option without a value unset",
   "Print mode leaves both browser commands silent",
   "Reloading Pi after browser exit leaves one usable browser",
   "Retry after a cancellation fetches only the rest",

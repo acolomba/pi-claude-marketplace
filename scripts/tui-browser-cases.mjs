@@ -363,6 +363,17 @@ const threeHeld = catalog(
   [app, lib, lintOffer].map((plugin) => held(project, false, plugin)),
 );
 
+/** Pi leaves out these hooks. */
+const withoutHooks = (events, description) => ({
+  ...app,
+  partial: true,
+  components: [
+    { kind: "Skills", state: "supported" },
+    ...events.map((event) => ({ kind: "Hook: " + event, state: "unsupported" })),
+  ],
+  reasons: ["unsupported hooks"],
+  ...(description && { description }),
+});
 /** Pi leaves out a hook and a server of this one. */
 const appInPart = {
   ...app,
@@ -374,6 +385,15 @@ const appInPart = {
   ],
   reasons: ["unsupported mcp", "unsupported hooks"],
 };
+
+const sixEvents = [
+  "ConfigChange",
+  "PermissionRequest",
+  "TeammateIdle",
+  "TaskCompleted",
+  "WorktreeCreate",
+  "WorktreeRemove",
+];
 
 const half = catalog(offers.markets, offers.plugins, [held(user)]);
 const siblings = catalog([tools(user)], [app, { ...app, name: "lib" }]);
@@ -760,7 +780,7 @@ cases.push(
   ),
   route("D6", catalog([tools(project)], [appInPart]), "X Enter End Enter " + cancel),
   // Beside `Update now` and `Reinstall` the pin has no room for the page of a partial
-  // plugin on a small screen, so it packs the facts. H1-partial ends before that page.
+  // plugin on a small screen, so it packs the facts. H1 and H5 end before that page.
   route(
     "H1-partial",
     catalog([tools(project)], [appInPart]),
@@ -769,19 +789,47 @@ cases.push(
   ),
   route(
     "H1-refused",
-    catalog(
-      [tools(project)],
-      [
-        {
-          ...app,
-          partial: true,
-          components: appInPart.components.slice(0, 2),
-          reasons: ["unsupported hooks"],
-        },
-      ],
-    ),
+    catalog([tools(project)], [withoutHooks(["ConfigChange"])]),
     form + " End Enter Back Back Exit",
     "Only Pi counts the attempts to lock the scope.",
+  ),
+  route(
+    "H3-model",
+    catalog([tools(project)], [app]),
+    form + " Up Space End Enter Back Right Right Right Enter Back Exit",
+    "Only Pi writes the file of the agent. R11-agent compares the warning about the companion.",
+  ),
+  route("H4-long", catalog([tools(project)], [withoutHooks(sixEvents, numberedWords(500))]), [
+    form + " PgDn",
+    pointer("wheel down"),
+    "Down Up End " + cancel,
+  ]),
+  route(
+    "H5-scope",
+    catalog([tools(user)], [withoutHooks(["ConfigChange"])]),
+    form + " End Up Space Up Space Home Left End " + cancel,
+    "Only the shared scenario installs, and only Pi compares the records of both scopes.",
+  ),
+  route(
+    "H6-second",
+    catalog([tools(user)], [app], installedApp),
+    "X Right Enter End Up Enter " + cancel,
+    "No fixture offers a newer version, so both sides show the form for the installed one.",
+  ),
+  route(
+    "H7-offer",
+    catalog(
+      [tools(project), tools(user)],
+      [project, user].map((scope) => ({ ...withoutHooks(["ConfigChange"]), scope })),
+    ),
+    form + " End Up Space Up Space Home Left " + cancel,
+    "The pin keeps one offer for both scopes, so here both scopes have the same one.",
+  ),
+  route(
+    "H8-options",
+    catalog([tools(project)], [{ ...app, partial: true, optionsUnset: ["token"] }]),
+    "X Enter Down Up Back Exit",
+    "The pin words unset options differently, so the comparison ends before the form.",
   ),
   route(
     "D7",
@@ -939,6 +987,12 @@ cases.push(
     "J9-broken",
     catalog([gits(project)], [remotely({ ...ghp, name: "app" })]),
     "X Enter Enter Up Enter Back Back Exit",
+  ),
+  route(
+    "J7-moved",
+    catalog([gits(project)], [remotely({ ...ghp, name: "app" })]),
+    "X Enter Enter Up Enter Up Space End Back Back Exit",
+    "The sources of the pin never move, so the comparison ends before the install.",
   ),
   route(
     "Y1-fetch",
@@ -2559,6 +2613,37 @@ const branches = [
     "Install without Partial starts no command",
     [["H1-refused", [], 14, "double lock"]],
   ],
+  [
+    "install-partial",
+    "Map model writes the selected model into the agent",
+    [["H3-model", [], 14, "lost model"]],
+  ],
+  [
+    "install-partial",
+    "Long compatibility text leaves the choices in place",
+    [["H4-long", [], 12, "wrong range"]],
+  ],
+  [
+    "install-partial",
+    "Partial leaves an option without a value unset",
+    [["H8-options", [], 9, "lost omission"]],
+  ],
+  [
+    "install-partial",
+    "New omissions after the offer stop an install without Partial",
+    [["J7-moved", [], 11, "lost omission"]],
+  ],
+  [
+    "install-scope",
+    "A change of the scope keeps the options and the marker",
+    [["H5-scope", [], 9, "lost focus"]],
+  ],
+  [
+    "install-scope",
+    "A second scope shows what the marketplace offers now",
+    [["H6-second", [], 10, "stale offer"]],
+  ],
+  ["install-scope", "Another scope shows its own offer", [["H7-offer", [], 10, "stale offer"]]],
   ["plugin-info", "Info shows which components Pi leaves out", [["D6", [], 12, "false support"]]],
   [
     "plugin-info",
@@ -2827,7 +2912,7 @@ function profilesOf(id) {
     return ["builtin"];
   }
 
-  return ["R6", "I10", "D6", "D9-variables", "H1-partial", "J9-broken"].includes(id)
+  return ["R6", "I10", "D6", "D9-variables", "H1-partial", "J7-moved", "J9-broken"].includes(id)
     ? ["adapter", "builtin"]
     : ["adapter"];
 }

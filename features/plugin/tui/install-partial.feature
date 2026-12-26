@@ -1,7 +1,7 @@
 Feature: Plugin TUI install partial
 
   A plugin can hold parts that Pi leaves out. Its form names them, and only Partial lets Install go on.
-  Local plugins with an unsupported hook and server stand in for published ones.
+  Local plugins and a local git repository with unsupported hooks and servers stand in for published ones.
 
   @mcp
   Scenario: Partial names what it omits and installs the rest
@@ -148,3 +148,274 @@ Feature: Plugin TUI install partial
     Then the plugin picker is closed without a duplicate notice
     When the user quits pi after browsing
     Then the plugin picker attempts to lock the project scope 0 times during confirmation
+
+  Scenario: Map model writes the selected model into the agent
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | app  | 1.0.0   |
+    Given the published plugin "app" of the marketplace "tools" has these agents:
+      | file      | name   | description          | model  | body                |
+      | helper.md | helper | Helps with the task. | sonnet | Help with the task. |
+    Given the marketplace "tools" is added to the project scope
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Enter Enter" in the plugin browser
+    Then the plugin browser marks the row "Install"
+    When the user presses "Up Space" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Install · app
+      ○ app@tools
+      Status: available · Version: 1.0.0
+      Skills · supported
+      Agents · supported
+      {requires pi-subagents} Runtime requirement; installation can proceed.
+      No description provided.
+      ⚠ Plugins can run code on your computer.
+      Install only plugins that you trust.
+      Scope: Project (this repository)
+      Configuration: (x) Base  ( ) Local
+      [ ] Partial (omit unsupported components)
+      ❯ [x] Map model (Claude to Pi)
+      Install
+      """
+    When the user presses "End Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ app
+      Status:       ● installed
+      Marketplace:  tools
+      Scope:        project
+      Version:      1.0.0
+      Installed components: Skills, Agents
+      Disable plugin
+      Uninstall
+      ❯ Info
+      ✓ Installed app. Running agents requires pi-subagents. Install pi-subagents to use them.
+      Changes applied. Reload now ^R
+      """
+    When the user presses "Escape Right Right Right Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Message
+      Installed app. Running agents requires pi-subagents. Install pi-subagents to use them.
+      Scope: [project]
+      /claude:plugin install app@tools --scope project --map-model
+      ❯ Open plugin
+      Dismiss message
+      Changes applied. Reload now ^R
+      """
+    Then the agents folder of the project scope holds the file "pi-claude-marketplace-app-helper.md" with this text:
+      """
+      ---
+      name: app:helper
+      description: Helps with the task.
+      aliases: pi-claude-marketplace-app-helper
+      model: claude-sonnet-5-5
+      allowNestedSubagents: true
+      systemPromptMode: replace
+      inheritProjectContext: true
+      inheritSkills: true
+      advertise: true
+      provenance:
+        generatedBy: pi-claude-marketplace
+        sourcePlugin: app
+        sourceAgent: helper
+        sourcePath: {home}/marketplaces/tools/plugins/app/agents/helper.md
+        originalModel: sonnet
+        droppedFields: []
+        droppedTools: []
+        warnings: []
+      ---
+
+      Help with the task.
+      """
+    When the user presses "Escape Escape" in the plugin browser
+    Then the plugin picker is closed without a duplicate notice
+
+  Scenario: Long compatibility text leaves the choices in place
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers "app" with a description of 60 numbered words
+    Given the published plugin "app" of the marketplace "tools" has these hooks, each recording its runs:
+      | name    | event             | matcher |
+      | config  | ConfigChange      |         |
+      | request | PermissionRequest |         |
+      | idle    | TeammateIdle      |         |
+      | done    | TaskCompleted     |         |
+      | create  | WorktreeCreate    |         |
+      | remove  | WorktreeRemove    |         |
+    Given the marketplace "tools" is added to the project scope
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user resizes pi's terminal to 60 columns and 20 rows
+    When the user presses "Enter Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Install · app
+      ⊖ app@tools
+      Status: partially available · Version: 1.0.0
+      ⊖ Hook: ConfigChange · unsupported
+      ⊖ Hook: PermissionRequest · unsupported
+      ⚠ Plugins can run code on your computer.
+      Install only plugins that you trust.
+      Scope: Project (this repository)
+      ❯ Configuration: (x) Base  ( ) Local
+      [ ] Partial (omit unsupported components)
+      [ ] Map model (Claude to Pi)
+      Install
+      Info 1\u20134 of 20
+      """
+    When the user presses "PgDn" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Install · app
+      ⊖ Hook: TeammateIdle · unsupported
+      ⊖ Hook: TaskCompleted · unsupported
+      ⊖ Hook: WorktreeCreate · unsupported
+      ⊖ Hook: WorktreeRemove · unsupported
+      ⚠ Plugins can run code on your computer.
+      Install only plugins that you trust.
+      Scope: Project (this repository)
+      ❯ Configuration: (x) Base  ( ) Local
+      [ ] Partial (omit unsupported components)
+      [ ] Map model (Claude to Pi)
+      Install
+      Info 5\u20138 of 20
+      """
+    When the user turns the wheel down over the plugin browser
+    Then the list shows the range "Info 6\u20139 of 20"
+    Then the plugin browser marks the row "Configuration: (x) Base  ( ) Local"
+    When the user presses "Down" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Install · app
+      ⊖ Hook: TaskCompleted · unsupported
+      ⊖ Hook: WorktreeCreate · unsupported
+      ⊖ Hook: WorktreeRemove · unsupported
+      Skills · supported
+      ⚠ Plugins can run code on your computer.
+      Install only plugins that you trust.
+      Scope: Project (this repository)
+      Configuration: (x) Base  ( ) Local
+      ❯ [ ] Partial (omit unsupported components)
+      [ ] Map model (Claude to Pi)
+      Install
+      Info 6\u20139 of 20
+      """
+    When the user presses "Up" in the plugin browser
+    Then the list shows the range "Info 6\u20139 of 20"
+    Then the plugin browser marks the row "Configuration: (x) Base  ( ) Local"
+    When the user presses "Escape Escape Escape" in the plugin browser
+    Then the plugin picker is closed without a duplicate notice
+
+  Scenario: Partial leaves an option without a value unset
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | app  | 1.0.0   |
+    Given the published plugin "app" of the marketplace "tools" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {
+        "name": "app",
+        "version": "1.0.0",
+        "userConfig": {
+          "token": { "type": "string", "title": "Token", "description": "The token.", "required": true }
+        }
+      }
+      """
+    Given the marketplace "tools" is added to the project scope
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Enter Enter End Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Install · app
+      ⊖ app@tools
+      Status: partially available · Version: 1.0.0
+      required option "token" has no default, so it is not set
+      Skills · supported
+      No description provided.
+      ⚠ Plugins can run code on your computer.
+      Install only plugins that you trust.
+      Scope: Project (this repository)
+      Configuration: (x) Base  ( ) Local
+      [ ] Partial (omit unsupported components)
+      [ ] Map model (Claude to Pi)
+      ❯ Install
+      ⊘ app needs Partial.
+      """
+    When the user presses "Up Up Space End Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ app
+      Status:       ◉ partially installed
+      Marketplace:  tools
+      Scope:        project
+      Version:      1.0.0
+      Installed without its unsupported content; see Info.
+      Installed components: Skills
+      Disable plugin
+      Uninstall
+      ❯ Info
+      ✓ Installed app. Some options are not set.
+      Changes applied. Reload now ^R
+      """
+    When the user presses "Escape Escape" in the plugin browser
+    Then the plugin picker is closed without a duplicate notice
+    Then the installation record of the project scope holds these plugins:
+      | id        | version | enabled |
+      | app@tools | 1.0.0   | true    |
+
+  @mcp
+  Scenario: New omissions after the offer stop an install without Partial
+    Given the git repository "app" holds these plugins:
+      | name | version | path |
+      | app  | 1.0.0   |      |
+    Given the marketplace "gits" is published as a dir source
+    Given the marketplace "gits" offers these plugins from git repositories:
+      | name | source kind | repository | pinned |
+      | app  | github      | app        | false  |
+    Given the marketplace "gits" is added to the project scope
+    Given the user has run "/claude:plugin fetch app@gits --scope project"
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Enter Enter Up Space End" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Install · app
+      ○ app@gits
+      Status: available · Version: 1.0.0
+      Skills · supported
+      No description provided.
+      ⚠ Plugins can run code on your computer.
+      Install only plugins that you trust.
+      Scope: Project (this repository)
+      Configuration: (x) Base  ( ) Local
+      [ ] Partial (omit unsupported components)
+      [x] Map model (Claude to Pi)
+      ❯ Install
+      """
+    When the git repository "app" adds this .mcp.json to the plugin "app":
+      """
+      {"mcpServers": {"live": {"type": "ws", "url": "ws://127.0.0.1:9/"}}}
+      """
+    When the user presses "Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Install · app
+      ⊖ app@gits
+      Status: partially available · Version: 1.0.0
+      ⊖ MCP server: live · unsupported \u2014 ws
+      Skills · supported
+      ⊘ unsupported mcp
+      No description provided.
+      ⚠ Plugins can run code on your computer.
+      Install only plugins that you trust.
+      Scope: Project (this repository)
+      Configuration: (x) Base  ( ) Local
+      [ ] Partial (omit unsupported components)
+      [x] Map model (Claude to Pi)
+      ❯ Install
+      ⊘ app needs Partial.
+      """
+    Then the "claude-plugins.json" file of the project scope declares no plugins
+    Then the installation record of the project scope holds no plugins
+    When the user presses "Escape Escape Escape" in the plugin browser
+    Then the plugin picker is closed without a duplicate notice
