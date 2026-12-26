@@ -23,7 +23,6 @@ const context = {
   pluginDataDir: "/data/acme",
   projectDir: undefined,
   referenceNames: { skills: [], skillsByFolderName: new Map(), commands: [], workflows: [] },
-  options: undefined,
 } satisfies StagedCommandContext;
 
 type FileCommand = Extract<DiscoveredCommand, { kind: "file" }>;
@@ -41,6 +40,11 @@ function inlineCommand(content: string, overrides?: CommandOverrides): Discovere
 /** The record line the writer ends the staged frontmatter of the file command `deploy` with, for `context`. */
 const RECORD_LINE =
   '"pi-claude-marketplace": {"pluginRoot":"/plugins/acme","pluginData":"/data/acme","claudeName":"acme:deploy"}\n';
+
+/** The record line of the file command `deploy` of a plugin with the root `pluginRoot`. */
+function recordLineOf(pluginRoot: string): string {
+  return `"pi-claude-marketplace": {"pluginRoot":${JSON.stringify(pluginRoot)},"pluginData":"/data/acme","claudeName":"acme:deploy"}\n`;
+}
 
 /** The record line of the inline command `beta`, for `context`. */
 const INLINE_RECORD_LINE =
@@ -287,38 +291,28 @@ test("substitutes the plugin variables and rewrites references before the rebuil
   });
 });
 
-test("D-PG10-09 writes an option's default, the sensitive-option text, and an unset reference as written", async (t) => {
+test("D-PO2-01 / D-PO2-06 keeps each option reference as written beside a filled path", async (t) => {
   // arrange
   const command = await commandWithSource(
     t,
-    "---\ndescription: Mode ${user_config.mode}\n---\n" +
-      "Token ${user_config.token}, note ${user_config.note}.\n",
+    "---\ndescription: Mode ${user_config.mode}\nargument-hint: ${user_config.hint}\n---\n" +
+      "Mode ${user_config.mode} in ${CLAUDE_PLUGIN_ROOT}.\n",
   );
 
   // act
-  const staged = await buildStagedCommand(command, {
-    ...context,
-    options: {
-      values: new Map([
-        ["mode", "fast"],
-        ["token", "abc123"],
-      ]),
-      sensitive: new Set(["token"]),
-    },
-  });
+  const staged = await buildStagedCommand(command, context);
 
   // assert
   assert.deepStrictEqual(staged, {
     text:
-      '---\n"description": "Mode fast"\n' +
+      '---\n"description": "Mode ${user_config.mode}"\n"argument-hint": "${user_config.hint}"\n' +
       RECORD_LINE +
-      "---\n" +
-      "Token [sensitive option 'token' not available in skill content], note ${user_config.note}.\n",
+      "---\nMode ${user_config.mode} in /plugins/acme.\n",
     fieldWarnings: [],
   });
 });
 
-test("D-PG10-21 keeps every option reference of a plugin that declares no options", async (t) => {
+test("D-PO2-06 gives a command without a description its first body line with the option reference", async (t) => {
   // arrange
   const command = await commandWithSource(t, "Mode ${user_config.mode}.\n");
 
@@ -551,139 +545,80 @@ test("D-RG17-09 escapes a plugin path that the repair puts in quote marks", asyn
   });
 });
 
-for (const { title, value, hint } of [
-  { title: "a repeated key", value: "a\ndisallowed-tools: Foo", hint: "a disallowed-tools: Foo" },
-  { title: "a closing fence", value: "a\n---\nb", hint: "a --- b" },
-  { title: "a new key", value: "a\ncontext: fork", hint: "a context: fork" },
-  { title: "a reference to another option", value: "${user_config.y}", hint: "${user_config.y}" },
-]) {
-  test(`D-RG17-09 keeps the limit of a repaired command whose hint gets ${title}`, async (t) => {
-    // arrange
-    const command = await commandWithSource(
-      t,
-      "---\ndescription: Deploys.\nargument-hint: Use: ${user_config.x}\ndisallowed-tools: Read\n---\nShip it.\n",
-    );
-    const options = {
-      values: new Map([
-        ["x", value],
-        ["y", 'q"q\n'],
-      ]),
-      sensitive: new Set<string>(),
-    };
+test("D-RG17-09 keeps the limit of a repaired command whose hint gets a plugin root that repeats its key", async (t) => {
+  // arrange
+  const command = await commandWithSource(
+    t,
+    "---\ndescription: Deploys.\nargument-hint: Use: ${CLAUDE_PLUGIN_ROOT}\ndisallowed-tools: Read\n---\nShip it.\n",
+  );
+  const pluginRoot = "/a\ndisallowed-tools: Foo";
 
-    // act
-    const staged = await buildStagedCommand(command, { ...context, options });
+  // act
+  const staged = await buildStagedCommand(command, { ...context, pluginRoot });
 
-    // assert
-    assert.deepStrictEqual(staged, {
-      text: `---\n"description": "Deploys."\n"argument-hint": "Use: ${hint}"\n"disallowed-tools": "Read"\n${RECORD_LINE}---\nShip it.\n`,
-      fieldWarnings: [],
-    });
+  // assert
+  assert.deepStrictEqual(staged, {
+    text: `---\n"description": "Deploys."\n"argument-hint": "Use: /a disallowed-tools: Foo"\n"disallowed-tools": "Read"\n${recordLineOf(pluginRoot)}---\nShip it.\n`,
+    fieldWarnings: [],
   });
-}
+});
 
-for (const { title, sourceLines, value, message } of [
+for (const { title, sourceLines, pluginRoot, message } of [
   {
-    title: "repeats the limit of a source that parses",
-    sourceLines: "disallowed-tools: Read\nargument-hint: ${user_config.x}\n",
-    value: "a\ndisallowed-tools: Foo",
+    title: "repeats a key of the command",
+    sourceLines: "disallowed-tools: Read\nargument-hint: ${CLAUDE_PLUGIN_ROOT}\n",
+    pluginRoot: "/a\ndisallowed-tools: Foo",
     message:
       /^command "acme:deploy" cannot be staged, because .* -> Map keys must be unique at line /s,
   },
   {
-    title: "adds a key to a repaired source",
-    sourceLines: "argument-hint: [a] [b]\nlicense: ${user_config.x}\n",
-    value: "a\ncontext: fork",
-    message: /^command "acme:deploy" cannot be staged, because /,
-  },
-  {
-    title: "ends the block of a source that parses",
-    sourceLines: "argument-hint: ${user_config.x}\ndisallowed-tools: Read\n",
-    value: "a\n---\nb",
-    message: /^command "acme:deploy" cannot be staged, because /,
-  },
-  {
-    title: "ends the author's quote marks in a repaired source",
-    sourceLines:
-      "argument-hint: [a] [b]\nwhen_to_use: 'in ${user_config.x}'\ndisallowed-tools: Read\n",
-    value: "/o'b",
-    message:
-      /^command "acme:deploy" cannot be staged, because .* -> Unexpected scalar at node end at line /s,
-  },
-  {
-    title: "is a mapping entry in place of a text",
-    sourceLines: "argument-hint: ${user_config.x}\ndisallowed-tools: Read\n",
-    value: "a: b",
-    message:
-      /^command "acme:deploy" cannot be staged, because .* -> Nested mappings are not allowed in compact mappings at line /s,
-  },
-  {
     title: "adds a tool limit",
-    sourceLines: "disallowed-tools: Edit(${user_config.x}/**)\n",
-    value: "a), Read",
+    sourceLines: "disallowed-tools: Edit(${CLAUDE_PLUGIN_ROOT}/**)\n",
+    pluginRoot: "/a), Read",
     message: /^command "acme:deploy" cannot be staged, because /,
   },
 ]) {
-  test(`D-RG17-09 refuses a command when an option value ${title}`, async (t) => {
+  test(`D-RG17-09 refuses a command when the plugin root ${title}`, async (t) => {
     // arrange
     const command = await commandWithSource(
       t,
       `---\ndescription: Deploys.\n${sourceLines}---\nShip it.\n`,
     );
-    const options = { values: new Map([["x", value]]), sensitive: new Set<string>() };
 
     // act & assert
-    await assert.rejects(buildStagedCommand(command, { ...context, options }), (error: unknown) => {
-      assert.ok(error instanceof StagedFrontmatterChangedError);
-      assert.match(
-        [error.message, ...(error.cause instanceof Error ? [error.cause.message] : [])].join(
-          " -> ",
-        ),
-        message,
-      );
-      return true;
-    });
-  });
-}
-
-for (const { title, sourceLines, value, stagedLines } of [
-  {
-    title: "a folder with a comment mark in two tool limits",
-    sourceLines: "disallowed-tools: Edit(${user_config.x}/**), Write(${user_config.x}/**)\n",
-    value: "docs #1",
-    stagedLines: '"disallowed-tools": "Edit(docs #1/**), Write(docs #1/**)"\n',
-  },
-  {
-    title: "a bare * as its tool limit",
-    sourceLines: "disallowed-tools: ${user_config.x}\n",
-    value: "*",
-    stagedLines: '"disallowed-tools": "*"\n',
-  },
-  {
-    title: "a mapping as its argument hint",
-    sourceLines: "argument-hint: ${user_config.x}\n",
-    value: '{"level": 2}',
-    stagedLines: '"argument-hint": {"level":2}\n',
-  },
-]) {
-  test(`D-RG17-09 stages a command that an option value gives ${title}`, async (t) => {
-    // arrange
-    const command = await commandWithSource(
-      t,
-      `---\ndescription: Deploys.\n${sourceLines}---\nShip it.\n`,
+    await assert.rejects(
+      buildStagedCommand(command, { ...context, pluginRoot }),
+      (error: unknown) => {
+        assert.ok(error instanceof StagedFrontmatterChangedError);
+        assert.match(
+          [error.message, ...(error.cause instanceof Error ? [error.cause.message] : [])].join(
+            " -> ",
+          ),
+          message,
+        );
+        return true;
+      },
     );
-    const options = { values: new Map([["x", value]]), sensitive: new Set<string>() };
-
-    // act
-    const staged = await buildStagedCommand(command, { ...context, options });
-
-    // assert
-    assert.deepStrictEqual(staged, {
-      text: `---\n"description": "Deploys."\n${stagedLines}${RECORD_LINE}---\nShip it.\n`,
-      fieldWarnings: [],
-    });
   });
 }
+
+test("D-RG17-09 stages a command with the plugin root, whose folder holds a comment mark, in two tool limits", async (t) => {
+  // arrange
+  const command = await commandWithSource(
+    t,
+    "---\ndescription: Deploys.\ndisallowed-tools: Edit(${CLAUDE_PLUGIN_ROOT}/**), Write(${CLAUDE_PLUGIN_ROOT}/**)\n---\nShip it.\n",
+  );
+  const pluginRoot = "/docs #1";
+
+  // act
+  const staged = await buildStagedCommand(command, { ...context, pluginRoot });
+
+  // assert
+  assert.deepStrictEqual(staged, {
+    text: `---\n"description": "Deploys."\n"disallowed-tools": "Edit(/docs #1/**), Write(/docs #1/**)"\n${recordLineOf(pluginRoot)}---\nShip it.\n`,
+    fieldWarnings: [],
+  });
+});
 
 for (const { form, limitLines } of [
   { form: "behind a quoted key", limitLines: '"disallowed-tools": Skill(acme:lint)\n' },
@@ -790,21 +725,21 @@ for (const { field, sourceLines, stagedLines, warnings, forks } of [
   });
 }
 
-for (const { form, sourceLines, stagedLines, x, forks } of [
+for (const { form, sourceLines, stagedLines, pluginRoot, forks } of [
   {
     form: "whose limit is the alias of a tagged argument hint",
     sourceLines:
       "description: Runs acme:lint.\nargument-hint: !!str &x Skill(acme:lint)\ndisallowed-tools: *x\n",
     stagedLines:
       '"description": "Runs /acme:lint."\n"argument-hint": "Skill(acme:lint)"\n"disallowed-tools": "Skill(acme:lint)"\n',
-    x: "",
+    pluginRoot: "/plugins/acme",
     forks: {},
   },
   {
     form: "whose agent is the alias of a later line of its description",
     sourceLines: "description:\n  &x acme:lint\ncontext: fork\nagent: *x\n",
     stagedLines: '"description": "acme:lint"\n"context": "fork"\n"agent": "acme:lint"\n',
-    x: "",
+    pluginRoot: "/plugins/acme",
     forks: { forks: true },
   },
   {
@@ -813,23 +748,24 @@ for (const { form, sourceLines, stagedLines, x, forks } of [
       "description: Deploys.\nargument-hint:\n  - &x acme:lint\ncontext: fork\nagent: *x\n",
     stagedLines:
       '"description": "Deploys."\n"argument-hint": ["acme:lint"]\n"context": "fork"\n"agent": "acme:lint"\n',
-    x: "",
+    pluginRoot: "/plugins/acme",
     forks: { forks: true },
   },
   {
     form: "whose limit has an anchor that a later field uses",
     sourceLines:
-      "description: Deploys.\ndisallowed-tools: &n Edit(${user_config.x}/y)\nallowed-tools: *n\n",
+      "description: Deploys.\ndisallowed-tools: &n Edit(${CLAUDE_PLUGIN_ROOT}/y)\nallowed-tools: *n\n",
     stagedLines:
       '"description": "Deploys."\n"disallowed-tools": "Edit(/a/y)"\n"allowed-tools": "Edit(/a/y)"\n',
-    x: "/a",
+    pluginRoot: "/a",
     forks: {},
   },
   {
-    form: "whose agent stands under a comment that an option value breaks",
-    sourceLines: "description: Deploys.\ncontext: fork\nagent: # ${user_config.x}\n  acme:lint\n",
+    form: "whose agent stands under a comment that the plugin root breaks",
+    sourceLines:
+      "description: Deploys.\ncontext: fork\nagent: # ${CLAUDE_PLUGIN_ROOT}\n  acme:lint\n",
     stagedLines: '"description": "Deploys."\n"context": "fork"\n"agent": "acme:lint"\n',
-    x: "a\n  b",
+    pluginRoot: "/a\n  b",
     forks: { forks: true },
   },
 ]) {
@@ -842,14 +778,13 @@ for (const { form, sourceLines, stagedLines, x, forks } of [
       commands: ["acme:lint"],
       workflows: [],
     };
-    const options = { values: new Map([["x", x]]), sensitive: new Set<string>() };
 
     // act
-    const staged = await buildStagedCommand(command, { ...context, referenceNames, options });
+    const staged = await buildStagedCommand(command, { ...context, referenceNames, pluginRoot });
 
     // assert
     assert.deepStrictEqual(staged, {
-      text: `---\n${stagedLines}${RECORD_LINE}---\nRun /acme:lint.\n`,
+      text: `---\n${stagedLines}${recordLineOf(pluginRoot)}---\nRun /acme:lint.\n`,
       fieldWarnings: [],
       ...forks,
     });

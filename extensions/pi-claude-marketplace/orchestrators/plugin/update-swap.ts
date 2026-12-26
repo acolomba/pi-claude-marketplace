@@ -422,10 +422,9 @@ async function prepareUpdateHandles(
   const { plugin, marketplace, cwd, locations } = args;
   const { installable, record } = preflight;
   const pluginDataDir = await locations.pluginDataDir(marketplace, plugin);
-  // A skill keeps its option references, and each start fills them. Commands get
-  // the declared defaults; the agents and the MCP stage get the values that the
-  // user has saved at this moment (D-PO2-01, D-PO1-05).
-  const defaults = declaredOptions(resolveOptions(installable.declaredUserConfig));
+  // Skills and commands keep their option references, and each start fills them.
+  // The agents and the MCP stage get the values that the user has saved at this
+  // moment (D-PO2-01, D-PO1-05).
   const saved = await readSavedOptions(locationsFor("user", cwd));
   const options = declaredOptions(
     resolveOptions(installable.declaredUserConfig, saved.of(`${plugin}@${marketplace}`)),
@@ -457,8 +456,6 @@ async function prepareUpdateHandles(
       workflowNames: referenceNames.workflows,
       // SUB-02: project-scope ${CLAUDE_PROJECT_DIR} resolves to the install cwd.
       cwd,
-      // D-PG10-13: the new version's options are written into command content.
-      options: defaults,
     });
     handles.agents = await prepareUpdateAgents(ops, args, preflight, {
       pluginDataDir,

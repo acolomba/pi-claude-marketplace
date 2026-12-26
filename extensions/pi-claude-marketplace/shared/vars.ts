@@ -49,21 +49,6 @@ const PATH_TOKEN_ALTERNATION = Object.keys(TOKEN_TO_FIELD)
 
 const CLAUDE_VAR_PATTERN = new RegExp(String.raw`\$\{(${PATH_TOKEN_ALTERNATION})\}`, "g");
 
-// The option reference `user_config\.([^}]+)` is Claude Code's pattern.
-const CLAUDE_CONTENT_PATTERN = new RegExp(
-  String.raw`\$\{(?:(${PATH_TOKEN_ALTERNATION})|user_config\.([^}]+))\}`,
-  "g",
-);
-
-/**
- * The option data a content pass reads (D-PG10-13). `ResolvedOptions` of
- * `domain/user-config.ts` has this shape; `shared/` cannot import `domain/`.
- */
-export interface ClaudeContentOptions {
-  readonly values: ReadonlyMap<string, string>;
-  readonly sensitive: ReadonlySet<string>;
-}
-
 /**
  * Replace every literal `${CLAUDE_PLUGIN_ROOT}`, `${CLAUDE_PLUGIN_DATA}`,
  * `${CLAUDE_SKILL_DIR}` (SUB-01) and `${CLAUDE_PROJECT_DIR}` (SUB-02) in
@@ -89,46 +74,4 @@ export function substituteClaudeVars(content: string, vars: ClaudePluginVars): s
 
 function pathValue(vars: ClaudePluginVars, name: PathToken, matched: string): string {
   return vars[TOKEN_TO_FIELD[name]] ?? matched;
-}
-
-/**
- * What content shows for the sensitive option `key`, in Claude Code's words
- * (D-PG10-09, D-PO2-01).
- */
-export function sensitiveOptionText(key: string): string {
-  return `[sensitive option '${key}' not available in skill content]`;
-}
-
-// Claude Code checks the sensitive set before it looks up a value
-// (D-PG10-09) and keeps a reference with no value as written (D-PG10-08).
-function optionText(options: ClaudeContentOptions, key: string, matched: string): string {
-  if (options.sensitive.has(key)) {
-    return sensitiveOptionText(key);
-  }
-
-  return options.values.get(key) ?? matched;
-}
-
-/**
- * `substituteClaudeVars` for skill, command, and agent content, which also
- * fills each `${user_config.KEY}` when the content is staged (D-PG10-13). The
- * option reference joins the same alternation, so the three properties of
- * `substituteClaudeVars` hold for both kinds of reference: a spliced value is never
- * scanned again. `options` is `undefined` for a plugin that declares no
- * `userConfig`, and then every option reference stays as written (D-PG10-21).
- */
-export function substituteClaudeContent(
-  content: string,
-  vars: ClaudePluginVars,
-  options: ClaudeContentOptions | undefined,
-): string {
-  if (options === undefined) {
-    return substituteClaudeVars(content, vars);
-  }
-
-  return content.replaceAll(
-    CLAUDE_CONTENT_PATTERN,
-    (matched, name: PathToken | undefined, key: string) =>
-      name === undefined ? optionText(options, key, matched) : pathValue(vars, name, matched),
-  );
 }

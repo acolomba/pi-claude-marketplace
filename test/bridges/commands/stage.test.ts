@@ -112,7 +112,6 @@ test("stages recursive commands with exact names, records, substitutions, and pr
   const prepared = await prepareStageCommands(createRemovalOps(), {
     locations,
     cwd: locations.scopeRoot,
-    options: undefined,
     pluginName: PLUGIN_NAME,
     pluginRoot,
     pluginDataDir,
@@ -169,7 +168,7 @@ test("stages recursive commands with exact names, records, substitutions, and pr
   assert.strictEqual(statusBytes, expectedStatus);
 });
 
-test("D-PG10-13 writes the options of its input into each staged command", async (t) => {
+test("D-PO2-01 keeps the option references of each staged command", async (t) => {
   // arrange
   const locations = await createProjectLocations(t, "commands-stage-options-");
   const pluginRoot = await createPluginRoot(t, "commands-source-options-");
@@ -184,7 +183,6 @@ test("D-PG10-13 writes the options of its input into each staged command", async
   const prepared = await prepareStageCommands(createRemovalOps(), {
     locations,
     cwd: locations.scopeRoot,
-    options: { values: new Map([["mode", "fast"]]), sensitive: new Set(["token"]) },
     pluginName: PLUGIN_NAME,
     pluginRoot,
     pluginDataDir,
@@ -198,7 +196,7 @@ test("D-PG10-13 writes the options of its input into each staged command", async
     staged,
     '---\n"description": "Options"\n' +
       recordLine(pluginRoot, pluginDataDir, "acme:opts") +
-      "---\nMode fast, token [sensitive option 'token' not available in skill content].\n",
+      "---\nMode ${user_config.mode}, token ${user_config.token}.\n",
   );
 });
 
@@ -217,7 +215,6 @@ test("rewrites skill and command references in staged command Markdown", async (
   const prepared = await prepareStageCommands(createRemovalOps(), {
     locations,
     cwd: locations.scopeRoot,
-    options: undefined,
     pluginName: PLUGIN_NAME,
     pluginRoot,
     pluginDataDir: path.join(locations.scopeRoot, "plugin-data"),
@@ -267,7 +264,6 @@ test("stages a source led by a byte-order mark without the marker or a duplicate
   const prepared = await prepareStageCommands(createRemovalOps(), {
     locations,
     cwd: locations.scopeRoot,
-    options: undefined,
     pluginName: PLUGIN_NAME,
     pluginRoot,
     pluginDataDir,
@@ -305,7 +301,6 @@ test("returns a complete no-op and materializes no command directories", async (
   const prepared = await prepareStageCommands(createRemovalOps(), {
     locations,
     cwd: locations.scopeRoot,
-    options: undefined,
     pluginName: PLUGIN_NAME,
     pluginRoot,
     pluginDataDir: path.join(locations.scopeRoot, "plugin-data", PLUGIN_NAME),
@@ -345,7 +340,6 @@ test("refuses an outside previous command before changing its complete target tr
   const prepared = await prepareStageCommands(createRemovalOps(), {
     locations,
     cwd: locations.scopeRoot,
-    options: undefined,
     pluginName: PLUGIN_NAME,
     pluginRoot: path.join(locations.scopeRoot, "plugin"),
     pluginDataDir: path.join(locations.scopeRoot, "plugin-data", PLUGIN_NAME),
@@ -415,7 +409,6 @@ test("refuses an intermediate symlink before changing its complete target tree",
   const prepared = await prepareStageCommands(createRemovalOps(), {
     locations,
     cwd: locations.scopeRoot,
-    options: undefined,
     pluginName: PLUGIN_NAME,
     pluginRoot: path.join(locations.scopeRoot, "plugin"),
     pluginDataDir: path.join(locations.scopeRoot, "plugin-data", PLUGIN_NAME),
@@ -473,7 +466,6 @@ test("aborts staged commands without creating target prompts", async (t) => {
   const prepared = await prepareStageCommands(createRemovalOps(), {
     locations,
     cwd: locations.scopeRoot,
-    options: undefined,
     pluginName: PLUGIN_NAME,
     pluginRoot,
     pluginDataDir: path.join(locations.scopeRoot, "plugin-data", PLUGIN_NAME),
@@ -517,7 +509,6 @@ test("removes prior owned prompts and tolerates a missing prior prompt during co
   const prepared = await prepareStageCommands(createRemovalOps(), {
     locations,
     cwd: locations.scopeRoot,
-    options: undefined,
     pluginName: PLUGIN_NAME,
     pluginRoot,
     pluginDataDir: path.join(locations.scopeRoot, "plugin-data", PLUGIN_NAME),
@@ -575,7 +566,6 @@ test("neutralizes malformed frontmatter and preserves exact substituted body byt
   const prepared = await prepareStageCommands(createRemovalOps(), {
     locations,
     cwd: locations.scopeRoot,
-    options: undefined,
     pluginName: PLUGIN_NAME,
     pluginRoot,
     pluginDataDir: path.join(locations.scopeRoot, "plugin-data", PLUGIN_NAME),
@@ -622,7 +612,6 @@ test("substitutes project variables and retains command-inapplicable skill varia
   const prepared = await prepareStageCommands(createRemovalOps(), {
     locations,
     cwd: locations.scopeRoot,
-    options: undefined,
     pluginName: PLUGIN_NAME,
     pluginRoot,
     pluginDataDir,
@@ -660,7 +649,6 @@ test("retains the project variable for user scope and restores the user director
   const prepared = await prepareStageCommands(createRemovalOps(), {
     locations,
     cwd: scopeRoot,
-    options: undefined,
     pluginName: PLUGIN_NAME,
     pluginRoot,
     pluginDataDir,
@@ -693,7 +681,6 @@ test("D-CF3-06 records the same plugin root and data at user and project scope",
       const prepared = await prepareStageCommands(createRemovalOps(), {
         locations,
         cwd: locations.scopeRoot,
-        options: undefined,
         pluginName: PLUGIN_NAME,
         pluginRoot,
         pluginDataDir,
@@ -722,7 +709,6 @@ test("preserves first-wins discovery warnings on a staged result", async (t) => 
   const prepared = await prepareStageCommands(createRemovalOps(), {
     locations,
     cwd: locations.scopeRoot,
-    options: undefined,
     pluginName: PLUGIN_NAME,
     pluginRoot,
     pluginDataDir: path.join(locations.scopeRoot, "plugin-data", PLUGIN_NAME),
@@ -756,7 +742,6 @@ test("skips a command that a workflow of its plugin names and stages the others"
   const prepared = await prepareStageCommands(createRemovalOps(), {
     locations,
     cwd: locations.scopeRoot,
-    options: undefined,
     pluginName: PLUGIN_NAME,
     pluginRoot,
     pluginDataDir: path.join(locations.scopeRoot, "plugin-data", PLUGIN_NAME),
@@ -805,7 +790,6 @@ test("returns a no-op with the warning when a workflow names the only command", 
   const prepared = await prepareStageCommands(createRemovalOps(), {
     locations,
     cwd: locations.scopeRoot,
-    options: undefined,
     pluginName: PLUGIN_NAME,
     pluginRoot,
     pluginDataDir: path.join(locations.scopeRoot, "plugin-data", PLUGIN_NAME),
@@ -854,7 +838,6 @@ test("D-CF3-09 and D-RG5-06 return the discover warnings, then every install lin
   const prepared = await prepareStageCommands(createRemovalOps(), {
     locations,
     cwd: locations.scopeRoot,
-    options: undefined,
     pluginName: PLUGIN_NAME,
     pluginRoot,
     pluginDataDir: path.join(locations.scopeRoot, "plugin-data", PLUGIN_NAME),
@@ -913,7 +896,6 @@ for (const { label, sources, forkCount } of [
     const prepared = await prepareStageCommands(createRemovalOps(), {
       locations,
       cwd: locations.scopeRoot,
-      options: undefined,
       pluginName: PLUGIN_NAME,
       pluginRoot,
       pluginDataDir: path.join(locations.scopeRoot, "plugin-data", PLUGIN_NAME),
@@ -943,7 +925,6 @@ test("rolls back a partial command commit and removes the staging tree", async (
   const prepared = await prepareStageCommands(createRemovalOps(), {
     locations,
     cwd: locations.scopeRoot,
-    options: undefined,
     pluginName: PLUGIN_NAME,
     pluginRoot,
     pluginDataDir: path.join(locations.scopeRoot, "plugin-data", PLUGIN_NAME),
@@ -980,7 +961,6 @@ test("reports a commit rollback leak without promoting it to manual recovery", a
   const prepared = await prepareStageCommands(createRemovalOps(), {
     locations,
     cwd: locations.scopeRoot,
-    options: undefined,
     pluginName: PLUGIN_NAME,
     pluginRoot,
     pluginDataDir: path.join(locations.scopeRoot, "plugin-data", PLUGIN_NAME),
@@ -1036,7 +1016,6 @@ test("propagates a non-missing previous-prompt removal failure", async (t) => {
   const prepared = await prepareStageCommands(createRemovalOps(), {
     locations,
     cwd: locations.scopeRoot,
-    options: undefined,
     pluginName: PLUGIN_NAME,
     pluginRoot,
     pluginDataDir: path.join(locations.scopeRoot, "plugin-data", PLUGIN_NAME),
@@ -1074,7 +1053,6 @@ test("names the plugin and generated command when an overlong target cannot be s
   const error = await prepareStageCommands(createRemovalOps(), {
     locations,
     cwd: locations.scopeRoot,
-    options: undefined,
     pluginName: PLUGIN_NAME,
     pluginRoot,
     pluginDataDir: path.join(locations.scopeRoot, "plugin-data", PLUGIN_NAME),
@@ -1129,7 +1107,6 @@ test("passes through a non-filesystem staging error and cleans staging", async (
   const error = await prepareStageCommands(createRemovalOps(), {
     locations,
     cwd: locations.scopeRoot,
-    options: undefined,
     pluginName: PLUGIN_NAME,
     pluginRoot,
     pluginDataDir: path.join(locations.scopeRoot, "plugin-data", PLUGIN_NAME),
@@ -1171,7 +1148,6 @@ test("normalizes lone-CR and repeated malformed blocks to exact body bytes", asy
   const prepared = await prepareStageCommands(createRemovalOps(), {
     locations,
     cwd: locations.scopeRoot,
-    options: undefined,
     pluginName: PLUGIN_NAME,
     pluginRoot,
     pluginDataDir: path.join(locations.scopeRoot, "plugin-data", PLUGIN_NAME),
@@ -1247,7 +1223,6 @@ test("cleans staging when a repeated malformed block reaches the no-opening safe
   const error = await prepareStageCommands(createRemovalOps(), {
     locations,
     cwd: locations.scopeRoot,
-    options: undefined,
     pluginName: PLUGIN_NAME,
     pluginRoot,
     pluginDataDir: path.join(locations.scopeRoot, "plugin-data", PLUGIN_NAME),
@@ -1305,7 +1280,6 @@ test("cleans staging when a repeated malformed block reaches the no-close safegu
   const error = await prepareStageCommands(createRemovalOps(), {
     locations,
     cwd: locations.scopeRoot,
-    options: undefined,
     pluginName: PLUGIN_NAME,
     pluginRoot,
     pluginDataDir: path.join(locations.scopeRoot, "plugin-data", PLUGIN_NAME),
@@ -1352,7 +1326,6 @@ test("D-CF3-03 stages an inline command map entry and records it under the plugi
   const prepared = await prepareStageCommands(createRemovalOps(), {
     locations,
     cwd: locations.scopeRoot,
-    options: undefined,
     pluginName: PLUGIN_NAME,
     pluginRoot,
     pluginDataDir,

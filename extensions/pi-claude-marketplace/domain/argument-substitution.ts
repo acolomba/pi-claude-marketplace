@@ -18,8 +18,6 @@
 // - `${user_config.KEY}` stays as written here, also one that the user types.
 //   A typed start puts the option's value in after every other step
 //   (`domain/option-fill.ts`, D-PO2-02), so no pass reads what a value holds.
-//   A default that the stage wrote into the body (D-PG10-13) is part of the
-//   author's text, and these passes read it.
 // - `${CLAUDE_EFFORT}` follows Pi's session thinking level alone; frontmatter
 //   `effort` has no effect on bridged skills and commands (D-CF1-05).
 

@@ -3290,12 +3290,16 @@ test("D-PG10-21: the skills phase keeps the option references of a plugin with n
   assert.strictEqual(skill, "Mode ${user_config.mode} retries ${user_config.retries}.\n");
 });
 
-test("D-PG10-13: the commands phase writes the declared options into command content", async (t) => {
+test("D-PO2-01: the commands phase keeps the option references of a plugin with defaults and a saved value", async (t) => {
   // act
-  const { command } = await stagedOptionBodies(t, { userConfig: DECLARED_OPTIONS });
+  const { command } = await stagedOptionBodies(
+    t,
+    { userConfig: DECLARED_OPTIONS },
+    { mode: "slow" },
+  );
 
   // assert
-  assert.strictEqual(command, "Mode fast retries 3.\n");
+  assert.strictEqual(command, "Mode ${user_config.mode} retries ${user_config.retries}.\n");
 });
 
 test("D-PG10-21: the commands phase keeps the option references of a plugin with no userConfig", async (t) => {

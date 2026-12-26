@@ -1360,7 +1360,7 @@ test("D-PG10-21: a swap to a version that declares no options keeps its skill's 
   assert.strictEqual(skill, "Mode ${user_config.mode}.\n");
 });
 
-test("D-PG10-13: a swap writes the options the new version declares into its command", async (t) => {
+test("D-PO2-01 / D-PO2-08: a swap replaces a command that holds a default as text by one with the reference", async (t) => {
   // arrange
   const { cwd } = await createHermeticEnvironment(t, "update-swap-command-options-");
 
@@ -1368,7 +1368,7 @@ test("D-PG10-13: a swap writes the options the new version declares into its com
   const { command } = await swapOptionContent(cwd, { mode: { ...MODE_OPTION, default: "slow" } });
 
   // assert
-  assert.strictEqual(command, "Mode slow.\n");
+  assert.strictEqual(command, "Mode ${user_config.mode}.\n");
 });
 
 test("D-PG10-21: a swap to a version that declares no options keeps its command's references", async (t) => {
