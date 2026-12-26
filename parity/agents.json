@@ -23,6 +23,15 @@
       "source": "https://code.claude.com/docs/en/sub-agents#how-forks-differ-from-other-subagents"
     },
     {
+      "id": "agent.behavior.agent-types-of-the-main-agent",
+      "capability": "Limits the agents that the main conversation can start to the types in `Agent(<type>, <type>)`, when the main conversation itself runs as an agent.",
+      "state": "open",
+      "requirement": "PAGT-07",
+      "note": "On Pi, the main conversation cannot run as an agent yet.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/sub-agents#restrict-which-subagents-can-be-spawned"
+    },
+    {
       "id": "agent.behavior.agents-start-agents",
       "capability": "Lets an agent start agents of its own, down to three levels below the main conversation.",
       "state": "shipped-with-limit",
@@ -78,6 +87,15 @@
       "source": "https://code.claude.com/docs/en/sub-agents#write-subagent-files"
     },
     {
+      "id": "agent.behavior.built-in-names-in-a-call",
+      "capability": "Has the agents `general-purpose`, `Explore`, and `Plan`, which the model can start by these names when the text of a plugin asks for it.",
+      "state": "open",
+      "requirement": "PAGT-06",
+      "note": "A skill or command that forks can already name these agents.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/sub-agents#built-in-subagents"
+    },
+    {
       "id": "agent.behavior.built-in-names-in-a-fork",
       "capability": "Takes the names of the built-in agents `general-purpose`, `Explore`, and `Plan` in the field `agent` of a skill or command that forks.",
       "state": "shipped",
@@ -87,6 +105,15 @@
       ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/skills#run-skills-in-a-subagent"
+    },
+    {
+      "id": "agent.behavior.built-in-names-of-claude-code",
+      "capability": "Has the agents `claude`, `statusline-setup`, `claude-code-guide`, and `web-fetch` for work on Claude Code itself.",
+      "state": "open",
+      "requirement": "PLDG-09",
+      "note": "Proposed: not applicable. These agents serve the screens, the documentation, and the web tool of Claude Code, and a plugin has no reason to start them on Pi.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/sub-agents#built-in-subagents"
     },
     {
       "id": "agent.behavior.call-sets-isolation",
@@ -138,12 +165,82 @@
       "source": "https://code.claude.com/docs/en/sub-agents#restrict-which-tools-a-subagent-can-use"
     },
     {
+      "id": "agent.behavior.deny-one-mcp-server",
+      "capability": "Takes all tools of one MCP server away from an agent whose `disallowedTools` holds `mcp__<server>`, also when the agent has no `tools` list.",
+      "state": "open",
+      "requirement": "PAGT-04",
+      "note": "Today this works only for an agent with a `tools` list. Without one, the install warns that the entry has no effect.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/sub-agents#restrict-which-tools-a-subagent-can-use"
+    },
+    {
+      "id": "agent.behavior.empty-tool-list",
+      "capability": "Starts an agent with no tools when its `tools` is empty, or when `disallowedTools` takes every named tool away.",
+      "state": "open",
+      "requirement": "PAGT-04",
+      "note": "Today the whole plugin is refused at the install.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/sub-agents#restrict-which-tools-a-subagent-can-use"
+    },
+    {
       "id": "agent.behavior.file-that-does-not-parse",
       "capability": "Loads an agent file whose frontmatter is not valid YAML under the name of the file, with none of its fields.",
       "state": "shipped",
       "scenarios": [
         "features/agent/frontmatter.feature :: An agent whose frontmatter cannot be parsed is listed under its file name with Claude Code's fallback description"
       ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/plugins/components#frontmatter-fields-in-plugin-agents"
+    },
+    {
+      "id": "agent.behavior.git-status",
+      "capability": "Gives an agent a short report of the git status of the project when it starts.",
+      "state": "open",
+      "requirement": "PAGT-02",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/sub-agents#what-loads-at-startup"
+    },
+    {
+      "id": "agent.behavior.global-context-file",
+      "capability": "Gives an agent the user's own context file, `~/.claude/CLAUDE.md`, beside the files of the project.",
+      "state": "open",
+      "requirement": "PAGT-02",
+      "note": "On Pi, this is the context file in Pi's agent folder.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/sub-agents#what-loads-at-startup"
+    },
+    {
+      "id": "agent.behavior.limit-of-preloaded-skills",
+      "capability": "Puts at most the first 32 skills of the field `skills` into the context of an agent.",
+      "state": "open",
+      "requirement": "PAGT-05",
+      "note": "Today every named skill goes into the context, with no limit.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/sub-agents#preload-skills-into-subagents"
+    },
+    {
+      "id": "agent.behavior.linked-agent",
+      "capability": "Loads an agent file that is a symbolic link, when the target stays inside the plugin or its marketplace.",
+      "state": "open",
+      "requirement": "PSKL-06",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/plugins/host-marketplace#share-files-within-a-marketplace-with-symlinks"
+    },
+    {
+      "id": "agent.behavior.lone-carriage-returns",
+      "capability": "Reads the fields of an agent file whose lines end with single carriage returns, also when a value has to be repaired first because it is not valid YAML.",
+      "state": "open",
+      "requirement": "PAGT-05",
+      "note": "Today such a file gives an agent without its tool lists when a value has to be repaired.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/sub-agents#write-subagent-files"
+    },
+    {
+      "id": "agent.behavior.long-name",
+      "capability": "Names an agent after its file when its `name` has more than 256 characters.",
+      "state": "open",
+      "requirement": "PAGT-05",
+      "note": "Today the agent keeps the long name.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/plugins/components#frontmatter-fields-in-plugin-agents"
     },
@@ -166,6 +263,24 @@
       "source": "https://code.claude.com/docs/en/sub-agents#restrict-which-tools-a-subagent-can-use"
     },
     {
+      "id": "agent.behavior.model-by-family",
+      "capability": "Chooses the model of an agent whose `model` names a family, such as `opus`, when the agent starts. An agent of the family of the conversation runs on the model of the conversation.",
+      "state": "open",
+      "requirement": "PMDL-01",
+      "note": "Today only an install with `--map-model` reads the field, and it writes one fixed model into the agent.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/sub-agents#which-version-a-model-alias-selects"
+    },
+    {
+      "id": "agent.behavior.model-sees-the-agents",
+      "capability": "Shows the model the name and the description of each agent before it starts one, so that it can choose an agent by itself.",
+      "state": "open",
+      "requirement": "PAGT-06",
+      "note": "Today the model has to ask pi-subagents for the list with the tool `subagent_agents`.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/sub-agents#understand-automatic-delegation"
+    },
+    {
       "id": "agent.behavior.model-starts-an-agent",
       "capability": "Lets the model start the agent of a plugin by its name, `<plugin>:<agent>`, with a task that the model writes.",
       "state": "shipped",
@@ -177,6 +292,23 @@
       "source": "https://code.claude.com/docs/en/sub-agents#understand-automatic-delegation"
     },
     {
+      "id": "agent.behavior.name-in-the-call",
+      "capability": "Lets the call that starts an agent give it a name, which later messages to the agent can use.",
+      "state": "open",
+      "requirement": "PAGT-06",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/sub-agents#subagent-names"
+    },
+    {
+      "id": "agent.behavior.numeric-effort",
+      "capability": "Takes a whole number as the `effort` of an agent.",
+      "state": "open",
+      "requirement": "PAGT-05",
+      "note": "Today the install drops the number with a warning.",
+      "claudeCode": "2.1.358",
+      "source": "binary:Thinking effort"
+    },
+    {
       "id": "agent.behavior.project-context-files",
       "capability": "Gives an agent the context files of the project, such as its `CLAUDE.md` and `AGENTS.md`, beside its own system prompt.",
       "state": "open",
@@ -184,6 +316,33 @@
       "note": "This works, and no scenario proves it: a scenario would have to put a context file into the project and find its text in what the agent's model gets.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/sub-agents#what-loads-at-startup"
+    },
+    {
+      "id": "agent.behavior.skill-of-another-plugin",
+      "capability": "Puts a skill of another installed plugin into the context of an agent whose `skills` names it as `<plugin>:<skill>`.",
+      "state": "open",
+      "requirement": "PAGT-05",
+      "note": "Today the install drops the name with a warning.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/sub-agents#preload-skills-into-subagents"
+    },
+    {
+      "id": "agent.behavior.tool-names-that-mean-nothing",
+      "capability": "Refuses to start an agent when no name in its `tools` is a tool, and says which names it does not know. The plugin still loads.",
+      "state": "open",
+      "requirement": "PAGT-04",
+      "note": "Today the whole plugin is refused at the install.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/errors#agent-would-be-spawned-with-zero-tools"
+    },
+    {
+      "id": "agent.behavior.user-starts-an-agent",
+      "capability": "Lets the user start the agent of a plugin with `@agent-<plugin>:<agent>` in a message.",
+      "state": "open",
+      "requirement": "PAGT-06",
+      "note": "Today the user asks for the agent in words, or uses the command `/run` of pi-subagents.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/sub-agents#invoke-subagents-explicitly"
     },
     {
       "id": "agent.tool.Agent",
@@ -196,6 +355,15 @@
       "note": "A list of types in brackets, as in `Agent(reviewer)`, has no effect in an agent that another one started, in Claude Code too.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/sub-agents#let-subagents-spawn-their-own-subagents"
+    },
+    {
+      "id": "agent.tool.AskUserQuestion",
+      "capability": "Gives this tool, which asks the user a question with answers to choose from, to the main conversation and never to an agent.",
+      "state": "open",
+      "requirement": "PLDG-09",
+      "note": "Proposed: not applicable. An agent has the tool in neither program. The row of the tool itself is about the main conversation.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/sub-agents#available-tools"
     },
     {
       "id": "agent.tool.Bash",
@@ -248,6 +416,24 @@
       "source": "https://code.claude.com/docs/en/sub-agents#available-tools"
     },
     {
+      "id": "agent.tool.NotebookEdit",
+      "capability": "Gives an agent whose `tools` names `NotebookEdit` the tool that changes the cells of a Jupyter notebook.",
+      "state": "deferred",
+      "decision": "D-CPL-03",
+      "note": "Pi has no such tool, so the name is dropped from the list.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/tools-reference#notebookedit-tool-behavior"
+    },
+    {
+      "id": "agent.tool.PowerShell",
+      "capability": "Gives an agent whose `tools` names `PowerShell` the tool that runs PowerShell commands.",
+      "state": "open",
+      "requirement": "PAGT-04",
+      "note": "Pi has such a tool. Today the name is dropped from the list.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/tools-reference#powershell-tool"
+    },
+    {
       "id": "agent.tool.Read",
       "capability": "Gives an agent whose `tools` names `Read` the tool that reads files.",
       "state": "shipped",
@@ -284,6 +470,42 @@
       "source": "https://code.claude.com/docs/en/sub-agents#restrict-which-subagents-can-be-spawned"
     },
     {
+      "id": "agent.tool.TodoWrite",
+      "capability": "Gives an agent whose `tools` names `TodoWrite` the tool that keeps a list of tasks.",
+      "state": "deferred",
+      "decision": "D-CPL-03",
+      "note": "Pi has no such tool, so the name is dropped from the list.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/tools-reference"
+    },
+    {
+      "id": "agent.tool.WebFetch",
+      "capability": "Gives an agent whose `tools` names `WebFetch` the tool that reads a web page.",
+      "state": "deferred",
+      "decision": "D-CPL-03",
+      "note": "Pi has no such tool, so the name is dropped from the list.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/tools-reference#webfetch-tool-behavior"
+    },
+    {
+      "id": "agent.tool.WebSearch",
+      "capability": "Gives an agent whose `tools` names `WebSearch` the tool that searches the web.",
+      "state": "deferred",
+      "decision": "D-CPL-03",
+      "note": "Pi has no such tool, so the name is dropped from the list.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/tools-reference#websearch-tool-behavior"
+    },
+    {
+      "id": "agent.tool.Workflow",
+      "capability": "Gives this tool, which runs a workflow, to the main conversation and never to an agent, also when `tools` names it.",
+      "state": "open",
+      "requirement": "PLDG-09",
+      "note": "Proposed: not applicable. An agent on Pi does not get the tool either.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/sub-agents#available-tools"
+    },
+    {
       "id": "agent.tool.Write",
       "capability": "Gives an agent whose `tools` names `Write` the tool that writes whole files.",
       "state": "shipped",
@@ -292,6 +514,14 @@
       ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/tools-reference"
+    },
+    {
+      "id": "frontmatter.agent.autoCompactWindow",
+      "capability": "Shortens the conversation of the agent earlier, when it reaches this number of tokens. The least value is 100,000.",
+      "state": "open",
+      "requirement": "PAGT-05",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/sub-agents#subagent-auto-compact-window"
     },
     {
       "id": "frontmatter.agent.background",
@@ -307,6 +537,15 @@
           "requirement": "PLDG-07"
         }
       ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/sub-agents#supported-frontmatter-fields"
+    },
+    {
+      "id": "frontmatter.agent.color",
+      "capability": "Gives the agent one of eight colors in the list of the running agents and in the conversation.",
+      "state": "open",
+      "requirement": "PLDG-09",
+      "note": "Proposed: deferred. It changes only how the agent looks. pi-subagents picks the color in its own list from the agent's name, so there the field could have no effect.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/sub-agents#supported-frontmatter-fields"
     },
@@ -344,6 +583,67 @@
       "source": "https://code.claude.com/docs/en/sub-agents#choose-an-effort-level"
     },
     {
+      "id": "frontmatter.agent.experimental",
+      "capability": "Holds the settings of an agent that Claude Code is still trying out. A plugin can use one of them, `cacheTtl`.",
+      "state": "open",
+      "requirement": "PAGT-05",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/sub-agents#supported-frontmatter-fields"
+    },
+    {
+      "id": "frontmatter.agent.experimental.cacheTtl",
+      "capability": "Sets how long the prompt cache of the agent lives, `5m` or `1h`.",
+      "state": "open",
+      "requirement": "PAGT-05",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/sub-agents#supported-frontmatter-fields"
+    },
+    {
+      "id": "frontmatter.agent.hooks",
+      "capability": "Is ignored in the agent of a plugin. In an agent of the user or the project, it sets hooks that run while the agent works.",
+      "state": "open",
+      "requirement": "PLDG-09",
+      "note": "Proposed: not applicable. Claude Code ignores the field too, and the install says so. A plugin puts such hooks into `hooks/hooks.json`.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/plugins/components#frontmatter-fields-in-plugin-agents"
+    },
+    {
+      "id": "frontmatter.agent.initialPrompt",
+      "capability": "Is ignored in the agent of a plugin. In an agent of the user or the project, it is the first message when the main conversation runs as this agent.",
+      "state": "open",
+      "requirement": "PLDG-09",
+      "note": "Proposed: not applicable. Claude Code ignores the field too, and the install says so.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/plugins/components#frontmatter-fields-in-plugin-agents"
+    },
+    {
+      "id": "frontmatter.agent.isolation",
+      "capability": "Runs each start of the agent in a git worktree of its own when the value is `worktree`.",
+      "state": "open",
+      "requirement": "PAGT-08",
+      "note": "Today the install drops the field with a warning. The call that starts the agent can ask for a worktree.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/sub-agents#supported-frontmatter-fields"
+    },
+    {
+      "id": "frontmatter.agent.maxTurns",
+      "capability": "Stops the agent after this number of turns, and marks what it returns as partial.",
+      "state": "open",
+      "requirement": "PAGT-01",
+      "note": "Today the install drops the field with a warning, and the agent has no limit.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/sub-agents#supported-frontmatter-fields"
+    },
+    {
+      "id": "frontmatter.agent.mcpServers",
+      "capability": "Is ignored in the agent of a plugin. In an agent of the user or the project, it adds MCP servers for this agent.",
+      "state": "open",
+      "requirement": "PLDG-09",
+      "note": "Proposed: not applicable. Claude Code ignores the field too, and the install says so. A plugin declares its servers for the whole plugin.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/plugins/components#frontmatter-fields-in-plugin-agents"
+    },
+    {
       "id": "frontmatter.agent.memory",
       "capability": "Gives the agent a folder for notes that stay from one run to the next, for the user (`user`) or for the project (`project`).",
       "state": "shipped-with-limit",
@@ -366,6 +666,24 @@
       "source": "https://code.claude.com/docs/en/sub-agents#enable-persistent-memory"
     },
     {
+      "id": "frontmatter.agent.memory.local",
+      "capability": "Gives the agent a folder for notes about this project that stay out of the project's repository, with `memory: local`.",
+      "state": "open",
+      "requirement": "PAGT-03",
+      "note": "Today the install drops the field with a warning.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/sub-agents#enable-persistent-memory"
+    },
+    {
+      "id": "frontmatter.agent.model",
+      "capability": "Runs the agent on the model that the field names: `sonnet`, `opus`, `haiku`, `fable`, or the full id of a model.",
+      "state": "open",
+      "requirement": "PMDL-04",
+      "note": "Today the agent runs on the model of the conversation, unless the user installs the plugin with `--map-model`. The value `inherit` needs no flag and has its own row.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/sub-agents#choose-a-model"
+    },
+    {
       "id": "frontmatter.agent.model.inherit",
       "capability": "Runs the agent on the model of the conversation that starts it when `model` is `inherit`.",
       "state": "shipped",
@@ -384,6 +702,60 @@
       ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/sub-agents#supported-frontmatter-fields"
+    },
+    {
+      "id": "frontmatter.agent.observeSubagents",
+      "capability": "Is ignored in the agent of a plugin. In other agents, it belongs to a part of Claude Code that is not documented, where one agent watches another.",
+      "state": "open",
+      "requirement": "PLDG-09",
+      "note": "Proposed: not applicable. Claude Code ignores the field too, and its documentation does not name it. The install says so.",
+      "claudeCode": "2.1.358",
+      "source": "binary:observeSubagents"
+    },
+    {
+      "id": "frontmatter.agent.observeToolResults",
+      "capability": "Is ignored in the agent of a plugin. In other agents, it belongs to a part of Claude Code that is not documented, where one agent watches another and sees the results of its tools.",
+      "state": "open",
+      "requirement": "PLDG-09",
+      "note": "Proposed: not applicable. Claude Code ignores the field too, and its documentation does not name it.",
+      "claudeCode": "2.1.358",
+      "source": "binary:observeToolResults"
+    },
+    {
+      "id": "frontmatter.agent.observer",
+      "capability": "Is ignored in the agent of a plugin. In other agents, it names the agent that watches this one, a part of Claude Code that is not documented.",
+      "state": "open",
+      "requirement": "PLDG-09",
+      "note": "Proposed: not applicable. Claude Code ignores the field too, and its documentation does not name it. The install says so.",
+      "claudeCode": "2.1.358",
+      "source": "binary:observer"
+    },
+    {
+      "id": "frontmatter.agent.observerMessage",
+      "capability": "Is ignored in the agent of a plugin. In other agents, it is the message for the agent that watches this one, a part of Claude Code that is not documented.",
+      "state": "open",
+      "requirement": "PLDG-09",
+      "note": "Proposed: not applicable. Claude Code ignores the field too, and its documentation does not name it. The install says so.",
+      "claudeCode": "2.1.358",
+      "source": "binary:observerMessage"
+    },
+    {
+      "id": "frontmatter.agent.omitClaudeMd",
+      "capability": "Starts the agent without the context files of the user and the project when the value is `true`.",
+      "state": "open",
+      "requirement": "PAGT-02",
+      "note": "Today the install drops the field with a warning, and the agent gets the context files of the project.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/sub-agents#supported-frontmatter-fields"
+    },
+    {
+      "id": "frontmatter.agent.permissionMode",
+      "capability": "Is ignored in the agent of a plugin. In an agent of the user or the project, it sets which actions the agent may take without a question to the user.",
+      "state": "open",
+      "requirement": "PLDG-09",
+      "note": "Proposed: not applicable. Claude Code ignores the field too, and the install says so. Pi has no permission modes.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/plugins/components#frontmatter-fields-in-plugin-agents"
     },
     {
       "id": "frontmatter.agent.skills",
