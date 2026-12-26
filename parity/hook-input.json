@@ -5,12 +5,18 @@
     {
       "id": "hook.input.*.agent_id",
       "capability": "Identifies the subagent whose work runs the hook; a hook of the main conversation does not get the field.",
-      "state": "shipped",
+      "state": "shipped-with-limit",
       "scenarios": [
         "features/hook/foreground-children.feature :: A PreToolUse hook blocks a call of the waiting subagent <agent>",
         "features/plugin/subagent-child.feature :: A child tool hook identifies its own agent and session",
         "features/plugin/subagent-child.feature :: A real background child runs its plugin tool hooks and completes",
         "features/plugin/subagent-child.feature :: A real background child whose model call fails runs StopFailure with its identity and no SubagentStop"
+      ],
+      "limits": [
+        {
+          "text": "A subagent that goes on after its end gets a new id. Claude Code keeps the id.",
+          "requirement": "PLDG-07"
+        }
       ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#common-input-fields"
@@ -435,6 +441,10 @@
         {
           "text": "A server that the user adds to pi-mcp-adapter keeps the adapter's own tool names, `<server>_<tool>` unless the user chose another form.",
           "requirement": "PLDG-07"
+        },
+        {
+          "text": "With Pi's built-in MCP, an MCP tool whose full name has more than 64 characters shows the name that Pi cut, with 8 characters of a hash at its end.",
+          "requirement": "PLDG-07"
         }
       ],
       "claudeCode": "2.1.358",
@@ -484,6 +494,10 @@
         {
           "text": "The result of a background launch has no `description`, because the tool of pi-subagents takes none.",
           "requirement": "PLDG-09"
+        },
+        {
+          "text": "The result of a finished subagent has no `toolStats`, which Claude Code sends.",
+          "requirement": "PLDG-07"
         }
       ],
       "note": "The id of a background subagent, its output file, and the tokens have rows of their own.",
@@ -659,6 +673,10 @@
         {
           "text": "A server that the user adds to pi-mcp-adapter keeps the adapter's own tool names, `<server>_<tool>` unless the user chose another form.",
           "requirement": "PLDG-07"
+        },
+        {
+          "text": "With Pi's built-in MCP, an MCP tool whose full name has more than 64 characters shows the name that Pi cut, with 8 characters of a hash at its end.",
+          "requirement": "PLDG-07"
         }
       ],
       "claudeCode": "2.1.358",
@@ -789,6 +807,10 @@
         },
         {
           "text": "A server that the user adds to pi-mcp-adapter keeps the adapter's own tool names, `<server>_<tool>` unless the user chose another form.",
+          "requirement": "PLDG-07"
+        },
+        {
+          "text": "With Pi's built-in MCP, an MCP tool whose full name has more than 64 characters shows the name that Pi cut, with 8 characters of a hash at its end.",
           "requirement": "PLDG-07"
         }
       ],

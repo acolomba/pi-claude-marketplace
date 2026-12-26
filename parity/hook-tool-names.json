@@ -73,10 +73,20 @@
     {
       "id": "hook.notification.idle_prompt",
       "capability": "Runs the hook when Claude finished its answer about 60 seconds ago and the user has typed nothing since.",
-      "state": "shipped",
+      "state": "shipped-with-limit",
       "scenarios": [
         "features/hook/idle-notification.feature :: A Notification hook whose matcher names another notification type does not run beside one for idle_prompt",
         "features/hook/idle-notification.feature :: A Notification hook for idle_prompt runs once after a run ends and the terminal stays idle"
+      ],
+      "limits": [
+        {
+          "text": "After a reload or a restart of Pi, the hook does not wait for a background subagent that was started before.",
+          "requirement": "PLDG-07"
+        },
+        {
+          "text": "A key that another extension takes for itself does not count as typing, so the hook can run although the user is typing.",
+          "requirement": "PLDG-09"
+        }
       ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#notification"
@@ -128,11 +138,17 @@
     {
       "id": "hook.tool.Agent",
       "capability": "Selects the calls of the tool that starts a subagent.",
-      "state": "shipped",
+      "state": "shipped-with-limit",
       "scenarios": [
         "features/hook/agent-tool.feature :: A single Agent call under a tool allowlist without subagent_launch reaches the tool hooks as Agent",
         "features/hook/agent-tool.feature :: A failed Agent call reaches PostToolUseFailure as Agent",
         "features/hook/agent-tool.feature :: An if of Agent or Task runs on an Agent call and not on a call of another tool"
+      ],
+      "limits": [
+        {
+          "text": "A hook sees no start of an agent by a workflow that a background subagent runs, or by a workflow in a session whose list of tools leaves out `subagent_launch`, so it blocks none of them.",
+          "requirement": "PLDG-09"
+        }
       ],
       "note": "In Pi this is the tool `subagent` of pi-subagents. One of its calls can start several agents. `PreToolUse` then runs once for each agent, and no `PostToolUse` hook on `Agent` runs.",
       "claudeCode": "2.1.358",

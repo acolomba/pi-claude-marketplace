@@ -9,6 +9,9 @@
       "research": [
         "CI-11"
       ],
+      "seed": "shipped",
+      "now": "shipped-with-limit PLDG-07",
+      "reason": "The hooks page names this difference, and no limit held it. The call of subagent_resume names the earlier run, so the extension can map the new id to the old one. Not tried.",
       "thin": "Compared for the tool events, SubagentStart, SubagentStop, and StopFailure, by the scenarios of this row and of the rows of these events."
     },
     "hook.input.*.agent_type": {
@@ -222,7 +225,7 @@
       ],
       "seed": "shipped",
       "now": "shipped-with-limit D-MB-08 PLDG-07",
-      "reason": "The seed left out how MCP tool names differ: the scenarios of mcp-tool-names.feature state the cases of D-PG1-08 and D-MB-08, and docs/hooks-compatibility.md names the adapter's own names for a server of the user.",
+      "reason": "The seed left out how MCP tool names differ: the scenarios of mcp-tool-names.feature state the cases of D-PG1-08 and D-MB-08, and docs/hooks-compatibility.md names the adapter's own names for a server of the user. The hooks page names the cut names of the built-in MCP, and no limit held them.",
       "thin": "Compared for Bash, Grep, and an MCP tool. The change of `-` to `_` is shown for PreToolUse only, and the names of a server of the user were read."
     },
     "hook.input.PostToolUse.tool_response": {
@@ -236,8 +239,8 @@
         "IE-26"
       ],
       "seed": "shipped",
-      "now": "shipped-with-limit PHIO-02 PLDG-09",
-      "reason": "The result of a background launch names no model (PHIO-02), and it has no `description`, because the tool of pi-subagents takes none (PLDG-09)."
+      "now": "shipped-with-limit PHIO-02 PLDG-07 PLDG-09",
+      "reason": "The result of a background launch names no model (PHIO-02), and it has no `description`, because the tool of pi-subagents takes none (PLDG-09). The hooks page names the missing field, and no limit held it. The extension sees each call in the updates of pi-subagents."
     },
     "hook.input.PostToolUse.tool_response.Agent.agentId": {
       "research": [
@@ -311,7 +314,7 @@
       ],
       "seed": "shipped",
       "now": "shipped-with-limit D-MB-08 D-PG1-08 PLDG-07",
-      "reason": "The seed left out how MCP tool names differ: the scenarios of mcp-tool-names.feature state the cases of D-PG1-08 and D-MB-08, and docs/hooks-compatibility.md names the adapter's own names for a server of the user.",
+      "reason": "The seed left out how MCP tool names differ: the scenarios of mcp-tool-names.feature state the cases of D-PG1-08 and D-MB-08, and docs/hooks-compatibility.md names the adapter's own names for a server of the user. The hooks page names the cut names of the built-in MCP, and no limit held them.",
       "thin": "Compared for Read and an MCP tool. The change of `-` to `_` is shown for PreToolUse only, and the names of a server of the user were read."
     },
     "hook.input.PostToolUseFailure.tool_use_id": {
@@ -363,7 +366,7 @@
       ],
       "seed": "shipped",
       "now": "shipped-with-limit D-MB-08 D-PG1-08 PLDG-07",
-      "reason": "The seed left out how MCP tool names differ: the scenarios of mcp-tool-names.feature state the cases of D-PG1-08 and D-MB-08, and docs/hooks-compatibility.md names the adapter's own names for a server of the user.",
+      "reason": "The seed left out how MCP tool names differ: the scenarios of mcp-tool-names.feature state the cases of D-PG1-08 and D-MB-08, and docs/hooks-compatibility.md names the adapter's own names for a server of the user. The hooks page names the cut names of the built-in MCP, and no limit held them.",
       "thin": "Compared for Bash, Glob, and MCP tools, and by other rows for Read, Write, Edit, and Grep. That a server of the user keeps the adapter's names was read in docs/hooks-compatibility.md."
     },
     "hook.input.PreToolUse.tool_use_id": {

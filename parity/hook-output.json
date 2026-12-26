@@ -779,10 +779,16 @@
     {
       "id": "hook.output.SessionStart.additionalContext",
       "capability": "Gives Claude a text at the start of the conversation, before the first prompt.",
-      "state": "shipped",
+      "state": "shipped-with-limit",
       "scenarios": [
         "features/hook/additional-context.feature :: A session start hook's additional context reaches the model on the first turn",
         "features/hook/additional-context.feature :: Session start context reaches the model before the prompt, and prompt hook context after it"
+      ],
+      "limits": [
+        {
+          "text": "Without the terminal, the text of a plugin that Pi installs as it starts can come after the first prompt. When Pi ends before the next prompt, a resumed session does not get that text.",
+          "requirement": "PLDG-07"
+        }
       ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#sessionstart-decision-control"

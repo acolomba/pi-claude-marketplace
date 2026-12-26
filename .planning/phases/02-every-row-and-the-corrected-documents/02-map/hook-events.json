@@ -103,7 +103,11 @@
     "hook.event.PostModelSwitch": {
       "research": [
         "EV-35"
-      ]
+      ],
+      "seed": "shipped",
+      "now": "shipped-with-limit PLDG-09",
+      "reason": "The hooks page calls both cases a difference. The first one was a note of the row.",
+      "settled": "Read: the event model_select and the settings of Pi 1.11.0. Pi shows an extension neither the model that it picks without a default nor the flag."
     },
     "hook.event.PostToolBatch": {
       "research": [
@@ -116,15 +120,17 @@
       ],
       "seed": "shipped",
       "now": "shipped-with-limit PLDG-07 PLDG-09 PWFL-02",
-      "reason": "The row of the field has the same limit. SubagentStart has a limit for the same case. workflow.behavior.plugin-hooks-in-agents is open."
+      "reason": "The row of the field has the same limit. SubagentStart has a limit for the same case. workflow.behavior.plugin-hooks-in-agents is open. pi-mcp-adapter 7.0.1 keeps some calls in its proxy tool (createProxyHandOff in index.ts, executeCall in proxy-modes.ts), and the bridge runs no hook on the outer call. A background child offers its hooks to no child (index.ts, createChildHooksOffering). The hooks page names both kinds of subagents, and no limit held them. Both were read in the code and not run.",
+      "settled": "Read for the option `machine`: docs/tool-reference.md, docs/agents.md, and CHANGELOG.md of pi-subagents 0.91.0. A child on another machine skips the required child extensions of the session."
     },
     "hook.event.PostToolUseFailure": {
       "research": [
         "EV-11"
       ],
       "seed": "shipped",
-      "now": "shipped-with-limit PLDG-09 PWFL-02",
-      "reason": "SubagentStart has a limit for the same case. workflow.behavior.plugin-hooks-in-agents is open."
+      "now": "shipped-with-limit PLDG-07 PLDG-09 PWFL-02",
+      "reason": "SubagentStart has a limit for the same case. workflow.behavior.plugin-hooks-in-agents is open. pi-mcp-adapter 7.0.1 keeps some calls in its proxy tool (createProxyHandOff in index.ts, executeCall in proxy-modes.ts), and the bridge runs no hook on the outer call. A background child offers its hooks to no child (index.ts, createChildHooksOffering). The hooks page names both kinds of subagents, and no limit held them. Both were read in the code and not run. Pi sends tool_execution_end for a refused call, so the hook can run.",
+      "settled": "Read for the option `machine`: docs/tool-reference.md, docs/agents.md, and CHANGELOG.md of pi-subagents 0.91.0. A child on another machine skips the required child extensions of the session."
     },
     "hook.event.PreCompact": {
       "research": [
@@ -151,8 +157,9 @@
         "EV-07"
       ],
       "seed": "shipped",
-      "now": "shipped-with-limit PLDG-09 PWFL-02",
-      "reason": "The row of the field has the same limit. SubagentStart has a limit for the same case. workflow.behavior.plugin-hooks-in-agents is open."
+      "now": "shipped-with-limit PLDG-07 PLDG-09 PWFL-02",
+      "reason": "The row of the field has the same limit. SubagentStart has a limit for the same case. workflow.behavior.plugin-hooks-in-agents is open. pi-mcp-adapter 7.0.1 keeps some calls in its proxy tool (createProxyHandOff in index.ts, executeCall in proxy-modes.ts), and the bridge runs no hook on the outer call. A background child offers its hooks to no child (index.ts, createChildHooksOffering). The hooks page names both kinds of subagents, and no limit held them. Both were read in the code and not run.",
+      "settled": "Read for the option `machine`: docs/tool-reference.md, docs/agents.md, and CHANGELOG.md of pi-subagents 0.91.0. A child on another machine skips the required child extensions of the session."
     },
     "hook.event.SessionEnd": {
       "research": [
@@ -179,7 +186,10 @@
     "hook.event.Stop": {
       "research": [
         "EV-19"
-      ]
+      ],
+      "seed": "shipped",
+      "now": "shipped-with-limit PLDG-07",
+      "reason": "The hooks page names this difference, and no limit held it. An extension can take the line through the event user_bash of Pi 1.11.0 and start a turn after it."
     },
     "hook.event.StopFailure": {
       "research": [
