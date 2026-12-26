@@ -5682,6 +5682,8 @@ Noted 2026-11-15 (parity-gaps, Phase 10, D-PG10-01). Trigger: a Pi release that 
 
 Noted 2026-11-15 (parity-gaps, Phase 10, D-PG10-08). A hook that names an unset plugin option, or a shell-form hook that names `${user_config.`, fails before its process starts. The bridge records the `run` failure kind and shows `Failed to run: <message>` (D-PG5-11, `bridges/hooks/dispatch-exec.ts`, `hook-labels.ts`), and `features/hook/failures.feature` states that text. Claude Code 2.1.323, read in the binary on 2026-11-15 and not run: the hook runner's caller turns such a throw into status 1 with `spawnFailed` and the message as stderr (`BIN@312883290`). The result loop then shows `Failed with non-blocking status code: <message>` (`BIN@312955146`), and `H9n` decides whether a repeat start failure shows nothing (`BIN@312955093`). Confidence medium: a static read. Decide whether a failure before the start shows Claude Code's prefix and follows its repeat rule. Relates to HOOKERRNOTE-01.
 
+Corrected 2026-12-26 (plugin-options): the premise about the prefix is wrong. Claude Code 2.1.358, run in a sandbox, prints `Failed to run: <message>` for both cases, as we do (`docs/research/claude-plugin-options.md`). Only the repeat rule of `H9n` is still open.
+
 ## REDACTHOOKPATH-01: a hook start-failure cause loses part of a plugin path
 
 Noted 2026-11-15 (parity-gaps, Phase 10). `redactAbsolutePaths` reads `/hooks/x.sh` in `${CLAUDE_PLUGIN_ROOT}/hooks/x.sh` as an absolute path, so a hook start-failure cause shows `${CLAUDE_PLUGIN_ROOT}x.sh`. The shell-form option refusal quotes the command, but its 200-character cut drops the `Command:` part, so no scenario shows the bug. A shorter cause can. The redaction predates Phase 10. Fix option: do not read a path that directly follows a `${...}` reference as absolute, with a scenario that shows the full text.
@@ -6249,3 +6251,7 @@ Noted 2026-12-26 (PR #393, D-BND-01, D-BND-02). The npm package now holds prebui
 Noted 2026-12-26 (D-CPR-03, moved here from the closed seed SEED-261212-hfz). pi-subagents 0.91 removed the prompt catalog of agents, so the `advertise: true` that `bridges/agents/frontmatter.ts` writes into each generated agent file (D-CF4-14) has no effect. The parent model finds a bridged agent only through `subagent_agents`. Open: drop the field and amend D-CF4-14, or keep it.
 
 **When to pick up:** with the next change to the generated agent files.
+
+## OPTENABLE-01: `/mcp-adapter enable` can start a server that is held back
+
+Noted 2026-12-26 (plugin-options, D-PO1-05). Under pi-mcp-adapter 7.0.1, a user enables a server of a user-scope plugin with `/mcp-adapter enable`. The adapter writes `{"disabled": false}` into the project's `.pi/mcp-adapter.json`. That entry wins over the user scope's entry and has no marker of this extension. So a server whose option has no usable value starts in that project, with an empty text or with a home path that the adapter expands. This was read in the adapter's source and not run. Release 0.24 has the same gap for D-PG10-25. `docs/mcp-compatibility.md` names it. Decide whether the load may change a project file for a plugin of the user scope, and first pin the behavior with a scenario that runs the adapter's own command.
