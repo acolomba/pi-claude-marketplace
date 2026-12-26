@@ -153,6 +153,13 @@ const lateSection = (now, claudeCode) => ({
   ],
 });
 
+// A release that somebody withdrew, or a wrong baseline. The ledger describes a newer release, so
+// nothing else is judged.
+const olderSection = (newest, { claudeCode }) => ({
+  title: "The newest release is older than the baseline",
+  items: [{ text: `The newest one is Claude Code ${newest}, and the baseline is ${claudeCode}` }],
+});
+
 // Each error once, with the families that it leaves uncompared.
 const unreadTexts = (unread, lost) =>
   [...new Set([...unread.keys(), ...lost])].map((message) =>
@@ -195,7 +202,8 @@ function compareWithLedger(baseline, states, sources, { now, before, lost }) {
   };
 }
 
-// The changelog informs a person only, so a lost one is no finding (D-CPL3-03).
+// The changelog informs a person only, so a lost one is no finding (D-CPL3-03). The baseline is not
+// raised without its last section, because the next run begins after the new baseline.
 function readChangelog(sources, baseline, now) {
   const lost = new Set();
 
@@ -209,7 +217,10 @@ function readChangelog(sources, baseline, now) {
 // What a person can do or read when no finding asks for anything.
 function noteSections(sources, baseline, now, count) {
   const isNewer = now !== undefined && compareVersions(now.claudeCode, baseline.claudeCode) > 0;
-  const raise = `The baseline can be raised to Claude Code ${now?.claudeCode} and the Agent SDK ${now?.version}`;
+  const changelog = isNewer ? [readChangelog(sources, baseline, now)] : [];
+  const raise = changelog.some(({ hasNewest }) => hasNewest)
+    ? `The baseline can be raised to Claude Code ${now?.claudeCode} and the Agent SDK ${now?.version}`
+    : `Do not raise the baseline yet, because the check found no changelog of Claude Code ${now?.claudeCode}`;
 
   return [
     {
@@ -221,7 +232,7 @@ function noteSections(sources, baseline, now, count) {
         ...(isNewer && count === 0 ? [{ text: raise }] : []),
       ],
     },
-    ...(isNewer ? [readChangelog(sources, baseline, now)] : []),
+    ...changelog,
   ];
 }
 
@@ -280,9 +291,16 @@ async function main() {
     now !== undefined &&
     claudeCode !== undefined &&
     compareVersions(now.claudeCode, claudeCode) < 0;
-  const { counts, findings } = isLate
-    ? { counts: [], findings: [lateSection(now, claudeCode)] }
-    : compareWithLedger(baseline, states, sources, { now, before, lost });
+  const newest = claudeCode ?? now?.claudeCode;
+  const isOlder = newest !== undefined && compareVersions(newest, baseline.claudeCode) < 0;
+  const alone = [
+    ...(isOlder ? [olderSection(newest, baseline)] : []),
+    ...(isLate ? [lateSection(now, claudeCode)] : []),
+  ];
+  const { counts, findings } =
+    alone.length > 0
+      ? { counts: [], findings: alone }
+      : compareWithLedger(baseline, states, sources, { now, before, lost });
   const count = findings.reduce((sum, { items }) => sum + items.length, 0);
   const release =
     now === undefined
