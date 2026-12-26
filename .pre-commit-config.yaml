@@ -110,3 +110,9 @@ repos:
         language: system
         pass_filenames: false
         files: '^(\.editorconfig|\.fallowrc\.json|\.gitattributes|\.gitignore|\.prettierignore|\.prettierrc\.json|eslint\.config\.js|package-lock\.json|package\.json|sonar-project\.properties|tsconfig\.json|cucumber\.json|(extensions|features|parity|rule-packs|test|\.github/workflows|docs/parity)/.*|scripts/.*\.mjs|docs/(output-catalog|json-output)\.md)$'
+      - id: parity
+        name: npm run check:parity
+        entry: npm run check:parity
+        language: system
+        pass_filenames: false
+        files: '^\.planning/(PROJECT|REQUIREMENTS)\.md$'
