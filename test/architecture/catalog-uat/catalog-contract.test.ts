@@ -16,10 +16,10 @@ import type { CatalogFixture, FixtureMap } from "./fixture-types.ts";
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 const CATALOG_PATH = path.join(REPO_ROOT, "docs/output-catalog.md");
-const EXPECTED_MODULE_COUNT = 27;
-const EXPECTED_SECTION_COUNT = 29;
-const EXPECTED_STATE_COUNT = 377;
-const EXPECTED_UTF8_BYTES = 72_518;
+const EXPECTED_MODULE_COUNT = 28;
+const EXPECTED_SECTION_COUNT = 30;
+const EXPECTED_STATE_COUNT = 386;
+const EXPECTED_UTF8_BYTES = 73_755;
 
 const FIXTURE_SECTION_ORDER = [
   "/claude:plugin list",
@@ -49,6 +49,7 @@ const FIXTURE_SECTION_ORDER = [
   "/claude:plugin marketplace update [<name>]",
   "/claude:plugin enable <plugin>@<marketplace>",
   "/claude:plugin disable <plugin>@<marketplace>",
+  "/claude:plugin configure <plugin>@<marketplace> KEY=VALUE [KEY=VALUE ...]",
   "/claude:plugin marketplace autoupdate|noautoupdate [<name>]",
   "manual-recovery-anchors",
 ] as const;

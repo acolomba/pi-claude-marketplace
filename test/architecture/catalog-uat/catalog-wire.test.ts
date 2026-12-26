@@ -146,6 +146,7 @@ const CATALOG_COMMANDS = new Map([
   ["/claude:plugin marketplace update [<name>]", "marketplace update"],
   ["/claude:plugin enable <plugin>@<marketplace>", "plugin enable"],
   ["/claude:plugin disable <plugin>@<marketplace>", "plugin disable"],
+  ["/claude:plugin configure <plugin>@<marketplace> KEY=VALUE [KEY=VALUE ...]", "plugin configure"],
   ["manual-recovery-anchors", "plugin disable"],
   ["planted section", "plugin"],
 ]);
@@ -585,7 +586,7 @@ test("WIRE-02: the retained inventory and separate command error cover every kin
     "usage-info",
     "workflow-folder-shared",
   ]);
-  assert.strictEqual(PRESENTED.length, 395);
+  assert.strictEqual(PRESENTED.length, 404);
 
   for (const payload of payloads) {
     assert.ok(PAYLOAD_VALIDATOR.Check(payload));
@@ -799,7 +800,7 @@ for (const mode of ["json", "rpc"] as const) {
 
     const emittedKeys = emitted.flatMap(({ key, payloads }) => payloads.map(() => key));
     assert.deepStrictEqual(emittedKeys, tupleKeys(EXAMPLES));
-    assert.strictEqual(new Set(emittedKeys).size, 377);
+    assert.strictEqual(new Set(emittedKeys).size, 386);
     assert.deepStrictEqual(
       capture.entries.map(({ customType }) => customType),
       EXAMPLES.map(() => "claude-plugin"),

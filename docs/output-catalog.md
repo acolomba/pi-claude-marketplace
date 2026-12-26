@@ -120,6 +120,7 @@ The soft-dep markers `requires pi-subagents`, the three MCP markers `requires mc
 
 - The row of a realized install, update, reinstall, or uninstall stamps `true`.
 - The realized `disabled` row of the `/claude:plugin disable` command stamps `true` (UAT-03). A `list` or `info` inventory row stamps `false`.
+- The `configured` row of `/claude:plugin configure` stamps `true` for an enabled plugin and `false` for a disabled one, which reads its options when it is enabled (D-PO1-07).
 
 `<reload>` is the reload command that the host offers (RELOADCMD-D1): `/reload` in Pi's terminal, which has Pi's own `/reload`, and `/claude:plugin reload` in another host that takes later commands. A one-shot run (print or json mode) gets no trailer, because its next run loads the change. The background update notice follows the same rule and leaves the reload out in a one-shot run. The JSON strategy carries `needsReload` in every mode. The blocks in this catalog show the terminal form.
 
@@ -161,6 +162,7 @@ Each producer stamps a severity on its rows, and `notify()` takes the highest st
 | A plugin row with `status === "manual recovery"`                                                                           | `"warning"`    | Manual-recovery anchor (always actionable).                                                                                                                        |
 | A `skipped` row (plugin or mp) whose reasons are **not** all idempotent                                                    | `"warning"`    | An actionable skip (e.g. `{not in manifest}`, D-28-03), OR a skip with missing/empty reasons (D-28-08 safe default).                                               |
 | A successful install, update, reinstall, or enable row whose declared companion is not loaded, or that shows an MCP marker | `"warning"`    | `companionSeverity` in `shared/notify-reasons.ts`.                                                                                                                 |
+| A `configured` row that carries a `cause:` line                                                                            | `"warning"`    | The option values are saved, but an entry of `mcp-adapter.json` could not be brought up to date (D-PO1-07).                                                        |
 | Every other row (incl. an **all-idempotent** skip)                                                                         | (omit 2nd arg) | Success / info path. A cascade whose only non-success rows are idempotent no-op skips (such as `up-to-date` and `already installed`) is info per UXG-02 / D-28-06. |
 
 `notifyUsageError(ctx, run, UsageErrorMessage)` is structurally `"error"` severity (always). The on-the-wire string is `${message}\n\n${usage}`.
@@ -5830,6 +5832,137 @@ Triggered when either layer config of the scope fails CFG-03 validation, because
 
 ______________________________________________________________________
 
+## `/claude:plugin configure <plugin>@<marketplace> KEY=VALUE [KEY=VALUE ...]`
+
+The command saves option values of one installed plugin (D-PO1-07). The values go into `pluginConfigs` in the user scope's `claude-plugins.json`, also for a plugin that only the project installed (D-PO1-01). The command checks every pair before it writes. When one pair does not fit, it saves nothing. Options that the line does not name keep their values. The command takes no flag and uses no network. No message repeats a value that the user typed or saved (D-PO1-09).
+
+A config that is not valid stops the command before it changes a file, and so does a missing base config whose absence protects installed plugins. The command then prints the same block as `pending`: see [`/claude:plugin pending`](#claudeplugin-pending). When the user scope's state file cannot be read, the failed row is named `state.json`.
+
+### The values of an enabled plugin
+
+<!-- catalog-state: configure-saved -->
+
+```text
+● tools [user]
+  ● demo v1.0.0 (configured)
+
+/reload to pick up changes
+```
+
+The row shows the installed version. The running session still uses the old values, so the reload-hint follows. Severity `info`.
+
+### A plugin that both scopes have installed
+
+<!-- catalog-state: configure-saved-both-scopes -->
+
+```text
+● tools [project]
+  ● demo v1.0.0 (configured)
+
+● tools [user]
+  ● demo v1.1.0 (configured)
+
+/reload to pick up changes
+```
+
+There is one set of values, and both installations read it. So each scope has its own block with one row. Each value must fit the option of every record that declares the key. Severity `info`.
+
+### A disabled plugin
+
+<!-- catalog-state: configure-saved-disabled -->
+
+```text
+● tools [user]
+  ● demo v1.0.0 (configured)
+```
+
+A disabled plugin takes values like an enabled one. It reads them when it is enabled, so no reload-hint follows. Severity `info`.
+
+### One value that does not fit
+
+<!-- catalog-state: configure-refused-value -->
+
+```text
+A plugin operation has failed.
+
+● tools [user]
+  ⊘ demo (failed) {invalid options}
+    cause: count: It takes a number between 1 and 5.
+```
+
+The sentence names the option and its rule. The command saved nothing. Severity `error`; no reload-hint.
+
+### Options that the plugin does not declare, and values that do not fit
+
+<!-- catalog-state: configure-refused-list -->
+
+```text
+A plugin operation has failed.
+
+● tools [user]
+  ⊘ demo (failed) {invalid options}
+    cause: This plugin has no options "nokey", "other". Known options: mode, count, loud.
+    cause: count: It takes a number between 1 and 5.
+    cause: loud must be true or false (or 1/0, yes/no, on/off).
+```
+
+The first line names every option that the plugin does not declare, in the order typed, and the options that it does declare, in the order of the manifest. For a plugin with no options, that line ends after the first sentence. Then each refused value has its own line. In JSON, each line is one entry of `causeChain`. Severity `error`; no reload-hint.
+
+### A plugin that is not installed
+
+<!-- catalog-state: configure-not-installed -->
+
+```text
+A plugin operation has failed.
+
+● tools [user]
+  ⊘ demo (failed) {not installed}
+```
+
+No scope has a record of the plugin. The row stands in the user scope, because the values would go into its file. Severity `error`; no reload-hint.
+
+### Saved values that cannot be read
+
+<!-- catalog-state: configure-store-unreadable -->
+
+```text
+A plugin operation has failed.
+
+● tools [user]
+  ⊘ demo (failed) {unreadable}
+    cause: "pluginConfigs" in claude-plugins.json is not an object
+```
+
+The text in the file is the user's own, so the command does not replace it. The entry of the plugin and its `options` get the same row when they are not objects. A record whose options do not parse is `{unreadable}` too, with the cause that the load shows for it (D-PG10-25). Severity `error`; no reload-hint.
+
+### The state lock is held
+
+<!-- catalog-state: configure-lock-held -->
+
+```text
+A plugin operation has failed.
+
+● tools [user]
+  ⊘ demo (failed) {lock held}
+    cause: Another pi-claude-marketplace operation is in progress for user scope (.state-lock). Retry after it completes.
+```
+
+The command writes the user scope's file, so it takes the user scope's lock for a plugin of either scope. The row stands in the user scope. Severity `error`; no reload-hint.
+
+### Usage error -- no pair
+
+<!-- catalog-state: configure-missing-pair -->
+
+```text
+At least one KEY=VALUE pair is required.
+
+Usage: /claude:plugin configure <plugin>@<marketplace> KEY=VALUE [KEY=VALUE ...]
+```
+
+The command checks the line before it reads a file. It has its own sentences for a missing reference, for a first argument that is no reference, for a flag, and for an argument that is no pair. None of them repeats an argument, because an argument can hold a part of a secret (D-PO1-09). Severity `error`.
+
+______________________________________________________________________
+
 ## `/claude:plugin marketplace autoupdate|noautoupdate [<name>]`
 
 Marketplace-only flag flip. With `<name>`, the invocation is structurally single and emits no tally. Without `<name>`, it targets all marketplaces, is structurally plural, and emits a tally for zero, one, or many results. Cardinality is selected from invocation structure before any rows exist. Each marketplace block has no plugin children; the block's `mp.status` discriminates between the V2 outcomes. UXG-04: the flip surface renders the autoupdate state as the `<autoupdate>` / `<no autoupdate>` marker. Fresh flips render the bare marker, while idempotent no-ops add an `{already autoupdate}` / `{already no autoupdate}` brace. This shares byte form with the list-surface markers documented under [`## /claude:plugin marketplace list`](#claudeplugin-marketplace-list), but the two surfaces differ: the **list** surface conveys autoupdate-off by marker _absence_, whereas this **flip** surface emits the explicit `<no autoupdate>` off-marker.
@@ -6015,11 +6148,11 @@ Reload is unavailable: this Pi run does not accept later commands, so the next r
 The session is busy, so plugins were not reloaded. Ask again once it is idle.
 ```
 
-`help`, `import`, `bootstrap`, `browse`, `reload`, `pending`, `apply`, and `search` print `Unknown flag` through the shared helper `rejectUnknownFlag` (`edge/handlers/plugin/shared.ts`). The other commands check their flags in other code, such as the flag scan of `list` or `parseCommandArgs` (`edge/args-schema.ts`). Every command prints `Too many arguments.` for a surplus argument, except these: `search` takes any number of terms, and `import`, `bootstrap`, `browse`, `reload`, and `marketplace help` print their own message, such as `bootstrap takes no arguments.`. The two `--scope` errors come from `parseArgs` (`edge/args.ts`), which throws them. The handler then prints the thrown message as a usage error. `search` runs `parseArgs` through `withParsedArgs` before its other checks, so a `--scope` error comes first. The [search section](#claudeplugin-search-term) shows all eight of its usage errors. The renderer emits the message and usage blocks with one blank line between them.
+`help`, `import`, `bootstrap`, `browse`, `reload`, `pending`, `apply`, and `search` print `Unknown flag` through the shared helper `rejectUnknownFlag` (`edge/handlers/plugin/shared.ts`). The other commands check their flags in other code, such as the flag scan of `list` or `parseCommandArgs` (`edge/args-schema.ts`). Every command prints `Too many arguments.` for a surplus argument, except these: `search` takes any number of terms, and `import`, `bootstrap`, `browse`, `reload`, and `marketplace help` print their own message, such as `bootstrap takes no arguments.`. `configure` takes any number of pairs, and its own sentences repeat no argument (D-PO1-09). The two `--scope` errors come from `parseArgs` (`edge/args.ts`), which throws them. The handler then prints the thrown message as a usage error. `search` runs `parseArgs` through `withParsedArgs` before its other checks, so a `--scope` error comes first. The [search section](#claudeplugin-search-term) shows all eight of its usage errors. The renderer emits the message and usage blocks with one blank line between them.
 
 ## State lock failures
 
-`install`, `enable`, `disable`, `update`, `reinstall`, `marketplace add`, `marketplace remove`, and `reset` report a held scope lock as `{lock held}`. The cause names the scope and lock path, then asks the user to retry after the other operation completes. The command changes nothing. The prune and import sections above show the same byte shape. Reset changes nothing in the locked scope and still resets the other one; its `refused-lock-held` state shows the row.
+`install`, `enable`, `disable`, `configure`, `update`, `reinstall`, `marketplace add`, `marketplace remove`, and `reset` report a held scope lock as `{lock held}`. The cause names the scope and lock path, then asks the user to retry after the other operation completes. The command changes nothing. The prune and import sections above show the same byte shape. Reset changes nothing in the locked scope and still resets the other one; its `refused-lock-held` state shows the row.
 
 ______________________________________________________________________
 
