@@ -28,10 +28,10 @@ A project rule (NFR-5, NFR-10, a rule-pack chokepoint, an earlier exclusion) is 
 
 - [x] **PLDG-01**: A maintainer can read one ledger that has a row for each Claude Code plugin capability. A row holds a stable id (Claude Code's own name where it has one), one state, the evidence for the state, and the Claude Code version that was checked.
 - [x] **PLDG-02**: `npm run check` fails on a ledger row with no valid state, a shipped row whose scenario does not exist, a decision ID that PROJECT.md does not hold or that waits for review, a gap without the missing API, package and version, and a row that a table in the code contradicts.
-- [ ] **PLDG-03**: The ledger holds every row of the three FEATURES files and of STACK.md. Where two of them disagree on a state, the row is checked in the code again and holds one state.
+- [x] **PLDG-03**: The ledger holds every row of the three FEATURES files and of STACK.md. Where two of them disagree on a state, the row is checked in the code again and holds one state.
 - [ ] **PLDG-04**: A scheduled check reads each new Claude Code release and turns red when the release has a capability that the ledger does not hold, or lacks one that the ledger holds. It fails when an extraction returns nothing.
 - [ ] **PLDG-05**: A user reads the state of a capability in one place: the pages under `docs/` take it from the ledger and do not state it a second time by hand.
-- [ ] **PLDG-06**: Each claim in the project's documents that the research found wrong is corrected or removed, and a Pi or companion gap that a document names is one that the ledger holds.
+- [x] **PLDG-06**: Each claim in the project's documents that the research found wrong is corrected or removed, and a Pi or companion gap that a document names is one that the ledger holds.
 - [ ] **PLDG-07**: Each shipped row that has a limit says whether the limit can be closed. A limit that can be closed is closed or gets a row of its own.
 - [ ] **PLDG-08**: The project instructions say that a milestone that claims parity is audited against the ledger, and the milestone skill and the compatibility research skill use it.
 - [ ] **PLDG-09**: A capability that has no meaning for a plugin on Pi is marked "not applicable", and one that this milestone leaves out is marked "deferred" or "declined", each with a reason in one sentence and a decision that the maintainer approved. Until then its row is open and names this requirement (D-CPL1-02).
@@ -209,10 +209,10 @@ The roadmap fills this table.
 | --- | --- | --- |
 | PLDG-01 | Phase 1 | Complete |
 | PLDG-02 | Phase 1 | Complete |
-| PLDG-03 | Phase 2 | Pending |
+| PLDG-03 | Phase 2 | Complete |
 | PLDG-04 | Phase 3 | Pending |
 | PLDG-05 | Phase 24 | Pending |
-| PLDG-06 | Phase 2 | Pending |
+| PLDG-06 | Phase 2 | Complete |
 | PLDG-07 | Phase 24 | Pending |
 | PLDG-08 | Phase 24 | Pending |
 | PLDG-09 | Phase 24 | Pending |

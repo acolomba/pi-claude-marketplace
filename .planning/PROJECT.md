@@ -3696,3 +3696,5 @@ _Last updated: 2026-12-24 after D-PFL-02 raised the Pi floor to 1.11.0 and D-CPR
 _Last updated: 2026-12-26 after D-BND-01, D-BND-02, D-ALM-01, and D-CMR-01 recorded the decisions of PRs #392 to #394, which were made outside GSD, and after the merges of PRs #380 and #391 were noted._
 
 _Last updated: 2026-12-26 after the start of milestone parity-ledger and the maintainer decisions D-CPL-01 to D-CPL-05._
+
+_Last updated: 2026-12-26 after Phases 1 and 2 of parity-ledger: the ledger under `parity/` holds a state for each Claude Code capability that the research found (PLDG-01 to PLDG-03), and the documents no longer blame Pi or a companion for what the extension can build (PLDG-06)._

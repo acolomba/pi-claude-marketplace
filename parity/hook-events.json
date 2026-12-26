@@ -447,7 +447,7 @@
       ],
       "limits": [
         {
-          "text": "A subagent that cannot load this extension's hooks can fail without the hook: when it moved to the background, or when pi-subagents did not report the end of a workflow's agent.",
+          "text": "A subagent that cannot load this extension's hooks can fail without the hook: when another extension started it, when it moved to the background, or when pi-subagents did not report the end of a workflow's agent.",
           "requirement": "PLDG-07"
         }
       ],

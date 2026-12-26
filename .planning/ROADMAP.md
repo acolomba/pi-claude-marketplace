@@ -169,7 +169,7 @@ Only the last slice closes the milestone.
   a phase.
 
 - [x] **Phase 1: The Ledger and Its Gate** - One ledger with a rendered page for each area, and a check that refuses a row that is not true (completed 2026-12-26)
-- [ ] **Phase 2: Every Row and the Corrected Documents** - Each researched capability has one state, and no document states a gap that does not exist
+- [x] **Phase 2: Every Row and the Corrected Documents** - Each researched capability has one state, and no document states a gap that does not exist (completed 2026-12-26)
 - [ ] **Phase 3: Release Check** - A scheduled run names what a new Claude Code release has and the ledger lacks
 - [ ] **Phase 4: Current Models** - `opus`, `sonnet`, and the other names select the models that Claude Code 2.1.358 selects
 - [ ] **Phase 5: Plugin Names, Manifest, and Catalog** - The fields of `plugin.json` and `marketplace.json` have the effect that Claude Code gives them
@@ -231,7 +231,7 @@ Plans:
   2. Each row on which two research files disagree has the state that a fresh reading of the code gives, with that reading as its evidence (PLDG-03).
   3. Each row that is still open names a requirement of this milestone, and the maintainer has the list of the buildable rows that had none.
   4. None of the claims that the research lists as wrong is left in the documents, and a document names a Pi or companion gap only where a limit or a row of the ledger names the same gap (PLDG-06).
-**Plans**: 22/22 plans executed
+**Plans**: 22/22 plans complete
 
 Plans:
 **Wave 1**
@@ -777,7 +777,7 @@ Plans:
 | Phase | Plans Complete | Status | Completed |
 | --- | --- | --- | --- |
 | 1. The Ledger and Its Gate | 3/3 | Complete    | 2026-12-26 |
-| 2. Every Row and the Corrected Documents | 22/22 | In Progress | - |
+| 2. Every Row and the Corrected Documents | 22/22 | Complete    | 2026-12-26 |
 | 3. Release Check | 0/TBD | Not started | - |
 | 4. Current Models | 0/TBD | Not started | - |
 | 5. Plugin Names, Manifest, and Catalog | 0/TBD | Not started | - |

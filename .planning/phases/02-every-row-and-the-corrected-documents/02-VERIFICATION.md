@@ -1,6 +1,6 @@
 ---
 phase: 02-every-row-and-the-corrected-documents
-verified: 2026-12-26T20:13:18Z
+verified: 2026-12-26T20:16:25Z
 status: passed
 score: 4/4 must-haves verified
 behavior_unverified: 0
@@ -265,12 +265,11 @@ covered_files:
   - "test/orchestrators/plugin/install-outcome.test.ts"
   - "test/orchestrators/plugin/reinstall-flow.test.ts"
   - "test/orchestrators/plugin/update-swap.test.ts"
-covered_digest: "v4:sha256:a16a9ae9427a3eb978e8ee8caf18266352afc9a528a7acd43c02fb0116f15f3a"
+covered_digest: "v4:sha256:fbbc0360cf9683f79b5aa27c893d1bc6da47db933542a96021b1b6ec5b3e3c12"
 re_verification:
-  previous_status: gaps_found
-  previous_score: 3/4
-  gaps_closed:
-    - "None of the claims that the research lists as wrong is left in the documents, and a document names a Pi or companion gap only where a limit or a row of the ledger names the same gap (PLDG-06)."
+  previous_status: passed
+  previous_score: 4/4
+  gaps_closed: []
   gaps_remaining: []
   regressions: []
 ---
@@ -278,9 +277,9 @@ re_verification:
 # Phase 2: Every row and the corrected documents, Verification Report
 
 **Phase Goal:** The ledger holds every row of the research, and the documents no longer claim a gap that is none.
-**Verified:** 2026-12-26T20:13:18Z
+**Verified:** 2026-12-26T20:16:25Z
 **Status:** passed
-**Re-verification:** Yes, third pass, after commit f1e25b6
+**Re-verification:** Yes, fourth pass, after commit 3837860
 
 ## Goal Achievement
 
@@ -290,7 +289,7 @@ re_verification:
 | --- | --- | --- | --- |
 | 1 | Every row of the three FEATURES files and every verdict of STACK.md stands in the ledger with exactly one state, and a maintainer can find the ledger row of any research id (PLDG-03) | VERIFIED | Regression check. `02-area.mjs join` in a fresh scratch copy exits 0: 1,223 research ids (1,189 id rows and 34 backlog aliases) in 1,337 rows, and the map is the same byte for byte. |
 | 2 | Each row on which two research files disagree has the state that a fresh reading of the code gives, with that reading as its evidence (PLDG-03) | VERIFIED | Regression check. `02-DISAGREEMENTS.md` did not change since the second pass. |
-| 3 | Each row that is still open names a requirement of this milestone, and the maintainer has the list of the buildable rows that had none | VERIFIED | Gate and join pass. The closed form refuses 1013 rows and limits, 145 of them PLDG-07 limits, and `02-MAINTAINER-LIST.md` says the same. |
+| 3 | Each row that is still open names a requirement of this milestone, and the maintainer has the list of the buildable rows that had none | VERIFIED | Gate and join pass. The closed form refuses 1014 rows and limits, 146 of them PLDG-07 limits, and `02-MAINTAINER-LIST.md` says the same. |
 | 4 | None of the claims that the research lists as wrong is left in the documents, and a document names a Pi or companion gap only where a limit or a row of the ledger names the same gap (PLDG-06) | VERIFIED | Each place of the second report was checked against its ledger row, see below. A second search with other words found no sentence that contradicts a row. |
 
 **Score:** 4/4 truths verified (0 present, behavior-unverified)
@@ -308,7 +307,7 @@ re_verification:
 | 54 | `frontmatter.ts`, PRD | pi-subagents 0.91.0 does not read `advertise` | `agent.behavior.model-sees-the-agents`, open, PAGT-06 |
 | 58 | `mcp-server-features.ts`, `output-catalog.md` | The adapter does not read these fields, and the extension does not turn them into its own | `mcp.field.toolPermissions`, open, PMCP-06 |
 | 85 | PROJECT.md | Dated corrections; the two task events are deferred and not impossible | `hook.event.TaskCreated`, `hook.event.TaskCompleted`, deferred, D-CPL-03 |
-| second clause | `docs/hooks-compatibility.md`, SAGAP-02, -04, -06 | Unchanged text | new PLDG-07 limits on `hook.event.SubagentStart` and `hook.event.SubagentStop`, which say the same |
+| second clause | `docs/hooks-compatibility.md`, SAGAP-02, -04, -06 | Unchanged text | PLDG-07 limits on `hook.event.SubagentStart`, `hook.event.SubagentStop`, and `hook.event.StopFailure` (now `shipped-with-limit`) |
 
 Claim 86: the PROJECT.md line "Claude tools with no Pi analog" is unchanged. It is in the record of a closed milestone, it speaks of Pi's own tools, and it does not say that a matcher for them is impossible. It contradicts no row.
 
@@ -355,7 +354,7 @@ None new.
 
 ### Warnings (not gaps)
 
-1. `hook.event.StopFailure` is `shipped` with no limit. SAGAP-02 and SAGAP-06 of `docs/hooks-compatibility.md` mean that a child in these cases can also get no `StopFailure`. The new limit on `hook.event.SubagentStop` holds the gap ("gets no end event"), so truth 4 is met. Phase 3 or the plan for PLDG-07 can name `StopFailure` there too.
+1. The limit on `hook.event.StopFailure` names two cases: the subagent moved to the background, and pi-subagents did not report the end of a workflow's agent. A third case applies too, by the reading in `docs/hooks-compatibility.md` (SAGAP-04, not run): another extension started the subagent, and it cannot load this extension's hooks. The limits on `hook.event.SubagentStart` and `hook.event.SubagentStop` hold that gap, so truth 4 is met.
 
 ### Human Verification Required
 
@@ -367,5 +366,5 @@ No gaps. The ledger holds every row of the research, and the second search found
 
 ---
 
-_Verified: 2026-12-26T20:13:18Z_
+_Verified: 2026-12-26T20:16:25Z_
 _Verifier: Claude (gsd-verifier)_
