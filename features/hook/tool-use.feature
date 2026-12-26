@@ -2075,3 +2075,61 @@ Feature: Hook tool use
       | 2    | assistant   | tool call bash {"command":"echo from-model"}                                                                                                                                     |
       | 2    | tool result | bash returned: from-model\n\nPostToolUse:Bash hook blocking error from command: "${CLAUDE_PLUGIN_ROOT}/hooks/check.sh": [${CLAUDE_PLUGIN_ROOT}/hooks/check.sh]: check the output |
     Then the hooks show the user no messages
+
+  Scenario: A PreToolUse hook on PowerShell runs for the commands that its if condition names and can stop the call
+    Given pi runs with the scripted model, the tool allowlist "powershell", and these companions:
+      | companion    |
+      | pi-subagents |
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has these hooks, each recording its runs:
+      | name   | event      | matcher    | if                          | form   | output                                                                                                                    |
+      | remove | PreToolUse | PowerShell | PowerShell(Remove-Item *)   | script | {"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"no deletes"}} |
+      | list   | PreToolUse | PowerShell | PowerShell(Get-ChildItem *) | script |                                                                                                                           |
+      | shell  | PreToolUse | Bash       |                             | script |                                                                                                                           |
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply | tool       | arguments                         |
+      |       | powershell | {"command":"Remove-Item old.txt"} |
+      | Done. |            |                                   |
+    When the user prompts "delete the old file"
+    Then the hooks record these runs:
+      | event      | session | tool name  | tool use id  | tool input                        | cwd           | transcript path | arguments | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                        | CLAUDE_PLUGIN_DATA                                         | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE | CLAUDE_CODE_CHILD_SESSION | CLAUDE_PID |
+      | PreToolUse | first   | PowerShell | {tool use 1} | {"command":"Remove-Item old.txt"} | {project dir} |                 | remove    | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
+    Then the model receives these calls:
+      | call | role        | text                                                            |
+      | 1    | user        | delete the old file                                             |
+      | 2    | user        | delete the old file                                             |
+      | 2    | assistant   | tool call powershell {"command":"Remove-Item old.txt"}          |
+      | 2    | tool result | powershell failed: PreToolUse:PowerShell hook error: no deletes |
+
+  Scenario: A hook on LS receives the folder that pi's ls tool lists
+    Given pi runs with the scripted model, the tool allowlist "ls", and these companions:
+      | companion    |
+      | pi-subagents |
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has these hooks, each recording its runs:
+      | name   | event       | matcher    |
+      | before | PreToolUse  | LS         |
+      | search | PreToolUse  | Glob\|Grep |
+      | after  | PostToolUse | LS         |
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the user has reloaded pi
+    Given the project holds the file "notes/a.txt" with the text "one" for a tool hook
+    Given the scripted model plays these steps:
+      | reply | tool | arguments        |
+      |       | ls   | {"path":"notes"} |
+      | Done. |      |                  |
+    When the user prompts "list the notes"
+    Then the hooks record these runs:
+      | event       | session | tool name | tool use id  | duration ms    | tool input       | tool response                    | cwd           | transcript path | arguments | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                        | CLAUDE_PLUGIN_DATA                                         | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE | CLAUDE_CODE_CHILD_SESSION | CLAUDE_PID |
+      | PreToolUse  | first   | LS        | {tool use 1} |                | {"path":"notes"} |                                  | {project dir} |                 | before    | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
+      | PostToolUse | first   | LS        | {tool use 1} | {milliseconds} | {"path":"notes"} | [{"type":"text","text":"a.txt"}] | {project dir} |                 | after     | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
