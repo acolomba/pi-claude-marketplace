@@ -6263,3 +6263,16 @@ The fix refuses a text source of a plugin entry that is not a relative path. An 
 Noted 2026-12-26 (parity-ledger, Phase 2, second reading of the hook events). Claude Code runs the three hooks when a subagent compacts its context, and since 2.1.323 it gives them `agent_id` and `agent_type`. Here `CHILD_EVENT_POLICY` in `bridges/hooks/event-router.ts` suppresses `PreCompact` and `PostCompact` in a child and turns `SessionStart` into `SubagentStart`, and the scenario "Child compaction runs no main-session hooks" of `features/plugin/subagent-child.feature` holds that. No recorded decision for it was found.
 
 **When to pick up:** with the next change to the hooks of a subagent.
+
+## PATHRULE-01: a path rule misses files that the same rule of Claude Code matches
+
+Noted 2026-12-26 (parity-ledger, Phase 2, second reading of the hook matchers). `bridges/hooks/if-field/glob.ts` serves the `if` rules of hooks and, through `compileIfPredicate` and `ifFires`, the path rules of `disallowed-tools`. A missed file fails open in both: the hook that guards it does not run, or the limited call runs. By the permissions page of Claude Code, the patterns follow gitignore.
+
+- `**` needs at least one folder. `Write(**/*.key)` misses `server.key` in the project folder, and `Read(**/.env)` misses `.env`. `Write(*.key)` matches at every depth.
+- A pattern that matches a folder does not hold for the files below it: `Edit(src)` misses `src/a.ts`, and `Read(./secrets/*)` misses `secrets/deep/a`.
+- `?` and `[...]` are read as plain letters.
+- Open: whether `disallowed-tools` follows two more rules that the page gives for deny rules in settings. `src/**` matches a `src` at any depth, and a `Read` rule also blocks Edit and Write.
+
+The judge of the limits was called with these paths. Claude Code was run for `**/src/**` only.
+
+**When to pick up:** before the next release, because a guard of a plugin lets calls through.

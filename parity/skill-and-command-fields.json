@@ -179,12 +179,22 @@
     {
       "id": "frontmatter.command.disallowed-tools",
       "capability": "Refuses the calls of the named tools from the start of the command until the next message of the user, also when the model starts the command. `*` names every tool.",
-      "state": "shipped",
+      "state": "shipped-with-limit",
       "scenarios": [
         "features/slash-command/run-tool-limits.feature :: A command typed or run with run_plugin_command refuses the tool it limits until its run ends",
         "features/slash-command/run-tool-limits.feature :: A command that limits every tool with a bare * has each call of its run refused (D-RG17-09)"
       ],
-      "note": "Two kinds of calls run although the field names them: calls in a subagent of Pi's own process, and some calls to an MCP server that the user set up. They have the rows `skill.behavior.tool-limits-in-an-in-process-child` and `skill.behavior.tool-limits-for-user-mcp-servers`. So do not use the field as the only guard.",
+      "limits": [
+        {
+          "text": "The sign `**` stands for at least one folder in a path rule, so `Write(**/*.key)` does not refuse a write to `server.key` in the project folder.",
+          "requirement": "PLDG-07"
+        },
+        {
+          "text": "A path rule that matches a folder, such as `Edit(src)` or `Read(./secrets/*)`, does not refuse the files below that folder.",
+          "requirement": "PLDG-07"
+        }
+      ],
+      "note": "Two more kinds of calls run although the field names them: calls in a subagent of Pi's own process, and some calls to an MCP server that the user set up. They have the rows `skill.behavior.tool-limits-in-an-in-process-child` and `skill.behavior.tool-limits-for-user-mcp-servers`. So do not use the field as the only guard.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/skills#frontmatter-reference"
     },
@@ -409,14 +419,24 @@
     {
       "id": "frontmatter.skill.disallowed-tools",
       "capability": "Refuses the calls of the named tools from the start of the skill until the next message of the user. It takes the names of tools, rules such as `Bash(git push *)`, the names of MCP tools, and `*` for every tool.",
-      "state": "shipped",
+      "state": "shipped-with-limit",
       "scenarios": [
         "features/skill/run-tool-limits.feature :: A skill that limits Write has its write call refused while write stays offered",
         "features/skill/run-tool-limits.feature :: A command rule refuses only the commands that it matches, whatever expansion a command holds",
         "features/skill/run-tool-limits.feature :: A skill that limits an MCP tool has the call refused before its PreToolUse hooks",
         "features/skill/run-tool-limits.feature :: A skill that limits every tool has each call of its run refused, and the next prompt calls them again"
       ],
-      "note": "Two kinds of calls run although the field names them: calls in a subagent of Pi's own process, and some calls to an MCP server that the user set up. They have the rows `skill.behavior.tool-limits-in-an-in-process-child` and `skill.behavior.tool-limits-for-user-mcp-servers`. So do not use the field as the only guard.",
+      "limits": [
+        {
+          "text": "The sign `**` stands for at least one folder in a path rule, so `Write(**/*.key)` does not refuse a write to `server.key` in the project folder.",
+          "requirement": "PLDG-07"
+        },
+        {
+          "text": "A path rule that matches a folder, such as `Edit(src)` or `Read(./secrets/*)`, does not refuse the files below that folder.",
+          "requirement": "PLDG-07"
+        }
+      ],
+      "note": "Two more kinds of calls run although the field names them: calls in a subagent of Pi's own process, and some calls to an MCP server that the user set up. They have the rows `skill.behavior.tool-limits-in-an-in-process-child` and `skill.behavior.tool-limits-for-user-mcp-servers`. So do not use the field as the only guard.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/skills#frontmatter-reference"
     },

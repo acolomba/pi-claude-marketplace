@@ -20,7 +20,7 @@
       ],
       "seed": "shipped",
       "now": "shipped-with-limit PLDG-07",
-      "reason": "The new scenario showed that `**/src/**` does not select a `src` directly in the project folder, and a probe of Claude Code 2.1.358 with no network showed that it selects it there."
+      "reason": "The new scenario showed that `**/src/**` does not select a `src` directly in the project folder, and a probe of Claude Code 2.1.358 with no network showed that it selects it there. A probe also showed that Claude Code runs `Read(**/scratchpad/**)` for a project inside a folder `scratchpad`."
     },
     "hook.behavior.if-mcp-server": {
       "research": [
@@ -202,6 +202,9 @@
       "research": [
         "IF-07"
       ],
+      "seed": "shipped",
+      "now": "shipped-with-limit PLDG-07",
+      "reason": "A run showed it for `Bash()` and `Agent()`, and not for `PowerShell()`.",
       "thin": "PowerShell is not on the machine, so Claude Code was not probed. The scenario denies the call, so no PowerShell runs."
     },
     "hook.if.PreSkillShellCommand": {
@@ -226,6 +229,9 @@
       "research": [
         "IF-19"
       ],
+      "seed": "shipped",
+      "now": "shipped-with-limit PLDG-07",
+      "reason": "A run showed it for `Bash()` and `Agent()`, and not for `Task()`.",
       "thin": "The empty rule `Task()` was not probed."
     },
     "hook.if.WebFetch": {
@@ -240,7 +246,7 @@
       ],
       "seed": "shipped",
       "now": "shipped-with-limit PLDG-07",
-      "reason": "The new scenario and the probe of 2.1.358 showed the two differences of the path patterns that hook.if.Edit has too."
+      "reason": "The new scenario and the probe of 2.1.358 showed the two differences of the path patterns that hook.if.Edit has too. The documentation says that the patterns follow gitignore. Nobody ran these two signs in Claude Code."
     },
     "hook.matcher.ConfigChange": {
       "research": [
@@ -308,7 +314,8 @@
     "hook.matcher.PreCompact": {
       "research": [
         "MA-12"
-      ]
+      ],
+      "thin": "No scenario selects a `PreCompact` hook with the matcher `auto`."
     },
     "hook.matcher.PreModelSwitch": {
       "research": [

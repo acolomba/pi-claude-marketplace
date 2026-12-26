@@ -127,6 +127,7 @@
         "features/hook/tool-failure.feature :: A failed read runs the PostToolUseFailure hooks its matchers select and no PostToolUse hook",
         "features/hook/tool-use.feature :: A PreToolUse hook on PowerShell runs for the commands that its if condition names and can stop the call"
       ],
+      "note": "On `StopFailure` and `FileChanged`, a matcher with `-`, a space, or `,` is a regular expression, as in Claude Code.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#matcher-patterns"
     },
@@ -162,6 +163,7 @@
         "features/hook/tool-use.feature :: A hook on LS receives the folder that pi's ls tool lists",
         "features/hook/session.feature :: A list matcher selects the SessionStart and SessionEnd runs of a new session"
       ],
+      "note": "On `StopFailure` and `FileChanged`, a matcher with `-`, a space, or `,` is a regular expression, as in Claude Code.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#matcher-patterns"
     },
@@ -337,7 +339,11 @@
           "requirement": "PLDG-07"
         },
         {
-          "text": "A pattern that names only a folder, such as `src` or `src/`, selects none of the files in it.",
+          "text": "A pattern that matches a folder, such as `src`, `src/`, or `src/*`, does not select the files below that folder.",
+          "requirement": "PLDG-07"
+        },
+        {
+          "text": "The signs `?` and `[...]` are read as plain letters, so `*.t?` does not select `a.ts`.",
           "requirement": "PLDG-07"
         }
       ],
@@ -400,9 +406,15 @@
     {
       "id": "hook.if.PowerShell",
       "capability": "Runs a hook on the `PowerShell` calls with a command that fits the pattern, such as `PowerShell(Remove-Item *)`.",
-      "state": "shipped",
+      "state": "shipped-with-limit",
       "scenarios": [
         "features/hook/tool-use.feature :: A PreToolUse hook on PowerShell runs for the commands that its if condition names and can stop the call"
+      ],
+      "limits": [
+        {
+          "text": "An empty rule, `PowerShell()`, selects no call. In Claude Code an empty rule selects each call of its tool.",
+          "requirement": "PLDG-07"
+        }
       ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks-guide#filter-by-tool-name-and-arguments-with-the-if-field"
@@ -432,7 +444,11 @@
           "requirement": "PLDG-07"
         },
         {
-          "text": "A pattern that names only a folder, such as `src` or `src/`, selects none of the files in it.",
+          "text": "A pattern that matches a folder, such as `src`, `src/`, or `src/*`, does not select the files below that folder.",
+          "requirement": "PLDG-07"
+        },
+        {
+          "text": "The signs `?` and `[...]` are read as plain letters, so `*.t?` does not select `a.ts`.",
           "requirement": "PLDG-07"
         }
       ],
@@ -451,9 +467,15 @@
     {
       "id": "hook.if.Task",
       "capability": "Reads `Task` and `Task(*)`, the older name of the `Agent` tool, as the same rule as `Agent`.",
-      "state": "shipped",
+      "state": "shipped-with-limit",
       "scenarios": [
         "features/hook/agent-tool.feature :: An if of Agent or Task runs on an Agent call and not on a call of another tool"
+      ],
+      "limits": [
+        {
+          "text": "An empty rule, `Task()`, selects no call. In Claude Code an empty rule selects each call of its tool.",
+          "requirement": "PLDG-07"
+        }
       ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#common-fields"
@@ -480,7 +502,11 @@
           "requirement": "PLDG-07"
         },
         {
-          "text": "A pattern that names only a folder, such as `src` or `src/`, selects none of the files in it.",
+          "text": "A pattern that matches a folder, such as `src`, `src/`, or `src/*`, does not select the files below that folder.",
+          "requirement": "PLDG-07"
+        },
+        {
+          "text": "The signs `?` and `[...]` are read as plain letters, so `*.t?` does not select `a.ts`.",
           "requirement": "PLDG-07"
         }
       ],

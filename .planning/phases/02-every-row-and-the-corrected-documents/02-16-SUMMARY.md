@@ -190,7 +190,7 @@ I ran Claude Code 2.1.358 by hand with no network (`unshare -n env -i`), a scrat
 | --- | --- | --- |
 | `if` of `Bash(echo`, `Bash(`, spaces only, `*`, `B*` | never runs | runs on every call |
 | `if` of `Bash()`, `Agent()` | every call of the tool | no call |
-| `if` of a bare tool name | the calls of that tool | the same for the names that we map |
+| `if` of a bare tool name | the calls of that tool | the same for `Agent` and `Task`; another bare name runs the hook on every call |
 | `if` of `mcp__srv`, `mcp__srv__*`, `mcp__srv__ec*`, `mcp__*` | never runs | the tools of the server, or every call for the last two |
 | `if` of `mcp__srv__echo` | that tool | that tool |
 | `if` of `Bash(run_in_background:true)`, `Skill(deploy)`, `WebFetch(domain:example.com)`, `Agent(general-purpose)` | never runs | see the rows |

@@ -97,6 +97,9 @@
       "research": [
         "CM-11"
       ],
+      "seed": "shipped",
+      "now": "shipped-with-limit PLDG-07",
+      "reason": "The judge of the limits was called for these paths, and it let the calls pass.",
       "thin": "Shown for the name of one tool and for `*`. A rule and an MCP tool are shown for a skill."
     },
     "frontmatter.command.effort": {
@@ -216,6 +219,9 @@
       "research": [
         "SK-11"
       ],
+      "seed": "shipped",
+      "now": "shipped-with-limit PLDG-07",
+      "reason": "The judge of the limits was called for these paths, and it let the calls pass.",
       "thin": "The calls that the notes except are not shown in the cited scenarios."
     },
     "frontmatter.skill.effort": {
