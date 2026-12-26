@@ -3155,6 +3155,17 @@ async function nonInstallablePathFacts(
 }
 
 /**
+ * PBL-03: the declared dependencies of a plugin that installs only in part, because
+ * the consent to that install covers them too. Nothing installs an `unavailable` one.
+ */
+function partialDependencies(
+  { state }: ResolvedPluginPartiallyAvailable | ResolvedPluginUnavailable,
+  dependencies: readonly string[] | undefined,
+): Pick<PluginInfoRow, "dependencies"> {
+  return state === "partially-available" && dependencies !== undefined ? { dependencies } : {};
+}
+
+/**
  * Build the not-installed row for a PATH source whose resolver returned a
  * non-installable arm (`partially-available` / `unavailable`). Enumerates components
  * from disk via `buildNonInstallableRowFields`.
@@ -3180,6 +3191,7 @@ async function buildNotInstalledPathRow(
     pluginName: string;
     version: string | undefined;
     description: string | undefined;
+    readonly dependencies: readonly string[] | undefined;
     entry: MarketplaceManifest["plugins"][number];
     mpRecord: MarketplaceRecord;
     parsedSource: PathSource;
@@ -3205,6 +3217,7 @@ async function buildNotInstalledPathRow(
         ...(version !== undefined && { version }),
         ...(description !== undefined && { description }),
         ...fields,
+        ...partialDependencies(resolved, opts.dependencies),
       },
       mcpDependency,
       forkCount,
@@ -3329,6 +3342,7 @@ async function buildGitNotInstalledRow(opts: {
             pluginName,
             version: warmVersion,
             description,
+            dependencies,
             pluginRoot,
             mcpImplementation,
           });
@@ -3396,6 +3410,7 @@ async function buildWarmGitNonInstallableRow(
     pluginName: string;
     version: string | undefined;
     description: string | undefined;
+    readonly dependencies: readonly string[] | undefined;
     pluginRoot: string;
     readonly mcpImplementation: ActiveMcpImplementation;
   },
@@ -3442,6 +3457,7 @@ async function buildWarmGitNonInstallableRow(
         ...advisoryFields(composed.notes),
         componentsResolved: true,
         components: composed.components,
+        ...partialDependencies(resolved, opts.dependencies),
       },
       mcpDependency: composed.mcpDependency,
       forkCount: composed.forkCount,
@@ -3559,6 +3575,7 @@ async function buildNotInstalledRow(opts: {
       pluginName,
       version: treeVersion,
       description,
+      dependencies,
       entry,
       mpRecord,
       parsedSource,
@@ -3599,6 +3616,7 @@ function buildNotInstalledNonInstallableRow(
     pluginName: string;
     version: string | undefined;
     description: string | undefined;
+    readonly dependencies: readonly string[] | undefined;
     entry: MarketplaceManifest["plugins"][number];
     mpRecord: MarketplaceRecord;
     parsedSource: ParsedSource;
@@ -3630,6 +3648,7 @@ function buildNotInstalledNonInstallableRow(
     pluginName,
     version,
     description,
+    dependencies: opts.dependencies,
     entry,
     mpRecord,
     parsedSource,

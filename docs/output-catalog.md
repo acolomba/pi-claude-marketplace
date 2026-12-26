@@ -3571,7 +3571,7 @@ Triggered by `plugin info <plugin>@<marketplace> --scope user` against an instal
 
 ### Success -- installed single scope with dependencies
 
-Same as above but with a `dependencies: <plugin>@<marketplace>, ...` line emitted LAST (after every per-kind component line) per INFO-02. PI-13 keeps the field opaque at the manifest layer; when it contains an array of `<plugin>@<marketplace>` strings the orchestrator passes them through (sorted alphabetically). Severity `info`.
+Same as above but with a `dependencies: <plugin>@<marketplace>, ...` line emitted LAST (after every per-kind component line) per INFO-02. A plugin that is not installed shows the line as `(available)` and as `(partially-available)`, because the consent to `--partial` covers its dependencies too. An `(unavailable)` plugin does not show it. PI-13 keeps the field opaque at the manifest layer; when it contains an array of `<plugin>@<marketplace>` strings the orchestrator passes them through (sorted alphabetically). Severity `info`.
 
 <!-- catalog-state: installed-single-scope-with-dependencies -->
 

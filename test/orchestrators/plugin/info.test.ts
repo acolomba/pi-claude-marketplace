@@ -11444,6 +11444,7 @@ async function renderOwnManifestCase(opts: {
   readonly entryDependencies?: unknown;
   readonly wrapped?: string;
   readonly bare?: string;
+  readonly componentDirs?: readonly string[];
 }): Promise<NotifyRecord[]> {
   return withHermeticHome(async ({ home, cwd }) => {
     const mpRoot = await seedPathMarketplace({
@@ -11463,6 +11464,7 @@ async function renderOwnManifestCase(opts: {
         ],
       },
       installablePluginDirs: ["host"],
+      componentDirs: { host: opts.componentDirs ?? [] },
     });
     await plantOwnManifest(path.join(mpRoot, "host"), opts);
     const { ctx, run, notifications } = makeCtx();
@@ -11516,6 +11518,31 @@ test("D-01-32: a readable manifest declaring nothing omits the line; the entry d
   // assert
   assert.deepStrictEqual(notifications, [{ message: DEPENDENCY_BLOCK_HEAD.trimEnd() }]);
 });
+
+for (const [title, manifest, row] of [
+  [
+    "that installs only in part names its dependencies",
+    { outputStyles: "./styles" },
+    "  ⊖ host v1.0.0 (partially-available) {unsupported component}\n" +
+      "    skills: s1\n    dependencies: fresh@mp",
+  ],
+  [
+    "that nobody can install names no dependencies",
+    { skills: "/skills" },
+    "  ⊘ host v1.0.0 (unavailable) {unsupported source}\n    skills: s1",
+  ],
+] as const) {
+  test("PBL-03: a path source " + title, async () => {
+    // arrange
+    const wrapped = JSON.stringify({ name: "host", dependencies: ["fresh@mp"], ...manifest });
+
+    // act
+    const notifications = await renderOwnManifestCase({ wrapped, componentDirs: ["skills/s1"] });
+
+    // assert
+    assert.deepStrictEqual(notifications, [{ message: "● mp [user] <no autoupdate>\n" + row }]);
+  });
+}
 
 test("D-01-32: a plugin with no manifest at either candidate falls back to the entry", async () => {
   // arrange
@@ -11813,46 +11840,57 @@ test("D-01-32: a path source whose root fails containment falls back to the entr
   });
 });
 
-test("D-01-32: a WARM git clone's plugin.json supplies the dependency list, not the entry", async () => {
-  await withHermeticHome(async ({ home, cwd }) => {
-    // arrange
-    const cloneUrl = "https://example.com/repo";
-    await seedPathMarketplace({
-      scope: "user",
-      scopeRoot: path.join(home, ".pi", "agent"),
-      cwd,
-      mpName: "mp",
-      manifest: {
-        name: "mp",
-        plugins: [
-          { name: "gplug", source: cloneUrl, version: "1.0.0", dependencies: ["stale@mp"] },
-        ],
-      },
-    });
-    await seedWarmMirror({
-      scope: "user",
-      cwd,
-      cloneUrl,
-      pluginJson: { name: "gplug", dependencies: ["fresh@mp"] },
-      componentDirs: ["skills/warm-skill"],
-    });
-    const { ctx, run, notifications } = makeCtx();
+for (const [title, manifest, row] of [
+  [
+    "a WARM git clone's plugin.json supplies the dependency list, not the entry",
+    {},
+    "  ○ gplug v1.0.0 (available)\n    skills: warm-skill\n    dependencies: fresh@mp",
+  ],
+  [
+    "a WARM git clone that installs only in part names its dependencies",
+    { outputStyles: "./styles" },
+    "  ⊖ gplug v1.0.0 (partially-available) {unsupported component}\n" +
+      "    skills: warm-skill\n    dependencies: fresh@mp",
+  ],
+  [
+    "a WARM git clone that nobody can install names no dependencies",
+    { skills: "/skills" },
+    "  ⊘ gplug v1.0.0 (unavailable) {unsupported source}\n    skills: warm-skill",
+  ],
+] as const) {
+  test("D-01-32: " + title, async () => {
+    await withHermeticHome(async ({ home, cwd }) => {
+      // arrange
+      const cloneUrl = "https://example.com/repo";
+      await seedPathMarketplace({
+        scope: "user",
+        scopeRoot: path.join(home, ".pi", "agent"),
+        cwd,
+        mpName: "mp",
+        manifest: {
+          name: "mp",
+          plugins: [
+            { name: "gplug", source: cloneUrl, version: "1.0.0", dependencies: ["stale@mp"] },
+          ],
+        },
+      });
+      await seedWarmMirror({
+        scope: "user",
+        cwd,
+        cloneUrl,
+        pluginJson: { name: "gplug", dependencies: ["fresh@mp"], ...manifest },
+        componentDirs: ["skills/warm-skill"],
+      });
+      const { ctx, run, notifications } = makeCtx();
 
-    // act
-    await getPluginInfo({ ctx, run, marketplace: "mp", plugin: "gplug", scope: "user", cwd });
+      // act
+      await getPluginInfo({ ctx, run, marketplace: "mp", plugin: "gplug", scope: "user", cwd });
 
-    // assert
-    assert.deepStrictEqual(notifications, [
-      {
-        message:
-          "● mp [user] <no autoupdate>\n" +
-          "  ○ gplug v1.0.0 (available)\n" +
-          "    skills: warm-skill\n" +
-          "    dependencies: fresh@mp",
-      },
-    ]);
+      // assert
+      assert.deepStrictEqual(notifications, [{ message: "● mp [user] <no autoupdate>\n" + row }]);
+    });
   });
-});
+}
 
 test("D-77-01: a WARM git clone whose entry declares no version shows the clone's commit", async () => {
   await withHermeticHome(async ({ home, cwd }) => {
