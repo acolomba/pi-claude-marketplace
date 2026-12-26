@@ -113,12 +113,12 @@ Phase 6 do not depend on the result.
   4. When the store cannot be read or holds a value that the schema refuses, each hook and MCP server that names the option is refused with a reason. The other parts of the plugin work, and the file stays as it was (OPTST-05).
   5. Each of these behaviors has a cucumber scenario that fails without the change.
 
-**Plans**: 12 plans
+**Plans**: 2/12 plans executed
 
 Plans:
 **Wave 1**
-- [ ] 01-01-PLAN.md — A value that a user saves by hand reaches the plugin's command hooks
-- [ ] 01-02-PLAN.md — The row of a broken config file quotes nothing from it, and the closed sets get `configured` and `invalid options`
+- [x] 01-01-PLAN.md — A value that a user saves by hand reaches the plugin's command hooks
+- [x] 01-02-PLAN.md — The row of a broken config file quotes nothing from it, and the closed sets get `configured` and `invalid options`
 
 **Wave 2** *(blocked on Wave 1 completion)*
 - [ ] 01-03-PLAN.md — A hook that names a refused option does not start, and a skill's own hooks get no option
@@ -383,7 +383,7 @@ Plans:
 
 | Phase | Plans Complete | Status | Completed |
 | --- | --- | --- | --- |
-| 1. Saved Values in Hooks and MCP Servers | 0/TBD | Not started | - |
+| 1. Saved Values in Hooks and MCP Servers | 2/12 | In Progress | - |
 | 2. Saved Values in Skills, Commands, and Agents | 0/TBD | Not started | - |
 | 3. Install Values and Unset Options | 0/TBD | Not started | - |
 | 4. Secrets File and Lifecycle | 0/TBD | Not started | - |
