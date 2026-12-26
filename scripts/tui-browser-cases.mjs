@@ -281,6 +281,29 @@ const remotely = ({ version, ...plugin }) => ({
   components: [],
   fetchedSupport: { version, components: [{ kind: "Skills", state: "supported" }] },
 });
+/** The fetch finds a server that Pi leaves out. */
+const ghpInPart = remotely(ghp);
+Object.assign(ghpInPart.fetchedSupport, {
+  partial: true,
+  components: [
+    { kind: "Skills", state: "supported" },
+    { kind: "MCP server: live", state: "unsupported", reason: "ws" },
+  ],
+  reasons: ["unsupported mcp"],
+});
+/** The fetch finds a server that no program can read. */
+const ghpBroken = remotely(ghp);
+Object.assign(ghpBroken.fetchedSupport, { blocked: true, reasons: ["malformed mcp"] });
+const ghpGone = {
+  reason: "source missing",
+  causes: [
+    "git clone --depth failed: repository-not-found, exit code 128",
+    "git printed: Cloning into '{mirror of ghp}'...; fatal: 'ghp.git' does not appear to be a git " +
+      "repository; fatal: Could not read from remote repository.; Please make sure you have the " +
+      "correct access rights; and the repository exists.",
+  ],
+  repositories: ["ghp"],
+};
 const lintOffer = { ...app, name: "lint" };
 const inGits = { ...app, market: "gits" };
 const remotes = (...names) => names.map((name) => remotely({ ...ghp, name }));
@@ -893,7 +916,7 @@ cases.push(
   route(
     "X1-fetch",
     catalog([gits(project)], [remotely(ghp)]),
-    "X Enter Enter Down Enter Back Back Right Right Right Enter Back Exit",
+    "X Enter Down Enter Down Enter Back Back Right Right Right Enter Back Exit",
   ),
   route(
     "X2-none",
@@ -901,7 +924,7 @@ cases.push(
       [gits(project)],
       [{ ...lib, market: "gits" }, remotely({ ...ghp, name: "pin", pinned: true })],
     ),
-    "X Enter Back Down Enter Enter Back Exit",
+    "X Enter Back Down Enter Down Enter Back Exit",
   ),
   route(
     "X3-scope",
@@ -913,7 +936,7 @@ cases.push(
       ],
       [held(user, false, ghp)],
     ),
-    "X Ctrl+S Enter Enter End Enter Back Right Exit",
+    "X Ctrl+S Enter Down Enter End Enter Back Right Exit",
   ),
   route(
     "X4-keep",
@@ -924,7 +947,7 @@ cases.push(
     [
       "X Ctrl+F Down Space Down Down Space End Space Back",
       typed("lin"),
-      "Enter Enter Enter Back Ctrl+F Down Space Back Back Exit",
+      "Enter Enter Down Enter Back Ctrl+F Down Space Back Back Exit",
     ],
   ),
   route(
@@ -978,39 +1001,77 @@ cases.push(
   route(
     "X14-info",
     catalog([tools(project)], [{ ...remotely(ghp), market: "tools" }]),
-    "X Enter Enter Down Enter Back Back Exit",
+    "X Enter Down Enter Down Enter Back Back Exit",
   ),
   // The pin has one browser at a time. This is the fetch of the lower one.
-  route("X15-below", catalog([gits(project)], [remotely(ghp)]), "X Enter Enter Back Exit"),
+  route("X15-below", catalog([gits(project)], [remotely(ghp)]), "X Enter Down Enter Back Exit"),
   // The pin has no source that changes after the offer, so this is the form before the install.
   route(
     "J9-broken",
     catalog([gits(project)], [remotely({ ...ghp, name: "app" })]),
-    "X Enter Enter Up Enter Back Back Exit",
+    "X Enter Down Enter Up Enter Back Back Exit",
   ),
   route(
     "J7-moved",
     catalog([gits(project)], [remotely({ ...ghp, name: "app" })]),
-    "X Enter Enter Up Enter Up Space End Back Back Exit",
+    "X Enter Down Enter Up Enter Up Space End Back Back Exit",
+    "The sources of the pin never move, so the comparison ends before the install.",
+  ),
+  // Beside `Update now` and `Reinstall` the page of the installed plugin packs its rows on
+  // a small screen, so J1 and J2 end before it, as H1 does. Z5-journey shows that page.
+  route(
+    "J1-remote",
+    catalog([gits(project)], [remotely(ghp)]),
+    form + " Home Right End " + cancel,
+    "Only the shared scenario installs and compares the result.",
+  ),
+  route(
+    "J2-omits",
+    catalog([gits(project)], [ghpInPart]),
+    form + " Enter Up Up Space End Back Back Right Right Right Enter Back Exit",
+    "Only the shared scenario installs and compares the result.",
+  ),
+  route(
+    "J3-unavailable",
+    catalog([gits(project)], [ghpBroken]),
+    form + " Enter " + cancel,
+    "Only the message of Pi names the reason and offers the plugin.",
+  ),
+  route(
+    "J4-fail",
+    {
+      ...catalog([gits(project)], [remotely(ghp)]),
+      failure: { operation: "Install", ...ghpGone },
+    },
+    [form, fails, "Back Right Right Right Enter Down Enter Down Enter Back Exit"],
+  ),
+  // The pin downloads at once, so nothing can stop it there.
+  route(
+    "J5-cancel",
+    catalog([gits(project)], [remotely(ghp)]),
+    form + " " + cancel,
+    "Only Pi can stop the download. The comparison ends before it.",
+  ),
+  // The pin installs what it just found when Partial is on (04-CASES.md).
+  route(
+    "J6-consent",
+    catalog([gits(project)], [ghpInPart]),
+    form + " Up Up Space End " + cancel,
+    "Only Pi asks again. The comparison ends before the download.",
+  ),
+  route(
+    "J8-named",
+    catalog([gits(project)], [ghpInPart]),
+    "X Enter Down Enter Up Enter Down Space End " + cancel,
     "The sources of the pin never move, so the comparison ends before the install.",
   ),
   route(
     "Y1-fetch",
     {
       ...catalog([gits(project)], [remotely(ghp)]),
-      failure: {
-        operation: "Fetch",
-        reason: "source missing",
-        causes: [
-          "git clone --depth failed: repository-not-found, exit code 128",
-          "git printed: Cloning into '{mirror of ghp}'...; fatal: 'ghp.git' does not appear to be a git " +
-            "repository; fatal: Could not read from remote repository.; Please make sure you have the " +
-            "correct access rights; and the repository exists.",
-        ],
-        repositories: ["ghp"],
-      },
+      failure: { operation: "Fetch", ...ghpGone },
     },
-    ["X Enter", fails, "Back Right Right Right Enter Down Enter Down Enter Back Exit"],
+    ["X Enter Down", fails, "Back Right Right Right Enter Down Enter Down Enter Back Exit"],
   ),
   route(
     "Y2-install",
@@ -1070,7 +1131,7 @@ cases.push(
   route(
     "Y7-secret",
     catalog([gits(project)], [remotely(ghp)]),
-    "X Enter Down Enter Back Back Exit",
+    "X Enter Down Down Enter Back Back Exit",
   ),
   // The pin cannot start with a dependency alone, so only the scenario has one that
   // nothing declares.
@@ -1592,7 +1653,7 @@ cases.push(
   route(
     "Z5-journey",
     catalog([gits(project)], [remotely(ghp)]),
-    "X Enter Enter Up Enter Enter Back Left Left Exit",
+    "X Enter Down Enter Up Enter Enter Back Left Left Exit",
   ),
   route("G1-empty", repository, "X Right Right Right Exit"),
   route("G2-list", twoResults, [
@@ -2634,6 +2695,33 @@ const branches = [
     [["J7-moved", [], 11, "lost omission"]],
   ],
   [
+    "install",
+    "Installing a remote plugin downloads it first",
+    [["J1-remote", [], 18, "missing skill"]],
+  ],
+  [
+    "install-partial",
+    "A download that finds omissions asks for Partial",
+    [["J2-omits", [], 9, "write on cancel"]],
+  ],
+  [
+    "install",
+    "A download that finds a broken plugin installs nothing",
+    [["J3-unavailable", [], 8, "wrong reason"]],
+  ],
+  ["retry", "A failed download installs nothing", [["J4-fail", [], 12, "lost retry"]]],
+  ["install", "Cancel stops an install while it downloads", [["J5-cancel", [], 10, "lost cancel"]]],
+  [
+    "install-partial",
+    "Partial checked before the download does not cover what it finds",
+    [["J6-consent", [], 9, "write on cancel"]],
+  ],
+  [
+    "install-partial",
+    "The result names omissions that came after the consent",
+    [["J8-named", [], 12, "lost omission"]],
+  ],
+  [
     "install-scope",
     "A change of the scope keeps the options and the marker",
     [["H5-scope", [], 9, "lost focus"]],
@@ -2907,14 +2995,27 @@ const branches = [
   ],
 ];
 
+// The scenarios that name an MCP server run under both implementations.
+const builtinToo = new Set([
+  "R6",
+  "I10",
+  "D6",
+  "D9-variables",
+  "H1-partial",
+  "J2-omits",
+  "J3-unavailable",
+  "J6-consent",
+  "J7-moved",
+  "J8-named",
+  "J9-broken",
+]);
+
 function profilesOf(id) {
   if (["D9-state", "D9-disable"].includes(id)) {
     return ["builtin"];
   }
 
-  return ["R6", "I10", "D6", "D9-variables", "H1-partial", "J7-moved", "J9-broken"].includes(id)
-    ? ["adapter", "builtin"]
-    : ["adapter"];
+  return builtinToo.has(id) ? ["adapter", "builtin"] : ["adapter"];
 }
 
 export const productionCases = branches.flatMap(([file, name, examples]) =>

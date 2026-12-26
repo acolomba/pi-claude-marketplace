@@ -1656,7 +1656,7 @@ const lengths = {
   "Z2-click": 4,
   "Z3-settings": 8,
   "Z4-busy": 6,
-  "Z5-journey": 10,
+  "Z5-journey": 11,
   "G1-empty": 5,
   "G2-list": 20,
   "G3-scope": 23,
@@ -1681,12 +1681,19 @@ const lengths = {
   "W8-gone": 13,
   "W9-reopen": 5,
   "W10-below": 6,
-  "J9-broken": 8,
-  "J7-moved": 11,
-  "X1-fetch": 13,
-  "X2-none": 8,
-  "X3-scope": 9,
-  "X4-keep": 21,
+  "J1-remote": 9,
+  "J2-omits": 16,
+  "J3-unavailable": 7,
+  "J4-fail": 15,
+  "J5-cancel": 6,
+  "J6-consent": 10,
+  "J8-named": 12,
+  "J9-broken": 9,
+  "J7-moved": 12,
+  "X1-fetch": 14,
+  "X2-none": 9,
+  "X3-scope": 10,
+  "X4-keep": 22,
   "X5-fail": 15,
   "X6-market": 17,
   "X7-all": 11,
@@ -1696,15 +1703,15 @@ const lengths = {
   "X11-closed": 8,
   "X12-lock": 12,
   "X13-mark": 13,
-  "X14-info": 8,
-  "X15-below": 5,
-  "Y1-fetch": 14,
+  "X14-info": 9,
+  "X15-below": 6,
+  "Y1-fetch": 15,
   "Y2-install": 19,
   "Y3-gone": 10,
   "Y4-remove": 22,
   "Y5-canceled": 12,
   "Y6-market": 15,
-  "Y7-secret": 7,
+  "Y7-secret": 8,
   "Y8-dependency": 9,
   "Y9-refused": 12,
 };
@@ -2894,45 +2901,6 @@ if (mode === "--negative") {
       assert.deepEqual([failure.kind, failure.row, failure.column], ["cell", 16, column + 1]);
     }
   });
-  test("the page of a later offer keeps every row but the offer", async () => {
-    const page = (status, rows) => [
-      "  Plugins  Browse",
-      "",
-      "  ‹ app",
-      "  Status:       " + status,
-      "  Version:      1.0.0",
-      "",
-      ...rows,
-    ];
-    const note = ["  Install shows what Partial will omit.", ""];
-    for (const { status, rows, kept, controls: expected } of [
-      {
-        status: "⊖ partially available",
-        rows: [...note, "  Components: Skills", "", "    Install", "  ❯ Info"],
-        controls: [],
-      },
-      {
-        status: "◌ remote",
-        rows: ["    Install", "    Fetch", "  ❯ Info"],
-        kept: ["    Fetch", "  ❯ Info"],
-        controls: ["Install"],
-      },
-      { status: "○ available", rows: ["    Install", "  ❯ Info"], controls: [] },
-    ]) {
-      const lines = page(status, rows);
-      const frame = await draw(60, 20, lines);
-      const { frame: approved, changes } = staged(frame, { id: "D6", unshipped: everyName });
-      assert.deepEqual(
-        changes.map(({ control }) => control),
-        expected,
-      );
-      const wanted = page(status, kept ?? rows);
-      assert.deepEqual(approved.rows.slice(1).map(rowText), [
-        ...wanted,
-        ...Array(19 - wanted.length).fill(""),
-      ]);
-    }
-  });
   test("every control that Pi lacks has a rule, and every rule has its control", async () => {
     const named = new Set();
     for (const tool of ["tui-compare.mjs", "tui-scenarios.mjs", "tui-reference.mjs"]) {
@@ -2955,18 +2923,12 @@ if (mode === "--negative") {
   });
   test("each row of a control that Pi lacks goes with its entry, and stays without it", async () => {
     const strip = "  Plugins  Browse  Installed  Marketplaces  Pending  Messages  Settings ";
-    const samples = [
-      "    Selected plugins (2)",
-      "      Effective: Off · default",
-      "  Status:       ⊖ partially available",
-      "  Status:       ◌ remote",
-    ];
+    const samples = ["    Selected plugins (2)", "      Effective: Off · default"];
     const text = (row) => samples.find((line) => row instanceof RegExp && row.test(line)) ?? row;
-    for (const [name, { page, on = "Browse", rows = [] }] of Object.entries(unshipped)) {
+    for (const [name, { on = "Browse", rows = [] }] of Object.entries(unshipped)) {
       for (const row of rows.map(text)) {
         const selected = strip.replace(" " + on + " ", "\x1b[7m " + on + " \x1b[0m");
-        const status = page ? [text(page)] : [];
-        const kept = ["  ‹ app", ...status, "  ❯ Info"];
+        const kept = ["  ‹ app", "  ❯ Info"];
         const lines = [selected, "", ...kept.slice(0, -1), row, ...kept.slice(-1)];
         const frame = await draw(80, 24, lines);
         const context = { id: "D6", step: {}, unshipped: everyName };
@@ -2988,12 +2950,10 @@ if (mode === "--negative") {
       stepToShown(await draw(60, 20, ["  Plugins  Browse", "", "  ‹ app", ...rows]), enter, {
         unshipped: names,
       })?.name;
-    const remote = ["  Status:       ◌ remote", "  ❯ Install", "    Fetch", "    Info"];
-    assert.equal(await next(remote), "Down");
-    assert.equal(await next(remote, without("remote install")), undefined);
-    const partial = ["  Status:       ⊖ partially available", "  ❯ Install", "    Info"];
-    assert.equal(await next(partial), undefined);
-    assert.equal(await next(["  Status:       ○ available", "  ❯ Install"]), undefined);
+    for (const status of ["◌ remote", "⊖ partially available", "○ available"]) {
+      assert.equal(await next(["  Status:       " + status, "  ❯ Install"]), undefined);
+    }
+
     assert.equal(await next(["  ❯ Update now", "    Uninstall"]), "Down");
     assert.equal(
       await next(["  ❯ Update now", "    Uninstall"], without("plugin updates")),
@@ -3407,8 +3367,7 @@ if (mode === "--negative") {
       "Z4",
       "Z5",
       ...["H1", "H3", "H4", "H5", "H6", "H7", "H8"],
-      "J7",
-      "J9",
+      ...["J1", "J2", "J3", "J4", "J5", "J6", "J7", "J8", "J9"],
       "G1",
       "G2",
       "G3",
@@ -3498,13 +3457,13 @@ if (mode === "--negative") {
     const failure = { ...fixture.failure, reason: "network unreachable" };
     const scenario = {
       ...journeys({ ...wanted, fixture: { ...fixture, failure } }, false).next().value,
-      events: wanted.events.slice(0, 3),
+      events: wanted.events.slice(0, 4),
       unshipped: await unshippedControls(),
     };
     const report = await withReference((source) => runLive(folder, source, scenario));
-    assert.equal(report.transitions.length, 3);
+    assert.equal(report.transitions.length, 4);
     const { index, kind, expected, actual } = report.failure;
-    assert.deepEqual([index, kind, expected[0], actual[0]], [2, "cell", "n", "s"]);
+    assert.deepEqual([index, kind, expected[0], actual[0]], [3, "cell", "n", "s"]);
   });
   test("focus styling on identical text changes the comparison", async (context) => {
     context.diagnostic(`Control artifacts: ${folder}`);

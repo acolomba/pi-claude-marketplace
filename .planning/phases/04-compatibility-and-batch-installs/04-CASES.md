@@ -17,9 +17,11 @@ The letters are H for the form of one plugin, J for remote plugins and the ends 
 
 | Feature | Cases |
 | --- | --- |
+| [install.feature](../../../features/plugin/tui/install.feature) | J1-remote, J3-unavailable, J5-cancel |
 | [install-results.feature](../../../features/plugin/tui/install-results.feature) | J9-broken |
-| [install-partial.feature](../../../features/plugin/tui/install-partial.feature) | H1-partial, H1-refused, H3-model, H4-long, H8-options, J7-moved |
+| [install-partial.feature](../../../features/plugin/tui/install-partial.feature) | H1-partial, H1-refused, H3-model, H4-long, H8-options, J2-omits, J6-consent, J7-moved, J8-named |
 | [install-scope.feature](../../../features/plugin/tui/install-scope.feature) | H5-scope, H6-second, H7-offer |
+| [retry.feature](../../../features/plugin/tui/retry.feature) | J4-fail |
 
 Each plan adds its own rows.
 
@@ -29,7 +31,6 @@ Each plan adds its own rows.
 
 | Entry | What it hides | Ends with |
 | --- | --- | --- |
-| `remote install` | `Install` on the page of a remote plugin | 04-03 |
 | `selection` | The boxes, their four columns, `Space select`, and the repairs of names, descriptions and markets | 04-04 |
 | `selected plugins` | The row `Selected plugins (N)` of an install form, with any number | 04-05 |
 | `plugin updates` | `Update now`, `Reinstall`, `Update plugins`, `Reinstall plugins`, `Prune unused dependencies`, and the spare row that `Reinstall` takes from a page. `Actions ^A` on Installed where no plugin comes from git | Phase 5 |
@@ -81,11 +82,32 @@ The form has these rows in this order: Info, the warning, Scope, Configuration, 
 | H6-second (Pi only) | `app` 1.0.0 is in Project, and its User marketplace now has 2.0.0 with a command. `Install in User scope` shows 2.0.0 and `Commands · supported` | `stale offer` |
 | H7-offer (Pi only) | User has an `app` that needs Partial, and Project has one that does not. The form follows the scope and keeps both options and the marker | `stale offer` |
 | H8-options (Pi only) | The sentence of the `info` command names the option without a value. Without Partial the install is refused. With it the result says `Some options are not set.` | `lost omission` |
-| J7-moved (Pi only, both MCP implementations) | `app@gits` was fetched while Pi supported all of it. Then its repository gets a `ws` server. The command refuses. The form stays with Map model on, shows the server as left out, and says `⊘ app needs Partial.` Nothing is declared or recorded | `lost omission` |
+| J7-moved (Pi only, both MCP implementations) | `app@gits` was fetched while Pi supported all of it. Then its repository gets a `ws` server. The command refuses. The form stays with Map model on, shows the server as left out, and says `⊘ app needs Partial.` Nothing is declared or recorded. The page behind the form names the server too | `lost omission` |
 
 ## Remote plugins
 
-Cases J1 to J6 and J8. 04-03 fills this section.
+The plugin `ghp@gits` comes from an unpinned git repository, and `gits` is in Project. An install of a plugin that was not fetched has three steps, and the browser makes one call for each:
+
+1. The typed `fetch`, in the scope of the source. The row says `Fetching ghp…   Cancel ^X`. A stop or a failure ends the install here.
+2. The typed `info` with the check of the marketplace. The row says `Installing ghp…` from here on, and nothing can be canceled.
+3. The typed `install` with the offer that step 2 read. It runs only when nothing is left out, and never with `--partial`.
+
+| What step 2 finds | What the browser does |
+| --- | --- |
+| `available` | It installs. A Partial that was on is not in the command, because nothing needed it |
+| `partially-available` | Nothing runs. The form stays with the choices of the user and shows the new offer. It says `<name> needs Partial.`, or with Partial on `Check what Partial omits, then install again.` |
+| `unavailable` | Nothing runs. Info has the place of the form and says `This plugin is unavailable and cannot be installed.` |
+| `remote`, because another Pi removed the source again | It installs, and the command gets the source itself. The command has no `--partial`, so it refuses what Pi would leave out |
+
+| Case | Result and what must not happen | Fault |
+| --- | --- | --- |
+| J1-remote | The page has `Install`, `Fetch` and `Info`. The form says that the compatibility is unknown, and the git host got no request until then. One more Enter installs. The host log has the download and the read of the typed command. The message shows only the install command | `missing skill`, on disk |
+| J2-omits (both MCP implementations) | The repository has a `ws` server. `⊘ ghp needs Partial.` stands on the form with version 1.0.0 and the server. Nothing is declared or recorded. With Partial on it installs and names `unsupported mcp` | `write on cancel`, on disk |
+| J3-unavailable (both MCP implementations) | The manifest has a malformed server. Info has the reason, nothing is declared or recorded, and the page of the plugin has `Fetch` and `Info` alone | `wrong reason` |
+| J4-fail | The git host answers 404. The page says `⊘ Install failed for ghp: source missing.`, the marker is on `Install`, and no file of a scope changed. When the host serves again, `Retry` in Messages installs | `lost retry` |
+| J5-cancel (Pi only) | The host holds the response. `Ctrl+X` says `⊘ Install canceled for ghp.`, the host sees the request end early, and no file of a scope changed | `lost cancel` |
+| J6-consent (Pi only, both MCP implementations) | As J2, with Partial on before the first `Install`. No file of a scope changed, the box is still on, and the form says `⊘ Check what Partial omits, then install again.` One more Enter installs | `write on cancel`, on disk |
+| J8-named (Pi only, both MCP implementations) | `ghp` was fetched and needs Partial for its server. While the form is open, the repository also gets a hook that Pi leaves out. The result names `unsupported hooks` and `unsupported mcp` | `lost omission` |
 
 ## The selection
 
@@ -112,16 +134,16 @@ The rows are those of [04-RESEARCH.md](04-RESEARCH.md), "Inventory of prototype 
 | O5 | Warning, choices and action stay on screen at 60×20 | 04-02 | H4 at 60×20 |
 | O6 | A change of the scope reads the offer again and keeps marker and options | 04-02 | H5 and H7, and "A scope change replaces the offer before confirmation" |
 | O7 | An unavailable plugin shows its reason in place of the form | 04-02 | "An unavailable inspection replaces installation choices with Info", and `plugin-browser.test.ts` for an offer that turned unavailable after the command |
-| O8 | `Install` and "Install shows what Partial will omit." on the page of a partial plugin. `Install` on the page of a remote one | 04-03 (the partial half in 04-02) | The partial half: H1 and D8 |
+| O8 | `Install` and "Install shows what Partial will omit." on the page of a partial plugin. `Install` on the page of a remote one | 04-03 (the partial half in 04-02) | The partial half: H1 and D8. The remote half: J1, and D11 for a source that is no git repository |
 | O9 | The form opens on Install, or on its first choice when Partial is needed | 04-02 | H1, H3 and `install-form.test.ts` |
 | P1 | Partial and Map model are checkboxes, off at first, and become flags | 04-02 | H1, H3, H5 and `shown-command.test.ts` |
 | P2 | Without consent nothing changes, and Info is at its top | 04-02 | H1, H1-refused and J7. `plugin-browser.test.ts` has the first line of Info |
 | P3 | A partial install names what was omitted | 04-02 | H1 and H8 |
 | P4 | Map model sets the model of the installed agent | 04-02 | H3 |
-| P5 | A remote plugin is downloaded, read and then installed | 04-03 |  |
-| P6 | Cancel during the download, not during the install | 04-03 |  |
-| P7 | Consent from before the content was known does not count | 04-03 |  |
-| P8 | A failed download changes nothing | 04-03 |  |
+| P5 | A remote plugin is downloaded, read and then installed | 04-03 | J1, J2 and J3. `plugin-browser.test.ts` has the three calls in order, also for an install in Project from User |
+| P6 | Cancel during the download, not during the install | 04-03 | J5. `plugin-browser.test.ts` has a stop and a closed browser at each moment before the install, and `Ctrl+X` without effect after the download |
+| P7 | Consent from before the content was known does not count | 04-03 | J6, and J2 for the form without it |
+| P8 | A failed download changes nothing | 04-03 | J4. "A failed fetch shows no credential of its source" has the same failure behind an address with a password |
 | P9 | Requirements that are not met give a warning, not a refusal | 04-02 | H3 and "A successful install reports its missing agent companion" |
 | C1 | Box and columns on Browse and in a catalog. Description indented by 6 | 04-04 |  |
 | C2 | Only available, partial and remote rows have a box | 04-04 |  |
@@ -163,6 +185,8 @@ The rows are those of [04-RESEARCH.md](04-RESEARCH.md), "Inventory of prototype 
 
 One is new, and it ends with Phase 5. On the page of an installed plugin the pin also has `Update now` and `Reinstall`. On a small screen it then has no room for the page of a partially installed plugin and packs four facts into two rows. Pi has room for all four. At 120×40 both sides match: H1-partial with its result and its message, 17 of 17 screens, in `/var/tmp/pbt/pi-tui-compare-Ym4kIM`. The routes of H1 and H5 end before that page. The plan that ships the two actions can extend them.
 
+PBL-03, case J6. With Partial on, the pin installs what it just downloaded, whatever it leaves out. Pi stops, shows the omissions and asks for one more `Install`. A consent must name what it covers, and before the download nobody knew it. The user keeps the box on, so the second `Install` is one key.
+
 The page of an installed plugin does not name a left-out hook, because the installation record holds none (INFO-11). It names a left-out server.
 
 The reviewed differences of [03-CASES.md](../03-fetch-messages-and-reload/03-CASES.md) still hold.
@@ -174,7 +198,7 @@ No tool checks these sentences as a whole. Each row says where to look.
 | Rule | Where the proof is |
 | --- | --- |
 | PBL-01. The browser must never report a plugin as installed when its typed row says something else | `resultFor` in `handlers/plugin/browse.ts` is the only code that classifies the row of an install, through `installOutcome`. The table in `install-outcome.test.ts` has every status of `install.messaging.ts`. Case J9-broken |
-| PBL-03. The browser must never install a plugin without a part that the form did not name as left out, unless the result names it | `confirmed` in `plugin-browser.ts` compares the whole offer before the command. The command judges the source again: without `--partial` it refuses new omissions (J7-moved), and with it `omissionNotes` in `handlers/plugin/browse.ts` names the reasons of its row (H1, H8) |
+| PBL-03. The browser must never install a plugin without a part that the form did not name as left out, unless the result names it | `confirmed` in `plugin-browser.ts` compares the whole offer before the command. The command judges the source again: without `--partial` it refuses new omissions (J7-moved), and with it `omissionNotes` in `handlers/plugin/browse.ts` names the reasons of its row (H1, H8, J8). Partial from before a download does not count (J6) |
 | PBL-03. The browser must never check Partial by itself or remember it for another plugin | `noOptions` in `install-form.ts` is the start of every new form. Only a key or a click on the row, a new offer for the same open form, and the Retry of the same install carry a choice on |
 
 ## Flagged assumptions
@@ -192,7 +216,9 @@ The edge probe could not classify these two.
 | H6-second | No fixture of the comparison has a newer offer beside an installed plugin |
 | H7-offer | The pin keeps one offer for both scopes |
 | H8-options | The pin has other words for an option without a value |
-| J7-moved | The sources of the pin never move |
+| J5-cancel | The pin has no download that runs |
+| J6-consent | A reviewed difference. The pin installs at once |
+| J7-moved, J8-named | The sources of the pin never move |
 
 ## Where the two sides are not compared
 
@@ -205,7 +231,13 @@ The edge probe could not classify these two.
 | H6-second | The form for the second scope, with the installed version |
 | H7-offer | The form after a change of the scope, with one offer for both scopes |
 | H8-options, D8 | The page of the plugin, before its form |
+| J1-remote | The page and the form of the remote plugin, before the install. Z5-journey has the page of the installed plugin |
+| J2-omits | The form after the download, the page behind it and its message, before the install |
+| J3-unavailable | Info and the page of the plugin. On the pin the message has no reason and no `Open plugin` (04-01) |
+| J5-cancel | The page and the form, before the download |
+| J6-consent | The form with Partial on, before the download |
 | J7-moved | The form of the fetched plugin with Map model on, before the install |
+| J8-named | The form of the fetched plugin with Partial on, before the install |
 | D9-variables | Info. In the form the pin names the MCP implementation (PBC-04), so only the shared scenario compares its lines |
 
 ## Evidence
@@ -237,3 +269,15 @@ After the change, all 244 cases pass under pi-mcp-adapter and 9 under the built-
 H1-partial, H3-model, H4-long and H5-scope match in 16 folders each: 64 cells, `pi-tui-compare-{lcjtPs,RnMxgT,XREE16,ysALZa}` under `/var/tmp/pbt`. All 232 cases match at their first size and at 60x20: 464 cells, `pi-tui-compare-{alO4Py,CMbV21,F6VLu0,GTCjz4}`.
 
 J7-moved ran again after one word of its scenario changed. Its reports are in `/var/tmp/pbt/browser-selected.Zotpvx`.
+
+### Remote plugins
+
+Before the change, J1-remote failed in Pi at the first page: it had `❯ Fetch` and `Info`, without `Install`. The log is `/var/tmp/pbt/0403-j1-red.log`. Two changes made the code wrong for a test. Without the check for a stop after the download, three unit tests failed (`0403-mut1.log`). Without the rule for a Partial from before the download, J6-consent failed at the files of both scopes (`0403-mut2.log`).
+
+The comparison of J2-omits found a fault of the browser: the page behind the form still had what was read before the download. J7-moved had the same fault, and its scenario now looks at that page. The first repair lost a key now and then, because the end of the new read dropped the frame of the form. J2-omits and J6-consent failed from it once under the built-in MCP, in `/var/tmp/pbt/browser-cases.Omrn3A`. A unit test now presses a key in that moment.
+
+After both repairs, all 251 cases pass under pi-mcp-adapter and 13 under the built-in MCP. With their faults, all of them fail at their named steps. The reports are in `/var/tmp/pbt/browser-cases.gAXMiB`. The ledger has 264 rows. 11 are new, and 13 have a new fingerprint with the same assertion.
+
+`node scripts/tui-scenarios.mjs` passes 182 of 182 on the pin. The self-test of the comparison passes 44 of 44.
+
+All 239 cases match at their first size and at 60x20, 478 cells. 476 of them are in `pi-tui-compare-{d0pzSS,RcCPJT,YOCx7A,7uVgeW}` under `/var/tmp/pbt`. X2-none failed there at both sizes, because its route opened the form of the install. With one more `Down` it matches in `pi-tui-compare-9ES0CX`. J1-remote to J4-fail match in 16 folders each: 64 cells, `pi-tui-compare-{b0711q,P2yAWK,qzbtis,i8x15P}`.
