@@ -68,6 +68,7 @@ import type {
   ClaudeBuiltins,
   Segment,
 } from "../../extensions/pi-claude-marketplace/domain/claude-mcp-variables.ts";
+import type { ResolvedOptions } from "../../extensions/pi-claude-marketplace/domain/user-config.ts";
 import type {
   ExpansionField,
   OptionFieldCase,
@@ -351,7 +352,7 @@ function mismatchFor(
     PROPERTY_BUILTINS,
     undefined,
   );
-  const written = serializeSegments(segments, false, {});
+  const written = serializeSegments(segments, false);
   const runtime = runtimeFor(segments, variant);
   const want = rendered(segments, runtime);
   const got = utils.interpolateEnvVars(written, { [EMPTY_ENV_NAME]: "", ...runtime });
@@ -532,7 +533,7 @@ function defaultMismatchFor(
     PROPERTY_BUILTINS,
     undefined,
   );
-  const written = serializeSegments(segments, false, {});
+  const written = serializeSegments(segments, false);
   const runtime = { R: referenceValue, K: "S" };
   const want = rendered(segments, runtime);
   const got = utils.interpolateEnvVars(written, { [EMPTY_ENV_NAME]: "", ...runtime });
@@ -899,7 +900,6 @@ function optionRuns(utils: PiMcpAdapterUtils, owned: string): OptionRun[] {
           { kind: "text", text: after },
         ],
         false,
-        {},
       );
       const environment = {
         [owned]: serializeLiteral(value, false),
@@ -1296,10 +1296,41 @@ function markerSplits(name: string): MarkerPart[][] {
 // vanishing texts.
 const EXPECTED_VANISHING_ROWS = 96_640;
 
+/** The options of the parts that an option holds, each with its text as the value, and an empty one. */
+function partOptions(values: readonly (readonly [string, string])[]): ResolvedOptions {
+  return resolveOptions(
+    Object.fromEntries(
+      [...values, ["none", ""] as const].map(([key, text]) => [
+        key,
+        { type: "string", title: key, description: "One part.", default: text },
+      ]),
+    ),
+  );
+}
+
+/** Each field as a stage writes it while the options have these values, and their variables. */
+function stagedSearchFields(
+  raw: string,
+  options: ResolvedOptions,
+  environment: Environment,
+): { readonly fields: readonly string[]; readonly exported: Environment } {
+  const { mcpValues } = withAdapterOptionValues(options, environment);
+  const variables = ownedOptionVariables(SEARCH_PLUGIN, mcpValues);
+  const exported = exportedVariables(variables);
+  const context = { ...SEARCH_BUILTINS, env: { ...environment, ...exported }, options };
+  const encoder = adapterFieldEncoder(
+    new Map([...variables].map(([key, { name }]) => [key, name])),
+  );
+  const fields = OPTION_FIELDS.map((field) =>
+    writtenOptionField(field, substituteAndInject(optionEntry(field, raw), context, encoder).entry),
+  );
+  return { fields, exported };
+}
+
 /**
- * What one split gives in each field, as pi-mcp-adapter sends it: with the
- * option variables that this code sets, and with those that an earlier version
- * of it set, which end in no split token.
+ * What one split gives in each field, as pi-mcp-adapter sends it: from the
+ * entry of a stage with these option values, and from the entry of a stage with
+ * plain values that the user changed to these ones afterwards.
  */
 function searchedOutputs(
   { utils }: Adapter,
@@ -1310,38 +1341,16 @@ function searchedOutputs(
     parts.flatMap(({ source, text }, index): [string, string][] =>
       source === wanted ? [[`${prefix}${String(index)}`, text]] : [],
     );
-  const declared = [...texts("option", "part"), ["none", ""] as const];
-  const options = resolveOptions(
-    Object.fromEntries(
-      declared.map(([key, text]) => [
-        key,
-        { type: "string", title: key, description: "One part.", default: text },
-      ]),
-    ),
-  );
+  const values = texts("option", "part");
+  const plainValues = values.map(([key]) => [key, "plain"] as const);
   const environment = { ...SEARCH_ENVIRONMENT, ...Object.fromEntries(texts("variable", "PART_")) };
-  const { mcpValues } = withAdapterOptionValues(options, environment);
-  const variables = ownedOptionVariables(SEARCH_PLUGIN, mcpValues);
   const raw = parts.map((part, index) => rawOfPart(part, index)).join(between);
-  const context = {
-    ...SEARCH_BUILTINS,
-    env: { ...environment, ...exportedVariables(variables) },
-    options,
-  };
-  const encoder = adapterFieldEncoder(
-    new Map([...variables].map(([key, { name }]) => [key, name])),
+  const now = stagedSearchFields(raw, partOptions(values), environment);
+  const before = stagedSearchFields(raw, partOptions(plainValues), environment);
+  const runtime = { ...environment, [EMPTY_ENV_NAME]: "", ...now.exported };
+  return [...now.fields, ...before.fields].map((written) =>
+    utils.interpolateEnvVars(written, runtime),
   );
-  const fields = OPTION_FIELDS.map((field) =>
-    writtenOptionField(field, substituteAndInject(optionEntry(field, raw), context, encoder).entry),
-  );
-  const earlier = [...variables].map(([key, { name }]): [string, string] => [
-    name,
-    serializeLiteral(mcpValues.get(key) ?? "", false),
-  ]);
-  return [exportedVariables(variables), Object.fromEntries(earlier)].flatMap((exported) => {
-    const runtime = { ...environment, [EMPTY_ENV_NAME]: "", ...exported };
-    return fields.map((written) => utils.interpolateEnvVars(written, runtime));
-  });
 }
 
 test("AVAR-05: a marker in three parts never expands in any field, whatever vanishes between the parts", async () => {
@@ -1364,8 +1373,8 @@ test("AVAR-05: a marker in three parts never expands in any field, whatever vani
   );
 });
 
-// An entry holds no split token between two options (D-08-04), so the variable
-// of the first one carries it.
+// An entry holds no split token after an option (D-08-04), so the variable of
+// the option carries it.
 test("AVAR-05: two options side by side in an entry without a split token never form a marker", async () => {
   // arrange
   const adapter = await loadAdapter();

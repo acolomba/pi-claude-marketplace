@@ -1029,6 +1029,61 @@ Feature: MCP server options
       """
 
   @adapter-only
+  Scenario: A remote server has its OAuth setting after an option whose value ended in a dollar sign at the install gets another value (D-08-04, D-PO1-06)
+    Given the published plugin "demo" of the marketplace "fixtures" has this manifest, with the default of the option "url" set to the address of the http mcp server "web":
+      """
+      {
+        "name": "demo",
+        "version": "1.0.0",
+        "userConfig": {
+          "url": { "type": "string", "title": "Url", "description": "The server address." },
+          "org": { "type": "string", "title": "Org", "description": "The organization.", "default": "acme$" },
+          "team": { "type": "string", "title": "Team", "description": "The team.", "default": "blue" }
+        }
+      }
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".mcp.json" with these stub mcp servers:
+      """
+      {"mcpServers": {"web": {"type": "http", "url": "${user_config.url}", "headers": {"X-Name": "${user_config.org}${user_config.team}", "X-Path": "${user_config.org}_${user_config.team}"}}}}
+      """
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope user", which did not fail
+    Given pi runs with the scripted model and the mcp implementation
+    When the user runs "/claude:plugin configure demo@fixtures org=acme"
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id            | name | status     | reasons | version | scope |
+      | fixtures         | user              | demo@fixtures | demo | configured |         | 1.0.0   | user  |
+    When the user reloads pi
+    Then the mcp configuration file "mcp-adapter.json" of the user scope holds this text:
+      """
+      {
+        "mcpServers": {
+          "plugin_demo_web_": {
+            "url": "${PI_CLAUDE_MARKETPLACE_OPTION_5c01a022ec248688}",
+            "headers": {
+              "X-Name": "${PI_CLAUDE_MARKETPLACE_OPTION_8bda1b62c2d2a3ee}${PI_CLAUDE_MARKETPLACE_OPTION_f6eadac75aea010a}",
+              "X-Path": "${PI_CLAUDE_MARKETPLACE_OPTION_8bda1b62c2d2a3ee}_${PI_CLAUDE_MARKETPLACE_OPTION_f6eadac75aea010a}"
+            },
+            "auth": "oauth",
+            "directTools": "search",
+            "toolPrefix": "mcp",
+            "requestTimeoutMs": 300000,
+            "openUi": false,
+            "_piClaudeMarketplace": {
+              "plugin": "demo",
+              "marketplace": "fixtures",
+              "defaultFields": {
+                "requestTimeoutMs": 300000,
+                "openUi": false
+              }
+            }
+          }
+        }
+      }
+
+      """
+
+  @adapter-only
   Scenario: A remote server's OAuth setting follows the option value in its header after a reload (D-PO1-06)
     Given the published plugin "demo" of the marketplace "fixtures" has this manifest, with the default of the option "url" set to the address of the http mcp server "web":
       """

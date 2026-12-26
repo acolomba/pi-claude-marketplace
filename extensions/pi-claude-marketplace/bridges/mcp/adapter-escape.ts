@@ -86,25 +86,20 @@ function mergedRuns(segments: readonly Segment[]): Segment[] {
 }
 
 /**
- * AVAR-05: whether the value of a reference can begin a marker that the value
+ * AVAR-05: whether the value of a reference can begin a marker that the text
  * after it completes. The variable of a plugin option cannot, because
- * `ownedValue` ends such a value with the split token itself. So two options
- * side by side get no token, which would cost a header its OAuth (D-08-04).
- * An option whose value in `env` needs that ending gets a token in the entry
- * too: the entry then holds for a process whose variable lacks the ending.
+ * `ownedValue` ends such a value with the split token itself. So the entry
+ * never holds a token after an option, whatever its value is at the write: a
+ * header with the token has no OAuth (D-08-04), and the value can change later.
  */
-function mayBeginMarker({ name }: Reference, env: ClaudeEnv): boolean {
-  return (
-    !name.startsWith(OWNED_VARIABLE_PREFIX) ||
-    (Object.hasOwn(env, name) && env[name]?.endsWith(SPLIT_TOKEN) === true)
-  );
+function mayBeginMarker({ name }: Reference): boolean {
+  return !name.startsWith(OWNED_VARIABLE_PREFIX);
 }
 
 function needsTokenBefore(
   segment: Segment,
   previous: Segment | undefined,
   beforeReference: boolean,
-  env: ClaudeEnv,
 ): boolean {
   if (previous?.kind !== "ref") {
     return (
@@ -112,11 +107,15 @@ function needsTokenBefore(
     );
   }
 
-  if (segment.kind === "text" && segment.text !== NAME_SEPARATOR) {
-    return MARKER_COMPLETION.test(segment.text);
+  if (!mayBeginMarker(previous)) {
+    return false;
   }
 
-  return (segment.kind === "ref" || beforeReference) && mayBeginMarker(previous, env);
+  return (
+    segment.kind === "ref" ||
+    MARKER_COMPLETION.test(segment.text) ||
+    (beforeReference && segment.text === NAME_SEPARATOR)
+  );
 }
 
 function writtenReference({ name, fallback }: Reference): string {
@@ -131,23 +130,18 @@ function writtenReference({ name, fallback }: Reference): string {
  * literal text after a kept reference when that text could continue a marker
  * begun by the reference's value or default (AVAR-05), and in front of a
  * reference after a reference, because their two values can hold the two halves
- * of a marker. After the reference to a plugin option, `env` decides about that
- * last token (`mayBeginMarker`): it holds the current variables of the options.
- * An empty text segment writes nothing and separates nothing.
+ * of a marker. No token goes after the reference to a plugin option
+ * (`mayBeginMarker`). An empty text segment writes nothing and separates nothing.
  * A `secret` field (`env` and `headers` values) that starts with `!` gains one
  * more `!`, which the adapter removes instead of running a shell command.
  */
-export function serializeSegments(
-  segments: readonly Segment[],
-  secret: boolean,
-  env: ClaudeEnv,
-): string {
+export function serializeSegments(segments: readonly Segment[], secret: boolean): string {
   const runs = mergedRuns(segments);
   let written = "";
   let previous: Segment | undefined;
   for (const [index, segment] of runs.entries()) {
     const beforeReference = index < runs.length - 1;
-    written += needsTokenBefore(segment, previous, beforeReference, env) ? SPLIT_TOKEN : "";
+    written += needsTokenBefore(segment, previous, beforeReference) ? SPLIT_TOKEN : "";
     written +=
       segment.kind === "text"
         ? segment.text.replace(TRIGGER, (trigger) => escapeTrigger(trigger))
@@ -160,7 +154,7 @@ export function serializeSegments(
 
 /** Writes a value Claude leaves unexpanded as one literal run. */
 export function serializeLiteral(text: string, secret: boolean): string {
-  return serializeSegments([{ kind: "text", text }], secret, {});
+  return serializeSegments([{ kind: "text", text }], secret);
 }
 
 /** One option's owned process variable: its name and its escaped value. */
@@ -198,9 +192,9 @@ export function withAdapterOptionValues(options: ResolvedOptions, env: ClaudeEnv
  * left is text. Each value is written as a literal run, so the adapter's later
  * `$env:` and `{env:` passes cannot expand a marker in it. A value that ends in
  * a partial trigger gets the split token after it, because an entry holds none
- * between two options side by side (`mayBeginMarker`). An option with no
- * value has no variable, and an entry can still name it (D-PO1-05): both take
- * the name from `ownedOptionVariableName`.
+ * after an option (`mayBeginMarker`). An option with no value has no variable,
+ * and an entry can still name it (D-PO1-05): both take the name from
+ * `ownedOptionVariableName`.
  */
 export function ownedOptionVariables(
   plugin: Omit<OwnedOptionAddress, "key">,
