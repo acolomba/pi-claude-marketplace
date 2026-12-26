@@ -1394,9 +1394,11 @@ list-time surfacing is later decided).
 
 ## USRCFG-01: `userConfig` values that a user sets (declared defaults shipped)
 
+**Note 2026-12-26** (parity-ledger). Only hooks get more than in Claude Code. A hook there gets saved values only (run with 2.1.358). Skills and agents get the declared default too since 2.1.334, and MCP and language servers always did. The row is `plugin.behavior.options-in-skill-command-and-agent-text`, and the requirement for values that a user sets is POPT-01.
+
 **Reviewed 2026-12-13** (backlog review). Step 1 shipped in 0.24.0 (`domain/user-config.ts`), so the old title, "no equivalent", and the "zero hits" text below are out of date. Open: values that a user sets, the dialog, and a `configure` command. Claude Code has a dialog at install and enable, `/plugin configure`, and `install --config KEY=VALUE` (docs read 2026-12-13, `claude plugin --help` on 2.1.346). In the field, `@nklisch/pi-plugins` removed its implementation in v0.5.0, and `@anthara/pi-claude` ships option values.
 
-Amended 2026-11-15 (parity-gaps, Phase 10, D-PG10-04). Step 1 shipped: each declared `default` reaches hooks (as `CLAUDE_PLUGIN_OPTION_<KEY>` and in exec-form `${user_config.KEY}`), MCP servers, and skill, command, and agent content, and `userConfig` is no longer an unsupported component. Hooks and content get a default as if the user had saved it, which is more than Claude Code 2.1.323 does (D-PG10-19). Steps 2 and 3, values that a user sets and the dialog, stay open behind PRD decision 30. Correction: the text below says that sensitive values need OS secret custody. That is wrong. Claude Code keeps them in `~/.claude/.credentials.json` where there is no keychain (`docs/research/parity-gaps/core.md` W4).
+Amended 2026-11-15 (parity-gaps, Phase 10, D-PG10-04). Step 1 shipped: each declared `default` reaches hooks (as `CLAUDE_PLUGIN_OPTION_<KEY>` and in exec-form `${user_config.KEY}`), MCP servers, and skill, command, and agent content, and `userConfig` is no longer an unsupported component. Hooks and content get a default as if the user had saved it (D-PG10-19). For hooks, this is more than Claude Code does. Steps 2 and 3, values that a user sets and the dialog, stay open behind PRD decision 30. Correction: the text below says that sensitive values need OS secret custody. That is wrong. Claude Code keeps them in `~/.claude/.credentials.json` where there is no keychain (`docs/research/parity-gaps/core.md` W4).
 
 Step 2 must settle these points first:
 
@@ -1978,6 +1980,8 @@ Code seams: `bridges/hooks/process-group.ts` (the group signal),
 
 ## ~~HKTO-01: `SessionEnd` hooks do not share a timeout budget~~ -- CLOSED
 
+**Note 2026-12-26** (parity-ledger). Pi has two ways to run the event `MessageDisplay`, which the text below takes for impossible: `registerMarkdownTransformer`, and the awaited `message_update` event. The row is `hook.event.MessageDisplay`, and its requirement is PHEV-08.
+
 **CLOSED 2026-11-08** by behavioral-gaps Phase 6 (D-BG-604, commit `c5c5643b`). A turn-blocking SessionEnd hook's declared `timeout` is capped at the 1.5 s budget, because a plugin hook's `timeout` does not raise Claude Code's budget (hooks docs and the 2.1.319 budget function). The matching hooks of one event start together (D-CF5-09), so they share the 1.5 s. Still open (D-BG-605): no bounded wait like upstream's `boundMs`, so a hook that ignores SIGTERM holds the session for the 5 s SIGKILL grace, and a grandchild that keeps stdout open holds it until it exits (HKDR-01); and `CLAUDE_CODE_SESSIONEND_HOOKS_TIMEOUT_MS` is not read (SESSIONENDENV-01).
 
 Surfaced while landing PR #138 (2026-08-19). That change made the per-event
@@ -2009,8 +2013,7 @@ The defaults were a lookup table; this is a dispatch-shape change.
 computed once by the SessionEnd composite handler as
 `min(60, max(1.5, max(declared timeouts)))`, and have each executor call clamp
 its own timeout to the remaining budget. `MessageDisplay`'s 10 s reduction
-needs nothing -- Pi exposes no render-time hook on assistant messages, so the
-event is not bridged.
+needs nothing until the bridge runs that event.
 
 Code seams: `bridges/hooks/dispatch.ts` (`reduceBucket`,
 `compositeHandlerFor`), `bridges/hooks/timeout.ts` (`BLOCKING_EVENT_DEFAULT_SECONDS`),
@@ -4637,15 +4640,19 @@ Deferred by component-features Phase 2 (D-CF2-02, DC-25). Upstream's order for a
 
 ## SKILLMODEL-01: arguments and context commands for model-invoked skills
 
+**Note 2026-12-26** (parity-ledger). No event of Pi is needed. A `Skill` tool that this extension registers with `pi.registerTool` can start a skill with arguments and run its `!` commands. D-CPL-03 leaves that tool for later. The row is `skill.behavior.start-by-the-model`.
+
 **Reviewed 2026-12-13** (backlog review). Partly covered. A skill file that the model reads itself gets its `${CLAUDE_*}` variables filled since 0.22.0 (D-CF1-03, `features/skill/model-reads.feature`). Open: arguments and `!` commands for such a skill.
 
-Deferred by component-features Phase 1 and Phase 2 (D-CF1-03). When the model loads a skill on its own, Pi gives it the raw file, so arguments, `${CLAUDE_*}` variables, and `!` commands stay literal. Trigger: Pi adds an extension hook on the model's skill path (the D-CF2-10 report asks for one).
+Deferred by component-features Phase 1 and Phase 2 (D-CF1-03). When the model loads a skill on its own, Pi gives it the raw file, so arguments, `${CLAUDE_*}` variables, and `!` commands stay literal. Trigger: the tools that D-CPL-03 leaves for later are taken up.
 
 **Note 2026-12-19** (runtime-gaps, D-RG7-01). Claude Code keeps the session's model when the model starts a skill with its `Skill` tool and ignores the skill's `model` (`docs/research/claude-skill-model.md`, section 1). So a skill tool on the model's path, such as the one this item may add, must not switch the model. Only a typed start switches it (D-RG7-01 to D-RG7-04).
 
-**Final note 2026-12-23** (runtime-gaps, D-RG17-02). When the model reads a skill file itself, the `${CLAUDE_*}` variables, `effort`, `disallowed-tools`, `hooks` and `context: fork` apply. Arguments and `!` commands do not. Pi has no event for a skill that starts this way, so these two are a Pi gap, and this entry keeps them. `model` is no gap, because Claude Code keeps the session's model too (D-RG7-01).
+**Final note 2026-12-23** (runtime-gaps, D-RG17-02). When the model reads a skill file itself, the `${CLAUDE_*}` variables, `effort`, `disallowed-tools`, `hooks` and `context: fork` apply. Arguments and `!` commands do not, and this entry keeps them. `model` is no difference, because Claude Code keeps the session's model too (D-RG7-01).
 
-## WFLNOTE-01: the workflow install note says the engine will refuse to load the script
+## ~~WFLNOTE-01: the workflow install note says the engine will refuse to load the script~~ -- CLOSED
+
+**CLOSED 2026-12-26** (parity-ledger). The two notes in `extensions/pi-claude-marketplace/bridges/workflows/discover.ts` now end in "the engine will refuse to run it". The engine loads the script and refuses it when it runs. The row is `workflow.behavior.meta-that-breaks-a-rule`, which the maintainer decides under PLDG-09. Original report follows.
 
 Reported by component-features Phase 7 (07-02, P7-DC-10). The workflow install note `workflow script "<file>" in "workflows" was installed but the engine will refuse to load it: ...` is inaccurate: the engine registers (loads) the command and refuses the script only when it runs. The text lives in `extensions/pi-claude-marketplace/bridges/workflows/discover.ts`; rewording it also touches `test/orchestrators/plugin/{install-flow-ledger,reinstall-flow,info}.test.ts`, `docs/output-catalog.md` (and its closed-set counters), and `features/workflow/refusals.feature` (the scenario "Installing a plugin installs a script the engine will refuse with a note, where Claude Code skips it at load").
 
@@ -4658,9 +4665,11 @@ Deferred by component-features Phase 7.
 
 ## WFLENGINE-01: workflow engine requests
 
+**Note 2026-12-26** (parity-ledger). The first request is not needed. The `tool_call` event comes before a run that the model starts, and a command of this extension can ask before a typed one. The rows are `workflow.behavior.approval-of-a-start-by-the-model` and `workflow.behavior.approval-of-a-typed-start`, and their requirement is PWFL-01.
+
 Deferred by component-features Phase 7. Trigger: `@quintinshaw/pi-dynamic-workflows` ships either feature.
 
-- Engine request for D-CF7-01: a pre-run hook (or approval option) in `@quintinshaw/pi-dynamic-workflows` so a host can ask before a saved workflow runs.
+- Engine request for D-CF7-01: a pre-run hook (or approval option) in `@quintinshaw/pi-dynamic-workflows`. A host can ask before a saved workflow runs without it, so this request is only a wish.
 - Engine request for D-CF7-02: a raw-string `args` mode for the slash path, so a script written for Claude Code receives the typed text as one string, or `undefined` when nothing is typed.
 - Engine requests that parity-gaps Phase 8 depends on and did not draft (PRD section 8.4, D-PG8-17): an `agent()` call whose `agentType` names no agent throws, as Claude Code 2.1.323 does (the scenario "A workflow step that names an agent type the plugin does not install still runs, where Claude Code stops the step" fails on that day); `parallel()` and `pipeline()` return `null` for a failed thunk and never reject; `builtin:mcp` in `providerMiddlewareExtensions` works in subagents.
 - [workflows] Ask the pi-dynamic-workflows engine to apply Pi project trust to `<project>/.pi/workflows/settings.json` (3.15.0 `src/workflow-settings.ts:122-134` reads it untrusted; a cloned repo can set `providerMiddlewareExtensions` and `inheritMainModel`). Source: 08-REVIEW.md CR-01, 08-SECURITY.md T-08-13 (closed: the maintainer accepted the risk 2026-11-16 and makes no engine request).
@@ -4883,11 +4892,13 @@ Deferred by component-features Phase 5 (D-CF5-08). An install made before the se
 
 ## HOOKENV-01: the remaining Claude Code hook variables
 
-**Final note 2026-12-23** (runtime-gaps, D-RG1-03). Hook commands get `CLAUDE_CODE_CHILD_SESSION`, `CLAUDE_PID` and `CLAUDE_EFFORT`. What is missing is the same three variables for a Bash tool command. Pi gives an extension no way to set a variable for one call of its bash tool, so this is a Pi gap. This project has nothing left to do here until a Pi release adds such a way.
+**Note 2026-12-26** (parity-ledger). Bash tool commands can get the three variables. An extension can change `event.input.command` at `tool_call`, and Pi's exported bash tool takes a `spawnHook` that sets them. The row is `hook.behavior.bash-tool-gets-the-session-variables`, and its requirement is PENF-02.
+
+**Final note 2026-12-23** (runtime-gaps, D-RG1-03). Hook commands get `CLAUDE_CODE_CHILD_SESSION`, `CLAUDE_PID` and `CLAUDE_EFFORT`. What is missing is the same three variables for a Bash tool command. No Pi release is needed for them.
 
 Update 2026-11-15 (parity-gaps, Phase 6, D-PG6-10): the stdin field `effort` is sent; the `CLAUDE_EFFORT` variable stays deferred.
 
-Update 2026-12-14 (runtime-gaps, Phase 1, D-RG1-01, D-RG1-03): hook commands now get `CLAUDE_CODE_CHILD_SESSION`, `CLAUDE_PID`, and `CLAUDE_EFFORT` on both lanes. `CLAUDE_CODE_SESSION_ATTENDED` stays unset by D-RG1-01, and an inherited value passes through. Still open: Bash tool commands get none of the three variables. This is a named Pi gap (D-RG1-03), so the entry stays open.
+Update 2026-12-14 (runtime-gaps, Phase 1, D-RG1-01, D-RG1-03): hook commands now get `CLAUDE_CODE_CHILD_SESSION`, `CLAUDE_PID`, and `CLAUDE_EFFORT` on both lanes. `CLAUDE_CODE_SESSION_ATTENDED` stays unset by D-RG1-01, and an inherited value passes through. Still open: Bash tool commands get none of the three variables.
 
 Deferred by component-features Phase 5 (D-CF5-16). Set `CLAUDE_CODE_CHILD_SESSION`, `CLAUDE_CODE_SESSION_ATTENDED`, `CLAUDE_PID`, and `CLAUDE_EFFORT` in the hook env as Claude Code does. `docs/env-vars.md` "Not delivered" lists two of them today.
 
@@ -5041,7 +5052,9 @@ Noted 2026-11-03 by the babysit-pr review of PR #295. When the hooks bridge cann
 
 ## MCPPROXYDENY-01: PreToolUse deny hooks skip MCP calls the adapter keeps in its proxy
 
-Noted 2026-11-03 by the babysit-pr review of PR #295. The hooks bridge skips the outer `mcp` proxy call and relies on the nested Pi call to fire hooks (D-CF5-12). pi-mcp-adapter keeps the call in the proxy, with no nested call, when `ctx.executeTool` is absent, the deferred registry is not live, the tool surface is frozen and the tool unregistered, the host deactivated the tool, or the tool's input schema is one the adapter cannot evaluate. A `PreToolUse` deny hook for that tool then never runs. D-CF5-12 records the Pi gap; say plainly in `docs/hooks-compatibility.md` that it can bypass a deny, and add a fallback that fires the hooks on the outer call when no nested call was seen.
+**Note 2026-12-26** (parity-ledger). `docs/hooks-compatibility.md` now says that such a call runs no hook, so a guard does not stop it. The fallback is not built. The row is `hook.event.PreToolUse`.
+
+Noted 2026-11-03 by the babysit-pr review of PR #295. The hooks bridge skips the outer `mcp` proxy call and relies on the nested Pi call to fire hooks (D-CF5-12). pi-mcp-adapter keeps the call in the proxy, with no nested call, when `ctx.executeTool` is absent, the deferred registry is not live, the tool surface is frozen and the tool unregistered, the host deactivated the tool, or the tool's input schema is one the adapter cannot evaluate. A `PreToolUse` deny hook for that tool then never runs. D-CF5-12 records this limit. Add a fallback that fires the hooks on the outer call when no nested call was seen.
 
 ## PROMPTSHELL-01: bound and cancel the `!` commands of skills and commands
 
@@ -5401,6 +5414,8 @@ naming defect.
 
 ## HOOKRESULT-01: investigate and implement execution wrappers for full Claude-shaped hook results
 
+**Note 2026-12-26** (parity-ledger). Claude Code joins stdout and stderr too: it puts both into `stdout`, and `stderr` stays empty. So the joined text of Pi is no loss, and the bridge can send it as `stdout`. The row is `hook.input.PostToolUse.tool_response`, and its requirement is PHIO-02.
+
 Update 2026-11-15 (parity-gaps, Phase 6, D-PG6-06): execution timing is no longer missing from the result hooks' stdin (`duration_ms`). The item's other facts stay open.
 
 **Status at 2026-11-13:** Open for the facts Phase 2 cannot observe during
@@ -5420,7 +5435,7 @@ facts needed for complete Claude-shaped results.
 **Evidence:** Claude Code 2.1.322's output schemas and the official
 [hooks reference](https://code.claude.com/docs/en/hooks.md#posttooluse-input),
 read 2026-11-12; Pi 1.5.0's installed tool implementations and extension event
-types. Pi combines shell stdout/stderr. Its Write result has no create/update
+types. Pi combines shell stdout/stderr, as Claude Code does. Its Write result has no create/update
 status or original content; Read and search events also omit some upstream
 metadata. Pi does expose `structuredContent` on result events, so use that where
 it contains the needed facts before adding instrumentation.
@@ -5429,13 +5444,13 @@ it contains the needed facts before adding instrumentation.
 upstream Pi extension seam; then capture facts during the actual operation and
 complete both result mappings. Preserve Pi's execution, cancellation, truncation,
 file-mutation locking, and custom/remote tool behavior. Do not infer original
-content by rereading a file after the operation, label merged shell output as
-separate streams, or report unmeasured duration/count values. Check tool override
+content by rereading a file after the operation, or report unmeasured
+duration/count values. Send the joined shell output as `stdout`. Check tool override
 compatibility before choosing a wrapper design.
 
 **Acceptance:** behavioral tests run real tools and real command hooks, covering
-new versus overwritten files, exact original content and edit patches, distinct
-stdout/stderr, and relevant truncation/image/search metadata. Hook replacements
+new versus overwritten files, exact original content and edit patches, the
+`stdout` of a shell command, and relevant truncation/image/search metadata. Hook replacements
 must change the model-visible result without leaving stale structured data.
 Run the complete `npm run check` gate. Update the documented limits only where
 the recorded result proves the corresponding field.
@@ -5520,7 +5535,9 @@ Noted 2026-11-14 (parity-gaps, Phase 4). The second `fallow-ignore-next-line cod
 
 ## WFRESTRICTGATE-01: version-gate the workflow agent restriction note once the engine keeps the restriction
 
-Noted 2026-11-14 (parity-gaps, Phase 4). When a pi-dynamic-workflows release applies the agent type's tool policy to Pi's built-in tools (draft request: `.planning/upstream/pi-dynamic-workflows-agent-tool-restriction.md`, not yet filed by the maintainer), version-gate or remove the PG-SEC-01 note.
+**Note 2026-12-26** (parity-ledger). From release 3.19.1 on, pi-dynamic-workflows keeps the `tools` list of an agent type for Pi's built-in tools, with no setting. It also keeps a `disallowedTools` list there. But this extension writes `excludeTools` in place of `disallowedTools`, and no release of the engine reads that key. The declared floor is 3.15.0, which needs the setting `builtin:codemode` to keep a list. What is left: write `disallowedTools` beside `excludeTools`, raise the floor to 3.19.1, and then remove the note. The row is `workflow.behavior.tool-list-of-the-agent-type`, and its requirement is PWFL-05.
+
+Noted 2026-11-14 (parity-gaps, Phase 4). The PG-SEC-01 note says that the workflow engine may not keep the tools of an agent type. Version-gate or remove it when the declared floor of pi-dynamic-workflows keeps them for Pi's built-in tools (draft request: `.planning/upstream/pi-dynamic-workflows-agent-tool-restriction.md`, not filed).
 
 ## INFOAGENTESCAPE-01: `info` on a refused plugin lists agent file names from a folder outside the plugin root
 
@@ -5614,7 +5631,9 @@ Noted 2026-11-15 (parity-gaps, Phase 6, 06-12). When the plugin name table canno
 
 ## EXPANSIONMCPPROMPT-01: `expansion_type` `mcp_prompt`
 
-Noted 2026-11-15 (parity-gaps, Phase 6, D-PG6-22). The bridge never sends `expansion_type` `mcp_prompt`, because Pi has no slash surface for MCP prompts. Revisit if Pi gets one.
+**Note 2026-12-26** (parity-ledger). pi-mcp-adapter registers a command for each prompt of a server, so there is a command to run the hook for. The rows are `hook.input.UserPromptExpansion.expansion_type`, whose limit waits for the maintainer under PLDG-09, and `mcp.behavior.prompts-as-commands` (PMCP-12).
+
+Noted 2026-11-15 (parity-gaps, Phase 6, D-PG6-22). The bridge never sends `expansion_type` `mcp_prompt`, because it does not run the event for the commands that pi-mcp-adapter registers for MCP prompts. Pi's built-in MCP registers none.
 
 ## EXPANSIONFOLLOWUPCTX-01: a queued follow-up's expansion context never reaches the model
 
@@ -5732,12 +5751,14 @@ Noted 2026-11-23 (integration-rescope, Phase 6.1, HKRL-02). An `async` SessionSt
 
 ## OUTSTYLE-01: plugin output styles
 
-Noted 2026-12-14 (pi-code comparison, candidate PC-19; left out of the runtime-gaps milestone by the maintainer). `outputStyles` is a Claude Code component kind: Markdown files in a plugin's `output-styles/` folder, or the paths the manifest field names, each of which changes the system prompt. This extension counts the kind as unsupported (`domain/unsupported-components.ts`), so a plugin that ships one is `partially-available`. `docs/prd/parity-gaps-prd.md` put the kind out of scope before any research, and nobody has read the upstream contract for it or checked Pi for a seam.
+**Note 2026-12-26** (parity-ledger). Pi has a documented way. A `before_agent_start` handler can change `systemPromptOptions`: `customPrompt` replaces Pi's coding instructions, and `sections` adds text beside them. So nothing has to search for a sentence of Pi. The rows are `manifest.plugin.outputStyles` and `frontmatter.style.keep-coding-instructions` (PKND-01), and `frontmatter.style.force-for-plugin` (PKND-02).
+
+Noted 2026-12-14 (pi-code comparison, candidate PC-19; left out of the runtime-gaps milestone by the maintainer). `outputStyles` is a Claude Code component kind: Markdown files in a plugin's `output-styles/` folder, or the paths the manifest field names, each of which changes the system prompt. This extension counts the kind as unsupported (`domain/unsupported-components.ts`), so a plugin that ships one is `partially-available`. `docs/prd/parity-gaps-prd.md` put the kind out of scope before any research. D-CPL-02 brought it into scope.
 
 What is known, read in source and not run:
 
 - Pi's `before_agent_start` event carries the current system prompt, and a handler can return a changed one (`dist/core/extensions/types.d.ts` of Pi 1.9.1).
-- `pi-code` runs output styles from that event. To replace Pi's coding instructions it searches the prompt for one fixed sentence of Pi's own text, so a Pi release that rewords the sentence turns a replace into an append with no error (`docs/competitive-analysis/pi-code-areas.md`, area 12). Read that as a caution.
+- `pi-code` runs output styles from that event. To replace Pi's coding instructions it searches the prompt for one fixed sentence of Pi's own text, so a Pi release that rewords the sentence turns a replace into an append with no error (`docs/competitive-analysis/pi-code-areas.md`, area 12). `systemPromptOptions.customPrompt` replaces the instructions without that search.
 - `@anthara/pi-claude` lists output styles in its README. Its source is not public.
 - In the 150 plugins of one Claude Code cache (2026-12-14), one plugin ships an output style.
 
@@ -5751,11 +5772,13 @@ Scope when picked up: research the upstream contract with `.agents/skills/claude
 
 ## CCTOOLS-01: Pi tools for the Claude Code tools that Pi lacks
 
+**Note 2026-12-26** (parity-ledger). `AskUserQuestion` is no loss for an agent, because Claude Code gives this tool to no subagent. The row is `agent.tool.AskUserQuestion`. It is proposed as not applicable, and the maintainer decides it under PLDG-09.
+
 Noted 2026-12-14 (pi-code comparison; left out of the runtime-gaps milestone by the maintainer, who may take it up later). Claude Code plugins name tools that Pi does not have. Today each such name is dropped or never matches. This item is the work to register tools of our own and to use them for the coverage they unlock. The parity rule is parity with what Claude Code can do, not only with what the official plugins use.
 
 What a missing tool costs today:
 
-- **Agent grants:** `WebFetch`, `WebSearch`, `TodoWrite`, `NotebookEdit`, and `AskUserQuestion` in an agent's `tools` are dropped, because Pi has no built-in tool for them (`docs/prd/parity-gaps-prd.md`, section 8.3).
+- **Agent grants:** `WebFetch`, `WebSearch`, `TodoWrite`, and `NotebookEdit` in an agent's `tools` are dropped, because Pi has no built-in tool for them (`docs/prd/parity-gaps-prd.md`, section 8.3). `AskUserQuestion` is dropped too, but no subagent of Claude Code gets it.
 - **Hook matchers:** the hook table maps eight built-in tools (`domain/components/hook-tool-names.ts`). A hook whose matcher names `WebFetch`, `WebSearch`, `TodoWrite`, `NotebookEdit`, `AskUserQuestion`, `Skill`, or `ToolSearch` installs and never runs.
 - **Skills on the model's path:** Claude Code's `Skill` tool expands a skill's arguments and context commands when the model starts it. Pi's skill path gives the model the raw file (SKILLMODEL-01). `pi-code` closes this with a `plugin_skill` tool (candidate PC-23).
 - **`allowed-tools`, `disallowed-tools`, and skill or command bodies** that name one of these tools refer to nothing.
@@ -5900,13 +5923,15 @@ Drafted only; nothing sent (D-RG-02).
 
 ## SAGAP-05: a background launch names no child id
 
+**Note 2026-12-26** (parity-ledger). The request is not needed for the id. The `tool_call` handler can add an id of this extension to `extensionBindings` of the launch, and the child and the `PostToolUse` hook then use it. pi-subagents 0.91.0 also reports the usage of a finished child. The rows are `hook.input.PostToolUse.tool_response.Agent.agentId` and `hook.input.PostToolUse.tool_response.Agent.usage`, and their requirement is PHIO-02.
+
 Noted 2026-12-16 (runtime-gaps, Phase 4, D-RG4-02, D-RG4-04). The launch result and `subagent:async-started` carry the run id but not the child's session id, so the `tool_response` of a background `Agent` launch has no `agentId`, where Claude Code sends the id that its `SubagentStart` and `SubagentStop` also carry.
 
 Drafted request to pi-subagents ([draft](upstream/pi-subagents-child-lifecycle-events.md)):
 
 > `subagent:async-started` and the launch result carry the run id but not the child's session id. Could they carry it, so a launch result can name the child?
 
-It would unblock `agentId` in the response of a background launch.
+It would give the response of a background launch an `agentId` without an id of our own.
 
 Drafted only; nothing sent (D-RG-02).
 
@@ -5960,7 +5985,9 @@ Noted 2026-12-16 (runtime-gaps, Phase 4, D-RG4-04). A background workflow whose 
 
 ## SKEFFCHILD-01: a child started during a skill's run does not get the skill's effort
 
-Noted 2026-12-17 (runtime-gaps, Phase 5, ruling R11, D-RG5-07). This is our own open item, not a request to pi-subagents. In Claude Code 2.1.347, an `Agent` child that a skill starts runs at the skill's effort when the agent sets no effort of its own (probe run c7 in `docs/research/claude-skill-run-settings.md`). In Pi, no child gets the skill's effort: a background child, a foreground child, and a workflow child all run at their own level. The reason (R11): a child must take the skill's effort only when its agent sets none, and a child session does not show whether its thinking level came from its agent or from a default. So the extension cannot tell when to apply the skill's effort. The limits of `disallowed-tools` do reach a background child (D-RG5-07). Candidate direction: pass the run's effort beside the limits, and let the child apply it only when pi-subagents shows that the agent sets no thinking level.
+**Note 2026-12-26** (parity-ledger). The main session can tell whether an agent sets an effort, because this extension writes the agent file. So the effort can reach the child. The row is `skill.behavior.effort-reaches-a-child`, and its requirement is PSKL-02.
+
+Noted 2026-12-17 (runtime-gaps, Phase 5, ruling R11, D-RG5-07). This is our own open item, not a request to pi-subagents. In Claude Code 2.1.347, an `Agent` child that a skill starts runs at the skill's effort when the agent sets no effort of its own (probe run c7 in `docs/research/claude-skill-run-settings.md`). In Pi, no child gets the skill's effort: a background child, a foreground child, and a workflow child all run at their own level. The reason (R11): a child must take the skill's effort only when its agent sets none, and a child session does not show whether its thinking level came from its agent or from a default. The main session can answer that for each agent whose file this extension wrote. The limits of `disallowed-tools` do reach a background child (D-RG5-07). Candidate direction: pass the run's effort beside the limits, together with the fact that the agent sets no thinking level.
 
 ## FGCHILDHOOK-01: a child in Pi's own process has no plugin MCP tool
 
