@@ -189,3 +189,57 @@ Feature: Hook compaction
       | 3    | user      | The conversation history before this point was compacted into the following summary:\n\n<summary>\nNo prior history.\n\n---\n\n**Turn Context (split turn):**\n\nSummary A.\n</summary> |
       | 3    | assistant | Hello.                                                                                                                                                                                 |
       | 3    | user      | next                                                                                                                                                                                   |
+
+  Scenario: Each hook of a compaction reads its own event name in hook_event_name
+    Given pi keeps only one recent token when the hooks session compacts
+    Given pi runs with the scripted model
+    Given the http hook server listens for requests
+    Given the http hook server answers at "/pre" with status 200 and "application/json" containing ""
+    Given the http hook server answers at "/post" with status 200 and "application/json" containing ""
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has these http hooks:
+      | name  | event        | matcher | type    | url                     |
+      | pre   | PreCompact   | *       | http    | {http hook server}/pre  |
+      | start | SessionStart | compact | command |                         |
+      | post  | PostCompact  | *       | http    | {http hook server}/post |
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply      |
+      | Hello.     |
+      | Summary A. |
+    Given the user has prompted "hello" with the hooks recording
+    When the user compacts the session with the hooks recording
+    Then the http hook server has received these requests:
+      | method | path and query | headers                                                                                                                                                                   | body                                                                                                                                                                                                                           |
+      | POST   | /pre           | {"accept":["application/json, text/plain, */*"],"content-type":["application/json"],"content-length":["{body bytes}"],"host":["{http hook host}"],"connection":["close"]} | {"session_id":"{session id}","transcript_path":"","cwd":"{project dir}","hook_event_name":"PreCompact","trigger":"manual","custom_instructions":null}                                                                          |
+      | POST   | /post          | {"accept":["application/json, text/plain, */*"],"content-type":["application/json"],"content-length":["{body bytes}"],"host":["{http hook host}"],"connection":["close"]} | {"session_id":"{session id}","transcript_path":"","cwd":"{project dir}","hook_event_name":"PostCompact","trigger":"manual","compact_summary":"No prior history.\\n\\n---\\n\\n**Turn Context (split turn):**\\n\\nSummary A."} |
+    Then the hooks record these runs:
+      | event        | session | source  | model  | cwd           | transcript path | arguments | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                        | CLAUDE_PLUGIN_DATA                                         | CLAUDE_ENV_FILE                                                           | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE | CLAUDE_CODE_CHILD_SESSION | CLAUDE_PID |
+      | SessionStart | first   | compact | faux-1 | {project dir} |                 | start     | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | {project dir}/.pi/pi-claude-marketplace/data/_shared/claude-env-first.env | first                  | first             | 1          | 1                         | {pi pid}   |
+
+  Scenario: An automatic compaction gives the PreCompact hook the trigger auto and no custom instructions
+    Given pi keeps only one recent token when the hooks session compacts
+    Given pi runs with the scripted model
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has these hooks, each recording its runs:
+      | name | event      | matcher |
+      | pre  | PreCompact | *       |
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply      | context tokens |
+      | Hello.     | 120000         |
+      | Summary A. |                |
+    When the user prompts "hello"
+    Then the hooks record these runs:
+      | event      | session | trigger | custom instructions | cwd           | transcript path | arguments | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                        | CLAUDE_PLUGIN_DATA                                         | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE | CLAUDE_CODE_CHILD_SESSION | CLAUDE_PID |
+      | PreCompact | first   | auto    | null                | {project dir} |                 | pre       | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |

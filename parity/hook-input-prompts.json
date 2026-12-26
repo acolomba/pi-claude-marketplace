@@ -1,0 +1,393 @@
+{
+  "title": "Hook input of prompt and stop events",
+  "about": "Each row is a field that a hook of a prompt, stop, subagent, or notification event gets on stdin. The fields that every event has stand on the page about hook input.",
+  "rows": [
+    {
+      "id": "hook.input.Notification.hook_event_name",
+      "capability": "Names the event, `Notification`, so that one script can serve several events.",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/http-sessions.feature :: The plugin sends the idle notification while its skill stays silent"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#notification-input"
+    },
+    {
+      "id": "hook.input.Notification.message",
+      "capability": "Holds the text of the notification.",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/http-sessions.feature :: The plugin sends the idle notification while its skill stays silent",
+        "features/hook/idle-notification.feature :: A Notification hook for idle_prompt runs once after a run ends and the terminal stays idle"
+      ],
+      "note": "The extension reports one type of notification, `idle_prompt`. The other types have rows of their own.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#notification-input"
+    },
+    {
+      "id": "hook.input.Notification.notification_type",
+      "capability": "Names the type of the notification, such as `idle_prompt` or `permission_prompt`; the matcher selects on it.",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/http-sessions.feature :: The plugin sends the idle notification while its skill stays silent",
+        "features/hook/idle-notification.feature :: A Notification hook for idle_prompt runs once after a run ends and the terminal stays idle"
+      ],
+      "note": "The extension reports one type of notification, `idle_prompt`. The other types have rows of their own.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#notification-input"
+    },
+    {
+      "id": "hook.input.Notification.title",
+      "capability": "Gives the title of the notification when it has one.",
+      "state": "open",
+      "requirement": "PLDG-10",
+      "note": "The extension sends no title with `idle_prompt`, the one type that it reports, and Claude Code sends none with it either. So no scenario can show a title until another type works.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#notification-input"
+    },
+    {
+      "id": "hook.input.Stop.background_tasks",
+      "capability": "Lists the work that still runs in the background, such as shell commands and subagents, so that the hook can tell a finished session from a waiting one.",
+      "state": "open",
+      "requirement": "PHIO-02",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#stop-input"
+    },
+    {
+      "id": "hook.input.Stop.hook_event_name",
+      "capability": "Names the event, `Stop`, so that one script can serve several events.",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/http-answers.feature :: A Stop HTTP block asks the model to continue"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#stop-input"
+    },
+    {
+      "id": "hook.input.Stop.last_assistant_message",
+      "capability": "Holds the text of the last answer, so that the hook does not have to read the file of the conversation.",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/http-answers.feature :: A Stop HTTP block asks the model to continue",
+        "features/hook/prompt-and-stop.feature :: Every blocking stop hook's reason reaches the model in one feedback message"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#stop-input"
+    },
+    {
+      "id": "hook.input.Stop.session_crons",
+      "capability": "Lists the prompts that the session has scheduled for later.",
+      "state": "open",
+      "requirement": "PHIO-02",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#stop-input"
+    },
+    {
+      "id": "hook.input.Stop.stop_hook_active",
+      "capability": "Says that the model already goes on because of a stop hook, so that a hook does not keep it going without end.",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/http-answers.feature :: A Stop HTTP block asks the model to continue",
+        "features/hook/prompt-and-stop.feature :: Every blocking stop hook's reason reaches the model in one feedback message",
+        "features/hook/prompt-and-stop.feature :: Eight consecutive Stop blocks continue before the ninth is overridden"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#stop-input"
+    },
+    {
+      "id": "hook.input.StopFailure.error",
+      "capability": "Gives the type of the error that ended the turn, such as `rate_limit` or `authentication_failed`; the matcher selects on it.",
+      "state": "shipped-with-limit",
+      "scenarios": [
+        "features/hook/stop-failure.feature :: An error turn of type <error type> runs only the StopFailure hook whose matcher names it",
+        "features/hook/stop-failure.feature :: A reply cut off at the output limit runs the StopFailure hook with no assistant message",
+        "features/hook/stop-failure.feature :: A StopFailure HTTP hook receives its event in hook_event_name, the error type, and the error text"
+      ],
+      "limits": [
+        {
+          "text": "The types `oauth_org_not_allowed`, `account_on_hold`, `verification_required`, and `cloud_credential_error` never come, because the error text of Pi does not name them. Such an error has another type, often `unknown`.",
+          "requirement": "PHIO-02"
+        }
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#stopfailure-input"
+    },
+    {
+      "id": "hook.input.StopFailure.error_details",
+      "capability": "Gives more details about the error, such as `429 Too Many Requests`, when there are any.",
+      "state": "open",
+      "requirement": "PLDG-09",
+      "note": "This does not work: no code of the extension fills the field. No requirement names this yet. Pi gives an extension the text of the error, which `last_assistant_message` holds today.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#stopfailure-input"
+    },
+    {
+      "id": "hook.input.StopFailure.hook_event_name",
+      "capability": "Names the event, `StopFailure`, so that one script can serve several events.",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/stop-failure.feature :: A StopFailure HTTP hook receives its event in hook_event_name, the error type, and the error text"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#stopfailure-input"
+    },
+    {
+      "id": "hook.input.StopFailure.last_assistant_message",
+      "capability": "Holds the text of the error that the user sees, and not an answer of the model.",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/stop-failure.feature :: A StopFailure HTTP hook receives its event in hook_event_name, the error type, and the error text",
+        "features/hook/stop-failure.feature :: A turn the model ends in an authentication error runs the StopFailure hook",
+        "features/hook/stop-failure.feature :: A reply cut off at the output limit runs the StopFailure hook with no assistant message"
+      ],
+      "note": "The text is that of Pi. It is missing when Pi has no error text, as when the answer reaches the output limit.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#stopfailure-input"
+    },
+    {
+      "id": "hook.input.SubagentStart.agent_id",
+      "capability": "Identifies the subagent that starts, with the same id that its other hooks get.",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/foreground-children.feature :: A subagent under a ceiling that denies extensions still starts, and the main session runs its start and stop hooks",
+        "features/plugin/subagent-child.feature :: A real background child runs SubagentStart once, gets its context, and a SubagentStop block runs it once more",
+        "features/plugin/subagent-child.feature :: A real foreground child of an ordinary agent hooks its tools with its own identity, between its SubagentStart and its SubagentStop"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#subagentstart-input"
+    },
+    {
+      "id": "hook.input.SubagentStart.agent_type",
+      "capability": "Names the agent that starts, such as `my-plugin:reviewer`; the matcher selects on it.",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/mcp-tool-sessions.feature :: The start and the end of a foreground child call the MCP tool",
+        "features/hook/foreground-children.feature :: A subagent under a ceiling that denies extensions still starts, and the main session runs its start and stop hooks",
+        "features/plugin/subagent-child.feature :: A real background child runs SubagentStart once, gets its context, and a SubagentStop block runs it once more"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#subagentstart-input"
+    },
+    {
+      "id": "hook.input.SubagentStart.hook_event_name",
+      "capability": "Names the event, `SubagentStart`, so that one script can serve several events.",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/mcp-tool-sessions.feature :: The start and the end of a foreground child call the MCP tool"
+      ],
+      "note": "The scenarios run with pi-mcp-adapter only.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#subagentstart-input"
+    },
+    {
+      "id": "hook.input.SubagentStop.agent_id",
+      "capability": "Identifies the subagent that ended, with the same id that its other hooks get.",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/foreground-children.feature :: A subagent under a ceiling that denies extensions still starts, and the main session runs its start and stop hooks",
+        "features/plugin/subagent-child.feature :: A real background child runs SubagentStart once, gets its context, and a SubagentStop block runs it once more",
+        "features/plugin/subagent-child.feature :: A real foreground child of an ordinary agent hooks its tools with its own identity, between its SubagentStart and its SubagentStop"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#subagentstop-input"
+    },
+    {
+      "id": "hook.input.SubagentStop.agent_transcript_path",
+      "capability": "Names the file that holds the conversation of the subagent, while `transcript_path` names that of the main session.",
+      "state": "shipped-with-limit",
+      "scenarios": [
+        "features/hook/foreground-children.feature :: A subagent under a ceiling that denies extensions still starts, and the main session runs its start and stop hooks",
+        "features/plugin/subagent-child.feature :: A real background child runs SubagentStart once, gets its context, and a SubagentStop block runs it once more"
+      ],
+      "limits": [
+        {
+          "text": "The file has Pi's own form, so a script that looks for the lines of Claude Code finds none.",
+          "requirement": "PHIO-11"
+        }
+      ],
+      "note": "The field is missing when the subagent has no file as the hook runs.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#subagentstop-input"
+    },
+    {
+      "id": "hook.input.SubagentStop.agent_type",
+      "capability": "Names the agent that ended, such as `my-plugin:reviewer`; the matcher selects on it.",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/mcp-tool-sessions.feature :: The start and the end of a foreground child call the MCP tool",
+        "features/hook/foreground-children.feature :: A subagent under a ceiling that denies extensions still starts, and the main session runs its start and stop hooks",
+        "features/plugin/subagent-child.feature :: A real background child runs SubagentStart once, gets its context, and a SubagentStop block runs it once more"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#subagentstop-input"
+    },
+    {
+      "id": "hook.input.SubagentStop.background_tasks",
+      "capability": "Lists the work of the main session that still runs in the background.",
+      "state": "open",
+      "requirement": "PHIO-02",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#subagentstop-input"
+    },
+    {
+      "id": "hook.input.SubagentStop.hook_event_name",
+      "capability": "Names the event, `SubagentStop`, so that one script can serve several events.",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/mcp-tool-sessions.feature :: The start and the end of a foreground child call the MCP tool"
+      ],
+      "note": "The scenarios run with pi-mcp-adapter only.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#subagentstop-input"
+    },
+    {
+      "id": "hook.input.SubagentStop.last_assistant_message",
+      "capability": "Holds the text of the last answer of the subagent.",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/foreground-children.feature :: A subagent under a ceiling that denies extensions still starts, and the main session runs its start and stop hooks",
+        "features/plugin/subagent-child.feature :: A real foreground child of an ordinary agent hooks its tools with its own identity, between its SubagentStart and its SubagentStop"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#subagentstop-input"
+    },
+    {
+      "id": "hook.input.SubagentStop.session_crons",
+      "capability": "Lists the prompts that the main session has scheduled for later.",
+      "state": "open",
+      "requirement": "PHIO-02",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#subagentstop-input"
+    },
+    {
+      "id": "hook.input.SubagentStop.stop_hook_active",
+      "capability": "Says that the subagent already goes on because of a stop hook.",
+      "state": "shipped",
+      "scenarios": [
+        "features/plugin/subagent-child.feature :: A real background child runs SubagentStart once, gets its context, and a SubagentStop block runs it once more",
+        "features/hook/foreground-children.feature :: A subagent under a ceiling that denies extensions still starts, and the main session runs its start and stop hooks"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#subagentstop-input"
+    },
+    {
+      "id": "hook.input.UserPromptExpansion.command_args",
+      "capability": "Holds what the user typed after the name of the skill or the command.",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/prompt-outcomes.feature :: A prompt hook stops a typed command at expansion",
+        "features/hook/prompt-expansion.feature :: An expansion hook records the typed plugin <typed kind>, and the model gets the expanded text"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#userpromptexpansion-input"
+    },
+    {
+      "id": "hook.input.UserPromptExpansion.command_name",
+      "capability": "Names the skill or the command that the user typed, such as `my-plugin:deploy`.",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/prompt-expansion.feature :: An expansion hook records the typed plugin <typed kind>, and the model gets the expanded text",
+        "features/hook/prompt-expansion.feature :: An expansion hook with no matcher sees the user's own template"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#userpromptexpansion-input"
+    },
+    {
+      "id": "hook.input.UserPromptExpansion.command_source",
+      "capability": "Says where the skill or the command comes from, such as `plugin` or `userSettings`.",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/prompt-outcomes.feature :: A prompt hook stops a typed command at expansion",
+        "features/hook/prompt-expansion.feature :: An expansion hook with no matcher sees the user's own template"
+      ],
+      "note": "The field is missing for a template or a skill that Pi loaded for one start only.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#userpromptexpansion-input"
+    },
+    {
+      "id": "hook.input.UserPromptExpansion.expansion_type",
+      "capability": "Says what the user typed: `slash_command` for a skill or a command, or `mcp_prompt` for a prompt of an MCP server.",
+      "state": "shipped-with-limit",
+      "scenarios": [
+        "features/hook/prompt-outcomes.feature :: A prompt hook stops a typed command at expansion",
+        "features/hook/prompt-expansion.feature :: An expansion hook records the typed plugin <typed kind>, and the model gets the expanded text"
+      ],
+      "limits": [
+        {
+          "text": "The value is always `slash_command`. The hook does not run for a command that pi-mcp-adapter makes from a prompt of an MCP server.",
+          "requirement": "PLDG-09"
+        }
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#userpromptexpansion-input"
+    },
+    {
+      "id": "hook.input.UserPromptExpansion.hook_event_name",
+      "capability": "Names the event, `UserPromptExpansion`, so that one script can serve several events.",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/prompt-outcomes.feature :: A prompt hook stops a typed command at expansion"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#userpromptexpansion-input"
+    },
+    {
+      "id": "hook.input.UserPromptExpansion.prompt",
+      "capability": "Holds the typed line with the name of the skill or the command as Claude Code writes it.",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/prompt-outcomes.feature :: A prompt hook stops a typed command at expansion",
+        "features/hook/prompt-expansion.feature :: An expansion hook records the typed plugin <typed kind>, and the model gets the expanded text"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#userpromptexpansion-input"
+    },
+    {
+      "id": "hook.input.UserPromptSubmit.attachments",
+      "capability": "Lists the images and documents that the user sent with the prompt, each with its `type`, and with its `media_type` and `file_path` when they are known.",
+      "state": "open",
+      "requirement": "PHIO-02",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#userpromptsubmit-input"
+    },
+    {
+      "id": "hook.input.UserPromptSubmit.hook_event_name",
+      "capability": "Names the event, `UserPromptSubmit`, so that one script can serve several events.",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/prompt-outcomes.feature :: A prompt hook stops submitted text before the main request"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#userpromptsubmit-input"
+    },
+    {
+      "id": "hook.input.UserPromptSubmit.prompt",
+      "capability": "Holds the text that the user sent, and for a skill or a command the line as the user typed it.",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/prompt-outcomes.feature :: A prompt hook stops submitted text before the main request",
+        "features/hook/prompt-expansion.feature :: A typed plugin command runs the prompt hook before the expansion hook"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#userpromptsubmit-input"
+    },
+    {
+      "id": "hook.input.UserPromptSubmit.session_title",
+      "capability": "Gives the name of the session when the user gave it one.",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/session.feature :: A prompt in a named session carries the session title"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#userpromptsubmit-input"
+    },
+    {
+      "id": "hook.input.UserPromptSubmit.source",
+      "capability": "Says whether the prompt comes from the user, from a program that runs the session, or from Claude Code itself.",
+      "state": "open",
+      "requirement": "PHIO-02",
+      "claudeCode": "2.1.358",
+      "source": "sdk.d.ts#UserPromptSubmitHookInput"
+    }
+  ]
+}
