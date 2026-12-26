@@ -81,13 +81,14 @@ files_reviewed_list:
   - features/step_definitions/mcp-server/saved-options.steps.ts
   - features/support/world.ts
   - schema/claude-plugin.schema.json
-# The counts add up both reviews: the first one (1, 6, 1, 8 in total) and
-# the new findings of the second one (1, 4, 0, 5 in total).
+# The counts add up the three reviews: the first one (1, 6, 1, 8 in total),
+# the new findings of the second one (1, 4, 0, 5 in total), and those of the
+# third one (1, 2, 4, 7 in total).
 findings:
-  critical: 2
-  warning: 10
-  info: 1
-  total: 13
+  critical: 3
+  warning: 12
+  info: 5
+  total: 20
   necessity: 0
 status: issues_found
 ---
@@ -356,5 +357,137 @@ On a scratch copy with this change and the one of CR-01, the search gave 0 leaks
 ---
 
 _Reviewed: 2026-12-26T17:33:33Z_
+_Reviewer: Claude (gsd-code-reviewer)_
+_Depth: standard_
+
+## Third review
+
+**Reviewed:** 2026-12-26T18:31:59Z, HEAD c378e32
+**Depth:** standard
+**Files Reviewed:** 18
+**Status:** issues_found
+
+### Summary
+
+The BLOCKER and W1 to W4 of the second review are closed. The code of the security fix holds in a wide search. The instruction that comes with it is wrong: `update` does not fix an installed plugin whose revision did not change. That is a text fix, but it must go in before the release.
+
+All runs used small scripts, dummy values, and throwaway homes. No project test, lint, or type check ran, and no real MCP server was contacted. "Sent" below is the output of the `interpolateEnvVars` of the installed pi-mcp-adapter.
+
+#### Earlier findings
+
+| Finding | State | Run |
+| --- | --- | --- |
+| BLOCKER, empty element between two references | closed | See "Search" below. `${XA:-$env}${NPM_TOKEN}${XB:-:ANTHROPIC_API_KEY}` now gives the text `$env:ANTHROPIC_API_KEY`, and not the value |
+| W1, home path behind an empty start | closed | 8,420 `args` values of up to three elements. `${X:-}${user_config.h}`, `${UNSET}${user_config.h}`, and `${CLAUDE_CODE_OAUTH_TOKEN:-}${user_config.h}` with `h=~/a` are held back (not at f2fa7dc). What is left needs a `~` in the plugin's own text (IN-03) |
+| W2, OAuth lost for two options side by side | closed for ordinary values | `{h:x, p:y}` in `${user_config.h}${user_config.p}` gives `auth: "oauth"` (none at f2fa7dc). One case is left: WR-02 |
+| W3, false remedy for an undeclared key | closed | Four texts checked: no value, home path, too long, a name no option can have. One wrong wording is left: IN-02 |
+| W4, `configure` takes a value over the limit | closed | 50,000 times `漢` gives `(failed) {invalid options}` and saves nothing. For the key `note`, the largest value that fits is saved, and one more character is refused |
+
+#### Search for the BLOCKER
+
+The script splits `$env:K9` and `{env:K9}` in every way into two, three, and four parts. Each part is an option, a set variable, a default, or plain text. It puts one or two empty or neutral elements before, between, and after the parts, at most four elements in a field. Those elements are: a withheld name, a withheld name with a default, an unset variable, `${ZZ:-}`, an empty option, an empty variable, an undeclared key, a refused option, `${CLAUDE_PROJECT_DIR}` at user scope, and `${CLAUDE_PLUGIN_ROOT}`. It checks `url`, `headers`, `command`, `args`, and `env`.
+
+| Entry and process variables | Values | Leaks | Changed values |
+| --- | --- | --- | --- |
+| Both of c378e32, same moment | 589,584 | 0 | 0 |
+| Entry staged with plain values, then the options change (`configure`, then a reload or a server restart) | 589,584 | 0 | 0 |
+| Entry of c378e32, option variables of 943d143 without the ending token | 589,584 | 0 | 0 |
+| Entry of 943d143 with options and plain text only, variables of c378e32 | 118,260 | 0 | 0 |
+| Entry of 943d143 with any element, variables of c378e32 | 589,584 | 59,451 | 3,568 |
+| Control: both of 943d143 | 589,584 | 101,143 | 6,354 |
+| Entry of c378e32 staged with plain values, variables of 943d143 with other values | 589,584 | 19,538 | 5,151 |
+
+The rule "no token after an option's own reference" is safe with every variable that c378e32 sets, also after the value changes. The fifth row is why an old entry must be written again (CR-01). The last row is the case that the fixer named: a Pi process that still runs the earlier code reads an entry that a newer process wrote after the option changed. It ends when that process loads the new code, so I do not count it as a finding.
+
+### Narrative Findings (AI reviewer)
+
+### Critical Issues
+
+#### CR-01: BLOCKER: `update` does not give an installed plugin the security fixes, but the CHANGELOG and the docs say so
+
+**File:** `CHANGELOG.md:13`, `docs/mcp-compatibility.md:608`
+**Issue:** `update` returns `unchanged` for a plugin at the recorded revision (`orchestrators/plugin/update-preflight.ts`, `skipSameRevision`) and writes no entry. `docs/mcp-compatibility.md:151` says the same: "An `update` that finds no new revision does not write the entry." So most users who follow the CHANGELOG stay exposed, and the row `{up-to-date}` looks like success.
+
+Run in real Pi with a throwaway home. I installed `demo@catalog` with the released 0.24.0 code (6d8aa3a), then ran each command with c378e32. The plugin did not change.
+
+| Command | Result | `${XA:-$env}${NPM_TOKEN}${XB:-:ANTHROPIC_API_KEY}` sends | A field that names another plugin's option variable sends |
+| --- | --- | --- | --- |
+| 0.24.0 `install` | installed | the dummy key | the other plugin's value |
+| `update demo@catalog` | skipped `{up-to-date}` | the dummy key | the other plugin's value |
+| `update` | no change | the dummy key | the other plugin's value |
+| `apply` | no change | the dummy key | the other plugin's value |
+| `reinstall --keep-data demo@catalog` | reinstalled | the text `$env:ANTHROPIC_API_KEY` | the text of the reference |
+
+The other two security sentences of the CHANGELOG are true for an entry that c378e32 wrote. In an entry of 0.24.0, a value split between options and plain text only is safe without a new entry, because the variables carry the token.
+
+**Fix:** Name only the command that always works.
+
+```markdown
+  - An MCP server that you installed with an earlier release gets both security fixes only when its entry is written again. Run `/claude:plugin reinstall --keep-data` once, then `/reload`. An `update` that finds no new version does not do this.
+```
+
+In `docs/mcp-compatibility.md:608`, replace the last sentence with: "An entry that an earlier release wrote gets these tokens at the next command that writes it again, such as `reinstall`. An `update` that finds no new revision does not write it."
+
+### Warnings
+
+#### WR-01: WARNING: an undeclared value over the limit switches off a declared option whose name differs only in case
+
+**File:** `extensions/pi-claude-marketplace/domain/user-config.ts:374`, with `bridges/hooks/hook-env.ts` (`removeUnusableOptions`) and `bridges/hooks/spawn-helpers.ts` (`refuseUnusableOptions`)
+**Issue:** `takeUndeclared` now puts the key in `refused`. The hook code removes the variable of each refused key and refuses each hook that names it. Hook variable names are in upper case, so `mode` and `MODE` share one.
+
+Input: the plugin declares `MODE`; saved are `MODE: "good"` and an undeclared `mode` of 150,000 bytes. The hook command is `echo $CLAUDE_PLUGIN_OPTION_MODE`.
+
+- f2fa7dc: the variable is `good`, and the hook starts.
+- c378e32: the variable is not set, and the hook stops with `Plugin option "mode" has no usable value. mode is too long for an environment variable (over 128 KB).`
+
+The input is rare, but the declared value is good and the fix broke it.
+**Fix:** In `takeUndeclared`, do not refuse the key when a declared option gives the same `hookOptionVariableName`. Or keep refused undeclared keys apart from `refused`, and use them only for the row and for texts that name exactly that key. The second form also closes IN-01.
+
+#### WR-02: WARNING: OAuth does not come back after the option gets an ordinary value
+
+**File:** `extensions/pi-claude-marketplace/bridges/mcp/adapter-entry.ts:208` (`oauthAnswer`), `bridges/mcp/option-withhold.ts:200-229` (`withOAuthSetting`)
+**Issue:** When an option's value ends in the start of a marker at install, the entry gets a split token in the header, `oauthAnswer` gives `none`, and the entry gets neither `auth` nor `authLeftOut`. The sync never rewrites header text, so a later value does not help.
+
+Input: header `${user_config.h}${user_config.p}`.
+
+- Install with `h="x$"`, `p="y"`: no `auth`. After `configure h=x` and the sync: still no `auth`. A fresh stage with `h=x` gives `auth: "oauth"`.
+- The other order works: install with `h=x`, then `h="x$"`. `auth` stays, and the adapter accepts the header and sends `x$y`.
+
+So the server connects without OAuth until a reinstall, and no message says so. `docs/mcp-compatibility.md` says that the extension "decides `auth` again at each `/reload` with the current value", which is false here. The token in the entry is also not needed, because the variable carries its own.
+**Fix:** Let the stage write no token after an option's own reference in any case. My search on f2fa7dc with that change found 0 leaks. It gives up the third row of the search table (a new entry with a variable of the earlier code), so if that protection is wanted, state the case in the docs instead: "If the option's value ended in `$`, `{`, `$en` or similar at the install, run `reinstall --keep-data` after you change it."
+
+### Info
+
+#### IN-01: a server that is fine is held back when the record does not tell its servers
+
+**File:** `extensions/pi-claude-marketplace/bridges/mcp/option-withhold.ts:247`
+**Issue:** `namesUnusableOption` holds an entry back for any `options.refused`. With `mode="m"`, an undeclared saved value over the limit, and a server that names only `mode`: when the record's servers are unreadable, or the record does not name the server, c378e32 sets `disabled: true` and f2fa7dc did not. With a readable record, the server runs in both.
+**Fix:** See the second form in WR-01.
+
+#### IN-02: "You can write a value by hand" for a key that already has one
+
+**File:** `extensions/pi-claude-marketplace/shared/option-remedies.ts:48`
+**Issue:** An undeclared key with the saved value `null` or `"a\nb"` is dropped with no reason. The notice then says that the option has no value and that you can write one, although one is in the file.
+**Fix:** Say "You can write or correct the value by hand in ...", as `docs/mcp-compatibility.md:649` already does.
+
+#### IN-03: an empty option before the plugin's own `~` still gives a home path
+
+**File:** `docs/mcp-compatibility.md:816`
+**Issue:** `${user_config.e}~/lit` with an empty `e` is not held back, and pi-mcp-adapter makes it a home path. This is older than these fixes. The docs list three forms of this gap, and an empty option is not one of them.
+**Fix:** Add the form to the list.
+
+#### IN-04: a `~` option before other text is held back without need
+
+**File:** `extensions/pi-claude-marketplace/domain/claude-mcp-variables.ts` (`homePathOptionKeys`)
+**Issue:** `${user_config.t}x` with `t="~"` gives `~x`, which the adapter does not expand, but the server is held back. f2fa7dc did the same, so this is not new.
+**Fix:** Optional. Judge the text after the option too, or leave it as the safe side.
+
+#### Checked, no finding
+
+`{invalid options}` for an undeclared value over the limit is true, and its load row names the key, the reason, and the way out. With a readable record, no server that names only good options is held back.
+
+---
+
+_Reviewed: 2026-12-26T18:31:59Z_
 _Reviewer: Claude (gsd-code-reviewer)_
 _Depth: standard_

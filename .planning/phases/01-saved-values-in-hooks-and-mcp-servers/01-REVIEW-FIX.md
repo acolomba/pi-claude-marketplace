@@ -1,12 +1,12 @@
 ---
 phase: 01-saved-values-in-hooks-and-mcp-servers
-fixed_at: 2026-12-26T18:25:33Z
+fixed_at: 2026-12-26T19:07:29Z
 review_path: .planning/phases/01-saved-values-in-hooks-and-mcp-servers/01-REVIEW.md
-iteration: 2
-findings_in_scope: 5
-fixed: 5
-skipped: 0
-status: all_fixed
+iteration: 3
+findings_in_scope: 8
+fixed: 7
+skipped: 1
+status: partial
 ---
 
 # Phase 1: Code Review Fix Report
@@ -129,7 +129,7 @@ _Iteration: 1_
 **Source review:** the part "Second review" of `.planning/phases/01-saved-values-in-hooks-and-mcp-servers/01-REVIEW.md`
 **Iteration:** 2
 
-The frontmatter counts this iteration. The first one had 8 findings, all fixed. The IDs below are those of the second review.
+The first iteration had 8 findings, all fixed. The IDs below are those of the second review.
 
 - Findings in scope: 5
 - Fixed: 5. All change logic, so they have the status "fixed: requires human verification".
@@ -207,3 +207,104 @@ Every check ran in the isolated worktree of this fixer, not in the main checkout
 _Fixed: 2026-12-26T18:25:33Z_
 _Fixer: Claude (gsd-code-fixer)_
 _Iteration: 2_
+
+## Iteration 3
+
+**Fixed at:** 2026-12-26T19:07:29Z
+**Source review:** the part "Third review" of `.planning/phases/01-saved-values-in-hooks-and-mcp-servers/01-REVIEW.md`, and one finding of the security audit (T-01-26)
+**Iteration:** 3
+
+The frontmatter counts this iteration. The second one had 5 findings, all fixed. The IDs below are those of the third review.
+
+- Findings in scope: 8, which is 7 of the review and T-01-26
+- Fixed: 7. Four change logic, so they have the status "fixed: requires human verification".
+- Skipped: 1 (IN-04), by decision
+
+### Fixed in iteration 3
+
+#### T-01-26: The load changes `mcp-adapter.json` of a project that Pi does not trust
+
+**Status:** fixed: requires human verification
+**Files modified:** `orchestrators/reconcile/load.ts`, its test, `features/mcp-server/saved-options.feature`, `docs/mcp-compatibility.md`
+**Commit:** `8a1b9e5`
+**Applied fix:** In a project that Pi does not trust, the load's read-only pass runs no MCP load step for the project scope. The rows and the warnings stay, and so does the trusted case. The scenario has a held-back server and a live one: without the fix, the load released the first and disabled the second. A typed `apply` keeps its rule and covers the project scope without the trust check. The document did not say this, and now it does.
+
+#### CR-01: `update` does not give an installed plugin the security fixes
+
+**Status:** fixed
+**Files modified:** `CHANGELOG.md`, `docs/mcp-compatibility.md`
+**Commit:** `ccbab62`
+**Applied fix:** Both texts name `/claude:plugin reinstall --keep-data` once, then `/reload`, and say that an `update` with no new version is not enough. One changelog bullet serves the security fixes and the servers that 0.24.0 left out. The command form is the one of `edge/handlers/plugin/reinstall.ts`: with no argument it covers every installed plugin of both scopes. The other places that name an update or a reinstall are true or concern something else. The two wrong notes of iteration 2 in this report are corrected below.
+
+#### WR-01 and IN-01: A refused undeclared key acts on declared options and on good servers
+
+**Status:** fixed: requires human verification
+**Files modified:** `domain/{user-config,claude-mcp-variables}.ts`, `bridges/hooks/{hook-env,spawn-helpers}.ts`, `orchestrators/plugin-options.ts`, `orchestrators/reconcile/delisted-plugins.ts`, tests, `features/hook/options.feature`, `docs/hooks-compatibility.md`, `.planning/PROJECT.md` and `01-CONTEXT.md` (D-PO1-04)
+**Commit:** `e4648ee`
+**Applied fix:** `ResolvedOptions` has a member of its own, `refusedUndeclared`. `refused` holds declared options only. The undeclared keys count for the row, for a server or a hook that names exactly that key, and for a hook variable that no declared option gives.
+
+#### WR-02: OAuth does not come back after the option gets an ordinary value
+
+**Status:** fixed: requires human verification
+**Files modified:** `bridges/mcp/{adapter-escape,substitute}.ts`, `test/bridges/mcp/adapter-escape.test.ts`, `test/integration/adapter-expansion-conformance.test.ts`, `features/mcp-server/options.feature`, `docs/mcp-compatibility.md`
+**Commit:** `2406c44`
+**Applied fix:** The stage writes no split token after an option in any case, also not before plain text. The variable of the option carries it. So an entry does not depend on the values at the install. The scenario installs with a value that ends in `$`, saves an ordinary one, reloads, and finds `auth: "oauth"`.
+
+The conformance search lost one setup, "variables of an earlier version", because this decision makes it untrue: such a variable has no ending token, and the entry no longer has one either. It gained one: an entry staged with plain values, read with the variables of changed values.
+
+#### IN-02: "You can write a value by hand" for a key that already has one
+
+**Status:** fixed
+**Files modified:** `shared/option-remedies.ts`, tests, `docs/output-catalog.md`
+**Commit:** `f27a9ce`
+**Applied fix:** The text says "You can write or correct the value by hand in ...". No scenario pins it, because the features compare the data of the notice and not its text. Unit tests pin the text.
+
+#### IN-03: An empty option before the plugin's own `~` still gives a home path
+
+**Status:** fixed
+**Files modified:** `docs/mcp-compatibility.md`
+**Commit:** `f27a9ce`
+**Applied fix:** The list names the fourth form, such as `${user_config.prefix}~/a`.
+
+### Skipped in iteration 3
+
+#### IN-04: A `~` option before other text is held back without need
+
+**File:** `domain/claude-mcp-variables.ts` (`homePathOptionKeys`)
+**Reason:** left by decision. It is the safe side, and it is older than these fixes.
+
+### Notes of iteration 2 that no longer hold
+
+- "Those entries are safe after an update or a reinstall": only a reinstall, or an update to a new version, writes the entry again.
+- The threat flag "until the plugin is updated or reinstalled" has the same error.
+- WR-02 of iteration 2 kept a token in the entry while an option's value ends in the start of a marker. There is none now. So its threat flag about an old Pi process covers more cases: see below.
+
+### Verification of iteration 3
+
+Every check ran in the isolated worktree of this fixer, not in the main checkout. The combined tree after the merge has no result yet.
+
+- Each new scenario failed before its fix and passes with it.
+- The commit hook (`check:commit`) passed for each commit that holds a build input.
+- Final cucumber runs: the `adapter` profile passed 302 scenarios, and the `builtin` profile passed 195. They cover `features/mcp-server/`, `features/hook/options.feature`, and `features/plugin/{options,configure}.feature`.
+- The reviewer's search over 589,584 values, run against this worktree after the last code change, gave 0 leaks and 0 changed values with the variables of the same moment, and the same after the options changed.
+- The unit tests of every changed source, `adapter-expansion-conformance.test.ts`, and `mcp-builtin-encoding-conformance.test.ts` pass.
+- Not run: `npm run check:merge` and the whole behavioral suite.
+
+### Threat Flags of iteration 3
+
+- T-01-26 closes a write to a project that Pi does not trust. No new surface was added.
+- An entry of an earlier release keeps the hole until a reinstall (T-01-44, accepted by the orchestrator).
+- A Pi process that still runs the earlier code, beside a new one, reads new entries with variables that lack the ending token. In the reviewer's search, 39,908 of 589,584 values then leak, against 0 before WR-02 of this iteration. It ends when that process loads the new code (T-01-45, accepted by the orchestrator).
+
+### Questionable decisions of iteration 3
+
+- **WR-01, two undeclared keys.** When a good and a refused undeclared key share one hook variable, there is still no variable, as D-PO1-04 says. The exception covers declared options only.
+- **WR-01, the decision texts.** D-PO1-04 in `PROJECT.md` and `01-CONTEXT.md` got one clause for the exception. Neither file was named in the task.
+- **T-01-26, a typed `apply`.** It holds back and releases entries of a project that Pi does not trust. This is documented now, not changed.
+- **CR-01, disabled plugins.** The texts name the reinstall for all plugins. They do not say what it does for a disabled plugin, which was not measured.
+
+---
+
+_Fixed: 2026-12-26T19:07:29Z_
+_Fixer: Claude (gsd-code-fixer)_
+_Iteration: 3_
