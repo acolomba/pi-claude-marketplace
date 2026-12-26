@@ -12,6 +12,7 @@ import {
   type BrowseActionHandlers,
 } from "../../../../extensions/pi-claude-marketplace/edge/handlers/plugin/browse.ts";
 import { DEFAULT_GIT_OPS } from "../../../../extensions/pi-claude-marketplace/orchestrators/marketplace/shared.ts";
+import { getPluginInfo } from "../../../../extensions/pi-claude-marketplace/orchestrators/plugin/operations.ts";
 import { locationsFor } from "../../../../extensions/pi-claude-marketplace/persistence/locations.ts";
 import { STATE_SCHEMA_VERSION } from "../../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
 import {
@@ -29,6 +30,7 @@ import {
   notifyReloadStarted,
 } from "../../../../extensions/pi-claude-marketplace/shared/notification-dispatch.ts";
 import { createHermeticEnvironment } from "../../../platform/hermetic-environment.ts";
+import { noStatusReaders } from "../../../platform/mcp-status-seed.ts";
 import { runWithNothingLoaded, runWithSoftDeps } from "../../../shared/notification-run-seeds.ts";
 import { createJsonCapture } from "../../json-capture.ts";
 import { buildInstalledPluginRecord, mergeMarketplaceIntoState } from "../marketplace-seed.ts";
@@ -405,6 +407,7 @@ const enter = "\r";
 const home = "\x1b[H";
 const end = "\x1b[F";
 const down = "\x1b[B";
+const up = "\x1b[A";
 const right = "\x1b[C";
 const escape = "\x1b";
 
@@ -3030,6 +3033,94 @@ for (const [offered, lines] of [
     const commands = ["alpha@official --scope project", "beta@official --scope project"];
     assert.deepStrictEqual(shown, { lines, commands, reads: [] });
   });
+}
+
+for (const scope of ["project", "user"] as const) {
+  for (const { title, dependencies, own } of [
+    { title: "brings nothing in keeps", dependencies: [], own: [" --partial"] },
+    { title: "needs another plugin loses", dependencies: ["alpha@official"], own: [] },
+  ]) {
+    test(`PBL-03: after a plugin that turned out to need Partial, one that ${title} its consent, ${scope}`, async (t) => {
+      // arrange
+      const { cwd } = await createHermeticScope(t, "offer");
+      const root = path.join(cwd, "marketplaces", "official");
+      const record = marketplaceRecordIn(cwd, "official", "{}");
+      await mkdir(path.join(root, ".claude-plugin"), { recursive: true });
+      await mergeMarketplaceIntoState(locationsFor(scope, cwd).extensionRoot, "official", {
+        ...record,
+        scope,
+      });
+      await writeCatalog(cwd, twoEntryCatalog("official"));
+      for (const [name, manifest] of [
+        ["alpha", {}],
+        ["beta", { outputStyles: "./styles", dependencies }],
+      ] as const) {
+        const plugin = path.join(root, "plugins", name);
+        await mkdir(path.join(plugin, "skills", "only"), { recursive: true });
+        await writeFile(path.join(plugin, "skills", "only", "SKILL.md"), "Text");
+        await mkdir(path.join(plugin, ".claude-plugin"));
+        await writeFile(
+          path.join(plugin, ".claude-plugin", "plugin.json"),
+          JSON.stringify({ name, version: "1.0.0", ...manifest }),
+        );
+      }
+
+      const pluginInfo: BrowseActionHandlers["pluginInfo"] = (args, ctx, run, _view, offerOnly) =>
+        getPluginInfo({
+          ctx,
+          run,
+          mcpStatus: noStatusReaders(),
+          projectTrusted: true,
+          offerOnly,
+          marketplace: "official",
+          plugin: args.slice(0, args.indexOf("@")),
+          cwd,
+          scope,
+        });
+      const commands: string[] = [];
+      const install: SubcommandHandler = (args, ctx, run) => {
+        commands.push(args);
+        const row = args.startsWith("alpha")
+          ? ({
+              name: "alpha",
+              status: "partially-available",
+              reasons: ["unsupported component"],
+              severity: "error",
+              needsReload: false,
+            } as const)
+          : ({
+              name: "beta",
+              status: "partially-installed",
+              reasons: ["unsupported component"],
+              dependencies: [],
+              severity: "warning",
+              needsReload: true,
+            } as const);
+        notify(ctx, run, { marketplaces: [{ name: "official", scope, plugins: [row] }] });
+        return Promise.resolve();
+      };
+
+      const session = createBrowserSession();
+      const browser = await mount(cwd, { pluginInfo, install }, undefined, undefined, session);
+      browser.press(" ", down, " ", "i", end, up, up, up, " ", end);
+
+      // act
+      await browser.choose();
+
+      // assert
+      await browser.close();
+      assert.deepStrictEqual(commands, [
+        `alpha@official --scope ${scope} --partial`,
+        ...own.map((flag) => `beta@official --scope ${scope}${flag}`),
+      ]);
+      assert.equal(
+        session.messages[0]?.lines[0],
+        own.length > 0
+          ? "Installed beta. Needs Partial: alpha."
+          : "Needs Partial: alpha, beta. See Selected plugins.",
+      );
+    });
+  }
 }
 
 for (const [title, beta, lines] of [

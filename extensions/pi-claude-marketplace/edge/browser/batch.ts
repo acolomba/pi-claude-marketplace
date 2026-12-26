@@ -308,6 +308,18 @@ export function runs({ lacksPartial, isMoved }: BatchStep): boolean {
   return !lacksPartial && isMoved !== true;
 }
 
+/**
+ * Whether the user could read that an install brings no other plugin in. Only an offer
+ * that Info read whole names its dependencies, so any other one can have some.
+ */
+function bringsNothingIn(info: PluginInfoRow | undefined): boolean {
+  return (
+    (info?.status === "available" || info?.status === "partially-available") &&
+    info.componentsResolved &&
+    !info.dependencies?.length
+  );
+}
+
 /** What the run of a batch works with. */
 export interface BatchRun {
   readonly perform: (command: PluginChange, check: OfferCheck) => Promise<BrowserResult>;
@@ -349,12 +361,12 @@ export async function runBatch(
   let hasRun = false;
   for (const planned of steps) {
     // A plugin that turned out to need Partial has no consent, and `--partial` of a later
-    // one could bring it in all the same. One without dependencies brings nothing in.
+    // one could bring it in all the same.
     const { info } = planned.seen;
     const isBarred =
       planned.command.partial === true &&
       !planned.check.promoted &&
-      (!info || !!info.dependencies?.length) &&
+      !bringsNothingIn(info) &&
       ends.some(({ kind }) => kind === "needs-partial");
     const step = isBarred ? withoutPartial(planned, info) : planned;
     taken.push(step);

@@ -1190,6 +1190,46 @@ Feature: Plugin TUI retry
       | id        | version | enabled |
       | kit@tools | 2.0.0   | true    |
 
+  Scenario: A new dependency of a plugin that needs Partial takes the consent from every plugin
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | app  | 1.0.0   |
+      | kit  | 1.0.0   |
+      | new  | 1.0.0   |
+    Given the published plugin "app" of the marketplace "tools" has these hooks, each recording its runs:
+      | name   | event        | matcher |
+      | notice | ConfigChange |         |
+    Given the published plugin "new" of the marketplace "tools" has these hooks, each recording its runs:
+      | name  | event      | matcher |
+      | moved | CwdChanged |         |
+    Given the published plugin "kit" of the marketplace "tools" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      { "name": "kit", "version": "1.0.0", "outputStyles": "./styles" }
+      """
+    Given the marketplace "tools" is added to the project scope
+    Given another process holds the state lock of the project scope
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Space Down Space i Down Space End Enter" in the plugin browser
+    Then the plugin browser waits until it says "⊘ Install failed: lock held. See Messages."
+    When the user presses "Escape Right Right Right Enter" in the plugin browser
+    When the other process releases the state lock of the project scope
+    When the published plugin "kit" of the marketplace "tools" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      { "name": "kit", "version": "1.0.0", "outputStyles": "./styles", "dependencies": ["new"] }
+      """
+    When the user presses "Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ❯ ⊘ Needs Partial: app, kit. See Selected plugins.  [project]
+      /claude:plugin install app@tools --scope project  +1 more
+      ⊘ Install failed: lock held.  [project]
+      /claude:plugin install app@tools --scope project --partial  +1 more
+      ⊘ Needs Partial: app, kit. See Selected plugins.
+      1\u20132 of 2
+      """
+    Then the project scope has no installed plugins
+
   Scenario: Retry asks again while another plugin of the attempt still needs Partial
     Given the git repository "zed" holds these plugins:
       | name | version | path |

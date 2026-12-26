@@ -1313,6 +1313,15 @@ cases.push(
     "The pin has no download that finds a part to leave out before the next plugin.",
   ),
   route(
+    "U26-part",
+    catalog(
+      [tools(project)],
+      [remotely({ ...app, name: "fan" }), { ...kitInPart, dependencies: ["fan"] }],
+    ),
+    "X Space Down Space i Down Space End Back Exit",
+    "The pin has no download that finds a part to leave out before the next plugin.",
+  ),
+  route(
     "U17-closed",
     threeRemote,
     "X Space Down Space Down Space i Interrupt X Exit",
@@ -1413,6 +1422,18 @@ cases.push(
     "V13-version",
     {
       ...catalog([tools(project)], [withoutHooks(["ConfigChange"]), kit]),
+      failure: lockHeld("Install", project),
+    },
+    ["X Space Down Space i Down Space End", fails, "Back Right Right Right Enter Back Exit"],
+    "Only Pi reads a plugin again for Retry. The comparison ends before it.",
+  ),
+  route(
+    "V17-needs",
+    {
+      ...catalog(
+        [tools(project)],
+        [withoutHooks(["ConfigChange"]), kitInPart, { ...kitInPart, name: "new" }],
+      ),
       failure: lockHeld("Install", project),
     },
     ["X Space Down Space i Down Space End", fails, "Back Right Right Right Enter Back Exit"],
@@ -3263,6 +3284,11 @@ const branches = [
   ],
   [
     "install-many",
+    "A plugin that itself needs Partial brings in no plugin that turns out to need it",
+    [["U26-part", [], 10, "lost names"]],
+  ],
+  [
+    "install-many",
     "Closing the browser lets the running plugin finish and starts no other",
     [["U17-closed", [], 20, "lost retry"]],
   ],
@@ -3336,6 +3362,11 @@ const branches = [
     "retry",
     "A new version of one plugin takes the consent to Partial from the others",
     [["V13-version", [], 13, "lost names"]],
+  ],
+  [
+    "retry",
+    "A new dependency of a plugin that needs Partial takes the consent from every plugin",
+    [["V17-needs", [], 15, "false success"]],
   ],
   [
     "retry",

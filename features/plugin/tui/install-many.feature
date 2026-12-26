@@ -1187,6 +1187,42 @@ Feature: Plugin TUI install many
       | fan@tools | 1.0.0   | true    |
       | kit@tools | 1.0.0   | true    |
 
+  Scenario: A plugin that itself needs Partial brings in no plugin that turns out to need it
+    Given the git repository "fan" holds these plugins:
+      | name | version | path |
+      | fan  | 1.0.0   |      |
+    Given the git repository "fan" adds this file "hooks/hooks.json" to the plugin "fan":
+      """
+      { "hooks": { "ConfigChange": [{ "hooks": [{ "type": "command", "command": "true" }] }] } }
+      """
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins with dependencies:
+      | name | version | dependencies |
+      | kit  | 1.0.0   | fan          |
+    Given the marketplace "tools" offers these plugins from git repositories:
+      | name | source kind | repository | pinned |
+      | fan  | github      | fan        | false  |
+    Given the published plugin "kit" of the marketplace "tools" has these hooks, each recording its runs:
+      | name  | event      | matcher |
+      | moved | CwdChanged |         |
+    Given the marketplace "tools" is added to the project scope
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Space Down Space i Down Space End Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Install · 2 plugins
+      ⚠ Plugins can run code on your computer.
+      Install only plugins that you trust.
+      Scope: Project (this repository)
+      Configuration: (x) Base  ( ) Local
+      [x] Partial (omit unsupported components)
+      [ ] Map model (Claude to Pi)
+      Selected plugins (2)
+      ❯ Install 2 plugins
+      ⊘ Needs Partial: fan, kit. See Selected plugins.
+      """
+    Then the project scope has no installed plugins
+
   Scenario: Closing the browser lets the running plugin finish and starts no other
     Given the git repository "one" holds these plugins:
       | name  | version | path |
